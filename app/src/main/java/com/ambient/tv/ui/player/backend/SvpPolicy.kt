@@ -11,7 +11,7 @@ import com.ambient.tv.ui.player.videoImagePreferences
 internal fun svpAllowed(context: Context): Boolean {
     val preferences = videoImagePreferences(context)
     val profile = performanceProfile(context)
-    return preferences.svpAvailable &&
+    return preferences.svpUsable &&
         svpModeAllowsInterpolation(profile.playbackMode, profile.allowSvpInterpolation, preferences.svpExplicitChoice) &&
         SvpNative.isEnabledAndAvailable()
 }

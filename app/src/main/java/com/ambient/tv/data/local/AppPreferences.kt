@@ -889,6 +889,14 @@ class AppPreferences @Inject constructor(
     /** Global SVP gate: off keeps the filter out even where a preset saved an SVP mode. */
     var svpAvailable: Boolean by booleanPref(KEY_SVP_AVAILABLE, false)
 
+    /**
+     * The user's SVP switch, and the SVP engine is on this installation. Playback and the player
+     * panel ask this; only the settings page reads and writes the stored switch itself, so the
+     * choice survives while the engine is absent. Equals [svpAvailable] in the Full build.
+     */
+    val svpUsable: Boolean
+        get() = svpAvailable && com.ambient.tv.modules.SystemModuleAvailability.present(com.ambient.tv.modules.SystemModule.SVP)
+
     var displayChangeNotificationsEnabled: Boolean by booleanPref(KEY_DISPLAY_CHANGE_NOTIFICATIONS, false)
 
     /** Kodi-style: off, always, start_stop, or start. */

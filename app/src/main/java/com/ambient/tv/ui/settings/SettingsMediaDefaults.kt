@@ -36,13 +36,16 @@ internal fun SettingsImageDefaults(state: SettingsUiState, model: SettingsViewMo
         ImageHint(stringResource(R.string.settings_defaults_renderer_hint))
         if (renderer == "mpv" && MpvBackendAvailability.shown && !MpvBackendAvailability.isAvailable) ImageHint(stringResource(R.string.player_backend_mpv_unavailable))
         SettingsVideoAcceleration(state, model, renderer)
-        SettingsSectionHeader(stringResource(R.string.image_motion))
-        TvSettingRow(
-            title = stringResource(R.string.settings_svp_available),
-            body = stringResource(R.string.settings_svp_available_hint),
-            checked = state.svpAvailable,
-            onCheckedChange = model::onSvpAvailableChanged,
-        )
+        // Nothing of SVP is shown while its engine is not on this installation (Modular build).
+        if (com.ambient.tv.modules.SystemModuleAvailability.present(com.ambient.tv.modules.SystemModule.SVP)) {
+            SettingsSectionHeader(stringResource(R.string.image_motion))
+            TvSettingRow(
+                title = stringResource(R.string.settings_svp_available),
+                body = stringResource(R.string.settings_svp_available_hint),
+                checked = state.svpAvailable,
+                onCheckedChange = model::onSvpAvailableChanged,
+            )
+        }
     }
 }
 

@@ -106,9 +106,9 @@ internal fun PlayerVideoSettingsGroups(
         is MpvPlaybackController -> playerPanelVideoVisibility("mpv", handle.supportsGpuFilters,
             handle.sdrImageProcessing, false, scale = scale, hdrInput = handle.hdrImageTransfer,
             hdrOutput = handle.uiHdrStandard() != null, hdrGpuPassthrough = handle.hdrPassthroughRunning,
-            globalSvp = videoImagePreferences(context).svpAvailable)
+            globalSvp = videoImagePreferences(context).svpUsable)
         is VlcPlaybackController -> playerPanelVideoVisibility("vlc", false, false, false,
-            globalSvp = videoImagePreferences(context).svpAvailable,
+            globalSvp = videoImagePreferences(context).svpUsable,
             vlcSoftware = handle.imageOptions.softwareProcessing,
             vlcSvp = com.ambient.tv.BuildConfig.VLC_SVP, scale = scale,
             hdrInput = LocalPlaybackMetadata.current?.handheldHdrStandard != null,
@@ -122,7 +122,7 @@ internal fun PlayerVideoSettingsGroups(
     }?.sparsam(LocalPerformanceProfile.current.gateExpensiveVideoVisuals, media3 = handle is Media3PlaybackHandle,
         mpv = handle is MpvPlaybackController)
     // The SVP row stays visible with its reason (player, performance mode, HDR ...) while the global switch is on.
-    val svpEntryVisible = handle != null && videoImagePreferences(context).svpAvailable
+    val svpEntryVisible = handle != null && videoImagePreferences(context).svpUsable
     val hdrFacts = com.ambient.tv.ui.settings.rememberHdrControlFacts(videoImagePreferences(context).uiHdrModeKey)
     val hasSdrToHdrControl = com.ambient.tv.ui.display.sdrToHdrPlaybackControlVisible(hdrFacts)
     // Only areas with something to choose: HDR hints alone do not keep "Output" in the list.
@@ -332,7 +332,7 @@ private fun MpvVideoGroups(
         hdrInput = controller.hdrImageTransfer,
         hdrOutput = controller.uiHdrStandard() != null,
         hdrGpuPassthrough = controller.hdrPassthroughRunning,
-        globalSvp = videoImagePreferences(LocalContext.current).svpAvailable,
+        globalSvp = videoImagePreferences(LocalContext.current).svpUsable,
     ).sparsam(LocalPerformanceProfile.current.gateExpensiveVideoVisuals, mpv = true)
     val context = LocalContext.current
     val preferences = remember(context) { videoImagePreferences(context) }
@@ -528,7 +528,7 @@ private fun VlcVideoGroups(
         hdrInput = LocalPlaybackMetadata.current?.handheldHdrStandard != null,
         vlcScalerApplies = !com.ambient.tv.ui.player.backend.vlcSurfaceBypassesSwscale(
             controller.usesAndroidSurfaceOutput, options.softwareProcessing),
-        globalSvp = videoImagePreferences(LocalContext.current).svpAvailable,
+        globalSvp = videoImagePreferences(LocalContext.current).svpUsable,
     ).sparsam(LocalPerformanceProfile.current.gateExpensiveVideoVisuals)
     val context = LocalContext.current
     val preferences = remember(context) { videoImagePreferences(context) }

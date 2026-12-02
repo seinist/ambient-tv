@@ -2985,7 +2985,8 @@ class SettingsViewModel @Inject constructor(
         appPreferences.filesEnabled = state.filesEnabled
         if (state.systemNames != baseline.systemNames) appPreferences.systemNames = state.systemNames
         appPreferences.youtubeEnabled = state.youtubeEnabled
-        appPreferences.spotifyEnabled = state.spotifyEnabled
+        // While the engine is absent (Modular build) the switch reads as off; do not store that.
+        if (com.ambient.tv.modules.SystemModuleAvailability.present(com.ambient.tv.modules.SystemModule.SPOTIFY)) appPreferences.spotifyEnabled = state.spotifyEnabled
         appPreferences.radioEnabled = state.radioEnabled
         appPreferences.telegramEnabled = state.telegramEnabled
         appPreferences.telegramSubmenuKeys = state.telegramSubmenuKeys

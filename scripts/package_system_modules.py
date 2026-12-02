@@ -6,7 +6,7 @@ package then contains exactly the libraries the Full build ships. This tool writ
 ABI and the catalog (manifest.json). Signing is separate; this tool never handles a private key.
 
 Engines are added here together with their app-side migration (docs/system-modules.md). So far:
-the Spotify receiver, the Moonlight core, the Vulkan Slang runtime and MPV.
+the Spotify receiver, the Moonlight core, the Vulkan Slang runtime, MPV and SVP.
 """
 import argparse
 import hashlib
@@ -24,6 +24,7 @@ NATIVE_ROOTS = {
     "moonlight": ("libmoonlight-core.so",),
     "shaders": ("liblibrashader_capi.so",),
     "mpv": ("libmpv.so", "libambientmpv.so"),
+    "svp": ("libambientsvp.so",),
 }
 HOST_LIBRARIES = {
     "spotify": {"libc++_shared.so"},
@@ -34,6 +35,7 @@ HOST_LIBRARIES = {
     "mpv": {"libc++_shared.so", "libavcodec.so", "libavdevice.so", "libavfilter.so", "libavformat.so",
             "libavutil.so", "libswresample.so", "libswscale.so", "libpostproc.so", "libass.so",
             "libplacebo.so", "libfreetype.so", "libharfbuzz.so", "libfribidi.so", "libssl.so", "libcrypto.so"},
+    "svp": set(),
 }
 PLATFORM = {
     "libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so",

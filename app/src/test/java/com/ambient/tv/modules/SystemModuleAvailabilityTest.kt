@@ -161,4 +161,10 @@ class SystemModuleAvailabilityTest {
         val options = listOf("media3", "vlc", "mpv")
         assertEquals(options, mpv.offered(options) { it })
     }
+
+    @Test fun svpIsNeverTakenFromAPackageInABuildThatEmbedsIt() {
+        // Full build: no SVP contract, so no package can be installed or loaded next to the embedded copy.
+        assertFalse(SystemModule.SVP in SystemModuleHost.supported)
+        assertTrue(SystemModuleAvailability.present(SystemModule.SVP))
+    }
 }

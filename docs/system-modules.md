@@ -143,6 +143,28 @@ player and its settings sections, which only open for the renderer "mpv".
 Open: in the Full build the system libraries card in Settings is now always
 present, because MPV is part of every build.
 
+### SVP: where it becomes visible
+
+Engine: `libambientsvp.so`. The mpv and VLC adapters open it by name, so one
+process must never hold two copies. Therefore, unlike the other engines, SVP is
+taken from a package **only by a build that does not embed it** (Modular). The
+Full build has no SVP contract: it cannot install or load an SVP package and
+always uses the embedded library (test).
+
+- the SVP switch and its section in the image defaults are shown only while the
+  engine is present
+- playback and the player panel ask `AppPreferences.svpUsable` (switch on **and**
+  engine present) in eight places; the settings page keeps reading and writing
+  the stored switch, so the choice survives while the engine is absent
+
+Open, device test needed: in a Modular build the adapters find the library only
+after `SvpNative` loaded it from the package. The performance profile sets the
+SVP gate before playback, which loads it; if an adapter opened the library
+earlier, SVP would stay inactive for that playback (no crash, no second copy).
+
+Also fixed here: saving settings no longer stores the Spotify switch as off
+while the Spotify engine is absent.
+
 ## Interface numbers instead of source fingerprints
 
 A package is bound to the app by a small number per engine, not by a hash of

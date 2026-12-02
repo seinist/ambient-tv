@@ -25,7 +25,14 @@ internal object SvpNative {
         if (allowed && !attempted) {
             attempted = true
             loaded = runCatching {
-                System.loadLibrary("ambientsvp")
+                // A build that leaves this library out of the APK (Modular) loads it from the
+                // verified engine package. A build that embeds it always uses the embedded copy:
+                // the mpv/VLC adapters open the library by name and must find the same copy.
+                val module = com.ambient.tv.modules.SystemModule.SVP
+                if (com.ambient.tv.modules.SystemModuleAvailability.external(module)) {
+                    checkNotNull(com.ambient.tv.modules.SystemModuleHost.loadSelected(module)) { "SVP engine not installed" }
+                    com.ambient.tv.modules.SystemModuleAvailability.reportProbe(module, external = true, success = true)
+                } else System.loadLibrary("ambientsvp")
                 val native = abi()
                 if (native != SVP_NATIVE_ABI) {
                     timber.log.Timber.w("SVP disabled: libambientsvp ABI %d, app expects %d (rebuild native libs together)", native, SVP_NATIVE_ABI)

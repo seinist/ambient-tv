@@ -129,10 +129,10 @@ internal fun PlayerVideoSettings.withResolution(profile: ResolutionVideoProfile?
  * while the switch is on; with the switch off the filter stays out despite the preset.
  */
 internal fun MpvImageOptions.withGlobalSvp(preferences: AppPreferences): MpvImageOptions =
-    if (preferences.svpAvailable) this else copy(svpMode = "off")
+    if (preferences.svpUsable) this else copy(svpMode = "off")
 
 internal fun VlcImageOptions.withGlobalSvp(preferences: AppPreferences): VlcImageOptions =
-    if (preferences.svpAvailable) this else copy(svpMode = "off")
+    if (preferences.svpUsable) this else copy(svpMode = "off")
 
 /** Reset only the global scope; width, individual-video profiles and the Tvheadend defaults stay intact. */
 internal fun resetGlobalPlaybackProfile(preferences: AppPreferences) {

@@ -1317,6 +1317,10 @@ package_engine_packages() {
                 "$mpv_root"/buildscripts/deps/mpv/Copyright
         fi
     fi
+    if [[ "${SKIP_SVP_NATIVE:-0}" != 1 ]]; then
+        package_one svp SVP_INTERFACE "$ROOT_DIR"/native/ambientsvp/NOTICE.txt \
+            "$ROOT_DIR"/native/ambientsvp/OPEN-SVPFLOW-LICENSE "$ROOT_DIR"/native/ambientsvp/licenses/*
+    fi
     [[ "$packaged" == 1 ]] ||
         log "ENGINE_PACKAGES=1: this build contains no migrated engine (SPOTIFY_NATIVE=1, MOONLIGHT_NATIVE=1, Slang runtime, MPV); nothing packaged."
 }

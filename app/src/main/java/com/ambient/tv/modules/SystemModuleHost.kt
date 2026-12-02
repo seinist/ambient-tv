@@ -37,12 +37,13 @@ internal object SystemModuleHost {
      * the APK (FFmpeg, the SVP and audio-tap interfaces it opens by name).
      */
     const val MPV_INTERFACE = 1
+    /** include/ambientsvp.h as SvpNative and the mpv/VLC adapters use it (SVP_NATIVE_ABI). */
+    const val SVP_INTERFACE = 1
     @Volatile private var app: Context? = null
 
     // Only engines with a migrated first-load path are exposed. More contracts
     // are added as their actual adapter/build/release pipeline is migrated.
-    // So far this is the Spotify receiver only: a single library that no other engine links
-    // against. ProjectM, SVP and MPV share native interfaces with VLC and follow with those.
+    // docs/system-modules.md lists each engine with the places it becomes visible.
     private val contracts: Map<SystemModule, SystemModuleRuntime.Contract> = buildMap {
         // Only a build that contains an engine's Kotlin/Java side can use a package of it.
         if (BuildConfig.SPOTIFY_ENABLED) put(SystemModule.SPOTIFY, SystemModuleRuntime.Contract(
@@ -77,6 +78,13 @@ internal object SystemModuleHost {
             ),
             bundledOverrides = setOf("libmpv.so", "libambientmpv.so"),
             hostInterface = MPV_INTERFACE,
+        ))
+        // SVP is used from a package only by a build that does not embed it: the mpv/VLC adapters
+        // open it by name, and two copies in one process must never happen. No override entry.
+        if (SystemModuleAvailability.external(SystemModule.SVP)) put(SystemModule.SVP, SystemModuleRuntime.Contract(
+            nativeRoots = setOf("libambientsvp.so"),
+            hostLibraries = emptySet(),
+            hostInterface = SVP_INTERFACE,
         ))
     }
     val supported: Set<SystemModule> get() = contracts.keys
