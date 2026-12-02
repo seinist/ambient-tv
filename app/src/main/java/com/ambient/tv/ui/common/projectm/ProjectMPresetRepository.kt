@@ -74,7 +74,6 @@ internal class ProjectMPresetRepository(private val context: Context) {
             target
         }.onFailure { staging.deleteRecursively() }.getOrNull()
     }
-    }
 }
 
 internal class ProjectMFavorites private constructor(
