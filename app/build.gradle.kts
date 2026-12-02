@@ -172,10 +172,23 @@ val vlcSvpHdrBridge = extendedVlc && ZipFile(vulkanVlcAar).use { zip ->
 // modular: the engines listed in externalModules are left out of the APK and come as verified
 // downloads instead. Only engines whose migration is complete are listed; everything else stays
 // in the APK in both builds. Any other value stops the build.
+// Only the self-built VLC with native/vlc-aar/jni-patches/host-selected-native-libraries.patch
+// lets the app choose where libVLC loads its libraries from. The Maven fallback cannot.
+val vlcHostLoader = vulkanVlcAar.isFile && ZipFile(vulkanVlcAar).use { aar ->
+    aar.getEntry("classes.jar")?.let { jar ->
+        java.util.zip.ZipInputStream(aar.getInputStream(jar)).use { classes ->
+            generateSequence { classes.nextEntry }.any { it.name == "org/videolan/libvlc/AmbientNativeLoader.class" }
+        }
+    } == true
+}
 val modulePackaging = providers.gradleProperty("MODULE_PACKAGING")
     .orElse(providers.environmentVariable("MODULE_PACKAGING")).orElse("full").get()
 require(modulePackaging in setOf("full", "modular")) { "MODULE_PACKAGING=$modulePackaging is unknown; use \"full\" or \"modular\"" }
-val externalModules: List<String> = if (modulePackaging == "modular") listOf("spotify", "moonlight", "shaders", "mpv", "svp", "projectm", "libretrodroid", "ffmpeg") else emptyList()
+val externalModules: List<String> = if (modulePackaging == "modular")
+    listOf("spotify", "moonlight", "shaders", "mpv", "svp", "projectm", "libretrodroid", "ffmpeg") +
+        // VLC can leave the APK only with the loader hook; otherwise it stays embedded.
+        (if (vlcHostLoader) listOf("vlc") else emptyList())
+else emptyList()
 // Local testing only: ./build.sh release-modular signs the engine packages it builds with a key
 // that exists only on that machine, and the Modular APK of the same run accepts exactly that key
 // instead of the release key. Never in CI, never in a Full build.
@@ -395,6 +408,7 @@ android {
         buildConfigField("String", "MODULE_PACKAGING", quotedBuildConfigString(modulePackaging))
         buildConfigField("String", "EXTERNAL_MODULES", quotedBuildConfigString(externalModules.joinToString(",")))
         buildConfigField("boolean", "VLC_BUNDLED", "true")
+        buildConfigField("boolean", "VLC_HOST_LOADER", vlcHostLoader.toString())
         buildConfigField("boolean", "LIBRETRODROID_BUNDLED", "true")
         buildConfigField("boolean", "SMARTTUBE_BUNDLED", (rootProject.findProject(":youtubeapi") != null).toString())
         buildConfigField("boolean", "MOONLIGHT_MODULE_BUNDLED", moonlightNative.toString())
@@ -596,6 +610,7 @@ android {
             if ("svp" in externalModules) excludes += "**/libambientsvp.so"
             if ("projectm" in externalModules) excludes += setOf("**/libprojectM-4.so", "**/libambientprojectm.so")
             if ("libretrodroid" in externalModules) excludes += "**/liblibretrodroid.so"
+            if ("vlc" in externalModules) excludes += setOf("**/libvlc.so", "**/libvlcjni.so")
             if ("ffmpeg" in externalModules) excludes += listOf("avcodec", "avformat", "avfilter", "avutil", "swresample",
                 "swscale", "avdevice", "postproc", "placebo").map { "**/lib$it.so" }
             // An earlier full Vulkan build may leave a 6+ MB native library in

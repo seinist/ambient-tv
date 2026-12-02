@@ -24,12 +24,17 @@ object MpvBackendAvailability {
             // MPV links against FFmpeg; without it MPV cannot run and is not shown either.
             com.ambient.tv.modules.SystemModuleAvailability.present(com.ambient.tv.modules.SystemModule.FFMPEG)
 
-    /** A stored renderer choice as the UI shows it: "mpv" reads as the standard player while MPV is not shown. */
-    fun displayed(key: String): String = if (key == "mpv" && !shown) "media3" else key
+    /**
+     * A stored renderer choice as the UI shows it: "mpv" or "vlc" reads as the standard player
+     * while that engine is not on this installation.
+     */
+    fun displayed(key: String): String =
+        if ((key == "mpv" && !shown) || (key == "vlc" && !VlcEngine.present)) "media3" else key
 
-    /** Renderer keys the UI offers: without "mpv" while MPV is not shown. */
+    /** Renderer keys the UI offers: without "mpv" / "vlc" while that engine is not on this installation. */
     fun <T> offered(options: List<T>, key: (T) -> String): List<T> =
-        if (shown) options else options.filter { key(it) != "mpv" }
+        if (shown && VlcEngine.present) options
+        else options.filter { (key(it) != "mpv" || shown) && (key(it) != "vlc" || VlcEngine.present) }
 
     val selectedAbi: String?
         get() = NativeArmRuntime.selectedAbi
@@ -71,6 +76,8 @@ object PlaybackBackendResolver {
     fun resolve(requested: String?): PlaybackBackend = when (val backend = PlaybackBackend.fromKey(requested)) {
         PlaybackBackend.AUTO -> PlaybackBackend.MEDIA3
         PlaybackBackend.MPV -> if (MpvBackendAvailability.isAvailable) PlaybackBackend.MPV else PlaybackBackend.MEDIA3
+        // VLC not on this installation (Modular build): the standard player.
+        PlaybackBackend.VLC -> if (VlcEngine.present) PlaybackBackend.VLC else PlaybackBackend.MEDIA3
         else -> backend
     }
 }

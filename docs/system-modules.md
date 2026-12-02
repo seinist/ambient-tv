@@ -265,9 +265,33 @@ build with a clear message; the `vlc-ahb-experimental` workflow verifies it.
 Only the self-built VLC 4 AAR can carry this patch. With the Maven fallback
 libVLC, VLC always stays in the APK.
 
-Not done yet: registering a loader, the VLC package, and hiding VLC while it is
-absent. VLC is named in about a hundred places and is the automatic fallback
-renderer, so that follows in its own steps.
+### VLC: package and central gates (second step)
+
+Engine: `libvlc.so` and `libvlcjni.so`, only with the self-built AAR that
+carries the loader hook (`BuildConfig.VLC_HOST_LOADER`, detected from the AAR).
+`VlcEngine.install()` registers the loader only when a package can be involved
+(Modular build, or something was downloaded before); a Full build that never
+downloaded anything keeps libVLC's own loading code untouched.
+
+`VlcEngine.present` (always true in the Full build) is asked by the central
+decisions:
+
+- `RendererAvailability.disabledKeys`: explicit renderer choices in every
+  player panel and `RendererCapabilityPolicy.effectiveBackend`
+- `PlaybackBackendResolver.resolve`: a request for VLC becomes the standard player
+- the renderer lists in Settings (the same five lists as MPV) and in the player
+  panel; a stored choice "vlc" is displayed as the standard player
+- every place that creates libVLC: the playback controller (returns "no
+  controller", the existing error path), the Vulkan capability probe and the
+  HDR offscreen analysis
+- the credits entry
+
+**Still open (third step):** the automatic fallbacks that switch *to* VLC on
+their own - after a Media3 error, in the YouTube and Live TV players, for audio
+routing - still name VLC directly in about a hundred places across 45 files.
+With the engine absent they end in the normal playback error instead of
+skipping VLC. Until that audit is done, a Modular build should be used with the
+VLC package installed.
 
 ## Interface numbers instead of source fingerprints
 

@@ -1339,6 +1339,23 @@ package_engine_packages() {
             package_one ffmpeg FFMPEG_INTERFACE "$ffmpeg_src"/COPYING* "$ffmpeg_src"/LICENSE*
         fi
     fi
+    # VLC only from the self-built AAR that carries the loader hook; no app could use it otherwise.
+    local vlc_aar="$ROOT_DIR/app/libs/libvlc-vulkan.aar"
+    if [[ -s "$vlc_aar" ]] && python3 - "$vlc_aar" <<'PY'
+import io, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as aar:
+    names = zipfile.ZipFile(io.BytesIO(aar.read("classes.jar"))).namelist() if "classes.jar" in aar.namelist() else []
+sys.exit(0 if "org/videolan/libvlc/AmbientNativeLoader.class" in names else 1)
+PY
+    then
+        if [[ -n "${VLC_ENGINE_LICENSES:-}" ]]; then
+            # shellcheck disable=SC2086
+            package_one vlc VLC_INTERFACE $VLC_ENGINE_LICENSES
+        else
+            package_one vlc VLC_INTERFACE "$ROOT_DIR"/.native/libvlcjni-*/vlc/COPYING* \
+                "$ROOT_DIR"/.native/libvlcjni-*/COPYING* "$ROOT_DIR"/.native/libvlcjni-*/vlc/AUTHORS
+        fi
+    fi
     package_one libretrodroid LIBRETRODROID_INTERFACE "$ROOT_DIR"/scripts/patches/libretrodroid/ENGINE-NOTICE.txt \
         "$ROOT_DIR"/third_party/libretrodroid/LICENSE*
     [[ "$packaged" == 1 ]] ||

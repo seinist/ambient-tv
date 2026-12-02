@@ -8,6 +8,8 @@ internal data class RendererAvailability(val dolbyVision: Boolean, val mpvAvaila
         if (dolbyVision && !nativeDolbyVisionAllowed) add("mpv")
         if (dolbyVision && (!nativeDolbyVisionAllowed || !compatibleDvBase)) add("vlc")
         if (!mpvAvailable) add("mpv")
+        // VLC not on this installation (Modular build). Never the case in the Full build.
+        if (!com.ambient.tv.ui.player.backend.VlcEngine.present) add("vlc")
     }
 
     fun canSelect(key: String): Boolean = key in supportedRendererKeys && key !in disabledKeys

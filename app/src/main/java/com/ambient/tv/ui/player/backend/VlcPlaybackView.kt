@@ -3052,6 +3052,8 @@ fun rememberVlcPlaybackController(
     val key = listOf(url, startPositionMs, headers, initialAudioPassthrough, networkCache, videoOutputMode, audioSlaveUrl, nativeHdr, metadata?.handheldHdrStandard, metadata?.hdrBaseLayer, preferences.vlcExperimentalFeaturesEnabled, preferences.vlcHdrGpuEnabled, refreshToken)
     val controller = remember(metadata?.route, key) {
         runCatching {
+            // Never touch libVLC while its engine is not on this installation (Modular build).
+            check(VlcEngine.present) { "VLC engine not installed" }
             val previous = (BackgroundPlaybackSession.activeHandle() as? VlcPlaybackController)
                 ?.takeIf { com.ambient.tv.ui.player.sameVideoSettingsPlayback(metadata, BackgroundPlaybackSession.snapshot.value.metadata) }
             val imageOptions = previous?.imageOptions

@@ -188,4 +188,13 @@ class SystemModuleAvailabilityTest {
         SystemModule.entries.forEach { assertEquals(it.id, emptySet<SystemModule>(), SystemModuleHost.requirements(it)) }
         assertTrue(com.ambient.tv.ui.player.backend.MpvBackendAvailability.shown)
     }
+
+    @Test fun vlcIsPresentAndNeverDisabledByTheEngineQuestionInTheFullBuild() {
+        assertTrue(com.ambient.tv.ui.player.backend.VlcEngine.present)
+        val mpv = com.ambient.tv.ui.player.backend.MpvBackendAvailability
+        assertEquals("vlc", mpv.displayed("vlc"))
+        assertEquals(listOf("media3", "vlc", "mpv"), mpv.offered(listOf("media3", "vlc", "mpv")) { it })
+        assertEquals(com.ambient.tv.ui.player.backend.PlaybackBackend.VLC,
+            com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve("vlc"))
+    }
 }

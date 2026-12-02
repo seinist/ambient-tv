@@ -1842,7 +1842,8 @@ private fun shipsNativeLibrary(name: String): Boolean = shippedNativeLibraries.g
 private val shippedNativeLibraries = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
 private fun aboutPlaybackComponents() = listOfNotNull(
-    AboutComponent("VLC", "libVLC", BuildConfig.LIBVLC_VERSION, R.string.settings_about_role_video_engine, "VideoLAN / Maven Central"),
+    AboutComponent("VLC", "libVLC", BuildConfig.LIBVLC_VERSION, R.string.settings_about_role_video_engine, "VideoLAN / Maven Central")
+        .takeIf { com.ambient.tv.ui.player.backend.VlcEngine.present },
     AboutComponent("mpv", "mpv-android", BuildConfig.MPV_ANDROID_VERSION, R.string.settings_about_role_video_engine, "mpv-android / GitHub", BuildConfig.MPV_ANDROID_REF.shortRef())
         .takeIf { com.ambient.tv.ui.player.backend.MpvBackendAvailability.shown },
     AboutComponent("M3", "AndroidX Media3", BuildConfig.MEDIA3_VERSION, R.string.settings_about_role_android_player, "AndroidX / Google"),

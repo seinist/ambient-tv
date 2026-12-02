@@ -152,6 +152,7 @@ internal object HdrOffscreenAnalysis {
             var library: LibVLC? = null
             var player: MediaPlayer? = null
             try {
+                check(VlcEngine.present) { "VLC engine not installed" }
                 val lib = LibVLC(context, ArrayList(options + listOf("--no-audio", "--no-spu",
                     "--no-drop-late-frames", "--no-skip-frames", "--clock-jitter=0")))
                 library = lib

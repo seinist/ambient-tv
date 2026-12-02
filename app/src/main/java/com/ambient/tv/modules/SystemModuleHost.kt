@@ -45,6 +45,8 @@ internal object SystemModuleHost {
     const val LIBRETRODROID_INTERFACE = 1
     /** The FFmpeg build (version and configuration) that MPV and local audio are compiled against. */
     const val FFMPEG_INTERFACE = 1
+    /** JNI between libVLC's Java side (self-built VLC 4 with the Ambient TV patches) and libvlcjni.so. */
+    const val VLC_INTERFACE = 1
 
     /**
      * Packages that must be installed before [module]: they provide libraries it links against.
@@ -122,6 +124,14 @@ internal object SystemModuleHost {
             bundledOverrides = setOf("liblibretrodroid.so"),
             hostInterface = LIBRETRODROID_INTERFACE,
         ))
+        // VLC, only with the self-built AAR that carries the loader hook. FFmpeg is linked into
+        // libvlc.so; SVP and projectM are looked up by name in already loaded libraries.
+        if (BuildConfig.VLC_HOST_LOADER) put(SystemModule.VLC, SystemModuleRuntime.Contract(
+            nativeRoots = setOf("libvlc.so", "libvlcjni.so"),
+            hostLibraries = setOf("libc++_shared.so"),
+            bundledOverrides = setOf("libvlc.so", "libvlcjni.so"),
+            hostInterface = VLC_INTERFACE,
+        ))
         // SVP is used from a package only by a build that does not embed it: the mpv/VLC adapters
         // open it by name, and two copies in one process must never happen. No override entry.
         if (SystemModuleAvailability.external(SystemModule.SVP)) put(SystemModule.SVP, SystemModuleRuntime.Contract(
@@ -135,6 +145,9 @@ internal object SystemModuleHost {
     /** The module storage root is created by the first settings visit or download, never by a load. */
     private fun storageExists(): Boolean =
         app?.let { File(it.noBackupFilesDir, "system-modules").isDirectory } == true
+
+    /** A package was downloaded on this device at some point (the store folder exists). */
+    val hasPackageStorage: Boolean get() = storageExists()
 
     fun initialize(context: Context) {
         val first = synchronized(this) {
