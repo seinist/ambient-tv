@@ -464,6 +464,9 @@ internal class MpvPlaybackEngine(
     private var svpFilterDecided = false
     /** Last adapter reason read from plex-svp metadata; null while interpolating. */
     @Volatile private var svpRuntimeReason: SvpInactiveReason? = null
+    /** Diagnostics only: the last SVP runtime state written to the log (see [logSvpRuntime]). */
+    private var svpLoggedState: String? = null
+    private var svpLogRetryAtMs = 0L
     /** Quality stays on the light preset until that probe survives a short sample. */
     private var svpQualityCleared = false
     /** Probe failed: keep light for the session and do not promote or re-prompt. */
@@ -2447,6 +2450,7 @@ internal class MpvPlaybackEngine(
         if (svpInChain) renderSampleReader.read(MPV_SAMPLE_SVP_RUNTIME)
         val svpBypass = if (svpInChain) renderSampleReader.bypass else 0
         svpRuntimeReason = if (svpInChain) svpRuntimeReason(svpBypass, renderSampleReader.passthrough) else null
+        logSvpRuntime(svpInChain)
         // Do not wait out the frame sample when native already bypassed a heavy mode.
         if (mpvSvpNativeOverloaded(svpBypass, 0L, 0.0) && !svpOverloaded && !renderOverloaded &&
             (renderCheckSignature == null || renderCheckSignature != overloadSuspendedSignature)) {
@@ -2474,6 +2478,33 @@ internal class MpvPlaybackEngine(
             lastLumaShaderEligible = lumaEligible
             updateImageOptions(imageOptions)
         }
+    }
+
+    /**
+     * Diagnostics only, no effect on playback: one log line per change of what plex-svp does,
+     * so an exported log shows whether it interpolates and with which backend and transport.
+     * The metadata is read at most once a second and only until the engine reports a backend.
+     */
+    private fun logSvpRuntime(inChain: Boolean) {
+        if (!inChain) { svpLoggedState = null; return }
+        val reason = svpRuntimeReason
+        if (reason != null) {
+            if (reason.name != svpLoggedState) {
+                svpLoggedState = reason.name
+                Timber.i("%s MPV SVP not interpolating reason=%s", HDR_AUDIT_TAG, reason.name)
+            }
+            return
+        }
+        if (svpLoggedState == "running") return
+        val now = SystemClock.elapsedRealtime()
+        if (now < svpLogRetryAtMs) return
+        svpLogRetryAtMs = now + 1_000L
+        val backend = getPropertyString("vf-metadata/plex-svp/backend")
+        // "off" until the engine exists; the filter has not seen a frame yet.
+        if (backend != "cpu" && backend != "vulkan") return
+        svpLoggedState = "running"
+        Timber.i("%s MPV SVP interpolating backend=%s transport=%s filter=%s", HDR_AUDIT_TAG, backend,
+            getPropertyString("vf-metadata/plex-svp/transport"), activeCpuImageFilters["plex-svp"])
     }
 
     private fun materializeShader(shader: MpvShaderAsset, transferProfile: MpvCasTransferProfile?, gpuNextVulkan: Boolean): File? = runCatching {
