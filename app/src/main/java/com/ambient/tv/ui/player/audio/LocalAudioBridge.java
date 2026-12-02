@@ -10,14 +10,20 @@ public final class LocalAudioBridge {
     static {
         boolean loaded;
         try {
-            // A build without FFmpeg in the APK loads it from the verified package first.
-            com.ambient.tv.modules.SystemModuleHost.INSTANCE.loadFfmpegForApkLibrary();
+            // A build without FFmpeg in the APK loads it from the verified package first. The
+            // app registers that step; this file stays free of app classes (host tests compile it alone).
+            Runnable preload = Preload.hook;
+            if (preload != null) preload.run();
             System.loadLibrary("ambientaudio");
             loaded = true;
         }
         catch (LinkageError | RuntimeException error) { loaded = false; }
-        catch (Exception error) { loaded = false; }
         AVAILABLE = loaded;
+    }
+    /** Set before first use of the bridge; a separate class so that setting it loads nothing. */
+    public static final class Preload {
+        public static volatile Runnable hook;
+        private Preload() {}
     }
     public static native boolean supports(String codec);
     private static native boolean supportsAc3Encoder();

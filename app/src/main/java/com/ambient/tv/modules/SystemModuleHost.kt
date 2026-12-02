@@ -140,7 +140,12 @@ internal object SystemModuleHost {
         val first = synchronized(this) {
             if (app == null) { app = context.applicationContext; true } else false
         }
-        if (first) observeExternalSelections()
+        if (first) {
+            observeExternalSelections()
+            // Local audio links against FFmpeg; a build without FFmpeg in the APK loads the package first.
+            if (SystemModuleAvailability.external(SystemModule.FFMPEG))
+                com.ambient.tv.ui.player.audio.LocalAudioBridge.Preload.hook = Runnable { loadFfmpegForApkLibrary() }
+        }
     }
 
     /**
