@@ -10,13 +10,16 @@ import com.ambient.tv.modules.SystemModuleHost
  * to open any stream, so YouTube and the trailers that play through it exist only with it.
  *
  * [present] is the one question every screen asks before it shows anything of YouTube or
- * trailers. Always true in the Full build.
+ * trailers. It is false only where the build expects the engine as a download (Modular) and no
+ * package is installed. Every other build answers true, as before this question existed:
+ * YouTube's visibility never depended on whether the SmartTube sources were part of the build.
  */
 object YouTubeEngineModule {
     private val engine = SystemModule.SMARTTUBE
 
     val present: Boolean
-        get() = SystemModuleAvailability.present(engine)
+        get() = !SystemModuleAvailability.external(engine) ||
+            SystemModuleAvailability.state(engine).installedVersion != null
 
     /**
      * Registers where J2V8 loads its library from (scripts/patch_smarttube_compat.py): a verified,

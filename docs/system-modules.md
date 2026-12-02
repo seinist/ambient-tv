@@ -330,7 +330,10 @@ adds the loader hook to J2V8's `LibraryLoader` (verified against the pinned
 SharedModules revision); Gradle detects it (`J2V8_HOST_LOADER`) and only then
 lets a Modular build leave the library out.
 
-`YouTubeEngineModule.present` (always true in the Full build):
+`YouTubeEngineModule.present` is false only where the build expects the engine
+as a download and none is installed; every other build answers true, including
+builds made without the SmartTube sources, whose YouTube pages were visible
+before as well (the unit tests caught an earlier version that hid them):
 
 - `AppPreferences.youtubeEnabled` (76 call sites: sidebar, Home, search,
   player entry points, Lounge receiver) and `trailersEnabled` (35 call sites;
