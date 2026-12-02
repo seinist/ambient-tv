@@ -106,6 +106,8 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -1006,6 +1008,10 @@ internal fun ArtworkFallback(
                 ),
             ),
         )
+    // Each label exists once per variant, but only one variant is placed. The card itself carries
+    // the text for accessibility and tests, so the title is exposed exactly once, as before.
+    val silent = Modifier.clearAndSetSemantics { }
+    fun spoken(value: String) = Modifier.semantics { text = androidx.compose.ui.text.AnnotatedString(value) }
     if (icon == null) {
         val label = title.ifBlank { "?" }.take(42)
         androidx.compose.ui.layout.Layout(
@@ -1017,7 +1023,7 @@ internal fun ArtworkFallback(
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(2.dp),
+                    modifier = Modifier.padding(2.dp).then(silent),
                 )
                 Text(
                     text = label,
@@ -1025,10 +1031,10 @@ internal fun ArtworkFallback(
                     textAlign = TextAlign.Center,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(14.dp).then(silent),
                 )
             },
-            modifier = frame,
+            modifier = frame.then(spoken(label)),
         ) { measurables, constraints ->
             val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth.toDp() else Dp.Infinity
             val maxHeight = if (constraints.hasBoundedHeight) constraints.maxHeight.toDp() else Dp.Infinity
@@ -1061,10 +1067,11 @@ internal fun ArtworkFallback(
                     textAlign = TextAlign.Center,
                     maxLines = lines,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = silent,
                 )
             }
         },
-        modifier = frame,
+        modifier = if (hasTitle) frame.then(spoken(title.take(42))) else frame,
     ) { measurables, constraints ->
         val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth.toDp() else Dp.Infinity
         val maxHeight = if (constraints.hasBoundedHeight) constraints.maxHeight.toDp() else Dp.Infinity
