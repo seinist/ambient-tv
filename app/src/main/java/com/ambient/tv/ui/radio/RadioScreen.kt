@@ -171,7 +171,10 @@ fun RadioScreen(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     // NavHost paints before its first RESUMED callback. A reused VM can still hold an
     // old confirmed-empty error; shield the first frame with the requested route's layout.
-    var entryPending by remember(viewModel, requestedSection) { mutableStateOf(true) }
+    // Keyed by the route, not by the shown section: an in-place section switch gets no new
+    // RESUMED callback, so a flag re-armed for it would never clear and the page would show
+    // its loading skeleton forever. selectSection() already publishes that switch's loading state.
+    var entryPending by remember(viewModel, initialSectionKey) { mutableStateOf(true) }
     DisposableEffect(lifecycleOwner, viewModel, requestedSection) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE &&
