@@ -58,7 +58,7 @@ Only SVG `currentColor` accents are replaced at runtime; branding PNGs are expor
 This performs a network check for the managed external components without modifying the project:
 
 - libVLC Android — newest stable Maven release (pre-release/EAP builds are ignored)
-- SmartTube — newest stable GitHub release plus the exact MediaServiceCore and SharedModules submodule commits from that release
+- SmartTube — newest stable GitHub release for the displayed baseline. The engine follows the MediaServiceCore and SharedModules pair from the newest published release, including beta, when MediaServiceCore stays the same or moves forward and the compatibility patches apply.
 - mpv-android — newest stable GitHub release/commit
 - projectM — newest stable GitHub release
 - Spotify native core (`SerafiniJose/rusty`, developer opt-in only via `SPOTIFY_NATIVE=1`; disabled in regular builds because Spotify's audio keys no longer work with librespot) — newest stable GitHub release/tag

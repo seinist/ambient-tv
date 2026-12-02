@@ -12,4 +12,4 @@ python3 scripts/patch_smarttube_compat.py --check --root third_party/smarttube
   :app:testDebugUnitTest :youtubeapi:testDebugUnitTest :sharedutils:testDebugUnitTest \
   :mediaserviceinterfaces:testDebugUnitTest :j2v8:testDebugUnitTest :libretrodroid:testDebugUnitTest \
   :app:checkDebugDuplicateClasses :app:checkReleaseDuplicateClasses :app:minifyReleaseWithR8 \
-  -PAPK_ABI=arm64 -PADB_DEPLOY=false --no-configuration-cache --continue --stacktrace
+  -PAPK_ABI=arm64 -PADB_DEPLOY=false --no-configuration-cache --no-parallel --max-workers=1 --continue --stacktrace

@@ -1123,6 +1123,15 @@ tasks.matching { it.name == "packageRelease" }.configureEach {
 // generateUpdateManifest depends on packageRelease, so Gradle never runs it after a failed packageRelease.
 
 
+// Hilt's Java aggregation processor must read metadata emitted by the Kotlin compiler.
+configurations.matching { it.name.startsWith("hiltAnnotationProcessor") }.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.kotlin" && requested.name == "kotlin-metadata-jvm") {
+            useVersion(libs.versions.kotlin.get())
+        }
+    }
+}
+
 // Guard the resolved runtime graph, not merely the direct dependency declarations.
 configurations.configureEach {
     if (name.endsWith("RuntimeClasspath") && isCanBeResolved) {

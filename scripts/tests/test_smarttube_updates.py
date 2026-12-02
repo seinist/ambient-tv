@@ -61,6 +61,12 @@ class SmartTubeEngineLatestTest(unittest.TestCase):
         self.assertEqual(pins, current)
         self.assertFalse(any("/compare/" in call for call in calls))
 
+    def test_shared_modules_can_update_with_same_media_service_core(self):
+        current = {"SMARTTUBE_MEDIA_SERVICE_REF": NEW_MSC[:10], "SMARTTUBE_SHARED_MODULES_REF": OLD_SHARED}
+        pins, calls = self.latest(current)
+        self.assertEqual(pins, {**current, "SMARTTUBE_SHARED_MODULES_REF": NEW_SHARED})
+        self.assertFalse(any("/compare/" in call for call in calls))
+
     def test_stable_baseline_has_no_engine_pins(self):
         github, _ = fake_github()
         with mock.patch.object(updater, "latest_release", return_value=RELEASES[2]), \
@@ -81,13 +87,14 @@ class SmartTubeEngineApplyTest(unittest.TestCase):
         shutil.copyfile(updater.PROPS, self.props)
         shutil.copyfile(updater.CATALOG, self.catalog)
 
-    def run_apply(self, prepared):
-        new = {"SMARTTUBE_MEDIA_SERVICE_REF": NEW_MSC, "SMARTTUBE_SHARED_MODULES_REF": NEW_SHARED}
+    def run_apply(self, prepared, shared_only=False):
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.object(updater, "ROOT", self.root))
             stack.enter_context(mock.patch.object(updater, "PROPS", self.props))
             stack.enter_context(mock.patch.object(updater, "CATALOG", self.catalog))
             props = updater.load_props()
+            msc = props["SMARTTUBE_MEDIA_SERVICE_REF"] if shared_only else NEW_MSC
+            new = {"SMARTTUBE_MEDIA_SERVICE_REF": msc, "SMARTTUBE_SHARED_MODULES_REF": NEW_SHARED}
             stack.enter_context(mock.patch.object(updater, "smarttube_latest", return_value={
                 key: props[key] for key in ("SMARTTUBE_VERSION", "SMARTTUBE_TAG", "SMARTTUBE_REF")}))
             stack.enter_context(mock.patch.object(updater, "smarttube_engine_latest", return_value=new))
@@ -99,6 +106,7 @@ class SmartTubeEngineApplyTest(unittest.TestCase):
             stack.enter_context(mock.patch.object(updater, "svp_latest", return_value={}))
             stack.enter_context(mock.patch.object(updater, "monogram_latest", return_value={}))
             stack.enter_context(mock.patch.object(updater, "libretrodroid_latest", return_value={}))
+            stack.enter_context(mock.patch.object(updater, "moonlight_latest", return_value={}))
             stack.enter_context(mock.patch.object(updater.svp, "verify"))
             stack.enter_context(mock.patch.object(updater.svp, "UPDATE_FILES", ()))
             prepare = stack.enter_context(mock.patch.object(updater, "prepare_smarttube", side_effect=[prepared, True]))
@@ -118,6 +126,15 @@ class SmartTubeEngineApplyTest(unittest.TestCase):
         for key in updater.SMARTTUBE_ENGINE_KEYS:
             self.assertEqual(after[key], before[key])
         self.assertEqual(prepare.call_count, 2)
+
+    def test_shared_modules_only_update_is_checked_and_rolled_back_on_failure(self):
+        for prepared in (False, True):
+            with self.subTest(prepared=prepared):
+                before, after, prepare = self.run_apply(prepared=prepared, shared_only=True)
+                self.assertEqual(after["SMARTTUBE_MEDIA_SERVICE_REF"], before["SMARTTUBE_MEDIA_SERVICE_REF"])
+                expected_shared = NEW_SHARED if prepared else before["SMARTTUBE_SHARED_MODULES_REF"]
+                self.assertEqual(after["SMARTTUBE_SHARED_MODULES_REF"], expected_shared)
+                self.assertEqual(prepare.call_count, 1 if prepared else 2)
 
 
 if __name__ == "__main__":

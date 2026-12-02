@@ -139,8 +139,8 @@ def smarttube_engine_latest(current: dict[str, str]) -> dict[str, str]:
     """
     YouTube engine pair (MediaServiceCore + SharedModules) from the newest SmartTube release,
     Beta included: YouTube player changes are fixed in Betas weeks before the next Stable, and a
-    Stable-only engine stops resolving streams (HTTP 403). Taken as the pair upstream shipped,
-    and only when MediaServiceCore moves forward, so a hand-picked newer pin is never undone.
+    Stable-only engine stops resolving streams (HTTP 403). Use the pair upstream shipped when
+    MediaServiceCore stays the same or moves forward, preserving hand-picked newer engine pins.
     """
     keep = {key: current[key] for key in SMARTTUBE_ENGINE_KEYS if current.get(key)}
     releases = github(f"/repos/{SMARTTUBE_REPO}/releases?per_page=30")
@@ -154,8 +154,10 @@ def smarttube_engine_latest(current: dict[str, str]) -> dict[str, str]:
     old = keep.get("SMARTTUBE_MEDIA_SERVICE_REF", "")
     if len(keep) == len(SMARTTUBE_ENGINE_KEYS):
         if same_pin(old, msc, "SMARTTUBE_MEDIA_SERVICE_REF"):
-            return keep
-        if github(f"/repos/{MEDIA_SERVICE_REPO}/compare/{old}...{msc}").get("status") != "ahead":
+            msc = old
+            if same_pin(keep["SMARTTUBE_SHARED_MODULES_REF"], shared, "SMARTTUBE_SHARED_MODULES_REF"):
+                return keep
+        elif github(f"/repos/{MEDIA_SERVICE_REPO}/compare/{old}...{msc}").get("status") != "ahead":
             return keep
     return {"SMARTTUBE_MEDIA_SERVICE_REF": msc, "SMARTTUBE_SHARED_MODULES_REF": shared}
 
@@ -521,8 +523,9 @@ def main() -> int:
                 current.update(old_smarttube_engine)
                 svp.apply_files({PROPS: render_props(current).encode()})
                 prepare_smarttube()
-                print(f"WARNING: SmartTube engine kept at MediaServiceCore {old_smarttube_engine['SMARTTUBE_MEDIA_SERVICE_REF']}: "
-                      f"the compat patchset does not apply to {latest['SMARTTUBE_MEDIA_SERVICE_REF']}. Update "
+                print("WARNING: SmartTube engine pins restored because the compat patchset does not apply to "
+                      f"MediaServiceCore {latest['SMARTTUBE_MEDIA_SERVICE_REF']} with "
+                      f"SharedModules {latest['SMARTTUBE_SHARED_MODULES_REF']}. Update "
                       "scripts/patch_smarttube_compat.py, then set SMARTTUBE_MEDIA_SERVICE_REF and "
                       "SMARTTUBE_SHARED_MODULES_REF by hand.")
         if include_svp:
