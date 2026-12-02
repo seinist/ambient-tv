@@ -133,8 +133,18 @@ internal fun GamesSettingsScreen(
     fun formatBytes(bytes: Long): String = android.text.format.Formatter.formatShortFileSize(context, bytes)
     val databaseSummary = storage?.let { stringResource(R.string.game_name_databases_summary,
         it.databases.size, java.text.NumberFormat.getIntegerInstance().format(it.databases.values.sum())) } ?: unknownStorage
-    val coreSummary = storage?.let { stringResource(R.string.games_storage_cores_status, it.cores, formatBytes(it.coreBytes)) } ?: unknownStorage
-    val shaderSummary = storage?.let { stringResource(R.string.games_storage_shaders_status, it.shaderPacks, it.shaderPresets) } ?: unknownStorage
+    val pendingUpdates by entry.packageUpdates().state.collectAsState()
+    // At most one channel check a day; otherwise this only restores the last finding.
+    LaunchedEffect(Unit) {
+        try {
+            entry.packageUpdates().check()
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { }
+    }
+    val coreUpdates = if (pendingUpdates.cores > 0) " · " + stringResource(R.string.games_updates_cores, pendingUpdates.cores) else ""
+    val shaderUpdates = if (pendingUpdates.shaders) " · " + stringResource(R.string.games_updates_shaders) else ""
+    val coreSummary = (storage?.let { stringResource(R.string.games_storage_cores_status, it.cores, formatBytes(it.coreBytes)) } ?: unknownStorage) + coreUpdates
+    val shaderSummary = (storage?.let { stringResource(R.string.games_storage_shaders_status, it.shaderPacks, it.shaderPresets) } ?: unknownStorage) + shaderUpdates
     val biosSummary = storage?.let { stringResource(R.string.games_storage_bios_status, it.biosFiles) } ?: unknownStorage
     val filesSummary = storage?.let { stringResource(R.string.games_storage_files_status, it.systemFiles, formatBytes(it.systemBytes)) } ?: unknownStorage
     val artworkSummary = storage?.let { stringResource(R.string.games_storage_artwork_status,
@@ -321,7 +331,7 @@ internal fun GamesSettingsScreen(
                         SettingsNavigationRow(
                             modifier = gamingSettingsFocus(focusMemory, focusPage, "games-storage"),
                             title = stringResource(R.string.games_settings_storage_heading),
-                            summary = cacheSummary,
+                            summary = cacheSummary + shaderUpdates,
                             icon = Icons.Filled.Storage,
                             onClick = { openRoot(GamesSettingsPage.STORAGE) },
                         )
