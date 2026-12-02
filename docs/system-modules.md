@@ -44,6 +44,38 @@ MPV share native interfaces with VLC), and the packaging and publication
 pipeline. A local Modular build must produce the engine packages it leaves out
 of the APK (owner requirement). Nothing has been validated on a device.
 
+## An absent engine shows nothing (owner requirement)
+
+When an engine is not present, nothing of it may appear anywhere: no sidebar
+entry, Home row, settings page or switch, search source, player option,
+reminder, Companion or backup entry. Only the place where a system is added may
+mention it. Every screen asks one question, `SystemModuleAvailability.present()`:
+the engine is embedded in the APK, or a downloaded package is selected. An
+engine's migration is complete only with a checked list of every place it
+becomes visible.
+
+### Spotify receiver: where it becomes visible
+
+All of these depend on `present(SPOTIFY)`; in the Full build that equals the
+former `BuildConfig.SPOTIFY_ENABLED`, so nothing changes there.
+
+Directly:
+- the list of systems that can be added or shown (`SystemIdentity`)
+- the Spotify settings category (`SettingsHub`)
+- the credits entry under About (`SettingsScreen`)
+- `AppPreferences.spotifyEnabled` (engine present **and** switched on by the user)
+
+Through `AppPreferences.spotifyEnabled`:
+- sidebar entry, menu order dialog and start navigation (`SidebarViewModel`, `Sidebar`, `MenuOrderDialog`)
+- Home rows (`HomeViewModel`)
+- search source and results (`SearchViewModel`)
+- settings pages and their state (`SettingsSystemPages`, `SettingsViewModel`, `SettingsUiState`)
+- the receiver service at app start and on TV wake (`AmbientTvApplication`, `MainActivity`)
+- Companion playback requests (`MainActivity`)
+- the local-network permission reason (`LocalNetworkAccess`)
+
+Not yet checked on a device with the engine absent; that needs the Modular build.
+
 ## Interface numbers instead of source fingerprints
 
 A package is bound to the app by a small number per engine, not by a hash of

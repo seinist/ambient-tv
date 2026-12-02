@@ -467,7 +467,7 @@ class AppPreferences @Inject constructor(
 
     var spotifyEnabled: Boolean
         // Off in builds without Spotify (SPOTIFY_NATIVE): every menu, row and search checks this.
-        get() = com.ambient.tv.BuildConfig.SPOTIFY_ENABLED && prefs.getBoolean(KEY_SPOTIFY_ENABLED, false)
+        get() = com.ambient.tv.modules.SystemModuleAvailability.present(com.ambient.tv.modules.SystemModule.SPOTIFY) && prefs.getBoolean(KEY_SPOTIFY_ENABLED, false)
         set(value) = prefs.edit { putBoolean(KEY_SPOTIFY_ENABLED, value) }
 
     var radioEnabled: Boolean by booleanPref(KEY_RADIO_ENABLED, false)

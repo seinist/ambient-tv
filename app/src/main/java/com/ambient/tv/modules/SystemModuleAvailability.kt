@@ -37,6 +37,14 @@ internal object SystemModuleAvailability {
         SystemModule.MOONLIGHT -> BuildConfig.MOONLIGHT_MODULE_BUNDLED
     }
 
+    /**
+     * Whether the engine exists on this installation at all: embedded in the APK, or a
+     * downloaded package is selected. This is the one question every screen asks before it
+     * shows anything of an engine (sidebar, Home, settings, search, player options). Memory
+     * only, safe from UI getters. In the Full build it equals the former build constant.
+     */
+    fun present(module: SystemModule): Boolean = bundled(module) || state(module).installedVersion != null
+
     private val registry = ModuleAvailabilityRegistry(::bundled)
     val states get() = registry.states
     fun state(module: SystemModule) = registry.state(module)

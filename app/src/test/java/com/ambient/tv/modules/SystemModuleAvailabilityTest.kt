@@ -104,4 +104,16 @@ class SystemModuleAvailabilityTest {
         assertTrue(registry.state(module).restartRequired)
         assertEquals(4L, registry.state(module).installedVersion)
     }
+
+    @Test fun anEngineIsPresentWhenEmbeddedOrWhenAPackageIsSelected() {
+        // Full build: presence equals what the APK embeds, for every engine.
+        SystemModule.entries.forEach { module ->
+            assertEquals(module.id, SystemModuleAvailability.bundled(module), SystemModuleAvailability.present(module))
+        }
+        // The rule itself, independent of this build: a selected package makes a missing engine present.
+        val registry = ModuleAvailabilityRegistry { false }
+        assertNull(registry.state(SystemModule.SPOTIFY).installedVersion)
+        registry.observeSelection(SystemModule.SPOTIFY, 7L)
+        assertEquals(7L, registry.state(SystemModule.SPOTIFY).installedVersion)
+    }
 }
