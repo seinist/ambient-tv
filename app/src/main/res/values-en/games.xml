@@ -148,6 +148,12 @@
     <string name="games_core_from_file">From %1$s · %2$s</string>
     <string name="games_core_update">Reload</string>
     <string name="games_core_download_failed">%1$s could not be loaded: %2$s</string>
+    <string name="games_cores_update_all">Update all loaded cores</string>
+    <string name="games_cores_update_all_hint">Updates every core that is already loaded to the newest build of its variant. Cores that are not loaded are not fetched; local imports stay unchanged.</string>
+    <string name="games_cores_update_all_progress">Checking %1$d of %2$d: %3$s</string>
+    <string name="games_cores_update_all_none">No loaded cores to update.</string>
+    <string name="games_cores_update_all_done">%1$d updated, %2$d already current.</string>
+    <string name="games_cores_update_all_failed">%1$d updated, %2$d already current. Failed: %3$s</string>
     <string name="games_core_options_unknown">The options show once a game has run with this core.</string>
     <string name="games_core_options_hint">They apply to every game with this core. Games with their own values keep them.</string>
     <string name="games_core_option_default">%1$s (default)</string>
