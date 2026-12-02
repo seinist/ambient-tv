@@ -39,7 +39,7 @@ internal object SystemModuleAvailability {
         SystemModule.SMARTTUBE -> BuildConfig.SMARTTUBE_BUNDLED
         SystemModule.MONOGRAM -> BuildConfig.MONOGRAM_NATIVE
         SystemModule.SPOTIFY -> BuildConfig.SPOTIFY_ENABLED
-        SystemModule.PROJECTM, SystemModule.MPV, SystemModule.SVP -> true
+        SystemModule.PROJECTM, SystemModule.MPV, SystemModule.SVP, SystemModule.FFMPEG -> true
         SystemModule.SHADERS -> BuildConfig.SHADER_RUNTIME_BUNDLED
         SystemModule.MOONLIGHT -> BuildConfig.MOONLIGHT_MODULE_BUNDLED
     }

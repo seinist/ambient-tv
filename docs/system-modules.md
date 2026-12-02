@@ -209,6 +209,45 @@ the engine is absent.
 
 Not hidden: the generic controller page, which other systems use as well.
 
+### FFmpeg: a package other engines link against
+
+Libraries: `libavcodec`, `libavformat`, `libavfilter`, `libavutil`,
+`libswresample`, `libswscale`, and where the build produces them `libavdevice`,
+`libpostproc`, `libplacebo`. MPV and the APK's local audio library link against
+them, so, like SVP, FFmpeg comes from a package **only in a build that does not
+embed it** (Modular). The Full build has no FFmpeg contract (test).
+
+How a package may use libraries of another package, without a new catalog
+format: an engine package already pins every non-system library it links
+against by SHA-256 (`hostNativeSha256`). Until now only the APK could satisfy
+such a pin. Now, only when the APK does not contain the library, the selected
+and authenticated package of a dependency that the host contract names
+(`allowedModuleDependencies`) may satisfy it, if the library inside that
+package has exactly the pinned hash. Because the FFmpeg and MPV packages are
+cut from the same Full APKs, the hashes match. The same MPV package therefore
+works in the Full build (FFmpeg in the APK) and in the Modular build (FFmpeg
+package).
+
+The rule is applied at every point that already checked a pin: before a
+download (`matchesHost`), at installation (`validateCandidate` /
+`validateContract`), before loading (`hostLoadOrder`, name ownership) and at
+activation (`requireProvidersActive`: the providing package is loaded,
+unchanged and still the selected one). A dependency package is loaded completely
+before anything of the dependent package is prepared. APK libraries may never
+link into a downloaded package. Unit tests cover the ordering rule.
+
+- Installing MPV installs FFmpeg first; FFmpeg cannot be removed while MPV is
+  installed.
+- MPV is shown only while FFmpeg is present too.
+- Local audio loads FFmpeg from the package before its own library; without it
+  `LocalAudioBridge.AVAILABLE` is false and playback uses the platform decoders,
+  which is the existing fallback.
+
+Limits: an MPV package stays bound to one exact FFmpeg build (hash), so MPV and
+FFmpeg are updated together. Rolling FFmpeg back alone makes MPV refuse to load
+until both match again. Not device-tested; the loader extension has not had the
+line-by-line security review yet.
+
 ## Interface numbers instead of source fingerprints
 
 A package is bound to the app by a small number per engine, not by a hash of

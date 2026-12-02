@@ -1330,6 +1330,15 @@ package_engine_packages() {
             package_one projectm PROJECTM_INTERFACE "$projectm_src"/LICENSE* "$projectm_src"/COPYING*
         fi
     fi
+    if [[ "${SKIP_MPV_NATIVE:-0}" != 1 ]]; then
+        local ffmpeg_src="${MPV_BUILD_ROOT:-$ROOT_DIR/.native/mpv-android}/buildscripts/deps/ffmpeg"
+        if [[ -n "${FFMPEG_ENGINE_LICENSES:-}" ]]; then
+            # shellcheck disable=SC2086
+            package_one ffmpeg FFMPEG_INTERFACE $FFMPEG_ENGINE_LICENSES
+        else
+            package_one ffmpeg FFMPEG_INTERFACE "$ffmpeg_src"/COPYING* "$ffmpeg_src"/LICENSE*
+        fi
+    fi
     package_one libretrodroid LIBRETRODROID_INTERFACE "$ROOT_DIR"/scripts/patches/libretrodroid/ENGINE-NOTICE.txt \
         "$ROOT_DIR"/third_party/libretrodroid/LICENSE*
     [[ "$packaged" == 1 ]] ||

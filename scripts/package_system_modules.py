@@ -6,7 +6,7 @@ package then contains exactly the libraries the Full build ships. This tool writ
 ABI and the catalog (manifest.json). Signing is separate; this tool never handles a private key.
 
 Engines are added here together with their app-side migration (docs/system-modules.md). So far:
-the Spotify receiver, the Moonlight core, the Vulkan Slang runtime, MPV, SVP, projectM and the game engine (LibretroDroid).
+the Spotify receiver, the Moonlight core, the Vulkan Slang runtime, MPV, SVP, projectM, the game engine (LibretroDroid) and FFmpeg.
 """
 import argparse
 import hashlib
@@ -27,6 +27,11 @@ NATIVE_ROOTS = {
     "svp": ("libambientsvp.so",),
     "projectm": ("libprojectM-4.so", "libambientprojectm.so"),
     "libretrodroid": ("liblibretrodroid.so",),
+    "ffmpeg": ("libavcodec.so", "libavformat.so", "libavfilter.so", "libavutil.so", "libswresample.so", "libswscale.so"),
+}
+# Parts of an engine that exist only in some builds; packaged when the Full APK contains them.
+OPTIONAL_ROOTS = {
+    "ffmpeg": ("libavdevice.so", "libpostproc.so", "libplacebo.so"),
 }
 HOST_LIBRARIES = {
     "spotify": {"libc++_shared.so"},
@@ -40,6 +45,8 @@ HOST_LIBRARIES = {
     "svp": set(),
     "projectm": {"libc++_shared.so"},
     "libretrodroid": {"libc++_shared.so", "libadrenotools.so", "liboboe.so"},
+    "ffmpeg": {"libc++_shared.so", "libass.so", "libfreetype.so", "libharfbuzz.so", "libfribidi.so",
+               "libssl.so", "libcrypto.so"},
 }
 PLATFORM = {
     "libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so",
@@ -127,7 +134,7 @@ def native_module(out, module, version, apks, licenses, interface, abis=ABIS):
         raise ValueError("unknown ABI")
     entries = []
     seen = set()
-    roots = NATIVE_ROOTS[module]
+    required = NATIVE_ROOTS[module]
     allowed = HOST_LIBRARIES[module]
     for apk in apks:
         with zipfile.ZipFile(apk) as archive:
@@ -136,8 +143,9 @@ def native_module(out, module, version, apks, licenses, interface, abis=ABIS):
                 raise ValueError(f"duplicate APK entries: {apk}")
             for abi in ABIS:
                 prefix = f"lib/{abi}/"
-                if prefix + roots[0] not in names:
+                if prefix + required[0] not in names:
                     continue
+                roots = required + tuple(name for name in OPTIONAL_ROOTS.get(module, ()) if prefix + name in names)
                 if abi in seen:
                     raise ValueError(f"duplicate APK ABI: {abi}")
                 seen.add(abi)

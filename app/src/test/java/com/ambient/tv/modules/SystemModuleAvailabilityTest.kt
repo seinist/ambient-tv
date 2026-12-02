@@ -180,4 +180,12 @@ class SystemModuleAvailabilityTest {
         assertTrue(com.ambient.tv.games.GameEngine.present)
         assertEquals(SystemModule.LIBRETRODROID, engineOf(com.ambient.tv.ui.common.MediaSystem.ROMM))
     }
+
+    @Test fun ffmpegIsNeverTakenFromAPackageInABuildThatEmbedsIt() {
+        // Full build: FFmpeg has no contract, MPV requires nothing, and nothing links across packages.
+        assertFalse(SystemModule.FFMPEG in SystemModuleHost.supported)
+        assertTrue(SystemModuleAvailability.present(SystemModule.FFMPEG))
+        SystemModule.entries.forEach { assertEquals(it.id, emptySet<SystemModule>(), SystemModuleHost.requirements(it)) }
+        assertTrue(com.ambient.tv.ui.player.backend.MpvBackendAvailability.shown)
+    }
 }

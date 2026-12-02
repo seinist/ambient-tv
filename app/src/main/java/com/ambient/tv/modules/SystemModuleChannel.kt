@@ -20,7 +20,9 @@ enum class SystemModule(val id: String) {
     LIBRETRODROID("libretrodroid"),
     PROJECTM("projectm"),
     SVP("svp"),
-    SHADERS("shaders");
+    SHADERS("shaders"),
+    /** FFmpeg (and libplacebo when built shared): libraries MPV and local audio link against. */
+    FFMPEG("ffmpeg");
 
     companion object {
         fun fromId(id: String): SystemModule? = entries.firstOrNull { it.id == id }

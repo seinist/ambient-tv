@@ -9,8 +9,14 @@ public final class LocalAudioBridge {
     public static final boolean AVAILABLE;
     static {
         boolean loaded;
-        try { System.loadLibrary("ambientaudio"); loaded = true; }
-        catch (LinkageError error) { loaded = false; }
+        try {
+            // A build without FFmpeg in the APK loads it from the verified package first.
+            com.ambient.tv.modules.SystemModuleHost.INSTANCE.loadFfmpegForApkLibrary();
+            System.loadLibrary("ambientaudio");
+            loaded = true;
+        }
+        catch (LinkageError | RuntimeException error) { loaded = false; }
+        catch (Exception error) { loaded = false; }
         AVAILABLE = loaded;
     }
     public static native boolean supports(String codec);

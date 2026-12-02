@@ -119,6 +119,7 @@ private fun ModuleDialog(initial: SystemModule? = null, dismiss: () -> Unit) {
                     SystemModule.SPOTIFY -> "Spotify (Rusty)"
                     SystemModule.MOONLIGHT -> "Moonlight"
                     SystemModule.LIBRETRODROID -> "LibretroDroid"
+                    SystemModule.FFMPEG -> "FFmpeg"
                     SystemModule.MONOGRAM -> "Monogram"
                     else -> module.id
                 }

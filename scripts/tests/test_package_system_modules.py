@@ -199,6 +199,40 @@ class SystemModulePackageTest(unittest.TestCase):
             with dependencies({"libmpv.so": {"libambientsvp.so"}}), self.assertRaisesRegex(ValueError, "unapproved"):
                 packages.native_module(other, "mpv", 1, [apk], [notice], 1)
 
+    def test_ffmpeg_packages_optional_libraries_only_where_the_apk_has_them(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            apk = root / "full.apk"
+            required = packages.NATIVE_ROOTS["ffmpeg"]
+            with zipfile.ZipFile(apk, "w") as archive:
+                for abi in packages.ABIS:
+                    for name in required + ("libmpv.so", "libc++_shared.so"):
+                        archive.writestr(f"lib/{abi}/{name}", f"{name}-{abi}".encode())
+                    if abi == "arm64-v8a":
+                        archive.writestr(f"lib/{abi}/libplacebo.so", b"placebo")
+            notice = root / "NOTICE"
+            notice.write_text("licence")
+            out = root / "out"
+            out.mkdir()
+            needed = {"libavcodec.so": {"libavutil.so", "libswresample.so"}, "libplacebo.so": {"libc++_shared.so"}}
+            with dependencies(needed):
+                entries = {e["abi"]: e for e in packages.native_module(out, "ffmpeg", 1, [apk], [notice], 1)}
+            with zipfile.ZipFile(out / entries["arm64-v8a"]["asset"]) as archive:
+                self.assertIn("lib/libplacebo.so", archive.namelist())
+            self.assertEqual(set(entries["arm64-v8a"]["hostNativeSha256"]), {"libc++_shared.so"})
+            with zipfile.ZipFile(out / entries["x86"]["asset"]) as archive:
+                self.assertEqual(sorted(archive.namelist()),
+                                 sorted(["lib/" + name for name in required] + ["licenses/NOTICE"]))
+            # MPV keeps pinning exactly these libraries by hash; nothing of FFmpeg is copied into it.
+            mpv = root / "mpv"
+            mpv.mkdir()
+            with zipfile.ZipFile(apk, "a") as archive:
+                for abi in packages.ABIS:
+                    archive.writestr(f"lib/{abi}/libambientmpv.so", b"shim")
+            with dependencies({"libmpv.so": {"libavcodec.so"}, "libavcodec.so": {"libavutil.so"}}):
+                entry = packages.native_module(mpv, "mpv", 1, [apk], [notice], 1)[0]
+            self.assertEqual(set(entry["hostNativeSha256"]), {"libavcodec.so", "libavutil.so"})
+
     def test_catalog_matches_the_app_side_schema(self):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)

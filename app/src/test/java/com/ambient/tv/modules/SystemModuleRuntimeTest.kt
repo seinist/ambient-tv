@@ -206,6 +206,29 @@ class SystemModuleRuntimeTest {
         assertEquals(beforeShared, shared)
     }
 
+    @Test fun librariesOfADependencyPackageAreNeitherApkOwnedNorLoadedTwice() {
+        fun lib(name: String, vararg needed: String) = SystemModuleBinary.Native(name, needed.toSet())
+        // An engine that links FFmpeg (from the FFmpeg package) and the C++ runtime (from the APK).
+        val module = mapOf("libengine.so" to lib("libengine.so", "libavcodec.so", "libc++_shared.so", "libc.so"))
+        val host = mapOf("libc++_shared.so" to lib("libc++_shared.so", "libc.so"))
+        val provided = setOf("libavcodec.so", "libavutil.so")
+        // Only the APK-owned library is in the load order; the provided ones are already loaded.
+        assertEquals(listOf("libc++_shared.so"), SystemModuleRuntime.sharedHostOrder(module, host, provided))
+        // Without the declaration the same link is refused, exactly as before.
+        reject { SystemModuleRuntime.sharedHostOrder(module, host) }
+        // A provided name may not also be claimed by the package, by the APK set, or be a platform library.
+        reject { SystemModuleRuntime.sharedHostOrder(module, host, provided + "libengine.so") }
+        reject { SystemModuleRuntime.sharedHostOrder(module, host, provided + "libc++_shared.so") }
+        reject { SystemModuleRuntime.sharedHostOrder(module, host, provided + "libc.so") }
+        // An APK library must never depend on a downloaded one.
+        reject {
+            SystemModuleRuntime.sharedHostOrder(module,
+                mapOf("libc++_shared.so" to lib("libc++_shared.so", "libavutil.so")), provided)
+        }
+        // Every APK-owned pin must still be used.
+        reject { SystemModuleRuntime.sharedHostOrder(module, host + ("libunused.so" to lib("libunused.so")), provided) }
+    }
+
     @Test fun hostNativeClosureIsExactAndOrderedBeforeModuleActivation() {
         fun lib(name: String, vararg needed: String) = SystemModuleBinary.Native(name, needed.toSet())
         val module = mapOf("libengine.so" to lib("libengine.so", "libavcodec.so", "libc.so"))

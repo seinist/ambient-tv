@@ -34,6 +34,9 @@ internal class SystemModuleRuntime(
         // Native-only mode is for host-owned JNI bindings with no bundled
         // alternative in this process. DEX adapters load their own JNI/JNA.
         val nativeRoots: Set<String> = emptySet(),
+        // Native-only libraries a package may additionally contain (build-dependent parts of
+        // one engine). Everything else in a package is still refused.
+        val optionalNativeRoots: Set<String> = emptySet(),
         val assetOnly: Boolean = false,
         // Explicit APK-owned ABI dependencies are never replaced by a module.
         val hostLibraries: Set<String> = emptySet(),
@@ -84,6 +87,14 @@ internal class SystemModuleRuntime(
         }
         if (loading) throw SystemModuleTrustException("Recursive module runtime activation")
         if (module in failed) throw SystemModuleTrustException("Module activation failed; restart required")
+        // Packages that provide libraries this one pins (and the APK lacks) are loaded first,
+        // completely and on their own, before anything of this package is prepared.
+        for (dependency in providers(contractFor(module, selected.build), selected.build)) {
+            if (dependency in active) continue
+            val pkg = selectedProvider(dependency)
+                ?: throw SystemModuleTrustException("Required module not installed: ${dependency.id}")
+            load(dependency, pkg)
+        }
         loading = true
         try {
             // The caller holds a process lease, so the exact authenticated
@@ -113,7 +124,8 @@ internal class SystemModuleRuntime(
                     // host-loader native roots and APK-owned dependencies
                     // must be disjoint across the complete graph.
                     if (contract.entryClass == null)
-                        reserveGlobalNativeNames(id, files.native.keys, files.build.hostNativeSha256.keys,
+                        reserveGlobalNativeNames(id, files.native.keys,
+                            files.build.hostNativeSha256.keys - providedNames(contract, files.build),
                             reserved, reservedHost)
                     SystemModuleMaterializer.verifyFiles(files)
                 }
@@ -127,7 +139,8 @@ internal class SystemModuleRuntime(
                     // native names even on failure: constructors may have run.
                     val contract = contractFor(id, files.build)
                     if (contract.entryClass == null)
-                        reserveGlobalNativeNames(id, files.native.keys, files.build.hostNativeSha256.keys,
+                        reserveGlobalNativeNames(id, files.native.keys,
+                            files.build.hostNativeSha256.keys - providedNames(contract, files.build),
                             nativeOwners, reservedHostLibraries)
                     try {
                         SystemModuleMaterializer.verifyFiles(files)
@@ -160,12 +173,51 @@ internal class SystemModuleRuntime(
             !dependenciesAllowed(contract, build) ||
             !contract.hostLibraries.containsAll(build.hostNativeSha256.keys)) return false
         if (contract.entryClass != null && build.hostNativeSha256.isNotEmpty()) return false
-        val bundled = hostLoader as? BaseDexClassLoader
         return build.hostNativeSha256.all { (name, hash) ->
-            val location = bundled?.findLibrary(name.removePrefix("lib").removeSuffix(".so"))
+            val location = hostLocation(contract, name)
             location != null && hostLibraryHash(location) == hash
         }
     }
+
+    /** The APK's copy of [name], or null when this APK does not contain it. */
+    private fun apkLocation(name: String): String? =
+        (hostLoader as? BaseDexClassLoader)?.findLibrary(name.removePrefix("lib").removeSuffix(".so"))
+
+    /** The reviewed dependency of [contract] whose package provides [name]; null when none does. */
+    private fun provider(contract: Contract, name: String): SystemModule? =
+        contract.allowedModuleDependencies.firstOrNull { module ->
+            contracts[module]?.let { name in it.nativeRoots || name in it.optionalNativeRoots } == true
+        }
+
+    /**
+     * Where a library that a package pins by hash comes from: the APK, or, only when the APK
+     * does not contain it, the selected and authenticated package of a reviewed dependency
+     * (the library inside that package's archive). The caller compares the hash, so a package
+     * loads only against the exact binary it was built with, whichever of the two holds it.
+     */
+    private fun hostLocation(contract: Contract, name: String): String? {
+        apkLocation(name)?.let { return it }
+        val module = provider(contract, name) ?: return null
+        val pkg = selectedProvider(module)?.takeIf { store.isHostCompatible(it.build) } ?: return null
+        return pkg.archive.absolutePath + "!/lib/" + name
+    }
+
+    // A provider's archive is authenticated once per selection; later calls only compare the
+    // stored selection (no archive hashing) and re-authenticate when it changed.
+    private val verifiedProviders = java.util.concurrent.ConcurrentHashMap<SystemModule, SystemModuleStore.Package>()
+    private fun selectedProvider(module: SystemModule): SystemModuleStore.Package? {
+        val selected = store.selectedMetadata(module) ?: run { verifiedProviders.remove(module); return null }
+        verifiedProviders[module]?.takeIf { it.build == selected }?.let { return it }
+        return store.current(module)?.also { verifiedProviders[module] = it }
+    }
+
+    /** Pinned libraries of [build] that a dependency package provides instead of the APK. */
+    private fun providedNames(contract: Contract, build: SystemModuleBuild): Set<String> =
+        build.hostNativeSha256.keys.filterTo(mutableSetOf()) { apkLocation(it) == null && provider(contract, it) != null }
+
+    /** Dependencies whose packages must be loaded before [build], in a stable order. */
+    private fun providers(contract: Contract, build: SystemModuleBuild): List<SystemModule> =
+        providedNames(contract, build).mapNotNull { provider(contract, it) }.distinct().sortedBy { it.id }
 
     /** Validate without initializing classes or invoking the linker. */
     fun validateCandidate(module: SystemModule, pkg: SystemModuleStore.Package) {
@@ -209,7 +261,8 @@ internal class SystemModuleRuntime(
                     throw SystemModuleTrustException("Module DEX defines foreign classes or lacks its entrypoint")
             }
             contract.nativeRoots.isNotEmpty() -> {
-                if (files.dex.isNotEmpty() || files.native.keys != contract.nativeRoots)
+                if (files.dex.isNotEmpty() || !files.native.keys.containsAll(contract.nativeRoots) ||
+                    !(contract.nativeRoots + contract.optionalNativeRoots).containsAll(files.native.keys))
                     throw SystemModuleTrustException("Native-only package does not match host contract")
                 val bundled = hostLoader as? BaseDexClassLoader
                 if (files.native.keys.any { name ->
@@ -219,15 +272,15 @@ internal class SystemModuleRuntime(
                 if (!contract.hostLibraries.containsAll(files.build.hostNativeSha256.keys))
                     throw SystemModuleTrustException("Host native fingerprint contract mismatch")
                 for ((name, hash) in files.build.hostNativeSha256) {
-                    val location = bundled?.findLibrary(name.removePrefix("lib").removeSuffix(".so"))
+                    val location = hostLocation(contract, name)
                         ?: throw SystemModuleTrustException("Required host library unavailable")
                     if (hostLibraryHash(location) != hash)
                         throw SystemModuleTrustException("Host native dependency fingerprint mismatch")
                 }
                 if (contract.requireSoname && files.native.any { (name, binary) -> binary.soname != name })
                     throw SystemModuleTrustException("Native runtime requires matching ELF SONAME")
-                hostLoadOrder(files)
-                nativeOrder(files.native, contract.nativeRoots)
+                hostLoadOrder(files, contract)
+                nativeOrder(files.native, files.native.keys)
             }
             else -> if (files.dex.isNotEmpty() || files.native.isNotEmpty() || files.build.hostNativeSha256.isNotEmpty())
                 throw SystemModuleTrustException("Executable code or native dependency in asset-only module")
@@ -302,16 +355,31 @@ internal class SystemModuleRuntime(
             }
         }
 
-    private fun hostLoadOrder(files: SystemModuleMaterializer.Materialized): List<String> {
-        val bundled = hostLoader as? BaseDexClassLoader
-        val host = files.build.hostNativeSha256.keys.associateWith { name ->
+    /**
+     * APK-owned libraries to load before the package, in dependency order. Libraries that a
+     * dependency package provides are not loaded here: that package is already active.
+     */
+    private fun hostLoadOrder(files: SystemModuleMaterializer.Materialized, contract: Contract): List<String> {
+        val provided = providedNames(contract, files.build)
+        val host = (files.build.hostNativeSha256.keys - provided).associateWith { name ->
             if (nativeOwners.containsKey(name))
                 throw SystemModuleTrustException("Host native dependency is already owned by a module")
-            val location = bundled?.findLibrary(name.removePrefix("lib").removeSuffix(".so"))
+            val location = apkLocation(name)
                 ?: throw SystemModuleTrustException("Required host library unavailable")
             hostLibraryElf(location, files.build.abi)
         }
-        return sharedHostOrder(files.native, host)
+        return sharedHostOrder(files.native, host, provided)
+    }
+
+    /** Before activation: every provided library belongs to an active, still selected dependency. */
+    private fun requireProvidersActive(files: SystemModuleMaterializer.Materialized, contract: Contract) {
+        for (name in providedNames(contract, files.build)) {
+            val owner = nativeOwners[name]
+            val loaded = owner?.let(active::get)
+            if (owner == null || loaded == null || owner != provider(contract, name) ||
+                loaded.build != store.selectedMetadata(owner))
+                throw SystemModuleTrustException("Dependency not loaded: $name")
+        }
     }
 
     private fun activate(files: SystemModuleMaterializer.Materialized, contract: Contract): Loaded {
@@ -335,13 +403,14 @@ internal class SystemModuleRuntime(
             return Loaded(files.build, assets, entry, loader)
         }
         if (contract.nativeRoots.isNotEmpty()) {
-            for (name in hostLoadOrder(files)) {
+            requireProvidersActive(files, contract)
+            for (name in hostLoadOrder(files, contract)) {
                 if (name !in loadedHostLibraries) {
                     System.loadLibrary(name.removePrefix("lib").removeSuffix(".so"))
                     loadedHostLibraries += name
                 }
             }
-            for (name in nativeOrder(files.native, contract.nativeRoots)) {
+            for (name in nativeOrder(files.native, files.native.keys)) {
                 System.load(files.library(name).absolutePath)
             }
         }
@@ -378,7 +447,11 @@ internal class SystemModuleRuntime(
         internal fun sharedHostOrder(
             module: Map<String, SystemModuleBinary.Native>,
             host: Map<String, SystemModuleBinary.Native>,
+            // Libraries an already loaded dependency package provides: neither APK-owned nor ours.
+            provided: Set<String> = emptySet(),
         ): List<String> {
+            if (provided.any { it in module || it in host || SystemModuleMaterializer.isPlatformLibrary(it) })
+                throw SystemModuleTrustException("Conflicting dependency-provided native library")
             if (host.keys.any { it in module || SystemModuleMaterializer.isPlatformLibrary(it) })
                 throw SystemModuleTrustException("Conflicting host native dependency")
             val visited = mutableSetOf<String>()
@@ -387,6 +460,9 @@ internal class SystemModuleRuntime(
                 if (SystemModuleMaterializer.isPlatformLibrary(name)) return
                 if (name in module)
                     throw SystemModuleTrustException("Host library links back into optional module")
+                // An APK library may not depend on a downloaded one either.
+                if (name in provided)
+                    throw SystemModuleTrustException("Host library links into a dependency package")
                 val binary = host[name] ?: throw SystemModuleTrustException("Unsigned transitive host dependency")
                 if (!visited.add(name)) return
                 if (binary.soname != null && binary.soname != name)
@@ -394,7 +470,7 @@ internal class SystemModuleRuntime(
                 binary.needed.sorted().forEach(::visit)
                 ordered += name
             }
-            module.values.flatMap { it.needed }.toSortedSet().filter { it !in module }.forEach(::visit)
+            module.values.flatMap { it.needed }.toSortedSet().filter { it !in module && it !in provided }.forEach(::visit)
             if (visited != host.keys)
                 throw SystemModuleTrustException("Unused signed host native dependency")
             return ordered

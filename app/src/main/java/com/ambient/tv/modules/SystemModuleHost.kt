@@ -43,6 +43,16 @@ internal object SystemModuleHost {
     const val PROJECTM_INTERFACE = 1
     /** JNI between LibretroDroid.java (with the Ambient TV patches) and liblibretrodroid.so. */
     const val LIBRETRODROID_INTERFACE = 1
+    /** The FFmpeg build (version and configuration) that MPV and local audio are compiled against. */
+    const val FFMPEG_INTERFACE = 1
+
+    /**
+     * Packages that must be installed before [module]: they provide libraries it links against.
+     * Only in a build that does not embed them (Modular). Empty in the Full build.
+     */
+    fun requirements(module: SystemModule): Set<SystemModule> =
+        if (module == SystemModule.MPV && SystemModuleAvailability.external(SystemModule.FFMPEG)) setOf(SystemModule.FFMPEG)
+        else emptySet()
     @Volatile private var app: Context? = null
 
     // Only engines with a migrated first-load path are exposed. More contracts
@@ -72,6 +82,17 @@ internal object SystemModuleHost {
         ))
         // libmpv and its JNI shim. FFmpeg and the other shared libraries stay in the APK; the
         // package pins the ones it links against by hash, so it belongs to one APK build.
+        // FFmpeg comes from a package only in a build that does not embed it: local audio and MPV
+        // link against it, and two copies in one process must never happen. Which of the
+        // optional libraries exist depends on the FFmpeg build.
+        if (SystemModuleAvailability.external(SystemModule.FFMPEG)) put(SystemModule.FFMPEG, SystemModuleRuntime.Contract(
+            nativeRoots = setOf("libavcodec.so", "libavformat.so", "libavfilter.so", "libavutil.so",
+                "libswresample.so", "libswscale.so"),
+            optionalNativeRoots = setOf("libavdevice.so", "libpostproc.so", "libplacebo.so"),
+            hostLibraries = setOf("libc++_shared.so", "libass.so", "libfreetype.so", "libharfbuzz.so",
+                "libfribidi.so", "libssl.so", "libcrypto.so"),
+            hostInterface = FFMPEG_INTERFACE,
+        ))
         put(SystemModule.MPV, SystemModuleRuntime.Contract(
             nativeRoots = setOf("libmpv.so", "libambientmpv.so"),
             // Allowed, not required: whichever of these the build produced as shared libraries.
@@ -82,6 +103,8 @@ internal object SystemModuleHost {
             ),
             bundledOverrides = setOf("libmpv.so", "libambientmpv.so"),
             hostInterface = MPV_INTERFACE,
+            // The FFmpeg libraries MPV pins by hash may come from the FFmpeg package instead of the APK.
+            allowedModuleDependencies = requirements(SystemModule.MPV),
         ))
         // projectM and its bridge. The players look the audio tap up only in an already loaded
         // library (RTLD_NOLOAD), so a package and the embedded copy can never both be active.
@@ -202,6 +225,11 @@ internal object SystemModuleHost {
 
     fun installLatest(module: SystemModule, transfer: SystemModuleDownload = SystemModuleDownload()): SystemModuleBuild? = synchronized(moduleLocks.getValue(module)) {
         require(module in supported && downloadsEnabled)
+        // What this engine links against comes first; without it no candidate is compatible.
+        requirements(module).forEach { needed ->
+            if (session.store.selectedMetadata(needed) == null && installLatest(needed, transfer) == null)
+                throw IOException("Required package unavailable: ${needed.id}")
+        }
         val transport = SystemModuleTransport(transfer)
         val old = session.store.selectedMetadata(module)
         val result = transport.installLatest(session.store, module, validateCandidate = {
@@ -236,6 +264,16 @@ internal object SystemModuleHost {
     fun offered(module: SystemModule): Boolean =
         module in supported && downloadsEnabled && SystemModuleAvailability.external(module)
 
+    /**
+     * Before an APK-owned library that links against FFmpeg is loaded (local audio): in a build
+     * that does not embed FFmpeg, load it from the verified package first. Does nothing in a
+     * build that embeds FFmpeg. Throws when the package is missing or fails.
+     */
+    fun loadFfmpegForApkLibrary() {
+        if (!SystemModuleAvailability.external(SystemModule.FFMPEG)) return
+        checkNotNull(loadSelected(SystemModule.FFMPEG)) { "FFmpeg package not installed" }
+    }
+
     /** Local test build: packages are installed from a folder on the device instead of GitHub. */
     val localInstall: Boolean get() = BuildConfig.MODULES_LOCAL_KEY
 
@@ -249,6 +287,10 @@ internal object SystemModuleHost {
      */
     fun installLocal(module: SystemModule): SystemModuleBuild? = synchronized(moduleLocks.getValue(module)) {
         require(module in supported && downloadsEnabled && localInstall)
+        requirements(module).forEach { needed ->
+            if (session.store.selectedMetadata(needed) == null && installLocal(needed) == null)
+                throw IOException("Required package unavailable: ${needed.id}")
+        }
         val source = SystemModuleLocalSource(localDirectory(module) ?: return@synchronized null)
         val catalog = source.catalog() ?: return@synchronized null
         val old = session.store.selectedMetadata(module)
@@ -261,8 +303,16 @@ internal object SystemModuleHost {
         result
     }
 
-    fun remove(module: SystemModule) = synchronized(moduleLocks.getValue(module)) {
+    fun remove(module: SystemModule) {
         require(module in supported && downloadsEnabled)
+        // Checked before this engine's lock is taken: a package others still link against stays.
+        val dependents = supported.filter { module in requirements(it) && session.store.selectedMetadata(it) != null }
+        if (dependents.isNotEmpty())
+            throw IOException("Still required by: ${dependents.joinToString { it.id }}")
+        removeLocked(module)
+    }
+
+    private fun removeLocked(module: SystemModule) = synchronized(moduleLocks.getValue(module)) {
         val old = session.store.selectedMetadata(module)
         session.store.remove(module)
         if (old != null) markChanged(module, old, null)

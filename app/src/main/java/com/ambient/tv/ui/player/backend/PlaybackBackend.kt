@@ -20,7 +20,9 @@ object MpvBackendAvailability {
      * every list, hint and credit that names MPV leaves it out.
      */
     val shown: Boolean
-        get() = com.ambient.tv.modules.SystemModuleAvailability.present(engine)
+        get() = com.ambient.tv.modules.SystemModuleAvailability.present(engine) &&
+            // MPV links against FFmpeg; without it MPV cannot run and is not shown either.
+            com.ambient.tv.modules.SystemModuleAvailability.present(com.ambient.tv.modules.SystemModule.FFMPEG)
 
     /** A stored renderer choice as the UI shows it: "mpv" reads as the standard player while MPV is not shown. */
     fun displayed(key: String): String = if (key == "mpv" && !shown) "media3" else key
