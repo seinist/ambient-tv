@@ -115,18 +115,29 @@ class MoonlightStreamEngine @Inject constructor(
               displayRefreshHz: Float? = null, displayHdr10: Boolean? = null,
               resumeOnly: Boolean = false, excludedVideoFormats: Int = 0,
               safeDecoder: Boolean = false): Boolean {
-        if (!surface.isValid || appId <= 0 || !prefs.moonlightEnabled) return false
-        val valid = runCatching { profile.validated() }.getOrNull() ?: return false
+        if (!surface.isValid || appId <= 0 || !prefs.moonlightEnabled) {
+            com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream start rejected: surfaceValid=${surface.isValid} app=$appId enabled=${prefs.moonlightEnabled}")
+            return false
+        }
+        val valid = runCatching { profile.validated() }.getOrNull() ?: run {
+            com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream start rejected: invalid stream profile")
+            return false
+        }
         val session = synchronized(lock) {
-            if (active != null) return false
+            if (active != null) {
+                com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream start rejected: previous session still active phase=${mutable.value.phase} stopIssued=${active?.stopIssued}")
+                return false
+            }
             Active(revision.incrementAndGet(), owner, hostId, appId, valid).also {
                 active = it
                 mutable.value = MoonlightStreamStatus(MoonlightStreamPhase.CONNECTING, owner = owner, generation = it.generation)
             }
         }
+        com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream start generation=${session.generation} app=$appId ${valid.width}x${valid.height}@${valid.fps} resumeOnly=$resumeOnly safeDecoder=$safeDecoder")
         session.preparation = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 val target = transport.verifiedHost(hostId)
+                com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: host verified")
                 // Playback authorization has just refreshed the pinned catalog. Reuse it only
                 // for this exact freshly verified peer; direct entry or stale data still fetches.
                 val cached = withContext(Dispatchers.IO) {
@@ -222,6 +233,7 @@ class MoonlightStreamEngine @Inject constructor(
                 // NvConnection spawns its own native start thread; callbacks are generation-gated.
                 if (isOwned(session)) {
                     MoonBridge.consumeCallbackFailure()
+                    com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: connecting videoFormat=$videoFormat")
                     connection.start(audio, video, callbacks(session))
                     // Also covers failures before connectionStarted can launch the normal telemetry job.
                     scope.launch {
@@ -238,6 +250,7 @@ class MoonlightStreamEngine @Inject constructor(
                 stopSession(session)
                 throw cancel
             } catch (error: Exception) {
+                com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream generation=${session.generation}: preparation failed: ${error.javaClass.simpleName}: ${error.message}")
                 fail(session, context.getString(if (error is SecurityException)
                     com.ambient.tv.R.string.moonlight_identity_changed else com.ambient.tv.R.string.moonlight_stream_failed))
             }
@@ -268,6 +281,7 @@ class MoonlightStreamEngine @Inject constructor(
             session.clipboardConsent.request(false)
             session.inputMailbox.close()
             session.stopIssued = true
+            com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: stop requested started=${session.started}")
             session.metricsJob?.cancel()
             session.trustJob?.cancel()
             mutable.value = mutable.value.copy(
@@ -280,9 +294,12 @@ class MoonlightStreamEngine @Inject constructor(
             val watchdog = scope.launch {
                 kotlinx.coroutines.delay(6000)
                 synchronized(lock) {
-                    if (active === session) mutable.value = mutable.value.copy(
-                        phase = MoonlightStreamPhase.FAILED, error = "Moonlight teardown is still running",
-                        retryable = false)
+                    if (active === session) {
+                        com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream generation=${session.generation}: teardown still running after 6 s")
+                        mutable.value = mutable.value.copy(
+                            phase = MoonlightStreamPhase.FAILED, error = "Moonlight teardown is still running",
+                            retryable = false)
+                    }
                 }
             }
             try {
@@ -852,12 +869,16 @@ class MoonlightStreamEngine @Inject constructor(
     }
 
     private fun callbacks(session: Active): NvConnectionListener = object : NvConnectionListener {
-        override fun stageStarting(stage: String) = Unit
+        override fun stageStarting(stage: String) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: stage $stage")
+        }
         override fun stageComplete(stage: String) = Unit
         override fun stageFailed(stage: String, portFlags: Int, errorCode: Int) {
+            com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream generation=${session.generation}: stage $stage failed error=$errorCode portFlags=$portFlags")
             fail(session, "Sunshine connection failed ($errorCode)")
         }
         override fun connectionStarted() {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: connection started")
             val wasCancelled = synchronized(lock) {
                 if (active !== session) return
                 session.started = true
@@ -876,6 +897,7 @@ class MoonlightStreamEngine @Inject constructor(
             }
         }
         override fun connectionTerminated(errorCode: Int) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: connection terminated error=$errorCode cancelled=${session.cancelled}")
             if (errorCode != 0 && !session.cancelled)
                 fail(session, "Sunshine stream disconnected ($errorCode)", retryable = true,
                     adaptNetworkQuality = session.networkPoor && session.profile.adaptiveQuality)
@@ -1065,6 +1087,7 @@ class MoonlightStreamEngine @Inject constructor(
                      safeDecoderRetry: Boolean = false) {
         synchronized(lock) {
             if (active !== session || session.cancelled) return
+            com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream generation=${session.generation}: failed: $text retryable=$retryable")
             mutable.value = mutable.value.copy(phase = MoonlightStreamPhase.FAILED, error = text, retryable = retryable && (session.started || rejectedVideoFormat != 0 || safeDecoderRetry),
                 rejectedVideoFormat = rejectedVideoFormat, adaptNetworkQuality = adaptNetworkQuality,
                 safeDecoderRetry = safeDecoderRetry)
@@ -1090,6 +1113,7 @@ class MoonlightStreamEngine @Inject constructor(
             remoteControllerPorts.clear()
             localCaps.clear(); remoteCaps.clear()
             active = null
+            com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: stopped")
             mutable.value = mutable.value.copy(
                 phase = if (mutable.value.phase == MoonlightStreamPhase.FAILED)
                     MoonlightStreamPhase.FAILED else MoonlightStreamPhase.ENDED,
