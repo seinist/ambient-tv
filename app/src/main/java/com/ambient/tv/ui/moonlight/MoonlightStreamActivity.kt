@@ -233,6 +233,18 @@ class MoonlightStreamActivity : ComponentActivity() {
                 com.ambient.tv.ui.mobile.LocalHandheldUi provides handheld,
                 com.ambient.tv.ui.performance.LocalPerformanceProfile provides profile,
             ) {
+            // Same palette as the rest of the app: without it the panels fell back to
+            // Material's default light scheme.
+            com.ambient.tv.ui.theme.AmbientTvTheme(
+                uiScale = preferences.uiScale,
+                accentColorKey = preferences.accentColorKey,
+                accentStyleKey = preferences.accentStyleKey,
+                accentMotionKey = preferences.accentMotionKey,
+                customAccentHex = preferences.customAccentHex,
+                customPlaybackAccentHex = preferences.customPlaybackAccentHex,
+                complementaryPlayback = preferences.dualAccentEnabled,
+                themeModeKey = preferences.themeModeKey,
+            ) {
             MoonlightStreamContent(
                 engine = engine,
                 owner = streamOwner,
@@ -279,6 +291,7 @@ class MoonlightStreamActivity : ComponentActivity() {
                     companion.interaction(playing = allowed, menu = menu && hasWindowFocus())
                 },
             )
+            }
             }
         }
     }
@@ -737,6 +750,9 @@ private fun MoonlightStreamContent(
                             PlayerIconButton(Icons.Filled.PlayArrow, stringResource(R.string.moonlight_stream_resume),
                                 closeControls, modifier = Modifier.focusRequester(resumeFocus), primary = true)
                         }
+                        // Stop sits with the transport actions at the left, as in the other players.
+                        PlayerIconButton(Icons.Filled.Stop, stringResource(R.string.moonlight_stream_disconnect),
+                            disconnect, modifier = Modifier.focusRequester(disconnectFocus))
                     }
                     DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (status.phase == MoonlightStreamPhase.STREAMING) {
@@ -764,8 +780,6 @@ private fun MoonlightStreamContent(
                                 panel = MoonlightPlaybackPage.ROOT
                             },
                             modifier = Modifier.focusRequester(settingsFocus))
-                        PlayerIconButton(Icons.Filled.Stop, stringResource(R.string.moonlight_stream_disconnect),
-                            disconnect, modifier = Modifier.focusRequester(disconnectFocus))
                     }
                 }
             }
