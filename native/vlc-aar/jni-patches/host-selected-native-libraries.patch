@@ -1,8 +1,8 @@
-diff --git a/libvlc/src/org/videolan/libvlc/AmbientNativeLoader.java b/libvlc/src/org/videolan/libvlc/AmbientNativeLoader.java
+diff --git a/libvlc/src/main/java/org/videolan/libvlc/AmbientNativeLoader.java b/libvlc/src/main/java/org/videolan/libvlc/AmbientNativeLoader.java
 new file mode 100644
 index 0000000..0ddfd40
 --- /dev/null
-+++ b/libvlc/src/org/videolan/libvlc/AmbientNativeLoader.java
++++ b/libvlc/src/main/java/org/videolan/libvlc/AmbientNativeLoader.java
 @@ -0,0 +1,12 @@
 +package org.videolan.libvlc;
 +
@@ -16,10 +16,10 @@ index 0000000..0ddfd40
 +
 +    private AmbientNativeLoader() {}
 +}
-diff --git a/libvlc/src/org/videolan/libvlc/LibVLC.java b/libvlc/src/org/videolan/libvlc/LibVLC.java
+diff --git a/libvlc/src/main/java/org/videolan/libvlc/LibVLC.java b/libvlc/src/main/java/org/videolan/libvlc/LibVLC.java
 index 7cfc010..1d8528b 100644
---- a/libvlc/src/org/videolan/libvlc/LibVLC.java
-+++ b/libvlc/src/org/videolan/libvlc/LibVLC.java
+--- a/libvlc/src/main/java/org/videolan/libvlc/LibVLC.java
++++ b/libvlc/src/main/java/org/videolan/libvlc/LibVLC.java
 @@ -133,4 +133,18 @@ public class LibVLC extends VLCObject<ILibVLC.Event> implements ILibVLC {
          sLoaded = true;
  
