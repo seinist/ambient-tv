@@ -11,15 +11,30 @@ import android.util.Log
 object NativeBridge {
     val available: Boolean
     init {
+        // A verified, downloaded update of the receiver replaces the embedded library for this
+        // process. Without one (the normal case) the embedded library loads exactly as before.
+        var external = false
         available = try {
-            // Rusty >= 2.7 no longer links libc++_shared; other native components may still ship it.
-            runCatching { System.loadLibrary("c++_shared") }
-            System.loadLibrary("spotify_receiver_core")
+            external = com.ambient.tv.modules.SystemModuleHost.loadSelected(com.ambient.tv.modules.SystemModule.SPOTIFY) != null
+            if (!external) {
+                // Rusty >= 2.7 no longer links libc++_shared; other native components may still ship it.
+                runCatching { System.loadLibrary("c++_shared") }
+                System.loadLibrary("spotify_receiver_core")
+            }
             true
         } catch (e: UnsatisfiedLinkError) {
             Log.w("SpotifyNative", "libspotify_receiver_core unavailable: ${e.message}")
             false
+        } catch (e: Exception) {
+            // A selected update that fails verification or activation is not replaced by the
+            // embedded library in this process: part of its native code may already have run.
+            Log.w("SpotifyNative", "Spotify receiver update unavailable: ${e.javaClass.simpleName}")
+            false
         }
+        if (external) com.ambient.tv.modules.SystemModuleAvailability.reportProbe(
+            com.ambient.tv.modules.SystemModule.SPOTIFY, external = true, success = available)
+        else com.ambient.tv.modules.SystemModuleAvailability.reportBundledProbe(
+            com.ambient.tv.modules.SystemModule.SPOTIFY, available)
     }
 
     external fun initAndroidContext(context: Context, cacheDir: String)

@@ -21,23 +21,34 @@ falls back to embedded code when no such update is active. User removal of an
 override does not delete the embedded engine. No hot replacement of JNI/JNA.
 
 
-## Status on main
+## Status
 
-Stages 1 to 3: the signed catalog, package store, archive checks and download
-transport; the materializer, binary validation, dependency resolution, owned DEX
-class loader and runtime; and the availability registry with its build constants
-are present in `com.ambient.tv.modules` together with their unit tests, and so
-is the module host (stage 4a) with a single contract, ProjectM.
-**Nothing in the app calls them yet.** No engine is loaded from a module and the
-APK still contains every engine. `MODULE_PACKAGING` accepts only `full`; the
-Modular build, the host bindings, the engine migrations and the packaging
-pipeline are in PR #532. Each later stage needs its own device validation.
+In main: stage 1 (signed catalog, store, archive checks, transport), unused.
+
+On the stacked branches (not merged): the materializer, binary validation,
+dependency resolution, owned DEX class loader and runtime; the availability
+registry with `MODULE_PACKAGING` (only `full`); the module host; and the first
+connected engine, the **Spotify receiver**.
+
+What the Spotify stage does in the Full build:
+- The APK still contains the receiver. Without a downloaded package it loads
+  exactly as before; the host does not open its store or any file in that case.
+- About → System libraries can download a verified, newer receiver package,
+  roll back or remove it. A change applies at the next app start; a running
+  process never swaps a loaded engine.
+- A selected package that fails verification or activation is not replaced by
+  the embedded library in the same process.
+
+Still in draft #532: the Modular build, the other engines (ProjectM, SVP and
+MPV share native interfaces with VLC), and the packaging and publication
+pipeline. A local Modular build must produce the engine packages it leaves out
+of the APK (owner requirement). Nothing has been validated on a device.
 
 ## Interface numbers instead of source fingerprints
 
 A package is bound to the app by a small number per engine, not by a hash of
 source files. The app keeps one number per engine (`SystemModuleHost`, e.g.
-`PROJECTM_INTERFACE`), every signed package entry states the number it was built
+`SPOTIFY_INTERFACE`), every signed package entry states the number it was built
 for (`hostInterface`), and a package is loaded only when both are equal. The
 number is raised by hand, and only when the interface between the app and the
 engine changes: JNI functions or signatures, exported symbols of the native

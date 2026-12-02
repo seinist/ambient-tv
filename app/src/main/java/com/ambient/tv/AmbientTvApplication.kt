@@ -191,6 +191,8 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // Registers the context only; no disk access and no code loading here.
+        com.ambient.tv.modules.SystemModuleHost.initialize(this)
         // Clean private abandoned two-pass media after process death. The
         // directory lock prevents another live process losing its source.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {

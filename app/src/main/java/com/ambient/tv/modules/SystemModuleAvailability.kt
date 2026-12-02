@@ -50,6 +50,13 @@ internal object SystemModuleAvailability {
         if (module in setOf(SystemModule.SPOTIFY, SystemModule.MONOGRAM, SystemModule.SMARTTUBE, SystemModule.LIBRETRODROID, SystemModule.MOONLIGHT) && offered != state(module).usable)
             com.ambient.tv.data.local.LoginStateSignal.changed()
     }
+    /**
+     * Result of loading the engine that is embedded in the APK. It only updates the state shown
+     * in the module settings; whether the app offers the engine is decided as before, so nothing
+     * else is notified.
+     */
+    fun reportBundledProbe(module: SystemModule, success: Boolean) = registry.reportProbe(module, external = false, success = success)
+
     fun reportFailure(module: SystemModule) {
         val offered = state(module).usable
         registry.reportFailure(module)
