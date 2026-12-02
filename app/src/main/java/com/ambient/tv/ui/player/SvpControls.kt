@@ -1,8 +1,6 @@
 package com.ambient.tv.ui.player
 
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
@@ -11,12 +9,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.data.local.SvpOptions
 import com.ambient.tv.data.local.withFrameTransport
@@ -238,25 +232,4 @@ internal fun SvpAdvancedPage(mode: String, options: SvpOptions, change: (String,
     SvpChoice(R.string.svp_backend, o.backend, listOf(0 to automatic, 1 to "CPU", 2 to "Vulkan")) { change(activeMode, o.copy(backend = it)) }
     SvpChoice(R.string.svp_threads, o.threads, listOf(0 to automatic) + (1..8).map { it to it.toString() }) { change(activeMode, o.copy(threads = it)) }
     ImageHint(stringResource(R.string.svp_advanced_hint))
-}
-
-/**
- * Settings editors (defaults, live TV profiles): the same two sub-levels as the player panel,
- * as local pages with Back. [unavailable] is usually only the performance mode here.
- */
-@Composable
-internal fun SvpEditorGroup(mode: String, options: SvpOptions, unavailable: SvpInactiveReason?, change: (String, SvpOptions) -> Unit, frameTransport: String = "auto") {
-    var page by rememberSaveable { mutableStateOf("") }
-    when (page) {
-        "svp", "svp_advanced" -> {
-            androidx.activity.compose.BackHandler { page = if (page == "svp_advanced") "svp" else "" }
-            PlayerPanelAction(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back),
-                onClick = { page = if (page == "svp_advanced") "svp" else "" })
-            Text(stringResource(if (page == "svp") R.string.svp_title else R.string.svp_advanced_title),
-                style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth())
-            if (page == "svp") SvpMainPage(mode, options, change, unavailable, frameTransport = frameTransport) { page = "svp_advanced" }
-            else SvpAdvancedPage(mode, options, change)
-        }
-        else -> SvpEntryRow(svpSummary(mode, options, null, unavailable)) { page = "svp" }
-    }
 }

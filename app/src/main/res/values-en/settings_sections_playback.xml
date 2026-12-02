@@ -11,7 +11,6 @@
     <string name="settings_playback_section_controls">Controls</string>
     <string name="settings_playback_section_streaming">Streaming &amp; buffering</string>
     <string name="settings_playback_section_renderer">Renderer &amp; output</string>
-    <string name="settings_playback_section_audio_defaults">Global audio defaults</string>
     <string name="settings_playback_section_device_profile">Device &amp; profile</string>
     <string name="settings_playback_section_profile_scope">Profile &amp; scope</string>
     <string name="settings_playback_section_audio_output">Output &amp; channels</string>

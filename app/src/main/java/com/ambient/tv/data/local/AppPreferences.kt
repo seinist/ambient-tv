@@ -13,6 +13,8 @@ import com.ambient.tv.vpn.WireGuardProfile
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -23,6 +25,23 @@ class AppPreferences @Inject constructor(
     @TitleSettingsPrefs private val titlePrefs: SharedPreferences = prefs,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+
+    // Settings that store exactly what they are given, under one key. Anything that validates,
+    // normalizes or migrates keeps its own getter and setter below.
+    // These are created in declaration order: an init block may only read the ones declared above it.
+    private fun booleanPref(key: String, default: Boolean) = object : ReadWriteProperty<Any?, Boolean> {
+        override fun getValue(thisRef: Any?, property: KProperty<*>): Boolean = prefs.getBoolean(key, default)
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) = prefs.edit { putBoolean(key, value) }
+    }
+    private fun stringPref(key: String, default: String) = object : ReadWriteProperty<Any?, String> {
+        override fun getValue(thisRef: Any?, property: KProperty<*>): String = prefs.getString(key, default) ?: default
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) = prefs.edit { putString(key, value) }
+    }
+    private fun nullableStringPref(key: String) = object : ReadWriteProperty<Any?, String?> {
+        override fun getValue(thisRef: Any?, property: KProperty<*>): String? = prefs.getString(key, null)
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String?) = prefs.edit { putString(key, value) }
+    }
+
     /** Optional game catalogue provider; secrets are in TokenStore, never this JSON. */
     var gameMetadataOptions: com.ambient.tv.games.metadata.GameMetadataOptions
         get() = runCatching {
@@ -46,19 +65,13 @@ class AppPreferences @Inject constructor(
      * YouTube "Watch on TV": linked phones may send YouTube videos to this app (off by default).
      * Device-local receiver permission; not transferred by backup or settings sharing.
      */
-    var youtubeTvLinkEnabled: Boolean
-        get() = prefs.getBoolean("youtube_tv_link_enabled", false)
-        set(value) = prefs.edit { putBoolean("youtube_tv_link_enabled", value) }
+    var youtubeTvLinkEnabled: Boolean by booleanPref("youtube_tv_link_enabled", false)
 
     /** Show the filter bar on library pages. */
-    var filterBarShown: Boolean
-        get() = prefs.getBoolean("filter_bar_shown", true)
-        set(value) = prefs.edit { putBoolean("filter_bar_shown", value) }
+    var filterBarShown: Boolean by booleanPref("filter_bar_shown", true)
 
     /** Diagnostic log for release builds (Settings → Diagnostics); off by default, device-local. */
-    var diagnosticLogEnabled: Boolean
-        get() = prefs.getBoolean("diagnostic_log_enabled", false)
-        set(value) = prefs.edit { putBoolean("diagnostic_log_enabled", value) }
+    var diagnosticLogEnabled: Boolean by booleanPref("diagnostic_log_enabled", false)
 
     /** Receiver identity is device-local, like its UDN and trusted senders. */
     var dlnaRendererName: String
@@ -69,16 +82,12 @@ class AppPreferences @Inject constructor(
      * DLNA MediaRenderer: other apps on the LAN may send media to this app (off by default).
      * Device-local receiver permission; not transferred by backup or settings sharing.
      */
-    var dlnaRendererEnabled: Boolean
-        get() = prefs.getBoolean("dlna_renderer_enabled", false)
-        set(value) = prefs.edit { putBoolean("dlna_renderer_enabled", value) }
+    var dlnaRendererEnabled: Boolean by booleanPref("dlna_renderer_enabled", false)
     /**
      * Ask before playing from a sender not marked "always".
      * Device-local receiver permission; not transferred by backup or settings sharing.
      */
-    var dlnaRendererAsk: Boolean
-        get() = prefs.getBoolean("dlna_renderer_ask", true)
-        set(value) = prefs.edit { putBoolean("dlna_renderer_ask", value) }
+    var dlnaRendererAsk: Boolean by booleanPref("dlna_renderer_ask", true)
     /** Senders (app and address, as the renderer prompt shows them) allowed without asking. */
     var dlnaRendererTrusted: Set<String>
         get() = prefs.getStringSet("dlna_renderer_trusted", emptySet()).orEmpty().toSet()
@@ -90,13 +99,9 @@ class AppPreferences @Inject constructor(
         }
 
     /** Watch Next and preview channels on the Android TV home screen. */
-    var launcherIntegrationEnabled: Boolean
-        get() = prefs.getBoolean("launcher_integration_enabled", true)
-        set(value) = prefs.edit { putBoolean("launcher_integration_enabled", value) }
+    var launcherIntegrationEnabled: Boolean by booleanPref("launcher_integration_enabled", true)
 
-    var trailersEnabled: Boolean
-        get() = prefs.getBoolean("trailers_enabled", true)
-        set(value) = prefs.edit { putBoolean("trailers_enabled", value) }
+    var trailersEnabled: Boolean by booleanPref("trailers_enabled", true)
     var trailerLanguage: String
         get() = prefs.getString("trailer_language", "auto").orEmpty().takeIf { it in setOf("auto", "de", "en") } ?: "auto"
         set(value) = prefs.edit { putString("trailer_language", value) }
@@ -165,9 +170,7 @@ class AppPreferences @Inject constructor(
         }
         set(value) = prefs.edit { putString("sidebar_system_order", value.distinct().joinToString(",")) }
 
-    var filesEnabled: Boolean
-        get() = prefs.getBoolean("files_enabled", false)
-        set(value) = prefs.edit { putBoolean("files_enabled", value) }
+    var filesEnabled: Boolean by booleanPref("files_enabled", false)
 
     // Photo viewer / slideshow (all systems).
     var photoSlideshowIntervalSeconds: Int
@@ -177,28 +180,16 @@ class AppPreferences @Inject constructor(
     var photoTransitionKey: String
         get() = prefs.getString("photo_transition", "fade").orEmpty().ifBlank { "fade" }
         set(value) = prefs.edit { putString("photo_transition", value) }
-    var photoKenBurns: Boolean
-        get() = prefs.getBoolean("photo_ken_burns", false)
-        set(value) = prefs.edit { putBoolean("photo_ken_burns", value) }
-    var photoShuffle: Boolean
-        get() = prefs.getBoolean("photo_shuffle", false)
-        set(value) = prefs.edit { putBoolean("photo_shuffle", value) }
-    var photoIncludeSubfolders: Boolean
-        get() = prefs.getBoolean("photo_include_subfolders", false)
-        set(value) = prefs.edit { putBoolean("photo_include_subfolders", value) }
+    var photoKenBurns: Boolean by booleanPref("photo_ken_burns", false)
+    var photoShuffle: Boolean by booleanPref("photo_shuffle", false)
+    var photoIncludeSubfolders: Boolean by booleanPref("photo_include_subfolders", false)
     var photoSortKey: String
         get() = prefs.getString("photo_sort", "date_desc").orEmpty().ifBlank { "date_desc" }
         set(value) = prefs.edit { putString("photo_sort", value) }
-    var photoShowInfo: Boolean
-        get() = prefs.getBoolean("photo_show_info", false)
-        set(value) = prefs.edit { putBoolean("photo_show_info", value) }
+    var photoShowInfo: Boolean by booleanPref("photo_show_info", false)
     /** Album key used by the "photos" screensaver mode; blank = recent photos of all libraries. */
-    var screensaverPhotoAlbumKey: String
-        get() = prefs.getString("screensaver_photo_album", "").orEmpty()
-        set(value) = prefs.edit { putString("screensaver_photo_album", value) }
-    var screensaverPhotoAlbumTitle: String
-        get() = prefs.getString("screensaver_photo_album_title", "").orEmpty()
-        set(value) = prefs.edit { putString("screensaver_photo_album_title", value) }
+    var screensaverPhotoAlbumKey: String by stringPref("screensaver_photo_album", "")
+    var screensaverPhotoAlbumTitle: String by stringPref("screensaver_photo_album_title", "")
 
     internal val fileSourceLock = Any()
 
@@ -335,13 +326,9 @@ class AppPreferences @Inject constructor(
             }
         }
 
-    var plexEnabled: Boolean
-        get() = prefs.getBoolean(KEY_PLEX_ENABLED, true)
-        set(value) = prefs.edit { putBoolean(KEY_PLEX_ENABLED, value) }
+    var plexEnabled: Boolean by booleanPref(KEY_PLEX_ENABLED, true)
 
-    var jellyfinEnabled: Boolean
-        get() = prefs.getBoolean(KEY_JELLYFIN_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_JELLYFIN_ENABLED, value) }
+    var jellyfinEnabled: Boolean by booleanPref(KEY_JELLYFIN_ENABLED, false)
 
     var jellyfinHost: String
         get() = prefs.getString(KEY_JELLYFIN_HOST, "") ?: ""
@@ -351,34 +338,24 @@ class AppPreferences @Inject constructor(
         get() = NetworkEndpoint.validPortOrDefault(prefs.getInt(KEY_JELLYFIN_PORT, DEFAULT_JELLYFIN_PORT), DEFAULT_JELLYFIN_PORT)
         set(value) = prefs.edit { putInt(KEY_JELLYFIN_PORT, NetworkEndpoint.validPortOrDefault(value, DEFAULT_JELLYFIN_PORT)) }
 
-    var jellyfinUseHttps: Boolean
-        get() = prefs.getBoolean(KEY_JELLYFIN_HTTPS, false)
-        set(value) = prefs.edit { putBoolean(KEY_JELLYFIN_HTTPS, value) }
+    var jellyfinUseHttps: Boolean by booleanPref(KEY_JELLYFIN_HTTPS, false)
 
     var jellyfinBasePath: String
         get() = prefs.getString(KEY_JELLYFIN_BASE_PATH, "") ?: ""
         set(value) = prefs.edit { putString(KEY_JELLYFIN_BASE_PATH, normalizeBasePath(value)) }
 
-    var wireGuardEnabled: Boolean
-        get() = prefs.getBoolean(KEY_WG_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_WG_ENABLED, value) }
+    var wireGuardEnabled: Boolean by booleanPref(KEY_WG_ENABLED, false)
 
     fun wireGuardProfile(): WireGuardProfile? =
         prefs.getString(KEY_WG_PROFILE, null)?.let { raw ->
             runCatching { json.decodeFromString<WireGuardProfile>(raw).normalized() }.getOrNull()
         }?.takeIf { it.ready() }
 
-    var wireGuardPlexEnabled: Boolean
-        get() = prefs.getBoolean(KEY_WG_PLEX, false)
-        set(value) = prefs.edit { putBoolean(KEY_WG_PLEX, value) }
+    var wireGuardPlexEnabled: Boolean by booleanPref(KEY_WG_PLEX, false)
 
-    var wireGuardJellyfinEnabled: Boolean
-        get() = prefs.getBoolean(KEY_WG_JELLYFIN, false)
-        set(value) = prefs.edit { putBoolean(KEY_WG_JELLYFIN, value) }
+    var wireGuardJellyfinEnabled: Boolean by booleanPref(KEY_WG_JELLYFIN, false)
 
-    var wireGuardTvheadendEnabled: Boolean
-        get() = prefs.getBoolean(KEY_WG_TVHEADEND, false)
-        set(value) = prefs.edit { putBoolean(KEY_WG_TVHEADEND, value) }
+    var wireGuardTvheadendEnabled: Boolean by booleanPref(KEY_WG_TVHEADEND, false)
 
     fun setWireGuardProfile(profile: WireGuardProfile?) {
         prefs.edit {
@@ -390,13 +367,9 @@ class AppPreferences @Inject constructor(
         get() = prefs.getString(KEY_JELLYFIN_MAC, null)
         set(value) = prefs.edit { putString(KEY_JELLYFIN_MAC, value?.trim()?.takeIf { it.isNotBlank() }) }
 
-    var jellyfinAutoWakeEnabled: Boolean
-        get() = prefs.getBoolean(KEY_JELLYFIN_AUTO_WAKE, true)
-        set(value) = prefs.edit { putBoolean(KEY_JELLYFIN_AUTO_WAKE, value) }
+    var jellyfinAutoWakeEnabled: Boolean by booleanPref(KEY_JELLYFIN_AUTO_WAKE, true)
 
-    var activeJellyfinServerId: String?
-        get() = prefs.getString(KEY_ACTIVE_JELLYFIN_SERVER_ID, null)
-        set(value) = prefs.edit { putString(KEY_ACTIVE_JELLYFIN_SERVER_ID, value) }
+    var activeJellyfinServerId: String? by nullableStringPref(KEY_ACTIVE_JELLYFIN_SERVER_ID)
 
     var jellyfinUserId: String?
         get() = prefs.getString(KEY_JELLYFIN_USER_ID, null)
@@ -435,9 +408,7 @@ class AppPreferences @Inject constructor(
                 "jellyfin:${profile.id}" !in loginRejected
         }
 
-    var embyEnabled: Boolean
-        get() = prefs.getBoolean(KEY_EMBY_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_EMBY_ENABLED, value) }
+    var embyEnabled: Boolean by booleanPref(KEY_EMBY_ENABLED, false)
 
     var embyHost: String
         get() = prefs.getString(KEY_EMBY_HOST, "") ?: ""
@@ -447,29 +418,21 @@ class AppPreferences @Inject constructor(
         get() = NetworkEndpoint.validPortOrDefault(prefs.getInt(KEY_EMBY_PORT, DEFAULT_EMBY_PORT), DEFAULT_EMBY_PORT)
         set(value) = prefs.edit { putInt(KEY_EMBY_PORT, NetworkEndpoint.validPortOrDefault(value, DEFAULT_EMBY_PORT)) }
 
-    var embyUseHttps: Boolean
-        get() = prefs.getBoolean(KEY_EMBY_HTTPS, false)
-        set(value) = prefs.edit { putBoolean(KEY_EMBY_HTTPS, value) }
+    var embyUseHttps: Boolean by booleanPref(KEY_EMBY_HTTPS, false)
 
     var embyBasePath: String
         get() = prefs.getString(KEY_EMBY_BASE_PATH, "") ?: ""
         set(value) = prefs.edit { putString(KEY_EMBY_BASE_PATH, normalizeBasePath(value)) }
 
-    var wireGuardEmbyEnabled: Boolean
-        get() = prefs.getBoolean(KEY_WG_EMBY, false)
-        set(value) = prefs.edit { putBoolean(KEY_WG_EMBY, value) }
+    var wireGuardEmbyEnabled: Boolean by booleanPref(KEY_WG_EMBY, false)
 
     var embyMacAddress: String?
         get() = prefs.getString(KEY_EMBY_MAC, null)
         set(value) = prefs.edit { putString(KEY_EMBY_MAC, value?.trim()?.takeIf { it.isNotBlank() }) }
 
-    var embyAutoWakeEnabled: Boolean
-        get() = prefs.getBoolean(KEY_EMBY_AUTO_WAKE, true)
-        set(value) = prefs.edit { putBoolean(KEY_EMBY_AUTO_WAKE, value) }
+    var embyAutoWakeEnabled: Boolean by booleanPref(KEY_EMBY_AUTO_WAKE, true)
 
-    var activeEmbyServerId: String?
-        get() = prefs.getString(KEY_ACTIVE_EMBY_SERVER_ID, null)
-        set(value) = prefs.edit { putString(KEY_ACTIVE_EMBY_SERVER_ID, value) }
+    var activeEmbyServerId: String? by nullableStringPref(KEY_ACTIVE_EMBY_SERVER_ID)
 
     var embyUserId: String?
         get() = prefs.getString(KEY_EMBY_USER_ID, null)
@@ -500,23 +463,17 @@ class AppPreferences @Inject constructor(
                 "emby:${profile.id}" !in loginRejected
         }
 
-    var youtubeEnabled: Boolean
-        get() = prefs.getBoolean(KEY_YOUTUBE_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_YOUTUBE_ENABLED, value) }
+    var youtubeEnabled: Boolean by booleanPref(KEY_YOUTUBE_ENABLED, false)
 
     var spotifyEnabled: Boolean
         // Off in builds without Spotify (SPOTIFY_NATIVE): every menu, row and search checks this.
         get() = com.ambient.tv.BuildConfig.SPOTIFY_ENABLED && prefs.getBoolean(KEY_SPOTIFY_ENABLED, false)
         set(value) = prefs.edit { putBoolean(KEY_SPOTIFY_ENABLED, value) }
 
-    var radioEnabled: Boolean
-        get() = prefs.getBoolean(KEY_RADIO_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_RADIO_ENABLED, value) }
+    var radioEnabled: Boolean by booleanPref(KEY_RADIO_ENABLED, false)
 
     /** Experimental Moonlight host addresses only; TLS keys/certificates stay device-local. */
-    var moonlightEnabled: Boolean
-        get() = prefs.getBoolean("moonlight_enabled", false)
-        set(value) = prefs.edit { putBoolean("moonlight_enabled", value) }
+    var moonlightEnabled: Boolean by booleanPref("moonlight_enabled", false)
 
     var moonlightHosts: List<com.ambient.tv.moonlight.MoonlightHost>
         get() = runCatching {
@@ -579,9 +536,7 @@ class AppPreferences @Inject constructor(
     var moonlightSortKey: String
         get() = prefs.getString("moonlight_sort", "name")?.takeIf { it in setOf("name", "recent", "system") } ?: "name"
         set(value) { if (value in setOf("name", "recent", "system")) prefs.edit { putString("moonlight_sort", value) } }
-    var moonlightSortDescending: Boolean
-        get() = prefs.getBoolean("moonlight_sort_descending", false)
-        set(value) = prefs.edit { putBoolean("moonlight_sort_descending", value) }
+    var moonlightSortDescending: Boolean by booleanPref("moonlight_sort_descending", false)
 
     val hasMoonlightHosts: Boolean get() = moonlightEnabled && moonlightHosts.isNotEmpty()
 
@@ -598,9 +553,7 @@ class AppPreferences @Inject constructor(
     }
 
     /** RomM game server (Settings › RomM). Its secret (token or password) lives in TokenStore. */
-    var rommEnabled: Boolean
-        get() = prefs.getBoolean("romm_enabled", false)
-        set(value) = prefs.edit { putBoolean("romm_enabled", value) }
+    var rommEnabled: Boolean by booleanPref("romm_enabled", false)
 
     /** The address the RomM web interface is reached at, without "/api". */
     var rommServerUrl: String
@@ -613,14 +566,10 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString("romm_username", value.trim()) }
 
     /** "token" (client/device token) or "basic" (user name and password); empty while signed out. */
-    var rommAuthMode: String
-        get() = prefs.getString("romm_auth_mode", "") ?: ""
-        set(value) = prefs.edit { putString("romm_auth_mode", value) }
+    var rommAuthMode: String by stringPref("romm_auth_mode", "")
 
     /** Version the server reported when signing in (heartbeat), for the settings page. */
-    var rommServerVersion: String
-        get() = prefs.getString("romm_server_version", "") ?: ""
-        set(value) = prefs.edit { putString("romm_server_version", value) }
+    var rommServerVersion: String by stringPref("romm_server_version", "")
 
     /** Stable identity of this device towards RomM (device pairing, save origin). Never exported. */
     val rommDeviceId: String
@@ -632,9 +581,7 @@ class AppPreferences @Inject constructor(
         get() = rommEnabled && rommServerUrl.isNotBlank() && rommAuthMode.isNotBlank()
 
     /** An opt-in system: browsing requires a separately authorized MTProto session. */
-    var telegramEnabled: Boolean
-        get() = prefs.getBoolean(KEY_TELEGRAM_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_TELEGRAM_ENABLED, value) }
+    var telegramEnabled: Boolean by booleanPref(KEY_TELEGRAM_ENABLED, false)
 
     var telegramSubmenuKeys: List<String>
         get() = prefs.getString(KEY_TELEGRAM_SUBMENU_KEYS, null)
@@ -699,8 +646,6 @@ class AppPreferences @Inject constructor(
         prefs.edit { putString(KEY_RADIO_RECENT, json.encodeToString(next)) }
     }
 
-    fun clearRecentRadioStations() = prefs.edit { remove(KEY_RADIO_RECENT) }
-
     var spotifyClientId: String
         get() = BuiltInKeys.spotifyClientId ?: prefs.getString(KEY_SPOTIFY_CLIENT_ID, "") ?: ""
         set(value) = prefs.edit { putString(KEY_SPOTIFY_CLIENT_ID, value.trim()) }
@@ -722,9 +667,7 @@ class AppPreferences @Inject constructor(
         get() = prefs.getInt(KEY_SPOTIFY_BITRATE, 320).takeIf { it in setOf(96, 160, 320) } ?: 320
         set(value) = prefs.edit { putInt(KEY_SPOTIFY_BITRATE, value.takeIf { it in setOf(96, 160, 320) } ?: 320) }
 
-    var spotifyVisualizerModeKey: String
-        get() = prefs.getString(KEY_SPOTIFY_VISUALIZER, "cover") ?: "cover"
-        set(value) = prefs.edit { putString(KEY_SPOTIFY_VISUALIZER, value) }
+    var spotifyVisualizerModeKey: String by stringPref(KEY_SPOTIFY_VISUALIZER, "cover")
 
     var spotifySubmenuKeys: List<String>
         get() {
@@ -844,13 +787,9 @@ class AppPreferences @Inject constructor(
             prefs.edit { putBoolean(KEY_PLEX_HTTPS, value) }
         }
 
-    var macAddress: String?
-        get() = prefs.getString(KEY_MAC, null)
-        set(value) = prefs.edit { putString(KEY_MAC, value) }
+    var macAddress: String? by nullableStringPref(KEY_MAC)
 
-    var autoWakeEnabled: Boolean
-        get() = prefs.getBoolean(KEY_AUTO_WAKE, true)
-        set(value) = prefs.edit { putBoolean(KEY_AUTO_WAKE, value) }
+    var autoWakeEnabled: Boolean by booleanPref(KEY_AUTO_WAKE, true)
 
     /**
      * Media services to wake only when their offline view is opened, never on Home startup.
@@ -866,9 +805,7 @@ class AppPreferences @Inject constructor(
         get() = com.ambient.tv.wol.normalizedWolRetryCount(prefs.getInt(KEY_WOL_RETRY_COUNT, com.ambient.tv.wol.WOL_RETRY_COUNT_DEFAULT))
         set(value) = prefs.edit { putInt(KEY_WOL_RETRY_COUNT, com.ambient.tv.wol.normalizedWolRetryCount(value)) }
 
-    var activeServerId: String?
-        get() = prefs.getString(KEY_ACTIVE_SERVER_ID, null)
-        set(value) = prefs.edit { putString(KEY_ACTIVE_SERVER_ID, value) }
+    var activeServerId: String? by nullableStringPref(KEY_ACTIVE_SERVER_ID)
 
     var uiLanguageKey: String
         get() = LanguagePreferences.normalizeKey(prefs.getString(KEY_UI_LANGUAGE, LanguagePreferences.AUTO))
@@ -894,17 +831,11 @@ class AppPreferences @Inject constructor(
         get() = audioLanguageKey.takeUnless { it == LanguagePreferences.AUTO }
         set(value) { audioLanguageKey = value ?: LanguagePreferences.AUTO }
 
-    var preferredSubtitleLanguage: String?
-        get() = prefs.getString(KEY_SUBTITLE_LANGUAGE, null)
-        set(value) = prefs.edit { putString(KEY_SUBTITLE_LANGUAGE, value) }
+    var preferredSubtitleLanguage: String? by nullableStringPref(KEY_SUBTITLE_LANGUAGE)
 
-    var subtitlesEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SUBTITLES_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_SUBTITLES_ENABLED, value) }
+    var subtitlesEnabled: Boolean by booleanPref(KEY_SUBTITLES_ENABLED, false)
 
-    var forcedSubtitlesEnabled: Boolean
-        get() = prefs.getBoolean(KEY_FORCED_SUBTITLES_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_FORCED_SUBTITLES_ENABLED, value) }
+    var forcedSubtitlesEnabled: Boolean by booleanPref(KEY_FORCED_SUBTITLES_ENABLED, false)
 
     var subtitleModeKey: String
         get() = prefs.getString("subtitle_mode", null)?.let { SubtitleMode.fromKey(it).key }
@@ -924,40 +855,26 @@ class AppPreferences @Inject constructor(
         get() = prefs.getString("subtitle_fallback_language", "none") ?: "none"
         set(value) = prefs.edit { putString("subtitle_fallback_language", value.takeIf { it != "auto" && it.isNotBlank() } ?: "none") }
 
-    var fullSubtitlesOnForeignAudio: Boolean
-        get() = prefs.getBoolean("full_subtitles_on_foreign_audio", false)
-        set(value) = prefs.edit { putBoolean("full_subtitles_on_foreign_audio", value) }
+    var fullSubtitlesOnForeignAudio: Boolean by booleanPref("full_subtitles_on_foreign_audio", false)
 
-    var forcedSubtitlesInUiLanguage: Boolean
-        get() = prefs.getBoolean("forced_subtitles_in_ui_language", false)
-        set(value) = prefs.edit { putBoolean("forced_subtitles_in_ui_language", value) }
+    var forcedSubtitlesInUiLanguage: Boolean by booleanPref("forced_subtitles_in_ui_language", false)
 
     val subtitlePreferences: SubtitlePreferences
         get() = SubtitlePreferences(SubtitleMode.fromKey(subtitleModeKey), subtitleLanguageKey,
             subtitleFallbackLanguageKey, fullSubtitlesOnForeignAudio, audioLanguageKey, forcedSubtitlesInUiLanguage, uiLanguageKey)
 
-    var chooseServerOnStartup: Boolean
-        get() = prefs.getBoolean(KEY_CHOOSE_SERVER_ON_STARTUP, true)
-        set(value) = prefs.edit { putBoolean(KEY_CHOOSE_SERVER_ON_STARTUP, value) }
+    var chooseServerOnStartup: Boolean by booleanPref(KEY_CHOOSE_SERVER_ON_STARTUP, true)
 
 
     /** Restricts configured media-server connections; public online services use their own switches. */
-    var localNetworkOnly: Boolean
-        get() = prefs.getBoolean(KEY_LOCAL_NETWORK_ONLY, true)
-        set(value) = prefs.edit { putBoolean(KEY_LOCAL_NETWORK_ONLY, value) }
+    var localNetworkOnly: Boolean by booleanPref(KEY_LOCAL_NETWORK_ONLY, true)
 
     /** Detail pages play the item's theme song; one switch per system that serves theme music. */
-    var plexThemeMusicEnabled: Boolean
-        get() = prefs.getBoolean(KEY_PLEX_THEME_MUSIC, false)
-        set(value) = prefs.edit { putBoolean(KEY_PLEX_THEME_MUSIC, value) }
+    var plexThemeMusicEnabled: Boolean by booleanPref(KEY_PLEX_THEME_MUSIC, false)
 
-    var jellyfinThemeMusicEnabled: Boolean
-        get() = prefs.getBoolean(KEY_JELLYFIN_THEME_MUSIC, false)
-        set(value) = prefs.edit { putBoolean(KEY_JELLYFIN_THEME_MUSIC, value) }
+    var jellyfinThemeMusicEnabled: Boolean by booleanPref(KEY_JELLYFIN_THEME_MUSIC, false)
 
-    var embyThemeMusicEnabled: Boolean
-        get() = prefs.getBoolean(KEY_EMBY_THEME_MUSIC, false)
-        set(value) = prefs.edit { putBoolean(KEY_EMBY_THEME_MUSIC, value) }
+    var embyThemeMusicEnabled: Boolean by booleanPref(KEY_EMBY_THEME_MUSIC, false)
 
     /**
      * Shared theme-music volume for the singleton ThemeMusicPlayer (0–1).
@@ -967,18 +884,12 @@ class AppPreferences @Inject constructor(
         get() = prefs.getFloat(KEY_THEME_MUSIC_VOLUME, DEFAULT_THEME_MUSIC_VOLUME).coerceIn(0f, 1f)
         set(value) = prefs.edit { putFloat(KEY_THEME_MUSIC_VOLUME, value.coerceIn(0f, 1f)) }
 
-    var autoSelectDisplayVersion: Boolean
-        get() = prefs.getBoolean(KEY_AUTO_SELECT_DISPLAY_VERSION, true)
-        set(value) = prefs.edit { putBoolean(KEY_AUTO_SELECT_DISPLAY_VERSION, value) }
+    var autoSelectDisplayVersion: Boolean by booleanPref(KEY_AUTO_SELECT_DISPLAY_VERSION, true)
 
     /** Global SVP gate: off keeps the filter out even where a preset saved an SVP mode. */
-    var svpAvailable: Boolean
-        get() = prefs.getBoolean(KEY_SVP_AVAILABLE, false)
-        set(value) = prefs.edit { putBoolean(KEY_SVP_AVAILABLE, value) }
+    var svpAvailable: Boolean by booleanPref(KEY_SVP_AVAILABLE, false)
 
-    var displayChangeNotificationsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_DISPLAY_CHANGE_NOTIFICATIONS, false)
-        set(value) = prefs.edit { putBoolean(KEY_DISPLAY_CHANGE_NOTIFICATIONS, value) }
+    var displayChangeNotificationsEnabled: Boolean by booleanPref(KEY_DISPLAY_CHANGE_NOTIFICATIONS, false)
 
     /** Kodi-style: off, always, start_stop, or start. */
     var displayRefreshAdjustmentKey: String
@@ -1011,23 +922,15 @@ class AppPreferences @Inject constructor(
             }
         }
 
-    var allowDoubleRefreshRate: Boolean
-        get() = prefs.getBoolean(KEY_ALLOW_DOUBLE_REFRESH_RATE, true)
-        set(value) = prefs.edit { putBoolean(KEY_ALLOW_DOUBLE_REFRESH_RATE, value) }
+    var allowDoubleRefreshRate: Boolean by booleanPref(KEY_ALLOW_DOUBLE_REFRESH_RATE, true)
 
-    var allowThreeTwoPulldown: Boolean
-        get() = prefs.getBoolean(KEY_ALLOW_THREE_TWO_PULLDOWN, true)
-        set(value) = prefs.edit { putBoolean(KEY_ALLOW_THREE_TWO_PULLDOWN, value) }
+    var allowThreeTwoPulldown: Boolean by booleanPref(KEY_ALLOW_THREE_TWO_PULLDOWN, true)
 
     /** Double rate even when the native one exists (30→60 Hz instead of 30 Hz); on by default, off keeps native first. */
-    var preferDoubleRefreshRate: Boolean
-        get() = prefs.getBoolean(KEY_PREFER_DOUBLE_REFRESH_RATE, true)
-        set(value) = prefs.edit { putBoolean(KEY_PREFER_DOUBLE_REFRESH_RATE, value) }
+    var preferDoubleRefreshRate: Boolean by booleanPref(KEY_PREFER_DOUBLE_REFRESH_RATE, true)
 
     /** 50→100 / 60→120 Hz doubling; off by default because it doubles 4K GPU/composition work. */
-    var allowHighRefreshDoubling: Boolean
-        get() = prefs.getBoolean(KEY_ALLOW_HIGH_REFRESH_DOUBLING, false)
-        set(value) = prefs.edit { putBoolean(KEY_ALLOW_HIGH_REFRESH_DOUBLING, value) }
+    var allowHighRefreshDoubling: Boolean by booleanPref(KEY_ALLOW_HIGH_REFRESH_DOUBLING, false)
 
     /**
      * MPV/VLC GPU render buffer: auto | panel | ui. Panel renders at the physical HDMI mode (4K),
@@ -1046,9 +949,7 @@ class AppPreferences @Inject constructor(
      * The user picked an SVP mode in an SVP menu. Under playback mode Auto SVP runs only then;
      * a legacy stored value (e.g. old "auto" → light) must not start interpolation by itself.
      */
-    var svpExplicitChoice: Boolean
-        get() = prefs.getBoolean(KEY_SVP_EXPLICIT_CHOICE, false)
-        set(value) = prefs.edit { putBoolean(KEY_SVP_EXPLICIT_CHOICE, value) }
+    var svpExplicitChoice: Boolean by booleanPref(KEY_SVP_EXPLICIT_CHOICE, false)
 
     /**
      * The user picked an MPV scaler, chroma/downscaler, sigmoid or deband value in an image menu.
@@ -1056,9 +957,7 @@ class AppPreferences @Inject constructor(
      * no longer replace these fields, so Lanczos or Deband can be chosen deliberately even though
      * they equal the defaults. Reset with the global playback profile.
      */
-    var mpvImageExplicitChoice: Boolean
-        get() = prefs.getBoolean(KEY_MPV_IMAGE_EXPLICIT_CHOICE, false)
-        set(value) = prefs.edit { putBoolean(KEY_MPV_IMAGE_EXPLICIT_CHOICE, value) }
+    var mpvImageExplicitChoice: Boolean by booleanPref(KEY_MPV_IMAGE_EXPLICIT_CHOICE, false)
 
     /**
      * MPV zero-copy (hwdec=mediacodec on vo=gpu) failed on this device; use mediacodec-copy.
@@ -1076,9 +975,7 @@ class AppPreferences @Inject constructor(
 
     /** Kodi-style pause after an app-requested display mode change; 0 is off, 0.5 s steps up to 20 s. */
     /** Kodi's "Sync playback to display": mpv video-sync=display-resample on GPU outputs. */
-    var syncPlaybackToDisplay: Boolean
-        get() = prefs.getBoolean(KEY_SYNC_PLAYBACK_TO_DISPLAY, false)
-        set(value) = prefs.edit { putBoolean(KEY_SYNC_PLAYBACK_TO_DISPLAY, value) }
+    var syncPlaybackToDisplay: Boolean by booleanPref(KEY_SYNC_PLAYBACK_TO_DISPLAY, false)
 
     var displaySwitchPauseMs: Int
         get() = normalizeDisplaySwitchPauseMs(prefs.getInt(KEY_DISPLAY_SWITCH_PAUSE_MS, 0))
@@ -1089,21 +986,13 @@ class AppPreferences @Inject constructor(
         get() = MediaSelectionPreferences.normalize(prefs.getString(KEY_MEDIA_SELECTION_BEHAVIOR, MediaSelectionPreferences.DETAILS))
         set(value) = prefs.edit { putString(KEY_MEDIA_SELECTION_BEHAVIOR, MediaSelectionPreferences.normalize(value)) }
 
-    var showLibraryRowsOnHome: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_LIBRARY_ROWS_ON_HOME, false)
-        set(value) = prefs.edit { putBoolean(KEY_SHOW_LIBRARY_ROWS_ON_HOME, value) }
+    var showLibraryRowsOnHome: Boolean by booleanPref(KEY_SHOW_LIBRARY_ROWS_ON_HOME, false)
 
-    var showContinueWatchingRow: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_CONTINUE_HUB, true)
-        set(value) = prefs.edit { putBoolean(KEY_SHOW_CONTINUE_HUB, value) }
+    var showContinueWatchingRow: Boolean by booleanPref(KEY_SHOW_CONTINUE_HUB, true)
 
-    var showRecentHomeRows: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_RECENT_HUBS, true)
-        set(value) = prefs.edit { putBoolean(KEY_SHOW_RECENT_HUBS, value) }
+    var showRecentHomeRows: Boolean by booleanPref(KEY_SHOW_RECENT_HUBS, true)
 
-    var showCollectionHomeRows: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_COLLECTION_HUBS, true)
-        set(value) = prefs.edit { putBoolean(KEY_SHOW_COLLECTION_HUBS, value) }
+    var showCollectionHomeRows: Boolean by booleanPref(KEY_SHOW_COLLECTION_HUBS, true)
 
     /** 0 disables periodic Plex refresh. Non-zero values are seconds. */
     var plexAutoRefreshIntervalSeconds: Int
@@ -1138,9 +1027,7 @@ class AppPreferences @Inject constructor(
      * Requests larger artwork from media providers for 4K/high-density TV UIs.
      * Kept opt-in because the larger images increase network traffic, server work and disk cache use.
      */
-    var highQualityAssetsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_HIGH_QUALITY_ASSETS, false)
-        set(value) = prefs.edit { putBoolean(KEY_HIGH_QUALITY_ASSETS, value) }
+    var highQualityAssetsEnabled: Boolean by booleanPref(KEY_HIGH_QUALITY_ASSETS, false)
 
     /** Card image memory in MB; 0 keeps the automatic budget. Read once when the app starts. */
     var imageCacheMb: Int
@@ -1148,9 +1035,7 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putInt("image_cache_mb", value.takeIf { it in IMAGE_CACHE_CHOICES_MB } ?: 0) }
 
     /** Card images decode at most at a 1080p UI's pixel size, also on 4K UIs. */
-    var cardImages1080: Boolean
-        get() = prefs.getBoolean("card_images_1080", false)
-        set(value) = prefs.edit { putBoolean("card_images_1080", value) }
+    var cardImages1080: Boolean by booleanPref("card_images_1080", false)
 
     /** Seed once before composition; explicit and restored values always win. */
     fun initializeUiScale(isTelevision: Boolean, displayWidth: Int, displayHeight: Int) {
@@ -1217,13 +1102,9 @@ class AppPreferences @Inject constructor(
         }
 
     /** Off by default: playback status reuses the main accent until a second color is opted into. */
-    var dualAccentEnabled: Boolean
-        get() = prefs.getBoolean(KEY_DUAL_ACCENT_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_DUAL_ACCENT_ENABLED, value) }
+    var dualAccentEnabled: Boolean by booleanPref(KEY_DUAL_ACCENT_ENABLED, false)
 
-    var themeModeKey: String
-        get() = prefs.getString(KEY_THEME_MODE, "dark") ?: "dark"
-        set(value) = prefs.edit { putString(KEY_THEME_MODE, value) }
+    var themeModeKey: String by stringPref(KEY_THEME_MODE, "dark")
 
     var uiHdrModeKey: String
         get() = com.ambient.tv.ui.display.normalizedUiHdrMode(prefs.getString("ui_hdr_mode", "auto"))
@@ -1240,9 +1121,7 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putInt("sdr_to_hdr_reference_white_nits", com.ambient.tv.ui.display.normalizedSdrReferenceWhiteNits(value)) }
 
     /** Stored opt-in; the HDR mode and output capabilities gate its runtime effect. */
-    var sdrToHdrEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SDR_TO_HDR_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_SDR_TO_HDR_ENABLED, value) }
+    var sdrToHdrEnabled: Boolean by booleanPref(KEY_SDR_TO_HDR_ENABLED, false)
 
     /**
      * Legacy single performance switch: auto | balanced | maximum | low.
@@ -1275,21 +1154,15 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putInt("frame_drop_test_seconds", if (value in 2..60) value else 0) }
 
     /** The frame-drop overlay shows its history graph instead of the compact bar. */
-    var frameDropOverlayHistory: Boolean
-        get() = prefs.getBoolean("frame_drop_overlay_history", false)
-        set(value) = prefs.edit { putBoolean("frame_drop_overlay_history", value) }
+    var frameDropOverlayHistory: Boolean by booleanPref("frame_drop_overlay_history", false)
 
     fun effectiveUiPerformanceModeKey(): String = uiPerformanceModeKey ?: performanceModeKey
 
     fun effectivePlaybackPerformanceModeKey(): String = playbackPerformanceModeKey ?: performanceModeKey
 
-    var homeBackgroundEverywhere: Boolean
-        get() = prefs.getBoolean(KEY_HOME_BACKGROUND_EVERYWHERE, false)
-        set(value) = prefs.edit { putBoolean(KEY_HOME_BACKGROUND_EVERYWHERE, value) }
+    var homeBackgroundEverywhere: Boolean by booleanPref(KEY_HOME_BACKGROUND_EVERYWHERE, false)
 
-    var focusArtworkBackdrop: Boolean
-        get() = prefs.getBoolean(KEY_FOCUS_ARTWORK_BACKDROP, true)
-        set(value) = prefs.edit { putBoolean(KEY_FOCUS_ARTWORK_BACKDROP, value) }
+    var focusArtworkBackdrop: Boolean by booleanPref(KEY_FOCUS_ARTWORK_BACKDROP, true)
 
     /** Emits on every preference write; callers derive and de-duplicate what they care about. */
     fun changes(): kotlinx.coroutines.flow.Flow<Unit> =
@@ -1361,9 +1234,7 @@ class AppPreferences @Inject constructor(
         }
 
     /** Kodi-like menu/navigation clicks. Opt-in; hard-off under Sparsam via PerformanceProfile. */
-    var navSoundsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_NAV_SOUNDS_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_NAV_SOUNDS_ENABLED, value) }
+    var navSoundsEnabled: Boolean by booleanPref(KEY_NAV_SOUNDS_ENABLED, false)
 
     /** 0f..1f linear gain for [navSoundsEnabled]; default ~30%. */
     var navSoundsVolume: Float
@@ -1392,9 +1263,7 @@ class AppPreferences @Inject constructor(
         }
 
     /** OSD row with renderer, codec, HDR and similar stream badges. */
-    var playerTechBadgesVisible: Boolean
-        get() = prefs.getBoolean(KEY_PLAYER_TECH_BADGES_VISIBLE, true)
-        set(value) = prefs.edit { putBoolean(KEY_PLAYER_TECH_BADGES_VISIBLE, value) }
+    var playerTechBadgesVisible: Boolean by booleanPref(KEY_PLAYER_TECH_BADGES_VISIBLE, true)
 
     /** Action-bar buttons hidden per player, as "PLAYER/BUTTON"; new buttons start visible. */
     var osdHiddenButtons: Set<String>
@@ -1662,13 +1531,9 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString(KEY_TVH_PLAYBACK_BACKEND, value.takeIf { it in PLAYBACK_BACKENDS } ?: "media3") }
 
     /** Android system PiP on phones when the user leaves while video is playing. */
-    var autoPictureInPicture: Boolean
-        get() = prefs.getBoolean(KEY_HANDHELD_AUTO_PIP, true)
-        set(value) = prefs.edit { putBoolean(KEY_HANDHELD_AUTO_PIP, value) }
+    var autoPictureInPicture: Boolean by booleanPref(KEY_HANDHELD_AUTO_PIP, true)
 
-    var visibleBackgroundVideoPlayback: Boolean
-        get() = prefs.getBoolean(KEY_VISIBLE_BACKGROUND_VIDEO_PLAYBACK, false)
-        set(value) = prefs.edit { putBoolean(KEY_VISIBLE_BACKGROUND_VIDEO_PLAYBACK, value) }
+    var visibleBackgroundVideoPlayback: Boolean by booleanPref(KEY_VISIBLE_BACKGROUND_VIDEO_PLAYBACK, false)
 
     var backgroundVideoDimPercent: Int
         get() = prefs.getInt("background_video_dim_percent", 75).coerceIn(60, 90)
@@ -1683,17 +1548,11 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString("mpv_video_decoder", value.takeIf { it in MPV_VIDEO_DECODERS } ?: "auto") }
 
     /** MPV: HDR10 on an HDR10 display through gpu-next/Vulkan so shaders run (off = direct surface). */
-    var mpvHdrGpuEnabled: Boolean
-        get() = prefs.getBoolean("mpv_hdr_gpu", false)
-        set(value) = prefs.edit { putBoolean("mpv_hdr_gpu", value) }
+    var mpvHdrGpuEnabled: Boolean by booleanPref("mpv_hdr_gpu", false)
 
-    var vlcHdrGpuEnabled: Boolean
-        get() = prefs.getBoolean("vlc_hdr_gpu", false)
-        set(value) = prefs.edit { putBoolean("vlc_hdr_gpu", value) }
+    var vlcHdrGpuEnabled: Boolean by booleanPref("vlc_hdr_gpu", false)
 
-    var vlcExperimentalFeaturesEnabled: Boolean
-        get() = prefs.getBoolean("vlc_experimental_features_enabled", false)
-        set(value) = prefs.edit { putBoolean("vlc_experimental_features_enabled", value) }
+    var vlcExperimentalFeaturesEnabled: Boolean by booleanPref("vlc_experimental_features_enabled", false)
 
     var vlcVideoOutputModeKey: String
         get() = prefs.getString("vlc_video_output_mode", "auto").takeIf { it in VLC_VIDEO_OUTPUT_MODES } ?: "auto"
@@ -1787,9 +1646,7 @@ class AppPreferences @Inject constructor(
         get() = prefs.getString(KEY_MPV_SCALING_FILTER, "lanczos").takeIf { it in MPV_SCALING_FILTERS } ?: "lanczos"
         set(value) = prefs.edit { putString(KEY_MPV_SCALING_FILTER, value.takeIf { it in MPV_SCALING_FILTERS } ?: "lanczos") }
 
-    var mpvDebandEnabled: Boolean
-        get() = prefs.getBoolean(KEY_MPV_DEBAND, true)
-        set(value) = prefs.edit { putBoolean(KEY_MPV_DEBAND, value) }
+    var mpvDebandEnabled: Boolean by booleanPref(KEY_MPV_DEBAND, true)
 
     var vlcScalingFilterKey: String
         get() = prefs.getString(KEY_VLC_SCALING_FILTER, "bilinear").takeIf { it in VLC_SCALING_FILTERS } ?: "bilinear"
@@ -1828,17 +1685,11 @@ class AppPreferences @Inject constructor(
         }
     }
 
-    var audioVisualizerModeKey: String
-        get() = prefs.getString(KEY_AUDIO_VISUALIZER_MODE, "projectm") ?: "projectm"
-        set(value) = prefs.edit { putString(KEY_AUDIO_VISUALIZER_MODE, value) }
+    var audioVisualizerModeKey: String by stringPref(KEY_AUDIO_VISUALIZER_MODE, "projectm")
 
-    var projectmShowPresetName: Boolean
-        get() = prefs.getBoolean(KEY_PROJECTM_SHOW_PRESET_NAME, true)
-        set(value) = prefs.edit { putBoolean(KEY_PROJECTM_SHOW_PRESET_NAME, value) }
+    var projectmShowPresetName: Boolean by booleanPref(KEY_PROJECTM_SHOW_PRESET_NAME, true)
 
-    var projectmPresetShuffle: Boolean
-        get() = prefs.getBoolean(KEY_PROJECTM_PRESET_SHUFFLE, true)
-        set(value) = prefs.edit { putBoolean(KEY_PROJECTM_PRESET_SHUFFLE, value) }
+    var projectmPresetShuffle: Boolean by booleanPref(KEY_PROJECTM_PRESET_SHUFFLE, true)
 
     var projectmPresetIntervalSeconds: Int
         get() = prefs.getInt(KEY_PROJECTM_PRESET_INTERVAL, 60).coerceIn(10, 600)
@@ -1848,31 +1699,21 @@ class AppPreferences @Inject constructor(
         get() = prefs.getInt(KEY_PROJECTM_TRANSITION_SECONDS, 2).coerceIn(0, 10)
         set(value) = prefs.edit { putInt(KEY_PROJECTM_TRANSITION_SECONDS, value.coerceIn(0, 10)) }
 
-    var projectmQualityKey: String
-        get() = prefs.getString(KEY_PROJECTM_QUALITY, "balanced") ?: "balanced"
-        set(value) = prefs.edit { putString(KEY_PROJECTM_QUALITY, value) }
+    var projectmQualityKey: String by stringPref(KEY_PROJECTM_QUALITY, "balanced")
 
     var projectmResolutionKey: String
         get() = com.ambient.tv.ui.common.projectm.ProjectMRenderResolution.normalize(prefs.getString(KEY_PROJECTM_RESOLUTION, null))
         set(value) = prefs.edit { putString(KEY_PROJECTM_RESOLUTION, com.ambient.tv.ui.common.projectm.ProjectMRenderResolution.normalize(value)) }
 
-    var projectmHdr4kAllowed: Boolean
-        get() = prefs.getBoolean(KEY_PROJECTM_HDR_4K, false)
-        set(value) = prefs.edit { putBoolean(KEY_PROJECTM_HDR_4K, value) }
+    var projectmHdr4kAllowed: Boolean by booleanPref(KEY_PROJECTM_HDR_4K, false)
 
     /** projectM HDR only: widen BT.709 preset colours towards P3 (stylistic, off by default). */
-    var projectmHdrVivid: Boolean
-        get() = prefs.getBoolean(KEY_PROJECTM_HDR_VIVID, false)
-        set(value) = prefs.edit { putBoolean(KEY_PROJECTM_HDR_VIVID, value) }
+    var projectmHdrVivid: Boolean by booleanPref(KEY_PROJECTM_HDR_VIVID, false)
 
-    var projectmPresetCategoryKey: String
-        get() = prefs.getString(KEY_PROJECTM_CATEGORY, "all") ?: "all"
-        set(value) = prefs.edit { putString(KEY_PROJECTM_CATEGORY, value) }
+    var projectmPresetCategoryKey: String by stringPref(KEY_PROJECTM_CATEGORY, "all")
 
 
-    var youtubeSponsorBlockEnabled: Boolean
-        get() = prefs.getBoolean(KEY_YOUTUBE_SPONSORBLOCK, true)
-        set(value) = prefs.edit { putBoolean(KEY_YOUTUBE_SPONSORBLOCK, value) }
+    var youtubeSponsorBlockEnabled: Boolean by booleanPref(KEY_YOUTUBE_SPONSORBLOCK, true)
 
     /** SponsorBlock action per category (see SponsorBlockCategories). */
     var youtubeSponsorBlockModes: Map<String, String>
@@ -1880,34 +1721,22 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString("youtube_sponsorblock_modes", com.ambient.tv.youtube.SponsorBlockCategories.format(value)) }
 
     /** SmartTube: offer YouTube's automatically generated captions. */
-    var youtubeAutoCaptions: Boolean
-        get() = prefs.getBoolean("youtube_auto_captions", true)
-        set(value) = prefs.edit { putBoolean("youtube_auto_captions", value) }
+    var youtubeAutoCaptions: Boolean by booleanPref("youtube_auto_captions", true)
 
     /** SmartTube: no watch history and positions are sent to YouTube. */
-    var youtubeHistoryPaused: Boolean
-        get() = prefs.getBoolean("youtube_history_paused", false)
-        set(value) = prefs.edit { putBoolean("youtube_history_paused", value) }
+    var youtubeHistoryPaused: Boolean by booleanPref("youtube_history_paused", false)
 
     /** SmartTube: Shorts are left out of Home, Subscriptions, channels and search (not the Shorts section). */
-    var youtubeHideShorts: Boolean
-        get() = prefs.getBoolean("youtube_hide_shorts", false)
-        set(value) = prefs.edit { putBoolean("youtube_hide_shorts", value) }
+    var youtubeHideShorts: Boolean by booleanPref("youtube_hide_shorts", false)
 
     /** SmartTube: live and upcoming streams are left out of Subscriptions. */
-    var youtubeHideLiveInSubscriptions: Boolean
-        get() = prefs.getBoolean("youtube_hide_live_subscriptions", false)
-        set(value) = prefs.edit { putBoolean("youtube_hide_live_subscriptions", value) }
+    var youtubeHideLiveInSubscriptions: Boolean by booleanPref("youtube_hide_live_subscriptions", false)
 
     /** SmartTube: DeArrow community titles and thumbnails instead of clickbait. */
-    var youtubeDeArrow: Boolean
-        get() = prefs.getBoolean("youtube_dearrow", false)
-        set(value) = prefs.edit { putBoolean("youtube_dearrow", value) }
+    var youtubeDeArrow: Boolean by booleanPref("youtube_dearrow", false)
 
     /** False: no SponsorBlock marks or buttons; every category not set to "off" is skipped automatically. */
-    var youtubeSponsorBlockShowSegments: Boolean
-        get() = prefs.getBoolean("youtube_sponsorblock_show_segments", true)
-        set(value) = prefs.edit { putBoolean("youtube_sponsorblock_show_segments", value) }
+    var youtubeSponsorBlockShowSegments: Boolean by booleanPref("youtube_sponsorblock_show_segments", true)
 
     /** What the player does per category, with [youtubeSponsorBlockShowSegments] applied. */
     val youtubeSponsorBlockEffectiveModes: Map<String, String>
@@ -1919,13 +1748,9 @@ class AppPreferences @Inject constructor(
      * SmartTube's own subtitle switch, independent of the app-wide subtitle mode (whose default
      * is off): on shows captions in the viewer's language, off hides them for SmartTube only.
      */
-    var youtubeSubtitlesEnabled: Boolean
-        get() = prefs.getBoolean(KEY_YOUTUBE_SUBTITLES, true)
-        set(value) = prefs.edit { putBoolean(KEY_YOUTUBE_SUBTITLES, value) }
+    var youtubeSubtitlesEnabled: Boolean by booleanPref(KEY_YOUTUBE_SUBTITLES, true)
 
-    var youtubeAutoplayNextEnabled: Boolean
-        get() = prefs.getBoolean(KEY_YOUTUBE_AUTOPLAY_NEXT, false)
-        set(value) = prefs.edit { putBoolean(KEY_YOUTUBE_AUTOPLAY_NEXT, value) }
+    var youtubeAutoplayNextEnabled: Boolean by booleanPref(KEY_YOUTUBE_AUTOPLAY_NEXT, false)
 
     /** Monogram's own choice, like SmartTube's; the post page stays the default. */
     var telegramMediaSelectionBehaviorKey: String
@@ -1961,9 +1786,7 @@ class AppPreferences @Inject constructor(
         get() = prefs.getString("intro_skip_mode", "button")?.takeIf { it in listOf("off", "button", "auto") } ?: "button"
         set(value) = prefs.edit { putString("intro_skip_mode", value.takeIf { it in listOf("off", "button", "auto") } ?: "button") }
 
-    var nextUpEnabled: Boolean
-        get() = prefs.getBoolean(KEY_NEXT_UP_ENABLED, true)
-        set(value) = prefs.edit { putBoolean(KEY_NEXT_UP_ENABLED, value) }
+    var nextUpEnabled: Boolean by booleanPref(KEY_NEXT_UP_ENABLED, true)
 
     var nextUpLeadSeconds: Int
         get() = prefs.getInt(KEY_NEXT_UP_LEAD_SECONDS, 30).takeIf { it in NEXT_UP_LEAD_SECONDS } ?: 30
@@ -1974,21 +1797,13 @@ class AppPreferences @Inject constructor(
         get() = prefs.getInt("next_up_credits_delay_seconds", 0).takeIf { it in listOf(0, 5, 10, 15, 30) } ?: 0
         set(value) = prefs.edit { putInt("next_up_credits_delay_seconds", value.takeIf { it in listOf(0, 5, 10, 15, 30) } ?: 0) }
 
-    var nextUpAutoplayEpisodes: Boolean
-        get() = prefs.getBoolean(KEY_NEXT_UP_AUTOPLAY_EPISODES, false)
-        set(value) = prefs.edit { putBoolean(KEY_NEXT_UP_AUTOPLAY_EPISODES, value) }
+    var nextUpAutoplayEpisodes: Boolean by booleanPref(KEY_NEXT_UP_AUTOPLAY_EPISODES, false)
 
-    var nextUpAutoplayCollections: Boolean
-        get() = prefs.getBoolean(KEY_NEXT_UP_AUTOPLAY_COLLECTIONS, false)
-        set(value) = prefs.edit { putBoolean(KEY_NEXT_UP_AUTOPLAY_COLLECTIONS, value) }
+    var nextUpAutoplayCollections: Boolean by booleanPref(KEY_NEXT_UP_AUTOPLAY_COLLECTIONS, false)
 
-    var nextUpOverlayEnabled: Boolean
-        get() = prefs.getBoolean(KEY_NEXT_UP_OVERLAY_ENABLED, true)
-        set(value) = prefs.edit { putBoolean(KEY_NEXT_UP_OVERLAY_ENABLED, value) }
+    var nextUpOverlayEnabled: Boolean by booleanPref(KEY_NEXT_UP_OVERLAY_ENABLED, true)
 
-    var nextUpMinimalEnabled: Boolean
-        get() = prefs.getBoolean(KEY_NEXT_UP_MINIMAL_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_NEXT_UP_MINIMAL_ENABLED, value) }
+    var nextUpMinimalEnabled: Boolean by booleanPref(KEY_NEXT_UP_MINIMAL_ENABLED, false)
 
     var nextUpStillWatchingEpisodes: Int
         get() = prefs.getInt(KEY_NEXT_UP_STILL_WATCHING, 3).takeIf { it in NEXT_UP_STILL_WATCHING_VALUES } ?: 3
@@ -2174,25 +1989,17 @@ class AppPreferences @Inject constructor(
         get() = prefs.getInt(KEY_RESUME_IGNORE_END_PERCENT, 8).takeIf { it in RESUME_IGNORE_END_PERCENT } ?: 8
         set(value) = prefs.edit { putInt(KEY_RESUME_IGNORE_END_PERCENT, value.takeIf { it in RESUME_IGNORE_END_PERCENT } ?: 8) }
 
-    var screensaverEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SCREENSAVER_ENABLED, true)
-        set(value) = prefs.edit { putBoolean(KEY_SCREENSAVER_ENABLED, value) }
+    var screensaverEnabled: Boolean by booleanPref(KEY_SCREENSAVER_ENABLED, true)
 
     var screensaverTimeoutMinutes: Int
         get() = prefs.getInt(KEY_SCREENSAVER_TIMEOUT_MINUTES, 10).coerceIn(1, 120)
         set(value) = prefs.edit { putInt(KEY_SCREENSAVER_TIMEOUT_MINUTES, value.coerceIn(1, 120)) }
 
-    var screensaverModeKey: String
-        get() = prefs.getString(KEY_SCREENSAVER_MODE, "ambient") ?: "ambient"
-        set(value) = prefs.edit { putString(KEY_SCREENSAVER_MODE, value) }
+    var screensaverModeKey: String by stringPref(KEY_SCREENSAVER_MODE, "ambient")
 
-    var screensaverShowClock: Boolean
-        get() = prefs.getBoolean(KEY_SCREENSAVER_SHOW_CLOCK, true)
-        set(value) = prefs.edit { putBoolean(KEY_SCREENSAVER_SHOW_CLOCK, value) }
+    var screensaverShowClock: Boolean by booleanPref(KEY_SCREENSAVER_SHOW_CLOCK, true)
 
-    var screensaverShowDate: Boolean
-        get() = prefs.getBoolean(KEY_SCREENSAVER_SHOW_DATE, true)
-        set(value) = prefs.edit { putBoolean(KEY_SCREENSAVER_SHOW_DATE, value) }
+    var screensaverShowDate: Boolean by booleanPref(KEY_SCREENSAVER_SHOW_DATE, true)
 
     /** Before [clockSettings] existed only the screensaver had a clock; its 24-hour choice seeds the new format. */
     var clockSettings: ClockSettings
@@ -2202,9 +2009,7 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString(KEY_CLOCK_SETTINGS, clockJson.encodeToString(ClockSettings.serializer(), value.normalized())) }
 
     /** Songs follow each other without a gap (Media3, direct play). */
-    var gaplessMusicEnabled: Boolean
-        get() = prefs.getBoolean(KEY_GAPLESS_MUSIC, true)
-        set(value) = prefs.edit { putBoolean(KEY_GAPLESS_MUSIC, value) }
+    var gaplessMusicEnabled: Boolean by booleanPref(KEY_GAPLESS_MUSIC, true)
 
     /** Network buffer level for Media3, MPV and VLC (SmartTube's Media3 player has its own). */
     var networkBufferKey: String
@@ -2212,25 +2017,15 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString(KEY_NETWORK_BUFFER, com.ambient.tv.ui.player.normalizeNetworkBufferKey(value)) }
 
     /** Remote Back in a player (OSD hidden) minimizes and keeps playing instead of stopping. */
-    var playerBackMinimizes: Boolean
-        get() = prefs.getBoolean(KEY_PLAYER_BACK_MINIMIZES, false)
-        set(value) = prefs.edit { putBoolean(KEY_PLAYER_BACK_MINIMIZES, value) }
+    var playerBackMinimizes: Boolean by booleanPref(KEY_PLAYER_BACK_MINIMIZES, false)
 
-    var handheldVideoZoomGestures: Boolean
-        get() = prefs.getBoolean("handheld_video_zoom_gestures", true)
-        set(value) = prefs.edit { putBoolean("handheld_video_zoom_gestures", value) }
+    var handheldVideoZoomGestures: Boolean by booleanPref("handheld_video_zoom_gestures", true)
 
-    var handheldVideoZoomSnap: Boolean
-        get() = prefs.getBoolean("handheld_video_zoom_snap", true)
-        set(value) = prefs.edit { putBoolean("handheld_video_zoom_snap", value) }
+    var handheldVideoZoomSnap: Boolean by booleanPref("handheld_video_zoom_snap", true)
 
-    var handheldVideoAutoFill: Boolean
-        get() = prefs.getBoolean("handheld_video_auto_fill", false)
-        set(value) = prefs.edit { putBoolean("handheld_video_auto_fill", value) }
+    var handheldVideoAutoFill: Boolean by booleanPref("handheld_video_auto_fill", false)
 
-    var handheldVideoKeepZoom: Boolean
-        get() = prefs.getBoolean("handheld_video_keep_zoom", false)
-        set(value) = prefs.edit { putBoolean("handheld_video_keep_zoom", value) }
+    var handheldVideoKeepZoom: Boolean by booleanPref("handheld_video_keep_zoom", false)
 
     /** Live TV teletext subtitles: "off", "auto" or a decimal page such as "150". */
     var teletextSubtitleChoice: String
@@ -2238,19 +2033,13 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString(KEY_TELETEXT_SUBTITLES, value) }
 
     /** The HbbTV privacy notice was accepted (applications load content and tracking from the broadcaster). */
-    var hbbtvConsent: Boolean
-        get() = prefs.getBoolean(KEY_HBBTV_CONSENT, false)
-        set(value) = prefs.edit { putBoolean(KEY_HBBTV_CONSENT, value) }
+    var hbbtvConsent: Boolean by booleanPref(KEY_HBBTV_CONSENT, false)
 
     /** Lyrics over the music player's visualizer. */
-    var lyricsVisible: Boolean
-        get() = prefs.getBoolean(KEY_LYRICS_VISIBLE, true)
-        set(value) = prefs.edit { putBoolean(KEY_LYRICS_VISIBLE, value) }
+    var lyricsVisible: Boolean by booleanPref(KEY_LYRICS_VISIBLE, true)
 
     /** Lyrics the server lacks are looked up on lrclib.net (sends artist, title, album, length). */
-    var lyricsOnlineEnabled: Boolean
-        get() = prefs.getBoolean(KEY_LYRICS_ONLINE, false)
-        set(value) = prefs.edit { putBoolean(KEY_LYRICS_ONLINE, value) }
+    var lyricsOnlineEnabled: Boolean by booleanPref(KEY_LYRICS_ONLINE, false)
 
     /** Night mode by the clock for every player. */
     var nightSchedule: NightSchedule
@@ -2281,13 +2070,9 @@ class AppPreferences @Inject constructor(
             awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
 
-    var screensaverUse24HourClock: Boolean
-        get() = prefs.getBoolean(KEY_SCREENSAVER_24H_CLOCK, true)
-        set(value) = prefs.edit { putBoolean(KEY_SCREENSAVER_24H_CLOCK, value) }
+    var screensaverUse24HourClock: Boolean by booleanPref(KEY_SCREENSAVER_24H_CLOCK, true)
 
-    var screensaverUseArtwork: Boolean
-        get() = prefs.getBoolean(KEY_SCREENSAVER_USE_ARTWORK, true)
-        set(value) = prefs.edit { putBoolean(KEY_SCREENSAVER_USE_ARTWORK, value) }
+    var screensaverUseArtwork: Boolean by booleanPref(KEY_SCREENSAVER_USE_ARTWORK, true)
 
     var screensaverArtworkIntervalSeconds: Int
         get() = prefs.getInt(KEY_SCREENSAVER_ARTWORK_INTERVAL_SECONDS, 30).coerceIn(10, 300)
@@ -2299,13 +2084,9 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putInt(KEY_SCREENSAVER_DIM_PERCENT, value.coerceIn(20, 100)) }
 
     /** Render quality of the GPU screensaver scenes: economy, balanced or high. */
-    var screensaverQualityKey: String
-        get() = prefs.getString(KEY_SCREENSAVER_QUALITY, "balanced") ?: "balanced"
-        set(value) = prefs.edit { putString(KEY_SCREENSAVER_QUALITY, value) }
+    var screensaverQualityKey: String by stringPref(KEY_SCREENSAVER_QUALITY, "balanced")
 
-    var tvheadendEnabled: Boolean
-        get() = prefs.getBoolean(KEY_TVH_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_TVH_ENABLED, value) }
+    var tvheadendEnabled: Boolean by booleanPref(KEY_TVH_ENABLED, false)
 
     var tvheadendHost: String
         get() = prefs.getString(KEY_TVH_HOST, "") ?: ""
@@ -2381,21 +2162,13 @@ class AppPreferences @Inject constructor(
         get() = prefs.getString(KEY_TVH_MAC, null)
         set(value) = prefs.edit { putString(KEY_TVH_MAC, value?.trim()?.takeIf { it.isNotBlank() }) }
 
-    var tvheadendAutoWakeEnabled: Boolean
-        get() = prefs.getBoolean(KEY_TVH_AUTO_WAKE, true)
-        set(value) = prefs.edit { putBoolean(KEY_TVH_AUTO_WAKE, value) }
+    var tvheadendAutoWakeEnabled: Boolean by booleanPref(KEY_TVH_AUTO_WAKE, true)
 
-    var tvheadendShowOnHome: Boolean
-        get() = prefs.getBoolean(KEY_TVH_SHOW_ON_HOME, true)
-        set(value) = prefs.edit { putBoolean(KEY_TVH_SHOW_ON_HOME, value) }
+    var tvheadendShowOnHome: Boolean by booleanPref(KEY_TVH_SHOW_ON_HOME, true)
 
-    var tvheadendDeinterlaceModeKey: String
-        get() = prefs.getString(KEY_TVH_DEINTERLACE_MODE, "off") ?: "off"
-        set(value) = prefs.edit { putString(KEY_TVH_DEINTERLACE_MODE, value) }
+    var tvheadendDeinterlaceModeKey: String by stringPref(KEY_TVH_DEINTERLACE_MODE, "off")
 
-    var tvheadendDeinterlaceFilterKey: String
-        get() = prefs.getString(KEY_TVH_DEINTERLACE_FILTER, "auto") ?: "auto"
-        set(value) = prefs.edit { putString(KEY_TVH_DEINTERLACE_FILTER, value) }
+    var tvheadendDeinterlaceFilterKey: String by stringPref(KEY_TVH_DEINTERLACE_FILTER, "auto")
 
     var tvheadendMpvDeinterlaceFilterKey: String
         get() = prefs.getString("tvh_mpv_deinterlace_filter", null)

@@ -2,8 +2,6 @@
 
 package com.ambient.tv.ui.player
 
-import com.ambient.tv.ui.theme.SelectionIndicator
-import com.ambient.tv.ui.theme.appOsdControlSurface
 import com.ambient.tv.ui.theme.AccentMotionPaints
 import com.ambient.tv.ui.theme.AccentMotionScope
 import com.ambient.tv.ui.theme.LocalAccentMotionState
@@ -17,13 +15,9 @@ import com.ambient.tv.ui.common.LocalPlayerPanelNavigation
 import com.ambient.tv.ui.mobile.deviceDp
 
 import android.app.Activity
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
@@ -46,23 +40,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.FastRewind
-import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Stop
 import androidx.tv.material3.Icon
@@ -88,7 +77,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -124,7 +112,6 @@ import com.ambient.tv.ui.common.projectm.ProjectMVisualizer
 import com.ambient.tv.ui.common.projectm.rememberProjectMBrowser
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.icons.filled.GraphicEq
-import com.ambient.tv.ui.common.PlayerDropUpSelector
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.PlayerTouchLayer
 import com.ambient.tv.ui.common.PlayerPinchZoom
@@ -134,17 +121,13 @@ import com.ambient.tv.ui.common.PlayerControlBar
 import com.ambient.tv.ui.common.PlayerExitButton
 import com.ambient.tv.ui.common.PlayerIconButton
 import com.ambient.tv.ui.common.PlayerSleepTimerButton
-import com.ambient.tv.ui.common.PlayerPanelEntry
 import com.ambient.tv.ui.common.RightSideLazyPanel
-import com.ambient.tv.ui.common.RightPanelSectionTitle
 import com.ambient.tv.ui.common.RightPanelChoice
 import com.ambient.tv.ui.common.UnifiedBackendPlayerPanel
 import com.ambient.tv.ui.common.UnifiedPlayerPanel
-import com.ambient.tv.ui.common.activateOnTvKey
 import com.ambient.tv.ui.common.focusOnTvPointer
 import com.ambient.tv.ui.common.onTvPointerScroll
 import com.ambient.tv.ui.common.formatHdrMetadata
-import com.ambient.tv.ui.common.rememberUhdScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -1622,340 +1605,6 @@ internal fun TvPlayerSeekBar(
     }
 }
 
-@Composable
-private fun OsdIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    primary: Boolean = false,
-    selected: Boolean = false,
-    loading: Boolean = false,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    val uiScale = rememberUhdScale()
-    val width = (if (primary) 58.dp else 48.dp) * uiScale
-    val height = 40.dp * uiScale
-    val elevation by animateDpAsState(if (focused) 7.dp else 1.dp, tween(120), label = "osdButtonElevation")
-    val foreground = MaterialTheme.colorScheme.onSurface
-    val shape = RoundedCornerShape(6.dp * uiScale)
-
-    Row(
-        modifier = modifier
-            .width(width)
-            .height(height)
-            .shadow(elevation, shape)
-            .onFocusChanged { focused = it.isFocused }
-            .appOsdControlSurface(focused = focused, selected = selected, shape = shape,
-                prominent = primary, pressed = pressed)
-            .activateOnTvKey(onClick = onClick)
-            .clickable(interactionSource = interactions, indication = null, onClick = onClick)
-            .focusable()
-            .padding(horizontal = 8.dp * uiScale),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        if (loading) {
-            CircularProgressIndicator(color = foreground, modifier = Modifier.size(21.dp * uiScale))
-        } else {
-            Icon(icon, contentDescription = label, tint = foreground, modifier = Modifier.size((if (primary) 23.dp else 20.dp) * uiScale))
-        }
-    }
-}
-
-@Composable
-private fun VideoSettingsPanel(
-    player: ExoPlayer,
-    resizeMode: PlayerResizeMode,
-    aspectPreset: PlayerAspectPreset,
-    videoZoom: Float,
-    onResizeModeChange: (PlayerResizeMode) -> Unit,
-    onAspectPresetChange: (PlayerAspectPreset) -> Unit,
-    onVideoZoomChange: (Float) -> Unit,
-    onBack: () -> Unit,
-) {
-    var speed by remember(player) { mutableStateOf(player.playbackParameters.speed) }
-
-    PlayerSidePanel(title = stringResource(R.string.player_video_settings), onClose = onBack) {
-        if (aspectPreset == PlayerAspectPreset.AUTO) {
-            item { RightPanelSectionTitle(stringResource(R.string.player_scaling_mode)) }
-            item {
-                OsdChoiceRow(stringResource(R.string.player_fit_screen), stringResource(R.string.player_fit_screen_hint), resizeMode == PlayerResizeMode.FIT) { onResizeModeChange(PlayerResizeMode.FIT) }
-            }
-            item {
-                OsdChoiceRow(stringResource(R.string.player_fill_screen), stringResource(R.string.player_fill_screen_hint), resizeMode == PlayerResizeMode.ZOOM) { onResizeModeChange(PlayerResizeMode.ZOOM) }
-            }
-            item {
-                OsdChoiceRow(stringResource(R.string.player_stretch), stringResource(R.string.player_stretch_hint), resizeMode == PlayerResizeMode.STRETCH) { onResizeModeChange(PlayerResizeMode.STRETCH) }
-            }
-        }
-        item {
-            PlayerDropUpSelector(
-                label = stringResource(R.string.player_aspect_ratio),
-                value = when (aspectPreset) {
-                    PlayerAspectPreset.AUTO -> stringResource(R.string.player_aspect_auto)
-                    PlayerAspectPreset.RATIO_16_9 -> "16:9"
-                    PlayerAspectPreset.RATIO_4_3 -> "4:3"
-                    PlayerAspectPreset.RATIO_21_9 -> "21:9"
-                },
-                options = listOf("auto" to stringResource(R.string.player_aspect_auto), "16:9" to "16:9", "4:3" to "4:3", "21:9" to "21:9"),
-                selectedKey = when (aspectPreset) { PlayerAspectPreset.AUTO -> "auto"; PlayerAspectPreset.RATIO_16_9 -> "16:9"; PlayerAspectPreset.RATIO_4_3 -> "4:3"; PlayerAspectPreset.RATIO_21_9 -> "21:9" },
-                onSelected = { key ->
-                    if (key != "auto") { onResizeModeChange(PlayerResizeMode.FIT); onVideoZoomChange(1f) }
-                    onAspectPresetChange(when (key) { "16:9" -> PlayerAspectPreset.RATIO_16_9; "4:3" -> PlayerAspectPreset.RATIO_4_3; "21:9" -> PlayerAspectPreset.RATIO_21_9; else -> PlayerAspectPreset.AUTO }) },
-            )
-        }
-        if (aspectPreset == PlayerAspectPreset.AUTO) {
-            item {
-                PlayerDropUpSelector(
-                    label = stringResource(R.string.player_zoom_level),
-                    value = "${(videoZoom * 100).toInt()}%",
-                    options = listOf("1.0" to "100%", "1.1" to "110%", "1.25" to "125%", "1.5" to "150%"),
-                    selectedKey = when { kotlin.math.abs(videoZoom - 1.5f) < .01f -> "1.5"; kotlin.math.abs(videoZoom - 1.25f) < .01f -> "1.25"; kotlin.math.abs(videoZoom - 1.1f) < .01f -> "1.1"; else -> "1.0" },
-                    onSelected = { onVideoZoomChange(it.toFloatOrNull() ?: 1f) },
-                )
-            }
-        }
-        item {
-            PlayerDropUpSelector(
-                label = stringResource(R.string.player_speed),
-                value = if (speed == 1f) "1×" else "${speed}×",
-                options = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).map { it.toString() to (if (it == 1f) "1×" else "${it}×") },
-                selectedKey = speed.toString(),
-                onSelected = { it.toFloatOrNull()?.let { v -> speed = v; player.setPlaybackSpeed(v) } },
-            )
-        }
-    }
-}
-
-@Composable
-private fun OsdChoiceRow(
-    title: String,
-    detail: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val requester = remember { FocusRequester() }
-    RightPanelChoice(
-        text = title,
-        subtitle = detail,
-        selected = selected,
-        onClick = onClick,
-        modifier = Modifier.focusRequester(requester),
-    )
-}
-
-@Composable
-private fun OsdSpeedChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    Box(
-        modifier = Modifier.width(70.dp).height(40.dp).onFocusChanged { focused = it.isFocused }
-            .appOsdControlSurface(focused = focused, selected = selected, shape = RoundedCornerShape(6.dp),
-                pressed = pressed, selectionIndicator = SelectionIndicator.DOT)
-            .activateOnTvKey(onClick = onClick)
-            .clickable(interactionSource = interactions, indication = null, onClick = onClick).focusable(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun videoSettingSummary(player: ExoPlayer, resizeMode: PlayerResizeMode = PlayerResizeMode.FIT, aspectPreset: PlayerAspectPreset = PlayerAspectPreset.AUTO, videoZoom: Float = 1f): String {
-    val mode = when (resizeMode) {
-        PlayerResizeMode.FIT -> stringResource(R.string.player_video_mode_fit)
-        PlayerResizeMode.ZOOM -> stringResource(R.string.player_fill_screen)
-        PlayerResizeMode.STRETCH -> stringResource(R.string.player_stretch)
-    }
-    val aspect = when (aspectPreset) {
-        PlayerAspectPreset.AUTO -> stringResource(R.string.player_aspect_auto)
-        PlayerAspectPreset.RATIO_16_9 -> "16:9"
-        PlayerAspectPreset.RATIO_4_3 -> "4:3"
-        PlayerAspectPreset.RATIO_21_9 -> "21:9"
-    }
-    val speed = player.playbackParameters.speed
-    return buildString {
-        append(mode); append(" · "); append(aspect)
-        if (kotlin.math.abs(videoZoom - 1f) >= 0.01f) { append(" · "); append((videoZoom * 100).toInt()); append("%") }
-        if (kotlin.math.abs(speed - 1f) >= 0.01f) { append(" · "); append(speed); append("×") }
-    }
-}
-
-@Composable
-private fun PlaybackSettingsPanel(
-    state: PlayerUiState.Ready,
-    player: ExoPlayer,
-    currentTracks: Tracks,
-    resizeMode: PlayerResizeMode,
-    aspectPreset: PlayerAspectPreset,
-    videoZoom: Float,
-    onOpenRenderer: () -> Unit,
-    onOpenVideo: () -> Unit,
-    onOpenAudio: () -> Unit,
-    onOpenSubtitles: () -> Unit,
-    onOpenSleep: () -> Unit,
-    onOpenInfo: () -> Unit,
-    sleepTimer: SleepTimerConfig,
-    onClose: () -> Unit,
-) {
-    val displayLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val audio = trackOptions(currentTracks, C.TRACK_TYPE_AUDIO, displayLocale).firstOrNull { it.selected }?.label
-        ?: stringResource(R.string.player_default_track)
-    val subtitle = trackOptions(currentTracks, C.TRACK_TYPE_TEXT).firstOrNull { it.selected }?.label
-        ?: stringResource(R.string.player_off)
-
-    PlayerSidePanel(title = stringResource(R.string.player_playback_settings), onClose = onClose) {
-        item {
-            OsdSettingsRow(
-                icon = Icons.Filled.Movie,
-                title = stringResource(R.string.player_renderer),
-                value = rendererLabelForUi(state.playbackBackendKey),
-                onClick = onOpenRenderer,
-            )
-        }
-        item {
-            OsdSettingsRow(
-                icon = Icons.Filled.Movie,
-                title = stringResource(R.string.player_video),
-                value = videoSettingSummary(player, resizeMode, aspectPreset, videoZoom),
-                onClick = onOpenVideo,
-            )
-        }
-        item {
-            OsdSettingsRow(
-                icon = Icons.AutoMirrored.Filled.VolumeUp,
-                title = stringResource(R.string.player_audio),
-                value = audio,
-                onClick = onOpenAudio,
-            )
-        }
-        item {
-            OsdSettingsRow(
-                icon = Icons.Filled.Subtitles,
-                title = stringResource(R.string.player_subtitles),
-                value = subtitle,
-                onClick = onOpenSubtitles,
-            )
-        }
-        item {
-            OsdSettingsRow(
-                icon = Icons.Filled.Bedtime,
-                title = stringResource(R.string.player_sleep_timer),
-                value = sleepTimerSummary(sleepTimer),
-                onClick = onOpenSleep,
-            )
-        }
-        item {
-            OsdSettingsRow(
-                icon = Icons.Filled.Info,
-                title = stringResource(R.string.player_playback_info),
-                value = playbackModeShortLabel(state.playbackMode),
-                onClick = onOpenInfo,
-            )
-        }
-    }
-}
-
-@Composable
-private fun RendererSettingsPanel(
-    currentKey: String,
-    onSelected: (String, Boolean) -> Unit,
-    onBack: () -> Unit,
-) {
-    val options = buildList {
-        add("auto" to stringResource(R.string.player_automatic))
-        add("media3" to "Media3")
-        add("vlc" to "VLC")
-        if (com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable) add("mpv" to "MPV")
-    }
-    PlayerSidePanel(title = stringResource(R.string.player_renderer), onClose = onBack) {
-        item {
-            PlayerDropUpSelector(
-                label = stringResource(R.string.player_renderer_current),
-                value = rendererLabelForUi(currentKey),
-                options = options,
-                selectedKey = currentKey,
-                onSelected = { onSelected(it, false) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun rendererLabelForUi(key: String): String = when (key) {
-    "media3" -> "Media3"
-    "vlc" -> "VLC"
-    "mpv" -> "MPV"
-    else -> stringResource(R.string.player_automatic)
-}
-
-@Composable
-private fun SleepTimerPanel(
-    config: SleepTimerConfig,
-    onChange: (SleepTimerConfig) -> Unit,
-    onBack: () -> Unit,
-) {
-    PlayerSidePanel(title = stringResource(R.string.player_sleep_timer), onClose = onBack) {
-        item { RightPanelSectionTitle(stringResource(R.string.player_sleep_after_time)) }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf(15, 30, 45, 60, 90).forEach { minutes ->
-                    OsdSpeedChip(
-                        label = if (minutes < 60) "${minutes}m" else if (minutes == 60) "1h" else "90m",
-                        selected = config.kind == SleepTimerKind.DURATION && config.minutes == minutes,
-                    ) {
-                        onChange(SleepTimerConfig(SleepTimerKind.DURATION, minutes, android.os.SystemClock.elapsedRealtime() + minutes * 60_000L))
-                    }
-                }
-            }
-        }
-        item { RightPanelSectionTitle(stringResource(R.string.player_sleep_behavior)) }
-        item {
-            OsdChoiceRow(stringResource(R.string.player_sleep_end_item), stringResource(R.string.player_sleep_end_item_hint), config.kind == SleepTimerKind.END_OF_ITEM) {
-                onChange(SleepTimerConfig(SleepTimerKind.END_OF_ITEM))
-            }
-        }
-        pauseSleepTimerMinutes.forEach { minutes ->
-            item {
-                OsdChoiceRow(stringResource(R.string.player_sleep_pause_summary, minutes),
-                    stringResource(R.string.player_sleep_pause_hint), config.kind == SleepTimerKind.PAUSE_INACTIVITY && config.minutes == minutes) {
-                    onChange(SleepTimerConfig(SleepTimerKind.PAUSE_INACTIVITY, minutes))
-                }
-            }
-        }
-        listOf(30, 60, 90, 120).forEach { minutes ->
-            item {
-                OsdChoiceRow(stringResource(R.string.player_sleep_input_summary, minutes),
-                    stringResource(R.string.player_sleep_input_hint), config.kind == SleepTimerKind.USER_INACTIVITY && config.minutes == minutes) {
-                    onChange(SleepTimerConfig(SleepTimerKind.USER_INACTIVITY, minutes))
-                }
-            }
-        }
-        if (config.kind != SleepTimerKind.OFF) {
-            item {
-                OsdChoiceRow(stringResource(R.string.player_sleep_off), stringResource(R.string.player_sleep_off_hint), false) { onChange(SleepTimerConfig()) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun sleepTimerSummary(config: SleepTimerConfig): String = when (config.kind) {
-    SleepTimerKind.OFF -> stringResource(R.string.player_sleep_off)
-    SleepTimerKind.DURATION -> {
-        val remaining = ((config.deadlineRealtimeMs ?: android.os.SystemClock.elapsedRealtime()) - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-        stringResource(R.string.player_sleep_remaining, kotlin.math.max(1, ((remaining + 59_999L) / 60_000L).toInt()))
-    }
-    SleepTimerKind.END_OF_ITEM -> stringResource(R.string.player_sleep_end_item)
-    SleepTimerKind.PAUSE_INACTIVITY -> stringResource(R.string.player_sleep_pause_summary, config.minutes)
-    SleepTimerKind.USER_INACTIVITY -> stringResource(R.string.player_sleep_input_summary, config.minutes)
-    SleepTimerKind.CLOCK_TIME -> stringResource(R.string.player_sleep_clock_summary, com.ambient.tv.ui.player.sleepClockLabel(config.alsoStopRealtimeMs))
-}
-
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun PlayerSidePanel(
@@ -1969,23 +1618,6 @@ private fun PlayerSidePanel(
         width = 500.dp,
         requestHeaderFocus = true,
         content = content,
-    )
-}
-
-@Composable
-private fun OsdSettingsRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    value: String,
-    onClick: () -> Unit,
-) {
-    val requester = remember { FocusRequester() }
-    PlayerPanelEntry(
-        icon = icon,
-        title = title,
-        value = value,
-        onClick = onClick,
-        modifier = Modifier.focusRequester(requester),
     )
 }
 
@@ -2094,13 +1726,6 @@ private fun TrackOptionRow(
     )
 }
 
-@Composable
-private fun playbackModeShortLabel(mode: PlaybackMode): String = when (mode) {
-    PlaybackMode.DIRECT_PLAY -> stringResource(R.string.player_direct_play_short)
-    PlaybackMode.DIRECT_STREAM -> stringResource(R.string.player_direct_stream_short)
-    PlaybackMode.TRANSCODE -> stringResource(R.string.player_transcode_short)
-}
-
 private fun friendlyCodec(codec: String): String = when (codec.lowercase()) {
     "hevc", "h265", "video/hevc" -> "HEVC"
     "h264", "avc", "video/avc" -> "H.264"
@@ -2193,13 +1818,6 @@ private fun applySavedTrackPreferences(
         else onUnsupportedAudio(it)
     }
     return preferredAudio != null
-}
-
-@Composable
-private fun playbackReasonLabel(mode: PlaybackMode): String = when (mode) {
-    PlaybackMode.DIRECT_PLAY -> stringResource(R.string.player_reason_direct)
-    PlaybackMode.DIRECT_STREAM -> stringResource(R.string.player_reason_audio_fallback)
-    PlaybackMode.TRANSCODE -> stringResource(R.string.player_reason_video_fallback)
 }
 
 @Composable

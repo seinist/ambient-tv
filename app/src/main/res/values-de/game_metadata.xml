@@ -6,7 +6,6 @@
     <string name="game_detail_edit">Informationen bearbeiten</string>
     <string name="game_detail_refresh">Fehlende Informationen suchen</string>
     <string name="game_detail_refresh_no_match">Keine neuen Informationen übernommen. Prüfe die Zuordnung unter „Informationen bearbeiten“.</string>
-    <string name="game_detail_settings">Quellen für Spieldaten</string>
     <string name="game_detail_no_summary">Noch keine Beschreibung vorhanden.</string>
     <string name="game_detail_source">Quelle: %1$s</string>
     <string name="game_detail_source_open">Quelle ansehen</string>
@@ -45,7 +44,6 @@
     <string name="game_edit_artwork_hint">Wähle ein Suchergebnis oder ein eigenes Bild.</string>
     <string name="game_folder_scan">Ordner einlesen</string>
     <string name="game_folder_enrich">Bilder und Informationen ergänzen</string>
-    <string name="game_folder_scan_progress">Dateien: %1$d / %2$d</string>
     <string name="game_folder_metadata_progress">Spieldaten: %1$d / %2$d</string>
     <string name="game_folder_remove_title">Spieleordner entfernen?</string>
     <string name="game_folder_remove_hint">Spieleinträge und gespeicherte Bilder dieses Ordners werden entfernt. Spiele in anderen zugeordneten Ordnern behalten ihre Daten. Originaldateien bleiben erhalten.</string>
@@ -77,13 +75,10 @@
     <string name="game_error_folder_limit">Es sind zu viele Spieleordner eingerichtet. Entferne einen Ordner, bevor du weitere hinzufügst.</string>
     <string name="game_error_scan_limit">Der Spieleordner ist zu groß. Wähle einen kleineren Unterordner.</string>
     <string name="game_name_databases_load">Spielenamen von Libretro laden</string>
-    <string name="game_name_databases_hint">Wie die Datenbanken in RetroArch, für alle oder einzelne Systeme.</string>
     <string name="game_name_databases_progress">Spielenamen werden geladen: %1$d / %2$d Systeme</string>
     <string name="game_name_databases_loaded">%1$d Namen für %2$d Systeme geladen. Spieleordner aktualisiert.</string>
     <string name="game_name_databases_none">Für die Systeme deiner Bibliothek hat Libretro keine Namensdatenbank (Disc-Spiele werden am Dateinamen erkannt).</string>
     <string name="game_error_name_databases">Die Spielenamen konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.</string>
-    <string name="game_name_databases_page_hint">Erkennt Spiele an der Prüfsumme und benennt sie exakt, damit ihre Cover gefunden werden. Danach werden die Ordner mit Spielen dieses Systems neu eingelesen. Disc-Spiele sind nicht erfasst, da Disc-Images nie gehasht werden.</string>
-    <string name="game_name_databases_library">Alle Systeme der Bibliothek</string>
     <string name="game_name_databases_more">Weitere Systeme</string>
     <string name="game_name_databases_count">%1$s Namen geladen</string>
     <string name="game_name_databases_missing">Nicht geladen</string>

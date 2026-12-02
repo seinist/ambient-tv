@@ -221,12 +221,6 @@ class RowColumnFocus(initialMemory: Map<String, String> = emptyMap()) {
         focusGeneration++
     }
 
-    /** Re-focuses the last focused tile when focus re-enters the rows (e.g. back from the sidebar). */
-    fun restoreLast(): Boolean {
-        val target = focused?.takeIf { it.coordinates?.isAttached == true } ?: return false
-        return runCatching { target.requester.requestFocus() }.getOrDefault(false)
-    }
-
     internal fun registerRow(
         rowKey: Any,
         state: LazyListState,

@@ -1696,16 +1696,6 @@ private fun initialFocusModifier(requestInitialFocus: Boolean): Modifier {
     return if (requestInitialFocus) Modifier.focusRequester(requester) else Modifier
 }
 
-@Composable
-private fun spotifyTypeLabel(type: SpotifyEntityType): String = stringResource(
-    when (type) {
-        SpotifyEntityType.TRACK -> R.string.search_tracks
-        SpotifyEntityType.ALBUM -> R.string.nav_spotify_albums
-        SpotifyEntityType.ARTIST -> R.string.nav_spotify_artists
-        SpotifyEntityType.PLAYLIST -> R.string.nav_spotify_playlists
-    },
-)
-
 private val searchDateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE dd.MM. HH:mm")
     .withZone(ZoneId.systemDefault())
 

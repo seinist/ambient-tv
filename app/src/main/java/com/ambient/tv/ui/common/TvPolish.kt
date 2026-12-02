@@ -112,7 +112,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceBorder
@@ -427,18 +426,6 @@ fun Modifier.activateOnTvKey(
         if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0 && enabled) onClick()
         true
     }
-
-/**
- * Draws the outline fully inside the component bounds.  The previous custom implementation
- * centered the stroke on the outer shape path; when a control was clipped to the same rounded
- * shape, half of that stroke was clipped away at the corners.  Compose's border modifier keeps
- * the stroke inside the outline and therefore preserves all four rounded corners.
- */
-fun Modifier.uniformBorder(
-    width: Dp,
-    color: Color,
-    shape: Shape,
-): Modifier = border(width = width, color = color, shape = shape)
 
 private class ArtworkRequestContinuity {
     var model: Any? = null

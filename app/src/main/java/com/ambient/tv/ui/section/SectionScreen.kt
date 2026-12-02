@@ -1882,40 +1882,6 @@ private fun StylishMediaList(
 
 
 @Composable
-private fun PosterGrid(
-    items: List<MediaItem>,
-    focusedKey: String?,
-    columns: Int,
-    onItemClick: (String) -> Unit,
-    onItemFocused: (MediaItem) -> Unit,
-) {
-    val restoreKey = remember(items) { focusedKey }
-    var restorePending by remember(items) { mutableStateOf(true) }
-    val restoreIndex = remember(items, restoreKey) { items.indexOfFirst { it.ratingKey == restoreKey }.coerceAtLeast(0) }
-    val itemKeys = remember(items) { items.map { it.ratingKey } }
-    val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = restoreIndex, itemKeys = itemKeys)
-    LazyVerticalGrid(
-        state = gridState,
-        modifier = Modifier.overlayLazyGridScrollbar(gridState, gutter = screenGutter()),
-        columns = deviceDensityGridCells(columns.coerceIn(4, 12)),
-        contentPadding = PaddingValues(screenGutter(), 12.dp, screenGutter(), 36.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        itemsIndexed(items, key = { _, it -> it.ratingKey }) { index, item ->
-            MediaTile(
-                fillCell = true,
-                item = item,
-                onClick = { onItemClick(item.ratingKey) },
-                style = MediaTileStyle.POSTER,
-                onFocused = { restorePending = false; onItemFocused(item) },
-                requestInitialFocus = restorePending && restoreKey != null && index == restoreIndex,
-            )
-        }
-    }
-}
-
-@Composable
 private fun LandscapeGrid(
     items: List<MediaItem>,
     focusedKey: String?,

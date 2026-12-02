@@ -21,7 +21,6 @@
     <string name="moonlight_probe_failed">No valid Sunshine/GameStream response. Check the network and PC.</string>
     <string name="moonlight_discovery_failed">PC discovery failed. Enter the PC address manually.</string>
     <string name="moonlight_pair">Pair with Sunshine</string>
-    <string name="moonlight_pairing_local">Pairing pending</string>
     <string name="moonlight_paired_local">Paired on this device</string>
     <string name="moonlight_not_paired">Not paired</string>
     <string name="moonlight_fetch_apps">Load applications</string>
@@ -36,7 +35,6 @@
     <string name="moonlight_identity_changed">The saved PC certificate or identity no longer matches. Remove the PC and pair again only if you trust the new identity.</string>
     <string name="moonlight_apps_failed">Unable to retrieve the paired PC application list.</string>
     <string name="moonlight_catalog_preview">Start applications from the Moonlight game library.</string>
-    <string name="moonlight_stream_test">Test stream: %1$s</string>
     <string name="moonlight_stream_running">Remote session active. Back opens the controls.</string>
     <string name="moonlight_stream_connecting">Connecting to the gaming PC…</string>
     <string name="moonlight_stream_ended">Stream disconnected. The game is still running on the PC.</string>
@@ -55,14 +53,10 @@
     <string name="moonlight_quality_bitrate_hint">The PC and device must support the chosen resolution, FPS and codec. Unsupported formats are not started.</string>
     <string name="moonlight_profile_invalid">Invalid streaming settings.</string>
 
-    <string name="moonlight_library_title">Moonlight games</string>
     <string name="moonlight_refresh">Refresh</string>
-    <string name="moonlight_view_toggle">Change view</string>
     <string name="moonlight_open_settings">Moonlight settings</string>
     <string name="moonlight_library_unconfigured">Add and pair a Sunshine PC in Moonlight settings to browse your applications.</string>
     <string name="moonlight_library_empty">No applications found. Check the host connection or choose a different filter.</string>
-    <string name="moonlight_details">Details</string>
-    <string name="moonlight_no_artwork">No artwork</string>
     <string name="moonlight_offline_detail">The PC is currently unavailable. Saved titles can be browsed, but cannot be started until the connection is restored.</string>
     <string name="moonlight_stream_play">Play on PC</string>
     <string name="moonlight_add_favorite">Add favorite</string>

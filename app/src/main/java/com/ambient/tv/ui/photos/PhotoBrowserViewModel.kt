@@ -110,11 +110,6 @@ class PhotoBrowserViewModel internal constructor(
         setSort(PhotoSort.of(byDate, descending = byDate))
     }
 
-    fun toggleSortOrder() {
-        val current = _state.value.sort
-        setSort(PhotoSort.of(current.byDate, !current.descending))
-    }
-
     fun toggleTimeline() {
         val enable = !_state.value.timeline
         if (!enable) { leaveTimeline(); return }

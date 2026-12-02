@@ -208,9 +208,6 @@ class WolManager @Inject constructor(
         return !canReachLocally(target, wireGuardHosts = listOfNotNull(wireGuardHost))
     }
 
-    /** Posts the "not in the local network" notice for a wake that was not started. */
-    fun reportNotOnLocalNetwork(host: String) { notOnLocalNetwork(host) }
-
     /** IPv4 addresses with prefix of this device's Wi-Fi/Ethernet networks (or [network]). */
     @Suppress("DEPRECATION")
     private fun localIpv4Subnets(network: Network?): List<Pair<ByteArray, Int>> {

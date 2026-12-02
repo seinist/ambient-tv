@@ -568,7 +568,4 @@ class TvheadendViewModel @Inject constructor(
         _uiState.value.dashboard?.events?.filter { it.channelUuid == channel.uuid && it.startEpochSeconds >= nowEpochSeconds }
             ?.minByOrNull { it.startEpochSeconds }
 
-    fun timerFor(event: TvhEpgEvent): TvhDvrEntry? = _uiState.value.dashboard?.upcoming
-        ?.let { findProgrammeRecording(event, it) }
 }
-

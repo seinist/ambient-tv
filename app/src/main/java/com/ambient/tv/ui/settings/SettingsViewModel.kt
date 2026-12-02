@@ -776,7 +776,6 @@ class SettingsViewModel @Inject constructor(
         "ambient-tv-log-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date()) + ".zip"
 
     val networkDlnaRevision get() = networkDlnaStore.serverRevision
-    fun networkDlnaServers() = networkDlnaStore.servers()
     val dlnaRendererRunning get() = dlnaRenderer.listening
     val dlnaRendererReceivedTitle get() = dlnaRenderer.receivedTitle
     fun dlnaRendererName() = dlnaRenderer.displayName()
@@ -796,56 +795,6 @@ class SettingsViewModel @Inject constructor(
             return
         }
         machineWake.wake(request)
-    }
-
-    fun wakeNetworkServer(system: String) {
-        val input = macInput(_uiState.value, system)
-        val vpn = when (system) {
-            "plex" -> _uiState.value.wireGuardPlexEnabled
-            "jellyfin" -> _uiState.value.wireGuardJellyfinEnabled
-            "emby" -> _uiState.value.wireGuardEmbyEnabled
-            "tvheadend" -> _uiState.value.wireGuardTvheadendEnabled
-            else -> false
-        }
-        val host = NetworkEndpoint.extractHost(input.first)
-        manualWake(com.ambient.tv.wol.ManualWakeRequest(system, subject = host, host = host, mac = input.third,
-            probePort = input.second, wireGuardHost = host.takeIf { vpn }))
-    }
-
-    fun wakeFileServer(source: com.ambient.tv.data.files.FileSource) {
-        manualWake(com.ambient.tv.wol.ManualWakeRequest("files", "files:${source.id}", source.name, source.host, source.wolMac,
-            source.port, source.wolBroadcast, source.wolPort, source.host.takeIf { source.wireGuard }))
-    }
-
-    /** Saves the DLNA server's MAC; an invalid entry is kept out of the store (field shows it). */
-    fun setDlnaWakeMac(server: com.ambient.tv.data.dlna.DlnaServer, mac: String) {
-        networkDlnaStore.updateWake(server.id, mac, server.wolAuto && mac.isNotBlank())
-    }
-
-    fun setDlnaAutoWake(server: com.ambient.tv.data.dlna.DlnaServer, enabled: Boolean) {
-        networkDlnaStore.updateWake(server.id, server.wolMac, enabled)
-    }
-
-    /** ARP/neighbour lookup for the ContentDirectory host, like the other systems. */
-    fun resolveDlnaMac(server: com.ambient.tv.data.dlna.DlnaServer) {
-        val page = SettingsCategory.WAKE
-        val target = com.ambient.tv.data.dlna.dlnaWakeEndpoint(server)
-        if (target == null) { validation(R.string.settings_status_mac_missing_host, page); return }
-        val ticket = beginFeedback("mac:dlna:${server.id}")
-        viewModelScope.launch {
-            val result = suspendResult { macAddressResolver.resolveMacAddress(target.first, target.second) }
-            val mac = result.getOrNull()
-            if (mac != null) networkDlnaStore.updateWake(server.id, mac, server.wolAuto)
-            finishFeedback(ticket, page, if (mac != null) R.string.settings_status_mac_found else R.string.settings_status_mac_not_found,
-                mac != null, "dlna", server.name, result.exceptionOrNull(), delivery = FeedbackDelivery.CONTEXTUAL,
-                args = listOfNotNull(mac))
-        }
-    }
-
-    fun wakeDlnaServer(server: com.ambient.tv.data.dlna.DlnaServer) {
-        val endpoint = com.ambient.tv.data.dlna.dlnaWakeEndpoint(server)
-        manualWake(com.ambient.tv.wol.ManualWakeRequest("dlna", "dlna:${server.id}", server.name, endpoint?.first,
-            server.wolMac, endpoint?.second))
     }
 
     // ---- Wake page: one section per machine instead of one per service ----
@@ -1073,7 +1022,6 @@ class SettingsViewModel @Inject constructor(
     fun onJellyfinBasePathChanged(value: String) = _uiState.update { it.copy(jellyfinBasePath = value) }
     fun onJellyfinUsernameChanged(value: String) = _uiState.update { it.copy(jellyfinUsername = value) }
     fun onJellyfinPasswordChanged(value: String) = _uiState.update { it.copy(jellyfinPassword = value) }
-    fun onJellyfinMacChanged(value: String) = _uiState.update { it.copy(jellyfinMacAddress = value) }
     fun onJellyfinAutoWakeChanged(value: Boolean) = _uiState.update { it.copy(jellyfinAutoWakeEnabled = value) }
     fun onJellyfinSectionVisibilityChanged(key: String, visible: Boolean) = _uiState.update { state ->
         state.copy(jellyfinHiddenSectionKeys = if (visible) state.jellyfinHiddenSectionKeys - key else state.jellyfinHiddenSectionKeys + key)
@@ -1310,8 +1258,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun resolveJellyfinMac() { lookupMac("jellyfin", verify = false) }
-
     fun selectJellyfinServer(profile: JellyfinServerProfile) {
         if (!appPreferences.activateJellyfinServer(profile.id)) return
         jellyfinRepository.invalidateCaches()
@@ -1425,7 +1371,6 @@ class SettingsViewModel @Inject constructor(
     fun onEmbyBasePathChanged(value: String) = _uiState.update { it.copy(embyBasePath = value) }
     fun onEmbyUsernameChanged(value: String) = _uiState.update { it.copy(embyUsername = value) }
     fun onEmbyPasswordChanged(value: String) = _uiState.update { it.copy(embyPassword = value) }
-    fun onEmbyMacChanged(value: String) = _uiState.update { it.copy(embyMacAddress = value) }
     fun onEmbyAutoWakeChanged(value: Boolean) = _uiState.update { it.copy(embyAutoWakeEnabled = value) }
     fun onEmbySectionVisibilityChanged(key: String, visible: Boolean) = _uiState.update { state ->
         state.copy(embyHiddenSectionKeys = if (visible) state.embyHiddenSectionKeys - key else state.embyHiddenSectionKeys + key)
@@ -1660,8 +1605,6 @@ class SettingsViewModel @Inject constructor(
             } finally { _uiState.update { it.copy(embyAuth = it.embyAuth.copy(testing = false)) } }
         }
     }
-
-    fun resolveEmbyMac() { lookupMac("emby", verify = false) }
 
     fun selectEmbyServer(profile: EmbyServerProfile) {
         if (!appPreferences.activateEmbyServer(profile.id)) return
@@ -1962,7 +1905,6 @@ class SettingsViewModel @Inject constructor(
     fun onSpotifyDeviceNameChanged(value: String) = _uiState.update { it.copy(spotifyDeviceName = value) }
     fun onSpotifyBitrateChanged(value: Int) = _uiState.update { it.copy(spotifyBitrateKbps = value) }
     fun onSpotifyVisualizerChanged(value: String) = _uiState.update { it.copy(spotifyVisualizerModeKey = value) }
-    fun onMediaAudioPassthroughChanged(value: Boolean) = _uiState.update { it.copy(mediaAudioPassthroughEnabled = value) }
 
     fun onHostChanged(value: String) = _uiState.update { current ->
         val matching = appPreferences.serverProfiles.firstOrNull {
@@ -1993,7 +1935,6 @@ class SettingsViewModel @Inject constructor(
         )
     }
     fun onTokenChanged(value: String) = _uiState.update { it.copy(token = value) }
-    fun onMacAddressChanged(value: String) = _uiState.update { it.copy(macAddress = formatMacAddressInput(value)) }
     fun onAutoWakeToggled(value: Boolean) = _uiState.update { it.copy(autoWakeEnabled = value) }
 
     fun setWireGuardPlexEnabled(enabled: Boolean) = setWireGuardSystem(enabled, WireGuardSystem.PLEX)
@@ -2783,7 +2724,6 @@ class SettingsViewModel @Inject constructor(
         ) else it.copy(tvheadendDeinterlaceFilterKey = com.ambient.tv.data.local.DeinterlaceCatalog.normalize("vlc", value))
     }
     fun onTvheadendStreamProfileChanged(value: String) = _uiState.update { it.copy(tvheadendStreamProfile = value) }
-    fun onTvheadendMacAddressChanged(value: String) = _uiState.update { it.copy(tvheadendMacAddress = formatMacAddressInput(value)) }
     fun onTvheadendAutoWakeChanged(value: Boolean) = _uiState.update { it.copy(tvheadendAutoWakeEnabled = value) }
     fun onTvheadendShowOnHomeChanged(value: Boolean) = _uiState.update { state ->
         val rows = state.homeRows
@@ -2820,8 +2760,6 @@ class SettingsViewModel @Inject constructor(
         appPreferences.tvheadendSubmenuKeys = state.tvheadendSubmenuKeys
         appPreferences.tvheadendPlaybackBackendKey = state.tvheadendPlaybackBackendKey
     }
-
-    fun resolveTvheadendMacAddress() { lookupMac("tvheadend", verify = false) }
 
     private fun tvheadendTestMessage(error: Throwable): Pair<Int, List<String>> {
         val host = appPreferences.tvheadendHost.trim()
@@ -3434,12 +3372,6 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun resolveMacAddress() { lookupMac("plex", verify = false) }
-
-    fun verifyMacAddress() { lookupMac("plex", verify = true) }
-    fun verifyJellyfinMac() { lookupMac("jellyfin", verify = true) }
-    fun verifyEmbyMac() { lookupMac("emby", verify = true) }
-
-    fun verifyTvheadendMacAddress() { lookupMac("tvheadend", verify = true) }
 
     fun startAccountLinking() {
         linkingJob?.cancel()
