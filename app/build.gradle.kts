@@ -167,6 +167,12 @@ val vlcSvpHdrBridge = extendedVlc && ZipFile(vulkanVlcAar).use { zip ->
         entry.size == 26L && zip.getInputStream(entry).bufferedReader().use { it.readText() } == "SVP HDR10PLUS FEL SCENE 1\n"
     } == true
 }
+// Distribution of the system engines (docs/system-modules.md). Only Full exists so far: every
+// engine is packaged in the APK exactly as before. The Modular build of draft #532 is not
+// integrated, so any other value stops the build instead of producing an incomplete APK.
+val modulePackaging = providers.gradleProperty("MODULE_PACKAGING")
+    .orElse(providers.environmentVariable("MODULE_PACKAGING")).orElse("full").get()
+require(modulePackaging == "full") { "MODULE_PACKAGING=$modulePackaging is not available yet; only \"full\" is" }
 // Full GameStream native core is opt-in until its authenticated Ambient TV adapter is complete.
 // "1" and "true" both opt in, like MONOGRAM_NATIVE; ./build.sh passes the environment variable.
 val moonlightNative = providers.gradleProperty("MOONLIGHT_NATIVE")
@@ -370,6 +376,18 @@ android {
         buildConfigField("boolean", "MOONLIGHT_NATIVE", moonlightNative.toString())
         buildConfigField("String", "MOONLIGHT_UPSTREAM_REF", quotedBuildConfigString(externalVersion("MOONLIGHT_ANDROID_REF")))
         buildConfigField("boolean", "SPOTIFY_ENABLED", spotifyEnabled.toString())
+        // System-module view of what this APK contains (SystemModuleAvailability). In Full these
+        // only restate existing build inputs; nothing is added to or removed from the APK.
+        buildConfigField("String", "MODULE_PACKAGING", quotedBuildConfigString(modulePackaging))
+        buildConfigField("boolean", "VLC_BUNDLED", "true")
+        buildConfigField("boolean", "LIBRETRODROID_BUNDLED", "true")
+        buildConfigField("boolean", "SMARTTUBE_BUNDLED", (rootProject.findProject(":youtubeapi") != null).toString())
+        buildConfigField("boolean", "MOONLIGHT_MODULE_BUNDLED", moonlightNative.toString())
+        buildConfigField("boolean", "SHADER_RUNTIME_BUNDLED", (
+            providers.gradleProperty("LIBRASHADER_NATIVE")
+                .orElse(providers.environmentVariable("LIBRASHADER_NATIVE"))
+                .orElse("0").get() == "1"
+        ).toString())
         buildConfigField("boolean", "LIBRASHADER_NATIVE", (
             providers.gradleProperty("LIBRASHADER_NATIVE")
                 .orElse(providers.environmentVariable("LIBRASHADER_NATIVE"))
