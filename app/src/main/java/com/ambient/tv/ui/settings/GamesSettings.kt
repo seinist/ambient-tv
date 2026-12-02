@@ -431,7 +431,44 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
     var failed by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<Pair<GameCore, GameCoreSource>?>(null) }
     var confirmBuildbot by remember { mutableStateOf<GameCore?>(null) }
+    /** "Update all loaded cores": the core being checked, then the result line. */
+    var updatingAll by remember { mutableStateOf(false) }
+    var updateAllStatus by remember { mutableStateOf<String?>(null) }
     val dateFormat = remember(context) { android.text.format.DateFormat.getMediumDateFormat(context) }
+
+    fun updateAll() {
+        failed = null
+        updatingAll = true
+        updateAllStatus = null
+        scope.launch {
+            try {
+                val summary = cores.updateInstalled(
+                    onCore = { core, index, total ->
+                        downloads.clear()
+                        updateAllStatus = context.getString(R.string.games_cores_update_all_progress, index, total, core.name)
+                    },
+                    onProgress = { core, value -> downloads[core.id] = value },
+                )
+                updateAllStatus = when {
+                    summary.updated == 0 && summary.current == 0 && summary.failed.isEmpty() ->
+                        context.getString(R.string.games_cores_update_all_none)
+                    summary.failed.isEmpty() ->
+                        context.getString(R.string.games_cores_update_all_done, summary.updated, summary.current)
+                    else -> context.getString(
+                        R.string.games_cores_update_all_failed, summary.updated, summary.current,
+                        summary.failed.joinToString("; ") { (name, message) -> "$name: $message" },
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                updateAllStatus = null
+                throw cancelled
+            } finally {
+                downloads.clear()
+                updatingAll = false
+                version++
+            }
+        }
+    }
 
     fun download(core: GameCore, source: GameCoreSource) {
         failed = null
@@ -516,6 +553,17 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                 },
             )
         }
+        if (onlyCoreId == null) {
+            SettingsActionRow {
+                TvActionButton(
+                    text = stringResource(R.string.games_cores_update_all),
+                    loading = updatingAll,
+                    enabled = !updatingAll && downloads.isEmpty() && cores.abi != null,
+                    onClick = { updateAll() },
+                )
+            }
+            SettingsHint(updateAllStatus ?: stringResource(R.string.games_cores_update_all_hint))
+        }
         failed?.let { SettingsHint(it) }
         val ordered = remember(source, onlyCoreId) {
             GameSystems.cores.filter { onlyCoreId == null || it.id == onlyCoreId }
@@ -595,7 +643,7 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                         TvActionButton(
                             text = stringResource(if (matchesSource) R.string.games_core_update else R.string.game_core_load),
                             loading = downloading,
-                            enabled = !downloading && cores.abi?.let { core.supportedAbis.isEmpty() || it in core.supportedAbis } == true &&
+                            enabled = !downloading && !updatingAll && cores.abi?.let { core.supportedAbis.isEmpty() || it in core.supportedAbis } == true &&
                                 (managementSource == GameCoreSource.AUTO || managementSource == GameCoreSource.BUILDBOT || entry.channel().available),
                             onClick = { download(core, managementSource) },
                         )

@@ -148,6 +148,12 @@
     <string name="games_core_from_file">Aus %1$s · %2$s</string>
     <string name="games_core_update">Neu laden</string>
     <string name="games_core_download_failed">%1$s konnte nicht geladen werden: %2$s</string>
+    <string name="games_cores_update_all">Alle geladenen Cores aktualisieren</string>
+    <string name="games_cores_update_all_hint">Bringt jeden bereits geladenen Core auf den neuesten Build seiner Variante. Nicht geladene Cores werden nicht heruntergeladen, lokal importierte bleiben unverändert.</string>
+    <string name="games_cores_update_all_progress">Prüfe %1$d von %2$d: %3$s</string>
+    <string name="games_cores_update_all_none">Keine geladenen Cores zum Aktualisieren.</string>
+    <string name="games_cores_update_all_done">%1$d aktualisiert, %2$d bereits aktuell.</string>
+    <string name="games_cores_update_all_failed">%1$d aktualisiert, %2$d bereits aktuell. Fehlgeschlagen: %3$s</string>
     <string name="games_core_options_unknown">Die Optionen erscheinen, sobald ein Spiel mit diesem Core gelaufen ist.</string>
     <string name="games_core_options_hint">Gelten für alle Spiele mit diesem Core. Eigene Werte einzelner Spiele bleiben erhalten.</string>
     <string name="games_core_option_default">%1$s (Standard)</string>
