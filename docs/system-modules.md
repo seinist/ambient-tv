@@ -23,12 +23,13 @@ override does not delete the embedded engine. No hot replacement of JNI/JNA.
 
 ## Status on main
 
-Stage 1 only: the signed catalog, package store, archive checks and download
-transport described below are present in `com.ambient.tv.modules` together with
-their unit tests. **Nothing in the app calls them yet.** No engine is loaded from
-a module, the APK still contains every engine (Full), and there is no Modular
-build. The complete draft with the runtime, the engine migrations and the
-packaging pipeline is PR #532; each later stage needs its own device validation.
+Stages 1 and 2: the signed catalog, package store, archive checks and download
+transport, and the materializer, binary validation, dependency resolution, owned
+DEX class loader and runtime, are present in `com.ambient.tv.modules` together
+with their unit tests. **Nothing in the app calls them yet.** No engine is loaded
+from a module, the APK still contains every engine (Full), and there is no
+Modular build. The host bindings, the engine migrations and the packaging
+pipeline are in PR #532; each later stage needs its own device validation.
 
 ## Signed catalog v1 (initial implementation)
 
