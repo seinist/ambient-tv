@@ -1585,6 +1585,11 @@ class SmartTubeEngine @Inject constructor(
         loungeService()?.let { YouTubeLoungeBridge.postState(it, positionMs, durationMs, state) }
     }
 
+    /** Tells linked phones the TV's volume in percent, so their slider shows the real level. */
+    fun postLoungeVolume(volume: Int) {
+        loungeService()?.let { YouTubeLoungeBridge.postVolume(it, volume) }
+    }
+
     /** Forgets this screen's lounge identity: linked phones must link again with a new code. */
     suspend fun resetLounge() = io { loungeService()?.let(YouTubeLoungeBridge::reset) }
 
