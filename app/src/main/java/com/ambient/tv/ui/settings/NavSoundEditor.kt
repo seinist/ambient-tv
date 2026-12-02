@@ -70,20 +70,20 @@ internal fun NavSoundEditor(
         sequence?.cancel(); sequence = null
         player?.stopPreview()
     }
-    fun startPreview(kind: UiSound, next: NavSoundDesign): Boolean {
+    fun startPreview(kind: UiSound, next: NavSoundDesign, gain: Float = volume): Boolean {
         message = null
-        val accepted = player?.preview(kind, next, volume) { started ->
+        val accepted = player?.preview(kind, next, gain) { started ->
             if (!started) message = R.string.nav_editor_output_failed
         } == true
         if (!accepted) message = R.string.nav_editor_muted
         return accepted
     }
-    fun previewChange(kind: UiSound, next: NavSoundDesign) {
+    fun previewChange(kind: UiSound, next: NavSoundDesign, gain: Float = volume) {
         stop()
         if (previewOnChange && next.enabled) {
             pendingPreview = scope.launch {
                 delay(200)
-                startPreview(kind, next)
+                startPreview(kind, next, gain)
             }
         }
     }
@@ -136,7 +136,19 @@ internal fun NavSoundEditor(
     val sequenceFocus = remember { FocusRequester() }
     val transferFocus = remember { FocusRequester() }
     fun focusFirst(vararg targets: FocusRequester) = targets.any { runCatching { it.requestFocus() }.getOrDefault(false) }
-    val preset = presets.firstOrNull { design == NavSoundDesign.preset(it.first, event) }?.first ?: "custom"
+    // A preset describes the sound, not whether the event is switched on.
+    val preset = presets.firstOrNull { design.copy(enabled = true) == NavSoundDesign.preset(it.first, event) }?.first ?: "custom"
+    fun applyToAll(name: String) {
+        var next = bank
+        UiSound.entries.forEach { kind ->
+            next = next.with(kind, NavSoundDesign.preset(name, kind).copy(enabled = bank.design(kind).enabled))
+        }
+        val encoded = next.encode()
+        if (encoded == bank.encode()) return
+        onValueChange(encoded)
+        message = null
+        previewChange(event, next.design(event))
+    }
     val transferActions: @Composable RowScope.() -> Unit = {
                 TvActionButton(stringResource(R.string.nav_editor_import), {
                     stop()
@@ -171,7 +183,11 @@ internal fun NavSoundEditor(
                     title = stringResource(R.string.settings_nav_sounds_volume),
                     value = (volume * 100).toInt(), valueRange = 0..100, step = 5,
                     valueLabel = "${(volume * 100).toInt()}%",
-                    onValueChange = { onVolumeChange(it / 100f) },
+                    onValueChange = {
+                        onVolumeChange(it / 100f)
+                        // Hear the new level right away instead of pressing Play afterwards.
+                        previewChange(event, bank.design(event), it / 100f)
+                    },
                 )
                 Text(stringResource(R.string.settings_nav_sounds_draft_hint),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -184,13 +200,15 @@ internal fun NavSoundEditor(
                 })
                 SettingsSelect(label = stringResource(R.string.nav_editor_preset), options = (if (preset == "custom") listOf(SettingsSelectOption(stringResource(R.string.nav_editor_custom), true, {})) else emptyList()) +
                     presets.map { (name, label) -> SettingsSelectOption(stringResource(label), preset == name,
-                        { update(NavSoundDesign.preset(name, event)) }) })
+                        { update(NavSoundDesign.preset(name, event).copy(enabled = design.enabled)) }) })
                 TvSettingRow(stringResource(R.string.nav_editor_preview_on_change), checked = previewOnChange,
                     onCheckedChange = { previewOnChange = it; stop() })
                 TvSettingRow(stringResource(R.string.nav_editor_enabled), checked = design.enabled,
                     onCheckedChange = { update(design.copy(enabled = it)) })
                 SettingsActionRow {
+                    TvActionButton(stringResource(R.string.nav_editor_apply_all), { applyToAll(preset) }, enabled = preset != "custom")
                     TvActionButton(stringResource(R.string.nav_editor_reset), { update(NavSoundDesign.preset("warm", event)) })
+                    TvActionButton(stringResource(R.string.nav_editor_reset_all), { applyToAll("warm") })
                 }
             }
             val playPreview = {
@@ -201,12 +219,11 @@ internal fun NavSoundEditor(
             val playSequence = {
                 stop()
                 sequence = scope.launch {
-                    for (kind in listOf(UiSound.FOCUS, UiSound.SELECT, UiSound.BACK)) {
+                    for (kind in UiSound.entries) {
                         val sound = bank.design(kind)
                         if (!sound.enabled) continue
                         if (!startPreview(kind, sound)) break
-                        delay((sound.lengthMs + sound.releaseMs + maxOf(if (sound.reverb > 0) sound.tailMs else 0,
-                            if (sound.echo > 0) sound.echoMs * 8 else 0) + 300).toLong())
+                        delay((sound.audibleMs() + 200).coerceAtMost(2500).toLong())
                     }
                 }
             }
@@ -241,6 +258,8 @@ internal fun NavSoundEditor(
                         RightPanelValueSlider(stringResource(R.string.nav_editor_pitch), design.pitchHz, 110..880, { update(design.copy(pitchHz = it)) }, step = 10, valueLabel = "${design.pitchHz} Hz")
                         RightPanelValueSlider(stringResource(R.string.nav_editor_length), design.lengthMs, 30..1500, { update(design.copy(lengthMs = it)) }, step = 10, valueLabel = "${design.lengthMs} ms")
                         RightPanelValueSlider(stringResource(R.string.nav_editor_attack), design.attackMs, 5..300, { update(design.copy(attackMs = it)) }, step = 5, valueLabel = "${design.attackMs} ms")
+                        if (design.attackMs > design.lengthMs) Text(stringResource(R.string.nav_editor_attack_hint),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         RightPanelValueSlider(stringResource(R.string.nav_editor_release), design.releaseMs, 10..1000, { update(design.copy(releaseMs = it)) }, step = 10, valueLabel = "${design.releaseMs} ms")
                         RightPanelValueSlider(stringResource(R.string.nav_editor_warmth), design.warmth, 0..100, { update(design.copy(warmth = it)) }, step = 5)
                         RightPanelValueSlider(stringResource(R.string.nav_editor_detune), design.detune, 0..30, { update(design.copy(detune = it)) }, valueLabel = "${design.detune} ct")
