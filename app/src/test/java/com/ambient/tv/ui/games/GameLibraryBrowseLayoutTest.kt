@@ -42,7 +42,6 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import com.ambient.tv.games.library.LibraryGame
-import com.ambient.tv.games.library.coverAspectRatio
 import com.ambient.tv.ui.common.BrowseFocusKey
 import com.ambient.tv.ui.common.BrowseFocusReturnScope
 import com.ambient.tv.ui.common.BrowseFocusReturnState

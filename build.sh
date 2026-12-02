@@ -40,8 +40,9 @@
 # Environment overrides:
 #   MONOGRAM_NATIVE=1         Include Monogram in debug or single-ABI APKs (GPL distribution).
 #   MONOGRAM_NATIVE=0         Omit Monogram from ./build.sh release.
-#   MOONLIGHT_NATIVE=1        Include the native Moonlight/Sunshine GameStream client (GPL-3.0);
-#                             its pinned sources are prepared automatically.
+#   MOONLIGHT_NATIVE=1        Include the native Moonlight/Sunshine GameStream client (GPL-3.0).
+#                             Default for release and release-arm. Set to 0 to omit it.
+#                             Pinned sources are prepared automatically when enabled.
 #   MONOGRAM_ABIS="arm64-v8a" Restrict standalone Monogram native build to ABI(s).
 #   SKIP_MPV_NATIVE=1         Do not build/check MPV before Android artifacts.
 #   RESET_GRADLE_CACHE=1     Explicitly discard project Gradle state (troubleshooting only).
@@ -1206,6 +1207,7 @@ build_release_variant_adb() {
 
 build_release() {
     local abi_mode="${1:-all}"
+    local -x MOONLIGHT_NATIVE="${MOONLIGHT_NATIVE-1}"
     local -a variants=(ARM64 ARMV7 X86 X86_64)
     local -a release_abis=("${SUPPORTED_ABIS[@]}")
     if [[ "$abi_mode" == arm-only ]]; then

@@ -35,9 +35,9 @@ internal class MoonlightVideoHealth {
             !video.hdrTransitionPending && !old.hdrTransitionPending &&
             released != null && released >= 0 && callbacks != null && callbacks >= 0 &&
             now - oldTime in 500_000_000L..2_500_000_000L
-        val outputFps = if (valid) released!! * 1e9 / (now - oldTime) else null
-        val callbackFps = if (valid && old!!.presentationCallbacksInGeneration > 0)
-            callbacks!! * 1e9 / (now - oldTime) else null
+        val outputFps = if (valid) released * 1e9 / (now - oldTime) else null
+        val callbackFps = if (valid && old.presentationCallbacksInGeneration > 0)
+            callbacks * 1e9 / (now - oldTime) else null
 
         // Once an output stall starts, missing IDR/packets must not cancel the deadline.
         // On startup a static/empty stream still needs to produce its first picture.
@@ -48,7 +48,7 @@ internal class MoonlightVideoHealth {
             outputStallSince = outputStallSince ?: if (old == null) startedAt else oldTime
         }
         // Only a decoder with established callbacks can be diagnosed as a callback stall.
-        if (valid && old!!.presentationCallbacksInGeneration > 0 && callbacks == 0L && released!! > 0)
+        if (valid && old.presentationCallbacksInGeneration > 0 && callbacks == 0L && released > 0)
             callbackStallSince = callbackStallSince ?: oldTime
         else callbackStallSince = null
         backlogSince = if (backlogThreshold > 0 && pendingFrames >= backlogThreshold)

@@ -254,7 +254,7 @@ internal class MoonlightControllerRouter(
             val inputDevice = InputDevice.getDevice(id)
             val sensorMask = MoonlightPhysicalMotion.availableMask(inputDevice)
             val caps = MoonlightPadCapabilities(
-                rumble = runCatching { inputDevice?.vibrator?.hasVibrator() == true }.getOrDefault(false),
+                rumble = runCatching { inputDevice?.moonlightVibrator()?.hasVibrator() == true }.getOrDefault(false),
                 accelerometer = sensorMask and 1 != 0, gyroscope = sensorMask and 2 != 0,
                 assignmentId = nextAssignment.incrementAndGet(),
             )

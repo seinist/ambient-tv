@@ -36,7 +36,7 @@ class MoonlightServerInfoClient @Inject constructor(private val preferences: App
             .build()
         client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Moonlight HTTP " + response.code)
-            val stream = response.body?.byteStream() ?: throw IOException("Empty Moonlight response")
+            val stream = response.body.byteStream()
             val bytes = stream.use { input ->
                 val output = ByteArrayOutputStream()
                 val block = ByteArray(4096)

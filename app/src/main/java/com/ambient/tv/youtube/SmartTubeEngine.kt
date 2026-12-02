@@ -1220,7 +1220,7 @@ class SmartTubeEngine @Inject constructor(
                 // Rows of an interrupted Home load are still this load's fresh first pages. Their
                 // handles join the existing ones, so paging a fresh row never uses an old handle.
                 fun adoptPartialHomeHandles() {
-                    if (!homeFeed || continuations.isNullOrEmpty() || rowScope == null || accumulated.isEmpty()) return
+                    if (!homeFeed || continuations.isNullOrEmpty() || accumulated.isEmpty()) return
                     synchronized(continuationScopeLock) {
                         if (scopeEpoch != continuationScopeEpoch) return
                         rowContinuations.getOrPut(rowScope) { java.util.concurrent.ConcurrentHashMap() }

@@ -43,8 +43,6 @@ import com.ambient.tv.games.GameCoreExperiment
 import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.games.library.backdropModel
-import com.ambient.tv.games.library.coverAspectRatio
-import com.ambient.tv.games.library.coverModel
 import com.ambient.tv.romm.RommRom
 import com.ambient.tv.ui.common.ArtworkImage
 import com.ambient.tv.ui.common.DetailEyebrow

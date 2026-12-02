@@ -119,7 +119,7 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
     }
     val rumble = info?.rumble
     LaunchedEffect(transmitting, rumbleEnabled, info?.sessionId, rumble) {
-        if (!transmitting || !rumbleEnabled || rumble == null || info?.systemId != "moonlight") {
+        if (!transmitting || !rumbleEnabled || rumble == null || info.systemId != "moonlight") {
             runCatching { vibrator?.cancel() }
         } else {
             val level = (maxOf(rumble.low, rumble.high).coerceIn(0, 65535) * 255L / 65535L).toInt()
@@ -350,7 +350,7 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
                         }
                     }
                 }
-                val fast = info?.systemId == "moonlight" && sourceRefresh >= 100f &&
+                val fast = info.systemId == "moonlight" && sourceRefresh >= 100f &&
                     ackP95?.let { it <= 20L } == true
                 delay(if (fast) 8L else 16L)
             }

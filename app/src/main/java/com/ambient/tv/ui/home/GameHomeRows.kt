@@ -6,7 +6,6 @@ import com.ambient.tv.data.local.HomeRowDefinition
 import com.ambient.tv.domain.model.MediaItem
 import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.library.LibraryGame
-import com.ambient.tv.games.library.coverAspectRatio
 import com.ambient.tv.ui.common.ContentRowData
 import com.ambient.tv.ui.common.MediaTileStyle
 import com.ambient.tv.ui.common.displayTitle
