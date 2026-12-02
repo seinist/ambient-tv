@@ -6,7 +6,6 @@ import android.view.KeyEvent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -25,25 +24,11 @@ import com.ambient.tv.ui.gamepad.GamepadButton
 import com.ambient.tv.ui.gamepad.GamepadContext
 import com.ambient.tv.ui.gamepad.GamepadDeadzone
 import com.ambient.tv.ui.gamepad.GamepadInput
-import com.ambient.tv.ui.gamepad.GamepadLabels
 import com.ambient.tv.ui.gamepad.GamepadRepeatSpeed
 import com.ambient.tv.ui.gamepad.GamepadSlot
 import com.ambient.tv.ui.gamepad.gamepadCommandChoices
 import com.ambient.tv.ui.gamepad.titleRes
 import com.ambient.tv.ui.theme.LocalUiTokens
-
-/** Settings → App & data → Controller: options and the button layout for menus and the player. */
-internal fun LazyListScope.controllerSettingsItems() {
-    item(key = "controller-status") { ControllerStatus() }
-    item(key = "controller-general") { ControllerGeneral() }
-    if (!GamepadInput.config.enabled) return
-    GamepadContext.entries.forEach { context ->
-        listOf(false, true).forEach { long ->
-            item(key = "controller-map-${context.key}-$long") { ControllerMapping(context, long) }
-        }
-    }
-    item(key = "controller-reset") { ControllerReset() }
-}
 
 /** Real controllers (not remotes that also report a D-pad): face buttons or a stick. */
 private fun connectedControllers(): List<InputDevice> = InputDevice.getDeviceIds().toList()
@@ -73,10 +58,6 @@ internal fun rememberConnectedControllers(): List<InputDevice> {
     }
     return devices
 }
-
-@Composable
-private fun controllerLabels(): GamepadLabels =
-    GamepadLabels.forVendor(rememberConnectedControllers().firstOrNull()?.vendorId)
 
 @Composable
 internal fun ControllerStatus() {

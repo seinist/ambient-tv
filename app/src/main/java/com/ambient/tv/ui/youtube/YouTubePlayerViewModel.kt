@@ -297,11 +297,6 @@ class YouTubePlayerViewModel @Inject constructor(@dagger.hilt.android.qualifiers
             }
         }
     }
-    fun reportPosition(positionMs: Long) {
-        val playback = _uiState.value.playback ?: return
-        if (isTrailer || playback.isLive) return
-        viewModelScope.launch { suspendResult { engine.updateHistory(playback.videoId, positionMs) } }
-    }
     override fun onCleared() {
         trailerLifetime?.stopIfOwned()
         transitionToken?.let(BackgroundPlaybackSession::cancelSourceReplacement)

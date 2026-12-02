@@ -6,8 +6,6 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.Format
@@ -24,9 +22,7 @@ import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.LanczosResample
 import androidx.media3.effect.GlEffect
-import com.ambient.tv.R
 import com.ambient.tv.data.local.Media3ImageOptions
-import com.ambient.tv.ui.performance.LocalPerformanceProfile
 import com.ambient.tv.ui.player.backend.effectiveMedia3ImageOptions
 import com.ambient.tv.ui.player.backend.media3ImageOptionsAfterOverload
 import com.ambient.tv.ui.player.backend.media3RenderOverloaded
@@ -370,12 +366,6 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         scheduleUpdate()
     }
 
-    fun refreshPerformanceOverrides() {
-        reducedEffects = reducedVideoEffects(appContext)
-        userChangePending = true
-        scheduleUpdate()
-    }
-
     internal fun updatePerformancePolicy(reduced: Boolean) {
         if (reducedEffects == reduced) return
         reducedEffects = reduced
@@ -598,45 +588,6 @@ private fun media3ScalerEffect(stage: Media3Stage.Scale, outputWidth: Int, outpu
         gamma = gamma, antiring = stage.antiring)
     else -> Media3CubicScaleEffect(outputWidth, outputHeight, b = 1f, c = 0f,
         gamma = gamma, antiring = stage.antiring)
-}
-
-@Composable
-@UnstableApi
-internal fun Media3ImageControls(player: ExoPlayer) {
-    val context = LocalContext.current
-    val processing = remember(player) { Media3ImageProcessing.get(context, player) }
-    val preferences = remember(context) { videoImagePreferences(context) }
-    val performance = LocalPerformanceProfile.current
-    var appliedVideoVisualGate by remember(player) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(performance.gateExpensiveVideoVisuals) {
-        val gate = performance.gateExpensiveVideoVisuals
-        if (appliedVideoVisualGate == null) {
-            appliedVideoVisualGate = gate
-            return@LaunchedEffect
-        }
-        if (appliedVideoVisualGate == gate) return@LaunchedEffect
-        appliedVideoVisualGate = gate
-        processing.refreshPerformanceOverrides()
-    }
-    val o = processing.options.shown()
-    fun change(next: Media3ImageOptions) {
-        processing.updateOptions(next.withProcessingFromChoices())
-        if (processing.saveDefaults) preferences.media3ImageOptions = processing.options
-    }
-    if (!processing.gpuEffectsSupported) {
-        ImageHint(stringResource(R.string.image_media3_device_bypass))
-        return
-    }
-    if (performance.gateExpensiveVideoVisuals) {
-        ImageHint(stringResource(R.string.image_filters_sparsam_hint))
-        return
-    }
-    if (processing.sourceRestriction != null) {
-        ImageHint(media3SourceRestrictionText(processing.sourceRestriction))
-        return
-    }
-    Media3ImageOptionsEditor(o, ::change, integratedSharpening = processing.integratedSharpening)
-    Media3ImageProcessingFeedback(processing, showActive = processing.hasConfiguredEffects)
 }
 
 internal enum class Media3ChainTransition { NONE, RESTART, UPDATE }

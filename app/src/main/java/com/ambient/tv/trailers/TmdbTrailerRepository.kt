@@ -261,13 +261,6 @@ class TmdbTrailerRepository internal constructor(private val tokens: TokenStore,
         path?.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w1280$it" }
     }
 
-    /** Art for a TV programme title (EPG data rarely has images); null without an exact title match. */
-    suspend fun artworkForTitle(title: String, language: String): Result<String?> = suspendResult {
-        if (!configured) return@suspendResult null
-        val candidates = search(title, language, language.substringAfter('-', "DE")).getOrThrow().map { it.title }
-        matchProgrammeTitle(candidates, title)?.imageUrl
-    }
-
     /**
      * Only return an actual TMDB landscape backdrop, never a portrait poster stretched into an
      * EPG cell. A limited fallback to the series title handles "Series: Episode" guide names.

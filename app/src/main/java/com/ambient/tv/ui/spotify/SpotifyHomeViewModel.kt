@@ -96,7 +96,6 @@ class SpotifyHomeViewModel @Inject constructor(
         refresh()
     }
 
-    fun loadHome() = load("", "home")
     fun refresh() = refresh(manual = false)
     fun reload() {
         if (_state.value.refreshing || _state.value.authBusy || loadJob?.isActive == true) return

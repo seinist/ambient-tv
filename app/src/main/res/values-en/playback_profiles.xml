@@ -8,7 +8,6 @@
     <string name="playback_profile_title_unavailable">Applies only to this playback.</string>
     <string name="playback_profile_resolution_unavailable">Resolution profile unavailable: unknown video width or trailer</string>
     <string name="playback_profile_saved_all">Audio and video settings saved for all videos</string>
-    <string name="playback_profile_resolution_scope">Source width: %1$s. * means any height. Also applies to slightly different widths (±3 %%, e.g. 1916 instead of 1920) without their own preset, and to live TV unless it has its own preset for this width.</string>
     <string name="playback_profile_summary">Audio, video and player</string>
     <string name="playback_profile_includes">Sound, picture and filters are remembered for this video.</string>
     <string name="playback_profile_auto_title">Remembered for this video.</string>

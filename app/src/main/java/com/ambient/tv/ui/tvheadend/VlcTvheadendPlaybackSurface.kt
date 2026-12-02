@@ -563,8 +563,3 @@ internal fun VlcTvheadendPlaybackSurface(
     }
     }
 }
-
-private fun formatVlcClock(epochSeconds: Long): String =
-    java.time.Instant.ofEpochSecond(epochSeconds).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-
-private fun formatVlcDuration(ms: Long): String = com.ambient.tv.ui.common.formatPlaybackClock(ms)

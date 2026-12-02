@@ -27,5 +27,4 @@
     <string name="companion_wake_failed">Could not send wake packet to %1$s</string>
     <string name="companion_connection_saved">Connection settings saved for %1$s</string>
     <string name="companion_connection_failed">Connection settings or test failed for %1$s</string>
-    <string name="companion_connection_availability">The TV app must be open or its background receiver enabled. Find connection options under Settings → App &amp; data → Phone and TV.</string>
 </resources>

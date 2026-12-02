@@ -38,7 +38,6 @@
     <string name="weather_unavailable">Wetter ist derzeit nicht verfügbar</string>
     <string name="weather_unavailable_hint">Versuche es später erneut oder wähle einen anderen Ort in den Wetter-Einstellungen.</string>
     <string name="weather_stale">Gespeichertes Wetter wird angezeigt</string>
-    <string name="weather_cached">Gespeichert</string>
     <string name="weather_updated">Aktualisiert: %1$s</string>
     <string name="weather_loading">Wetter für %1$s wird geladen…</string>
     <string name="weather_next_hours">Nächste 24 Stunden</string>
@@ -65,7 +64,6 @@
     <string name="weather_map_providers">Kartenanbieter</string>
     <string name="weather_radar_provider">Radardienste</string>
     <string name="weather_satellite_provider">Satellitendienste</string>
-    <string name="weather_provider_none">Keine Auswahl</string>
     <string name="weather_maps_manual_hint">Wähle mehrere Radar- und Satellitendienste aus oder lasse alle deaktiviert. Bei Mehrfachauswahl wechselst du im jeweiligen Kartenbereich zwischen den Quellen. Nur die aktive Quelle wird geladen; bei Ausfall erfolgt kein automatischer Wechsel.</string>
     <string name="weather_clear">Klar</string>
     <string name="weather_mostly_clear">Überwiegend klar</string>

@@ -1096,11 +1096,6 @@ class PlayerViewModel @Inject constructor(
     private fun routedAudioOptions(): com.ambient.tv.data.local.AudioOptions =
         appPreferences.audioSettings.currentForRoute(AudioPassthroughPolicy.probeCached(context).profile)
 
-    private fun isPlexAudioSource(id: String): Boolean =
-        !JellyfinBackend.owns(id) && !EmbyBackend.owns(id) &&
-            !com.ambient.tv.data.shared.SharedMediaRepository.owns(id) &&
-            !com.ambient.tv.data.files.FileKeys.owns(id) && !com.ambient.tv.data.dlna.DlnaKeys.owns(id)
-
     private fun supportsServerAudioConversion(id: String): Boolean =
         !com.ambient.tv.data.shared.SharedMediaRepository.owns(id) &&
             !com.ambient.tv.data.files.FileKeys.owns(id) && !com.ambient.tv.data.dlna.DlnaKeys.owns(id)

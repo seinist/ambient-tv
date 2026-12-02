@@ -4,7 +4,6 @@ import android.view.KeyEvent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.runtime.Composable
@@ -30,11 +29,6 @@ import com.ambient.tv.ui.keyboard.KeyBindingScope
 import com.ambient.tv.ui.keyboard.KeyBindings
 import com.ambient.tv.ui.keyboard.isBindableKey
 import com.ambient.tv.ui.keyboard.keyBindingLabel
-
-/** Settings → App & data → Keys & remote: one page for app-wide and player keys. */
-internal fun LazyListScope.keyBindingItems() {
-    item(key = "key-bindings") { KeyBindingSettings() }
-}
 
 @Composable
 internal fun KeyBindingSettings(scopeFilter: KeyBindingScope? = null, deviceKind: String? = null) {

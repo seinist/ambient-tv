@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="key_bindings_title">Tasten &amp; Fernbedienung</string>
-    <string name="key_bindings_hint">Eigene Aktionen auf Fernbedienungs- und Tastaturtasten legen</string>
     <string name="key_bindings_explanation">Aktion wählen, dann die Taste kurz drücken oder gedrückt halten. OK entfernt die Belegung, Zurück bricht ab. Steuerkreuz, OK, Zurück, Home und Lautstärke behalten ihre Funktion. Im Player gelten die Player-Tasten vor den allgemeinen.</string>
     <string name="key_bindings_scope_global">Überall</string>
     <string name="key_bindings_scope_player">Im Player</string>
