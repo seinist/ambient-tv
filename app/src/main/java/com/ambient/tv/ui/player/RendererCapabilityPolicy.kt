@@ -95,6 +95,6 @@ object RendererCapabilityPolicy {
 /** A failed renderer is never retried automatically for the same source. */
 internal fun nextDolbyVisionAv1Backend(attempted: Set<String>, mpvAvailable: Boolean, compatibleBase: Boolean): String? = when {
     mpvAvailable && "mpv" !in attempted -> "mpv"
-    compatibleBase && "vlc" !in attempted -> "vlc"
+    compatibleBase && "vlc" !in attempted && com.ambient.tv.ui.player.backend.VlcEngine.present -> "vlc"
     else -> null
 }

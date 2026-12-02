@@ -286,12 +286,27 @@ decisions:
   HDR offscreen analysis
 - the credits entry
 
-**Still open (third step):** the automatic fallbacks that switch *to* VLC on
-their own - after a Media3 error, in the YouTube and Live TV players, for audio
-routing - still name VLC directly in about a hundred places across 45 files.
-With the engine absent they end in the normal playback error instead of
-skipping VLC. Until that audit is done, a Modular build should be used with the
-VLC package installed.
+### VLC: automatic fallbacks (third step)
+
+All 97 places that name the renderer "vlc" were read. Most only describe the
+*running* player (conditions on the active backend, logging, VLC's own
+settings) and are unreachable while VLC cannot start. Several automatic
+choices already pass `RendererCapabilityPolicy.effectiveBackend` and are
+covered by the central gate: the local audio fallback list, the Live TV
+selection and `switchToVlcOrError`. The remaining direct switches now ask
+`VlcEngine.present`:
+
+- YouTube: language change (MPV, else VLC, else stay), the two automatic
+  switches to VLC after a Media3 problem
+- MPV player: decoder stall falls back the normal way instead of to VLC
+- Dolby Vision AV1 fallback chain (`nextDolbyVisionAv1Backend`)
+- audio routing: PCM fallback to VLC when Media3 cannot decode
+- `PlayerViewModel.switchPlaybackBackend` (same early return as for MPV)
+- Live TV: a stored VLC choice is reported as "unavailable", not as Dolby Vision
+- YouTube stream relay warm-up
+
+With VLC absent, playback therefore stays on the standard player or MPV; where
+neither can play a stream, the normal playback error appears.
 
 ## Interface numbers instead of source fingerprints
 

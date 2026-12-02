@@ -42,6 +42,8 @@ internal fun selectLiveRenderer(
     }
     val safe = RendererCapabilityPolicy.effectiveBackend(selection.key, null, null, null, detectedDolbyVision = dolbyVision)
     return when {
+        // The chosen player's engine is not on this installation (Modular build).
+        selection.key == "vlc" && !com.ambient.tv.ui.player.backend.VlcEngine.present -> LiveRendererSelection("media3", LiveRendererOrigin.UNAVAILABLE)
         safe != selection.key -> LiveRendererSelection(safe, LiveRendererOrigin.DOLBY_VISION)
         safe == "mpv" && !mpvAvailable -> LiveRendererSelection("media3", LiveRendererOrigin.UNAVAILABLE)
         else -> selection

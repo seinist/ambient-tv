@@ -1220,7 +1220,8 @@ class PlayerViewModel @Inject constructor(
             requested in setOf("auto", "media3") && audioPlan.mode == AudioOutputMode.DTS_CORE -> requested
             audioPlan.needsMpv && MpvBackendAvailability.isAvailable -> "mpv"
             audioPlan.mode == AudioOutputMode.PCM && !media3CanDecode &&
-                requested in setOf("auto", "media3") && appPreferences.audioSettings.currentForRoute(route.profile).localFallback != "off" -> "vlc"
+                requested in setOf("auto", "media3") && appPreferences.audioSettings.currentForRoute(route.profile).localFallback != "off" &&
+                com.ambient.tv.ui.player.backend.VlcEngine.present -> "vlc"
             else -> requested
         }
         Timber.i(
@@ -1593,6 +1594,7 @@ class PlayerViewModel @Inject constructor(
         val normalized = key.takeIf { it in setOf("auto", "media3", "vlc", "mpv") } ?: "auto"
         val current = _uiState.value as? PlayerUiState.Ready ?: return
         if (normalized == "mpv" && !com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable) return
+        if (normalized == "vlc" && !com.ambient.tv.ui.player.backend.VlcEngine.present) return
         val dolbyVision = RendererCapabilityPolicy.isDolbyVision(current.videoCodec, current.videoDynamicRange,
             current.videoProfile, detectedDolbyVision || current.runtimeHdrStandard == HdrStandard.DOLBY_VISION,
             videoTranscoded = current.playbackMode == PlaybackMode.TRANSCODE)

@@ -552,7 +552,9 @@ fun YouTubePlayerScreen(
                     // Media3 plays a single-language stream (muxed or HLS): VLC/MPV open the chosen language.
                     onStreamAudio = { key, positionMs ->
                         audioChoice = key
-                        switchRenderer(if (MpvBackendAvailability.isAvailable) "mpv" else "vlc", positionMs, false)
+                        // Without MPV and without VLC on this installation the stream stays as it is.
+                        (if (MpvBackendAvailability.isAvailable) "mpv" else "vlc".takeIf { com.ambient.tv.ui.player.backend.VlcEngine.present })
+                            ?.let { switchRenderer(it, positionMs, false) }
                     },
                     refreshGeneration = state.liveRefreshGeneration,
                     onLiveSourceError = refreshLiveSource,
@@ -873,8 +875,8 @@ private fun YouTubeMedia3Playback(
     val switchRenderer by rememberUpdatedState(onRenderer)
     val decoderErrorMessage = stringResource(R.string.player_error_video_decoder)
     com.ambient.tv.ui.player.Media3VideoTrackGuard(player) {
-        val vlcPossible = (!playback.isLive && playback.adaptiveVideoUri != null && playback.adaptiveAudioUri != null) ||
-            youtubeVlcPlaybackUri(playback.uri, playback.mimeType, playback.progressiveUri) != null
+        val vlcPossible = com.ambient.tv.ui.player.backend.VlcEngine.present && ((!playback.isLive && playback.adaptiveVideoUri != null && playback.adaptiveAudioUri != null) ||
+            youtubeVlcPlaybackUri(playback.uri, playback.mimeType, playback.progressiveUri) != null)
         when {
             currentRenderer == "auto" && vlcPossible -> switchRenderer("vlc", player.currentPosition, false)
             currentRenderer == "auto" && MpvBackendAvailability.isAvailable -> switchRenderer("mpv", player.currentPosition, false)
@@ -983,8 +985,8 @@ private fun YouTubeMedia3Playback(
                         return
                     }
                     if (currentRenderer == "auto" && !playback.isLive) {
-                        val vlcPossible = playback.adaptiveVideoUri != null && playback.adaptiveAudioUri != null ||
-                            youtubeVlcPlaybackUri(playback.uri, playback.mimeType, playback.progressiveUri) != null
+                        val vlcPossible = com.ambient.tv.ui.player.backend.VlcEngine.present && (playback.adaptiveVideoUri != null && playback.adaptiveAudioUri != null ||
+                            youtubeVlcPlaybackUri(playback.uri, playback.mimeType, playback.progressiveUri) != null)
                         when {
                             vlcPossible -> switchRenderer("vlc", player.currentPosition, false)
                             MpvBackendAvailability.isAvailable -> switchRenderer("mpv", player.currentPosition, false)

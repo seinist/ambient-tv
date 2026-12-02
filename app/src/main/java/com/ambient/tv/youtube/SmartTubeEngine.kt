@@ -146,7 +146,7 @@ class SmartTubeEngine @Inject constructor(
                     val native = kotlinx.coroutines.coroutineScope {
                         val codecs = async { YouTubeDeviceVideo.warmup() }
                         val mpv = com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable
-                        val useRelay = appPreferences.playbackBackendKey == "vlc" || mpv
+                        val useRelay = (appPreferences.playbackBackendKey == "vlc" && com.ambient.tv.ui.player.backend.VlcEngine.present) || mpv
                         if (useRelay) YouTubeStreamRelay.warmup()
                         codecs.await()
                         useRelay

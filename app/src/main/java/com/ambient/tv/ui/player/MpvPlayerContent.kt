@@ -248,6 +248,8 @@ internal fun MpvPlayerContent(
                 if (RendererCapabilityPolicy.nativeDolbyVisionAllowed(state.videoCodec, state.videoDynamicRange, state.videoProfile,
                         state.runtimeHdrStandard == HdrStandard.DOLBY_VISION, state.playbackMode == com.ambient.tv.domain.playback.PlaybackMode.TRANSCODE))
                     viewModel.requestVideoFallback(positionMs, "Video decoder stalled")
+                // VLC not on this installation (Modular build): the normal fallback as well.
+                else if (!com.ambient.tv.ui.player.backend.VlcEngine.present) viewModel.requestVideoFallback(positionMs, "Video decoder stalled")
                 else viewModel.switchPlaybackBackend("vlc", positionMs, makeGlobal = false, persistForTitle = false)
                 break
             }
