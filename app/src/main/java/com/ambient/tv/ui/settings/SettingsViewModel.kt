@@ -3,6 +3,7 @@ package com.ambient.tv.ui.settings
 import com.ambient.tv.livetv.initializeTimeshiftStorage
 import com.ambient.tv.notifications.*
 
+import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.suspendResult
 import com.ambient.tv.network.NetworkEndpoint
 import android.content.Context
@@ -203,7 +204,7 @@ class SettingsViewModel @Inject constructor(
     private inline fun settingsAction(key: String, page: SettingsCategory?, message: Int,
         system: String? = null, subject: String? = null, block: () -> Unit) {
         val ticket = beginFeedback(key)
-        runCatching(block).fold(
+        val _ = runCatching(block).fold(
             onSuccess = { finishFeedback(ticket, page, message, true, system, subject) },
             onFailure = { finishFeedback(ticket, page, R.string.notice_failed, false, system, subject, it) },
         )
@@ -658,7 +659,7 @@ class SettingsViewModel @Inject constructor(
     /** All linked phones must link again with a new code. */
     fun unlinkYouTubeDevices() {
         viewModelScope.launch {
-            runCatching { smartTubeEngine.resetLounge() }
+            runBestEffort { smartTubeEngine.resetLounge() }
             youTubeTvLink.refresh()
         }
     }

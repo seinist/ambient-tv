@@ -32,6 +32,7 @@ import com.ambient.tv.launcher.LauncherIntents
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.navigation.Destinations
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -358,7 +359,7 @@ class LiveTvReminderReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(context, reminder.id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .build()
-        runCatching { manager.notify(reminder.id, 0, notification) }
+        runBestEffort { manager.notify(reminder.id, 0, notification) }
     }
 
     private companion object { const val CHANNEL = "live_tv_reminders" }

@@ -88,6 +88,7 @@ import com.ambient.tv.ui.performance.LocalPerformanceProfile
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
 import com.ambient.tv.youtube.YouTubeItem
 import com.ambient.tv.youtube.YouTubeRow
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
@@ -240,16 +241,16 @@ import androidx.lifecycle.repeatOnLifecycle
     LaunchedEffect(showViewOptions,viewOptionsOpened) {
         if(!showViewOptions&&viewOptionsOpened) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { viewOptionsFocusRequester.requestFocus() }
+            runBestEffort { viewOptionsFocusRequester.requestFocus() }
         }
     }
     LaunchedEffect(showSearch) {
         if(showSearch) {
             delay(80)
-            runCatching { searchFieldFocusRequester.requestFocus() }
+            runBestEffort { searchFieldFocusRequester.requestFocus() }
         } else if(searchOpened) {
             delay(120)
-            runCatching { searchActionFocusRequester.requestFocus() }
+            runBestEffort { searchActionFocusRequester.requestFocus() }
         }
     }
     LaunchedEffect(state.rows) { ScreensaverArtworkRegistry.offerAll(state.rows.flatMap { it.items }.take(24).map { it.imageUrl }) }
@@ -283,7 +284,7 @@ import androidx.lifecycle.repeatOnLifecycle
                     else->null
                 }
                 if(target==null) false else {
-                    if(event.type==KeyEventType.KeyDown) runCatching { target.requestFocus() }
+                    if(event.type==KeyEventType.KeyDown) runBestEffort { target.requestFocus() }
                     true
                 }
             },

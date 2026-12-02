@@ -12,6 +12,7 @@ import com.ambient.tv.R
 import com.ambient.tv.notifications.AppNotice
 import com.ambient.tv.notifications.AppNotifications
 import com.ambient.tv.notifications.NoticeKind
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -308,7 +309,7 @@ class AppUpdater @Inject constructor(@ApplicationContext private val context: Co
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
                 session.commit(pending.intentSender)
             } catch (failure: Exception) {
-                runCatching { session.abandon() }
+                runBestEffort { session.abandon() }
                 throw failure
             }
         }

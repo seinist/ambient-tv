@@ -38,6 +38,7 @@ import com.ambient.tv.ui.player.isPlaybackEndSeek
 import com.ambient.tv.ui.player.safePlaybackEndSeekTarget
 import com.ambient.tv.ui.player.VideoPresentation
 import com.ambient.tv.ui.player.VideoPresentationTarget
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -821,7 +822,7 @@ internal class MpvPlaybackEngine(
         applyAudioOptions()
         } catch (failure: Throwable) {
             // A constructor exception otherwise loses the only reference to the native handle.
-            runCatching { imageScope.cancel() }
+            runBestEffort { imageScope.cancel() }
             val retirement = nativeAudioReleases.beginRelease()
             val main = android.os.Handler(android.os.Looper.getMainLooper())
             armNativeRetirementDeadline(retirement, delay = { ms, block -> main.postDelayed({ block() }, ms) }) {
@@ -2974,7 +2975,7 @@ internal class MpvPlaybackEngine(
     private fun stopEventPump() {
         pumpRunning.set(false)
         eventDriven = false
-        runCatching { MpvNativeBridge.nativeInterruptWakeup(handle) }
+        runBestEffort { MpvNativeBridge.nativeInterruptWakeup(handle) }
         val pump = eventPump ?: return
         val deadline = android.os.SystemClock.elapsedRealtime() + 2_000L
         var interrupted = false

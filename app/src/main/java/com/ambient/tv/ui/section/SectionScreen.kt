@@ -184,6 +184,7 @@ import com.ambient.tv.ui.common.rememberArtworkAccent
 import com.ambient.tv.ui.theme.LocalAccentModeKey
 import com.ambient.tv.ui.common.transparentSurfaceColors
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -463,7 +464,7 @@ internal fun SectionContent(
     LaunchedEffect(showOptions, optionsOpened) {
         if (!showOptions && optionsOpened) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { optionsFocusRequester.requestFocus() }
+            runBestEffort { optionsFocusRequester.requestFocus() }
         }
     }
 
@@ -1189,7 +1190,7 @@ private fun RecommendationListItem(
         if (sharedInitialFocus) return@LaunchedEffect
         if (requestInitialFocus && filterFocusState?.allowContentAutoFocus != false && !handheldUi) {
             delay(120)
-            if (filterFocusState?.allowContentAutoFocus != false) runCatching { requester.requestFocus() }
+            if (filterFocusState?.allowContentAutoFocus != false) runBestEffort { requester.requestFocus() }
         }
     }
     val shape = RoundedCornerShape(10.dp)
@@ -1318,7 +1319,7 @@ private fun WallTile(
         if (sharedInitialFocus) return@LaunchedEffect
         if (requestInitialFocus && filterFocusState?.allowContentAutoFocus != false && !handheldUi) {
             delay(120)
-            if (filterFocusState?.allowContentAutoFocus != false) runCatching { requester.requestFocus() }
+            if (filterFocusState?.allowContentAutoFocus != false) runBestEffort { requester.requestFocus() }
         }
     }
     val shape = RoundedCornerShape(10.dp)
@@ -1823,7 +1824,7 @@ private fun StylishMediaList(
         if (filterFocusState?.allowContentAutoFocus != false && initialFocusedKey != null &&
             restoreIndex in items.indices && items[restoreIndex].ratingKey == initialFocusedKey
         ) {
-            runCatching { restoreRequester.requestFocus() }
+            runBestEffort { restoreRequester.requestFocus() }
         }
     }
     val uhdScale = rememberUhdScale()
@@ -1964,7 +1965,7 @@ private fun InfoList(
     LaunchedEffect(filterFocusState, sharedInitialFocus) {
         if (sharedInitialFocus) return@LaunchedEffect
         if (filterFocusState?.allowContentAutoFocus != false && initialFocusedKey != null) {
-            runCatching { restoreRequester.requestFocus() }
+            runBestEffort { restoreRequester.requestFocus() }
         }
     }
     LaunchedEffect(selectedLetter, alphabetJumpRevision, items) {
@@ -2106,7 +2107,7 @@ private fun WallGrid(
     LaunchedEffect(filterFocusState, sharedInitialFocus) {
         if (sharedInitialFocus) return@LaunchedEffect
         if (filterFocusState?.allowContentAutoFocus != false && restoreKey != null) {
-            runCatching { restoreRequester.requestFocus() }
+            runBestEffort { restoreRequester.requestFocus() }
         }
     }
     LaunchedEffect(selectedLetter, alphabetJumpRevision, items) { selectedLetter?.let { l -> items.indexOfFirst { libraryIndexLetter(it.title) == l }.takeIf { it >= 0 }?.let { gridState.scrollToItem(it) } } }
@@ -2215,7 +2216,7 @@ private fun CollectionGrid(state: SectionUiState.Loaded, onClick: (String, Strin
             restoreIndex in state.collections.indices && state.collections[restoreIndex].id == restoreId
         ) {
             gridState.scrollToItem(restoreIndex)
-            if (!sharedInitialFocus && filterFocusState?.allowContentAutoFocus != false) runCatching { restoreRequester.requestFocus() }
+            if (!sharedInitialFocus && filterFocusState?.allowContentAutoFocus != false) runBestEffort { restoreRequester.requestFocus() }
         }
     }
     LazyVerticalGrid(
@@ -2274,7 +2275,7 @@ private fun CollectionList(state: SectionUiState.Loaded, onClick: (String, Strin
         if (filterFocusState?.allowContentAutoFocus != false && initialFocusedCollectionId != null &&
             restoreIndex in state.collections.indices && state.collections[restoreIndex].id == initialFocusedCollectionId
         ) {
-            runCatching { restoreRequester.requestFocus() }
+            runBestEffort { restoreRequester.requestFocus() }
         }
     }
     val uhdScale = rememberUhdScale()

@@ -2,6 +2,7 @@ package com.ambient.tv.tvheadend.data
 
 import com.ambient.tv.notifications.*
 
+import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.suspendResult
 import com.ambient.tv.data.browse.BrowseWorkBudget
 import com.ambient.tv.livetv.LiveTvHbbtvApp
@@ -529,7 +530,7 @@ class TvheadendRepository @Inject constructor(
                 Socket().use { socket ->
                     // The watcher owns cancellation of this exact probe, including a
                     // blocked connect/read/write. The ordinary HTSP path remains unchanged.
-                    BrowseWorkBudget.interruptOnGameStart({ runCatching { socket.close() } }, epoch) {
+                    BrowseWorkBudget.interruptOnGameStart({ runBestEffort { socket.close() } }, epoch) {
                         TvheadendHtspHbbtv.discover(socket, host, port, username,
                             password, shouldContinue = shouldContinue)
                             .mapValues { (_, apps) ->
@@ -1041,7 +1042,7 @@ class TvheadendRepository @Inject constructor(
         cacheMutex.withLock {
             cache[key]?.let { cache[key] = CacheValue(0L, transform(it.value as List<T>)) }
         }
-        runCatching {
+        runBestEffort {
             val scope = diskScope()
             diskCache.read(scope, key, serializer)?.let { diskCache.write(scope, key, serializer, transform(it)) }
         }
@@ -1059,7 +1060,7 @@ class TvheadendRepository @Inject constructor(
         if (revalidateJob?.isActive == true || now - lastRevalidateAtMs < 60_000L) return
         lastRevalidateAtMs = now
         revalidateJob = background.launch {
-            runCatching {
+            runBestEffort {
                 ensureConfiguredAndAllowed()
                 ensureAwakeIfNeeded()
                 if (isTvheadendReachable()) {
@@ -1372,7 +1373,7 @@ class TvheadendRepository @Inject constructor(
                 // EPG keys include a moving time window; bound them for long-running TV sessions.
                 if (cache.size > 64) cache.minByOrNull { it.value.createdAtMs }?.key?.let(cache::remove)
             }
-            runCatching { persist?.invoke(persistedScope, value) }
+            runBestEffort { persist?.invoke(persistedScope, value) }
             value
         }
     }

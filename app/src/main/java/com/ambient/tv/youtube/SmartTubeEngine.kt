@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.ensureActive
 import timber.log.Timber
+import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.withoutUrlQueries
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
@@ -231,7 +232,7 @@ class SmartTubeEngine @Inject constructor(
         clearRowContinuations()
         subscriptionOverrides.value = emptyMap()
         likeOverrides.clear()
-        runCatching { signInDisposable?.call("dispose") }
+        runBestEffort { signInDisposable?.call("dispose") }
         signInDisposable = null
         val signIn = service("getSignInService")
         val accounts = ((signIn.call("getAccounts") as? Iterable<*>)?.filterNotNull()?.toList()).orEmpty()
@@ -612,7 +613,7 @@ class SmartTubeEngine @Inject constructor(
         // subscription continues polling OAuth and persists the refresh token when the user
         // finishes yt.be/activate. blockingFirst() would dispose it too early.
         // The UI uses yt.be/activate for its link and QR, with the code shown separately.
-        runCatching { signInDisposable?.call("dispose") }
+        runBestEffort { signInDisposable?.call("dispose") }
         val onNext = rxProxy("io.reactivex.functions.Consumer") { args ->
             val value = args?.firstOrNull()?.toString()?.takeIf { it.isNotBlank() }
             if (!code.isCompleted) code.complete(value)
@@ -630,7 +631,7 @@ class SmartTubeEngine @Inject constructor(
             ?: throw IllegalStateException(context.getString(com.ambient.tv.R.string.youtube_signin_start_failed))
         signInDisposable = subscription
         suspend fun disposePending() = withContext(NonCancellable + Dispatchers.IO) {
-            runCatching { subscription.call("dispose") }
+            runBestEffort { subscription.call("dispose") }
             if (signInDisposable === subscription) signInDisposable = null
         }
         return try {
@@ -1491,7 +1492,7 @@ class SmartTubeEngine @Inject constructor(
             val formats = info.call("getAdaptiveFormats") as? Iterable<*>
             appendLine("adaptive=${formats?.count()} firstUrl=${formats?.firstOrNull()?.callString("getUrl")?.take(120)}")
             if (uri?.startsWith("file:") == true) {
-                runCatching {
+                runBestEffort {
                     val path = android.net.Uri.parse(uri).path
                     val xml = path?.let { java.io.File(it).takeIf { file -> file.isFile }?.readText() }
                     appendLine("mpdChars=${xml?.length} googlevideo=${xml?.contains("googlevideo.com")}")
@@ -1501,7 +1502,7 @@ class SmartTubeEngine @Inject constructor(
         val safeSummary = summary.withoutUrlQueries().replace('\n', ' ').take(900)
         android.util.Log.e("AmbientYouTube", safeSummary)
         Timber.e("AmbientYouTube %s", safeSummary)
-        runCatching {
+        runBestEffort {
             val file = context.getExternalFilesDir(null)?.resolve("youtube_last_stream.txt") ?: return
             file.writeText(summary.withoutUrlQueries())
         }
@@ -1655,8 +1656,7 @@ class SmartTubeEngine @Inject constructor(
      * created. If persisted account data exists, wait for that bounded restore before exposing
      * auth state or starting content calls. Signed-out users do not pay this wait. */
     private fun awaitStoredAccountRestore(signIn: Any) {
-        globalPreferences()?.callString("getMediaServiceAccountData")
-            ?.takeIf { it.isNotBlank() } ?: return
+        if (globalPreferences()?.callString("getMediaServiceAccountData").isNullOrBlank()) return
         repeat(20) {
             val accounts = (signIn.call("getAccounts") as? Iterable<*>)?.any() == true
             if (accounts || signIn.callBool("isSigned") == true) return

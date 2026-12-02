@@ -96,6 +96,7 @@ import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.Gold
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
 import com.ambient.tv.trailers.TrailerFeed
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -517,7 +518,7 @@ internal fun SidebarContent(
     fun parkFocus() {
         // Route focus through the always-present pill anchor before the visible page changes.
         anchorHold = true
-        runCatching { requester("pill").requestFocus() }
+        runBestEffort { requester("pill").requestFocus() }
     }
     fun restoreEntry() {
         // Opening the bar while a system is active starts on that system's page, on the active
@@ -638,7 +639,7 @@ internal fun SidebarContent(
             lastFocused = lastFocusedId,
             safeAnchor = safeAnchor,
         )
-        runCatching { requester(fallback).requestFocus() }
+        runBestEffort { requester(fallback).requestFocus() }
         anchorHold = false
         onEntryRequestConsumed()
     }

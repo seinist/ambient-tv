@@ -90,6 +90,7 @@ import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.mobile.deviceDp
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.domain.model.dedupeCastMembers
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
@@ -236,7 +237,7 @@ internal fun PlayerDetailDialog(
     // disappears. Recover the owned target, without stealing focus from the Close action.
     LaunchedEffect(scroll.maxValue, interactive) {
         if (scroll.maxValue <= 0 && scrollbarFocused) {
-            if (interactive && !closeFocused) runCatching { textFocus.requestFocus() }
+            if (interactive && !closeFocused) runBestEffort { textFocus.requestFocus() }
             scrollbarFocused = false
         }
     }
@@ -284,9 +285,9 @@ internal fun PlayerDetailDialog(
             pressedAction = null
             when (action) {
                 PlayerDetailKeyAction.SCROLL_DOWN, PlayerDetailKeyAction.SCROLL_UP -> scrolling.onKeyEvent(event)
-                PlayerDetailKeyAction.FOCUS_CLOSE -> runCatching { closeFocus.requestFocus() }
-                PlayerDetailKeyAction.FOCUS_TEXT -> runCatching { textFocus.requestFocus() }
-                PlayerDetailKeyAction.FOCUS_SCROLLBAR -> runCatching { scrollbarFocus.requestFocus() }
+                PlayerDetailKeyAction.FOCUS_CLOSE -> runBestEffort { closeFocus.requestFocus() }
+                PlayerDetailKeyAction.FOCUS_TEXT -> runBestEffort { textFocus.requestFocus() }
+                PlayerDetailKeyAction.FOCUS_SCROLLBAR -> runBestEffort { scrollbarFocus.requestFocus() }
                 else -> Unit
             }
             return@onPreviewKeyEvent true

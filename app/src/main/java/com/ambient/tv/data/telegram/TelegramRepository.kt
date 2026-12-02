@@ -6,6 +6,7 @@ import com.ambient.tv.R
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.data.local.TokenStore
 import com.ambient.tv.data.files.MediaFileServer
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -392,8 +393,8 @@ class TelegramRepository @Inject constructor(
                 // Telegram could not confirm the logout (often offline). This device still
                 // forgets the account: no client, no session file and no private caches remain.
                 disconnect()
-                runCatching { target.forgetLocalSession() }
-                identity?.let { runCatching { diskCache.clearAccount(it) } }
+                runBestEffort { target.forgetLocalSession() }
+                identity?.let { runBestEffort { diskCache.clearAccount(it) } }
                 restoredSessionOnce = false
                 mutableLogin.value = MonogramLoginState(MonogramLoginStep.READY,
                     error = appContext.getString(R.string.monogram_logout_local_only))

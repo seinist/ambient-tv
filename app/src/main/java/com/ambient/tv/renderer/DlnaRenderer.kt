@@ -19,6 +19,7 @@ import com.ambient.tv.launcher.LauncherIntents
 import com.ambient.tv.ui.navigation.Destinations
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
 import com.ambient.tv.util.LocalNetworkAccess
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -153,19 +154,19 @@ class DlnaRenderer @Inject constructor(
                     Thread.sleep(200)
                     continue
                 }
-                if (!allowedPeer(client.inetAddress)) { runCatching { client.close() }; continue }
-                runCatching { client.soTimeout = 5_000 }
+                if (!allowedPeer(client.inetAddress)) { runBestEffort { client.close() }; continue }
+                runBestEffort { client.soTimeout = 5_000 }
                 pool.execute(ConnectionTask(client))
             }
         }, "renderer-accept").apply { isDaemon = true; start() }
         multicastLock = context.applicationContext.getSystemService(WifiManager::class.java)
-            ?.createMulticastLock("ambient-tv-renderer")?.apply { setReferenceCounted(false); runCatching { acquire() } }
+            ?.createMulticastLock("ambient-tv-renderer")?.apply { setReferenceCounted(false); runBestEffort { acquire() } }
         ssdp = SsdpAdvertiser(preferences.dlnaRendererUdn, serverHeader) { "http://${it.hostAddress}:${socket.localPort}/desc.xml" }
             .also { it.start() }
         events = ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, java.util.concurrent.ArrayBlockingQueue<Runnable>(MAX_QUEUED_EVENTS),
             { Thread(it, "renderer-events").apply { isDaemon = true } }, ThreadPoolExecutor.DiscardPolicy())
         ticker = Executors.newSingleThreadScheduledExecutor { Thread(it, "renderer-tick").apply { isDaemon = true } }
-            .also { it.scheduleWithFixedDelay({ runCatching { tick() } }, 1, 1, TimeUnit.SECONDS) }
+            .also { it.scheduleWithFixedDelay({ runBestEffort { tick() } }, 1, 1, TimeUnit.SECONDS) }
         listeningState.value = true
         Timber.i("Renderer listening on port %d", socket.localPort)
     }
@@ -176,21 +177,21 @@ class DlnaRenderer @Inject constructor(
         listeningState.value = false
         receivedTitleState.value = null
         ssdp?.stop(); ssdp = null
-        runCatching { server?.close() }; server = null
+        runBestEffort { server?.close() }; server = null
         workers?.shutdownNow(); workers = null
         ticker?.shutdownNow(); ticker = null
         events?.shutdownNow(); events = null
-        multicastLock?.let { if (it.isHeld) runCatching { it.release() } }; multicastLock = null
+        multicastLock?.let { if (it.isHeld) runBestEffort { it.release() } }; multicastLock = null
         subscriptions.clear()
         lastEvents.clear()
         synchronized(lock) { prompt?.let { RendererPrompts.dismiss(it.id) }; prompt = null }
     }
 
     private inner class ConnectionTask(private val socket: Socket) : Runnable {
-        override fun run() { runCatching { handle(socket) }.onFailure { Timber.d(it, "Renderer request failed") }; runCatching { socket.close() } }
+        override fun run() { runCatching { handle(socket) }.onFailure { Timber.d(it, "Renderer request failed") }; runBestEffort { socket.close() } }
         fun reject() {
-            runCatching { writeRendererResponse(socket.getOutputStream(), 503, "Service Unavailable", server = serverHeader) }
-            runCatching { socket.close() }
+            runBestEffort { writeRendererResponse(socket.getOutputStream(), 503, "Service Unavailable", server = serverHeader) }
+            runBestEffort { socket.close() }
         }
     }
 

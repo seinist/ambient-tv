@@ -62,6 +62,7 @@ import com.ambient.tv.ui.player.applyUiHdrHeadroom
 import com.ambient.tv.ui.player.ignoreVideoSurfaceFocus
 import com.ambient.tv.ui.player.videoAspectRatio
 import com.ambient.tv.ui.player.videoResizeMode
+import com.ambient.tv.util.runBestEffort
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -1192,7 +1193,7 @@ class VlcPlaybackController(
     override fun setSubtitleDelay(delayMs: Int) {
         subtitleDelayMs = delayMs.coerceIn(-com.ambient.tv.ui.player.SubtitleDelayTarget.LIMIT_MS, com.ambient.tv.ui.player.SubtitleDelayTarget.LIMIT_MS)
         if (!nativeCommandsBlocked())
-            runCatching { player.setSpuDelay(subtitleDelayMs * 1000L) }
+            runBestEffort { player.setSpuDelay(subtitleDelayMs * 1000L) }
     }
 
     private fun requestedAudioDevice(): String =
@@ -1232,7 +1233,7 @@ class VlcPlaybackController(
             return
         }
         // Re-applied with the audio options, which run again after every media restart.
-        runCatching { player.setSpuDelay(subtitleDelayMs * 1000L) }
+        runBestEffort { player.setSpuDelay(subtitleDelayMs * 1000L) }
         val errors = mutableListOf<String>()
         if (!applyAudioOutputDevice()) {
             audioSession.warning = "audio output"
@@ -1748,7 +1749,7 @@ class VlcPlaybackController(
                     VlcNativeRetirement.releaseLibrary(retiringPlayer, retiringLib) { libVlcRelease.releaseWhenIdle(retiringLib) }
                 }
                 closed.onSuccess {
-                    retiringScenes.forEach { runCatching { it.cleanup() } }
+                    retiringScenes.forEach { runBestEffort { it.cleanup() } }
                     retirement.complete(Unit); rebuildOwnership.complete(Unit)
                 }.onFailure { retiringScenes.forEach(HdrSceneSession::quarantine) }
                     .onFailure { retirement.completeExceptionally(it); rebuildOwnership.completeExceptionally(NativeOutputReleaseUncertain(it)) }
@@ -2963,7 +2964,7 @@ class VlcPlaybackController(
                 }
             }
             closed.onSuccess {
-                retiringScenes.forEach { runCatching { it.cleanup() } }
+                retiringScenes.forEach { runBestEffort { it.cleanup() } }
                 audioRelease.complete(Unit)
             }.onFailure {
                 retiringScenes.forEach(HdrSceneSession::quarantine)

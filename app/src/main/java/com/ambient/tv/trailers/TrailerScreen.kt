@@ -51,6 +51,7 @@ import com.ambient.tv.ui.mobile.deviceGridCells
 import com.ambient.tv.ui.mobile.deviceDensityGridCells
 import com.ambient.tv.ui.mobile.deviceVideoGridCells
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -197,7 +198,7 @@ internal fun TrailerCatalogContent(
     LaunchedEffect(showViewOptions, optionsOpened) {
         if (!showViewOptions && optionsOpened) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { optionsFocus.requestFocus() }
+            runBestEffort { optionsFocus.requestFocus() }
             optionsOpened = false
         }
     }
@@ -366,7 +367,7 @@ internal fun TrailerCatalogContent(
                     onExit = {
                         if (requestedFocusDirection == FocusDirection.Up) {
                             cancelFocusChange()
-                            runCatching { filterFocus.requestFocus() }
+                            runBestEffort { filterFocus.requestFocus() }
                         }
                     }
                 }),
@@ -508,7 +509,7 @@ private fun TrailerListItem(entry: TrailerEntry, rowScale: Float, onClick: () ->
     LaunchedEffect(initialFocus, filterFocusState) {
         if (initialFocus && filterFocusState?.allowContentAutoFocus != false) {
             delay(100)
-            if (filterFocusState?.allowContentAutoFocus != false) runCatching { requester.requestFocus() }
+            if (filterFocusState?.allowContentAutoFocus != false) runBestEffort { requester.requestFocus() }
         }
     }
     val shape = RoundedCornerShape(10.dp)

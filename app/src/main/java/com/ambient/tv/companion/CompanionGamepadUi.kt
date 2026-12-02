@@ -50,6 +50,7 @@ import com.ambient.tv.ui.gamepad.retro.RetroPadInput
 import com.ambient.tv.ui.gamepad.retro.RetroPorts
 import com.ambient.tv.ui.gamepad.retro.RetroInputProfileContext
 import com.ambient.tv.ui.gamepad.retro.isPhysicalGamepadActivity
+import com.ambient.tv.util.runBestEffort
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.delay
@@ -100,14 +101,14 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
     val rumble = info?.rumble
     LaunchedEffect(transmitting, rumbleEnabled, info?.sessionId, rumble) {
         if (!transmitting || !rumbleEnabled || rumble == null || info.systemId != "moonlight") {
-            runCatching { vibrator?.cancel() }
+            runBestEffort { vibrator?.cancel() }
         } else {
             val level = (maxOf(rumble.low, rumble.high).coerceIn(0, 65535) * 255L / 65535L).toInt()
             if (level > 0 && vibrator?.hasVibrator() == true)
-                runCatching { vibrator.vibrate(android.os.VibrationEffect.createOneShot(160L, level.coerceAtLeast(1))) }
+                runBestEffort { vibrator.vibrate(android.os.VibrationEffect.createOneShot(160L, level.coerceAtLeast(1))) }
         }
     }
-    DisposableEffect(vibrator) { onDispose { runCatching { vibrator?.cancel() } } }
+    DisposableEffect(vibrator) { onDispose { runBestEffort { vibrator?.cancel() } } }
     val navigating = claimed && resumed && info.acceptsNavigation
     val renderedInfo by rememberUpdatedState(info)
     val confirmHold = remember(manager) { CompanionGamepadHold(rewind = false, manager::sendGamepadCommand) }

@@ -310,7 +310,7 @@ class ServerConnectionManager @Inject constructor(
         // /identity answers without a token; the library list proves the login (and marks the
         // server verified through PlexLoginStateInterceptor).
         val result = repository.getIdentity().mapCatching { identity ->
-            repository.getLibrarySections().getOrThrow()
+            val _ = repository.getLibrarySections().getOrThrow()
             identity
         }
         result.onSuccess {

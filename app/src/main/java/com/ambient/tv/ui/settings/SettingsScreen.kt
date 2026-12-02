@@ -111,6 +111,7 @@ import com.ambient.tv.ui.theme.AccentOptions
 import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.vpn.WireGuardRouteState
+import com.ambient.tv.util.runBestEffort
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -292,7 +293,7 @@ fun SettingsScreen(
         lastProbe = uiState.performanceProbe
         if (uiState.performanceProbe != null || finished == null) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
-        runCatching {
+        runBestEffort {
             if (finished == com.ambient.tv.ui.performance.PerformanceProbeTarget.UI) checkUiFocus.requestFocus()
             else checkPlaybackFocus.requestFocus()
         }

@@ -14,6 +14,7 @@ import com.limelight.nvstream.jni.MoonBridge
 import com.limelight.nvstream.input.KeyboardPacket
 import com.limelight.nvstream.input.MouseButtonPacket
 import com.ambient.tv.data.local.AppPreferences
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -84,7 +85,7 @@ class MoonlightStreamEngine @Inject constructor(
     private val inputExecutor = java.util.concurrent.ThreadPoolExecutor(0, 1, 15L,
         java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue<Runnable>(),
         java.util.concurrent.ThreadFactory { task -> Thread({
-            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY) }
+            runBestEffort { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY) }
             task.run()
         }, "moonlight-input").apply { isDaemon = true } })
     private val inputOwnership = MoonlightInputOwnership()
@@ -295,26 +296,26 @@ class MoonlightStreamEngine @Inject constructor(
                 // to the host before native stop (which may keep the remote game running).
                 if (connection != null && session.started) {
                     if (session.clipboardReceiving) {
-                        runCatching { MoonBridge.setAmbientClipboardReception(false) }
+                        runBestEffort { MoonBridge.setAmbientClipboardReception(false) }
                         session.clipboardReceiving = false
                     }
                     val mask = synchronized(lock) { desiredControllerMask() }.toShort()
                     for (port in 0..3) if (mask.toInt() and (1 shl port) != 0)
-                        runCatching { connection.sendControllerInput(port.toShort(), mask, 0, 0, 0, 0, 0, 0, 0) }
+                        runBestEffort { connection.sendControllerInput(port.toShort(), mask, 0, 0, 0, 0, 0, 0, 0) }
                     // The mailbox is closed: neutralize motion directly before stopping native transport.
                     val gyros = synchronized(lock) { (localCaps.keys + remoteCaps.keys).filter { port ->
                         localCaps[port]?.gyroscope == true || remoteCaps[port]?.gyroscope == true
                     } }
-                    gyros.forEach { port -> runCatching { connection.sendControllerMotionEvent(port.toByte(),
+                    gyros.forEach { port -> runBestEffort { connection.sendControllerMotionEvent(port.toByte(),
                         MoonBridge.LI_MOTION_TYPE_GYRO, 0f, 0f, 0f) } }
                     heldKeyboard.keys.forEach { key ->
-                        runCatching { connection.sendKeyboardInput(key, KeyboardPacket.KEY_UP, 0, 0) }
+                        runBestEffort { connection.sendKeyboardInput(key, KeyboardPacket.KEY_UP, 0, 0) }
                     }
                     inputOwnership.pressedMouseButtons().forEach { button ->
-                        runCatching { connection.sendMouseButtonUp(button.toByte()) }
+                        runBestEffort { connection.sendMouseButtonUp(button.toByte()) }
                     }
                     inputOwnership.activeTouchIds().forEach { id ->
-                        runCatching { connection.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_CANCEL, id,
+                        runBestEffort { connection.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_CANCEL, id,
                             0f, 0f, 0f, 0f, 0f, (-1).toShort()) }
                     }
                 }
@@ -476,7 +477,7 @@ class MoonlightStreamEngine @Inject constructor(
                 }
             }
             sendArrivals(frame)
-            runCatching {
+            runBestEffort {
                 frame.connection?.sendControllerInput(port, frame.mask, buttons, lt, rt, lx, ly, rx, ry)
             }
         }
@@ -505,7 +506,7 @@ class MoonlightStreamEngine @Inject constructor(
                 }
             }
             sendArrivals(frame)
-            if (!enabled) runCatching {
+            if (!enabled) runBestEffort {
                 frame.connection?.sendControllerInput(port.toShort(), frame.mask, 0,
                     0, 0, 0, 0, 0, 0)
             }
@@ -520,7 +521,7 @@ class MoonlightStreamEngine @Inject constructor(
             if (port !in remoteReservedPorts(owner)) return@enqueueInput
             val frame = padFrame(owner) {}
             sendArrivals(frame)
-            runCatching {
+            runBestEffort {
                 frame.connection?.sendControllerInput(port.toShort(), frame.mask, buttons,
                     lt, rt, lx, ly, rx, ry)
             }
@@ -576,7 +577,7 @@ class MoonlightStreamEngine @Inject constructor(
         enqueueInput(owner, Triple("position", width, height)) {
             if (width !in 1..32767 || height !in 1..32767) return@enqueueInput
             val conn = synchronized(lock) { active?.takeIf { it.owner === owner && it.started && !it.cancelled }?.connection }
-            runCatching {
+            runBestEffort {
                 conn?.sendMousePosition(x.coerceIn(0, width).toShort(), y.coerceIn(0, height).toShort(),
                     width.toShort(), height.toShort())
             }
@@ -588,7 +589,7 @@ class MoonlightStreamEngine @Inject constructor(
             val conn = synchronized(lock) { active?.takeIf { it.owner === owner && it.started && !it.cancelled }?.connection }
             if (conn == null) return@enqueueInput
             val transition = inputOwnership.mouse(button, source, pressed) ?: return@enqueueInput
-            runCatching {
+            runBestEffort {
                 if (transition) conn.sendMouseButtonDown(button.toByte())
                 else conn.sendMouseButtonUp(button.toByte())
             }
@@ -701,7 +702,7 @@ class MoonlightStreamEngine @Inject constructor(
                 active?.takeIf { it.owner === owner && it.started && !it.cancelled }?.connection
             else null
         }
-        runCatching { conn?.sendControllerMotionEvent(port.toByte(), type, 0f, 0f, 0f) }
+        runBestEffort { conn?.sendControllerMotionEvent(port.toByte(), type, 0f, 0f, 0f) }
     }
 
     private fun resetMotionPort(owner: Any, port: Int) {
@@ -780,7 +781,7 @@ class MoonlightStreamEngine @Inject constructor(
         val (conn, sample) = dispatch
         val (port, type) = key
         val limit = if (type == MoonBridge.LI_MOTION_TYPE_ACCEL) 200f else 8000f
-        runCatching { conn?.sendControllerMotionEvent(port.toByte(), type,
+        runBestEffort { conn?.sendControllerMotionEvent(port.toByte(), type,
             sample.x.coerceIn(-limit, limit), sample.y.coerceIn(-limit, limit), sample.z.coerceIn(-limit, limit)) }
     }
 
@@ -796,7 +797,7 @@ class MoonlightStreamEngine @Inject constructor(
             val clean = moonlightBoundedText(text)
             if (clean.isEmpty()) return@enqueueInput
             val conn = synchronized(lock) { active?.takeIf { it.owner === owner && it.started && !it.cancelled }?.connection }
-            runCatching { conn?.sendUtf8Text(clean) }
+            runBestEffort { conn?.sendUtf8Text(clean) }
         }
     }
 
@@ -962,7 +963,7 @@ class MoonlightStreamEngine @Inject constructor(
                         session.networkPoor, intervalMissing, intervalReceived)
                     if (bufferTargets != appliedNetworkBuffers) {
                         synchronized(inputGate) {
-                            if (isOwned(session)) runCatching {
+                            if (isOwned(session)) runBestEffort {
                                 MoonBridge.setNetworkBufferTargets(bufferTargets.audioReorderMs, bufferTargets.videoBufferTier)
                                 appliedNetworkBuffers = bufferTargets
                             }
@@ -1074,7 +1075,7 @@ class MoonlightStreamEngine @Inject constructor(
     private fun finishStopped(session: Active) {
         val videoReleased = runCatching { session.video?.finishCleanup() != false }.getOrDefault(false)
         val audioReleased = runCatching { session.audio?.finishCleanup() != false }.getOrDefault(false)
-        if (audioReleased) runCatching { releaseAudioFocus(session) }
+        if (audioReleased) runBestEffort { releaseAudioFocus(session) }
         if (!videoReleased || !audioReleased) {
             synchronized(lock) { if (active === session) {
                 session.stopIssued = false

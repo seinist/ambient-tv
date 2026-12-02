@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvChip
 import com.ambient.tv.ui.theme.appControlSurface
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 /** System & account settings pages extracted from [SettingsScreen]. Shared chrome stays there. */
@@ -1142,7 +1143,7 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
         if (imported != previousImported) {
             previousImported = imported
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { (if (imported) testFocus else importFocus).requestFocus() }
+            runBestEffort { (if (imported) testFocus else importFocus).requestFocus() }
         }
     }
     var filePicker by remember { mutableStateOf(false) }
@@ -1151,7 +1152,7 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
     if (confirmRemove) {
         // Focus starts on Cancel so a repeated OK press can't delete the tunnel by accident.
         val cancelFocus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { delay(80); runCatching { cancelFocus.requestFocus() } }
+        LaunchedEffect(Unit) { delay(80); runBestEffort { cancelFocus.requestFocus() } }
         AppDialog(
             onDismiss = { confirmRemove = false },
             title = stringResource(R.string.wg_remove_title),
@@ -1182,7 +1183,7 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
                 {
                     filePicker = false
                     // .conf has no registered MIME type, so the picker cannot filter reliably.
-                    runCatching { documentPicker.launch(arrayOf("*/*")) }
+                    runBestEffort { documentPicker.launch(arrayOf("*/*")) }
                 }
             } else null,
             onDismiss = { filePicker = false },
@@ -1528,7 +1529,7 @@ private fun Modifier.focusFirstDiscovered(index: Int, system: String, uiState: S
     LaunchedEffect(pending) {
         if (!pending) return@LaunchedEffect
         withFrameNanos { }
-        runCatching { requester.requestFocus() }
+        runBestEffort { requester.requestFocus() }
         viewModel.consumeDiscoveredFocus(system)
     }
     return focusRequester(requester)

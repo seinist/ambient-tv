@@ -100,6 +100,7 @@ import com.ambient.tv.moonlight.MoonlightStreamProfile
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.ui.common.PlayerIconButton
 import com.ambient.tv.ui.common.TvActionButton
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -336,7 +337,7 @@ class MoonlightStreamActivity : ComponentActivity() {
     private fun setSustainedMode(enabled: Boolean) {
         // This is a media app with an optional streaming activity; do not reclassify the
         // entire application as an Android game. Smooth pacing may favor thermal stability.
-        runCatching {
+        runBestEffort {
             val power = getSystemService(android.os.PowerManager::class.java)
             if (power?.isSustainedPerformanceModeSupported == true) window.setSustainedPerformanceMode(enabled)
         }
@@ -557,7 +558,7 @@ private fun MoonlightStreamContent(
             val hint = if (sessionProfile.matchDisplayRefresh &&
                 sessionProfile.displayOutputMode == MoonlightStreamProfile.DISPLAY_SYSTEM &&
                 compatible && !displayResult.unavailable) sessionProfile.fps.toFloat() else 0f
-            runCatching { target.surface.setFrameRate(hint, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+            runBestEffort { target.surface.setFrameRate(hint, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
                 Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS) }
         }
         if (engine.start(owner, hostId, appId, target.surface, effectiveProfile,
@@ -620,7 +621,7 @@ private fun MoonlightStreamContent(
         if ((controlsShown || status.phase != MoonlightStreamPhase.STREAMING || startFailed) &&
             panel == MoonlightPlaybackPage.NONE) {
             withFrameNanos { }
-            runCatching {
+            runBestEffort {
                 val target = when {
                     controlsShown && status.phase == MoonlightStreamPhase.STREAMING &&
                         panelOrigin == MoonlightPlaybackPage.TEXT -> textFocus

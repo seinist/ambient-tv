@@ -167,6 +167,7 @@ import com.ambient.tv.ui.player.ReferencePlayerBottomContent
 import com.ambient.tv.ui.player.ReferencePlayerClock
 import com.ambient.tv.ui.player.ReferencePlayerHeader
 import com.ambient.tv.ui.player.ReferencePlayerOverlayBackground
+import com.ambient.tv.util.runBestEffort
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroViewData
 import com.swordfish.libretrodroid.LibretroDroid
@@ -910,7 +911,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
 
     val cheatUpdates = remember(retroView) {
         GameCheatUpdates(
-            enqueue = { task -> retroView.queueEvent { runCatching(task) } },
+            enqueue = { task -> retroView.queueEvent { runBestEffort(task) } },
             reset = { LibretroDroid.resetCheat() },
             enable = { index, code -> LibretroDroid.setCheat(index, true, code) },
         )
@@ -921,7 +922,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if (!loaded || destroyed) return
         val allowed = core.cheats && !achievements.hardcore &&
             !(hardcoreRequested && !achievementsInitialized) && !netplay.busy
-        runCatching {
+        runBestEffort {
             cheatUpdates.apply(if (allowed) list.filter { it.enabled }.map { it.code } else emptyList())
         }
     }
@@ -1280,7 +1281,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 rewindFps = fps
                 retroView.rewindEnabled = true
             }
-        } else withContext(Dispatchers.Default) { runCatching { retroView.destroyRewindBuffer() } }
+        } else withContext(Dispatchers.Default) { runBestEffort { retroView.destroyRewindBuffer() } }
     }
     // One cheap atomic read four times per second, including paused OSD previews. No GL wait.
     LaunchedEffect(retroView, loaded, activityResumed, destroyed, rewindPermitted) {
@@ -1571,7 +1572,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 }
                 (0 until RetroPorts.COUNT).forEach { port ->
                     GameSettings.state.controllerType(core, port, system.id)?.let { type ->
-                        runCatching {
+                        runBestEffort {
                             if (core.id != "dolphin" || retroView.getControllers().getOrNull(port).orEmpty().any { it.id == type })
                                 retroView.setControllerType(port, type)
                         }
@@ -1724,7 +1725,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             ?: types.firstOrNull { it.id >= 0 && (it.id and 255) == requested }
                     } else types.firstOrNull { it.id >= 0 && (it.id and 255) == requested }
                     selection?.let { chosen ->
-                        runCatching { retroView.setControllerType(port, chosen.id) }
+                        runBestEffort { retroView.setControllerType(port, chosen.id) }
                     }
                     if (kind == null) companionInputKinds.remove(port)
                     else companionInputKinds[port] = kind
@@ -1855,7 +1856,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             applyCheats(cheats)
             // Host negotiation pauses the core before exchanging its state. A failed
             // handshake must not leave an otherwise running single-player game frozen.
-            if (running) runCatching { retroView.resumeEmulation() }
+            if (running) runBestEffort { retroView.resumeEmulation() }
         }
     }
     DisposableEffect(input, retroView) {
@@ -2238,7 +2239,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         val value = values[item.key] ?: item.default
                         Variable(item.key, value).takeIf { value != item.value }
                     }
-                    if (changes.isNotEmpty()) runCatching { retroView.updateVariables(*changes.toTypedArray()) }
+                    if (changes.isNotEmpty()) runBestEffort { retroView.updateVariables(*changes.toTypedArray()) }
                     optionsVersion++
                 }
                 fun changeDisc(index: Int) {
@@ -2772,7 +2773,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     option = item,
                                     origin = settings.coreOptionOrigin(core, game.saveKey, item.key),
                                     onSelected = { value ->
-                                        runCatching { retroView.updateVariables(Variable(item.key, value)) }
+                                        runBestEffort { retroView.updateVariables(Variable(item.key, value)) }
                                         // Choosing the inherited value clears this scope's override.
                                         val inherited = if (gameScope) settings.coreOptions(core)[item.key] ?: item.default
                                             else item.default
@@ -2848,7 +2849,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 current = { port -> settings.controllerType(core, port, system.id) },
                                 enabled = !netplay.busy,
                                 onChoose = { port, type ->
-                                    runCatching { retroView.setControllerType(port, type) }
+                                    runBestEffort { retroView.setControllerType(port, type) }
                                     GameSettings.update { it.withControllerType(core, port, type, system.id) }
                                 },
                             )

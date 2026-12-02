@@ -8,6 +8,7 @@ import com.ambient.tv.data.local.AudioOptions
 import com.ambient.tv.data.local.AudioSettings
 import com.ambient.tv.data.local.AudioTrackPreference
 import com.ambient.tv.ui.player.backend.MpvBackendAvailability
+import com.ambient.tv.util.runBestEffort
 
 /** Owned by the playback handle, so closing the panel/minimizing does not lose changes. */
 class AudioSession(
@@ -275,7 +276,7 @@ class AudioSession(
         )
         if (reset) {
             outputFallbackResets++
-            runCatching { logAudioRouteLine("Audio route back backend=$backend: retrying output " +
+            runBestEffort { logAudioRouteLine("Audio route back backend=$backend: retrying output " +
                 "(forced_channels_failed=$forcedChannelsFailed stereo=$forceStereoPcm rejected=${rejects.joinToString(",").ifEmpty { "-" }})") }
             forceStereoPcm = false
             forcedChannelsFailed = false
@@ -303,7 +304,7 @@ class AudioSession(
         // DSP load is diagnostic metadata, not an output-format change. Reopening a
         // PCM sink just to enable a saved night/EQ profile causes an unnecessary gap.
         if (deviceChanged || forceReconfigure || before.copy(heavyAudio = after.heavyAudio) != after) {
-            runCatching { logAudioRouteLine("Audio route plan changed backend=$backend " +
+            runBestEffort { logAudioRouteLine("Audio route plan changed backend=$backend " +
                 "before=${before.mode}/${before.channels}/${before.spdifCodecs.joinToString(",").ifEmpty { "-" }} " +
                 "after=${after.mode}/${after.channels}/${after.spdifCodecs.joinToString(",").ifEmpty { "-" }}") }
             val callback = if (deviceChanged) routeDeviceChanged ?: routeChanged else routeChanged
