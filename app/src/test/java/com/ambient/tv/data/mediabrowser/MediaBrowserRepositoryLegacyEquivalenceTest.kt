@@ -302,10 +302,13 @@ class MediaBrowserRepositoryLegacyEquivalenceTest {
     private fun embySide(mode: String, legacy: Boolean, disk: BrowseDiskStore): Side {
         val preferences = preferences()
         val tokens = TokenStore(memoryPreferences(), preferences)
-        preferences.upsertEmbyServerProfile(EmbyServerProfile("s", "Server", "media.test", 8096, false, "",
+        // The repository restores its lists from the shared disk cache, keyed by the server profile.
+        // A profile of its own keeps one side, and one server state, from reading another's lists.
+        val profile = "$mode ${if (legacy) "old" else "new"}"
+        preferences.upsertEmbyServerProfile(EmbyServerProfile(profile, "Server", "media.test", 8096, false, "",
             userId = if (mode == "no user") null else "user-1", authenticated = true))
         preferences.embyEnabled = true
-        tokens.setEmbyTokenForServer("s", "token-1")
+        tokens.setEmbyTokenForServer(profile, "token-1")
         val server = FakeServer(mode)
         val api = Retrofit.Builder().baseUrl("http://emby.local.invalid/")
             .client(OkHttpClient.Builder().addInterceptor(server).build())
@@ -352,10 +355,13 @@ class MediaBrowserRepositoryLegacyEquivalenceTest {
     private fun jellyfinSide(mode: String, legacy: Boolean, disk: BrowseDiskStore): Side {
         val preferences = preferences()
         val tokens = TokenStore(memoryPreferences(), preferences)
-        preferences.upsertJellyfinServerProfile(JellyfinServerProfile("s", "Server", "media.test", 8096, false, "",
+        // The repository restores its lists from the shared disk cache, keyed by the server profile.
+        // A profile of its own keeps one side, and one server state, from reading another's lists.
+        val profile = "$mode ${if (legacy) "old" else "new"}"
+        preferences.upsertJellyfinServerProfile(JellyfinServerProfile(profile, "Server", "media.test", 8096, false, "",
             userId = if (mode == "no user") null else "user-1", authenticated = true))
         preferences.jellyfinEnabled = true
-        tokens.setJellyfinTokenForServer("s", "token-1")
+        tokens.setJellyfinTokenForServer(profile, "token-1")
         val server = FakeServer(mode)
         val api = Retrofit.Builder().baseUrl("http://jellyfin.local.invalid/")
             .client(OkHttpClient.Builder().addInterceptor(server).build())
