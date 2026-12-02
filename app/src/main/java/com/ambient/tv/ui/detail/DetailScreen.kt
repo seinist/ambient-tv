@@ -160,6 +160,7 @@ import com.ambient.tv.ui.common.LocalBrowseFocusReturnState
 import com.ambient.tv.ui.common.rememberBrowsePlaybackReturn
 import com.ambient.tv.ui.common.rememberPlaybackReturnOnEntry
 import com.ambient.tv.ui.common.isActiveNavigationDestination
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
 import com.ambient.tv.ui.theme.LocalAccentModeKey
 import com.ambient.tv.trailers.rememberTrailerAvailable
@@ -187,8 +188,13 @@ fun DetailScreen(
     com.ambient.tv.ui.common.RefreshOnEnterAndReconnect(viewModel.reconnectSources, viewModel::load)
     val uiState = viewModel.uiState.collectAsCurrentState()
     ThemeMusicEffect(viewModel.themeMusicPlayer, (uiState as? DetailUiState.Loaded)?.themeMusic)
+    // The two data-driven skeleton states below; the short focus-preparation skeleton of a loaded
+    // page is not a load and is left out, so the page eases in when its data arrives.
+    val loadingSkeleton = uiState is DetailUiState.Loading || (uiState as? DetailUiState.Loaded)?.let {
+        it.metadataRefreshing && !it.connectionVerified && !it.offline && !it.removed
+    } == true
     BrowseFocusReturnScope {
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().skeletonReveal(loading = loadingSkeleton)) {
         when (val state = uiState) {
             DetailUiState.Loading -> {
                 BrowseFocusHoldEntry(true)

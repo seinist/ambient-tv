@@ -331,6 +331,9 @@ import androidx.lifecycle.repeatOnLifecycle
                         else -> focusChain.contentUp
                     }
                 }
+                // Loaded rows ease in over their placeholders (same condition as the Loading branch).
+                .skeletonReveal(loading = state.available &&
+                    (state.loading || (state.refreshing && visibleRows.none { it.items.isNotEmpty() })))
                 .focusGroup(),
         ) {
             when {

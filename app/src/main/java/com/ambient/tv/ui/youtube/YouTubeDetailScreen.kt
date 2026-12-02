@@ -54,6 +54,7 @@ import com.ambient.tv.ui.common.RegisterRowColumnFocus
 import com.ambient.tv.ui.common.rowColumnFocusTarget
 import com.ambient.tv.ui.common.rowColumnFocusWrapRight
 import com.ambient.tv.ui.common.containRowFocusExit
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.player.LocalVisibleBackgroundVideo
 
 /** Titled horizontal strip below the detail hero. */
@@ -201,7 +202,7 @@ fun YouTubeDetailScreen(
         kotlinx.coroutines.delay(60)
         initialFocusRequested = runCatching { primaryFocusRequester.requestFocus() }.getOrDefault(false)
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().skeletonReveal(loading = state.loading)) {
         when {
             state.loading -> YouTubeDetailLoadingSkeleton()
             state.metadata == null -> StatePanel(
