@@ -1,0 +1,41 @@
+diff --git a/libvlc/src/org/videolan/libvlc/AmbientNativeLoader.java b/libvlc/src/org/videolan/libvlc/AmbientNativeLoader.java
+new file mode 100644
+index 0000000..0ddfd40
+--- /dev/null
++++ b/libvlc/src/org/videolan/libvlc/AmbientNativeLoader.java
+@@ -0,0 +1,12 @@
++package org.videolan.libvlc;
++
++/**
++ * Ambient TV: lets the host application decide where libvlc.so and libvlcjni.so are loaded from.
++ * Kept outside LibVLC so that registering a loader does not initialize LibVLC.
++ * The loader must load exactly one copy of each library or throw UnsatisfiedLinkError.
++ */
++public final class AmbientNativeLoader {
++    public static volatile Runnable loader;
++
++    private AmbientNativeLoader() {}
++}
+diff --git a/libvlc/src/org/videolan/libvlc/LibVLC.java b/libvlc/src/org/videolan/libvlc/LibVLC.java
+index 7cfc010..1d8528b 100644
+--- a/libvlc/src/org/videolan/libvlc/LibVLC.java
++++ b/libvlc/src/org/videolan/libvlc/LibVLC.java
+@@ -133,4 +133,18 @@ public class LibVLC extends VLCObject<ILibVLC.Event> implements ILibVLC {
+         sLoaded = true;
+ 
++        // Ambient TV: the host may provide the libraries from a verified engine package instead
++        // of the APK. Without a registered loader they load from the APK as before. A failing
++        // loader throws to its caller instead of ending the process.
++        Runnable ambientLoader = AmbientNativeLoader.loader;
++        if (ambientLoader != null) {
++            try {
++                ambientLoader.run();
++            } catch (RuntimeException | Error failure) {
++                sLoaded = false;
++                throw failure;
++            }
++            return;
++        }
++
+         try {
+             System.loadLibrary("c++_shared");

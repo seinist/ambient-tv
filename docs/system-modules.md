@@ -248,6 +248,27 @@ FFmpeg are updated together. Rolling FFmpeg back alone makes MPV refuse to load
 until both match again. Not device-tested; the loader extension has not had the
 line-by-line security review yet.
 
+### VLC: loader patch (first step)
+
+`native/vlc-aar/jni-patches/host-selected-native-libraries.patch` lets the app
+choose where libVLC's Java side loads `libvlc.so` and `libvlcjni.so` from, the
+same way as for Moonlight and LibretroDroid. Without a registered loader
+nothing changes, including upstream's behaviour of ending the process when the
+embedded libraries cannot be loaded. A registered loader that fails throws to
+its caller instead.
+
+The patch was written against the load site as found in a 2022 mirror of
+libvlcjni, because the pinned revision could not be read from the development
+environment. The VLC build applies patches fail-closed, so a mismatch stops the
+build with a clear message; the `vlc-ahb-experimental` workflow verifies it.
+
+Only the self-built VLC 4 AAR can carry this patch. With the Maven fallback
+libVLC, VLC always stays in the APK.
+
+Not done yet: registering a loader, the VLC package, and hiding VLC while it is
+absent. VLC is named in about a hundred places and is the automatic fallback
+renderer, so that follows in its own steps.
+
 ## Interface numbers instead of source fingerprints
 
 A package is bound to the app by a small number per engine, not by a hash of
