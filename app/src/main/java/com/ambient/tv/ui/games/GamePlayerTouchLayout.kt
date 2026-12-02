@@ -37,6 +37,7 @@ import com.ambient.tv.R
 import com.ambient.tv.games.GameTouchMode
 import com.ambient.tv.ui.gamepad.retro.RetroPadButton
 import com.ambient.tv.ui.gamepad.retro.TouchControlStyle
+import com.ambient.tv.ui.gamepad.retro.RetroTouchFrame
 
 /** Layout stays stable when the OSD opens, so pausing never resizes/recreates the native surface. */
 @Composable
@@ -61,6 +62,7 @@ internal fun GamePlayerTouchLayout(
     /** Known source size while whole-number scaling owns the fit ([fitSurface] false). */
     integerFrame: GameContentFrame? = null,
     integerScalingAuto: Boolean = false,
+    onFrame: ((RetroTouchFrame) -> Unit)? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().then(if (handheld) Modifier.safeDrawingPadding() else Modifier)) {
         val landscape = handheld && maxWidth >= maxHeight
@@ -122,6 +124,7 @@ internal fun GamePlayerTouchLayout(
                 presentation = presentation,
                 coreActions = coreActions,
                 layoutOverride = sideLayout?.controls,
+                onFrame = onFrame,
             )
         }
         if (handheld && touchEnabled && hiddenForGamepad && !menuVisible) {

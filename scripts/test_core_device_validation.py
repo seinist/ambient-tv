@@ -21,23 +21,39 @@ class DeviceValidationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 selection(self.catalog,"arm64-v8a",value)
 
+    def jit_summary(self, core, profile, page=16384):
+        from copy import deepcopy
+        from test_core_device_qualification import summary, proof
+        from test_core_device_receipts import attach_receipts
+        item = summary(123, "arm64-v8a", page, [core])
+        item["jit_run_id"] = "456"
+        record = item["results"][core]
+        comparison = record["comparison"]
+        comparison["identity"]["commit"] = next(c["commit"] for c in self.catalog["cores"] if c["core"] == core)
+        comparison["app_fixture_sha256"] = "e"*64
+        comparison.update(warmup_frames=300, measured_frames=1800)
+        record["profiles"].append(profile)
+        comparison["profiles"][profile] = deepcopy(comparison["profiles"]["baseline"])
+        comparison["profiles"][profile]["binary_sha256"] = "b"*64
+        for row in comparison["profiles"][profile]["runs"]:
+            row["build_report_sha256"] = "d"*64
+        comparison["output_correctness"][profile] = proof(False)
+        comparison["state_interchange"][profile] = proof(True)
+        comparison["reverse_state_interchange"][profile] = {"baseline": proof(True), profile: proof(True)}
+        attach_receipts(comparison, record["profiles"], core)
+        comparison["output_correctness"][profile]["jit_counters"].update(
+            native_ticks_events=8,jit_runs=8,fastmem_mapped=1,compiled_blocks=4,
+            fastmem_blocks=2,fastmem_direct_reads=64,fastmem_direct_writes=32,native_blocks=4)
+        item["app_process"] = {core:{"verified":True,"binary_sha256":"b"*64,
+                                   "page_size":page,"frames":20,"source_sha":"a"*40,"fixture_sha256":"e"*64,
+                                   "non_debuggable":True,"input_frames":2100,"audio_frames":1000,"nonzero_audio_frames":500,
+                                   "renderer":"auto","apk_sha256":"f"*64,"test_apk_sha256":"1"*64}}
+        return item
+
     def test_jit_publication_requires_exact_complete_device_proof(self):
         from copy import deepcopy
         profile = "citra-arm64-jit"
-        summary = dict(source_sha="a"*40, device_run_id="123", jit_run_id="456",
-                       abi="arm64-v8a", complete=True, results={"citra2018": {
-                           "status":"pass", "state_validation":"verified", "profiles":[profile],
-                           "comparison":{"identity":{"core":"citra2018","abi":"arm64-v8a"},
-                                         "correctness_verified":True, "page_size":16384, "app_fixture_sha256":"e"*64,
-                                         "warmup_frames":300,"measured_frames":1800,
-                                         "performance_acceptance":{"verified":True},
-                                         "output_correctness":{profile:{"jit_counters":{"native_ticks_events":8,"jit_runs":8,"fastmem_mapped":1,"compiled_blocks":4,"fastmem_blocks":2,"fastmem_direct_reads":64,"fastmem_direct_writes":32}}},
-                                         "profiles":{profile:{"binary_sha256":"b"*64,
-                                                              "runs":[{"build_report_sha256":"d"*64} for _ in range(3)]}}}}})
-        summary["app_process"] = {"citra2018":{"verified":True,"binary_sha256":"b"*64,
-                                   "page_size":16384,"frames":20,"source_sha":"a"*40,"fixture_sha256":"e"*64,
-                                   "non_debuggable":True,"input_frames":2100,"audio_frames":1000,"nonzero_audio_frames":500,
-                                   "apk_sha256":"f"*64,"test_apk_sha256":"1"*64}}
+        summary = self.jit_summary("citra2018", profile)
         proof = jit_release_proof(summary, "a"*40, "123", profile)
         broken = deepcopy(summary)
         broken["app_process"]["citra2018"]["binary_sha256"] = "0"*64
@@ -62,18 +78,21 @@ class DeviceValidationTests(unittest.TestCase):
 
     def test_jit_rejects_wrong_page_size_or_inactive_native_execution(self):
         profile = "yabause-arm64-jit"
-        comparison = {"identity":{"core":"yabause","abi":"arm64-v8a"},
-                      "correctness_verified":True,"page_size":4096,
-                      "performance_acceptance":{"verified":True},
-                      "output_correctness":{profile:{"jit_counters":{}}}}
-        summary = dict(source_sha="a"*40,device_run_id="1",jit_run_id="2",abi="arm64-v8a",
-                       complete=True,results={"yabause":{"status":"pass","state_validation":"verified",
-                       "profiles":[profile],"comparison":comparison}})
+        summary = self.jit_summary("yabause", profile, page=4096)
         with self.assertRaisesRegex(ValueError,"16 KiB"):
-            jit_release_proof(summary,"a"*40,"1",profile)
-        comparison["page_size"]=16384
+            jit_release_proof(summary,"a"*40,"123",profile)
+        summary = self.jit_summary("yabause", profile)
+        summary["results"]["yabause"]["comparison"]["output_correctness"][profile]["jit_counters"].clear()
         with self.assertRaisesRegex(ValueError,"active JIT"):
-            jit_release_proof(summary,"a"*40,"1",profile)
+            jit_release_proof(summary,"a"*40,"123",profile)
+
+    def test_jit_publication_requires_current_receipt_evidence(self):
+        profile = "citra-arm64-jit"
+        for field in ("capture_evidence_sha256", "measured_timing_sha256"):
+            summary = self.jit_summary("citra2018", profile)
+            summary["results"]["citra2018"]["comparison"].pop(field)
+            with self.assertRaisesRegex(ValueError,"Missing current capture"):
+                jit_release_proof(summary,"a"*40,"123",profile)
 
     def test_app_fixture_digest_changes_on_any_input_or_device(self):
         from validate_core_device_matrix import app_fixture_digest

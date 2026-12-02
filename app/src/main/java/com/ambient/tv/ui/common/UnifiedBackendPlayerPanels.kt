@@ -72,6 +72,10 @@ import com.ambient.tv.ui.player.teletext.teletextSubtitleOptions
 import com.ambient.tv.ui.player.videoImagePreferences
 
 
+/** Only settings pages that actually display seek policy need native capability sampling. */
+internal fun playerPanelNeedsSeekSettings(panel: UnifiedPlayerPanel, advanced: Boolean): Boolean =
+    panel == UnifiedPlayerPanel.SEEK || (panel == UnifiedPlayerPanel.SETTINGS && advanced)
+
 private val missingPlayerInfoValues = setOf("—", "-", "N/A", "n/a")
 
 internal fun visiblePlayerInfoLines(infoLines: List<Pair<String, String>>): List<Pair<String, String>> =
@@ -133,39 +137,62 @@ fun UnifiedBackendPlayerPanel(
             id to com.ambient.tv.ui.player.expandAudioLanguageCodes(label, displayLocale)
         }
     }
-    val teletextOptions = if (isLive) teletextSubtitleOptions() else emptyList()
-    val subtitleSelection = playbackSubtitleSelection(
-        nativeOptions = subtitleOptions,
-        selectedNative = selectedSubtitle,
-        teletextOptions = teletextOptions,
-        teletextChoice = TeletextUi.subtitleChoice,
-        offLabel = stringResource(R.string.player_subtitles_off),
-    )
-    val subtitleSummary = subtitleSelection.options.first { it.first == subtitleSelection.selectedKey }.second
-    val teletextSelected = teletextSubtitleChoice(subtitleSelection.selectedKey) != null
+    val needsSubtitles = panel == UnifiedPlayerPanel.SETTINGS || panel == UnifiedPlayerPanel.SUBTITLES
+    val teletextOptions = if (needsSubtitles && isLive) teletextSubtitleOptions() else emptyList()
+    val subtitleSelection = if (needsSubtitles) {
+        val choice = TeletextUi.subtitleChoice
+        val offLabel = stringResource(R.string.player_subtitles_off)
+        remember(subtitleOptions, selectedSubtitle, teletextOptions, choice, offLabel) {
+            playbackSubtitleSelection(
+                nativeOptions = subtitleOptions,
+                selectedNative = selectedSubtitle,
+                teletextOptions = teletextOptions,
+                teletextChoice = choice,
+                offLabel = offLabel,
+            )
+        }
+    } else null
+    val subtitleSummary = subtitleSelection?.let { selection ->
+        selection.options.first { it.first == selection.selectedKey }.second
+    }.orEmpty()
+    val teletextSelected = subtitleSelection?.let { teletextSubtitleChoice(it.selectedKey) != null } == true
     val toolHandle = com.ambient.tv.ui.player.BackgroundPlaybackSession.activeHandle()
-    val toolMetadata by remember {
-        com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.map { it.metadata }.distinctUntilChanged()
-    }.collectAsState(initial = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.metadata)
-    val activeRendererKey by remember {
-        com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.map { it.backend }.distinctUntilChanged()
-    }.collectAsState(initial = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.backend)
+    val toolMetadata = if (panel == UnifiedPlayerPanel.SETTINGS || panel == UnifiedPlayerPanel.TOOLS ||
+        panel == UnifiedPlayerPanel.SUBTITLES) {
+        remember {
+            com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.map { it.metadata }.distinctUntilChanged()
+        }.collectAsState(initial = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.metadata).value
+    } else null
+    val activeRendererKey = if (panel == UnifiedPlayerPanel.SETTINGS) {
+        remember {
+            com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.map { it.backend }.distinctUntilChanged()
+        }.collectAsState(initial = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.backend).value
+    } else ""
     val rendererPreviewKey = com.ambient.tv.ui.player.playbackPanelRendererPreview(activeRendererKey, rendererKey)
-    val toolBookmarkKey = com.ambient.tv.ui.player.PlaybackBookmarks.keyFor(toolMetadata)
-    val tools = availablePlayerTools(hasVideo, isLive, toolHandle != null, toolBookmarkKey != null)
+    val toolBookmarkKey = remember(toolMetadata) { com.ambient.tv.ui.player.PlaybackBookmarks.keyFor(toolMetadata) }
+    val tools = remember(hasVideo, isLive, toolHandle != null, toolBookmarkKey != null) {
+        availablePlayerTools(hasVideo, isLive, toolHandle != null, toolBookmarkKey != null)
+    }
     val preferences = remember(context) { videoImagePreferences(context) }
-    val seekSettings by remember(preferences) {
-        preferences.changes().map { preferences.seekPlaybackSettings() }.distinctUntilChanged()
-    }.collectAsState(initial = preferences.seekPlaybackSettings())
-    val resumeCapabilities by remember {
-        kotlinx.coroutines.flow.combine(
-            com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot,
-            com.ambient.tv.livetv.LiveTimeshift.anchor,
-        ) { _, _ -> com.ambient.tv.ui.player.BackgroundPlaybackSession.resumeCapabilities() }.distinctUntilChanged()
-    }.collectAsState(initial = com.ambient.tv.ui.player.BackgroundPlaybackSession.resumeCapabilities())
-    val canConfigureSeek = resumeCapabilities.pauseRewind || resumeCapabilities.savedResumeRewind
     val settingsLevel = com.ambient.tv.ui.common.SettingsLevels.current(preferences)
     val advancedLevel = settingsLevel.shows(com.ambient.tv.ui.common.SettingsLevel.ADVANCED)
+    // Native canSeekNow is not necessarily observable. Preserve the existing raw tick
+    // refresh on the two pages that display this capability, not every open panel.
+    val needsSeekSettings = playerPanelNeedsSeekSettings(panel, advancedLevel)
+    val seekSettings = if (needsSeekSettings) {
+        remember(preferences) {
+            preferences.changes().map { preferences.seekPlaybackSettings() }.distinctUntilChanged()
+        }.collectAsState(initial = preferences.seekPlaybackSettings()).value
+    } else null
+    val resumeCapabilities = if (needsSeekSettings) {
+        remember {
+            kotlinx.coroutines.flow.combine(
+                com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot,
+                com.ambient.tv.livetv.LiveTimeshift.anchor,
+            ) { _, _ -> com.ambient.tv.ui.player.BackgroundPlaybackSession.resumeCapabilities() }.distinctUntilChanged()
+        }.collectAsState(initial = com.ambient.tv.ui.player.BackgroundPlaybackSession.resumeCapabilities()).value
+    } else com.ambient.tv.ui.player.PlaybackResumeCapabilities()
+    val canConfigureSeek = resumeCapabilities.pauseRewind || resumeCapabilities.savedResumeRewind
     val navigation = LocalPlayerPanelNavigation.current
     val segmentSkip = LocalSegmentSkipControls.current
     // Back follows the click path: a level opened straight from the action bar closes the panel.
@@ -257,7 +284,7 @@ fun UnifiedBackendPlayerPanel(
                 PlayerPanelEntry(
                     icon = Icons.Filled.Replay,
                     title = stringResource(R.string.settings_seek_page_title),
-                    value = seekPlaybackSettingsSummary(seekSettings, resumeCapabilities.pauseRewind, resumeCapabilities.savedResumeRewind),
+                    value = seekPlaybackSettingsSummary(checkNotNull(seekSettings), resumeCapabilities.pauseRewind, resumeCapabilities.savedResumeRewind),
                     onClick = { onPanelChange(UnifiedPlayerPanel.SEEK) },
                 )
             }
@@ -297,6 +324,7 @@ fun UnifiedBackendPlayerPanel(
                     onSelected = onChanged,
                 )
             }
+            com.ambient.tv.ui.player.LocalNextUpControls.current?.let { nextUp -> NextUpPanelSelectors(nextUp) }
             if (showVisualizer && advancedLevel) {
                 PlayerPanelEntry(
                     icon = Icons.Filled.GraphicEq,
@@ -369,7 +397,7 @@ fun UnifiedBackendPlayerPanel(
             onBack = back,
         ) {
             if (canConfigureSeek) SeekPlaybackSettingsControls(
-                settings = seekSettings,
+                settings = checkNotNull(seekSettings),
                 onSeekJumpChanged = { preferences.bigSeekJumpSeconds = it },
                 onPauseRewindChanged = { preferences.pauseRewindSeconds = it },
                 onMinPauseChanged = { preferences.pauseRewindMinPauseSeconds = it },
@@ -620,11 +648,12 @@ fun UnifiedBackendPlayerPanel(
             onBack = back,
         ) {
             if (isLive) ProbeTeletextSubtitlePages()
+            val selection = checkNotNull(subtitleSelection)
             PlayerDropUpSelector(
                 label = stringResource(R.string.player_subtitles),
                 value = subtitleSummary,
-                options = subtitleSelection.options,
-                selectedKey = subtitleSelection.selectedKey,
+                options = selection.options,
+                selectedKey = selection.selectedKey,
                 onSelected = { key ->
                     val teletextChoice = teletextSubtitleChoice(key)
                     if (teletextChoice != null) {
@@ -637,12 +666,13 @@ fun UnifiedBackendPlayerPanel(
                 },
             )
             // OpenSubtitles.com, when a key is set and the title can be searched (movies/episodes, direct play).
-            val searchInfo = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.collectAsState().value.metadata?.subtitleSearch
-            com.ambient.tv.ui.player.OnlineSubtitleSearchButton(searchInfo, onLoaded = back)
-            // A loaded subtitle file can be timed against a subtitle the server has for the title.
-            val playbackMetadata = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.collectAsState().value.metadata
-            val syncTarget = com.ambient.tv.ui.player.SubtitleAutoSync.target(playbackMetadata)
-            if (syncTarget != null && com.ambient.tv.ui.player.SubtitleAutoSync.references(playbackMetadata, syncTarget).isNotEmpty()) {
+            com.ambient.tv.ui.player.OnlineSubtitleSearchButton(toolMetadata?.subtitleSearch, onLoaded = back)
+            // Availability depends only on the subtitle tracks, not the playback position.
+            val syncAvailable = remember(toolMetadata?.subtitleTracks) {
+                val syncTarget = com.ambient.tv.ui.player.SubtitleAutoSync.target(toolMetadata)
+                syncTarget != null && com.ambient.tv.ui.player.SubtitleAutoSync.references(toolMetadata, syncTarget).isNotEmpty()
+            }
+            if (syncAvailable) {
                 val syncing = com.ambient.tv.ui.player.SubtitleAutoSync.running
                 PlayerPanelEntry(
                     icon = Icons.Filled.Sync,
@@ -654,16 +684,7 @@ fun UnifiedBackendPlayerPanel(
             // MPV and VLC timing applies to native tracks, not the app's teletext overlay.
             (com.ambient.tv.ui.player.BackgroundPlaybackSession.activeHandle() as? com.ambient.tv.ui.player.SubtitleDelayTarget)
                 ?.takeUnless { teletextSelected }?.let { target ->
-                PlayerDropUpSelector(
-                    label = stringResource(R.string.subtitle_delay),
-                    value = "${target.subtitleDelayMs} ms",
-                    options = listOf(
-                        "-500" to "−500 ms", "-100" to "−100 ms", "0" to stringResource(R.string.subtitle_delay_reset),
-                        "+100" to "+100 ms", "+500" to "+500 ms",
-                    ),
-                    selectedKey = "0",
-                    onSelected = { target.setSubtitleDelay(if (it == "0") 0 else target.subtitleDelayMs + it.toInt()) },
-                )
+                NativeSubtitleDelaySelector(target)
                 Text(stringResource(R.string.subtitle_delay_hint), style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -715,16 +736,10 @@ fun UnifiedBackendPlayerPanel(
             }
             val bookmarkKey = toolBookmarkKey
             if (PlayerTool.BOOKMARKS in tools && handle != null && bookmarkKey != null) {
-                val positionMs = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.collectAsState().value.status.positionMs
                 val revision = com.ambient.tv.ui.player.PlaybackBookmarks.revision.intValue
                 val marks = androidx.compose.runtime.remember(bookmarkKey, revision) { com.ambient.tv.ui.player.PlaybackBookmarks.list(context, bookmarkKey) }
                 RightPanelSectionTitle(stringResource(R.string.player_tools_bookmarks))
-                PlayerPanelEntry(
-                    icon = Icons.Filled.BookmarkAdd,
-                    title = stringResource(R.string.player_tools_bookmark_add),
-                    value = formatPlaybackClock(positionMs),
-                    onClick = { com.ambient.tv.ui.player.PlaybackBookmarks.add(context, bookmarkKey, handle.status().positionMs) },
-                )
+                BookmarkAddEntry(context, bookmarkKey, handle)
                 marks.forEach { mark ->
                     PlayerPanelEntry(
                         icon = Icons.Filled.Bookmark,
@@ -828,6 +843,40 @@ fun UnifiedBackendPlayerPanel(
 }
 
 @Composable
+private fun NativeSubtitleDelaySelector(target: com.ambient.tv.ui.player.SubtitleDelayTarget) {
+    // Native timing values may not be observable. Retain the transport refresh here,
+    // where it cannot invalidate the subtitle search or the entire settings panel.
+    com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.collectAsState().value
+    PlayerDropUpSelector(
+        label = stringResource(R.string.subtitle_delay),
+        value = "${target.subtitleDelayMs} ms",
+        options = listOf(
+            "-500" to "−500 ms", "-100" to "−100 ms", "0" to stringResource(R.string.subtitle_delay_reset),
+            "+100" to "+100 ms", "+500" to "+500 ms",
+        ),
+        selectedKey = "0",
+        onSelected = { target.setSubtitleDelay(if (it == "0") 0 else target.subtitleDelayMs + it.toInt()) },
+    )
+}
+
+@Composable
+private fun BookmarkAddEntry(
+    context: android.content.Context,
+    bookmarkKey: String,
+    handle: com.ambient.tv.ui.player.PlaybackHandle,
+) {
+    val snapshots = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot
+    val seconds = remember(snapshots) { snapshots.map { com.ambient.tv.ui.player.bookmarkClockSecond(it.status.positionMs) }.distinctUntilChanged() }
+        .collectAsState(initial = com.ambient.tv.ui.player.bookmarkClockSecond(snapshots.value.status.positionMs)).value
+    PlayerPanelEntry(
+        icon = Icons.Filled.BookmarkAdd,
+        title = stringResource(R.string.player_tools_bookmark_add),
+        value = formatPlaybackClock(seconds * 1000L),
+        onClick = { com.ambient.tv.ui.player.PlaybackBookmarks.add(context, bookmarkKey, handle.status().positionMs) },
+    )
+}
+
+@Composable
 private fun toolsSummary(tools: List<PlayerTool>): String = tools.map { tool ->
     stringResource(when (tool) {
         PlayerTool.AB_REPEAT -> if (com.ambient.tv.ui.player.AbRepeat.active) R.string.player_tools_ab_on else R.string.player_tools_ab
@@ -845,6 +894,64 @@ private fun skipModeOptions(intro: Boolean) = listOf(
     "button" to stringResource(if (intro) R.string.intro_skip_button else R.string.credits_skip_button),
     "auto" to stringResource(if (intro) R.string.intro_skip_auto else R.string.credits_skip_auto),
 )
+
+/** Next Up of the playing source: what used to crowd the card, plus its presentation. */
+@Composable
+private fun NextUpPanelSelectors(nextUp: com.ambient.tv.ui.player.NextUpControls) {
+    val on = stringResource(R.string.next_up_panel_on)
+    val off = stringResource(R.string.next_up_panel_off)
+    val settings = nextUp.settings
+    RightPanelSectionTitle(stringResource(R.string.next_up_panel_section))
+    nextUp.onAutoplayChanged?.let { change ->
+        PlayerDropUpSelector(
+            icon = Icons.Filled.SkipNext,
+            label = stringResource(R.string.next_up_panel_autoplay),
+            value = if (nextUp.autoplay) on else off,
+            options = listOf("on" to on, "off" to off),
+            selectedKey = if (nextUp.autoplay) "on" else "off",
+            onSelected = { change(it == "on") },
+        )
+    }
+    PlayerDropUpSelector(
+        label = stringResource(R.string.next_up_panel_dialog),
+        value = if (settings.overlayEnabled) on else off,
+        options = listOf("on" to on, "off" to off),
+        selectedKey = if (settings.overlayEnabled) "on" else "off",
+        onSelected = { nextUp.onSettingsChanged(settings.copy(overlayEnabled = it == "on")) },
+    )
+    if (settings.overlayEnabled) {
+        val classic = stringResource(R.string.next_up_panel_style_classic)
+        val minimal = stringResource(R.string.next_up_panel_style_minimal)
+        PlayerDropUpSelector(
+            label = stringResource(R.string.next_up_panel_style),
+            value = if (settings.minimalEnabled) minimal else classic,
+            options = listOf("classic" to classic, "minimal" to minimal),
+            selectedKey = if (settings.minimalEnabled) "minimal" else "classic",
+            onSelected = { nextUp.onSettingsChanged(settings.copy(minimalEnabled = it == "minimal")) },
+        )
+        val leadOptions = listOf(10, 20, 30, 60).map { it.toString() to stringResource(R.string.settings_next_up_seconds, it) }
+        PlayerDropUpSelector(
+            label = stringResource(R.string.settings_next_up_lead_time),
+            value = stringResource(R.string.settings_next_up_seconds, settings.leadSeconds),
+            options = leadOptions,
+            selectedKey = settings.leadSeconds.toString(),
+            onSelected = { key -> key.toIntOrNull()?.let { nextUp.onSettingsChanged(settings.copy(leadSeconds = it)) } },
+        )
+    }
+    settings.creditsDelaySeconds?.let { creditsDelay ->
+        val creditsOff = stringResource(R.string.credits_skip_off)
+        val delayOptions = listOf(0, 5, 10, 15, 30).map {
+            it.toString() to if (it == 0) creditsOff else stringResource(R.string.settings_next_up_seconds, it)
+        }
+        PlayerDropUpSelector(
+            label = stringResource(R.string.settings_next_up_credits_delay),
+            value = delayOptions.firstOrNull { it.first == creditsDelay.toString() }?.second ?: creditsOff,
+            options = delayOptions,
+            selectedKey = creditsDelay.toString(),
+            onSelected = { key -> key.toIntOrNull()?.let { nextUp.onSettingsChanged(settings.copy(creditsDelaySeconds = it)) } },
+        )
+    }
+}
 
 @Composable
 private fun skipModeLabel(mode: String, intro: Boolean): String = skipModeOptions(intro)

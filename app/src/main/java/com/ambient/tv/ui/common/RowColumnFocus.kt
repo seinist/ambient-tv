@@ -5,12 +5,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -111,20 +109,30 @@ class RowColumnFocus(initialMemory: Map<String, String> = emptyMap()) {
         return anchor != null && anchor == rowOrder.firstOrNull()
     }
 
+    private fun entryIndex(rowKey: Any, handle: RowHandle, keys: List<Any>): Int? =
+        handle.index.entryIndex(
+            keys, memory[logicalRowFocusKey(rowKey)], handle.defaultItemKey(),
+            handle.focusableItemKeys(),
+        )
+
     /** Remembered tile, the row's suggested first entry, or its first tile. */
-    private fun entry(rowKey: Any): Pair<Any, Int>? {
+    private fun entryKey(rowKey: Any): Any? {
         val handle = handles[rowKey]
-        val keys = handle?.itemKeys?.invoke() ?: rows[rowKey]?.keys?.toList() ?: return null
-        val index = (handle?.index ?: RowColumnItemIndex()).entryIndex(
-            keys, memory[logicalRowFocusKey(rowKey)], handle?.defaultItemKey?.invoke(),
-            handle?.focusableItemKeys?.invoke() ?: keys,
-        ) ?: return null
-        return keys[index] to index
+        if (handle != null) {
+            val keys = handle.itemKeys()
+            return entryIndex(rowKey, handle, keys)?.let { keys[it] }
+        }
+        // Shortcut/header rows have no lazy-list handle. The ordered target map already
+        // provides both the remembered lookup and the first registered item; no temporary
+        // key list, item index or Pair is needed on every focus attempt.
+        val targets = rows[rowKey] ?: return null
+        val remembered = memory[logicalRowFocusKey(rowKey)]
+        return remembered?.takeIf { targets.containsKey(it) } ?: targets.keys.firstOrNull()
     }
 
     /** Focuses [rowKey]'s entry tile if it is composed. */
     internal fun focusEntry(rowKey: Any): Boolean {
-        val (itemKey, _) = entry(rowKey) ?: return false
+        val itemKey = entryKey(rowKey) ?: return false
         return focusItem(rowKey, itemKey)
     }
 
@@ -134,15 +142,18 @@ class RowColumnFocus(initialMemory: Map<String, String> = emptyMap()) {
         return runCatching { target.requester.requestFocus() }.getOrDefault(false)
     }
 
-    internal fun canScrollToEntry(rowKey: Any): Boolean = handles[rowKey] != null && entry(rowKey) != null
+    internal fun canScrollToEntry(rowKey: Any): Boolean {
+        val handle = handles[rowKey] ?: return false
+        return entryIndex(rowKey, handle, handle.itemKeys()) != null
+    }
 
-    internal fun isEntryPlaced(rowKey: Any): Boolean = entry(rowKey)?.first?.let { itemKey ->
+    internal fun isEntryPlaced(rowKey: Any): Boolean = entryKey(rowKey)?.let { itemKey ->
         rows[rowKey]?.get(itemKey)?.coordinates?.isAttached == true
     } == true
 
     internal suspend fun scrollToEntry(rowKey: Any) {
         val handle = handles[rowKey] ?: return
-        val (_, index) = entry(rowKey) ?: return
+        val index = entryIndex(rowKey, handle, handle.itemKeys()) ?: return
         // A prefetched destination may already be in the horizontal viewport. A redundant
         // scrollToItem cancels active focus relocation and causes a visible sideways twitch.
         // Only scroll if the remembered entry is actually outside the laid-out viewport.
@@ -306,6 +317,12 @@ fun RegisterRowColumnFocus(
 fun Modifier.rowColumnFocusTarget(focus: RowColumnFocus?, rowKey: Any, itemKey: Any, soundsOnFocus: Boolean = false): Modifier =
     if (focus == null) this else with(focus) { target(rowKey, itemKey, soundsOnFocus) }
 
+private class HorizontalRowMoveState {
+    var wrapJob: Job? = null
+    var pending: RowColumnFocus.HorizontalWrapRequest? = null
+    var consumedWrapDown = false
+}
+
 /**
  * On a horizontal row's last enabled card, Right returns to its first card.
  * Left at the first card opens the sidebar on every browse view, Home and the hero pages
@@ -315,53 +332,53 @@ fun Modifier.rowColumnFocusWrapRight(focus: RowColumnFocus, wrapLeft: Boolean = 
     if (LocalHandheldUi.current) return@composed Modifier
     val uiSounds = LocalUiSoundPlayer.current
     val scope = rememberCoroutineScope()
-    var wrapJob by remember(focus) { mutableStateOf<Job?>(null) }
-    var pending by remember(focus) { mutableStateOf<RowColumnFocus.HorizontalWrapRequest?>(null) }
-    var consumedWrapDown by remember(focus) { mutableStateOf(false) }
+    // Like vertical navigation, this bookkeeping is read only by input/coroutine callbacks.
+    // Avoid snapshot writes on repeated key presses and async wrap completion.
+    val move = remember(focus) { HorizontalRowMoveState() }
     DisposableEffect(focus) {
-        onDispose { wrapJob?.cancel() }
+        onDispose { move.wrapJob?.cancel() }
     }
     onPreviewKeyEvent { event ->
         val right = event.key == Key.DirectionRight
         val left = wrapLeft && event.key == Key.DirectionLeft
         if (!right && !left) {
             if (event.type == KeyEventType.KeyDown) {
-                wrapJob?.cancel()
-                pending = null
-                consumedWrapDown = false
+                move.wrapJob?.cancel()
+                move.pending = null
+                move.consumedWrapDown = false
             }
             return@onPreviewKeyEvent false
         }
         if (event.type == KeyEventType.KeyUp) {
-            val consumed = consumedWrapDown
-            consumedWrapDown = false
+            val consumed = move.consumedWrapDown
+            move.consumedWrapDown = false
             return@onPreviewKeyEvent consumed
         }
         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-        if (wrapJob?.isActive == true) {
-            if (pending?.right == right) {
-                consumedWrapDown = true
+        if (move.wrapJob?.isActive == true) {
+            if (move.pending?.right == right) {
+                move.consumedWrapDown = true
                 return@onPreviewKeyEvent true
             }
-            wrapJob?.cancel()
-            pending = null
+            move.wrapJob?.cancel()
+            move.pending = null
         }
         val request = focus.horizontalWrapRequest(right) ?: run {
             // One-button Home rows still belong to content, not the sidebar.
             if (left && focus.isInUnregisteredRow()) {
-                consumedWrapDown = true
+                move.consumedWrapDown = true
                 return@onPreviewKeyEvent true
             }
             return@onPreviewKeyEvent false
         }
-        consumedWrapDown = true
+        move.consumedWrapDown = true
         if (request.sourceItemKey == request.targetItemKey) return@onPreviewKeyEvent true
         if (focus.focusHorizontalWrap(request)) {
             if (focus.lastMoveNeedsSound) uiSounds?.playFocus()
             return@onPreviewKeyEvent true
         }
-        pending = request
-        wrapJob = scope.launch {
+        move.pending = request
+        move.wrapJob = scope.launch {
             try {
                 if (!focus.scrollToHorizontalWrap(request)) return@launch
                 repeat(12) {
@@ -373,7 +390,7 @@ fun Modifier.rowColumnFocusWrapRight(focus: RowColumnFocus, wrapLeft: Boolean = 
                     }
                 }
             } finally {
-                if (pending === request) pending = null
+                if (move.pending === request) move.pending = null
             }
         }
         true

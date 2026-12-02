@@ -54,12 +54,30 @@ fi
 python3 "$ROOT/scripts/prepare_mpv_weave_vulkan.py" "$BUILD/deps/ffmpeg"
 apply_series "$BUILD/deps/mpv" mpv
 
-# Keep libplacebo's public metadata struct, FFmpeg conversion helper and
-# GPU shader in lockstep. Both normal and Vulkan MPV builds use this stage.
-# Generated FEL edits have their own source anchors. Restore only our
-# three known files from the pin before restaging an older patch version.
-if grep -q 'ambient_nlq_clamp' "$BUILD/deps/libplacebo/src/include/libplacebo/colorspace.h"; then
-    git -C "$BUILD/deps/libplacebo" checkout HEAD -- \
-        src/include/libplacebo/colorspace.h src/include/libplacebo/utils/libav_internal.h src/shaders/colorspace.c
+# Keep libplacebo's public metadata struct, FFmpeg conversion helper,
+# shader and private GLES vertex cache in lockstep. Both normal and Vulkan
+# MPV builds use this stage. Detect generated edits independently so a
+# failed earlier stage or a changed patch version can be restored safely.
+placebo="$BUILD/deps/libplacebo"
+restore_placebo=()
+for entry in \
+    'src/include/libplacebo/colorspace.h|ambient_nlq_clamp' \
+    'src/include/libplacebo/utils/libav_internal.h|out->ambient_tpb' \
+    'src/shaders/colorspace.c|ambient_tpb_reshape' \
+    'src/opengl/gpu_pass.c|struct vertex_upload_cache' \
+    'src/renderer.c|ambient_fbo_first_unused'; do
+    file="${entry%%|*}"
+    marker="${entry#*|}"
+    if grep -Fq -- "$marker" "$placebo/$file"; then
+        restore_placebo+=("$file")
+    else
+        result=$?
+        [[ "$result" == 1 ]] || exit "$result"
+    fi
+done
+# Restore only files with our generated markers, never the whole checkout.
+if ((${#restore_placebo[@]})); then
+    git -C "$placebo" checkout HEAD -- "${restore_placebo[@]}"
 fi
-python3 "$ROOT/scripts/prepare_mpv_fel_libplacebo.py" "$BUILD/deps/libplacebo"
+python3 "$ROOT/scripts/prepare_mpv_fel_libplacebo.py" "$placebo"
+python3 "$ROOT/scripts/prepare_mpv_placebo_fbo.py" "$placebo"

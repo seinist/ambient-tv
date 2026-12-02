@@ -181,7 +181,18 @@ private fun CoreSelector(
                     }
                 }
                 variants.forEach { variant ->
+                    if (variant == GameCoreSource.AMBIENT)
+                        SettingsHint(stringResource(R.string.games_core_public_profiles))
+                    if (variant == GameCoreSource.BUILDBOT)
+                        SettingsHint(stringResource(R.string.games_core_external_source))
                     val availability = status[variant] ?: BuildAvailability.CHECKING
+                    // A known missing preferred build may use a lower signed
+                    // variant. An unknown/error result is never treated as absence.
+                    val fallback = if (availability == BuildAvailability.UNAVAILABLE && variant in GameCoreSource.publicExperiments)
+                        variant.preferredSources(core, abi).drop(1)
+                            .takeWhile { status[it] != BuildAvailability.UNKNOWN && status[it] != null }
+                            .firstOrNull { status[it] == BuildAvailability.INSTALLED || status[it] == BuildAvailability.DOWNLOADABLE }
+                        else null
                     val availabilityLabel = when (availability) {
                         BuildAvailability.CHECKING -> R.string.player_loading
                         BuildAvailability.INSTALLED -> R.string.games_settings_ready
@@ -189,15 +200,19 @@ private fun CoreSelector(
                         BuildAvailability.UNKNOWN -> R.string.games_core_availability_unknown
                         BuildAvailability.UNAVAILABLE -> R.string.games_core_variant_unavailable
                     }
-                    val details = if (variant == GameCoreSource.AUTO) stringResource(R.string.games_core_source_auto_hint)
-                        else stringResource(availabilityLabel)
+                    val details = when {
+                        variant == GameCoreSource.AUTO -> stringResource(R.string.games_core_source_auto_hint)
+                        fallback != null -> stringResource(R.string.games_core_profile_fallback, stringResource(fallback.titleRes()))
+                        else -> stringResource(availabilityLabel)
+                    }
                     SettingsNavigationRow(
                         title = stringResource(variant.titleRes()),
                         summary = listOfNotNull(
                             stringResource(R.string.games_core_selected).takeIf { core.id == currentCore.id && variant == currentSource },
                             details,
                         ).joinToString(" · "),
-                        enabled = availability != BuildAvailability.UNAVAILABLE && availability != BuildAvailability.CHECKING,
+                        enabled = (availability != BuildAvailability.UNAVAILABLE || fallback != null) &&
+                            availability != BuildAvailability.CHECKING,
                         onClick = {
                             if (gameScope) selectedSource = variant
                             else { onSystem(core, variant); close() }

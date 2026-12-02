@@ -52,7 +52,6 @@ class WeatherRepository @Inject constructor(
     private val preferences: AppPreferences,
     @RegularPrefs private val regularPreferences: SharedPreferences,
     @SharedOkHttp connectionPool: ConnectionPool,
-    @SharedOkHttp dispatcher: Dispatcher,
     private val onlineServices: com.ambient.tv.data.browse.OnlineServiceAvailability? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -67,6 +66,7 @@ class WeatherRepository @Inject constructor(
     private var generation = 0L
     private var lastAttemptKey: String? = null
     private var lastAttemptMillis = 0L
+    private var lastAttemptFailed = false // Accessed only under refreshMutex.
     private val _settings = MutableStateFlow(preferences.weatherSettings)
     val settings: StateFlow<WeatherSettings> = _settings.asStateFlow()
     private val _state = MutableStateFlow(WeatherState(error = accessError(_settings.value)))
@@ -75,9 +75,12 @@ class WeatherRepository @Inject constructor(
     // A standalone client must never inherit a Plex token, server URL rewrite, cookies or an
     // authentication interceptor. Only the connection pool/dispatcher are shared. The media-server
     // LAN restriction does not apply to this explicitly enabled public online service.
+    // The forecast deliberately has its own dispatcher (like the weather maps): on the shared one
+    // it queued behind artwork/browse calls, and OkHttp's call timeout does not cover queue time,
+    // so the page could show its loading state indefinitely.
     private var client = OkHttpClient.Builder()
         .connectionPool(connectionPool)
-        .dispatcher(dispatcher)
+        .dispatcher(Dispatcher())
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .callTimeout(18, TimeUnit.SECONDS)
@@ -94,7 +97,7 @@ class WeatherRepository @Inject constructor(
         preferences: AppPreferences,
         regularPreferences: SharedPreferences,
         client: OkHttpClient,
-    ) : this(context, preferences, regularPreferences, client.connectionPool, client.dispatcher) {
+    ) : this(context, preferences, regularPreferences, client.connectionPool) {
         this.client = client
     }
 
@@ -161,8 +164,12 @@ class WeatherRepository @Inject constructor(
         }
     }
 
-    /** The outcome belongs to this call. Superseded and throttled calls return no result. */
-    suspend fun refresh(force: Boolean = false): WeatherState? = withContext(Dispatchers.IO) {
+    /**
+     * The outcome belongs to this call. Superseded and throttled calls return no result.
+     * [manual] marks an explicit Reload/Retry: it is not swallowed by the consumer coalescing
+     * window (only by a double press right after a success or by a provider cooldown).
+     */
+    suspend fun refresh(force: Boolean = false, manual: Boolean = false): WeatherState? = withContext(Dispatchers.IO) {
         synchronizeSettings()
         refreshMutex.withLock {
             val (selected, token) = synchronized(gate) { _settings.value to generation }
@@ -182,10 +189,16 @@ class WeatherRepository @Inject constructor(
             if (now < retryAt) {
                 return@withLock publish(token, WeatherState(saved, error = WeatherError.RATE_LIMITED, retryAfterMillis = retryAt))
             }
-            // Coalesce simultaneous consumers and repeated Retry clicks, including forced ones.
-            if (lastAttemptKey == key && now - lastAttemptMillis in 0 until MIN_REQUEST_INTERVAL_MILLIS) return@withLock null
+            // Coalesce simultaneous consumers (header, screensaver, page), including forced ones.
+            // An explicit Reload/Retry only coalesces with a just-completed successful attempt
+            // (double press). The header force-refreshes on every resume, so the long window
+            // made Reload/Retry silently do nothing, and after a failure Retry did nothing at all.
+            val window = if (!manual) MIN_REQUEST_INTERVAL_MILLIS
+                else if (lastAttemptFailed) 0L else MIN_MANUAL_REQUEST_INTERVAL_MILLIS
+            if (lastAttemptKey == key && now - lastAttemptMillis in 0 until window) return@withLock null
             lastAttemptKey = key
             lastAttemptMillis = now
+            lastAttemptFailed = false
             publish(token, WeatherState(saved, loading = true))
             val serviceRequest = onlineServices?.begin("weather")
             try {
@@ -211,6 +224,7 @@ class WeatherRepository @Inject constructor(
                     lastAttemptKey = null
                     lastAttemptMillis = 0L
                 }
+                lastAttemptFailed = true
                 val failure = requestError(error)
                 if (synchronized(gate) { generation == token } &&
                     failure.reason in setOf(WeatherError.OFFLINE, WeatherError.UNAVAILABLE)) {
@@ -326,6 +340,7 @@ class WeatherRepository @Inject constructor(
         private const val MAX_CACHE_BYTES = 2_000_000L
         private const val MAX_RESPONSE_BYTES = 1_000_000L
         private const val MIN_REQUEST_INTERVAL_MILLIS = 15_000L
+        private const val MIN_MANUAL_REQUEST_INTERVAL_MILLIS = 2_000L
 
         private fun accessError(settings: WeatherSettings): WeatherError? =
             WeatherError.DISABLED.takeUnless { settings.enabled }

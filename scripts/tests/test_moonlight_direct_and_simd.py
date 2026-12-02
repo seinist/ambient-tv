@@ -150,8 +150,8 @@ static void testCopy(void) {
     activePictureUnit = NULL;
     assert(!Java_com_limelight_nvstream_jni_MoonBridge_copyActivePictureData(&mock, NULL, &target, 5));
 }
-static int16_t expected(float sample) {
-    int32_t n = (int32_t)(sample * .5f);
+static int16_t expected(float sample, int channels) {
+    int32_t n = (int32_t)(sample / (channels == 8 ? 3.164f : 2.664f));
     return n < -32768 ? -32768 : n > 32767 ? 32767 : (int16_t)n;
 }
 static void testDownmix(void) {
@@ -171,17 +171,31 @@ static void testDownmix(void) {
                 float l = p[0] + center + bass + p[4] * .707f;
                 float r = p[1] + center + bass + p[5] * .707f;
                 if (channels == 8) { l += p[6] * .5f; r += p[7] * .5f; }
-                assert(abs((int)output[f*2] - expected(l)) <= 1);
-                assert(abs((int)output[f*2+1] - expected(r)) <= 1);
+                assert(abs((int)output[f*2] - expected(l, channels)) <= 1);
+                assert(abs((int)output[f*2+1] - expected(r, channels)) <= 1);
             }
         }
         memset(input, 0, sizeof(input));
         for (int i = 0; i < 67 * channels; i++) input[i] = 32767;
         downmixStereo(input, output, 67, channels);
-        for (int i = 0; i < 134; i++) assert(output[i] == 32767);
+        for (int i = 0; i < 134; i++) assert(abs((int)output[i] - 32767) <= 1);
+        for (int i = 0; i < 67 * channels; i++) input[i] = 29490;
+        downmixStereo(input, output, 67, channels);
+        for (int i = 0; i < 134; i++) assert(abs((int)output[i] - 29490) <= 1);
         for (int i = 0; i < 67 * channels; i++) input[i] = -32768;
         downmixStereo(input, output, 67, channels);
-        for (int i = 0; i < 134; i++) assert(output[i] == -32768);
+        for (int i = 0; i < 134; i++) assert(abs((int)output[i] + 32768) <= 1);
+        for (int c = 0; c < channels; c++) {
+            memset(input, 0, sizeof(input));
+            for (int f = 0; f < 67; f++) input[f * channels + c] = 16000;
+            downmixStereo(input, output, 67, channels);
+            const float weightsL[] = {1, 0, .707f, .25f, .707f, 0, .5f, 0};
+            const float weightsR[] = {0, 1, .707f, .25f, 0, .707f, 0, .5f};
+            for (int f = 0; f < 67; f++) {
+                assert(abs((int)output[2*f] - expected(16000 * weightsL[c], channels)) <= 1);
+                assert(abs((int)output[2*f+1] - expected(16000 * weightsR[c], channels)) <= 1);
+            }
+        }
     }
 }
 static void testNetworkBounds(void) {

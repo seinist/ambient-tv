@@ -10,7 +10,7 @@ import android.database.sqlite.SQLiteDatabase
  */
 internal object GameLibraryQueryIndex {
     // Bump when title/search/system-label/eligibility rules change, so old projections rebuild without a NAS scan.
-    const val POLICY_VERSION = 8
+    const val POLICY_VERSION = 12
 
     fun create(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE game_query (
@@ -56,9 +56,13 @@ internal object GameLibraryQueryIndex {
         "INSERT OR REPLACE INTO game_query_metadata(id,signature) VALUES(1,?)", arrayOf(value),
     )
 
+    // Each nullable field must preserve the distinction between SQL NULL and empty text.
+    // gameQueryDigest length-prefixes these encoded values, including the presence marker.
+    private fun stampField(value: String?): String = if (value == null) "0" else "1$value"
+
     fun put(db: SQLiteDatabase, game: LibraryGame, systemName: String, checkExisting: Boolean = true, folderDepth: Int = 0) {
         val filename = gameDisplayFileName(game.filename)
-        val cleanFilename = com.ambient.tv.games.metadata.gameFilenameLookupTitle(game.systemId, game.filename)
+        val cleanFilename = com.ambient.tv.games.metadata.gameFilenameLookupTitle(game.systemId, game.filename, game.path)
         val internal = game.internalTitle?.takeIf(String::isNotBlank)
         val verified = game.verifiedTitle?.takeIf(String::isNotBlank)
         val sourceTitles = mapOf(
@@ -68,16 +72,28 @@ internal object GameLibraryQueryIndex {
         )
         // Manual renames are literal user choices. Other sources retain their full names in the
         // catalog while all display modes omit explicit region/language annotations.
-        val titles = sourceTitles.mapValues { (_, title) ->
-            if (game.customTitle != null) title else gameDisplayTitle(title)
+        val titles = if (game.customTitle != null) sourceTitles else {
+            // Auto/internal/filename frequently share the same source string on large
+            // libraries. Reuse its presentation without changing the ordered stamp fields.
+            val autoSource = sourceTitles.getValue("auto")
+            val internalSource = sourceTitles.getValue("internal")
+            val filenameSource = sourceTitles.getValue("filename")
+            val autoTitle = gameDisplayTitle(autoSource)
+            val internalTitle = if (internalSource == autoSource) autoTitle else gameDisplayTitle(internalSource)
+            val filenameTitle = when (filenameSource) {
+                autoSource -> autoTitle
+                internalSource -> internalTitle
+                else -> gameDisplayTitle(filenameSource)
+            }
+            mapOf("auto" to autoTitle, "internal" to internalTitle, "filename" to filenameTitle)
         }
         // A rescan normally changes only game_entries.seen. Keep the title indexes untouched
         // in that case; rewriting every unchanged index page is wasted I/O on TV flash.
         val stamp = gameQueryDigest(listOf(POLICY_VERSION.toString(), game.folderId, game.systemId, game.favorite.toString(),
-            game.lastPlayed.toString(), game.customTitle.orEmpty(), folderDepth.toString(), systemName, game.filename,
-            game.metadataTitle.orEmpty(), game.metadataYear?.toString().orEmpty(), game.coverPath.orEmpty(),
-            game.backdropPath.orEmpty(), game.coverWidth?.toString().orEmpty(), game.coverHeight?.toString().orEmpty(),
-            game.metadataRegion.orEmpty(), game.metadataPlatform.orEmpty()) + sourceTitles.values + titles.values)
+            game.lastPlayed.toString(), stampField(game.customTitle), folderDepth.toString(), systemName, game.filename,
+            stampField(game.metadataTitle), stampField(game.metadataYear?.toString()), stampField(game.coverPath),
+            stampField(game.backdropPath), stampField(game.coverWidth?.toString()), stampField(game.coverHeight?.toString()),
+            stampField(game.metadataRegion), stampField(game.metadataPlatform)) + sourceTitles.values + titles.values)
         if (checkExisting && db.rawQuery("SELECT projection_stamp FROM game_query WHERE file_id=?",
                 arrayOf(game.fileId)).use { it.moveToFirst() && it.getString(0) == stamp }) return
         val values = ContentValues(27).apply {

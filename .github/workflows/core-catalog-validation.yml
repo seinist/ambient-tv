@@ -3,9 +3,17 @@ on:
   pull_request:
     paths:
       - cores/cores.json
+      - cores/signing-public.pem
+      - scripts/release_titles.sh
+      - scripts/prepare_core_app_audit.py
+      - scripts/validate_core_device_matrix.py
+      - scripts/run_core_benchmark.py
+      - scripts/benchmark_core_matrix.py
       - app/src/main/java/com/ambient/tv/games/GameSystems.kt
       - scripts/core_*.py
       - scripts/test_core_*.py
+      - scripts/update_cores.py
+      - scripts/tests/test_core_updates.py
       - scripts/native_core_candidates/**
       - scripts/check_core_policy.sh
       - scripts/check_elf_pages.py
@@ -13,11 +21,15 @@ on:
       - scripts/native_rewind/**
       - .github/workflows/core-policy-validation.yml
       - .github/workflows/cores.yml
+      - .github/workflows/cores-build-shard.yml
       - .github/workflows/core-catalog-validation.yml
   workflow_dispatch:
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: core-catalog-validation-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('manual-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   core-policy:
     uses: ./.github/workflows/core-policy-validation.yml
@@ -42,5 +54,57 @@ jobs:
       publish: false
       publish_experimental: false
       shared_policy_validated: true
+      catalog_validation: true
     secrets:
       CORES_SIGNING_KEY: ${{ secrets.CORES_SIGNING_KEY }}
+  catalog-evidence:
+    if: ${{ always() }}
+    needs: [core-policy, catalog]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Require every build matrix and shared policy job
+        env:
+          POLICY_RESULT: ${{ needs.core-policy.result }}
+          CATALOG_RESULT: ${{ needs.catalog.result }}
+        run: |
+          set -euo pipefail
+          test "$POLICY_RESULT" = success
+          test "$CATALOG_RESULT" = success
+      - uses: actions/checkout@v5
+      - name: Collect exact catalog artifact inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > catalog-artifacts.json
+      # download-artifact's run listing is capped at 1000 entries even when
+      # explicit artifact IDs are supplied. The catalog has more than 1500.
+      - name: Download every immutable catalog proof directly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 scripts/core_catalog_download.py \
+            --run-id "$GITHUB_RUN_ID" --inventory catalog-artifacts.json \
+            --directory catalog-evidence
+      - name: Reconcile all public core, ABI and profile evidence
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          ndk=$(sed -nE 's/^  NDK_VERSION: "([0-9.]+)"$/\1/p' .github/workflows/cores.yml)
+          python3 scripts/core_catalog_build_evidence.py reconcile \
+            --head "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --ndk "$ndk" --directory catalog-evidence --inventory catalog-artifacts.json \
+            --output catalog-build-evidence.json
+          jq -e '.proof_zip_digests_verified == true and .artifact_inventory_bound == true' catalog-build-evidence.json
+          jq '{core_count, build_count, profiles, abi_profiles, artifact_inventory_bound, artifact_inventory_count, proof_zip_digests_verified, scope}' catalog-build-evidence.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: catalog-build-evidence
+          path: catalog-build-evidence.json
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14

@@ -30,6 +30,7 @@ app/build/
 .native/
 /native/vlc-aar/build/
 /app/libs/libvlc-vulkan.aar
+/app/libs/.vlc-runtime.json
 /app/libs/.svp-vlc-*
 /app/libs/.projectm-pcm-vlc-*
 /scripts/**/__pycache__/

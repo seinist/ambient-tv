@@ -74,6 +74,7 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
     val conflict = entries.any { it.id != candidate.id && candidate.overlaps(it) }
     val exists = entries.any { it.id == entry.id }
     val valid = candidate.startEpochSeconds > System.currentTimeMillis() / 1000
+    var showOptions by remember { mutableStateOf(exists) }
     AppDialog(title = stringResource(R.string.schedule_playback), hint = entry.title, onDismiss = onClose,
         footer = {
             TvActionButton(stringResource(R.string.schedule_save), onClick = {
@@ -107,21 +108,27 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
             { time = time.minusHours(1) }, { time = time.plusHours(1) })
         ScheduleAdjust(stringResource(R.string.schedule_minute), time.minute.toString().padStart(2, '0'),
             { time = time.minusMinutes(1) }, { time = time.plusMinutes(1) })
-        TvSettingRow(title = stringResource(R.string.programme_reminder_auto_play), checked = plan.automatic,
-            onCheckedChange = { plan = plan.copy(automatic = it) })
-        if (!plan.automatic) ScheduleAdjust(stringResource(R.string.reminder_lead_title),
-            plan.leadMinutes.toString() + " min",
-            { plan = plan.copy(leadMinutes = (plan.leadMinutes - 5).coerceAtLeast(0)) },
-            { plan = plan.copy(leadMinutes = (plan.leadMinutes + 5).coerceAtMost(60)) })
-        TvSettingRow(title = stringResource(R.string.schedule_restart), checked = plan.restart,
-            onCheckedChange = { plan = plan.copy(restart = it) })
-        TvSettingRow(title = stringResource(R.string.schedule_weekly), checked = plan.weekly,
-            onCheckedChange = { plan = plan.copy(weekly = it) })
-        if (plan.game) TvSettingRow(title = stringResource(R.string.schedule_remind_end), checked = plan.remindAtEnd,
-            onCheckedChange = { plan = plan.copy(remindAtEnd = it) })
-        if (plan.game) ScheduleAdjust(stringResource(R.string.schedule_duration), plan.durationMinutes.toString() + " min",
-            { plan = plan.copy(durationMinutes = (plan.durationMinutes - 15).coerceAtLeast(15)) },
-            { plan = plan.copy(durationMinutes = (plan.durationMinutes + 15).coerceAtMost(1440)) })
+        // "When" comes first. The options most plans never change open on request; an
+        // existing plan shows them, because that is what one usually comes back to edit.
+        TvActionButton(stringResource(R.string.detail_more_actions), onClick = { showOptions = !showOptions },
+            selected = showOptions)
+        if (showOptions) {
+            TvSettingRow(title = stringResource(R.string.programme_reminder_auto_play), checked = plan.automatic,
+                onCheckedChange = { plan = plan.copy(automatic = it) })
+            if (!plan.automatic) ScheduleAdjust(stringResource(R.string.reminder_lead_title),
+                plan.leadMinutes.toString() + " min",
+                { plan = plan.copy(leadMinutes = (plan.leadMinutes - 5).coerceAtLeast(0)) },
+                { plan = plan.copy(leadMinutes = (plan.leadMinutes + 5).coerceAtMost(60)) })
+            TvSettingRow(title = stringResource(R.string.schedule_restart), checked = plan.restart,
+                onCheckedChange = { plan = plan.copy(restart = it) })
+            TvSettingRow(title = stringResource(R.string.schedule_weekly), checked = plan.weekly,
+                onCheckedChange = { plan = plan.copy(weekly = it) })
+            if (plan.game) TvSettingRow(title = stringResource(R.string.schedule_remind_end), checked = plan.remindAtEnd,
+                onCheckedChange = { plan = plan.copy(remindAtEnd = it) })
+            if (plan.game) ScheduleAdjust(stringResource(R.string.schedule_duration), plan.durationMinutes.toString() + " min",
+                { plan = plan.copy(durationMinutes = (plan.durationMinutes - 15).coerceAtLeast(15)) },
+                { plan = plan.copy(durationMinutes = (plan.durationMinutes + 15).coerceAtMost(1440)) })
+        }
         if (plan.durationMinutes > 0) Text(stringResource(R.string.schedule_end,
             time.plusMinutes(plan.durationMinutes.toLong()).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT))))
         if (conflict) Text(stringResource(R.string.schedule_conflict))

@@ -455,7 +455,6 @@ private fun SelectorListPopup(
         properties = PopupProperties(focusable = true),
     ) {
         com.ambient.tv.ui.sound.SilenceSystemMenuSounds()
-        com.ambient.tv.ui.display.SuspendUiHdrForPopup()
         ReportPlayerPanelPopupWindow()
         // The independent UI dialog preserves the theme scale and can recover to native pixels.
         val popupDensity = if (embeddedUi) LocalDensity.current else density

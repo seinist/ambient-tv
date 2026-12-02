@@ -37,6 +37,10 @@ import com.ambient.tv.ui.common.pageFocusStage
 import com.ambient.tv.ui.common.pageHeaderTop
 import com.ambient.tv.ui.common.systemName
 import com.ambient.tv.ui.games.GameLibraryGames
+import com.ambient.tv.ui.games.GameBrowseFocusMemory
+import com.ambient.tv.ui.games.gameBrowseFocusIdsSaver
+import com.ambient.tv.ui.games.gameBrowseFocusPositionsSaver
+import com.ambient.tv.ui.games.gameBrowsePositionIndex
 import com.ambient.tv.ui.games.GameLibraryHeader
 import com.ambient.tv.ui.games.GameLibrarySections
 import com.ambient.tv.ui.games.GameLibrarySortBar
@@ -70,9 +74,10 @@ fun RommLibraryScreen(
     val itemRequests = remember { mutableMapOf<String, FocusRequester>() }
 
     var selectedSection by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
-    var sectionFocus by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
-    var sectionPosition by rememberSaveable { mutableStateOf(hashMapOf<String, Int>()) }
-    val focusedId = sectionFocus[selectedSection]
+    val sectionFocus by rememberSaveable(stateSaver = gameBrowseFocusIdsSaver) { mutableStateOf(hashMapOf<String, String>()) }
+    val sectionPosition by rememberSaveable(stateSaver = gameBrowseFocusPositionsSaver) { mutableStateOf(hashMapOf<String, Int>()) }
+    val focusMemory = remember(sectionFocus, sectionPosition) { GameBrowseFocusMemory(sectionFocus, sectionPosition) }
+    val (focusedId, focusedPosition) = focusMemory.selection(selectedSection)
     fun selectSection(key: String) {
         if (key == selectedSection) return
         selectedSection = key
@@ -89,12 +94,11 @@ fun RommLibraryScreen(
     val sectionReady = library.section == selectedSection && library.ready
     val games = library.games.takeIf { sectionReady }.orEmpty()
     val focusSection = selectedSection
-    val gamePositions = remember(games) { games.mapIndexed { index, game -> game.fileId to index }.toMap() }
+    val gamePositions = remember(games) { gameBrowsePositionIndex(games) { it.fileId } }
     fun rememberFocus(id: String?) {
         if (focusSection != selectedSection || id == null) return
         val index = gamePositions[id] ?: return
-        if (sectionFocus[focusSection] != id) sectionFocus = HashMap(sectionFocus).apply { put(focusSection, id) }
-        if (sectionPosition[focusSection] != index) sectionPosition = HashMap(sectionPosition).apply { put(focusSection, index) }
+        focusMemory.record(focusSection, id, index)
     }
     com.ambient.tv.ui.common.BrowseFocusContentIdentity(
         listOf(selectedSection, library.query, library.view, library.sortKey, library.sortDescending), restoreInitialTarget = true,
@@ -107,7 +111,7 @@ fun RommLibraryScreen(
     androidx.compose.runtime.SideEffect { if (!matchesReturnContext) returnDismissed = true }
     val returned = event.takeIf { matchesReturnContext && !returnDismissed }
     val fallbackGame = games.getOrNull(com.ambient.tv.ui.games.gameBrowseFocusIndex(
-        games.size, focusedId?.let(gamePositions::get), sectionPosition[selectedSection],
+        games.size, focusedId?.let(gamePositions::get), focusedPosition,
     ))
     val returnReady = sectionReady && library.query == searchText
     val returnedGame = returned?.takeIf { returnReady }?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
@@ -167,6 +171,7 @@ fun RommLibraryScreen(
                 games = games, view = library.view, section = library.section, sortKey = library.sortKey,
                 gridColumns = library.gridColumns, listRows = library.listRows, controls = controls,
                 focusedId = focusedId, onFocused = ::rememberFocus, itemRequests = itemRequests,
+                gamePositions = gamePositions,
                 listState = listState, gridState = gridState, rowsState = rowsState,
                 onSelect = { rememberFocus(it.fileId); onSelect(it) },
                 onOpenDetails = { rememberFocus(it.fileId); onOpenDetails(it) }, onFavorite = model::favorite,

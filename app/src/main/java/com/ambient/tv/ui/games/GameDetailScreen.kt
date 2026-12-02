@@ -86,7 +86,8 @@ fun GameDetailScreen(
     val editFocus = remember { FocusRequester() }
     val handheld = LocalHandheldUi.current
     val listState = rememberLazyListState()
-    BackHandler(enabled = !editing && !settingsOpen && !confirmFresh && !choosingSystem, onBack = onBack)
+    BackHandler(enabled = !editing && !settingsOpen && !confirmFresh && !choosingSystem,
+        onBack = com.ambient.tv.ui.navigation.LocalDetailMenuBack.current ?: onBack)
     LaunchedEffect(state.game?.fileId, handheld) {
         if (handheld || state.game == null) return@LaunchedEffect
         repeat(4) {

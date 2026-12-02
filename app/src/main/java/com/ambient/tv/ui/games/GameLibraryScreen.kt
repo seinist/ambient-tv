@@ -158,9 +158,10 @@ fun GameLibraryScreen(
     // The route is an initial entry point, not the currently selected chip. Navigation
     // Compose saves this selection with the back stack entry while the player is open.
     var selectedSection by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
-    var sectionFocus by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
-    var sectionPosition by rememberSaveable { mutableStateOf(hashMapOf<String, Int>()) }
-    val focusedId = sectionFocus[selectedSection]
+    val sectionFocus by rememberSaveable(stateSaver = gameBrowseFocusIdsSaver) { mutableStateOf(hashMapOf<String, String>()) }
+    val sectionPosition by rememberSaveable(stateSaver = gameBrowseFocusPositionsSaver) { mutableStateOf(hashMapOf<String, Int>()) }
+    val focusMemory = remember(sectionFocus, sectionPosition) { GameBrowseFocusMemory(sectionFocus, sectionPosition) }
+    val (focusedId, focusedPosition) = focusMemory.selection(selectedSection)
     fun selectSection(key: String) {
         if (key == selectedSection) return
         selectedSection = key
@@ -202,12 +203,11 @@ fun GameLibraryScreen(
     val sectionReady = state.section == selectedSection && state.ready
     val games = state.games.takeIf { sectionReady }.orEmpty()
     val focusSection = selectedSection
-    val gamePositions = remember(games) { games.mapIndexed { index, game -> game.fileId to index }.toMap() }
+    val gamePositions = remember(games) { gameBrowsePositionIndex(games) { it.fileId } }
     fun rememberFocus(id: String?) {
         if (focusSection != selectedSection || id == null) return
         val index = gamePositions[id] ?: return
-        if (sectionFocus[focusSection] != id) sectionFocus = HashMap(sectionFocus).apply { put(focusSection, id) }
-        if (sectionPosition[focusSection] != index) sectionPosition = HashMap(sectionPosition).apply { put(focusSection, index) }
+        focusMemory.record(focusSection, id, index)
     }
     // Like the other libraries: entering from the sidebar or changing section, view or sort lands
     // on the remembered or first game, not on the header chips.
@@ -222,7 +222,7 @@ fun GameLibraryScreen(
     androidx.compose.runtime.SideEffect { if (!matchesReturnContext) returnDismissed = true }
     val returned = event.takeIf { matchesReturnContext && !returnDismissed }
     val fallbackGame = games.getOrNull(com.ambient.tv.ui.games.gameBrowseFocusIndex(
-        games.size, focusedId?.let(gamePositions::get), sectionPosition[selectedSection],
+        games.size, focusedId?.let(gamePositions::get), focusedPosition,
     ))
     val returnReady = sectionReady && state.query == searchText
     val returnedGame = returned?.takeIf { returnReady }?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
@@ -319,6 +319,7 @@ fun GameLibraryScreen(
                     games = games, view = state.view, section = state.section, sortKey = state.sortKey,
                     gridColumns = state.gridColumns, listRows = state.listRows, controls = controls,
                     focusedId = focusedId, onFocused = ::rememberFocus, itemRequests = itemRequests,
+                    gamePositions = gamePositions,
                     listState = listState, gridState = gridState, rowsState = rowsState,
                     onSelect = { rememberFocus(it.fileId); onSelect(it) },
                     onOpenDetails = { rememberFocus(it.fileId); onOpenDetails(it) }, onFavorite = model::favorite,
@@ -472,6 +473,7 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
     rowKey: (T) -> String = { it.systemId },
     rowTitle: (String) -> String = { GameSystems.byId(it)?.name ?: it },
     showSystem: Boolean = GameSystems.byId(section) == null,
+    gamePositions: Map<String, Int>? = null,
 ) {
     val scope = rememberCoroutineScope()
     val handheld = LocalHandheldUi.current
@@ -485,17 +487,28 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
     val cinematic = gameCinematicView(view)
     val rows = gameRowsView(view)
     val list = gameListView(view)
-    val refreshRows: List<Pair<Any?, List<Any>>> = remember(games, view) {
-        if (cinematic) listOf("cinematic" to gameIds)
+    // Layout and refresh-focus recovery share one ordered grouping of the same snapshot.
+    val grouped = remember(games, cinematic, rows, rowKey, rowTitle) {
+        if (cinematic) listOf("cinematic" to games)
         else if (rows) games.groupBy(rowKey).toList().sortedBy { rowTitle(it.first).lowercase(Locale.ROOT) }
-            .map { (key, entries) -> key to entries.map { it.fileId } }
-        else listOf(null to gameIds)
+        else emptyList()
+    }
+    val groupedKeys = remember(grouped, cinematic, gameIds) {
+        if (cinematic) listOf("cinematic" to gameIds)
+        else grouped.map { (key, entries) -> key to entries.map { it.fileId } }
+    }
+    val refreshRows: List<Pair<Any?, List<Any>>> = remember(gameIds, groupedKeys, cinematic, rows) {
+        if (cinematic || rows) groupedKeys else listOf(null to gameIds)
     }
     com.ambient.tv.ui.common.BrowseFocusRefreshRecovery(refreshRows)
-    val alphabet = remember(games, section, view, sortKey) {
-        if (section == "recent" || rows || cinematic || sortKey != "name") emptyList()
-        else games.map { gameIndexLetter(it.title) }.distinct()
+    val alphabetPositions = remember(games, section, view, sortKey) {
+        if (section == "recent" || rows || cinematic || sortKey != "name") emptyMap()
+        else gameBrowseAlphabetIndex(games) { gameIndexLetter(it.title) }
     }
+    val alphabet = remember(alphabetPositions) { alphabetPositions.keys.toList() }
+    // Screen callers already own the ID index. Preserve first-match behavior for
+    // unexpected duplicate IDs and callers without an index.
+    val focusedGame = gameBrowseFocusedItem(games, gamePositions, focusedId) { it.fileId }
         val firstFocus = remember(section, view) { FocusRequester() }
         // Keep geometry fixed for this result set while background artwork finishes.
         // Existing local dimensions are already present in the initial query.
@@ -507,8 +520,7 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
         val rowArtworkHeight = (148f * 8f / gridColumns.coerceAtLeast(1)).coerceIn(96f, 216f).dp
         GameLibraryAlphabetLayout(
             letters = alphabet,
-            selectedLetter = games.firstOrNull { it.fileId == focusedId }
-                ?.let { gameIndexLetter(it.title) },
+            selectedLetter = focusedGame?.let { gameIndexLetter(it.title) },
             visibleLetter = {
                 val index = if (list) listState.firstVisibleItemIndex else gridState.firstVisibleItemIndex
                 games.getOrNull(index)?.let { gameIndexLetter(it.title) }
@@ -519,7 +531,7 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
                     ?: runCatching { firstFocus.requestFocus() }
             },
             onSelect = { letter ->
-                val index = games.indexOfFirst { gameIndexLetter(it.title) == letter }
+                val index = alphabetPositions[letter] ?: -1
                 if (index >= 0) {
                     alphabetJumpJob?.cancel()
                     alphabetJumpJob = scope.launch {
@@ -557,13 +569,7 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
             } else if (rows || cinematic) {
                 // As on Home, each console has a horizontal row with its own lazy
                 // viewport. Entirely cached data means the NAS never wakes for layout.
-                val grouped = remember(games, cinematic) {
-                    if (cinematic) listOf("cinematic" to games)
-                    else games.groupBy(rowKey).toList().sortedBy { rowTitle(it.first).lowercase(Locale.ROOT) }
-                }
-                RegisterBrowseFocusRows(rowsState, remember(grouped) {
-                    grouped.map { (system, entries) -> system to entries.map { it.fileId } }
-                })
+                RegisterBrowseFocusRows(rowsState, groupedKeys)
                 // Same row behavior as Home and the other libraries: Up/Down keep the column,
                 // Right on a row's last card returns to its first, shared section headings.
                 val rowFocus = rememberRowColumnFocus()
@@ -584,7 +590,7 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
                     items(grouped, key = { it.first }) { (system, entries) ->
                         Column {
                             if (cinematic) {
-                                val selected = entries.firstOrNull { it.fileId == focusedId } ?: entries.firstOrNull()
+                                val selected = focusedGame ?: entries.firstOrNull()
                                 if (selected != null) GameCinematicPreview(selected)
                             } else ContentSectionHeader(rowTitle(system), sectionKey = system)
                             GameLibraryCoverRow(entries, rowArtworkHeight, system, rowFocus = rowFocus, landscape = landscape) { game, tileModifier, slotRatio ->

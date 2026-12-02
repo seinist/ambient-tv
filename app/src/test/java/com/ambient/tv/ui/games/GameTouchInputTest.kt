@@ -174,4 +174,38 @@ class GameTouchInputTest {
         assertFalse(input.move(2, right.center))
         assertFalse(input.release(3))
     }
+
+    @Test fun discreteDirectionsAreProjectedWithoutAddingPhantomNativeButtons() {
+        val n64 = gameTouchPresentation("n64")
+        val cButtons = listOf(RetroPadButton.L3, RetroPadButton.R3, RetroPadButton.X, RetroPadButton.A)
+        for (mask in 0..15) for (independent in listOf(false, true)) {
+            val buttons = cButtons.filterIndexed { index, _ -> mask and (1 shl index) != 0 }.toSet()
+            val raw = GameTouchInputState(buttons + RetroPadButton.B)
+            val projected = gameTouchOutputState(raw, n64, independent)
+            val frame = gameTouchFrame(raw, projected, n64)
+            assertEquals(RetroPadButton.B.mask, frame.buttons)
+            assertEquals(mask shl 4, frame.digitalDirections)
+            assertEquals((if (mask and 2 != 0) 1f else 0f) -
+                (if (mask and 1 != 0) 1f else 0f), frame.rightX, 0f)
+            assertEquals((if (mask and 8 != 0) 1f else 0f) -
+                (if (mask and 4 != 0) 1f else 0f), frame.rightY, 0f)
+        }
+        val directions = listOf(Offset(-1f, 0f), Offset(1f, 0f), Offset(0f, -1f), Offset(0f, 1f))
+        for (system in listOf("jaguar", "colecovision")) {
+            val presentation = gameTouchPresentation(system)
+            for (left in directions + Offset.Zero) for (right in directions + Offset.Zero) {
+                val raw = GameTouchInputState(leftStick = left, rightStick = right)
+                val projected = gameTouchOutputState(raw, presentation, false)
+                val frame = gameTouchFrame(raw, projected, presentation)
+                val leftBits = directions.indexOf(projected.leftStick).let { if (it < 0) 0 else 1 shl it }
+                val rightBits = directions.indexOf(projected.rightStick).let { if (it < 0) 0 else 1 shl it }
+                assertEquals(leftBits or (rightBits shl 4), frame.digitalDirections)
+                assertEquals(0, frame.buttons)
+                assertEquals(projected.leftStick.x, frame.leftX, 0f)
+                assertEquals(projected.rightStick.y, frame.rightY, 0f)
+            }
+        }
+        val raw = GameTouchInputState(leftStick = Offset(.2f, -.4f), rightStick = Offset(.7f, .3f))
+        assertEquals(0, gameTouchFrame(raw, raw, GameTouchPresentation.Generic).digitalDirections)
+    }
 }

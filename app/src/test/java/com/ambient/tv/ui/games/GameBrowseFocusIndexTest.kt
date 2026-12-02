@@ -14,4 +14,20 @@ class GameBrowseFocusIndexTest {
         assertEquals(0, gameBrowseFocusIndex(3, null, null))
         assertEquals(-1, gameBrowseFocusIndex(0, null, 9))
     }
+
+    @Test fun indexesPreserveFirstAndLastOccurrenceContracts() {
+        data class Item(val id: String, val letter: Char)
+        val items = listOf(Item("same", 'B'), Item("second", 'A'), Item("same", 'B'), Item("third", '#'))
+        val positions = gameBrowsePositionIndex(items) { it.id }
+        assertEquals(items.mapIndexed { i, item -> item.id to i }.toMap(), positions)
+        val alphabet = gameBrowseAlphabetIndex(items) { it.letter }
+        assertEquals(items.map { it.letter }.distinct(), alphabet.keys.toList())
+        for (letter in alphabet.keys) assertEquals(items.indexOfFirst { it.letter == letter }, alphabet[letter])
+        assertEquals(items[0], gameBrowseFocusedItem(items, positions, "same") { it.id })
+        assertEquals(items[1], gameBrowseFocusedItem(items, positions, "second") { it.id })
+        assertEquals(null, gameBrowseFocusedItem(items, positions, "missing") { it.id })
+        val unique = items.distinctBy { it.id }
+        assertEquals(unique[1], gameBrowseFocusedItem(unique, gameBrowsePositionIndex(unique) { it.id }, "second") { it.id })
+        assertEquals(null, gameBrowseFocusedItem(unique, null, null) { it.id })
+    }
 }

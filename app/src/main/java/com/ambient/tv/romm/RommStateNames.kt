@@ -2,6 +2,7 @@ package com.ambient.tv.romm
 
 import com.ambient.tv.games.GameStateEntry
 import com.ambient.tv.games.GameStateKind
+import com.ambient.tv.games.validGameStateSlotId
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.Base64
@@ -54,6 +55,7 @@ internal object RommStateNames {
     fun parse(fileName: String, currentStamp: String): GameStateEntry? {
         val match = pattern.matchEntire(fileName) ?: return null
         val id = match.groupValues[1]
+        if (!validGameStateSlotId(id)) return null
         val meta = runCatching {
             json.decodeFromString(Meta.serializer(), String(Base64.getUrlDecoder().decode(match.groupValues[2]), Charsets.UTF_8))
         }.getOrNull() ?: return null

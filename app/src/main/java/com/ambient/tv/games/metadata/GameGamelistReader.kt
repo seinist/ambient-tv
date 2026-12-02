@@ -1,6 +1,5 @@
 package com.ambient.tv.games.metadata
 
-import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.currentCoroutineContext
@@ -18,29 +17,37 @@ data class GameGamelistEntry(
 /** Streaming EmulationStation/Batocera/ES-DE text import; XML cannot fetch other resources. */
 object GameGamelistReader {
     const val MAX_BYTES = 8L * 1024 * 1024
+    private val genreSeparator = Regex("\\s*[,;/|]\\s*")
     private val fields = setOf("path", "name", "desc", "releasedate", "genre", "developer", "publisher",
         "players", "region", "image", "thumbnail", "fanart", "screenshot")
+    private val referenceFields = setOf("path", "image", "thumbnail", "fanart", "screenshot")
 
     suspend fun parse(input: InputStream, receive: suspend (GameGamelistEntry) -> Unit): Int {
         val parser = XmlPullParserFactory.newInstance().newPullParser()
         runCatching { parser.setFeature("http://xmlpull.org/v1/doc/features.html#process-docdecl", false) }
-        parser.setInput(object : FilterInputStream(input) {
-            var bytes = 0L
-            override fun read(): Int = super.read().also { if (it >= 0 && ++bytes > MAX_BYTES) tooLarge() }
-            override fun read(buffer: ByteArray, offset: Int, length: Int): Int = super.read(buffer, offset, length).also {
-                if (it > 0) { bytes += it; if (bytes > MAX_BYTES) tooLarge() }
-            }
-            fun tooLarge(): Nothing = throw IOException("Game metadata XML exceeds 8 MiB")
-        }, null)
+        val context = currentCoroutineContext()
+        val guarded = GameGamelistInput(input, MAX_BYTES) { context.ensureActive() }
+        guarded.ensureActive()
+        try {
+            parser.setInput(guarded, null)
+        } catch (failure: Exception) {
+            guarded.ensureActive()
+            throw failure
+        }
         var depth = 0
         var gameDepth = -1
         var field: String? = null
         val values = mutableMapOf<String, StringBuilder>()
+        val ambiguousReferences = mutableSetOf<String>()
         var entries = 0
-        var tokens = 0
         while (true) {
-            if (++tokens % 128 == 0) currentCoroutineContext().ensureActive()
-            when (parser.nextToken()) {
+            guarded.ensureActive()
+            val event = try { parser.nextToken() } catch (failure: Exception) {
+                guarded.ensureActive()
+                throw failure
+            }
+            guarded.ensureActive()
+            when (event) {
                 XmlPullParser.END_DOCUMENT -> return entries
                 XmlPullParser.DOCDECL -> throw IOException("DTD is not supported in game metadata XML")
                 XmlPullParser.START_TAG -> {
@@ -48,9 +55,23 @@ object GameGamelistReader {
                     if (parser.name == "game" && gameDepth < 0) {
                         gameDepth = depth
                         values.clear()
+                        ambiguousReferences.clear()
                     } else if (gameDepth >= 0 && depth == gameDepth + 1 && parser.name in fields) {
-                        field = parser.name
-                        values.putIfAbsent(parser.name, StringBuilder())
+                        val name = parser.name
+                        if (name in referenceFields && values.containsKey(name)) {
+                            // Never concatenate distinct paths into a different valid ROM/image.
+                            ambiguousReferences.add(name)
+                            field = null
+                        } else {
+                            field = name
+                            values.putIfAbsent(name, StringBuilder())
+                        }
+                    } else if (gameDepth >= 0 && depth > gameDepth + 1) {
+                        field?.takeIf { it in referenceFields }?.let {
+                            // Reference fields must be plain text, not partial mixed content.
+                            ambiguousReferences.add(it)
+                            field = null
+                        }
                     }
                 }
                 XmlPullParser.TEXT, XmlPullParser.CDSECT, XmlPullParser.ENTITY_REF -> {
@@ -64,19 +85,20 @@ object GameGamelistReader {
                 }
                 XmlPullParser.END_TAG -> {
                     if (depth == gameDepth && parser.name == "game") {
-                        fun value(name: String) = values[name]?.toString()?.trim().orEmpty()
+                        fun value(name: String) = if (name in ambiguousReferences) "" else values[name]?.toString()?.trim().orEmpty()
                         val path = value("path")
                         if (path.isNotBlank()) {
                             if (++entries > 50_000) throw IOException("Game metadata XML contains too many entries")
                             receive(GameGamelistEntry(path, GameMetadata(
                                 title = value("name"), summary = value("desc"),
                                 year = value("releasedate").take(4).toIntOrNull(),
-                                genres = value("genre").split(Regex("\\s*[,;/|]\\s*")).filter(String::isNotBlank),
+                                genres = value("genre").split(genreSeparator).filter(String::isNotBlank),
                                 developer = value("developer"), publisher = value("publisher"),
                                 players = value("players"), region = value("region"), provider = "local",
                                 canonicalTitle = value("name"),
                             ).bounded(), value("image").ifBlank { value("thumbnail") }.takeIf(String::isNotBlank),
                                 value("fanart").ifBlank { value("screenshot") }.takeIf(String::isNotBlank)))
+                            guarded.ensureActive()
                         }
                         gameDepth = -1
                         field = null
@@ -90,9 +112,18 @@ object GameGamelistReader {
 
 /** Media references are resolved below the selected folder, never by an arbitrary URL/path. */
 internal fun gameSidecarRelativePath(path: String): String? {
+    if (path.length > 4096) return null
+    // Reject malformed Unicode before a filesystem/provider can replace it with an alias.
+    var index = 0
+    while (index < path.length) {
+        val ch = path[index++]
+        if (ch.isHighSurrogate()) {
+            if (index == path.length || !path[index++].isLowSurrogate()) return null
+        } else if (ch.isLowSurrogate()) return null
+    }
     val normalized = path.trim().replace('\\', '/')
     if (normalized.isBlank() || normalized.startsWith('/') || ':' in normalized ||
-        normalized.length > 4096 || normalized.any { it.isISOControl() }) return null
+        normalized.any { it.isISOControl() }) return null
     val parts = normalized.split('/').filter { it.isNotEmpty() && it != "." }
     if (parts.isEmpty() || parts.any { it == ".." }) return null
     return parts.joinToString("/")

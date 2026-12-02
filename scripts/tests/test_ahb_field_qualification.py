@@ -22,7 +22,7 @@ class QualificationTest(unittest.TestCase):
             (self.root/f"{stem}.fixture.sha256").write_text("a"*64+"  fixture.mp4\n")
             for rate in (25,50):
                 name=f"{stem}-{rate}"
-                (self.root/f"{name}.txt").write_text("RENDERER MATRIX CASE PASSED\n")
+                (self.root/f"{name}.txt").write_text("RENDERER MATRIX CASE PASSED\nINSTRUMENTATION_CODE: -1\n")
                 log=["Ambient woven audit identity: test/firmware/build|c2.test.avc|h264|1920x1080"]
                 log += [f"Ambient AHB woven field verified at {i*40000} us ({parity})" for i in range(300)]
                 (self.root/f"{name}.native.txt").write_text("\n".join(log))
@@ -54,6 +54,65 @@ class QualificationTest(unittest.TestCase):
         self.assertEqual(report["status"],"reference_matrix_passed_manual_review_required")
         self.assertEqual(report["field_output_pts"],0)
         self.assertEqual(len(report["cases"]),4)
+
+    def test_terminal_result_required(self):
+        marker="RENDERER MATRIX CASE PASSED\n"
+        ok="INSTRUMENTATION_CODE: -1\n"
+        cases=[(marker+ok,True), (marker+ok.replace("\n"," \r\n"),True),
+               ("INSTRUMENTATION_RESULT: stream="+marker+ok,True),
+               ("INSTRUMENTATION_RESULT: stream="+marker.replace("\n"," \t\r\n")+ok,True),
+               ("NOT "+marker+ok,False),
+               (marker.rstrip()+" but invalid\n"+ok,False),
+               ("INSTRUMENTATION_STATUS: stream="+marker+ok,False),
+               ("INSTRUMENTATION_RESULT: stream=NOT "+marker+ok,False),
+               (marker+marker+ok,False),
+               (marker,False), (marker+"INSTRUMENTATION_CODE: 0\n",False),
+               (marker+ok+ok,False), (marker+ok+"INSTRUMENTATION_CODE: 0\n",False),
+               (ok,False), (marker+ok+"FAIL: late error\n",False),
+               (marker+ok+"INSTRUMENTATION_FAILED: runner\n",False),
+               (marker+ok+"INSTRUMENTATION_ABORTED: process\n",False),
+               (marker+ok+"INSTRUMENTATION_RESULT: shortMsg=crash\n",False)]
+        # Exercise the actual runner with controlled ADB responses, including
+        # all four default cases on successful output.
+        fake_bin=self.root/"bin"
+        fake_bin.mkdir()
+        adb=fake_bin/"adb"
+        adb.write_text("""#!/bin/sh
+shift 2
+case "$*" in
+    get-state) echo device;;
+    'shell pm path '*) echo package:/fake.apk;;
+    'shell date '*) echo '12-01 08:00:00.000';;
+    'shell am instrument '*) cat "$MOCK_RESULT"; exit "${MOCK_RC:-0}";;
+    'logcat '*) echo 'Ambient AHB GPU import submitted: rgba8 3840x2160';;
+esac
+""")
+        adb.chmod(0o755)
+        for name in ("sdr24.mp4","hdr10.mp4","hlg.mp4"):
+            (self.root/name).write_bytes(b"mock fixture")
+        runner=Path(__file__).resolve().parents[1]/"test_frame_transport_device.sh"
+        env={k:v for k,v in os.environ.items() if not k.startswith("TEST_")}
+        env["PATH"]=str(fake_bin)+os.pathsep+env["PATH"]
+        env["MOCK_RC"]="0"
+        run=self.root/"h264-T-25.txt"
+        env["MOCK_RESULT"]=str(run)
+        for output,expected in cases:
+            with self.subTest(output=output):
+                run.write_bytes(output.encode())
+                if expected:
+                    self.assertEqual(len(qualification.verify(self.root,"h264")["cases"]),4)
+                else:
+                    with self.assertRaisesRegex(ValueError,"renderer audit failed"):
+                        qualification.verify(self.root,"h264")
+                result=subprocess.run(["bash",str(runner),"mock",str(self.root),str(self.root)],
+                                      env=env,capture_output=True,timeout=10)
+                self.assertEqual(result.returncode==0,expected,result.stderr.decode())
+                self.assertEqual(b"Playback matrix passed." in result.stdout,expected)
+        run.write_text(marker+ok)
+        env["MOCK_RC"]="1"
+        result=subprocess.run(["bash",str(runner),"mock",str(self.root),str(self.root)],
+                              env=env,capture_output=True,timeout=10)
+        self.assertNotEqual(result.returncode,0)
 
     def test_separate_candidate_requires_real_half_height_evidence(self):
         with self.assertRaises(ValueError):

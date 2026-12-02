@@ -66,6 +66,21 @@ class GameLibraryQueryIndexTest {
         assertEquals(listOf("Mario Kart DS"), names(GameLibraryQuery(search = "0123")))
     }
 
+    @Test fun quakeRootsAreIndexedBeforeMetadataAndRawFilenameModeStaysLiteral() {
+        val base = game("1", "pak0", system = "quake").copy(path = "Games/quake/id1/pak0.pak",
+            filename = "pak0.pak", internalTitle = null)
+        val mission = base.copy(fileId = "2", path = "Games/quake/hipnotic/pak0.pak")
+        val sequel = base.copy(fileId = "3", path = "Games/quake2/baseq2/pak0.pak", systemId = "quake2")
+        insert(base)
+        insert(mission)
+        insert(sequel)
+        assertEquals(listOf("Quake Mission Pack 1: Scourge of Armagon"), names(GameLibraryQuery(search = "Armagon")))
+        assertEquals(listOf("Quake II"), names(GameLibraryQuery(section = "quake2")))
+        assertEquals(listOf("pak0"), names(GameLibraryQuery(section = "quake2"), "filename"))
+        GameLibraryQueryIndex.put(db, sequel.copy(customTitle = "Own title"), "quake2")
+        assertEquals(listOf("Own title"), names(GameLibraryQuery(section = "quake2")))
+    }
+
     @Test fun allTitleModesPreserveManualAndVerifiedNamePrecedence() {
         val original = game("1", "Internal").copy(filename = "Raw_Name.sfc", verifiedTitle = "Verified")
         insert(original)
@@ -149,6 +164,45 @@ class GameLibraryQueryIndexTest {
         assertEquals(listOf("Unchanged"), names(GameLibraryQuery(section = "favorites")))
     }
 
+    @Test fun nullableMetadataChangesRefreshProjectionInBothDirections() {
+        val original = game("1", "Unchanged")
+        insert(original)
+        val columns = "metadata_title,cover_path,backdrop_path,metadata_region,metadata_platform"
+        fun verify(expected: String?) {
+            db.rawQuery("SELECT $columns FROM game_query WHERE file_id='1'", null).use { row ->
+                assertTrue(row.moveToFirst())
+                for (column in 0 until row.columnCount) {
+                    if (expected == null) assertTrue(row.isNull(column))
+                    else assertEquals(expected, row.getString(column))
+                }
+            }
+        }
+        fun changes() = db.rawQuery("SELECT total_changes()", null).use { it.moveToFirst(); it.getLong(0) }
+        verify(null)
+        val before = changes()
+        val variants = listOf(original.copy(metadataTitle = ""), original.copy(coverPath = ""),
+            original.copy(backdropPath = ""), original.copy(metadataRegion = ""), original.copy(metadataPlatform = ""))
+        for ((index, variant) in variants.withIndex()) {
+            val start = before + index * 2L
+            GameLibraryQueryIndex.put(db, variant, "snes")
+            db.rawQuery("SELECT $columns FROM game_query WHERE file_id='1'", null).use { row ->
+                assertTrue(row.moveToFirst())
+                for (column in 0 until row.columnCount) {
+                    if (column == index) assertEquals("", row.getString(column))
+                    else assertTrue(row.isNull(column))
+                }
+            }
+            assertEquals(start + 1, changes())
+            GameLibraryQueryIndex.put(db, variant, "snes")
+            assertEquals(start + 1, changes())
+            GameLibraryQueryIndex.put(db, original, "snes")
+            verify(null)
+            assertEquals(start + 2, changes())
+            GameLibraryQueryIndex.put(db, original, "snes")
+            assertEquals(start + 2, changes())
+        }
+    }
+
     @Test fun recentTiesKeepThePreviousDeepFolderOrderWhileTheRecentSortUsesTitles() {
         val shallow = game("a", "Alpha", played = 10)
         val deep = game("z", "Zulu", played = 10)
@@ -180,5 +234,39 @@ class GameLibraryQueryIndexTest {
             assertEquals(24, names(query).size)
         }
         assertEquals(2_000, names(GameLibraryQuery(section = "gba")).size)
+    }
+
+    @Test fun sharedTitleSourcesKeepIndependentSearchAndStableProjectionStamps() {
+        val tags = listOf("USA", "Japan", "Europe")
+        val styles = listOf("auto", "internal", "filename")
+        for (auto in tags) for (internal in tags) for (filename in tags) {
+            val entry = game("1", "Game ($internal)").copy(
+                verifiedTitle = "Game ($auto)", filename = "Game ($filename).sfc")
+            db.execSQL("DELETE FROM game_entries")
+            db.execSQL("DELETE FROM game_query")
+            insert(entry)
+            val chosen = listOf(auto, internal, filename)
+            for ((index, style) in styles.withIndex()) {
+                assertEquals(listOf("Game"), names(GameLibraryQuery(), style))
+                // Raw filename remains searchable in every mode; other hidden
+                // locale tags must be visible only in their actual source mode.
+                for (tag in tags) {
+                    val matches = tag == chosen[index] || tag == filename
+                    assertEquals(if (matches) listOf("Game") else emptyList<String>(),
+                        names(GameLibraryQuery(search = tag), style))
+                }
+            }
+            fun stamp() = db.rawQuery("SELECT projection_stamp FROM game_query", null).use {
+                assertTrue(it.moveToFirst()); it.getString(0)
+            }
+            fun changes() = db.rawQuery("SELECT total_changes()", null).use { it.moveToFirst(); it.getLong(0) }
+            val before = stamp()
+            val writes = changes()
+            GameLibraryQueryIndex.put(db, entry, "snes")
+            assertEquals(before, stamp())
+            assertEquals(writes, changes())
+            GameLibraryQueryIndex.put(db, entry.copy(customTitle = "Own (USA)"), "snes")
+            for (style in styles) assertEquals(listOf("Own (USA)"), names(GameLibraryQuery(), style))
+        }
     }
 }

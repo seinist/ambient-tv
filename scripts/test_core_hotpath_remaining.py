@@ -147,7 +147,9 @@ int main(void) {
             subprocess.run([str(binary)],check=True)
 
     def test_exact_anchor_application_and_atomic_rejection(self):
-        self.assertEqual(len(PATCHES), 41)
+        from core_hotpath_patches import SUPPORTED
+        self.assertEqual(set(PATCHES), SUPPORTED - {"bsnes", "mesen", "mednafen_pce_fast", "mednafen_supergrafx", "mednafen_ngp", "mednafen_wswan", "mednafen_vb", "mednafen_lynx"})
+        self.assertGreaterEqual(len(PATCHES), 46)
         # Exact anchors are exercised below; avoid a stale literal blocking the
         # entire CI when new independently verified patches are added.
         self.assertGreaterEqual(sum(map(len, PATCHES.values())), 228)
@@ -156,9 +158,21 @@ int main(void) {
                 root = Path(directory)
                 files = {}
                 expected = {}
-                for relative, old, new in changes:
+                # Gearcoleco's palette prefix is contained in the subsequent
+                # overscan anchor. Its replacement deliberately preserves that
+                # prefix for the next patch. Do not invent a second copy of it.
+                for index, (relative, old, new) in enumerate(changes):
+                    if core == "gearcoleco" and (
+                            any(other_path == relative and old != other_old and old in other_old
+                                for other_path, other_old, _ in changes)
+                            or any(previous_path == relative and old in previous_new
+                                   for previous_path, _, previous_new in changes[:index])):
+                        continue
                     files[relative] = files.get(relative, "") + "\n/* fixture */\n" + old + "\n"
-                    expected[relative] = expected.get(relative, "") + "\n/* fixture */\n" + new + "\n"
+                expected.update(files)
+                for relative, old, new in changes:
+                    self.assertEqual(expected[relative].count(old), 1, (core, relative))
+                    expected[relative] = expected[relative].replace(old, new, 1)
                 for relative, source in files.items():
                     path = root / relative
                     path.parent.mkdir(parents=True, exist_ok=True)
@@ -711,10 +725,9 @@ int main() {
     def test_neon_kernels_compile_for_aarch64(self):
         clang = shutil.which("clang")
         self.assertIsNotNone(clang, "Clang is required for the ARM64 candidate syntax check")
-        _, snes = replacement("snes9x", "uint16 l, r;")
-        _, handy555 = replacement("handy", "static void lcd_ghosting_apply_2frames_555")
-        _, handy565 = replacement("handy", "static void lcd_ghosting_apply_2frames_565")
-        _, gambatte = replacement("gambatte", "gambatte::video_pixel_t *curr")
+        _, snes = replacement("snes9x", "l = *input++;\n                    r = *input++;")
+        _, handy = replacement("handy", "static void lcd_ghosting_apply_2frames_555")
+        _, gambatte = replacement("gambatte", "gambatte::video_pixel_t *prev = video_buf_prev_1;")
         _, gpsp = replacement("gpsp", "Mix colours:")
         _, race = replacement("race", "p[0] = sampleBuffer[i]")
         source = """
@@ -728,10 +741,14 @@ void snes_merge(uint16* input, uint16* output, int width) {
 }
 static void* framebuffer;
 static void* framebuffer_history_1;
+static void* framebuffer_history_2;
+static void* framebuffer_history_3;
 #define HANDY_SCREEN_WIDTH 160
-#define COLOR_MIX_LSB_555 0x0421
+#define COLOR_MIX_LSB_555 0x0521
 #define COLOR_MIX_LSB_565 0x0821
-""" + handy555 + "\n" + handy565 + """
+#define COLOR_MIX_LSB_888 0x010101
+#define AMBIENT_HANDY_NEON 1
+""" + handy + """
 namespace gambatte { using video_pixel_t = uint16_t; }
 #define VIDEO_RGB565 1
 #define VIDEO_WIDTH 160
@@ -831,7 +848,8 @@ int main() {
         compiler = shutil.which("c++")
         self.assertIsNotNone(compiler)
         old_fm, new_fm = replacement("genesis_plus_gx", "/* flush FM samples */")
-        old_nes, new_nes = replacement("nestopia", "std::string state = ss.str();")
+        from test_core_nestopia_state_output import NestopiaStateOutputTest
+        NestopiaStateOutputTest().test_native()
         source = """
 #include <algorithm>
 #include <cassert>
@@ -866,16 +884,6 @@ static std::vector<int> fm_candidate(int preamp, const int* ptr) {
     events.insert(events.end(), {time,prev_l,prev_r});
     return events;
 }
-static bool nes_original(std::stringstream& ss, void *data, size_t size) {
-    const size_t tracked_input_state_size_bytes=12;
-""" + old_nes + """
-    return true;
-}
-static bool nes_candidate(std::stringstream& ss, void *data, size_t size) {
-    const size_t tracked_input_state_size_bytes=12;
-""" + new_nes + """
-    return true;
-}
 int main() {
     int audio[64];
     for (int i=0;i<64;i++) audio[i]=(i*7717)%65536-32768;
@@ -885,15 +893,7 @@ int main() {
             config.hq_fm=quality;
             assert(fm_original(gain,audio)==fm_candidate(gain,audio));
         }
-    for (size_t length=0;length<64;length++)
-        for (size_t size=0;size<96;size++) {
-            std::stringstream a,b;
-            for(size_t i=0;i<length;i++) { a.put(char(i*13)); b.put(char(i*13)); }
-            std::vector<char> x(size+16,0x55),y=x;
-            const bool original=nes_original(a,x.data(),size);
-            const bool candidate=nes_candidate(b,y.data(),size);
-            assert(original==candidate && x==y);
-        }
+
 }
 """
         with tempfile.TemporaryDirectory() as directory:

@@ -48,7 +48,8 @@ fun MoonlightGameDetailScreen(
     LaunchedEffect(hostId) { model.section("host:$hostId") }
     MoonlightRefreshWhileVisible(model)
     LaunchedEffect(game?.key, state.onlineHosts) { game?.let { model.prioritizeArtwork(it) } }
-    BackHandler { if (showQuitConfirmation) showQuitConfirmation = false else onBack() }
+    val menuBack = com.ambient.tv.ui.navigation.LocalDetailMenuBack.current
+    BackHandler { if (showQuitConfirmation) showQuitConfirmation = false else (menuBack ?: onBack)() }
     val online = hostId in state.onlineHosts && hostId in state.pairedHosts
     val running = state.runningApps[hostId]
     val isRunning = online && running == appId

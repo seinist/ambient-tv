@@ -20,7 +20,9 @@ import com.ambient.tv.ui.gamepad.retro.TouchControlStyle
  * use the shared value slider and choices the shared select, like every other player panel.
  */
 @Composable
-internal fun GameTouchOptions(systemId: String? = null, gameKey: String? = null) {
+internal fun GameTouchOptions(systemId: String? = null, gameKey: String? = null,
+    gameInheritedVariant: String? = null,
+) {
     val config = RetroInputSettings.config
     val style = config.touchStyle.normalized()
     fun update(change: (TouchControlStyle) -> TouchControlStyle) =
@@ -50,7 +52,10 @@ internal fun GameTouchOptions(systemId: String? = null, gameKey: String? = null)
             }
         }
         if (systemId != null && gameKey != null) {
-            selector(stringResource(R.string.game_touch_profile_game), listOf(inherited) + systemOptions,
+            val inheritedLabel = systemOptions.firstOrNull { it.first == gameInheritedVariant }?.second
+            val gameInherited = if (inheritedLabel == null) inherited else
+                inherited.first to "${inherited.second} ($inheritedLabel)"
+            selector(stringResource(R.string.game_touch_profile_game), listOf(gameInherited) + systemOptions,
                 config.touchGameVariants[gameKey].orEmpty()) { chosen ->
                 RetroInputSettings.update { it.withTouchVariant(systemId, gameKey, chosen) }
             }

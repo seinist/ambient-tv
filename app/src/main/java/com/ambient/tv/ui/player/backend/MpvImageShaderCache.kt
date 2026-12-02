@@ -9,10 +9,17 @@ import java.io.File
  */
 internal class MpvImageShaderCache(
     private val shaderDir: File,
+    immutableResources: Boolean,
     private val readSource: (Int?, String?) -> String,
 ) {
+    // Custom/mutable loaders retain the original refresh semantics. Android APK raw resources
+    // do not change during a player's lifetime, so production can memoize their prepared bytes.
+    constructor(shaderDir: File, readSource: (Int?, String?) -> String) : this(shaderDir, false, readSource)
+
+    private data class PreparedKey(val shader: MpvShaderAsset, val profile: MpvCasTransferProfile?, val gpuNextVulkan: Boolean)
+    private val prepared = if (immutableResources) MpvPreparedShaderCache<PreparedKey>() else null
+
     fun materialize(shader: MpvShaderAsset, casProfile: MpvCasTransferProfile?, gpuNextVulkan: Boolean): File {
-        shaderDir.mkdirs()
         val transferProfile = if (shader.transferAware) {
             requireNotNull(casProfile) { "No captured transfer profile available for ${shader.fileName}" }
         } else null
@@ -23,36 +30,20 @@ internal class MpvImageShaderCache(
             cacheBaseName.removeSuffix(".glsl") + "_" + it.suffix + ".glsl"
         } ?: cacheBaseName
         val shaderFile = File(shaderDir, fileName)
-        val resourceId = if (transferProfile?.singlePassHdr == true) MPV_CAS_HDR_RESOURCE else shader.resourceId
-        val source = readSource(resourceId, shader.resourceName)
-        val transformed = mpvShaderSourceFor(shader, source, transferProfile, openGl = !gpuNextVulkan)
-        fun valid(file: File): Boolean = shader.nnedi3Preset?.let { preset ->
-            runCatching { validateNnedi3ShaderSource(file.readText(), preset) }.getOrDefault(false)
-        } ?: if (transferProfile != null) {
-            runCatching {
-                val cachedSource = file.readText()
-                mpvCasSourceValid(cachedSource, transferProfile, shader.casBlend)
-            }.getOrDefault(false)
-        } else file.isFile
-
-        // An APK update can fix shader code without changing the asset's name. In particular,
-        // retaining the pre-fix Adaptive Sharpen source retains its NaN/black-frame bug.
-        // This runs on IO only when loading shaders, never in the frame loop.
-        if (shaderFile.isFile && (!valid(shaderFile) ||
-                runCatching { shaderFile.readText() != transformed }.getOrDefault(true))) shaderFile.delete()
-        if (!shaderFile.isFile) {
-            // A cancelled IO task may finish copying while a new selection starts. Unique
-            // temporary files avoid two workers truncating the same staging file.
-            val pendingFile = File.createTempFile("${shader.fileName}.", ".pending", shaderDir)
-            try {
-                pendingFile.writeText(transformed)
-                check(valid(pendingFile)) { "Bundled shader failed validation: ${shader.fileName}" }
-                if (shaderFile.exists()) shaderFile.delete()
-                check(pendingFile.renameTo(shaderFile)) { "Could not install ${shader.fileName}" }
-            } finally {
-                pendingFile.delete()
-            }
+        fun prepare(): String {
+            val resourceId = if (transferProfile?.singlePassHdr == true) MPV_CAS_HDR_RESOURCE else shader.resourceId
+            val source = readSource(resourceId, shader.resourceName)
+            return mpvShaderSourceFor(shader, source, transferProfile, openGl = !gpuNextVulkan)
         }
-        return shaderFile
+        fun valid(content: String): Boolean = shader.nnedi3Preset?.let { preset ->
+            runCatching { validateNnedi3ShaderSource(content, preset) }.getOrDefault(false)
+        } ?: if (transferProfile != null) {
+            runCatching { mpvCasSourceValid(content, transferProfile, shader.casBlend) }.getOrDefault(false)
+        } else true
+
+        // APK updates can change shader bytes without changing the asset name. The per-player
+        // cache never spans an APK update. Both paths verify disk content before reuse.
+        return prepared?.materialize(PreparedKey(shader, transferProfile, gpuNextVulkan), shaderFile, ::prepare, ::valid)
+            ?: installMpvShaderSource(shaderFile, prepare(), ::valid)
     }
 }

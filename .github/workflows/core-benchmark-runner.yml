@@ -11,6 +11,9 @@ on:
       - scripts/test_core_device_validation.py
       - scripts/validate_core_device_matrix.py
       - scripts/check_elf_pages.py
+      - scripts/core_device_preflight.py
+      - scripts/core_device_qualification.py
+      - scripts/test_core_device_preflight.py
       - scripts/core_hotpath_remaining.py
       - scripts/native_rewind/**
       - scripts/native_core_candidates/core_benchmark_vulkan.h
@@ -22,6 +25,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: core-benchmark-runner-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('manual-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   vulkan-smoke:
     runs-on: ubuntu-latest
@@ -72,6 +78,7 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p test_core_benchmark.py
           python3 -m unittest discover -s scripts -p test_core_device_validation.py
+          python3 -m unittest discover -s scripts -p test_core_device_preflight.py
       - name: Stress patched PPSSPP worker pool on host
         run: python3 scripts/test_ppsspp_thread_budget.py
   runner:
@@ -94,10 +101,15 @@ jobs:
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
           bash scripts/build_core_benchmark_runner.sh "$ABI" out/core-benchmark-runner
-          python3 scripts/check_elf_pages.py out/core-benchmark-runner
+          python3 scripts/core_device_preflight.py --abi "$ABI" --runner out/core-benchmark-runner \
+            --source "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --write-runner-receipt out/runner-receipt.json
           python3 -m py_compile scripts/run_core_benchmark.py scripts/benchmark_core_matrix.py
       - uses: actions/upload-artifact@v7
         with:
           name: core-benchmark-runner-${{ matrix.abi }}
-          path: out/core-benchmark-runner
+          path: |
+            out/core-benchmark-runner
+            out/runner-receipt.json
           if-no-files-found: error
+          overwrite: true

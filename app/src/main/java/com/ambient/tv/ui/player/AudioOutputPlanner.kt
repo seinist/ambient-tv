@@ -11,6 +11,8 @@ data class AudioRouteCapabilities(
     val profile: String = "tv",
     /** AudioDeviceInfo types behind this route, routed device first; display and logs only. */
     val outputTypes: List<Int> = emptyList(),
+    /** Runtime port IDs of the selected devices, not persisted and not logged. */
+    val outputDeviceIds: Set<Int> = emptySet(),
 )
 
 /** Bitstream formats "Passthrough erzwingen" may try without the output confirming them. Lossless
@@ -27,6 +29,14 @@ fun AudioRouteCapabilities.forcedBy(options: AudioOptions): AudioRouteCapabiliti
     if (forcedPassthrough.all { it in passthrough } && channels == pcmChannels) return this
     return copy(pcmChannels = channels, passthrough = passthrough + forcedPassthrough.filterNot { it in passthrough })
 }
+
+/** MPV uses IEC 61937, unlike Media3's direct compressed AudioTrack. Keep
+ * server target selection and the local planner on the same transport constraint. */
+internal fun rendererAudioRoute(route: AudioRouteCapabilities, backend: String, options: AudioOptions): AudioRouteCapabilities =
+    if (backend == "mpv" && !options.forcesPassthrough() &&
+        route.outputTypes.isNotEmpty() && route.outputTypes.all { it == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }) {
+        route.copy(passthrough = emptySet())
+    } else route
 
 /** With a forced layout, "auto" becomes an explicit layout so MPV's auto-safe cannot fall back
  * to the reported stereo. Never invents channels the source does not have. */
@@ -62,11 +72,12 @@ data class AudioOutputPlan(
 fun normalizeSourceCodec(codec: String?): String? {
     val raw = codec?.trim()?.lowercase()?.replace('_', '-') ?: return null
     val value = vlcCodecAlias(raw) ?: raw
+    // Atmos alone identifies immersive metadata, not its TrueHD or E-AC3 carrier.
     return when {
         value in setOf("truehd", "mlp") || value.contains("truehd") -> "truehd"
         value in setOf("dts-hd", "dtshd", "dca-ma", "dts-hra") || value.startsWith("dts-hd") -> "dts-hd"
         value in setOf("dts", "dca") -> "dts"
-        value.contains("eac3") || value.contains("e-ac-3") || value in setOf("ec3", "ec-3", "atmos") || value.contains("joc") -> "eac3"
+        value.contains("eac3") || value.contains("e-ac3") || value.contains("e-ac-3") || value in setOf("ec3", "ec-3") || value.contains("joc") -> "eac3"
         value in setOf("ac3", "ac-3") -> "ac3"
         else -> null
     }
@@ -118,15 +129,16 @@ fun planAudioOutput(
     /** The current DTS-HD stream has no core frame (lossless only); it cannot become DTS core. */
     dtsCoreMissing: Boolean = false,
     media3LocalAvailable: Boolean = false,
+    media3LocalEncoderAvailable: Boolean = media3LocalAvailable,
 ): AudioOutputPlan {
     val requested = options.normalized()
     val blocked = rejectedCodecs.mapNotNull(::normalizeSourceCodec).toSet()
     val forcedRoute = route.forcedBy(requested)
     // MPV sends bitstreams as IEC 61937. A TV's own speakers accept Dolby only as a direct
     // E-AC3/AC3 track (Media3), so MPV's packets stall the output: picture frozen, no sound.
-    val iecUnsupported = backend == "mpv" && !requested.forcesPassthrough() &&
-        route.outputTypes.isNotEmpty() && route.outputTypes.all { it == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-    val liveRoute = forcedRoute.copy(passthrough = if (iecUnsupported) emptySet() else forcedRoute.passthrough - blocked)
+    val liveRoute = rendererAudioRoute(forcedRoute, backend, requested).let {
+        it.copy(passthrough = it.passthrough - blocked)
+    }
     val forcing = forcedRoute.pcmChannels > route.pcmChannels
     val permitted = requested.permitsBitstream(sourcePassthrough)
     val confirmed = AudioCatalog.codecs.filter { it in requested.allowedCodecs && it in liveRoute.passthrough }
@@ -140,8 +152,14 @@ fun planAudioOutput(
         8 -> "7.1"
         else -> "auto"
     } else requested.channels
-    val clipped = clipChannelMode(pcmMode, requested.pcmChannels(liveRoute.pcmChannels))
-    val channels = if (forcing && clipped == "auto") forcedPcmLayout(sourceChannels, requested.pcmChannels(liveRoute.pcmChannels)) else clipped
+    val pcmWidth = requested.pcmChannels(liveRoute.pcmChannels)
+    val clipped = clipChannelMode(pcmMode, pcmWidth)
+    val channels = when {
+        // Auto cannot hand an eight-channel PCM stream to a six-channel sink.
+        clipped == "auto" && pcmWidth < 8 && (sourceChannels ?: 0) > pcmWidth -> "5.1"
+        forcing && clipped == "auto" -> forcedPcmLayout(sourceChannels, pcmWidth)
+        else -> clipped
+    }
 
     if (permitted && source != null && source in confirmed) {
         return AudioOutputPlan(
@@ -169,7 +187,7 @@ fun planAudioOutput(
 
     // PCM preserves the decoded channels without another lossy encode. AC3 is useful for
     // routes such as ARC/SPDIF that accept compressed surround but only stereo PCM.
-    val nativeAc3 = media3Core && media3LocalAvailable
+    val nativeAc3 = media3Core && media3LocalAvailable && media3LocalEncoderAvailable
     val encodePossible = requested.transcodesAc3(sourcePassthrough, sourceChannels,
         liveRoute.pcmChannels, "ac3" in confirmed) && (mpv || nativeAc3)
     if (encodePossible) {
@@ -206,44 +224,108 @@ fun visibleBitstreamCodecs(route: AudioRouteCapabilities): List<String> =
 @Suppress("UNUSED_PARAMETER")
 fun visibleChannelModes(route: AudioRouteCapabilities): List<String> = listOf("auto", "stereo", "mono", "left", "right")
 
-/** Codecs the current playback already saw rejected. Cleared when a new item starts. */
-object AudioCodecRejects {
-    private val rejected = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+/** Immutable snapshot: codec rejection and source facts must be read together. */
+internal data class AudioCodecRejectSnapshot(
+    val rejected: Set<String> = emptySet(),
+    val dtsCoreMissing: Boolean = false,
+    val version: Int = 0,
+    val sourceKey: Any? = null,
+    val dtsKey: Any? = null,
+    val decoderToken: Any? = null,
+    val retired: Boolean = false,
+)
 
-    /** Bumped on every change so per-buffer callers can skip re-planning cheaply. */
-    @Volatile var version = 0
-        private set
+/** One playback owner, never process-global. Decoder callbacks carry their own token. */
+internal class AudioCodecRejects {
+    private val state = java.util.concurrent.atomic.AtomicReference(AudioCodecRejectSnapshot())
 
-    /** Set when a DTS-HD stream of the current item turned out to carry no DTS core. */
-    @Volatile var dtsCoreMissing = false
-        private set
+    val version: Int get() = state.get().version
+    val dtsCoreMissing: Boolean get() = current().dtsCoreMissing
 
-    fun clear() {
-        rejected.clear()
-        dtsCoreMissing = false
-        version++
+    internal fun current(sourceKey: Any? = null): AudioCodecRejectSnapshot {
+        val snapshot = state.get()
+        val key = sourceKey ?: snapshot.sourceKey
+        val rejected = if (sourceKey == null || snapshot.sourceKey == null || snapshot.sourceKey == key)
+            snapshot.rejected else emptySet()
+        val missing = snapshot.dtsCoreMissing && snapshot.dtsKey == key
+        return if (rejected == snapshot.rejected && missing == snapshot.dtsCoreMissing) snapshot
+        else snapshot.copy(rejected = rejected, dtsCoreMissing = missing)
     }
 
-    /** The output is back: codecs it rejected may be tried again. A missing DTS core is a source fact and stays. */
-    fun clearOutputRejects() {
-        if (rejected.isEmpty()) return
-        rejected.clear()
-        version++
+    private inline fun change(transform: (AudioCodecRejectSnapshot) -> AudioCodecRejectSnapshot): Boolean {
+        while (true) {
+            val old = state.get()
+            val next = transform(old)
+            if (next == old) return false
+            if (state.compareAndSet(old, next.copy(version = old.version + 1))) return true
+        }
     }
 
-    fun markDtsCoreMissing() {
-        if (!dtsCoreMissing) { dtsCoreMissing = true; version++ }
+    /** A selected stream change clears sink failures. A decoder may already have inspected
+     * the incoming format before the UI receives onTracksChanged. Keep only matching facts. */
+    fun selectStream(key: Any): Boolean {
+        return change { old ->
+            if (old.retired || old.sourceKey == key) old
+            else old.copy(
+                sourceKey = key,
+                rejected = if (old.sourceKey == null) old.rejected else emptySet(),
+                dtsCoreMissing = old.dtsCoreMissing && old.dtsKey == key,
+                dtsKey = old.dtsKey.takeIf { it == key },
+            )
+        }
+    }
+
+    fun clear() { change { if (it.retired) it else AudioCodecRejectSnapshot(version = it.version) } }
+
+    /** The output is back; missing DTS core remains a source fact. */
+    fun clearOutputRejects() { change { if (it.retired) it else it.copy(rejected = emptySet()) } }
+
+    fun beginDecoder(key: Any): Any {
+        val token = Any()
+        change { old ->
+            if (old.retired) old else old.copy(
+                decoderToken = token,
+                dtsCoreMissing = old.dtsCoreMissing && old.dtsKey == key,
+                dtsKey = key,
+            )
+        }
+        return token
+    }
+
+    fun markDtsCoreMissing(key: Any? = null, token: Any? = null) {
+        change { old ->
+            if (old.retired || token != null && (old.decoderToken !== token || old.dtsKey != key)) old
+            else old.copy(dtsCoreMissing = true, dtsKey = key ?: old.sourceKey)
+        }
+    }
+
+    fun finishDecoder(token: Any) {
+        change { if (it.decoderToken === token) it.copy(decoderToken = null) else it }
     }
 
     fun reject(codec: String?) {
-        normalizeSourceCodec(codec)?.let { if (rejected.add(it)) version++ }
+        val key = normalizeSourceCodec(codec) ?: return
+        change { if (it.retired) it else it.copy(rejected = it.rejected + key) }
     }
 
-    fun snapshot(): Set<String> = rejected.toSet()
+    /** Called before a released owner is handed off. Facts are frozen, never shared mutably. */
+    fun retire() { change { it.copy(retired = true, decoderToken = null) } }
+
+    fun restore(previous: AudioCodecRejects, retainOutput: Boolean) {
+        val snapshot = previous.state.get()
+        change { old ->
+            if (old.retired) old else snapshot.copy(
+                rejected = if (retainOutput) snapshot.rejected else emptySet(),
+                decoderToken = null, retired = false, version = old.version,
+            )
+        }
+    }
+
+    fun snapshot(): Set<String> = current().rejected
 }
 
 /** One automatic MPV hand-off per stream, so a failed MPV init cannot bounce forever. */
-object AudioEngineRedirectGuard {
+internal class AudioEngineRedirectGuard {
     private var consumedKey: Any? = null
 
     fun reset() { consumedKey = null }

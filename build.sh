@@ -32,6 +32,7 @@
 #   ./build.sh deps-update [key] # alias for validated Maven update
 #   ./build.sh cores-check [id[,id...]]  # check emulator core pins only
 #   ./build.sh cores-update [id[,id...]] # update emulator core pins only
+#   ./build.sh cores-audit [id[,id...]] # audit current pinned sources without changing pins
 #   ./build.sh libs-check [svp|monogram|libretro|moonlight]  # check managed libraries, or only one
 #   ./build.sh libs-update [svp|monogram|libretro|moonlight] # update pins/assets/lockfile (no native build)
 #                               # includes Monogram, LibretroDroid and Moonlight; cores use their own updater
@@ -441,22 +442,25 @@ require_project() {
 
 mpv_libs_ready() {
     bash "$ROOT_DIR/scripts/prepare_local_audio.sh" --check "${SUPPORTED_ABIS[@]}" || return 1
-    local abi marker expected_ref
+    . "$ROOT_DIR/scripts/mpv_runtime_stamp.sh" || return 1
+    local abi marker expected_ref ffmpeg_ref ffmpeg_commit pipeline=0 svp_hash shim_hash patch_hash
     marker="$ROOT_DIR/app/src/main/jniLibs/.mpv-version"
     expected_ref="${MPV_ANDROID_REF:-$(external_version MPV_ANDROID_REF)}"
+    ffmpeg_ref="${FFMPEG_REF:-$(external_version FFMPEG_REF)}"
     [[ -f "$marker" ]] || return 1
     grep -Fx "mpv_android_ref=${expected_ref}" "$marker" >/dev/null || return 1
+    ffmpeg_commit="$(sed -n 's/^ffmpeg_commit=//p' "$marker")"
+    [[ "$ffmpeg_commit" =~ ^[0-9a-f]{40}$ ]] || return 1
     if [[ "${MPV_ENABLE_VULKAN:-1}" == 1 ]]; then
+        pipeline=1
         grep -Fx 'vulkan_pipeline=1' "$marker" >/dev/null || return 1
     fi
+    svp_hash="$(svp_adapter_hash mpv)" || return 1
+    shim_hash="$(mpv_shim_hash)" || return 1
+    patch_hash="$(bash "$ROOT_DIR/scripts/mpv_patch_hash.sh")" || return 1
     for abi in "${SUPPORTED_ABIS[@]}"; do
-        local dir="$ROOT_DIR/app/src/main/jniLibs/$abi"
-        [[ -s "$dir/libmpv.so" && -s "$dir/libambientmpv.so" ]] || return 1
-        [[ -f "$dir/.svp-mpv" && "$(<"$dir/.svp-mpv")" == "$(svp_adapter_hash mpv)" ]] || return 1
-        # The JNI shim is compiled with the runtime; a changed shim source needs a rebuild.
-        [[ -f "$dir/.projectm-pcm" ]] || return 1
-        [[ -f "$dir/.ambientmpv-src" && "$(<"$dir/.ambientmpv-src")" == "$(mpv_shim_hash)" ]] || return 1
-        [[ -f "$dir/.mpv-patches" && "$(<"$dir/.mpv-patches")" == "$(bash "$ROOT_DIR/scripts/mpv_patch_hash.sh")" ]] || return 1
+        mpv_runtime_ready "$ROOT_DIR/app/src/main/jniLibs/$abi" "$pipeline" "$expected_ref" \
+            "$ffmpeg_ref" "$ffmpeg_commit" "$svp_hash" "$shim_hash" "$patch_hash" || return 1
     done
     return 0
 }
@@ -493,6 +497,7 @@ build_mpv() {
     else
         "$MPV_SCRIPT"
     fi
+    mpv_libs_ready || fail "MPV build finished without matching per-ABI runtime markers"
     verify_mpv_libs
 }
 
@@ -775,20 +780,14 @@ ensure_vlc_vulkan() {
     [[ "${SKIP_VLC_VULKAN:-0}" == 1 ]] && return 0
     local artifact="$ROOT_DIR/app/libs/libvlc-vulkan.aar"
     if [[ "${REBUILD_VLC_VULKAN:-0}" != 1 && -s "$artifact" ]]; then
-        local abi complete=1
-        local vlc_source_hash vlc_toolchain_hash
-        vlc_source_hash="$(VLC_EXPERIMENTAL_AHB=1 bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --hash)"
-        vlc_toolchain_hash="$(VLC_EXPERIMENTAL_AHB=1 VLC_VULKAN_ABIS="${SUPPORTED_ABIS[*]}" bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --toolchain-hash)"
-        unzip -l "$artifact" "assets/ambient-vlc-extended-v1" | grep -q "assets/ambient-vlc-extended-v1" || complete=0
-        for abi in "${SUPPORTED_ABIS[@]}"; do
-            [[ -f "$ROOT_DIR/app/libs/.vlc-source-$abi" && "$(<"$ROOT_DIR/app/libs/.vlc-source-$abi")" == "$vlc_source_hash" ]] || complete=0
-            [[ -f "$ROOT_DIR/app/libs/.vlc-toolchain-$abi" && "$(<"$ROOT_DIR/app/libs/.vlc-toolchain-$abi")" == "$vlc_toolchain_hash" ]] || complete=0
-            unzip -l "$artifact" "jni/$abi/libvlcjni.so" | grep -q "jni/$abi/libvlcjni.so" || complete=0
-            unzip -l "$artifact" "jni/$abi/libvlc.so" | grep -q "jni/$abi/libvlc.so" || complete=0
-            [[ -f "$ROOT_DIR/app/libs/.projectm-pcm-vlc-$abi" ]] || complete=0
-            [[ -f "$ROOT_DIR/app/libs/.svp-vlc-$abi" && "$(<"$ROOT_DIR/app/libs/.svp-vlc-$abi")" == "$(svp_adapter_hash vlc)" ]] || complete=0
-        done
-        [[ "$complete" == 1 ]] && return 0
+        local vlc_source_hash vlc_toolchain_hash vlc_svp_hash
+        if vlc_source_hash="$(VLC_EXPERIMENTAL_AHB=1 bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --hash)" &&
+           vlc_toolchain_hash="$(VLC_EXPERIMENTAL_AHB=1 VLC_VULKAN_ABIS="${SUPPORTED_ABIS[*]}" bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --toolchain-hash)" &&
+           vlc_svp_hash="$(svp_adapter_hash vlc)" &&
+           python3 "$ROOT_DIR/scripts/vlc_runtime_receipt.py" check "$ROOT_DIR/app/libs" \
+               "$vlc_source_hash" "$vlc_toolchain_hash" "$vlc_svp_hash" 1 "${SUPPORTED_ABIS[@]}"; then
+            return 0
+        fi
     fi
     log "Building Vulkan-enabled LibVLC for ${SUPPORTED_ABIS[*]}"
     VLC_EXPERIMENTAL_AHB=1 VLC_INSTALL_APP=1 VLC_VULKAN_ABIS="${SUPPORTED_ABIS[*]}" bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh"
@@ -1453,7 +1452,8 @@ Maven: deps-check [key], deps-update [key], build-deps [key]
        MAVEN_CHANNEL=prerelease, MEDIA3_CHANNEL=prerelease, MAVEN_ALLOW_MAJOR=1
 Libraries: libs-check [svp|monogram|libretro|moonlight], libs-update [svp|monogram|libretro|moonlight],
            monogram-check, monogram-update, monogram-size [abi|all]
-Core pins: cores-check [id[,id...]], cores-update [id[,id...]] (all by default; no native build)
+Core pins: cores-check [id[,id...]], cores-update [id[,id...]], cores-audit [id[,id...]]
+           (all by default; audit checks existing pins; no native build)
 
 Libretro cores on GitHub Actions (main):
   cores [id[,id...]] [--profile baseline|optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths|citra-arm64-jit|yabause-arm64-jit|pgo-generate|pgo-use] [--abis ABI[,ABI...]]
@@ -1500,7 +1500,7 @@ if [[ "$MODE" == "deps-check" || "$MODE" == "deps-update" || "$MODE" == "check-d
     exit 0
 fi
 # Explicit previous core-only spelling remains a compatibility alias.
-if [[ "$MODE" == "cores-check" || "$MODE" == "cores-update" ||
+if [[ "$MODE" == "cores-check" || "$MODE" == "cores-update" || "$MODE" == "cores-audit" ||
       ( ( "$MODE" == "libs-check" || "$MODE" == "libs-update" ) && "${2:-}" == cores ) ]]; then
     command -v python3 >/dev/null 2>&1 || fail "python3 is required"
     [[ -f "$CORE_UPDATE_SCRIPT" ]] || fail "Missing core updater: $CORE_UPDATE_SCRIPT"
@@ -1511,7 +1511,9 @@ if [[ "$MODE" == "cores-check" || "$MODE" == "cores-update" ||
     else
         [[ $# -eq 2 ]] || fail "Usage: $0 $MODE cores"
     fi
-    if [[ "$MODE" == *-check ]]; then
+    if [[ "$MODE" == "cores-audit" ]]; then
+        python3 "$CORE_UPDATE_SCRIPT" --audit-pins "${core_args[@]}"
+    elif [[ "$MODE" == *-check ]]; then
         python3 "$CORE_UPDATE_SCRIPT" --check "${core_args[@]}"
     else
         python3 "$CORE_UPDATE_SCRIPT" --apply "${core_args[@]}"

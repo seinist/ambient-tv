@@ -5,6 +5,8 @@ use ash::vk;
 use std::sync::Arc;
 const BINS:u64=100001;
 const STRIDE:usize=76;
+const MAX_WINDOWS:usize=3;
+type SummaryRows=[u32;STRIDE*MAX_WINDOWS];
 const SHADER:&str=include_str!("resident_hdr_stats.wgsl");
 const UNIFORM:&str="@group(0) @binding(3) var<uniform> params:vec4u;";
 #[repr(C)]
@@ -71,7 +73,7 @@ fn pq_table()->&'static Vec<u32>{
         table
     })
 }
-pub(super) struct StatsPipelines{collect:Pipeline,reduce:Pipeline,track:Pipeline,proxy:Pipeline,bright:Pipeline,linear:Pipeline,scanlines:Pipeline,pq:Buffer}
+pub(super) struct StatsPipelines{collect:Pipeline,reduce:Pipeline,track:Pipeline,proxy:Pipeline,bright:Pipeline,scanlines:Pipeline,pq:Buffer}
 impl StatsPipelines{
     pub(super) fn new(core:&Core)->Result<Self>{
         let types=[vk::DescriptorType::SAMPLED_IMAGE,vk::DescriptorType::STORAGE_BUFFER,vk::DescriptorType::STORAGE_BUFFER,vk::DescriptorType::STORAGE_BUFFER,vk::DescriptorType::STORAGE_BUFFER];
@@ -79,16 +81,21 @@ impl StatsPipelines{
         let pq=Buffer::new(core,(table.len()*4) as u64,vk::BufferUsageFlags::STORAGE_BUFFER,
             vk::MemoryPropertyFlags::HOST_VISIBLE|vk::MemoryPropertyFlags::HOST_COHERENT)?;
         unsafe{let mapped=pq.map()?;std::ptr::copy_nonoverlapping(table.as_ptr(),mapped,table.len());pq.device.unmap_memory(pq.memory);}
-        Ok(Self{pq,collect:Pipeline::new(&core.device,&types,&spirv(SHADER,UNIFORM,"collect")?,c"collect")?,
-            reduce:Pipeline::new(&core.device,&types,&spirv(SHADER,UNIFORM,"summarize")?,c"summarize")?,
-            track:Pipeline::new(&core.device,&types,&spirv(SHADER,UNIFORM,"track")?,c"track")?,
-            proxy:Pipeline::new(&core.device,&types,&spirv(SHADER,UNIFORM,"bright_proxy")?,c"bright_proxy")?,
-            bright:Pipeline::new(&core.device,&types,&spirv(SHADER,UNIFORM,"bright_reduce")?,c"bright_reduce")?,
-            linear:Pipeline::new(&core.device,&types,&spirv(SHADER,UNIFORM,"scene_linear_sum")?,c"scene_linear_sum")?,
-            scanlines:Pipeline::new(&core.device,&types,&spirv(SHADER,UNIFORM,"ellipse_scanlines")?,c"ellipse_scanlines")?})
+        Ok(Self{pq,collect:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"collect")?.as_ref(),c"collect")?,
+            reduce:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"summarize")?.as_ref(),c"summarize")?,
+            track:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"track")?.as_ref(),c"track")?,
+            proxy:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"bright_proxy")?.as_ref(),c"bright_proxy")?,
+            bright:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"bright_reduce")?.as_ref(),c"bright_reduce")?,
+            scanlines:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"ellipse_scanlines")?.as_ref(),c"ellipse_scanlines")?})
     }
 }
 struct Buffer{device:ash::Device,buffer:vk::Buffer,memory:vk::DeviceMemory,size:u64}
+// A read-only mapping is scoped to the retired job. Always unmap on
+// validation error or unwind, before the owning buffer can be recycled.
+struct ReadMapping<'a>{buffer:&'a Buffer}
+impl Drop for ReadMapping<'_>{
+    fn drop(&mut self){unsafe{self.buffer.device.unmap_memory(self.buffer.memory);}}
+}
 impl Drop for Buffer{
     fn drop(&mut self){unsafe{
         self.device.destroy_buffer(self.buffer,None);
@@ -103,24 +110,40 @@ impl Buffer{
             b.buffer=d.create_buffer(&vk::BufferCreateInfo::default().size(size).usage(usage)
                 .sharing_mode(vk::SharingMode::EXCLUSIVE),None).map_err(err)?;
             let req=d.get_buffer_memory_requirements(b.buffer);
-            let index=(0..core.memory.memory_type_count).find(|&i|req.memory_type_bits&(1<<i)!=0 &&
-                core.memory.memory_types[i as usize].property_flags.contains(flags)).ok_or("HDR statistics memory type")?;
+            let index=core.memory.required(req.memory_type_bits,flags).ok_or("HDR statistics memory type")?;
             b.memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(index),None).map_err(err)?;
             d.bind_buffer_memory(b.buffer,b.memory,0).map_err(err)?;
         }
         Ok(b)
     }
     fn map(&self)->Result<*mut u32>{unsafe{self.device.map_memory(self.memory,0,self.size,vk::MemoryMapFlags::empty()).map(|p|p.cast()).map_err(err)}}
+    // Caller guarantees coherent host-visible memory, completed GPU writes
+    // and exclusive host access to this mapping. The slice cannot escape.
+    unsafe fn with_read_words<T>(&self,read:impl FnOnce(&[u32])->Result<T>)->Result<T>{
+        if self.size==0||self.size%4!=0||self.size>isize::MAX as u64{return Err("invalid HDR read mapping size".into());}
+        let pointer=self.map()?;
+        let _mapping=ReadMapping{buffer:self};
+        let words=unsafe{std::slice::from_raw_parts(pointer.cast_const(),(self.size/4) as usize)};
+        read(words)
+    }
 }
 // For static legacy geometry, precompute each ellipse/rectangle intersection
 // as one inclusive-exclusive integer span per scanline. This avoids
 // per-pixel GPU trigonometry and f32 uncertainty near the ellipse boundary.
 // Coordinates follow section 6.1 (pixel centers, clockwise angle).
+#[cfg(test)]
 fn ellipse_spans(rect:[u32;4],center:[u32;2],axes:[u32;3],height:u32)->Vec<u32>{
+    let mut spans=vec![0;2*height as usize];
+    fill_ellipse_spans(rect,center,axes,height,&mut spans);
+    spans
+}
+fn fill_ellipse_spans(rect:[u32;4],center:[u32;2],axes:[u32;3],height:u32,spans:&mut[u32]){
+    assert_eq!(spans.len(),2*height as usize);
+    // Also clear skipped rows when reusing an existing allocation.
+    spans.fill(0);
     let trig=ellipse_rotation(axes[2]);
     let (a2,b2)=(i128::from(axes[0]).pow(2),i128::from(axes[1]).pow(2));
     let limit=a2*b2*ANGLE_SCALE*ANGLE_SCALE;
-    let mut spans=vec![0;2*height as usize];
     for y in rect[1]..rect[3].min(height){
         let dy=i64::from(y)-i64::from(center[1]);
         let value=|x:u32|ellipse_value_fixed(i64::from(x)-i64::from(center[0]),dy,trig,axes[2],a2,b2);
@@ -146,14 +169,163 @@ fn ellipse_spans(rect:[u32;4],center:[u32;2],axes:[u32;3],height:u32)->Vec<u32>{
         }
         spans[2*y as usize+1]=hi;
     }
-    spans
 }
+// The active histogram vectors are allocated before the Vulkan mapping.
+fn scene_histogram_storage(count:usize)->[Vec<u32>;MAX_WINDOWS]{
+    std::array::from_fn(|i|if i<count{vec![0;BINS as usize]}else{Vec::new()})
+}
+// Caller guarantees that mapped points to BINS*windows.len() readable u32s
+// and that each destination has BINS entries. The GPU fence has retired.
+unsafe fn copy_scene_histograms(mapped:*const u32,windows:&mut[Vec<u32>]){
+    for (i,bins) in windows.iter_mut().enumerate(){
+        unsafe{std::ptr::copy_nonoverlapping(mapped.add(i*BINS as usize),bins.as_mut_ptr(),BINS as usize);}
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn scene_histograms_copy_directly_into_independent_window_storage(){
+    for count in 1..=MAX_WINDOWS{
+        let source:Vec<u32>=(0..BINS as usize*count).map(|i|i as u32).collect();
+        let mut bins=scene_histogram_storage(count);
+        let pointers:[*const u32;MAX_WINDOWS]=std::array::from_fn(|i|bins[i].as_ptr());
+        unsafe{copy_scene_histograms(source.as_ptr(),&mut bins[..count]);}
+        for (i,bin) in bins.iter_mut().enumerate(){
+            if i>=count{assert!(bin.is_empty());continue;}
+            let owned=std::mem::take(bin);
+            assert_eq!(owned.as_ptr(),pointers[i]);
+            assert_eq!(owned.as_slice(),&source[i*BINS as usize..(i+1)*BINS as usize]);
+            assert!(bin.is_empty());
+        }
+    }
+}
+
+// Keep the exact revision-2 serialized word order and FNV-1a hash.
+fn geometry_signature_rows(width:u32,height:u32,windows:&[HdrWindow],rows:&[u32])->Result<u64>{
+    if !(1..=MAX_WINDOWS).contains(&windows.len())||rows.len()<STRIDE*windows.len()||
+        windows.iter().any(|w|w.count>15){return Err("invalid replay summary layout".into());}
+    let mut hash=0xcbf29ce484222325u64;
+    let mut add=|value:u32|{
+        for b in value.to_le_bytes(){hash^=u64::from(b);hash=hash.wrapping_mul(0x100000001b3);}
+    };
+    add(2); // signature format revision
+    add(width);add(height);add(windows.len() as u32);
+    for (i,w) in windows.iter().enumerate(){
+        let row=&rows[i*STRIDE..(i+1)*STRIDE];
+        if row[39]==0||row[0]>=row[2]||row[1]>=row[3]||row[2]>width||row[3]>height||
+            row[39]>(row[2]-row[0])*(row[3]-row[1]){return Err("invalid replay geometry".into());}
+        for &v in &row[..4]{add(v);}
+        add(row[39]);add(w.count);
+        for &p in &w.percentages[..w.count as usize]{add(p);}
+        // Capture and replay must agree on quantized peak, distribution,
+        // brightest population and the unrounded fixed-point sum.
+        for &v in &row[20..23]{add(v);}
+        for &v in &row[24..24+w.count as usize]{add(v);}
+        add(row[40]);add(row[72]);add(row[73]);
+        if i>0{
+            let x=i64::from(row[52])+i64::from(row[41] as i32);
+            let y=i64::from(row[53])+i64::from(row[42] as i32);
+            if x<0||y<0||x>=i64::from(width)||y>=i64::from(height)||
+                row[67]!=1||row[68]==0||row[69]==0||row[69]>row[68]||row[68]>65535||row[70]>180{
+                return Err("invalid replay ellipse".into());
+            }
+            add(x as u32);add(y as u32);
+            for &v in &row[68..71]{add(v);}
+            let offset=row[71] as usize;
+            let len=2*height as usize;
+            if offset<STRIDE*windows.len()||offset.checked_add(len).is_none_or(|end|end>rows.len()){
+                return Err("invalid replay scanline offset".into());
+            }
+            let mut selected=0u64;
+            for (y,span) in rows[offset..offset+len].chunks_exact(2).enumerate(){
+                if span[0]>span[1]||span[1]>width||
+                    span[0]!=span[1]&&(y<(row[1] as usize)||y>=row[3] as usize||
+                        span[0]<row[0]||span[1]>row[2]){
+                    return Err("invalid replay scanline".into());
+                }
+                selected+=u64::from(span[1]-span[0]);
+                add(span[0]);add(span[1]);
+            }
+            if selected!=u64::from(row[39]){return Err("replay scanline population mismatch".into());}
+        }
+    }
+    Ok(hash)
+
+}
+
+#[cfg(test)]
+#[test]
+fn direct_geometry_hash_preserves_revision_two_and_rejects_bad_spans(){
+    let windows=[
+        HdrWindow{rect:[0,0,4,3],count:2,percentages:[1,99,0,0,0,0,0,0,0,0,0,0,0,0,0]},
+        HdrWindow{rect:[1,0,4,3],count:1,percentages:[50,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},
+    ];
+    let mut rows=[0u32;2*STRIDE+6];
+    rows[..4].copy_from_slice(&windows[0].rect);
+    rows[20..23].copy_from_slice(&[5,7,9]);
+    rows[24..26].copy_from_slice(&[2,9]);
+    rows[39]=12;rows[40]=1;rows[72]=12345;
+    let local=&mut rows[STRIDE..2*STRIDE];
+    local[..4].copy_from_slice(&windows[1].rect);
+    local[20..23].copy_from_slice(&[5,7,9]);
+    local[24]=7;local[39]=4;local[40]=2;local[72]=4321;
+    local[52]=2;local[53]=1;local[67]=1;
+    local[68..71].copy_from_slice(&[3,2,45]);
+    local[71]=(2*STRIDE) as u32;
+    rows[2*STRIDE..].copy_from_slice(&[1,3,2,4,0,0]);
+    assert_eq!(geometry_signature_rows(4,3,&windows,&rows).unwrap(),0x70897a9794f957e4);
+    assert!(geometry_signature_rows(4,3,&windows,&rows[..2*STRIDE]).is_err());
+    rows[2*STRIDE+1]=4;
+    assert!(geometry_signature_rows(4,3,&windows,&rows).is_err());
+}
+
+fn reset_config_scratch(scratch:&mut Vec<u32>,len:usize)->&mut[u32]{
+    scratch.resize(len,0);
+    scratch.fill(0);
+    scratch.as_mut_slice()
+}
+
+#[cfg(test)]
+#[test]
+fn recycled_configuration_clears_previous_geometry_and_writes_only_target_spans(){
+    let mut scratch=Vec::new();
+    let height=83u32;
+    let words=STRIDE*3+4*height as usize;
+    reset_config_scratch(&mut scratch,words).fill(u32::MAX);
+    let allocation=scratch.as_ptr();
+    for angle in [0,1,45,73,90,135,179,180]{
+        let config=reset_config_scratch(&mut scratch,words);
+        assert!(config.iter().all(|&v|v==0));
+        let offset=STRIDE*3;
+        let len=2*height as usize;
+        config[offset+len..].fill(123);
+        fill_ellipse_spans([5,7,84,78],[43,41],[40,7,angle],height,&mut config[offset..offset+len]);
+        for y in 0..height as usize{
+            let span=&config[offset+2*y..offset+2*y+2];
+            for x in 0..89u32{
+                let expected=(5..84).contains(&x)&&(7..78).contains(&(y as u32))&&
+                    ellipse_contains_fixed(i64::from(x)-43,y as i64-41,[40,7,angle]);
+                assert_eq!(span[0]<=x&&x<span[1],expected);
+            }
+        }
+        assert!(config[..offset].iter().all(|&v|v==0));
+        assert!(config[offset+len..].iter().all(|&v|v==123));
+        assert_eq!(scratch.as_ptr(),allocation);
+    }
+    reset_config_scratch(&mut scratch,STRIDE).fill(42);
+    assert!(reset_config_scratch(&mut scratch,words).iter().all(|&v|v==0));
+    assert_eq!(scratch.as_ptr(),allocation);
+}
+
 pub(super) struct StatsJob{
     device:ash::Device,pool:vk::DescriptorPool,
     hist:Buffer,summary:Buffer,scene_hist:Option<Buffer>,windows:Vec<HdrWindow>,
     pipelines:Arc<StatsPipelines>,set:vk::DescriptorSet,
     tracking:bool,affine:bool,scanlines:bool,width:u32,height:u32,step:u32,
     dispatch_tracking:bool,
+    // CPU-only scratch follows the fence-retired statistics job. It is never
+    // used as a Vulkan resource or shared with another in-flight job.
+    config_scratch:Vec<u32>,
 }
 impl Drop for StatsJob{
     fn drop(&mut self){unsafe{self.device.destroy_descriptor_pool(self.pool,None);}}
@@ -161,7 +333,7 @@ impl Drop for StatsJob{
 impl StatsJob{
     pub(super) fn new(core:&Core,view:vk::ImageView,field:vk::Buffer,windows:&[HdrWindow],
         tracking:Option<(&[HdrTrack],f32,bool)>, ellipses:Option<&[[u32;3]]>, scene:bool)->Result<Self>{
-        if !core.stats_supported || !(1..=3).contains(&windows.len()) ||
+        if !core.stats_supported || !(1..=MAX_WINDOWS).contains(&windows.len()) ||
             windows[0].rect!=[0,0,core.width,core.height] ||
             windows.iter().any(|w|w.rect[0]>=w.rect[2]||w.rect[1]>=w.rect[3]||
                 w.rect[2]>core.width||w.rect[3]>core.height||w.count>15||
@@ -188,7 +360,8 @@ impl StatsJob{
         };
         if scene&&windows.len()>1&&ellipses.is_none(){return Err("local scene windows require ellipse geometry".into());}
         let proxy_count=if scene{u64::from(core.width.div_ceil(5))*u64::from(core.height.div_ceil(5))}else{0};
-        let hist_size=(BINS*windows.len() as u64+proxy_count)*4;
+        // One additional word holds the scene-wide proxy peak.
+        let hist_size=(BINS*windows.len() as u64+proxy_count+u64::from(scene))*4;
         let scene_size=BINS*4*windows.len() as u64;
         let has_spans=ellipses.is_some()&&windows.len()>1;
         let static_spans=has_spans&&tracking.is_some_and(|t|t.1==0.0);
@@ -219,9 +392,10 @@ impl StatsJob{
                 vk::MemoryPropertyFlags::HOST_VISIBLE|vk::MemoryPropertyFlags::HOST_COHERENT)?;
             Self{device:core.device.clone(),pool:vk::DescriptorPool::null(),hist,summary,scene_hist,windows:windows.to_vec(),
                 pipelines,set:vk::DescriptorSet::null(),tracking:tracking.is_some(),affine:tracking.is_some_and(|t|t.2),
-                scanlines:has_spans&&!static_spans,width:core.width,height:core.height,step:core.tuning.map_or(16,super::ResidentTuning::step),dispatch_tracking}
+                scanlines:has_spans&&!static_spans,width:core.width,height:core.height,step:core.tuning.map_or(16,super::ResidentTuning::step),dispatch_tracking,
+                config_scratch:Vec::new()}
         };
-        let mut config=vec![0u32;STRIDE*windows.len()+span_words];
+        let config=reset_config_scratch(&mut s.config_scratch,STRIDE*windows.len()+span_words);
         for (i,w) in windows.iter().enumerate(){
             let row=&mut config[i*STRIDE..(i+1)*STRIDE];
             row[..4].copy_from_slice(&w.rect);row[4]=w.count;row[5..20].copy_from_slice(&w.percentages);
@@ -238,8 +412,9 @@ impl StatsJob{
                 let offset=STRIDE*windows.len()+2*core.height as usize*(i-1);
                 config[i*STRIDE+71]=offset as u32;
                 if static_spans{
-                    let spans=ellipse_spans(windows[i].rect,tracks[i].ellipse,axes[i],core.height);
-                    config[offset..offset+spans.len()].copy_from_slice(&spans);
+                    let len=2*core.height as usize;
+                    fill_ellipse_spans(windows[i].rect,tracks[i].ellipse,axes[i],core.height,
+                        &mut config[offset..offset+len]);
                 }
             }
         }
@@ -274,7 +449,14 @@ impl StatsJob{
         let d=&self.device;
         let params=[w,h,self.windows.len() as u32,self.step];
         unsafe{
-            d.cmd_fill_buffer(cmd,self.hist.buffer,0,self.hist.size,0);
+            // Only the histogram bins use atomic accumulation. Every
+            // proxy cell is overwritten exactly once before bright_reduce;
+            // the fence-retired buffer needs no clear of that suffix.
+            d.cmd_fill_buffer(cmd,self.hist.buffer,0,BINS*4*self.windows.len() as u64,0);
+            if self.scene_hist.is_some(){
+                // Clear only the extra peak word, not the proxy cells.
+                d.cmd_fill_buffer(cmd,self.hist.buffer,self.hist.size-4,4,0);
+            }
             let read=vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE;
             // Image storage writes from synthesis, transfer clear and
             // host-written window configuration must all be visible.
@@ -297,12 +479,12 @@ impl StatsJob{
             d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::COMPUTE_SHADER,
                 vk::DependencyFlags::empty(),&between,&[],&[]);
             self.pipelines.reduce.dispatch(cmd,self.set,params,self.windows.len() as u32,1);
-            self.pipelines.linear.dispatch(cmd,self.set,params,w.div_ceil(8),h.div_ceil(8));
             if let Some(hist)=&self.scene_hist{
                 self.pipelines.proxy.dispatch(cmd,self.set,params,w.div_ceil(5).div_ceil(8),h.div_ceil(5).div_ceil(8));
                 d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::DependencyFlags::empty(),&between,&[],&[]);
-                self.pipelines.bright.dispatch(cmd,self.set,params,1,1);
+                let proxy_count=w.div_ceil(5)*h.div_ceil(5);
+                self.pipelines.bright.dispatch(cmd,self.set,params,proxy_count.div_ceil(256),1);
                 let transfer=[vk::MemoryBarrier::default().src_access_mask(vk::AccessFlags::SHADER_WRITE)
                     .dst_access_mask(vk::AccessFlags::TRANSFER_READ)];
                 d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::TRANSFER,
@@ -344,75 +526,44 @@ impl StatsJob{
     // Fingerprint selector inputs, actual scanline spans and compact measured
     // statistics. This is a replay consistency check, not authentication.
     pub(super) fn geometry_signature(&self)->Result<u64>{
-        let mut rows=vec![0u32;(self.summary.size/4) as usize];
+        // Callers check the submission fence before reaching this readback.
+        // Hash and validate in place; no full summary/scanline staging Vec.
+        unsafe{self.summary.with_read_words(|rows|
+            geometry_signature_rows(self.width,self.height,&self.windows,rows))}
+    }
+    // Every statistics job has at most three windows. Copy only their
+    // fixed-size rows, not optional scanline data, and keep them on the stack.
+    fn summary_rows(&self)->Result<SummaryRows>{
+        let count=self.windows.len();
+        if !(1..=MAX_WINDOWS).contains(&count){return Err("invalid HDR summary count".into());}
+        let len=STRIDE*count;
+        if self.summary.size<(len*4) as u64{return Err("short HDR summary".into());}
+        let mut rows=[0u32;STRIDE*MAX_WINDOWS];
         unsafe{
             let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,rows.as_mut_ptr(),rows.len());
+            std::ptr::copy_nonoverlapping(mapped,rows.as_mut_ptr(),len);
             self.device.unmap_memory(self.summary.memory);
         }
-        let mut hash=0xcbf29ce484222325u64;
-        let mut add=|value:u32|{
-            for b in value.to_le_bytes(){hash^=u64::from(b);hash=hash.wrapping_mul(0x100000001b3);}
-        };
-        add(2); // signature format revision
-        add(self.width);add(self.height);add(self.windows.len() as u32);
-        for (i,w) in self.windows.iter().enumerate(){
-            let row=&rows[i*STRIDE..(i+1)*STRIDE];
-            if row[39]==0||row[0]>=row[2]||row[1]>=row[3]||row[2]>self.width||row[3]>self.height||
-                row[39]>(row[2]-row[0])*(row[3]-row[1]){return Err("invalid replay geometry".into());}
-            for &v in &row[..4]{add(v);}
-            add(row[39]);add(w.count);
-            for &p in &w.percentages[..w.count as usize]{add(p);}
-            // Capture and replay must agree on quantized peak, distribution,
-            // brightest population and the unrounded fixed-point sum.
-            for &v in &row[20..23]{add(v);}
-            for &v in &row[24..24+w.count as usize]{add(v);}
-            add(row[40]);add(row[72]);add(row[73]);
-            if i>0{
-                let x=i64::from(row[52])+i64::from(row[41] as i32);
-                let y=i64::from(row[53])+i64::from(row[42] as i32);
-                if x<0||y<0||x>=i64::from(self.width)||y>=i64::from(self.height)||
-                    row[67]!=1||row[68]==0||row[69]==0||row[69]>row[68]||row[68]>65535||row[70]>180{
-                    return Err("invalid replay ellipse".into());
-                }
-                add(x as u32);add(y as u32);
-                for &v in &row[68..71]{add(v);}
-                let offset=row[71] as usize;
-                let len=2*self.height as usize;
-                if offset<STRIDE*self.windows.len()||offset.checked_add(len).is_none_or(|end|end>rows.len()){
-                    return Err("invalid replay scanline offset".into());
-                }
-                let mut selected=0u64;
-                for (y,span) in rows[offset..offset+len].chunks_exact(2).enumerate(){
-                    if span[0]>span[1]||span[1]>self.width||
-                        span[0]!=span[1]&&(y<(row[1] as usize)||y>=row[3] as usize||
-                            span[0]<row[0]||span[1]>row[2]){
-                        return Err("invalid replay scanline".into());
-                    }
-                    selected+=u64::from(span[1]-span[0]);
-                    add(span[0]);add(span[1]);
-                }
-                if selected!=u64::from(row[39]){return Err("replay scanline population mismatch".into());}
-            }
-        }
-        Ok(hash)
+        Ok(rows)
     }
     pub(super) fn scene_frames(&self)->Result<Vec<SceneWindowFrame>>{
         let hist=self.scene_hist.as_ref().ok_or("scene capture not recorded")?;
-        let mut rows=vec![0u32;STRIDE*self.windows.len()];
-        let mut bins=vec![0u32;BINS as usize*self.windows.len()];
+        let rows=self.summary_rows()?;
+        let count=self.windows.len();
+        if hist.size!=BINS*4*count as u64{return Err("invalid scene histogram size".into());}
+        // Allocate final owned window histograms before mapping. Transfer each
+        // window once, rather than copying all bins into a staging Vec and
+        // cloning its individual slices. No allocation while memory is mapped.
+        let mut bins=scene_histogram_storage(count);
+        let mut output=Vec::with_capacity(count);
         unsafe{
-            let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,rows.as_mut_ptr(),rows.len());
-            self.device.unmap_memory(self.summary.memory);
             let mapped=hist.map()?;
-            std::ptr::copy_nonoverlapping(mapped,bins.as_mut_ptr(),bins.len());
+            copy_scene_histograms(mapped,&mut bins[..count]);
             self.device.unmap_memory(hist.memory);
         }
-        let mut output=Vec::with_capacity(self.windows.len());
         for (i,w) in self.windows.iter().enumerate(){
         let row=&rows[i*STRIDE..(i+1)*STRIDE];
-        let bins=bins[i*BINS as usize..(i+1)*BINS as usize].to_vec();
+        let bins=std::mem::take(&mut bins[i]);
         let proxy_count=u64::from(row[63]);
         let proxy_sum=u64::from(row[58])|(u64::from(row[59])<<32);
         let weight_sum=u64::from(row[61])|(u64::from(row[62])<<32);
@@ -435,12 +586,7 @@ impl StatsJob{
     }
     pub(super) fn ellipses(&self,out:&mut[[u32;3]])->Result<()>{
         if !self.affine||out.len()!=self.windows.len(){return Err("HDR ellipse read contract".into());}
-        let mut data=vec![0u32;STRIDE*out.len()];
-        unsafe{
-            let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,data.as_mut_ptr(),data.len());
-            self.device.unmap_memory(self.summary.memory);
-        }
+        let data=self.summary_rows()?;
         for (i,e) in out.iter_mut().enumerate(){
             let row=&data[i*STRIDE..(i+1)*STRIDE];
             *e=[0;3];
@@ -452,12 +598,7 @@ impl StatsJob{
     }
     pub(super) fn rectangles(&self,out:&mut[[u32;4]])->Result<()>{
         if !self.affine||out.len()!=self.windows.len(){return Err("HDR affine rectangle contract".into());}
-        let mut data=vec![0u32;STRIDE*out.len()];
-        unsafe{
-            let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,data.as_mut_ptr(),data.len());
-            self.device.unmap_memory(self.summary.memory);
-        }
+        let data=self.summary_rows()?;
         for (i,r) in out.iter_mut().enumerate(){
             let row=&data[i*STRIDE..(i+1)*STRIDE];
             r.copy_from_slice(&row[..4]);
@@ -469,12 +610,7 @@ impl StatsJob{
     }
     pub(super) fn gradients(&self,out:&mut[[f32;4]])->Result<()>{
         if !self.tracking||out.len()!=self.windows.len(){return Err("HDR affine read contract".into());}
-        let mut data=vec![0u32;STRIDE*out.len()];
-        unsafe{
-            let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,data.as_mut_ptr(),data.len());
-            self.device.unmap_memory(self.summary.memory);
-        }
+        let data=self.summary_rows()?;
         for (i,g) in out.iter_mut().enumerate(){
             let row=&data[i*STRIDE..(i+1)*STRIDE];
             *g=[0.0;4];
@@ -489,12 +625,7 @@ impl StatsJob{
     pub(super) fn read(&self,out:&mut[HdrResult],mut shifts:Option<&mut[[i32;2]]>)->Result<()>{
         if shifts.as_ref().is_some_and(|s|s.len()!=out.len())||self.tracking!=shifts.is_some(){return Err("HDR tracking read contract".into());}
         if out.len()!=self.windows.len(){return Err("HDR statistics count mismatch".into());}
-        let mut data=vec![0u32;STRIDE*out.len()];
-        unsafe{
-            let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,data.as_mut_ptr(),data.len());
-            self.device.unmap_memory(self.summary.memory);
-        }
+        let data=self.summary_rows()?;
         for (i,result) in out.iter_mut().enumerate(){
             let row=&data[i*STRIDE..(i+1)*STRIDE];let w=&self.windows[i];
             let shift=[row[41] as i32,row[42] as i32];
@@ -525,7 +656,7 @@ impl StatsJob{
 #[cfg(test)]
 #[test]
 fn hdr_statistics_shaders_compile(){
-    for entry in ["collect","summarize","track","bright_proxy","bright_reduce","scene_linear_sum","ellipse_scanlines"]{assert_eq!(spirv(SHADER,UNIFORM,entry).unwrap()[0],0x07230203);}
+    for entry in ["collect","summarize","track","bright_proxy","bright_reduce","ellipse_scanlines"]{assert_eq!(spirv(SHADER,UNIFORM,entry).unwrap()[0],0x07230203);}
 }
 
 // ST 2094-40:2020 section 10.4. Scene-level reducer. A caller must
@@ -592,24 +723,86 @@ pub struct SceneResult{
 // independently accumulated 1e-9 sum must be consistent with those
 // bin intervals, including saturation endpoints. Allow one fixed-point
 // unit at each half-bin boundary for independent LUT rounding.
-fn validate_frame_population(frame:&SceneFrame,n:u64)->Result<()>{
+fn validate_frame_population(frame:&SceneFrame)->Result<u64>{
     let peak=*frame.maxscl.iter().max().ok_or("missing frame maximum")? as usize;
-    if frame.bins.len()!=BINS as usize||peak>=frame.bins.len()||
-        frame.bins.iter().rposition(|&v|v!=0)!=Some(peak){
+    if frame.bins.len()!=BINS as usize||peak>=frame.bins.len(){
         return Err("histogram peak disagrees with MaxSCL".into());
     }
     let(mut count,mut lower,mut upper)=(0u64,0u128,0u128);
+    // Verify the peak, population and fixed-point sum in one traversal.
+    // Do not mutate the accumulator until all checks have succeeded.
+    let mut last=None;
     for (i,&v) in frame.bins.iter().enumerate(){
         if v==0{continue;}
+        last=Some(i);
         count+=u64::from(v);
         let q=i as u128*10_000;
         lower+=q.saturating_sub(5_001)*u128::from(v);
         upper+=(q+5_001).min(1_000_000_000)*u128::from(v);
     }
-    if count!=n||u128::from(frame.linear_sum)<lower||u128::from(frame.linear_sum)>upper{
+    if last!=Some(peak){return Err("histogram peak disagrees with MaxSCL".into());}
+    if u128::from(frame.linear_sum)<lower||u128::from(frame.linear_sum)>upper{
         return Err("histogram disagrees with selected population or linear sum".into());
     }
-    Ok(())
+    Ok(count)
+}
+
+// Zero denotes a reserved metadata slot; all active ranks are at least one.
+// Sorted percentile indices (including the special 99.98% rank) produce
+// nondecreasing ranks, so each histogram bin is visited at most once.
+fn percentile_rank(n:u64,pct:u32,bright_tail:bool)->u64{
+    if bright_tail&&pct==99{n-n/5000}
+    else{((u128::from(n)*u128::from(pct)+99)/100) as u64}.max(1)
+}
+fn resolve_percentile_ranks(bins:&[u64],ranks:&[u64],out:&mut[u32]){
+    debug_assert_eq!(ranks.len(),out.len());
+    if ranks.is_empty(){return;}
+    debug_assert!(ranks.iter().copied().filter(|&r|r!=0).is_sorted());
+    let mut next=0;
+    let mut cumulative=0u64;
+    for (i,&count) in bins.iter().enumerate(){
+        cumulative+=count;
+        while next<ranks.len(){
+            let rank=ranks[next];
+            if rank!=0{
+                if cumulative<rank{break;}
+                out[next]=i as u32;
+            }
+            next+=1;
+        }
+        if next==ranks.len(){break;}
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn single_scan_percentiles_match_independent_rank_search(){
+    let mut state=613u32;
+    let mut random=||{state^=state<<13;state^=state>>17;state^=state<<5;state};
+    for case in 0..2000{
+        let mut bins=vec![0u64;1+(random()%128) as usize];
+        for v in &mut bins{*v=if random()%4==0{u64::from(random()%1_000_000)}else{0};}
+        let n=bins.iter().sum::<u64>();
+        if n==0{bins[0]=1;}
+        let n=n.max(1);
+        let mut ranks=[0u64;15];
+        let mut out=[255u32;15];
+        let mut expected=out;
+        let mut pct=0u32;
+        for j in 0..15{
+            pct=(pct+random()%12).min(100);
+            if j==14&&case%2==0{pct=100;}
+            if case%3==0&&(j==1||j==2){continue;}
+            let tail=pct==99;
+            let rank=if tail{n-n/5000}else{((u128::from(n)*u128::from(pct)+99)/100) as u64}.max(1);
+            ranks[j]=percentile_rank(n,pct,tail);
+            assert_eq!(ranks[j],rank);
+            let mut cumulative=0;
+            expected[j]=bins.iter().position(|&v|{cumulative+=v;cumulative>=rank}).unwrap() as u32;
+        }
+        resolve_percentile_ranks(&bins,&ranks,&mut out);
+        assert_eq!(out,expected);
+    }
 }
 pub struct HdrScene{
     first:u64,end:u64,next:u64,width:u32,height:u32,
@@ -626,13 +819,15 @@ impl HdrScene{
     }
     pub(super) fn push(&mut self,index:u64,frame:SceneFrame)->Result<()>{
         if index!=self.next||index>=self.end||frame.width!=self.width||frame.height!=self.height||
-            frame.bins.len()!=self.bins.len()||frame.bins.iter().map(|&v|u64::from(v)).sum::<u64>()!=u64::from(self.width)*u64::from(self.height)||
+            frame.bins.len()!=self.bins.len()||
             !frame.average.is_finite()||!(0.0..=1.0).contains(&frame.average)||
             !frame.fraction.is_finite()||!(0.0..=1.0).contains(&frame.fraction)||
             frame.maxscl.iter().any(|&v|v>100000)||frame.linear_sum>u64::from(self.width)*u64::from(self.height)*1_000_000_000{
             return Err("incompatible or out-of-order scene frame".into());
         }
-        validate_frame_population(&frame,u64::from(self.width)*u64::from(self.height))?;
+        if validate_frame_population(&frame)?!=u64::from(self.width)*u64::from(self.height){
+            return Err("histogram disagrees with selected population or linear sum".into());
+        }
         for (sum,&v) in self.bins.iter_mut().zip(&frame.bins){*sum+=u64::from(v);}
         self.linear_sum+=u128::from(frame.linear_sum);
         for (peak,v) in self.maxscl.iter_mut().zip(frame.maxscl){*peak=(*peak).max(v);}
@@ -650,15 +845,12 @@ impl HdrScene{
             fraction:(fraction*1000.0).round().clamp(1.0,1000.0) as u32,
             ..Default::default()};
         let reserved=self.percentages[1]==5&&self.percentages[2]==10;
+        let mut ranks=[0u64;9];
         for (j,&pct) in self.percentages.iter().enumerate(){
             if reserved&&(j==1||j==2){result.percentiles[j]=if j==1{0}else{255};continue;}
-            let rank=if j==8&&pct==99{n-n/5000}else{((u128::from(n)*u128::from(pct)+99)/100) as u64}.max(1);
-            let mut cumulative=0u64;
-            for (i,&count) in self.bins.iter().enumerate(){
-                cumulative+=count;
-                if cumulative>=rank{result.percentiles[j]=i as u32;break;}
-            }
+            ranks[j]=percentile_rank(n,pct,j==8);
         }
+        resolve_percentile_ranks(&self.bins,&ranks,&mut result.percentiles);
         Ok(result)
     }
 }
@@ -792,15 +984,16 @@ impl LegacyWindow{
         Ok(Self{count:f.count,percentages:f.percentages,bins:vec![0;BINS as usize],maxscl:[0;3],linear_sum:0})
     }
     fn push(&mut self,f:SceneWindowFrame,w:u32,h:u32,global:bool)->Result<()>{
-        let n=f.frame.bins.iter().map(|&v|u64::from(v)).sum::<u64>();
         let area=u64::from(w)*u64::from(h);
         if f.count!=self.count||f.percentages[..f.count.min(15) as usize]!=self.percentages[..self.count as usize]||
             f.frame.width!=w||f.frame.height!=h||f.frame.bins.len()!=BINS as usize||
-            n==0||n>area||global&&n!=area||f.frame.linear_sum>n*1_000_000_000||
             f.frame.maxscl.iter().any(|&v|v>100000){
             return Err("invalid legacy selected pixel population".into());
         }
-        validate_frame_population(&f.frame,n)?;
+        let n=validate_frame_population(&f.frame)?;
+        if n==0||n>area||global&&n!=area||f.frame.linear_sum>n*1_000_000_000{
+            return Err("invalid legacy selected pixel population".into());
+        }
         for (sum,v) in self.bins.iter_mut().zip(f.frame.bins){*sum=sum.checked_add(u64::from(v)).ok_or("legacy histogram overflow")?;}
         for (peak,v) in self.maxscl.iter_mut().zip(f.frame.maxscl){*peak=(*peak).max(v);}
         self.linear_sum+=u128::from(f.frame.linear_sum);
@@ -812,11 +1005,12 @@ impl LegacyWindow{
         let d=u128::from(n)*10000;
         let mut r=LegacyWindowResult{count:self.count,percentages:self.percentages,maxscl:self.maxscl,
             average:((self.linear_sum+d/2)/d) as u32,..Default::default()};
-        for (j,&pct) in self.percentages[..self.count as usize].iter().enumerate(){
-            let rank=if pct==99{n-n/5000}else{((u128::from(n)*u128::from(pct)+99)/100) as u64}.max(1);
-            let mut total=0;
-            for (i,&v) in self.bins.iter().enumerate(){total+=v;if total>=rank{r.percentiles[j]=i as u32;break;}}
+        let count=self.count as usize;
+        let mut ranks=[0u64;15];
+        for (j,&pct) in self.percentages[..count].iter().enumerate(){
+            ranks[j]=percentile_rank(n,pct,true);
         }
+        resolve_percentile_ranks(&self.bins,&ranks[..count],&mut r.percentiles[..count]);
         // Section 10.3: newly generated version-0 FBP is not measured.
         if !valid_legacy_window(&r){return Err("invalid legacy scene result".into());}
         Ok(r)

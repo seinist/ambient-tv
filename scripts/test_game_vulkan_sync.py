@@ -83,13 +83,18 @@ def main():
         (work / "android").mkdir()
         (work / "android/hardware_buffer.h").write_text(
             "#pragma once\n#include <cstdint>\nstruct AHardwareBuffer;\n"
-            "struct AHardwareBuffer_Desc { uint32_t width, height, layers, format; uint64_t usage; };\n"
+            "struct AHardwareBuffer_Desc { uint32_t width, height, layers, format; uint64_t usage; uint32_t stride; };\n"
             "constexpr uint32_t AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT = 0x16;\n"
             "constexpr uint32_t AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM = 1;\n"
+            "constexpr uint32_t AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM = 4;\n"
+            "constexpr uint32_t AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM = 0x2b;\n"
+            "constexpr uint64_t AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT = 1ull << 14;\n"
             "constexpr uint64_t AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE = 1ull << 8;\n"
             "constexpr uint64_t AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT = 1ull << 9;\n"
             "int AHardwareBuffer_allocate(const AHardwareBuffer_Desc*, AHardwareBuffer**);\n"
-            "void AHardwareBuffer_release(AHardwareBuffer*);\n")
+            "void AHardwareBuffer_release(AHardwareBuffer*);\n"
+            "void AHardwareBuffer_acquire(AHardwareBuffer*);\n"
+            "void AHardwareBuffer_describe(const AHardwareBuffer*, AHardwareBuffer_Desc*);\n")
         (work / "android/native_window.h").write_text(
             "#pragma once\nstruct ANativeWindow;\nvoid ANativeWindow_release(ANativeWindow*);\n"
             "int ANativeWindow_getWidth(ANativeWindow*);\nint ANativeWindow_getHeight(ANativeWindow*);\n")
@@ -122,6 +127,75 @@ def main():
                 "void LibretroDroid::runCoreFrame(",
                 "void LibretroDroid::checkVulkanFrameError(",
             )))
+        # Compile the exact production publication boundaries, independently
+        # of Android WSI and shader dispatch. A false result must keep the
+        # producer's allocation pinned even if native WSI is disabled.
+        software_present = cpp_function(source, "bool VulkanBackend::presentSoftwareFrame(")
+        entry_start = software_present.index("    invalidateNativeFrame();")
+        entry_end = software_present.index("    // The software ABI supplies", entry_start)
+        retire_start = software_present.index("    // On device loss, keep the imported source pinned")
+        retire_end = software_present.index("    if (!recorded ||", retire_start)
+        (work / "software_present_entry_under_test.h").write_text(
+            software_present[entry_start:entry_end])
+        (work / "software_present_retire_under_test.h").write_text(
+            software_present[retire_start:retire_end])
+        recovery = cpp_function(source, "bool VulkanBackend::recoverSoftwareWsiOutOfDate(")
+        (work / "software_wsi_recovery_under_test.h").write_text(
+            recovery[recovery.index("{")+1:recovery.rindex("}")])
+        # These two call sites must run before acquisition ownership begins,
+        # or after fence/foreign-release retirement, respectively.
+        acquire_recovery = "if (acquired == VK_ERROR_OUT_OF_DATE_KHR) return recoverSoftwareWsiOutOfDate();"
+        present_recovery = "if (recorded && presented == VK_ERROR_OUT_OF_DATE_KHR) return recoverSoftwareWsiOutOfDate();"
+        if not (software_present.index(acquire_recovery) < software_present.index("nativeAcquireState.markAcquired(0)")
+                and software_present.index(present_recovery) > software_present.index("source->retireRead(true)")
+                and software_present.index("softwareWsiRecoveryAttempted = false;") > software_present.index(present_recovery)):
+            raise RuntimeError("Unsafe software WSI recovery integration")
+        normalizer = cpp_function(source, "bool VulkanBackend::setSoftwareNormalizerPath(")
+        (work / "software_normalizer_under_test.h").write_text(
+            normalizer[normalizer.index("{")+1:normalizer.rindex("}")])
+        preset = cpp_function(source, "bool VulkanBackend::setNativeShaderPresetPath(")
+        cleanup_start = preset.index("    if (softwareCanonical.image() || softwareNormalizer.ready())")
+        cleanup_end = preset.index("#endif", cleanup_start)
+        if not (preset.index("nativeSlang.releaseGpu();") < cleanup_start
+                and preset.index("destroyNativeSdrSwapchain()") < cleanup_start
+                and cleanup_end < preset.index("nativeSlang.setPresetPath(path);")):
+            raise RuntimeError("Software canonical image must outlive the old shader chain")
+        (work / "software_preset_cleanup_under_test.h").write_text(
+            preset[cleanup_start:cleanup_end])
+        resize_start = software_present.index("    if (softwareCanonical.image() &&")
+        resize_end = software_present.index("    if (!nativeSlang.ensure(", resize_start)
+        (work / "software_canonical_resize_under_test.h").write_text(
+            software_present[resize_start:resize_end])
+        shader_end = software_present.index("    const bool normalize =", resize_end)
+        if not (software_present.index("invalidateNativeFrame();") < resize_end <
+                shader_end < software_present.index("nativeAcquireState.markAcquired(0)")):
+            raise RuntimeError("Software shader admission must revoke old proof before acquiring WSI")
+        (work / "software_shader_admission_under_test.h").write_text(
+            software_present[resize_end:shader_end])
+        preflight = cpp_function(source, "bool VulkanBackend::softwareProbeRejectsSource(")
+        (work / "software_probe_preflight_under_test.h").write_text(
+            preflight[preflight.index("{")+1:preflight.rindex("}")])
+        video_source = (native / "video.cpp").read_text()
+        cpu_upload = cpp_function(video_source, "bool Video::queueSoftwareSourceFrame(")
+        gles_upload = cpp_function(video_source, "void Video::presentGlesVulkanFrame(")
+        renderer_source = (native / "renderers/es3/imagerendereres3.cpp").read_text()
+        mapped_upload = cpp_function(renderer_source, "bool ImageRendererES3::finishSoftwareFramebuffer(")
+        pool_source = (native / "renderers/es3/softwareahbframes.h").read_text()
+        pool_finish = cpp_function(pool_source, "bool finish(bool publishFrame, Consumer")
+        if not (
+            cpu_upload.index("!backend.softwareProbeRejectsSource(width,height,transfer)") <
+                cpu_upload.index("renderer->copySoftwareFramebuffer(") <
+                cpu_upload.index("backend.invalidateNativeFrame()")
+            and gles_upload.index("backend.softwareProbeRejectsSource(width,height,0)") <
+                gles_upload.index("!glesVulkanSource.copy(") <
+                gles_upload.index("backend.invalidateNativeFrame()")
+            and mapped_upload.index("!backend.softwareProbeRejectsSource(") <
+                mapped_upload.index("sharedFrames.finish(publishFrame, consume, &context)") <
+                mapped_upload.index("if (publishFrame && backend.softwareOutputActive()")
+            and pool_finish.index("slot.unlockForGpu(selected, consumer != nullptr)") <
+                pool_finish.index("consumer(context, slot.buffer")
+        ):
+            raise RuntimeError("Probe budget preflight must precede copies/fence waits and preserve invalidation")
         # Preserve the actual C++ include scope. Including the exception header
         # inside namespace libretrodroid creates a different nested type even
         # when changing the catch spelling would make that JNI unit compile.
@@ -160,6 +234,10 @@ def main():
         # Fault queues are finite. A policy regression must fail this host test,
         # not leave CI waiting for a fabricated permanently stalled driver.
         subprocess.run([str(binary)], check=True, timeout=20)
+        publication_binary = work / "software-publication-test"
+        subprocess.run(command + [str(root / "scripts/native_game_software_publication_test.cpp"),
+            "-o", str(publication_binary)], check=True)
+        subprocess.run([str(publication_binary)], check=True, timeout=20)
         jni_binary = work / "vulkan-jni-test"
         subprocess.run(command + [str(root / "scripts/native_game_jni_error_test.cpp"),
             str(thrower), str(native / "utils/libretrodroidexception.cpp"),

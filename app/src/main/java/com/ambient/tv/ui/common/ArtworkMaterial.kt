@@ -61,11 +61,6 @@ internal fun Modifier.artworkAccentSurface(
     val washAlpha = accentWashOpacity(style) * if (emphasized) .65f else .35f
     return drawWithCache {
         val fill = shape.createOutline(size, layoutDirection, this)
-        val material = accentBrush(accent, style)
-        val washAccent = artworkWashAccent(accent)
-        val wash = if (washAccent == accent) material else accentBrush(washAccent, style)
-        val fillMotion = if (motion != null) AccentMotionPaints(washAccent, style) else null
-        val borderMotion = if (motion != null && borderColor.alpha > 0f) AccentMotionPaints(accent, style) else null
         val strokePx = borderWidth.toPx().coerceAtLeast(0f)
         val inset = strokePx / 2f
         val strokeOutline = if (borderColor.alpha > 0f && strokePx > 0f) shape.createOutline(
@@ -73,17 +68,31 @@ internal fun Modifier.artworkAccentSurface(
             layoutDirection,
             this,
         ) else null
-        val stroke = Stroke(strokePx)
+        val stroke = if (strokeOutline != null) Stroke(strokePx) else null
+        val washAccent = artworkWashAccent(accent)
+        val sameAccent = washAccent == accent
+        // Flat material does not draw a static shader. HDR badges without a border only
+        // need the SDR-bounded wash; do not build a second unused extended-color brush.
+        val material = if (style != AccentStyle.LIGHT && (strokeOutline != null || sameAccent))
+            accentBrush(accent, style) else null
+        val wash = if (style == AccentStyle.LIGHT) null
+            else if (sameAccent) material else accentBrush(washAccent, style)
+        val fillMotion = if (motion != null) AccentMotionPaints(washAccent, style) else null
+        // Motion paint caches stroke gradients separately from fills. Share one paint
+        // for identical colors; an HDR stroke still keeps its original extended accent.
+        val borderMotion = if (motion != null && strokeOutline != null) {
+            if (sameAccent) fillMotion else AccentMotionPaints(accent, style)
+        } else null
         onDrawWithContent {
             val frame = motion?.value
             drawOutline(fill, baseColor)
-            if (style != AccentStyle.LIGHT) drawOutline(fill, wash, alpha = washAlpha)
+            if (wash != null) drawOutline(fill, wash, alpha = washAlpha)
             fillMotion?.drawOutline(this, fill, frame, emphasis = if (emphasized) .28f else .18f)
             drawContent()
-            if (strokeOutline != null) {
+            if (strokeOutline != null && stroke != null) {
                 translate(inset, inset) {
                     if (style == AccentStyle.LIGHT) drawOutline(strokeOutline, borderColor, style = stroke)
-                    else drawOutline(strokeOutline, material, alpha = borderColor.alpha, style = stroke)
+                    else drawOutline(strokeOutline, checkNotNull(material), alpha = borderColor.alpha, style = stroke)
                     borderMotion?.drawOutline(this, strokeOutline, frame, emphasis = borderColor.alpha * .6f, drawStyle = stroke)
                 }
             }

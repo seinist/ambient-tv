@@ -8,7 +8,6 @@ import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,8 +47,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.IntState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -58,6 +61,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -102,6 +106,8 @@ import com.ambient.tv.ui.player.OsdButton
 import com.ambient.tv.ui.player.applySubtitle
 import com.ambient.tv.ui.player.videoImagePreferences
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** UI state of live teletext, shared by the host, the panel entries and the OSD buttons. */
 object TeletextUi {
@@ -194,15 +200,23 @@ fun LiveTeletextHost(
     LaunchedEffect(TeletextUi.subtitleChoice) {
         LiveTeletext.setSubtitleChoice(TeletextUi.subtitleChoice, subtitleLanguages(context))
     }
-    val status by LiveTeletext.status.collectAsState()
+    val choice = TeletextUi.subtitleChoice
+    val hasTeletext = choice != "off" && rememberTeletextAvailability()
+    val owner = if (hasTeletext) {
+        val playback = BackgroundPlaybackSession.snapshot
+        remember(playback) { playback.teletextPlaybackOwnerChanges() }
+            .collectAsState(initial = playback.value.teletextPlaybackOwner()).value
+    } else null
     val handle = BackgroundPlaybackSession.activeHandle()
-    val subtitlesActive = status.hasTeletext && TeletextUi.subtitleChoice != "off" &&
-        BackgroundPlaybackSession.snapshot.value.metadata?.isLive == true
-    LaunchedEffect(handle, subtitlesActive) {
-        // Restoring a choice or replacing the renderer must also disable its native subtitles.
-        // Recheck after start(): composition may still have seen the previous channel's status.
-        if (subtitlesActive && handle === BackgroundPlaybackSession.activeHandle() &&
-            BackgroundPlaybackSession.snapshot.value.metadata?.isLive == true && TeletextUi.subtitlesActive) {
+    val subtitlesActive = teletextNeedsNativeSubtitleDisable(hasTeletext, choice, owner?.isLive == true)
+    LaunchedEffect(handle, owner, subtitlesActive, channelKey, activeChannelKey) {
+        // Same-live renderer replacement must reapply the suppression even when isLive is unchanged.
+        // Recheck the session and decoder after start(): the old channel's status can still be queued.
+        val current = BackgroundPlaybackSession.snapshot.value
+        if (subtitlesActive && owner != null && !owner.replacingSource &&
+            current.teletextPlaybackOwner() == owner &&
+            activeChannelKey == channelKey && current.metadata?.route == channelKey &&
+            handle === BackgroundPlaybackSession.activeHandle() && TeletextUi.subtitlesActive) {
             handle?.applySubtitle(null)
         }
     }
@@ -228,8 +242,9 @@ fun liveServiceKey(context: Context, keyCode: Int): Boolean {
 
 @Composable
 private fun TeletextSubtitleOverlay() {
+    if (!teletextSubtitleOverlayVisible(TeletextUi.subtitleChoice, TeletextUi.viewerOpen)) return
     val lines by LiveTeletext.subtitles.collectAsState()
-    if (TeletextUi.subtitleChoice == "off" || TeletextUi.viewerOpen || lines.isEmpty()) return
+    if (lines.isEmpty()) return
     Box(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, bottom = 56.dp), contentAlignment = Alignment.BottomCenter) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             lines.forEach { line ->
@@ -248,12 +263,26 @@ private fun TeletextSubtitleOverlay() {
     }
 }
 
+@Composable
+private fun rememberTeletextAvailability(): Boolean {
+    val statuses = LiveTeletext.status
+    return remember(statuses) { statuses.teletextAvailabilityChanges() }
+        .collectAsState(initial = statuses.value.hasTeletext).value
+}
+
+@Composable
+private fun rememberTeletextServiceStatus(): LiveTeletext.Status {
+    val statuses = LiveTeletext.status
+    return remember(statuses) { statuses.teletextServiceChanges() }
+        .collectAsState(initial = statuses.value).value
+}
+
 /** Live-TV panel rows: open teletext and the broadcaster's HbbTV application. */
 @Composable
 fun TeletextPanelEntries() {
     if (!TeletextUi.hostActive) return
     val context = LocalContext.current
-    val status by LiveTeletext.status.collectAsState()
+    val status = rememberTeletextServiceStatus()
     val navigation = LocalPlayerPanelNavigation.current
     if (status.hasTeletext) PlayerPanelEntry(
         icon = Icons.AutoMirrored.Filled.Article,
@@ -275,19 +304,27 @@ fun TeletextPanelEntries() {
 @Composable
 internal fun ProbeTeletextSubtitlePages() {
     if (!TeletextUi.hostActive) return
-    val status by LiveTeletext.status.collectAsState()
-    if (!status.hasTeletext) return
+    if (!rememberTeletextAvailability()) return
     DisposableEffect(Unit) {
         TeletextUi.probing = true
         onDispose { TeletextUi.probing = false }
     }
 }
 
+/** Page-content revisions and unrelated HbbTV/probe fields cannot change subtitle choices. */
+internal fun sameTeletextSubtitleOptions(previous: LiveTeletext.Status, next: LiveTeletext.Status): Boolean =
+    previous.hasTeletext == next.hasTeletext && (!next.hasTeletext ||
+        (previous.announced == next.announced && previous.subtitlePagesSeen == next.subtitlePagesSeen &&
+            previous.subtitlePage == next.subtitlePage))
+
 /** Raw teletext choices for the shared subtitle selector; its native entry supplies "Off". */
 @Composable
 internal fun teletextSubtitleOptions(): List<Pair<String, String>> {
     if (!TeletextUi.hostActive) return emptyList()
-    val status by LiveTeletext.status.collectAsState()
+    val optionsStatus = remember {
+        LiveTeletext.status.distinctUntilChanged(::sameTeletextSubtitleOptions)
+    }
+    val status by optionsStatus.collectAsState(initial = LiveTeletext.status.value)
     if (!status.hasTeletext) return emptyList()
     val teletextLabel = stringResource(R.string.player_teletext)
     val pageLabel = stringResource(R.string.player_teletext_subtitle_page)
@@ -322,7 +359,7 @@ internal fun teletextSubtitleOptions(): List<Pair<String, String>> {
 fun TeletextOsdButtons() {
     if (!TeletextUi.hostActive) return
     val context = LocalContext.current
-    val status by LiveTeletext.status.collectAsState()
+    val status = rememberTeletextServiceStatus()
     status.hbbtv?.let { app ->
         PlayerIconButton(Icons.Filled.ConnectedTv, stringResource(R.string.player_hbbtv),
             { HbbtvUi.request(context, app) }, osd = OsdButton.HBBTV)
@@ -361,11 +398,14 @@ private fun TeletextViewer(onClose: () -> Unit) {
         val readingFocus = remember { FocusRequester() }
         val pageFocus = remember { FocusRequester() }
         val listFocus = remember { FocusRequester() }
-        var blinkOn by remember { mutableStateOf(true) }
-        var tick by remember { mutableIntStateOf(0) }
-        LaunchedEffect(Unit) { while (true) { delay(500); blinkOn = !blinkOn; tick++ } }
-        val page = remember(status.revision, number, subcode, tick / 2) { LiveTeletext.page(number, subcode) }
-        val header = remember(status.revision, tick / 2) { LiveTeletext.lastHeader() }
+        val tick = remember { mutableIntStateOf(0) }
+        LaunchedEffect(Unit) { while (true) { delay(500); tick.intValue++ } }
+        val refresh = remember(tick) {
+            derivedStateOf(structuralEqualityPolicy()) { tick.intValue / 2 }
+        }.value
+        val page = remember(status.revision, number, subcode, refresh) { LiveTeletext.page(number, subcode) }
+        val header = remember(status.revision, refresh) { LiveTeletext.lastHeader() }
+        val viewerLayout = remember { TeletextViewerLayout() }
         val subcodes = remember(status.revision, number) { LiveTeletext.subcodes(number) }
         val received = remember(status.revision) { LiveTeletext.pageNumbers() }
         val links = page?.links?.take(4).orEmpty()
@@ -460,8 +500,8 @@ private fun TeletextViewer(onClose: () -> Unit) {
                         val pageHeight = minOf(maxHeight * 0.96f, maxWidth * 0.75f)
                         val shown = page ?: header?.let { TeletextPage(number, 0, it.nationalOption, false, false, it.header) }
                         if (shown != null) {
-                            val rows = remember(shown, number) { layoutTeletextPage(shown, number) }
-                            TeletextPageCanvas(rows, mix, blinkOn, Modifier.size(width = pageHeight * (4f / 3f), height = pageHeight))
+                            val rows = remember(shown, number) { viewerLayout.layout(shown, number) }
+                            TeletextPageCanvas(rows, mix, tick, Modifier.size(width = pageHeight * (4f / 3f), height = pageHeight))
                         }
                         val message = when {
                             status.noTeletext -> stringResource(R.string.player_teletext_none)
@@ -707,47 +747,63 @@ private fun TeletextPageList(
 
 /** Draws 40 × 25 cells: background, text (double height stretched), mosaics as sixels. */
 @Composable
-private fun TeletextPageCanvas(rows: List<TeletextRow>, mix: Boolean, blinkOn: Boolean, modifier: Modifier) {
-    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE; textAlign = Paint.Align.CENTER } }
-    Canvas(modifier) {
-        val cellW = size.width / 40f
-        val cellH = size.height / 25f
-        paint.textScaleX = 1f
-        paint.textSize = cellH * 0.92f
-        val glyph = paint.measureText("M").takeIf { it > 0f } ?: cellW
-        paint.textScaleX = (cellW * 0.98f / glyph).coerceIn(0.5f, 2f)
-        rows.forEachIndexed { r, row ->
-            if (row.hidden) return@forEachIndexed
-            val rowHeight = if (row.doubleHeight) cellH * 2 else cellH
-            val top = r * cellH
-            row.cells.forEachIndexed { c, cell ->
-                val left = c * cellW
-                if (!mix) drawRect(Color(0xFF000000.toInt() or TELETEXT_COLORS[cell.background]), Offset(left, top), Size(cellW + 0.6f, rowHeight + 0.6f))
-                if ((cell.flash && !blinkOn) || cell.conceal) return@forEachIndexed
-                val fg = Color(0xFF000000.toInt() or TELETEXT_COLORS[cell.foreground])
-                val height = if (cell.doubleHeight) cellH * 2 else cellH
-                if (cell.mosaic >= 0) {
-                    val sw = cellW / 2f
-                    val sh = height / 3f
-                    val gap = if (cell.separated) cellW / 8f else 0f
-                    for (bit in 0 until 6) if (cell.mosaic and (1 shl bit) != 0) {
-                        drawRect(fg, Offset(left + (bit % 2) * sw + gap, top + (bit / 2) * sh + gap),
-                            Size(sw - gap + 0.4f, sh - gap + 0.4f))
-                    }
-                } else if (cell.char != ' ') {
-                    paint.color = android.graphics.Color.rgb(TELETEXT_COLORS[cell.foreground] shr 16 and 0xFF,
-                        TELETEXT_COLORS[cell.foreground] shr 8 and 0xFF, TELETEXT_COLORS[cell.foreground] and 0xFF)
-                    if (mix) paint.setShadowLayer(cellH * 0.12f, 0f, 0f, android.graphics.Color.BLACK) else paint.clearShadowLayer()
-                    drawIntoCanvas { canvas ->
-                        val native = canvas.nativeCanvas
-                        native.save()
-                        native.translate(left + cellW / 2f, top)
-                        if (cell.doubleHeight) native.scale(1f, 2f)
-                        native.drawText(cell.char.toString(), 0f, cellH * 0.8f, paint)
-                        native.restore()
+internal fun TeletextPageCanvas(rows: List<TeletextRow>, mix: Boolean, tick: IntState, modifier: Modifier) {
+    val latestRows = rememberUpdatedState(rows)
+    val hasFlash = remember(rows) { teletextViewerHasVisibleFlash(rows) }
+    val latestFlash = rememberUpdatedState(hasFlash)
+    // Row changes invalidate drawing without rebuilding the size-dependent native paint.
+    val drawing = remember(mix, tick, latestRows, latestFlash) {
+        Modifier.drawWithCache {
+            val cellW = size.width / 40f
+            val cellH = size.height / 25f
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.MONOSPACE
+                textAlign = Paint.Align.CENTER
+                textScaleX = 1f
+                textSize = cellH * 0.92f
+                val glyph = measureText("M").takeIf { it > 0f } ?: cellW
+                textScaleX = (cellW * 0.98f / glyph).coerceIn(0.5f, 2f)
+                if (mix) setShadowLayer(cellH * 0.12f, 0f, 0f, android.graphics.Color.BLACK)
+            }
+            // A single UTF-16 code unit, exactly like the previous one-character String.
+            val glyphBuffer = CharArray(1)
+            onDrawBehind {
+                val blinkOn = !latestFlash.value || tick.intValue % 2 == 0
+                latestRows.value.forEachIndexed { r, row ->
+                    if (row.hidden) return@forEachIndexed
+                    val rowHeight = if (row.doubleHeight) cellH * 2 else cellH
+                    val top = r * cellH
+                    row.cells.forEachIndexed { c, cell ->
+                        val left = c * cellW
+                        if (!mix) drawRect(Color(0xFF000000.toInt() or TELETEXT_COLORS[cell.background]), Offset(left, top), Size(cellW + 0.6f, rowHeight + 0.6f))
+                        if ((cell.flash && !blinkOn) || cell.conceal) return@forEachIndexed
+                        val fg = Color(0xFF000000.toInt() or TELETEXT_COLORS[cell.foreground])
+                        val height = if (cell.doubleHeight) cellH * 2 else cellH
+                        if (cell.mosaic >= 0) {
+                            val sw = cellW / 2f
+                            val sh = height / 3f
+                            val gap = if (cell.separated) cellW / 8f else 0f
+                            for (bit in 0 until 6) if (cell.mosaic and (1 shl bit) != 0) {
+                                drawRect(fg, Offset(left + (bit % 2) * sw + gap, top + (bit / 2) * sh + gap),
+                                    Size(sw - gap + 0.4f, sh - gap + 0.4f))
+                            }
+                        } else if (cell.char != ' ') {
+                            paint.color = android.graphics.Color.rgb(TELETEXT_COLORS[cell.foreground] shr 16 and 0xFF,
+                                TELETEXT_COLORS[cell.foreground] shr 8 and 0xFF, TELETEXT_COLORS[cell.foreground] and 0xFF)
+                            glyphBuffer[0] = cell.char
+                            drawIntoCanvas { canvas ->
+                                val native = canvas.nativeCanvas
+                                native.save()
+                                native.translate(left + cellW / 2f, top)
+                                if (cell.doubleHeight) native.scale(1f, 2f)
+                                native.drawText(glyphBuffer, 0, 1, 0f, cellH * 0.8f, paint)
+                                native.restore()
+                            }
+                        }
                     }
                 }
             }
         }
     }
+    Spacer(modifier.then(drawing))
 }
