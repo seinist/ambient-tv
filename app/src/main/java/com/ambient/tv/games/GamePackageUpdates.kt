@@ -106,7 +106,7 @@ class GamePackageUpdates @Inject constructor(
 
     /** Digest of a newer signed shader pack revision, or "" when the installed one is current. */
     private suspend fun pendingShaderDigest(): String {
-        val installed = shaderStore.installation(GameShaderPackChannel.PACK_ID) ?: return ""
+        val installed = shaderStore.installation(SHADER_PACK_ID) ?: return ""
         if (!shaderChannel.available) return ""
         val offer = shaderChannel.checkLatest()
         val revision = offer.revision ?: return ""
@@ -123,6 +123,8 @@ class GamePackageUpdates @Inject constructor(
 
     private companion object {
         const val INTERVAL_MS = 24L * 60 * 60 * 1000
+        /** The one pack the signed shader channel publishes. */
+        const val SHADER_PACK_ID = "ambient-extras"
         const val KEY_CHECKED_AT = "checked_at"
         const val KEY_CORES = "cores"
         const val KEY_SHADERS = "shaders"
