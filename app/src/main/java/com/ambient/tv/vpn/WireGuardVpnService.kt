@@ -204,6 +204,8 @@ class WireGuardVpnService : VpnService() {
                             unansweredInitiations = 0
                         }
                         WgSession.TYPE_RESPONSE -> if (session.consumeResponse(received)) {
+                            if (unansweredInitiations > 0) com.ambient.tv.diagnostics.DiagnosticLog.info("wireguard",
+                                "handshake answered after $unansweredInitiations unanswered initiations")
                             timers.handshakeCompleted(System.currentTimeMillis())
                             unansweredInitiations = 0
                         }
@@ -230,7 +232,11 @@ class WireGuardVpnService : VpnService() {
                 if (due and WgTunnelTimers.KEEPALIVE != 0) session.sealPacket(ByteArray(0))?.let(::send)
                 if (due and WgTunnelTimers.INITIATE != 0) {
                     // A peer that stays silent may have a new address (dynamic DNS): look again.
-                    if (++unansweredInitiations % 3 == 0) link.refreshEndpoint()
+                    if (++unansweredInitiations % 3 == 0) {
+                        com.ambient.tv.diagnostics.DiagnosticLog.warn("wireguard",
+                            "peer silent: $unansweredInitiations handshake initiations unanswered")
+                        link.refreshEndpoint()
+                    }
                     send(session.initiation())
                 }
                 if (due and WgTunnelTimers.TIMED_OUT != 0) error("WireGuard handshake timed out")

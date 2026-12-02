@@ -60,6 +60,7 @@ class MoonlightLibraryStore @Inject constructor(
     private val mutableArtworkChanges = MutableStateFlow<Map<String, Long>>(emptyMap())
     val artworkChanges = mutableArtworkChanges.asStateFlow()
 
+    @ConsistentCopyVisibility
     data class Request internal constructor(val hostId: String, val identity: String, val revision: Long)
     fun beginRequest(hostId: String): Request? = synchronized(lock) {
         val identity = trust.identity(hostId) ?: return null

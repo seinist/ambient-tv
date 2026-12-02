@@ -301,11 +301,16 @@ class TvheadendPlayerViewModel @Inject constructor(
                         isRecordingConfirmed = entry?.isActivelyRecording() == true,
                     )
                 }
-                android.widget.Toast.makeText(context, context.getString(
-                    if (result.isSuccess) {
+                // Shown over the running player: the user just pressed Record or Stop.
+                com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                    key = "tvh-recording-control",
+                    message = if (result.isSuccess) {
                         if (stopping) com.ambient.tv.R.string.player_record_stopped else com.ambient.tv.R.string.tvh_recording_started
                     } else if (stopping) com.ambient.tv.R.string.player_record_stop_failed
-                    else com.ambient.tv.R.string.player_record_failed), android.widget.Toast.LENGTH_LONG).show()
+                    else com.ambient.tv.R.string.player_record_failed,
+                    phase = if (result.isSuccess) com.ambient.tv.notifications.NoticePhase.SUCCESS else com.ambient.tv.notifications.NoticePhase.ERROR,
+                    kind = com.ambient.tv.notifications.NoticeKind.RECORDING, interruptPlayback = true,
+                ))
             } finally {
                 recordingRequestBusy = false
                 if (_recordingControl.value.busy) _recordingControl.value = _recordingControl.value.copy(busy = false)
@@ -392,8 +397,10 @@ class TvheadendPlayerViewModel @Inject constructor(
                             val result = suspendResult { playGrowingRecording(ready, entry) }
                             if (result.getOrNull() == true) return@collectLatest
                             if (++attempts >= 20 || result.exceptionOrNull() is UnsupportedOperationException) {
-                                android.widget.Toast.makeText(context, context.getString(com.ambient.tv.R.string.live_recording_playback_failed),
-                                    android.widget.Toast.LENGTH_LONG).show()
+                                com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                                    key = "tvh-recording-playback", message = com.ambient.tv.R.string.live_recording_playback_failed,
+                                    phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                                ))
                                 return@collectLatest
                             }
                         }
@@ -701,8 +708,10 @@ class TvheadendPlayerViewModel @Inject constructor(
                     if (wallMs == null) buffer.liveUrl() else buffer.urlAt(wallMs)
                 } }
                 val (url, anchor) = result.getOrElse {
-                    android.widget.Toast.makeText(context, context.getString(com.ambient.tv.R.string.live_recording_seek_failed),
-                        android.widget.Toast.LENGTH_LONG).show()
+                    com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                        key = "tvh-recording-seek", message = com.ambient.tv.R.string.live_recording_seek_failed,
+                        phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                    ))
                     return@launch
                 }
                 val latest = _uiState.value as? TvheadendPlayerState.Ready ?: return@launch

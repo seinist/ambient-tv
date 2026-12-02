@@ -1,7 +1,9 @@
 package com.ambient.tv.moonlight
 
+import android.os.Build
 import android.os.SystemClock
 import android.os.VibrationEffect
+import android.os.Vibrator
 import android.view.InputDevice
 
 /**
@@ -16,7 +18,7 @@ internal class MoonlightDeviceFeedback(private val controls: MoonlightController
     fun rumble(event: MoonlightRumble) {
         if (event.port !in 0..3) return
         val deviceId = controls.deviceIdForPort(event.port) ?: return
-        val vibrator = InputDevice.getDevice(deviceId)?.vibrator ?: return
+        val vibrator = InputDevice.getDevice(deviceId)?.moonlightVibrator() ?: return
         if (!vibrator.hasVibrator()) return
         val low = event.low.coerceIn(0, 65535)
         val high = event.high.coerceIn(0, 65535)
@@ -38,10 +40,14 @@ internal class MoonlightDeviceFeedback(private val controls: MoonlightController
 
     fun cancelAll() {
         vibrating.forEach { deviceId ->
-            InputDevice.getDevice(deviceId)?.vibrator?.let { runCatching { it.cancel() } }
+            InputDevice.getDevice(deviceId)?.moonlightVibrator()?.let { runCatching { it.cancel() } }
         }
         vibrating.clear()
         lastAt.clear()
         lastLevel.clear()
     }
 }
+
+internal fun InputDevice.moonlightVibrator(): Vibrator =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) vibratorManager.defaultVibrator
+    else @Suppress("DEPRECATION") vibrator

@@ -78,6 +78,8 @@ fun RadioStationDetailScreen(
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         PageBackground(Modifier.fillMaxSize())
+        // Only the page content eases in; the background stays opaque underneath.
+        Box(Modifier.fillMaxSize().skeletonReveal(loading = loading)) {
         when {
             loading -> RadioDetailLoadingSkeleton()
             station == null -> StatePanel(
@@ -160,6 +162,7 @@ fun RadioStationDetailScreen(
                     }
                 }
             }
+        }
         }
         PageUtilityBar(
             onBack = onBack,

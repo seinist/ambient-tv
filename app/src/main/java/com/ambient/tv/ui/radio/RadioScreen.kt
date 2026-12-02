@@ -115,6 +115,7 @@ import com.ambient.tv.ui.common.LocalBrowseRightIndexFocus
 import com.ambient.tv.ui.common.pageFocusStage
 import com.ambient.tv.ui.common.PageFocusLevel
 import com.ambient.tv.ui.common.skeletonPulseAlpha
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.common.transparentSurfaceColors
 import com.ambient.tv.ui.mobile.deviceDensityGridCells
 import com.ambient.tv.ui.mobile.deviceDp
@@ -171,7 +172,10 @@ fun RadioScreen(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     // NavHost paints before its first RESUMED callback. A reused VM can still hold an
     // old confirmed-empty error; shield the first frame with the requested route's layout.
-    var entryPending by remember(viewModel, requestedSection) { mutableStateOf(true) }
+    // Keyed by the route, not by the shown section: an in-place section switch gets no new
+    // RESUMED callback, so a flag re-armed for it would never clear and the page would show
+    // its loading skeleton forever. selectSection() already publishes that switch's loading state.
+    var entryPending by remember(viewModel, initialSectionKey) { mutableStateOf(true) }
     DisposableEffect(lifecycleOwner, viewModel, requestedSection) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE &&
@@ -491,6 +495,9 @@ fun RadioScreen(
                 }
             }
 
+            // The page content takes the rest of the column; loaded stations and categories
+            // ease in over their skeleton instead of replacing it in a single frame.
+            Box(Modifier.weight(1f).fillMaxWidth().skeletonReveal(loading = requestedPagePending)) {
             when {
                 requestedPagePending -> RadioLoadingContent(
                     layout = state.requestedLoadingLayout(requestedSection),
@@ -714,6 +721,7 @@ fun RadioScreen(
                         )
                     }
                 }
+            }
             }
         }
 

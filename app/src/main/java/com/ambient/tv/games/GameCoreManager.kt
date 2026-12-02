@@ -22,9 +22,16 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Where an installed core came from ([GameCoreManager.SOURCE_BUILDBOT] or a file name) and when. */
+/**
+ * Where an installed core came from ([GameCoreManager.SOURCE_BUILDBOT] or a file name) and when.
+ * [archiveSha256] is the signed channel archive it was installed from (empty for older installs,
+ * buildbot and local files), so "update all" can skip cores that are already current.
+ */
 @Serializable
-data class GameCoreInfo(val origin: String, val installedAt: Long)
+data class GameCoreInfo(val origin: String, val installedAt: Long, val archiveSha256: String = "")
+
+/** Result of [GameCoreManager.updateInstalled]: failures are core name → message. */
+data class GameCoreUpdateSummary(val updated: Int, val current: Int, val failed: List<Pair<String, String>>)
 
 @Serializable
 private data class GameCoreDeclaredOption(val key: String, val description: String)
@@ -400,7 +407,7 @@ class GameCoreManager @Inject constructor(
                         validateCoreElf(partial, pageSize(), currentAbi) { job?.ensureActive() }
                         if (!partial.setReadOnly()) throw IOException("Cannot protect core binary")
                         job?.ensureActive()
-                        replaceInstalled(core, actualSource, partial, origin) { job?.ensureActive() }
+                        replaceInstalled(core, actualSource, partial, origin, integrity?.sha256.orEmpty()) { job?.ensureActive() }
                     } finally {
                         partial.delete()
                     }
@@ -410,7 +417,8 @@ class GameCoreManager @Inject constructor(
 
     @Synchronized
     private fun replaceInstalled(
-        core: GameCore, source: GameCoreSource, partial: File, origin: String, checkActive: () -> Unit,
+        core: GameCore, source: GameCoreSource, partial: File, origin: String, archiveSha256: String,
+        checkActive: () -> Unit,
     ): File {
         checkActive()
         if (source.experimentalProfile == null) migrateLegacyBuildbot(core)
@@ -423,7 +431,8 @@ class GameCoreManager @Inject constructor(
         try {
             checkActive()
             writeCoreLocalMetadata(stagedInfo,
-                json.encodeToString(GameCoreInfo.serializer(), GameCoreInfo(origin, System.currentTimeMillis())),
+                json.encodeToString(GameCoreInfo.serializer(),
+                    GameCoreInfo(origin, System.currentTimeMillis(), archiveSha256.lowercase())),
                 MAX_CORE_INFO_BYTES, checkActive)
             checkActive()
             GameCoreSlotTransaction(slot, core.id, checkActive).install(partial, stagedInfo, backupActive)
@@ -451,6 +460,66 @@ class GameCoreManager @Inject constructor(
             temporary.delete()
             throw error
         }
+    }
+
+    /**
+     * Downloadable slots of [core] that hold an installed binary: the signed public variants and
+     * an accepted buildbot core. Local imports and retired diagnostic slots have no source to
+     * update from and are left alone.
+     */
+    fun installedUpdatableSources(core: GameCore): List<GameCoreSource> {
+        val currentAbi = abi ?: return emptyList()
+        if (core.supportedAbis.isNotEmpty() && currentAbi !in core.supportedAbis) return emptyList()
+        return (GameCoreSource.publicVariants + GameCoreSource.BUILDBOT)
+            .filter { it.supportsCore(core, currentAbi) && installed(core, it) != null }
+            .distinctBy { file(core, it).path }
+    }
+
+    /**
+     * Whether [source] offers a different build than the installed one. A signed core is current
+     * when the channel's archive digest equals the recorded one; installs without a recorded
+     * digest and buildbot cores (unversioned nightlies) are always refreshed.
+     */
+    suspend fun updateAvailable(core: GameCore, source: GameCoreSource): Boolean {
+        if (source == GameCoreSource.BUILDBOT) return true
+        val currentAbi = abi ?: return false
+        // Never report "current" just because the signed channel could not be reached.
+        if (!channel.available) throw IOException("Signed core channel unavailable")
+        val found = channel.build(core, currentAbi, source) ?: return false
+        val recorded = info(core, source)?.archiveSha256.orEmpty()
+        return recorded.isEmpty() || !recorded.equals(found.build.sha256, ignoreCase = true)
+    }
+
+    /**
+     * Brings every already loaded core to the newest build of the slot it was loaded from, one
+     * core after another. Cores that are not loaded are never fetched, and a failure of one core
+     * does not stop the others. [onCore] reports the core being checked (index from 1).
+     */
+    suspend fun updateInstalled(
+        onCore: (core: GameCore, index: Int, total: Int) -> Unit,
+        onProgress: (core: GameCore, progress: Float?) -> Unit,
+    ): GameCoreUpdateSummary {
+        val targets = GameSystems.cores.flatMap { core -> installedUpdatableSources(core).map { core to it } }
+        var updated = 0
+        var current = 0
+        val failed = mutableListOf<Pair<String, String>>()
+        targets.forEachIndexed { index, (core, source) ->
+            currentCoroutineContext().ensureActive()
+            onCore(core, index + 1, targets.size)
+            try {
+                if (updateAvailable(core, source)) {
+                    download(core, source) { onProgress(core, it) }
+                    updated++
+                } else {
+                    current++
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                failed += core.name to (error.message ?: error.javaClass.simpleName)
+            }
+        }
+        return GameCoreUpdateSummary(updated, current, failed)
     }
 
     /** Where the installed core came from and when, or null (older installs, none). */

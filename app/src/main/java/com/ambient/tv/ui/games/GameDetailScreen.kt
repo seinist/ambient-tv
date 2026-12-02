@@ -47,7 +47,6 @@ import com.ambient.tv.R
 import com.ambient.tv.games.GameCoreExperiment
 import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.library.LibraryGame
-import com.ambient.tv.games.library.coverAspectRatio
 import com.ambient.tv.games.metadata.GameArtworkKind
 import com.ambient.tv.games.metadata.GameMetadata
 import com.ambient.tv.ui.common.ArtworkImage

@@ -49,12 +49,10 @@ import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.metadata.GameNameDatabases
 import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.domain.model.GameBrowseItem
-import com.ambient.tv.games.library.coverModel
 import com.ambient.tv.games.library.backdropModel
 import com.ambient.tv.games.library.GameCoverFormats
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.isSpecified
-import com.ambient.tv.games.library.coverAspectRatio
 import com.ambient.tv.games.library.GameLibraryFolder
 import com.ambient.tv.ui.common.AlphabetBar
 import com.ambient.tv.ui.common.alphabetTrackedLetter

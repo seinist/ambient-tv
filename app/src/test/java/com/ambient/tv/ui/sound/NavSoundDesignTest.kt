@@ -66,4 +66,13 @@ class NavSoundDesignTest {
         assertTrue(NavSoundRenderer.wav(maximum, UiSound.SELECT).size < 1_000_000)
     }
 
+
+    @Test fun audibleLengthIgnoresInaudibleEchoRepeats() {
+        val dry = NavSoundDesign(lengthMs = 100, releaseMs = 100, reverb = 0, echo = 0)
+        assertEquals(200, dry.audibleMs())
+        // 20 % echo with 25 % feedback: 20 %, 5 %, 1.25 % ... only two repeats stay above 2 %.
+        assertEquals(200 + 2 * 180, dry.copy(echo = 20, echoMs = 180, feedback = 25).audibleMs())
+        // The reverb tail wins when it is the longer effect.
+        assertEquals(200 + 800, dry.copy(reverb = 20, tailMs = 800, echo = 20, echoMs = 180, feedback = 25).audibleMs())
+    }
 }

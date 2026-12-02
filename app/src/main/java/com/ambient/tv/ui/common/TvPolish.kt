@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -107,6 +106,8 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -934,10 +935,47 @@ internal fun PulsingArtworkPlaceholder() {
     )
 }
 
+/** Tiny frames get the small label; same limits the card has always used. */
+internal fun artworkFallbackCompact(maxWidth: Dp, maxHeight: Dp): Boolean =
+    maxWidth < 96.dp || maxHeight < 64.dp
+
+/** Room for an emblem plus at least one readable title line; otherwise the emblem alone. */
+internal fun artworkFallbackShowsTitle(hasTitle: Boolean, maxWidth: Dp, maxHeight: Dp): Boolean =
+    hasTitle && maxWidth >= 88.dp && maxHeight >= 112.dp
+
+internal fun artworkFallbackTitleLines(maxHeight: Dp): Int = if (maxHeight >= 170.dp) 3 else 2
+
+/**
+ * Top edges of the emblem and title, exactly as `Arrangement.spacedBy(spacing, CenterVertically)`
+ * places them in a column of [total] height: stacked with [spacing], the group centered.
+ */
+internal fun artworkFallbackColumnPositions(total: Int, sizes: IntArray, spacing: Int): IntArray {
+    val positions = IntArray(sizes.size)
+    var occupied = 0
+    var lastSpace = 0
+    for (index in sizes.indices) {
+        positions[index] = minOf(occupied, total - sizes[index])
+        lastSpace = minOf(spacing, total - positions[index] - sizes[index])
+        occupied = positions[index] + sizes[index] + lastSpace
+    }
+    occupied -= lastSpace
+    if (occupied < total) {
+        val group = Alignment.CenterVertically.align(0, total - occupied)
+        for (index in positions.indices) positions[index] += group
+    }
+    return positions
+}
+
 /**
  * The one card face for artwork that is missing or failed: the same gradient fill on every
  * system. An optional [icon] (e.g. a game system's emblem) sits above the title; tiny frames
  * keep only the icon, which then identifies the card on its own.
+ *
+ * The frame size decides label style, title lines and emblem size. That used to need one
+ * subcomposition per card during layout. It is now decided in the measure pass of a plain
+ * Layout: every text variant is composed as a normal child and only the one that fits is
+ * measured and placed (an unmeasured child is neither laid out nor drawn). Sizes and positions
+ * follow the former Box + Column to the pixel.
  */
 @Composable
 internal fun ArtworkFallback(
@@ -946,55 +984,115 @@ internal fun ArtworkFallback(
     iconModifier: Modifier = Modifier,
     preserveIconColors: Boolean = false,
 ) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.surfaceVariant,
-                        MaterialTheme.colorScheme.surface,
-                    ),
+    val frame = Modifier
+        .fillMaxSize()
+        .background(
+            Brush.verticalGradient(
+                listOf(
+                    MaterialTheme.colorScheme.surfaceVariant,
+                    MaterialTheme.colorScheme.surface,
                 ),
             ),
-        contentAlignment = Alignment.Center,
-    ) {
-        val compact = maxWidth < 96.dp || maxHeight < 64.dp
-        if (icon == null) {
-            Text(
-                text = title.ifBlank { "?" }.take(42),
-                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-                maxLines = if (compact) 2 else 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(if (compact) 2.dp else 14.dp),
-            )
-            return@BoxWithConstraints
+        )
+    // Each label exists once per variant, but only one variant is placed. The card itself carries
+    // the text for accessibility and tests, so the title is exposed exactly once, as before.
+    val silent = Modifier.clearAndSetSemantics { }
+    fun spoken(value: String) = Modifier.semantics { text = androidx.compose.ui.text.AnnotatedString(value) }
+    if (icon == null) {
+        val label = title.ifBlank { "?" }.take(42)
+        androidx.compose.ui.layout.Layout(
+            content = {
+                // 0: compact frame, 1: regular frame.
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(2.dp).then(silent),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(14.dp).then(silent),
+                )
+            },
+            modifier = frame.then(spoken(label)),
+        ) { measurables, constraints ->
+            val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth.toDp() else Dp.Infinity
+            val maxHeight = if (constraints.hasBoundedHeight) constraints.maxHeight.toDp() else Dp.Infinity
+            val text = measurables[if (artworkFallbackCompact(maxWidth, maxHeight)) 0 else 1]
+                .measure(constraints.copy(minWidth = 0, minHeight = 0))
+            val width = maxOf(constraints.minWidth, text.width)
+            val height = maxOf(constraints.minHeight, text.height)
+            layout(width, height) {
+                text.place(Alignment.Center.align(IntSize(text.width, text.height), IntSize(width, height), layoutDirection))
+            }
         }
-        // Room for an emblem plus at least one readable title line; otherwise the emblem alone.
-        val withTitle = title.isNotBlank() && maxWidth >= 88.dp && maxHeight >= 112.dp
-        val iconSize = minOf(maxWidth, maxHeight) * if (withTitle) .34f else .5f
-        // Read the constraints here: the Column's own scope cannot reach BoxWithConstraints'.
-        val titleLines = if (maxHeight >= 170.dp) 3 else 2
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
-            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
+        return
+    }
+    val hasTitle = title.isNotBlank()
+    androidx.compose.ui.layout.Layout(
+        content = {
+            // 0: emblem; with a title also 1: two title lines, 2: three title lines.
             androidx.compose.material3.Icon(
                 icon,
                 contentDescription = null,
-                modifier = Modifier.size(iconSize).then(iconModifier),
+                modifier = iconModifier,
                 tint = if (preserveIconColors) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (withTitle) Text(
-                text = title.take(42),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = titleLines,
-                overflow = TextOverflow.Ellipsis,
+            if (hasTitle) {
+                val text = title.take(42)
+                for (lines in 2..3) Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = lines,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = silent,
+                )
+            }
+        },
+        modifier = if (hasTitle) frame.then(spoken(title.take(42))) else frame,
+    ) { measurables, constraints ->
+        val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth.toDp() else Dp.Infinity
+        val maxHeight = if (constraints.hasBoundedHeight) constraints.maxHeight.toDp() else Dp.Infinity
+        val withTitle = artworkFallbackShowsTitle(measurables.size > 1, maxWidth, maxHeight)
+        // The former Column filled the frame and had 12/10 dp padding and 10 dp spacing.
+        val paddingX = 12.dp.roundToPx()
+        val paddingY = 10.dp.roundToPx()
+        val spacing = 10.dp.roundToPx()
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+        val height = if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
+        val innerWidth = (width - 2 * paddingX).coerceAtLeast(0)
+        val innerHeight = (height - 2 * paddingY).coerceAtLeast(0)
+        // An unbounded frame never occurs for a card; stay finite instead of rounding infinity.
+        val shortSide = minOf(maxWidth, maxHeight).takeIf { it != Dp.Infinity } ?: minOf(width, height).toDp()
+        val emblemSize = (shortSide * if (withTitle) .34f else .5f).roundToPx().coerceAtLeast(0)
+        val emblem = measurables[0].measure(
+            androidx.compose.ui.unit.Constraints.fixed(minOf(emblemSize, innerWidth), minOf(emblemSize, innerHeight)),
+        )
+        val titleText = if (withTitle) {
+            val used = emblem.height + minOf(spacing, (innerHeight - emblem.height).coerceAtLeast(0))
+            measurables[if (artworkFallbackTitleLines(maxHeight) == 3) 2 else 1].measure(
+                androidx.compose.ui.unit.Constraints(maxWidth = innerWidth, maxHeight = (innerHeight - used).coerceAtLeast(0)),
             )
+        } else null
+        val placeables = listOfNotNull(emblem, titleText)
+        val tops = artworkFallbackColumnPositions(
+            innerHeight, IntArray(placeables.size) { placeables[it].height }, spacing,
+        )
+        layout(width, height) {
+            placeables.forEachIndexed { index, placeable ->
+                placeable.place(
+                    paddingX + Alignment.CenterHorizontally.align(placeable.width, innerWidth, layoutDirection),
+                    paddingY + tops[index],
+                )
+            }
         }
     }
 }

@@ -1340,6 +1340,12 @@ private data class PendingPlaybackStart(
     val failure: com.ambient.tv.data.browse.PlaybackAccessResult? = null,
 )
 
+/**
+ * Handheld page cross-fade when no view transition style is chosen. It was 700 ms, during which
+ * both pages are composed and drawn; a short fade reads as responsive and shortens that overlap.
+ */
+private const val HANDHELD_ROUTE_FADE_MS = 220
+
 @Composable
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 private fun AmbientTvApp(
@@ -3116,35 +3122,35 @@ private fun AmbientTvApp(
                         if (!handheld || viewTransitionStyleKey != "off" || radioSectionTransitionIsInstant(
                                 initialState.destination.route, targetState.destination.route,
                             )) EnterTransition.None
-                        else fadeIn(tween(700))
+                        else fadeIn(tween(HANDHELD_ROUTE_FADE_MS))
                     },
                     exitTransition = {
                         if (!handheld || viewTransitionStyleKey != "off" || radioSectionTransitionIsInstant(
                                 initialState.destination.route, targetState.destination.route,
                             )) ExitTransition.None
-                        else fadeOut(tween(700))
+                        else fadeOut(tween(HANDHELD_ROUTE_FADE_MS))
                     },
                     // Pop and predictive-back pops default to Navigation's own scale-out
                     // animation (page shrinks, parent shows behind); keep TV atomic here too.
                     popEnterTransition = {
                         if (!handheld || viewTransitionStyleKey != "off" || radioSectionTransitionIsInstant(
                                 initialState.destination.route, targetState.destination.route,
-                            )) EnterTransition.None else fadeIn(tween(700))
+                            )) EnterTransition.None else fadeIn(tween(HANDHELD_ROUTE_FADE_MS))
                     },
                     popExitTransition = {
                         if (!handheld || viewTransitionStyleKey != "off" || radioSectionTransitionIsInstant(
                                 initialState.destination.route, targetState.destination.route,
-                            )) ExitTransition.None else fadeOut(tween(700))
+                            )) ExitTransition.None else fadeOut(tween(HANDHELD_ROUTE_FADE_MS))
                     },
                     predictivePopEnterTransition = {
                         if (!handheld || viewTransitionStyleKey != "off" || radioSectionTransitionIsInstant(
                                 initialState.destination.route, targetState.destination.route,
-                            )) EnterTransition.None else fadeIn(tween(700))
+                            )) EnterTransition.None else fadeIn(tween(HANDHELD_ROUTE_FADE_MS))
                     },
                     predictivePopExitTransition = {
                         if (!handheld || viewTransitionStyleKey != "off" || radioSectionTransitionIsInstant(
                                 initialState.destination.route, targetState.destination.route,
-                            )) ExitTransition.None else fadeOut(tween(700))
+                            )) ExitTransition.None else fadeOut(tween(HANDHELD_ROUTE_FADE_MS))
                     },
                 ) {
                     composable(Destinations.INITIAL_SETUP) {

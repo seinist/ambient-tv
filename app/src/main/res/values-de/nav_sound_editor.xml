@@ -25,6 +25,9 @@
     <string name="nav_editor_feedback">Echowiederholung</string>
     <string name="nav_editor_volume">Ereignislautstärke</string>
     <string name="nav_editor_reset">Dieses Ereignis zurücksetzen</string>
+    <string name="nav_editor_apply_all">Vorlage auf alle Ereignisse anwenden</string>
+    <string name="nav_editor_reset_all">Alle Ereignisse zurücksetzen</string>
+    <string name="nav_editor_attack_hint">Der Anschlag ist länger als der Ton, deshalb bleibt er leise. Anschlag verkürzen oder Ton verlängern.</string>
     <string name="nav_editor_export">Exportieren</string>
     <string name="nav_editor_import">Importieren</string>
     <string name="nav_editor_exported">Klangset exportiert.</string>

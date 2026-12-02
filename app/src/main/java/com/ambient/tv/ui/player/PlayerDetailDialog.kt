@@ -668,7 +668,6 @@ internal fun DescriptionLinkButtons(
             if (!com.ambient.tv.BuildConfig.MONOGRAM_NATIVE) null else EntryPointAccessors.fromApplication(
                 context.applicationContext, PlayerDetailTelegramEntryPoint::class.java).telegram()
         }
-        val notFound = stringResource(com.ambient.tv.R.string.monogram_link_not_found)
         telegramLinks.filter { it.chatId != null || telegram != null }.take(8).forEach { link ->
             TvActionButton(
                 text = link.label,
@@ -684,7 +683,10 @@ internal fun DescriptionLinkButtons(
                     else if (telegram != null && link.username != null) scope.launch {
                         val channel = telegram.resolveChannel(link.username)
                         if (channel != null) open(channel.chatId)
-                        else android.widget.Toast.makeText(context, notFound, android.widget.Toast.LENGTH_SHORT).show()
+                        else com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                            key = "telegram-link-not-found", message = com.ambient.tv.R.string.monogram_link_not_found,
+                            phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.LIBRARY,
+                        ))
                     }
                 },
                 modifier = Modifier

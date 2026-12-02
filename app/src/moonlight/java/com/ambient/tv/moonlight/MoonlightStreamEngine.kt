@@ -674,8 +674,8 @@ class MoonlightStreamEngine @Inject constructor(
         if (active?.let { it.owner === owner && it.started && !it.cancelled } != true ||
             !localMotionEnabled || caps?.assignmentId != assignment || assignment == 0L || port !in 0..3 || port in remoteControllerPorts ||
             localControllerMask and (1 shl port) == 0 ||
-            (type == MoonBridge.LI_MOTION_TYPE_ACCEL && caps?.accelerometer != true) ||
-            (type == MoonBridge.LI_MOTION_TYPE_GYRO && caps?.gyroscope != true)) 0
+            (type == MoonBridge.LI_MOTION_TYPE_ACCEL && !caps.accelerometer) ||
+            (type == MoonBridge.LI_MOTION_TYPE_GYRO && !caps.gyroscope)) 0
         else motionRequests[port to type]?.first ?: 0
     }
 

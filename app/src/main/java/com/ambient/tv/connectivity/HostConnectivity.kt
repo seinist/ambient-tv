@@ -180,7 +180,11 @@ class HostConnectivity internal constructor(
                 }
             } }.awaitAll().any { it }
         }
+        val before = store.current(check.machine).health
         if (reachable) online(check) else store.offline(check)
+        val after = store.current(check.machine).health
+        if (before != after) com.ambient.tv.diagnostics.DiagnosticLog.info("hosts",
+            "${check.machine}: $before -> $after (${targets.count { tunnelled(it.host) }}/${targets.size} probe targets via WireGuard)")
         store.current(check.machine).health == HostHealth.ONLINE
     }
 

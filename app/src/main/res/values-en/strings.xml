@@ -1891,6 +1891,9 @@
     <string name="nav_editor_feedback">Echo feedback</string>
     <string name="nav_editor_volume">Event volume</string>
     <string name="nav_editor_reset">Reset this event</string>
+    <string name="nav_editor_apply_all">Apply preset to all events</string>
+    <string name="nav_editor_reset_all">Reset all events</string>
+    <string name="nav_editor_attack_hint">The attack is longer than the tone, so it stays quiet. Shorten the attack or lengthen the tone.</string>
     <string name="nav_editor_export">Export</string>
     <string name="nav_editor_import">Import</string>
     <string name="nav_editor_exported">Sound set exported.</string>
@@ -2372,6 +2375,7 @@
     <string name="monogram_error_account_changed">The Monogram account or channel membership changed</string>
     <string name="monogram_error_media_unavailable">This Monogram media is unavailable</string>
     <string name="monogram_error_flood_wait">Telegram asks for a pause of %1$d s. Please try again shortly.</string>
+    <string name="monogram_notice_flood_wait">Telegram asks for a pause of %1$s s. Please try again shortly.</string>
     <string name="monogram_error_session_lost">Telegram ended this sign-in (%1$s). Please sign in again.</string>
     <string name="monogram_error_media_protected">This post restricts media playback</string>
     <string name="monogram_error_media_open">Monogram media could not be opened</string>
