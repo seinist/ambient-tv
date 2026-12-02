@@ -210,6 +210,17 @@ internal fun mpvSvpAppliedMode(requested: String, qualityCleared: Boolean): Stri
     if (requested == "quality" && !qualityCleared) MPV_SVP_PROBE_MODE else requested
 
 /**
+ * Whether a passed quality probe still covers an edited option set. The probe runs
+ * [MPV_SVP_PROBE_MODE] with [svpProbeOptions], which drops the detail values (artifacts, scene,
+ * algorithm, block, overlap, pel, search). An edit of only those would repeat the identical
+ * probe, so its verdict stays; everything the probe does depend on asks for a new one.
+ */
+internal fun mpvSvpQualityProbeStillValid(before: MpvImageOptions, after: MpvImageOptions): Boolean =
+    before.svpMode == "quality" && after.svpMode == "quality" &&
+        before.frameTransport == after.frameTransport &&
+        svpProbeOptions(before.svp) == svpProbeOptions(after.svp)
+
+/**
  * Quality did not hold. Live options switch to the lighter preset that is still
  * running. Saved settings take that same mode when they still say quality, or
  * when the user is saving image defaults. Otherwise the stored preset is left
