@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -232,6 +233,47 @@ class SystemModulePackageTest(unittest.TestCase):
             with dependencies({"libmpv.so": {"libavcodec.so"}, "libavcodec.so": {"libavutil.so"}}):
                 entry = packages.native_module(mpv, "mpv", 1, [apk], [notice], 1)[0]
             self.assertEqual(set(entry["hostNativeSha256"]), {"libavcodec.so", "libavutil.so"})
+
+    def test_projectm_presets_travel_as_one_pack_whatever_their_names(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            apk = root / "full.apk"
+            odd = "presets/Aderrasi - Airhandler (Menagerie Mix), v2 & 'more' [x]!.milk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                for abi in packages.ABIS:
+                    for name in ("libprojectM-4.so", "libambientprojectm.so", "libc++_shared.so"):
+                        archive.writestr(f"lib/{abi}/{name}", f"{name}-{abi}".encode())
+                archive.writestr("assets/projectm/index.txt", "x.milk\n")
+                archive.writestr("assets/projectm/" + odd, "preset")
+                archive.writestr("assets/projectm/textures/noise.png", b"png")
+                archive.writestr("assets/other/keep.txt", "not ours")
+            notice = root / "NOTICE"
+            notice.write_text("licence")
+            first, second = root / "a", root / "b"
+            first.mkdir()
+            second.mkdir()
+            with dependencies({}):
+                entries = packages.native_module(first, "projectm", 1, [apk], [notice], 1)
+                again = packages.native_module(second, "projectm", 1, [apk], [notice], 1)
+            self.assertEqual(entries, again)
+            with zipfile.ZipFile(first / entries[0]["asset"]) as archive:
+                self.assertEqual(sorted(archive.namelist()), [
+                    "assets/projectm/pack.zip", "lib/libambientprojectm.so", "lib/libprojectM-4.so", "licenses/NOTICE"])
+                with zipfile.ZipFile(io.BytesIO(archive.read("assets/projectm/pack.zip"))) as pack:
+                    self.assertEqual(sorted(pack.namelist()), sorted(["index.txt", odd, "textures/noise.png"]))
+                    self.assertEqual(pack.read(odd), b"preset")
+            # An APK without the assets (libraries only) still yields a package, without a pack.
+            bare = root / "bare.apk"
+            with zipfile.ZipFile(bare, "w") as archive:
+                for abi in packages.ABIS:
+                    for name in ("libprojectM-4.so", "libambientprojectm.so"):
+                        archive.writestr(f"lib/{abi}/{name}", b"x")
+            third = root / "c"
+            third.mkdir()
+            with dependencies({}):
+                entry = packages.native_module(third, "projectm", 1, [bare], [notice], 1)[0]
+            with zipfile.ZipFile(third / entry["asset"]) as archive:
+                self.assertNotIn("assets/projectm/pack.zip", archive.namelist())
 
     def test_catalog_matches_the_app_side_schema(self):
         with tempfile.TemporaryDirectory() as root:

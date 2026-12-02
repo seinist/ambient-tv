@@ -10,6 +10,7 @@ the Spotify receiver, the Moonlight core, the Vulkan Slang runtime, MPV, SVP, pr
 """
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
@@ -115,6 +116,32 @@ def validate_package_paths(names, abi):
         raise ValueError("Module ZIP contains no payload")
 
 
+# Data files of an engine, taken from the Full APK as one deterministic ZIP inside the package:
+# engine -> (APK folder, path of the pack inside the package). The file names inside can contain
+# characters a package path may not, so they are never package paths themselves.
+ASSET_PACKS = {
+    "projectm": ("assets/projectm/", "assets/projectm/pack.zip"),
+}
+
+
+def asset_pack(archive, names, folder):
+    """All APK entries below [folder] as one stored, sorted ZIP with fixed timestamps; None if empty."""
+    members = sorted(name for name in names if name.startswith(folder) and not name.endswith("/"))
+    if not members:
+        return None
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED, allowZip64=False) as pack:
+        for name in members:
+            relative = name[len(folder):]
+            if relative.startswith("/") or "\\" in relative or any(part in ("", ".", "..") for part in relative.split("/")):
+                raise ValueError(f"unsafe asset path: {name}")
+            info = zipfile.ZipInfo(relative, (1980, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = 0o100444 << 16
+            pack.writestr(info, archive.read(name))
+    return buffer.getvalue()
+
+
 def native_dependencies(data, name):
     import tempfile
     with tempfile.NamedTemporaryFile() as f:
@@ -152,6 +179,11 @@ def native_module(out, module, version, apks, licenses, interface, abis=ABIS):
                     raise ValueError(f"duplicate APK ABI: {abi}")
                 seen.add(abi)
                 files = {"lib/" + name: archive.read(prefix + name) for name in roots}
+                if module in ASSET_PACKS:
+                    folder, target = ASSET_PACKS[module]
+                    pack = asset_pack(archive, names, folder)
+                    if pack is not None:
+                        files[target] = pack
                 shared = {}
                 visited = set()
 

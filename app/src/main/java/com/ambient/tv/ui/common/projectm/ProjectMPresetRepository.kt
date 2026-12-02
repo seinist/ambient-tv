@@ -13,7 +13,10 @@ data class ProjectMPreset(val assetPath: String) {
 }
 
 internal class ProjectMPresetRepository(private val context: Context) {
-    private val assetManager get() = context.assets
+    // The APK's assets, or the preset pack of a loaded projectM engine package.
+    private val source: ProjectMAssetSource by lazy {
+        ProjectMAvailability.presetPack()?.let(::PackProjectMAssets) ?: ApkProjectMAssets(context.assets)
+    }
     // Presets are immutable APK assets. Share a bounded decoded-text cache across views.
     private companion object {
         val dataCache = object : LruCache<String, String>(2 * 1024 * 1024) {
@@ -24,7 +27,7 @@ internal class ProjectMPresetRepository(private val context: Context) {
 
     val presets: List<ProjectMPreset> by lazy {
         runCatching {
-            assetManager.open("projectm/index.txt").bufferedReader().useLines { lines ->
+            source.open("index.txt").bufferedReader().useLines { lines ->
                 lines.map(String::trim)
                     .filter { it.isNotBlank() && it.endsWith(".milk", ignoreCase = true) }
                     .map(::ProjectMPreset)
@@ -41,7 +44,7 @@ internal class ProjectMPresetRepository(private val context: Context) {
     fun readPreset(preset: ProjectMPreset): String? {
         dataCache.get(preset.assetPath)?.let { return it }
         return runCatching {
-            assetManager.open("projectm/presets/${preset.assetPath}").bufferedReader().use { it.readText() }
+            source.open("presets/${preset.assetPath}").bufferedReader().use { it.readText() }
         }.getOrNull()?.also { dataCache.put(preset.assetPath, it) }
     }
 
@@ -49,7 +52,7 @@ internal class ProjectMPresetRepository(private val context: Context) {
         // Immutable, versioned directory for each pack; APK upgrades cannot accidentally
         // reuse a stale .ready marker. Legacy APKs use their install/update timestamp.
         val version = runCatching {
-            assetManager.open("projectm/textures-version.txt").bufferedReader().use { it.readText().trim() }
+            source.open("textures-version.txt").bufferedReader().use { it.readText().trim() }
                 .takeIf { it.matches(Regex("[0-9a-f]{40}")) }
         }.getOrNull() ?: runCatching {
             @Suppress("DEPRECATION")
@@ -63,7 +66,7 @@ internal class ProjectMPresetRepository(private val context: Context) {
         runCatching {
             staging.deleteRecursively()
             check(staging.mkdirs())
-            copyAssetTree("projectm/textures", staging)
+            source.copyTree("textures", staging)
             File(staging, ".ready").writeText(version)
             // Publish only the fully extracted pack. The target is not in use without a marker.
             if (target.exists()) check(target.deleteRecursively())
@@ -71,16 +74,6 @@ internal class ProjectMPresetRepository(private val context: Context) {
             target
         }.onFailure { staging.deleteRecursively() }.getOrNull()
     }
-
-    private fun copyAssetTree(assetPath: String, target: File) {
-        val children = assetManager.list(assetPath).orEmpty()
-        if (children.isEmpty()) {
-            target.parentFile?.mkdirs()
-            assetManager.open(assetPath).use { input -> target.outputStream().use(input::copyTo) }
-            return
-        }
-        target.mkdirs()
-        children.forEach { name -> copyAssetTree("$assetPath/$name", File(target, name)) }
     }
 }
 

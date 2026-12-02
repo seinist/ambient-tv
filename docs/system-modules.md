@@ -185,6 +185,16 @@ the places that name it:
 
 The preset panel and its player-panel entry only appear while projectM renders.
 
+**Presets and textures (about 33 MB) travel with the engine.** The packaging
+script puts everything below the APK's `assets/projectm/` into one deterministic
+ZIP inside the package (`assets/projectm/pack.zip`); preset names contain
+characters a package path may not, so they are never package paths themselves.
+A Modular build leaves `assets/projectm/` out of the APK. `ProjectMPresetRepository`
+reads through `ProjectMAssetSource`: the APK's assets exactly as before, or the
+pack of the loaded engine package. Texture names are checked before they are
+written to the app's files. A build that embeds projectM and never downloaded
+anything reads its APK assets without loading any library, as before.
+
 ### Game engine (LibretroDroid): where it becomes visible
 
 Engine: `liblibretrodroid.so`. Reviewed patch

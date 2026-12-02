@@ -304,6 +304,8 @@ val optionalShaderAssetRoot = layout.buildDirectory.dir("generated/filteredMainA
 val prepareFilteredMainAssets = tasks.register<Sync>("prepareFilteredMainAssets") {
     from(layout.projectDirectory.dir("src/main/assets")) {
         exclude("games/slang/upstream/**", "games/slang/hdr-derived/**")
+        // A Modular build ships projectM's presets and textures in the projectM engine package.
+        if ("projectm" in externalModules) exclude("projectm/**")
     }
     into(optionalShaderAssetRoot)
 }

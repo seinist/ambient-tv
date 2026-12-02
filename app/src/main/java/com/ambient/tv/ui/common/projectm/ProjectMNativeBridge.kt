@@ -79,13 +79,28 @@ object ProjectMAvailability {
     /** Visualizer modes the UI offers: without "projectm" while projectM is not shown. */
     fun offered(modes: List<String>): List<String> = if (shown) modes else modes.filter { it != "projectm" }
 
+    @Volatile private var loadedPack: java.io.File? = null
+
+    /**
+     * The preset pack of the loaded engine package, or null to read presets from the APK. Only
+     * where a package can be involved does this load the engine first; a build that embeds
+     * projectM and never downloaded anything reads its APK assets without loading any library.
+     */
+    fun presetPack(): java.io.File? {
+        if (com.ambient.tv.modules.SystemModuleAvailability.external(engine) ||
+            com.ambient.tv.modules.SystemModuleHost.hasPackageStorage) status
+        return loadedPack
+    }
+
     private val status: ProjectMRuntimeStatus by lazy {
         // A verified, downloaded engine package replaces the embedded libraries for this process.
         // Without one (the normal case) they load exactly as before. The players find projectM's
         // audio tap only in an already loaded library, so there is never a second copy.
         var external = false
         val packageFailure = runCatching {
-            external = shown && com.ambient.tv.modules.SystemModuleHost.loadSelected(engine) != null
+            val loaded = if (shown) com.ambient.tv.modules.SystemModuleHost.loadSelected(engine) else null
+            external = loaded != null
+            loadedPack = loaded?.assets?.let { java.io.File(it, "projectm/pack.zip") }?.takeIf { it.isFile }
         }.exceptionOrNull()
         val load: (String) -> Unit = if (external) { _: String -> } else System::loadLibrary
         (if (packageFailure != null) ProjectMRuntimeStatus(false, error = "engine package: ${packageFailure.javaClass.simpleName}")
