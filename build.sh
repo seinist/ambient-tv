@@ -7,6 +7,8 @@
 #   ./build.sh release-arm    # release APKs for arm64-v8a and armeabi-v7a only
 #   ./build.sh release-modular     # Full APKs + engine packages (dist/, dist/engines/), then
 #   ./build.sh release-modular-arm # APKs without the migrated engines (dist/modular/)
+#   ./build.sh release-modular-x86_64  # the same for one ABI only (also -arm64, -armv7, -x86);
+#                                      # x86_64 is the quick build for an emulator on a PC
 #                             ENGINE_PACKAGES=1 with release/release-arm also writes the engine
 #                             packages of the downloadable system libraries to dist/engines/.
 #   ./build.sh arm64          # arm64-v8a release APK only
@@ -1112,6 +1114,7 @@ build_release_variant() {
     package_release_variant_output "$variant" "$ROOT_DIR/app/build/outputs/apk/release"
     UPDATE_APKS+=("$LAST_BUILT_APK")
     generate_release_update_manifest
+    package_engine_packages
 }
 
 find_adb_binary() {
@@ -1397,14 +1400,17 @@ sign_local_engine_catalogs() {
     export MODULES_LOCAL_PUBLIC_KEY
 }
 
+# "$@" is the Full build to run twice: build_release [arm-only], or build_release_variant
+# <label> <abi> for a single ABI (for example x86_64 for an emulator).
 build_release_modular() {
     local full_dist="$DIST_DIR"
+    [[ $# -gt 0 ]] || set -- build_release
     export MODULE_PACKAGING=full
-    ENGINE_PACKAGES=1 build_release "$@"
+    ENGINE_PACKAGES=1 "$@"
     sign_local_engine_catalogs "$full_dist/engines"
     export MODULE_PACKAGING=modular
     DIST_DIR="$full_dist/modular"
-    ENGINE_PACKAGES=0 build_release "$@"
+    ENGINE_PACKAGES=0 "$@"
     log "Modular APKs: $DIST_DIR   Full APKs: $full_dist   Engine packages: $full_dist/engines"
     if [[ -n "${MODULES_LOCAL_PUBLIC_KEY:-}" ]]; then
         log "Local test build. Put the packages on the device, then Settings > System libraries > install:
@@ -1609,7 +1615,7 @@ print_usage() {
     cat <<EOT
 Usage: $0 <command> [args]
 
-Android: debug, release, release-arm, release-modular, release-modular-arm, arm64, armv7, x86, x86_64, all, clean, gen-keystore
+Android: debug, release, release-arm, release-modular, release-modular-arm, release-modular-{arm64,armv7,x86,x86_64}, arm64, armv7, x86, x86_64, all, clean, gen-keystore
 Deploy: arm64-adb, armv7-adb, x86-adb, x86_64-adb [adb-ip[:port]]
 Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
@@ -1737,7 +1743,7 @@ fi
 # Reserve one version for the entire local invocation, including all APKs in "all".
 # The wrapper holds an inter-process lock and commits only after this script exits successfully.
 case "$MODE" in
-    debug|release|release-arm|release-modular|release-modular-arm|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
+    debug|release|release-arm|release-modular|release-modular-arm|release-modular-arm64|release-modular-armv7|release-modular-x86|release-modular-x86_64|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
         if [[ -z "${AMBIENT_TV_LOCAL_BUILD_CODE:-}" && -z "${CI:-}" && -z "${ORG_GRADLE_PROJECT_versionCode:-}" ]]; then
             exec python3 "$ROOT_DIR/scripts/local_build_version.py" "$ROOT_DIR" "$@"
         fi
@@ -1770,7 +1776,19 @@ case "$MODE" in
         build_release_modular
         ;;
     release-modular-arm)
-        build_release_modular arm-only
+        build_release_modular build_release arm-only
+        ;;
+    release-modular-arm64)
+        build_release_modular build_release_variant "ARM64" "arm64-v8a"
+        ;;
+    release-modular-armv7)
+        build_release_modular build_release_variant "ARMV7" "armeabi-v7a"
+        ;;
+    release-modular-x86)
+        build_release_modular build_release_variant "X86" "x86"
+        ;;
+    release-modular-x86_64)
+        build_release_modular build_release_variant "X86_64" "x86_64"
         ;;
     arm64|arm64-v8a)
         build_release_variant "ARM64" "arm64-v8a"

@@ -420,8 +420,9 @@ its migration is complete; so far that is the Spotify receiver. Every other
 engine stays in the APK in both builds. `BuildConfig.EXTERNAL_MODULES` carries
 the list; `SystemModuleAvailability.external()` and `bundled()` read it.
 
-`./build.sh release-modular` (or `release-modular-arm`) runs both builds with
-one version: the unchanged Full APKs into `dist/`, the engine packages cut out
+`./build.sh release-modular` (or `release-modular-arm`; for one ABI only
+`release-modular-arm64`, `-armv7`, `-x86`, `-x86_64`, the last being the quick
+build for an emulator on a PC) runs both builds with one version: the unchanged Full APKs into `dist/`, the engine packages cut out
 of them into `dist/engines/`, then the Modular APKs into `dist/modular/`.
 
 Still open:
