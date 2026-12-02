@@ -275,6 +275,16 @@ class SystemModulePackageTest(unittest.TestCase):
             with zipfile.ZipFile(third / entry["asset"]) as archive:
                 self.assertNotIn("assets/projectm/pack.zip", archive.namelist())
 
+    def test_only_j2v8_may_carry_a_foreign_soname(self):
+        import subprocess
+        def readelf(soname):
+            return mock.patch.object(subprocess, "check_output",
+                                     return_value=f" 0x1 (NEEDED) Shared library: [libc.so]\n 0xe (SONAME) Library soname: [{soname}]\n")
+        with readelf("libj2v8-android-arm64-v8a.so"):
+            self.assertEqual(packages.native_dependencies(b"elf", "libj2v8.so"), {"libc.so"})
+        with readelf("libother.so"), self.assertRaisesRegex(ValueError, "SONAME"):
+            packages.native_dependencies(b"elf", "libmpv.so")
+
     def test_catalog_matches_the_app_side_schema(self):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)

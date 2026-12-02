@@ -183,13 +183,18 @@ val vlcHostLoader = vulkanVlcAar.isFile && ZipFile(vulkanVlcAar).use { aar ->
         }
     } == true
 }
+// J2V8 (the YouTube engine's JavaScript runtime) can leave the APK only when the fetched SmartTube
+// sources carry the loader hook written by scripts/patch_smarttube_compat.py.
+val j2v8HostLoader = rootProject.findProject(":j2v8") != null &&
+    rootProject.file("third_party/smarttube/SharedModules/j2v8/src/main/java/com/eclipsesource/v8/AmbientNativeLoader.java").isFile
 val modulePackaging = providers.gradleProperty("MODULE_PACKAGING")
     .orElse(providers.environmentVariable("MODULE_PACKAGING")).orElse("full").get()
 require(modulePackaging in setOf("full", "modular")) { "MODULE_PACKAGING=$modulePackaging is unknown; use \"full\" or \"modular\"" }
 val externalModules: List<String> = if (modulePackaging == "modular")
     listOf("spotify", "moonlight", "shaders", "mpv", "svp", "projectm", "libretrodroid", "ffmpeg") +
         // VLC can leave the APK only with the loader hook; otherwise it stays embedded.
-        (if (vlcHostLoader) listOf("vlc") else emptyList())
+        (if (vlcHostLoader) listOf("vlc") else emptyList()) +
+        (if (j2v8HostLoader) listOf("smarttube") else emptyList())
 else emptyList()
 // Local testing only: ./build.sh release-modular signs the engine packages it builds with a key
 // that exists only on that machine, and the Modular APK of the same run accepts exactly that key
@@ -413,6 +418,7 @@ android {
         buildConfigField("String", "EXTERNAL_MODULES", quotedBuildConfigString(externalModules.joinToString(",")))
         buildConfigField("boolean", "VLC_BUNDLED", "true")
         buildConfigField("boolean", "VLC_HOST_LOADER", vlcHostLoader.toString())
+        buildConfigField("boolean", "J2V8_HOST_LOADER", j2v8HostLoader.toString())
         buildConfigField("boolean", "LIBRETRODROID_BUNDLED", "true")
         buildConfigField("boolean", "SMARTTUBE_BUNDLED", (rootProject.findProject(":youtubeapi") != null).toString())
         buildConfigField("boolean", "MOONLIGHT_MODULE_BUNDLED", moonlightNative.toString())
@@ -615,6 +621,7 @@ android {
             if ("projectm" in externalModules) excludes += setOf("**/libprojectM-4.so", "**/libambientprojectm.so")
             if ("libretrodroid" in externalModules) excludes += "**/liblibretrodroid.so"
             if ("vlc" in externalModules) excludes += setOf("**/libvlc.so", "**/libvlcjni.so")
+            if ("smarttube" in externalModules) excludes += "**/libj2v8.so"
             if ("ffmpeg" in externalModules) excludes += listOf("avcodec", "avformat", "avfilter", "avutil", "swresample",
                 "swscale", "avdevice", "postproc", "placebo").map { "**/lib$it.so" }
             // An earlier full Vulkan build may leave a 6+ MB native library in

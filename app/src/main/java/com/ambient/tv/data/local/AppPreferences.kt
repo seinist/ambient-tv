@@ -101,7 +101,10 @@ class AppPreferences @Inject constructor(
     /** Watch Next and preview channels on the Android TV home screen. */
     var launcherIntegrationEnabled: Boolean by booleanPref("launcher_integration_enabled", true)
 
-    var trailersEnabled: Boolean by booleanPref("trailers_enabled", true)
+    var trailersEnabled: Boolean
+        // Trailers play through the YouTube engine; off while it is not on this installation.
+        get() = com.ambient.tv.youtube.YouTubeEngineModule.present && prefs.getBoolean("trailers_enabled", true)
+        set(value) = prefs.edit { putBoolean("trailers_enabled", value) }
     var trailerLanguage: String
         get() = prefs.getString("trailer_language", "auto").orEmpty().takeIf { it in setOf("auto", "de", "en") } ?: "auto"
         set(value) = prefs.edit { putString("trailer_language", value) }
@@ -463,7 +466,11 @@ class AppPreferences @Inject constructor(
                 "emby:${profile.id}" !in loginRejected
         }
 
-    var youtubeEnabled: Boolean by booleanPref(KEY_YOUTUBE_ENABLED, false)
+    var youtubeEnabled: Boolean
+        // Off while the YouTube engine is not on this installation (Modular build): every menu,
+        // row and search checks this. The stored switch is kept and applies again afterwards.
+        get() = com.ambient.tv.youtube.YouTubeEngineModule.present && prefs.getBoolean(KEY_YOUTUBE_ENABLED, false)
+        set(value) = prefs.edit { putBoolean(KEY_YOUTUBE_ENABLED, value) }
 
     var spotifyEnabled: Boolean
         // Off in builds without Spotify (SPOTIFY_NATIVE): every menu, row and search checks this.

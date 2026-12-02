@@ -1356,6 +1356,11 @@ PY
                 "$ROOT_DIR"/.native/libvlcjni-*/COPYING* "$ROOT_DIR"/.native/libvlcjni-*/vlc/AUTHORS
         fi
     fi
+    # J2V8, only when the SmartTube sources carry the loader hook.
+    local j2v8="$ROOT_DIR/third_party/smarttube/SharedModules/j2v8"
+    if [[ "${SKIP_YOUTUBE_ENGINE:-0}" != 1 && -f "$j2v8/src/main/java/com/eclipsesource/v8/AmbientNativeLoader.java" ]]; then
+        package_one smarttube SMARTTUBE_INTERFACE "$j2v8"/LICENSE*
+    fi
     package_one libretrodroid LIBRETRODROID_INTERFACE "$ROOT_DIR"/scripts/patches/libretrodroid/ENGINE-NOTICE.txt \
         "$ROOT_DIR"/third_party/libretrodroid/LICENSE*
     [[ "$packaged" == 1 ]] ||

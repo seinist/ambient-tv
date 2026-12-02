@@ -1874,7 +1874,8 @@ private fun aboutGameComponents(): List<AboutComponent> {
 }
 
 private fun aboutServiceComponents() = listOf(
-    AboutComponent("ST", "SmartTube", BuildConfig.SMARTTUBE_VERSION, R.string.settings_about_role_youtube, "yuliskov / GitHub", BuildConfig.SMARTTUBE_REF.shortRef()),
+    AboutComponent("ST", "SmartTube", BuildConfig.SMARTTUBE_VERSION, R.string.settings_about_role_youtube, "yuliskov / GitHub", BuildConfig.SMARTTUBE_REF.shortRef())
+        .takeIf { com.ambient.tv.youtube.YouTubeEngineModule.present },
     AboutComponent("MSC", "MediaServiceCore", BuildConfig.MEDIA_SERVICE_CORE_REF.shortRef(), R.string.settings_about_role_youtube_core, "yuliskov / GitHub", BuildConfig.MEDIA_SERVICE_CORE_REF.shortRef()),
     AboutComponent("SM", "SharedModules", BuildConfig.SHARED_MODULES_REF.shortRef(), R.string.settings_about_role_shared, "yuliskov / GitHub", BuildConfig.SHARED_MODULES_REF.shortRef()),
 ) + listOfNotNull(

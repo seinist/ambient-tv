@@ -374,6 +374,8 @@ internal fun SettingsHub(
         // Monogram needs the optional native core; normal builds show no Telegram page at all.
         if (category == SettingsCategory.TELEGRAM && !com.ambient.tv.BuildConfig.MONOGRAM_NATIVE) return@filter false
         if (category == SettingsCategory.MOONLIGHT && !com.ambient.tv.moonlight.MoonlightFeature.setupAvailable) return@filter false
+        // YouTube and the trailers that play through it need the YouTube engine.
+        if (category in setOf(SettingsCategory.YOUTUBE, SettingsCategory.TRAILERS) && !com.ambient.tv.youtube.YouTubeEngineModule.present) return@filter false
         // Games need the game engine: RomM, the game settings and the game controls page.
         if (category in setOf(SettingsCategory.ROMM, SettingsCategory.GAMES, SettingsCategory.GAME_CONTROLS) &&
             !com.ambient.tv.games.GameEngine.present) return@filter false

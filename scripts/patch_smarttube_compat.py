@@ -349,6 +349,66 @@ def patch_v8_object_utils_double(path: Path, check: bool) -> bool:
     return True
 
 
+J2V8_HOST_LOADER_CLASS = """package com.eclipsesource.v8;
+
+/**
+ * Ambient TV: lets the host application decide where libj2v8.so is loaded from.
+ * Kept outside LibraryLoader/V8 so that registering a loader does not initialize them.
+ * The loader must load exactly one copy of the library or throw UnsatisfiedLinkError.
+ */
+public final class AmbientNativeLoader {
+    public static volatile Runnable loader;
+
+    private AmbientNativeLoader() {}
+}
+"""
+
+
+def patch_j2v8_host_loader(shared: Path, check: bool) -> list[Path]:
+    """Let the host choose where libj2v8.so is loaded from (downloadable system libraries).
+
+    Without a registered loader the library loads from the APK exactly as before.
+    """
+    directory = shared / "j2v8/src/main/java/com/eclipsesource/v8"
+    loader = directory / "LibraryLoader.java"
+    hook = directory / "AmbientNativeLoader.java"
+    if not loader.is_file():
+        return []
+    legacy = (
+        "        if (PlatformDetector.OS.isAndroid()) {\n"
+        "            System.loadLibrary(\"j2v8\");\n"
+        "            return;\n"
+        "        }\n"
+    )
+    replacement = (
+        "        if (PlatformDetector.OS.isAndroid()) {\n"
+        "            // Ambient TV: a verified engine package may provide the library instead of the APK.\n"
+        "            Runnable ambientLoader = AmbientNativeLoader.loader;\n"
+        "            if (ambientLoader != null) ambientLoader.run();\n"
+        "            else System.loadLibrary(\"j2v8\");\n"
+        "            return;\n"
+        "        }\n"
+    )
+    text = loader.read_text()
+    if check:
+        if legacy in text:
+            die(f"J2V8 host loader hook missing in {loader}")
+        if replacement in text and (not hook.is_file() or hook.read_text() != J2V8_HOST_LOADER_CLASS):
+            die(f"J2V8 host loader class missing or changed: {hook}")
+        return []
+    changed: list[Path] = []
+    if legacy in text:
+        if text.count(legacy) != 1:
+            die(f"ambiguous J2V8 load site in {loader}")
+        loader.write_text(text.replace(legacy, replacement, 1))
+        changed.append(loader)
+    # Only alongside the hooked loader; an upstream that moved the load site keeps the APK library.
+    if replacement in loader.read_text() and (not hook.is_file() or hook.read_text() != J2V8_HOST_LOADER_CLASS):
+        hook.write_text(J2V8_HOST_LOADER_CLASS)
+        changed.append(hook)
+    return changed
+
+
 def patch_format_info_null_fallback(path: Path, check: bool) -> bool:
     """Innertube must run when the legacy player lookup returns null, not only when it is unplayable."""
     if not path.is_file():
@@ -1635,6 +1695,7 @@ def main() -> int:
         changed.append(query_base)
 
     changed.extend(patch_upcoming_streams(msc, args.check))
+    changed.extend(patch_j2v8_host_loader(shared, args.check))
     changed.extend(patch_youtube_auth_device_code_recovery(msc, args.check))
     changed.extend(patch_youtube_auth_device_code_diagnostics(msc, args.check))
 

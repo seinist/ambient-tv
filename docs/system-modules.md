@@ -321,6 +321,26 @@ and for PCM audio Media3 cannot decode. The Full build always uses VLC there,
 as before. Where neither MPV nor the standard player can play a stream, the
 normal playback error appears.
 
+### YouTube engine (J2V8): where it becomes visible
+
+Engine: `libj2v8.so`, the JavaScript runtime SmartTube needs to open any stream
+(about 30 MB per ABI at the current pin; no dependencies beyond the system).
+SmartTube's own code stays in the APK. `scripts/patch_smarttube_compat.py`
+adds the loader hook to J2V8's `LibraryLoader` (verified against the pinned
+SharedModules revision); Gradle detects it (`J2V8_HOST_LOADER`) and only then
+lets a Modular build leave the library out.
+
+`YouTubeEngineModule.present` (always true in the Full build):
+
+- `AppPreferences.youtubeEnabled` (76 call sites: sidebar, Home, search,
+  player entry points, Lounge receiver) and `trailersEnabled` (35 call sites;
+  trailers play through the YouTube engine)
+- settings pages YouTube and Trailers, the credits entry
+- "Add system": YouTube and Trailers are offered when the engine can be
+  installed and then open the install dialog
+
+Stored sign-in and settings are kept while the engine is absent.
+
 ## Interface numbers instead of source fingerprints
 
 A package is bound to the app by a small number per engine, not by a hash of

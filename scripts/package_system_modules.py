@@ -6,7 +6,7 @@ package then contains exactly the libraries the Full build ships. This tool writ
 ABI and the catalog (manifest.json). Signing is separate; this tool never handles a private key.
 
 Engines are added here together with their app-side migration (docs/system-modules.md). So far:
-the Spotify receiver, the Moonlight core, the Vulkan Slang runtime, MPV, SVP, projectM, the game engine (LibretroDroid), FFmpeg and VLC.
+the Spotify receiver, the Moonlight core, the Vulkan Slang runtime, MPV, SVP, projectM, the game engine (LibretroDroid), FFmpeg, VLC and the YouTube engine's JavaScript runtime (J2V8).
 """
 import argparse
 import hashlib
@@ -29,6 +29,7 @@ NATIVE_ROOTS = {
     "projectm": ("libprojectM-4.so", "libambientprojectm.so"),
     "libretrodroid": ("liblibretrodroid.so",),
     "vlc": ("libvlc.so", "libvlcjni.so"),
+    "smarttube": ("libj2v8.so",),
     "ffmpeg": ("libavcodec.so", "libavformat.so", "libavfilter.so", "libavutil.so", "libswresample.so", "libswscale.so"),
 }
 # Parts of an engine that exist only in some builds; packaged when the Full APK contains them.
@@ -48,6 +49,7 @@ HOST_LIBRARIES = {
     "projectm": {"libc++_shared.so"},
     "libretrodroid": {"libc++_shared.so", "libadrenotools.so", "liboboe.so"},
     "vlc": {"libc++_shared.so"},
+    "smarttube": set(),
     "ffmpeg": {"libc++_shared.so", "libass.so", "libfreetype.so", "libharfbuzz.so", "libfribidi.so",
                "libssl.so", "libcrypto.so"},
 }
@@ -142,6 +144,9 @@ def asset_pack(archive, names, folder):
     return buffer.getvalue()
 
 
+SONAME_EXCEPTIONS = {"libj2v8.so"}
+
+
 def native_dependencies(data, name):
     import tempfile
     with tempfile.NamedTemporaryFile() as f:
@@ -150,7 +155,8 @@ def native_dependencies(data, name):
         dynamic = subprocess.check_output(["readelf", "-d", f.name], text=True)
     needed = set(re.findall(r"\(NEEDED\).*?\[(.*?)\]", dynamic))
     sonames = re.findall(r"\(SONAME\).*?\[(.*?)\]", dynamic)
-    if sonames and sonames != [name]:
+    # Upstream J2V8 ships libj2v8.so with a per-ABI SONAME (libj2v8-android-<abi>.so).
+    if sonames and sonames != [name] and name not in SONAME_EXCEPTIONS:
         raise ValueError(f"unexpected SONAME: {name}: {sonames}")
     return needed
 

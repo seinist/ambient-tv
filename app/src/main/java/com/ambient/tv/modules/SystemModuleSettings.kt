@@ -44,6 +44,7 @@ internal fun engineOf(system: com.ambient.tv.ui.common.MediaSystem): SystemModul
     com.ambient.tv.ui.common.MediaSystem.SPOTIFY -> SystemModule.SPOTIFY
     com.ambient.tv.ui.common.MediaSystem.MOONLIGHT -> SystemModule.MOONLIGHT
     com.ambient.tv.ui.common.MediaSystem.ROMM -> SystemModule.LIBRETRODROID
+    com.ambient.tv.ui.common.MediaSystem.YOUTUBE, com.ambient.tv.ui.common.MediaSystem.TRAILERS -> SystemModule.SMARTTUBE
     else -> null
 }
 
@@ -120,6 +121,7 @@ private fun ModuleDialog(initial: SystemModule? = null, dismiss: () -> Unit) {
                     SystemModule.MOONLIGHT -> "Moonlight"
                     SystemModule.LIBRETRODROID -> "LibretroDroid"
                     SystemModule.FFMPEG -> "FFmpeg"
+                    SystemModule.SMARTTUBE -> "YouTube (J2V8)"
                     SystemModule.MONOGRAM -> "Monogram"
                     else -> module.id
                 }

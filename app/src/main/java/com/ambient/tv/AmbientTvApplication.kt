@@ -196,6 +196,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         com.ambient.tv.moonlight.MoonlightNativeLoader.install()
         com.ambient.tv.games.GameEngine.install()
         com.ambient.tv.ui.player.backend.VlcEngine.install()
+        com.ambient.tv.youtube.YouTubeEngineModule.install()
         // Clean private abandoned two-pass media after process death. The
         // directory lock prevents another live process losing its source.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {

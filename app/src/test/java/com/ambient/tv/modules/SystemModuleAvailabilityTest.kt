@@ -197,4 +197,10 @@ class SystemModuleAvailabilityTest {
         assertEquals(com.ambient.tv.ui.player.backend.PlaybackBackend.VLC,
             com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve("vlc"))
     }
+
+    @Test fun youTubeEngineIsPresentInTheFullBuild() {
+        assertTrue(com.ambient.tv.youtube.YouTubeEngineModule.present)
+        assertEquals(SystemModule.SMARTTUBE, engineOf(com.ambient.tv.ui.common.MediaSystem.YOUTUBE))
+        assertEquals(SystemModule.SMARTTUBE, engineOf(com.ambient.tv.ui.common.MediaSystem.TRAILERS))
+    }
 }

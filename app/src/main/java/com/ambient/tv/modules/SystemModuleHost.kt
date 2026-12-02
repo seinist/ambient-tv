@@ -47,6 +47,8 @@ internal object SystemModuleHost {
     const val FFMPEG_INTERFACE = 1
     /** JNI between libVLC's Java side (self-built VLC 4 with the Ambient TV patches) and libvlcjni.so. */
     const val VLC_INTERFACE = 1
+    /** JNI between J2V8's Java side (com.eclipsesource.v8) and libj2v8.so. */
+    const val SMARTTUBE_INTERFACE = 1
 
     /**
      * Packages that must be installed before [module]: they provide libraries it links against.
@@ -131,6 +133,14 @@ internal object SystemModuleHost {
             hostLibraries = setOf("libc++_shared.so"),
             bundledOverrides = setOf("libvlc.so", "libvlcjni.so"),
             hostInterface = VLC_INTERFACE,
+        ))
+        // The YouTube engine's JavaScript runtime; SmartTube's own code stays in the APK. Only
+        // with sources that carry the loader hook.
+        if (BuildConfig.J2V8_HOST_LOADER) put(SystemModule.SMARTTUBE, SystemModuleRuntime.Contract(
+            nativeRoots = setOf("libj2v8.so"),
+            hostLibraries = emptySet(),
+            bundledOverrides = setOf("libj2v8.so"),
+            hostInterface = SMARTTUBE_INTERFACE,
         ))
         // SVP is used from a package only by a build that does not embed it: the mpv/VLC adapters
         // open it by name, and two copies in one process must never happen. No override entry.
