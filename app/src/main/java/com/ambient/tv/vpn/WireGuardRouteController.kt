@@ -34,10 +34,26 @@ class WireGuardRouteController @Inject constructor(
     private val companionConnections: com.ambient.tv.companion.CompanionConnectionStore,
 ) {
     private val gate = Mutex()
+
+    /** Tunnel state changes in the diagnostic log; which hosts it carries, never keys or endpoints. */
+    private fun logTransition(next: WireGuardRouteState) {
+        val previous = _status.value
+        if (previous == next) return
+        val name = when (next) {
+            WireGuardRouteState.Idle -> "idle"
+            WireGuardRouteState.Connecting -> "connecting"
+            WireGuardRouteState.Up -> "up"
+            is WireGuardRouteState.Failed -> "failed"
+        }
+        val hosts = runCatching { tunnelHosts().distinct().joinToString(",") }.getOrDefault("?")
+        if (next is WireGuardRouteState.Failed) com.ambient.tv.diagnostics.DiagnosticLog.warn("wireguard", "tunnel $name (hosts=$hosts)")
+        else com.ambient.tv.diagnostics.DiagnosticLog.info("wireguard", "tunnel $name (hosts=$hosts)")
+    }
     private val _status = MutableStateFlow<WireGuardRouteState>(WireGuardRouteState.Idle)
     val status: StateFlow<WireGuardRouteState> = _status.asStateFlow()
 
     fun note(state: WireGuardRouteState) {
+        logTransition(state)
         _status.value = state
         if (state is WireGuardRouteState.Idle || state is WireGuardRouteState.Failed) appliedRoutes = ""
     }
@@ -156,13 +172,14 @@ class WireGuardRouteController @Inject constructor(
         pendingFileHost = null
         appliedRoutes = ""
         stopService()
-        if (_status.value !is WireGuardRouteState.Failed) _status.value = WireGuardRouteState.Idle
+        if (_status.value !is WireGuardRouteState.Failed) { logTransition(WireGuardRouteState.Idle); _status.value = WireGuardRouteState.Idle }
     }
 
     /** User pressed "Disconnect": stop and stay down until "Connect" or a changed switch asks again. */
     fun disconnect() {
         manuallyStopped = true
         stop()
+        logTransition(WireGuardRouteState.Idle)
         _status.value = WireGuardRouteState.Idle
     }
 
@@ -231,6 +248,7 @@ class WireGuardRouteController @Inject constructor(
         val signature = routeSignature()
         if (_status.value is WireGuardRouteState.Up && appliedRoutes == signature) return Result.success(Unit)
         appliedRoutes = signature
+        logTransition(WireGuardRouteState.Connecting)
         _status.value = WireGuardRouteState.Connecting
         context.startForegroundService(Intent(context, WireGuardVpnService::class.java))
         val deadline = System.currentTimeMillis() + timeoutMs
