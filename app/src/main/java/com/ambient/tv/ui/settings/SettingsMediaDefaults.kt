@@ -21,7 +21,7 @@ private fun profileRendererKey(playbackBackendKey: String): String = selectedRen
 @Composable
 internal fun SettingsImageDefaults(state: SettingsUiState, model: SettingsViewModel) {
     var renderer by rememberSaveable(state.playbackBackendKey) {
-        mutableStateOf(profileRendererKey(state.playbackBackendKey))
+        mutableStateOf(MpvBackendAvailability.displayed(profileRendererKey(state.playbackBackendKey)))
     }
     Column(verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
         SettingsSectionHeader(
@@ -31,10 +31,10 @@ internal fun SettingsImageDefaults(state: SettingsUiState, model: SettingsViewMo
         ImageHint(stringResource(R.string.settings_image_filters_in_player))
         ImageChoice(
             R.string.settings_defaults_renderer, renderer,
-            listOf("media3" to "Media3", "vlc" to "VLC", "mpv" to "MPV"),
+            MpvBackendAvailability.offered(listOf("media3" to "Media3", "vlc" to "VLC", "mpv" to "MPV")) { it.first },
         ) { renderer = it }
         ImageHint(stringResource(R.string.settings_defaults_renderer_hint))
-        if (renderer == "mpv" && !MpvBackendAvailability.isAvailable) ImageHint(stringResource(R.string.player_backend_mpv_unavailable))
+        if (renderer == "mpv" && MpvBackendAvailability.shown && !MpvBackendAvailability.isAvailable) ImageHint(stringResource(R.string.player_backend_mpv_unavailable))
         SettingsVideoAcceleration(state, model, renderer)
         SettingsSectionHeader(stringResource(R.string.image_motion))
         TvSettingRow(
@@ -49,7 +49,7 @@ internal fun SettingsImageDefaults(state: SettingsUiState, model: SettingsViewMo
 @Composable
 internal fun SettingsAudioDefaults(state: SettingsUiState, model: SettingsViewModel) {
     var renderer by rememberSaveable {
-        mutableStateOf(profileRendererKey(state.playbackBackendKey))
+        mutableStateOf(MpvBackendAvailability.displayed(profileRendererKey(state.playbackBackendKey)))
     }
     // Cached per process and queried off the main thread; no audio session during composition.
     val vlcNightAvailable by produceState(initialValue = false) {
@@ -60,7 +60,7 @@ internal fun SettingsAudioDefaults(state: SettingsUiState, model: SettingsViewMo
         ImageChoice(
             R.string.settings_defaults_renderer,
             renderer,
-            listOf("media3" to "Media3", "vlc" to "VLC", "mpv" to "MPV"),
+            MpvBackendAvailability.offered(listOf("media3" to "Media3", "vlc" to "VLC", "mpv" to "MPV")) { it.first },
         ) { renderer = it }
         ImageHint(stringResource(R.string.settings_audio_shared))
         // Passthrough is chosen per audio profile ("Audio-Ausgabe"); the former global switch

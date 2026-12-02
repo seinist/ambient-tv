@@ -50,7 +50,7 @@ internal fun LiveTvProfileDialog(
         save(resolution, draft)
         profiles = profiles + (profileKey to draft)
     }
-    var editorBackend by remember(resolution) { mutableStateOf(draft.rendererKey.takeIf { it != "auto" } ?: "media3") }
+    var editorBackend by remember(resolution) { mutableStateOf(com.ambient.tv.ui.player.backend.MpvBackendAvailability.displayed(draft.rendererKey.takeIf { it != "auto" } ?: "media3")) }
     val context = LocalContext.current
     val caps by VideoAccelerationRuntime.capabilities.collectAsState()
     val checking by VideoAccelerationRuntime.checking.collectAsState()
@@ -62,7 +62,7 @@ internal fun LiveTvProfileDialog(
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { VlcNightProcessing.deviceSupported }
     }
     LaunchedEffect(Unit) { VideoAccelerationRuntime.refresh(context) }
-    val renderers = listOf("media3" to "Media3", "vlc" to "VLC", "mpv" to "MPV")
+    val renderers = com.ambient.tv.ui.player.backend.MpvBackendAvailability.offered(listOf("media3" to "Media3", "vlc" to "VLC", "mpv" to "MPV")) { it.first }
     AppDialog(onDismiss = onDismiss, title = stringResource(R.string.live_profiles_title),
         hint = stringResource(R.string.live_profiles_hint), fillHeight = true, maxWidth = 920.dp,
         footer = {
@@ -81,7 +81,7 @@ internal fun LiveTvProfileDialog(
             "video" to stringResource(R.string.player_video), "audio" to stringResource(R.string.player_audio),
         )) { section = it }
         SettingsSectionHeader(stringResource(R.string.settings_playback_section_renderer))
-        ImageChoice(R.string.live_profiles_player, draft.rendererKey,
+        ImageChoice(R.string.live_profiles_player, com.ambient.tv.ui.player.backend.MpvBackendAvailability.displayed(draft.rendererKey),
             listOf("auto" to stringResource(R.string.live_profiles_player_inherit)) + renderers) {
             draft = draft.copy(rendererKey = it)
             if (it != "auto") editorBackend = it

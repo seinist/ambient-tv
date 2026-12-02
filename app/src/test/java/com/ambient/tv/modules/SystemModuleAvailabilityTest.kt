@@ -152,4 +152,13 @@ class SystemModuleAvailabilityTest {
     @Test fun shaderRuntimeQuestionEqualsTheBuildFlagInTheFullBuild() {
         assertEquals(com.ambient.tv.BuildConfig.LIBRASHADER_NATIVE, com.ambient.tv.games.GameShaderRuntime.nativeAvailable)
     }
+
+    @Test fun mpvIsShownAndUnfilteredInTheFullBuild() {
+        val mpv = com.ambient.tv.ui.player.backend.MpvBackendAvailability
+        assertTrue(mpv.shown)
+        assertEquals("mpv", mpv.displayed("mpv"))
+        assertEquals("vlc", mpv.displayed("vlc"))
+        val options = listOf("media3", "vlc", "mpv")
+        assertEquals(options, mpv.offered(options) { it })
+    }
 }

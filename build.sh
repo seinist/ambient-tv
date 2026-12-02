@@ -1307,8 +1307,17 @@ package_engine_packages() {
                 "$ROOT_DIR"/third_party/.librashader-src/COPYING*
         fi
     fi
+    if [[ "${SKIP_MPV_NATIVE:-0}" != 1 ]]; then
+        local mpv_root="${MPV_BUILD_ROOT:-$ROOT_DIR/.native/mpv-android}"
+        if [[ -n "${MPV_ENGINE_LICENSES:-}" ]]; then
+            # shellcheck disable=SC2086
+            package_one mpv MPV_INTERFACE $MPV_ENGINE_LICENSES
+        else
+            package_one mpv MPV_INTERFACE "$mpv_root"/LICENSE* "$mpv_root"/buildscripts/deps/mpv/LICENSE* \
+                "$mpv_root"/buildscripts/deps/mpv/Copyright
+    fi
     [[ "$packaged" == 1 ]] ||
-        log "ENGINE_PACKAGES=1: this build contains no migrated engine (SPOTIFY_NATIVE=1, MOONLIGHT_NATIVE=1, Slang runtime); nothing packaged."
+        log "ENGINE_PACKAGES=1: this build contains no migrated engine (SPOTIFY_NATIVE=1, MOONLIGHT_NATIVE=1, Slang runtime, MPV); nothing packaged."
 }
 
 # Modular build: first the unchanged Full APKs and, cut out of them, the engine packages; then the

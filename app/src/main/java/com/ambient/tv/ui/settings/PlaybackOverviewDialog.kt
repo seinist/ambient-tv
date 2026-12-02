@@ -121,7 +121,7 @@ private fun OverviewLine(label: String, value: String) {
 private fun yesNo(value: Boolean) = stringResource(if (value) R.string.settings_playback_overview_yes else R.string.settings_playback_overview_no)
 
 @Composable
-internal fun rendererName(key: String) = when (key) {
+internal fun rendererName(key: String) = when (com.ambient.tv.ui.player.backend.MpvBackendAvailability.displayed(key)) {
     "mpv" -> "MPV"
     "vlc" -> "VLC"
     "media3" -> "Media3"

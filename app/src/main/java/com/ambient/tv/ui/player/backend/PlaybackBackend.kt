@@ -12,21 +12,48 @@ enum class PlaybackBackend(val key: String) {
 }
 
 object MpvBackendAvailability {
+    private val engine = com.ambient.tv.modules.SystemModule.MPV
+
+    /**
+     * Whether MPV may be mentioned anywhere in the UI: the engine is on this installation.
+     * Always true in the Full build. In a Modular build without the engine it is false, and
+     * every list, hint and credit that names MPV leaves it out.
+     */
+    val shown: Boolean
+        get() = com.ambient.tv.modules.SystemModuleAvailability.present(engine)
+
+    /** A stored renderer choice as the UI shows it: "mpv" reads as the standard player while MPV is not shown. */
+    fun displayed(key: String): String = if (key == "mpv" && !shown) "media3" else key
+
+    /** Renderer keys the UI offers: without "mpv" while MPV is not shown. */
+    fun <T> offered(options: List<T>, key: (T) -> String): List<T> =
+        if (shown) options else options.filter { key(it) != "mpv" }
+
     val selectedAbi: String?
         get() = NativeArmRuntime.selectedAbi
 
     /** True when the native libmpv payload and JNI shim can be loaded for this process ABI. */
     val nativeRuntimeAvailable: Boolean by lazy {
-        if (!NativeArmRuntime.isSupportedDevice) {
+        // Engine not on this installation (Modular build): nothing to try and nothing to log.
+        if (!NativeArmRuntime.isSupportedDevice || !shown) {
             false
         } else {
+            var external = false
             runCatching {
-                // Android resolves libmpv.so/libambientmpv.so from the matching ABI directory
-                // (arm64-v8a, armeabi-v7a, x86 or x86_64). No manual library path is needed.
-                System.loadLibrary("mpv")
-                System.loadLibrary("ambientmpv")
+                // A verified, downloaded engine package replaces the embedded libraries for this
+                // process. Without one (the normal case) they load exactly as before.
+                external = com.ambient.tv.modules.SystemModuleHost.loadSelected(engine) != null
+                if (!external) {
+                    // Android resolves libmpv.so/libambientmpv.so from the matching ABI directory
+                    // (arm64-v8a, armeabi-v7a, x86 or x86_64). No manual library path is needed.
+                    System.loadLibrary("mpv")
+                    System.loadLibrary("ambientmpv")
+                }
                 MpvNativeBridge.nativeVersion().isNotBlank()
-            }.onFailure { timber.log.Timber.e(it, "MPV native runtime could not be loaded") }.getOrDefault(false)
+            }.onFailure { timber.log.Timber.e(it, "MPV native runtime could not be loaded") }.getOrDefault(false).also { loaded ->
+                if (external) com.ambient.tv.modules.SystemModuleAvailability.reportProbe(engine, external = true, success = loaded)
+                else com.ambient.tv.modules.SystemModuleAvailability.reportBundledProbe(engine, loaded)
+            }
         }
     }
 

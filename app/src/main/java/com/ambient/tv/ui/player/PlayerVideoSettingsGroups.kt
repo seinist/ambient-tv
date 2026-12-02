@@ -281,7 +281,7 @@ internal fun PlayerRendererSelector(rendererKey: String, onRendererSelected: (St
         }
         ImageHint(stringResource(reason, rendererLabel(if (rendererKey == "auto") "media3" else rendererKey)))
     }
-    if (!MpvBackendAvailability.isAvailable) {
+    if (MpvBackendAvailability.shown && !MpvBackendAvailability.isAvailable) {
         ImageHint(stringResource(R.string.player_mpv_unavailable_device))
     }
 }

@@ -172,6 +172,33 @@ class SystemModulePackageTest(unittest.TestCase):
             with dependencies({"libmoonlight-core.so": {"libc++_shared.so"}}), self.assertRaisesRegex(ValueError, "unapproved"):
                 packages.native_module(other, "moonlight", 3, [apk], [notice], 1)
 
+    def test_mpv_packages_both_libraries_and_pins_the_ffmpeg_it_links(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            apk = root / "full.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                for abi in packages.ABIS:
+                    for name in ("libmpv.so", "libambientmpv.so", "libavcodec.so", "libavutil.so", "libambientsvp.so"):
+                        archive.writestr(f"lib/{abi}/{name}", f"{name}-{abi}".encode())
+            notice = root / "NOTICE"
+            notice.write_text("licence")
+            out = root / "out"
+            out.mkdir()
+            needed = {"libambientmpv.so": {"libmpv.so", "libavcodec.so", "libavutil.so", "liblog.so"},
+                      "libmpv.so": {"libavcodec.so", "libavutil.so"}, "libavcodec.so": {"libavutil.so"}}
+            with dependencies(needed):
+                entries = packages.native_module(out, "mpv", 1, [apk], [notice], 1)
+            for entry in entries:
+                self.assertEqual(set(entry["hostNativeSha256"]), {"libavcodec.so", "libavutil.so"})
+                with zipfile.ZipFile(out / entry["asset"]) as archive:
+                    self.assertEqual(sorted(archive.namelist()),
+                                     ["lib/libambientmpv.so", "lib/libmpv.so", "licenses/NOTICE"])
+            # Linking the SVP library directly (instead of opening it by name) would be a new dependency.
+            other = root / "other"
+            other.mkdir()
+            with dependencies({"libmpv.so": {"libambientsvp.so"}}), self.assertRaisesRegex(ValueError, "unapproved"):
+                packages.native_module(other, "mpv", 1, [apk], [notice], 1)
+
     def test_catalog_matches_the_app_side_schema(self):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)

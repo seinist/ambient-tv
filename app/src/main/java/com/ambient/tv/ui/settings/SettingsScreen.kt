@@ -894,7 +894,7 @@ fun SettingsScreen(
                                         label = stringResource(R.string.settings_playback_backend),
                                         description = MediaSystem.renamedAll(stringResource(R.string.settings_playback_backend_hint)),
                                         options = buildList {
-                                        listOf("media3", "vlc", "mpv").forEach { backend ->
+                                        com.ambient.tv.ui.player.backend.MpvBackendAvailability.offered(listOf("media3", "vlc", "mpv")) { it }.forEach { backend ->
                                             val mpvUnavailable = backend == "mpv" && !com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable
                                             add(SettingsSelectOption(
                                                 text = when (backend) {
@@ -903,7 +903,7 @@ fun SettingsScreen(
                                                     "mpv" -> stringResource(R.string.player_backend_mpv)
                                                     else -> stringResource(R.string.player_backend_auto)
                                                 },
-                                                selected = uiState.playbackBackendKey == backend,
+                                                selected = com.ambient.tv.ui.player.backend.MpvBackendAvailability.displayed(uiState.playbackBackendKey) == backend,
                                                 onClick = { if (!mpvUnavailable) viewModel.onPlaybackBackendChanged(backend) },
                                                 enabled = !mpvUnavailable,
                                             ))
@@ -925,7 +925,7 @@ fun SettingsScreen(
                                     onClick = { savedProfiles = viewModel.savedProfileEntries() },
                                 )
                             }
-                            if (uiState.playbackBackendKey == "mpv" && !com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable) {
+                            if (uiState.playbackBackendKey == "mpv" && com.ambient.tv.ui.player.backend.MpvBackendAvailability.shown && !com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable) {
                                 item { Text(stringResource(R.string.player_backend_mpv_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                             if (handheldUi) {
@@ -1843,7 +1843,8 @@ private val shippedNativeLibraries = java.util.concurrent.ConcurrentHashMap<Stri
 
 private fun aboutPlaybackComponents() = listOfNotNull(
     AboutComponent("VLC", "libVLC", BuildConfig.LIBVLC_VERSION, R.string.settings_about_role_video_engine, "VideoLAN / Maven Central"),
-    AboutComponent("mpv", "mpv-android", BuildConfig.MPV_ANDROID_VERSION, R.string.settings_about_role_video_engine, "mpv-android / GitHub", BuildConfig.MPV_ANDROID_REF.shortRef()),
+    AboutComponent("mpv", "mpv-android", BuildConfig.MPV_ANDROID_VERSION, R.string.settings_about_role_video_engine, "mpv-android / GitHub", BuildConfig.MPV_ANDROID_REF.shortRef())
+        .takeIf { com.ambient.tv.ui.player.backend.MpvBackendAvailability.shown },
     AboutComponent("M3", "AndroidX Media3", BuildConfig.MEDIA3_VERSION, R.string.settings_about_role_android_player, "AndroidX / Google"),
     AboutComponent("pM", "projectM", BuildConfig.PROJECTM_VERSION, R.string.settings_about_role_visualizer, "projectM-visualizer / GitHub"),
     AboutComponent("SVP", "Open-SVPFlow", BuildConfig.SVPFLOW_VERSION, R.string.settings_about_role_motion, "Z1xus/open-svpflow / GitHub", BuildConfig.SVPFLOW_REF.shortRef()),

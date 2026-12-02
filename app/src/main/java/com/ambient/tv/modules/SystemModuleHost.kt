@@ -32,6 +32,11 @@ internal object SystemModuleHost {
     const val MOONLIGHT_INTERFACE = 1
     /** librashader's C API as the game renderer uses it (scripts/native_libretro_vulkan/librashader.h). */
     const val SHADERS_INTERFACE = 1
+    /**
+     * MpvNativeBridge <-> libambientmpv.so, and what libmpv expects of the libraries that stay in
+     * the APK (FFmpeg, the SVP and audio-tap interfaces it opens by name).
+     */
+    const val MPV_INTERFACE = 1
     @Volatile private var app: Context? = null
 
     // Only engines with a migrated first-load path are exposed. More contracts
@@ -59,6 +64,19 @@ internal object SystemModuleHost {
             hostLibraries = emptySet(),
             bundledOverrides = setOf("liblibrashader_capi.so"),
             hostInterface = SHADERS_INTERFACE,
+        ))
+        // libmpv and its JNI shim. FFmpeg and the other shared libraries stay in the APK; the
+        // package pins the ones it links against by hash, so it belongs to one APK build.
+        put(SystemModule.MPV, SystemModuleRuntime.Contract(
+            nativeRoots = setOf("libmpv.so", "libambientmpv.so"),
+            // Allowed, not required: whichever of these the build produced as shared libraries.
+            hostLibraries = setOf(
+                "libc++_shared.so", "libavcodec.so", "libavdevice.so", "libavfilter.so", "libavformat.so",
+                "libavutil.so", "libswresample.so", "libswscale.so", "libpostproc.so", "libass.so",
+                "libplacebo.so", "libfreetype.so", "libharfbuzz.so", "libfribidi.so", "libssl.so", "libcrypto.so",
+            ),
+            bundledOverrides = setOf("libmpv.so", "libambientmpv.so"),
+            hostInterface = MPV_INTERFACE,
         ))
     }
     val supported: Set<SystemModule> get() = contracts.keys

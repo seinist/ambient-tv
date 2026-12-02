@@ -632,7 +632,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                     SettingsSelect(
                         label = systemString(MediaSystem.TVHEADEND, R.string.settings_tvh_playback_backend),
                         description = stringResource(R.string.settings_tvh_playback_backend_hint),
-                        options = listOf("media3", "vlc", "mpv").map { backend ->
+                        options = com.ambient.tv.ui.player.backend.MpvBackendAvailability.offered(listOf("media3", "vlc", "mpv")) { it }.map { backend ->
                             val mpvUnavailable = backend == "mpv" && !com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable
                             SettingsSelectOption(
                                 text = when (backend) {
@@ -641,7 +641,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                                     "mpv" -> stringResource(R.string.player_backend_mpv)
                                     else -> stringResource(R.string.player_backend_auto)
                                 },
-                                selected = uiState.tvheadendPlaybackBackendKey == backend,
+                                selected = com.ambient.tv.ui.player.backend.MpvBackendAvailability.displayed(uiState.tvheadendPlaybackBackendKey) == backend,
                                 onClick = { if (!mpvUnavailable) viewModel.onTvheadendPlaybackBackendChanged(backend) },
                                 enabled = !mpvUnavailable,
                             )

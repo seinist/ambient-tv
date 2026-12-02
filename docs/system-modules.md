@@ -116,6 +116,33 @@ Open: `prepare()` verifies the package on the thread that creates the game
 view; and that the renderer's open-by-name picks up a library loaded from the
 package folder is the documented linker behaviour but not device-tested.
 
+### MPV: where it becomes visible
+
+Engine: `libmpv.so` and its JNI shim `libambientmpv.so`. FFmpeg and the other
+shared libraries stay in the APK (local audio uses FFmpeg too); the package pins
+the ones it links against by hash, so it belongs to one APK build. MPV opens the
+SVP and audio-tap libraries by name; they stay in the APK as well.
+
+Function was already gated everywhere by `MpvBackendAvailability.isAvailable`
+(player selection, fallbacks, audio routing). What was missing for "an absent
+engine shows nothing" are the places that name MPV even when it cannot be used.
+They now ask `MpvBackendAvailability.shown` (engine on this installation;
+always true in the Full build):
+
+- renderer lists: general playback, TVHeadend, image and audio defaults, Live TV
+  profiles (two lists) - "MPV" is left out
+- a stored choice "mpv" is displayed as the standard player in those lists and
+  in the playback overview and saved-profile names (`displayed()`); the stored
+  value is not changed, so it applies again once the engine is installed
+- the "MPV unavailable" hints (settings and player panel) and the credits entry
+- the load attempt itself is skipped, so nothing is logged about MPV
+
+Not hidden because unreachable without the engine: everything inside the MPV
+player and its settings sections, which only open for the renderer "mpv".
+
+Open: in the Full build the system libraries card in Settings is now always
+present, because MPV is part of every build.
+
 ## Interface numbers instead of source fingerprints
 
 A package is bound to the app by a small number per engine, not by a hash of
