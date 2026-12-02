@@ -1788,6 +1788,8 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
             .also { chosen ->
                 if (chosen != firstLiveUri) com.ambient.tv.diagnostics.DiagnosticLog.info("playback", "YouTube live MPV: single HLS variant selected")
             }
+        // Diagnostics only, after the player already has its URL: how far back the playlist reaches.
+        liveVariant?.let { com.ambient.tv.youtube.logYouTubeLiveWindow(it, playback.headers) }
     }
     val openUri = when {
         firstLiveUri == null || playback.uri != firstLiveUri -> playback.uri
