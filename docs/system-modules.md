@@ -128,5 +128,21 @@ Full APKs as before and then writes the packages for the ABIs it built to
 `dist/engines/<engine>/`. Without `ENGINE_PACKAGES=1` nothing changes. The
 Spotify receiver is only part of a build with `SPOTIFY_NATIVE=1`.
 
-Still open: the Modular APK itself (engines left out of the APK) and installing
-a locally built package on a device.
+## The Modular build
+
+`MODULE_PACKAGING=modular` leaves the engines listed in `externalModules`
+(`app/build.gradle.kts`) out of the APK. An engine is listed there only when
+its migration is complete; so far that is the Spotify receiver. Every other
+engine stays in the APK in both builds. `BuildConfig.EXTERNAL_MODULES` carries
+the list; `SystemModuleAvailability.external()` and `bundled()` read it.
+
+`./build.sh release-modular` (or `release-modular-arm`) runs both builds with
+one version: the unchanged Full APKs into `dist/`, the engine packages cut out
+of them into `dist/engines/`, then the Modular APKs into `dist/modular/`.
+
+Still open:
+- A locally built package is not signed with the release key, so an app cannot
+  install it yet. Signing happens only where the private key lives.
+- The app update channel does not distinguish Modular from Full yet.
+- "Add system" does not offer an absent engine yet; it is installed from the
+  system libraries card in Settings.

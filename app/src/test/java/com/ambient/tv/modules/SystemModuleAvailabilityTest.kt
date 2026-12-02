@@ -116,4 +116,19 @@ class SystemModuleAvailabilityTest {
         registry.observeSelection(SystemModule.SPOTIFY, 7L)
         assertEquals(7L, registry.state(SystemModule.SPOTIFY).installedVersion)
     }
+
+    @Test fun externalModuleListParsesAndRejectsUnknownNames() {
+        assertEquals(emptySet<String>(), externalModuleIds(""))
+        assertEquals(setOf("spotify"), externalModuleIds("spotify"))
+        assertEquals(setOf("spotify", "vlc"), externalModuleIds(" spotify, vlc ,"))
+        assertThrows(IllegalArgumentException::class.java) { externalModuleIds("spotify,unknown") }
+    }
+
+    @Test fun theFullBuildLeavesNoEngineOut() {
+        // Unit tests run against the Full build: nothing is external, so bundled() is what the
+        // build flags say and nothing depends on a download.
+        SystemModule.entries.forEach { assertFalse(it.id, SystemModuleAvailability.external(it)) }
+        listOf(SystemModule.PROJECTM, SystemModule.MPV, SystemModule.SVP, SystemModule.VLC, SystemModule.LIBRETRODROID)
+            .forEach { assertTrue(it.id, SystemModuleAvailability.bundled(it)) }
+    }
 }

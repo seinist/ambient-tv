@@ -5,6 +5,8 @@
 #   ./build.sh debug          # MPV (if needed) + debug APK
 #   ./build.sh release        # release APKs for all ABIs, including Monogram
 #   ./build.sh release-arm    # release APKs for arm64-v8a and armeabi-v7a only
+#   ./build.sh release-modular     # Full APKs + engine packages (dist/, dist/engines/), then
+#   ./build.sh release-modular-arm # APKs without the migrated engines (dist/modular/)
 #                             ENGINE_PACKAGES=1 with release/release-arm also writes the engine
 #                             packages of the downloadable system libraries to dist/engines/.
 #   ./build.sh arm64          # arm64-v8a release APK only
@@ -1287,6 +1289,19 @@ package_engine_packages() {
     fi
 }
 
+# Modular build: first the unchanged Full APKs and, cut out of them, the engine packages; then the
+# Modular APKs, which leave those engines out. Both use the same version, so a package's pinned
+# APK libraries match the Modular APK of the same run.
+build_release_modular() {
+    local full_dist="$DIST_DIR"
+    export MODULE_PACKAGING=full
+    ENGINE_PACKAGES=1 build_release "$@"
+    export MODULE_PACKAGING=modular
+    DIST_DIR="$full_dist/modular"
+    ENGINE_PACKAGES=0 build_release "$@"
+    log "Modular APKs: $DIST_DIR   Full APKs: $full_dist   Engine packages: $full_dist/engines"
+}
+
 gen_keystore() {
     command -v keytool >/dev/null 2>&1 || fail "keytool not found; install/use a full JDK 17."
     local out="${2:-keystore/release.jks}"
@@ -1484,7 +1499,7 @@ print_usage() {
     cat <<EOT
 Usage: $0 <command> [args]
 
-Android: debug, release, release-arm, arm64, armv7, x86, x86_64, all, clean, gen-keystore
+Android: debug, release, release-arm, release-modular, release-modular-arm, arm64, armv7, x86, x86_64, all, clean, gen-keystore
 Deploy: arm64-adb, armv7-adb, x86-adb, x86_64-adb [adb-ip[:port]]
 Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
@@ -1612,7 +1627,7 @@ fi
 # Reserve one version for the entire local invocation, including all APKs in "all".
 # The wrapper holds an inter-process lock and commits only after this script exits successfully.
 case "$MODE" in
-    debug|release|release-arm|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
+    debug|release|release-arm|release-modular|release-modular-arm|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
         if [[ -z "${AMBIENT_TV_LOCAL_BUILD_CODE:-}" && -z "${CI:-}" && -z "${ORG_GRADLE_PROJECT_versionCode:-}" ]]; then
             exec python3 "$ROOT_DIR/scripts/local_build_version.py" "$ROOT_DIR" "$@"
         fi
@@ -1640,6 +1655,12 @@ case "$MODE" in
         ;;
     release-arm)
         build_release arm-only
+        ;;
+    release-modular)
+        build_release_modular
+        ;;
+    release-modular-arm)
+        build_release_modular arm-only
         ;;
     arm64|arm64-v8a)
         build_release_variant "ARM64" "arm64-v8a"

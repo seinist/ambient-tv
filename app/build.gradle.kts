@@ -167,12 +167,15 @@ val vlcSvpHdrBridge = extendedVlc && ZipFile(vulkanVlcAar).use { zip ->
         entry.size == 26L && zip.getInputStream(entry).bufferedReader().use { it.readText() } == "SVP HDR10PLUS FEL SCENE 1\n"
     } == true
 }
-// Distribution of the system engines (docs/system-modules.md). Only Full exists so far: every
-// engine is packaged in the APK exactly as before. The Modular build of draft #532 is not
-// integrated, so any other value stops the build instead of producing an incomplete APK.
+// Distribution of the system engines (docs/system-modules.md).
+// full (default): every engine is packaged in the APK exactly as before.
+// modular: the engines listed in externalModules are left out of the APK and come as verified
+// downloads instead. Only engines whose migration is complete are listed; everything else stays
+// in the APK in both builds. Any other value stops the build.
 val modulePackaging = providers.gradleProperty("MODULE_PACKAGING")
     .orElse(providers.environmentVariable("MODULE_PACKAGING")).orElse("full").get()
-require(modulePackaging == "full") { "MODULE_PACKAGING=$modulePackaging is not available yet; only \"full\" is" }
+require(modulePackaging in setOf("full", "modular")) { "MODULE_PACKAGING=$modulePackaging is unknown; use \"full\" or \"modular\"" }
+val externalModules: List<String> = if (modulePackaging == "modular") listOf("spotify") else emptyList()
 // Full GameStream native core is opt-in until its authenticated Ambient TV adapter is complete.
 // "1" and "true" both opt in, like MONOGRAM_NATIVE; ./build.sh passes the environment variable.
 val moonlightNative = providers.gradleProperty("MOONLIGHT_NATIVE")
@@ -379,6 +382,7 @@ android {
         // System-module view of what this APK contains (SystemModuleAvailability). In Full these
         // only restate existing build inputs; nothing is added to or removed from the APK.
         buildConfigField("String", "MODULE_PACKAGING", quotedBuildConfigString(modulePackaging))
+        buildConfigField("String", "EXTERNAL_MODULES", quotedBuildConfigString(externalModules.joinToString(",")))
         buildConfigField("boolean", "VLC_BUNDLED", "true")
         buildConfigField("boolean", "LIBRETRODROID_BUNDLED", "true")
         buildConfigField("boolean", "SMARTTUBE_BUNDLED", (rootProject.findProject(":youtubeapi") != null).toString())
@@ -570,7 +574,8 @@ android {
             // JNA (Monogram) bundles libjnidispatch for ABIs Android no longer supports.
             excludes += setOf("**/mips/libjnidispatch.so", "**/mips64/libjnidispatch.so", "**/armeabi/libjnidispatch.so")
             // An earlier build may have left the Spotify core in jniLibs: never ship it when disabled.
-            if (!spotifyEnabled) excludes += "**/libspotify_receiver_core.so"
+            // A Modular build leaves it out as well: there it is a downloaded engine package.
+            if (!spotifyEnabled || "spotify" in externalModules) excludes += "**/libspotify_receiver_core.so"
             // An earlier full Vulkan build may leave a 6+ MB native library in
             // jniLibs. A later GLES-only build must never accidentally ship it.
             val includeNativeSlang = providers.gradleProperty("LIBRASHADER_NATIVE")

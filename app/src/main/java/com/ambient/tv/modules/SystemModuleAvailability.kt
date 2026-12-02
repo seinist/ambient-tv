@@ -26,13 +26,20 @@ internal data class ModuleAvailability(
  * initialized successfully. Existing engine probes remain authoritative.
  */
 internal object SystemModuleAvailability {
-    fun bundled(module: SystemModule): Boolean = when (module) {
+    // Engines this build leaves out of the APK (Modular). Empty in the Full build. Declared first:
+    // the registry below asks bundled() while this object initializes.
+    private val externalIds: Set<String> = externalModuleIds(BuildConfig.EXTERNAL_MODULES)
+
+    /** The build expects this engine as a download instead of embedding it. Never true in Full. */
+    fun external(module: SystemModule): Boolean = module.id in externalIds
+
+    fun bundled(module: SystemModule): Boolean = !external(module) && when (module) {
         SystemModule.LIBRETRODROID -> BuildConfig.LIBRETRODROID_BUNDLED
         SystemModule.VLC -> BuildConfig.VLC_BUNDLED
         SystemModule.SMARTTUBE -> BuildConfig.SMARTTUBE_BUNDLED
-        SystemModule.MONOGRAM -> BuildConfig.MONOGRAM_NATIVE && BuildConfig.MODULE_PACKAGING == "full"
-        SystemModule.SPOTIFY -> BuildConfig.SPOTIFY_ENABLED && BuildConfig.MODULE_PACKAGING == "full"
-        SystemModule.PROJECTM, SystemModule.MPV, SystemModule.SVP -> BuildConfig.MODULE_PACKAGING == "full"
+        SystemModule.MONOGRAM -> BuildConfig.MONOGRAM_NATIVE
+        SystemModule.SPOTIFY -> BuildConfig.SPOTIFY_ENABLED
+        SystemModule.PROJECTM, SystemModule.MPV, SystemModule.SVP -> true
         SystemModule.SHADERS -> BuildConfig.SHADER_RUNTIME_BUNDLED
         SystemModule.MOONLIGHT -> BuildConfig.MOONLIGHT_MODULE_BUNDLED
     }
@@ -133,3 +140,8 @@ internal class ModuleAvailabilityRegistry(private val bundled: (SystemModule) ->
         mutable.update { current -> current + (module to transform(current.getValue(module))) }
     }
 }
+
+/** Parses BuildConfig.EXTERNAL_MODULES ("spotify,…"); unknown names fail the first use loudly. */
+internal fun externalModuleIds(value: String): Set<String> =
+    value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        .onEach { requireNotNull(SystemModule.fromId(it)) { "Unknown external module: $it" } }.toSet()
