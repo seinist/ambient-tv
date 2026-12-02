@@ -1292,14 +1292,43 @@ package_engine_packages() {
 # Modular build: first the unchanged Full APKs and, cut out of them, the engine packages; then the
 # Modular APKs, which leave those engines out. Both use the same version, so a package's pinned
 # APK libraries match the Modular APK of the same run.
+# Local testing: sign the catalogs this machine just built with a key that exists only here
+# (keystore/ is git-ignored) and let the Modular APK of the same run accept exactly that key.
+# Such an APK installs packages from a folder on the device and cannot use published ones.
+# Never in CI: published packages are signed with the release key where that key lives.
+sign_local_engine_catalogs() {
+    [[ -z "${CI:-}" ]] || return 0
+    command -v openssl >/dev/null 2>&1 || fail "release-modular needs openssl to sign the local engine packages."
+    local key="$ROOT_DIR/keystore/engine-local-signing.pem" manifest signed=0
+    if [[ ! -s "$key" ]]; then
+        mkdir -p "$ROOT_DIR/keystore"
+        (umask 077; openssl ecparam -name prime256v1 -genkey -noout -out "$key")
+        log "Created the local engine test key: $key (stays on this machine)"
+    fi
+    for manifest in "$1"/*/manifest.json; do
+        [[ -f "$manifest" ]] || continue
+        openssl dgst -sha256 -sign "$key" -out "$manifest.sig" "$manifest"
+        signed=1
+    done
+    [[ "$signed" == 1 ]] || return 0
+    MODULES_LOCAL_PUBLIC_KEY="$(openssl ec -in "$key" -pubout -outform DER 2>/dev/null | base64 | tr -d '\n')"
+    [[ -n "$MODULES_LOCAL_PUBLIC_KEY" ]] || fail "Cannot derive the local engine test public key."
+    export MODULES_LOCAL_PUBLIC_KEY
+}
+
 build_release_modular() {
     local full_dist="$DIST_DIR"
     export MODULE_PACKAGING=full
     ENGINE_PACKAGES=1 build_release "$@"
+    sign_local_engine_catalogs "$full_dist/engines"
     export MODULE_PACKAGING=modular
     DIST_DIR="$full_dist/modular"
     ENGINE_PACKAGES=0 build_release "$@"
     log "Modular APKs: $DIST_DIR   Full APKs: $full_dist   Engine packages: $full_dist/engines"
+    if [[ -n "${MODULES_LOCAL_PUBLIC_KEY:-}" ]]; then
+        log "Local test build. Put the packages on the device, then Settings > System libraries > install:
+    adb push $full_dist/engines/. /sdcard/Android/data/com.ambient.tv/files/engines/"
+    fi
 }
 
 gen_keystore() {

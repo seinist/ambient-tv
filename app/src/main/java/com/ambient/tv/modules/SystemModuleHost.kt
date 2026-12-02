@@ -51,8 +51,23 @@ internal object SystemModuleHost {
         app?.let { File(it.noBackupFilesDir, "system-modules").isDirectory } == true
 
     fun initialize(context: Context) {
-        synchronized(this) {
-            if (app == null) app = context.applicationContext
+        val first = synchronized(this) {
+            if (app == null) { app = context.applicationContext; true } else false
+        }
+        if (first) observeExternalSelections()
+    }
+
+    /**
+     * Modular build only: an engine the APK does not contain is shown from the first frame when
+     * a package for it is installed. Reads the stored selection (metadata, no archive check; the
+     * package is verified when it is loaded). The Full build has no external engine and skips this.
+     */
+    private fun observeExternalSelections() {
+        val external = supported.filter(SystemModuleAvailability::external)
+        if (external.isEmpty() || !downloadsEnabled || !storageExists()) return
+        external.forEach { module ->
+            runCatching { SystemModuleAvailability.observeSelection(module, session.store.selectedMetadata(module)?.version) }
+                .onFailure { SystemModuleAvailability.reportSelectionFailure(module) }
         }
     }
 
@@ -68,7 +83,7 @@ internal object SystemModuleHost {
         if (!root.mkdirs() && !Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS))
             throw IOException("Cannot open module host storage")
         val processAbi = processAbi() ?: throw IOException("Unsupported process ABI")
-        val store = SystemModuleStore(File(root, "packages"), BuildConfig.CORES_PUBLIC_KEY,
+        val store = SystemModuleStore(File(root, "packages"), BuildConfig.MODULES_PUBLIC_KEY,
             processAbi, HOST_API, Build.VERSION.SDK_INT)
         val runtimeRoot = File(root, "runtime")
         val file = RandomAccessFile(File(root, "process.lease"), "rw")
@@ -108,7 +123,7 @@ internal object SystemModuleHost {
 
     private fun selectedPackage(module: SystemModule): SystemModuleStore.Package? {
         return try {
-            val pkg = if (app == null || BuildConfig.CORES_PUBLIC_KEY.isBlank()) null
+            val pkg = if (app == null || BuildConfig.MODULES_PUBLIC_KEY.isBlank()) null
                 else session.store.currentForSelection(module)
             SystemModuleAvailability.observeSelection(module, pkg?.build?.version)
             pkg
@@ -118,7 +133,7 @@ internal object SystemModuleHost {
         }
     }
 
-    val downloadsEnabled: Boolean get() = BuildConfig.CORES_PUBLIC_KEY.isNotBlank()
+    val downloadsEnabled: Boolean get() = BuildConfig.MODULES_PUBLIC_KEY.isNotBlank()
 
     private val moduleLocks = SystemModule.entries.associateWith { Any() }
 
@@ -149,6 +164,31 @@ internal object SystemModuleHost {
         if (result != null && (result != old || SystemModuleAvailability.state(module).runtime == ModuleRuntimeState.FAILED))
             markChanged(module, old, result)
         return result
+    }
+
+    /** Local test build: packages are installed from a folder on the device instead of GitHub. */
+    val localInstall: Boolean get() = BuildConfig.MODULES_LOCAL_KEY
+
+    /** Folder a local test build reads [module]'s package from (adb push target). */
+    fun localDirectory(module: SystemModule): File? =
+        app?.getExternalFilesDir(null)?.let { File(File(it, "engines"), module.id) }
+
+    /**
+     * Local test build only. Same checks as a download: signature of the catalog (with the key
+     * of the build machine), hash, size, version floor, interface number and candidate validation.
+     */
+    fun installLocal(module: SystemModule): SystemModuleBuild? = synchronized(moduleLocks.getValue(module)) {
+        require(module in supported && downloadsEnabled && localInstall)
+        val source = SystemModuleLocalSource(localDirectory(module) ?: return@synchronized null)
+        val catalog = source.catalog() ?: return@synchronized null
+        val old = session.store.selectedMetadata(module)
+        val result = session.store.install(module, catalog.tag, catalog.manifest, catalog.signature,
+            validateCandidate = { session.runtime.validateCandidate(module, it) },
+            compatible = { session.runtime.matchesHost(module, it) },
+        ) { source.open(it) }?.build
+        if (result != null && (result != old || SystemModuleAvailability.state(module).runtime == ModuleRuntimeState.FAILED))
+            markChanged(module, old, result)
+        result
     }
 
     fun remove(module: SystemModule) = synchronized(moduleLocks.getValue(module)) {

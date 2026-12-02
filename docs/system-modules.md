@@ -141,8 +141,31 @@ one version: the unchanged Full APKs into `dist/`, the engine packages cut out
 of them into `dist/engines/`, then the Modular APKs into `dist/modular/`.
 
 Still open:
-- A locally built package is not signed with the release key, so an app cannot
-  install it yet. Signing happens only where the private key lives.
+- Publishing: a workflow that signs the packages with the release key and
+  publishes them. Until then only the local test path below exists.
 - The app update channel does not distinguish Modular from Full yet.
 - "Add system" does not offer an absent engine yet; it is installed from the
   system libraries card in Settings.
+
+## Local test installation
+
+A package must be signed, and the release key's private half is not on a
+developer machine. For local testing, `./build.sh release-modular` therefore:
+
+1. creates a test key once in `keystore/engine-local-signing.pem` (git-ignored),
+2. signs the catalogs in `dist/engines/` with it,
+3. builds the Modular APK with that key as its only accepted engine key
+   (`MODULES_LOCAL_PUBLIC_KEY`, refused by Gradle in CI and in Full builds).
+
+Such an APK installs from a folder on the device instead of downloading:
+`adb push dist/engines/. /sdcard/Android/data/com.ambient.tv/files/engines/`,
+then Settings › System libraries › install, then restart the app. Every check
+of a download applies unchanged (signature, hash, size, version floor,
+interface number, candidate validation); only the source and the key differ.
+A local test APK cannot install published packages, and a released APK never
+contains a local key or the folder source's button behaviour.
+
+At app start a Modular build reads which packages are selected, so an installed
+engine is visible from the first frame. The Full build skips this.
+
+Not tested on a device yet.

@@ -119,12 +119,16 @@ private fun ModuleDialog(dismiss: () -> Unit) {
         if (status.incompatibleSelection) Text(stringResource(R.string.module_settings_incompatible_selection), style = MaterialTheme.typography.bodySmall)
         if (selected == SystemModule.SPOTIFY) Text(stringResource(R.string.module_settings_spotify_experimental), style = MaterialTheme.typography.bodySmall)
         if (!SystemModuleHost.downloadsEnabled) Text(stringResource(R.string.module_settings_no_key))
+        if (SystemModuleHost.localInstall) Text(stringResource(R.string.module_settings_local), style = MaterialTheme.typography.bodySmall)
         notice?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
         TvActionButton(text = stringResource(R.string.module_settings_install),
             enabled = !busy && SystemModuleHost.downloadsEnabled, loading = busy,
             onClick = {
-                val download = SystemModuleDownload()
-                action(download) { SystemModuleHost.installLatest(it, download) != null }
+                if (SystemModuleHost.localInstall) action { SystemModuleHost.installLocal(it) != null }
+                else {
+                    val download = SystemModuleDownload()
+                    action(download) { SystemModuleHost.installLatest(it, download) != null }
+                }
             })
         if (transfer != null) {
             Text(when (progress) {

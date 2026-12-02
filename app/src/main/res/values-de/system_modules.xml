@@ -28,4 +28,5 @@
     <string name="module_settings_cancelled">Download abgebrochen. Die bisherige Auswahl bleibt erhalten.</string>
     <string name="module_settings_incompatible_selection">Die heruntergeladene Version passt nicht zur installierten App. Aktualisiere das Modul. Eine integrierte Bibliothek wird verwendet, falls vorhanden.</string>
     <string name="module_settings_unchanged">Die Auswahl ist bereits aktuell. Kein Neustart erforderlich.</string>
+    <string name="module_settings_local">Lokaler Testbuild: Pakete werden aus Android/data/com.ambient.tv/files/engines/ auf diesem Gerät installiert, nicht heruntergeladen.</string>
 </resources>

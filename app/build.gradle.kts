@@ -176,6 +176,17 @@ val modulePackaging = providers.gradleProperty("MODULE_PACKAGING")
     .orElse(providers.environmentVariable("MODULE_PACKAGING")).orElse("full").get()
 require(modulePackaging in setOf("full", "modular")) { "MODULE_PACKAGING=$modulePackaging is unknown; use \"full\" or \"modular\"" }
 val externalModules: List<String> = if (modulePackaging == "modular") listOf("spotify") else emptyList()
+// Local testing only: ./build.sh release-modular signs the engine packages it builds with a key
+// that exists only on that machine, and the Modular APK of the same run accepts exactly that key
+// instead of the release key. Never in CI, never in a Full build.
+val modulesLocalPublicKey = providers.gradleProperty("MODULES_LOCAL_PUBLIC_KEY")
+    .orElse(providers.environmentVariable("MODULES_LOCAL_PUBLIC_KEY")).orElse("").get().trim()
+require(modulesLocalPublicKey.isEmpty() || (modulePackaging == "modular" && System.getenv("CI").isNullOrEmpty())) {
+    "MODULES_LOCAL_PUBLIC_KEY is for local Modular builds only"
+}
+require(modulesLocalPublicKey.isEmpty() || Regex("[A-Za-z0-9+/]{100,200}={0,2}").matches(modulesLocalPublicKey)) {
+    "MODULES_LOCAL_PUBLIC_KEY is not a base64 public key"
+}
 // Full GameStream native core is opt-in until its authenticated Ambient TV adapter is complete.
 // "1" and "true" both opt in, like MONOGRAM_NATIVE; ./build.sh passes the environment variable.
 val moonlightNative = providers.gradleProperty("MOONLIGHT_NATIVE")
@@ -404,6 +415,10 @@ android {
         val coresPublicKey = rootProject.file("cores/signing-public.pem").takeIf { it.isFile }
             ?.readLines()?.filterNot { it.startsWith("-----") }?.joinToString("")?.trim().orEmpty()
         buildConfigField("String", "CORES_PUBLIC_KEY", quotedBuildConfigString(coresPublicKey))
+        // Key that engine packages must be signed with: the release key, or in a local Modular
+        // test build the key of that build machine.
+        buildConfigField("String", "MODULES_PUBLIC_KEY", quotedBuildConfigString(modulesLocalPublicKey.ifEmpty { coresPublicKey }))
+        buildConfigField("boolean", "MODULES_LOCAL_KEY", modulesLocalPublicKey.isNotEmpty().toString())
         buildConfigField("String", "CORES_REPO", quotedBuildConfigString("seinist/ambient-tv"))
         resValue("string", "brand_app_name", quotedBuildConfigString(appDisplayName))
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", quotedBuildConfigString(spotifyRedirectUriForBuild))

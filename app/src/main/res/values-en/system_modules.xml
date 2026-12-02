@@ -28,4 +28,5 @@
     <string name="module_settings_cancelled">Download cancelled. Previous selection retained.</string>
     <string name="module_settings_incompatible_selection">The downloaded version does not match this app. Update the module. A bundled library is used when available.</string>
     <string name="module_settings_unchanged">Selection is already current. No restart required.</string>
+    <string name="module_settings_local">Local test build: packages are installed from Android/data/com.ambient.tv/files/engines/ on this device, not downloaded.</string>
 </resources>
