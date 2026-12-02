@@ -35,6 +35,19 @@ data class NavSoundDesign(
         feedback = feedback.coerceIn(0, 60), volume = volume.coerceIn(0, 100),
     )
 
+    /**
+     * How long this sound is audible: the dry tone plus the effect tail. Echo repeats below
+     * 2 % of the dry level no longer count, so a test sequence does not wait for silence.
+     */
+    fun audibleMs(): Int {
+        val d = normalized()
+        var taps = 0
+        if (d.echo > 0) for (tap in 1..8) {
+            if (d.echo / 100.0 * (d.feedback / 100.0).pow(tap - 1) >= .02) taps = tap
+        }
+        return d.lengthMs + d.releaseMs + max(if (d.reverb > 0) d.tailMs else 0, d.echoMs * taps)
+    }
+
     companion object {
         val presetNames = listOf("warm", "glass", "deep", "minimal", "wood", "crystal", "sonar", "airy", "tape")
 

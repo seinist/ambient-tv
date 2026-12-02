@@ -25,6 +25,9 @@
     <string name="nav_editor_feedback">Echo feedback</string>
     <string name="nav_editor_volume">Event volume</string>
     <string name="nav_editor_reset">Reset this event</string>
+    <string name="nav_editor_apply_all">Apply preset to all events</string>
+    <string name="nav_editor_reset_all">Reset all events</string>
+    <string name="nav_editor_attack_hint">The attack is longer than the tone, so it stays quiet. Shorten the attack or lengthen the tone.</string>
     <string name="nav_editor_export">Export</string>
     <string name="nav_editor_import">Import</string>
     <string name="nav_editor_exported">Sound set exported.</string>
