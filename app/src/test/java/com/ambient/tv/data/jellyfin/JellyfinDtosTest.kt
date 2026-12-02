@@ -1,5 +1,7 @@
 package com.ambient.tv.data.jellyfin
 
+import com.ambient.tv.data.mediabrowser.logoSource
+import com.ambient.tv.data.mediabrowser.watchedLeafCount
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
