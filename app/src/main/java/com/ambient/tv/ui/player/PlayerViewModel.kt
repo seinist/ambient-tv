@@ -458,6 +458,13 @@ class PlayerViewModel @Inject constructor(
         return (ready?.requestedRatingKey ?: lastReadyRatingKey) to (ready?.mediaType ?: lastReadyMediaType)
     }
 
+    // Declared before the first init block: reopening a running title reaches
+    // prepareGaplessNext() from loadPlayback() before that coroutine suspends for the first time,
+    // i.e. still inside this constructor. Declared further down these fields were null then.
+    private val _gaplessNext = kotlinx.coroutines.flow.MutableStateFlow<GaplessNext?>(null)
+    val gaplessNext: kotlinx.coroutines.flow.StateFlow<GaplessNext?> = _gaplessNext
+    private var gaplessJob: Job? = null
+
     init {
         viewModelScope.launch {
             _uiState.collect { state ->
@@ -868,9 +875,6 @@ class PlayerViewModel @Inject constructor(
     /** The next song, resolved ahead so Media3 can queue it and play on without a gap. */
     data class GaplessNext(val ratingKey: String, val streamUrl: String, internal val state: PlayerUiState.Ready, internal val item: MediaItem)
 
-    private val _gaplessNext = kotlinx.coroutines.flow.MutableStateFlow<GaplessNext?>(null)
-    val gaplessNext: kotlinx.coroutines.flow.StateFlow<GaplessNext?> = _gaplessNext
-    private var gaplessJob: Job? = null
 
     init {
         viewModelScope.launch {

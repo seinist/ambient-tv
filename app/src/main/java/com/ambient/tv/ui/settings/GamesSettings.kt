@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
@@ -65,6 +66,7 @@ internal interface GamesSettingsEntryPoint {
     fun shaderChannel(): com.ambient.tv.games.GameShaderPackChannel
     fun library(): com.ambient.tv.games.library.GameLibraryRepository
     fun metadata(): com.ambient.tv.games.metadata.GameMetadataSettings
+    fun packageUpdates(): com.ambient.tv.games.GamePackageUpdates
 }
 
 internal fun GameCoreSource.titleRes(): Int = when (this) {
@@ -308,6 +310,10 @@ internal fun GamesShaderPacks(onOpenFiles: () -> Unit) {
                     if (withContext(Dispatchers.IO) { packs.remove(packId) }) {
                         installed = null
                         revision++
+                        try {
+                            entry.packageUpdates().check(force = true, includeCores = false)
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { }
                     } else {
                         status = context.getString(R.string.game_error_library)
                         loading = false
@@ -372,6 +378,10 @@ internal fun GamesShaderPacks(onOpenFiles: () -> Unit) {
                             val pack = channel.installLatest()
                             status = context.getString(R.string.games_shader_packs_installed, pack.title)
                             revision++
+                            try {
+                                entry.packageUpdates().check(force = true, includeCores = false)
+                            } catch (cancelled: CancellationException) { throw cancelled }
+                            catch (_: Exception) { }
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (error: Exception) {
                             status = gameOperationError(context, error, R.string.games_shader_packs_failed)
@@ -409,6 +419,20 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
     var updateAllStatus by remember { mutableStateOf<String?>(null) }
     val dateFormat = remember(context) { android.text.format.DateFormat.getMediumDateFormat(context) }
 
+    val packageUpdates = entry.packageUpdates()
+    val pendingUpdates by packageUpdates.state.collectAsState()
+    /** The update hint follows what was just loaded; the channel index is cached, so no extra traffic. */
+    fun recheckUpdates() {
+        scope.launch {
+            try {
+                packageUpdates.check(force = true, includeShaders = false)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun updateAll() {
         failed = null
         updatingAll = true
@@ -439,6 +463,7 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                 downloads.clear()
                 updatingAll = false
                 version++
+                recheckUpdates()
             }
         }
     }
@@ -461,6 +486,7 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
             } finally {
                 downloads.remove(core.id)
                 version++
+                recheckUpdates()
             }
         }
     }
@@ -545,6 +571,8 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
             SettingsHint(updateAllStatus ?: stringResource(
                 if (anyLoaded || updatingAll) R.string.games_cores_update_all_hint else R.string.games_cores_update_all_none,
             ))
+            if (pendingUpdates.cores > 0 && !updatingAll)
+                SettingsHint(stringResource(R.string.games_updates_cores, pendingUpdates.cores))
         }
         failed?.let { SettingsHint(it) }
         val ordered = remember(source, onlyCoreId) {

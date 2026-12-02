@@ -193,8 +193,15 @@ class GamePlayerViewModel @Inject constructor(
     }
 
     /** The core failed while Vulkan was asked for: try once more with OpenGL ES. */
-    fun retryWithoutVulkan(): Boolean {
-        if (vulkanFailed || (state.value as? GameUiState.Ready)?.session?.core?.requiresVulkan == true) return false
+    fun retryWithoutVulkan(errorCode: Int? = null): Boolean {
+        val core = (state.value as? GameUiState.Ready)?.session?.core
+        if (vulkanFailed || core?.requiresVulkan == true) {
+            if (core?.requiresVulkan == true) com.ambient.tv.diagnostics.DiagnosticLog.warn("games",
+                "Vulkan did not start (error $errorCode) and core=${core.id} needs it: no OpenGL ES fallback")
+            return false
+        }
+        com.ambient.tv.diagnostics.DiagnosticLog.warn("games",
+            "Vulkan did not start (error $errorCode) core=${core?.id}: starting again with OpenGL ES")
         vulkanFailed = true
         load()
         return true
@@ -425,7 +432,13 @@ class GamePlayerViewModel @Inject constructor(
                 initialPackConfig = initialPack?.first,
                 initialPackDigest = initialPack?.second,
                 coreSource = source,
-            ).also { refreshStates(game) }
+            ).also { session ->
+                com.ambient.tv.diagnostics.DiagnosticLog.info("games", "Game start system=${game.system.id} core=${chosen.id} graphics=" +
+                    (if (session.vulkan) "vulkan" else if (chosen.hardware) "opengl-es" else "software") +
+                    " vulkanSupported=${chosen.supportsVulkan} vulkanRequired=${chosen.requiresVulkan}" +
+                    " vulkanChosen=${com.ambient.tv.games.GameSettings.state.vulkan(chosen)} vulkanFailedBefore=$vulkanFailed")
+                refreshStates(game)
+            }
         }
         currentCoroutineContext().ensureActive()
         // "Start over" moved the automatic state: the server follows.

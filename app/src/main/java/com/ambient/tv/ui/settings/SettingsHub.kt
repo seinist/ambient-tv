@@ -359,9 +359,13 @@ internal fun SettingsHub(
     }
     val hdrControlFacts = rememberHdrControlFacts(state.uiHdrModeKey)
     val showSdrToHdr = com.ambient.tv.ui.display.sdrToHdrSwitchVisible(hdrControlFacts)
+    // Last finding of the daily package check; reading it never starts a request.
+    val gamePackageUpdates by gamesEntryPoint().packageUpdates().state.collectAsState()
+    val gameUpdatesHint = if (gamePackageUpdates.any) " · " + stringResource(R.string.games_updates_available) else ""
     val entries = SettingsCategory.entries.map { category ->
         val title = settingsCategoryTitle(category)
-        val hint = stringResource(if (category == SettingsCategory.COMPANION && !handheld) R.string.companion_tv_only_hint else category.hintRes).let { settingsSystem(category)?.renamed(it) ?: it }
+        val hint = stringResource(if (category == SettingsCategory.COMPANION && !handheld) R.string.companion_tv_only_hint else category.hintRes).let { settingsSystem(category)?.renamed(it) ?: it } +
+            if (category == SettingsCategory.GAMES) gameUpdatesHint else ""
         Triple(category, title, hint)
     }.filter { (category, title, hint) ->
         // Empty ADVANCED pointer page is hidden; deep-links go to Spotify (fromKey + openPage).

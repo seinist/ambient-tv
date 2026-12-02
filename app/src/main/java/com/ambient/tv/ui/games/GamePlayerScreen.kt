@@ -1547,6 +1547,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 event == GLRetroView.GLRetroEvents.FrameRendered) coreReady = true
             if (event == GLRetroView.GLRetroEvents.FrameRendered && !loaded) {
                 loaded = true
+                com.ambient.tv.diagnostics.DiagnosticLog.info("games",
+                    "Game running core=${session.core.id} graphics=${if (session.vulkan) "vulkan" else if (session.core.hardware) "opengl-es" else "software"}")
                 // Do not park the renderer before the core has delivered its first frame.
                 retroView.enablePausedPresentationOnDemand()
                 lastInitializationPollMs = now
@@ -1596,7 +1598,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     LaunchedEffect(retroView) {
         retroView.getGLRetroErrors().collect { code ->
             // Vulkan not available after all: once more with OpenGL ES.
-            if (session.vulkan && !loaded && model.retryWithoutVulkan()) return@collect
+            com.ambient.tv.diagnostics.DiagnosticLog.warn("games",
+                "Core error code=$code core=${session.core.id} vulkan=${session.vulkan} loaded=$loaded")
+            if (session.vulkan && !loaded && model.retryWithoutVulkan(code)) return@collect
             // A broken core update is restored from the previous installed version, with
             // its own state stamp. Only if no rollback exists is the bad library removed.
             if (code == GLRetroView.ERROR_LOAD_LIBRARY) {

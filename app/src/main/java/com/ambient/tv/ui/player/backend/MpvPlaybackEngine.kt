@@ -465,6 +465,9 @@ internal class MpvPlaybackEngine(
     private var svpFilterDecided = false
     /** Last adapter reason read from plex-svp metadata; null while interpolating. */
     @Volatile private var svpRuntimeReason: SvpInactiveReason? = null
+    /** Diagnostics only: the last SVP runtime state written to the log (see [logSvpRuntime]). */
+    private var svpLoggedState: String? = null
+    private var svpLogRetryAtMs = 0L
     /** Quality stays on the light preset until that probe survives a short sample. */
     private var svpQualityCleared = false
     /** Probe failed: keep light for the session and do not promote or re-prompt. */
@@ -1195,10 +1198,12 @@ internal class MpvPlaybackEngine(
         ended = false
         observed["eof-reached"] = false
         if (reopenEndedFile) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("seek", "mpv seek target=$target reopens the ended file")
             reopenStream(target, preferPendingSeek = false)
             return
         }
         if (dvPrimeTarget != null) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("seek", "mpv seek target=$target taken over by priming seeking=$dvPrimeSeeking")
             dvPrimeTarget = target
             if (dvPrimeSeeking) command("seek", (dvPrimeTarget!! / 1000.0).toString(), "absolute+exact")
             return
@@ -1206,7 +1211,10 @@ internal class MpvPlaybackEngine(
         // loadfile returns before the demuxer/decoder is ready. A seek during that window
         // would fail or be discarded; before the first surface it belongs in loadfile's start
         // option, afterwards the newest target is replayed at FILE_LOADED.
-        if (deferredSeek.defer(positionMs, loadRequested = loaded, fileReady = fileReady, openPositionMs = target)) return
+        if (deferredSeek.defer(positionMs, loadRequested = loaded, fileReady = fileReady, openPositionMs = target)) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("seek", "mpv seek target=$target deferred until the file is ready loadRequested=$loaded")
+            return
+        }
         // Prefer a keyframe seek for the Android hardware decoder for the same reason as seekBy().
         // The final tail must be exact so a preceding keyframe cannot replay the last chapter.
         command("seek", (target / 1000.0).toString(), if (endSeek) "absolute+exact" else "absolute+keyframes")
@@ -1389,7 +1397,9 @@ internal class MpvPlaybackEngine(
         // An explicit edit needs a new probe; automatic refreshes keep the safety verdict.
         if (next.svp != imageOptions.svp || next.svpMode != imageOptions.svpMode || next.frameTransport != imageOptions.frameTransport) {
             svpOverloaded = false
-            svpQualityCleared = false
+            // A detail-only edit would repeat the identical light probe (and a second filter
+            // rebuild after it); a verdict that already passed stays valid for it.
+            if (!mpvSvpQualityProbeStillValid(imageOptions, next)) svpQualityCleared = false
             svpQualityProbeFailed = false
         }
         imageOptions = next
@@ -2446,6 +2456,7 @@ internal class MpvPlaybackEngine(
         if (svpInChain) renderSampleReader.read(MPV_SAMPLE_SVP_RUNTIME)
         val svpBypass = if (svpInChain) renderSampleReader.bypass else 0
         svpRuntimeReason = if (svpInChain) svpRuntimeReason(svpBypass, renderSampleReader.passthrough) else null
+        logSvpRuntime(svpInChain)
         // Do not wait out the frame sample when native already bypassed a heavy mode.
         if (mpvSvpNativeOverloaded(svpBypass, 0L, 0.0) && !svpOverloaded && !renderOverloaded &&
             (renderCheckSignature == null || renderCheckSignature != overloadSuspendedSignature)) {
@@ -2473,6 +2484,33 @@ internal class MpvPlaybackEngine(
             lastLumaShaderEligible = lumaEligible
             updateImageOptions(imageOptions)
         }
+    }
+
+    /**
+     * Diagnostics only, no effect on playback: one log line per change of what plex-svp does,
+     * so an exported log shows whether it interpolates and with which backend and transport.
+     * The metadata is read at most once a second and only until the engine reports a backend.
+     */
+    private fun logSvpRuntime(inChain: Boolean) {
+        if (!inChain) { svpLoggedState = null; return }
+        val reason = svpRuntimeReason
+        if (reason != null) {
+            if (reason.name != svpLoggedState) {
+                svpLoggedState = reason.name
+                Timber.i("%s MPV SVP not interpolating reason=%s", HDR_AUDIT_TAG, reason.name)
+            }
+            return
+        }
+        if (svpLoggedState == "running") return
+        val now = SystemClock.elapsedRealtime()
+        if (now < svpLogRetryAtMs) return
+        svpLogRetryAtMs = now + 1_000L
+        val backend = getPropertyString("vf-metadata/plex-svp/backend")
+        // "off" until the engine exists; the filter has not seen a frame yet.
+        if (backend != "cpu" && backend != "vulkan") return
+        svpLoggedState = "running"
+        Timber.i("%s MPV SVP interpolating backend=%s transport=%s filter=%s", HDR_AUDIT_TAG, backend,
+            getPropertyString("vf-metadata/plex-svp/transport"), activeCpuImageFilters["plex-svp"])
     }
 
     private fun materializeShader(shader: MpvShaderAsset, transferProfile: MpvCasTransferProfile?, gpuNextVulkan: Boolean): File? = runCatching {

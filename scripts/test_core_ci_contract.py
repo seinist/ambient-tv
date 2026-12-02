@@ -164,14 +164,14 @@ exit 17
     def test_release_display_titles(self):
         helper = ROOT / "scripts/release_titles.sh"
         cases = [
-            ("cores-20261128-46128696977-1", "", "Ambient TV cores – 2026-11-28"),
-            ("cores-20261128-46128696977", "", "Ambient TV cores – 2026-11-28"),
+            ("cores-20261128-46128696977-1", "", "Ambient TV Retro Cores – 2026-11-28"),
+            ("cores-20261128-46128696977", "", "Ambient TV Retro Cores – 2026-11-28"),
             ("core-experiments-optimized--20261128-46128696977-1", "",
-             "Ambient TV cores – optimized – 2026-11-28"),
+             "Ambient TV Retro Cores – optimized – 2026-11-28"),
             ("core-experiments-optimized-a57--20261128-46128696977-1", "",
-             "Ambient TV cores – optimized-a57 – 2026-11-28"),
+             "Ambient TV Retro Cores – optimized-a57 – 2026-11-28"),
             ("core-experiments-citra-arm64-jit--20261128-1-2", "",
-             "Ambient TV cores – citra-arm64-jit – 2026-11-28"),
+             "Ambient TV Retro Cores – citra-arm64-jit – 2026-11-28"),
             ("shader-packs-37f9468720bc0a7146afea5be86c94142e78839e",
              "2026-11-25T21:52:07Z", "Optional game shaders – 2026-11-25"),
             ("shader-packs-v2", "2026-11-29", "Optional game shaders – 2026-11-29"),

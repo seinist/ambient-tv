@@ -150,6 +150,12 @@
     <string name="games_cores_update_all_none">Keine geladenen Cores zum Aktualisieren.</string>
     <string name="games_cores_update_all_done">%1$d aktualisiert, %2$d bereits aktuell.</string>
     <string name="games_cores_update_all_failed">%1$d aktualisiert, %2$d bereits aktuell. Fehlgeschlagen: %3$s</string>
+    <string name="games_updates_cores">Core-Updates verfügbar: %1$d</string>
+    <string name="games_updates_available">Updates verfügbar</string>
+    <string name="games_updates_shaders">Shader-Update verfügbar</string>
+    <string name="notice_game_updates_cores">Retro-Core-Updates verfügbar: %1$s</string>
+    <string name="notice_game_updates_shaders">Update für das Shader-Paket verfügbar</string>
+    <string name="notice_game_updates_both">Updates für Retro-Cores (%1$s) und das Shader-Paket verfügbar</string>
     <string name="games_core_options_unknown">Die Optionen erscheinen, sobald ein Spiel mit diesem Core gelaufen ist.</string>
     <string name="games_core_options_hint">Gelten für alle Spiele mit diesem Core. Eigene Werte einzelner Spiele bleiben erhalten.</string>
     <string name="games_core_option_default">%1$s (Standard)</string>

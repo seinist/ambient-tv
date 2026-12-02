@@ -307,16 +307,33 @@ class SmartTubeEngine @Inject constructor(
     suspend fun home(onRows: suspend (List<YouTubeRow>) -> Unit = {}): List<YouTubeRow> {
         // First section page only; further sections load on scroll (continueSections). Engines
         // without the paged calls keep the complete observable traversal.
-        val paged = pagedHome(onRows)
+        // A failed first section page is treated like an empty one: the complete traversal below
+        // uses other requests and may still answer. If that fails too, its error is reported.
+        var pagedFailed = false
+        val paged = try {
+            pagedHome(onRows)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            pagedFailed = true
+            Timber.tag("youtube-rows").w("Home first section page failed (%s); using the complete Home traversal", error.javaClass.simpleName)
+            emptyList()
+        }
         if (!paged.isNullOrEmpty()) return paged
         // YouTube's TV Home intermittently answers with an empty section list (same symptom as
         // upstream SmartTube "No recommendations on Home Page"). The paged call has no variants
         // of its own, so an empty first page is not yet evidence of an account problem: ask once
         // more, then use the complete observable traversal with its upstream variants.
-        if (paged != null) {
+        if (paged != null && !pagedFailed) {
             Timber.tag("youtube-rows").w("Home first section page empty; retrying, then the complete Home traversal")
             kotlinx.coroutines.delay(EMPTY_HOME_RETRY_DELAY_MS)
-            pagedHome(onRows)?.takeIf { it.isNotEmpty() }?.let { return it }
+            try {
+                pagedHome(onRows)?.takeIf { it.isNotEmpty() }?.let { return it }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.tag("youtube-rows").w("Home first section page retry failed (%s)", error.javaClass.simpleName)
+            }
         }
         val home = contentRows("getHomeObserve", "getHomeRowObserve", "getHome", onRows = onRows)
         if (paged != null) Timber.tag("youtube-rows").i("Home complete traversal after an empty first page: %d rows", home.size)

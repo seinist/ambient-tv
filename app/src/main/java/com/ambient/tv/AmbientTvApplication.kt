@@ -59,6 +59,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
     @Inject lateinit var mediaArtworkNetworkInterceptor: com.ambient.tv.network.MediaArtworkNetworkInterceptor
     @Inject lateinit var performanceProfileResolver: PerformanceProfileResolver
     @Inject lateinit var gameLibraryWork: Provider<com.ambient.tv.ui.games.GameLibraryWork>
+    @Inject lateinit var gamePackageUpdates: Provider<com.ambient.tv.games.GamePackageUpdates>
     @Inject @SharedOkHttp lateinit var sharedConnectionPool: ConnectionPool
     @Inject @SharedOkHttp lateinit var sharedDispatcher: Dispatcher
 
@@ -250,6 +251,16 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             com.ambient.tv.ui.games.GameLibraryWork.resumePersistedAtEntry(
                 this@AmbientTvApplication, { gameLibraryWork.get() })
+        }
+        // Well after the first screen, at most once a day: only channel metadata of retro cores
+        // and shader packs that are already installed. Nothing is downloaded here.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            kotlinx.coroutines.delay(45_000)
+            try {
+                gamePackageUpdates.get().check()?.let { com.ambient.tv.notifications.notifyGamePackageUpdates(it) }
+            } catch (error: Exception) {
+                Timber.w(error, "Game package update check failed")
+            }
         }
         // Disabled providers must not load native libraries or restore accounts on cold start.
         // YouTube initializes itself on IO on its first actual request.
