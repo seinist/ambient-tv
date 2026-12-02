@@ -87,6 +87,7 @@ import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.appControlSurface
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -227,7 +228,7 @@ fun DlnaBrowserScreen(onPlay: (String) -> Unit, onManage: () -> Unit, onBack: ()
     LaunchedEffect(restoreOptionsFocus) {
         if (restoreOptionsFocus) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { optionsFocus.requestFocus() }
+            runBestEffort { optionsFocus.requestFocus() }
             restoreOptionsFocus = false
         }
     }

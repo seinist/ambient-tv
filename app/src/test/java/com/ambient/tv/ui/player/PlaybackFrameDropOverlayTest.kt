@@ -153,7 +153,7 @@ class PlaybackFrameDropOverlayTest {
             )
             fun scrollBy(pixels: Float) {
                 viewport.performSemanticsAction(SemanticsActions.ScrollBy) { action ->
-                    action(0f, pixels)
+                    val _ = action(0f, pixels)
                 }
                 settle()
             }

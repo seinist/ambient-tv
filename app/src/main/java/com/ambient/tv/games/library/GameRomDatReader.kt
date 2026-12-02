@@ -1,5 +1,6 @@
 package com.ambient.tv.games.library
 
+import com.ambient.tv.util.runBestEffort
 import java.io.BufferedReader
 import java.io.PushbackReader
 import java.nio.charset.CodingErrorAction
@@ -51,7 +52,7 @@ object GameRomDatReader {
         val factory = XmlPullParserFactory.newInstance()
         factory.isNamespaceAware = false
         val parser = factory.newPullParser()
-        runCatching { parser.setFeature("http://xmlpull.org/v1/doc/features.html#process-docdecl", false) }
+        runBestEffort { parser.setFeature("http://xmlpull.org/v1/doc/features.html#process-docdecl", false) }
         parser.setInput(input)
         var name: String? = null
         var gameDepth = 0

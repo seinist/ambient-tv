@@ -1,5 +1,6 @@
 package com.ambient.tv.data.files
 
+import com.ambient.tv.util.runBestEffort
 import java.io.Closeable
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -172,12 +173,12 @@ internal class Nfs4Access {
                     } finally {
                         // A connection left mid-reply (error, interrupt) is out of step: never reuse it.
                         if (reusable && !closed) spare.add(conn) else conn.close()
-                        if (closed) spare.forEach { runCatching { it.close() } }
+                        if (closed) spare.forEach { runBestEffort { it.close() } }
                     }
                 }
                 override fun close() {
                     closed = true
-                    while (true) { val conn = spare.poll() ?: break; runCatching { conn.close() } }
+                    while (true) { val conn = spare.poll() ?: break; runBestEffort { conn.close() } }
                 }
             }
         } catch (e: Throwable) { connection.close(); throw e }

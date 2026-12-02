@@ -18,6 +18,7 @@ import com.ambient.tv.ui.player.SdrHdrSizeBudget
 import com.ambient.tv.ui.player.SdrHdrSurfaceOutput
 import com.ambient.tv.ui.player.backend.VulkanNativeProbe
 import com.ambient.tv.ui.player.sdrHdrStaticMetadata
+import com.ambient.tv.util.runBestEffort
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
@@ -180,7 +181,7 @@ internal class ProjectMHdrView(context: Context) : GLSurfaceView(context) {
         val surface = holder.surface ?: return
         if (!surface.isValid) return
         // Seamless only: never force an HDMI mode change (black screen) just for the visualizer.
-        runCatching {
+        runBestEffort {
             surface.setFrameRate(frameRateHint, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
                 Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
         }

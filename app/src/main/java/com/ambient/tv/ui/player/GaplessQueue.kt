@@ -3,6 +3,7 @@ package com.ambient.tv.ui.player
 
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -151,7 +152,7 @@ internal object Media3GaplessQueue {
         override val currentIndex get() = ref.get()?.currentMediaItemIndex ?: 0
         override val itemCount get() = ref.get()?.mediaItemCount ?: 0
         override fun removeItems(fromIndex: Int, toIndex: Int) {
-            runCatching { ref.get()?.removeMediaItems(fromIndex, toIndex) }
+            runBestEffort { ref.get()?.removeMediaItems(fromIndex, toIndex) }
         }
         override fun appendItem(id: String, url: String) {
             ref.get()?.addMediaItem(androidx.media3.common.MediaItem.Builder().setUri(url).setMediaId(id).build())

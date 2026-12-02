@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.common.projectm
 
+import com.ambient.tv.util.runBestEffort
+
 internal object ProjectMNativeBridge {
     external fun nativeCreate(): Long
     external fun nativeSetAudioSource(handle: Long, source: Int)
@@ -39,7 +41,7 @@ internal fun probeProjectMRuntime(
     // projectM itself uses libc++_shared. Android normally resolves it transitively, but explicitly
     // loading the packaged runtime first also covers devices whose linker namespace does not make
     // that dependency visible until another native engine has run.
-    runCatching { loadLibrary("c++_shared") }
+    runBestEffort { loadLibrary("c++_shared") }
     return runCatching {
         loadLibrary("projectM-4")
         loadLibrary("ambientprojectm")

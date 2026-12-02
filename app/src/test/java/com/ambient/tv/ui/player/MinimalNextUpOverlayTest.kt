@@ -195,12 +195,12 @@ class MinimalNextUpOverlayTest {
         }
         val titleLayouts = mutableListOf<TextLayoutResult>()
         rule.onNodeWithText(fixture.candidate.value.title, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(titleLayouts) }
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(titleLayouts) }
         assertTrue("The title must remain compact", titleLayouts.single().lineCount in 1..2)
         for (id in listOf(R.string.player_play, R.string.next_up_close)) {
             val layouts = mutableListOf<TextLayoutResult>()
             rule.onNodeWithText(label(id), useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(layouts) }
             val layout = layouts.single()
             val lineBounds = (0 until layout.lineCount).map { layout.getLineLeft(it) to layout.getLineRight(it) }
             val description = "Action '${label(id)}': size=${layout.size}, paragraphWidth=${layout.multiParagraph.width}, " +
@@ -251,8 +251,8 @@ class MinimalNextUpOverlayTest {
         action(R.string.next_up_close).assertIsNotEnabled()
         rule.onNodeWithTag("underlying-control").assertIsFocused()
         rule.runOnIdle {
-            play?.invoke()
-            close?.invoke()
+            val _ = play?.invoke()
+            val _ = close?.invoke()
             assertEquals(0, fixture.plays)
             assertEquals(0, fixture.closes)
         }

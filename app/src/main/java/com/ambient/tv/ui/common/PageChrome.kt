@@ -82,6 +82,7 @@ import androidx.compose.animation.fadeOut
 import com.ambient.tv.ui.player.LocalVisibleBackgroundVideo
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
 import com.ambient.tv.ui.theme.menuFocusMotion
+import com.ambient.tv.util.runBestEffort
 
 @Composable
 fun PageBackground(modifier: Modifier = Modifier) {
@@ -411,7 +412,7 @@ fun Modifier.pageContentUp(chain: PageFocusChain, target: () -> FocusRequester =
             if (requestedFocusDirection == FocusDirection.Up) {
                 cancelFocusChange()
                 if (!chain.requestPrevious(PageFocusLevel.CONTENT))
-                    runCatching { target().requestFocus() }
+                    runBestEffort { target().requestFocus() }
             }
         }
     }
@@ -535,7 +536,7 @@ fun PageChipRow(
             if (!focusHold.confirmedChipHasFocus && (focusHold.hasConfirmedChip || !chipsFocused)) {
                 if (!focusHold.restoreConfirmedChip() &&
                     !runCatching { chain.chips.requestFocus() }.getOrDefault(false)) {
-                    runCatching { chain.selectedChip.requestFocus() }
+                    runBestEffort { chain.selectedChip.requestFocus() }
                 }
             }
             withFrameNanos { }

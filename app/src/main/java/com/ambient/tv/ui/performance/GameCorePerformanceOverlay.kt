@@ -35,6 +35,7 @@ import com.ambient.tv.ui.player.StatisticsAdditionalGraphs
 import com.ambient.tv.ui.player.StatisticsGraphControls
 import com.ambient.tv.ui.player.statisticsGameGraphOptions
 import com.ambient.tv.ui.player.selectedStatisticsGraphs
+import com.ambient.tv.util.runBestEffort
 import com.swordfish.libretrodroid.LibretroDroid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -158,7 +159,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             while (isActive) {
                 if (timingEnabled != collectAudioTiming) {
                     timingEnabled = collectAudioTiming
-                    runCatching { LibretroDroid.setGameAudioTimingEnabled(timingEnabled) }
+                    runBestEffort { LibretroDroid.setGameAudioTimingEnabled(timingEnabled) }
                 }
                 val now = SystemClock.elapsedRealtime()
                 val counter = runCatching {
@@ -173,7 +174,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                     kotlin.math.abs(prior.target - counter.target) > counter.target * 0.005
                 if (rateChanged) {
                     // Low-FPS history must never mix two distinct nominal core cadences.
-                    runCatching { LibretroDroid.setCorePerformanceEnabled(true) }
+                    runBestEffort { LibretroDroid.setCorePerformanceEnabled(true) }
                 }
                 val next = counter?.let { gameCoreSample(prior, it, maxOf(2500L, interval + 1000L)) }
                 previous = if (rateChanged) null else counter
@@ -200,8 +201,8 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 delay(interval)
             }
         } finally {
-            if (timingEnabled) runCatching { LibretroDroid.setGameAudioTimingEnabled(false) }
-            runCatching { LibretroDroid.setCorePerformanceEnabled(false) }
+            if (timingEnabled) runBestEffort { LibretroDroid.setGameAudioTimingEnabled(false) }
+            runBestEffort { LibretroDroid.setCorePerformanceEnabled(false) }
         }
     }
     if (!running && !drawerOpen) return

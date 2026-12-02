@@ -79,28 +79,28 @@ internal fun media3PlanChain(input: Media3ChainPlanningInput): Media3ChainPlan {
         processingInputSize.first, processingInputSize.second, outputWidth, outputHeight, fps)
     val ssimSuperAllowed = !upscaling || media3SsimSuperBudgetAllows(
         processingInputSize.first, processingInputSize.second, outputWidth, outputHeight, fps)
-    val anime4kAllowed = !upscaling || format?.let { source ->
+    val anime4kAllowed = !upscaling || format.let { source ->
         // The CNN's 2x feature grid assumes square pixels and an unrotated source.
         // Keep Media3's normal geometry path for anamorphic or rotated tracks.
         source.rotationDegrees % 180 == 0 && source.pixelWidthHeightRatio == 1f &&
             media3Anime4kBudgetAllows(effective.scaler, source.width, source.height,
                 outputWidth, outputHeight, fps)
-    } == true
-    val fsrcnnxAllowed = !upscaling || format?.let { source ->
+    }
+    val fsrcnnxAllowed = !upscaling || format.let { source ->
         source.rotationDegrees % 180 == 0 && source.pixelWidthHeightRatio == 1f &&
             media3FsrcnnxBudgetAllows(effective.scaler, source.width, source.height,
                 outputWidth, outputHeight, fps)
-    } == true
-    val nnedi3Allowed = !upscaling || format?.let { source ->
+    }
+    val nnedi3Allowed = !upscaling || format.let { source ->
         source.rotationDegrees % 180 == 0 && source.pixelWidthHeightRatio == 1f &&
             media3Nnedi3BudgetAllows(effective.scaler, source.width, source.height,
                 outputWidth, outputHeight, fps)
-    } == true
-    val computeAllowed = !upscaling || format?.let { source ->
+    }
+    val computeAllowed = !upscaling || format.let { source ->
         source.rotationDegrees % 180 == 0 && source.pixelWidthHeightRatio == 1f &&
             media3NeuralComputeBudgetAllows(effective.scaler, source.width, source.height,
                 outputWidth, outputHeight, fps)
-    } == true
+    }
     val candidateStages = media3EffectPlan(effective, upscaling,
         heavyScaleAllowed = heavyScaleAllowed, downscaling = downscaling,
         heavyDownscaleAllowed = heavyDownscaleAllowed, ssimDownAllowed = ssimDownAllowed,

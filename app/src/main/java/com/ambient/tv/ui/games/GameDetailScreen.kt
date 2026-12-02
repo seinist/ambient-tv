@@ -66,6 +66,7 @@ import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.screenGutter
 import java.io.File
 import com.ambient.tv.ui.common.PageUtilityBar
+import com.ambient.tv.util.runBestEffort
 import androidx.compose.material.icons.filled.RestartAlt
 
 @Composable
@@ -205,7 +206,7 @@ fun GameDetailScreen(
             onBack = onBack,
             // The game's gear opens the library's metadata settings.
             onSettings = { settingsOpen = true },
-            onDown = if (state.game != null) ({ runCatching { primaryFocus.requestFocus() } }) else null,
+            onDown = if (state.game != null) ({ runBestEffort { primaryFocus.requestFocus() } }) else null,
             leftNavigatesBack = false,
             modifier = Modifier.align(Alignment.TopCenter),
         )
@@ -315,7 +316,7 @@ private fun GameDetailCredits(game: LibraryGame, metadata: GameMetadata) {
         }
         metadata.sourceUrl?.takeIf { it.startsWith("https://") }?.let { source ->
             TvActionButton(stringResource(R.string.game_detail_source_open),
-                onClick = { runCatching { uriHandler.openUri(source) } })
+                onClick = { runBestEffort { uriHandler.openUri(source) } })
         }
         listOf(GameArtworkKind.COVER to game.coverPath, GameArtworkKind.BACKDROP to game.backdropPath)
             .forEach { (kind, path) ->
@@ -331,7 +332,7 @@ private fun GameDetailCredits(game: LibraryGame, metadata: GameMetadata) {
                         ?.let { source ->
                             TvActionButton(stringResource(if (kind == GameArtworkKind.COVER)
                                 R.string.game_detail_cover_source_open else R.string.game_detail_backdrop_source_open),
-                                onClick = { runCatching { uriHandler.openUri(source) } })
+                                onClick = { runBestEffort { uriHandler.openUri(source) } })
                         }
                 }
             }

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.ambient.tv.ui.common.activateOnTvKey
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 /**
@@ -82,7 +83,7 @@ fun BackgroundPlaybackBar(
     LaunchedEffect(compact) {
         if (!compact && compactHadFocus) {
             withFrameNanos { }
-            runCatching { artworkFocus.requestFocus() }
+            runBestEffort { artworkFocus.requestFocus() }
             compactHadFocus = false
         }
     }

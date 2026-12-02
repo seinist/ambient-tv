@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
@@ -105,9 +106,9 @@ internal class HdrControlDisplayObserver(
         val display = currentDisplay()
         if (Build.VERSION.SDK_INT >= 34) {
             val canObserve = display != null && runCatching { display.isHdrSdrRatioAvailable }.getOrDefault(false)
-            if (!canObserve || ratioDisplay?.displayId != display?.displayId) {
+            if (!canObserve || ratioDisplay?.displayId != display.displayId) {
                 clearRatioListener()
-                if (canObserve && display != null) {
+                if (canObserve) {
                     if (runCatching {
                         display.registerHdrSdrRatioChangedListener(view.context.mainExecutor, ratioListener)
                     }.isSuccess) ratioDisplay = display
@@ -128,7 +129,7 @@ internal class HdrControlDisplayObserver(
         val old = ratioDisplay
         ratioDisplay = null
         if (Build.VERSION.SDK_INT >= 34 && old != null) {
-            runCatching { old.unregisterHdrSdrRatioChangedListener(ratioListener) }
+            runBestEffort { old.unregisterHdrSdrRatioChangedListener(ratioListener) }
         }
     }
 
@@ -136,7 +137,7 @@ internal class HdrControlDisplayObserver(
         clearRatioListener()
         if (observingDisplay) {
             observingDisplay = false
-            runCatching { manager?.unregisterDisplayListener(this) }
+            runBestEffort { manager?.unregisterDisplayListener(this) }
         }
     }
 

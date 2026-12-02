@@ -2,6 +2,7 @@ package com.ambient.tv.games.metadata
 
 import android.content.Context
 import com.ambient.tv.di.SharedOkHttp
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -244,7 +245,7 @@ class GameMetadataProviders @Inject constructor(
                 }
                 withContext(LibretroArtworkPacks(packs)) { action() }
             } finally {
-                packs.forEach { pack -> runCatching { pack.close() } }
+                packs.forEach { pack -> runBestEffort { pack.close() } }
             }
         }
     }

@@ -26,6 +26,7 @@ import com.ambient.tv.ui.games.gameCoverFrameSize
 import com.ambient.tv.ui.mobile.DeviceActionRow
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.screenGutter
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -122,7 +123,7 @@ fun MoonlightGameDetailScreen(
             }
         }
         PageUtilityBar(onBack = onBack, onSettings = onOpenSettings,
-            onDown = if (game != null) ({ runCatching { primaryFocus.requestFocus() } }) else null,
+            onDown = if (game != null) ({ runBestEffort { primaryFocus.requestFocus() } }) else null,
             leftNavigatesBack = false, modifier = Modifier.align(Alignment.TopCenter))
     }
     if (showQuitConfirmation) AppDialog(

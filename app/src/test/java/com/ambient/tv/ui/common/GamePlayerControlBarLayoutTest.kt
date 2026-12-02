@@ -138,7 +138,7 @@ class GamePlayerControlBarLayoutTest {
     @Test fun televisionKeepsTheSharedFullWidthGroupingAndRemoteActivation() {
         mount(handheld = false)
         assertGroupsFillAvailableWidth()
-        rule.onNodeWithTag("continue").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.onNodeWithTag("continue").performSemanticsAction(SemanticsActions.RequestFocus) { val _ = it() }
         rule.onNodeWithTag("continue").performKeyInput { pressKey(Key.DirectionLeft) }
         action(R.string.game_rewind).assertIsFocused().performKeyInput {
             pressKey(Key.DirectionCenter)

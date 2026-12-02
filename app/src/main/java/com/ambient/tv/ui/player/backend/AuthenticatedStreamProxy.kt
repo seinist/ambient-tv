@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.player.backend
 
+import com.ambient.tv.util.runBestEffort
 import java.io.Closeable
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -47,14 +48,14 @@ internal class AuthenticatedStreamProxy(
             while (!listener.isClosed) {
                 val socket = try { listener.accept() } catch (_: Exception) { break }
                 if (!capacity.tryAcquire()) {
-                    runCatching { socket.close() }
+                    runBestEffort { socket.close() }
                     continue
                 }
                 sockets.add(socket)
                 if (closed.get()) {
                     sockets.remove(socket)
                     capacity.release()
-                    runCatching { socket.close() }
+                    runBestEffort { socket.close() }
                     break
                 }
                 try {
@@ -66,7 +67,7 @@ internal class AuthenticatedStreamProxy(
                 } catch (failure: Throwable) {
                     sockets.remove(socket)
                     capacity.release()
-                    runCatching { socket.close() }
+                    runBestEffort { socket.close() }
                     if (failure is Error) throw failure
                 }
             }
@@ -91,7 +92,7 @@ internal class AuthenticatedStreamProxy(
         socket.soTimeout = 10_000
         socket.tcpNoDelay = true
         val input = socket.getInputStream().buffered()
-        val output = RelayDeadlineOutput(socket.getOutputStream(),writeTimeoutMs) { runCatching { socket.close() } }
+        val output = RelayDeadlineOutput(socket.getOutputStream(),writeTimeoutMs) { runBestEffort { socket.close() } }
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(headerTimeoutMs)
         val request = line(socket, input, deadline).split(' ')
         if (request.size != 3 || request[0] !in setOf("GET", "HEAD")) { status(output, 405, "Method Not Allowed"); return }
@@ -185,7 +186,7 @@ internal class AuthenticatedStreamProxy(
                 // fail: a stalled live stream would otherwise keep its server subscription open.
                 socket.soTimeout = 0
                 thread(name = "vlc-auth-watch", isDaemon = true) {
-                    runCatching { while (input.read() >= 0) { } }
+                    runBestEffort { while (input.read() >= 0) { } }
                     call.cancel()
                 }
                 val body = response.body.byteStream()
@@ -262,9 +263,9 @@ internal class AuthenticatedStreamProxy(
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        runCatching { listener.close() }
+        runBestEffort { listener.close() }
         calls.forEach { it.cancel() }
-        sockets.forEach { runCatching { it.close() } }
+        sockets.forEach { runBestEffort { it.close() } }
     }
 
     private companion object {

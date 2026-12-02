@@ -33,6 +33,7 @@ import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.mobile.isHandheldLandscape
 import com.ambient.tv.ui.mobile.isTabletUi
 import com.ambient.tv.ui.navigation.LocalSidebarContentPending
+import com.ambient.tv.util.runBestEffort
 
 enum class FeedbackLayout { FIELD, COMPACT, PAGE }
 
@@ -126,7 +127,7 @@ internal fun FeedbackContent(
             layout == FeedbackLayout.PAGE && !pending && !handheld && onAction != null
         ) {
             withFrameNanos { }
-            if (filterFocus?.allowContentAutoFocus != false) runCatching { focus.requestFocus() }
+            if (filterFocus?.allowContentAutoFocus != false) runBestEffort { focus.requestFocus() }
         }
     }
     val page = layout == FeedbackLayout.PAGE

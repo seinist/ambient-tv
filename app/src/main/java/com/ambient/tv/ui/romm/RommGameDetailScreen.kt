@@ -64,6 +64,7 @@ import com.ambient.tv.ui.games.GameCoreSelectionOptions
 import com.ambient.tv.ui.mobile.DeviceActionRow
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.screenGutter
+import com.ambient.tv.util.runBestEffort
 
 /** A RomM game's page in the layout of the local game details; the data are the server's. */
 @Composable
@@ -143,7 +144,7 @@ fun RommGameDetailScreen(
         PageUtilityBar(
             onBack = onBack,
             onSettings = onOpenSettings,
-            onDown = if (state.game != null) ({ runCatching { primaryFocus.requestFocus() } }) else null,
+            onDown = if (state.game != null) ({ runBestEffort { primaryFocus.requestFocus() } }) else null,
             leftNavigatesBack = false,
             modifier = Modifier.align(Alignment.TopCenter),
         )

@@ -10,6 +10,7 @@ import com.ambient.tv.R
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.youtube.youtubeLiveCountdown
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
@@ -31,7 +32,7 @@ internal fun YouTubeLiveEventDialog(
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { firstFocus.requestFocus() }
+        runBestEffort { firstFocus.requestFocus() }
     }
     CompositionLocalProvider(androidx.tv.material3.LocalContentColor provides androidx.tv.material3.MaterialTheme.colorScheme.onSurface) {
         AppDialog(

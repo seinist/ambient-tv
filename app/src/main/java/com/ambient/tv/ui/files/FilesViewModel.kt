@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import com.ambient.tv.R
 import com.ambient.tv.data.files.*
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -517,7 +518,7 @@ class FilesViewModel @Inject constructor(
             withContext(Dispatchers.IO) {
                 server.revoke(source.id); store.removeSource(source.id)
                 audioTagCache.removeSource(source.id)
-                if (source.kind == "local" && store.sources().none { it.treeUri == source.treeUri }) runCatching {
+                if (source.kind == "local" && store.sources().none { it.treeUri == source.treeUri }) runBestEffort {
                     context.contentResolver.releasePersistableUriPermission(Uri.parse(source.treeUri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
             }
@@ -554,7 +555,7 @@ class FilesViewModel @Inject constructor(
                     if (previous != null && previous.treeUri != source.treeUri) store.removeSource(previous.id)
                     store.saveSource(source.copy(name = entry.name.ifBlank { source.name }), null)
                     committed = true
-                    if (previous?.kind == "local" && previous.treeUri != source.treeUri && store.sources().none { it.treeUri == previous.treeUri }) runCatching {
+                    if (previous?.kind == "local" && previous.treeUri != source.treeUri && store.sources().none { it.treeUri == previous.treeUri }) runBestEffort {
                         context.contentResolver.releasePersistableUriPermission(Uri.parse(previous.treeUri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                 }
@@ -566,7 +567,7 @@ class FilesViewModel @Inject constructor(
                 refresh()
             } catch (error: Exception) {
                 if (!committed && !grantAlreadyHeld) withContext(NonCancellable + Dispatchers.IO) {
-                    if (store.sources().none { it.treeUri == uri.toString() }) runCatching {
+                    if (store.sources().none { it.treeUri == uri.toString() }) runBestEffort {
                         context.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                 }

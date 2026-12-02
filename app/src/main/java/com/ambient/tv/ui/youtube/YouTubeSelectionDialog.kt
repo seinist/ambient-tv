@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 @Composable
@@ -21,7 +22,7 @@ fun YouTubeSelectionDialog(
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         delay(60)
-        runCatching { firstFocus.requestFocus() }
+        runBestEffort { firstFocus.requestFocus() }
     }
     AppDialog(
         onDismiss = onDismiss,

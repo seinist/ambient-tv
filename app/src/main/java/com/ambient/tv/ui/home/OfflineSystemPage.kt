@@ -35,6 +35,7 @@ import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.browseFocusTarget
 import com.ambient.tv.ui.common.systemName
 import com.ambient.tv.ui.mobile.DeviceActionRow
+import com.ambient.tv.util.runBestEffort
 
 /** Always verify the selected service before deciding whether its machine still needs WOL. */
 @Composable
@@ -110,7 +111,7 @@ fun OfflineSystemPage(
     // this destination. BrowseFocusReturnScope handles focus while the entry stays composed.
     LaunchedEffect(system) {
         withFrameNanos { }
-        runCatching {
+        runBestEffort {
             (if (lastFocusedAction == "settings") settingsFocus else reconnectFocus).requestFocus()
         }
     }

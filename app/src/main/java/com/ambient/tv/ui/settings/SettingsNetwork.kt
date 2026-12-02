@@ -37,6 +37,7 @@ import com.ambient.tv.ui.common.TvTextField
 import com.ambient.tv.ui.common.rememberPendingAction
 import com.ambient.tv.ui.common.systemName
 import com.ambient.tv.ui.common.systemString
+import com.ambient.tv.util.runBestEffort
 
 /** Cross-category links open a target page without adding the caller page to Back history. */
 internal val LocalOpenSettingsPage = androidx.compose.runtime.staticCompositionLocalOf<(SettingsCategory, String) -> Unit> { { _, _ -> } }
@@ -267,7 +268,7 @@ private fun NasWakeDetails(
     val state by vm.state.collectAsState()
     var editor by remember { mutableStateOf<com.ambient.tv.data.files.FileSource?>(null) }
     var opener by remember { mutableStateOf<FocusRequester?>(null) }
-    fun close() { vm.resetEditor(); editor = null; runCatching { opener?.requestFocus() } }
+    fun close() { vm.resetEditor(); editor = null; runBestEffort { opener?.requestFocus() } }
     LaunchedEffect(state.editorSaved) {
         val saved = editor
         if (state.editorSaved > 0 && saved != null) { settings.dropSourceWakeDraft(saved.id); close() }

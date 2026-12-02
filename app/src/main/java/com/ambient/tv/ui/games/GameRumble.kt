@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.CombinedVibration
 import android.os.VibrationEffect
 import android.view.InputDevice
+import com.ambient.tv.util.runBestEffort
 
 /**
  * Vibration of one controller as a libretro core asks for it: strengths 0…1 of the weak and the
@@ -18,7 +19,7 @@ internal object GameRumble {
         val strength = maxOf(weak, strong).coerceIn(0f, 1f)
         if (strength <= 0f) activeDevices.remove(deviceId) else activeDevices.add(deviceId)
         val device = InputDevice.getDevice(deviceId) ?: return
-        runCatching {
+        runBestEffort {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val manager = device.vibratorManager
                 if (manager.vibratorIds.isEmpty()) return

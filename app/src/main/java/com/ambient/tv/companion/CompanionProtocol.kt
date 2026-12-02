@@ -244,7 +244,11 @@ internal class CompanionHandshakeLimiter(
         val start = previous?.first?.takeIf { now - it <= windowMs } ?: now
         val attempts = if (start == previous?.first) previous.second + 1 else 1
         windows[address] = start to attempts
-        while (windows.size > maxPeers) windows.entries.iterator().also { it.next(); it.remove() }
+        while (windows.size > maxPeers) {
+            val oldest = windows.entries.iterator()
+            val _ = oldest.next()
+            oldest.remove()
+        }
         return attempts <= limit
     }
 }

@@ -6,6 +6,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.view.InputDevice
+import com.ambient.tv.util.runBestEffort
 
 internal fun moonlightAccelerationFromG(value: Float): Float = value * 9.80665f
 internal fun moonlightGyroDegrees(value: Float): Float = Math.toDegrees(value.toDouble()).toFloat()
@@ -63,7 +64,7 @@ internal class MoonlightPhysicalMotion(
 
     private fun remove(key: Key) {
         val subscription = subscriptions.remove(key) ?: return
-        runCatching { subscription.manager.unregisterListener(subscription.listener) }
+        runBestEffort { subscription.manager.unregisterListener(subscription.listener) }
     }
 
     fun stop() { subscriptions.keys.toList().forEach(::remove) }

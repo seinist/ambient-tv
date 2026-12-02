@@ -51,6 +51,7 @@ import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.mobile.deviceDp
 import com.ambient.tv.ui.mobile.isHandheldLandscape
 import com.ambient.tv.ui.theme.LocalUiTokens
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -101,7 +102,7 @@ internal fun GameStateStrip(
         if (!open || states.isEmpty()) selection.returnFocusId = null
         if (open && states.isNotEmpty() && selection.selectedId == null && selection.returnFocusId == null) {
             withFrameNanos { }
-            runCatching { requesters[states.first().id]?.requestFocus() }
+            runBestEffort { requesters[states.first().id]?.requestFocus() }
         }
     }
     LaunchedEffect(enabled) {

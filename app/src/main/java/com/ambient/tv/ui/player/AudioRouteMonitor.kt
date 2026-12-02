@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.ambient.tv.ui.player.backend.MpvBackendAvailability
+import com.ambient.tv.util.runBestEffort
 
 /**
  * Owned by the playback engine, including background playback with no audio panel.
@@ -50,7 +51,7 @@ internal class AudioRouteMonitor(context: Context, private val changed: (AudioRo
         closed = true
         debouncer.close()
         manager?.unregisterAudioDeviceCallback(callback)
-        hdmiPlug?.let { runCatching { context.unregisterReceiver(it) } }
+        hdmiPlug?.let { runBestEffort { context.unregisterReceiver(it) } }
     }
 }
 

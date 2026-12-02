@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
+import com.ambient.tv.util.runBestEffort
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -38,7 +39,7 @@ internal object HdrOffscreenAnalysis {
                 reader = ImageReader.newInstance(320,180,ImageFormat.PRIVATE,3,
                     HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
                 reader.setOnImageAvailableListener({ r ->
-                    runCatching { r.acquireLatestImage()?.close() }
+                    runBestEffort { r.acquireLatestImage()?.close() }
                 },Handler(thread.looper))
             } catch (e: Throwable) {
                 thread.quitSafely()
@@ -69,7 +70,7 @@ internal object HdrOffscreenAnalysis {
             }
             if (handle == 0L) {
                 retirement.complete(Unit)
-                runCatching { sink.close() }
+                runBestEffort { sink.close() }
                 progress.finish()
                 return@withContext false
             }

@@ -9,6 +9,7 @@ import android.opengl.EGLSurface
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
+import com.ambient.tv.util.runBestEffort
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -113,7 +114,7 @@ internal class ProjectMShaderPrewarmer {
     }
 
     private fun teardown() {
-        runCatching {
+        runBestEffort {
             if (handle != 0L && makeCurrent()) ProjectMNativeBridge.nativeDestroy(handle)
         }
         handle = 0L

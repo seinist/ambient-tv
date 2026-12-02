@@ -164,6 +164,7 @@ import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
 import com.ambient.tv.ui.theme.LocalAccentModeKey
 import com.ambient.tv.trailers.rememberTrailerAvailable
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -327,7 +328,7 @@ internal fun LockedDetailPreview(
     LaunchedEffect(item.ratingKey, handheld, active, pending) {
         if (!handheld && active && !pending) {
             withFrameNanos { }
-            runCatching { focus.requestFocus() }
+            runBestEffort { focus.requestFocus() }
         }
     }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -597,13 +598,13 @@ internal fun DetailContent(
     LaunchedEffect(showMore, moreOpened) {
         if (!showMore && moreOpened) {
             delay(80)
-            runCatching { moreActionFocus.requestFocus() }
+            runBestEffort { moreActionFocus.requestFocus() }
         }
     }
     LaunchedEffect(item.ratingKey, trailerAvailable, restoreTrailer) {
         if (active && browseFocus == null && trailerAvailable && restoreTrailer) {
             withFrameNanos { }
-            runCatching { initialActionFocus.requestFocus() }
+            runBestEffort { initialActionFocus.requestFocus() }
         }
     }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -824,7 +825,7 @@ internal fun DetailContent(
                 listState.scrollToItem(0)
                 withFrameNanos { }
                 if (initialFocusHandled) return@LaunchedEffect
-                if (heroHasFocusTarget) runCatching { initialActionFocus.requestFocus() }
+                if (heroHasFocusTarget) runBestEffort { initialActionFocus.requestFocus() }
                 else requestUtilityFocus = true
                 initialFocusHandled = true
                 withFrameNanos { }
@@ -838,7 +839,7 @@ internal fun DetailContent(
                 if (listState.layoutInfo.visibleItemsInfo.any { it.index == 0 }) {
                     // Avoid an asynchronous focus round-trip while the hero is already present;
                     // otherwise Back visibly regains focus before Resume/Play is selected.
-                    runCatching { initialActionFocus.requestFocus() }
+                    runBestEffort { initialActionFocus.requestFocus() }
                     pendingFocusJob = scrollScope.launch { listState.scrollToItem(0) }
                 } else {
                     pendingFocusJob = scrollScope.launch {
@@ -846,7 +847,7 @@ internal fun DetailContent(
                         // Snap it back into composition, then transfer focus on the next frame.
                         listState.scrollToItem(0)
                         withFrameNanos { }
-                        runCatching { initialActionFocus.requestFocus() }
+                        runBestEffort { initialActionFocus.requestFocus() }
                         listState.scrollToItem(0)
                     }
                 }
@@ -1886,10 +1887,10 @@ private fun DetailContextMenu(
         item.year?.let { add(it.toString()) }
         formatDuration(item.durationMs)?.let(::add)
     }
-    LaunchedEffect(item.ratingKey) { delay(60); runCatching { firstFocus.requestFocus() } }
+    LaunchedEffect(item.ratingKey) { delay(60); runBestEffort { firstFocus.requestFocus() } }
     // While an action runs the buttons are disabled: move focus to Back (which then owns firstFocus)
     // instead of leaving it on a disabled button.
-    LaunchedEffect(busy) { if (busy) { delay(16); runCatching { firstFocus.requestFocus() } } }
+    LaunchedEffect(busy) { if (busy) { delay(16); runBestEffort { firstFocus.requestFocus() } } }
     AppDialog(
         onDismiss = onDismiss,
         title = item.title,

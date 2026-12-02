@@ -55,6 +55,7 @@ import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.AccentStyle
 import com.ambient.tv.ui.theme.LocalAccentStyle
 import com.ambient.tv.ui.theme.accentBrush
+import com.ambient.tv.util.runBestEffort
 
 @Composable
 internal fun overlayPanelBrush(): Brush {
@@ -201,7 +202,7 @@ private fun InteractiveScrollbar(
                     // An explicit modal target must never fall through to the page behind it.
                     if (!focusManager.moveFocus(FocusDirection.Right)) {
                         val target = actionsFocus ?: localActions
-                        if (target != null) runCatching { target.requestFocus() }
+                        if (target != null) runBestEffort { target.requestFocus() }
                         else actions?.requestFocus(view)
                     }
                 }

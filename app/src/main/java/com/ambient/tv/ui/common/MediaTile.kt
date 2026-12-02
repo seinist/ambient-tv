@@ -61,6 +61,7 @@ import com.ambient.tv.data.browse.browsePresentationKey
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.animatedFocusBorder
 import com.ambient.tv.ui.common.activateOnTvKey
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 private val POSTER_WIDTH = 160.dp
@@ -227,7 +228,7 @@ fun MediaTile(
         if (browseFocus?.managesInitialFocus == true) return@LaunchedEffect
         if (requestInitialFocus && filterFocus?.allowContentAutoFocus != false && !handheld) {
             delay(120)
-            if (filterFocus?.allowContentAutoFocus != false) runCatching { focusRequester.requestFocus() }
+            if (filterFocus?.allowContentAutoFocus != false) runBestEffort { focusRequester.requestFocus() }
         }
     }
     // The focus scale/shadow visually grow beyond the tile's own layout bounds (Compose

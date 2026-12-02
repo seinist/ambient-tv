@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.InputDevice
+import com.ambient.tv.util.runBestEffort
 
 /**
  * Hardware vibration mapped to the physical Android controller's own vibrator.
@@ -24,7 +25,7 @@ internal class MoonlightDeviceFeedback(private val controls: MoonlightController
         val high = event.high.coerceIn(0, 65535)
         val level = (maxOf(low, high) * 255L / 65535L).toInt()
         if (level == 0) {
-            if (vibrating.remove(deviceId)) runCatching { vibrator.cancel() }
+            if (vibrating.remove(deviceId)) runBestEffort { vibrator.cancel() }
             lastLevel.remove(deviceId)
             return
         }
@@ -33,14 +34,14 @@ internal class MoonlightDeviceFeedback(private val controls: MoonlightController
         lastAt[deviceId] = now
         lastLevel[deviceId] = level
         vibrating.add(deviceId)
-        runCatching {
+        runBestEffort {
             vibrator.vibrate(VibrationEffect.createOneShot(130, level.coerceIn(1, 255)))
         }
     }
 
     fun cancelAll() {
         vibrating.forEach { deviceId ->
-            InputDevice.getDevice(deviceId)?.moonlightVibrator()?.let { runCatching { it.cancel() } }
+            InputDevice.getDevice(deviceId)?.moonlightVibrator()?.let { runBestEffort { it.cancel() } }
         }
         vibrating.clear()
         lastAt.clear()

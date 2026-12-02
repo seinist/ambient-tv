@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ambient.tv.data.local.ClockSettings
 import com.ambient.tv.ui.mobile.LocalHandheldUi
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,7 +73,7 @@ private fun wallClockTicker(context: Context): WallClockTicker =
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
             }
             context.registerReceiver(receiver, filter)
-            val unregister: () -> Unit = { runCatching { context.unregisterReceiver(receiver) }; Unit }
+            val unregister: () -> Unit = { runBestEffort { context.unregisterReceiver(receiver) } }
             unregister
         },
     ).also { sharedWallClockTicker = it }

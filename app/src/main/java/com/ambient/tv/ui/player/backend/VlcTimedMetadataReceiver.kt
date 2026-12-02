@@ -3,6 +3,7 @@ package com.ambient.tv.ui.player.backend
 import android.net.LocalServerSocket
 import android.net.LocalSocket
 import android.os.Process
+import com.ambient.tv.util.runBestEffort
 import java.io.Closeable
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -31,7 +32,7 @@ internal class VlcTimedMetadataReceiver private constructor(
                     }
                 }
                 if (!registered) {
-                    runCatching { client.close() }
+                    runBestEffort { client.close() }
                     break
                 }
                 try {
@@ -64,9 +65,9 @@ internal class VlcTimedMetadataReceiver private constructor(
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        runCatching { server.close() }
+        runBestEffort { server.close() }
         val client = synchronized(connectionLock) { active.also { active = null } }
-        runCatching { client?.close() }
+        runBestEffort { client?.close() }
     }
 
     companion object {

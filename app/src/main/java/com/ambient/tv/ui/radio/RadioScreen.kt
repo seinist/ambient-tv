@@ -122,6 +122,7 @@ import com.ambient.tv.ui.mobile.deviceDp
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
 import com.ambient.tv.ui.theme.screenGutter
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.launch
 
 @Composable
@@ -162,7 +163,7 @@ fun RadioScreen(
     LaunchedEffect(showViewOptions, restoreViewOptionsFocus) {
         if (!showViewOptions && restoreViewOptionsFocus) {
             withFrameNanos { }
-            runCatching { viewOptionsFocusRequester.requestFocus() }
+            runBestEffort { viewOptionsFocusRequester.requestFocus() }
             restoreViewOptionsFocus = false
         }
     }
@@ -568,7 +569,7 @@ fun RadioScreen(
                             onReturnToContent = {
                                 val candidate = if (alphabetJumpTargetId != null) alphabetReturnRequester else initialFocusRequester
                                 if (!runCatching { candidate.requestFocus() }.getOrDefault(false)) {
-                                    runCatching { facetListFocus.requestFocus() }
+                                    runBestEffort { facetListFocus.requestFocus() }
                                 }
                             },
                             modifier = Modifier.fillMaxHeight(),
@@ -713,7 +714,7 @@ fun RadioScreen(
                                         withFrameNanos { }
                                         if (runCatching { target.requestFocus() }.getOrDefault(false)) return@launch
                                     }
-                                    runCatching { stationContentFocus.requestFocus() }
+                                    runBestEffort { stationContentFocus.requestFocus() }
                                 }
                             },
                             modifier = Modifier.fillMaxHeight(),

@@ -83,6 +83,7 @@ import com.ambient.tv.R
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.theme.menuFocusMotion
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlin.reflect.KProperty
 
@@ -873,7 +874,7 @@ fun PlayerIconButton(
             withFrameNanos { }
             if (!controlFocus.hasFocus) {
                 val fallback = controlFocus.playbackFallback() ?: playPauseFocus
-                if (fallback != null) runCatching { fallback.requestFocus() }
+                if (fallback != null) runBestEffort { fallback.requestFocus() }
             }
         }
     }

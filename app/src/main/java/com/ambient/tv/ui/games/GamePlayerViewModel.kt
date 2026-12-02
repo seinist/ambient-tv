@@ -25,6 +25,7 @@ import com.ambient.tv.games.GameStorage
 import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.PreparedGame
 import com.ambient.tv.games.UnknownGameException
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineStart
@@ -336,7 +337,6 @@ class GamePlayerViewModel @Inject constructor(
                     if (core == null) publishLaunchState(GameUiState.NeedsCore(game, chosen, cores.sourceUrl(chosen), resolution.source))
                     else start(game, chosen, core, resolution.source)
                 }
-                else -> error("Unresolved game launch")
             }
         }
     }
@@ -484,11 +484,14 @@ class GamePlayerViewModel @Inject constructor(
         recordedSession = session
         viewModelScope.launch(Dispatchers.IO) {
             if (session.game.remote != null) {
-                runCatching { rommLibrary.recordPlayed(session.game.fileId) }
+                runBestEffort { rommLibrary.recordPlayed(session.game.fileId) }
                 return@launch
             }
-            runCatching { files.awaitReady(); files.record(session.game.entry) }
-            runCatching { gameLibrary.recordPlayed(session.game.fileId) }
+            runBestEffort {
+                files.awaitReady()
+                files.record(session.game.entry)
+            }
+            runBestEffort { gameLibrary.recordPlayed(session.game.fileId) }
         }
     }
 

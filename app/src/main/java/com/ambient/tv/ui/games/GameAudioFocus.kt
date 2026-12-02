@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import com.ambient.tv.util.runBestEffort
 
 /** All calls are on the game UI owner thread, never the native PCM callback. */
 internal enum class GameAudioFocusState { IDLE, WAITING, GRANTED, UNAVAILABLE }
@@ -143,6 +144,6 @@ internal class AndroidGameAudioFocusTransport(context: Context) : GameAudioFocus
     override fun abandon() {
         val old = request ?: return
         request = null
-        runCatching { audio?.abandonAudioFocusRequest(old) }
+        runBestEffort { audio?.abandonAudioFocusRequest(old) }
     }
 }

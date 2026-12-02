@@ -26,6 +26,7 @@ import com.ambient.tv.ui.common.OperationFeedbackContent
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.mobile.deviceDp
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 /** Padding steps offered by the timer editor, in minutes. */
@@ -82,7 +83,7 @@ internal fun LiveTvTimerEditDialog(
         if (connectionRequired || !focusedInitially) {
             delay(60)
             val target = if (connectionRequired || (paddingBefore == null && enabled == null)) actionFocus else initialFocus
-            runCatching { target.requestFocus() }
+            runBestEffort { target.requestFocus() }
             focusedInitially = true
         }
     }
@@ -181,7 +182,7 @@ internal fun LiveTvConfirmDialog(
     val retryFocus = remember { FocusRequester() }
     LaunchedEffect(connectionRequired) {
         delay(60)
-        runCatching { (if (connectionRequired) retryFocus else initialFocus).requestFocus() }
+        runBestEffort { (if (connectionRequired) retryFocus else initialFocus).requestFocus() }
     }
     AppDialog(
         onDismiss = onDismiss,

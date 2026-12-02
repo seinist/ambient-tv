@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ambient.tv.ui.player.backend.SURFACE_DETACH_WAIT_MS
+import com.ambient.tv.util.runBestEffort
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.LibretroDroid
 import timber.log.Timber
@@ -253,7 +254,7 @@ internal class GameVulkanSurfaceHost(
         if (disposed || (nativeIntegerScaling == mode.enabled && nativeIntegerScalingAuto == auto)) return
         nativeIntegerScaling = mode.enabled
         nativeIntegerScalingAuto = auto
-        if (canProbe) runCatching {
+        if (canProbe) runBestEffort {
             retro.queueEvent {
                 if (!disposed) {
                     LibretroDroid.setNativeVulkanIntegerScalingAuto(nativeIntegerScalingAuto)

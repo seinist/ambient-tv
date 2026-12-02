@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
@@ -85,7 +86,7 @@ class SourceAvailability @Inject constructor(@ApplicationContext context: Contex
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             hosts.states.map { states -> states.mapValues { it.value.health } }.distinctUntilChanged().collect { synchronized(this@SourceAvailability) { mutable.value++ } }
         }
-        runCatching {
+        runBestEffort {
             connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) { changed(); hosts.recheckOffline() }
                 override fun onLost(network: Network) = changed()

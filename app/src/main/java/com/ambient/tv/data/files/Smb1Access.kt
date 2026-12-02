@@ -1,5 +1,6 @@
 package com.ambient.tv.data.files
 
+import com.ambient.tv.util.runBestEffort
 import java.util.Properties
 import jcifs.CIFSContext
 import jcifs.config.PropertyConfiguration
@@ -38,7 +39,7 @@ class Smb1Access : SmbProtocol {
     }
 
     /** Each call owns its context: closing it drops the pooled SMB1 transport as well. */
-    private inline fun <T> SmbFile.release(block: (SmbFile) -> T): T = try { block(this) } finally { runCatching { close() }; runCatching { context.close() } }
+    private inline fun <T> SmbFile.release(block: (SmbFile) -> T): T = try { block(this) } finally { runBestEffort { close() }; runBestEffort { context.close() } }
 
     private fun entry(source: FileSource, relative: String, file: SmbFile, name: String): FileEntry {
         val folder = file.isDirectory

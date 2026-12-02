@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.content.FileProvider
+import com.ambient.tv.util.runBestEffort
 import java.io.File
 
 /**
@@ -23,7 +24,7 @@ object CrashReports {
         appContext = app
         store = CrashReportStore(app.filesDir.resolve("crash"))
         // Exit records are a binder call plus trace IO: never on the main thread.
-        Thread({ runCatching { collectExitReasons(app, header()) } }, "CrashReports").apply {
+        Thread({ runBestEffort { collectExitReasons(app, header()) } }, "CrashReports").apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY
             start()

@@ -193,7 +193,7 @@ class MpvPlaybackController(
         mailbox.submit("initialize") {
             // Already settled: the mailbox only runs once ownerReady completed. Never blocks.
             if (released) return@submit
-            val outcome = ownerReady.getNow(PreviousReleaseOutcome.TIMED_OUT)
+            val outcome = ownerReady.getNow(PreviousReleaseOutcome.TIMED_OUT) ?: PreviousReleaseOutcome.TIMED_OUT
             val waited = SystemClock.elapsedRealtime() - createdAt
             com.ambient.tv.diagnostics.CrashBreadcrumbs.add("mpv", "previous player $outcome after $waited ms")
             when (outcome) {

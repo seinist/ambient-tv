@@ -108,7 +108,7 @@ internal class BrowseFocusTargetRegistry<T : Any> {
     operator fun contains(target: T): Boolean = target in registered
 
     fun register(target: T, hasFocus: Boolean) {
-        registered.getOrPut(target) { nextOrder++ }
+        val _ = registered.getOrPut(target) { nextOrder++ }
         focusChanged(target, hasFocus)
     }
 
@@ -698,7 +698,7 @@ internal class BrowsePlaybackReturn internal constructor(
         // Every relocation places the container again. Do not restart focus/BringIntoView
         // from those layout callbacks while the requested leaf is already settling.
         if (owner?.hasFocus(address) == true) return true
-        request { owner?.requestContentFocus(address) }
+        val _ = request { owner?.requestContentFocus(address) }
         // requestFocus can enter a container while its previous child still owns focus.
         return owner?.hasFocus(address) == true
     }

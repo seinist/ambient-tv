@@ -93,7 +93,9 @@ class GamepadController(
             // UI-navigation sample before RetroPadInput reads the actual gameplay axes.
             val moving = gameplayMotionActive(event, cfg.deadzone.release)
             val blocked = transitions.motion(deviceId, moving)
-            if (!blocked && gameMode == GameInputMode.RUNNING) rawSink()?.invoke(event)
+            if (!blocked && gameMode == GameInputMode.RUNNING) {
+                val _ = rawSink()?.invoke(event)
+            }
             // Publish pointer visibility after delivering the real input.
             if (moving) com.ambient.tv.ui.input.PointerVisibility.onNonPointerInput()
             return true

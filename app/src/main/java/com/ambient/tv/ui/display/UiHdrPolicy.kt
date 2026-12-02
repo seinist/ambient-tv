@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.display
 
+import com.ambient.tv.util.runBestEffort
+
 /** Missing or unrecognised settings stay SDR. Only "auto" and "force" are HDR modes. */
 fun normalizedUiHdrMode(value: String?): String = when (value) {
     "auto" -> "auto"
@@ -132,6 +134,6 @@ internal class UiHdrController(private val output: UiHdrOutput) {
         candidate = null
         headroom = 1f
         // Also roll back a partially applied HDR request whose setter threw.
-        runCatching { output.sdr() }
+        runBestEffort { output.sdr() }
     }
 }

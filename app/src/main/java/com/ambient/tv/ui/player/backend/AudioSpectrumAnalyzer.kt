@@ -4,6 +4,7 @@ package com.ambient.tv.ui.player.backend
 
 import androidx.media3.common.C
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import com.ambient.tv.util.runBestEffort
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
@@ -72,7 +73,7 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
 
     /** Spectrum UI acquires while visible so FFT/tap work is skipped when hidden. */
     fun addSpectrumConsumer() {
-        spectrumWorkspace.value
+        val _ = spectrumWorkspace.value
         spectrumConsumers.incrementAndGet()
     }
     fun removeSpectrumConsumer() {
@@ -118,7 +119,7 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
             pcmTap[pcmTapSize++] = left
             pcmTap[pcmTapSize++] = right
             if (pcmTapSize == pcmTap.size) {
-                pcmSinks.forEach { sink -> runCatching { sink.onPcm(pcmTap) } }
+                pcmSinks.forEach { sink -> runBestEffort { sink.onPcm(pcmTap) } }
                 pcmTapSize = 0
             }
         } else {

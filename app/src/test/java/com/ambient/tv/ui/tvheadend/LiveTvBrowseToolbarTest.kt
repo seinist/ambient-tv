@@ -153,7 +153,7 @@ class LiveTvBrowseToolbarTest {
     private fun guideTab() = rule.onNode(action(rule.activity.getString(R.string.tvh_guide)))
     private fun SemanticsNodeInteraction.bounds(): Rect = fetchSemanticsNode().boundsInRoot
     private fun SemanticsNodeInteraction.activateOnRemote() {
-        performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        performSemanticsAction(SemanticsActions.RequestFocus)
         assertIsFocused()
         performKeyInput { pressKey(Key.DirectionCenter) }
     }

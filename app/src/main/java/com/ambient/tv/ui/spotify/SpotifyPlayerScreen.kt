@@ -73,6 +73,7 @@ import com.ambient.tv.ui.player.OsdKeyState
 import com.ambient.tv.ui.player.OsdContent
 import com.ambient.tv.ui.player.OsdSeekSteps
 import com.ambient.tv.ui.player.OsdKeyTarget
+import com.ambient.tv.util.runBestEffort
 
 @Composable
 fun SpotifyPlayerScreen(onBack: (String?) -> Unit, viewModel: SpotifyPlayerViewModel = hiltViewModel()) {
@@ -151,7 +152,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
         when {
             handheld -> onBack()
             controlsVisible -> {
-                runCatching { rootFocusRequester.requestFocus() }
+                runBestEffort { rootFocusRequester.requestFocus() }
                 controlsVisible = false
             }
             else -> onBack()
@@ -160,7 +161,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
     com.ambient.tv.ui.player.PlayerControlsAutoHide(
         controlsVisible, state.playing, panel != UnifiedPlayerPanel.NONE,
     ) { visible ->
-        if (!visible) runCatching { rootFocusRequester.requestFocus() }
+        if (!visible) runBestEffort { rootFocusRequester.requestFocus() }
         controlsVisible = visible
     }
     RequestPlayerOverlayFocus(

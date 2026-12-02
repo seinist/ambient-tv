@@ -51,6 +51,7 @@ import com.ambient.tv.ui.common.UnifiedPlayerPanel
 import com.ambient.tv.ui.common.projectm.LocalProjectMBrowser
 import com.ambient.tv.ui.common.projectm.ProjectMBrowser
 import com.ambient.tv.ui.performance.PerformanceOsd
+import com.ambient.tv.util.runBestEffort
 
 /**
  * What the player panel shows, supplied by the active engine. The panel itself is drawn once by
@@ -159,7 +160,7 @@ internal fun PersistentPlayerOverlays(
         // An open panel owns recovery when a capability/track row is replaced.
         // Returning to the engine here strands the still-visible modal.
         if (navigation.panel == UnifiedPlayerPanel.NONE && !chrome.hasFocus)
-            runCatching { chrome.engineFocus.requestFocus() }
+            runBestEffort { chrome.engineFocus.requestFocus() }
     }
     Box(Modifier.fillMaxSize().onFocusChanged { state ->
         if (hadFocus && !state.hasFocus) focusLeft++

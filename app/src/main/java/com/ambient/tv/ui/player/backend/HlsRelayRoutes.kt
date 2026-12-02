@@ -162,12 +162,14 @@ internal class HlsRelayRoutes(
             val tail = path.removePrefix("$rootPath/").split('/')
             if (tail.size < 2) return null
             val key = templatePaths["$rootPath/${tail.first()}"] ?: return null
-            templates[key]
+            val _ = templates[key]
             val url = key.template.resolve(tail.drop(1)) ?: return null
             if (!vlcRelayResourceAllowed(origin, url) || !key.credentialed && !vlcRelayCdnUrlAllowed(url)) return null
             return Resource(url, credentialed = key.credentialed)
         }
-        if (path != rootPath) entries[resource] // LRU on actual segment access
+        if (path != rootPath) {
+            val _ = entries[resource] // LRU on actual segment access
+        }
         if ('?' !in target) return resource
         if (!resource.playlist) return null
         // LL-HLS adds these three well-defined delivery directives to an existing playlist URI.

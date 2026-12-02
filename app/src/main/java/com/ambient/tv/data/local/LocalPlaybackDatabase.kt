@@ -3,6 +3,7 @@ package com.ambient.tv.data.local
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -200,7 +201,7 @@ class LocalPlaybackDatabase private constructor(private val context: Context?, p
                 } finally { db.endTransaction() }
                 writes.addAndGet(changedRows)
                 committedKeys.putAll(nextKeys)
-                definitions.values.forEach { runCatching(it.cleanup) }
+                definitions.values.forEach { runBestEffort(it.cleanup) }
             }
             failures = 0
             return true

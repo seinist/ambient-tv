@@ -9,6 +9,7 @@ import android.util.LruCache
 import com.ambient.tv.backdropImageLoader
 import com.ambient.tv.data.browse.BrowseScopes
 import com.ambient.tv.data.local.AppPreferences
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.MessageDigest
 import java.util.UUID
@@ -266,7 +267,7 @@ class MediaArtworkRefresh @Inject constructor(
                 // Both loaders share one DiskCache in production. A test/fallback loader may not.
                 loaders.mapNotNull { it.diskCache }.distinct().forEach { cache ->
                     affected.forEach { (_, base, id) ->
-                        runCatching { cache.remove(revisedMediaArtworkDiskKey(base, previous.getValue(id))) }
+                        runBestEffort { cache.remove(revisedMediaArtworkDiskKey(base, previous.getValue(id))) }
                     }
                 }
                 update.persisted

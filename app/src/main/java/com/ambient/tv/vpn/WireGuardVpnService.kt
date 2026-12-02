@@ -17,6 +17,7 @@ import com.ambient.tv.R
 import com.ambient.tv.connectivity.ResumeConnectivityMonitor
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.data.local.TokenStore
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -126,7 +127,7 @@ class WireGuardVpnService : VpnService() {
         if (!current(id)) { link.close(); return }
         val fd = builder.establish() ?: run { link.close(); error("vpn") }
         val alive = AtomicBoolean(true)
-        val hook = { alive.set(false); link.close(); runCatching { fd.close() }; Unit }
+        val hook = { alive.set(false); link.close(); runBestEffort { fd.close() }; Unit }
         // A newer start may have run while this one was setting up: never install (or keep) an
         // older tunnel's hook over the newer one, and stop right away instead of running twice.
         synchronized(hookLock) {
@@ -153,7 +154,7 @@ class WireGuardVpnService : VpnService() {
             override fun onLost(network: Network) { roam.set(true) }
             override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) { roam.set(true) }
         }
-        runCatching {
+        runBestEffort {
             connectivity.registerNetworkCallback(
                 NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                     .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
@@ -244,8 +245,8 @@ class WireGuardVpnService : VpnService() {
         } finally {
             alive.set(false); reader.join(500)
             synchronized(hookLock) { if (stopHook === hook) stopHook = null }
-            runCatching { connectivity.unregisterNetworkCallback(networkWatch) }
-            runCatching { input.close() }; runCatching { output.close() }; link.close(); runCatching { fd.close() }
+            runBestEffort { connectivity.unregisterNetworkCallback(networkWatch) }
+            runBestEffort { input.close() }; runBestEffort { output.close() }; link.close(); runBestEffort { fd.close() }
         }
     }
 

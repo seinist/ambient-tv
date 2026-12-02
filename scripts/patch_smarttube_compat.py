@@ -460,8 +460,8 @@ def patch_logger_quiet(path: Path, check: bool) -> bool:
     return True
 
 
-def patch_youtubeapi_okhttp_kotlin(msc: Path, check: bool) -> list[Path]:
-    """Patch Kotlin API migrations for the host OkHttp version."""
+def patch_youtubeapi_kotlin(msc: Path, check: bool) -> list[Path]:
+    """Adapt YouTube API Kotlin sources to the host dependencies and compiler."""
     base = msc / "youtubeapi/src/main/java"
     changed: list[Path] = []
 
@@ -476,6 +476,12 @@ def patch_youtubeapi_okhttp_kotlin(msc: Path, check: bool) -> list[Path]:
         changed.append(ytcfg)
 
     patches: dict[str, list[tuple[str, str]]] = {
+        "com/liskovsoft/youtubeapi/innertube/core/Player.kt": [
+            (
+                "val clientInfo = formatInfo.getClientInfo() ?: return null",
+                "val clientInfo = formatInfo.getClientInfo()",
+            ),
+        ],
         "com/liskovsoft/googlecommon/common/helpers/RetrofitOkHttpHelper.kt": [
             (".headers()", ".headers"),
             (".url()", ".url"),
@@ -1569,7 +1575,7 @@ def main() -> int:
         changed.append(logger)
 
     changed.extend(patch_sharedutils_java(shared, args.check))
-    changed.extend(patch_youtubeapi_okhttp_kotlin(msc, args.check))
+    changed.extend(patch_youtubeapi_kotlin(msc, args.check))
 
     json_path_adapter = msc / (
         "youtubeapi/src/main/java/com/liskovsoft/googlecommon/common/converters/"

@@ -1,5 +1,6 @@
 package com.ambient.tv.data.files
 
+import com.ambient.tv.util.runBestEffort
 import java.io.*
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -157,12 +158,12 @@ class NfsAccess(private val rpcBindPort: Int = 111) {
                     } finally {
                         // A connection left mid-reply (error, interrupt) is out of step: never reuse it.
                         if (reusable && !closed) spare.add(rpc) else rpc.close()
-                        if (closed) spare.forEach { runCatching { it.close() } }
+                        if (closed) spare.forEach { runBestEffort { it.close() } }
                     }
                 }
                 override fun close() {
                     closed = true
-                    while (true) { val rpc = spare.poll() ?: break; runCatching { rpc.close() } }
+                    while (true) { val rpc = spare.poll() ?: break; runBestEffort { rpc.close() } }
                     session.close()
                 }
             }

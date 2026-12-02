@@ -40,7 +40,7 @@ class PlaybackAuditInstrumentation : Instrumentation() {
         error("$label: timeout; ${main { BackgroundPlaybackSession.snapshot.value }}")
     }
     private fun shell(command: String) {
-        uiAutomation.executeShellCommand(command).use { descriptor ->
+        val _ = uiAutomation.executeShellCommand(command).use { descriptor ->
             android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).readBytes()
         }
     }

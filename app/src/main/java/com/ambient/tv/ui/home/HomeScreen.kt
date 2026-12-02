@@ -147,6 +147,7 @@ import com.ambient.tv.ui.common.formatDuration
 import com.ambient.tv.ui.common.sanitizeUiErrorMessage
 import com.ambient.tv.ui.common.rememberArtworkSampledAccent
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.snapshotFlow
@@ -1385,7 +1386,7 @@ private fun HomeShortcutRow(
         if (sharedInitialFocus) return@LaunchedEffect
         if (requestInitialFocus) {
             withFrameNanos { }
-            runCatching { firstFocus.requestFocus() }
+            runBestEffort { firstFocus.requestFocus() }
         }
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -1505,7 +1506,7 @@ internal fun HomeLiveTvRow(
                 if (!focused || !placed) return@collect
                 withFrameNanos { }
                 if (!pinStart.value || !rowHasFocus) return@collect
-                runCatching { firstItemFocusRequester.requestFocus() }
+                runBestEffort { firstItemFocusRequester.requestFocus() }
             }
     }
     val sharedInitialFocus = com.ambient.tv.ui.common.LocalBrowseFocusReturnState.current != null
@@ -1516,7 +1517,7 @@ internal fun HomeLiveTvRow(
         if (rowState.firstVisibleItemIndex != 0) rowState.scrollToItem(0)
         withFrameNanos { }
         if (!pinStart.value) return@LaunchedEffect
-        runCatching { firstItemFocusRequester.requestFocus() }
+        runBestEffort { firstItemFocusRequester.requestFocus() }
     }
     val anchorModifier = Modifier
         .focusRequester(firstItemFocusRequester)

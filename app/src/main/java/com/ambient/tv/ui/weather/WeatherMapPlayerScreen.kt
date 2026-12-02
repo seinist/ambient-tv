@@ -107,6 +107,7 @@ import com.ambient.tv.ui.player.TvPlayerSeekBar
 import com.ambient.tv.ui.player.rememberPlayerOsdController
 import com.ambient.tv.ui.common.TvChip
 import com.ambient.tv.ui.mobile.LocalHandheldUi
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.withFrameNanos
 import java.time.Instant
@@ -422,7 +423,7 @@ private fun WeatherMedia3MapContent(
     LaunchedEffect(playlist, panel, osd.mode) {
         if (panel == null) {
             withFrameNanos { }
-            runCatching {
+            runBestEffort {
                 if (!osd.expanded) surfaceRequester.requestFocus()
                 else when (focusTarget) {
                     "zoom-out" -> if (viewport.zoom > WeatherMapViewport.MIN_ZOOM)

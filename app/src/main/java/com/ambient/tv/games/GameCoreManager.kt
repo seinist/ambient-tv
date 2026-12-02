@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.system.Os
 import android.system.OsConstants
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -538,7 +539,7 @@ class GameCoreManager @Inject constructor(
     /** The options [core] declared when it last ran (key → description), for settings outside a game. */
     fun saveDeclaredOptions(core: GameCore, options: List<Pair<String, String?>>) {
         if (options.isEmpty()) return
-        runCatching {
+        runBestEffort {
             val list = options.map { (key, description) -> GameCoreDeclaredOption(key, description.orEmpty()) }
             writeCoreLocalMetadata(File(optionsDirectory, "${core.id}.json"),
                 json.encodeToString(declaredSerializer, list), MAX_CORE_OPTIONS_BYTES)

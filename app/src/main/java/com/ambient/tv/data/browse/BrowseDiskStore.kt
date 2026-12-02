@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Process
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.Executors
 import javax.inject.Inject
@@ -131,7 +132,7 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
 
     fun remove(scope: String) {
         synchronized(pending) { pending.keys.removeAll { it.first == scope } }
-        this.scope.launch { runCatching { database.writableDatabase.delete("entries", "scope=?", arrayOf(scope)) } }
+        this.scope.launch { runBestEffort { database.writableDatabase.delete("entries", "scope=?", arrayOf(scope)) } }
     }
 
     private fun prune() {

@@ -49,14 +49,14 @@ private class CoreChannelJsonValidator(private val text: String, private val che
             Shape.RELEASES -> array(Shape.RELEASE, depth)
             Shape.ASSETS -> array(Shape.ASSET, depth)
             Shape.STRING -> string(false)
-            Shape.NULLABLE_STRING -> if (peek() == 'n') literal("null") else { string(false); Unit }
+            Shape.NULLABLE_STRING -> if (peek() == 'n') literal("null") else string(false)
             Shape.BOOLEAN -> if (peek() == 't') literal("true") else literal("false")
             Shape.INTEGER -> number(true)
             Shape.VERSION -> { val start = pos; number(true); if (pos != start + 1 || text[start] != '1') invalid() }
             Shape.ANY -> when (peek()) {
                 '{' -> obj(Shape.ANY, depth)
                 '[' -> array(Shape.ANY, depth)
-                '"' -> { string(false); Unit }
+                '"' -> string(false)
                 't' -> literal("true")
                 'f' -> literal("false")
                 'n' -> literal("null")

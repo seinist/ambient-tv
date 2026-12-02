@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import com.ambient.tv.R
 import com.ambient.tv.ui.MainActivity
+import com.ambient.tv.util.runBestEffort
 
 /** Android ranks/displays these targets; never treat an incoming shortcut ID as authority. */
 internal object CompanionShareTargets {
@@ -23,7 +24,7 @@ internal object CompanionShareTargets {
      * manifest for phones and TV; the phone uses the default enabled state.
      */
     fun syncShareEntry(context: Context) {
-        runCatching {
+        runBestEffort {
             val component = ComponentName(context, SHARE_ACTIVITY)
             val wanted = if (com.ambient.tv.ui.mobile.isTelevision(context)) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
                 else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
@@ -35,7 +36,7 @@ internal object CompanionShareTargets {
     private const val SHARE_ACTIVITY = "com.ambient.tv.ui.ShareToTvActivity"
 
     fun publish(context: Context, peers: List<CompanionPeer>) {
-        runCatching {
+        runBestEffort {
             val manager = context.getSystemService(ShortcutManager::class.java)
             val flags = ShortcutManager.FLAG_MATCH_DYNAMIC or ShortcutManager.FLAG_MATCH_PINNED or
                 if (Build.VERSION.SDK_INT >= 30) ShortcutManager.FLAG_MATCH_CACHED else 0

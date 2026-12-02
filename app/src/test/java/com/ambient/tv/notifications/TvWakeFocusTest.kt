@@ -43,6 +43,7 @@ import com.ambient.tv.ui.navigation.SidebarContent
 import com.ambient.tv.ui.navigation.SidebarUiState
 import com.ambient.tv.ui.theme.AmbientTvTheme
 import com.ambient.tv.util.createAndroidComposeRule
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,7 +81,7 @@ class TvWakeFocusTest {
         fun release() {
             if (panel) return
             releases++
-            if (actualContentReady) runCatching { content.requestFocus() } else requestSidebar()
+            if (actualContentReady) runBestEffort { content.requestFocus() } else requestSidebar()
         }
         fun cancel(notice: AppNotice) {
             cancellations += notice.key

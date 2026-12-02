@@ -71,6 +71,7 @@ import com.ambient.tv.ui.common.noSurfaceScale
 import com.ambient.tv.ui.common.transparentSurfaceColors
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.mobile.deviceDp
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -226,7 +227,7 @@ internal fun ItemEditDialog(
 @Composable
 private fun EditOverview(item: MediaItem, support: MetadataEditSupport, onBack: () -> Unit, onOpen: (EditPage) -> Unit) {
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(60); runCatching { firstFocus.requestFocus() } }
+    LaunchedEffect(Unit) { delay(60); runBestEffort { firstFocus.requestFocus() } }
     AppDialog(
         onDismiss = onBack,
         title = stringResource(R.string.item_edit_title, item.title),
@@ -257,7 +258,7 @@ private fun EditOverview(item: MediaItem, support: MetadataEditSupport, onBack: 
 @Composable
 private fun VersionsPage(item: MediaItem, allowAll: Boolean, onBack: () -> Unit, onPick: (List<String>) -> Unit) {
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(60); runCatching { firstFocus.requestFocus() } }
+    LaunchedEffect(Unit) { delay(60); runBestEffort { firstFocus.requestFocus() } }
     val versions = remember(item) { editVersions(item) }
     AppDialog(
         onDismiss = onBack,
@@ -311,7 +312,7 @@ private fun MatchPage(item: MediaItem, viewModel: ItemEditViewModel, onBack: () 
     LaunchedEffect(matches) {
         val loaded = matches as? EditChoices.Loaded ?: return@LaunchedEffect
         delay(60)
-        runCatching { if (loaded.items.isNotEmpty()) firstResult.requestFocus() else searchFocus.requestFocus() }
+        runBestEffort { if (loaded.items.isNotEmpty()) firstResult.requestFocus() else searchFocus.requestFocus() }
     }
     AppDialog(
         onDismiss = onBack,
@@ -421,7 +422,7 @@ private fun ArtworkPage(item: MediaItem, kind: ArtworkKind, viewModel: ItemEditV
     var focused by remember { mutableStateOf<ArtworkChoice?>(null) }
     val firstChoice = remember { FocusRequester() }
     LaunchedEffect(artwork) {
-        if ((artwork as? EditChoices.Loaded)?.items?.isNotEmpty() == true) { delay(60); runCatching { firstChoice.requestFocus() } }
+        if ((artwork as? EditChoices.Loaded)?.items?.isNotEmpty() == true) { delay(60); runBestEffort { firstChoice.requestFocus() } }
     }
     val poster = kind == ArtworkKind.POSTER
     val cardWidth = if (poster) deviceDp(120.dp, 96.dp) else deviceDp(224.dp, 160.dp)
@@ -485,7 +486,7 @@ private fun FieldsPage(viewModel: ItemEditViewModel, onBack: () -> Unit, onAppli
     val current = (state as? EditChoices.Loaded)?.items?.firstOrNull()
     var edited by remember(current) { mutableStateOf(current) }
     val firstField = remember { FocusRequester() }
-    LaunchedEffect(current) { if (current != null) { delay(60); runCatching { firstField.requestFocus() } } }
+    LaunchedEffect(current) { if (current != null) { delay(60); runBestEffort { firstField.requestFocus() } } }
     AppDialog(
         onDismiss = { if (!applying) onBack() },
         title = stringResource(R.string.item_edit_fields),

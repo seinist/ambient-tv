@@ -53,7 +53,7 @@ class FilteredBrowseRefreshTest {
 
             model.onItemFocused(items[135])
             model.setViewMode(BrowseViewMode.LIST)
-            assertSame((initial as FilteredBrowseUiState.Loaded).items, (model.uiState.value as FilteredBrowseUiState.Loaded).items)
+            assertSame(initial.items, (model.uiState.value as FilteredBrowseUiState.Loaded).items)
             assertEquals("movie-135", (model.uiState.value as FilteredBrowseUiState.Loaded).focusedRatingKey)
             model.onItemFocused(items[145])
             model.setSort(BrowseSort.YEAR)

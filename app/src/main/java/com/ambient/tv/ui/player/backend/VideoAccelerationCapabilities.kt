@@ -2,6 +2,7 @@ package com.ambient.tv.ui.player.backend
 
 import android.content.Context
 import android.view.Surface
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -179,7 +180,7 @@ object VideoAccelerationRuntime {
             val probed = try {
                 runCatching { probeSurface(copy) }.getOrElse { VulkanDeviceCapabilities(reason = "surface_probe") }
             } finally {
-                runCatching { copy.release() }
+                runBestEffort { copy.release() }
                 surfaceProbeSlots.release()
             }
             future.complete(probed)

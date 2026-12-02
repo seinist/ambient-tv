@@ -9,6 +9,7 @@ import com.ambient.tv.games.RaAchievement
 import com.ambient.tv.games.RaConsoles
 import com.ambient.tv.games.RaGame
 import com.ambient.tv.games.RetroAchievementsClient
+import com.ambient.tv.util.runBestEffort
 import com.swordfish.libretrodroid.AchievementDef
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.LibretroDroid
@@ -85,7 +86,7 @@ class GameAchievements(private val client: RetroAchievementsClient, private val 
                     .map { AchievementDef(it.id, it.memAddr) }.toTypedArray()
                 view.achievementUnlockListener = { id -> scope.launch { onUnlocked(id) } }
                 val consoleId = raGame.consoleId.takeIf { it > 0 } ?: console
-                if (armed.isNotEmpty()) view.queueEvent { runCatching { LibretroDroid.initAchievements(armed, consoleId) } }
+                if (armed.isNotEmpty()) view.queueEvent { runBestEffort { LibretroDroid.initAchievements(armed, consoleId) } }
                 state = GameAchievementState.Active(raGame.copy(achievements = watchable), hardcoreRequested)
                 while (isActive) {
                     delay(PING_MS)
@@ -121,7 +122,7 @@ class GameAchievements(private val client: RetroAchievementsClient, private val 
     fun stop(view: GLRetroView) {
         job?.cancel()
         view.achievementUnlockListener = null
-        if (state is GameAchievementState.Active) view.queueEvent { runCatching { LibretroDroid.clearAchievements() } }
+        if (state is GameAchievementState.Active) view.queueEvent { runBestEffort { LibretroDroid.clearAchievements() } }
     }
 
     private companion object {

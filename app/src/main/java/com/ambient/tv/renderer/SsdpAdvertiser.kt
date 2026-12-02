@@ -1,5 +1,6 @@
 package com.ambient.tv.renderer
 
+import com.ambient.tv.util.runBestEffort
 import java.net.DatagramPacket
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -70,8 +71,8 @@ internal class SsdpAdvertiser(
     fun stop() {
         if (!running) return
         running = false
-        runCatching { announce(alive = false) }
-        runCatching { socket?.close() }
+        runBestEffort { announce(alive = false) }
+        runBestEffort { socket?.close() }
         thread?.interrupt()
         thread = null
     }
@@ -141,7 +142,7 @@ internal class SsdpAdvertiser(
         } catch (error: Exception) {
             if (running) Timber.w(error, "Renderer SSDP stopped")
         } finally {
-            runCatching { socket?.close() }
+            runBestEffort { socket?.close() }
             socket = null
         }
     }
@@ -150,10 +151,10 @@ internal class SsdpAdvertiser(
         val socket = socket ?: return
         val group = InetAddress.getByName(SSDP_HOST)
         addresses.forEach { local ->
-            runCatching { socket.networkInterface = local.networkInterface }
+            runBestEffort { socket.networkInterface = local.networkInterface }
             ssdpTargets(udn).forEach { (nt, usn) ->
                 val message = ssdpNotify(nt, usn, locationFor(local.address), server, alive).toByteArray(Charsets.US_ASCII)
-                runCatching { socket.send(DatagramPacket(message, message.size, group, SSDP_PORT)) }
+                runBestEffort { socket.send(DatagramPacket(message, message.size, group, SSDP_PORT)) }
             }
         }
     }

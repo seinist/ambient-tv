@@ -35,6 +35,7 @@ import androidx.tv.material3.*
 import com.ambient.tv.R
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.appControlSurface
+import com.ambient.tv.util.runBestEffort
 
 enum class ViewPreview { POSTER, LANDSCAPE, LIST, INFO_LIST, WALL, CINEMATIC, GRID, ROWS, POSTER_LIST, POSTER_INFO_LIST, POSTER_WALL, POSTER_CINEMATIC }
 data class PanelOption(val key: String, val title: String)
@@ -106,7 +107,7 @@ fun ViewOptionsPanel(
         LaunchedEffect(redirectInitialFocus) {
             if (redirectInitialFocus) {
                 initialFocusPending = false
-                runCatching { selectedFocus.requestFocus() }
+                runBestEffort { selectedFocus.requestFocus() }
                 // Focus alone does not scroll while the panel is still sliding in; scroll explicitly,
                 // with a margin so the tile clears the panel's edge fades, and again once it has settled.
                 suspend fun reveal() = runCatching {

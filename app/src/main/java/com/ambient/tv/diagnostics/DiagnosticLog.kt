@@ -3,6 +3,7 @@ package com.ambient.tv.diagnostics
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import com.ambient.tv.util.runBestEffort
 import java.io.OutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -66,7 +67,7 @@ object DiagnosticLog {
             (if (suppressed > 0) formatDiagnosticLine(now, DiagnosticLevel.INFO, "diagnostics", "previous message repeated $suppressed more times", null) else "") +
                 formatDiagnosticLine(now, priority, tag, message, error)
         }.getOrNull() ?: return
-        runCatching { writer.execute { runCatching { files.append(line) } } }
+        runBestEffort { writer.execute { runBestEffort { files.append(line) } } }
     }
 
     fun info(tag: String, message: String) = log(DiagnosticLevel.INFO, tag, message)
@@ -84,13 +85,13 @@ object DiagnosticLog {
     /** Waits for pending lines, then writes the ZIP. Call off the main thread. */
     fun export(out: OutputStream) {
         val files = files ?: error("Diagnostics not initialized")
-        runCatching { writer.submit {}.get(5, TimeUnit.SECONDS) }
+        runBestEffort { writer.submit {}.get(5, TimeUnit.SECONDS) }
         writeDiagnosticZip(out, files.files(), deviceSummary(), readLogcat(), runCatching { CrashReports.report() }.getOrNull())
     }
 
     fun clear() {
         val files = files ?: return
-        runCatching { writer.submit { files.clear() }.get(5, TimeUnit.SECONDS) }
+        runBestEffort { writer.submit { files.clear() }.get(5, TimeUnit.SECONDS) }
     }
 
     /** Consistent, redacted, read-only log snapshot for the in-app viewer. Call on an IO thread. */
@@ -104,10 +105,10 @@ object DiagnosticLog {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             // Always on, independent of the optional log: Settings → Diagnose → "Letzter Absturz".
-            runCatching { CrashReports.recordUncaught(thread, error, deviceSummary()) }
+            runBestEffort { CrashReports.recordUncaught(thread, error, deviceSummary()) }
             if (enabled) {
                 // The process is about to die: write synchronously, the executor may never run.
-                runCatching {
+                runBestEffort {
                     files?.append(formatDiagnosticLine(System.currentTimeMillis(), DiagnosticLevel.ASSERT, "crash",
                         "Uncaught exception on ${thread.name}", error))
                 }

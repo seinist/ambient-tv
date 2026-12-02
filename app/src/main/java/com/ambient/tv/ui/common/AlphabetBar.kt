@@ -33,6 +33,7 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.tv.material3.*
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.util.runBestEffort
 import kotlin.math.ceil
 
 private val AlphabetBarEntryHeight = 22.dp
@@ -142,7 +143,7 @@ fun AlphabetBar(
                                 if (event.type == KeyEventType.KeyDown &&
                                     event.nativeKeyEvent.repeatCount == 0) {
                                     if (onReturnToContent != null) onReturnToContent()
-                                    else runCatching { gridFocus.requestFocus() }
+                                    else runBestEffort { gridFocus.requestFocus() }
                                 }
                                 true
                             }
