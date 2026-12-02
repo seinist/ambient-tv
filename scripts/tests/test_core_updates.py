@@ -133,6 +133,21 @@ class CoreUpdateTest(unittest.TestCase):
         before = self.cores.read_bytes()
         self.assertEqual(self.run_updater("--apply", lambda repo, ref="HEAD": pins[repo, ref]), 0)
         self.assertEqual(before, self.cores.read_bytes())
+        self.assertIn("Pinned Libretro core source audit:", self.output.getvalue())
+
+    def test_apply_blocks_catalog_write_when_retained_core_patch_fails(self):
+        data = json.loads(self.cores.read_text())
+        core = next(c for c in data["cores"] if c["core"] == "snes9x2010")
+        before = self.cores.read_bytes()
+
+        def heads(repo, ref="HEAD"):
+            return core["commit"] if repo == core["repo"] else self.new_head(repo, ref)
+
+        self.assertEqual(self.run_updater("--apply", heads,
+            compatible=lambda entry, revision: entry["core"] != core["core"],
+            selected="snes9x2010,sameboy"), 1)
+        self.assertEqual(before, self.cores.read_bytes())
+        self.assertIn("Retained core source audit failed", self.output.getvalue())
 
     def test_melonds_engine_only_update_and_pair_rollback(self):
         original = json.loads(self.cores.read_text())
@@ -153,13 +168,18 @@ class CoreUpdateTest(unittest.TestCase):
         next(c for c in expected["cores"] if c["core"] == "melondsds")["melonds_engine"]["commit"] = NEW
         self.assertEqual(json.loads(self.cores.read_text()), expected)
         self.cores.write_text(json.dumps(original))
+
+        def candidate_pair_drift(_core, wrapper_revision, engine_revision):
+            if (wrapper_revision, engine_revision) != (ds["commit"], engine["commit"]):
+                raise ValueError("candidate pair drift")
+
         self.assertEqual(self.run_updater("--apply", engine_only, selected="melondsds",
-                                         pair_preflight=ValueError("engine drift")), 0)
+                                         pair_preflight=candidate_pair_drift), 0)
         self.assertEqual(json.loads(self.cores.read_text()), original)
         self.assertIn("0 compatible core updates, 1 blocked, 0 unavailable, 0 current", self.output.getvalue())
         self.assertIn("Manual review required (pins retained): melondsds", self.output.getvalue())
         self.assertEqual(self.run_updater("--apply", self.new_head, selected="melondsds",
-                                         pair_preflight=ValueError("drift")), 0)
+                                         pair_preflight=candidate_pair_drift), 0)
         self.assertEqual(json.loads(self.cores.read_text()), original)
         def unavailable(repo, ref="HEAD"):
             if repo == engine["repo"]:
@@ -169,17 +189,18 @@ class CoreUpdateTest(unittest.TestCase):
         self.assertEqual(json.loads(self.cores.read_text()), original)
         skipped = mock.Mock()
         self.assertEqual(self.run_updater("--apply", self.new_head,
-            compatible=lambda core, rev: core["core"] != "melondsds",
+            compatible=lambda core, rev: rev != NEW,
             selected="melondsds", pair_preflight=skipped), 0)
-        skipped.assert_not_called()
+        skipped.assert_called_once_with(ds, ds["commit"], engine["commit"])
         self.assertEqual(json.loads(self.cores.read_text()), original)
         def wrapper_unavailable(repo, ref="HEAD"):
             if repo == ds["repo"]:
                 raise RuntimeError("wrapper unavailable")
             return NEW
+        skipped.reset_mock()
         self.assertEqual(self.run_updater("--apply", wrapper_unavailable,
             selected="melondsds", pair_preflight=skipped), 1)
-        skipped.assert_not_called()
+        skipped.assert_called_once_with(ds, ds["commit"], engine["commit"])
         self.assertEqual(json.loads(self.cores.read_text()), original)
 
     def test_shared_repository_resolved_once(self):

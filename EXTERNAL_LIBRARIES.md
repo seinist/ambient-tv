@@ -119,8 +119,10 @@ updater and Maven dependency updater:
 With no IDs, all catalog cores are checked. Selecting a variant sharing an
 upstream repository and branch (for example VICE) also checks its siblings
 to keep their source pins consistent. Incompatible patch candidates remain
-pinned. `cores-update` writes only `cores/cores.json`, with no native build;
-review the diff and push to main to trigger incremental signed core builds.
+pinned. Before writing `cores/cores.json`, `cores-update` also checks the
+source patches for selected pins that stay in place, even when there are no
+updates. An incompatible retained pin prevents the write. Review the diff
+and push to main to trigger incremental signed core builds.
 Yabause and YabaSanshiro have separate branch pins. LibretroDroid itself
 remains managed by `libs-check libretro` and `libs-update libretro`.
 

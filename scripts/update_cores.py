@@ -388,6 +388,17 @@ def main() -> int:
           f"{len(errors)} unavailable, {len(selected)-len(changed)-len(withheld)-len(errors)} current.")
     if withheld:
         print("Manual review required (pins retained): " + ", ".join(sorted(withheld)))
+    if args.apply:
+        # Changed candidates passed the source preflight above. Audit the
+        # revisions that would be retained, even when no upstream ref moved.
+        retained = [
+            {**core, "melonds_engine": {**core["melonds_engine"], "commit": engine_update}}
+            if core["core"] == "melondsds" else core
+            for core in selected if core["core"] not in changed
+        ]
+        if retained and audit_core_pins(retained):
+            print("Retained core source audit failed; no pins were written.")
+            return 1
     if (changed or engine_changed) and args.apply:
         apply_files({path: render_cores(catalog, latest, engine_update)}, {path: original})
         print("Updated core pins: " + ", ".join(changed + (["melondsds.engine"] if engine_changed else [])))

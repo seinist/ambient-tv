@@ -10,7 +10,7 @@
     {
       "core": "nestopia",
       "repo": "https://github.com/libretro/nestopia",
-      "commit": "349bc90ce4963b73120104590b3d6d893c9df8ce",
+      "commit": "d613c2c38f6d30aea69394f62d26a45a8a0932dc",
       "build": "ndk",
       "jni": "libretro"
     },
@@ -31,7 +31,7 @@
     {
       "core": "mgba",
       "repo": "https://github.com/libretro/mgba",
-      "commit": "7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6",
+      "commit": "1cf9aba08f86ce07e855cb255bfc254c56e24cd8",
       "build": "cmake",
       "args": "-DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON"
     },
@@ -95,7 +95,7 @@
     {
       "core": "pcsx_rearmed",
       "repo": "https://github.com/libretro/pcsx_rearmed",
-      "commit": "69dbebafa1bd71e873a054c1751636907044f0fe",
+      "commit": "921faa093e588c892d702b96419af2196f3d08dc",
       "build": "ndk",
       "jni": "."
     },
@@ -173,7 +173,7 @@
     {
       "core": "parallel_n64",
       "repo": "https://github.com/libretro/parallel-n64",
-      "commit": "9d6149db9ce1e711bb2c2de2a970ee8f10288dbc",
+      "commit": "d7d60424a98687eb022cd7da8fabb61ce5bb17a4",
       "build": "ndk",
       "jni": "."
     },
@@ -249,7 +249,7 @@
     {
       "core": "dolphin",
       "repo": "https://github.com/libretro/dolphin",
-      "commit": "a91b1d311d4d57757282e0644a63bfd100d8d232",
+      "commit": "09b3ef04d08adc0b57ddc8a52e6366f95cf9de06",
       "build": "cmake",
       "args": "-DLIBRETRO=ON -DENABLE_LTO=OFF",
       "abis": [
@@ -277,7 +277,7 @@
     {
       "core": "ppsspp",
       "repo": "https://github.com/hrydgard/ppsspp",
-      "commit": "b00192d54b76f5a984e58c927fa243a8ab8af5d7",
+      "commit": "a98c64d5f0619c2bad80b1423ab467bb18d4c4eb",
       "build": "cmake",
       "args": "-DLIBRETRO=ON",
       "extended": true
@@ -285,7 +285,7 @@
     {
       "core": "flycast",
       "repo": "https://github.com/flyinghead/flycast",
-      "commit": "12a7f18b81c0c7dc2e52c29b6615c7fe0d496ee5",
+      "commit": "ecd369ff8dc5f41c450b88ef11bc0aed091bb064",
       "build": "cmake",
       "args": "-DLIBRETRO=ON -DUSE_OPENMP=OFF -DANDROID_STL=c++_static -DANDROID_ARM_MODE=arm -DANDROID_WEAK_API_DEFS=ON",
       "extended": true
@@ -331,7 +331,7 @@
     {
       "core": "armsx2",
       "repo": "https://github.com/ARMSX2/ARMSX2",
-      "commit": "c727c2d13c973a8144cf5abfb553b060d0c90d01",
+      "commit": "b97f4f1e499da20c6a4e979a9340c26929ea7685",
       "build": "cmake",
       "args": "-DENABLE_LIBRETRO=ON -DENABLE_QT_UI=OFF -DENABLE_SDL_FRONTEND=OFF -DENABLE_GSRUNNER=OFF -DENABLE_TESTS=OFF -DENABLE_RECOMPILER_TEST_HOOKS=OFF -DENABLE_SETCAP=OFF -DUSE_BACKTRACE=OFF -DX11_API=OFF -DWAYLAND_API=OFF -DDISABLE_ADVANCE_SIMD=TRUE -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON",
       "abis": [
@@ -511,7 +511,7 @@
     {
       "core": "gearcoleco",
       "repo": "https://github.com/drhelius/Gearcoleco",
-      "commit": "cc4bea36410d185f97a706f78caf0a96b2d59095",
+      "commit": "ff997ace9c4de29a4305f9c81c84d0ed9b1ac444",
       "build": "ndk",
       "jni": "platforms/libretro",
       "extended": true
