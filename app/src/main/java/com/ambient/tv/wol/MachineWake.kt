@@ -97,6 +97,7 @@ class ManualWakeCoordinator(
                 // Nothing to probe: a sent burst is the result.
                 burst(retry = false)
                 currentCoroutineContext().ensureActive()
+                com.ambient.tv.diagnostics.DiagnosticLog.info("wake", "$machine: magic packet burst sent (${request.system}, no probe)")
                 notices.sent(machine, 0, 1, 0L)
                 true
             } else wakeWithRetries(
@@ -110,13 +111,17 @@ class ManualWakeCoordinator(
                 onAnswered = { answered(macs) },
                 onSent = { attempt, attempts ->
                     currentCoroutineContext().ensureActive()
+                    com.ambient.tv.diagnostics.DiagnosticLog.info("wake",
+                        "$machine: magic packet burst ${attempt + 1}/$attempts sent (${request.system})")
                     notices.sent(machine, attempt, attempts, windowMs)
                 },
             )
             currentCoroutineContext().ensureActive()
+            com.ambient.tv.diagnostics.DiagnosticLog.info("wake", "$machine: ${if (ok) "answered" else "no answer within the wake window"}")
             notices.finish(machine, request.system, success = ok, member = request.member)
             return if (ok) Outcome.AWAKE else Outcome.FAILED
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("wake", "$machine: wake cancelled (${request.system})")
             notices.cancel(machine, request.system, request.member)
             throw cancelled
         } catch (error: Exception) {
