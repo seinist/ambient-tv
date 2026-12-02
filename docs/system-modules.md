@@ -26,7 +26,8 @@ override does not delete the embedded engine. No hot replacement of JNI/JNA.
 Stages 1 to 3: the signed catalog, package store, archive checks and download
 transport; the materializer, binary validation, dependency resolution, owned DEX
 class loader and runtime; and the availability registry with its build constants
-are present in `com.ambient.tv.modules` together with their unit tests.
+are present in `com.ambient.tv.modules` together with their unit tests, and so
+is the module host (stage 4a) with a single contract, ProjectM.
 **Nothing in the app calls them yet.** No engine is loaded from a module and the
 APK still contains every engine. `MODULE_PACKAGING` accepts only `full`; the
 Modular build, the host bindings, the engine migrations and the packaging
