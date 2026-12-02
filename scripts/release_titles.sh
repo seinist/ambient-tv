@@ -4,9 +4,9 @@ set -euo pipefail
 
 tag="${1:?release tag required}"
 if [[ "$tag" =~ ^cores-([0-9]{4})([0-9]{2})([0-9]{2})-[0-9]+(-[0-9]+)?$ ]]; then
-    printf 'Retro cores – %s-%s-%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
+    printf 'Ambient TV Retro Cores – %s-%s-%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
 elif [[ "$tag" =~ ^core-experiments-(optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths|citra-arm64-jit|yabause-arm64-jit)--([0-9]{4})([0-9]{2})([0-9]{2})-[0-9]+-[0-9]+$ ]]; then
-    printf 'Retro cores – %s – %s-%s-%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}"
+    printf 'Ambient TV Retro Cores – %s – %s-%s-%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}"
 elif [[ "$tag" =~ ^shader-packs-[a-zA-Z0-9._-]{1,70}$ ]]; then
     stamp="${2:?shader release UTC date required}"
     [[ "$stamp" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2})(T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)?$ ]] || exit 2
