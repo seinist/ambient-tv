@@ -1315,6 +1315,7 @@ package_engine_packages() {
         else
             package_one mpv MPV_INTERFACE "$mpv_root"/LICENSE* "$mpv_root"/buildscripts/deps/mpv/LICENSE* \
                 "$mpv_root"/buildscripts/deps/mpv/Copyright
+        fi
     fi
     [[ "$packaged" == 1 ]] ||
         log "ENGINE_PACKAGES=1: this build contains no migrated engine (SPOTIFY_NATIVE=1, MOONLIGHT_NATIVE=1, Slang runtime, MPV); nothing packaged."
