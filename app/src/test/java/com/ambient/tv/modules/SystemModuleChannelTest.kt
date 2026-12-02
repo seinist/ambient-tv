@@ -59,12 +59,12 @@ class SystemModuleChannelTest {
         assertEquals(optimized, SystemModuleChannel.select(partial, SystemModule.MONOGRAM, "arm64-v8a", 1, 37, "optimized-a57"))
     }
 
-    @Test fun authenticatedHostFingerprintAllowsProfileFallback() {
-        val compatible = build().copy(hostBindingSha256 = "a".repeat(64))
-        val incompatible = build(profile = "optimized").copy(hostBindingSha256 = "b".repeat(64))
+    @Test fun authenticatedHostInterfaceAllowsProfileFallback() {
+        val compatible = build().copy(hostInterface = 1)
+        val incompatible = build(profile = "optimized").copy(hostInterface = 2)
         val verified = authenticate(manifest(compatible, incompatible))
         assertEquals(compatible, SystemModuleChannel.select(verified, SystemModule.MONOGRAM,
-            "arm64-v8a", 1, 37, "optimized", compatible = { it.hostBindingSha256 == "a".repeat(64) }))
+            "arm64-v8a", 1, 37, "optimized", compatible = { it.hostInterface == 1 }))
         assertNull(SystemModuleChannel.select(verified, SystemModule.MONOGRAM,
             "arm64-v8a", 1, 37, compatible = { false }))
     }
@@ -92,7 +92,8 @@ class SystemModuleChannelTest {
         rejected { authenticate(manifest(build().copy(module = "radio"))) }
         rejected { authenticate(manifest(build().copy(size = Long.MAX_VALUE))) }
         rejected { authenticate(manifest(build().copy(sha256 = "not-a-digest"))) }
-        rejected { authenticate(manifest(build().copy(hostBindingSha256 = "not-a-digest"))) }
+        rejected { authenticate(manifest(build().copy(hostInterface = 0))) }
+        rejected { authenticate(manifest(build().copy(hostInterface = -3))) }
         rejected { authenticate(manifest(build(abi = "x86", profile = "optimized-a57"))) }
         rejected { authenticate(manifest(build(abi = "any", profile = "optimized"))) }
     }
@@ -105,12 +106,12 @@ class SystemModuleChannelTest {
         assertEquals(2, authenticate(manifest(build(), other)).modules.size)
     }
 
-    @Test fun hostBindingFingerprintIsCoveredBySignature() {
-        val pinned = build().copy(hostBindingSha256 = "b".repeat(64))
+    @Test fun hostInterfaceIsCoveredBySignature() {
+        val pinned = build().copy(hostInterface = 2)
         assertEquals(pinned, authenticate(manifest(pinned)).modules.single())
         val bytes = Json.encodeToString(manifest(pinned)).encodeToByteArray()
         val signature = sign(bytes)
-        val changed = Json.encodeToString(manifest(pinned.copy(hostBindingSha256 = "c".repeat(64)))).encodeToByteArray()
+        val changed = Json.encodeToString(manifest(pinned.copy(hostInterface = 3))).encodeToByteArray()
         rejected { SystemModuleChannel.authenticate(changed, signature, publicKey, tag) }
     }
 

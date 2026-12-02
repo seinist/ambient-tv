@@ -33,6 +33,20 @@ APK still contains every engine. `MODULE_PACKAGING` accepts only `full`; the
 Modular build, the host bindings, the engine migrations and the packaging
 pipeline are in PR #532. Each later stage needs its own device validation.
 
+## Interface numbers instead of source fingerprints
+
+A package is bound to the app by a small number per engine, not by a hash of
+source files. The app keeps one number per engine (`SystemModuleHost`, e.g.
+`PROJECTM_INTERFACE`), every signed package entry states the number it was built
+for (`hostInterface`), and a package is loaded only when both are equal. The
+number is raised by hand, and only when the interface between the app and the
+engine changes: JNI functions or signatures, exported symbols of the native
+adapter, the expected asset layout. An engine update that keeps the interface
+keeps the number and works with every app of that interface; an app or a
+package from the other side of an interface change is rejected in both
+directions. This replaces the draft's `hostBindingSha256`, which changed with
+any edit to the bridge sources.
+
 ## Signed catalog v1 (initial implementation)
 
 Release tags: modules-*. Each release includes manifest.json and manifest.json.sig

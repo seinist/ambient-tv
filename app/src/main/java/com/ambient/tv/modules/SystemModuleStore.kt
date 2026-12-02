@@ -109,7 +109,7 @@ internal class SystemModuleStore(
             .filter { it.build.version == state.highWater }.associate { "${it.build.abi}/${it.build.profile}" to it.build }
         if (build.version == state.highWater && remembered[identity]?.let { it != build } == true)
             throw SystemModuleTrustException("Conflicting module payload at existing version")
-        // A signed archive can still belong to an older host binding.
+        // A signed archive can still belong to an older host interface.
         // Never displace a compatible rollback with an incompatible selection.
         fun verifiedCompatible(pointer: Pointer?): Package? {
             if (pointer == null) return null

@@ -39,7 +39,8 @@ internal class SystemModuleRuntime(
         val hostLibraries: Set<String> = emptySet(),
         // Only engines whose first load is controlled by this runtime may opt in.
         val bundledOverrides: Set<String> = emptySet(),
-        val hostBindingSha256: String? = null,
+        /** The app's interface number for this engine; see [SystemModuleBuild.hostInterface]. */
+        val hostInterface: Int? = null,
         val dexOwnership: ModuleDexOwnership? = null,
         val dexNativeRoots: Set<String> = emptySet(),
         val dexOptionalNativeRoots: Set<String> = emptySet(),
@@ -155,7 +156,7 @@ internal class SystemModuleRuntime(
      */
     fun matchesHost(module: SystemModule, build: SystemModuleBuild): Boolean {
         val contract = contractFor(module, build)
-        if (build.module != module.id || build.hostBindingSha256 != contract.hostBindingSha256 ||
+        if (build.module != module.id || build.hostInterface != contract.hostInterface ||
             !dependenciesAllowed(contract, build) ||
             !contract.hostLibraries.containsAll(build.hostNativeSha256.keys)) return false
         if (contract.entryClass != null && build.hostNativeSha256.isNotEmpty()) return false
@@ -183,14 +184,14 @@ internal class SystemModuleRuntime(
 
     private fun contractFor(module: SystemModule, build: SystemModuleBuild): Contract {
         val primary = contracts[module] ?: throw SystemModuleTrustException("No host module contract")
-        return primary.dexAlternative?.takeIf { it.hostBindingSha256 == build.hostBindingSha256 } ?: primary
+        return primary.dexAlternative?.takeIf { it.hostInterface == build.hostInterface } ?: primary
     }
 
     private fun validateContract(contract: Contract, files: SystemModuleMaterializer.Materialized) {
         if (!dependenciesAllowed(contract, files.build))
             throw SystemModuleTrustException("Undeclared host module dependency")
-        if (files.build.hostBindingSha256 != contract.hostBindingSha256)
-            throw SystemModuleTrustException("Host language binding fingerprint mismatch")
+        if (files.build.hostInterface != contract.hostInterface)
+            throw SystemModuleTrustException("Host interface version mismatch")
         val modes = listOf(contract.entryClass != null, contract.nativeRoots.isNotEmpty(), contract.assetOnly).count { it }
         if (modes != 1) throw SystemModuleTrustException("Invalid host module contract")
         when {

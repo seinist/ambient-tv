@@ -379,15 +379,6 @@ android {
         // System-module view of what this APK contains (SystemModuleAvailability). In Full these
         // only restate existing build inputs; nothing is added to or removed from the APK.
         buildConfigField("String", "MODULE_PACKAGING", quotedBuildConfigString(modulePackaging))
-        // Binds a downloadable ProjectM package to this APK's JNI interface: the Kotlin bridge and
-        // the native adapter it was built from. A package built for another interface is rejected.
-        buildConfigField("String", "PROJECTM_MODULE_BINDING_SHA256", quotedBuildConfigString(
-            java.security.MessageDigest.getInstance("SHA-256").apply {
-                update(rootProject.file("app/src/main/java/com/ambient/tv/ui/common/projectm/ProjectMNativeBridge.kt").readBytes()); update(0.toByte())
-                update(rootProject.file("native/ambientprojectm/ambientprojectm.cpp").readBytes()); update(0.toByte())
-                update(rootProject.file("native/ambientprojectm/native_audio_tap.h").readBytes()); update(0.toByte())
-            }.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
-        ))
         buildConfigField("boolean", "VLC_BUNDLED", "true")
         buildConfigField("boolean", "LIBRETRODROID_BUNDLED", "true")
         buildConfigField("boolean", "SMARTTUBE_BUNDLED", (rootProject.findProject(":youtubeapi") != null).toString())

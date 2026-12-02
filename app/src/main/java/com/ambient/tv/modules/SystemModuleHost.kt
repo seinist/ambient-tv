@@ -20,6 +20,14 @@ import java.nio.file.LinkOption
  */
 internal object SystemModuleHost {
     const val HOST_API = 1
+
+    /**
+     * Interface numbers per engine. Raise one by hand, and only, when the interface between the
+     * app and that engine changes (JNI functions and their signatures, the native adapter's
+     * exported symbols, expected asset layout). A package is loaded only when it was built for
+     * the same number; an engine update that keeps the interface keeps the number.
+     */
+    const val PROJECTM_INTERFACE = 1
     @Volatile private var app: Context? = null
 
     // Only engines with a migrated first-load path are exposed. More contracts
@@ -30,7 +38,7 @@ internal object SystemModuleHost {
             nativeRoots = setOf("libprojectM-4.so", "libambientprojectm.so"),
             hostLibraries = setOf("libc++_shared.so"),
             bundledOverrides = setOf("libprojectM-4.so", "libambientprojectm.so"),
-            hostBindingSha256 = BuildConfig.PROJECTM_MODULE_BINDING_SHA256,
+            hostInterface = PROJECTM_INTERFACE,
         ),
     )
     val supported: Set<SystemModule> get() = contracts.keys
