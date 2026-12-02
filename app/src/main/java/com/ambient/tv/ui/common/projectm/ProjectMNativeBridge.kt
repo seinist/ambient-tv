@@ -61,14 +61,44 @@ object ProjectMAvailability {
     /** Configuration is meaningful for every ABI the app ships projectM for, even if this run's
      * native probe failed. That keeps the handheld UI reachable and lets playback fall back safely. */
     val canConfigure: Boolean
-        get() = com.ambient.tv.ui.player.backend.NativeArmRuntime.isSupportedDevice
+        get() = com.ambient.tv.ui.player.backend.NativeArmRuntime.isSupportedDevice && shown
+
+    private val engine = com.ambient.tv.modules.SystemModule.PROJECTM
+
+    /**
+     * Whether projectM may be mentioned anywhere in the UI: the engine is on this installation.
+     * Always true in the Full build. In a Modular build without the engine every list, hint and
+     * credit that names projectM leaves it out.
+     */
+    val shown: Boolean
+        get() = com.ambient.tv.modules.SystemModuleAvailability.present(engine)
+
+    /** A stored visualizer choice as the UI shows it: "projectm" reads as the spectrum while not shown. */
+    fun displayed(mode: String): String = if (mode == "projectm" && !shown) "spectrum" else mode
+
+    /** Visualizer modes the UI offers: without "projectm" while projectM is not shown. */
+    fun offered(modes: List<String>): List<String> = if (shown) modes else modes.filter { it != "projectm" }
 
     private val status: ProjectMRuntimeStatus by lazy {
-        probeProjectMRuntime(
+        // A verified, downloaded engine package replaces the embedded libraries for this process.
+        // Without one (the normal case) they load exactly as before. The players find projectM's
+        // audio tap only in an already loaded library, so there is never a second copy.
+        var external = false
+        val packageFailure = runCatching {
+            external = shown && com.ambient.tv.modules.SystemModuleHost.loadSelected(engine) != null
+        }.exceptionOrNull()
+        val load: (String) -> Unit = if (external) { _: String -> } else System::loadLibrary
+        (if (packageFailure != null) ProjectMRuntimeStatus(false, error = "engine package: ${packageFailure.javaClass.simpleName}")
+        else probeProjectMRuntime(
             abiSupported = canConfigure,
-            loadLibrary = System::loadLibrary,
+            loadLibrary = load,
             readVersion = ProjectMNativeBridge::nativeVersion,
-        ).also { result ->
+        )).also { result ->
+            if (external || packageFailure != null)
+                com.ambient.tv.modules.SystemModuleAvailability.reportProbe(engine, external = true, success = result.available)
+            else if (shown) com.ambient.tv.modules.SystemModuleAvailability.reportBundledProbe(engine, result.available)
+            // Engine not on this installation (Modular build): nothing to report or log.
+            if (!shown) return@also
             if (result.available) {
                 timber.log.Timber.i("projectM native runtime %s (%s)",
                     result.version, com.ambient.tv.ui.player.backend.NativeArmRuntime.selectedAbi)

@@ -87,6 +87,7 @@ private fun ModuleDialog(initial: SystemModule? = null, dismiss: () -> Unit) {
         scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) { block(module) }
+                SystemModuleHost.logAction(module, "settings action", changed = result)
                 installed = withContext(Dispatchers.IO) { SystemModuleHost.selected(module) }
                 notice = when {
                     !result -> R.string.module_settings_no_candidate
@@ -95,7 +96,8 @@ private fun ModuleDialog(initial: SystemModule? = null, dismiss: () -> Unit) {
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                SystemModuleHost.logAction(module, "settings action", error = e)
                 notice = if (download?.wasCancelled() == true) R.string.module_settings_cancelled else R.string.module_settings_error
             } finally {
                 transfer = null

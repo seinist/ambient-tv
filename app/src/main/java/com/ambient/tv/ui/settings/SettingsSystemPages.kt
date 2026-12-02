@@ -876,7 +876,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                     SettingsSelect(
                         label = stringResource(R.string.settings_spotify_visualization),
                         description = stringResource(R.string.settings_spotify_visualization_subtitle),
-                        options = listOf("cover", "spectrum", "projectm", "off").map { mode ->
+                        options = com.ambient.tv.ui.common.projectm.ProjectMAvailability.offered(listOf("cover", "spectrum", "projectm", "off")).map { mode ->
                             val label = when (mode) {
                                 "spectrum" -> stringResource(R.string.spotify_visual_spectrum)
                                 "projectm" -> "projectM"
@@ -885,7 +885,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                             }
                             SettingsSelectOption(
                                 text = label,
-                                selected = uiState.spotifyVisualizerModeKey == mode,
+                                selected = com.ambient.tv.ui.common.projectm.ProjectMAvailability.displayed(uiState.spotifyVisualizerModeKey) == mode,
                                 enabled = mode != "projectm" || com.ambient.tv.ui.common.projectm.ProjectMAvailability.canConfigure,
                                 onClick = { viewModel.onSpotifyVisualizerChanged(mode) },
                             )

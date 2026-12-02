@@ -165,6 +165,26 @@ earlier, SVP would stay inactive for that playback (no crash, no second copy).
 Also fixed here: saving settings no longer stores the Spotify switch as off
 while the Spotify engine is absent.
 
+### projectM: where it becomes visible
+
+Engine: `libprojectM-4.so` and its bridge `libambientprojectm.so`. MPV and VLC
+hand audio to projectM through a tap they look up only in an already loaded
+library (`RTLD_NOLOAD`), so a package and the embedded copy can never both be
+active; projectM can therefore also be updated from a package in the Full build.
+
+Function was already gated by `ProjectMAvailability.isAvailable` in every
+player. `ProjectMAvailability.shown` (always true in the Full build) now hides
+the places that name it:
+
+- visualizer lists: general visualizer setting and the Spotify visualizer
+- the projectM preset section of the visualizer settings and its hint
+- the Spotify player's visualizer button (skips projectM)
+- the "projectM unavailable" hint and the credits entry
+- a stored choice "projectm" is displayed as the spectrum (`displayed()`); the
+  stored value is not changed
+
+The preset panel and its player-panel entry only appear while projectM renders.
+
 ## Interface numbers instead of source fingerprints
 
 A package is bound to the app by a small number per engine, not by a hash of
@@ -277,3 +297,13 @@ Full/Modular APKs of that build. The engine must be part of that release run
 which the release workflow does not offer yet).
 
 Not run yet: the workflow can only be started once it is on main.
+
+## Diagnostics
+
+With the diagnostic log switched on (Settings > Diagnostics), lines tagged
+`modules` show: at app start what this build expects (`packaging`, which key,
+which engines are external and installable) and per engine whether it is in the
+APK, which version is installed and whether it counts as present; on first use
+of an engine whether a package was loaded or why it failed; and the result of
+every install, removal or rollback started in Settings. A Full build with
+nothing downloaded writes none of these lines.

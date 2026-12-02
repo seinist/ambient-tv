@@ -354,8 +354,13 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 showVisualizer = true,
                 settingsExtras = {
                     Text(stringResource(R.string.audio_spotify_native_hint), style = MaterialTheme.typography.bodySmall)
-                    PlayerPanelEntry(Icons.Default.GraphicEq, stringResource(R.string.spotify_visual, configuredVisualizer), configuredVisualizer, onClick = {
-                        configuredVisualizer = when (configuredVisualizer) { "cover" -> "spectrum"; "spectrum" -> "projectm"; "projectm" -> "off"; else -> "cover" }
+                    PlayerPanelEntry(Icons.Default.GraphicEq, stringResource(R.string.spotify_visual, ProjectMAvailability.displayed(configuredVisualizer)), ProjectMAvailability.displayed(configuredVisualizer), onClick = {
+                        configuredVisualizer = when (configuredVisualizer) {
+                            "cover" -> "spectrum"
+                            "spectrum" -> if (ProjectMAvailability.shown) "projectm" else "off"
+                            "projectm" -> "off"
+                            else -> "cover"
+                        }
                         viewModel.setVisualizerMode(configuredVisualizer)
                     })
                     PlayerPanelEntry(Icons.Default.Shuffle, stringResource(R.string.spotify_shuffle), if (state.shuffle) stringResource(R.string.player_on) else stringResource(R.string.player_off), onClick = viewModel::shuffle)

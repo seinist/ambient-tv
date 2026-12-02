@@ -1321,6 +1321,15 @@ package_engine_packages() {
         package_one svp SVP_INTERFACE "$ROOT_DIR"/native/ambientsvp/NOTICE.txt \
             "$ROOT_DIR"/native/ambientsvp/OPEN-SVPFLOW-LICENSE "$ROOT_DIR"/native/ambientsvp/licenses/*
     fi
+    if [[ "${SKIP_PROJECTM_NATIVE:-0}" != 1 ]]; then
+        local projectm_src="${PROJECTM_BUILD_ROOT:-$ROOT_DIR/.native/projectm}/source"
+        if [[ -n "${PROJECTM_ENGINE_LICENSES:-}" ]]; then
+            # shellcheck disable=SC2086
+            package_one projectm PROJECTM_INTERFACE $PROJECTM_ENGINE_LICENSES
+        else
+            package_one projectm PROJECTM_INTERFACE "$projectm_src"/LICENSE* "$projectm_src"/COPYING*
+        fi
+    fi
     [[ "$packaged" == 1 ]] ||
         log "ENGINE_PACKAGES=1: this build contains no migrated engine (SPOTIFY_NATIVE=1, MOONLIGHT_NATIVE=1, Slang runtime, MPV); nothing packaged."
 }

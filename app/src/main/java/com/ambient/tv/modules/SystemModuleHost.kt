@@ -39,6 +39,8 @@ internal object SystemModuleHost {
     const val MPV_INTERFACE = 1
     /** include/ambientsvp.h as SvpNative and the mpv/VLC adapters use it (SVP_NATIVE_ABI). */
     const val SVP_INTERFACE = 1
+    /** ProjectMNativeBridge <-> libambientprojectm.so, and the audio tap the players look up (ambient_projectm_pcm_v1). */
+    const val PROJECTM_INTERFACE = 1
     @Volatile private var app: Context? = null
 
     // Only engines with a migrated first-load path are exposed. More contracts
@@ -78,6 +80,14 @@ internal object SystemModuleHost {
             ),
             bundledOverrides = setOf("libmpv.so", "libambientmpv.so"),
             hostInterface = MPV_INTERFACE,
+        ))
+        // projectM and its bridge. The players look the audio tap up only in an already loaded
+        // library (RTLD_NOLOAD), so a package and the embedded copy can never both be active.
+        put(SystemModule.PROJECTM, SystemModuleRuntime.Contract(
+            nativeRoots = setOf("libprojectM-4.so", "libambientprojectm.so"),
+            hostLibraries = setOf("libc++_shared.so"),
+            bundledOverrides = setOf("libprojectM-4.so", "libambientprojectm.so"),
+            hostInterface = PROJECTM_INTERFACE,
         ))
         // SVP is used from a package only by a build that does not embed it: the mpv/VLC adapters
         // open it by name, and two copies in one process must never happen. No override entry.
@@ -286,8 +296,51 @@ internal object SystemModuleHost {
                         if (SystemModuleAvailability.bundled(module)) null
                         else throw SystemModuleTrustException("Downloaded module is incompatible with installed APK")
                     } else session.runtime.load(module, pkg)
-                }
+                }.also { result -> logLoad(module, result) }
             }.onFailure { SystemModuleAvailability.reportFailure(module) }.getOrThrow()
         }
+    }
+
+    // Diagnostics (Settings > Diagnostics log). Names and versions only.
+    private const val LOG = "modules"
+
+    /** One line per engine and process, and only where a package is or should be involved. */
+    private fun logLoad(module: SystemModule, result: Result<SystemModuleRuntime.Loaded?>) {
+        val loaded = result.getOrNull()
+        val error = result.exceptionOrNull()
+        when {
+            error != null -> com.ambient.tv.diagnostics.DiagnosticLog.warn(LOG, "load ${module.id}: package failed: ${error.javaClass.simpleName}: ${error.message}")
+            loaded != null -> com.ambient.tv.diagnostics.DiagnosticLog.info(LOG, "load ${module.id}: package v${loaded.build.version} (${loaded.build.abi})")
+            SystemModuleAvailability.external(module) -> com.ambient.tv.diagnostics.DiagnosticLog.warn(LOG, "load ${module.id}: no package installed and not in this APK")
+        }
+    }
+
+    /** Call once after the diagnostic log is ready: what this build expects and what is installed. */
+    fun logState() {
+        val external = SystemModule.entries.filter(SystemModuleAvailability::external)
+        // The Full build with nothing downloaded has nothing to say.
+        if (external.isEmpty() && !storageExists()) return
+        val key = when {
+            BuildConfig.MODULES_LOCAL_KEY -> "local-test"
+            downloadsEnabled -> "release"
+            else -> "none"
+        }
+        com.ambient.tv.diagnostics.DiagnosticLog.info(LOG, "packaging=${BuildConfig.MODULE_PACKAGING} key=$key abi=${processAbi()} " +
+            "external=${external.joinToString(",") { it.id }.ifEmpty { "-" }} " +
+            "installable=${supported.sortedBy { it.id }.joinToString(",") { it.id }.ifEmpty { "-" }}")
+        supported.sortedBy { it.id }.forEach { module ->
+            val state = SystemModuleAvailability.state(module)
+            com.ambient.tv.diagnostics.DiagnosticLog.info(LOG, "${module.id}: in-apk=${SystemModuleAvailability.bundled(module)} " +
+                "installed=${state.installedVersion?.let { "v$it" } ?: "-"} present=${SystemModuleAvailability.present(module)}" +
+                (if (state.selectionError) " selection-error" else ""))
+        }
+    }
+
+    /** Result of an install, removal or rollback started in Settings. */
+    fun logAction(module: SystemModule, action: String, error: Throwable? = null, changed: Boolean = false) {
+        if (error != null) com.ambient.tv.diagnostics.DiagnosticLog.warn(LOG, "$action ${module.id} failed: ${error.javaClass.simpleName}: ${error.message}")
+        else com.ambient.tv.diagnostics.DiagnosticLog.info(LOG, "$action ${module.id}: " + (if (changed) "done" else "nothing to do") +
+            ", installed=${SystemModuleAvailability.state(module).installedVersion?.let { "v$it" } ?: "-"}" +
+            (if (SystemModuleAvailability.state(module).restartRequired) ", restart required" else ""))
     }
 }

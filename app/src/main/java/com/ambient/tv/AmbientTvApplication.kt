@@ -204,6 +204,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         }
         // Optional file log for release builds; plants its own Timber tree (Settings → Diagnostics).
         com.ambient.tv.diagnostics.DiagnosticLog.init(this, preferences.diagnosticLogEnabled)
+        com.ambient.tv.modules.SystemModuleHost.logState()
         // Written into a crash report; engine and source only, never URLs or titles.
         com.ambient.tv.diagnostics.CrashReports.playbackDescription = {
             val snapshot = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value

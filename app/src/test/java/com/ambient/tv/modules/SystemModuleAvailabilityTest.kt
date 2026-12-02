@@ -167,4 +167,12 @@ class SystemModuleAvailabilityTest {
         assertFalse(SystemModule.SVP in SystemModuleHost.supported)
         assertTrue(SystemModuleAvailability.present(SystemModule.SVP))
     }
+
+    @Test fun projectMIsShownAndUnfilteredInTheFullBuild() {
+        val projectM = com.ambient.tv.ui.common.projectm.ProjectMAvailability
+        assertTrue(projectM.shown)
+        assertEquals("projectm", projectM.displayed("projectm"))
+        val modes = listOf("cover", "spectrum", "projectm", "off")
+        assertEquals(modes, projectM.offered(modes))
+    }
 }

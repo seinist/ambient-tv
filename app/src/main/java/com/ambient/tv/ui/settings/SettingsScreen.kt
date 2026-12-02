@@ -1332,8 +1332,8 @@ fun SettingsScreen(
                         SettingsCategory.VISUALIZER -> {
                             item {
                                 SettingsGroup {
-                                    SettingsSelect(label = stringResource(R.string.settings_audio_visualizer), description = stringResource(audioVisualizerHintRes(uiState.audioVisualizerModeKey)), options = buildList {
-                                        listOf("projectm", "spectrum", "off").forEach { mode ->
+                                    SettingsSelect(label = stringResource(R.string.settings_audio_visualizer), description = stringResource(audioVisualizerHintRes(com.ambient.tv.ui.common.projectm.ProjectMAvailability.displayed(uiState.audioVisualizerModeKey))), options = buildList {
+                                        com.ambient.tv.ui.common.projectm.ProjectMAvailability.offered(listOf("projectm", "spectrum", "off")).forEach { mode ->
                                             val unavailable = mode == "projectm" && !com.ambient.tv.ui.common.projectm.ProjectMAvailability.canConfigure
                                             add(SettingsSelectOption(
                                                 text = when (mode) {
@@ -1341,18 +1341,18 @@ fun SettingsScreen(
                                                     "spectrum" -> stringResource(R.string.settings_audio_visualizer_spectrum)
                                                     else -> stringResource(R.string.settings_audio_visualizer_off)
                                                 },
-                                                selected = uiState.audioVisualizerModeKey == mode,
+                                                selected = com.ambient.tv.ui.common.projectm.ProjectMAvailability.displayed(uiState.audioVisualizerModeKey) == mode,
                                                 onClick = { if (!unavailable) viewModel.onAudioVisualizerModeChanged(mode) },
                                                 enabled = !unavailable,
                                             ))
                                         }
                                     })
-                                    if (!com.ambient.tv.ui.common.projectm.ProjectMAvailability.isAvailable) {
+                                    if (com.ambient.tv.ui.common.projectm.ProjectMAvailability.shown && !com.ambient.tv.ui.common.projectm.ProjectMAvailability.isAvailable) {
                                         Text(stringResource(R.string.settings_projectm_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
-                            if (uiState.audioVisualizerModeKey == "projectm") {
+                            if (com.ambient.tv.ui.common.projectm.ProjectMAvailability.displayed(uiState.audioVisualizerModeKey) == "projectm") {
                                 item { SettingsSubheader(stringResource(R.string.settings_section_general_presets)) }
                                 item {
                                     SettingsGroup(subtitle = stringResource(R.string.settings_projectm_hint)) {
@@ -1846,7 +1846,8 @@ private fun aboutPlaybackComponents() = listOfNotNull(
     AboutComponent("mpv", "mpv-android", BuildConfig.MPV_ANDROID_VERSION, R.string.settings_about_role_video_engine, "mpv-android / GitHub", BuildConfig.MPV_ANDROID_REF.shortRef())
         .takeIf { com.ambient.tv.ui.player.backend.MpvBackendAvailability.shown },
     AboutComponent("M3", "AndroidX Media3", BuildConfig.MEDIA3_VERSION, R.string.settings_about_role_android_player, "AndroidX / Google"),
-    AboutComponent("pM", "projectM", BuildConfig.PROJECTM_VERSION, R.string.settings_about_role_visualizer, "projectM-visualizer / GitHub"),
+    AboutComponent("pM", "projectM", BuildConfig.PROJECTM_VERSION, R.string.settings_about_role_visualizer, "projectM-visualizer / GitHub")
+        .takeIf { com.ambient.tv.ui.common.projectm.ProjectMAvailability.shown },
     AboutComponent("SVP", "Open-SVPFlow", BuildConfig.SVPFLOW_VERSION, R.string.settings_about_role_motion, "Z1xus/open-svpflow / GitHub", BuildConfig.SVPFLOW_REF.shortRef()),
     // Built with mpv-android; the decoders every mpv playback goes through.
     AboutComponent("FF", "FFmpeg", BuildConfig.FFMPEG_VERSION, R.string.settings_about_role_ffmpeg,
