@@ -175,4 +175,9 @@ class SystemModuleAvailabilityTest {
         val modes = listOf("cover", "spectrum", "projectm", "off")
         assertEquals(modes, projectM.offered(modes))
     }
+
+    @Test fun gameEngineIsPresentInTheFullBuild() {
+        assertTrue(com.ambient.tv.games.GameEngine.present)
+        assertEquals(SystemModule.LIBRETRODROID, engineOf(com.ambient.tv.ui.common.MediaSystem.ROMM))
+    }
 }

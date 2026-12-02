@@ -1330,6 +1330,8 @@ package_engine_packages() {
             package_one projectm PROJECTM_INTERFACE "$projectm_src"/LICENSE* "$projectm_src"/COPYING*
         fi
     fi
+    package_one libretrodroid LIBRETRODROID_INTERFACE "$ROOT_DIR"/scripts/patches/libretrodroid/ENGINE-NOTICE.txt \
+        "$ROOT_DIR"/third_party/libretrodroid/LICENSE*
     [[ "$packaged" == 1 ]] ||
         log "ENGINE_PACKAGES=1: this build contains no migrated engine (SPOTIFY_NATIVE=1, MOONLIGHT_NATIVE=1, Slang runtime, MPV); nothing packaged."
 }

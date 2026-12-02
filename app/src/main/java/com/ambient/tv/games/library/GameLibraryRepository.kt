@@ -312,6 +312,8 @@ class GameLibraryRepository @Inject constructor(
 
     /** Games must stay hidden until an assigned folder exists on a configured source. */
     fun hasConfiguredFolders(): Boolean {
+        // Nothing of games is shown while the game engine is not on this installation.
+        if (!com.ambient.tv.games.GameEngine.present) return false
         val sourceIds = files.sources().mapTo(hashSetOf()) { it.id }
         return folders().any { it.sourceId in sourceIds }
     }

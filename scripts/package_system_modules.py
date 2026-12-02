@@ -6,7 +6,7 @@ package then contains exactly the libraries the Full build ships. This tool writ
 ABI and the catalog (manifest.json). Signing is separate; this tool never handles a private key.
 
 Engines are added here together with their app-side migration (docs/system-modules.md). So far:
-the Spotify receiver, the Moonlight core, the Vulkan Slang runtime, MPV, SVP and projectM.
+the Spotify receiver, the Moonlight core, the Vulkan Slang runtime, MPV, SVP, projectM and the game engine (LibretroDroid).
 """
 import argparse
 import hashlib
@@ -26,6 +26,7 @@ NATIVE_ROOTS = {
     "mpv": ("libmpv.so", "libambientmpv.so"),
     "svp": ("libambientsvp.so",),
     "projectm": ("libprojectM-4.so", "libambientprojectm.so"),
+    "libretrodroid": ("liblibretrodroid.so",),
 }
 HOST_LIBRARIES = {
     "spotify": {"libc++_shared.so"},
@@ -38,6 +39,7 @@ HOST_LIBRARIES = {
             "libplacebo.so", "libfreetype.so", "libharfbuzz.so", "libfribidi.so", "libssl.so", "libcrypto.so"},
     "svp": set(),
     "projectm": {"libc++_shared.so"},
+    "libretrodroid": {"libc++_shared.so", "libadrenotools.so", "liboboe.so"},
 }
 PLATFORM = {
     "libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so",

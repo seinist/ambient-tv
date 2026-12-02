@@ -175,7 +175,7 @@ val vlcSvpHdrBridge = extendedVlc && ZipFile(vulkanVlcAar).use { zip ->
 val modulePackaging = providers.gradleProperty("MODULE_PACKAGING")
     .orElse(providers.environmentVariable("MODULE_PACKAGING")).orElse("full").get()
 require(modulePackaging in setOf("full", "modular")) { "MODULE_PACKAGING=$modulePackaging is unknown; use \"full\" or \"modular\"" }
-val externalModules: List<String> = if (modulePackaging == "modular") listOf("spotify", "moonlight", "shaders", "mpv", "svp", "projectm") else emptyList()
+val externalModules: List<String> = if (modulePackaging == "modular") listOf("spotify", "moonlight", "shaders", "mpv", "svp", "projectm", "libretrodroid") else emptyList()
 // Local testing only: ./build.sh release-modular signs the engine packages it builds with a key
 // that exists only on that machine, and the Modular APK of the same run accepts exactly that key
 // instead of the release key. Never in CI, never in a Full build.
@@ -595,6 +595,7 @@ android {
             if ("mpv" in externalModules) excludes += setOf("**/libmpv.so", "**/libambientmpv.so")
             if ("svp" in externalModules) excludes += "**/libambientsvp.so"
             if ("projectm" in externalModules) excludes += setOf("**/libprojectM-4.so", "**/libambientprojectm.so")
+            if ("libretrodroid" in externalModules) excludes += "**/liblibretrodroid.so"
             // An earlier full Vulkan build may leave a 6+ MB native library in
             // jniLibs. A later GLES-only build must never accidentally ship it.
             val includeNativeSlang = providers.gradleProperty("LIBRASHADER_NATIVE")

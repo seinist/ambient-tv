@@ -1,0 +1,9 @@
+LibretroDroid game engine (liblibretrodroid.so) as distributed with Ambient TV
+
+Licence: GNU General Public License, version 3 (GPL-3.0).
+Full licence text: https://www.gnu.org/licenses/gpl-3.0.txt
+
+Source: the fork and exact commit named by LIBRETRODROID_REPO and LIBRETRODROID_COMMIT in
+gradle/external-versions.properties of https://github.com/seinist/ambient-tv, with the patches in
+scripts/patches/libretrodroid applied by scripts/fetch_libretrodroid.sh. The build is described in
+build.sh of the same repository at the commit this package was built from.

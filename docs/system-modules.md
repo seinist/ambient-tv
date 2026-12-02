@@ -185,6 +185,30 @@ the places that name it:
 
 The preset panel and its player-panel entry only appear while projectM renders.
 
+### Game engine (LibretroDroid): where it becomes visible
+
+Engine: `liblibretrodroid.so`. Reviewed patch
+`scripts/patches/libretrodroid/1002` lets the app choose where LibretroDroid
+loads it from (`GameEngine.install()`); without a selected package it loads
+from the APK as before. Oboe, libadrenotools and the C++ runtime stay in the
+APK and are pinned by hash. The libretro cores and the Slang runtime are opened
+by name and remain separate downloads/packages.
+
+`GameEngine.present` (always true in the Full build) is the one question:
+
+- `AppPreferences.rommEnabled` (and with it `isRommConfigured`): RomM in the
+  sidebar, Home, search, reconnects - about 45 call sites depend on these two
+- `GameLibraryRepository.hasConfiguredFolders()`: the local game library
+- settings pages RomM, Games (cores, BIOS, shaders) and Game controls, including
+  their search shortcuts
+- "Add system": RomM is offered when the engine can be installed and then opens
+  the install dialog
+
+Stored RomM sign-in, game folders, saves and downloaded cores are kept while
+the engine is absent.
+
+Not hidden: the generic controller page, which other systems use as well.
+
 ## Interface numbers instead of source fingerprints
 
 A package is bound to the app by a small number per engine, not by a hash of

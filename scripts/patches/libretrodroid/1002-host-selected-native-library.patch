@@ -1,0 +1,35 @@
+diff --git a/src/main/java/com/swordfish/libretrodroid/AmbientNativeLoader.java b/src/main/java/com/swordfish/libretrodroid/AmbientNativeLoader.java
+new file mode 100644
+index 0000000..e9efc59
+--- /dev/null
++++ b/src/main/java/com/swordfish/libretrodroid/AmbientNativeLoader.java
+@@ -0,0 +1,12 @@
++package com.swordfish.libretrodroid;
++
++/**
++ * Ambient TV: lets the host application decide where liblibretrodroid.so is loaded from.
++ * Kept outside LibretroDroid so that registering a loader does not initialize LibretroDroid.
++ * The loader must load exactly one copy of the library or throw UnsatisfiedLinkError.
++ */
++public final class AmbientNativeLoader {
++    public static volatile Runnable loader;
++
++    private AmbientNativeLoader() {}
++}
+diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+index 0d34c8c..83a540b 100644
+--- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -31,7 +31,11 @@ public class LibretroDroid {
+     public static native long[] getCoreFrameIntervals();
+ 
+     static {
+-        System.loadLibrary("libretrodroid");
++        // Ambient TV: the host may provide the library from a verified engine package instead of
++        // the APK. Without a registered loader the library loads from the APK as before.
++        Runnable ambientLoader = AmbientNativeLoader.loader;
++        if (ambientLoader != null) ambientLoader.run();
++        else System.loadLibrary("libretrodroid");
+     }
+ 
+     public static final int MOTION_SOURCE_DPAD = 0;

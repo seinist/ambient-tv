@@ -553,7 +553,11 @@ class AppPreferences @Inject constructor(
     }
 
     /** RomM game server (Settings › RomM). Its secret (token or password) lives in TokenStore. */
-    var rommEnabled: Boolean by booleanPref("romm_enabled", false)
+    var rommEnabled: Boolean
+        // Off while the game engine is not on this installation (Modular build): every menu,
+        // row and search checks this. The stored switch is kept and applies again afterwards.
+        get() = com.ambient.tv.games.GameEngine.present && prefs.getBoolean("romm_enabled", false)
+        set(value) = prefs.edit { putBoolean("romm_enabled", value) }
 
     /** The address the RomM web interface is reached at, without "/api". */
     var rommServerUrl: String

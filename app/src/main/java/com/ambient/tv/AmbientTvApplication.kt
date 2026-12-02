@@ -194,6 +194,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         // Registers the context only; no disk access and no code loading here.
         com.ambient.tv.modules.SystemModuleHost.initialize(this)
         com.ambient.tv.moonlight.MoonlightNativeLoader.install()
+        com.ambient.tv.games.GameEngine.install()
         // Clean private abandoned two-pass media after process death. The
         // directory lock prevents another live process losing its source.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {

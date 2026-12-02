@@ -43,6 +43,7 @@ internal fun missingEngine(system: com.ambient.tv.ui.common.MediaSystem): System
 internal fun engineOf(system: com.ambient.tv.ui.common.MediaSystem): SystemModule? = when (system) {
     com.ambient.tv.ui.common.MediaSystem.SPOTIFY -> SystemModule.SPOTIFY
     com.ambient.tv.ui.common.MediaSystem.MOONLIGHT -> SystemModule.MOONLIGHT
+    com.ambient.tv.ui.common.MediaSystem.ROMM -> SystemModule.LIBRETRODROID
     else -> null
 }
 
@@ -117,6 +118,7 @@ private fun ModuleDialog(initial: SystemModule? = null, dismiss: () -> Unit) {
                     SystemModule.VLC -> "VLC"
                     SystemModule.SPOTIFY -> "Spotify (Rusty)"
                     SystemModule.MOONLIGHT -> "Moonlight"
+                    SystemModule.LIBRETRODROID -> "LibretroDroid"
                     SystemModule.MONOGRAM -> "Monogram"
                     else -> module.id
                 }

@@ -102,6 +102,8 @@ enum class MediaSystem(
             // Shown when the engine is present, or (Modular build) when it can be installed from here.
             .filter { it != SPOTIFY || com.ambient.tv.modules.SystemModuleAvailability.present(com.ambient.tv.modules.SystemModule.SPOTIFY) ||
                 com.ambient.tv.modules.SystemModuleHost.offered(com.ambient.tv.modules.SystemModule.SPOTIFY) }
+            .filter { it != ROMM || com.ambient.tv.games.GameEngine.present ||
+                com.ambient.tv.modules.SystemModuleHost.offered(com.ambient.tv.modules.SystemModule.LIBRETRODROID) }
             .filter { it != MOONLIGHT || com.ambient.tv.moonlight.MoonlightFeature.setupAvailable ||
                 com.ambient.tv.modules.SystemModuleHost.offered(com.ambient.tv.modules.SystemModule.MOONLIGHT) }
 

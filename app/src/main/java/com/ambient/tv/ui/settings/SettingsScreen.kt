@@ -1856,7 +1856,10 @@ private fun aboutPlaybackComponents() = listOfNotNull(
 
 private fun aboutGameComponents(): List<AboutComponent> {
     // rcheevos is compiled into the LibretroDroid library.
-    val libretro = shipsNativeLibrary("libretrodroid")
+    // In the APK, or (Modular build) installed as an engine package.
+    val libretro = shipsNativeLibrary("libretrodroid") ||
+        (com.ambient.tv.modules.SystemModuleAvailability.external(com.ambient.tv.modules.SystemModule.LIBRETRODROID) &&
+            com.ambient.tv.games.GameEngine.present)
     return listOfNotNull(
         AboutComponent("LR", "LibretroDroid", BuildConfig.LIBRETRODROID_REF.shortRef(), R.string.settings_about_role_libretro,
             "rommapp/argosy-launcher / GitHub", BuildConfig.LIBRETRODROID_REF.shortRef()).takeIf { libretro },

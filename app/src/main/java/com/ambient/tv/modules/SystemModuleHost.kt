@@ -41,6 +41,8 @@ internal object SystemModuleHost {
     const val SVP_INTERFACE = 1
     /** ProjectMNativeBridge <-> libambientprojectm.so, and the audio tap the players look up (ambient_projectm_pcm_v1). */
     const val PROJECTM_INTERFACE = 1
+    /** JNI between LibretroDroid.java (with the Ambient TV patches) and liblibretrodroid.so. */
+    const val LIBRETRODROID_INTERFACE = 1
     @Volatile private var app: Context? = null
 
     // Only engines with a migrated first-load path are exposed. More contracts
@@ -88,6 +90,14 @@ internal object SystemModuleHost {
             hostLibraries = setOf("libc++_shared.so"),
             bundledOverrides = setOf("libprojectM-4.so", "libambientprojectm.so"),
             hostInterface = PROJECTM_INTERFACE,
+        ))
+        // The game engine. Oboe, libadrenotools and the C++ runtime stay in the APK and are pinned
+        // by hash; the Slang runtime and the cores are opened by name and are separate packages.
+        put(SystemModule.LIBRETRODROID, SystemModuleRuntime.Contract(
+            nativeRoots = setOf("liblibretrodroid.so"),
+            hostLibraries = setOf("libc++_shared.so", "libadrenotools.so", "liboboe.so"),
+            bundledOverrides = setOf("liblibretrodroid.so"),
+            hostInterface = LIBRETRODROID_INTERFACE,
         ))
         // SVP is used from a package only by a build that does not embed it: the mpv/VLC adapters
         // open it by name, and two copies in one process must never happen. No override entry.

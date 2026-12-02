@@ -176,8 +176,8 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
             "seek", "playback_behavior" -> SEEK
             "keys", "key_bindings", "keybindings", "remote", "tasten" -> KEY_BINDINGS
             "controller", "gamepad", "joystick" -> CONTROLLER
-            "game_controls", "retropad" -> GAME_CONTROLS
-            "games", "spiele", "bios", "cores", "libretro" -> GAMES
+            "game_controls", "retropad" -> GAME_CONTROLS.takeIf { com.ambient.tv.games.GameEngine.present }
+            "games", "spiele", "bios", "cores", "libretro" -> GAMES.takeIf { com.ambient.tv.games.GameEngine.present }
             "moonlight", "sunshine", "gamestream" -> MOONLIGHT.takeIf { com.ambient.tv.moonlight.MoonlightFeature.setupAvailable }
             "log", "logs", "logging", "debug", "diagnostics" -> DIAGNOSTICS
             // Empty ADVANCED hub page removed; deep-link to the Spotify page (account section holds the client ID).
