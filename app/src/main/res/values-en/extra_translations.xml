@@ -310,6 +310,7 @@
     <string name="notice_progress_not_saved">Resume point not saved on the server</string>
     <string name="notice_watched_not_saved">Could not mark as watched on the server</string>
     <string name="notice_switched_to_vlc">Playback switched to VLC</string>
+    <string name="notice_switched_to_mpv">Playback switched to MPV</string>
     <string name="notice_vulkan_unavailable">Vulkan not available – using the standard video output</string>
     <string name="notice_sleep_stopped">Sleep timer stopped playback</string>
     <string name="notice_children_failed">Seasons and episodes could not be loaded</string>
