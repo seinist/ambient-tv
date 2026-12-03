@@ -1440,6 +1440,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // First frame: the game is loaded; continue where the player left off, then keep rewind ready.
     LaunchedEffect(retroView) {
         var lastStatusPollMs = -2_000L
+        var vulkanVideoLogged = false
         var softwareUploadPolls = 0
         var lastInitializationPollMs = -1_000L
         var pendingAuto = session.autoState.takeUnless { hardcoreRequested }
@@ -1532,10 +1533,16 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     val status = GameVulkanFrameStatus(runCatching {
                         LibretroDroid.getVulkanFrameStatus()
                     }.getOrDefault(0))
-                    if (vulkanFrameStatus != status) vulkanFrameStatus = status
                     val source = GameVulkanCoreSourceFormat(runCatching {
                         LibretroDroid.getVulkanCoreSourceFormat()
                     }.getOrDefault(0))
+                    // Diagnostics only: shows whether a black start lacks core frames or the bridge.
+                    if (!vulkanVideoLogged || vulkanFrameStatus != status || vulkanCoreSourceFormat != source) {
+                        vulkanVideoLogged = true
+                        com.ambient.tv.diagnostics.DiagnosticLog.info("games",
+                            gameVulkanVideoStatusLogLine(session.core.id, status, source))
+                    }
+                    if (vulkanFrameStatus != status) vulkanFrameStatus = status
                     if (vulkanCoreSourceFormat != source) vulkanCoreSourceFormat = source
                 }
                 // Native output is independent of the core's graphics API.

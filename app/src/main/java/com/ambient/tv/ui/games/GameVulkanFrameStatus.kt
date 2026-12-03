@@ -33,3 +33,8 @@ internal data class GameVulkanFrameStatus(val bits: Int = 0) {
         else -> "Vulkan → GLES · RGBA8"
     }
 }
+
+/** One diagnostics line for a change of the Vulkan core frame or its transport. */
+internal fun gameVulkanVideoStatusLogLine(coreId: String, status: GameVulkanFrameStatus, source: GameVulkanCoreSourceFormat): String =
+    "Game Vulkan video core=$coreId transport=${status.badge(requestedVulkan = true)} bits=${status.bits}" +
+        " core_frame=${if (source.known) source.label else "none"}"

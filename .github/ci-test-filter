@@ -1,2 +1,1 @@
-com.ambient.tv.ui.youtube.*
-com.ambient.tv.ui.player.PlaybackFpsOverlay*
+com.ambient.tv.ui.games.GameVulkanFrameStatusTest
