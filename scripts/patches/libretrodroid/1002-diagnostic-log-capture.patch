@@ -91,13 +91,13 @@ new file mode 100644
 +private:
 +    static constexpr size_t capacity = 256;
 +
++    // Android's stable priority values (INFO 4, WARN 5, ERROR 6, FATAL 7); literal so host
++    // test stubs of <android/log.h> that omit the enum still compile.
 +    static char priorityLetter(int priority) {
-+        switch (priority) {
-+            case ANDROID_LOG_ERROR: case ANDROID_LOG_FATAL: return 'E';
-+            case ANDROID_LOG_WARN: return 'W';
-+            case ANDROID_LOG_INFO: return 'I';
-+            default: return 'D';
-+        }
++        if (priority >= 6) return 'E';
++        if (priority == 5) return 'W';
++        if (priority == 4) return 'I';
++        return 'D';
 +    }
 +
 +    std::atomic<bool> active { false };
