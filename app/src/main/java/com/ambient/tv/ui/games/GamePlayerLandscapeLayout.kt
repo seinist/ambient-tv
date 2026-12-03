@@ -28,7 +28,10 @@ internal fun gamePictureBounds(width: Float, height: Float, aspect: Float): Rect
 /**
  * The side-control plan is not a mandatory picture gutter for controller games.
  * Keep the entire safe area for integer scaling; otherwise fit without stretching or cropping.
- * Native touch/pointer games still require an unobstructed surface for accurate input.
+ * Native touch/pointer games still require an unobstructed surface for accurate input, unless
+ * [pointerUnderControls]: dual-screen handhelds (DS/3DS) with screens side by side (a picture
+ * wider than tall) fit like controller games, using the full width with the translucent
+ * controls over the edges. Stacked screens keep their unobstructed surface unchanged.
  */
 internal fun gameLandscapeViewport(
     width: Float,
@@ -37,8 +40,9 @@ internal fun gameLandscapeViewport(
     fitSurface: Boolean,
     directPointer: Boolean,
     unobstructedSurface: Rect,
+    pointerUnderControls: Boolean = false,
 ): Rect = when {
-    directPointer -> unobstructedSurface
+    directPointer && !(pointerUnderControls && aspect > 1f) -> unobstructedSurface
     width <= 0f || height <= 0f -> Rect.Zero
     fitSurface -> gamePictureBounds(width, height, aspect)
     else -> Rect(0f, 0f, width, height)

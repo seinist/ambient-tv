@@ -28,6 +28,26 @@ class GamePlayerLandscapeLayoutTest {
         }
     }
 
+    @Test fun dualScreenHandheldsUseTheFullWidthSideBySideAndKeepStackedScreens() {
+        for ((width, height) in listOf(640f to 360f, 880f to 400f, 960f to 400f)) {
+            for (touch in listOf(true, false)) {
+                // Side by side (two 256x192 screens): wider than the area between the controls.
+                val wide = gamePlayerLandscapeLayout(GameTouchMode.DUAL, width, height, 8f / 3f, touch)
+                val full = gameLandscapeViewport(width, height, 8f / 3f, true, true, wide.surface, pointerUnderControls = true)
+                assertEquals(gamePictureBounds(width, height, 8f / 3f), full)
+                assertTrue(full.width > wide.surface.width)
+                // Other pointer systems keep their unobstructed surface.
+                assertEquals(wide.surface, gameLandscapeViewport(width, height, 8f / 3f, true, true, wide.surface))
+                // Stacked screens keep exactly their unobstructed surface.
+                for (stacked in listOf(2f / 3f, 400f / 480f, 1f)) {
+                    val plan = gamePlayerLandscapeLayout(GameTouchMode.DUAL, width, height, stacked, touch)
+                    assertEquals(plan.surface,
+                        gameLandscapeViewport(width, height, stacked, true, true, plan.surface, pointerUnderControls = true))
+                }
+            }
+        }
+    }
+
     @Test fun landscapeIntegerScalingUsesFullAreaWithoutChangingWholeNumberRules() {
         val plan = gamePlayerLandscapeLayout(GameTouchMode.DUAL, 640f, 360f, 4f / 3f, true, fitSurface = false)
         val viewport = gameLandscapeViewport(640f, 360f, 4f / 3f, false, false, plan.surface)

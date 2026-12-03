@@ -44,6 +44,8 @@ import com.ambient.tv.ui.gamepad.retro.RetroTouchFrame
 internal fun GamePlayerTouchLayout(
     handheld: Boolean,
     directPointer: Boolean,
+    /** Dual-screen handhelds: the landscape picture may extend under the side controls. */
+    pointerUnderControls: Boolean = false,
     touchEnabled: Boolean,
     touchMode: GameTouchMode,
     playing: Boolean,
@@ -85,7 +87,7 @@ internal fun GamePlayerTouchLayout(
         val viewportHeight = (maxHeight - deckHeight - toolbarHeight).coerceAtLeast(1.dp)
         val surfaceBounds = sideLayout?.let {
             gameLandscapeViewport(maxWidth.value, maxHeight.value, contentAspectRatio,
-                fitSurface, directPointer, it.surface)
+                fitSurface, directPointer, it.surface, pointerUnderControls)
         } ?: if (handheld && fitSurface)
             gamePictureBounds(maxWidth.value, viewportHeight.value, contentAspectRatio)
                 .translate(Offset(0f, toolbarHeight.value))
