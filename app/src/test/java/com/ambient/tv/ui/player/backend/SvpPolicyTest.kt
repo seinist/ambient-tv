@@ -110,7 +110,8 @@ class SvpPolicyTest {
         val options = MpvImageOptions(svpMode = "balanced", svp = com.ambient.tv.data.local.SvpOptions(block = 8, algorithm = 23))
         assertEquals(options, json.decodeFromString(MpvImageOptions.serializer(), json.encodeToString(MpvImageOptions.serializer(), options)))
         assertEquals(com.ambient.tv.data.local.SvpOptions(), json.decodeFromString(MpvImageOptions.serializer(), "{} ").svp)
-        assertEquals(options.svp, effectiveMpvImageOptions(options, true, false).svp)
+        // Overrides survive; frame transport "auto" only adds SVP zero-copy (#718).
+        assertEquals(options.svp.copy(hardwareResident = true), effectiveMpvImageOptions(options, true, false).svp)
         val bad = com.ambient.tv.data.local.SvpOptions(rateDivisor = 0, algorithm = 999, block = -1, threads = 99)
         assertEquals(com.ambient.tv.data.local.SvpOptions(), bad.normalized())
     }

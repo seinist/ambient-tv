@@ -363,7 +363,8 @@ class ImageProcessingPolicyTest {
             brightness = 5, contrast = -3, saturation = 2, gamma = 1, toneMapping = "hable", svpMode = "quality",
         )
         val effective = effectiveMpvImageOptions(saved, reducedEffects = true, allowSvp = true)
-        assertEquals(saved.copy(svpMode = "off").normalized(), effective)
+        // Frame transport "auto" requests SVP zero-copy (#718); harmless while SVP is off.
+        assertEquals(saved.copy(svpMode = "off").normalized().let { it.copy(svp = it.svp.copy(hardwareResident = true)) }, effective)
         assertEquals(mpvImageShaderKeys(effectiveMpvImageOptions(saved, reducedEffects = false), sdr = true),
             mpvImageShaderKeys(effective, sdr = true))
         assertEquals(mpvCpuImageFilters(saved, sdr = true), mpvCpuImageFilters(effective, sdr = true))

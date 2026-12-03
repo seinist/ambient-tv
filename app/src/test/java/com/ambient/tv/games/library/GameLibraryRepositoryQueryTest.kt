@@ -113,8 +113,11 @@ class GameLibraryRepositoryQueryTest {
     private fun raw(): SQLiteDatabase = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath("game_library.db"), null)
     private fun repository() = GameLibraryRepository(context, prefs, files, preferences, access, wake)
     private fun metadataRepository(library: GameLibraryRepository,
-                                   interceptor: okhttp3.Interceptor? = null): GameMetadataRepository {
+                                   interceptor: okhttp3.Interceptor? = null,
+                                   backdrops: Boolean? = null): GameMetadataRepository {
         val settings = GameMetadataSettings(preferences, TokenStore(prefs, preferences))
+        // Request-counting tests pin this: backdrops are on by default and add a Named_Snaps request per game.
+        if (backdrops != null) settings.update(settings.options().copy(downloadBackdrops = backdrops))
         val providers = GameMetadataProviders(settings,
             Json { ignoreUnknownKeys = true }, okhttp3.ConnectionPool(), okhttp3.Dispatcher(), context)
         if (interceptor != null) {
@@ -986,7 +989,7 @@ class GameLibraryRepositoryQueryTest {
         val legacyFingerprint = gameMetadataFingerprint(game, query)
         assertTrue(library.saveLookupStatus(ticket, "libretro", legacyFingerprint, "not_found", Long.MAX_VALUE))
         val requestedHosts = mutableListOf<String>()
-        val metadata = metadataRepository(library, okhttp3.Interceptor { chain ->
+        val metadata = metadataRepository(library, backdrops = false, interceptor = okhttp3.Interceptor { chain ->
             val host = chain.request().url.host
             requestedHosts += host
             val found = host == "raw.githubusercontent.com"
@@ -1072,7 +1075,7 @@ class GameLibraryRepositoryQueryTest {
         val library = repository()
         val priorities = java.util.concurrent.atomic.AtomicReference(listOf("foreign", "069", "068"))
         val requested = mutableListOf<String>()
-        val metadata = metadataRepository(library, okhttp3.Interceptor { chain ->
+        val metadata = metadataRepository(library, backdrops = false, interceptor = okhttp3.Interceptor { chain ->
             val name = chain.request().url.pathSegments.last()
             requested += name
             if (name == "Game 069 (Europe).png") priorities.set(listOf("067", "068"))
@@ -1184,7 +1187,7 @@ class GameLibraryRepositoryQueryTest {
         val requestedNames = mutableListOf<String>()
         val pending = CompletableDeferred<Unit>()
         val release = java.util.concurrent.CountDownLatch(1)
-        val metadata = metadataRepository(library, okhttp3.Interceptor { chain ->
+        val metadata = metadataRepository(library, backdrops = false, interceptor = okhttp3.Interceptor { chain ->
             val name = chain.request().url.pathSegments.last()
             requestedNames += name
             if (name == "$secondName.png") {
@@ -1214,7 +1217,7 @@ class GameLibraryRepositoryQueryTest {
         seed("color", folder = "root", system = "gb", filename = "opaque.zip", verified = verified)
         val library = repository()
         val requests = java.util.concurrent.atomic.AtomicInteger()
-        val metadata = metadataRepository(library, okhttp3.Interceptor { chain ->
+        val metadata = metadataRepository(library, backdrops = false, interceptor = okhttp3.Interceptor { chain ->
             requests.incrementAndGet()
             val valid = chain.request().url.pathSegments.first() == "Nintendo - Game Boy Color"
             okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
