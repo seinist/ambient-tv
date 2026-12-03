@@ -93,6 +93,63 @@ impl ImportCommands{
 struct ConverterKey{
     external_format:u64,format:i32,model:i32,range:i32,
     components:[i32;4],x_offset:i32,y_offset:i32,high_depth:bool,raw_planes:bool,
+    /// Chroma reconstruction and sampler filters ([chroma_filters]).
+    chroma_filter:i32,sampler_filter:i32,
+}
+/// Implicit 4:2:0 reconstruction of an external-format import. NEAREST repeats
+/// each chroma sample over its 2x2 luma block (stair-stepped colour edges); LINEAR
+/// interpolates at no measurable cost where the driver advertises it for this
+/// external format. Without SEPARATE_RECONSTRUCTION_FILTER the sampler filter
+/// must equal the chroma filter; the converter samples luma at texel centres,
+/// where LINEAR returns the texel itself. Raw planes keep codeword-exact NEAREST.
+fn chroma_filters(features:vk::FormatFeatureFlags,raw:bool,external:bool,model:vk::SamplerYcbcrModelConversion)->(vk::Filter,vk::Filter){
+    // The crop-edge correction in ahb_convert.comp needs a known luma matrix.
+    if raw||!external||luma_weights(model).is_none()||
+        !features.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE_YCBCR_CONVERSION_LINEAR_FILTER){
+        return (vk::Filter::NEAREST,vk::Filter::NEAREST);
+    }
+    if features.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE_YCBCR_CONVERSION_SEPARATE_RECONSTRUCTION_FILTER){
+        return (vk::Filter::LINEAR,vk::Filter::NEAREST);
+    }
+    // A LINEAR sampler filter additionally needs SAMPLED_IMAGE_FILTER_LINEAR.
+    if features.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE_FILTER_LINEAR){
+        return (vk::Filter::LINEAR,vk::Filter::LINEAR);
+    }
+    (vk::Filter::NEAREST,vk::Filter::NEAREST)
+}
+/// (Kr, Kb) of a YCbCr model; luma is Kr R' + (1-Kr-Kb) G' + Kb B'.
+fn luma_weights(model:vk::SamplerYcbcrModelConversion)->Option<(f32,f32)>{
+    match model{
+        vk::SamplerYcbcrModelConversion::YCBCR_709=>Some((0.2126,0.0722)),
+        vk::SamplerYcbcrModelConversion::YCBCR_601=>Some((0.299,0.114)),
+        vk::SamplerYcbcrModelConversion::YCBCR_2020=>Some((0.2627,0.0593)),
+        _=>None,
+    }
+}
+/// Specialization constants of ahb_convert.comp (EDGE_CLAMP, LUMA_KR, LUMA_KB).
+fn convert_constants(key:&ConverterKey)->[u32;3]{
+    let linear=!key.raw_planes&&key.chroma_filter==vk::Filter::LINEAR.as_raw();
+    let (kr,kb)=luma_weights(vk::SamplerYcbcrModelConversion::from_raw(key.model)).unwrap_or((0.2126,0.0722));
+    [linear as u32,kr.to_bits(),kb.to_bits()]
+}
+/// One line per new decoder format: what the driver suggested and what is used.
+fn converter_description(key:&ConverterKey)->String{
+    let model=match key.model{0=>"rgb-identity",1=>"ycbcr-identity",2=>"bt709",3=>"bt601",4=>"bt2020",_=>"?"};
+    let range=match key.range{0=>"full",1=>"limited",_=>"?"};
+    let siting=|v:i32|match v{0=>"cosited",1=>"midpoint",_=>"?"};
+    let filter=|v:i32|if v==vk::Filter::LINEAR.as_raw(){"linear"}else{"nearest"};
+    format!("AHB converter: external=0x{:x} format={} model={} range={} chroma-x={} chroma-y={} chroma-filter={} sampler={} swizzle={:?} {} {}",
+        key.external_format,key.format,model,range,siting(key.x_offset),siting(key.y_offset),
+        filter(key.chroma_filter),filter(key.sampler_filter),key.components,
+        if key.high_depth{"rgba16f"}else{"rgba8"},if key.raw_planes{"raw-planes"}else{"rgb"})
+}
+#[link(name="log")]
+unsafe extern "C"{fn __android_log_write(priority:i32,tag:*const std::os::raw::c_char,text:*const std::os::raw::c_char)->i32;}
+fn log_info(text:&str){
+    if let Ok(text)=std::ffi::CString::new(text){
+        // 4 = ANDROID_LOG_INFO
+        unsafe{__android_log_write(4,c"AmbientSvpAhb".as_ptr(),text.as_ptr());}
+    }
 }
 /// Bounded number of distinct decoder formats kept per importer. A stream
 /// normally uses one; a resolution/format switch adds a second briefly.
@@ -179,10 +236,37 @@ fn converter_lru_preserves_hot_keys_and_external_owners(){
 #[test]
 fn converter_cache_separates_rgb_and_raw_plane_layouts(){
     let rgb=ConverterKey{external_format:0,format:0,model:0,range:0,components:[0;4],
-        x_offset:0,y_offset:0,high_depth:false,raw_planes:false};
+        x_offset:0,y_offset:0,high_depth:false,raw_planes:false,chroma_filter:0,sampler_filter:0};
     assert_ne!(rgb,ConverterKey{raw_planes:true,..rgb});
     assert_ne!(rgb,ConverterKey{high_depth:true,..rgb});
     assert_ne!(rgb,ConverterKey{external_format:1,..rgb});
+    assert_ne!(rgb,ConverterKey{chroma_filter:1,sampler_filter:1,..rgb});
+}
+#[cfg(test)]
+#[test]
+fn chroma_reconstruction_is_linear_only_where_the_external_format_allows_it(){
+    use vk::FormatFeatureFlags as F;
+    let (n,l)=(vk::Filter::NEAREST,vk::Filter::LINEAR);
+    let m=vk::SamplerYcbcrModelConversion::YCBCR_709;
+    let linear=F::SAMPLED_IMAGE|F::SAMPLED_IMAGE_YCBCR_CONVERSION_LINEAR_FILTER;
+    assert!(chroma_filters(F::SAMPLED_IMAGE,false,true,m)==(n,n));
+    // Neither a separate reconstruction filter nor linear sampling: stays nearest.
+    assert!(chroma_filters(linear,false,true,m)==(n,n));
+    assert!(chroma_filters(linear|F::SAMPLED_IMAGE_FILTER_LINEAR,false,true,m)==(l,l));
+    assert!(chroma_filters(linear|F::SAMPLED_IMAGE_YCBCR_CONVERSION_SEPARATE_RECONSTRUCTION_FILTER,false,true,m)==(l,n));
+    // Raw planes copy codewords; conventional formats keep the proven path.
+    let all=linear|F::SAMPLED_IMAGE_FILTER_LINEAR|F::SAMPLED_IMAGE_YCBCR_CONVERSION_SEPARATE_RECONSTRUCTION_FILTER;
+    assert!(chroma_filters(all,true,true,m)==(n,n));
+    assert!(chroma_filters(all,false,false,m)==(n,n));
+    // Without a known luma matrix the edge correction is impossible: nearest.
+    assert!(chroma_filters(all,false,true,vk::SamplerYcbcrModelConversion::YCBCR_IDENTITY)==(n,n));
+    assert!(chroma_filters(all,false,true,vk::SamplerYcbcrModelConversion::YCBCR_2020)==(l,n));
+    let key=ConverterKey{external_format:1,format:0,model:vk::SamplerYcbcrModelConversion::YCBCR_601.as_raw(),range:0,components:[0;4],
+        x_offset:vk::ChromaLocation::COSITED_EVEN.as_raw(),y_offset:vk::ChromaLocation::MIDPOINT.as_raw(),
+        high_depth:false,raw_planes:false,chroma_filter:l.as_raw(),sampler_filter:l.as_raw()};
+    assert!(convert_constants(&key)==[1,0.299f32.to_bits(),0.114f32.to_bits()]);
+    assert!(convert_constants(&ConverterKey{chroma_filter:n.as_raw(),..key})[0]==0);
+    assert!(convert_constants(&ConverterKey{raw_planes:true,..key})[0]==0);
 }
 
 /// Immutable YCbCr conversion, sampler, layouts and compute pipeline.
@@ -220,12 +304,12 @@ impl Converter{
                 .components(vk::ComponentMapping{r,g,b,a})
                 .x_chroma_offset(vk::ChromaLocation::from_raw(key.x_offset))
                 .y_chroma_offset(vk::ChromaLocation::from_raw(key.y_offset))
-                .chroma_filter(vk::Filter::NEAREST).force_explicit_reconstruction(false);
+                .chroma_filter(vk::Filter::from_raw(key.chroma_filter)).force_explicit_reconstruction(false);
             if external{conversion=conversion.push_next(&mut conversion_format);}
             c.conversion=d.create_sampler_ycbcr_conversion(&conversion,None).map_err(|e|core.vk_error(e))?;
             let mut attach=vk::SamplerYcbcrConversionInfo::default().conversion(c.conversion);
             c.sampler=d.create_sampler(&vk::SamplerCreateInfo::default().push_next(&mut attach)
-                .mag_filter(vk::Filter::NEAREST).min_filter(vk::Filter::NEAREST)
+                .mag_filter(vk::Filter::from_raw(key.sampler_filter)).min_filter(vk::Filter::from_raw(key.sampler_filter))
                 .mipmap_mode(vk::SamplerMipmapMode::NEAREST)
                 .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
                 .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
@@ -257,7 +341,13 @@ impl Converter{
             // module, so a terminal cache-creation error cannot leak it.
             let pipeline_cache=cache.pipeline_for_build(core)?;
             let shader=d.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&words),None).map_err(|e|core.vk_error(e))?;
-            let stage=vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(shader).name(c"main");
+            let constants=convert_constants(&key);
+            let entries:[vk::SpecializationMapEntry;3]=std::array::from_fn(|i|vk::SpecializationMapEntry::default()
+                .constant_id(i as u32).offset((i*4) as u32).size(4));
+            let data:Vec<u8>=constants.iter().flat_map(|v|v.to_ne_bytes()).collect();
+            let specialization=vk::SpecializationInfo::default().map_entries(&entries).data(&data);
+            let stage=vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(shader).name(c"main")
+                .specialization_info(&specialization);
             let info=[vk::ComputePipelineCreateInfo::default().stage(stage).layout(c.pipeline_layout)];
             let result=match d.create_compute_pipelines(pipeline_cache,&info,None){
                 Err((partial,e)) if pipeline_cache!=vk::PipelineCache::null()&&
@@ -507,6 +597,7 @@ impl Core{
         if self.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
         if let Some(found)=touch_recent(&mut cache.entries,&key){return Ok(found);}
         let created=Arc::new(Converter::new(self,key,&mut cache)?);
+        log_info(&converter_description(&key));
         if cache.entries.len()>=MAX_CONVERTERS{cache.entries.remove(0);}
         cache.entries.push((key,created.clone()));
         Ok(created)
@@ -924,6 +1015,8 @@ impl Job{
         let source_format=if external{vk::Format::UNDEFINED}else{fmt.format};
         let raw=self.raw_planes();
         let c=if raw{vk::ComponentMapping::default()}else{fmt.sampler_ycbcr_conversion_components};
+        let model=if raw{vk::SamplerYcbcrModelConversion::RGB_IDENTITY}else{fmt.suggested_ycbcr_model};
+        let (chroma_filter,sampler_filter)=chroma_filters(fmt.format_features,raw,external,model);
         let converter_key=ConverterKey{
             external_format:if external{fmt.external_format}else{0},format:source_format.as_raw(),
             model:if raw{vk::SamplerYcbcrModelConversion::RGB_IDENTITY.as_raw()}else{fmt.suggested_ycbcr_model.as_raw()},
@@ -931,6 +1024,7 @@ impl Job{
             components:[c.r.as_raw(),c.g.as_raw(),c.b.as_raw(),c.a.as_raw()],
             x_offset:fmt.suggested_x_chroma_offset.as_raw(),y_offset:fmt.suggested_y_chroma_offset.as_raw(),
             high_depth:self.high_depth(),raw_planes:raw,
+            chroma_filter:chroma_filter.as_raw(),sampler_filter:sampler_filter.as_raw(),
         };
         let key=SourceKey{identity:self.source_identity.ok_or("missing source claim")?,width:desc.width,height:desc.height,
             format:desc.format,usage:desc.usage,stride:desc.stride,bytes:size,memory_bits:bits,converter:converter_key};
