@@ -1,0 +1,228 @@
+diff --git a/src/main/cpp/diagnosticlogcapture.h b/src/main/cpp/diagnosticlogcapture.h
+new file mode 100644
+--- /dev/null
++++ b/src/main/cpp/diagnosticlogcapture.h
+@@ -0,0 +1,106 @@
++/*
++ * Ambient TV: in-process copy of frontend warnings and core log lines.
++ *
++ * Some vendor builds (e.g. OnePlus/ColorOS) do not hand an app its own native logcat lines,
++ * so the diagnostics export never saw core or frontend messages. While the app's diagnostics
++ * are on, those lines are also kept in a small bounded queue that Kotlin drains. Disabled,
++ * a capture call is one relaxed atomic load.
++ */
++#ifndef LIBRETRODROID_DIAGNOSTICLOGCAPTURE_H
++#define LIBRETRODROID_DIAGNOSTICLOGCAPTURE_H
++
++#include <android/log.h>
++#include <atomic>
++#include <cstdarg>
++#include <cstdio>
++#include <cstring>
++#include <deque>
++#include <mutex>
++#include <string>
++#include <vector>
++
++namespace libretrodroid {
++
++class DiagnosticLogCapture {
++public:
++    static DiagnosticLogCapture& instance() {
++        static DiagnosticLogCapture capture;
++        return capture;
++    }
++
++    void setEnabled(bool enabled) {
++        const std::lock_guard<std::mutex> lock(mutex);
++        entries.clear();
++        dropped = 0;
++        active.store(enabled, std::memory_order_relaxed);
++    }
++
++    void vcapture(int priority, const char* tag, const char* fmt, va_list args) noexcept {
++        if (!active.load(std::memory_order_relaxed) || !fmt) return;
++        char text[480];
++        va_list copy;
++        va_copy(copy, args);
++        const int written = vsnprintf(text, sizeof(text), fmt, copy);
++        va_end(copy);
++        if (written < 0) return;
++        size_t length = strnlen(text, sizeof(text));
++        while (length > 0 && (text[length - 1] == '\n' || text[length - 1] == '\r')) text[--length] = '\0';
++        if (length == 0) return;
++        try {
++            std::string line;
++            line.reserve(length + 24);
++            line += priorityLetter(priority);
++            line += '|';
++            line += tag ? tag : "";
++            line += '|';
++            line.append(text, length);
++            const std::lock_guard<std::mutex> lock(mutex);
++            if (!active.load(std::memory_order_relaxed)) return;
++            if (entries.size() >= capacity) {
++                entries.pop_front();
++                ++dropped;
++            }
++            entries.push_back(std::move(line));
++        } catch (...) {
++            // Diagnostics never affect the caller.
++        }
++    }
++
++    void capture(int priority, const char* tag, const char* fmt, ...) noexcept {
++        va_list args;
++        va_start(args, fmt);
++        vcapture(priority, tag, fmt, args);
++        va_end(args);
++    }
++
++    /** Takes all queued lines; [droppedOut] receives the lines lost to the bound since the last call. */
++    std::vector<std::string> drain(long& droppedOut) {
++        const std::lock_guard<std::mutex> lock(mutex);
++        std::vector<std::string> result(std::make_move_iterator(entries.begin()), std::make_move_iterator(entries.end()));
++        entries.clear();
++        droppedOut = dropped;
++        dropped = 0;
++        return result;
++    }
++
++private:
++    static constexpr size_t capacity = 256;
++
++    // Android's stable priority values (INFO 4, WARN 5, ERROR 6, FATAL 7); literal so host
++    // test stubs of <android/log.h> that omit the enum still compile.
++    static char priorityLetter(int priority) {
++        if (priority >= 6) return 'E';
++        if (priority == 5) return 'W';
++        if (priority == 4) return 'I';
++        return 'D';
++    }
++
++    std::atomic<bool> active { false };
++    std::mutex mutex;
++    std::deque<std::string> entries;
++    long dropped = 0;
++};
++
++}
++
++#endif // LIBRETRODROID_DIAGNOSTICLOGCAPTURE_H
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -470,6 +470,13 @@ void Environment::callback_retro_log(enum retro_log_level level, const char *fmt
+     va_list argptr;
+     va_start(argptr, fmt);
+ 
++    // Ambient TV: info and above also go to the diagnostics export (no-op while it is off).
++    if (level >= RETRO_LOG_INFO && level <= RETRO_LOG_ERROR) {
++        const int priority = level == RETRO_LOG_ERROR ? ANDROID_LOG_ERROR
++            : level == RETRO_LOG_WARN ? ANDROID_LOG_WARN : ANDROID_LOG_INFO;
++        libretrodroid::DiagnosticLogCapture::instance().vcapture(priority, MODULE_NAME_CORE, fmt, argptr);
++    }
++
+     switch (level) {
+ #if VERBOSE_LOGGING
+         case RETRO_LOG_DEBUG:
+@@ -489,6 +496,7 @@ void Environment::callback_retro_log(enum retro_log_level level, const char *fmt
+             // Log nothing in here.
+             break;
+     }
++    va_end(argptr);
+ }
+ 
+ bool Environment::callback_set_rumble_state(unsigned port, enum retro_rumble_effect effect, uint16_t strength) {
+diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
+--- a/src/main/cpp/libretrodroidjni.cpp
++++ b/src/main/cpp/libretrodroidjni.cpp
+@@ -83,6 +83,35 @@ JNIEXPORT jlongArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getG
+     return result;
+ }
+ 
++JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setDiagnosticLogCapture(
++    JNIEnv*, jclass, jboolean enabled
++) {
++    libretrodroid::DiagnosticLogCapture::instance().setEnabled(enabled == JNI_TRUE);
++}
++
++JNIEXPORT jobjectArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_drainDiagnosticLog(
++    JNIEnv* env, jclass
++) {
++    long dropped = 0;
++    auto lines = libretrodroid::DiagnosticLogCapture::instance().drain(dropped);
++    if (dropped > 0) lines.insert(lines.begin(), "W|libretrodroid|" + std::to_string(dropped) + " native log lines dropped (queue full)");
++    jclass stringClass = env->FindClass("java/lang/String");
++    if (!stringClass) return nullptr;
++    jobjectArray result = env->NewObjectArray(static_cast<jsize>(lines.size()), stringClass, nullptr);
++    env->DeleteLocalRef(stringClass);
++    if (!result) return nullptr;
++    for (jsize i = 0; i < static_cast<jsize>(lines.size()); ++i) {
++        // Modified UTF-8 may reject arbitrary core bytes: keep printable ASCII only.
++        std::string& line = lines[static_cast<size_t>(i)];
++        for (char& c : line) if (static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) > 0x7e) c = '?';
++        jstring text = env->NewStringUTF(line.c_str());
++        if (!text) return result;
++        env->SetObjectArrayElement(result, i, text);
++        env->DeleteLocalRef(text);
++    }
++    return result;
++}
++
+ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setCorePerformanceEnabled(
+     JNIEnv*, jclass, jboolean enabled
+ ) {
+diff --git a/src/main/cpp/log.h b/src/main/cpp/log.h
+--- a/src/main/cpp/log.h
++++ b/src/main/cpp/log.h
+@@ -29,24 +29,30 @@
+ #endif
+ 
+ #include <android/log.h>
++#include "diagnosticlogcapture.h"
++
++// Ambient TV: warnings and errors are also copied for the diagnostics export (no-op while it is off).
++#define AMBIENT_LOG_CAPTURED(priority, ...) \
++    (__android_log_print(priority, MODULE_NAME, __VA_ARGS__), \
++     ::libretrodroid::DiagnosticLogCapture::instance().capture(priority, MODULE_NAME, __VA_ARGS__))
+ 
+ #if VERBOSE_LOGGING
+ 
+ #define LOGV(...) __android_log_print(ANDROID_LOG_VERBOSE, MODULE_NAME, __VA_ARGS__)
+ #define LOGD(...) __android_log_print(ANDROID_LOG_DEBUG, MODULE_NAME, __VA_ARGS__)
+ #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, MODULE_NAME, __VA_ARGS__)
+-#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, MODULE_NAME, __VA_ARGS__)
+-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, MODULE_NAME, __VA_ARGS__)
+-#define LOGF(...) __android_log_print(ANDROID_LOG_FATAL, MODULE_NAME, __VA_ARGS__)
++#define LOGW(...) AMBIENT_LOG_CAPTURED(ANDROID_LOG_WARN, __VA_ARGS__)
++#define LOGE(...) AMBIENT_LOG_CAPTURED(ANDROID_LOG_ERROR, __VA_ARGS__)
++#define LOGF(...) AMBIENT_LOG_CAPTURED(ANDROID_LOG_FATAL, __VA_ARGS__)
+ 
+ #else
+ 
+ #define LOGV(...)
+ #define LOGD(...)
+ #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, MODULE_NAME, __VA_ARGS__)
+-#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, MODULE_NAME, __VA_ARGS__)
+-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, MODULE_NAME, __VA_ARGS__)
+-#define LOGF(...) __android_log_print(ANDROID_LOG_FATAL, MODULE_NAME, __VA_ARGS__)
++#define LOGW(...) AMBIENT_LOG_CAPTURED(ANDROID_LOG_WARN, __VA_ARGS__)
++#define LOGE(...) AMBIENT_LOG_CAPTURED(ANDROID_LOG_ERROR, __VA_ARGS__)
++#define LOGF(...) AMBIENT_LOG_CAPTURED(ANDROID_LOG_FATAL, __VA_ARGS__)
+ 
+ #endif
+ 
+diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+--- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -25,6 +25,9 @@ public class LibretroDroid {
+     public static native long[] getGameAudioTelemetry();
+     public static native void setGameAudioTimingEnabled(boolean enabled);
+     public static native void setCorePerformanceEnabled(boolean enabled);
++    // Ambient TV: frontend warnings and core log lines for the diagnostics export ("P|tag|text").
++    public static native void setDiagnosticLogCapture(boolean enabled);
++    public static native String[] drainDiagnosticLog();
+     /** Cumulative core cadence/work, GLES draw and Vulkan WSI submission counters; no scanout proof. */
+     public static native long[] getCorePerformanceCounters();
+     /** Real core completion intervals in nanoseconds, newest ten seconds (not display timing). */
