@@ -456,7 +456,7 @@
     <string name="game_transport_pending">Bildübertragung noch nicht erfasst</string>
     <string name="game_transport_copies">Bridge-Kopien je übertragenem Bild: %1$d</string>
     <string name="game_transport_prefer">Direkt bevorzugen</string>
-    <string name="game_transport_prefer_hint">Zusätzlich experimentell: native Vulkan-Ausgabe für Software-Cores und asynchrone Übergabe bei Mupen64Plus.</string>
+    <string name="game_transport_prefer_hint">Zusätzlich experimentell: native Vulkan-Ausgabe für Software-Cores.</string>
     <string name="game_picture_output">Ausgaberenderer</string>
     <string name="game_picture_output_auto">Automatisch</string>
     <string name="game_picture_output_gles">OpenGL ES</string>

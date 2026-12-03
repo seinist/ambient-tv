@@ -702,11 +702,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         GameNativeLogRelay.prepare(owner)
         // Set the atomic transport preference before the new renderer can submit.
         LibretroDroid.setPreferDirectBridge(settings.directBridge)
-        // Mupen's v1 negotiated device can opt into both fence directions at
-        // creation. A live preference change cannot renegotiate core indices.
-        LibretroDroid.setPreferAsyncCoreBridge(
-            session.vulkan && core.id == "mupen64plus_next_gles3" && settings.frameTransportMode == "1"
-        )
+        // Mupen's v1 negotiated device could opt into both fence directions (two sync
+        // slots). Off until validated on a device: on an Adreno 730 it showed only noise
+        // (2026-12-03). The native diagnostic property debug.ambient.game_sync_fd still
+        // enables it for testing.
+        LibretroDroid.setPreferAsyncCoreBridge(false)
         LibretroDroid.setSoftwareVulkanOutputEnabled(frontendNativeOutput)
         LibretroDroid.setSoftwareFramebufferEnabled(settings.softwareFramebufferEnabled)
         LibretroDroid.resetSoftwareFramebufferStatus()
