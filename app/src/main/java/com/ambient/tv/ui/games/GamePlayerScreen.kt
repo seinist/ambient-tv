@@ -291,8 +291,25 @@ private class GameLifecycleOwner : LifecycleOwner {
     }
 }
 
-/** Rewind targets [GAME_REWIND_SECONDS] of history within this total memory budget. */
-private const val REWIND_BUDGET_BYTES = 64L * 1024 * 1024
+/**
+ * Rewind targets [GAME_REWIND_SECONDS] of history within a total memory budget. Scratch
+ * copies take about four save states, so large states (N64 ≈ 16 MB) need more than 64 MB;
+ * devices with plenty of RAM get it, small TV boxes keep 64 MB.
+ */
+internal fun gameRewindBudgetBytes(totalRamBytes: Long): Long {
+    val gib = 1024L * 1024 * 1024
+    return when {
+        totalRamBytes >= 6 * gib -> 160L * 1024 * 1024
+        totalRamBytes >= 4 * gib -> 112L * 1024 * 1024
+        else -> 64L * 1024 * 1024
+    }
+}
+
+private fun deviceRewindBudgetBytes(context: android.content.Context): Long = runCatching {
+    val info = android.app.ActivityManager.MemoryInfo()
+    (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(info)
+    gameRewindBudgetBytes(info.totalMem)
+}.getOrDefault(64L * 1024 * 1024)
 /** The category key of options without one, when others have one. */
 private const val OTHER_CATEGORY = "\u0000other"
 
@@ -493,6 +510,13 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val nativePictureSupported = effect == null && !sdrToHdrSession &&
         nativeOutputEligible &&
         (nativeSlangPath != null || (session.vulkan && selectedPack == null && GameVulkanPictureCompatibility.rawFullscreenEligible(shader)))
+    // Which output path this session takes: SDR as HDR10 keeps the picture on OpenGL ES
+    // (PQ surface, HDR composition), so it is worth seeing next to frame-time complaints.
+    LaunchedEffect(session) {
+        com.ambient.tv.diagnostics.DiagnosticLog.info("games", "Game output core=${core.id} " +
+            "graphics=${if (session.vulkan) "vulkan" else "gles"} sdrToHdr=$sdrToHdrSession " +
+            "nativePicture=$nativePictureSupported transportMode=${settings.frameTransportMode}")
+    }
     val saveStates by model.saveStates.collectAsState()
     val coverUrl by produceState<String?>(null, game.fileId) { value = model.coverUrl() }
 
@@ -1281,7 +1305,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             val fps = withContext(Dispatchers.Default) {
                 runCatching {
                     val rate = LibretroDroid.getContentFps().takeIf { it.isFinite() && it in 1.0..240.0 } ?: 60.0
-                    retroView.initRewindBuffer((GAME_REWIND_SECONDS * rate).roundToInt(), REWIND_BUDGET_BYTES)
+                    retroView.initRewindBuffer((GAME_REWIND_SECONDS * rate).roundToInt(), deviceRewindBudgetBytes(context))
                     rate
                 }.getOrNull()
             }
