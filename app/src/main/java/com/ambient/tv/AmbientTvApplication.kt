@@ -157,6 +157,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
     override fun onTrimMemory(level: Int) {
         // Set before super: Application.onTrimMemory dispatches to Coil's registered callback.
         lastTrimLevel = level
+        com.ambient.tv.diagnostics.SystemConditionLog.trimMemory(level)
         if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             Timber.i("Memory warning in foreground: level=%d, artwork cache %d/%d KiB", level,
                 (coil3.SingletonImageLoader.get(this).memoryCache?.size ?: 0L) / 1024L,

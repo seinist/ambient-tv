@@ -42,7 +42,18 @@ object CrashReports {
         if (Build.VERSION.SDK_INT < 30) return
         val store = store ?: return
         val manager = context.getSystemService(ActivityManager::class.java) ?: return
-        val records = manager.getHistoricalProcessExitReasons(context.packageName, 0, 10).mapNotNull { info ->
+        val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, 10)
+        // Every reason, also kills for memory, by the user or the system, as one log line each.
+        if (DiagnosticLog.enabled) {
+            val logged = store.lastLoggedExitMs()
+            exits.filter { it.timestamp > logged }.sortedBy { it.timestamp }.forEach { info ->
+                val level = if (info.reason in QUIET_EXIT_REASONS) DiagnosticLevel.INFO else DiagnosticLevel.WARN
+                DiagnosticLog.log(level, "exit", processExitLogLine(info.timestamp, info.reason, info.status,
+                    info.importance, info.pss, info.rss, info.processName, info.description), deduplicate = false)
+            }
+            exits.maxOfOrNull { it.timestamp }?.let(store::markLoggedExit)
+        }
+        val records = exits.mapNotNull { info ->
             val kind = when (info.reason) {
                 ApplicationExitInfo.REASON_CRASH -> "crash"
                 ApplicationExitInfo.REASON_CRASH_NATIVE -> "crash_native"
@@ -59,6 +70,9 @@ object CrashReports {
         val written = store.recordExits(records, header)
         if (written > 0) DiagnosticLog.log(DiagnosticLevel.WARN, "crash", "Recorded $written earlier process exit(s)", null)
     }
+
+    private val QUIET_EXIT_REASONS = setOf(ApplicationExitInfo.REASON_EXIT_SELF, ApplicationExitInfo.REASON_USER_REQUESTED,
+        ApplicationExitInfo.REASON_PACKAGE_UPDATED)
 
     fun latest(): CrashSummary? = store?.latest()
 

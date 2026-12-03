@@ -106,6 +106,14 @@ internal class CrashReportStore(private val dir: File) {
         return written
     }
 
+    /** Newest exit already written to the diagnostic log (all reasons, not only crashes). */
+    fun lastLoggedExitMs(): Long = runCatching { dir.resolve(LOGGED_STATE).readText().trim().toLong() }.getOrDefault(0L)
+
+    fun markLoggedExit(timestampMs: Long) {
+        if (timestampMs <= lastLoggedExitMs()) return
+        runBestEffort { dir.mkdirs(); dir.resolve(LOGGED_STATE).writeText(timestampMs.toString()) }
+    }
+
     /** Newest first. */
     fun exitFiles(): List<File> = (dir.listFiles { file -> file.name.startsWith("exit-") && file.name.endsWith(".txt") }?.toList() ?: emptyList())
         .sortedByDescending { it.name.removePrefix("exit-").substringBefore('-').toLongOrNull() ?: 0L }
@@ -148,6 +156,7 @@ internal class CrashReportStore(private val dir: File) {
 
     companion object {
         const val LAST_CRASH = "last_crash.txt"
+        private const val LOGGED_STATE = "exit_log_state"
         private const val STATE = "exit_state.txt"
         const val MAX_EXIT_RECORDS = 3
         const val MAX_FILE_CHARS = 256 * 1024

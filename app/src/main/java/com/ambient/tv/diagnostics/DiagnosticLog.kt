@@ -40,9 +40,11 @@ object DiagnosticLog {
         appContext = app
         files = RotatingLogFiles(app.filesDir.resolve("diagnostics"), MAX_FILE_BYTES, MAX_FILES)
         Timber.plant(DiagnosticTree)
+        // Enabled before the exit-record thread starts, so its lines are not dropped.
+        setEnabled(enabled)
         CrashReports.init(app, ::deviceSummary)
         installCrashHandler()
-        setEnabled(enabled)
+        SystemConditionLog.start(app)
     }
 
     fun setEnabled(value: Boolean) {
