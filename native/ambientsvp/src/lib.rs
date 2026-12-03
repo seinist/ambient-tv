@@ -87,6 +87,8 @@ mod worker_tests {
 static ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static INTERPOLATED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static GPU_FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Process-wide count of engines that became settled; players without per-engine access compare it.
+static SETTLED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 #[cfg(all(target_os="android",feature="vulkan"))]
 static ANDROID_RESIDENT_OUTPUTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 #[cfg(all(target_os="android",feature="vulkan"))]
@@ -714,6 +716,7 @@ impl AmbientSvp {
             if self.slow_windows == 0 && self.stats.input_frames >= (self.window_inputs * 2) as u64
                 && self.stats.interpolated_frames > 0
             {
+                if !self.settled { SETTLED.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
                 self.settled = true;
             }
             let comfortable = self.stats.input_frames > (self.window_inputs * 2) as u64
@@ -1035,6 +1038,13 @@ pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_interpola
     _class: *mut std::ffi::c_void,
 ) -> i64 {
     INTERPOLATED.load(std::sync::atomic::Ordering::Relaxed) as i64
+}
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_settledCount(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+) -> i64 {
+    SETTLED.load(std::sync::atomic::Ordering::Relaxed) as i64
 }
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_gpuFrames(

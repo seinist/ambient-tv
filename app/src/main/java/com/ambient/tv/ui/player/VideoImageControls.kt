@@ -157,7 +157,8 @@ internal fun MpvRenderOverloadDialog(
         if (!controller.backendUnresponsive) dismissedStall = false
     }
     PreviousPlayerClosingHint(controller.waitingForPreviousPlayer)
-    val svpCover = controller.svpPreparing && !controller.renderOverloaded && !controller.backendUnresponsive
+    val svpCover = controller.svpPreparing && !controller.renderOverloaded && !controller.backendUnresponsive &&
+        controller.errorMessage == null
     SvpPrepareCover(svpCover)
     SvpWarmupHint(controller.svpWarmingUp && !svpCover && !controller.renderOverloaded && !controller.backendUnresponsive &&
         !controller.waitingForPreviousPlayer, controller.svpReadyCount)
@@ -222,6 +223,7 @@ internal fun VlcRenderOverloadDialog(
     onAdjust: (() -> Unit)? = null,
 ) {
     PreviousPlayerClosingHint(controller.waitingForPreviousPlayer)
+    SvpPrepareCover(controller.svpPreparing && !controller.renderOverloaded && controller.errorMessage == null)
     com.ambient.tv.ui.common.rememberDialogFocusReturn(
         panelNavigation ?: com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current, controller.renderOverloaded)
     if (!controller.renderOverloaded) return

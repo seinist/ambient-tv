@@ -685,7 +685,81 @@ class VlcPlaybackController(
         dvPrimeTask = null
         dvPrimeWaiting = false
         dvPrimeActive = false
+        svpPreparing = false
         if (!nativeCommandsBlocked()) restorePausedSeekVolume()
+    }
+
+    /**
+     * SVP pre-roll on the priming path: SVP runs covered and muted from the start position until
+     * it settled (or a deadline), then the regular seek returns there and restores the volume.
+     */
+    var svpPreparing by mutableStateOf(false)
+        private set
+    private var svpPrimeStartTask: Runnable? = null
+
+    private fun cancelSvpPrimeStart() {
+        svpPrimeStartTask?.let(pendingSeekHandler::removeCallbacks)
+        svpPrimeStartTask = null
+    }
+
+    /** Starts the SVP pre-roll once playback really runs from a confirmed position. */
+    private fun scheduleSvpPrime() {
+        cancelSvpPrimeStart()
+        val deadline = android.os.SystemClock.elapsedRealtime() + 15_000L
+        val task = object : Runnable {
+            override fun run() {
+                if (svpPrimeStartTask !== this) return
+                if (released || configuredSvpMode == "off" || dvPrimeActive || audioOnly || userVideoDisabled ||
+                    android.os.SystemClock.elapsedRealtime() >= deadline) {
+                    svpPrimeStartTask = null
+                    return
+                }
+                if (frameDropSampleReady()) {
+                    svpPrimeStartTask = null
+                    beginSvpPrime(confirmedPlaybackTimeMs().coerceAtLeast(0L))
+                    return
+                }
+                pendingSeekHandler.postDelayed(this, 50L)
+            }
+        }
+        svpPrimeStartTask = task
+        pendingSeekHandler.postDelayed(task, 50L)
+    }
+
+    private fun beginSvpPrime(target: Long) {
+        dvPrimeTask?.let(pendingSeekHandler::removeCallbacks)
+        dvPrimeWaiting = true
+        dvPrimeActive = true
+        svpPreparing = true
+        // The reported position stays at the start; a seek meanwhile only moves this target.
+        pendingRestorePositionMs = target
+        if (pausedSeekVolume == null) pausedSeekVolume = player.volume.takeIf { it >= 0 } ?: 100
+        player.setVolume(0)
+        val settledBase = SvpNative.settledCountOrNull()
+        val residentBase = if (configuredResident) residentOutputCount() else null
+        val residentNeeded = ((configuredSvpRate ?: 0.0) * 2.0).toLong()
+        val started = android.os.SystemClock.elapsedRealtime()
+        com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "VLC SVP pre-roll from $target resident=$configuredResident")
+        val task = object : Runnable {
+            override fun run() {
+                if (nativeCommandsBlocked() || !dvPrimeWaiting) return
+                val settled = settledBase != null && (SvpNative.settledCountOrNull() ?: settledBase) > settledBase ||
+                    residentBase != null && residentNeeded > 0 &&
+                        (residentOutputCount() ?: residentBase) - residentBase >= residentNeeded
+                val timedOut = android.os.SystemClock.elapsedRealtime() - started >= 8_000L
+                if (settled || timedOut || configuredSvpMode == "off") {
+                    dvPrimeWaiting = false
+                    dvPrimeTask = null
+                    com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "VLC SVP pre-roll done settled=$settled after ${android.os.SystemClock.elapsedRealtime() - started} ms; seek target=$pendingRestorePositionMs")
+                    // The regular seek confirms the clock, ends priming and restores the volume.
+                    pendingRestorePositionMs?.let(::seekTo) ?: finishDvPrime()
+                    return
+                }
+                pendingSeekHandler.postDelayed(this, 200L)
+            }
+        }
+        dvPrimeTask = task
+        pendingSeekHandler.postDelayed(task, 200L)
     }
 
     private fun beginDvPrime() {
@@ -1888,7 +1962,10 @@ class VlcPlaybackController(
         player.media = media
         media.release()
         prepared = true
+        cancelSvpPrimeStart()
         if (dvResumeWorkaround && (pendingRestorePositionMs ?: 0) > 0) beginDvPrime()
+        // A (re)opened SVP chain starts cold: warm it up covered, then return to the start.
+        else if (configuredSvpMode != "off" && !liveStream && !audioOnly && !userVideoDisabled) scheduleSvpPrime()
         applyAudioLiveOptions()
         renderSurfaceSize?.let { (width, height) -> reportWindowSize(width, height) }
         vulkanOutputWatch.reset()
@@ -2413,6 +2490,7 @@ class VlcPlaybackController(
         if (!desiredPlayWhenReady) player.pause()
         restorePausedSeekVolume()
         dvPrimeActive = false
+        svpPreparing = false
         Timber.i("AV-AUDIT VLC seek clock confirmed at %d", lastPlaybackTimeMs)
     }
 
@@ -2917,6 +2995,10 @@ class VlcPlaybackController(
         com.ambient.tv.diagnostics.CrashBreadcrumbs.add("vlc", "release vulkan=$vulkanOutput")
         pendingSeekTask?.let(pendingSeekHandler::removeCallbacks)
         pendingSeekTask = null
+        cancelSvpPrimeStart()
+        dvPrimeTask?.let(pendingSeekHandler::removeCallbacks)
+        dvPrimeTask = null
+        svpPreparing = false
         renderCheckTask?.let(renderCheckHandler::removeCallbacks)
         renderCheckTask = null
         val audioRelease = nativeAudioReleases.beginRelease()

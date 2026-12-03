@@ -33,6 +33,9 @@ import kotlinx.coroutines.delay
 /** How long the "motion smoothing active" confirmation stays after SVP settled. */
 internal const val SVP_READY_NOTICE_MS = 2_500L
 
+/** Longest the SVP pre-roll cover may stay, beyond the player's own deadlines. */
+internal const val SVP_PREPARE_COVER_MAX_MS = 20_000L
+
 /**
  * Shown while SVP settles after it starts, then briefly confirms that it is active once the
  * first check passed. Playback continues underneath and keeps focus.
@@ -81,7 +84,14 @@ internal fun SvpWarmupHint(warmingUp: Boolean, readyCount: Int) {
  */
 @Composable
 internal fun SvpPrepareCover(visible: Boolean) {
-    if (!visible) return
+    // Safety net: the pre-roll ends within seconds; never hide the picture for longer.
+    var expired by remember(visible) { mutableStateOf(false) }
+    LaunchedEffect(visible) {
+        if (!visible) return@LaunchedEffect
+        delay(SVP_PREPARE_COVER_MAX_MS)
+        expired = true
+    }
+    if (!visible || expired) return
     Popup(alignment = Alignment.Center, properties = PopupProperties(focusable = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
