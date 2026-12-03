@@ -56,7 +56,10 @@ class ConnectionStatusActions @Inject constructor(
         // A shared VPN stays connected for every other system that still uses it.
     }
 
-    fun canRetry(notice: AppNotice): Boolean = prepare(notice).plan.possible
+    fun canRetry(notice: AppNotice): Boolean =
+        // Without an imported setup a VPN retry cannot succeed; the row leads to the settings instead.
+        !(notice.kind == com.ambient.tv.notifications.NoticeKind.VPN && notice.message == com.ambient.tv.R.string.notice_vpn_config_missing) &&
+            prepare(notice).plan.possible
 
     fun retry(notice: AppNotice) {
         val prepared = prepare(notice)
@@ -69,11 +72,15 @@ class ConnectionStatusActions @Inject constructor(
                 previous?.join()
                 currentCoroutineContext().ensureActive()
                 if (prepared.plan.checkNetwork && !resume.recheckNetworkForRetry()) return@launch
-                if (prepared.plan.restoreVpn && wireGuard.ensureActive().isFailure) return@launch
+                // A failed tunnel only skips what needs it: direct services and wakes still run.
+                val vpnReady = !prepared.plan.restoreVpn || wireGuard.ensureActive().isSuccess
                 currentCoroutineContext().ensureActive()
+                val systems = if (vpnReady) prepared.plan.systems else prepared.plan.systems - prepared.plan.vpnSystems
+                val manualIds = if (vpnReady) prepared.plan.manualIds else prepared.plan.manualIds - prepared.plan.vpnManualIds
+                if (!vpnReady && systems.isEmpty() && manualIds.isEmpty()) return@launch
                 // A batch retains every requested failed service and excludes healthy siblings.
-                gate.retrySystems(prepared.plan.systems, includeMachineSiblings = false)
-                prepared.plan.manualIds.forEach { id ->
+                gate.retrySystems(systems, includeMachineSiblings = false)
+                manualIds.forEach { id ->
                     currentCoroutineContext().ensureActive()
                     prepared.manuals[id]?.let(manualWake::wake)
                 }
@@ -130,7 +137,11 @@ class ConnectionStatusActions @Inject constructor(
             ))
         }
         manualWake.retryRequests().forEach { (machine, request) ->
-            manual("manual:$machine", request, preferred = true)
+            // A retained request follows the current VPN switches: switched off means direct.
+            val current = request.copy(wireGuardHost = request.wireGuardHost?.takeIf {
+                NetworkEndpoint.normalizeHost(it).lowercase() in vpnHosts
+            })
+            manual("manual:$machine", current, preferred = true)
         }
         return Prepared(planConnectionRetry(notice, session, targets, wireGuard.anySystemEnabled()), manuals)
     }

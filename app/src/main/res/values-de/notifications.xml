@@ -22,6 +22,7 @@
     <string name="notice_vpn_connected">VPN-Verbindung hergestellt</string>
     <string name="wg_test_ok">WireGuard-Test erfolgreich: Der Server hat den Handshake beantwortet</string>
     <string name="notice_vpn_failed">VPN-Verbindung unterbrochen oder nicht verfügbar</string>
+    <string name="notice_vpn_config_missing">WireGuard ist für diese Systeme eingeschaltet, aber nicht eingerichtet: Konfiguration importieren oder ausschalten</string>
     <string name="notice_vpn_stopped">VPN getrennt</string>
     <string name="notice_network">Netzwerk</string>
     <string name="notice_network_lost">Keine Netzwerkverbindung</string>

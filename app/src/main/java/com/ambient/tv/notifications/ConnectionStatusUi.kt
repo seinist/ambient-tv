@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
@@ -400,6 +401,7 @@ internal fun ConnectionStatusDetails(
     onCancel: (AppNotice) -> Unit,
     onRetry: (AppNotice) -> Unit,
     canRetry: (AppNotice) -> Boolean,
+    onOpenVpnSettings: (() -> Unit)? = null,
 ) {
     RightPanelOverlay(onOutsideTap = onClose) {
         RightSidePanel(
@@ -414,7 +416,7 @@ internal fun ConnectionStatusDetails(
                 status.rows.forEachIndexed { index, row ->
                     key(row.key) {
                         if (index > 0) RightPanelDivider()
-                        ConnectionStatusDetailRow(row, reduced, onCancel, onRetry, canRetry)
+                        ConnectionStatusDetailRow(row, reduced, onCancel, onRetry, canRetry, onOpenVpnSettings)
                     }
                 }
             }
@@ -429,6 +431,7 @@ internal fun ConnectionStatusDetailRow(
     onCancel: (AppNotice) -> Unit,
     onRetry: (AppNotice) -> Unit,
     canRetry: (AppNotice) -> Boolean,
+    onOpenVpnSettings: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val notice = row.notice
@@ -484,6 +487,16 @@ internal fun ConnectionStatusDetailRow(
                     icon = Icons.Filled.Refresh,
                     fillWidth = true,
                     modifier = Modifier.testTag("connection-retry:" + row.key),
+                )
+            }
+            // A failed VPN is usually fixed in its settings (setup missing, switch, AllowedIPs).
+            if (onOpenVpnSettings != null && notice.kind == NoticeKind.VPN && notice.phase == NoticePhase.ERROR) {
+                TvActionButton(
+                    text = stringResource(R.string.start_status_vpn_settings),
+                    onClick = onOpenVpnSettings,
+                    icon = Icons.Filled.Settings,
+                    fillWidth = true,
+                    modifier = Modifier.testTag("connection-vpn-settings:" + row.key),
                 )
             }
         }

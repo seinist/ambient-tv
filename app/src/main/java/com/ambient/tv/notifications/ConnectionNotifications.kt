@@ -33,6 +33,7 @@ class ConnectionNotifications @Inject constructor(
     private val spotify: SpotifyRepository,
     private val wakeMachines: com.ambient.tv.wol.WakeMachines,
     private val hosts: com.ambient.tv.connectivity.HostConnectivity,
+    private val wol: javax.inject.Provider<com.ambient.tv.wol.WolManager>,
 ) {
     private var started = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -121,7 +122,13 @@ class ConnectionNotifications @Inject constructor(
                                 val online = group.all { it.state is ServerConnectionState.Online }
                                 // The cause: the connection manager's reason for an error, the address for "offline".
                                 val reason = failed.firstNotNullOfOrNull { (it.state as? ServerConnectionState.Error)?.message?.let(::sanitizeFailureDetail)?.takeIf(String::isNotBlank) }
-                                    ?: failed.firstOrNull { it.state == ServerConnectionState.Offline }?.let { context.getString(R.string.reason_unreachable, it.host.trim().ifBlank { it.system }) }
+                                    ?: failed.firstOrNull { it.state == ServerConnectionState.Offline }?.let {
+                                        val shown = it.host.trim().ifBlank { it.system }
+                                        // A home-network address seen from elsewhere (mobile data, other Wi-Fi):
+                                        // say what helps instead of "server off or firewall".
+                                        val outside = !it.vpnEnabled && runCatching { wol.get().serverUnreachableFromHere(it.host) }.getOrDefault(false)
+                                        context.getString(if (outside) R.string.reason_outside_home else R.string.reason_unreachable, shown)
+                                    }
                                 val phase = when {
                                     waking -> NoticePhase.WORKING
                                     failed.isNotEmpty() -> NoticePhase.ERROR
@@ -193,14 +200,16 @@ class ConnectionNotifications @Inject constructor(
                     val (phase, message) = when (state) {
                         WireGuardRouteState.Connecting -> NoticePhase.WORKING to R.string.notice_vpn_connecting
                         WireGuardRouteState.Up -> NoticePhase.SUCCESS to R.string.notice_vpn_connected
-                        is WireGuardRouteState.Failed -> NoticePhase.ERROR to R.string.notice_vpn_failed_reason
+                        // Names the cause and leads to the VPN settings instead of a futile retry.
+                        is WireGuardRouteState.Failed -> NoticePhase.ERROR to
+                            if (state.missingConfig) R.string.notice_vpn_config_missing else R.string.notice_vpn_failed_reason
                         WireGuardRouteState.Idle -> NoticePhase.INFO to R.string.notice_vpn_stopped
                     }
                     // Keep the prerequisite as one stable session row. The compact presenter
                     // aggregates it with its dependants and never replays intermediate successes.
                     if (state != WireGuardRouteState.Idle || previous != null) AppNotifications.post(AppNotice(
                         "vpn", message, systems, "WireGuard", phase, NoticeKind.VPN,
-                        args = if (state is WireGuardRouteState.Failed) listOf(sanitizeFailureDetail(state.message)) else emptyList(),
+                        args = if (state is WireGuardRouteState.Failed && !state.missingConfig) listOf(sanitizeFailureDetail(state.message)) else emptyList(),
                         quietSuccess = true, interruptPlayback = phase == NoticePhase.ERROR,
                     ))
                 }

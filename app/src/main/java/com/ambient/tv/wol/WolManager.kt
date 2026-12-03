@@ -227,6 +227,7 @@ class WolManager @Inject constructor(
             key = "wol-not-local:$host",
             message = R.string.wol_not_local_network,
             subject = host,
+            args = listOf(host),
             phase = NoticePhase.ERROR,
             kind = NoticeKind.WAKE,
         ))
