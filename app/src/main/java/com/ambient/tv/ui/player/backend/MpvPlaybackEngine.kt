@@ -225,6 +225,8 @@ internal class MpvPlaybackEngine(
     private var requestedSubtitleId: String? = null
     /** First AO init failure re-plans. A second -14 is what forces stereo PCM. */
     private var audioAoInitRetried = false
+    /** Bitstream opens that never reach PLAYBACK_RESTART fall back to PCM instead of loading forever. */
+    private val bitstreamStartWatch = MpvBitstreamStartWatch()
     internal var restoredOutputAudioSelection = false
         private set
 
@@ -2744,6 +2746,55 @@ internal class MpvPlaybackEngine(
         }
     }
 
+    /**
+     * Arms the bitstream start watch for an open whose audio leaves as IEC61937 (passthrough or
+     * local AC3). Logs the starting state so a stalled start can be compared with a good one.
+     */
+    private fun armBitstreamStartWatch() {
+        val plan = audioSession.outputPlan()
+        if (!plan.encoded || getPropertyString("aid") == "no" || !awaitingPlaybackStart) {
+            bitstreamStartWatch.disarm()
+            return
+        }
+        bitstreamStartWatch.arm(android.os.SystemClock.elapsedRealtime())
+        com.ambient.tv.ui.player.logAudioRouteLine(
+            "MPV bitstream start watch armed mode=${plan.mode} codec=${audioSession.sourceCodec ?: "?"} " +
+                "timeout_ms=$MPV_BITSTREAM_START_TIMEOUT_MS")
+        com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("file-loaded", 0L, ::getPropertyString))
+    }
+
+    /**
+     * mpv can open a file and its video decoder but never open the AudioTrack for an IEC61937
+     * stream and never send PLAYBACK_RESTART (seen on HDMI-ARC). No AO error arrives, so the
+     * AO-init recovery would not run and the player loads forever. After
+     * [MPV_BITSTREAM_START_TIMEOUT_MS] of unblocked waiting this rejects the passthrough codec for
+     * this playback and reopens at the same position with the PCM plan, like a failed AO init.
+     */
+    private fun checkBitstreamStart() {
+        if (!bitstreamStartWatch.armed) return
+        if (!awaitingPlaybackStart || !fileReady || ended) {
+            bitstreamStartWatch.disarm()
+            return
+        }
+        val blocked = !desiredPlayWhenReady || hdrSceneHold.active || dvPrimeTarget != null ||
+            (!audioOnly && !attached) ||
+            com.ambient.tv.ui.player.PlaybackOutputTransition.active() ||
+            getPropertyString("paused-for-cache") == "yes" || getPropertyString("seeking") == "yes"
+        when (bitstreamStartWatch.observe(android.os.SystemClock.elapsedRealtime(), blocked)) {
+            MpvBitstreamStartWatch.Action.NONE -> Unit
+            MpvBitstreamStartWatch.Action.PROBE ->
+                com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("waiting", bitstreamStartWatch.waitedMs, ::getPropertyString))
+            MpvBitstreamStartWatch.Action.EXPIRED -> {
+                val line = mpvStartProbeLine("stalled", bitstreamStartWatch.waitedMs, ::getPropertyString)
+                com.ambient.tv.ui.player.logAudioRouteLine(line)
+                com.ambient.tv.diagnostics.DiagnosticLog.error("playback",
+                    "MPV bitstream audio did not start within ${MPV_BITSTREAM_START_TIMEOUT_MS / 1000} s " +
+                        "(codec=${audioSession.sourceCodec ?: "?"}, mode=${audioSession.outputPlan().mode}); reopening with PCM")
+                recoverAudioOutputFailure("bitstream start timeout", positionMs())
+            }
+        }
+    }
+
     private fun checkExpectedPicture() {
         if (!expectedLibraryVideo || !attached || attachedSurface?.isValid != true || !frameDropSampleReady() ||
             !desiredPlayWhenReady || hdrSceneHold.active || dvPrimeTarget != null ||
@@ -2780,6 +2831,7 @@ internal class MpvPlaybackEngine(
         maybeStartHdrScenePass()
         syncSdrSurface()
         checkExpectedPicture()
+        checkBitstreamStart()
         if (!vulkanOutputReported && acceleration.vulkan && attached && fileReady &&
             getPropertyString("current-vo") == "gpu-next" && outputPixelFormat() != null) {
             vulkanOutputReported = true
@@ -3107,6 +3159,7 @@ internal class MpvPlaybackEngine(
      */
     private fun recoverAudioOutputFailure(cause: String, reopenPositionMs: Long) {
         if (deferHdrTransition("audio-recovery") { recoverAudioOutputFailure(cause,reopenPositionMs) }) return
+        bitstreamStartWatch.disarm()
         fallbackTrackSelection = listOf("aid", "sid", "speed").map(::getPropertyString)
         val rejected = mutableListOf<String>()
         syncAudioFilters("", false, rejected)
@@ -3126,6 +3179,8 @@ internal class MpvPlaybackEngine(
         } else if (!audioAoInitRetried && mpvBitstreamCodec(codec)) {
             audioAoInitRetried = true
             audioSession.codecRejects.reject(codec)
+            com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output failed ($cause); " +
+                "no bitstream for $codec in this playback, re-planning")
         } else {
             audioSession.forceStereoPcm = true
             com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output failed ($cause); stereo PCM for this playback")
@@ -3196,6 +3251,9 @@ internal class MpvPlaybackEngine(
                 }
                 MPV_EVENT_END_FILE -> {
                     invalidateRenderMeasurements()
+                    bitstreamStartWatch.disarm()?.let { waited ->
+                        com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("ended-before-start", waited, ::getPropertyString))
+                    }
                     // Swallow only the END_FILE of our own "stop"; later failures must surface.
                     if (dvSurfaceRestart) { dvSurfaceRestart = false; return@repeat }
                     // Stop/loadfile/redirect are lifecycle events, not a completed episode.
@@ -3286,6 +3344,7 @@ internal class MpvPlaybackEngine(
                     requestedSubtitleId?.let { setProperty("sid", it) }
                     logHdrDiagnostics("file-loaded")
                     setProperty("pause", if (nativePlayWanted || dvPrimeTarget != null) "no" else "yes")
+                    armBitstreamStartWatch()
                     // FILE_LOADED is the first reliable opportunity to install upscalers:
                     // startup often had no video transfer/geometry and planned no shaders.
                     if (gpuQualityMode && !audioOnly) {
@@ -3301,6 +3360,9 @@ internal class MpvPlaybackEngine(
                 }
                 MPV_EVENT_PLAYBACK_RESTART -> {
                     awaitingPlaybackStart = false
+                    bitstreamStartWatch.disarm()?.let { waited ->
+                        com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("started", waited, ::getPropertyString))
+                    }
                     invalidateRenderMeasurements()
                     // Native playback restart is not a display-present callback, but separates
                     // decoder/cache startup from the earlier FILE_LOADED event.
