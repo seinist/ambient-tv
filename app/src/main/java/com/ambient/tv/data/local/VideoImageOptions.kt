@@ -142,8 +142,10 @@ data class SvpOptions(
     val maxHeight: Int = 1080,
     /** Interpolate only sources up to 30 fps (film and TV), not 50/60 fps video. */
     val filmOnly: Boolean = true,
-    /** Experimental GPU-only decoder transport; old profiles default to copy-back. */
+    /** Explicit GPU-only decoder transport (also set by frame transport "resident"). */
     val hardwareResident: Boolean = false,
+    /** SVP transport "Standard" picked explicitly; otherwise MPV's automatic transport uses zero-copy. */
+    val copyBackChosen: Boolean = false,
     /** Explicitly opt in to a full first playback followed by automatic HDR10+ replay. */
     val hdrTwoPass: Boolean = false,
 ) {
@@ -239,11 +241,13 @@ internal fun normalizeFrameTransport(value: String): String =
     value.takeIf { it in setOf("auto", "resident", "copy") } ?: "auto"
 
 /** Auto preserves the user's legacy SVP choice; explicit transport applies to both. */
-internal fun SvpOptions.withFrameTransport(transport: String): SvpOptions = when (normalizeFrameTransport(transport)) {
-    "resident" -> copy(hardwareResident = true)
-    "copy" -> copy(hardwareResident = false)
-    else -> this
-}
+/** [autoResident]: under "auto", zero-copy unless SVP's own "Standard" was chosen (MPV only). */
+internal fun SvpOptions.withFrameTransport(transport: String, autoResident: Boolean = false): SvpOptions =
+    when (normalizeFrameTransport(transport)) {
+        "resident" -> copy(hardwareResident = true)
+        "copy" -> copy(hardwareResident = false)
+        else -> if (autoResident && !copyBackChosen) copy(hardwareResident = true) else this
+    }
 
 @Serializable
 data class VlcImageOptions(

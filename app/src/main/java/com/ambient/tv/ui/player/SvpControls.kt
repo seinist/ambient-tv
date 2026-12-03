@@ -131,6 +131,8 @@ internal fun SvpMainPage(
     unavailable: SvpInactiveReason?,
     state: (() -> SvpState?)? = null,
     frameTransport: String = "auto",
+    /** MPV: automatic transport means zero-copy unless "Standard" is picked here. */
+    autoResident: Boolean = false,
     onOpenAdvanced: () -> Unit,
 ) {
     if (unavailable == SvpInactiveReason.ENGINE) {
@@ -157,12 +159,13 @@ internal fun SvpMainPage(
     }
     // Transport is configurable before enabling SVP, including in the shared
     // handheld player panel. Selecting it must not implicitly start SVP.
-    if (frameTransport == "auto") ImageChoice(R.string.svp_transport, if (o.hardwareResident) "resident" else "standard", listOf(
+    if (frameTransport == "auto") ImageChoice(R.string.svp_transport,
+        if (o.withFrameTransport("auto", autoResident).hardwareResident) "resident" else "standard", listOf(
         "standard" to stringResource(R.string.svp_transport_standard),
         "resident" to stringResource(R.string.svp_transport_resident),
-    )) { change(mode, o.copy(hardwareResident = it == "resident")) }
+    )) { change(mode, o.copy(hardwareResident = it == "resident", copyBackChosen = it == "standard")) }
     else ImageHint(stringResource(R.string.frame_transport_svp_override))
-    val resident = o.withFrameTransport(frameTransport).hardwareResident
+    val resident = o.withFrameTransport(frameTransport, autoResident).hardwareResident
     if (resident) ImageHint(stringResource(R.string.svp_transport_hint))
     if (mode != "off") {
         if (mode == "adaptive") ImageHint(stringResource(R.string.svp_adaptive_hint))

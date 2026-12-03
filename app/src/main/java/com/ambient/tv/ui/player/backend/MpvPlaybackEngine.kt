@@ -127,7 +127,10 @@ internal fun initialMpvAccelerationPlan(
                     dovi = sourceHdr == HdrStandard.DOLBY_VISION,
                     doviSupported = MpvNativeFeatures.DOVI_RESIDENT in MpvNativeFeatures.current,
                     preferDeinterlacePlanes = ahbAudit || ahbCertified,
-                    nativeVulkanDecode = VideoAccelerationRuntime.current(context).mpvVulkanDecode)
+                    nativeVulkanDecode = VideoAccelerationRuntime.current(context).mpvVulkanDecode,
+                    // Failures fall back to copy-back and are remembered per title (zeroCopyScope)
+                    // or for the device (mpvZeroCopyFailed); both already gate `supported`.
+                    autoResident = true)
                 .let {
                     val eligible = it.residentInterop && it.residentPlanes && !it.residentDynamicHdr
                     it.copy(ahbFieldAudit = ahbAudit && eligible, ahbFieldCertified = ahbCertified && eligible)
@@ -2249,7 +2252,7 @@ internal class MpvPlaybackEngine(
     private fun maybeStartHdrScenePass() {
         if (hdrSceneAttempted || hdrSceneJob != null || released || ended || !attached || !fileReady ||
             liveStream || broadcastSource || audioOnly || initialStartPositionMs > 0 ||
-            !imageOptions.svp.hdrTwoPass || !imageOptions.svp.withFrameTransport(imageOptions.frameTransport).hardwareResident ||
+            !imageOptions.svp.hdrTwoPass || !imageOptions.svp.withFrameTransport(imageOptions.frameTransport, autoResident = true).hardwareResident ||
             (declaredHdr ?: sourceHdrStandard) != HdrStandard.HDR10_PLUS || !svpAllowed(context) ||
             getPropertyString("seekable") != "yes" || !HdrScenePlanner.supportedSource(url)) return
         val base = activeCpuImageFilters["plex-svp"]?.takeIf { it.endsWith(":hwresident=1") } ?: return
@@ -2346,7 +2349,7 @@ internal class MpvPlaybackEngine(
         if (hdrSceneSession != null && !fileReady) activeCpuImageFilters.toMap() else desiredCopyBackImageFilters(o, sdr)
 
     private fun hdrResidentAllowed(o: MpvImageOptions): Boolean = acceleration.svpResident &&
-        !deinterlaceRequested && o.denoise == "off" && o.deblock == "off" && svpResidentRequested(o.svp.withFrameTransport(o.frameTransport)) &&
+        !deinterlaceRequested && o.denoise == "off" && o.deblock == "off" && svpResidentRequested(o.svp.withFrameTransport(o.frameTransport, autoResident = true)) &&
         svpMpvHdrResident(if (dolbyVisionDetected) HdrStandard.DOLBY_VISION else declaredHdr ?: sourceHdrStandard,
             acceleration.decoder)
 
