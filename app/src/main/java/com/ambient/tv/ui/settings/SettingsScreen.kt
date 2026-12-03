@@ -1672,6 +1672,8 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                            item { SettingsSubheader(stringResource(R.string.device_caps_title)) }
+                            item { DeviceCapabilitiesGroup() }
                             item { SettingsSubheader(stringResource(R.string.diagnostics_crash_title)) }
                             item {
                                 val crash = remember { viewModel.lastCrash() }

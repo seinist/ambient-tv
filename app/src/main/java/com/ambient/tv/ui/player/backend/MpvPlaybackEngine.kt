@@ -103,6 +103,11 @@ internal fun initialMpvAccelerationPlan(
         !nativeHdrPreferred && !hdrGpuPassthrough && !toneMappingRequired &&
         MpvNativeFeatures.WOVEN_RESIDENT in MpvNativeFeatures.current &&
         MpvNativeFeatures.BWDIF_VULKAN in MpvNativeFeatures.current
+    // Zero-copy on Vulkan needs AHB import, a foreign queue family, YCbCr sampling and sync fds.
+    // "Automatisch" only takes it when the device reports all four; an explicit choice still tries.
+    val vulkanInterop = VideoAccelerationRuntime.current(context).device.androidInteropPrerequisites
+    val explicitResident = initialImageOptions.normalized().frameTransport == "resident"
+    val explicitSvpResident = explicitResident || initialImageOptions.svp.hardwareResident
     return planMpvAcceleration(videoOutputMode, decoderMode, VideoAccelerationRuntime.current(context),
         // Auto uses the GPU for explicit image processing, but never starts opaque zero-copy
         // when a configured LUMA/CHROMA shader will need readable hardware-decoded frames.
@@ -113,7 +118,8 @@ internal fun initialMpvAccelerationPlan(
             !mpvZeroCopyFailures.contains(zeroCopyScope) && !mpvStartupRequiresCopyBack(effective))
         .let { plan ->
             plan.withSvpResident(effective, MpvNativeFeatures.SVP_RESIDENT in MpvNativeFeatures.current &&
-                (plan.decoder == "vulkan" || !mpvZeroCopyFailures.contains(zeroCopyScope)),
+                (plan.decoder == "vulkan" || !mpvZeroCopyFailures.contains(zeroCopyScope)) &&
+                (vulkanInterop || explicitSvpResident || plan.decoder == "vulkan"),
                 nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
                 hdrResidentAllowed = svpMpvHdrResident(sourceHdr, plan.decoder))
                 .withFrameTransport(effective,
@@ -130,7 +136,7 @@ internal fun initialMpvAccelerationPlan(
                     nativeVulkanDecode = VideoAccelerationRuntime.current(context).mpvVulkanDecode,
                     // Failures fall back to copy-back and are remembered per title (zeroCopyScope)
                     // or for the device (mpvZeroCopyFailed); both already gate `supported`.
-                    autoResident = true)
+                    autoResident = vulkanInterop)
                 .let {
                     val eligible = it.residentInterop && it.residentPlanes && !it.residentDynamicHdr
                     it.copy(ahbFieldAudit = ahbAudit && eligible, ahbFieldCertified = ahbCertified && eligible)
@@ -869,10 +875,27 @@ internal class MpvPlaybackEngine(
         liveStream = liveStream,
     )
 
+    /**
+     * The same bitstream already failed on this output (same device types and announced
+     * formats) within the last hours: plan PCM straight away instead of waiting for it again.
+     * A soundbar switched on later announces itself as a different output and is tried fresh.
+     */
+    private fun avoidRememberedBitstreamFailure() {
+        val codec = audioSession.sourceCodec
+        val key = com.ambient.tv.ui.player.normalizeSourceCodec(codec) ?: return
+        if (!mpvBitstreamCodec(codec) || key in audioSession.codecRejects.current().rejected) return
+        if (!com.ambient.tv.ui.player.AudioOutputFailureMemory.failed(audioSession.effectiveRoute, codec)) return
+        audioAoInitRetried = true
+        audioSession.codecRejects.reject(codec)
+        com.ambient.tv.ui.player.logAudioRouteLine("MPV: $key bitstream failed on this output recently; planning PCM")
+        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, url)
+    }
+
     fun applyAudioOptions() {
         if (released) return
         audioSession.sourceChannels = getPropertyDouble("audio-params/channel-count", 0.0).toInt().takeIf { it > 0 }
         audioSession.refreshRoute(context, getPropertyString("audio-codec-name") ?: audioCodec())
+        avoidRememberedBitstreamFailure()
         val plan = audioSession.outputPlan()
         val raw = audioSession.options
         val dsp = audioSession.optionsForPcm()
@@ -3190,6 +3213,7 @@ internal class MpvPlaybackEngine(
         } else if (!audioAoInitRetried && mpvBitstreamCodec(codec)) {
             audioAoInitRetried = true
             audioSession.codecRejects.reject(codec)
+            com.ambient.tv.ui.player.AudioOutputFailureMemory.record(audioSession.effectiveRoute, codec)
             com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output failed ($cause); " +
                 "no bitstream for $codec in this playback, re-planning")
             com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, url)
