@@ -456,7 +456,7 @@
     <string name="game_transport_pending">Frame transport not measured yet</string>
     <string name="game_transport_copies">Bridge copies per submitted frame: %1$d</string>
     <string name="game_transport_prefer">Prefer direct</string>
-    <string name="game_transport_prefer_hint">Also experimental: native Vulkan output for software cores and asynchronous hand-off for Mupen64Plus.</string>
+    <string name="game_transport_prefer_hint">Also experimental: native Vulkan output for software cores.</string>
     <string name="game_picture_output">Presentation renderer</string>
     <string name="game_picture_output_auto">Automatic</string>
     <string name="game_picture_output_gles">OpenGL ES</string>
