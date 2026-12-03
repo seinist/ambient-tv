@@ -453,7 +453,8 @@ internal fun GamesSettingsScreen(
                             title = candidate.name,
                             modifier = gamingSettingsFocus(focusMemory, focusPage, "core:" + candidate.id),
                             summary = stringResource(when {
-                                coreManager.installedPreferredSource(candidate, GameSettings.state.systemCoreSource(system)) != null -> R.string.games_settings_ready
+                                coreManager.installedPreferredSource(candidate, GameSettings.state.systemCoreSource(system)) != null ->
+                                    if (candidate.id in pendingUpdates.coreIds) R.string.games_core_build_update else R.string.games_settings_ready
                                 coreManager.info(candidate) != null -> R.string.games_core_wrong_source
                                 else -> R.string.games_core_missing
                             }),

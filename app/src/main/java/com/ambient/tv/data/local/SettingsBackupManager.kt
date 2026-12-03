@@ -1289,7 +1289,7 @@ class SettingsBackupManager @Inject constructor(
             settings.gameSettings?.let {
                 // Canonicalize in the receiving store even before MainActivity attaches
                 // the process-wide GameSettings persistence callback (e.g. background sync).
-                val migrated = com.ambient.tv.games.GameSettingsState(it).migrateCoreSource().values
+                val migrated = com.ambient.tv.games.GameSettingsState(it).migrateCoreSource().foldGlobalCoreSource().values
                 preferences.gameSettings = migrated
                 com.ambient.tv.games.GameSettings.reload(migrated)
             }
