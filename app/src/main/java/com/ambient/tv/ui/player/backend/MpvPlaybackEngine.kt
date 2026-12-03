@@ -351,6 +351,20 @@ internal class MpvPlaybackEngine(
     private var dvPrimeMute: String? = null
     private var dvPrimeTask: Runnable? = null
     private var dvSurfaceRestart = false
+    /**
+     * SVP pre-roll on the same priming path: SVP runs covered and muted from the start
+     * position until it reports "settled" (or a deadline), then playback seeks back there.
+     */
+    private var dvPrimeForSvp = false
+    private var svpPrimeSettled = false
+    private var svpPrimeStartTask: Runnable? = null
+    /** Render check whose SVP was settled by a pre-roll; it then needs only the short warm-up. */
+    private var svpPrimeSettledCheck = -1L
+    /** Whether the current render check includes SVP; a check that newly adds it pre-rolls. */
+    private var renderCheckHadSvp = false
+    /** The SVP pre-roll runs: the player covers the picture with a preparation screen. */
+    var svpPreparing by mutableStateOf(false)
+        private set
 
     private fun finishDvPrime(restorePlayIntent: Boolean = true) {
         dvPrimeTask?.let(workerHandler::removeCallbacks)
@@ -362,36 +376,112 @@ internal class MpvPlaybackEngine(
             if (restorePlayIntent) setProperty("pause", if (nativePlayWanted) "no" else "yes")
         }
         dvPrimeMute = null
+        if (dvPrimeForSvp) {
+            dvPrimeForSvp = false
+            svpPreparing = false
+        }
     }
 
-    private fun beginDvPrime(target: Long) {
+    private fun cancelSvpPrimeStart() {
+        svpPrimeStartTask?.let(workerHandler::removeCallbacks)
+        svpPrimeStartTask = null
+    }
+
+    /** Starts the SVP pre-roll once playback really runs from a confirmed position. */
+    private fun scheduleSvpPrime() {
+        cancelSvpPrimeStart()
+        val deadline = android.os.SystemClock.elapsedRealtime() + 15_000L
+        val task = object : Runnable {
+            override fun run() {
+                if (released || svpPrimeStartTask !== this) return
+                if ("plex-svp" !in activeCpuImageFilters || dvPrimeTarget != null ||
+                    android.os.SystemClock.elapsedRealtime() >= deadline) {
+                    svpPrimeStartTask = null
+                    return
+                }
+                if (fileReady && attached && loaded && isPlaying() && !awaitingPlaybackStart &&
+                    getPropertyString("seeking") != "yes" && getPropertyString("paused-for-cache") != "yes") {
+                    svpPrimeStartTask = null
+                    beginDvPrime(positionMs(), svp = true)
+                    return
+                }
+                workerHandler.postDelayed(this, 50L)
+            }
+        }
+        svpPrimeStartTask = task
+        workerHandler.postDelayed(task, 50L)
+    }
+
+    /** True once SVP settled, cannot settle (bypass, unusable input, removed) or ran out of time. */
+    private fun svpPrimeReady(settleDeadline: Long): Boolean {
+        if ("plex-svp" !in activeCpuImageFilters) return true
+        if (getPropertyString("vf-metadata/plex-svp/settled") == "1") {
+            svpPrimeSettled = true
+            return true
+        }
+        val bypass = getPropertyString("vf-metadata/plex-svp/bypass")
+        // 1 format, 2 unavailable, 4 error: SVP passes frames through and will not settle.
+        val passthrough = getPropertyString("vf-metadata/plex-svp/passthrough")
+        if (bypass != null && bypass != "0" || passthrough == "1" || passthrough == "2" || passthrough == "4") {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "SVP pre-roll ends without settling bypass=$bypass passthrough=$passthrough")
+            return true
+        }
+        if (android.os.SystemClock.elapsedRealtime() >= settleDeadline) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "SVP pre-roll timed out before settling")
+            return true
+        }
+        return false
+    }
+
+    private fun beginDvPrime(target: Long, svp: Boolean = false) {
         finishDvPrime()
         dvPrimeTarget = target
         dvPrimeMute = getPropertyString("mute") ?: "no"
         setProperty("mute", "yes")
-        val deadline = android.os.SystemClock.elapsedRealtime() + 10_000L
+        if (svp) {
+            dvPrimeForSvp = true
+            svpPrimeSettled = false
+            svpPreparing = true
+            com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "SVP pre-roll from $target")
+        }
+        val started = android.os.SystemClock.elapsedRealtime()
+        val deadline = started + if (svp) 14_000L else 10_000L
+        val settleDeadline = started + 8_000L
         val task = object : Runnable {
             override fun run() {
                 if (released || dvPrimeTarget == null) return
                 val position = getPropertyDouble("time-pos", 0.0) * 1000.0
                 val seeking = getPropertyString("seeking") == "yes"
-                if (!dvPrimeSeeking && fileReady && position >= 250 &&
-                    getPropertyString("video-out-params/pixelformat") != null) {
+                if (!dvPrimeSeeking && fileReady && (if (svp) svpPrimeReady(settleDeadline) else position >= 250 &&
+                    getPropertyString("video-out-params/pixelformat") != null)) {
                     dvPrimeSeeking = true
                     command("seek", (dvPrimeTarget!! / 1000.0).toString(), "absolute+exact")
-                    Timber.i("DV MPV first frame primed; seek target=%d", dvPrimeTarget)
+                    if (svp) com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "SVP pre-roll done settled=$svpPrimeSettled after ${android.os.SystemClock.elapsedRealtime() - started} ms; seek target=$dvPrimeTarget")
+                    else Timber.i("DV MPV first frame primed; seek target=%d", dvPrimeTarget)
                 } else if (dvPrimeSeeking && !seeking && kotlin.math.abs(position - dvPrimeTarget!!) < 1000) {
                     lastPlaybackPositionMs = dvPrimeTarget!!
+                    if (svp && svpPrimeSettled) {
+                        // SVP is warm: no start-up hint, only the short confirmation and warm-up.
+                        svpPrimeSettledCheck = svpWarmupCheck
+                        svpWarmingUp = false
+                        svpReadyCount++
+                    }
                     finishDvPrime()
                     return
                 }
                 if (android.os.SystemClock.elapsedRealtime() >= deadline) {
+                    if (svp) {
+                        // Never fail playback over the optional pre-roll; play on from here.
+                        com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "SVP pre-roll could not return to $dvPrimeTarget in time")
+                        finishDvPrime()
+                        return
+                    }
                     errorMessage = context.getString(com.ambient.tv.R.string.player_seek_failed)
                     finishDvPrime()
                     setProperty("pause", "yes")
                     return
                 }
-                workerHandler.postDelayed(this, 50L)
+                workerHandler.postDelayed(this, if (svp && !dvPrimeSeeking) 200L else 50L)
             }
         }
         dvPrimeTask = task
@@ -631,6 +721,9 @@ internal class MpvPlaybackEngine(
         private set
     /** SVP has just started and its settling window has not passed its first check yet. */
     var svpWarmingUp by mutableStateOf(false)
+        private set
+    /** Counts SVP start-ups that passed their first check; the player briefly confirms each one. */
+    var svpReadyCount by mutableStateOf(0)
         private set
     /** Identifies the render check that owns [svpWarmingUp]; a replaced check must not clear its successor's. */
     private var svpWarmupCheck = 0L
@@ -1091,6 +1184,13 @@ internal class MpvPlaybackEngine(
     fun detachSurface(surface: Surface? = null) {
         if (surface != null && attachedSurface !== surface) return
         if (!attached || released) return
+        // Without a picture the SVP pre-roll has no purpose; return to its start, audible again.
+        cancelSvpPrimeStart()
+        if (dvPrimeForSvp) dvPrimeTarget?.let { target ->
+            finishDvPrime()
+            lastPlaybackPositionMs = target
+            command("seek", (target / 1000.0).toString(), "absolute+exact")
+        }
         invalidateRenderMeasurements()
         resetUnconfirmedZeroCopyWatch()
         if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePassAndRetireFilter()
@@ -1753,16 +1853,21 @@ internal class MpvPlaybackEngine(
         renderCheckJob?.cancel()
         renderCheckJob = null
         svpWarmingUp = false
+        cancelSvpPrimeStart()
+        val svpAdded = "plex-svp" in activeCpuImageFilters && !renderCheckHadSvp
+        renderCheckHadSvp = "plex-svp" in activeCpuImageFilters
         if (signature == null || signature == overloadSuspendedSignature) return
         val svpAtStart = "plex-svp" in activeCpuImageFilters
+        // Newly added SVP warms up covered and muted, then playback returns to where it began.
+        if (svpAdded && !liveStream && dvPrimeTarget == null) scheduleSvpPrime()
         val fastSample = svpAtStart || mpvFastRenderSample(
             deinterlaceEnabled = deinterlaceRequested,
             deinterlaceFilter = deinterlaceFilterKey,
             heavyScalerLoaded = mpvHeavyScalerLoaded(effective.scaler, loadedShaderKeys),
         )
-        val warmup = if (svpAtStart) MPV_SVP_WARMUP_SECONDS else mpvRenderWarmupSeconds(fastSample)
+        var warmup = if (svpAtStart) MPV_SVP_WARMUP_SECONDS else mpvRenderWarmupSeconds(fastSample)
         val sampleSeconds = mpvRenderSampleSeconds(fastSample, videoImagePreferences(context).frameDropTestSeconds)
-        val verdictSecond = warmup + sampleSeconds.toInt()
+        var verdictSecond = warmup + sampleSeconds.toInt()
         svpWarmingUp = svpAtStart
         val warmupCheck = ++svpWarmupCheck
         renderCheckJob = imageScope.launch {
@@ -1786,6 +1891,11 @@ internal class MpvPlaybackEngine(
                     steadySeconds = 0
                     continuity.reset()
                     continue
+                }
+                // A pre-roll already warmed SVP up: the regular short warm-up suffices.
+                if (svpPrimeSettledCheck == warmupCheck && steadySeconds == 0 && warmup != mpvRenderWarmupSeconds(true)) {
+                    warmup = mpvRenderWarmupSeconds(true)
+                    verdictSecond = warmup + sampleSeconds.toInt()
                 }
                 renderSampleReader.read(if (svpNow) MPV_SAMPLE_DROPS_SVP else MPV_SAMPLE_DROPS)
                 val dropped = renderSampleReader.dropped
@@ -1843,6 +1953,7 @@ internal class MpvPlaybackEngine(
                     return@launch
                 }
                 if (!reachedVerdict) continue
+                val warmupPassed = svpAtStart && svpWarmupCheck == warmupCheck && svpWarmingUp
                 if (svpWarmupCheck == warmupCheck) svpWarmingUp = false
                 // Content complexity and thermal pressure can change after the initial sample.
                 if (qualityProbePending()) {
@@ -1851,6 +1962,8 @@ internal class MpvPlaybackEngine(
                     updateImageOptions(imageOptions)
                     return@launch
                 }
+                // Confirmed once per start-up; a probe that hands over to quality confirms after quality.
+                if (warmupPassed) svpReadyCount++
                 steadySeconds = warmup
                 baseline = dropped
                 costBaseline = nativeCost
@@ -3970,6 +4083,7 @@ internal class MpvPlaybackEngine(
         fun cleanup(action: () -> Unit) {
             runCatching(action).onFailure { Timber.w(it, "MPV ancillary release failed") }
         }
+        cleanup { cancelSvpPrimeStart() }
         cleanup { finishDvPrime() }
         cleanup { sdrToHdr.reset() }
         cleanup { cancelHdrScenePass() }

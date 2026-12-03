@@ -87,6 +87,8 @@ mod worker_tests {
 static ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static INTERPOLATED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static GPU_FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Process-wide count of engines that became settled; players without per-engine access compare it.
+static SETTLED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 #[cfg(all(target_os="android",feature="vulkan"))]
 static ANDROID_RESIDENT_OUTPUTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 #[cfg(all(target_os="android",feature="vulkan"))]
@@ -245,6 +247,9 @@ pub struct AmbientSvp {
     window_inputs: u32,
     slow_windows: u32,
     slow_inputs: u32,
+    /// Temporal history is filled and a full source-second after the first ran on budget
+    /// with interpolation. Cleared by reset and bypass; see `ambient_svp_settled`.
+    settled: bool,
     options: String,
     needs_neighbors: bool,
     #[cfg(feature = "vulkan")]
@@ -382,6 +387,7 @@ impl AmbientSvp {
             window_inputs: 0,
             slow_windows: 0,
             slow_inputs: 0,
+            settled: false,
             options,
             needs_neighbors: algo == 23,
             #[cfg(feature = "vulkan")]
@@ -482,6 +488,8 @@ impl AmbientSvp {
         self.origin = None;
         self.last_output = None;
         self.eof = false;
+        // The history is empty again; the warm budget below keeps re-settling short.
+        self.settled = false;
         // A vout flush is a timeline reset, not a new performance session.
         // Retain lifetime counters, the cost budget and any safety bypass so
         // repeated late-frame flushes cannot defeat overload protection.
@@ -704,6 +712,13 @@ impl AmbientSvp {
             } else {
                 self.slow_windows = 0;
             }
+            // Not the setup window: a later full second on budget that already interpolated.
+            if self.slow_windows == 0 && self.stats.input_frames >= (self.window_inputs * 2) as u64
+                && self.stats.interpolated_frames > 0
+            {
+                if !self.settled { SETTLED.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
+                self.settled = true;
+            }
             let comfortable = self.stats.input_frames > (self.window_inputs * 2) as u64
                 && self.window_cost_us < ADAPTIVE_RECOVERY_COST_US;
             let window_cost = self.window_cost_us;
@@ -734,6 +749,7 @@ impl AmbientSvp {
 
     pub fn bypass(&mut self, reason: u32) {
         self.stats.bypass_reason = reason.max(1);
+        self.settled = false;
         self.previous = None;
         self.repeated_vectors = None;
         self.smoother.forget_before(self.input);
@@ -956,6 +972,10 @@ impl AmbientSvp {
     pub fn stats(&self) -> Stats {
         self.stats
     }
+
+    pub fn settled(&self) -> bool {
+        self.settled && self.stats.bypass_reason == 0
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -1018,6 +1038,13 @@ pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_interpola
     _class: *mut std::ffi::c_void,
 ) -> i64 {
     INTERPOLATED.load(std::sync::atomic::Ordering::Relaxed) as i64
+}
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_settledCount(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+) -> i64 {
+    SETTLED.load(std::sync::atomic::Ordering::Relaxed) as i64
 }
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_gpuFrames(
@@ -1286,6 +1313,16 @@ pub unsafe extern "C" fn ambient_svp_receive_visit(
             Err(_) => -1,
         }
     })).unwrap_or(-1)
+}
+
+/// 1 once the engine has settled after start or reset (see `AmbientSvp::settled`), else 0;
+/// -1 for a null engine. Optional for loaders: older engines do not export it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_settled(s: *const AmbientSvp) -> i32 {
+    if s.is_null() {
+        return -1;
+    }
+    unsafe { (*s).settled() as i32 }
 }
 
 #[unsafe(no_mangle)]
@@ -1971,5 +2008,50 @@ mod adaptive_tests {
             for (n,p) in pts.iter().enumerate() { assert_eq!(*p, origin + n as i64 * 1_000_000 / 60); }
             assert_eq!(engine.stats.bypass_reason, 0);
         }
+    }
+}
+
+#[cfg(test)]
+mod settled_tests {
+    use super::*;
+
+    fn moving(c: &Config, n: u32) -> Vec<u8> {
+        let (w, h) = (c.width, c.height);
+        let mut raw = vec![128u8; (w * h * 3 / 2) as usize];
+        for y in 0..h { for x in 0..w { raw[(y * w + x) as usize] = (((x + n * 2) * 7 + y * 3) % 251) as u8; } }
+        raw
+    }
+
+    #[test]
+    fn settles_after_the_setup_window_and_clears_on_reset_and_bypass() {
+        let c = Config {
+            abi: AMBIENTSVP_ABI, width: 96, height: 66,
+            source_num: 24, source_den: 1, target_num: 48, target_den: 1,
+            preset: 1, backend: 1, threads: 1, artifacts: 0, scene: 0,
+            algo: 13, block: 16, overlap: 1, pel: 1, search: 1,
+        };
+        let mut engine = AmbientSvp::new(c).unwrap();
+        let mut out = vec![0; engine.frame_len()];
+        let mut first_settled = None;
+        for n in 0..96u32 {
+            engine.push(&moving(&c, n), n as i64 * 1_000_000 / 24).unwrap();
+            while engine.receive(&mut out, false).unwrap().is_some() {}
+            if engine.settled() && first_settled.is_none() { first_settled = Some(n); }
+            // The setup second never counts.
+            if n < 24 { assert!(!engine.settled(), "settled during setup at input {n}"); }
+        }
+        let first = first_settled.expect("engine never settled");
+        assert!(first >= 47, "settled before the second full source-second: {first}");
+        assert_eq!(unsafe { ambient_svp_settled(&engine) }, 1);
+        engine.reset().unwrap();
+        assert!(!engine.settled());
+        for n in 0..30u32 {
+            engine.push(&moving(&c, n), n as i64 * 1_000_000 / 24).unwrap();
+            while engine.receive(&mut out, false).unwrap().is_some() {}
+        }
+        assert!(engine.settled(), "a warm engine settles again one source-second after reset");
+        engine.bypass(1);
+        assert!(!engine.settled());
+        assert_eq!(unsafe { ambient_svp_settled(std::ptr::null()) }, -1);
     }
 }
