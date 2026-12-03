@@ -849,6 +849,12 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         av_log(avctx, AV_LOG_INFO, "Ambient AHB GPU import submitted: %s %ux%u (%s)\n",
             s->raw_planes ? (high ? "p010" : "nv12") : (high ? "rgba16f" : "rgba8"), s->width, s->height,
             field ? "audit GPU readback" : "no CPU pixel copy");
+        // Stream-signalled colour, to compare with the driver's suggested conversion
+        // (AmbientSvpAhb "AHB converter" line): a mismatch would shift colours.
+        av_log(avctx, AV_LOG_INFO, "Ambient AHB stream colour: matrix=%s range=%s chroma=%s\n",
+            av_color_space_name(src->colorspace) ? av_color_space_name(src->colorspace) : "?",
+            av_color_range_name(src->color_range) ? av_color_range_name(src->color_range) : "?",
+            av_chroma_location_name(src->chroma_location) ? av_chroma_location_name(src->chroma_location) : "?");
         if(s->certified_fields)av_log(avctx, AV_LOG_INFO,"Ambient qualified woven AHB GPU import (no CPU pixel copy)\n");
         s->transport_reported=true;
     }
