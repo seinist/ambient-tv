@@ -11,6 +11,9 @@ typedef struct AmbientSvp AmbientSvp;
 /* Clear temporal history after a seek; preserve GPU resources, lifetime
  * counters and safety bypass. Recreate the instance to retry after overload. */
 int ambient_svp_reset(AmbientSvp *);
+/* Optional: 1 once history is filled and a full source-second after setup ran on budget
+ * with interpolation; 0 before that and after reset or bypass; -1 for NULL. */
+int ambient_svp_settled(const AmbientSvp *);
 /* All frames are tightly packed 8-bit I420. Timestamps are microseconds.
  * Calls for an instance must be serialized. Input is copied, output is caller-owned.
  * backend: 0 auto, 1 CPU, 2 Vulkan; preset: 0 auto, 1 light, 2 balanced, 3 quality, 4 adaptive.

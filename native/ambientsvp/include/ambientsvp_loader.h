@@ -17,6 +17,7 @@ typedef struct {
     int (*push_ahardwarebuffer)(AmbientSvp *, struct AHardwareBuffer *, uint32_t, uint32_t, int, int64_t);
     int (*receive_ahardwarebuffer)(AmbientSvp *, struct AHardwareBuffer *, uint32_t, uint32_t, int, int *, int64_t *, int);
     int (*stats)(const AmbientSvp *, AmbientSvpStats *);
+    int (*settled)(const AmbientSvp *);
     void (*bypass)(AmbientSvp *, uint32_t);
     int (*enabled)(void);
     int (*prepare_start)(const AmbientSvpConfig *, AmbientSvpPrepare **);
@@ -42,6 +43,7 @@ static inline int svp_load(SvpApi *api) {
     /* Optional on older ABI-compatible engines; retain legacy packed path. */
     api->push_fill = dlsym(api->lib, "ambient_svp_push_fill");
     api->ready = dlsym(api->lib, "ambient_svp_ready");
+    api->settled = dlsym(api->lib, "ambient_svp_settled");
     api->receive_visit = dlsym(api->lib, "ambient_svp_receive_visit");
     api->push_ahardwarebuffer = dlsym(api->lib, "ambient_svp_push_ahardwarebuffer");
     api->receive_ahardwarebuffer = dlsym(api->lib, "ambient_svp_receive_ahardwarebuffer");

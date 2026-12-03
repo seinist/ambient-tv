@@ -1998,6 +1998,7 @@
     <string name="next_up_keep_watching">Weiter ansehen (Zurück)</string>
     <string name="audio_output_release_pending">Vorheriger Player wird beendet…</string>
     <string name="player_svp_warmup">Bewegungsglättung wird vorbereitet …</string>
+    <string name="player_svp_ready">Bewegungsglättung aktiv</string>
     <string name="audio_output_release_failed">Der vorherige Player konnte nicht beendet werden.</string>
     <string name="audio_output_config_failed">Die Audio-Ausgabe konnte nicht eingerichtet werden.</string>
     <string name="settings_display_allow_high_double">100/120 Hz erlauben (50→100, 60→120 Hz)</string>
