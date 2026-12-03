@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.player
 
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,7 +67,7 @@ internal fun SvpWarmupHint(warmingUp: Boolean, readyCount: Int) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (ready) androidx.compose.material3.Icon(
-                androidx.compose.material.icons.Icons.Filled.CheckCircle, contentDescription = null,
+                Icons.Filled.CheckCircle, contentDescription = null,
                 modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary,
             ) else CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
