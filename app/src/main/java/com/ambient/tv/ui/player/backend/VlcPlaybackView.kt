@@ -1213,8 +1213,14 @@ class VlcPlaybackController(
             appliedAudioDevice = null
             Timber.w("VLC audio device refused: %s", device)
             when (vlcAudioDeviceFallback(device, audioSession.options.localFallback != "off")) {
-                VlcAudioDeviceFallback.PCM -> audioSession.encodedOutputRejected = true
-                VlcAudioDeviceFallback.STEREO -> audioSession.forceStereoPcm = true
+                VlcAudioDeviceFallback.PCM -> {
+                    audioSession.encodedOutputRejected = true
+                    com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, url)
+                }
+                VlcAudioDeviceFallback.STEREO -> {
+                    audioSession.forceStereoPcm = true
+                    com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_STEREO, url)
+                }
                 VlcAudioDeviceFallback.NONE -> return false
             }
         }

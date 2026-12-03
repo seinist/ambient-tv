@@ -218,6 +218,7 @@ object VideoAccelerationRuntime {
         com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
             "playback:vulkan", com.ambient.tv.R.string.notice_vulkan_unavailable,
             kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK, interruptPlayback = false,
+            title = com.ambient.tv.R.string.fallback_vulkan_output_title,
         ))
     }
 

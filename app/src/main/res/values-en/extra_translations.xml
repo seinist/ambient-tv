@@ -303,14 +303,14 @@
     <string name="companion_restore_action">Restore</string>
     <string name="companion_restore_hint">Restores settings and credentials from before the last remote import. Current changes will be replaced. Pairings are retained.</string>
     <string name="companion_backup_restored">Local recovery copy restored.</string>
-    <string name="notice_svp_set_to">Motion smoothing was set to %1$s.</string>
+    <string name="notice_svp_set_to">Not enough performance – continuing with %1$s.</string>
     <string name="notice_deinterlace_set_yadif">Deinterlacing was set to Yadif.</string>
     <string name="notice_deinterlace_turned_off">Deinterlacing was turned off.</string>
     <string name="notice_upscaler_set_lanczos">Upscaling was set to Lanczos.</string>
     <string name="notice_progress_not_saved">Resume point not saved on the server</string>
     <string name="notice_watched_not_saved">Could not mark as watched on the server</string>
     <string name="notice_switched_to_vlc">Playback switched to VLC</string>
-    <string name="notice_vulkan_unavailable">Vulkan not available – using the standard video output</string>
+    <string name="notice_vulkan_unavailable">The picture continues on the standard output.</string>
     <string name="notice_sleep_stopped">Sleep timer stopped playback</string>
     <string name="notice_children_failed">Seasons and episodes could not be loaded</string>
     <string name="notice_home_rows_failed">Some home rows could not be loaded</string>

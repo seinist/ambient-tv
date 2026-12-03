@@ -313,6 +313,7 @@ private fun rememberAnimationsDisabled(): Boolean =
 
 @Composable
 fun noticeTitle(notice: AppNotice): String {
+    notice.title?.let { return stringResource(it) }
     val providers = notice.systems.mapNotNull(MediaSystem::fromKey).map { systemName(it) }.distinct().joinToString(", ")
     val fallback = stringResource(when (notice.kind) {
         NoticeKind.VPN -> R.string.notice_vpn

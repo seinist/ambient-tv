@@ -1440,6 +1440,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // First frame: the game is loaded; continue where the player left off, then keep rewind ready.
     LaunchedEffect(retroView) {
         var lastStatusPollMs = -2_000L
+        var softwareUploadPolls = 0
         var lastInitializationPollMs = -1_000L
         var pendingAuto = session.autoState.takeUnless { hardcoreRequested }
         if (hardcoreRequested) protectAutoState = false
@@ -1520,6 +1521,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 if (coreHdrHandshake != handshake) coreHdrHandshake = handshake
                 if (!session.vulkan) {
                     softwareFramebufferStatus = runCatching { LibretroDroid.getSoftwareFramebufferStatus() }.getOrDefault(0)
+                    // 2 = texture upload: the shared buffer was asked for but this core did not take it.
+                    // Two polls in a row (not a start-up state); told once per core.
+                    softwareUploadPolls = if (softwareFramebufferStatus == 2) softwareUploadPolls + 1 else 0
+                    if (softwareUploadPolls == 2 && GameSettings.state.softwareFramebufferEnabled)
+                        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.GAME_TRANSPORT, core.id)
                 }
                 if (session.vulkan) {
                     // A driver may switch to RGBA8 on resize.

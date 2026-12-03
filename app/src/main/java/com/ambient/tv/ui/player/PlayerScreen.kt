@@ -485,6 +485,7 @@ private fun PlayerContent(
                 if ((error as? ExoPlaybackException)?.rendererName == "LocalAudioRenderer" &&
                     audioSession?.localEncoderFailed == false) {
                     audioSession.localEncoderFailed = true
+                    com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_AC3, state.streamUrl)
                     val playing = exoPlayer.playWhenReady
                     val position = exoPlayer.currentPosition
                     exoPlayer.stop()
