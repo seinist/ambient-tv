@@ -81,6 +81,8 @@ class GameLibraryRepositoryQueryTest {
         context.deleteDatabase("game_library.db")
         prefs.edit().clear().commit()
         preferences = AppPreferences(prefs)
+        // These cases count catalogue and cover requests; screenshots are on by default since #724.
+        preferences.gameMetadataOptions = com.ambient.tv.games.metadata.GameMetadataOptions(downloadBackdrops = false)
         val tokens = TokenStore(prefs, preferences)
         files = FileStore(preferences, tokens, prefs)
         preferences.fileSources = listOf(FileSource(id = "nas", name = "ROMs", kind = "smb",
