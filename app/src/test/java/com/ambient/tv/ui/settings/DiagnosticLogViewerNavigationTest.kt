@@ -78,7 +78,7 @@ class DiagnosticLogViewerNavigationTest {
 
     /** TV Surface semantics are reliably activated through the remote key path. */
     private fun pressRemoteCenter(tag: String) {
-        rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus) { val _ = it() }
         rule.onNodeWithTag(tag).performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()
     }
@@ -109,7 +109,7 @@ class DiagnosticLogViewerNavigationTest {
     @Test fun dpadMovesBetweenLogEntryAndSourceFiltersWithoutTrappingFocus() {
         showViewer()
         val entry = "diagnostics-entry:${recent.key}"
-        rule.onNodeWithTag(entry).performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.onNodeWithTag(entry).performSemanticsAction(SemanticsActions.RequestFocus) { val _ = it() }
         rule.onNodeWithTag(entry).assertIsFocused()
         rule.onNodeWithTag(entry).performKeyInput { pressKey(Key.DirectionUp) }
         rule.waitForIdle()

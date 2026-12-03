@@ -89,7 +89,7 @@ class RommFirmwareInstallTest {
             val outside = File(root, "sentinel").apply { writeText("keep") }
             val bad = listOf<suspend (File) -> Unit>(
                 { stage -> java.io.RandomAccessFile(stage, "rw").use { it.setLength(64L * 1024 * 1024 + 1) } },
-                { stage -> stage.delete(); Files.createSymbolicLink(stage.toPath(), outside.toPath()); Unit },
+                { stage -> stage.delete(); Files.createSymbolicLink(stage.toPath(), outside.toPath()) },
             )
             for (download in bad) {
                 try {
@@ -112,7 +112,7 @@ class RommFirmwareInstallTest {
             val bad = listOf<suspend (File) -> Unit>(
                 { it.writeBytes(byteArrayOf(1)) },
                 { it.writeBytes(byteArrayOf(9, 8, 7)) },
-                { it.delete(); Unit },
+                { it.delete() },
                 { it.writeBytes(old); throw IOException("download failed") },
                 { it.writeBytes(byteArrayOf()) },
             )

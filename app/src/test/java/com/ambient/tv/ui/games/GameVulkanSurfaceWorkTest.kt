@@ -121,7 +121,7 @@ class GameVulkanSurfaceWorkTest {
                         if (step == 3) generation++
                         val poll = step % 2 == 0
                         val duplicate = (enable || poll) && expected?.enable == enable &&
-                            expected?.generation == generation
+                            expected.generation == generation
                         val ticket = requests.request(generation, enable, poll)
                         assertEquals(duplicate, ticket == null)
                         if (ticket != null) {

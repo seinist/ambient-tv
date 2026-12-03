@@ -42,7 +42,7 @@ class ChunkedStreamRelayTest {
                 if (drop in spec.first..end) {
                     dropOnceAt = -1
                     // Half the bytes, then the connection is gone: a network drop mid-chunk.
-                    runCatching { exchange.responseBody.write(slice, 0, (drop - spec.first).toInt()); exchange.responseBody.flush() }
+                    val _ = runCatching { exchange.responseBody.write(slice, 0, (drop - spec.first).toInt()); exchange.responseBody.flush() }
                     exchange.close()
                 } else {
                     exchange.responseBody.use { it.write(slice) }

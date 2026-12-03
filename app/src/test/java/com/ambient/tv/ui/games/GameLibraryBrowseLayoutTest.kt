@@ -133,7 +133,7 @@ class GameLibraryBrowseLayoutTest {
         // game. A TV grid card shows it as a badge, so the card itself is the rightmost target.
         if (list) {
             rule.onNodeWithTag("game-favorite:mario")
-                .performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+                .performSemanticsAction(SemanticsActions.RequestFocus) { val _ = it() }
             rule.waitForIdle()
         } else {
             rule.onAllNodesWithTag("game-favorite:mario").assertCountEquals(0)

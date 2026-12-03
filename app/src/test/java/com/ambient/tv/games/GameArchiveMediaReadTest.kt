@@ -96,7 +96,7 @@ class GameArchiveMediaReadTest {
     @Test fun oneSnapshotSurvivesAllReadersAndRejectsRecoveredLength() {
         val media = Source()
         assertThrows(GameArchiveException::class.java) {
-            withArchiveMediaSnapshot(media) { source ->
+            val _ = withArchiveMediaSnapshot(media) { source ->
                 val channel = GameArchives.MediaChannel(source)
                 media.onRead = { media.length = 9 }
                 assertThrows(GameArchiveException::class.java) { channel.read(ByteBuffer.allocate(4)) }
@@ -107,7 +107,7 @@ class GameArchiveMediaReadTest {
             }
         }
         assertThrows(GameArchiveException::class.java) {
-            withArchiveMediaSnapshot(media) {
+            val _ = withArchiveMediaSnapshot(media) {
                 media.length = 9
                 "buffered result"
             }
@@ -159,7 +159,7 @@ class GameArchiveMediaReadTest {
                     }
                 }
                 if (change) {
-                    assertThrows(java.io.IOException::class.java) { run() }
+                    assertThrows(java.io.IOException::class.java) { val _ = run() }
                     assertFalse(content.walkTopDown().any { it.isFile })
                 } else {
                     val result = checkNotNull(run())

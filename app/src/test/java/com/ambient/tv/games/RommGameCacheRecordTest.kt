@@ -164,7 +164,7 @@ class RommGameCacheRecordTest {
             fun attrs(file: File) = Files.readAttributes(file.toPath(),
                 java.nio.file.attribute.BasicFileAttributes::class.java, java.nio.file.LinkOption.NOFOLLOW_LINKS)
             val before = attrs(main)
-            main.readBytes()
+            val _ = main.readBytes()
             assertTrue(sameRommCacheSnapshot(before, attrs(main)))
             main.appendBytes(byteArrayOf(1))
             assertFalse(sameRommCacheSnapshot(before, attrs(main)))

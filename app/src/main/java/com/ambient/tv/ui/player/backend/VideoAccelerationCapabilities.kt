@@ -69,7 +69,7 @@ object VideoAccelerationRuntime {
             try {
                 val device = probeDevice()
                 // Static device facts (decoders, GLES, Vulkan level, ABI) into the diagnostic log.
-                runCatching { com.ambient.tv.diagnostics.DeviceCapabilities.profile(context) }
+                val _ = runCatching { com.ambient.tv.diagnostics.DeviceCapabilities.profile(context) }
                 val mpv = if (MpvBackendAvailability.nativeRuntimeAvailable) {
                     runCatching { MpvNativeBridge.nativeVulkanSupport() }.getOrDefault(0)
                 } else 0

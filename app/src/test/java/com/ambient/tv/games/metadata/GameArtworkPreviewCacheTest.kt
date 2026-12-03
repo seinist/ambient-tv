@@ -63,7 +63,7 @@ class GameArtworkPreviewCacheTest {
             val owner = File(root,key(13)); val moved = File(root,"moved")
             checkIt(owner.renameTo(moved)); owner.mkdir()
             checkIt(cache.publish(old,key(13),{}, {true}) == null)
-            cache.discard(old); checkIt(File(moved,old.file.parentFile.name+"/payload").readText() == "old")
+            cache.discard(old); checkIt(File(moved,old.file.parentFile!!.name+"/payload").readText() == "old")
             val orphan = File(File(root,key(14)).apply {mkdir()},"preview-stage-12345").apply {mkdir()}
             File(orphan,"payload").writeText("orphan"); cache.reconcile { true }; checkIt(!orphan.exists())
             val invalidated = cache.begin(key(15)); invalidated.file.writeText("a")
@@ -88,7 +88,7 @@ class GameArtworkPreviewCacheTest {
             cache.discard(partial); checkIt(!part.exists())
             val orphanTransfer = File(File(root,key(19)).apply {mkdir()},"preview-stage-6789").apply {mkdir()}
             File(orphanTransfer,".artwork-12345.part").writeText("orphan")
-            cache.reconcile { true }; checkIt(!orphanTransfer.exists()); checkIt(!orphanTransfer.parentFile.exists())
+            cache.reconcile { true }; checkIt(!orphanTransfer.exists()); checkIt(!orphanTransfer.parentFile!!.exists())
             val parallelRoot = File(top,"parallel")
             val parallel = GameArtworkPreviewCache(parallelRoot, 10, 1000, 5, 15) { 20_000 }
             val pool = Executors.newFixedThreadPool(8); val gate = CountDownLatch(1)

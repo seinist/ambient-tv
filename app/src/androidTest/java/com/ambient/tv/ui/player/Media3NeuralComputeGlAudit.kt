@@ -211,9 +211,9 @@ internal fun auditMedia3NeuralComputeShaders(context: Context, log: (String) -> 
                 }
             }
         } finally {
-            programs.forEach { runCatching { it.release() } }
-            fbos.forEach { runCatching { GlUtil.deleteFbo(it) } }
-            textures.forEach { runCatching { GlUtil.deleteTexture(it) } }
+            programs.forEach { val _ = runCatching { it.release() } }
+            fbos.forEach { val _ = runCatching { GlUtil.deleteFbo(it) } }
+            textures.forEach { val _ = runCatching { GlUtil.deleteTexture(it) } }
         }
     }
 }

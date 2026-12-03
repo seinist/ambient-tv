@@ -45,7 +45,7 @@ internal object SystemConditionLog {
                     val runtime = Runtime.getRuntime()
                     val info = ActivityManager.MemoryInfo()
                     app.getSystemService(ActivityManager::class.java)?.getMemoryInfo(info)
-                    DiagnosticLog.log(if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL &&
+                    DiagnosticLog.log(if (level >= TRIM_RUNNING_CRITICAL &&
                         level < ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) DiagnosticLevel.WARN else DiagnosticLevel.INFO,
                         "system", memoryTrimLogLine(level,
                             javaUsedMb = (runtime.totalMemory() - runtime.freeMemory()) shr 20, javaMaxMb = runtime.maxMemory() shr 20,
@@ -118,3 +118,7 @@ internal fun processExitLogLine(timestampMs: Long, reason: Int, status: Int, imp
         " pss=${pssKb shr 10} MB rss=${rssKb shr 10} MB process=${processName.orEmpty()}" +
         (description?.takeIf { it.isNotBlank() }?.let { " description=" + it.replace('\n', ' ').take(300) } ?: "")
 }
+
+// Android 14+ no longer delivers this level; older TVs still do, so the check stays.
+@Suppress("DEPRECATION")
+private const val TRIM_RUNNING_CRITICAL = ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL

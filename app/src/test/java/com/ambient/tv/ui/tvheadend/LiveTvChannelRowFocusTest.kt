@@ -55,7 +55,7 @@ class LiveTvChannelRowFocusTest {
             }
         }
         val row = rule.onNodeWithTag("channel")
-        row.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        row.performSemanticsAction(SemanticsActions.RequestFocus) { val _ = it() }
         row.assertIsFocused()
         row.performKeyInput {
             pressKey(Key.DirectionRight)

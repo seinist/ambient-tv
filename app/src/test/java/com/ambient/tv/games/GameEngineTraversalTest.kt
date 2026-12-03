@@ -84,7 +84,7 @@ class GameEngineTraversalTest {
                     var calls = 0
                     try {
                         var observed: Throwable? = null
-                        runCatching {
+                        val _ = runCatching {
                             kotlinx.coroutines.withContext(job) {
                                 observed = runCatching {
                                     collectEngineContent(selected, "quake", 100) { _, _ ->

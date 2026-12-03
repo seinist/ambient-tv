@@ -41,7 +41,7 @@ object PlaybackFallbackNotices {
     /** [scope]: the title (stream URL, game key) or [DEVICE]; repeated calls for it stay silent. */
     fun post(fallback: PlaybackFallback, scope: String?) {
         if (!gate.firstTime(fallback, scope)) return
-        runCatching {
+        val _ = runCatching {
             AppNotifications.post(AppNotice(
                 key = "playback:fallback:" + fallback.name.lowercase(),
                 message = fallback.message,

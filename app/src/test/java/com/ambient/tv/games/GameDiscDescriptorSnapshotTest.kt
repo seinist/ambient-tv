@@ -83,7 +83,7 @@ class GameDiscDescriptorSnapshotTest {
                         override fun length(): Long = super.length() + if (++calls == 2) delta else 0
                     }
                     assertThrows(IOException::class.java) {
-                        readLocalDiscSnapshot(stat, ::size) { Unit }
+                        readLocalDiscSnapshot(stat, ::size) {}
                     }
                 }
             }

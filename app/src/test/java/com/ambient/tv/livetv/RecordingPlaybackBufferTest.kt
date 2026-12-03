@@ -34,7 +34,7 @@ class RecordingPlaybackBufferTest {
             Thread {
                 while (!server.isClosed) {
                     val socket = runCatching { server.accept() }.getOrNull() ?: break
-                    Thread { socket.use { runCatching { serve(it) } } }.apply { isDaemon = true }.start()
+                    Thread { socket.use { val _ = runCatching { serve(it) } } }.apply { isDaemon = true }.start()
                 }
             }.apply { isDaemon = true }.start()
         }

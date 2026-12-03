@@ -14,7 +14,7 @@ class EngineCacheSnapshotTest {
             val marker = File(base, ".engine.complete")
             val assets = (0..63).map { EngineCacheAsset("id1/dir${it / 8}/asset$it.pak", it.toLong(), it * 10L) }
             for (asset in assets) File(root, asset.path).apply {
-                parentFile.mkdirs()
+                parentFile!!.mkdirs()
                 writeBytes(ByteArray(asset.size.toInt()))
             }
             for (count in 1..64) {

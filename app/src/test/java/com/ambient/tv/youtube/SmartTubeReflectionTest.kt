@@ -102,7 +102,7 @@ class SmartTubeReflectionTest {
             return method.invoke(target, *args)
         }
         fun compare(label: String, baselineCall: () -> Int, cachedCall: () -> Int) {
-            repeat(5000) { baselineCall(); cachedCall() }
+            repeat(5000) { val _ = baselineCall(); val _ = cachedCall() }
             var baselineChecksum = 0
             var cachedChecksum = 0
             val baseline = LongArray(5)

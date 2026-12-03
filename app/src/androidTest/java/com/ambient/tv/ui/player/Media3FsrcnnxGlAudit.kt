@@ -414,9 +414,9 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
             GlUtil.checkGlError()
             log("PASS multipass framebuffer and viewport restoration")
         } finally {
-            programs.forEach { runCatching { it.release() } }
-            fbos.forEach { runCatching { GlUtil.deleteFbo(it) } }
-            textures.forEach { runCatching { GlUtil.deleteTexture(it) } }
+            programs.forEach { val _ = runCatching { it.release() } }
+            fbos.forEach { val _ = runCatching { GlUtil.deleteFbo(it) } }
+            textures.forEach { val _ = runCatching { GlUtil.deleteTexture(it) } }
         }
     }
 }

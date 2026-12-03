@@ -162,7 +162,7 @@ class GameCacheManifestIdentityTest {
                     assertEquals("previous", File(detached, marker.name).readText())
                     assertEquals("foreign stage", foreignStage!!.readText())
                 } else if (foreignStage != null) {
-                    assertEquals("bad", foreignStage!!.readText())
+                    assertEquals("bad", foreignStage.readText())
                 } else assertFalse(parent.listFiles()!!.any { it.name.startsWith(".game-manifest-") })
             } finally { base.deleteRecursively() }
         }
@@ -208,7 +208,7 @@ class GameCacheManifestIdentityTest {
             val root = File(base, "content").apply { mkdir() }
             val marker = File(base, ".complete")
             val files = List(512) { n -> File(root, "dir${n / 16}/game$n.bin").apply {
-                parentFile.mkdirs()
+                parentFile!!.mkdirs()
                 writeBytes(ByteArray(n % 13))
             } }
             for (count in listOf(1, 15, 16, 17, 128, 512)) {

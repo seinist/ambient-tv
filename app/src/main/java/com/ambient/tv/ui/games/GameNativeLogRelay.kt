@@ -25,7 +25,7 @@ internal object GameNativeLogRelay {
     /** Called before the core is created, so its start-up messages are kept as well. */
     fun prepare(session: Any) {
         latestSession = session
-        runCatching { LibretroDroid.setDiagnosticLogCapture(DiagnosticLog.enabled) }
+        val _ = runCatching { LibretroDroid.setDiagnosticLogCapture(DiagnosticLog.enabled) }
     }
 
     suspend fun run(session: Any, coreId: String) {
@@ -40,7 +40,7 @@ internal object GameNativeLogRelay {
             // A following game may already have started capturing: leave its queue alone.
             if (latestSession === session) {
                 drain(coreId, written)
-                runCatching { LibretroDroid.setDiagnosticLogCapture(false) }
+                val _ = runCatching { LibretroDroid.setDiagnosticLogCapture(false) }
             }
         }
     }

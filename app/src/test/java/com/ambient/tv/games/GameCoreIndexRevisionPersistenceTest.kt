@@ -211,7 +211,7 @@ class GameCoreIndexRevisionPersistenceTest {
         check(runCatching { store.save(profile, second.copy(digest = "b".repeat(64))) }.exceptionOrNull() is IOException)
         check(store.load(profile) == second)
         check(root.listFiles()!!.none { it.name.endsWith(".tmp") })
-        check(root.parentFile.listFiles()!!.none { it.name.endsWith(".tmp") })
+        check(root.parentFile!!.listFiles()!!.none { it.name.endsWith(".tmp") })
     }
 
     @Test fun independentGuardsSerializeConcurrentProfileUpdates() = fixture { root ->

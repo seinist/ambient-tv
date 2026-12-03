@@ -12,7 +12,7 @@ class GameCacheManifestTest {
         try {
             val content = File(root, "content").apply { mkdir() }
             val marker = File(root, ".single.complete")
-            val file = File(content, "inner/game.gba").apply { parentFile.mkdirs(); writeBytes(ByteArray(16)) }
+            val file = File(content, "inner/game.gba").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(16)) }
             val stamp = "single-v2:16:9:auto"
             marker.writeText("$stamp\ncontent/inner/game.gba\n16")
             assertEquals(file, readSingleStageCacheRecord(marker, content, stamp))
@@ -43,10 +43,10 @@ class GameCacheManifestTest {
             val root = File(base, "content").apply { mkdir() }
             val marker = File(base, ".unpacked")
             for (i in 0..15) {
-                val a = File(root, "Game$i/Tracks/track.bin").apply { parentFile.mkdirs(); writeText("a") }
-                val b = File(root, "game$i/Tracks/other.bin").apply { parentFile.mkdirs(); writeText("b") }
+                val a = File(root, "Game$i/Tracks/track.bin").apply { parentFile!!.mkdirs(); writeText("a") }
+                val b = File(root, "game$i/Tracks/other.bin").apply { parentFile!!.mkdirs(); writeText("b") }
                 // Case-insensitive hosts cannot materialize the conflicting directory pair.
-                if (a.parentFile.canonicalFile == b.parentFile.canonicalFile) continue
+                if (a.parentFile!!.canonicalFile == b.parentFile!!.canonicalFile) continue
                 for (files in listOf(listOf(a, b), listOf(b, a))) {
                     marker.writeText("stamp\n" + files.joinToString("\n") {
                         it.relativeTo(root).invariantSeparatorsPath + "\t1"
@@ -74,7 +74,7 @@ class GameCacheManifestTest {
             val root = File(base, "content").apply { mkdir() }
             val marker = File(base, ".unpacked")
             val files = List(48) { n -> File(root, "dir${n/8}/track$n.bin").apply {
-                parentFile.mkdirs()
+                parentFile!!.mkdirs()
                 writeBytes(ByteArray(n))
             } }
             for (n in 1..48) {

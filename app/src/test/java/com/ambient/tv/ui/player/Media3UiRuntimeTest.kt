@@ -76,7 +76,7 @@ class Media3UiRuntimeTest {
         }
         rule.runOnIdle {
             assertEquals(1920, observed!!.videoFormat!!.width)
-            assertFalse(observed!!.canSeek)
+            assertFalse(observed.canSeek)
             assertEquals(1, listeners.size)
             assertEquals(1, analytics.size)
             video = requireNotNull(video).buildUpon().setWidth(3840).setHeight(2160).build()
@@ -94,7 +94,7 @@ class Media3UiRuntimeTest {
         }
         rule.runOnIdle {
             assertEquals(3840, observed!!.videoFormat!!.width)
-            assertEquals(6, observed!!.audioFormat!!.channelCount)
+            assertEquals(6, observed.audioFormat!!.channelCount)
             val before = formatReads
             repeat(10) { batch(AnalyticsListener.EVENT_AUDIO_POSITION_ADVANCING) }
             assertEquals(before, formatReads)
@@ -104,13 +104,13 @@ class Media3UiRuntimeTest {
         }
         rule.runOnIdle {
             assertNull(observed!!.videoFormat)
-            assertEquals(6, observed!!.audioFormat!!.channelCount)
+            assertEquals(6, observed.audioFormat!!.channelCount)
             audio = null
             batch(AnalyticsListener.EVENT_AUDIO_DISABLED)
         }
         rule.runOnIdle {
             assertNull(observed!!.videoFormat)
-            assertNull(observed!!.audioFormat)
+            assertNull(observed.audioFormat)
             video = Format.Builder().setWidth(1280).setHeight(720).build()
             audio = Format.Builder().setChannelCount(2).build()
             batch(AnalyticsListener.EVENT_VIDEO_DISABLED, AnalyticsListener.EVENT_VIDEO_INPUT_FORMAT_CHANGED,
@@ -118,7 +118,7 @@ class Media3UiRuntimeTest {
         }
         rule.runOnIdle {
             assertEquals(1280, observed!!.videoFormat!!.width)
-            assertEquals(2, observed!!.audioFormat!!.channelCount)
+            assertEquals(2, observed.audioFormat!!.channelCount)
             seekable = true
             speed = 1.5f
             val events = Player.Events(FlagSet.Builder()
@@ -127,7 +127,7 @@ class Media3UiRuntimeTest {
         }
         rule.runOnIdle {
             assertTrue(observed!!.canSeek)
-            assertEquals(1.5f, observed!!.speed, 0f)
+            assertEquals(1.5f, observed.speed, 0f)
             show.value = false
         }
         rule.runOnIdle {
