@@ -269,6 +269,7 @@ private fun GameFailure.titleRes(): Int = when (this) {
     GameFailure.CORE_DOWNLOAD -> R.string.game_failed_core_download
     GameFailure.CORE_INCOMPATIBLE -> R.string.game_failed_core_incompatible
     GameFailure.NO_ABI -> R.string.game_failed_no_abi
+    GameFailure.NO_VULKAN -> R.string.game_failed_no_vulkan
     GameFailure.START, GameFailure.DIRECT_ACCESS -> R.string.game_failed_start
     GameFailure.BIOS_MISSING -> R.string.game_failed_bios_missing
     GameFailure.PREVIOUS_SESSION -> R.string.game_failed_previous_session
