@@ -1,0 +1,47 @@
+package com.ambient.tv.ui.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.ambient.tv.R
+import com.ambient.tv.ui.display.UiResolutionPopup as Popup
+
+/** Shown while SVP settles after it starts; playback continues underneath and keeps focus. */
+@Composable
+internal fun SvpWarmupHint(visible: Boolean) {
+    if (!visible) return
+    val shape = RoundedCornerShape(12.dp)
+    Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, 48),
+        properties = PopupProperties(focusable = false)) {
+        Row(
+            Modifier
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f), shape)
+                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f), shape)
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(stringResource(R.string.player_svp_warmup),
+                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}

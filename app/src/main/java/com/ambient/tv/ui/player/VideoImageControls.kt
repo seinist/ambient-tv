@@ -157,6 +157,8 @@ internal fun MpvRenderOverloadDialog(
         if (!controller.backendUnresponsive) dismissedStall = false
     }
     PreviousPlayerClosingHint(controller.waitingForPreviousPlayer)
+    SvpWarmupHint(controller.svpWarmingUp && !controller.renderOverloaded && !controller.backendUnresponsive &&
+        !controller.waitingForPreviousPlayer)
     val stallShown = controller.backendUnresponsive && !dismissedStall
     // "Warten", Back or the end of the stall puts focus back on the panel row used before.
     val focusReturn = com.ambient.tv.ui.common.rememberDialogFocusReturn(
