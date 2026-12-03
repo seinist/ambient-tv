@@ -93,7 +93,10 @@ class GamePlayerViewModel @Inject constructor(
     val shaderPacks: com.ambient.tv.games.GameShaderPackStore,
     private val remoteData: com.ambient.tv.romm.RommGameData,
     private val rommLibrary: com.ambient.tv.romm.RommLibrary,
+    @dagger.hilt.android.qualifiers.ApplicationContext appContext: android.content.Context,
 ) : ViewModel() {
+    /** Vulkan 1.1 on the device; without it every core starts with OpenGL ES (PackageManager only). */
+    private val deviceGameVulkan = com.ambient.tv.diagnostics.DeviceCapabilities.gameVulkan(appContext)
     private val fileId: String = checkNotNull(saved.get<String>("fileId")) { "fileId" }
     /** A game from a RomM server: its firmware, saves and states are the server's. */
     val remote: Boolean = com.ambient.tv.romm.RommKeys.owns(fileId)
@@ -422,7 +425,8 @@ class GamePlayerViewModel @Inject constructor(
             GameSession(
                 game = game,
                 core = chosen,
-                vulkan = com.ambient.tv.games.GameSettings.state.vulkan(chosen) && (chosen.requiresVulkan || !vulkanFailed),
+                vulkan = com.ambient.tv.games.GameSettings.state.vulkan(chosen) && (chosen.requiresVulkan ||
+                    !vulkanFailed && deviceGameVulkan),
                 coreFile = core,
                 coreStamp = stamp,
                 systemDirectory = systemDirectory,

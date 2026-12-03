@@ -346,6 +346,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             )
     }
     val settings = GameSettings.state
+    // Vulkan 1.1 on the device: the core renderer and the native presentation need it. Without
+    // it these choices are hidden and everything stays on OpenGL ES.
+    val deviceVulkan = remember(context) { com.ambient.tv.diagnostics.DeviceCapabilities.gameVulkan(context) }
+    val nativeShaders = BuildConfig.LIBRASHADER_NATIVE && deviceVulkan
     val gameDisplayProfile = settings.displayProfile(core.id, game.saveKey)
     val shader = settings.shader(system, game.saveKey)
     val shaderIntensity = settings.shaderStrength(system, game.saveKey)
@@ -399,10 +403,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // of the core's graphics API and any live direct-transport changes.
     val sessionOutputRenderer = remember(session) { settings.presentationRenderer(core) }
     val softwareNativeOutput = remember(session) {
-        !session.vulkan && settings.softwareNativePresentation(core, BuildConfig.LIBRASHADER_NATIVE)
+        !session.vulkan && settings.softwareNativePresentation(core, nativeShaders)
     }
     val glesNativeOutput = remember(session) {
-        settings.glesNativePresentation(core, session.vulkan, BuildConfig.LIBRASHADER_NATIVE)
+        settings.glesNativePresentation(core, session.vulkan, nativeShaders)
     }
     // Pixel-format negotiation and the matching GLES conversion are fixed at
     // core startup. Live frame-transport changes may change the copying path,
@@ -2381,7 +2385,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             offered = availability.buttons(),
                         )
                         open == GamePanel.DISPLAY -> {
-                            if (core.hardware && core.supportsVulkan && !core.requiresVulkan && !netplay.busy && !exiting) {
+                            if (core.hardware && core.supportsVulkan && !core.requiresVulkan && deviceVulkan && !netplay.busy && !exiting) {
                                 GamePanelHeading(stringResource(R.string.game_picture_graphics))
                                 listOf(false, true).forEach { vulkan ->
                                     GamePanelChoice(
@@ -2403,7 +2407,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             GamePanelHeading(stringResource(R.string.game_picture_output))
                             GamePresentationRenderer.entries.forEach { choice ->
                                 val available = choice != GamePresentationRenderer.VULKAN ||
-                                    session.vulkan || BuildConfig.LIBRASHADER_NATIVE
+                                    session.vulkan || nativeShaders
                                 GamePanelChoice(
                                     text = stringResource(choice.titleRes),
                                     subtitle = stringResource(if (available) R.string.game_picture_output_hint
@@ -2660,7 +2664,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GameHdrToneMap.entries.filter {
                                     if (!core.hardware) GameVulkanTransferGate.softwareInputChoiceAvailable(
                                         it, toneMap,
-                                        settings.softwareNativePresentation(core, BuildConfig.LIBRASHADER_NATIVE),
+                                        settings.softwareNativePresentation(core, nativeShaders),
                                         displayHdr,
                                     ) else it != GameHdrToneMap.HLG || toneMap == GameHdrToneMap.HLG
                                 }.forEach { choice ->
