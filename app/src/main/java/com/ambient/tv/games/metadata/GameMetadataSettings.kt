@@ -20,7 +20,7 @@ data class GameMetadataOptions(
     val region: String = "eu",
     val language: String = "auto",
     val showScanProgress: Boolean = true,
-    val downloadBackdrops: Boolean = false,
+    val downloadBackdrops: Boolean = true,
     val downloadTitleScreens: Boolean = false,
     val downloadThumbnailPacks: Boolean = false,
     val artworkCacheMb: Int = 0,
