@@ -76,7 +76,7 @@ sealed interface GameUiState {
     data class Failed(val reason: GameFailure, val detail: String? = null) : GameUiState
 }
 
-enum class GameFailure { NOT_FOUND, UNKNOWN_SYSTEM, DIRECT_ACCESS, CORE_DOWNLOAD, CORE_INCOMPATIBLE, NO_ABI, BIOS_MISSING, PREVIOUS_SESSION, START }
+enum class GameFailure { NOT_FOUND, UNKNOWN_SYSTEM, DIRECT_ACCESS, CORE_DOWNLOAD, CORE_INCOMPATIBLE, NO_ABI, NO_VULKAN, BIOS_MISSING, PREVIOUS_SESSION, START }
 
 @HiltViewModel
 class GamePlayerViewModel @Inject constructor(
@@ -311,6 +311,12 @@ class GamePlayerViewModel @Inject constructor(
                 return@operation
             }
             val chosen = resolution.core
+            // A Vulkan-only core (e.g. Cemu) cannot start without Vulkan 1.1: say so instead of failing in the core.
+            if (chosen.requiresVulkan && !deviceGameVulkan) {
+                com.ambient.tv.diagnostics.DiagnosticLog.warn("games", "core=${chosen.id} needs Vulkan 1.1; device has none")
+                publishLaunchState(GameUiState.Failed(GameFailure.NO_VULKAN, chosen.name))
+                return@operation
+            }
             when (resolution) {
                 is GameCoreLaunchResolution.NoAbi -> {
                     publishLaunchState(GameUiState.Failed(GameFailure.NO_ABI, chosen.name))

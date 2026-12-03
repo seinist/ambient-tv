@@ -449,10 +449,13 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-system-emulators-heading") { SettingsSubheader(stringResource(R.string.games_settings_manage_core)) }
                     items(system.cores, key = { "core:" + it.id }) { candidate ->
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val deviceVulkan = remember(context) { com.ambient.tv.diagnostics.DeviceCapabilities.gameVulkan(context) }
+                        val runs = !candidate.requiresVulkan || deviceVulkan
                         SettingsNavigationRow(
                             title = candidate.name,
                             modifier = gamingSettingsFocus(focusMemory, focusPage, "core:" + candidate.id),
-                            summary = stringResource(when {
+                            summary = if (!runs) stringResource(R.string.games_core_needs_vulkan) else stringResource(when {
                                 coreManager.installedPreferredSource(candidate, GameSettings.state.systemCoreSource(system)) != null ->
                                     if (candidate.id in pendingUpdates.coreIds) R.string.games_core_build_update else R.string.games_settings_ready
                                 coreManager.info(candidate) != null -> R.string.games_core_wrong_source

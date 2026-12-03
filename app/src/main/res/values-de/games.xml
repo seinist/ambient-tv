@@ -12,6 +12,8 @@
     <string name="game_failed_unknown_system">Kein passendes Spielsystem gefunden.</string>
     <string name="game_failed_core_download">Der Core konnte nicht geladen werden</string>
     <string name="game_failed_core_incompatible">Der Core läuft auf diesem Gerät nicht</string>
+    <string name="game_failed_no_vulkan">Dieser Core braucht Vulkan – auf diesem Gerät nicht verfügbar</string>
+    <string name="games_core_needs_vulkan">Braucht Vulkan – auf diesem Gerät nicht verfügbar</string>
     <string name="game_failed_no_abi">Für den Prozessor dieses Geräts gibt es keine libretro-Cores</string>
     <string name="game_failed_start">Das Spiel ist nicht gestartet</string>
     <string name="game_error_code">Core-Fehler %1$d</string>
