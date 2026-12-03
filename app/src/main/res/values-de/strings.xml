@@ -1755,6 +1755,9 @@
     <string name="diagnostics_log_hint">Zeichnet Fehler und Abstürze auf.</string>
     <string name="diagnostics_log_enabled">Fehlerprotokoll schreiben</string>
     <string name="diagnostics_log_enabled_hint">Höchstens 3 MB.</string>
+    <string name="diagnostics_log_verbose">Ausführliches Log (30 Min.)</string>
+    <string name="diagnostics_log_verbose_hint">Schreibt zusätzlich MPV-, Media3- und Audio-Ereignisse ausführlich mit. Schaltet sich nach 30 Minuten oder beim Neustart der App selbst aus und kann solange etwas Leistung kosten.</string>
+    <string name="diagnostics_log_verbose_remaining">An · noch %1$d Min.</string>
     <string name="diagnostics_log_size">Aktuelle Größe: %1$s</string>
     <string name="diagnostics_export">Protokoll herunterladen (ZIP)</string>
     <string name="diagnostics_clear">Protokoll löschen</string>

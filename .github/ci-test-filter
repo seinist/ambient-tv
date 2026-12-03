@@ -1,0 +1,3 @@
+com.ambient.tv.ui.player.backend.MpvNativeLogRelayTest
+com.ambient.tv.ui.player.Media3DiagnosticListenerTest
+com.ambient.tv.diagnostics.*

@@ -244,6 +244,8 @@ object PlaybackEngineFactory {
                     createdPlayer = it
                     spectrumAnalyzers[it] = spectrumAnalyzer
                     Media3AudioProcessing.attach(it, audioSession, context)
+                    // Detailed log only: decoder/format/drop/underrun lines, no playback effect.
+                    if (com.ambient.tv.diagnostics.DiagnosticLog.verbose) it.addAnalyticsListener(Media3DiagnosticListener())
                 }
                 .apply {
                     setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
