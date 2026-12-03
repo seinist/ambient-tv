@@ -33,8 +33,14 @@ internal class AudioRouteMonitor(context: Context, private val changed: (AudioRo
         cancel = { task -> handler.removeCallbacks(task) },
         fire = ::refresh)
     private val callback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(devices: Array<out AudioDeviceInfo>) = debouncer.trigger()
-        override fun onAudioDevicesRemoved(devices: Array<out AudioDeviceInfo>) = debouncer.trigger()
+        override fun onAudioDevicesAdded(devices: Array<out AudioDeviceInfo>) {
+            logAudioDevices("added", devices)
+            debouncer.trigger()
+        }
+        override fun onAudioDevicesRemoved(devices: Array<out AudioDeviceInfo>) {
+            logAudioDevices("removed", devices)
+            debouncer.trigger()
+        }
     }
     private val hdmiPlug: BroadcastReceiver?
     init {
@@ -118,4 +124,12 @@ internal class RouteChangeDebouncer(
         if (pending) cancel(task)
         pending = false
     }
+}
+
+/** Diagnostics only: which output devices came or went (type, no names). */
+private fun logAudioDevices(change: String, devices: Array<out AudioDeviceInfo>) {
+    if (!com.ambient.tv.diagnostics.DiagnosticLog.enabled) return
+    val sinks = devices.filter { it.isSink }
+    if (sinks.isEmpty()) return
+    logAudioRouteLine("Audio devices $change: " + sinks.joinToString { "${audioDeviceTypeName(it.type)}#${it.id}" })
 }

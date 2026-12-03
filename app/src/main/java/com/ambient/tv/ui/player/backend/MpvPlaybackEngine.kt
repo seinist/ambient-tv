@@ -683,6 +683,8 @@ internal class MpvPlaybackEngine(
 
     init {
         check(MpvBackendAvailability.nativeRuntimeAvailable) { "MPV native runtime is not bundled for this device" }
+        // Diagnostics only: lets MPV's messages reach the in-app log (no playback option).
+        MpvNativeLogRelay.beforeCreate()
         handle = MpvNativeBridge.nativeCreate()
         check(handle != 0L) { "mpv_create() failed" }
         try {

@@ -1642,6 +1642,26 @@ fun SettingsScreen(
                                             sizeBytes = viewModel.diagnosticLogSizeBytes()
                                         },
                                     )
+                                    var verboseLeftMs by remember { mutableStateOf(com.ambient.tv.diagnostics.DiagnosticLog.verboseRemainingMs()) }
+                                    LaunchedEffect(enabled, verboseLeftMs > 0L) {
+                                        // Refresh the remaining time while the detailed log runs.
+                                        verboseLeftMs = com.ambient.tv.diagnostics.DiagnosticLog.verboseRemainingMs()
+                                        while (verboseLeftMs > 0L) {
+                                            kotlinx.coroutines.delay(30_000L)
+                                            verboseLeftMs = com.ambient.tv.diagnostics.DiagnosticLog.verboseRemainingMs()
+                                        }
+                                    }
+                                    TvSettingRow(
+                                        title = stringResource(R.string.diagnostics_log_verbose),
+                                        body = if (verboseLeftMs > 0L) stringResource(R.string.diagnostics_log_verbose_remaining,
+                                            ((verboseLeftMs + 59_999L) / 60_000L).toInt()) else stringResource(R.string.diagnostics_log_verbose_hint),
+                                        checked = enabled && verboseLeftMs > 0L,
+                                        enabled = enabled,
+                                        onCheckedChange = {
+                                            com.ambient.tv.diagnostics.DiagnosticLog.setVerbose(it)
+                                            verboseLeftMs = com.ambient.tv.diagnostics.DiagnosticLog.verboseRemainingMs()
+                                        },
+                                    )
                                     Text(
                                         stringResource(R.string.diagnostics_log_size, android.text.format.Formatter.formatShortFileSize(LocalContext.current, sizeBytes)),
                                         style = MaterialTheme.typography.bodySmall,
