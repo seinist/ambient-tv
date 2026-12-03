@@ -352,6 +352,7 @@ private fun MpvVideoGroups(
         MpvScalingRows(options, visibility.shaderUpscalers, visibility.upscaler, visibility.downscaler,
             { markMpvImageExplicitChoice(preferences); change(it) },
             hdr = visibility.hdrShaders)
+        if (controller.rgbPlaneRoute()) ImageHint(stringResource(R.string.frame_transport_rgb_chroma_idle))
         upscalerNotNeededHint(scale)?.let { ImageHint(stringResource(it)) }
     }
     val showFilters = visibility.deinterlace || visibility.deband || visibility.shaders

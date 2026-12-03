@@ -71,7 +71,9 @@ class MpvImageShaderCacheTest {
                     val shader = MPV_IMAGE_SHADERS.getValue(key)
                     val file = cache.materialize(shader, profile, gpuNextVulkan = true)
                     assertTrue(file.isFile)
-                    assertEquals(shader.cacheFileName!!.removeSuffix(".glsl") + "_${profile.suffix}.glsl", file.name)
+                    // gpu-next files carry the RGB twin, kept apart from the OpenGL bytes.
+                    assertEquals(shader.cacheFileName!!.removeSuffix(".glsl") + "_rgb_${profile.suffix}.glsl", file.name)
+                    assertTrue(file.readText().contains("//!HOOK RGB"))
                     assertTrue("$key / ${profile.suffix}", mpvCasSourceValid(file.readText(), profile, shader.casBlend))
                     file
                 }
@@ -151,8 +153,8 @@ class MpvImageShaderCacheTest {
         }
 
         assertEquals(listOf(ravu.resourceId, R.raw.quality_cas_hdr, grain.resourceId), requestedResources)
-        assertEquals(listOf(ravu.fileName, "quality_cas_939ed74a_b80_pq1p_full.glsl", grain.cacheFileName), files.map { it.name })
-        assertEquals(raw(ravu.resourceId, ravu.resourceName), files[0].readText())
+        assertEquals(listOf("quality_ravu_lite_r2_cbbabe0a_rgb.glsl", "quality_cas_939ed74a_b80_rgb_pq1p_full.glsl", grain.cacheFileName), files.map { it.name })
+        assertEquals(mpvRgbLumaWrappedSource(raw(ravu.resourceId, ravu.resourceName), ravu.fileName), files[0].readText())
         assertTrue(mpvCasSourceValid(files[1].readText(), profile, cas.casBlend))
         assertEquals(mpvOutputGrainSource(raw(grain.resourceId, grain.resourceName)), files[2].readText())
     }
@@ -220,9 +222,14 @@ class MpvImageShaderCacheTest {
                 val original = raw(shader.resourceId, shader.resourceName)
                 val oldFile = File(directory, shader.fileName).apply { writeText(original) }
                 val upgraded = cache.materialize(shader, null, gpuNextVulkan)
-                assertEquals(oldFile, upgraded)
                 assertNotEquals(original, upgraded.readText())
-                assertEquals(fsrcnnxGlesSource(original), upgraded.readText())
+                if (gpuNextVulkan) {
+                    assertEquals(shader.fileName.removeSuffix(".glsl") + "_rgb.glsl", upgraded.name)
+                    assertEquals(mpvRgbLumaWrappedSource(fsrcnnxGlesSource(original), shader.fileName), upgraded.readText())
+                } else {
+                    assertEquals(oldFile, upgraded)
+                    assertEquals(fsrcnnxGlesSource(original), upgraded.readText())
+                }
             }
         }
     }
@@ -261,8 +268,11 @@ class MpvImageShaderCacheTest {
         for (shader in shaders) {
             val original = raw(shader.resourceId, shader.resourceName)
             val vulkan = cache.materialize(shader, null, gpuNextVulkan = true)
-            assertEquals(shader.fileName, vulkan.name)
-            assertEquals(original, vulkan.readText())
+            // gpu-next: the unchanged network plus its RGB twin (original LUMA passes first, byte-identical).
+            val vulkanSource = mpvRgbLumaWrappedSource(original, shader.fileName)
+            assertEquals(shader.fileName.removeSuffix(".glsl") + "_rgb.glsl", vulkan.name)
+            assertEquals(vulkanSource, vulkan.readText())
+            assertTrue(vulkanSource.startsWith(original))
 
             // An old/partly upgraded install may still contain unadapted code in this variant.
             val staleOpenGl = File(directory, shader.fileName.removeSuffix(".glsl") + "_opengl.glsl")
@@ -272,14 +282,14 @@ class MpvImageShaderCacheTest {
             assertNotEquals(vulkan, openGl)
             assertNotEquals(original, openGl.readText())
             assertEquals(mpvOpenGlShaderAdapter(shader)!!(original), openGl.readText())
-            assertEquals(original, vulkan.readText())
+            assertEquals(vulkanSource, vulkan.readText())
 
             val markerTime = 1_600_000_000_000L
             assertTrue(openGl.setLastModified(markerTime))
             assertEquals(openGl, cache.materialize(shader, null, gpuNextVulkan = false))
             assertEquals(markerTime, openGl.lastModified())
             assertEquals(vulkan, cache.materialize(shader, null, gpuNextVulkan = true))
-            assertEquals(original, vulkan.readText())
+            assertEquals(vulkanSource, vulkan.readText())
         }
         assertFalse(directory.listFiles()!!.any { it.name.endsWith(".pending") })
     }

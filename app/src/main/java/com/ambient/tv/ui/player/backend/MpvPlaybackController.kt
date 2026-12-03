@@ -674,6 +674,7 @@ class MpvPlaybackController(
     fun hardwarePixelFormat(): String? = read("hardwarePixelFormat", null, 750L) { hardwarePixelFormat() }
     fun frameTransportEvidence(): String? = read("frameTransportEvidence", null, 750L) { frameTransportEvidence() }
     fun renderingPasses(): String? = read("renderingPasses", null, 750L) { renderingPasses() }
+    fun rgbPlaneRoute(): Boolean = read("rgbPlaneRoute", false, 750L) { rgbPlaneRoute() }
     fun outputPixelFormat(): String? = read("outputPixelFormat", null, 750L) { outputPixelFormat() }
     fun activeVideoFilters(): String? = read("activeVideoFilters", null, 750L) { activeVideoFilters() }
     fun activeDeinterlace(): String? = read("activeDeinterlace", null, 750L) { activeDeinterlace() }

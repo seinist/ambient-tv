@@ -293,10 +293,14 @@ internal fun mpvCopyBackNeeded(
  * RGB-only MAIN/OUTPUT hooks (including GPU deblock) do not require copy-back.
  * FFmpeg denoise and SVP need CPU-accessible frames before their vf chain can be attached.
  */
-internal fun mpvStartupRequiresCopyBack(effective: MpvImageOptions): Boolean {
+internal fun mpvStartupRequiresCopyBack(effective: MpvImageOptions): Boolean =
+    mpvStartupRequiresCpuFrames(effective) ||
+        mpvImageShaderKeys(effective.normalized(), sdr = true).any { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true }
+
+/** The CPU part of [mpvStartupRequiresCopyBack]: FFmpeg denoise and SVP's vf chain. */
+internal fun mpvStartupRequiresCpuFrames(effective: MpvImageOptions): Boolean {
     val o = effective.normalized()
-    return (o.denoise != "off" && o.frameTransport != "resident") || o.svpMode != "off" ||
-        mpvImageShaderKeys(o, sdr = true).any { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true }
+    return (o.denoise != "off" && o.frameTransport != "resident") || o.svpMode != "off"
 }
 
 /**
@@ -313,7 +317,9 @@ internal fun mpvProcessingNeedsCopyBackReopen(
     deinterlaceEnabled: Boolean,
 ): Boolean = (plan.output == "gpu" && plan.zeroCopy || plan.vulkan && plan.residentInterop) &&
     decoderInUse?.trim() == "mediacodec" &&
-    if (plan.residentPlanes) cpuFilters || deinterlaceEnabled else mpvCopyBackNeeded(shaderKeys, cpuFilters, deinterlaceEnabled)
+    // Resident Vulkan (raw planes or RGB plane with RGB twins) runs every shader without copy-back.
+    if (plan.vulkan && plan.residentInterop) cpuFilters || deinterlaceEnabled
+    else mpvCopyBackNeeded(shaderKeys, cpuFilters, deinterlaceEnabled)
 
 /**
  * A registered shader list can survive in Java while mpv has recreated the GL/Vulkan output.

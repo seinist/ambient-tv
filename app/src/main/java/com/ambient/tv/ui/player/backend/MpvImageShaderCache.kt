@@ -24,8 +24,13 @@ internal class MpvImageShaderCache(
             requireNotNull(casProfile) { "No captured transfer profile available for ${shader.fileName}" }
         } else null
         val openGlVariant = !gpuNextVulkan && mpvOpenGlShaderAdapter(shader) != null
-        val cacheBaseName = if (openGlVariant) shader.fileName.removeSuffix(".glsl") + "_opengl.glsl"
-            else shader.cacheFileName ?: shader.fileName
+        val rgbVariant = gpuNextVulkan && mpvRgbTwin(shader, transferProfile) != MpvRgbTwin.NONE
+        val cacheBaseName = when {
+            openGlVariant -> shader.fileName.removeSuffix(".glsl") + "_opengl.glsl"
+            // gpu-next files carry the RGB twins; keep them apart from the OpenGL bytes.
+            rgbVariant -> (shader.cacheFileName ?: shader.fileName).removeSuffix(".glsl").removeSuffix(".hook") + "_rgb.glsl"
+            else -> shader.cacheFileName ?: shader.fileName
+        }
         val fileName = transferProfile?.let {
             cacheBaseName.removeSuffix(".glsl") + "_" + it.suffix + ".glsl"
         } ?: cacheBaseName
