@@ -237,8 +237,11 @@ class MachineWake @Inject constructor(
                         if (!awake && !request.mac.isNullOrBlank() && !wolManager.wakePossible(request.mac,
                                 request.host?.takeIf(String::isNotBlank), request.wireGuardHost, request.broadcast)) {
                             val outside = wolManager.serverUnreachableFromHere(request.host, request.wireGuardHost)
+                            // wol_not_local_network names the server; without it the text could not be formatted.
                             report(NoticePhase.ERROR,
-                                if (outside) R.string.wol_not_local_network else R.string.wol_network_unavailable)
+                                if (outside) R.string.wol_not_local_network else R.string.wol_network_unavailable,
+                                args = if (outside) listOf(request.subject?.takeIf(String::isNotBlank)
+                                    ?: request.host?.takeIf(String::isNotBlank) ?: request.system) else emptyList())
                             return@withCancellableWake ManualWakeCoordinator.Outcome.FAILED
                         }
                         currentCoroutineContext().ensureActive()

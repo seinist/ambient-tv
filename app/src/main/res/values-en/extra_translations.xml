@@ -90,6 +90,7 @@
     <string name="notice_vpn_connected">VPN connection established</string>
     <string name="wg_test_ok">WireGuard test successful: the server answered the handshake</string>
     <string name="notice_vpn_failed">VPN connection interrupted or unavailable</string>
+    <string name="notice_vpn_config_missing">WireGuard is switched on for these systems but not set up: import a configuration or switch it off</string>
     <string name="notice_vpn_stopped">VPN disconnected</string>
     <string name="notice_network">Network</string>
     <string name="notice_network_lost">No network connection</string>

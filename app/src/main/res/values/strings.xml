@@ -1036,6 +1036,7 @@
     <string name="reason_host">address %1$s not found</string>
     <string name="reason_tls">HTTPS/certificate error, check the HTTPS setting</string>
     <string name="reason_unreachable">no connection to %1$s (server off, wrong port or firewall)</string>
+    <string name="reason_outside_home">%1$s is only reachable at home (turn on the VPN or join the home Wi-Fi)</string>
     <string name="reason_timeout">%1$s did not answer in time</string>
     <string name="reason_not_local">address outside the local network while “Local network only” is on</string>
     <string name="reason_vpn">WireGuard tunnel failed: %1$s</string>
@@ -1950,7 +1951,7 @@
     <string name="sleep_trigger_input">Without input</string>
     <string name="search_source_partial">%1$s: search results are incomplete. Some sources or sections could not be searched.</string>
     <string name="wol_network_unavailable">Wake-on-LAN unavailable: no LAN/Wi-Fi connection or active WireGuard route to this system.</string>
-    <string name="wol_not_local_network">Not woken: %1$s is not in this device\'s local network (for example on the road).</string>
+    <string name="wol_not_local_network">Not woken: %1$s is not in this device\'s local network (for example on the road). Turn on the VPN or join the home Wi-Fi.</string>
     <string name="settings_live_tv_title">Live TV</string>
     <string name="settings_page_live_tv_hint">Timeshift, recordings and programme reminders for live TV.</string>
     <string name="settings_live_reminders">Programme reminders</string>

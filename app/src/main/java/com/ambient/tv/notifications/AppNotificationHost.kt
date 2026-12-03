@@ -69,6 +69,7 @@ fun AppNotificationHost(
     onCancelConnection: ((AppNotice) -> Unit)? = null,
     onRetryConnection: ((AppNotice) -> Unit)? = null,
     canRetryConnection: ((AppNotice) -> Boolean)? = null,
+    onOpenVpnSettings: (() -> Unit)? = null,
 ) {
     val window = remember { Any() }
     DisposableEffect(dialog) {
@@ -232,6 +233,7 @@ fun AppNotificationHost(
     }
     if (showDetails) ConnectionStatusDetails(
         status, reduced, statusUiState::closeDetails, cancel, retry, retryable,
+        onOpenVpnSettings?.let { open -> { statusUiState.closeDetails(); open() } },
     )
 }
 
