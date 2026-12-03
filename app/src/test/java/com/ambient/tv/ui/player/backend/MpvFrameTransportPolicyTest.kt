@@ -97,6 +97,21 @@ class MpvFrameTransportPolicyTest {
         assertFalse(effectiveVlcImageOptions(vlc.copy(frameTransport = "copy", svp = SvpOptions(hardwareResident = true)), false, true).svp.hardwareResident)
     }
 
+    @Test fun automaticTransportUsesSvpZeroCopyOnMpvUnlessStandardWasPicked() {
+        val auto = MpvImageOptions(svpMode = "balanced")
+        assertTrue(effectiveMpvImageOptions(auto, false, true).svp.hardwareResident)
+        // SVP's own "Standard" under Automatisch and a fixed copy-back stay copy-back.
+        val standard = auto.copy(svp = SvpOptions(copyBackChosen = true))
+        assertFalse(effectiveMpvImageOptions(standard, false, true).svp.hardwareResident)
+        assertFalse(effectiveMpvImageOptions(auto.copy(frameTransport = "copy"), false, true).svp.hardwareResident)
+        // Saved options are not rewritten, and VLC keeps its explicit opt-in.
+        assertFalse(auto.svp.hardwareResident)
+        assertFalse(effectiveVlcImageOptions(com.ambient.tv.data.local.VlcImageOptions(svpMode = "balanced"), false, true)
+            .svp.hardwareResident)
+        // Picking Standard after a quality probe must probe again.
+        assertNotEquals(svpProbeOptions(auto.svp), svpProbeOptions(standard.svp))
+    }
+
     @Test fun gpuDenoiseHasCpuFallbackAndDoesNotRunOnHdr() {
         val o = resident.copy(denoise = "medium")
         assertTrue("denoise_medium" in mpvImageShaderKeys(o, true))

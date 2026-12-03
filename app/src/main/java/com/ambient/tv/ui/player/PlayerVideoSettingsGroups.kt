@@ -411,7 +411,7 @@ private fun MpvVideoGroups(
         if (section == "svp" && controller.supportsGpuFilters) SparsamOverrideNotice(forSvp = true)
         if (section == "svp") SvpMainPage(options.svpMode, options.svp, changeSvp,
             svpUiUnavailable(controller.supportsGpuFilters, LocalPerformanceProfile.current.allowSvpInterpolation),
-            controller::svpState, options.frameTransport, onOpenSvpAdvanced)
+            controller::svpState, options.frameTransport, onOpenSvpAdvanced, autoResident = true)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }
     if (section == "color" && visibility.picture) {

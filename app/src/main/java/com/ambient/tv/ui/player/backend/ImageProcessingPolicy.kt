@@ -721,7 +721,7 @@ internal fun effectiveMpvImageOptions(
     allowSvp: Boolean = false,
     cheapDefaults: Boolean = reducedEffects,
 ): MpvImageOptions {
-    val o = options.normalized().let { it.copy(svp = it.svp.withFrameTransport(it.frameTransport)) }
+    val o = options.normalized().let { it.copy(svp = it.svp.withFrameTransport(it.frameTransport, autoResident = true)) }
         .let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
     if (!reducedEffects && !cheapDefaults) return o
     val d = MpvImageOptions()
