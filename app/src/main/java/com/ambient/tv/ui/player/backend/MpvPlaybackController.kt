@@ -278,7 +278,7 @@ class MpvPlaybackController(
             hdrGpuFailure = player.hdrGpuFailure, sourceSdrConfirmed = player.sourceSdrConfirmed,
             dolbyVisionDetected = player.dolbyVisionDetected, hdrPassthroughVulkan = player.hdrPassthroughVulkan,
             hdrPassthroughConfirmed = player.hdrPassthroughConfirmed, hdrDisplaySwitched = player.hdrDisplaySwitched,
-            overloadDropPercent = player.overloadDropPercent, renderOverloaded = player.renderOverloaded, canReduceAfterOverload = player.canReduceAfterOverload,
+            overloadDropPercent = player.overloadDropPercent, renderOverloaded = player.renderOverloaded, svpWarmingUp = player.svpWarmingUp, canReduceAfterOverload = player.canReduceAfterOverload,
             overloadContinueSignature = player.overloadContinueSignature, renderCheckSignature = player.renderCheckSignature,
             mediaInfoGeneration = player.mediaInfoGeneration, reopenGeneration = player.reopenGeneration,
             restoredOutputAudioSelection = player.restoredOutputAudioSelection,
@@ -359,6 +359,8 @@ class MpvPlaybackController(
     val hdrDisplaySwitched get() = state.hdrDisplaySwitched.takeIf { hdrPassthroughConfirmed }
     val overloadDropPercent get() = state.overloadDropPercent
     val renderOverloaded get() = state.renderOverloaded
+    /** SVP start-up window while playing: the player shows a short hint instead of judging drops. */
+    val svpWarmingUp get() = state.svpWarmingUp && state.wantsToPlay
     val canReduceAfterOverload get() = state.canReduceAfterOverload
     private var acceptedOverloadSignature: String? = null
     val overloadContinueSignature get() = acceptedOverloadSignature ?: state.overloadContinueSignature
@@ -729,6 +731,7 @@ private data class MpvEngineState(
     val hdrDisplaySwitched: Boolean? = null,
     val overloadDropPercent: Double? = null,
     val renderOverloaded: Boolean = false,
+    val svpWarmingUp: Boolean = false,
     val canReduceAfterOverload: Boolean = false,
     val overloadContinueSignature: String? = null,
     val renderCheckSignature: String? = null,

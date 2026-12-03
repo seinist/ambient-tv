@@ -246,6 +246,8 @@ class ImageProcessingPolicyTest {
         assertEquals(3, mpvRenderWarmupSeconds(false))
         assertEquals(6.0, mpvRenderSampleSeconds(false), 0.0)
         assertEquals(1, mpvRenderWarmupSeconds(true))
+        // SVP settles longer than the fast sample's one second before drops count.
+        assertEquals(4, MPV_SVP_WARMUP_SECONDS)
         assertEquals(2.0, mpvRenderSampleSeconds(true), 0.0)
         // 10% of a 2s SVP sample at 60fps is 12 frames.
         assertFalse(mpvRenderOverloaded(12, 60.0, 2.0))

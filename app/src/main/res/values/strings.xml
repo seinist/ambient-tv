@@ -1998,6 +1998,7 @@
     <string name="settings_next_up_credits_delay_hint">Countdown during credits. Back cancels.</string>
     <string name="next_up_keep_watching">Keep watching (Back)</string>
     <string name="audio_output_release_pending">Closing the previous player…</string>
+    <string name="player_svp_warmup">Preparing motion smoothing …</string>
     <string name="audio_output_release_failed">The previous player could not be closed.</string>
     <string name="audio_output_config_failed">The audio output could not be configured.</string>
     <string name="settings_display_allow_high_double">Allow 100/120 Hz (50→100, 60→120 Hz)</string>

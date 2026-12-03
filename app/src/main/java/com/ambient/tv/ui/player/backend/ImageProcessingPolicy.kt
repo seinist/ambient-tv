@@ -196,6 +196,13 @@ internal fun mpvSvpNativeOverloaded(bypassReason: Int, nativeCostUs: Long, secon
  */
 internal fun mpvRenderWarmupSeconds(fastSample: Boolean): Int = if (fastSample) 1 else 3
 
+/**
+ * Settling time before frame drops count once SVP starts: clocks ramp up, the GPU pipeline is
+ * built and motion analysis fills its history. Drops in this window are start-up, not overload.
+ * The immediate native bypass check is not affected.
+ */
+internal const val MPV_SVP_WARMUP_SECONDS = 4
+
 internal fun mpvRenderSampleSeconds(fastSample: Boolean, configuredSeconds: Int = 0): Double =
     if (configuredSeconds in 2..60) configuredSeconds.toDouble() else if (fastSample) 2.0 else 6.0
 

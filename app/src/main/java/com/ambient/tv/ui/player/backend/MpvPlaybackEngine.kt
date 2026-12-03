@@ -618,6 +618,11 @@ internal class MpvPlaybackEngine(
         private set
     var renderOverloaded by mutableStateOf(false)
         private set
+    /** SVP has just started and its settling window has not passed its first check yet. */
+    var svpWarmingUp by mutableStateOf(false)
+        private set
+    /** Identifies the render check that owns [svpWarmingUp]; a replaced check must not clear its successor's. */
+    private var svpWarmupCheck = 0L
     /**
      * "Keep watching anyway" holds for exactly these settings: the render-check signature that
      * overloaded. Any filter change produces a new signature and checking resumes.
@@ -1710,6 +1715,7 @@ internal class MpvPlaybackEngine(
         renderCheckSignature = signature
         renderCheckJob?.cancel()
         renderCheckJob = null
+        svpWarmingUp = false
         if (signature == null || signature == overloadSuspendedSignature) return
         val svpAtStart = "plex-svp" in activeCpuImageFilters
         val fastSample = svpAtStart || mpvFastRenderSample(
@@ -1717,10 +1723,13 @@ internal class MpvPlaybackEngine(
             deinterlaceFilter = deinterlaceFilterKey,
             heavyScalerLoaded = mpvHeavyScalerLoaded(effective.scaler, loadedShaderKeys),
         )
-        val warmup = mpvRenderWarmupSeconds(fastSample)
+        val warmup = if (svpAtStart) MPV_SVP_WARMUP_SECONDS else mpvRenderWarmupSeconds(fastSample)
         val sampleSeconds = mpvRenderSampleSeconds(fastSample, videoImagePreferences(context).frameDropTestSeconds)
         val verdictSecond = warmup + sampleSeconds.toInt()
+        svpWarmingUp = svpAtStart
+        val warmupCheck = ++svpWarmupCheck
         renderCheckJob = imageScope.launch {
+            try {
             var steadySeconds = 0
             var baseline = 0L
             var costBaseline = 0L
@@ -1797,6 +1806,7 @@ internal class MpvPlaybackEngine(
                     return@launch
                 }
                 if (!reachedVerdict) continue
+                if (svpWarmupCheck == warmupCheck) svpWarmingUp = false
                 // Content complexity and thermal pressure can change after the initial sample.
                 if (qualityProbePending()) {
                     if (svpQualityProbeFailed) return@launch
@@ -1807,6 +1817,10 @@ internal class MpvPlaybackEngine(
                 steadySeconds = warmup
                 baseline = dropped
                 costBaseline = nativeCost
+            }
+            } finally {
+                // Overload or the end of this check ends the start-up hint, unless a newer check owns it.
+                if (svpWarmupCheck == warmupCheck) svpWarmingUp = false
             }
         }
     }
