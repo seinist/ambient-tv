@@ -414,6 +414,9 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
     var failed by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<Pair<GameCore, GameCoreSource>?>(null) }
     var confirmBuildbot by remember { mutableStateOf<GameCore?>(null) }
+    /** Core whose builds dialog is open, and the file its games currently start with. */
+    var managing by remember { mutableStateOf<GameCore?>(null) }
+    var managingActivePath by remember { mutableStateOf<String?>(null) }
     /** "Update all loaded cores": the core being checked, then the result line. */
     var updatingAll by remember { mutableStateOf(false) }
     var updateAllStatus by remember { mutableStateOf<String?>(null) }
@@ -515,11 +518,46 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
             },
         )
     }
+    /** Brings the listed loaded builds of [core] to the newest signed build; never switches the build. */
+    fun updateCore(core: GameCore, sources: List<GameCoreSource>) {
+        failed = null
+        downloads[core.id] = null
+        scope.launch {
+            try {
+                for (slot in sources) cores.download(core, slot) { value -> downloads[core.id] = value }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                failed = context.getString(R.string.games_core_download_failed, core.name, error.message.orEmpty())
+            } finally {
+                downloads.remove(core.id)
+                version++
+                recheckUpdates()
+            }
+        }
+    }
+    managing?.let { core ->
+        GamesCoreBuildsDialog(
+            core = core,
+            version = version,
+            activePath = managingActivePath,
+            downloading = core.id in downloads || updatingAll,
+            onDismiss = { managing = null },
+            onLoad = { build -> managing = null; download(core, build) },
+            onRollback = { build ->
+                if (!cores.rollback(core, build)) failed = context.getString(R.string.games_core_rollback_failed, core.name)
+                version++
+                recheckUpdates()
+            },
+            onRemove = { build -> managing = null; removing = core to build },
+        )
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
-        SettingsSubheader(stringResource(R.string.games_cores))
-        SettingsHint(stringResource(R.string.games_cores_hint))
-        val source = system?.let { GameSettings.state.systemCoreSource(it) } ?: GameSettings.state.coreSource
+        // The build is chosen per system (and per game); here it is only displayed and maintained.
+        val source = system?.let { GameSettings.state.systemCoreSource(it) } ?: GameCoreSource.AUTO
         if (onlyCoreId == null) {
+            SettingsSubheader(stringResource(R.string.games_cores))
+            SettingsHint(stringResource(R.string.games_cores_hint))
             val strategy = GameSettings.state.coreStrategy
             SettingsSelect(
                 label = stringResource(R.string.games_core_strategy),
@@ -532,27 +570,11 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                             GameCoreStrategy.PERFORMANCE -> R.string.games_core_strategy_performance
                             GameCoreStrategy.ACCURACY -> R.string.games_core_strategy_accuracy
                         }),
-                        selected = option == strategy && source == GameCoreSource.AUTO,
+                        selected = option == strategy,
                         onClick = { GameSettings.update { it.withCoreStrategy(option) } },
                     )
                 },
             )
-            // Global source restriction remains separate from the automatic policy.
-            SettingsSelect(
-                label = stringResource(R.string.games_core_source),
-                description = stringResource(R.string.games_core_public_profiles_hint),
-                options = GameCoreSource.regular.map { option ->
-                    SettingsSelectOption(
-                        text = stringResource(option.titleRes()),
-                        selected = option == source,
-                        enabled = option.supportsSelectionAbi(cores.abi) &&
-                            (option == GameCoreSource.AUTO || option == GameCoreSource.BUILDBOT || entry.channel().available),
-                        onClick = { GameSettings.update { it.withCoreSource(option) } },
-                    )
-                },
-            )
-        }
-        if (onlyCoreId == null) {
             // Only cores that are already loaded can be updated; without any the button is off.
             // Checked off the main thread: each slot lookup validates the installed binary.
             val anyLoaded by androidx.compose.runtime.produceState(initialValue = false, version) {
@@ -582,28 +604,27 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
         ordered.forEach { core ->
             key(core.id) {
                 val systems = GameSystems.alphabetical.filter { system -> system.cores.any { it.id == core.id } }.joinToString(", ") { it.name }
-                val variants = GameCoreSource.regular.filter { candidate ->
-                    cores.abi?.let { candidate.supportsCore(core, it) } == true
+                // The build a game of this scope starts with; null when none of the fitting builds is loaded.
+                val activeSource = remember(version, source) { cores.installedPreferredSource(core, source) }
+                val info = remember(version, activeSource) { activeSource?.let { cores.info(core, it) } }
+                val loadedBuilds = remember(version) { coreBuilds(cores, core).count { cores.info(core, it) != null } }
+                val signedSlots = remember(version) {
+                    cores.installedUpdatableSources(core).filter { it != GameCoreSource.BUILDBOT }
                 }
-                var managementSource by remember(core.id, source) {
-                    mutableStateOf(source.takeIf { it in variants } ?: GameCoreSource.AUTO)
+                val buildbotLoaded = remember(version) { GameCoreSource.BUILDBOT in cores.installedUpdatableSources(core) }
+                /** Per loaded signed build: newer build offered (true), current (false), unknown (null). Null map: checking. */
+                val updateState by androidx.compose.runtime.produceState<Map<GameCoreSource, Boolean?>?>(null, version, core.id) {
+                    value = signedSlots.associateWith { slot ->
+                        try {
+                            cores.updateAvailable(core, slot)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
                 }
-                val actualSource = remember(version, managementSource) {
-                    if (managementSource == GameCoreSource.AUTO) cores.installedPreferredSource(core, managementSource) ?: managementSource
-                    else managementSource
-                }
-                val otherInstalled = remember(version, actualSource) {
-                    // Resolve real signed/external origins before AUTO's shared
-                    // local slot, so a baseline or legacy Buildbot binary is
-                    // never presented as a fourth "Automatic" binary type.
-                    (GameCoreSource.publicVariants + GameCoreSource.BUILDBOT +
-                        GameCoreSource.storageSources.filter { it !in GameCoreSource.regular } +
-                        GameCoreSource.AUTO)
-                        .filter { cores.file(core, it).path != cores.file(core, actualSource).path && cores.info(core, it) != null }
-                        .distinctBy { cores.file(core, it).path }
-                }
-                val info = remember(version, actualSource) { cores.info(core, actualSource) }
-                val matchesSource = remember(version, actualSource) { cores.installed(core, actualSource) != null }
+                val pending = updateState.orEmpty().filterValues { it == true }.keys.toList()
                 val progress = downloads[core.id]
                 val downloading = core.id in downloads
                 SettingsGroup(
@@ -611,6 +632,7 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     subtitle = when {
                         downloading -> progress?.let { stringResource(R.string.game_progress, (it * 100).roundToInt()) }
                             ?: stringResource(R.string.game_core_loading, core.name)
+                        info == null && loadedBuilds > 0 -> stringResource(R.string.games_core_wrong_source)
                         info == null -> stringResource(R.string.games_core_missing)
                         info.origin == GameCoreManager.SOURCE_UNKNOWN -> stringResource(R.string.games_core_from_unknown)
                         info.origin == GameCoreManager.SOURCE_BUILDBOT ->
@@ -630,66 +652,160 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     collapsible = onlyCoreId == null,
                 ) {
                     SettingsHint(stringResource(R.string.games_core_summary, systems, core.license))
-                    SettingsSelect(
-                        label = stringResource(R.string.games_core_variant),
-                        description = stringResource(R.string.games_core_public_profiles_hint),
-                        options = variants.map { variant ->
-                            SettingsSelectOption(
-                                text = stringResource(variant.titleRes()),
-                                selected = variant == managementSource,
-                                enabled = !downloading && (variant == GameCoreSource.AUTO || variant == GameCoreSource.BUILDBOT ||
-                                    entry.channel().available || cores.installed(core, variant) != null),
-                                onClick = { managementSource = variant },
-                            )
+                    if (activeSource != null) SettingsHint(stringResource(R.string.games_core_status_active,
+                        coreBuildLabel(activeSource)))
+                    val status = when {
+                        signedSlots.isEmpty() && buildbotLoaded -> R.string.games_core_status_unversioned
+                        signedSlots.isEmpty() -> null
+                        updateState == null -> R.string.games_core_status_checking
+                        pending.isNotEmpty() -> null
+                        updateState.orEmpty().values.any { it == null } -> R.string.games_core_status_unknown
+                        else -> R.string.games_core_status_current
+                    }
+                    if (pending.isNotEmpty()) SettingsHint(stringResource(R.string.games_core_status_update,
+                        pending.map { coreBuildLabel(it) }.joinToString(", ")))
+                    else status?.let { SettingsHint(stringResource(it)) }
+                    val abiFits = cores.abi?.let { core.supportedAbis.isEmpty() || it in core.supportedAbis } == true
+                    if (activeSource == null) SettingsActionRow {
+                        TvActionButton(
+                            text = stringResource(R.string.game_core_load),
+                            loading = downloading,
+                            enabled = !downloading && !updatingAll && abiFits &&
+                                (source == GameCoreSource.AUTO || source == GameCoreSource.BUILDBOT || entry.channel().available),
+                            onClick = { download(core, source) },
+                        )
+                    } else if (pending.isNotEmpty() || downloading) SettingsActionRow {
+                        TvActionButton(
+                            text = stringResource(R.string.games_core_update_now),
+                            loading = downloading,
+                            enabled = !downloading && !updatingAll && abiFits,
+                            onClick = { updateCore(core, pending) },
+                        )
+                    }
+                    SettingsNavigationRow(
+                        title = stringResource(R.string.games_core_manage_builds),
+                        summary = stringResource(R.string.games_core_builds_loaded, loadedBuilds),
+                        enabled = !downloading && !updatingAll && cores.abi != null,
+                        onClick = {
+                            managingActivePath = activeSource?.let { cores.file(core, it).path }
+                            managing = core
                         },
                     )
-                    if (info != null && actualSource != managementSource) SettingsHint(stringResource(
-                        R.string.games_core_source_fallback, stringResource(actualSource.titleRes()),
-                    ))
-                    if (info != null && !matchesSource) SettingsHint(stringResource(
-                        R.string.games_core_source_mismatch, stringResource(managementSource.titleRes()),
-                    ))
-                    SettingsActionRow {
-                        TvActionButton(
-                            text = stringResource(if (matchesSource) R.string.games_core_update else R.string.game_core_load),
-                            loading = downloading,
-                            enabled = !downloading && !updatingAll && cores.abi?.let { core.supportedAbis.isEmpty() || it in core.supportedAbis } == true &&
-                                (managementSource == GameCoreSource.AUTO || managementSource == GameCoreSource.BUILDBOT || entry.channel().available),
-                            onClick = { download(core, managementSource) },
-                        )
-                        if (remember(version, actualSource) { cores.canRollback(core, actualSource) }) TvActionButton(
-                            text = stringResource(R.string.games_core_rollback),
-                            enabled = !downloading,
-                            onClick = {
-                                if (!cores.rollback(core, actualSource)) {
-                                    failed = context.getString(R.string.games_core_rollback_failed, core.name)
-                                }
-                                version++
-                            },
-                        )
-                        if (info != null) TvActionButton(
-                            text = stringResource(R.string.game_core_remove),
-                            enabled = !downloading,
-                            onClick = { removing = core to actualSource },
-                        )
-                    }
-                    otherInstalled.forEach { variant ->
-                        val label = when {
-                            variant == GameCoreSource.AUTO -> stringResource(R.string.games_core_local_import_slot)
-                            variant in GameCoreSource.regular -> stringResource(variant.titleRes())
-                            else -> stringResource(R.string.games_core_archived_variant, variant.experimentalProfile.orEmpty())
-                        }
-                        val size = android.text.format.Formatter.formatShortFileSize(context, cores.file(core, variant).length())
-                        SettingsNavigationRow(
-                            title = label,
-                            summary = stringResource(R.string.games_storage_core_variant, size),
-                            enabled = !downloading,
-                            onClick = { removing = core to variant },
-                        )
-                    }
                     if (info != null) GameCoreOptionsSettings(core, cores.declaredOptions(core))
                 }
             }
+        }
+    }
+}
+
+/** Every build of [core] the builds dialog lists: the offered ones, then other loaded ones (archived, imported). */
+private fun coreBuilds(cores: GameCoreManager, core: GameCore): List<GameCoreSource> {
+    val abi = cores.abi ?: return emptyList()
+    val offered = (GameCoreSource.publicVariants + GameCoreSource.BUILDBOT).filter { it.supportsCore(core, abi) }
+    val offeredPaths = offered.filter { cores.info(core, it) != null }.map { cores.file(core, it).path }.toSet()
+    val extra = (GameCoreSource.storageSources.filter { it !in GameCoreSource.regular } + GameCoreSource.AUTO)
+        .filter { cores.info(core, it) != null && cores.file(core, it).path !in offeredPaths }
+        .distinctBy { cores.file(core, it).path }
+    return offered + extra
+}
+
+@Composable
+private fun coreBuildLabel(build: GameCoreSource): String = when {
+    build == GameCoreSource.AUTO -> stringResource(R.string.games_core_local_import_slot)
+    build in GameCoreSource.regular -> stringResource(build.titleRes())
+    else -> stringResource(R.string.games_core_archived_variant, build.experimentalProfile.orEmpty())
+}
+
+/** All builds of one core with their state; a selected build offers load/update, restore and remove. */
+@Composable
+private fun GamesCoreBuildsDialog(
+    core: GameCore,
+    version: Int,
+    activePath: String?,
+    downloading: Boolean,
+    onDismiss: () -> Unit,
+    onLoad: (GameCoreSource) -> Unit,
+    onRollback: (GameCoreSource) -> Unit,
+    onRemove: (GameCoreSource) -> Unit,
+) {
+    val context = LocalContext.current
+    val entry = gamesEntryPoint()
+    val cores = entry.cores()
+    var selected by remember(core.id) { mutableStateOf<GameCoreSource?>(null) }
+    val builds = remember(version, core.id) { coreBuilds(cores, core) }
+    val loaded = remember(version, core.id) { builds.filter { cores.info(core, it) != null }.toSet() }
+    /** Loaded signed builds: newer build offered (true), current (false), unknown (null). */
+    val updates by androidx.compose.runtime.produceState<Map<GameCoreSource, Boolean?>>(emptyMap(), version, core.id) {
+        value = loaded.filter { it in GameCoreSource.publicVariants }.associateWith { build ->
+            try {
+                cores.updateAvailable(core, build)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+    @Composable
+    fun state(build: GameCoreSource): String = when {
+        build !in loaded -> stringResource(R.string.games_core_missing)
+        build == GameCoreSource.BUILDBOT -> stringResource(R.string.games_core_status_unversioned)
+        build !in GameCoreSource.publicVariants -> stringResource(R.string.games_core_build_loaded)
+        build !in updates -> stringResource(R.string.games_core_status_checking)
+        updates[build] == true -> stringResource(R.string.games_core_build_update)
+        updates[build] == false -> stringResource(R.string.games_core_status_current)
+        else -> stringResource(R.string.games_core_status_unknown)
+    }
+    val current = selected
+    com.ambient.tv.ui.common.AppDialog(
+        title = if (current == null) core.name else core.name + " · " + coreBuildLabel(current),
+        onDismiss = { if (selected != null) selected = null else onDismiss() },
+        footer = {
+            TvActionButton(stringResource(R.string.back), onClick = { if (selected != null) selected = null else onDismiss() })
+        },
+    ) {
+        if (current == null) {
+            SettingsHint(stringResource(R.string.games_core_builds_hint))
+            builds.forEach { build ->
+                val size = if (build in loaded)
+                    android.text.format.Formatter.formatShortFileSize(context, cores.file(core, build).length()) else null
+                SettingsNavigationRow(
+                    title = coreBuildLabel(build),
+                    summary = listOfNotNull(
+                        stringResource(R.string.games_core_build_in_use).takeIf { build in loaded && cores.file(core, build).path == activePath },
+                        state(build),
+                        size,
+                    ).joinToString(" · "),
+                    enabled = !downloading,
+                    onClick = { selected = build },
+                )
+            }
+        } else {
+            SettingsHint(state(current))
+            val signedOffered = current in GameCoreSource.publicVariants
+            val canFetch = current == GameCoreSource.BUILDBOT || (signedOffered && entry.channel().available)
+            when {
+                current !in loaded && canFetch -> SettingsNavigationRow(
+                    title = stringResource(R.string.game_core_load),
+                    enabled = !downloading,
+                    onClick = { selected = null; onLoad(current) },
+                )
+                current == GameCoreSource.BUILDBOT || (signedOffered && updates[current] == true) -> SettingsNavigationRow(
+                    title = stringResource(if (current == GameCoreSource.BUILDBOT) R.string.games_core_update else R.string.games_core_update_now),
+                    enabled = !downloading,
+                    onClick = { selected = null; onLoad(current) },
+                )
+            }
+            if (remember(version, current) { cores.canRollback(core, current) }) SettingsNavigationRow(
+                title = stringResource(R.string.games_core_rollback),
+                enabled = !downloading,
+                onClick = { selected = null; onRollback(current) },
+            )
+            if (current in loaded) SettingsNavigationRow(
+                title = stringResource(R.string.game_core_remove),
+                enabled = !downloading,
+                onClick = { selected = null; onRemove(current) },
+            )
         }
     }
 }

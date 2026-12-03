@@ -103,7 +103,8 @@ private fun CoreSelector(
         else currentCore.name + " · " + sourceLabel
     SettingsNavigationRow(
         title = stringResource(R.string.games_core_selector),
-        summary = if (inherited) stringResource(R.string.games_core_source_inherit, summary) else summary,
+        // Systems only inherit the automatic choice now; for them inheriting reads as "Automatic".
+        summary = if (inherited && gameScope) stringResource(R.string.games_core_source_inherit, summary) else summary,
         onClick = {
             selectedCore = null
             selectedSource = null
@@ -135,14 +136,18 @@ private fun CoreSelector(
     ) {
         when {
             core == null -> {
-                SettingsNavigationRow(
-                    title = stringResource(if (gameScope) R.string.game_info_core_system_default else R.string.games_core_global_default),
+                if (gameScope) SettingsNavigationRow(
+                    title = stringResource(R.string.game_info_core_system_default),
                     summary = if (inherited) stringResource(R.string.games_core_selected) else null,
                     onClick = { onInherit(); close() },
                 )
                 SettingsNavigationRow(
                     title = stringResource(R.string.games_core_source_auto),
-                    summary = stringResource(R.string.games_core_source_auto_hint),
+                    summary = listOfNotNull(
+                        // A system without own choice plays automatically.
+                        stringResource(R.string.games_core_selected).takeIf { !gameScope && inherited },
+                        stringResource(R.string.games_core_source_auto_hint),
+                    ).joinToString(" · "),
                     onClick = { onAutomatic(); close() },
                 )
                 SettingsHint(system.name)

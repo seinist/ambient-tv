@@ -46,4 +46,13 @@ class GamePackageUpdatesTest {
         assertFalse(GamePackageUpdateState().any)
         assertTrue(GamePackageUpdateState(shaders = true).any)
     }
+
+    @Test
+    fun coreIdsComeFromTheCoreEntriesOfAFinding() {
+        assertEquals(setOf("snes9x", "mgba"),
+            packageUpdateCoreIds(listOf("snes9x/ambient", "mgba/optimized", "snes9x/optimized-a57", "shader:abc")))
+        assertEquals(emptySet<String>(), packageUpdateCoreIds(listOf("shader:abc", "")))
+        val previous = GamePackageUpdateState(cores = 1, coreIds = setOf("mgba"))
+        assertEquals(setOf("mgba"), mergePackageUpdateState(previous, cores = null, shaders = true)!!.coreIds)
+    }
 }

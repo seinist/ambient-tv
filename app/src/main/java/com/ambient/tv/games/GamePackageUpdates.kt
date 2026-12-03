@@ -15,7 +15,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Newer signed builds exist for packages that are already installed. */
-data class GamePackageUpdateState(val cores: Int = 0, val shaders: Boolean = false) {
+data class GamePackageUpdateState(
+    val cores: Int = 0,
+    val shaders: Boolean = false,
+    /** Ids of the cores with at least one loaded build that has a newer signed build. */
+    val coreIds: Set<String> = emptySet(),
+) {
     val any: Boolean get() = cores > 0 || shaders
 }
 
@@ -35,7 +40,11 @@ internal fun mergePackageUpdateState(
     previous: GamePackageUpdateState, cores: Int?, shaders: Boolean?,
 ): GamePackageUpdateState? =
     if (cores == null && shaders == null) null
-    else GamePackageUpdateState(cores ?: previous.cores, shaders ?: previous.shaders)
+    else GamePackageUpdateState(cores ?: previous.cores, shaders ?: previous.shaders, previous.coreIds)
+
+/** Core ids of the "core/slot" entries in a finding (shader entries are skipped). */
+internal fun packageUpdateCoreIds(entries: List<String>): Set<String> =
+    entries.filterNot { it.startsWith("shader:") }.mapNotNull { it.substringBefore('/', "").ifEmpty { null } }.toSet()
 
 /**
  * Looks, at most once a day, whether the signed channels offer newer builds of retro cores and
@@ -61,16 +70,18 @@ class GamePackageUpdates @Inject constructor(
     suspend fun check(force: Boolean = false, includeCores: Boolean = true, includeShaders: Boolean = true): GamePackageUpdateState? =
         mutex.withLock {
             withContext(Dispatchers.IO) {
-                val previous = GamePackageUpdateState(prefs.getInt(KEY_CORES, 0), prefs.getBoolean(KEY_SHADERS, false))
+                val known = prefs.getString(KEY_FINDING, "").orEmpty().split('|').filter { it.isNotEmpty() }
+                val previous = GamePackageUpdateState(prefs.getInt(KEY_CORES, 0), prefs.getBoolean(KEY_SHADERS, false),
+                    packageUpdateCoreIds(known))
                 mutable.value = previous
                 val now = System.currentTimeMillis()
                 if (!force && !packageUpdateCheckDue(now, prefs.getLong(KEY_CHECKED_AT, 0L), INTERVAL_MS)) return@withContext null
                 val pendingCores = if (includeCores) attempt { pendingCores() } else null
                 val pendingShader = if (includeShaders) attempt { pendingShaderDigest() } else null
-                val found = mergePackageUpdateState(previous, pendingCores?.size, pendingShader?.let { it.isNotEmpty() })
+                val merged = mergePackageUpdateState(previous, pendingCores?.size, pendingShader?.let { it.isNotEmpty() })
                     ?: return@withContext null
+                val found = if (pendingCores == null) merged else merged.copy(coreIds = packageUpdateCoreIds(pendingCores))
                 // A partial (forced) check keeps the other part's entries in the reported finding.
-                val known = prefs.getString(KEY_FINDING, "").orEmpty().split('|').filter { it.isNotEmpty() }
                 val finding = packageUpdateFingerprint(
                     pendingCores ?: known.filterNot { it.startsWith("shader:") },
                     if (pendingShader != null) pendingShader.ifEmpty { null }

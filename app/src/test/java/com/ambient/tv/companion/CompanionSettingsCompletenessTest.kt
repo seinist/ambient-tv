@@ -595,10 +595,13 @@ class CompanionSettingsCompletenessTest {
             "syscoresource.quake" to "buildbot",
             "syscoreexact.quake" to "1",
         )
+        // The retired app-wide source becomes the own build choice of every inheriting system.
+        val folded = com.ambient.tv.games.GameSystems.all.filter { it.id != "doom" && it.id != "quake" }
+            .associate { "syscoresource.${it.id}" to "ambient" }
         val canonical = legacy + mapOf(
             "syscoresource.doom" to "experiment-optimized",
             "gamecoresource.$key" to "experiment-optimized-a57",
-        ) - setOf("syscoreexact.doom", "gamecoreexact.$key")
+        ) + folded - setOf("core_source", "syscoreexact.doom", "gamecoreexact.$key")
         val incoming = source().copy(extras = SettingsBackupExtras(portable = PortableSettingsExtras(
             gameSettings = legacy, retroInputSettings = retro.encode())))
         val raw = json.encodeToString(SettingsBackup.serializer(), incoming)

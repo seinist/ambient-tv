@@ -537,6 +537,24 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
             "gamecoreauto.$gameKey" to "1".takeIf { source == GameCoreSource.AUTO && explicitAutomaticCore(gameKey) },
         ))
 
+    /**
+     * The app-wide core source is no longer offered: its value becomes the own build choice of
+     * every system that inherited it, so each system and game still resolves the same build.
+     * Exactness markers of those systems stay off, as they were while the source was inherited.
+     */
+    internal fun foldGlobalCoreSource(): GameSettingsState {
+        if ("core_source" !in values) return this
+        val global = coreSource
+        val changes = mutableMapOf<String, String?>("core_source" to null)
+        if (global != GameCoreSource.AUTO) GameSystems.all.forEach { system ->
+            if (ownSystemCoreSource(system) == null) {
+                changes["syscoresource.${system.id}"] = global.key
+                changes["syscoreexact.${system.id}"] = null
+            }
+        }
+        return copy(values = updateGameCoreSelection(values, changes))
+    }
+
     internal fun migrateCoreSource(): GameSettingsState {
         // Keep emulator IDs, saves, unrelated settings and inheritance intact.
         // Old binaries stay in their own origin slots and are not relabeled.
@@ -615,7 +633,7 @@ object GameSettings {
     }
 
     fun reload(stored: Map<String, String>) {
-        val migrated = GameSettingsState(stored).migrateCoreSource()
+        val migrated = GameSettingsState(stored).migrateCoreSource().foldGlobalCoreSource()
         mutable.value = migrated
         if (migrated.values != stored) persist(migrated.values)
     }
