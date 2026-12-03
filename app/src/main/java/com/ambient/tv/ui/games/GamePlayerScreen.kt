@@ -1965,6 +1965,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             GamePlayerTouchLayout(
                 handheld = handheld,
                 directPointer = system.pointerInput,
+                pointerUnderControls = system.id == "nds" || system.id == "n3ds",
                 touchEnabled = touchControls,
                 touchMode = touchMode,
                 touchStyle = touchStyle,
