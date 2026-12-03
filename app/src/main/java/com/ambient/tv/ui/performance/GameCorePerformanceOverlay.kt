@@ -61,6 +61,15 @@ internal data class GameCoreSample(val fps: Double, val target: Double, val work
         return wsiSubmissionFailurePercent(wsiAttemptCount, rejected)
     }
 }
+/** One diagnostics line with the measured core cadence and the frame transport. */
+internal fun gamePerformanceLogLine(sample: GameCoreSample, transport: com.ambient.tv.ui.games.GameFrameTransportSnapshot): String {
+    fun f(value: Double?) = value?.let { String.format(java.util.Locale.ROOT, "%.1f", it) } ?: "-"
+    return "Game performance fps=${f(sample.fps)} target=${f(sample.target)} speed=${f(sample.emulationSpeedPercent)}%" +
+        " core_ms=${f(sample.workMs)} interval_ms=${f(sample.intervalMs)} gles_draws_s=${f(sample.glesDrawsPerSecond)}" +
+        " wsi_fail=${f(sample.wsiFailurePercent)}% pacing_late=${f(sample.pacingLatePercent)}%" +
+        " vulkan_copies=${transport.vulkanBridgeCopies ?: "-"} direct_native=${transport.directNativeSource} software_path=${transport.softwarePath}"
+}
+
 internal fun wsiSubmissionFailurePercent(attempts: Long?, rejected: Long?): Double? =
     if (attempts == null || rejected == null || attempts <= 0 || rejected !in 0L..attempts) null
     else rejected * 100.0 / attempts
@@ -152,6 +161,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         }
         if (runCatching { LibretroDroid.setCorePerformanceEnabled(true) }.isFailure) return@LaunchedEffect
         var previous: GameCoreCounter? = null
+        var lastDiagnosticLogMs = 0L
         var bad = 0
         var good = 0
         var timingEnabled = false
@@ -187,6 +197,12 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                     if (rawIntervals != null) withContext(Dispatchers.Default) { coreFrameIntervalStats(rawIntervals) } else null
                 } else null
                 history.record(now, next?.deficit, next?.intervalMs, next?.wsiFailurePercent, next?.pacingLatePercent)
+                // Diagnostics only: the same numbers as the card, at most every 15 s.
+                if (next != null && com.ambient.tv.diagnostics.DiagnosticLog.enabled && now - lastDiagnosticLogMs >= 15_000L) {
+                    lastDiagnosticLogMs = now
+                    com.ambient.tv.diagnostics.DiagnosticLog.log(com.ambient.tv.diagnostics.DiagnosticLevel.INFO, "games",
+                        gamePerformanceLogLine(next, com.ambient.tv.ui.games.GameFrameTransportTelemetry.snapshot.value), deduplicate = false)
+                }
                 historyVersion++
                 if (next != null && (next.deficit >= 5.0 || (next.wsiFailurePercent ?: 0.0) >= 1.0 || (next.pacingLatePercent ?: 0.0) >= 5.0)) {
                     bad++; good = 0

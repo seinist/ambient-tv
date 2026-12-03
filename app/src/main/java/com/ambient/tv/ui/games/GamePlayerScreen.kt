@@ -690,8 +690,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     DisposableEffect(owner) {
         onDispose { GameFrameTransportTelemetry.clear(owner) }
     }
+    LaunchedEffect(owner) { GameNativeLogRelay.run(owner, session.core.id) }
     val retroView = remember {
         GameFrameTransportTelemetry.begin(owner)
+        // Before the core exists, so its start-up log lines reach the diagnostics file too.
+        GameNativeLogRelay.prepare(owner)
         // Set the atomic transport preference before the new renderer can submit.
         LibretroDroid.setPreferDirectBridge(settings.directBridge)
         // Mupen's v1 negotiated device can opt into both fence directions at
