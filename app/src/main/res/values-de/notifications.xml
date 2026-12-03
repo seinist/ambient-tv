@@ -49,14 +49,14 @@
     <string name="notice_compatibility_starting">Kompatibler Stream wird gestartet …</string>
     <string name="notice_audio_restarting">Audiowiedergabe wird neu gestartet …</string>
     <string name="notice_hdr_on_sdr">HDR-Video auf einem Display ohne HDR: Farben können blass wirken. MPV (GPU-Ausgabe) rechnet sauber auf SDR um.</string>
-    <string name="notice_svp_set_to">Bewegungsglättung wurde auf %1$s gestellt.</string>
+    <string name="notice_svp_set_to">Leistung reichte nicht – läuft jetzt mit %1$s weiter.</string>
     <string name="notice_deinterlace_set_yadif">Deinterlacing wurde auf Yadif gestellt.</string>
     <string name="notice_deinterlace_turned_off">Deinterlacing wurde ausgeschaltet.</string>
     <string name="notice_upscaler_set_lanczos">Hochskalierung wurde auf Lanczos gestellt.</string>
     <string name="notice_progress_not_saved">Fortsetzungspunkt nicht auf dem Server gespeichert</string>
     <string name="notice_watched_not_saved">Konnte auf dem Server nicht als gesehen markiert werden</string>
     <string name="notice_switched_to_vlc">Wiedergabe wechselt auf VLC</string>
-    <string name="notice_vulkan_unavailable">Vulkan nicht verfügbar – Standard-Videoausgabe wird verwendet</string>
+    <string name="notice_vulkan_unavailable">Bild läuft über die Standard-Ausgabe weiter.</string>
     <string name="notice_sleep_stopped">Sleep-Timer hat die Wiedergabe beendet</string>
     <string name="notice_stream_http_error">Wiedergabe beendet: Der Stream-Server antwortet mit HTTP %1$s</string>
     <string name="notice_children_failed">Staffeln und Episoden konnten nicht geladen werden</string>

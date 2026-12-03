@@ -204,6 +204,7 @@ class GamePlayerViewModel @Inject constructor(
         com.ambient.tv.diagnostics.DiagnosticLog.warn("games",
             "Vulkan did not start (error $errorCode) core=${core?.id}: starting again with OpenGL ES")
         vulkanFailed = true
+        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.GAME_VULKAN, core?.id)
         load()
         return true
     }

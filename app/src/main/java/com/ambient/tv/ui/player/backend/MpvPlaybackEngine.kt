@@ -808,6 +808,12 @@ internal class MpvPlaybackEngine(
         audioSession.refreshRoute(context)
         setOption("audio-spdif", audioSession.outputPlan().spdifCodecs.joinToString(","))
         Timber.i("%s MPV init vo=%s hwdec=%s gpuFilters=%s passthrough=%s", HDR_AUDIT_TAG, configuredVo, acceleration.hwdec, gpuQualityMode, bitstreamPermitted)
+        // A saved choice the device cannot run was replaced when the plan was made.
+        when (acceleration.fallback) {
+            "decode_unavailable" -> com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.VIDEO_VULKAN_DECODE,
+                com.ambient.tv.notifications.PlaybackFallbackNotices.DEVICE)
+            "output_unavailable" -> VideoAccelerationRuntime.notifyUnavailable()
+        }
         if (headers.isNotEmpty()) {
             val fields = headers.entries
                 .filter { it.key.isNotBlank() && it.value.isNotBlank() }
@@ -890,6 +896,7 @@ internal class MpvPlaybackEngine(
                 // Failed native filters must change the actual plan, including diagnostics.
                 audioSession.localEncoderFailed = true
                 Timber.w("Local AC3 encoder rejected; recovering with local PCM")
+                com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_AC3, url)
                 applyAudioOptions()
                 return
             }
@@ -1878,6 +1885,7 @@ internal class MpvPlaybackEngine(
         }
         svpOverloaded = true
         updateImageOptions(imageOptions)
+        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.SVP_PAUSED, url)
     }
 
     /** Store and announce the lighter preset instead of leaving quality selected. */
@@ -1898,6 +1906,7 @@ internal class MpvPlaybackEngine(
             com.ambient.tv.notifications.AppNotice(
                 key = "playback:svp-level",
                 message = com.ambient.tv.R.string.notice_svp_set_to,
+                title = com.ambient.tv.R.string.fallback_svp_reduced_title,
                 args = listOf(level),
                 kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
                 phase = com.ambient.tv.notifications.NoticePhase.INFO,
@@ -2157,6 +2166,7 @@ internal class MpvPlaybackEngine(
     private fun failHdrPassthrough(reason: MpvHdrGpuReason) {
         if (hdrGpuFailure != null || !hdrGpuPassthrough) return
         Timber.w("%s MPV HDR passthrough failed: %s", HDR_AUDIT_TAG, reason)
+        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.HDR_ADJUSTED, url)
         hdrPassthroughMonitor.fail(reason)
         renderCheckJob?.cancel()
         renderCheckJob = null
@@ -3176,14 +3186,17 @@ internal class MpvPlaybackEngine(
             audioSession.forcedChannelsFailed = true
             com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output rejected forced output " +
                 "(${audioSession.options.forceChannels}ch, ${audioSession.options.output}; $cause); using the reported output for this playback")
+            com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_CHANNELS, url)
         } else if (!audioAoInitRetried && mpvBitstreamCodec(codec)) {
             audioAoInitRetried = true
             audioSession.codecRejects.reject(codec)
             com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output failed ($cause); " +
                 "no bitstream for $codec in this playback, re-planning")
+            com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, url)
         } else {
             audioSession.forceStereoPcm = true
             com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output failed ($cause); stereo PCM for this playback")
+            com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_STEREO, url)
         }
         applyAudioOptions()
         reopenStream(reopenPositionMs)
@@ -3614,6 +3627,7 @@ internal class MpvPlaybackEngine(
         val preserveDynamicHdr = wasResidentDynamicHdr || reason == "dynamic_hdr_discovered"
         // Profile-specific incompatibility must not lock every MediaCodec source.
         if (remember && !preserveDynamicHdr && !wasFieldAudit) rememberZeroCopyFailure()
+        if (remember && !preserveDynamicHdr) com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.VIDEO_ROUTE, url)
         zeroCopyRetried = true
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
