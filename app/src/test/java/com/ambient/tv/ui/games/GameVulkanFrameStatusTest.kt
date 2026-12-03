@@ -68,4 +68,11 @@ class GameVulkanFrameStatusTest {
         assertFalse(unknown.fp16)
         assertFalse(unknown.rgba8Fallback)
     }
+
+    @Test fun videoStatusLogLineSaysWhenTheCoreHasNotDeliveredAFrame() {
+        assertEquals("Game Vulkan video core=mupen transport=Vulkan → GLES · pending bits=0 core_frame=none",
+            gameVulkanVideoStatusLogLine("mupen", GameVulkanFrameStatus(0), GameVulkanCoreSourceFormat(0)))
+        assertEquals("Game Vulkan video core=mupen transport=Vulkan → GLES · RGBA8 bits=49 core_frame=R8G8B8A8 UNORM · 8-bit",
+            gameVulkanVideoStatusLogLine("mupen", GameVulkanFrameStatus(1 or 16 or 32), GameVulkanCoreSourceFormat(37)))
+    }
 }
