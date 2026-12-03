@@ -38,14 +38,11 @@ class GamePlayerLandscapeLayoutTest {
                 assertTrue(full.width > wide.surface.width)
                 // Other pointer systems keep their unobstructed surface.
                 assertEquals(wide.surface, gameLandscapeViewport(width, height, 8f / 3f, true, true, wide.surface))
-                // Stacked screens are height-bound: same picture as the unobstructed surface.
-                for (stacked in listOf(2f / 3f, 400f / 480f)) {
+                // Stacked screens keep exactly their unobstructed surface.
+                for (stacked in listOf(2f / 3f, 400f / 480f, 1f)) {
                     val plan = gamePlayerLandscapeLayout(GameTouchMode.DUAL, width, height, stacked, touch)
-                    val viewport = gameLandscapeViewport(width, height, stacked, true, true, plan.surface, pointerUnderControls = true)
-                    assertEquals(plan.surface.width, viewport.width, .01f)
-                    assertEquals(plan.surface.height, viewport.height, .01f)
-                    assertEquals(plan.surface.center.x, viewport.center.x, .01f)
-                    assertEquals(plan.surface.center.y, viewport.center.y, .01f)
+                    assertEquals(plan.surface,
+                        gameLandscapeViewport(width, height, stacked, true, true, plan.surface, pointerUnderControls = true))
                 }
             }
         }
