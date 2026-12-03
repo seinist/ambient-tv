@@ -449,12 +449,12 @@
     <string name="game_transport_title">Bildübertragung</string>
     <string name="game_transport_auto">Automatisch</string>
     <string name="game_transport_compatible">Kompatibel</string>
-    <string name="game_transport_auto_hint">Zusätzliche Bildkopien nach Möglichkeit vermeiden.</string>
+    <string name="game_transport_auto_hint">Zusätzliche Bildkopien nach Möglichkeit vermeiden, auch mit gemeinsamem Bildspeicher für Software-Cores.</string>
     <string name="game_transport_compatible_hint">Den bewährten Bildübertragungsweg verwenden.</string>
     <string name="game_transport_pending">Bildübertragung noch nicht erfasst</string>
     <string name="game_transport_copies">Bridge-Kopien je übertragenem Bild: %1$d</string>
     <string name="game_transport_prefer">Direkt bevorzugen</string>
-    <string name="game_transport_prefer_hint">Auch experimentelle gemeinsame Bildspeicher für kompatible Software-Cores nutzen.</string>
+    <string name="game_transport_prefer_hint">Zusätzlich experimentell: native Vulkan-Ausgabe für Software-Cores und asynchrone Übergabe bei Mupen64Plus.</string>
     <string name="game_picture_output">Ausgaberenderer</string>
     <string name="game_picture_output_auto">Automatisch</string>
     <string name="game_picture_output_gles">OpenGL ES</string>
