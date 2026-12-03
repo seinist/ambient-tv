@@ -2423,7 +2423,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     onClick = {
                                         GameSettings.update { it.withFrameTransportMode(mode) }
                                         LibretroDroid.setPreferDirectBridge(mode != "0")
-                                        LibretroDroid.setSoftwareFramebufferEnabled(mode == "1")
+                                        LibretroDroid.setSoftwareFramebufferEnabled(mode != "0")
                                         // Direct transport is optional. Native output may
                                         // continue through a copied software source.
                                     },

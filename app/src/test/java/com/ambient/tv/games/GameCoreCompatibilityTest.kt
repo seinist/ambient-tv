@@ -2,6 +2,7 @@ package com.ambient.tv.games
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GameCoreCompatibilityTest {
@@ -49,6 +50,22 @@ class GameCoreCompatibilityTest {
         assertEquals(GameHdrToneMap.OFF, gles.withHdrToneMap(ds, GameHdrToneMap.HLG).hdrToneMap(ds))
         assertEquals(GamePresentationRenderer.AUTO,
             native.withPresentationRenderer(ds, GamePresentationRenderer.AUTO).presentationRenderer(ds))
+    }
+
+    @Test fun automaticTransportSharesSoftwareFramebuffersWithoutSwitchingPresentation() {
+        val ds = GameSystems.byId("nds")!!.core("melondsds")!!
+        val auto = GameSettingsState()
+        assertEquals("auto", auto.frameTransportMode)
+        assertTrue(auto.softwareFramebufferEnabled)
+        assertTrue(auto.directBridge)
+        // Native Vulkan presentation for software cores stays an explicit "Direkt bevorzugen".
+        assertFalse(auto.softwareNativePresentation(ds, true))
+        val prefer = auto.withFrameTransportMode("1")
+        assertTrue(prefer.softwareFramebufferEnabled)
+        assertTrue(prefer.softwareNativePresentation(ds, true))
+        val compatible = auto.withFrameTransportMode("0")
+        assertFalse(compatible.softwareFramebufferEnabled)
+        assertFalse(compatible.directBridge)
     }
 
     @Test fun melonDsCompatibilityOverridesPreviouslySavedDesktopRenderers() {
