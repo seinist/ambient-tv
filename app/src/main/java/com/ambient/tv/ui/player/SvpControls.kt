@@ -131,9 +131,9 @@ internal fun SvpMainPage(
     unavailable: SvpInactiveReason?,
     state: (() -> SvpState?)? = null,
     frameTransport: String = "auto",
-    onOpenAdvanced: () -> Unit,
     /** MPV: automatic transport means zero-copy unless "Standard" is picked here. */
     autoResident: Boolean = false,
+    onOpenAdvanced: () -> Unit,
 ) {
     if (unavailable == SvpInactiveReason.ENGINE) {
         ImageHint(svpReasonText(unavailable, options))

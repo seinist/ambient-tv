@@ -411,7 +411,7 @@ private fun MpvVideoGroups(
         if (section == "svp" && controller.supportsGpuFilters) SparsamOverrideNotice(forSvp = true)
         if (section == "svp") SvpMainPage(options.svpMode, options.svp, changeSvp,
             svpUiUnavailable(controller.supportsGpuFilters, LocalPerformanceProfile.current.allowSvpInterpolation),
-            controller::svpState, options.frameTransport, onOpenSvpAdvanced, autoResident = true)
+            controller::svpState, options.frameTransport, autoResident = true, onOpenAdvanced = onOpenSvpAdvanced)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }
     if (section == "color" && visibility.picture) {
@@ -575,7 +575,7 @@ private fun VlcVideoGroups(
         val changeSvp: (String, com.ambient.tv.data.local.SvpOptions) -> Unit = { mode, svp -> change(options.copy(svpMode = mode, svp = svp)) }
         if (section == "svp") SvpMainPage(options.svpMode, options.svp, changeSvp,
             svpUiUnavailable(com.ambient.tv.BuildConfig.VLC_SVP, LocalPerformanceProfile.current.allowSvpInterpolation),
-            controller::svpState, options.frameTransport, onOpenSvpAdvanced)
+            controller::svpState, options.frameTransport, onOpenAdvanced = onOpenSvpAdvanced)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }
     if (section == "color" && visibility.picture) {
