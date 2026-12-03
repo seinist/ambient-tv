@@ -127,7 +127,10 @@ internal fun initialMpvAccelerationPlan(
                     dovi = sourceHdr == HdrStandard.DOLBY_VISION,
                     doviSupported = MpvNativeFeatures.DOVI_RESIDENT in MpvNativeFeatures.current,
                     preferDeinterlacePlanes = ahbAudit || ahbCertified,
-                    nativeVulkanDecode = VideoAccelerationRuntime.current(context).mpvVulkanDecode)
+                    nativeVulkanDecode = VideoAccelerationRuntime.current(context).mpvVulkanDecode,
+                    // Failures fall back to copy-back and are remembered per title (zeroCopyScope)
+                    // or for the device (mpvZeroCopyFailed); both already gate `supported`.
+                    autoResident = true)
                 .let {
                     val eligible = it.residentInterop && it.residentPlanes && !it.residentDynamicHdr
                     it.copy(ahbFieldAudit = ahbAudit && eligible, ahbFieldCertified = ahbCertified && eligible)

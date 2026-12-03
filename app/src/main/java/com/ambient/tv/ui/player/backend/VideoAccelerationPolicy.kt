@@ -154,6 +154,7 @@ internal fun MpvAccelerationPlan.withFrameTransport(
     dovi: Boolean = false, doviSupported: Boolean = false,
     preferDeinterlacePlanes: Boolean = false,
     nativeVulkanDecode: Boolean = false,
+    autoResident: Boolean = false,
 ): MpvAccelerationPlan {
     val o = options.normalized()
     if (o.frameTransport == "copy") {
@@ -167,7 +168,12 @@ internal fun MpvAccelerationPlan.withFrameTransport(
     }
     if (o.frameTransport == "resident" && vulkan && decoder == "vulkan" && (dovi || hdr10Plus))
         return copy(preserveDynamicMetadata = true)
-    val eligible = o.frameTransport == "resident" && supported &&
+    // Auto: an SDR picture on Vulkan with MediaCodec stays on the GPU when the native
+    // import is available; otherwise every frame is copied through system memory
+    // (slow at 4K). HDR keeps its established routes unless resident is chosen.
+    val residentRequested = o.frameTransport == "resident" ||
+        o.frameTransport == "auto" && autoResident && !hdr && !hdr10Plus && !dovi
+    val eligible = residentRequested && supported &&
         vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed || hdr10Plus && planesSupported && hdr10PlusSupported || dovi && planesSupported && doviSupported) && o.svpMode == "off"
     val requiresPlanes = (preferDeinterlacePlanes && planesSupported) || hdr10Plus || dovi || !mpvRgbResidentChromaCompatible(o) || mpvStartupRequiresCopyBack(o)
     val raw = eligible && planesSupported && requiresPlanes

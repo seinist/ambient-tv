@@ -30,6 +30,28 @@ class MpvFrameTransportPolicyTest {
         assertFalse(mc.copy(decoder = "software").withFrameTransport(resident, true, false).residentInterop)
     }
 
+    @Test fun automaticTransportUsesZeroCopyForSdrOnVulkanOnly() {
+        val auto = MpvImageOptions()
+        val plan = mc.withFrameTransport(auto, supported = true, hdr = false, autoResident = true)
+        assertTrue(plan.residentInterop)
+        assertEquals(MPV_ZERO_COPY_HWDEC, plan.hwdec)
+        // Remembered failures (title or device) arrive as supported = false: copy-back stays.
+        assertFalse(mc.withFrameTransport(auto, supported = false, hdr = false, autoResident = true).residentInterop)
+        // HDR, HDR10+ and Dolby Vision keep their established routes unless resident is chosen.
+        assertFalse(mc.withFrameTransport(auto, true, true, staticHdrAllowed = true, autoResident = true).residentInterop)
+        assertFalse(mc.withFrameTransport(auto, true, true, planesSupported = true, hdr10Plus = true,
+            hdr10PlusSupported = true, autoResident = true).residentInterop)
+        assertFalse(mc.withFrameTransport(auto, true, true, planesSupported = true, dovi = true,
+            doviSupported = true, autoResident = true).residentInterop)
+        // Explicit copy-back, SVP, OpenGL and Vulkan decoding are unchanged.
+        assertFalse(mc.withFrameTransport(auto.copy(frameTransport = "copy"), true, false, autoResident = true).residentInterop)
+        assertFalse(mc.withFrameTransport(auto.copy(svpMode = "balanced"), true, false, autoResident = true).residentInterop)
+        assertFalse(MpvAccelerationPlan("gpu", "mediacodec").withFrameTransport(auto, true, false, autoResident = true).residentInterop)
+        assertFalse(MpvAccelerationPlan("vulkan", "vulkan").withFrameTransport(auto, true, false, autoResident = true).residentInterop)
+        // A CPU filter that needs readable frames without raw-plane support stays on copy-back.
+        assertFalse(mc.withFrameTransport(auto.copy(denoise = "medium"), true, false, autoResident = true).residentInterop)
+    }
+
     @Test fun rgbEffectsKeepResidentButYuvAndCpuFiltersDoNot() {
         for (o in listOf(resident.copy(scaler = "anime4k"), resident.copy(deblock = "medium"),
             resident.copy(sharpening = "adaptive"), resident.copy(denoise = "medium"))) {
