@@ -1166,7 +1166,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        SettingsCategory.CLOCK -> clockSettingsItems(uiState.clock, viewModel::onClockChanged)
+                        SettingsCategory.CLOCK -> clockSettingsItems(uiState.clock, viewModel::onClockChanged, viewModel::setNetworkIconMode)
 
                         SettingsCategory.SUBTITLES -> {
                             item { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_selection)) }

@@ -20,6 +20,8 @@ data class ClockSettings(
     val weatherAccent: Boolean = true,
     val weatherTransitions: Boolean = true,
     val endTime: Boolean = true,
+    /** The network icon's side of the clock in headers and on Home (shown at all: AppPreferences). */
+    val networkIcon: String = NETWORK_ICON_BEFORE,
 ) {
     val inHeader: Boolean get() = display == DISPLAY_EVERYWHERE || display == DISPLAY_PLAYER
     val onHome: Boolean get() = display != DISPLAY_OFF
@@ -48,6 +50,7 @@ data class ClockSettings(
         opacityPercent = opacityPercent.coerceIn(40, 100),
         shadow = shadow.takeIf { it in shadows } ?: SHADOW_SOFT,
         weatherLayout = weatherLayout.takeIf { it in weatherLayouts } ?: WEATHER_LAYOUT_AUTO,
+        networkIcon = networkIcon.takeIf { it in networkIconPlacements } ?: NETWORK_ICON_BEFORE,
     )
 
     companion object {
@@ -88,6 +91,10 @@ data class ClockSettings(
         const val SHADOW_SOFT = "soft"
         const val SHADOW_STRONG = "strong"
         val shadows = listOf(SHADOW_OFF, SHADOW_SOFT, SHADOW_STRONG)
+
+        const val NETWORK_ICON_BEFORE = "before"
+        const val NETWORK_ICON_AFTER = "after"
+        val networkIconPlacements = listOf(NETWORK_ICON_BEFORE, NETWORK_ICON_AFTER)
 
         const val WEATHER_LAYOUT_AUTO = "auto"
         const val WEATHER_LAYOUT_INTEGRATED = "integrated"

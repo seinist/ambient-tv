@@ -80,4 +80,8 @@
     <string name="moonlight_pair_no_answer">The PC did not answer, or the PIN was not entered in Sunshine in time. Is Sunshine running, and is this device in the same network as the PC?</string>
     <string name="moonlight_pair_tls">The PC broke off the secure connection in the last pairing step. Restart Sunshine and pair again; the exact reason is in the log.</string>
     <string name="feedback_live_home_only">The server is only reachable in the home network. Turn on the VPN or switch to the home Wi-Fi.</string>
+    <string name="settings_clock_network_group">Network icon</string>
+    <string name="settings_clock_network_place">Position</string>
+    <string name="settings_clock_network_before">Left of the clock</string>
+    <string name="settings_clock_network_after">Right of the clock</string>
 </resources>

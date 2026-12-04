@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import com.ambient.tv.data.local.ClockSettings
+import com.ambient.tv.ui.common.LocalClockSettings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -60,10 +63,16 @@ class NetworkIconPreviewTest {
     private fun server(phase: ServerPhase) =
         ServerStatus("mac:aa", "Server", "192.168.178.34", "aa", phase, emptyList(), viaVpn = false)
 
+    private val clock = mutableStateOf(ClockSettings())
+
     @Test fun headerCornerStates() {
         NetworkOverview.publish(ConnectivityOverview(wifi, servers = listOf(server(ServerPhase.READY))))
         rule.setContent {
-            CompositionLocalProvider(LocalHandheldUi provides false, LocalConnectionStatusUi provides ConnectionStatusUiState()) {
+            CompositionLocalProvider(LocalHandheldUi provides false, LocalConnectionStatusUi provides ConnectionStatusUiState(),
+                LocalClockSettings provides clock.value) {
+                // TV: key input mode, so the icon can take focus as it does with a remote.
+                val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
+                androidx.compose.runtime.SideEffect { inputMode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
                 AmbientTvTheme {
                     Box(Modifier.testTag("preview").size(520.dp, 96.dp)
                         .background(Brush.linearGradient(listOf(Color(0xFF1B2433), Color(0xFF0B0F16))))) {
@@ -73,6 +82,7 @@ class NetworkIconPreviewTest {
                             NetworkStatusIcon()
                             Spacer(Modifier.width(HeaderActionClockGapTv))
                             HeaderClock(leadingPadding = 0.dp)
+                            NetworkStatusIcon(Modifier.padding(start = 8.dp), slot = ClockSettings.NETWORK_ICON_AFTER)
                         }
                     }
                 }
@@ -84,6 +94,10 @@ class NetworkIconPreviewTest {
         rule.runOnIdle { NetworkOverview.publish(ConnectivityOverview(NetworkStatus(NetworkTransport.CELLULAR, internet = true),
             VpnStatus(VpnPhase.UP, used = true), listOf(server(ServerPhase.PROBLEM)))) }
         save("network-icon-3-mobile-vpn-problem")
+        rule.runOnIdle { NetworkOverview.publish(ConnectivityOverview(wifi, servers = listOf(server(ServerPhase.READY)))) }
+        rule.runOnIdle { clock.value = ClockSettings(networkIcon = ClockSettings.NETWORK_ICON_AFTER) }
+        save("network-icon-5-right-of-clock")
+        rule.runOnIdle { clock.value = ClockSettings() }
         rule.runOnIdle { NetworkOverview.publish(ConnectivityOverview(wifi, servers = listOf(server(ServerPhase.READY)))) }
         rule.onNodeWithTag("network-status-icon").performSemanticsAction(SemanticsActions.RequestFocus)
         save("network-icon-4-focused")
