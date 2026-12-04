@@ -17,7 +17,9 @@ const MAX_JOBS:u32=4;
 // extra full-frame allocation just to populate the idle pool. Preserve the
 // existing active 4/8-job limit and let the driver admit required allocations:
 // a fractional heap estimate must not reject an otherwise valid UHD frame.
-const MAX_IDLE_IMAGES:usize=4;
+// Decoder pools (MediaTek: >4 AHBs in rotation) must fit, or every frame re-imports;
+// the byte budget below stays the real bound.
+const MAX_IDLE_IMAGES:usize=16;
 const MAX_IDLE_IMAGE_BYTES:u64=64*1024*1024;
 const MAX_CACHE_PRESSURE_TARGET:u64=512*1024*1024;
 const ERR_IMAGE_BUDGET:&str="AHB image byte accounting overflow";
