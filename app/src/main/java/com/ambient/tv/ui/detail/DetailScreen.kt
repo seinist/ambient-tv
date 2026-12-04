@@ -105,6 +105,7 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -190,6 +191,39 @@ fun DetailScreen(
     com.ambient.tv.ui.common.RefreshOnEnterAndReconnect(viewModel.reconnectSources, viewModel::load)
     val uiState = viewModel.uiState.collectAsCurrentState()
     ThemeMusicEffect(viewModel.themeMusicPlayer, (uiState as? DetailUiState.Loaded)?.themeMusic)
+    // "Play when ready": the wish survives the switch from the locked preview to the full page,
+    // and starts playback once the woken server answers (or ends quietly if it never does).
+    val loadedState = uiState as? DetailUiState.Loaded
+    // One detail page per navigation entry: the wish belongs to this page (and survives recreation).
+    var playWhenReady by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var playWhenReadyChecked by remember { mutableStateOf(false) }
+    val currentOnPlay by androidx.compose.runtime.rememberUpdatedState(onPlay)
+    LaunchedEffect(playWhenReady, loadedState?.connectionVerified, loadedState?.offline, loadedState?.removed,
+        loadedState?.connectionChecking, loadedState?.metadataRefreshing) {
+        val state = loadedState ?: return@LaunchedEffect
+        if (!playWhenReady) return@LaunchedEffect
+        val server = playWhenReadyServerName(state.item)
+        when {
+            state.connectionChecking -> playWhenReadyChecked = true
+            state.connectionVerified && !state.offline && !state.removed && !state.metadataRefreshing -> {
+                playWhenReady = false
+                playWhenReadyChecked = false
+                com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                    key = "play-when-ready", message = R.string.notice_play_when_ready_started, args = listOf(server),
+                    phase = com.ambient.tv.notifications.NoticePhase.SUCCESS, kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                ))
+                currentOnPlay(state.item, 0, false)
+            }
+            playWhenReadyChecked || state.removed -> {
+                playWhenReady = false
+                playWhenReadyChecked = false
+                com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                    key = "play-when-ready", message = R.string.notice_play_when_ready_failed, args = listOf(server),
+                    phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                ))
+            }
+        }
+    }
     // The two data-driven skeleton states below; the short focus-preparation skeleton of a loaded
     // page is not a load and is left out, so the page eases in when its data arrives.
     val loadingSkeleton = uiState is DetailUiState.Loading || (uiState as? DetailUiState.Loaded)?.let {
@@ -236,6 +270,13 @@ fun DetailScreen(
                         onRetry = viewModel::retryConnection,
                         onBack = onBack,
                         onOpenSettings = onOpenSettings,
+                        playWhenReady = playWhenReady,
+                        onPlayWhenReady = if (playsDirectly(state.item)) ({
+                            playWhenReady = true
+                            playWhenReadyChecked = false
+                            viewModel.retryConnection()
+                        }) else null,
+                        onCancelPlayWhenReady = { playWhenReady = false; playWhenReadyChecked = false },
                     )
                 } else {
                     val focusScope = viewModel.focusScope
@@ -308,6 +349,19 @@ fun DetailScreen(
     }
 }
 
+/** Items whose play action starts playback itself (not a series or season picking an episode). */
+private fun playsDirectly(item: MediaItem): Boolean =
+    item.type.lowercase() in setOf("movie", "episode", "clip", "video", "track")
+
+/** The name of the item's server as the network panel shows it, else its system's name. */
+private fun playWhenReadyServerName(item: MediaItem): String {
+    val system = com.ambient.tv.data.browse.mediaProvider(item.ratingKey)
+    return com.ambient.tv.connectivity.NetworkOverview.state.value.servers
+        .firstOrNull { server -> server.services.any { it.system == system || it.system.startsWith("$system:") } }?.name
+        ?: com.ambient.tv.ui.common.MediaSystem.fromKey(system)?.brand
+        ?: system
+}
+
 /** The item's server is offline and a Wake-on-LAN packet can reach it (its own MAC or a sibling's). */
 @Composable
 private fun rememberCanWakeSystem(system: String): Boolean {
@@ -330,6 +384,11 @@ internal fun LockedDetailPreview(
     onOpenSettings: () -> Unit,
     /** The server is known offline and Wake-on-LAN can reach it: the action wakes it. */
     canWake: Boolean = false,
+    /** Playback starts by itself once the woken server answers. */
+    playWhenReady: Boolean = false,
+    /** Wake the server and play then; null for items that do not play directly (series, seasons). */
+    onPlayWhenReady: (() -> Unit)? = null,
+    onCancelPlayWhenReady: () -> Unit = {},
 ) {
     BrowseFocusContentIdentity("locked-detail:${item.ratingKey}", restoreInitialTarget = true)
     BrowseFocusInitialTarget("detail:retry")
@@ -391,13 +450,26 @@ internal fun LockedDetailPreview(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         }
-                        if (!removed) Text(stringResource(if (canWake) R.string.offline_detail_wake_description
-                            else R.string.offline_detail_connection_description),
+                        val wake = canWake && !removed
+                        // The wish stays visible (with its cancel action) while the server wakes.
+                        val playReady = !removed && onPlayWhenReady != null && (wake || playWhenReady)
+                        if (!removed) Text(
+                            if (playReady && playWhenReady) stringResource(R.string.detail_play_when_ready_waiting,
+                                playWhenReadyServerName(item))
+                            else stringResource(if (canWake) R.string.offline_detail_wake_description
+                                else R.string.offline_detail_connection_description),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            // Retry already wakes a sleeping server; with Wake-on-LAN it says so. Once
-                            // the server answers, the full page opens with its play action focused.
-                            val wake = canWake && !removed
+                            // A sleeping server with Wake-on-LAN: the first action wakes it and plays
+                            // as soon as it answers. Retry alone opens the full page once it answers.
+                            if (playReady) {
+                                if (playWhenReady) TvActionButton(stringResource(R.string.detail_play_when_ready_cancel),
+                                    onCancelPlayWhenReady, icon = Icons.Filled.Close,
+                                    modifier = Modifier.browseFocusTarget("detail:retry").focusRequester(focus))
+                                else TvActionButton(stringResource(R.string.detail_play_when_ready),
+                                    { onPlayWhenReady?.invoke() }, icon = Icons.Filled.PlayArrow,
+                                    modifier = Modifier.browseFocusTarget("detail:retry").focusRequester(focus))
+                            }
                             TvActionButton(
                                 text = stringResource(when {
                                     checking && wake -> R.string.offline_detail_waking
@@ -407,7 +479,8 @@ internal fun LockedDetailPreview(
                                 }),
                                 onClick = onRetry, loading = checking,
                                 icon = if (wake) Icons.Filled.PowerSettingsNew else Icons.Filled.Refresh,
-                                modifier = Modifier.browseFocusTarget("detail:retry").focusRequester(focus),
+                                modifier = if (playReady) Modifier.browseFocusTarget("detail:wake")
+                                    else Modifier.browseFocusTarget("detail:retry").focusRequester(focus),
                             )
                             TvActionButton(stringResource(R.string.back), onBack, modifier = Modifier.browseFocusTarget("detail:back"))
                         }
