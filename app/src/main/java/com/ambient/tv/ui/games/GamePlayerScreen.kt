@@ -661,6 +661,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var stateDialogOpen by remember { mutableStateOf(false) }
     val stateSelection = remember(session) { GameStateStripSelection() }
     var resetConfirmOpen by remember { mutableStateOf(false) }
+    // While a reset runs every playback control is disabled, so focus escapes to the
+    // last enabled control (settings). Bring it back to Continue once the reset is done.
+    var focusContinueAfterReset by remember { mutableStateOf(false) }
     var removeCoreConfirmOpen by remember { mutableStateOf(false) }
     var discCount by remember { mutableIntStateOf(0) }
     var currentDisc by remember { mutableIntStateOf(0) }
@@ -1969,6 +1972,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         }
     }
     RequestGameOsdFocus(menuOpen && activityResumed, gamePanels, playRequester, settingsRequester)
+    LaunchedEffect(focusContinueAfterReset, stateBusy, menuOpen) {
+        if (!focusContinueAfterReset || stateBusy) return@LaunchedEffect
+        focusContinueAfterReset = false
+        if (menuOpen && gamePanels.panel == null) {
+            // One frame for the re-enabled button to rejoin focus traversal.
+            kotlinx.coroutines.yield()
+            runCatching { playRequester.requestFocus() }
+        }
+    }
     // Back while playing (a device whose Back does not play) opens the menu; in the menu it continues.
     BackHandler(enabled = panel == null && !stateDialogOpen) {
         when {
@@ -2047,6 +2059,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { resetConfirmOpen = false })
                     com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.game_reset), onClick = {
                         resetConfirmOpen = false
+                        focusContinueAfterReset = true
                         resetGame()
                     })
                 }, content = null,

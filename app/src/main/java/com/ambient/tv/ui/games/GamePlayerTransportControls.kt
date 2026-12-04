@@ -42,7 +42,9 @@ internal fun GamePlayerTransportControls(
     PlayerIconButton(Icons.Filled.PlayArrow, stringResource(R.string.game_continue),
         onResume, modifier = resumeModifier, primary = true, enabled = canResume)
     PlayerIconButton(Icons.Filled.RestartAlt, stringResource(R.string.game_reset),
-        onReset, enabled = availability.reset, osd = OsdButton.GAME_RESET)
+        // Stays focusable while the reset itself runs: the confirm dialog hands focus back
+        // here, and a skipped button would send it to the last enabled control (settings).
+        onReset, enabled = availability.reset, focusWhenDisabled = true, osd = OsdButton.GAME_RESET)
     PlayerIconButton(Icons.Filled.Stop, stringResource(R.string.game_exit), onExit, osd = OsdButton.EXIT)
     PlayerIconButton(Icons.Filled.FastForward,
         stringResource(R.string.game_fast_forward), onFastForward,
