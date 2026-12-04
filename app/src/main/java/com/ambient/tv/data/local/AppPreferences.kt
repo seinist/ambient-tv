@@ -805,6 +805,20 @@ class AppPreferences @Inject constructor(
         get() = com.ambient.tv.wol.normalizedWolRetryCount(prefs.getInt(KEY_WOL_RETRY_COUNT, com.ambient.tv.wol.WOL_RETRY_COUNT_DEFAULT))
         set(value) = prefs.edit { putInt(KEY_WOL_RETRY_COUNT, com.ambient.tv.wol.normalizedWolRetryCount(value)) }
 
+    /** User-chosen server (machine) names, keyed by the shared machine key; blank = reported name. */
+    var serverNames: Map<String, String>
+        get() = prefs.getString(KEY_SERVER_NAMES, null)?.let { raw ->
+            runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrNull()
+        }.orEmpty().filterValues(String::isNotBlank)
+        set(value) = prefs.edit {
+            putString(KEY_SERVER_NAMES, Json.encodeToString(value.mapValues { it.value.trim().take(80) }.filterValues(String::isNotBlank)))
+        }
+
+    /** The network icon beside clock and weather: always, only when something is off, or never. */
+    var networkIconMode: String
+        get() = prefs.getString(KEY_NETWORK_ICON_MODE, NETWORK_ICON_ALWAYS)?.takeIf { it in NETWORK_ICON_MODES } ?: NETWORK_ICON_ALWAYS
+        set(value) = prefs.edit { putString(KEY_NETWORK_ICON_MODE, value.takeIf { it in NETWORK_ICON_MODES } ?: NETWORK_ICON_ALWAYS) }
+
     var activeServerId: String? by nullableStringPref(KEY_ACTIVE_SERVER_ID)
 
     var uiLanguageKey: String
@@ -2970,6 +2984,12 @@ class AppPreferences @Inject constructor(
         const val KEY_HOME_HERO_INTENSITY = "home_hero_intensity"
         const val KEY_HOME_HERO_SPREAD = "home_hero_spread"
         const val KEY_NOTIFICATION_DISPLAY_DURATION = "notification_display_duration"
+        const val KEY_SERVER_NAMES = "server_names"
+        const val KEY_NETWORK_ICON_MODE = "network_icon_mode"
+        const val NETWORK_ICON_ALWAYS = "always"
+        const val NETWORK_ICON_ISSUES = "issues"
+        const val NETWORK_ICON_OFF = "off"
+        val NETWORK_ICON_MODES = listOf(NETWORK_ICON_ALWAYS, NETWORK_ICON_ISSUES, NETWORK_ICON_OFF)
         const val KEY_NAV_SOUNDS_ENABLED = "nav_sounds_enabled"
         const val KEY_NAV_SOUNDS_VOLUME = "nav_sounds_volume"
         const val DEFAULT_NAV_SOUNDS_VOLUME = 0.3f

@@ -117,10 +117,11 @@ internal fun LazyListScope.networkWakeItems(
 ) {
     // Cross-page links resolve the semantic target key against the current lazy item keys.
     item(key = "wake-intro") { Text(stringResource(R.string.settings_network_wake_hint)) }
+    item(key = "network-icon") { NetworkIconSetting(viewModel) }
     if (hasWakeProfilePicker(uiState)) item(key = "wake-profiles") { WakeProfilePicker(uiState, viewModel, requestExit) }
     item(key = "wake-hosts-section") { SettingsSubheader(stringResource(R.string.settings_system_wake_servers)) }
     groups.forEach { group ->
-        item(key = "wake-group:" + group.key) { WakeGroupCard(group, viewModel) }
+        item(key = "wake-group:" + group.key) { WakeGroupCard(group, viewModel, uiState) }
     }
     item(key = "wake-sources") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -172,9 +173,12 @@ private fun wakeMemberLabel(member: WakeMember): String = when (member.kind) {
     WakeMemberKind.DLNA -> member.label + " (DLNA)"
 }
 
-/** One machine: a single MAC for all its services, one wake button, auto-wake per service. */
+/**
+ * One server (machine): its name, one MAC for all its services, one wake rule, one VPN switch
+ * and one wake button. A wake started by any of its services is shared by all of them.
+ */
 @Composable
-private fun WakeGroupCard(group: WakeHostGroup, viewModel: SettingsViewModel) {
+private fun WakeGroupCard(group: WakeHostGroup, viewModel: SettingsViewModel, uiState: SettingsUiState) {
     val macFocus = remember(group.key) { FocusRequester() }
     val registry = LocalSettingsWakeFieldFocus.current
     androidx.compose.runtime.DisposableEffect(group.key, macFocus, registry) {
@@ -184,6 +188,7 @@ private fun WakeGroupCard(group: WakeHostGroup, viewModel: SettingsViewModel) {
     val busy by viewModel.wakeGroupBusy.collectAsState()
     val wakeOnOpen by viewModel.wakeOnOpenSystems.collectAsState()
     val resolved by viewModel.wakeMacResolved.collectAsState()
+    val overview by com.ambient.tv.connectivity.NetworkOverview.state.collectAsState()
     val resolving = group.key in busy
     var pending by rememberPendingAction(resolving)
     var mac by remember(group.key) { mutableStateOf(group.mac) }
@@ -192,16 +197,26 @@ private fun WakeGroupCard(group: WakeHostGroup, viewModel: SettingsViewModel) {
     val wakeVm: UnreachableServerViewModel = hiltViewModel()
     val notifications by AppNotifications.store.state.collectAsState()
     val machineKey = viewModel.wakeMachineKey(group)
-    val waking = notifications.pending.any {
-        it.notice.key == "wake:$machineKey" &&
-            it.notice.kind == NoticeKind.WAKE && it.notice.phase == NoticePhase.WORKING
-    }
+    val waking = com.ambient.tv.wol.MachineWakeSessions.isWaking(machineKey) ||
+        overview.servers.any { it.machine == machineKey && it.wake != null } ||
+        notifications.pending.any {
+            it.notice.key == "wake:$machineKey" &&
+                it.notice.kind == NoticeKind.WAKE && it.notice.phase == NoticePhase.WORKING
+        }
+    var name by remember(group.key) { mutableStateOf(viewModel.serverName(group)) }
+    val reportedName = overview.servers.firstOrNull { it.machine == machineKey }?.name
     SettingsGroup(
-        title = group.hosts.joinToString(" · ").ifBlank { labels.first() },
+        title = name.ifBlank { reportedName ?: group.hosts.joinToString(" · ").ifBlank { labels.first() } },
         subtitle = stringResource(R.string.settings_wake_group_services, labels.joinToString(", ")),
         card = true,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TvTextField(requireExplicitEditing = true, value = name,
+                onValueChange = { name = it; viewModel.setServerName(group, it) },
+                label = stringResource(R.string.settings_server_name),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+            Text(stringResource(R.string.settings_server_name_hint), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             TvTextField(requireExplicitEditing = true, value = mac,
                 onValueChange = { mac = it; viewModel.setGroupWakeMac(group, mac) },
                 inputFormatter = { com.ambient.tv.wol.formatMacAddressInput(it) },
@@ -220,23 +235,32 @@ private fun WakeGroupCard(group: WakeHostGroup, viewModel: SettingsViewModel) {
                 TvActionButton(text = stringResource(R.string.settings_verify_mac), onClick = { pending = "verify"; viewModel.lookupGroupMac(group, verify = true) },
                     enabled = !resolving && isUsableWakeMac(group.mac), loading = resolving && pending == "verify")
             }
-            Text(stringResource(R.string.settings_system_auto_wake), style = MaterialTheme.typography.titleSmall)
-            group.members.forEachIndexed { index, member ->
-                AutoWakeRow(
-                    stringResource(R.string.settings_wake_auto_for, labels[index]),
-                    if (member.kind == WakeMemberKind.TVHEADEND) stringResource(R.string.settings_tvh_auto_wake_hint) else null,
-                    member.mac, member.autoWake,
-                ) { viewModel.setWakeMemberAutoWake(member, it) }
-            }
-            if (group.members.any { it.kind.isMediaServer }) {
-                Text(stringResource(R.string.settings_wake_on_open_title), style = MaterialTheme.typography.titleSmall)
-                group.members.forEachIndexed { index, member ->
-                    if (member.kind.isMediaServer) AutoWakeRow(
-                        stringResource(R.string.settings_wake_on_open_for, labels[index]),
-                        stringResource(R.string.settings_wake_on_open_hint),
-                        group.mac, member.kind.linkTarget in wakeOnOpen,
-                    ) { viewModel.setWakeOnOpenSystem(member.kind.linkTarget, it) }
-                }
+            val macValid = isUsableWakeMac(group.mac)
+            val rule = serverWakeRule(group, wakeOnOpen)
+            SettingsSelect(
+                label = stringResource(R.string.settings_server_wake_rule),
+                description = stringResource(if (macValid) R.string.settings_server_wake_rule_hint else R.string.settings_server_wake_needs_mac),
+                options = ServerWakeRule.entries.map { option ->
+                    SettingsSelectOption(
+                        text = stringResource(when (option) {
+                            ServerWakeRule.START -> R.string.settings_server_wake_start
+                            ServerWakeRule.OPEN -> R.string.settings_server_wake_open
+                            ServerWakeRule.MANUAL -> R.string.settings_server_wake_manual
+                        }),
+                        selected = (if (macValid) rule else ServerWakeRule.MANUAL) == option,
+                        enabled = macValid || option == ServerWakeRule.MANUAL,
+                        onClick = { viewModel.setServerWakeRule(group, option) },
+                    )
+                },
+            )
+            val vpnMembers = group.members.filter { it.kind.isMediaServer }
+            if (uiState.wireGuardSummary.isNotBlank() && vpnMembers.isNotEmpty()) {
+                WireGuardSystemSwitch(
+                    stringResource(R.string.settings_server_vpn),
+                    vpnMembers.all { it.wireGuard },
+                    { enabled -> viewModel.setServerVpn(group, enabled) },
+                    viewModel,
+                )
             }
             SettingsActionRow {
                 if (group.members.any { it.kind.isMediaServer }) {
@@ -288,17 +312,52 @@ private fun NasWakeDetails(
     }
 }
 
+/** The longest wait for a woken server: each extra wake cycle adds one 60 s window. */
 @Composable
 private fun WolRetrySetting(selected: Int, onSelect: (Int) -> Unit) {
     SettingsSelect(
-        label = stringResource(R.string.settings_wol_retries),
-        description = stringResource(R.string.settings_wol_retries_hint),
+        label = stringResource(R.string.settings_wol_wait),
+        description = stringResource(R.string.settings_wol_wait_hint),
         options = com.ambient.tv.wol.WOL_RETRY_COUNTS.map { count ->
         SettingsSelectOption(
-            text = if (count == 0) stringResource(R.string.settings_wol_retries_off)
-                else stringResource(R.string.settings_wol_retries_value, count),
+            text = stringResource(R.string.settings_wol_wait_value,
+                (com.ambient.tv.wol.wakeBudgetMs(count, SERVICE_WAKE_WINDOW_MS) / 1000).toInt()),
             selected = selected == count,
             onClick = { onSelect(count) },
         )
     })
+}
+
+/** The wait after each wake burst of a service connect (see ServerConnectionManager). */
+private const val SERVICE_WAKE_WINDOW_MS = 60_000L
+
+/** Network icon beside clock and weather: always, only when something is off, or never. */
+@Composable
+private fun NetworkIconSetting(viewModel: SettingsViewModel) {
+    val mode = com.ambient.tv.notifications.rememberNetworkIconMode()
+    SettingsSelect(
+        label = stringResource(R.string.settings_network_icon),
+        description = stringResource(R.string.settings_network_icon_hint),
+        options = com.ambient.tv.data.local.AppPreferences.NETWORK_ICON_MODES.map { option ->
+            SettingsSelectOption(
+                text = stringResource(when (option) {
+                    com.ambient.tv.data.local.AppPreferences.NETWORK_ICON_ISSUES -> R.string.settings_network_icon_issues
+                    com.ambient.tv.data.local.AppPreferences.NETWORK_ICON_OFF -> R.string.settings_network_icon_off
+                    else -> R.string.settings_network_icon_always
+                }),
+                selected = mode == option,
+                onClick = { viewModel.setNetworkIconMode(option) },
+            )
+        },
+    )
+}
+
+/** One wake rule per server, written to every service on it. */
+internal enum class ServerWakeRule { START, OPEN, MANUAL }
+
+/** Mixed old per-service values read as the strongest rule any service had. */
+internal fun serverWakeRule(group: WakeHostGroup, wakeOnOpen: Set<String>): ServerWakeRule = when {
+    group.members.any { it.autoWake } -> ServerWakeRule.START
+    group.members.any { it.kind.isMediaServer && it.kind.linkTarget in wakeOnOpen } -> ServerWakeRule.OPEN
+    else -> ServerWakeRule.MANUAL
 }

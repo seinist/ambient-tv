@@ -131,6 +131,9 @@ class ManualWakeCoordinator(
     }
 }
 
+/** Wait after each manual burst; the same window as a service connect's wake. */
+private const val MANUAL_WAKE_WINDOW_MS = 60_000L
+
 /** App-scoped manual wake: survives leaving the Settings page while the machine boots. */
 @Singleton
 class MachineWake @Inject constructor(
@@ -248,11 +251,36 @@ class MachineWake @Inject constructor(
                         if (!stillCurrent()) throw kotlinx.coroutines.CancellationException("Offline retry changed")
                         coordinated = true
                         var initialProbe = true
-                        val outcome = coordinator.wake(request, stillCurrent) {
-                            if (initialProbe) {
-                                initialProbe = false
-                                awake
-                            } else alreadyAwake?.invoke() == true
+                        val registry = MachineWakeSessions.registry
+                        val running = registry.current(machine)
+                        val outcome = if (running != null) {
+                            // A service connect (or another button) already wakes this machine:
+                            // one wake per machine, so this press shares its result.
+                            if (registry.await(running) == MachineWakeResult.AWAKE) ManualWakeCoordinator.Outcome.AWAKE
+                            else ManualWakeCoordinator.Outcome.FAILED
+                        } else {
+                            var own: ManualWakeCoordinator.Outcome? = null
+                            val session = registry.start(machine,
+                                wakeBudgetMs(preferences.wolRetryCount, MANUAL_WAKE_WINDOW_MS), manual = true) { _ ->
+                                val result = coordinator.wake(request, stillCurrent) {
+                                    if (initialProbe) {
+                                        initialProbe = false
+                                        awake
+                                    } else alreadyAwake?.invoke() == true
+                                }
+                                own = result
+                                if (result == ManualWakeCoordinator.Outcome.AWAKE) MachineWakeResult.AWAKE
+                                else MachineWakeResult.TIMED_OUT
+                            }
+                            val shared = try {
+                                registry.await(session)
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                // This press was cancelled: its packets and wait stop as well.
+                                session.cancel()
+                                throw cancelled
+                            }
+                            own ?: if (shared == MachineWakeResult.AWAKE) ManualWakeCoordinator.Outcome.AWAKE
+                                else ManualWakeCoordinator.Outcome.FAILED
                         }
                         when (outcome) {
                             ManualWakeCoordinator.Outcome.NO_MAC ->

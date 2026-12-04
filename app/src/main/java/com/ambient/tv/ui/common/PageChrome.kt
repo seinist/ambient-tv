@@ -204,6 +204,7 @@ fun PageUtilityBar(
                 iconOnly = true,
                 onClick = { restoreSettings = true; onSettings() },
             )
+            com.ambient.tv.notifications.NetworkStatusIcon(Modifier.downAction(onDown))
             // Detail pages use this rail instead of PageHeader. They follow the same
             // clock setting, while the buttons keep their full touch/focus targets.
             if (clockVisible) {
@@ -282,6 +283,8 @@ fun PageHeader(
             val actionsWithStatus: @Composable RowScope.() -> Unit = {
                 offlineStatus?.let { OfflineStatusLabel(it, Modifier.padding(end = 6.dp)) }
                 actions()
+                // Last header action, beside clock and weather: opens the network panel.
+                com.ambient.tv.notifications.NetworkStatusIcon()
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalPageHeaderActions provides true) {
             if (handheld) Row(Modifier.weight(1f).focusRequester(actionFocus).browseFocusTarget("page-actions", content = false).focusRestorer().downTo(focusChain).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically, content = actionsWithStatus)

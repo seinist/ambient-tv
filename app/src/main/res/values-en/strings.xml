@@ -768,7 +768,6 @@
     <string name="telegram_media_selection_title">When selecting a post</string>
     <string name="telegram_media_selection_hint">Monogram only. Directly playable posts; YouTube links and photos open the post page.</string>
     <string name="settings_tvh_auto_wake">Wake TVHeadend automatically</string>
-    <string name="settings_tvh_auto_wake_hint">Wakes the server when unreachable.</string>
     <string name="settings_screensaver_mode_media">Media</string>
     <string name="settings_screensaver_date">Show date</string>
     <string name="settings_screensaver_date_hint">Shows the current date below the clock.</string>
@@ -2398,9 +2397,6 @@
     <string name="accent_state_preview_selected">Selected</string>
     <string name="accent_state_preview_both">Both</string>
     <string name="player_seek_target">Target: %1$s</string>
-    <string name="settings_wake_on_open_title">Wake when opening an offline system</string>
-    <string name="settings_wake_on_open_for">Wake %1$s on open</string>
-    <string name="settings_wake_on_open_hint">Only when entering this offline system. Works even when automatic WOL is off.</string>
     <string name="input_mapping_ui_title">Menu controls</string>
     <string name="input_mapping_ui_hint">Remote, controller and keyboard buttons in menus</string>
     <string name="input_mapping_player_title">Playback controls</string>

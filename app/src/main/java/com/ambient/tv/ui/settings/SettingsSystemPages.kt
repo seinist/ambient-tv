@@ -173,6 +173,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         )
                     }
                 }
+                item(key = "plex-known-server") { KnownServerPicker(currentHost = uiState.host) { viewModel.useKnownServer("plex", it) } }
                 item {
                     SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -353,6 +354,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         )
                     }
                 }
+                item(key = "jellyfin-known-server") { KnownServerPicker(currentHost = uiState.jellyfinHost) { viewModel.useKnownServer("jellyfin", it) } }
                 item {
                     SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -490,6 +492,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         )
                     }
                 }
+                item(key = "emby-known-server") { KnownServerPicker(currentHost = uiState.embyHost) { viewModel.useKnownServer("emby", it) } }
                 item {
                     SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -586,6 +589,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
             if (uiState.tvheadendEnabled) {
                 item { SystemNameField(MediaSystem.TVHEADEND, uiState, viewModel) }
                 item(key = "tvheadend-connection-section") { SettingsSubheader(stringResource(R.string.settings_system_server_access)) }
+                item(key = "tvheadend-known-server") { KnownServerPicker(currentHost = uiState.tvheadendHost) { viewModel.useKnownServer("tvheadend", it) } }
                 item {
                     SettingsGroup(card = true) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -964,6 +964,83 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /** The user's own name of this server; blank = the name its media server reports. */
+    internal fun serverName(group: WakeHostGroup): String = appPreferences.serverNames[wakeMachineKey(group)].orEmpty()
+
+    internal fun setServerName(group: WakeHostGroup, name: String) {
+        val key = wakeMachineKey(group)
+        val names = appPreferences.serverNames
+        appPreferences.serverNames = if (name.isBlank()) names - key else names + (key to name)
+    }
+
+    /**
+     * One rule for the whole machine: start = every service wakes it whenever it connects;
+     * open = only opening one of its systems wakes it; manual = only the wake buttons.
+     */
+    internal fun setServerWakeRule(group: WakeHostGroup, rule: ServerWakeRule) {
+        group.members.forEach { member ->
+            setWakeMemberAutoWake(member, rule == ServerWakeRule.START)
+            if (member.kind.isMediaServer) setWakeOnOpenSystem(member.kind.linkTarget, rule != ServerWakeRule.MANUAL)
+        }
+    }
+
+    /** One VPN switch for the machine's media services (NAS sources keep their own switch). */
+    internal fun setServerVpn(group: WakeHostGroup, enabled: Boolean) {
+        group.members.forEach { member ->
+            if (member.wireGuard == enabled) return@forEach
+            when (member.kind) {
+                WakeMemberKind.PLEX -> setWireGuardPlexEnabled(enabled)
+                WakeMemberKind.JELLYFIN -> setWireGuardJellyfinEnabled(enabled)
+                WakeMemberKind.EMBY -> setWireGuardEmbyEnabled(enabled)
+                WakeMemberKind.TVHEADEND -> setWireGuardTvheadendEnabled(enabled)
+                WakeMemberKind.FILES, WakeMemberKind.DLNA -> Unit
+            }
+        }
+    }
+
+    fun setNetworkIconMode(mode: String) { appPreferences.networkIconMode = mode }
+
+    /**
+     * "Use an existing server" while setting up [system]: its address (with this system's usual
+     * port when none is entered), MAC and wake rule. Port, path and sign-in stay this system's own;
+     * the server's VPN switch then covers the new service from its server card.
+     */
+    internal fun useKnownServer(system: String, server: com.ambient.tv.connectivity.ServerStatus) {
+        val mac = server.mac.orEmpty()
+        val wakeOnOpen = appPreferences.wakeOnOpenSystems.any { open -> server.services.any { it.system == open } }
+        val rule = when {
+            server.autoWake -> ServerWakeRule.START
+            wakeOnOpen -> ServerWakeRule.OPEN
+            else -> ServerWakeRule.MANUAL
+        }
+        val auto = rule == ServerWakeRule.START
+        when (system) {
+            "plex" -> {
+                // A saved Plex profile for this address keeps its own token and MAC.
+                onHostChanged(server.host)
+                if (_uiState.value.port.isBlank()) onPortChanged("32400")
+                _uiState.update { it.copy(macAddress = it.macAddress.ifBlank { mac }, autoWakeEnabled = auto) }
+            }
+            "jellyfin" -> {
+                onJellyfinHostChanged(server.host)
+                _uiState.update { it.copy(jellyfinPort = it.jellyfinPort.ifBlank { "8096" },
+                    jellyfinMacAddress = it.jellyfinMacAddress.ifBlank { mac }, jellyfinAutoWakeEnabled = auto) }
+            }
+            "emby" -> {
+                onEmbyHostChanged(server.host)
+                _uiState.update { it.copy(embyPort = it.embyPort.ifBlank { "8096" },
+                    embyMacAddress = it.embyMacAddress.ifBlank { mac }, embyAutoWakeEnabled = auto) }
+            }
+            "tvheadend" -> {
+                onTvheadendHostChanged(server.host)
+                _uiState.update { it.copy(tvheadendPort = it.tvheadendPort.ifBlank { "9981" },
+                    tvheadendMacAddress = it.tvheadendMacAddress.ifBlank { mac }, tvheadendAutoWakeEnabled = auto) }
+            }
+            else -> return
+        }
+        setWakeOnOpenSystem(system, rule != ServerWakeRule.MANUAL)
+    }
+
     private fun MutableStateFlow<Set<String>>.compareAndSetAdd(key: String): Boolean {
         while (true) {
             val current = value

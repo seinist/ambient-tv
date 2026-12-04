@@ -776,7 +776,6 @@
     <string name="telegram_media_selection_title">Beim Auswählen eines Beitrags</string>
     <string name="telegram_media_selection_hint">Gilt nur für Monogram und abspielbare Beiträge. YouTube-Links und Fotos öffnen die Beitragsseite.</string>
     <string name="settings_tvh_auto_wake">TVHeadend automatisch aufwecken</string>
-    <string name="settings_tvh_auto_wake_hint">Weckt den Server, wenn er nicht erreichbar ist.</string>
     <string name="settings_screensaver_mode_media">Medien</string>
     <string name="settings_screensaver_date">Datum anzeigen</string>
     <string name="settings_screensaver_date_hint">Zeigt das aktuelle Datum unter der Uhr.</string>
@@ -2328,9 +2327,6 @@
     <string name="accent_state_preview_selected">Auswahl</string>
     <string name="accent_state_preview_both">Beides</string>
     <string name="player_seek_target">Ziel: %1$s</string>
-    <string name="settings_wake_on_open_title">Beim Öffnen eines Offline-Systems wecken</string>
-    <string name="settings_wake_on_open_for">%1$s beim Öffnen wecken</string>
-    <string name="settings_wake_on_open_hint">Nur beim Öffnen dieses Offline-Systems. Funktioniert auch bei deaktiviertem automatischem WOL.</string>
     <string name="input_mapping_ui_title">Menüsteuerung</string>
     <string name="input_mapping_ui_hint">Fernbedienung, Controller und Tastatur in Menüs</string>
     <string name="input_mapping_player_title">Wiedergabesteuerung</string>
