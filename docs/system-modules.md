@@ -96,6 +96,7 @@ Every screen asks `MoonlightFeature` instead of the build flags:
 - wake, reachability and reconnect of paired hosts (`WakeMachines`, `HostConnectivity`, `BrowseReconnects`)
 - local-network permission reason (`LocalNetworkAccess`), preloader at app start (`AmbientTvApplication`)
 - `AppPreferences` (whether any system is configured)
+- network overview and network panel actions (`ConnectivityOverviewSource`, `NetworkPanelActions`)
 
 Paired hosts stay stored while the engine is absent; they are only not shown.
 
@@ -135,6 +136,7 @@ always true in the Full build):
   in the playback overview and saved-profile names (`displayed()`); the stored
   value is not changed, so it applies again once the engine is installed
 - the "MPV unavailable" hints (settings and player panel) and the credits entry
+- the Vulkan output lines under Device capabilities (`SettingsDeviceCapabilities`)
 - the load attempt itself is skipped, so nothing is logged about MPV
 
 Not hidden because unreachable without the engine: everything inside the MPV
