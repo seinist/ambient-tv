@@ -3006,9 +3006,11 @@ internal class MpvPlaybackEngine(
         if (svpState() != null) {
             val m = { key: String -> read("vf-metadata/plex-svp/$key") }
             // bypass: engine reason (1 overload, 2 gate, 3 error); passthrough: adapter reason.
+            // The resident GPU path counts its frames as gpu-generated-frames, not interpolated-frames.
             timber.log.Timber.i("MPV SVP state bypass=%s passthrough=%s settled=%s interpolated-frames=%s " +
-                "analysis-us=%s synthesis-us=%s backend=%s transport=%s",
+                "gpu-generated-frames=%s output-frames=%s analysis-us=%s synthesis-us=%s backend=%s transport=%s",
                 m("bypass"), m("passthrough"), m("settled"), m("interpolated-frames"),
+                m("gpu-generated-frames"), m("output-frames"),
                 m("analysis-us"), m("synthesis-us"), m("backend"), m("transport"))
         }
         // GPU cost of every rendered (fresh) frame, per pass: shows whether the VO or SVP
