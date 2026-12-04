@@ -24,3 +24,9 @@ internal fun homeConnectionUnusable(state: ServerConnectionState): Boolean = whe
     ServerConnectionState.WakeTimedOut, ServerConnectionState.Offline, is ServerConnectionState.Error -> true
     else -> false
 }
+
+/** A configured server whose first check has not ended yet (it may still turn out asleep). */
+internal fun homeConnectionPending(state: ServerConnectionState): Boolean = when (state) {
+    ServerConnectionState.NotConfigured, ServerConnectionState.Checking, ServerConnectionState.Connecting -> true
+    else -> false
+}

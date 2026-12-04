@@ -1137,8 +1137,11 @@ class HomeViewModel @Inject constructor(
         heldPublication = null
         coldStartReveal.begin(mediaConfigured = appPreferences.isConfigured ||
             appPreferences.isJellyfinConfigured || appPreferences.isEmbyConfigured)
+        startLeadSystems = if (cyclicHomeRows && !plexOnly && !jellyfinOnly && !embyOnly)
+            appPreferences.homeRows.filter { it.enabled }.map { it.system }.distinct() else emptyList()
         coldStartRevealJob = viewModelScope.launch {
-            do { delay(HomeColdStartReveal.STEP_MS) } while (!coldStartReveal.advance(HomeColdStartReveal.STEP_MS))
+            do { delay(HomeColdStartReveal.STEP_MS) } while (
+                !coldStartReveal.advance(HomeColdStartReveal.STEP_MS, startPending = homeStartDecisionPending()))
             flushColdStartReveal()
         }
     }
@@ -2785,14 +2788,34 @@ class HomeViewModel @Inject constructor(
     /** A server known to sleep or fail right now; checking counts as usable (it usually answers). */
     private fun homeSystemUnusable(system: String, offline: Set<String>): Boolean {
         if (system in offline) return true
-        val state = when (system) {
-            HomeRowDefinition.SYSTEM_PLEX -> connectionManager.state.value
-            HomeRowDefinition.SYSTEM_JELLYFIN -> jellyfinConnectionManager.state.value
-            HomeRowDefinition.SYSTEM_EMBY -> embyConnectionManager.state.value
-            HomeRowDefinition.SYSTEM_TVHEADEND -> tvheadendConnectionManager.state.value
-            else -> return false
+        return homeServerState(system)?.let(::homeConnectionUnusable) == true
+    }
+
+    private fun homeServerState(system: String): ServerConnectionState? = when (system) {
+        HomeRowDefinition.SYSTEM_PLEX -> connectionManager.state.value
+        HomeRowDefinition.SYSTEM_JELLYFIN -> jellyfinConnectionManager.state.value
+        HomeRowDefinition.SYSTEM_EMBY -> embyConnectionManager.state.value
+        HomeRowDefinition.SYSTEM_TVHEADEND -> tvheadendConnectionManager.state.value
+        else -> null
+    }
+
+    /** Home row systems in editor order, captured when the first paint starts to be held. */
+    private var startLeadSystems: List<String> = emptyList()
+
+    /**
+     * The first paint may wait (see [HomeColdStartReveal.START_CAP_MS]) while the server of the
+     * leading Home rows is still being checked: whether a visit opens on its rows depends on it.
+     * Servers already known asleep are skipped; a web or local row, or no network, decides now.
+     */
+    private fun homeStartDecisionPending(): Boolean {
+        if (homeStartAnchor != null || startLeadSystems.isEmpty() || !availability.hasNetwork()) return false
+        for (system in startLeadSystems) {
+            if (!homeSystemActive(system)) continue
+            val state = homeServerState(system) ?: return false
+            if (homeConnectionUnusable(state)) continue
+            return homeConnectionPending(state)
         }
-        return homeConnectionUnusable(state)
+        return false
     }
 
     private fun homeTvReadUnconfirmed(sourceId: String): Boolean =

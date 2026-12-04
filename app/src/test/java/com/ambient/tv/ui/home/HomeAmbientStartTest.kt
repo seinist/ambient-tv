@@ -54,6 +54,11 @@ class HomeAmbientStartTest {
         assertTrue(homeConnectionUnusable(ServerConnectionState.Waking(5)))
         assertTrue(homeConnectionUnusable(ServerConnectionState.WakeTimedOut))
         assertTrue(homeConnectionUnusable(ServerConnectionState.Offline))
+        // Still being checked: the start row waits (bounded) instead of guessing.
+        assertTrue(homeConnectionPending(ServerConnectionState.Checking))
+        assertTrue(homeConnectionPending(ServerConnectionState.NotConfigured))
+        assertFalse(homeConnectionPending(ServerConnectionState.Waking(1)))
+        assertFalse(homeConnectionPending(ServerConnectionState.Offline))
     }
 
     @Test fun theStartSceneKeepsOnlyRealBackdrops() {

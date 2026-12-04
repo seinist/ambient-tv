@@ -64,4 +64,18 @@ class HomeColdStartRevealTest {
         reveal.end()
         assertFalse(reveal.advance(10_000L))
     }
+
+    @Test fun aPendingStartChoiceWaitsOnlyUntilTheServerIsKnownOrTheStartCap() {
+        val reveal = HomeColdStartReveal()
+        reveal.begin(mediaConfigured = false)
+        reveal.published()
+        repeat(20) { assertFalse(reveal.advance(HomeColdStartReveal.STEP_MS, startPending = true)) } // 500 ms
+        assertTrue(reveal.advance(HomeColdStartReveal.STEP_MS, startPending = false))
+
+        val capped = HomeColdStartReveal()
+        capped.begin(mediaConfigured = false)
+        var elapsed = 0L
+        while (!capped.advance(HomeColdStartReveal.STEP_MS, startPending = true)) elapsed += HomeColdStartReveal.STEP_MS
+        assertEquals(HomeColdStartReveal.START_CAP_MS, elapsed + HomeColdStartReveal.STEP_MS)
+    }
 }
