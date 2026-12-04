@@ -2787,10 +2787,15 @@ class HomeViewModel @Inject constructor(
     /** Set by the screen: the TV Home is a ring (rotation keeps neighbours), phones are a list. */
     internal var cyclicHomeRows = false
 
-    /** A server known to sleep or fail right now; checking counts as usable (it usually answers). */
+    /**
+     * Whether a visit may not open on this system's rows: offline, or a server that has not
+     * confirmed it is online by the time the start is chosen. After the bounded wait in
+     * [homeStartDecisionPending] a server still checking is almost always asleep (TVHeadend on
+     * the same sleeping machine is often still "checking" when Plex already wakes it).
+     */
     private fun homeSystemUnusable(system: String, offline: Set<String>): Boolean {
         if (system in offline) return true
-        return homeServerState(system)?.let(::homeConnectionUnusable) == true
+        return homeServerState(system)?.let { it !is ServerConnectionState.Online } == true
     }
 
     private fun homeServerState(system: String): ServerConnectionState? = when (system) {
