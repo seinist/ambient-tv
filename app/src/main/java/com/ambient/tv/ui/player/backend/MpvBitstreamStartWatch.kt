@@ -3,6 +3,9 @@ package com.ambient.tv.ui.player.backend
 /** Active waiting time after FILE_LOADED before a bitstream start counts as stalled. */
 internal const val MPV_BITSTREAM_START_TIMEOUT_MS = 10_000L
 
+/** Longest time a pending (resume) seek may pause the bitstream start watch. */
+internal const val MPV_BITSTREAM_SEEK_BLOCK_MS = 15_000L
+
 /** How often a stalled-looking bitstream start writes a diagnostic snapshot. */
 internal const val MPV_BITSTREAM_START_PROBE_MS = 2_000L
 

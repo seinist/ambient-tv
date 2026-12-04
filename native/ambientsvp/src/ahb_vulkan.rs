@@ -31,6 +31,41 @@ fn idle_image_budget(memory:&vk::PhysicalDeviceMemoryProperties)->u64{
     crate::vulkan_memory::local_image_budget(memory,64,MAX_IDLE_IMAGE_BYTES)
 }
 type Result<T>=std::result::Result<T,String>;
+
+/// Diagnostics: where the per-frame AHB conversion spends its CPU time
+/// (claim, import incl. cache, output, fences, record+queue submit). Logged
+/// every 240 jobs through the bounded reader log channel.
+mod stage_timing{
+    use std::sync::Mutex;
+    use std::time::Duration;
+    #[derive(Default)]
+    struct Acc{jobs:u32,claim:Duration,import:Duration,output:Duration,fences:Duration,submit:Duration,
+        max_import:Duration,max_submit:Duration,hits:u32,misses:u32,reports:u32}
+    static ACC:Mutex<Option<Acc>>=Mutex::new(None);
+    fn with(f:impl FnOnce(&mut Acc)){
+        if let Ok(mut g)=ACC.lock(){f(g.get_or_insert_with(Acc::default));}
+    }
+    pub(super) fn record_cache(hit:bool){with(|a|if hit{a.hits+=1}else{a.misses+=1});}
+    pub(super) fn record_new(claim:Duration,import:Duration,output:Duration,fences:Duration){
+        with(|a|{a.claim+=claim;a.import+=import;a.output+=output;a.fences+=fences;a.max_import=a.max_import.max(import);});
+    }
+    pub(super) fn record_submit(submit:Duration){
+        with(|a|{
+            a.jobs+=1;a.submit+=submit;a.max_submit=a.max_submit.max(submit);
+            if a.jobs>=240 && a.reports<20{
+                let n=f64::from(a.jobs);
+                let ms=|d:Duration|d.as_secs_f64()*1000.0/n;
+                let line=format!("AHB job timing over {} jobs: claim={:.2} import={:.2} (max {:.2}) output={:.2} \
+                    fences={:.2} record+submit={:.2} (max {:.2}) ms; source cache hits={} misses={}",
+                    a.jobs,ms(a.claim),ms(a.import),a.max_import.as_secs_f64()*1000.0,ms(a.output),ms(a.fences),
+                    ms(a.submit),a.max_submit.as_secs_f64()*1000.0,a.hits,a.misses);
+                let reports=a.reports+1;
+                *a=Acc{reports,..Acc::default()};
+                crate::mediacodec_reader::log_timing(line);
+            }
+        });
+    }
+}
 fn err(e:vk::Result)->String{format!("Vulkan result {}",e.as_raw())}
 const HANDLE:vk::ExternalSemaphoreHandleTypeFlags=vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD;
 const MEMORY:vk::ExternalMemoryHandleTypeFlags=vk::ExternalMemoryHandleTypeFlags::ANDROID_HARDWARE_BUFFER_ANDROID;
@@ -641,7 +676,9 @@ fn valid_source_format(mode:u32,ahb:u32,format:vk::Format,model:vk::SamplerYcbcr
         0=>ahb!=0x36 && !p010,
         4|6=>ahb==0x36 && p010 && model==vk::SamplerYcbcrModelConversion::YCBCR_2020 &&
             range==if mode==6{vk::SamplerYcbcrRange::ITU_FULL}else{vk::SamplerYcbcrRange::ITU_NARROW},
-        8=>ahb==0x23 && matches!(format,vk::Format::G8_B8R8_2PLANE_420_UNORM|vk::Format::G8_B8_R8_3PLANE_420_UNORM),
+        // 0x11 NV21 (MediaTek): same 2-plane 4:2:0 storage; the driver's suggested
+        // component mapping restores Cb/Cr order (applied in import for raw planes).
+        8=>matches!(ahb,0x11|0x23) && matches!(format,vk::Format::G8_B8R8_2PLANE_420_UNORM|vk::Format::G8_B8_R8_3PLANE_420_UNORM),
         10=>ahb==0x36 && p010,
         _=>false,
     }
@@ -974,14 +1011,20 @@ impl Job{
             set:vk::DescriptorSet::null(),descriptor_owner:None,
             wait:vk::Semaphore::null(),signal:vk::Semaphore::null(),wait_active:false,signal_exported:false,
             frame:None,completed:false,recyclable:false,commands_reset:false,consumers:AtomicU32::new(0)};
+        let t0=std::time::Instant::now();
         unsafe{AHardwareBuffer_acquire(j.buffer)};
         let identity=j.core.source_identity(j.buffer)?;
         j.core.claim_source(identity)?;
         j.source_identity=Some(identity);
+        let t1=std::time::Instant::now();
         j.import()?;
+        let t2=std::time::Instant::now();
         if let Some(dst)=destination{j.output=dst.image;j.output_view=dst.view;}
         else{j.create_output()?;}
+        let t3=std::time::Instant::now();
         j.fences(frame.acquire_fd)?;
+        let t4=std::time::Instant::now();
+        stage_timing::record_new(t1-t0,t2-t1,t3-t2,t4-t3);
         Ok(j)
     }
     pub(crate) fn picture(&self)->Option<(vk::Device,vk::Queue,u32,u32,vk::ImageView)>{
@@ -1013,7 +1056,11 @@ impl Job{
         if desc.layers!=1 || desc.usage&(1<<14)!=0 || desc.usage&(1<<8)==0 ||
             (desc.width,desc.height)!=(self.info.buffer_width,self.info.buffer_height) ||
             !valid_source_format(self.mode,desc.format,fmt.format,fmt.suggested_ycbcr_model,fmt.suggested_ycbcr_range){
-            return Err("unproven P010 BT2020 external format or incompatible SDR input".into());
+            return Err(format!("unproven P010 BT2020 external format or incompatible SDR input \
+                (mode={} ahb=0x{:x} vk_format={:?} external=0x{:x} model={:?} range={:?} usage=0x{:x} layers={} \
+                size={}x{} expected={}x{})",self.mode,desc.format,fmt.format,fmt.external_format,
+                fmt.suggested_ycbcr_model,fmt.suggested_ycbcr_range,desc.usage,desc.layers,desc.width,desc.height,
+                self.info.buffer_width,self.info.buffer_height));
         }
         if self.raw_planes(){
             let x=if self.chroma_siting==1{vk::ChromaLocation::MIDPOINT}else{vk::ChromaLocation::COSITED_EVEN};
@@ -1038,7 +1085,15 @@ impl Job{
         let external=!self.raw_planes() && fmt.external_format!=0;
         let source_format=if external{vk::Format::UNDEFINED}else{fmt.format};
         let raw=self.raw_planes();
-        let c=if raw{vk::ComponentMapping::default()}else{fmt.sampler_ycbcr_conversion_components};
+        // Raw planes keep identity sampling, except NV21: its second plane stores
+        // Cr before Cb, which only the driver's suggested mapping describes.
+        let c=if raw && desc.format!=0x11{vk::ComponentMapping::default()}else{fmt.sampler_ycbcr_conversion_components};
+        static NV21_LOGGED:std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);
+        if desc.format==0x11 && !NV21_LOGGED.swap(true,Ordering::Relaxed){
+            crate::mediacodec_reader::log_reject(format!("NV21 AHB import raw={raw} vk_format={:?} components=({:?},{:?},{:?},{:?}) \
+                model={:?} range={:?} x={:?} y={:?}",fmt.format,c.r,c.g,c.b,c.a,fmt.suggested_ycbcr_model,
+                fmt.suggested_ycbcr_range,fmt.suggested_x_chroma_offset,fmt.suggested_y_chroma_offset));
+        }
         // SDR RGB import: the stream's signalled matrix, range and siting win
         // over the driver's suggestion, as on the copy-back route.
         let (model,ycbcr_range,x_offset,y_offset)=if raw{
@@ -1063,7 +1118,9 @@ impl Job{
         };
         let key=SourceKey{identity:self.source_identity.ok_or("missing source claim")?,width:desc.width,height:desc.height,
             format:desc.format,usage:desc.usage,stride:desc.stride,bytes:size,memory_bits:bits,converter:converter_key};
-        if let Some(mut cached)=self.core.take_image(&ImageKey::Source(key)){
+        let cached_source=self.core.take_image(&ImageKey::Source(key));
+        stage_timing::record_cache(cached_source.is_some());
+        if let Some(mut cached)=cached_source{
             (self.source,self.source_memory,self.source_view)=cached.take_handles();
             self.converter=cached.converter.take();
             self.source_bytes=cached.bytes;
@@ -1404,10 +1461,19 @@ unsafe fn submit_impl(importer:*const Importer,frame:*mut *mut Frame,mode:u32,
         let j=match Job::new(core,unsafe{&**frame},destination,chroma,mode,chroma_siting,colour){
             Ok(j)=>j,
             Err(e) if matches!(e.as_str(),ERR_IMAGE_BUDGET|ERR_SOURCE_BUSY|"AHB outstanding job budget")=>return -2,
-            Err(_)=>return -4,
+            Err(e)=>{
+                crate::mediacodec_reader::log_reject(format!("AHB import job failed (mode={mode} siting={chroma_siting}): {e}"));
+                return -4;
+            }
         };
         let mut j=Box::new(j);
-        if j.record_submit().is_err(){return -4;}
+        let recorded=std::time::Instant::now();
+        let submitted=j.record_submit();
+        stage_timing::record_submit(recorded.elapsed());
+        if let Err(e)=submitted{
+            crate::mediacodec_reader::log_reject(format!("AHB submit recording failed (mode={mode}): {e}"));
+            return -4;
+        }
         // Publish the preallocated job immediately after submission. No
         // allocation or fallible work may lose the submitted picture lease.
         j.frame=Some(unsafe{Box::from_raw(*frame)});

@@ -198,7 +198,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             runBestEffort { com.ambient.tv.ui.player.backend.HdrSceneStorage.initialize(java.io.File(noBackupFilesDir, "hdr-scene")) }
         }
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEBUG || BuildConfig.LOGCAT_DIAGNOSTICS) {
             Timber.plant(Timber.DebugTree())
         }
         // Optional file log for release builds; plants its own Timber tree (Settings → Diagnostics).

@@ -44,6 +44,28 @@ unsafe extern "C"{
     pub(crate) fn AHardwareBuffer_release(buffer:*mut c_void);
 }
 
+#[link(name="log")]
+unsafe extern "C"{
+    fn __android_log_write(prio:i32,tag:*const std::ffi::c_char,text:*const std::ffi::c_char)->i32;
+}
+/// Diagnostics: why an acquired AImage was refused (vendor buffer format, usage,
+/// crop). Bounded so a per-frame failure cannot flood logcat.
+static REJECT_LOGS:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::new(0);
+/// Periodic timing lines; not counted against the reject budget.
+pub(crate) fn log_timing(text:String){
+    if let Ok(text)=std::ffi::CString::new(text){
+        // ANDROID_LOG_INFO = 4
+        unsafe{__android_log_write(4,c"AmbientSvpReader".as_ptr(),text.as_ptr())};
+    }
+}
+pub(crate) fn log_reject(text:String){
+    if REJECT_LOGS.fetch_add(1,std::sync::atomic::Ordering::Relaxed)>=24{return;}
+    if let Ok(text)=std::ffi::CString::new(text){
+        // ANDROID_LOG_WARN = 5
+        unsafe{__android_log_write(5,c"AmbientSvpReader".as_ptr(),text.as_ptr())};
+    }
+}
+
 struct ReaderInner{reader:*mut c_void,window:*mut c_void,allow_p010:bool,allow_uhd:bool}
 impl Drop for ReaderInner{
     fn drop(&mut self){unsafe{AImageReader_delete(self.reader)}}
@@ -130,8 +152,11 @@ fn checked_info_transport(crop:Crop,d:Desc,image_format:i32,timestamp_ns:i64,all
         || d.layers!=1 || d.usage&GPU_SAMPLED_IMAGE==0 || d.usage&(1<<14)!=0
         // PRIVATE AImages may expose an implementation-defined gralloc
         // format. Vulkan queries the true format; never infer its layout.
+        // 0x11 (YCrCb_420_SP, NV21): MediaTek decoders (Philips TA1) allocate their
+        // PRIVATE surface buffers as plain NV21. Its layout is standard 4:2:0; the
+        // importer takes Cb/Cr order from the driver's suggested component mapping.
         || (!explicit_p010 && (!matches!(image_format,PRIVATE|0x23)
-        || !(matches!(d.format,0x22|0x23) || image_format==PRIVATE && d.format>=0x100)))
+        || !(matches!(d.format,0x11|0x22|0x23) || image_format==PRIVATE && d.format>=0x100)))
     {return None;}
     let (width,height)=((crop.right-crop.left) as u32,(crop.bottom-crop.top) as u32);
     if width<32 || height<32 || width>3840 || height>2160
@@ -194,9 +219,10 @@ pub unsafe extern "C" fn ambient_svp_mediacodec_acquire(reader:*const Reader,out
             // NDK image-reader status values: -30001 no buffer, -30002 max acquired.
             if !image.is_null(){unsafe{AImage_deleteAsync(image,fence)};}
             else if fence>=0{unsafe{libc::close(fence)};}
+            if !matches!(status,-30001|-30002){log_reject(format!("acquireNextImageAsync status={status}"));}
             return match status{-30001=>0,-30002=>-2,_=>-1};
         }
-        if image.is_null(){if fence>=0{unsafe{libc::close(fence)};}return -1;}
+        if image.is_null(){if fence>=0{unsafe{libc::close(fence)};}log_reject("acquire returned no image".into());return -1;}
         let allow_p010=r.allow_p010;
         let allow_uhd=r.allow_uhd;
         let mut frame=Frame{_reader:Some(r),external:None,image,buffer:ptr::null_mut(),acquire_fd:fence,info:FrameInfo::default()};
@@ -206,10 +232,19 @@ pub unsafe extern "C" fn ambient_svp_mediacodec_acquire(reader:*const Reader,out
         if fence< -1 || unsafe{AImage_getHardwareBuffer(image,&mut frame.buffer)}!=0
             || frame.buffer.is_null() || unsafe{AImage_getCropRect(image,&mut crop)}!=0
             || unsafe{AImage_getTimestamp(image,&mut timestamp)}!=0
-            || unsafe{AImage_getFormat(image,&mut format)}!=0{return -1;}
+            || unsafe{AImage_getFormat(image,&mut format)}!=0{
+            log_reject(format!("AImage query failed fence={fence} buffer_null={}",frame.buffer.is_null()));
+            return -1;
+        }
         let mut desc=Desc::default();
         unsafe{AHardwareBuffer_describe(frame.buffer,&mut desc)};
-        let Some(info)=checked_info_transport(crop,desc,format,timestamp,allow_p010,allow_uhd)else{return -1;};
+        let Some(info)=checked_info_transport(crop,desc,format,timestamp,allow_p010,allow_uhd)else{
+            log_reject(format!("AImage refused: image_format=0x{format:x} ahb_format=0x{:x} usage=0x{:x} layers={} \
+                buffer={}x{} stride={} crop=({},{})-({},{}) ts_ns={timestamp} allow_p010={allow_p010} allow_uhd={allow_uhd}",
+                desc.format,desc.usage,desc.layers,desc.width,desc.height,desc.stride,
+                crop.left,crop.top,crop.right,crop.bottom));
+            return -1;
+        };
         frame.info=info;
         unsafe{*out=Box::into_raw(Box::new(frame));}
         1

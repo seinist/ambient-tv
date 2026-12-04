@@ -285,8 +285,30 @@ replace("        avctx->profile = sps->ptl.general_ptl.profile_idc;",
             }
             avctx->chroma_sample_location = vui->chroma_loc_info_present_flag ?
                 vui->chroma_location : AVCHROMA_LOC_LEFT;
+        } else if (sps->chroma_format_idc == 1 && sps->bit_depth == sps->bit_depth_chroma &&
+                   (sps->bit_depth == 8 || sps->bit_depth == 10)) {
+            // Ordinary 4:2:0: the opaque surface still has a coded format. The
+            // Vulkan AHB import needs it, and an absent chroma location means
+            // left siting (H.265 E.3.1), not "unknown".
+            if (avctx->sw_pix_fmt == AV_PIX_FMT_NONE)
+                avctx->sw_pix_fmt = sps->pix_fmt;
+            if (avctx->chroma_sample_location == AVCHROMA_LOC_UNSPECIFIED)
+                avctx->chroma_sample_location = sps->vui.common.chroma_loc_info_present_flag ?
+                    sps->vui.common.chroma_location : AVCHROMA_LOC_LEFT;
         }
         avctx->profile = sps->ptl.general_ptl.profile_idc;""")
+# H.264 has no raw dynamic-HDR path, but the same 4:2:0 coded format and
+# default left chroma siting are needed for the Vulkan AHB import of SDR video.
+replace("        avctx->profile = ff_h264_get_profile(sps);",
+        """        if (sps->chroma_format_idc == 1 && sps->bit_depth_luma == sps->bit_depth_chroma &&
+            (sps->bit_depth_luma == 8 || sps->bit_depth_luma == 10)) {
+            if (avctx->sw_pix_fmt == AV_PIX_FMT_NONE)
+                avctx->sw_pix_fmt = sps->bit_depth_luma == 10 ? AV_PIX_FMT_YUV420P10 : AV_PIX_FMT_YUV420P;
+            if (avctx->chroma_sample_location == AVCHROMA_LOC_UNSPECIFIED)
+                avctx->chroma_sample_location = sps->vui.chroma_loc_info_present_flag ?
+                    sps->vui.chroma_location : AVCHROMA_LOC_LEFT;
+        }
+        avctx->profile = ff_h264_get_profile(sps);""")
 replace("    if (s->use_ndk_codec < 0)", """    if (s->ambient_raw_el && (avctx->codec_id != AV_CODEC_ID_HEVC || s->dolbyvision ||
         s->ambient_raw_dovi || s->ambient_raw_hdrplus)) return AVERROR_INVALIDDATA;
     if (s->ambient_raw_split) {

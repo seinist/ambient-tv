@@ -127,7 +127,8 @@ internal fun initialMpvAccelerationPlan(
                         !videoImagePreferences(context).mpvZeroCopyFailed && !mpvZeroCopyFailures.contains(zeroCopyScope),
                     nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
                     staticHdrAllowed = svpStaticHdrResident(sourceHdr),
-                    planesSupported = MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current,
+                    planesSupported = MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current &&
+                        !videoImagePreferences(context).mpvRawPlanesFailed,
                     hdr10Plus = sourceHdr == HdrStandard.HDR10_PLUS,
                     hdr10PlusSupported = MpvNativeFeatures.HDRPLUS_RESIDENT in MpvNativeFeatures.current,
                     dovi = sourceHdr == HdrStandard.DOLBY_VISION,
@@ -233,6 +234,8 @@ internal class MpvPlaybackEngine(
     private var audioAoInitRetried = false
     /** Bitstream opens that never reach PLAYBACK_RESTART fall back to PCM instead of loading forever. */
     private val bitstreamStartWatch = MpvBitstreamStartWatch()
+    private var bitstreamSeekSinceMs = 0L
+    private var bitstreamBlockedProbeAtMs = 0L
     internal var restoredOutputAudioSelection = false
         private set
 
@@ -2921,6 +2924,8 @@ internal class MpvPlaybackEngine(
             return
         }
         bitstreamStartWatch.arm(android.os.SystemClock.elapsedRealtime())
+        bitstreamSeekSinceMs = 0L
+        bitstreamBlockedProbeAtMs = 0L
         com.ambient.tv.ui.player.logAudioRouteLine(
             "MPV bitstream start watch armed mode=${plan.mode} codec=${audioSession.sourceCodec ?: "?"} " +
                 "timeout_ms=$MPV_BITSTREAM_START_TIMEOUT_MS")
@@ -2940,11 +2945,27 @@ internal class MpvPlaybackEngine(
             bitstreamStartWatch.disarm()
             return
         }
+        val now = android.os.SystemClock.elapsedRealtime()
+        // The resume seek of a bitstream start completes only at PLAYBACK_RESTART, which never
+        // comes when the IEC61937 AudioTrack never opens (Philips TA1, AC3/DTS over HDMI-ARC):
+        // "seeking" stayed yes forever and the watch never counted. A seek may only pause the
+        // watch for a bounded time; cache waits are still reported by paused-for-cache.
+        val seeking = getPropertyString("seeking") == "yes"
+        if (!seeking) bitstreamSeekSinceMs = 0L else if (bitstreamSeekSinceMs == 0L) bitstreamSeekSinceMs = now
+        val seekBlocks = seeking && now - bitstreamSeekSinceMs < MPV_BITSTREAM_SEEK_BLOCK_MS
         val blocked = !desiredPlayWhenReady || hdrSceneHold.active || dvPrimeTarget != null ||
             (!audioOnly && !attached) ||
             com.ambient.tv.ui.player.PlaybackOutputTransition.active() ||
-            getPropertyString("paused-for-cache") == "yes" || getPropertyString("seeking") == "yes"
-        when (bitstreamStartWatch.observe(android.os.SystemClock.elapsedRealtime(), blocked)) {
+            getPropertyString("paused-for-cache") == "yes" || seekBlocks
+        if (blocked && now - bitstreamBlockedProbeAtMs >= MPV_BITSTREAM_START_PROBE_MS * 2) {
+            bitstreamBlockedProbeAtMs = now
+            com.ambient.tv.ui.player.logAudioRouteLine(
+                "MPV bitstream start blocked play=$desiredPlayWhenReady hold=${hdrSceneHold.active} dvPrime=${dvPrimeTarget != null} " +
+                    "attached=$attached transition=${com.ambient.tv.ui.player.PlaybackOutputTransition.active()} " +
+                    "seekingFor_ms=${if (seeking) now - bitstreamSeekSinceMs else 0} " +
+                    mpvStartProbeLine("blocked", bitstreamStartWatch.waitedMs, ::getPropertyString))
+        }
+        when (bitstreamStartWatch.observe(now, blocked)) {
             MpvBitstreamStartWatch.Action.NONE -> Unit
             MpvBitstreamStartWatch.Action.PROBE ->
                 com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("waiting", bitstreamStartWatch.waitedMs, ::getPropertyString))
@@ -2957,6 +2978,31 @@ internal class MpvPlaybackEngine(
                 recoverAudioOutputFailure("bitstream start timeout", positionMs())
             }
         }
+    }
+
+    private var outputRateLoggedAtMs = 0L
+
+    /**
+     * Diagnostics: every 10 s of playback, what mpv actually delivers to the VO against what
+     * the source and the display run at, plus the decoder path. Shows e.g. SVP reporting a
+     * 60 fps target while only source-rate frames reach the screen, or copy-back after a
+     * failed zero-copy import.
+     */
+    private fun logOutputRate() {
+        if (!fileReady || ended || !attached) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - outputRateLoggedAtMs < 10_000L) return
+        outputRateLoggedAtMs = now
+        val read = { name: String -> getPropertyString(name)?.takeIf { it.isNotBlank() }?.replace(' ', '_') ?: "?" }
+        timber.log.Timber.i("MPV output-rate vo=%s hwdec=%s container-fps=%s estimated-vf-fps=%s display-fps=%s " +
+            "estimated-display-fps=%s video-sync=%s frame-drop=%s decoder-drop=%s vo-delayed=%s mistimed=%s " +
+            "vf=%s svp=%s zeroCopy=%s resident=%s copyBack=%s pause=%s",
+            read("current-vo"), read("hwdec-current"), read("container-fps"), read("estimated-vf-fps"),
+            read("display-fps"), read("estimated-display-fps"), read("video-sync"), read("frame-drop-count"),
+            read("decoder-frame-drop-count"), read("vo-delayed-frame-count"), read("mistimed-frame-count"),
+            read("vf"), svpState()?.let { "${it.active}:${it.sourceFps}->${it.targetFps}" } ?: "off",
+            acceleration.zeroCopy, acceleration.residentInterop || acceleration.svpResident,
+            acceleration.forceCopyBack, read("pause"))
     }
 
     private fun checkExpectedPicture() {
@@ -2996,6 +3042,7 @@ internal class MpvPlaybackEngine(
         syncSdrSurface()
         checkExpectedPicture()
         checkBitstreamStart()
+        logOutputRate()
         if (!vulkanOutputReported && acceleration.vulkan && attached && fileReady &&
             getPropertyString("current-vo") == "gpu-next" && outputPixelFormat() != null) {
             vulkanOutputReported = true
@@ -3783,6 +3830,39 @@ internal class MpvPlaybackEngine(
         val wasResidentDynamicHdr = acceleration.residentDynamicHdr
         val wasFieldAudit = acceleration.ahbFieldAudit || acceleration.ahbFieldCertified
         val preserveDynamicHdr = wasResidentDynamicHdr || reason == "dynamic_hdr_discovered"
+        // Raw planes were only preferred (plane shaders, chroma scaler): when the device cannot
+        // import them (MediaTek NV21 is external-format only on Mali), stay zero-copy on the RGB
+        // import, where #733's RGB shader twins run, instead of copying every frame back.
+        val planesToRgb = reason == "decoder_negotiation" && acceleration.residentInterop &&
+            acceleration.residentPlanes && !preserveDynamicHdr && !wasFieldAudit &&
+            !mpvStartupRequiresCpuFrames(imageOptions)
+        if (planesToRgb) {
+            Timber.w("%s MPV raw-plane import unavailable; retrying zero-copy on the RGB import", HDR_AUDIT_TAG)
+            videoImagePreferences(context).mpvRawPlanesFailed = true
+            zeroCopyFrameCheckSinceNs = 0L
+            zeroCopyFrameWatch.reset()
+            resetResidentVideoWatch()
+            val position = positionMs().takeIf { it > 0L } ?: lastPlaybackPositionMs
+            fallbackTrackSelection = captureOutputRestartState()
+            noteOutputTransition()
+            fileReady = false
+            acceleration = acceleration.copy(residentPlanes = false)
+            imageApplyStale = true
+            lastImageTransfer = null
+            lastImageGeometry.reset()
+            accelerationFallback = "MediaCodec zero-copy: raw planes → RGB import"
+            if (!trySetProperty("vo", "null") ||
+                !trySetProperty("gpu-hwdec-interop", "mediacodec-svp-vulkan") ||
+                !trySetProperty("hwdec", acceleration.hwdec) ||
+                !trySetProperty("vo", configuredVo)) {
+                failFilterRetirement()
+                return
+            }
+            svpFilterDecided = false
+            ended = false
+            if (attached) reopenStream(position)
+            return
+        }
         // Profile-specific incompatibility must not lock every MediaCodec source.
         if (remember && !preserveDynamicHdr && !wasFieldAudit) rememberZeroCopyFailure()
         if (remember && !preserveDynamicHdr) com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.VIDEO_ROUTE, url)

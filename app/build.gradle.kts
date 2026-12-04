@@ -361,6 +361,8 @@ android {
         buildConfigField("String", "APP_DISPLAY_NAME", quotedBuildConfigString(appDisplayName))
         buildConfigField("boolean", "MONOGRAM_NATIVE", monogramEnabled.toString())
         buildConfigField("boolean", "MONOGRAM_CDN_RANGES", (providers.environmentVariable("MONOGRAM_CDN_RANGES").orNull == "1").toString())
+        // LOGCAT_DIAGNOSTICS=1: device diagnosis build whose Timber log also reaches logcat in release.
+        buildConfigField("boolean", "LOGCAT_DIAGNOSTICS", (providers.environmentVariable("LOGCAT_DIAGNOSTICS").orNull == "1").toString())
         val monogramPgoGenerate = monogramEnabled && providers.environmentVariable("MONOGRAM_PGO_MODE").orNull == "generate"
         buildConfigField("boolean", "MONOGRAM_PGO_GENERATE", monogramPgoGenerate.toString())
         buildConfigField("String", "MONOGRAM_PGO_STAMP", quotedBuildConfigString(
