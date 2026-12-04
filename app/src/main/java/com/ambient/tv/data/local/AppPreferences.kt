@@ -805,6 +805,18 @@ class AppPreferences @Inject constructor(
         get() = com.ambient.tv.wol.normalizedWolRetryCount(prefs.getInt(KEY_WOL_RETRY_COUNT, com.ambient.tv.wol.WOL_RETRY_COUNT_DEFAULT))
         set(value) = prefs.edit { putInt(KEY_WOL_RETRY_COUNT, com.ambient.tv.wol.normalizedWolRetryCount(value)) }
 
+    /** Extra wake cycles per server (machine key); a server without its own value uses [wolRetryCount]. */
+    var wolRetryCounts: Map<String, Int>
+        get() = prefs.getString(KEY_WOL_RETRY_COUNTS, null)?.let { raw ->
+            runCatching { Json.decodeFromString<Map<String, Int>>(raw) }.getOrNull()
+        }.orEmpty().filterValues { it in com.ambient.tv.wol.WOL_RETRY_COUNTS }
+        set(value) = prefs.edit {
+            putString(KEY_WOL_RETRY_COUNTS, Json.encodeToString(value.filterValues { it in com.ambient.tv.wol.WOL_RETRY_COUNTS }))
+        }
+
+    /** The wake cycles for [machine]: its own value, else the default for all servers. */
+    fun wolRetryCountFor(machine: String?): Int = machine?.let { wolRetryCounts[it] } ?: wolRetryCount
+
     /** User-chosen server (machine) names, keyed by the shared machine key; blank = reported name. */
     var serverNames: Map<String, String>
         get() = prefs.getString(KEY_SERVER_NAMES, null)?.let { raw ->
@@ -2985,6 +2997,7 @@ class AppPreferences @Inject constructor(
         const val KEY_HOME_HERO_SPREAD = "home_hero_spread"
         const val KEY_NOTIFICATION_DISPLAY_DURATION = "notification_display_duration"
         const val KEY_SERVER_NAMES = "server_names"
+        const val KEY_WOL_RETRY_COUNTS = "wol_retry_counts"
         const val KEY_NETWORK_ICON_MODE = "network_icon_mode"
         const val NETWORK_ICON_ALWAYS = "always"
         const val NETWORK_ICON_ISSUES = "issues"

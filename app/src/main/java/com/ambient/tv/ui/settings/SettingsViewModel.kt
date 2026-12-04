@@ -964,6 +964,18 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    private val _serverWolRetries = MutableStateFlow(appPreferences.wolRetryCounts)
+    /** Each server's own wake wait (extra wake cycles) by machine key; absent = the default. */
+    val serverWolRetries = _serverWolRetries.asStateFlow()
+
+    /** Saved at once, like the wake rule: null returns this server to the default wait. */
+    internal fun setServerWakeWait(group: WakeHostGroup, retries: Int?) {
+        val key = wakeMachineKey(group)
+        val next = if (retries == null) _serverWolRetries.value - key else _serverWolRetries.value + (key to retries)
+        appPreferences.wolRetryCounts = next
+        _serverWolRetries.value = appPreferences.wolRetryCounts
+    }
+
     /** The user's own name of this server; blank = the name its media server reports. */
     internal fun serverName(group: WakeHostGroup): String = appPreferences.serverNames[wakeMachineKey(group)].orEmpty()
 

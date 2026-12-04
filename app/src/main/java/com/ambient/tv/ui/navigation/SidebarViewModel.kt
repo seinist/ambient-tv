@@ -15,9 +15,7 @@ import com.ambient.tv.data.telegram.TelegramRepository
 import com.ambient.tv.data.local.SystemNameOverrides
 import com.ambient.tv.domain.repository.MediaRepository
 import com.ambient.tv.data.jellyfin.JellyfinRepository
-import com.ambient.tv.server.JellyfinConnectionManager
 import com.ambient.tv.data.emby.EmbyRepository
-import com.ambient.tv.server.EmbyConnectionManager
 import com.ambient.tv.domain.model.LibrarySection
 import com.ambient.tv.spotify.SpotifyRepository
 import com.ambient.tv.youtube.SmartTubeEngine
@@ -94,6 +92,7 @@ data class SidebarUiState(
 @HiltViewModel
 class SidebarViewModel @Inject constructor(
     private val appPreferences: AppPreferences,
+    private val connections: com.ambient.tv.connectivity.ServerConnections,
     private val tokens: com.ambient.tv.data.local.TokenStore,
     private val liveTv: com.ambient.tv.livetv.LiveTvRegistry,
     private val tvheadendRepository: com.ambient.tv.tvheadend.data.TvheadendRepository,
@@ -103,9 +102,7 @@ class SidebarViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
     val metadataPrefetcher: com.ambient.tv.data.browse.MetadataPrefetcher,
     private val jellyfinRepository: JellyfinRepository,
-    private val jellyfinConnectionManager: JellyfinConnectionManager,
     private val embyRepository: EmbyRepository,
-    private val embyConnectionManager: EmbyConnectionManager,
     private val smartTubeEngine: SmartTubeEngine,
     private val spotifyProvider: javax.inject.Provider<SpotifyRepository>,
     private val telegramRepository: TelegramRepository,
@@ -448,7 +445,7 @@ class SidebarViewModel @Inject constructor(
                     )
                     _uiState.update { it.copy(sections = sections) }
                 }
-                "jellyfin" -> if (appPreferences.isJellyfinConfigured && jellyfinConnectionManager.ensureConnected()) {
+                "jellyfin" -> if (appPreferences.isJellyfinConfigured && connections.ensure("jellyfin", com.ambient.tv.connectivity.ConnectReason.OPEN)) {
                     val sections = loadCoordinator.librarySections("jellyfin", BrowseLoadPriority.VISIBLE) {
                         jellyfinRepository.getLibrarySections()
                     }.getOrElse { jellyfinRepository.cachedLibrarySections().orEmpty() }
@@ -456,7 +453,7 @@ class SidebarViewModel @Inject constructor(
                         sections, com.ambient.tv.data.photos.PhotoSystem.JELLYFIN
                     ).filterNot { section -> section.key in appPreferences.jellyfinHiddenSectionKeys }) }
                 }
-                "emby" -> if (appPreferences.isEmbyConfigured && embyConnectionManager.ensureConnected()) {
+                "emby" -> if (appPreferences.isEmbyConfigured && connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.OPEN)) {
                     val sections = loadCoordinator.librarySections("emby", BrowseLoadPriority.VISIBLE) {
                         embyRepository.getLibrarySections()
                     }.getOrElse { embyRepository.cachedLibrarySections().orEmpty() }
@@ -617,7 +614,7 @@ class SidebarViewModel @Inject constructor(
                 _uiState.update { it.copy(jellyfinSections = emptyList()) }
             } else launch {
                 val hidden = appPreferences.jellyfinHiddenSectionKeys
-                val jellyfinSections = if (forceLiveTv && jellyfinConnectionManager.ensureConnected()) {
+                val jellyfinSections = if (forceLiveTv && connections.ensure("jellyfin", com.ambient.tv.connectivity.ConnectReason.START)) {
                     withPhotoLibraries(
                         loadCoordinator.librarySections("jellyfin", BrowseLoadPriority.HOME) {
                             jellyfinRepository.getLibrarySections()
@@ -631,7 +628,7 @@ class SidebarViewModel @Inject constructor(
                 _uiState.update { it.copy(embySections = emptyList()) }
             } else launch {
                 val hidden = appPreferences.embyHiddenSectionKeys
-                val embySections = if (forceLiveTv && embyConnectionManager.ensureConnected()) {
+                val embySections = if (forceLiveTv && connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.START)) {
                     withPhotoLibraries(
                         loadCoordinator.librarySections("emby", BrowseLoadPriority.HOME) {
                             embyRepository.getLibrarySections()

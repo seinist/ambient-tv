@@ -89,7 +89,7 @@ internal object CompanionBackupPolicy {
         ),
         "device" to setOf("imageCacheMb", "cardImages1080", "vlcExperimentalFeaturesEnabled", "vlcHdrGpuEnabled", "projectmHdrVivid"),
         "connections" to setOf("tvheadendHtspPort", "rommEnabled", "rommServerUrl", "rommUsername",
-            "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles", "serverNames", "networkIconMode"),
+            "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles", "serverNames", "networkIconMode", "wolRetryCounts"),
         "credentials" to setOf("gameMetadata"),
     )
     /**
@@ -102,7 +102,7 @@ internal object CompanionBackupPolicy {
         "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles",
         // Server names follow each device's own machine inventory, and a phone's header icon
         // choice is not the TV's: both travel only in a file backup, like the wake settings.
-        "serverNames", "networkIconMode")
+        "serverNames", "networkIconMode", "wolRetryCounts")
 
     /**
      * Fields that are not synced through the companion today (unchanged behaviour, now explicit):
