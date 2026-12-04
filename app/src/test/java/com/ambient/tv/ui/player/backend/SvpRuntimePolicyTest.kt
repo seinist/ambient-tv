@@ -114,6 +114,10 @@ class SvpRuntimePolicyTest {
         assertFalse(base.withSvpResident(options, supported = false, hdr = false).svpResident)
         assertFalse(base.withSvpResident(options, supported = true, hdr = true).svpResident)
         assertFalse(base.withSvpResident(options.copy(denoise = "light"), true, false).svpResident)
+        // SVP's resident output is RGB: luma shaders follow through their RGB twins, no CPU copy.
+        val shaded = base.withSvpResident(options.copy(scaler = "nnedi3_nns32", sharpening = "cas"), true, false)
+        assertTrue(shaded.svpResident)
+        assertEquals("mediacodec,mediacodec-copy", shaded.hwdecForProcessing(true, false, cpuFrames = false))
         assertFalse(base.copy(output = "gpu").withSvpResident(options, true, false).svpResident)
         val vlc = com.ambient.tv.data.local.VlcImageOptions(svpMode = "balanced", svp = tuning)
         val direct = vlcImageMediaOptions(vlc, 60.0, hardwareResident = true)

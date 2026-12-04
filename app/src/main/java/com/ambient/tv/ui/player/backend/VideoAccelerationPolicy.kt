@@ -128,7 +128,9 @@ data class MpvAccelerationPlan(
         decoder == "software" -> "no"
         forceCopyBack -> hwdec
         residentDynamicHdr && (cpuFrames || deinterlace) -> "vulkan-copy"
-        (svpResident || residentInterop) && (cpuFrames || deinterlace) || residentInterop && !residentPlanes && copyBack -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
+        // Shaders never need copy-back on a resident Vulkan route: on raw planes the LUMA passes run,
+        // on the RGB plane their RGB twins (MpvRgbShaderAdapter.kt). Only CPU work needs readable frames.
+        (svpResident || residentInterop) && (cpuFrames || deinterlace) -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
         decoder == "vulkan" && (cpuFrames || deinterlace) -> if (preserveDynamicMetadata) "vulkan-copy" else "vulkan-copy,mediacodec-copy"
         vulkan -> hwdec
         copyBack || deinterlace -> "mediacodec-copy"
@@ -142,8 +144,8 @@ internal fun MpvAccelerationPlan.withSvpResident(
     options: MpvImageOptions, supported: Boolean, hdr: Boolean, hdrResidentAllowed: Boolean = false,
 ): MpvAccelerationPlan = copy(svpResident = supported && vulkan && decoder != "software" &&
     options.frameTransport != "copy" && (!hdr || hdrResidentAllowed) && options.svpMode != "off" && svpResidentRequested(options.svp) &&
-    options.denoise == "off" && options.deblock == "off" &&
-    mpvImageShaderKeys(options, sdr = !hdr).none { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true })
+    // Luma shaders follow SVP's RGB output through their RGB twins; chroma shaders have nothing to do there.
+    options.denoise == "off" && options.deblock == "off")
 
 /** Prefer explicit raw planes for plane-sensitive shaders and tagged HDR10+.
  * Native device, format, chroma and per-frame metadata checks remain authoritative.
@@ -177,6 +179,10 @@ internal fun MpvAccelerationPlan.withFrameTransport(
         vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed || hdr10Plus && planesSupported && hdr10PlusSupported || dovi && planesSupported && doviSupported) && o.svpMode == "off"
     val requiresPlanes = (preferDeinterlacePlanes && planesSupported) || hdr10Plus || dovi || !mpvRgbResidentChromaCompatible(o) || mpvStartupRequiresCopyBack(o)
     val raw = eligible && planesSupported && requiresPlanes
+    // Plane shaders prefer raw planes where the device has them (exact LUMA/CHROMA passes); without
+    // them the RGB plane stays resident (luma twins run, chroma hooks idle) instead of copying every
+    // frame. Dynamic HDR metadata and CPU filters still need planes or copy-back.
+    val planesMandatory = hdr10Plus || dovi || mpvStartupRequiresCpuFrames(o)
     val dynamic = dovi || hdr10Plus
     if (o.frameTransport == "resident" && gpu && dynamic &&
         !(raw && (!dovi || doviSupported) && (!hdr10Plus || hdr10PlusSupported))) {
@@ -185,11 +191,11 @@ internal fun MpvAccelerationPlan.withFrameTransport(
         return dynamicHdrFallback(vulkan && nativeVulkanDecode && decoder != "software",
             cpuFrames = mpvStartupRequiresCopyBack(o))
     }
-    return copy(residentInterop = eligible && (!requiresPlanes || raw), residentPlanes = raw,
+    return copy(residentInterop = eligible && (!requiresPlanes || raw || !planesMandatory), residentPlanes = raw,
         residentHdr10Plus = raw && hdr10Plus && hdr10PlusSupported, residentDovi = raw && dovi && doviSupported)
 }
 
-/** The import performs YCbCr conversion on the GPU; separate chroma-plane hooks require a different route. */
+/** The import performs YCbCr conversion on the GPU; chroma scaling and chroma hooks only apply on planes. */
 internal fun mpvRgbResidentChromaCompatible(options: MpvImageOptions): Boolean =
     options.chromaScaler in setOf("bilinear", "lanczos")
 
@@ -461,3 +467,11 @@ internal fun mpvObservedFrameTransport(decoder: String?, format: String?, hwForm
         return if (hwFormat in setOf("nv12", "p010", "p010le")) "ahb-planes" else "ahb-rgb"
     return null
 }
+
+/** Renderer input of one RGB plane (AHB import without raw planes, SVP resident output). */
+internal fun mpvRgbHardwareFormat(hwFormat: String?): Boolean =
+    hwFormat?.trim()?.lowercase()?.let { it.startsWith("rgb") || it.startsWith("bgr") } == true
+
+/** Number of shader passes from the RGB twins in mpv's `vo-passes` (see MpvRgbShaderAdapter.kt). */
+internal fun mpvRgbTwinPassCount(voPasses: String?): Int =
+    voPasses?.let { Regex(Regex.escape(MPV_RGB_DESC_SUFFIX)).findAll(it).count() } ?: 0

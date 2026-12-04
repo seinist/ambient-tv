@@ -1711,6 +1711,7 @@ internal class MpvPlaybackEngine(
                 loadedShaderKeys = installed
                 loadedShaderTransferKey = if (mpvTransferAwareShaderLoaded(loadedShaderKeys)) transferProfile?.suffix else null
                 nativeShaderRefreshRequired = loadedShaderKeys != shaderKeys
+                logShaderRoute()
             } else {
                 warnings += "glsl-shaders"
                 nativeShaderRefreshRequired = true
@@ -1745,8 +1746,7 @@ internal class MpvPlaybackEngine(
         if (mpvProcessingNeedsCopyBackReopen(
                 acceleration, getPropertyString("hwdec-current"), loadedShaderKeys,
                 cpuFiltersNeeded, deinterlaceRequested && !deinterlaceGpu,
-            ) || acceleration.residentInterop && !acceleration.residentPlanes && !mpvRgbResidentChromaCompatible(o) &&
-                getPropertyString("hwdec-current") == "mediacodec") {
+            )) {
             // The shader may have been selected while an opaque MediaCodec decoder was already
             // running (e.g. SmartTube switches to NNEDI3 mid-playback). Merely setting "hwdec"
             // will not reconstruct that decoder; reopen at the same position instead.
@@ -1825,6 +1825,22 @@ internal class MpvPlaybackEngine(
         if (shieldSoftwareDecode) warnings += MPV_SHIELD_SOFTWARE_WARNING
         imageOptionWarnings = warnings.distinct()
         armRenderCheck()
+    }
+
+    private var shaderRouteLogJob: Job? = null
+
+    /** Diagnostics only: which variant of the loaded shaders runs (planes or RGB twins). */
+    private fun logShaderRoute() {
+        shaderRouteLogJob?.cancel()
+        val keys = loadedShaderKeys
+        if (keys.isEmpty()) return
+        shaderRouteLogJob = imageScope.launch {
+            delay(4_000)
+            if (!attached || loadedShaderKeys != keys) return@launch
+            val rgb = rgbPlaneRoute()
+            Timber.i("%s MPV shader route %s for %s: %d RGB twin passes active", HDR_AUDIT_TAG,
+                if (rgb) "rgb-plane" else "planes", keys.joinToString(","), mpvRgbTwinPassCount(renderingPasses()))
+        }
     }
 
     /**
@@ -2195,7 +2211,7 @@ internal class MpvPlaybackEngine(
         // stays only for deinterlace, a CPU filter, or a shader that still needs it.
         val svpCpu = svpCopyBackSession && !acceleration.svpResident
         val desired = acceleration.hwdecForProcessing(copyBack || svpCpu, deinterlaceRequested && !deinterlaceGpu,
-            cpuFrames = cpuFrames || svpCpu || (acceleration.svpResident && copyBack))
+            cpuFrames = cpuFrames || svpCpu)
         val current = getPropertyString("hwdec")
         if (current == desired) return true
         if (acceleration.residentDynamicHdr && desired != acceleration.hwdec) {
@@ -3107,6 +3123,9 @@ internal class MpvPlaybackEngine(
         getPropertyString("hwdec-interop"), activeCpuImageFilters.values.any { !it.endsWith(":hwresident=1") } ||
             (deinterlaceRequested && !deinterlaceGpu))
     fun renderingPasses(): String? = getPropertyString("vo-passes")
+    /** One RGB plane reaches the renderer: luma shaders run as RGB twins, chroma scaling/hooks idle. */
+    fun rgbPlaneRoute(): Boolean = acceleration.vulkan && (acceleration.residentInterop || acceleration.svpResident) &&
+        mpvRgbHardwareFormat(getPropertyString("video-out-params/hw-pixelformat"))
     fun outputPixelFormat(): String? = getPropertyString("video-out-params/pixelformat")?.takeIf { it.isNotBlank() }
     fun activeVideoFilters(): String? = getPropertyString("vf")?.takeIf { it.isNotBlank() && it != "[]" }
     /** Raw mpv `deinterlace` property (yes/no/auto). Explicit vf deinterlacers leave this at "no". */

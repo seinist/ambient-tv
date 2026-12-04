@@ -52,21 +52,31 @@ class MpvFrameTransportPolicyTest {
         assertFalse(mc.withFrameTransport(auto.copy(denoise = "medium"), true, false, autoResident = true).residentInterop)
     }
 
-    @Test fun rgbEffectsKeepResidentButYuvAndCpuFiltersDoNot() {
+    @Test fun rgbPlaneKeepsResidentForEveryShaderButNotForCpuFiltersOrSvp() {
+        // Luma shaders run through their RGB twins, chroma shaders stay idle: no copy-back.
         for (o in listOf(resident.copy(scaler = "anime4k"), resident.copy(deblock = "medium"),
-            resident.copy(sharpening = "adaptive"), resident.copy(denoise = "medium"))) {
-            assertTrue(o.toString(), mc.withFrameTransport(o, true, false).residentInterop)
+            resident.copy(sharpening = "adaptive"), resident.copy(denoise = "medium"),
+            resident.copy(scaler = "nnedi3_nns32"), resident.copy(scaler = "fsr"), resident.copy(sharpening = "cas"),
+            resident.copy(chromaScaler = "krig"), resident.copy(filmGrain = "light"))) {
+            val plan = mc.withFrameTransport(o, true, false)
+            assertTrue(o.toString(), plan.residentInterop)
+            assertFalse(o.toString(), plan.residentPlanes)
         }
-        for (o in listOf(resident.copy(scaler = "nnedi3_nns32"), resident.copy(scaler = "fsr"),
-            resident.copy(chromaScaler = "krig"),
-            resident.copy(svpMode = "balanced"))) {
-            assertFalse(o.toString(), mc.withFrameTransport(o, true, false).residentInterop)
-        }
-        val plan = mc.withFrameTransport(resident, true, false)
-        assertEquals("mediacodec-copy", plan.hwdecForProcessing(true, false, cpuFrames = false))
-        assertTrue(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("nnedi3_nns32"), false, false))
+        assertFalse(mc.withFrameTransport(resident.copy(svpMode = "balanced"), true, false).residentInterop)
+        val plan = mc.withFrameTransport(resident.copy(scaler = "nnedi3_nns32"), true, false)
+        assertEquals(MPV_ZERO_COPY_HWDEC, plan.hwdecForProcessing(true, false, cpuFrames = false))
+        assertEquals("mediacodec-copy", plan.hwdecForProcessing(true, false, cpuFrames = true))
+        assertEquals("mediacodec-copy", plan.hwdecForProcessing(false, true, cpuFrames = false))
+        assertFalse(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("nnedi3_nns32"), false, false))
+        assertFalse(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("krig", "cas"), false, false))
         assertFalse(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("deblock_medium"), false, false))
+        assertTrue(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("nnedi3_nns32"), true, false))
+        assertTrue(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", emptyList(), false, true))
         assertTrue(mpvZeroCopyInteropFailed(plan, "mediacodec-copy"))
+        // OpenGL zero-copy has no RGB twins: plane shaders still reopen on copy-back there.
+        val gl = MpvAccelerationPlan("gpu", "mediacodec", zeroCopy = true)
+        assertTrue(mpvProcessingNeedsCopyBackReopen(gl, "mediacodec", listOf("nnedi3_nns32"), false, false))
+        assertEquals("mediacodec-copy", gl.hwdecForProcessing(true, false, cpuFrames = false))
     }
 
     @Test fun nativePlaneInteropSupportsYuvShadersWithoutHostCopy() {

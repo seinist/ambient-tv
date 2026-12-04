@@ -240,8 +240,8 @@ internal fun mpvCasSourceValid(source: String, profile: MpvCasTransferProfile, b
 /**
  * Text written to the shader cache: CAS gets its transfer curve (and Light/Medium blend; the HDR
  * single-pass variant also its range), ArtCNN/CuNNy/NIS their OpenGL variants, Anime4K/FSRCNNX their portable
- * GLES hooks, CfL its per-input gather guard, OUTPUT grain its hook change.
- * Other sources stay byte-identical.
+ * GLES hooks, CfL its per-input gather guard, OUTPUT grain its hook change. On gpu-next,
+ * luma shaders also get their RGB twins appended. Other sources stay byte-identical.
  */
 internal fun mpvShaderSourceFor(
     shader: MpvShaderAsset,
@@ -250,7 +250,7 @@ internal fun mpvShaderSourceFor(
     openGl: Boolean,
 ): String {
     val openGlAdapter = if (openGl) mpvOpenGlShaderAdapter(shader) else null
-    return when {
+    val prepared = when {
         transferProfile != null -> source
             .replace("#define SOURCE_TRC 4", "#define SOURCE_TRC " + transferProfile.sourceTrc)
             .replace("#define TARGET_TRC 4", "#define TARGET_TRC " + transferProfile.targetTrc)
@@ -277,6 +277,9 @@ internal fun mpvShaderSourceFor(
         )
         else -> source
     }
+    // gpu-next may get one RGB plane (AHB import, SVP resident): the RGB twins run there,
+    // the original LUMA passes everywhere else (see MpvRgbShaderAdapter.kt). OpenGL is unchanged.
+    return if (openGl) prepared else mpvRgbTwinSource(shader, prepared, transferProfile)
 }
 
 /** A separate cache variant keeps gpu-next's original precision/extensions intact. */

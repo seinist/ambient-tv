@@ -112,9 +112,11 @@ class HdrShaderGateTest {
             // OUTPUT reads rendered RGB: no decoder copy-back and no SHIELD zero-copy exclusion.
             assertFalse(asset.requiresCopyBack)
         }
-        // SDR keeps the unchanged LUMA hook.
+        // SDR keeps the unchanged LUMA hook; gpu-next appends the RGB twin for RGB-only routes.
         val sdr = MPV_IMAGE_SHADERS.getValue("filmgrain_light")
-        assertEquals(raw(sdr.fileName), mpvShaderSourceFor(sdr, raw(sdr.fileName), null, openGl = false))
+        assertEquals(raw(sdr.fileName), mpvShaderSourceFor(sdr, raw(sdr.fileName), null, openGl = true))
+        assertEquals(mpvRgbGrainSource(raw(sdr.fileName)), mpvShaderSourceFor(sdr, raw(sdr.fileName), null, openGl = false))
+        assertTrue(mpvShaderSourceFor(sdr, raw(sdr.fileName), null, openGl = false).startsWith(raw(sdr.fileName)))
     }
 
     @Test fun builtinSharpenBecomesCasOnGpuNext() {
