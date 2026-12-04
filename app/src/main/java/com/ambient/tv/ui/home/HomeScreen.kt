@@ -899,6 +899,8 @@ internal fun LibraryContent(
             homeFocusRowId(state.rows, state.tvRows, focusSnapshot)
         }
         var rowsHaveFocus by remember { mutableStateOf(false) }
+        // Counts the moments the rows lose focus; a lost focus may need to be given back.
+        val rowsFocusLost = remember { MutableStateFlow(0) }
         val refreshRecovery = remember(state.focusRecovery) { state.focusRecovery.takeIf { rowsHaveFocus } }
 
         // A fresh entry uses the first target from the completed initial load.
@@ -1097,6 +1099,30 @@ internal fun LibraryContent(
         // glide settles; the matching rows in later laps have identical measured geometry.
         // Scroll and hand focus to the same logical tile without drawing a backwards journey.
         val cyclicDestinationActive = com.ambient.tv.ui.common.isActiveNavigationDestination()
+        // Fresh data can replace the focused tile (cached "recently added" -> new list) or its
+        // row. Compose then drops focus entirely and the D-pad does nothing until Back opens the
+        // menu. Give focus back to that row's entry tile, or to the row on screen, at once. A move
+        // to the menu keeps the last tile composed and is left alone.
+        val currentCyclicRows by androidx.compose.runtime.rememberUpdatedState(cyclicRows)
+        LaunchedEffect(columnFocus, cyclicDestinationActive) {
+            if (!cyclicDestinationActive) return@LaunchedEffect
+            rowsFocusLost.collect { lost ->
+                if (lost == 0) return@collect
+                withFrameNanos { }
+                val removedRow = columnFocus.consumeRemovedFocus() ?: return@collect
+                repeat(12) {
+                    withFrameNanos { }
+                    if (rowsHaveFocus) return@collect
+                    val rows = currentCyclicRows
+                    val candidates = listOfNotNull(
+                        (removedRow as? CyclicRowFocusKey)?.takeIf { it in rows },
+                        focusedRowKey.value, activeRowKey.value,
+                        rows.getOrNull(rowListState.firstVisibleItemIndex),
+                    ).distinct()
+                    if (candidates.any { columnFocus.focusEntry(it) }) return@collect
+                }
+            }
+        }
         LaunchedEffect(rowListState, columnFocus, cyclicRows, cyclicDestinationActive) {
             if (!cyclicDestinationActive) return@LaunchedEffect
             snapshotFlow {
@@ -1131,7 +1157,10 @@ internal fun LibraryContent(
             LazyColumn(
                 allowUpExit = true,
                 state = rowListState,
-                modifier = Modifier.onFocusChanged { rowsHaveFocus = it.hasFocus }.then(Modifier
+                modifier = Modifier.onFocusChanged {
+                    if (rowsHaveFocus && !it.hasFocus) rowsFocusLost.value++
+                    rowsHaveFocus = it.hasFocus
+                }.then(Modifier
                     .fillMaxSize()
                     .rowColumnFocusWrapRight(columnFocus)
                     .rowColumnFocusNavigation(
