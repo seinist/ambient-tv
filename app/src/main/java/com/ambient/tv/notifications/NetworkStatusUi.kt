@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Wifi
@@ -116,10 +115,11 @@ fun rememberNetworkIconVisible(): Boolean {
 }
 
 private fun transportIcon(transport: NetworkTransport): ImageVector = when (transport) {
-    NetworkTransport.ETHERNET -> Icons.Filled.SettingsEthernet
+    // LAN as a small network tree; the old "settings ethernet" glyph read as a double arrow <···>.
+    NetworkTransport.ETHERNET -> Icons.Filled.Lan
     NetworkTransport.WIFI -> Icons.Filled.Wifi
     NetworkTransport.CELLULAR -> Icons.Filled.NetworkCell
-    NetworkTransport.OTHER -> Icons.Filled.Lan
+    NetworkTransport.OTHER -> Icons.Filled.Public
     NetworkTransport.NONE -> Icons.Filled.WifiOff
 }
 
