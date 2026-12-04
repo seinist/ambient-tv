@@ -7,6 +7,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ImageProcessingPolicyTest {
+    @Test fun openGlZeroCopyRunsRgbTwinsInsteadOfCopyBack() {
+        // One RGB plane (OpenGL MediaCodec zero-copy): luma shaders with twins need no copy-back.
+        for (key in listOf("cas", "fsrcnnx8", "artcnn16", "filmgrain_medium")) {
+            assertTrue(key, mpvCopyBackNeeded(listOf(key), cpuFilters = false, deinterlaceEnabled = false))
+            assertFalse(key, mpvCopyBackNeeded(listOf(key), cpuFilters = false, deinterlaceEnabled = false, rgbTwins = true))
+        }
+        // Chroma shaders have no twin; CPU filters and CPU deinterlace still need readable frames.
+        assertTrue(mpvCopyBackNeeded(listOf("krig"), cpuFilters = false, deinterlaceEnabled = false, rgbTwins = true))
+        assertTrue(mpvCopyBackNeeded(listOf("cas"), cpuFilters = true, deinterlaceEnabled = false, rgbTwins = true))
+        assertTrue(mpvCopyBackNeeded(emptyList(), cpuFilters = false, deinterlaceEnabled = true, rgbTwins = true))
+        assertFalse(mpvStartupRequiresCopyBack(MpvImageOptions(sharpening = "cas"), rgbTwins = true))
+        assertTrue(mpvStartupRequiresCopyBack(MpvImageOptions(sharpening = "cas")))
+    }
+
     @Test fun vlcHdrResidentRequiresOptInAndNativePresentation() {
         val requested = VlcImageOptions(svpMode = "balanced",
             svp = com.ambient.tv.data.local.SvpOptions(hardwareResident = true), softwareProcessing = true)

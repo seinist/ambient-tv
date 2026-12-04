@@ -84,8 +84,8 @@ class MpvRgbShaderAdapterTest {
         assertTrue(hdrRgb.contains("ambientCode(HOOKED_texOff(vec2(x, y)).rgb)") && hdrRgb.contains(MPV_RGB_LUMA_2020))
         assertTrue(hdrRgb.contains("pix.rgb += vec3((fromLinear(outL) - ec) / (compressRange(1.0) - compressRange(0.0)));"))
         assertTrue(mpvCasSourceValid(hdr, pq, cas.casBlend))
-        // OpenGL keeps the exact previous bytes.
-        assertFalse(mpvShaderSourceFor(cas, File("src/main/res/raw/$MPV_CAS_HDR_FILE").readText(), pq, openGl = true).contains("//!HOOK RGB"))
+        // OpenGL zero-copy is one RGB plane as well: the same twins are appended there.
+        assertEquals(hdr, mpvShaderSourceFor(cas, File("src/main/res/raw/$MPV_CAS_HDR_FILE").readText(), pq, openGl = true))
     }
 
     @Test fun lumaGrainTwinAddsTheSameNoiseToAllChannels() {

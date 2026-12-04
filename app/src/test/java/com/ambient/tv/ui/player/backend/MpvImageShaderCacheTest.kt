@@ -188,7 +188,9 @@ class MpvImageShaderCacheTest {
 
         bundledSource += "\n// Updated bundled shader revision.\n"
         assertEquals(file, cache.materialize(shader, profile, gpuNextVulkan = false))
-        assertEquals(bundledSource, file.readText())
+        // The original passes stay first and byte-identical; the RGB twin follows.
+        assertTrue(file.readText().startsWith(bundledSource))
+        assertTrue(file.readText().contains("//!HOOK RGB"))
     }
 
     @Test fun oldAnime4kCacheIsUpgradedForBothGpuModesWithoutChangingItsPath() {
@@ -223,13 +225,10 @@ class MpvImageShaderCacheTest {
                 val oldFile = File(directory, shader.fileName).apply { writeText(original) }
                 val upgraded = cache.materialize(shader, null, gpuNextVulkan)
                 assertNotEquals(original, upgraded.readText())
-                if (gpuNextVulkan) {
-                    assertEquals(shader.fileName.removeSuffix(".glsl") + "_rgb.glsl", upgraded.name)
-                    assertEquals(mpvRgbLumaWrappedSource(fsrcnnxGlesSource(original), shader.fileName), upgraded.readText())
-                } else {
-                    assertEquals(oldFile, upgraded)
-                    assertEquals(fsrcnnxGlesSource(original), upgraded.readText())
-                }
+                // Both renderers get the portable hooks plus the RGB twin (OpenGL zero-copy is RGB too).
+                assertNotEquals(oldFile, upgraded)
+                assertEquals(shader.fileName.removeSuffix(".glsl") + "_rgb.glsl", upgraded.name)
+                assertEquals(mpvRgbLumaWrappedSource(fsrcnnxGlesSource(original), shader.fileName), upgraded.readText())
             }
         }
     }
@@ -275,13 +274,16 @@ class MpvImageShaderCacheTest {
             assertTrue(vulkanSource.startsWith(original))
 
             // An old/partly upgraded install may still contain unadapted code in this variant.
-            val staleOpenGl = File(directory, shader.fileName.removeSuffix(".glsl") + "_opengl.glsl")
+            val staleOpenGl = File(directory, shader.fileName.removeSuffix(".glsl") + "_opengl_rgb.glsl")
                 .apply { writeText(original) }
             val openGl = cache.materialize(shader, null, gpuNextVulkan = false)
             assertEquals(staleOpenGl, openGl)
             assertNotEquals(vulkan, openGl)
             assertNotEquals(original, openGl.readText())
-            assertEquals(mpvOpenGlShaderAdapter(shader)!!(original), openGl.readText())
+            // The OpenGL repair of the network, then its RGB twin for OpenGL zero-copy.
+            val openGlSource = mpvRgbLumaWrappedSource(mpvOpenGlShaderAdapter(shader)!!(original), shader.fileName)
+            assertTrue(openGlSource.startsWith(mpvOpenGlShaderAdapter(shader)!!(original)))
+            assertEquals(openGlSource, openGl.readText())
             assertEquals(vulkanSource, vulkan.readText())
 
             val markerTime = 1_600_000_000_000L

@@ -135,4 +135,16 @@ class SvpRuntimePolicyTest {
         val tuning = SvpOptions(rateDivisor = 3, algorithm = 23, block = 8, maxHeight = 720, filmOnly = false, backend = 2, threads = 3)
         assertEquals(SvpOptions(rateDivisor = 3, maxHeight = 720, filmOnly = false, backend = 2, threads = 3), svpProbeOptions(tuning))
     }
+
+    @Test fun svpChosenAfterSourceRateMatchingKeepsTheDesktopRate() {
+        // Decided and not in the chain only because the display already runs at 24 Hz.
+        assertTrue(mpvSvpInterpolationIntended(modeOn = true, overloaded = false, hdr = false, decided = true,
+            inChain = false, runtimeReason = null, waitingForDisplayRate = true))
+        assertFalse(mpvSvpInterpolationIntended(modeOn = true, overloaded = false, hdr = false, decided = true,
+            inChain = false, runtimeReason = null, waitingForDisplayRate = false))
+        // Overload and HDR still release the display.
+        assertFalse(mpvSvpInterpolationIntended(modeOn = true, overloaded = true, hdr = false, decided = true,
+            inChain = false, runtimeReason = null, waitingForDisplayRate = true))
+        assertEquals(SvpDecision.Skip(SvpInactiveReason.NOT_NEEDED), svpDecision(24.0, 24.0))
+    }
 }

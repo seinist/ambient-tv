@@ -115,7 +115,7 @@ internal fun initialMpvAccelerationPlan(
         nativeHdrPreferred = nativeHdrPreferred,
         hdrPassthrough = hdrGpuPassthrough, toneMappingRequired = toneMappingRequired,
         zeroCopy = !videoImagePreferences(context).mpvZeroCopyFailed &&
-            !mpvZeroCopyFailures.contains(zeroCopyScope) && !mpvStartupRequiresCopyBack(effective))
+            !mpvZeroCopyFailures.contains(zeroCopyScope) && !mpvStartupRequiresCopyBack(effective, rgbTwins = true))
         .let { plan ->
             plan.withSvpResident(effective, MpvNativeFeatures.SVP_RESIDENT in MpvNativeFeatures.current &&
                 (plan.decoder == "vulkan" || !mpvZeroCopyFailures.contains(zeroCopyScope)) &&
@@ -698,6 +698,7 @@ internal class MpvPlaybackEngine(
             decided = fileReady && svpFilterDecided,
             inChain = "plex-svp" in activeCpuImageFilters,
             runtimeReason = svpRuntimeReason,
+            waitingForDisplayRate = svpWaitingForDisplayRate,
         )
     var saveImageDefaults by mutableStateOf(false)
     var imageOptionWarnings by mutableStateOf<List<String>>(emptyList())
@@ -1191,6 +1192,8 @@ internal class MpvPlaybackEngine(
         if (MpvNativeBridge.nativeSetPropertyString(handle, "display-fps-override", refreshRate.toString()) >= 0) {
             outputRefreshRate = refreshRate
             invalidateRenderMeasurements()
+            // SVP chosen while the display ran at the source rate: decide again at the new rate.
+            if (svpWaitingForDisplayRate && fileReady) updateImageOptions(imageOptions)
         }
     }
 
@@ -1496,6 +1499,7 @@ internal class MpvPlaybackEngine(
             loadedShaderKeys,
             cpuFramesNeeded,
             enabled && !deinterlaceGpu,
+            rgbTwins = acceleration.zeroCopy,
         )
         if (!trySetGpuDecoder(copyBackNeeded, cpuFrames = cpuFramesNeeded)) {
             // A deliberate reopen owns restoration; do not roll back the
@@ -1776,6 +1780,7 @@ internal class MpvPlaybackEngine(
             loadedShaderKeys,
             cpuFiltersNeeded,
             deinterlaceRequested && !deinterlaceGpu,
+            rgbTwins = acceleration.zeroCopy,
         )
         if (!trySetGpuDecoder(copyBackNeeded, cpuFrames = cpuFiltersNeeded)) {
             imageApplyStale = true
@@ -1850,7 +1855,8 @@ internal class MpvPlaybackEngine(
         shaderRouteLogJob = imageScope.launch {
             delay(4_000)
             if (!attached || loadedShaderKeys != keys) return@launch
-            val rgb = rgbPlaneRoute()
+            // OpenGL MediaCodec zero-copy is one RGB plane too (no chroma shaders run there: they copy back).
+            val rgb = rgbPlaneRoute() || (acceleration.zeroCopy && getPropertyString("hwdec-current")?.trim() == "mediacodec")
             Timber.i("%s MPV shader route %s for %s: %d RGB twin passes active", HDR_AUDIT_TAG,
                 if (rgb) "rgb-plane" else "planes", keys.joinToString(","), mpvRgbTwinPassCount(renderingPasses()))
         }
@@ -2254,7 +2260,7 @@ internal class MpvPlaybackEngine(
             label != "plex-svp" || !filter.endsWith(":hwresident=1")
         }
         return gpuQualityMode && trySetGpuDecoder(
-            mpvCopyBackNeeded(loadedShaderKeys, cpu, deinterlaceRequested && !deinterlaceGpu), cpuFrames = cpu,
+            mpvCopyBackNeeded(loadedShaderKeys, cpu, deinterlaceRequested && !deinterlaceGpu, rgbTwins = acceleration.zeroCopy), cpuFrames = cpu,
         )
     }
 
@@ -2536,7 +2542,15 @@ internal class MpvPlaybackEngine(
         svpMpvHdrResident(if (dolbyVisionDetected) HdrStandard.DOLBY_VISION else declaredHdr ?: sourceHdrStandard,
             acceleration.decoder)
 
+    /**
+     * SVP is on but the display already runs at the source rate (matching switched to 24 Hz
+     * before SVP was chosen during playback): nothing to interpolate *at this rate*. Display-mode
+     * matching then keeps the desktop rate and the filter is decided again once it applies.
+     */
+    private var svpWaitingForDisplayRate = false
+
     private fun desiredCopyBackImageFilters(o: MpvImageOptions, sdr: Boolean): Map<String, String> = buildMap {
+        svpWaitingForDisplayRate = false
         // The GPU hook replaces, never stacks with, FFmpeg's CPU filter.
         // When shader loading failed, retain the existing CPU fallback.
         putAll(mpvCpuImageFilters(o, sdr,
@@ -2552,7 +2566,10 @@ internal class MpvPlaybackEngine(
                 svpResidentRequested(tuning, size?.first, size?.second)
             // Unsupported HDR geometry must never select the old SDR CPU filter.
             if ((!sdr || declaredHdr != null || dolbyVisionDetected) && !resident) return@buildMap
-            mpvSvpFilter(mode, pipelineFps(), displayFps() ?: svpDisplayFps(context), tuning, size?.first, size?.second,
+            val display = displayFps() ?: svpDisplayFps(context)
+            svpWaitingForDisplayRate = mode != "off" &&
+                (svpDecision(pipelineFps(), display, tuning, size?.first, size?.second) as? SvpDecision.Skip)?.reason == SvpInactiveReason.NOT_NEEDED
+            mpvSvpFilter(mode, pipelineFps(), display, tuning, size?.first, size?.second,
                 hardwareResident = resident)?.let {
                 put("plex-svp", hdrSceneFilter(it))
             }
@@ -4175,6 +4192,11 @@ internal class MpvPlaybackEngine(
 
     private fun setProperty(name: String, value: String) {
         trySetProperty(name, value)
+    }
+
+    /** LOGCAT_DIAGNOSTICS benchmarking only: see DiagnosticImageReceiver. */
+    internal fun diagnosticProperty(name: String, value: String) {
+        Timber.i("DIAG property %s=%s -> %s", name, value, trySetProperty(name, value))
     }
 
     private fun trySetProperty(name: String, value: String): Boolean {

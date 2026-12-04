@@ -389,6 +389,10 @@ class MpvPlaybackController(
         pendingImage = (revision + 1) to next
         command("image-options") { updateImageOptions(next) }
     }
+    /** LOGCAT_DIAGNOSTICS benchmarking only (DiagnosticImageReceiver): one raw mpv property. */
+    internal fun diagnosticProperty(name: String, value: String) {
+        command("diag-property-$name") { diagnosticProperty(name, value) }
+    }
     fun setDeinterlace(enabled: Boolean, filter: String = "auto", automatic: Boolean = false) {
         pendingDeinterlace = (revision + 1) to ((if (!enabled) "off" else if (automatic) "auto" else "on") to filter)
         command("deinterlace") { setDeinterlace(enabled, filter, automatic) }
@@ -470,7 +474,15 @@ class MpvPlaybackController(
         command("presentation") { applyVideoPresentation(presentation) }
     }
     fun surfaceSizeChanged(width: Int, height: Int) { command("surface-size") { surfaceSizeChanged(width, height) } }
-    fun displayRefreshRateChanged(refreshRate: Float) { command("display-rate") { displayRefreshRateChanged(refreshRate) } }
+    /**
+     * Called from every layout pass of the video host. It reaches whichever engine is current
+     * (the engine ignores an unchanged rate) but neither samples nor publishes a state: as a
+     * regular [command] each pass published a new snapshot, which recomposed and re-laid out
+     * the player, which reported the rate again, so the UI redrew on every display frame.
+     */
+    fun displayRefreshRateChanged(refreshRate: Float) {
+        if (!released) mailbox.submit("display-rate") { engine?.displayRefreshRateChanged(refreshRate) }
+    }
     fun selectVideo(id: Int?) { command("video-track") { selectVideo(id) } }
     fun selectAudio(id: Int?) { command("audio-track") { selectAudio(id) } }
     fun selectSubtitle(id: Int?) { command("subtitle-track") { selectSubtitle(id) } }

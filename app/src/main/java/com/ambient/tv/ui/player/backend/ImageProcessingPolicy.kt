@@ -300,8 +300,17 @@ internal fun mpvCopyBackNeeded(
     shaderKeys: Collection<String>,
     cpuFilters: Boolean,
     deinterlaceEnabled: Boolean,
+    rgbTwins: Boolean = false,
 ): Boolean = deinterlaceEnabled || cpuFilters ||
-    shaderKeys.any { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true }
+    shaderKeys.any { key -> MPV_IMAGE_SHADERS[key]?.let { mpvShaderNeedsReadableFrames(it, rgbTwins) } == true }
+
+/**
+ * A LUMA/CHROMA shader needs separate planes (copy-back) unless its RGB twin can run instead.
+ * [rgbTwins]: one RGB plane reaches the renderer, i.e. OpenGL MediaCodec zero-copy (external
+ * texture). Chroma-only shaders have no twin and keep asking for copy-back there.
+ */
+internal fun mpvShaderNeedsReadableFrames(shader: MpvShaderAsset, rgbTwins: Boolean): Boolean =
+    shader.requiresCopyBack && !(rgbTwins && mpvRgbTwin(shader, null) != MpvRgbTwin.NONE)
 
 
 /**
@@ -312,9 +321,11 @@ internal fun mpvCopyBackNeeded(
  * RGB-only MAIN/OUTPUT hooks (including GPU deblock) do not require copy-back.
  * FFmpeg denoise and SVP need CPU-accessible frames before their vf chain can be attached.
  */
-internal fun mpvStartupRequiresCopyBack(effective: MpvImageOptions): Boolean =
+internal fun mpvStartupRequiresCopyBack(effective: MpvImageOptions, rgbTwins: Boolean = false): Boolean =
     mpvStartupRequiresCpuFrames(effective) ||
-        mpvImageShaderKeys(effective.normalized(), sdr = true).any { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true }
+        mpvImageShaderKeys(effective.normalized(), sdr = true).any { key ->
+            MPV_IMAGE_SHADERS[key]?.let { mpvShaderNeedsReadableFrames(it, rgbTwins) } == true
+        }
 
 /** The CPU part of [mpvStartupRequiresCopyBack]: FFmpeg denoise and SVP's vf chain. */
 internal fun mpvStartupRequiresCpuFrames(effective: MpvImageOptions): Boolean {
@@ -338,7 +349,8 @@ internal fun mpvProcessingNeedsCopyBackReopen(
     decoderInUse?.trim() == "mediacodec" &&
     // Resident Vulkan (raw planes or RGB plane with RGB twins) runs every shader without copy-back.
     if (plan.vulkan && plan.residentInterop) cpuFilters || deinterlaceEnabled
-    else mpvCopyBackNeeded(shaderKeys, cpuFilters, deinterlaceEnabled)
+    // OpenGL zero-copy is one RGB plane as well: shaders with RGB twins run there unchanged.
+    else mpvCopyBackNeeded(shaderKeys, cpuFilters, deinterlaceEnabled, rgbTwins = plan.zeroCopy)
 
 /**
  * A registered shader list can survive in Java while mpv has recreated the GL/Vulkan output.

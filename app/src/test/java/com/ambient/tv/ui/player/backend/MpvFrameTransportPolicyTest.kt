@@ -73,9 +73,11 @@ class MpvFrameTransportPolicyTest {
         assertTrue(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("nnedi3_nns32"), true, false))
         assertTrue(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", emptyList(), false, true))
         assertTrue(mpvZeroCopyInteropFailed(plan, "mediacodec-copy"))
-        // OpenGL zero-copy has no RGB twins: plane shaders still reopen on copy-back there.
+        // OpenGL zero-copy is one RGB plane too: luma shaders run as RGB twins there. Chroma
+        // shaders have no twin and still reopen on copy-back (they would otherwise do nothing).
         val gl = MpvAccelerationPlan("gpu", "mediacodec", zeroCopy = true)
-        assertTrue(mpvProcessingNeedsCopyBackReopen(gl, "mediacodec", listOf("nnedi3_nns32"), false, false))
+        assertFalse(mpvProcessingNeedsCopyBackReopen(gl, "mediacodec", listOf("nnedi3_nns32"), false, false))
+        assertTrue(mpvProcessingNeedsCopyBackReopen(gl, "mediacodec", listOf("krig"), false, false))
         assertEquals("mediacodec-copy", gl.hwdecForProcessing(true, false, cpuFrames = false))
     }
 
