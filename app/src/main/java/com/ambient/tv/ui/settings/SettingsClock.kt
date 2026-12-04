@@ -1,6 +1,9 @@
 package com.ambient.tv.ui.settings
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
@@ -24,7 +27,11 @@ import com.ambient.tv.ui.common.PlayerDropUpSelector
 import com.ambient.tv.ui.common.RightPanelValueSlider
 import com.ambient.tv.ui.common.TvSettingRow
 
-internal fun LazyListScope.clockSettingsItems(clock: ClockSettings, onChange: ((ClockSettings) -> ClockSettings) -> Unit) {
+internal fun LazyListScope.clockSettingsItems(
+    clock: ClockSettings,
+    onChange: ((ClockSettings) -> ClockSettings) -> Unit,
+    onNetworkIconMode: (String) -> Unit = {},
+) {
     item { ClockPreview(clock) }
     item { SettingsSubheader(stringResource(R.string.settings_section_general_clock_display)) }
     item {
@@ -90,6 +97,19 @@ internal fun LazyListScope.clockSettingsItems(clock: ClockSettings, onChange: ((
             )
         }
     }
+    // The network icon belongs to the clock corner: whether it shows, and on which side.
+    item(key = "network-icon-section") { SettingsSubheader(stringResource(R.string.settings_clock_network_group)) }
+    item(key = "network-icon") {
+        SettingsGroup {
+            val mode = com.ambient.tv.notifications.rememberNetworkIconMode()
+            NetworkIconModeSelect(mode, onNetworkIconMode)
+            if (mode != com.ambient.tv.data.local.AppPreferences.NETWORK_ICON_OFF) {
+                ClockChoice(R.string.settings_clock_network_place, clock.networkIcon, ClockSettings.networkIconPlacements, ::networkIconPlaceLabel) {
+                    value -> onChange { it.copy(networkIcon = value) }
+                }
+            }
+        }
+    }
     item { SettingsSubheader(stringResource(R.string.settings_section_general_playback)) }
     item {
         TvSettingRow(
@@ -119,19 +139,31 @@ private fun ClockPreview(clock: ClockSettings) {
         val opacity = clock.opacityPercent / 100f
         val weatherText = Color.White.copy(alpha = .86f * opacity)
         val weatherIcon = if (clock.weatherAccent) MaterialTheme.colorScheme.primary.copy(alpha = opacity) else weatherText
-        ClockWeatherDisplay(
-            settings = clock, showClock = true, showWeather = true,
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp)
+        // The network icon on its chosen side, drawn like the app's (no panel behind it here).
+        val networkIcon = com.ambient.tv.notifications.rememberNetworkIconMode() != com.ambient.tv.data.local.AppPreferences.NETWORK_ICON_OFF
+        val glyph: @Composable () -> Unit = {
+            Box(Modifier.size(networkGlyphBox(clock)), contentAlignment = Alignment.Center) {
+                com.ambient.tv.notifications.NetworkGlyph(Icons.Filled.Wifi, com.ambient.tv.notifications.networkGlyphStyle(clock))
+            }
+        }
+        Row(
+            Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                     transformOrigin = TransformOrigin(1f, 0f)
                 },
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(com.ambient.tv.ui.weather.weatherIcon(2, isDay = true), null, Modifier.size(20.dp), tint = weatherIcon)
-                Text("7°", color = weatherText, style = MaterialTheme.typography.bodyMedium)
+            if (networkIcon && clock.networkIcon == ClockSettings.NETWORK_ICON_BEFORE) glyph()
+            ClockWeatherDisplay(settings = clock, showClock = true, showWeather = true) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(com.ambient.tv.ui.weather.weatherIcon(2, isDay = true), null, Modifier.size(20.dp), tint = weatherIcon)
+                    Text("7°", color = weatherText, style = MaterialTheme.typography.bodyMedium)
+                }
             }
+            if (networkIcon && clock.networkIcon == ClockSettings.NETWORK_ICON_AFTER) glyph()
         }
     }
 }
@@ -191,6 +223,38 @@ private fun shadowLabel(key: String) = when (key) {
     ClockSettings.SHADOW_OFF -> R.string.settings_clock_shadow_off
     ClockSettings.SHADOW_STRONG -> R.string.settings_clock_shadow_strong
     else -> R.string.settings_clock_shadow_soft
+}
+
+/** The icon's box on a TV header (glyph plus its focus margin), so the preview spacing matches. */
+private fun networkGlyphBox(clock: ClockSettings) = when (clock.size) {
+    ClockSettings.SIZE_SMALL -> 28.dp
+    ClockSettings.SIZE_LARGE -> 36.dp
+    else -> 31.dp
+}
+
+private fun networkIconPlaceLabel(key: String) = when (key) {
+    ClockSettings.NETWORK_ICON_AFTER -> R.string.settings_clock_network_after
+    else -> R.string.settings_clock_network_before
+}
+
+/** Network icon beside clock and weather: always, only when something is off, or never. */
+@Composable
+private fun NetworkIconModeSelect(mode: String, onSelect: (String) -> Unit) {
+    SettingsSelect(
+        label = stringResource(R.string.settings_network_icon),
+        description = stringResource(R.string.settings_network_icon_hint),
+        options = com.ambient.tv.data.local.AppPreferences.NETWORK_ICON_MODES.map { option ->
+            SettingsSelectOption(
+                text = stringResource(when (option) {
+                    com.ambient.tv.data.local.AppPreferences.NETWORK_ICON_ISSUES -> R.string.settings_network_icon_issues
+                    com.ambient.tv.data.local.AppPreferences.NETWORK_ICON_OFF -> R.string.settings_network_icon_off
+                    else -> R.string.settings_network_icon_always
+                }),
+                selected = mode == option,
+                onClick = { onSelect(option) },
+            )
+        },
+    )
 }
 
 private fun weatherLayoutLabel(key: String) = when (key) {

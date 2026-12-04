@@ -2138,7 +2138,7 @@
     <string name="live_profiles_audio_inherits">Inherits from Audio profiles until you change something here.</string>
     <string name="live_profiles_deinterlace_overrides">Overrides the Tvheadend default.</string>
     <string name="settings_clock_title">Clock</string>
-    <string name="settings_page_clock_hint">Time and date in the header, on the home screen and in the player</string>
+    <string name="settings_page_clock_hint">Time, date and network icon in the header, on the home screen and in the player</string>
     <string name="settings_clock_display">Show</string>
     <string name="settings_clock_display_off">Off</string>
     <string name="settings_clock_display_home">Home screen only</string>
