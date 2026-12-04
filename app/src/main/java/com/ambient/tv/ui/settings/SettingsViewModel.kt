@@ -964,6 +964,42 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /** The user's own name of this server; blank = the name its media server reports. */
+    internal fun serverName(group: WakeHostGroup): String = appPreferences.serverNames[wakeMachineKey(group)].orEmpty()
+
+    internal fun setServerName(group: WakeHostGroup, name: String) {
+        val key = wakeMachineKey(group)
+        val names = appPreferences.serverNames
+        appPreferences.serverNames = if (name.isBlank()) names - key else names + (key to name)
+    }
+
+    /**
+     * One rule for the whole machine: start = every service wakes it whenever it connects;
+     * open = only opening one of its systems wakes it; manual = only the wake buttons.
+     */
+    internal fun setServerWakeRule(group: WakeHostGroup, rule: ServerWakeRule) {
+        group.members.forEach { member ->
+            setWakeMemberAutoWake(member, rule == ServerWakeRule.START)
+            if (member.kind.isMediaServer) setWakeOnOpenSystem(member.kind.linkTarget, rule != ServerWakeRule.MANUAL)
+        }
+    }
+
+    /** One VPN switch for the machine's media services (NAS sources keep their own switch). */
+    internal fun setServerVpn(group: WakeHostGroup, enabled: Boolean) {
+        group.members.forEach { member ->
+            if (member.wireGuard == enabled) return@forEach
+            when (member.kind) {
+                WakeMemberKind.PLEX -> setWireGuardPlexEnabled(enabled)
+                WakeMemberKind.JELLYFIN -> setWireGuardJellyfinEnabled(enabled)
+                WakeMemberKind.EMBY -> setWireGuardEmbyEnabled(enabled)
+                WakeMemberKind.TVHEADEND -> setWireGuardTvheadendEnabled(enabled)
+                WakeMemberKind.FILES, WakeMemberKind.DLNA -> Unit
+            }
+        }
+    }
+
+    fun setNetworkIconMode(mode: String) { appPreferences.networkIconMode = mode }
+
     private fun MutableStateFlow<Set<String>>.compareAndSetAdd(key: String): Boolean {
         while (true) {
             val current = value
