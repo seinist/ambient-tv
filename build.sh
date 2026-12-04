@@ -31,7 +31,7 @@
 #   ./build.sh build-deps [key]  # update Maven pins, compile/test, rollback on failure
 #   ./build.sh deps-update [key] # alias for validated Maven update
 #   ./build.sh cores-check [id[,id...]]  # check emulator core pins only
-#   ./build.sh cores-update [id[,id...]] # update emulator core pins only
+#   ./build.sh cores-update [id[,id...]] # validate native builds and update core pins
 #   ./build.sh cores-audit [id[,id...]] # audit current pinned sources without changing pins
 #   ./build.sh libs-check [svp|monogram|libretro|moonlight]  # check managed libraries, or only one
 #   ./build.sh libs-update [svp|monogram|libretro|moonlight] # update pins/assets/lockfile (no native build)
@@ -1453,6 +1453,7 @@ Maven: deps-check [key], deps-update [key], build-deps [key]
 Libraries: libs-check [svp|monogram|libretro|moonlight], libs-update [svp|monogram|libretro|moonlight],
            monogram-check, monogram-update, monogram-size [abi|all]
 Core pins: cores-check [id[,id...]], cores-update [id[,id...]], cores-audit [id[,id...]]
+cores-update requires the CI Android NDK and verifies all public builds for the selected cores.
            (all by default; audit checks existing pins; no native build)
 
 Libretro cores on GitHub Actions (main):

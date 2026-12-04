@@ -1,7 +1,7 @@
 # Pinned core source audit
 
-The core updater distinguishes a moving upstream branch from a source audit
-of the current catalog. Neither source operation compiles or publishes cores.
+The core updater checks moving upstream refs and can audit the source recipes
+of current catalog pins.
 
 ```sh
 ./build.sh cores-check
@@ -11,7 +11,11 @@ of the current catalog. Neither source operation compiles or publishes cores.
 ```
 
 - **cores-check** reports potential upstream updates.
-- **cores-update** changes only compatible catalog pins after source preflight.
+- **cores-update** runs source preflight, then builds the proposed catalog
+  revisions for the selected cores, including retained pins. It uses the
+  Android NDK version and the build and verification steps from core CI.
+  Every supported ABI and public profile must pass before it writes any pins.
+  Use the optional core selection to limit build time.
 - **cores-audit** checks the exact pinned revisions, including unchanged pins,
   without resolving moving branch heads or writing the catalog. An unsuccessful
   source audit returns a nonzero exit status. Other selected sources are still
@@ -37,14 +41,14 @@ PR commit and requires no signing secrets.
 
 ## Limits
 
-This is not a complete checkout/build of every upstream project. Sparse source
-preflight checks reviewed files; it does not resolve every transitive build
+The read-only source audit checks reviewed files in a sparse source snapshot.
+It does not resolve every transitive build
 dependency or inspect all compiler flags from the eventual linked binary.
 JIT preparation checks patch applicability but does not compile or execute
 upstream code. A passed source audit is not proof of a successful Android
 build, a native ARM/GPU test, device compatibility or release eligibility.
 
-Full catalog build/link evidence, native differential tests, signed release
-verification and device qualification are separate requirements. See
+The update command produces local build and link verification for the selected
+cores. Signed release verification and device qualification run separately. See
 [Catalog build evidence](LIBRETRO_CATALOG_BUILD_EVIDENCE.md) and
 [Device qualification](LIBRETRO_DEVICE_QUALIFICATION.md).
