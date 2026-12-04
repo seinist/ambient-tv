@@ -3003,6 +3003,14 @@ internal class MpvPlaybackEngine(
             read("vf"), svpState()?.let { "${it.active}:${it.sourceFps}->${it.targetFps}" } ?: "off",
             acceleration.zeroCopy, acceleration.residentInterop || acceleration.svpResident,
             acceleration.forceCopyBack, read("pause"))
+        if (svpState() != null) {
+            val m = { key: String -> read("vf-metadata/plex-svp/$key") }
+            // bypass: engine reason (1 overload, 2 gate, 3 error); passthrough: adapter reason.
+            timber.log.Timber.i("MPV SVP state bypass=%s passthrough=%s settled=%s interpolated-frames=%s " +
+                "analysis-us=%s synthesis-us=%s backend=%s transport=%s",
+                m("bypass"), m("passthrough"), m("settled"), m("interpolated-frames"),
+                m("analysis-us"), m("synthesis-us"), m("backend"), m("transport"))
+        }
     }
 
     private fun checkExpectedPicture() {

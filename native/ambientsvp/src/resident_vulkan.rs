@@ -484,6 +484,11 @@ impl Drop for Pipeline{
         self.device.destroy_descriptor_set_layout(self.set,None);
     }}
 }
+/// ARM Mali (G57, 32-bit TA1): compiling the weighted quality-search shaders
+/// never finishes and grows the driver's memory by ~100 MB/s until the
+/// low-memory killer fires. DontUnroll/DontInline loop and function controls
+/// did not change that. Such devices use the plain resident search instead.
+const VENDOR_ARM:u32=0x13B5;
 impl Pipeline{
     fn new(device:&ash::Device,types:&[vk::DescriptorType],words:&[u32],entry:&std::ffi::CStr)->Result<Self>{
         let mut p=Self{device:device.clone(),set:vk::DescriptorSetLayout::null(),
@@ -961,12 +966,27 @@ impl VulkanPair{
     }
 }
 
+/// Diagnostics: elapsed time and process RSS after each resident creation step.
+fn create_stage(start:std::time::Instant,stage:&str){
+    let rss=std::fs::read_to_string("/proc/self/status").ok().and_then(|s|s.lines()
+        .find(|l|l.starts_with("VmRSS:")).map(|l|l.split_whitespace().nth(1).unwrap_or("?").to_string()))
+        .unwrap_or_else(||"?".into());
+    #[cfg(all(target_os="android",feature="vulkan"))]
+    crate::mediacodec_reader::log_timing(format!("SVP resident create {stage}: {} ms, rss {rss} kB",start.elapsed().as_millis()));
+    #[cfg(not(all(target_os="android",feature="vulkan")))]
+    let _=(start,stage,rss);
+}
 fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Device,width:u32,height:u32,mode:u32,tuning:Option<ResidentTuning>,weights:Option<ResidentSearchWeights>)->Result<VulkanResident>{
     if tuning.is_some_and(|t|!t.valid())||weights.is_some_and(|w|!w.valid())||weights.is_some()&&tuning.is_none(){return Err("invalid resident tuning".into());}
     if width<32 || height<32 || width>3840 || height>2160 || (width|height)&1!=0 || u64::from(width)*u64::from(height)>MAX_PIXELS{
         return Err("unsupported resident dimensions".into());
     }
     let properties=unsafe{instance.get_physical_device_properties(physical)};
+    let (tuning,weights)=if properties.vendor_id==VENDOR_ARM&&tuning.is_some(){
+        #[cfg(all(target_os="android",feature="vulkan"))]
+        crate::mediacodec_reader::log_timing("SVP resident: ARM GPU, plain search instead of the weighted quality search".into());
+        (None,None)
+    }else{(tuning,weights)};
     let memory=OrdinaryMemoryTypes::new(&unsafe{instance.get_physical_device_memory_properties(physical)});
     let limits=properties.limits;
     let step=tuning.map_or(16,ResidentTuning::step);
@@ -1003,9 +1023,11 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
         }else{vk::FormatFeatureFlags::SAMPLED_IMAGE};
         if !f.optimal_tiling_features.contains(needed){return Err("resident image format unsupported".into());}
     }
+    let started=std::time::Instant::now();create_stage(started,"begin");
     let motion_words=if let Some(t)=tuning{tuned_motion_spirv(mode,t)?}else if mode==0{motion_spirv()?}else{high_motion_spirv(mode)?};
     let motion=Pipeline::new(&device,&[vk::DescriptorType::SAMPLED_IMAGE,vk::DescriptorType::SAMPLED_IMAGE,
         vk::DescriptorType::STORAGE_BUFFER],&motion_words,c"analyse")?;
+    create_stage(started,"motion");
     let mut types=vec![vk::DescriptorType::SAMPLED_IMAGE;6];
     types.push(vk::DescriptorType::STORAGE_BUFFER);
     types.extend(std::iter::repeat_n(vk::DescriptorType::STORAGE_IMAGE,raw_planes(mode)));
@@ -1013,20 +1035,28 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
         if let Some(t)=tuning{spirv(&tuned_synthesis(SYNTHESIS,t,0)?,"@group(0) @binding(8) var<uniform> params:vec4u;","synthesize")?}
         else{synthesis_spirv()?}
     }else if mode>=4{raw_synthesis_config(mode,tuning)?}else{high_synthesis_config(mode,tuning)?};
+    create_stage(started,"synthesis spirv");
     let synthesis=Pipeline::new(&device,&types,&synthesis_words,c"synthesize")?;
+    create_stage(started,"synthesis");
     let quality=if let Some(t)=tuning{
         let mut types=vec![vk::DescriptorType::SAMPLED_IMAGE;6];types.push(vk::DescriptorType::STORAGE_BUFFER);
         let w=weights.unwrap_or_else(||ResidentSearchWeights::legacy(t));
-        Some((Pipeline::new(&device,&types,quality_spirv_weighted(mode,t,w,"analyse")?.as_ref(),c"analyse")?,
-            Pipeline::new(&device,&types,quality_spirv_weighted(mode,t,w,"scene")?.as_ref(),c"scene")?,
-            Pipeline::new(&device,&types,quality_spirv_weighted(mode,t,w,"snapshot")?.as_ref(),c"snapshot")?))
+        let words=quality_spirv_weighted(mode,t,w,"analyse")?;create_stage(started,"quality analyse spirv");
+        let analyse=Pipeline::new(&device,&types,words.as_ref(),c"analyse")?;create_stage(started,"quality analyse pipeline");
+        let words=quality_spirv_weighted(mode,t,w,"scene")?;create_stage(started,"quality scene spirv");
+        let scene=Pipeline::new(&device,&types,words.as_ref(),c"scene")?;create_stage(started,"quality scene pipeline");
+        let words=quality_spirv_weighted(mode,t,w,"snapshot")?;create_stage(started,"quality snapshot spirv");
+        let snapshot=Pipeline::new(&device,&types,words.as_ref(),c"snapshot")?;
+        Some((analyse,scene,snapshot))
     }else{None};
+    create_stage(started,"quality");
     let masks=if let Some(t)=tuning{
         let mut types=vec![vk::DescriptorType::SAMPLED_IMAGE;6];types.push(vk::DescriptorType::STORAGE_BUFFER);
         Some([Pipeline::new(&device,&types,mask_spirv(mode,t,"clear")?.as_ref(),c"clear")?,
             Pipeline::new(&device,&types,mask_spirv(mode,t,"scatter")?.as_ref(),c"scatter")?,
             Pipeline::new(&device,&types,mask_spirv(mode,t,"finish")?.as_ref(),c"finish")?])
     }else{None};
+    create_stage(started,"masks");
     Ok(VulkanResident(Arc::new(Core{device,memory,motion,synthesis,quality,tuning,masks,algorithm:AtomicU32::new(0),width,height,gw,gh,field_size,mode,in_flight:AtomicU32::new(0),aux_in_flight:AtomicU32::new(0),idle:Mutex::new(Vec::new()),held_idle:Mutex::new(Vec::new()),held_field:Mutex::new(Vec::new()),adjacent:Mutex::new(AdjacentCache::default()),held_source_ids:Mutex::new(None),lost:AtomicBool::new(false),
         stats_supported:matches!(mode,1..=3)&&limits.max_per_stage_descriptor_storage_buffers>=4&&
             limits.max_storage_buffer_range>=100001*4*3&&
@@ -1142,7 +1172,8 @@ pub unsafe extern "C" fn ambient_svp_vk_create_quality(instance:vk::Instance,phy
     catch_unwind(AssertUnwindSafe(||{
         let Some((t,w,algo))=unsafe{*options}.resolve(width,height)else{return ptr::null_mut();};
         let p=unsafe{ambient_svp_vk_create_weighted(instance,physical,device,get_proc,width,height,mode,&t,&w)};
-        if !p.is_null()&&unsafe{ambient_svp_vk_set_synthesis(p,algo)}!=0{
+        // A core created without tuning (ARM fallback) keeps the plain search's synthesis.
+        if !p.is_null()&&unsafe{(&(*p).0).tuning.is_some()}&&unsafe{ambient_svp_vk_set_synthesis(p,algo)}!=0{
             unsafe{ambient_svp_vk_destroy(p)};return ptr::null_mut();
         }
         p
