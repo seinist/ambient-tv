@@ -254,6 +254,8 @@ class ServerConnectionManager @Inject constructor(
                 onAnswered = { wolManager.machineAnswered(mac) },
                 setState = { _state.value = it },
                 unreachableFromHere = unreachableFromHere,
+                machine = hosts.machine("plex"),
+                sessions = com.ambient.tv.wol.MachineWakeSessions.registry,
             )
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
