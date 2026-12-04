@@ -526,7 +526,7 @@ class SettingsViewModel @Inject constructor(
         customPlaybackAccentHex = appPreferences.customPlaybackAccentHex,
         dualAccentEnabled = appPreferences.dualAccentEnabled,
         themeModeKey = packThemeAndAccentStyle(appPreferences.themeModeKey, appPreferences.accentStyleKey, appPreferences.accentMotionKey,
-            appPreferences.viewTransitionStyleKey),
+            appPreferences.viewTransitionStyleKey, appPreferences.accentGestureKey),
         uiHdrModeKey = appPreferences.uiHdrModeKey,
         sdrToHdrEnabled = appPreferences.sdrToHdrEnabled,
         sdrToHdrPeakNits = appPreferences.sdrToHdrPeakNits,
@@ -2492,6 +2492,10 @@ class SettingsViewModel @Inject constructor(
         _uiState.update { it.withAccentMotionKey(value) }
     }
 
+    fun onAccentGestureChanged(value: String) {
+        _uiState.update { it.withAccentGestureKey(value) }
+    }
+
     fun onViewTransitionStyleChanged(value: String) {
         _uiState.update { it.withViewTransitionStyleKey(value) }
     }
@@ -3159,6 +3163,7 @@ class SettingsViewModel @Inject constructor(
         appPreferences.accentColorKey = state.accentColorKey
         appPreferences.accentStyleKey = state.accentStyleKey
         appPreferences.accentMotionKey = state.accentMotionKey
+        appPreferences.accentGestureKey = state.accentGestureKey
         appPreferences.viewTransitionStyleKey = state.viewTransitionStyleKey
         appPreferences.customAccentHex = state.customAccentHex
         appPreferences.customPlaybackAccentHex = state.customPlaybackAccentHex

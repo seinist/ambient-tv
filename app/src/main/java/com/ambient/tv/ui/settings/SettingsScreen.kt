@@ -76,6 +76,7 @@ import com.ambient.tv.BuildConfig
 import com.ambient.tv.branding.BrandMark
 import com.ambient.tv.branding.BrandWordmark
 import com.ambient.tv.R
+import com.ambient.tv.ui.theme.gesture
 import com.ambient.tv.data.local.HomeRowDefinition
 import com.ambient.tv.data.local.HomeHeroStyle
 import com.ambient.tv.data.local.IntroAnimation
@@ -122,7 +123,7 @@ fun SettingsScreen(
     onDone: () -> Unit,
     initialCategoryKey: String? = null,
     onExitGuardChanged: (SettingsExitGuard?) -> Unit = {},
-    onUiPreferencesPreview: (Float, String, String, String, Boolean, String, String, Boolean, Int, Int, String, String) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    onUiPreferencesPreview: (Float, String, String, String, Boolean, String, String, Boolean, Int, Int, String, String, String) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
     onPerformanceModePreview: (String, String) -> Unit = { _, _ -> },
     onVisibleBackgroundVideoPlaybackPreview: (Boolean, Int) -> Unit = { _, _ -> },
     onUiLanguageSaved: () -> Unit = {},
@@ -137,8 +138,8 @@ fun SettingsScreen(
     val displayContext = LocalContext.current
     val supportedDisplayModes = com.ambient.tv.ui.player.rememberAvailableDisplayModes(displayContext)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStoredSettings() }
-    LaunchedEffect(uiState.uiScale, uiState.accentColorKey, uiState.accentStyleKey, uiState.accentMotionKey, uiState.customAccentHex, uiState.customPlaybackAccentHex, uiState.dualAccentEnabled, uiState.displayThemeModeKey, uiState.uiHdrModeKey, uiState.sdrToHdrEnabled, uiState.sdrToHdrPeakNits, uiState.sdrToHdrReferenceWhiteNits) {
-        onUiPreferencesPreview(uiState.uiScale, uiState.accentColorKey, uiState.customAccentHex, uiState.customPlaybackAccentHex, uiState.dualAccentEnabled, uiState.displayThemeModeKey, uiState.uiHdrModeKey, uiState.sdrToHdrEnabled, uiState.sdrToHdrPeakNits, uiState.sdrToHdrReferenceWhiteNits, uiState.accentStyleKey, uiState.accentMotionKey)
+    LaunchedEffect(uiState.uiScale, uiState.accentColorKey, uiState.accentStyleKey, uiState.accentMotionKey, uiState.accentGestureKey, uiState.customAccentHex, uiState.customPlaybackAccentHex, uiState.dualAccentEnabled, uiState.displayThemeModeKey, uiState.uiHdrModeKey, uiState.sdrToHdrEnabled, uiState.sdrToHdrPeakNits, uiState.sdrToHdrReferenceWhiteNits) {
+        onUiPreferencesPreview(uiState.uiScale, uiState.accentColorKey, uiState.customAccentHex, uiState.customPlaybackAccentHex, uiState.dualAccentEnabled, uiState.displayThemeModeKey, uiState.uiHdrModeKey, uiState.sdrToHdrEnabled, uiState.sdrToHdrPeakNits, uiState.sdrToHdrReferenceWhiteNits, uiState.accentStyleKey, uiState.accentMotionKey, uiState.accentGestureKey)
     }
     LaunchedEffect(uiState.uiPerformanceModeKey, uiState.playbackPerformanceModeKey) {
         onPerformanceModePreview(uiState.uiPerformanceModeKey, uiState.playbackPerformanceModeKey)
@@ -146,7 +147,7 @@ fun SettingsScreen(
     androidx.compose.runtime.DisposableEffect(viewModel) {
         onDispose {
             val saved = viewModel.savedAppearance
-            onUiPreferencesPreview(saved.uiScale, saved.accentColorKey, saved.customAccentHex, saved.customPlaybackAccentHex, saved.dualAccentEnabled, saved.displayThemeModeKey, saved.uiHdrModeKey, saved.sdrToHdrEnabled, saved.sdrToHdrPeakNits, saved.sdrToHdrReferenceWhiteNits, saved.accentStyleKey, saved.accentMotionKey)
+            onUiPreferencesPreview(saved.uiScale, saved.accentColorKey, saved.customAccentHex, saved.customPlaybackAccentHex, saved.dualAccentEnabled, saved.displayThemeModeKey, saved.uiHdrModeKey, saved.sdrToHdrEnabled, saved.sdrToHdrPeakNits, saved.sdrToHdrReferenceWhiteNits, saved.accentStyleKey, saved.accentMotionKey, saved.accentGestureKey)
             onPerformanceModePreview(saved.uiPerformanceModeKey, saved.playbackPerformanceModeKey)
             onVisibleBackgroundVideoPlaybackPreview(saved.visibleBackgroundVideoPlayback, saved.backgroundVideoDimPercent)
         }
@@ -441,12 +442,17 @@ fun SettingsScreen(
                             }
                             item(key = "appearance:accent-style") {
                                 SettingsGroup {
+                                    val collator = rememberLabelCollator()
+                                    val currentStyle = com.ambient.tv.ui.theme.AccentStyle.fromKey(uiState.accentStyleKey)
+                                    val styleOptions = sortedByLabel(
+                                        com.ambient.tv.ui.theme.AccentStyle.entries.map { it to accentStyleLabel(it) }, collator,
+                                    )
                                     SettingsSelect(
                                         label = stringResource(R.string.settings_accent_style),
-                                        description = stringResource(accentStyleHintRes(com.ambient.tv.ui.theme.AccentStyle.fromKey(uiState.accentStyleKey))),
-                                        options = com.ambient.tv.ui.theme.AccentStyle.entries.map { style ->
+                                        description = stringResource(accentStyleHintRes(currentStyle)),
+                                        options = styleOptions.map { (style, label) ->
                                             SettingsSelectOption(
-                                                text = accentStyleLabel(style),
+                                                text = label,
                                                 selected = uiState.accentStyleKey == style.key,
                                                 onClick = { viewModel.onAccentStyleChanged(style.key) },
                                             )
@@ -467,7 +473,32 @@ fun SettingsScreen(
                                             )
                                         },
                                     )
-                                    AccentStylePreview(uiState.accentStyleKey, uiState.accentMotionKey)
+                                    // The gesture is a choice of its own; "match material" stays first, the rest alphabetical.
+                                    if (motion != com.ambient.tv.ui.theme.AccentMotionMode.OFF) {
+                                        val gestureChoice = com.ambient.tv.ui.theme.AccentGesture.choiceFromKey(uiState.accentGestureKey)
+                                        val matchedGesture = accentGestureLabel(currentStyle.gesture)
+                                        val gestureOptions = sortedByLabel(
+                                            com.ambient.tv.ui.theme.AccentGesture.entries.map { it to accentGestureLabel(it) }, collator,
+                                        )
+                                        SettingsSelect(
+                                            label = stringResource(R.string.settings_accent_gesture),
+                                            description = if (gestureChoice == null)
+                                                stringResource(R.string.settings_accent_gesture_material_hint, matchedGesture)
+                                            else stringResource(accentGestureHintRes(gestureChoice)),
+                                            options = listOf(SettingsSelectOption(
+                                                text = stringResource(R.string.settings_accent_gesture_material),
+                                                selected = gestureChoice == null,
+                                                onClick = { viewModel.onAccentGestureChanged(com.ambient.tv.ui.theme.AccentGesture.MATCH_MATERIAL) },
+                                            )) + gestureOptions.map { (gesture, label) ->
+                                                SettingsSelectOption(
+                                                    text = label,
+                                                    selected = gestureChoice == gesture,
+                                                    onClick = { viewModel.onAccentGestureChanged(gesture.key) },
+                                                )
+                                            },
+                                        )
+                                    }
+                                    AccentStylePreview(uiState.accentStyleKey, uiState.accentMotionKey, uiState.accentGestureKey)
                                 }
                             }
                             item(key = "appearance:accent") {

@@ -51,6 +51,7 @@ internal fun Modifier.artworkAccentSurface(
     emphasized: Boolean = false,
 ): Modifier {
     val style = LocalAccentStyle.current
+    val gesture = com.ambient.tv.ui.theme.currentAccentGesture
     val motion = LocalAccentMotionState.current
     if (style == AccentStyle.LIGHT && motion == null) {
         return background(baseColor, shape).then(
@@ -77,11 +78,11 @@ internal fun Modifier.artworkAccentSurface(
             accentBrush(accent, style) else null
         val wash = if (style == AccentStyle.LIGHT) null
             else if (sameAccent) material else accentBrush(washAccent, style)
-        val fillMotion = if (motion != null) AccentMotionPaints(washAccent, style) else null
+        val fillMotion = if (motion != null) AccentMotionPaints(washAccent, gesture) else null
         // Motion paint caches stroke gradients separately from fills. Share one paint
         // for identical colors; an HDR stroke still keeps its original extended accent.
         val borderMotion = if (motion != null && strokeOutline != null) {
-            if (sameAccent) fillMotion else AccentMotionPaints(accent, style)
+            if (sameAccent) fillMotion else AccentMotionPaints(accent, gesture)
         } else null
         onDrawWithContent {
             val frame = motion?.value

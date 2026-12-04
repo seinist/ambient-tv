@@ -1125,6 +1125,11 @@ class AppPreferences @Inject constructor(
         get() = com.ambient.tv.ui.theme.AccentMotionMode.fromKey(prefs.getString(KEY_ACCENT_MOTION, null)).key
         set(value) = prefs.edit { putString(KEY_ACCENT_MOTION, com.ambient.tv.ui.theme.AccentMotionMode.fromKey(value).key) }
 
+    /** The motion's light gesture, independent of the material; "material" keeps each material's own. */
+    var accentGestureKey: String
+        get() = com.ambient.tv.ui.theme.AccentGesture.normalizedKey(prefs.getString(KEY_ACCENT_GESTURE, null))
+        set(value) = prefs.edit { putString(KEY_ACCENT_GESTURE, com.ambient.tv.ui.theme.AccentGesture.normalizedKey(value)) }
+
     var accentColorKey: String
         get() = normalizedAccentKey(prefs.getString(KEY_ACCENT_COLOR, "gold") ?: "gold")
         set(value) = prefs.edit { putString(KEY_ACCENT_COLOR, value) }
@@ -2980,6 +2985,7 @@ class AppPreferences @Inject constructor(
         const val KEY_ACCENT_COLOR = "accent_color"
         const val KEY_ACCENT_STYLE = "accent_style"
         const val KEY_ACCENT_MOTION = "accent_motion"
+        const val KEY_ACCENT_GESTURE = "accent_gesture"
         const val KEY_VIEW_TRANSITION_STYLE = "view_transition_style"
         const val KEY_CUSTOM_ACCENT_HEX = "custom_accent_hex"
         const val KEY_CUSTOM_PLAYBACK_ACCENT_HEX = "custom_playback_accent_hex"

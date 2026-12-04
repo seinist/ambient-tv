@@ -19,14 +19,14 @@
     <string name="settings_playback_performance_balanced_hint">Allows image filters without motion smoothing.</string>
     <string name="settings_playback_performance_maximum_hint">Allows demanding video processing and motion smoothing.</string>
     <string name="settings_playback_performance_low_hint">Reduces image processing workload.</string>
-    <string name="settings_accent_style_satin_hint">Soft sheen lit from above. Motion: a broad, gentle shimmer glides across.</string>
-    <string name="settings_accent_style_glass_hint">Bright glass rim along the top edge. Motion: a glint runs along the upper edge.</string>
-    <string name="settings_accent_style_glow_hint">Soft glow around the item. Animation: the glow gently pulses.</string>
-    <string name="settings_accent_style_pearl_hint">Shimmer in the accent color. Animation: colors move around the border.</string>
-    <string name="settings_accent_style_ceramic_hint">Rich, matte glaze. Motion: a soft lamp reflection wanders along the top.</string>
-    <string name="settings_accent_style_chrome_hint">Brushed metal with a hard highlight line. Motion: a quick, narrow flash.</string>
-    <string name="settings_accent_style_facet_hint">Fixed crystal planes. Motion: corners and planes sparkle one after another.</string>
-    <string name="settings_accent_style_light_hint">Solid color without a gradient. Animation: the color gently pulses.</string>
+    <string name="settings_accent_style_satin_hint">Soft sheen lit from above.</string>
+    <string name="settings_accent_style_glass_hint">Bright glass rim along the top edge.</string>
+    <string name="settings_accent_style_glow_hint">Soft glow around the item.</string>
+    <string name="settings_accent_style_pearl_hint">Shimmer in the accent color\'s neighbouring hues.</string>
+    <string name="settings_accent_style_ceramic_hint">Rich, matte glaze.</string>
+    <string name="settings_accent_style_chrome_hint">Brushed metal with a hard highlight line.</string>
+    <string name="settings_accent_style_facet_hint">Fixed crystal planes.</string>
+    <string name="settings_accent_style_light_hint">Solid color without a gradient.</string>
     <string name="settings_audio_visualizer_projectm_hint">Shows animated patterns that react to music.</string>
     <string name="settings_audio_visualizer_spectrum_hint">Shows the frequency spectrum of the audio.</string>
     <string name="settings_audio_visualizer_off_hint">Disables audio visualization.</string>
@@ -43,4 +43,10 @@
     <string name="settings_display_adjustment_always_hint">Also adjusts the mode during playback and restores it at the end.</string>
     <string name="settings_display_adjustment_start_stop_hint">Adjusts the mode at playback start and restores it at the end.</string>
     <string name="settings_display_adjustment_start_hint">Adjusts the mode at playback start without restoring it at the end.</string>
+    <string name="settings_accent_style_smoke_hint">Tinted, darkened glass with a clear lip.</string>
+    <string name="settings_accent_style_lacquer_hint">Deep piano lacquer with a narrow reflection near the top.</string>
+    <string name="settings_accent_style_guilloche_hint">Fine engraved waves, like a watch dial.</string>
+    <string name="settings_accent_style_velvet_hint">Deep in the middle, lit along every edge.</string>
+    <string name="settings_accent_style_filigree_hint">A fine double rim; the surface stays almost neutral.</string>
+    <string name="settings_accent_style_anodized_hint">Matte aluminium with fine hairlines.</string>
 </resources>

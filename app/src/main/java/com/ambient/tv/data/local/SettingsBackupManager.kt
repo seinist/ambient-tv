@@ -677,6 +677,7 @@ class SettingsBackupManager @Inject constructor(
                     playerOsdHeaderVisible = preferences.playerOsdHeaderVisible,
                     youtubeNextUpStillWatching = preferences.youtubeNextUpStillWatching,
                     nextUpConfirmationTimeoutSeconds = preferences.nextUpConfirmationTimeoutSeconds,
+                    accentGestureKey = preferences.accentGestureKey,
                     smartTubeNextUp = preferences.smartTubeNextUp,
                     monogramNextUp = preferences.monogramNextUp,
                     viewTransitionStyleKey = preferences.viewTransitionStyleKey,
@@ -1279,6 +1280,7 @@ class SettingsBackupManager @Inject constructor(
             settings.playerOsdHeaderVisible?.let { preferences.playerOsdHeaderVisible = it }
             settings.youtubeNextUpStillWatching?.let { preferences.youtubeNextUpStillWatching = it }
             settings.nextUpConfirmationTimeoutSeconds?.let { preferences.nextUpConfirmationTimeoutSeconds = it }
+            settings.accentGestureKey?.let { preferences.accentGestureKey = it }
             settings.smartTubeNextUp?.let { preferences.smartTubeNextUp = it }
             settings.monogramNextUp?.let { preferences.monogramNextUp = it }
             settings.viewTransitionStyleKey?.let { preferences.viewTransitionStyleKey = it }
