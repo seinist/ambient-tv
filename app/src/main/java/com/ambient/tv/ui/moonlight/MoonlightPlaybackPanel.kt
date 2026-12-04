@@ -47,6 +47,7 @@ import com.ambient.tv.ui.common.RightSidePanel
 import com.ambient.tv.ui.common.SystemLogo
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.TvTextField
+import com.ambient.tv.util.runBestEffort
 
 /**
  * Moonlight shares Ambient TV's right-anchored Settings/Playback drawer and its DPAD focus,
@@ -112,6 +113,18 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                         selected = false,
                         onClick = { onPage(MoonlightPlaybackPage.DISPLAY) },
                     )
+                    // Phones only: how the touchscreen controls the host; applies immediately.
+                    if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
+                        RightPanelSectionTitle(stringResource(R.string.moonlight_touch_title))
+                        moonlightTouchOptions().forEach { (mode, label) ->
+                            RightPanelChoice(
+                                text = label,
+                                selected = streamProfile.touchMode == mode,
+                                onClick = { onUpdateProfile(streamProfile.copy(touchMode = mode)) },
+                            )
+                        }
+                        RightPanelInfoRow(stringResource(R.string.moonlight_touch_hint))
+                    }
                     RightPanelChoice(
                         text = stringResource(R.string.moonlight_player_input),
                         subtitle = stringResource(R.string.moonlight_player_input_hint),
@@ -380,7 +393,7 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                             val report = com.ambient.tv.moonlight.moonlightDiagnosticReport(metrics,
                                 displayResult.hdr10, displayResult.mode?.label.orEmpty(), detailed.generation)
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            runCatching { clipboard?.setPrimaryClip(ClipData.newPlainText("Moonlight diagnostics", report)) }
+                            runBestEffort { clipboard?.setPrimaryClip(ClipData.newPlainText("Moonlight diagnostics", report)) }
                         },
                     )
                 }

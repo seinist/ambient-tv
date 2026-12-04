@@ -51,6 +51,8 @@ class ManualWakeCoordinator(
     private val send: suspend (mac: String, broadcast: String, port: Int, wireGuardHost: String?, retry: Boolean) -> Result<Unit>,
     private val reachable: suspend (host: String, port: Int) -> Boolean,
     private val retries: () -> Int = { 0 },
+    /** Wake cycles of one machine (its own wait); defaults to [retries]. */
+    private val retriesFor: (machine: String) -> Int = { retries() },
     private val windowMs: Long = 60_000L,
     private val pollMs: Long = 2_500L,
     /** The machine answered: stop pending follow-up bursts of its NICs. */
@@ -101,7 +103,7 @@ class ManualWakeCoordinator(
                 notices.sent(machine, 0, 1, 0L)
                 true
             } else wakeWithRetries(
-                retries = retries(),
+                retries = retriesFor(machine),
                 windowMs = windowMs,
                 pollMs = pollMs,
                 send = { attempt -> burst(retry = attempt > 0) },
@@ -130,6 +132,9 @@ class ManualWakeCoordinator(
         }
     }
 }
+
+/** Wait after each manual burst; the same window as a service connect's wake. */
+private const val MANUAL_WAKE_WINDOW_MS = 60_000L
 
 /** App-scoped manual wake: survives leaving the Settings page while the machine boots. */
 @Singleton
@@ -166,6 +171,7 @@ class MachineWake @Inject constructor(
             }
         },
         retries = { preferences.wolRetryCount },
+        retriesFor = preferences::wolRetryCountFor,
         answered = { macs -> macs.forEach(wolManager::machineAnswered) },
     )
 
@@ -237,19 +243,47 @@ class MachineWake @Inject constructor(
                         if (!awake && !request.mac.isNullOrBlank() && !wolManager.wakePossible(request.mac,
                                 request.host?.takeIf(String::isNotBlank), request.wireGuardHost, request.broadcast)) {
                             val outside = wolManager.serverUnreachableFromHere(request.host, request.wireGuardHost)
+                            // wol_not_local_network names the server; without it the text could not be formatted.
                             report(NoticePhase.ERROR,
-                                if (outside) R.string.wol_not_local_network else R.string.wol_network_unavailable)
+                                if (outside) R.string.wol_not_local_network else R.string.wol_network_unavailable,
+                                args = if (outside) listOf(request.subject?.takeIf(String::isNotBlank)
+                                    ?: request.host?.takeIf(String::isNotBlank) ?: request.system) else emptyList())
                             return@withCancellableWake ManualWakeCoordinator.Outcome.FAILED
                         }
                         currentCoroutineContext().ensureActive()
                         if (!stillCurrent()) throw kotlinx.coroutines.CancellationException("Offline retry changed")
                         coordinated = true
                         var initialProbe = true
-                        val outcome = coordinator.wake(request, stillCurrent) {
-                            if (initialProbe) {
-                                initialProbe = false
-                                awake
-                            } else alreadyAwake?.invoke() == true
+                        val registry = MachineWakeSessions.registry
+                        val running = registry.current(machine)
+                        val outcome = if (running != null) {
+                            // A service connect (or another button) already wakes this machine:
+                            // one wake per machine, so this press shares its result.
+                            if (registry.await(running) == MachineWakeResult.AWAKE) ManualWakeCoordinator.Outcome.AWAKE
+                            else ManualWakeCoordinator.Outcome.FAILED
+                        } else {
+                            var own: ManualWakeCoordinator.Outcome? = null
+                            val session = registry.start(machine,
+                                wakeBudgetMs(preferences.wolRetryCountFor(machine), MANUAL_WAKE_WINDOW_MS), manual = true) { _ ->
+                                val result = coordinator.wake(request, stillCurrent) {
+                                    if (initialProbe) {
+                                        initialProbe = false
+                                        awake
+                                    } else alreadyAwake?.invoke() == true
+                                }
+                                own = result
+                                if (result == ManualWakeCoordinator.Outcome.AWAKE) MachineWakeResult.AWAKE
+                                else MachineWakeResult.TIMED_OUT
+                            }
+                            val shared = try {
+                                registry.await(session)
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                // This press was cancelled: its packets and wait stop as well.
+                                session.cancel()
+                                throw cancelled
+                            }
+                            own ?: if (shared == MachineWakeResult.AWAKE) ManualWakeCoordinator.Outcome.AWAKE
+                                else ManualWakeCoordinator.Outcome.FAILED
                         }
                         when (outcome) {
                             ManualWakeCoordinator.Outcome.NO_MAC ->

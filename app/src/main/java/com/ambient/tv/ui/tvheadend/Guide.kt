@@ -33,6 +33,7 @@ import com.ambient.tv.ui.mobile.DeviceActionRow
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.animatedFocusSurface
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -250,7 +251,7 @@ internal fun LiveTvChannelBrowser(
             withFrameNanos { }
         }
         // A programme card outside its row's view: the channel itself is the next best target.
-        if (index >= 0 && filterFocusState.allowContentAutoFocus) runCatching { rowFocus[visibleChannels[index].uuid]?.requestFocus() }
+        if (index >= 0 && filterFocusState.allowContentAutoFocus) runBestEffort { rowFocus[visibleChannels[index].uuid]?.requestFocus() }
         // Done either way: the screen holds the shell's content entry while this is pending.
         currentOnFocusRestored()
     }
@@ -457,7 +458,7 @@ internal fun LiveTvChannelBrowser(
                     }
                 }
                 }
-                if (showAlphabet && alphabetIndex != null) GuideAlphabetBar(alphabetIndex, alphabetTarget, listState, onSelect = { letter ->
+                if (showAlphabet) GuideAlphabetBar(alphabetIndex, alphabetTarget, listState, onSelect = { letter ->
                     val index = alphabetIndex.firstIndex(letter)
                     alphabetTarget.value = visibleChannels.getOrNull(index)?.uuid
                     jumpTo(index, false)

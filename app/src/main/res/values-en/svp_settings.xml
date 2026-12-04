@@ -27,6 +27,10 @@
     <string name="svp_algo_cover">Fewer artifacts (21)</string>
     <string name="svp_algo_neighbors">Best quality (23)</string>
     <string name="svp_block">Block size</string>
+    <string name="svp_processing_scale">Processing resolution</string>
+    <string name="svp_processing_scale_full">Full</string>
+    <string name="svp_processing_scale_half">Half (faster, softer)</string>
+    <string name="svp_processing_scale_hint">Automatic uses half resolution on slow GPUs (ARM Mali): about four times faster, but softer and coarser motion. Full keeps every pixel; Half forces the faster mode on any GPU.</string>
     <string name="svp_overlap">Block overlap</string>
     <string name="svp_pel">Subpixel precision</string>
     <string name="svp_search">Motion search effort</string>

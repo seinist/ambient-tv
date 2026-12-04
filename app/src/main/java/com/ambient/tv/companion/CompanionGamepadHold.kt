@@ -45,6 +45,8 @@ internal class CompanionGamepadHold(
         ticket = null
         owners.clear()
         held = false
-        if (original != null) send(original.copy(action = if (rewind) "rewind" else if (cancelled) "ok_cancel" else "ok_up", pressed = false))
+        if (original != null) {
+            val _ = send(original.copy(action = if (rewind) "rewind" else if (cancelled) "ok_cancel" else "ok_up", pressed = false))
+        }
     }
 }

@@ -85,8 +85,8 @@ class TmdbTrailerRepositoryTest {
                 """{"results":[{"key":"$currentVideo","site":"YouTube","type":"Trailer","iso_639_1":"de"}]}"""
             else """{"page":1,"total_pages":1,"results":[{"id":7,"title":"$currentTitle"}]}"""
         }
-        repository.feedPage(TrailerFeed.CINEMA, 1, "de-DE", "DE").getOrThrow()
-        repository.feedPage(TrailerFeed.CINEMA, 1, "de-DE", "DE").getOrThrow()
+        val _ = repository.feedPage(TrailerFeed.CINEMA, 1, "de-DE", "DE").getOrThrow()
+        val _ = repository.feedPage(TrailerFeed.CINEMA, 1, "de-DE", "DE").getOrThrow()
         assertEquals(2, requests.size)
 
         currentTitle = "After reconnect"

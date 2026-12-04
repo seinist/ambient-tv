@@ -24,7 +24,7 @@ class DeepAuditReproTest {
         val peer = AtomicReference<Socket>()
         val closed = CountDownLatch(1)
         Thread {
-            runCatching {
+            val _ = runCatching {
                 server.accept().use { socket ->
                     peer.set(socket)
                     val input = socket.getInputStream().bufferedReader()
@@ -54,7 +54,7 @@ class DeepAuditReproTest {
         val connected = CountDownLatch(1)
         val closed = CountDownLatch(1)
         Thread {
-            runCatching {
+            val _ = runCatching {
                 server.accept().use { socket ->
                     peer.set(socket)
                     val input = socket.getInputStream().bufferedReader()

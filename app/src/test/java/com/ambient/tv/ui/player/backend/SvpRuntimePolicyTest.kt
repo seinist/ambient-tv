@@ -114,6 +114,10 @@ class SvpRuntimePolicyTest {
         assertFalse(base.withSvpResident(options, supported = false, hdr = false).svpResident)
         assertFalse(base.withSvpResident(options, supported = true, hdr = true).svpResident)
         assertFalse(base.withSvpResident(options.copy(denoise = "light"), true, false).svpResident)
+        // SVP's resident output is RGB: luma shaders follow through their RGB twins, no CPU copy.
+        val shaded = base.withSvpResident(options.copy(scaler = "nnedi3_nns32", sharpening = "cas"), true, false)
+        assertTrue(shaded.svpResident)
+        assertEquals("mediacodec,mediacodec-copy", shaded.hwdecForProcessing(true, false, cpuFrames = false))
         assertFalse(base.copy(output = "gpu").withSvpResident(options, true, false).svpResident)
         val vlc = com.ambient.tv.data.local.VlcImageOptions(svpMode = "balanced", svp = tuning)
         val direct = vlcImageMediaOptions(vlc, 60.0, hardwareResident = true)
@@ -130,5 +134,17 @@ class SvpRuntimePolicyTest {
     @Test fun probeKeepsOutputLimitsAndDevice() {
         val tuning = SvpOptions(rateDivisor = 3, algorithm = 23, block = 8, maxHeight = 720, filmOnly = false, backend = 2, threads = 3)
         assertEquals(SvpOptions(rateDivisor = 3, maxHeight = 720, filmOnly = false, backend = 2, threads = 3), svpProbeOptions(tuning))
+    }
+
+    @Test fun svpChosenAfterSourceRateMatchingKeepsTheDesktopRate() {
+        // Decided and not in the chain only because the display already runs at 24 Hz.
+        assertTrue(mpvSvpInterpolationIntended(modeOn = true, overloaded = false, hdr = false, decided = true,
+            inChain = false, runtimeReason = null, waitingForDisplayRate = true))
+        assertFalse(mpvSvpInterpolationIntended(modeOn = true, overloaded = false, hdr = false, decided = true,
+            inChain = false, runtimeReason = null, waitingForDisplayRate = false))
+        // Overload and HDR still release the display.
+        assertFalse(mpvSvpInterpolationIntended(modeOn = true, overloaded = true, hdr = false, decided = true,
+            inChain = false, runtimeReason = null, waitingForDisplayRate = true))
+        assertEquals(SvpDecision.Skip(SvpInactiveReason.NOT_NEEDED), svpDecision(24.0, 24.0))
     }
 }

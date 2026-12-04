@@ -105,6 +105,7 @@ import com.ambient.tv.ui.common.RegisterBrowseFocusGrid
 import com.ambient.tv.ui.common.RegisterBrowseFocusList
 import com.ambient.tv.ui.common.browseFocusTarget
 import com.ambient.tv.ui.common.LocalBrowseFocusReturnState
+import com.ambient.tv.util.runBestEffort
 
 @Composable
 fun FilteredBrowseScreen(
@@ -440,7 +441,7 @@ private fun BrowseList(state: FilteredBrowseUiState.Loaded, onClick: (String) ->
     LaunchedEffect(sharedFocusOwner) {
         if (sharedFocusOwner) return@LaunchedEffect
         if (filterFocus?.allowContentAutoFocus != false && initialFocusedKey != null && index in state.items.indices && state.items[index].ratingKey == initialFocusedKey) {
-            runCatching { requester.requestFocus() }
+            runBestEffort { requester.requestFocus() }
         }
     }
     LazyColumn(allowUpExit = true, state = listState, modifier = Modifier.overlayLazyScrollbar(listState, gutter = screenGutter()), contentPadding = PaddingValues(screenGutter(), 14.dp, screenGutter(), 36.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

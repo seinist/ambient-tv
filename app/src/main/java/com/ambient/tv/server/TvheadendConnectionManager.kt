@@ -196,7 +196,7 @@ class TvheadendConnectionManager @Inject constructor(
     private suspend fun connectService(
         wakeTimeoutMs: Long = 60_000L,
         wakePollMs: Long = 2_500L,
-        wakeRetries: Int = preferences.wolRetryCount,
+        wakeRetries: Int = preferences.wolRetryCountFor(hosts.machine("tvheadend")),
         onConnected: () -> Unit,
         forceNewWake: Boolean = false,
     ): Boolean {
@@ -243,6 +243,8 @@ class TvheadendConnectionManager @Inject constructor(
             onAnswered = { wolManager.machineAnswered(mac) },
             setState = { _state.value = it },
             unreachableFromHere = unreachableFromHere,
+            machine = hosts.machine("tvheadend"),
+            sessions = com.ambient.tv.wol.MachineWakeSessions.registry,
         )
         wait.failure?.let {
             // Neither reachable nor wakeable from here: the whole machine is offline at once.

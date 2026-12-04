@@ -128,6 +128,7 @@ struct svp_vk_mpv {
     unsigned queued_count;
     double origin, source_rate, target_rate;
     uint64_t tick, input_frames, output_frames, generated_frames;
+    uint64_t source_ticks; /* exact source ticks emitted without synthesis */
     uint64_t previous_id,older_id,lookahead_id;
 };
 struct svp_vk_ref {
@@ -1615,8 +1616,28 @@ static bool svp_vk_pair_frames(struct svp_vk_mpv *s,struct mp_image *next,double
             s->outputs[i]=out;
         }
     } else {
-        if (!svp_vk_interpolate(s,s->previous,next,s->older,future,times,phases,count,s->outputs,dynamic)) return false;
+        // SDR RGB input (AHB import) already has the output format: at an exact
+        // source tick (phase 0) the synthesis would only reproduce the source
+        // pixels (verified identical), so emit the source frame itself and skip
+        // that full-resolution dispatch. YUV/HDR inputs keep the synthesis path.
+        unsigned exact=s->mode==0 && !s->scene_pass && !dynamic && phases[0]==0.0f &&
+            a->params.repr.sys==PL_COLOR_SYSTEM_RGB && next->params.repr.sys==PL_COLOR_SYSTEM_RGB;
+        if (exact) {
+            struct mp_image *out=mp_image_new_ref(s->previous);
+            if (!out) return false;
+            out->pts=times[0];out->pkt_duration=1.0/s->target_rate;
+            out->nominal_fps=s->target_rate;
+            s->outputs[0]=out;
+        }
+        if (count>exact && !svp_vk_interpolate(s,s->previous,next,s->older,future,times+exact,phases+exact,
+                count-exact,s->outputs+exact,dynamic)) {
+            if (exact) mp_image_unrefp(&s->outputs[0]);
+            return false;
+        }
+        // Output ticks handled by the resident path (settle timing unchanged);
+        // the exact source ticks among them are counted separately.
         s->generated_frames+=count;
+        s->source_ticks+=exact;
     }
     s->tick=tick;s->output_count=count;s->next_output=0;
     return true;

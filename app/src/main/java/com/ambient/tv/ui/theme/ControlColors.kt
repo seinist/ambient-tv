@@ -16,7 +16,19 @@ internal const val CONTROL_ACCENT_MOTION_EMPHASIS = .33f
 
 /** Conservative sum of the drawing passes, even where their reflections do not overlap. */
 internal fun controlAccentMotionMaxOpacity(style: AccentStyle): Float =
-    CONTROL_ACCENT_MOTION_EMPHASIS * accentMotionPeakAlpha(style, stroke = false)
+    CONTROL_ACCENT_MOTION_EMPHASIS * accentMotionPeakAlpha(style.gesture, stroke = false)
+
+/**
+ * Emphasis of a control's surface motion. The palette reserves the material's own gesture
+ * (see [controlAccentMotionMaxOpacity]); a stronger, separately chosen gesture is scaled into
+ * that reservation, so containers, tints and text contrast never depend on the gesture.
+ * Borders carry the full gesture either way.
+ */
+internal fun controlAccentMotionEmphasis(style: AccentStyle, gesture: AccentGesture): Float {
+    val peak = accentMotionPeakAlpha(gesture, stroke = false)
+    if (peak <= 0f) return CONTROL_ACCENT_MOTION_EMPHASIS
+    return CONTROL_ACCENT_MOTION_EMPHASIS * minOf(1f, accentMotionPeakAlpha(style.gesture, stroke = false) / peak)
+}
 
 @Immutable
 internal data class ControlPaletteInput(

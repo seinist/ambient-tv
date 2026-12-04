@@ -17,7 +17,9 @@ const MAX_JOBS:u32=4;
 // extra full-frame allocation just to populate the idle pool. Preserve the
 // existing active 4/8-job limit and let the driver admit required allocations:
 // a fractional heap estimate must not reject an otherwise valid UHD frame.
-const MAX_IDLE_IMAGES:usize=4;
+// Decoder pools (MediaTek: >4 AHBs in rotation) must fit, or every frame re-imports;
+// the byte budget below stays the real bound.
+const MAX_IDLE_IMAGES:usize=16;
 const MAX_IDLE_IMAGE_BYTES:u64=64*1024*1024;
 const MAX_CACHE_PRESSURE_TARGET:u64=512*1024*1024;
 const ERR_IMAGE_BUDGET:&str="AHB image byte accounting overflow";
@@ -31,6 +33,44 @@ fn idle_image_budget(memory:&vk::PhysicalDeviceMemoryProperties)->u64{
     crate::vulkan_memory::local_image_budget(memory,64,MAX_IDLE_IMAGE_BYTES)
 }
 type Result<T>=std::result::Result<T,String>;
+/// Marker: RGB destinations may be half the visible picture size (2x2 averaged).
+#[unsafe(no_mangle)]
+pub static ambient_svp_ahb_half_output:i32=1;
+
+/// Diagnostics: where the per-frame AHB conversion spends its CPU time
+/// (claim, import incl. cache, output, fences, record+queue submit). Logged
+/// every 240 jobs through the bounded reader log channel.
+mod stage_timing{
+    use std::sync::Mutex;
+    use std::time::Duration;
+    #[derive(Default)]
+    struct Acc{jobs:u32,claim:Duration,import:Duration,output:Duration,fences:Duration,submit:Duration,
+        max_import:Duration,max_submit:Duration,hits:u32,misses:u32,reports:u32}
+    static ACC:Mutex<Option<Acc>>=Mutex::new(None);
+    fn with(f:impl FnOnce(&mut Acc)){
+        if let Ok(mut g)=ACC.lock(){f(g.get_or_insert_with(Acc::default));}
+    }
+    pub(super) fn record_cache(hit:bool){with(|a|if hit{a.hits+=1}else{a.misses+=1});}
+    pub(super) fn record_new(claim:Duration,import:Duration,output:Duration,fences:Duration){
+        with(|a|{a.claim+=claim;a.import+=import;a.output+=output;a.fences+=fences;a.max_import=a.max_import.max(import);});
+    }
+    pub(super) fn record_submit(submit:Duration){
+        with(|a|{
+            a.jobs+=1;a.submit+=submit;a.max_submit=a.max_submit.max(submit);
+            if a.jobs>=240 && a.reports<20{
+                let n=f64::from(a.jobs);
+                let ms=|d:Duration|d.as_secs_f64()*1000.0/n;
+                let line=format!("AHB job timing over {} jobs: claim={:.2} import={:.2} (max {:.2}) output={:.2} \
+                    fences={:.2} record+submit={:.2} (max {:.2}) ms; source cache hits={} misses={}",
+                    a.jobs,ms(a.claim),ms(a.import),a.max_import.as_secs_f64()*1000.0,ms(a.output),ms(a.fences),
+                    ms(a.submit),a.max_submit.as_secs_f64()*1000.0,a.hits,a.misses);
+                let reports=a.reports+1;
+                *a=Acc{reports,..Acc::default()};
+                crate::mediacodec_reader::log_timing(line);
+            }
+        });
+    }
+}
 fn err(e:vk::Result)->String{format!("Vulkan result {}",e.as_raw())}
 const HANDLE:vk::ExternalSemaphoreHandleTypeFlags=vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD;
 const MEMORY:vk::ExternalMemoryHandleTypeFlags=vk::ExternalMemoryHandleTypeFlags::ANDROID_HARDWARE_BUFFER_ANDROID;
@@ -85,14 +125,95 @@ impl ImportCommands{
         Ok(x)
     }
 }
+/// Colour signalled by the stream (0 = use the driver's suggestion).
+#[derive(Clone,Copy,PartialEq,Eq)]
+pub(crate) struct StreamColour{matrix:u32,range:u32,siting:u32}
+impl StreamColour{
+    pub(crate) const DRIVER:Self=Self{matrix:0,range:0,siting:0};
+    /// Model, range and chroma offsets for an SDR RGB conversion. Applications may
+    /// choose any model/range for an external format; a chroma offset only where
+    /// the format advertises it, otherwise that axis keeps the suggestion.
+    fn resolve(self,model:vk::SamplerYcbcrModelConversion,range:vk::SamplerYcbcrRange,
+        x:vk::ChromaLocation,y:vk::ChromaLocation,features:vk::FormatFeatureFlags)
+        ->(vk::SamplerYcbcrModelConversion,vk::SamplerYcbcrRange,vk::ChromaLocation,vk::ChromaLocation){
+        use vk::ChromaLocation as L;
+        let model=match self.matrix{1=>vk::SamplerYcbcrModelConversion::YCBCR_709,2=>vk::SamplerYcbcrModelConversion::YCBCR_601,_=>model};
+        let range=match self.range{1=>vk::SamplerYcbcrRange::ITU_NARROW,2=>vk::SamplerYcbcrRange::ITU_FULL,_=>range};
+        let supported=|l:L|features.contains(if l==L::COSITED_EVEN{vk::FormatFeatureFlags::COSITED_CHROMA_SAMPLES}
+            else{vk::FormatFeatureFlags::MIDPOINT_CHROMA_SAMPLES});
+        let (sx,sy)=match self.siting{1=>(L::COSITED_EVEN,L::MIDPOINT),2=>(L::MIDPOINT,L::MIDPOINT),3=>(L::COSITED_EVEN,L::COSITED_EVEN),_=>(x,y)};
+        (model,range,if supported(sx){sx}else{x},if supported(sy){sy}else{y})
+    }
+}
 /// Everything a conversion depends on besides the per-frame AHB memory.
-/// Equal keys describe the same external format and the same suggested
+/// Equal keys describe the same external format and the same
 /// YCbCr reconstruction, so the immutable sampler and pipeline are valid
 /// for every image imported with that key.
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]
 struct ConverterKey{
     external_format:u64,format:i32,model:i32,range:i32,
     components:[i32;4],x_offset:i32,y_offset:i32,high_depth:bool,raw_planes:bool,
+    /// Chroma reconstruction and sampler filters ([chroma_filters]).
+    chroma_filter:i32,sampler_filter:i32,
+    /// The driver's suggested model, range, x and y offset (diagnostics only).
+    suggested:[i32;4],
+}
+/// Implicit 4:2:0 reconstruction of an external-format import. NEAREST repeats
+/// each chroma sample over its 2x2 luma block (stair-stepped colour edges); LINEAR
+/// interpolates at no measurable cost where the driver advertises it for this
+/// external format. Without SEPARATE_RECONSTRUCTION_FILTER the sampler filter
+/// must equal the chroma filter; the converter samples luma at texel centres,
+/// where LINEAR returns the texel itself. Raw planes keep codeword-exact NEAREST.
+fn chroma_filters(features:vk::FormatFeatureFlags,raw:bool,external:bool,model:vk::SamplerYcbcrModelConversion)->(vk::Filter,vk::Filter){
+    // The crop-edge correction in ahb_convert.comp needs a known luma matrix.
+    if raw||!external||luma_weights(model).is_none()||
+        !features.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE_YCBCR_CONVERSION_LINEAR_FILTER){
+        return (vk::Filter::NEAREST,vk::Filter::NEAREST);
+    }
+    if features.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE_YCBCR_CONVERSION_SEPARATE_RECONSTRUCTION_FILTER){
+        return (vk::Filter::LINEAR,vk::Filter::NEAREST);
+    }
+    // A LINEAR sampler filter additionally needs SAMPLED_IMAGE_FILTER_LINEAR.
+    if features.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE_FILTER_LINEAR){
+        return (vk::Filter::LINEAR,vk::Filter::LINEAR);
+    }
+    (vk::Filter::NEAREST,vk::Filter::NEAREST)
+}
+/// (Kr, Kb) of a YCbCr model; luma is Kr R' + (1-Kr-Kb) G' + Kb B'.
+fn luma_weights(model:vk::SamplerYcbcrModelConversion)->Option<(f32,f32)>{
+    match model{
+        vk::SamplerYcbcrModelConversion::YCBCR_709=>Some((0.2126,0.0722)),
+        vk::SamplerYcbcrModelConversion::YCBCR_601=>Some((0.299,0.114)),
+        vk::SamplerYcbcrModelConversion::YCBCR_2020=>Some((0.2627,0.0593)),
+        _=>None,
+    }
+}
+/// Specialization constants of ahb_convert.comp (EDGE_CLAMP, LUMA_KR, LUMA_KB).
+fn convert_constants(key:&ConverterKey)->[u32;3]{
+    let linear=!key.raw_planes&&key.chroma_filter==vk::Filter::LINEAR.as_raw();
+    let (kr,kb)=luma_weights(vk::SamplerYcbcrModelConversion::from_raw(key.model)).unwrap_or((0.2126,0.0722));
+    [linear as u32,kr.to_bits(),kb.to_bits()]
+}
+/// One line per new decoder format: what the driver suggested and what is used.
+fn converter_description(key:&ConverterKey)->String{
+    let model=|v:i32|match v{0=>"rgb-identity",1=>"ycbcr-identity",2=>"bt709",3=>"bt601",4=>"bt2020",_=>"?"};
+    let range=|v:i32|match v{0=>"full",1=>"limited",_=>"?"};
+    let siting=|v:i32|match v{0=>"cosited",1=>"midpoint",_=>"?"};
+    let filter=|v:i32|if v==vk::Filter::LINEAR.as_raw(){"linear"}else{"nearest"};
+    let [sm,sr,sx,sy]=key.suggested;
+    format!("AHB converter: external=0x{:x} format={} model={} range={} chroma-x={} chroma-y={} (driver suggested {} {} {} {}) chroma-filter={} sampler={} swizzle={:?} {} {}",
+        key.external_format,key.format,model(key.model),range(key.range),siting(key.x_offset),siting(key.y_offset),
+        model(sm),range(sr),siting(sx),siting(sy),
+        filter(key.chroma_filter),filter(key.sampler_filter),key.components,
+        if key.high_depth{"rgba16f"}else{"rgba8"},if key.raw_planes{"raw-planes"}else{"rgb"})
+}
+#[link(name="log")]
+unsafe extern "C"{fn __android_log_write(priority:i32,tag:*const std::os::raw::c_char,text:*const std::os::raw::c_char)->i32;}
+fn log_info(text:&str){
+    if let Ok(text)=std::ffi::CString::new(text){
+        // 4 = ANDROID_LOG_INFO
+        unsafe{__android_log_write(4,c"AmbientSvpAhb".as_ptr(),text.as_ptr());}
+    }
 }
 /// Bounded number of distinct decoder formats kept per importer. A stream
 /// normally uses one; a resolution/format switch adds a second briefly.
@@ -179,10 +300,37 @@ fn converter_lru_preserves_hot_keys_and_external_owners(){
 #[test]
 fn converter_cache_separates_rgb_and_raw_plane_layouts(){
     let rgb=ConverterKey{external_format:0,format:0,model:0,range:0,components:[0;4],
-        x_offset:0,y_offset:0,high_depth:false,raw_planes:false};
+        x_offset:0,y_offset:0,high_depth:false,raw_planes:false,chroma_filter:0,sampler_filter:0,suggested:[0;4]};
     assert_ne!(rgb,ConverterKey{raw_planes:true,..rgb});
     assert_ne!(rgb,ConverterKey{high_depth:true,..rgb});
     assert_ne!(rgb,ConverterKey{external_format:1,..rgb});
+    assert_ne!(rgb,ConverterKey{chroma_filter:1,sampler_filter:1,..rgb});
+}
+#[cfg(test)]
+#[test]
+fn chroma_reconstruction_is_linear_only_where_the_external_format_allows_it(){
+    use vk::FormatFeatureFlags as F;
+    let (n,l)=(vk::Filter::NEAREST,vk::Filter::LINEAR);
+    let m=vk::SamplerYcbcrModelConversion::YCBCR_709;
+    let linear=F::SAMPLED_IMAGE|F::SAMPLED_IMAGE_YCBCR_CONVERSION_LINEAR_FILTER;
+    assert!(chroma_filters(F::SAMPLED_IMAGE,false,true,m)==(n,n));
+    // Neither a separate reconstruction filter nor linear sampling: stays nearest.
+    assert!(chroma_filters(linear,false,true,m)==(n,n));
+    assert!(chroma_filters(linear|F::SAMPLED_IMAGE_FILTER_LINEAR,false,true,m)==(l,l));
+    assert!(chroma_filters(linear|F::SAMPLED_IMAGE_YCBCR_CONVERSION_SEPARATE_RECONSTRUCTION_FILTER,false,true,m)==(l,n));
+    // Raw planes copy codewords; conventional formats keep the proven path.
+    let all=linear|F::SAMPLED_IMAGE_FILTER_LINEAR|F::SAMPLED_IMAGE_YCBCR_CONVERSION_SEPARATE_RECONSTRUCTION_FILTER;
+    assert!(chroma_filters(all,true,true,m)==(n,n));
+    assert!(chroma_filters(all,false,false,m)==(n,n));
+    // Without a known luma matrix the edge correction is impossible: nearest.
+    assert!(chroma_filters(all,false,true,vk::SamplerYcbcrModelConversion::YCBCR_IDENTITY)==(n,n));
+    assert!(chroma_filters(all,false,true,vk::SamplerYcbcrModelConversion::YCBCR_2020)==(l,n));
+    let key=ConverterKey{external_format:1,format:0,model:vk::SamplerYcbcrModelConversion::YCBCR_601.as_raw(),range:0,components:[0;4],
+        x_offset:vk::ChromaLocation::COSITED_EVEN.as_raw(),y_offset:vk::ChromaLocation::MIDPOINT.as_raw(),
+        high_depth:false,raw_planes:false,chroma_filter:l.as_raw(),sampler_filter:l.as_raw(),suggested:[0;4]};
+    assert!(convert_constants(&key)==[1,0.299f32.to_bits(),0.114f32.to_bits()]);
+    assert!(convert_constants(&ConverterKey{chroma_filter:n.as_raw(),..key})[0]==0);
+    assert!(convert_constants(&ConverterKey{raw_planes:true,..key})[0]==0);
 }
 
 /// Immutable YCbCr conversion, sampler, layouts and compute pipeline.
@@ -220,12 +368,12 @@ impl Converter{
                 .components(vk::ComponentMapping{r,g,b,a})
                 .x_chroma_offset(vk::ChromaLocation::from_raw(key.x_offset))
                 .y_chroma_offset(vk::ChromaLocation::from_raw(key.y_offset))
-                .chroma_filter(vk::Filter::NEAREST).force_explicit_reconstruction(false);
+                .chroma_filter(vk::Filter::from_raw(key.chroma_filter)).force_explicit_reconstruction(false);
             if external{conversion=conversion.push_next(&mut conversion_format);}
             c.conversion=d.create_sampler_ycbcr_conversion(&conversion,None).map_err(|e|core.vk_error(e))?;
             let mut attach=vk::SamplerYcbcrConversionInfo::default().conversion(c.conversion);
             c.sampler=d.create_sampler(&vk::SamplerCreateInfo::default().push_next(&mut attach)
-                .mag_filter(vk::Filter::NEAREST).min_filter(vk::Filter::NEAREST)
+                .mag_filter(vk::Filter::from_raw(key.sampler_filter)).min_filter(vk::Filter::from_raw(key.sampler_filter))
                 .mipmap_mode(vk::SamplerMipmapMode::NEAREST)
                 .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
                 .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
@@ -243,7 +391,7 @@ impl Converter{
             let binding_count=if key.raw_planes{3}else{2};
             c.set_layout=d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings[..binding_count]),None).map_err(|e|core.vk_error(e))?;
             let layouts=[c.set_layout];
-            let ranges=[vk::PushConstantRange::default().stage_flags(vk::ShaderStageFlags::COMPUTE).size(24)];
+            let ranges=[vk::PushConstantRange::default().stage_flags(vk::ShaderStageFlags::COMPUTE).size(32)];
             c.pipeline_layout=d.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts)
                 .push_constant_ranges(&ranges),None).map_err(|e|core.vk_error(e))?;
             let bytes:&[u8]=if key.raw_planes{
@@ -257,7 +405,13 @@ impl Converter{
             // module, so a terminal cache-creation error cannot leak it.
             let pipeline_cache=cache.pipeline_for_build(core)?;
             let shader=d.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&words),None).map_err(|e|core.vk_error(e))?;
-            let stage=vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(shader).name(c"main");
+            let constants=convert_constants(&key);
+            let entries:[vk::SpecializationMapEntry;3]=std::array::from_fn(|i|vk::SpecializationMapEntry::default()
+                .constant_id(i as u32).offset((i*4) as u32).size(4));
+            let data:Vec<u8>=constants.iter().flat_map(|v|v.to_ne_bytes()).collect();
+            let specialization=vk::SpecializationInfo::default().map_entries(&entries).data(&data);
+            let stage=vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(shader).name(c"main")
+                .specialization_info(&specialization);
             let info=[vk::ComputePipelineCreateInfo::default().stage(stage).layout(c.pipeline_layout)];
             let result=match d.create_compute_pipelines(pipeline_cache,&info,None){
                 Err((partial,e)) if pipeline_cache!=vk::PipelineCache::null()&&
@@ -507,6 +661,7 @@ impl Core{
         if self.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
         if let Some(found)=touch_recent(&mut cache.entries,&key){return Ok(found);}
         let created=Arc::new(Converter::new(self,key,&mut cache)?);
+        log_info(&converter_description(&key));
         if cache.entries.len()>=MAX_CONVERTERS{cache.entries.remove(0);}
         cache.entries.push((key,created.clone()));
         Ok(created)
@@ -526,7 +681,9 @@ fn valid_source_format(mode:u32,ahb:u32,format:vk::Format,model:vk::SamplerYcbcr
         0=>ahb!=0x36 && !p010,
         4|6=>ahb==0x36 && p010 && model==vk::SamplerYcbcrModelConversion::YCBCR_2020 &&
             range==if mode==6{vk::SamplerYcbcrRange::ITU_FULL}else{vk::SamplerYcbcrRange::ITU_NARROW},
-        8=>ahb==0x23 && matches!(format,vk::Format::G8_B8R8_2PLANE_420_UNORM|vk::Format::G8_B8_R8_3PLANE_420_UNORM),
+        // 0x11 NV21 (MediaTek): same 2-plane 4:2:0 storage; the driver's suggested
+        // component mapping restores Cb/Cr order (applied in import for raw planes).
+        8=>matches!(ahb,0x11|0x23) && matches!(format,vk::Format::G8_B8R8_2PLANE_420_UNORM|vk::Format::G8_B8_R8_3PLANE_420_UNORM),
         10=>ahb==0x36 && p010,
         _=>false,
     }
@@ -691,9 +848,13 @@ impl Destination{
             &&(self.family==vk::QUEUE_FAMILY_IGNORED||self.family==core.family)
             &&(self.width,self.height)==(info.width,info.height)
     }
+    /// RGB destinations may also be exactly half the visible picture (2x2 averaged).
+    fn half(self,info:FrameInfo)->bool{
+        (self.width,self.height)==(info.width/2,info.height/2)&&info.width%2==0&&info.height%2==0
+    }
 }
 pub struct Job{
-    core:Arc<Core>,info:FrameInfo,mode:u32,chroma_siting:u32,
+    core:Arc<Core>,info:FrameInfo,mode:u32,chroma_siting:u32,colour:StreamColour,
     buffer:*mut c_void,source:vk::Image,source_memory:vk::DeviceMemory,source_view:vk::ImageView,
     // Keep conversion alive through source-view destruction and GPU retirement.
     converter:Option<Arc<Converter>>,
@@ -704,6 +865,8 @@ pub struct Job{
     set:vk::DescriptorSet,descriptor_owner:Option<Arc<Converter>>,
     wait:vk::Semaphore,signal:vk::Semaphore,wait_active:bool,signal_exported:bool,
     frame:Option<Box<Frame>>,completed:bool,recyclable:bool,commands_reset:bool,
+    /// RGB destination is half the visible size (2x2 averaged by the conversion).
+    half_output:bool,
     consumers:AtomicU32,
 }
 impl Drop for Job{
@@ -830,7 +993,7 @@ impl Job{
         }
         1
     }
-    fn new(core:Arc<Core>,frame:&Frame,destination:Option<Destination>,chroma:Option<Destination>,mode:u32,chroma_siting:u32)->Result<Self>{
+    fn new(core:Arc<Core>,frame:&Frame,destination:Option<Destination>,chroma:Option<Destination>,mode:u32,chroma_siting:u32,colour:StreamColour)->Result<Self>{
         if core.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
         let info=frame.info;
         let raw=matches!(mode,8|10);
@@ -842,9 +1005,10 @@ impl Job{
             || core.limits.max_per_stage_descriptor_storage_images<(if raw{2}else{1})
             || core.limits.max_descriptor_set_storage_images<(if raw{2}else{1})
             || combined_sampler_slots(&core.limits)==0
-            || destination.is_some_and(|dst|!dst.valid(&core,info)) || frame.buffer.is_null() || info.buffer_width>core.limits.max_image_dimension2_d
+            || destination.is_some_and(|dst|!dst.valid(&core,info)&&!(!raw&&dst.valid(&core,FrameInfo{width:dst.width,height:dst.height,..info})&&dst.half(info)))
+            || frame.buffer.is_null() || info.buffer_width>core.limits.max_image_dimension2_d
             || info.buffer_height>core.limits.max_image_dimension2_d
-            || core.limits.max_push_constants_size<24
+            || core.limits.max_push_constants_size<32
             || core.limits.max_compute_work_group_invocations<64
             || core.limits.max_compute_work_group_size[0]<8 || core.limits.max_compute_work_group_size[1]<8
             || info.width.div_ceil(8)>core.limits.max_compute_work_group_count[0]
@@ -852,21 +1016,28 @@ impl Job{
         {return Err("AHB image/dispatch limits".into());}
         core.in_flight.fetch_update(Ordering::AcqRel,Ordering::Acquire,|n|(n<core.max_jobs.load(Ordering::Acquire)).then_some(n+1))
             .map_err(|_|"AHB outstanding job budget")?;
-        let mut j=Self{core,info,mode,chroma_siting,buffer:frame.buffer,source:vk::Image::null(),source_memory:vk::DeviceMemory::null(),
+        let mut j=Self{core,info,mode,chroma_siting,colour,buffer:frame.buffer,source:vk::Image::null(),source_memory:vk::DeviceMemory::null(),
             source_view:vk::ImageView::null(),converter:None,source_key:None,source_identity:None,source_bytes:0,
             output:vk::Image::null(),output_memory:vk::DeviceMemory::null(),output_view:vk::ImageView::null(),output_bytes:0,destination,chroma,
             pool:vk::DescriptorPool::null(),commands:vk::CommandPool::null(),cmd:vk::CommandBuffer::null(),fence:vk::Fence::null(),
             set:vk::DescriptorSet::null(),descriptor_owner:None,
             wait:vk::Semaphore::null(),signal:vk::Semaphore::null(),wait_active:false,signal_exported:false,
-            frame:None,completed:false,recyclable:false,commands_reset:false,consumers:AtomicU32::new(0)};
+            frame:None,completed:false,recyclable:false,commands_reset:false,consumers:AtomicU32::new(0),
+            half_output:destination.is_some_and(|dst|!raw&&dst.half(info))};
+        let t0=std::time::Instant::now();
         unsafe{AHardwareBuffer_acquire(j.buffer)};
         let identity=j.core.source_identity(j.buffer)?;
         j.core.claim_source(identity)?;
         j.source_identity=Some(identity);
+        let t1=std::time::Instant::now();
         j.import()?;
+        let t2=std::time::Instant::now();
         if let Some(dst)=destination{j.output=dst.image;j.output_view=dst.view;}
         else{j.create_output()?;}
+        let t3=std::time::Instant::now();
         j.fences(frame.acquire_fd)?;
+        let t4=std::time::Instant::now();
+        stage_timing::record_new(t1-t0,t2-t1,t3-t2,t4-t3);
         Ok(j)
     }
     pub(crate) fn picture(&self)->Option<(vk::Device,vk::Queue,u32,u32,vk::ImageView)>{
@@ -898,7 +1069,11 @@ impl Job{
         if desc.layers!=1 || desc.usage&(1<<14)!=0 || desc.usage&(1<<8)==0 ||
             (desc.width,desc.height)!=(self.info.buffer_width,self.info.buffer_height) ||
             !valid_source_format(self.mode,desc.format,fmt.format,fmt.suggested_ycbcr_model,fmt.suggested_ycbcr_range){
-            return Err("unproven P010 BT2020 external format or incompatible SDR input".into());
+            return Err(format!("unproven P010 BT2020 external format or incompatible SDR input \
+                (mode={} ahb=0x{:x} vk_format={:?} external=0x{:x} model={:?} range={:?} usage=0x{:x} layers={} \
+                size={}x{} expected={}x{})",self.mode,desc.format,fmt.format,fmt.external_format,
+                fmt.suggested_ycbcr_model,fmt.suggested_ycbcr_range,desc.usage,desc.layers,desc.width,desc.height,
+                self.info.buffer_width,self.info.buffer_height));
         }
         if self.raw_planes(){
             let x=if self.chroma_siting==1{vk::ChromaLocation::MIDPOINT}else{vk::ChromaLocation::COSITED_EVEN};
@@ -923,18 +1098,42 @@ impl Job{
         let external=!self.raw_planes() && fmt.external_format!=0;
         let source_format=if external{vk::Format::UNDEFINED}else{fmt.format};
         let raw=self.raw_planes();
-        let c=if raw{vk::ComponentMapping::default()}else{fmt.sampler_ycbcr_conversion_components};
+        // Raw planes keep identity sampling, except NV21: its second plane stores
+        // Cr before Cb, which only the driver's suggested mapping describes.
+        let c=if raw && desc.format!=0x11{vk::ComponentMapping::default()}else{fmt.sampler_ycbcr_conversion_components};
+        static NV21_LOGGED:std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);
+        if desc.format==0x11 && !NV21_LOGGED.swap(true,Ordering::Relaxed){
+            crate::mediacodec_reader::log_reject(format!("NV21 AHB import raw={raw} vk_format={:?} components=({:?},{:?},{:?},{:?}) \
+                model={:?} range={:?} x={:?} y={:?}",fmt.format,c.r,c.g,c.b,c.a,fmt.suggested_ycbcr_model,
+                fmt.suggested_ycbcr_range,fmt.suggested_x_chroma_offset,fmt.suggested_y_chroma_offset));
+        }
+        // SDR RGB import: the stream's signalled matrix, range and siting win
+        // over the driver's suggestion, as on the copy-back route.
+        let (model,ycbcr_range,x_offset,y_offset)=if raw{
+            (vk::SamplerYcbcrModelConversion::RGB_IDENTITY,vk::SamplerYcbcrRange::ITU_FULL,
+                fmt.suggested_x_chroma_offset,fmt.suggested_y_chroma_offset)
+        }else if self.mode==0{
+            self.colour.resolve(fmt.suggested_ycbcr_model,fmt.suggested_ycbcr_range,
+                fmt.suggested_x_chroma_offset,fmt.suggested_y_chroma_offset,fmt.format_features)
+        }else{
+            (fmt.suggested_ycbcr_model,fmt.suggested_ycbcr_range,fmt.suggested_x_chroma_offset,fmt.suggested_y_chroma_offset)
+        };
+        let (chroma_filter,sampler_filter)=chroma_filters(fmt.format_features,raw,external,model);
         let converter_key=ConverterKey{
             external_format:if external{fmt.external_format}else{0},format:source_format.as_raw(),
-            model:if raw{vk::SamplerYcbcrModelConversion::RGB_IDENTITY.as_raw()}else{fmt.suggested_ycbcr_model.as_raw()},
-            range:if raw{vk::SamplerYcbcrRange::ITU_FULL.as_raw()}else{fmt.suggested_ycbcr_range.as_raw()},
+            model:model.as_raw(),range:ycbcr_range.as_raw(),
             components:[c.r.as_raw(),c.g.as_raw(),c.b.as_raw(),c.a.as_raw()],
-            x_offset:fmt.suggested_x_chroma_offset.as_raw(),y_offset:fmt.suggested_y_chroma_offset.as_raw(),
+            x_offset:x_offset.as_raw(),y_offset:y_offset.as_raw(),
             high_depth:self.high_depth(),raw_planes:raw,
+            chroma_filter:chroma_filter.as_raw(),sampler_filter:sampler_filter.as_raw(),
+            suggested:[fmt.suggested_ycbcr_model.as_raw(),fmt.suggested_ycbcr_range.as_raw(),
+                fmt.suggested_x_chroma_offset.as_raw(),fmt.suggested_y_chroma_offset.as_raw()],
         };
         let key=SourceKey{identity:self.source_identity.ok_or("missing source claim")?,width:desc.width,height:desc.height,
             format:desc.format,usage:desc.usage,stride:desc.stride,bytes:size,memory_bits:bits,converter:converter_key};
-        if let Some(mut cached)=self.core.take_image(&ImageKey::Source(key)){
+        let cached_source=self.core.take_image(&ImageKey::Source(key));
+        stage_timing::record_cache(cached_source.is_some());
+        if let Some(mut cached)=cached_source{
             (self.source,self.source_memory,self.source_view)=cached.take_handles();
             self.converter=cached.converter.take();
             self.source_bytes=cached.bytes;
@@ -1120,9 +1319,10 @@ impl Job{
             d.cmd_bind_pipeline(cmd,vk::PipelineBindPoint::COMPUTE,converter.pipeline);
             d.cmd_bind_descriptor_sets(cmd,vk::PipelineBindPoint::COMPUTE,converter.pipeline_layout,0,&[set],&[]);
             let f=self.info;
-            let bytes=ahb_push_constants([f.crop_left,f.crop_top,f.width,f.height,f.buffer_width,f.buffer_height]);
+            let shift=u32::from(self.half_output);
+            let bytes=ahb_push_constants([f.crop_left,f.crop_top,f.width,f.height,f.buffer_width,f.buffer_height,shift,0]);
             d.cmd_push_constants(cmd,converter.pipeline_layout,vk::ShaderStageFlags::COMPUTE,0,&bytes);
-            d.cmd_dispatch(cmd,f.width.div_ceil(8),f.height.div_ceil(8),1);
+            d.cmd_dispatch(cmd,(f.width>>shift).div_ceil(8),(f.height>>shift).div_ceil(8),1);
             let release=[vk::ImageMemoryBarrier::default().image(self.source).subresource_range(range())
                 .old_layout(vk::ImageLayout::GENERAL).new_layout(vk::ImageLayout::GENERAL)
                 .src_queue_family_index(self.core.family).dst_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
@@ -1223,7 +1423,7 @@ pub unsafe extern "C" fn ambient_svp_ahb_importer_destroy(importer:*mut Importer
 pub unsafe extern "C" fn ambient_svp_ahb_submit(importer:*const Importer,frame:*mut *mut Frame,
     sdr8:u32,out:*mut *mut Job)->i32{
     if sdr8!=1{if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,0,None,None,0,out)}
+    unsafe{submit_impl(importer,frame,0,None,None,0,StreamColour::DRIVER,out)}
 }
 /// Same import, directly into the renderer's native storage image.
 /// Requires an actually enabled timeline semaphore feature.
@@ -1232,18 +1432,27 @@ pub unsafe extern "C" fn ambient_svp_ahb_submit_into(importer:*const Importer,fr
     sdr8:u32,destination:*const Destination,out:*mut *mut Job)->i32{
     if destination.is_null(){if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
     if sdr8!=1{if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,0,Some(*destination),None,0,out)}
+    unsafe{submit_impl(importer,frame,0,Some(*destination),None,0,StreamColour::DRIVER,out)}
+}
+/// Optional ABI: submit_into with the stream's signalled colour. matrix 1=BT.709,
+/// 2=BT.601; range 1=limited, 2=full; siting 1=left, 2=center, 3=top-left;
+/// 0 keeps the driver's suggestion for that field.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_ahb_submit_into_colour(importer:*const Importer,frame:*mut *mut Frame,
+    sdr8:u32,matrix:u32,range:u32,siting:u32,destination:*const Destination,out:*mut *mut Job)->i32{
+    if destination.is_null() || sdr8!=1{if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
+    unsafe{submit_impl(importer,frame,0,Some(*destination),None,0,StreamColour{matrix,range,siting},out)}
 }
 // Optional ABI: 4=BT2020 limited P010, 6=BT2020 full P010.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ambient_svp_ahb_submit_into_format(importer:*const Importer,frame:*mut *mut Frame,
     mode:u32,destination:*const Destination,out:*mut *mut Job)->i32{
     if destination.is_null() || !matches!(mode,4|6){if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,mode,Some(*destination),None,0,out)}
+    unsafe{submit_impl(importer,frame,mode,Some(*destination),None,0,StreamColour::DRIVER,out)}
 }
 pub(crate) unsafe fn submit_high_local(importer:*const Importer,frame:*mut *mut Frame,mode:u32,out:*mut *mut Job)->i32{
     if !matches!(mode,4|6){if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,mode,None,None,0,out)}
+    unsafe{submit_impl(importer,frame,mode,None,None,0,StreamColour::DRIVER,out)}
 }
 /// Caller guarantees enabled extended storage-image formats and native 4:2:0
 /// codeword storage. Distinct Y/UV images and timelines, no CPU pixel transfer.
@@ -1251,10 +1460,10 @@ pub(crate) unsafe fn submit_high_local(importer:*const Importer,frame:*mut *mut 
 pub unsafe extern "C" fn ambient_svp_ahb_submit_planes(importer:*const Importer,frame:*mut *mut Frame,
     mode:u32,chroma_siting:u32,y:*const Destination,uv:*const Destination,out:*mut *mut Job)->i32{
     if y.is_null() || uv.is_null() || !matches!(mode,8|10){if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,mode,Some(*y),Some(*uv),chroma_siting,out)}
+    unsafe{submit_impl(importer,frame,mode,Some(*y),Some(*uv),chroma_siting,StreamColour::DRIVER,out)}
 }
 unsafe fn submit_impl(importer:*const Importer,frame:*mut *mut Frame,mode:u32,
-    destination:Option<Destination>,chroma:Option<Destination>,chroma_siting:u32,out:*mut *mut Job)->i32{
+    destination:Option<Destination>,chroma:Option<Destination>,chroma_siting:u32,colour:StreamColour,out:*mut *mut Job)->i32{
     if out.is_null(){return -4;}
     unsafe{*out=ptr::null_mut();}
     if importer.is_null() || frame.is_null() || !matches!(mode,0|4|6|8|10){return -4;}
@@ -1263,13 +1472,22 @@ unsafe fn submit_impl(importer:*const Importer,frame:*mut *mut Frame,mode:u32,
         let core=unsafe{(&*importer).0.clone()};
         if core.lost.load(Ordering::Acquire){return -4;}
         if core.in_flight.load(Ordering::Acquire) >=core.max_jobs.load(Ordering::Acquire){return -2;}
-        let j=match Job::new(core,unsafe{&**frame},destination,chroma,mode,chroma_siting){
+        let j=match Job::new(core,unsafe{&**frame},destination,chroma,mode,chroma_siting,colour){
             Ok(j)=>j,
             Err(e) if matches!(e.as_str(),ERR_IMAGE_BUDGET|ERR_SOURCE_BUSY|"AHB outstanding job budget")=>return -2,
-            Err(_)=>return -4,
+            Err(e)=>{
+                crate::mediacodec_reader::log_reject(format!("AHB import job failed (mode={mode} siting={chroma_siting}): {e}"));
+                return -4;
+            }
         };
         let mut j=Box::new(j);
-        if j.record_submit().is_err(){return -4;}
+        let recorded=std::time::Instant::now();
+        let submitted=j.record_submit();
+        stage_timing::record_submit(recorded.elapsed());
+        if let Err(e)=submitted{
+            crate::mediacodec_reader::log_reject(format!("AHB submit recording failed (mode={mode}): {e}"));
+            return -4;
+        }
         // Publish the preallocated job immediately after submission. No
         // allocation or fallible work may lose the submitted picture lease.
         j.frame=Some(unsafe{Box::from_raw(*frame)});
@@ -1667,4 +1885,24 @@ mod device_tests{
             d.destroy_device(None);instance.destroy_instance(None);
         }
     }
+}
+#[cfg(test)]
+#[test]
+fn stream_colour_overrides_the_driver_where_vulkan_allows_it(){
+    use vk::{ChromaLocation as L,FormatFeatureFlags as F,SamplerYcbcrModelConversion as M,SamplerYcbcrRange as R};
+    let both=F::SAMPLED_IMAGE|F::COSITED_CHROMA_SAMPLES|F::MIDPOINT_CHROMA_SAMPLES;
+    let driver=(M::YCBCR_601,R::ITU_FULL,L::MIDPOINT,L::MIDPOINT);
+    let resolve=|c:StreamColour,f:F|c.resolve(driver.0,driver.1,driver.2,driver.3,f)==(driver.0,driver.1,driver.2,driver.3);
+    // Unsignalled fields keep the suggestion.
+    assert!(resolve(StreamColour::DRIVER,both));
+    // HD stream on a driver that suggests BT.601 full: the stream wins (left siting).
+    let hd=StreamColour{matrix:1,range:1,siting:1};
+    assert!(hd.resolve(driver.0,driver.1,driver.2,driver.3,both)==(M::YCBCR_709,R::ITU_NARROW,L::COSITED_EVEN,L::MIDPOINT));
+    assert!(StreamColour{matrix:2,range:2,siting:3}.resolve(M::YCBCR_709,R::ITU_NARROW,L::MIDPOINT,L::MIDPOINT,both)
+        ==(M::YCBCR_601,R::ITU_FULL,L::COSITED_EVEN,L::COSITED_EVEN));
+    assert!(StreamColour{matrix:0,range:0,siting:2}.resolve(M::YCBCR_709,R::ITU_NARROW,L::COSITED_EVEN,L::COSITED_EVEN,both)
+        ==(M::YCBCR_709,R::ITU_NARROW,L::MIDPOINT,L::MIDPOINT));
+    // A siting the format does not advertise keeps the driver's offset for that axis.
+    assert!(hd.resolve(driver.0,driver.1,driver.2,driver.3,F::SAMPLED_IMAGE|F::MIDPOINT_CHROMA_SAMPLES)
+        ==(M::YCBCR_709,R::ITU_NARROW,L::MIDPOINT,L::MIDPOINT));
 }

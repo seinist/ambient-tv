@@ -32,6 +32,7 @@ on:
       - 'scripts/prepare_svp_sources.sh'
       - 'scripts/restore_svp_mpv_sources.sh'
       - 'scripts/tests/test_mpv_stage_restore.py'
+      - 'scripts/tests/test_mpv_diagnostic_capture.py'
       - 'scripts/build_svp_android.sh'
       - 'scripts/build_mpv_android.sh'
       - 'scripts/build_mpv_vulkan.sh'
@@ -93,6 +94,7 @@ on:
       - 'scripts/prepare_svp_sources.sh'
       - 'scripts/restore_svp_mpv_sources.sh'
       - 'scripts/tests/test_mpv_stage_restore.py'
+      - 'scripts/tests/test_mpv_diagnostic_capture.py'
       - 'scripts/build_svp_android.sh'
       - 'scripts/build_mpv_android.sh'
       - 'scripts/build_mpv_vulkan.sh'
@@ -184,6 +186,7 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_placebo_*.py'
           python3 -m unittest discover -s scripts/tests -p test_mpv_android_geometry.py
           python3 -m unittest discover -s scripts/tests -p test_mpv_stage_restore.py
+          python3 -m unittest discover -s scripts/tests -p test_mpv_diagnostic_capture.py
           python3 -m unittest discover -s scripts/tests -p test_frame_transport_apk.py
       - name: Test independent Dolby reference inventory
         run: |

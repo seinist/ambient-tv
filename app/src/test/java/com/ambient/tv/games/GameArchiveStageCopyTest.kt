@@ -278,7 +278,7 @@ class GameArchiveStageCopyTest {
                         assertEquals(target, run())
                         assertArrayEquals(bytes, target.readBytes())
                     } else {
-                        assertThrows(java.io.IOException::class.java) { run() }
+                        assertThrows(java.io.IOException::class.java) { val _ = run() }
                         assertArrayEquals(previous, target.readBytes())
                     }
                 } finally { Thread.interrupted() }

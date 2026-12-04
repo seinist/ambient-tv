@@ -96,6 +96,7 @@ import com.ambient.tv.ui.player.rememberPlayerEngineFocus
 import com.ambient.tv.ui.player.rememberPlayerPlayFocus
 import com.ambient.tv.ui.player.rememberPlayerSeekFocus
 import com.ambient.tv.ui.mobile.deviceDp
+import com.ambient.tv.util.runBestEffort
 
 @Composable
 fun RadioPlayerScreen(
@@ -159,7 +160,7 @@ private fun RadioPlayerContent(
 
     BackHandler(enabled = panel == UnifiedPlayerPanel.NONE) {
         if (controlsVisible) {
-            runCatching { rootFocusRequester.requestFocus() }
+            runBestEffort { rootFocusRequester.requestFocus() }
             controlsVisible = false
         } else {
             onBack()
@@ -172,7 +173,7 @@ private fun RadioPlayerContent(
         panel != UnifiedPlayerPanel.NONE,
         changingItem = switchingStation,
     ) { visible ->
-        if (!visible) runCatching { rootFocusRequester.requestFocus() }
+        if (!visible) runBestEffort { rootFocusRequester.requestFocus() }
         controlsVisible = visible
     }
 

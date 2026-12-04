@@ -485,6 +485,7 @@ private fun PlayerContent(
                 if ((error as? ExoPlaybackException)?.rendererName == "LocalAudioRenderer" &&
                     audioSession?.localEncoderFailed == false) {
                     audioSession.localEncoderFailed = true
+                    com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_AC3, state.streamUrl)
                     val playing = exoPlayer.playWhenReady
                     val position = exoPlayer.currentPosition
                     exoPlayer.stop()
@@ -1185,7 +1186,8 @@ internal fun TvPlayerSeekBar(
     val progressAccent = com.ambient.tv.ui.theme.LocalPlaybackAccent.current.indicator
     val progressStyle = LocalAccentStyle.current
     val progressBrush = remember(progressAccent, progressStyle) { accentBrush(progressAccent, progressStyle) }
-    val progressMotionPaints = remember(progressAccent, progressStyle) { AccentMotionPaints(progressAccent, progressStyle) }
+    val progressGesture = com.ambient.tv.ui.theme.currentAccentGesture
+    val progressMotionPaints = remember(progressAccent, progressGesture) { AccentMotionPaints(progressAccent, progressGesture) }
     // ShaderBrush caches one size; the thumb must not invalidate the full track's shader.
     val progressThumbBrush = remember(progressAccent, progressStyle) { accentBrush(progressAccent, progressStyle) }
     val chrome = LocalPlayerChromeState.current

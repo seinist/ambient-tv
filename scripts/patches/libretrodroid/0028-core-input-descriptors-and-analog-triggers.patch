@@ -58,21 +58,21 @@ diff --git a/src/main/cpp/environment.h b/src/main/cpp/environment.h
 diff --git a/src/main/cpp/input.cpp b/src/main/cpp/input.cpp
 --- a/src/main/cpp/input.cpp
 +++ b/src/main/cpp/input.cpp
-@@ -72,6 +72,13 @@
+@@ -72,8 +72,13 @@
                          default:
                              return 0;
                      }
-+                case RETRO_DEVICE_INDEX_ANALOG_BUTTON:
+                 case RETRO_DEVICE_INDEX_ANALOG_BUTTON:
 +                    if (id > RETRO_DEVICE_ID_JOYPAD_R3) return 0;
 +                    if (id == RETRO_DEVICE_ID_JOYPAD_L2 && pads[port].leftTrigger >= 0.f)
 +                        return static_cast<int16_t>(std::lround(pads[port].leftTrigger * MAX_RANGE_MOTION));
 +                    if (id == RETRO_DEVICE_ID_JOYPAD_R2 && pads[port].rightTrigger >= 0.f)
 +                        return static_cast<int16_t>(std::lround(pads[port].rightTrigger * MAX_RANGE_MOTION));
-+                    return getButtonState(port, id) ? MAX_RANGE_MOTION : 0;
+                     return getButtonState(port, id) ? MAX_RANGE_MOTION : 0;
                  default:
                      return 0;
              }
-@@ -180,6 +187,7 @@
+@@ -182,6 +187,7 @@
  }
  
  void Input::onKeyEvent(unsigned int port, int action, int keyCode) {
@@ -80,7 +80,7 @@ diff --git a/src/main/cpp/input.cpp b/src/main/cpp/input.cpp
      int retroKeyCode = convertAndroidToLibretroKey(keyCode);
      if (retroKeyCode == UNKNOWN_KEY) {
          return;
-@@ -187,48 +195,125 @@
+@@ -189,48 +195,125 @@
  
      std::lock_guard<std::mutex> lock(inputMutex);
      auto& target = netplayActive ? captured[port] : pads[port];

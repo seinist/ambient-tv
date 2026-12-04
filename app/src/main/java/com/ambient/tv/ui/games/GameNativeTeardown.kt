@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.games
 
+import com.ambient.tv.util.runBestEffort
+
 /** Keep ancillary failures from skipping native destruction or releasing its reservation early. */
 internal fun gameNativeTeardown(
     beforeDestroy: List<() -> Unit>,
@@ -10,7 +12,7 @@ internal fun gameNativeTeardown(
     reportFailure: (Throwable) -> Unit,
 ) {
     // Logging must not interrupt the remaining cleanup, either.
-    fun report(error: Throwable) { runCatching { reportFailure(error) } }
+    fun report(error: Throwable) { runBestEffort { reportFailure(error) } }
     fun attempt(step: () -> Unit) { runCatching(step).onFailure(::report) }
     val acknowledgement = GameNativeTeardownAck(complete)
     beforeDestroy.forEach(::attempt)

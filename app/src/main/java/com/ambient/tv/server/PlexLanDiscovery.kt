@@ -3,6 +3,7 @@ package com.ambient.tv.server
 import android.content.Context
 import android.net.wifi.WifiManager
 import com.ambient.tv.domain.model.DiscoveredPlexServer
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -23,12 +24,12 @@ class PlexLanDiscovery @Inject constructor(
         val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         val multicastLock = wifiManager?.createMulticastLock("ambient-tv-gdm")?.apply {
             setReferenceCounted(false)
-            runCatching { acquire() }
+            runBestEffort { acquire() }
         }
         try {
             discoverInternal(timeoutMs)
         } finally {
-            if (multicastLock?.isHeld == true) runCatching { multicastLock.release() }
+            if (multicastLock?.isHeld == true) runBestEffort { multicastLock.release() }
         }
     }
 
@@ -52,7 +53,7 @@ class PlexLanDiscovery @Inject constructor(
                 InetSocketAddress(InetAddress.getByName("255.255.255.255"), GDM_PORT),
             )
             destinations.forEach { destination ->
-                runCatching { socket.send(DatagramPacket(payload, payload.size, destination)) }
+                runBestEffort { socket.send(DatagramPacket(payload, payload.size, destination)) }
             }
 
             val deadline = System.currentTimeMillis() + timeoutMs

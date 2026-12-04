@@ -25,6 +25,7 @@ import com.ambient.tv.games.GameStorage
 import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.PreparedGame
 import com.ambient.tv.games.UnknownGameException
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineStart
@@ -75,7 +76,7 @@ sealed interface GameUiState {
     data class Failed(val reason: GameFailure, val detail: String? = null) : GameUiState
 }
 
-enum class GameFailure { NOT_FOUND, UNKNOWN_SYSTEM, DIRECT_ACCESS, CORE_DOWNLOAD, CORE_INCOMPATIBLE, NO_ABI, BIOS_MISSING, PREVIOUS_SESSION, START }
+enum class GameFailure { NOT_FOUND, UNKNOWN_SYSTEM, DIRECT_ACCESS, CORE_DOWNLOAD, CORE_INCOMPATIBLE, NO_ABI, NO_VULKAN, BIOS_MISSING, PREVIOUS_SESSION, START }
 
 @HiltViewModel
 class GamePlayerViewModel @Inject constructor(
@@ -92,7 +93,11 @@ class GamePlayerViewModel @Inject constructor(
     val shaderPacks: com.ambient.tv.games.GameShaderPackStore,
     private val remoteData: com.ambient.tv.romm.RommGameData,
     private val rommLibrary: com.ambient.tv.romm.RommLibrary,
+    @dagger.hilt.android.qualifiers.ApplicationContext appContext: android.content.Context,
 ) : ViewModel() {
+    /** Vulkan 1.1 on the device; without it every core starts with OpenGL ES (PackageManager only). */
+    private val deviceGameVulkan = com.ambient.tv.diagnostics.DeviceCapabilities.gameVulkan(appContext)
+    private val process64Bit = android.os.Process.is64Bit()
     private val fileId: String = checkNotNull(saved.get<String>("fileId")) { "fileId" }
     /** A game from a RomM server: its firmware, saves and states are the server's. */
     val remote: Boolean = com.ambient.tv.romm.RommKeys.owns(fileId)
@@ -193,9 +198,17 @@ class GamePlayerViewModel @Inject constructor(
     }
 
     /** The core failed while Vulkan was asked for: try once more with OpenGL ES. */
-    fun retryWithoutVulkan(): Boolean {
-        if (vulkanFailed || (state.value as? GameUiState.Ready)?.session?.core?.requiresVulkan == true) return false
+    fun retryWithoutVulkan(errorCode: Int? = null): Boolean {
+        val core = (state.value as? GameUiState.Ready)?.session?.core
+        if (vulkanFailed || core?.requiresVulkan == true) {
+            if (core?.requiresVulkan == true) com.ambient.tv.diagnostics.DiagnosticLog.warn("games",
+                "Vulkan did not start (error $errorCode) and core=${core.id} needs it: no OpenGL ES fallback")
+            return false
+        }
+        com.ambient.tv.diagnostics.DiagnosticLog.warn("games",
+            "Vulkan did not start (error $errorCode) core=${core?.id}: starting again with OpenGL ES")
         vulkanFailed = true
+        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.GAME_VULKAN, core?.id)
         load()
         return true
     }
@@ -299,6 +312,12 @@ class GamePlayerViewModel @Inject constructor(
                 return@operation
             }
             val chosen = resolution.core
+            // A Vulkan-only core (e.g. Cemu) cannot start without Vulkan 1.1: say so instead of failing in the core.
+            if (chosen.requiresVulkan && !deviceGameVulkan) {
+                com.ambient.tv.diagnostics.DiagnosticLog.warn("games", "core=${chosen.id} needs Vulkan 1.1; device has none")
+                publishLaunchState(GameUiState.Failed(GameFailure.NO_VULKAN, chosen.name))
+                return@operation
+            }
             when (resolution) {
                 is GameCoreLaunchResolution.NoAbi -> {
                     publishLaunchState(GameUiState.Failed(GameFailure.NO_ABI, chosen.name))
@@ -329,7 +348,6 @@ class GamePlayerViewModel @Inject constructor(
                     if (core == null) publishLaunchState(GameUiState.NeedsCore(game, chosen, cores.sourceUrl(chosen), resolution.source))
                     else start(game, chosen, core, resolution.source)
                 }
-                else -> error("Unresolved game launch")
             }
         }
     }
@@ -414,7 +432,8 @@ class GamePlayerViewModel @Inject constructor(
             GameSession(
                 game = game,
                 core = chosen,
-                vulkan = com.ambient.tv.games.GameSettings.state.vulkan(chosen) && (chosen.requiresVulkan || !vulkanFailed),
+                vulkan = com.ambient.tv.games.GameSettings.state.vulkan(chosen) && (chosen.requiresVulkan ||
+                    !vulkanFailed && deviceGameVulkan && !gameVulkanNeedsLleRsp(chosen.id, process64Bit)),
                 coreFile = core,
                 coreStamp = stamp,
                 systemDirectory = systemDirectory,
@@ -425,7 +444,14 @@ class GamePlayerViewModel @Inject constructor(
                 initialPackConfig = initialPack?.first,
                 initialPackDigest = initialPack?.second,
                 coreSource = source,
-            ).also { refreshStates(game) }
+            ).also { session ->
+                com.ambient.tv.diagnostics.DiagnosticLog.info("games", "Game start system=${game.system.id} core=${chosen.id} graphics=" +
+                    (if (session.vulkan) "vulkan" else if (chosen.hardware) "opengl-es" else "software") +
+                    " vulkanSupported=${chosen.supportsVulkan} vulkanRequired=${chosen.requiresVulkan}" +
+                    " vulkanChosen=${com.ambient.tv.games.GameSettings.state.vulkan(chosen)} vulkanFailedBefore=$vulkanFailed" +
+                    " lleRspOn32Bit=${gameVulkanNeedsLleRsp(chosen.id, process64Bit)}")
+                refreshStates(game)
+            }
         }
         currentCoroutineContext().ensureActive()
         // "Start over" moved the automatic state: the server follows.
@@ -471,11 +497,14 @@ class GamePlayerViewModel @Inject constructor(
         recordedSession = session
         viewModelScope.launch(Dispatchers.IO) {
             if (session.game.remote != null) {
-                runCatching { rommLibrary.recordPlayed(session.game.fileId) }
+                runBestEffort { rommLibrary.recordPlayed(session.game.fileId) }
                 return@launch
             }
-            runCatching { files.awaitReady(); files.record(session.game.entry) }
-            runCatching { gameLibrary.recordPlayed(session.game.fileId) }
+            runBestEffort {
+                files.awaitReady()
+                files.record(session.game.entry)
+            }
+            runBestEffort { gameLibrary.recordPlayed(session.game.fileId) }
         }
     }
 

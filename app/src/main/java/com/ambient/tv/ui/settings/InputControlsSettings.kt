@@ -35,6 +35,7 @@ import com.ambient.tv.ui.keyboard.KeyBindings
 import com.ambient.tv.ui.keyboard.isBindableKey
 import com.ambient.tv.ui.keyboard.keyLabel
 import com.ambient.tv.ui.theme.LocalUiTokens
+import com.ambient.tv.util.runBestEffort
 
 /**
  * Separate UI and playback pages, both using the same device vector, material, focus and
@@ -73,7 +74,7 @@ private fun InputControlsPage(scope: KeyBindingScope) {
             controllerDescriptor = availableDescriptor
             if (recoverFocus) {
                 withFrameNanos { }
-                runCatching { availableTabFocus.requestFocus() }
+                runBestEffort { availableTabFocus.requestFocus() }
             }
         }
     }

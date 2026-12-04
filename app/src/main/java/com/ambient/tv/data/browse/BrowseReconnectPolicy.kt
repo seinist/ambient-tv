@@ -10,6 +10,21 @@ internal fun browseSourceMatches(changed: String, watched: Set<String>): Boolean
 internal fun browseReconnectVersion(revisions: Map<String, Long>, sources: Set<String>): Long =
     revisions.entries.asSequence().filter { browseSourceMatches(it.key, sources) }.maxOfOrNull { it.value } ?: 0L
 
+/**
+ * Watched sources whose reconnect revision rose since [previous]. A wildcard recovery (network
+ * change) or an unknown cause stays a wildcard, so the caller reloads everything as before.
+ */
+internal fun browseRecoveredSources(
+    previous: Map<String, Long>,
+    revisions: Map<String, Long>,
+    watched: Set<String>,
+): Set<String> {
+    val raised = revisions.filter { (source, revision) ->
+        revision > (previous[source] ?: 0L) && browseSourceMatches(source, watched)
+    }.keys
+    return if (raised.isEmpty() || "*" in raised) setOf("*") else raised
+}
+
 /** Internal folder/source navigation owns its load; changing interests alone is not another entry. */
 internal class BrowseRefreshObservation(sources: Set<String>, revisions: Map<String, Long>) {
     private var watched = sources.toSet()

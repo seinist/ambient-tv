@@ -7,6 +7,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ImageProcessingPolicyTest {
+    @Test fun openGlZeroCopyRunsRgbTwinsInsteadOfCopyBack() {
+        // One RGB plane (OpenGL MediaCodec zero-copy): luma shaders with twins need no copy-back.
+        for (key in listOf("cas", "fsrcnnx8", "artcnn16", "filmgrain_medium")) {
+            assertTrue(key, mpvCopyBackNeeded(listOf(key), cpuFilters = false, deinterlaceEnabled = false))
+            assertFalse(key, mpvCopyBackNeeded(listOf(key), cpuFilters = false, deinterlaceEnabled = false, rgbTwins = true))
+        }
+        // Chroma shaders have no twin; CPU filters and CPU deinterlace still need readable frames.
+        assertTrue(mpvCopyBackNeeded(listOf("krig"), cpuFilters = false, deinterlaceEnabled = false, rgbTwins = true))
+        assertTrue(mpvCopyBackNeeded(listOf("cas"), cpuFilters = true, deinterlaceEnabled = false, rgbTwins = true))
+        assertTrue(mpvCopyBackNeeded(emptyList(), cpuFilters = false, deinterlaceEnabled = true, rgbTwins = true))
+        assertFalse(mpvStartupRequiresCopyBack(MpvImageOptions(sharpening = "cas"), rgbTwins = true))
+        assertTrue(mpvStartupRequiresCopyBack(MpvImageOptions(sharpening = "cas")))
+    }
+
     @Test fun vlcHdrResidentRequiresOptInAndNativePresentation() {
         val requested = VlcImageOptions(svpMode = "balanced",
             svp = com.ambient.tv.data.local.SvpOptions(hardwareResident = true), softwareProcessing = true)
@@ -246,6 +260,8 @@ class ImageProcessingPolicyTest {
         assertEquals(3, mpvRenderWarmupSeconds(false))
         assertEquals(6.0, mpvRenderSampleSeconds(false), 0.0)
         assertEquals(1, mpvRenderWarmupSeconds(true))
+        // SVP settles longer than the fast sample's one second before drops count.
+        assertEquals(4, MPV_SVP_WARMUP_SECONDS)
         assertEquals(2.0, mpvRenderSampleSeconds(true), 0.0)
         // 10% of a 2s SVP sample at 60fps is 12 frames.
         assertFalse(mpvRenderOverloaded(12, 60.0, 2.0))
@@ -361,7 +377,8 @@ class ImageProcessingPolicyTest {
             brightness = 5, contrast = -3, saturation = 2, gamma = 1, toneMapping = "hable", svpMode = "quality",
         )
         val effective = effectiveMpvImageOptions(saved, reducedEffects = true, allowSvp = true)
-        assertEquals(saved.copy(svpMode = "off").normalized(), effective)
+        // Frame transport "auto" requests SVP zero-copy (#718); harmless while SVP is off.
+        assertEquals(saved.copy(svpMode = "off").normalized().let { it.copy(svp = it.svp.copy(hardwareResident = true)) }, effective)
         assertEquals(mpvImageShaderKeys(effectiveMpvImageOptions(saved, reducedEffects = false), sdr = true),
             mpvImageShaderKeys(effective, sdr = true))
         assertEquals(mpvCpuImageFilters(saved, sdr = true), mpvCpuImageFilters(effective, sdr = true))

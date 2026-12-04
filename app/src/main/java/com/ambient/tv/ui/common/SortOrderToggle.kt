@@ -18,6 +18,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ambient.tv.R
+import com.ambient.tv.util.runBestEffort
 
 /** The two directions of one sort field. Keys stay ASCENDING and DESCENDING for every screen. */
 fun sortDirectionOptions(ascendingTitle: String, descendingTitle: String): List<PanelOption> = listOf(
@@ -52,7 +53,7 @@ fun SortOrderToggle(
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .then(if (up == null) Modifier else Modifier.onPreviewKeyEvent { event ->
                     if (event.key != Key.DirectionUp) false else {
-                        if (event.type == KeyEventType.KeyDown) runCatching { up.requestFocus() }
+                        if (event.type == KeyEventType.KeyDown) runBestEffort { up.requestFocus() }
                         true
                     }
                 }),

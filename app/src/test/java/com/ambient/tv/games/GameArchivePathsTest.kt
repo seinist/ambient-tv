@@ -13,7 +13,7 @@ class GameArchivePathsTest {
                 val root = File(base, "case$i")
                 val paths = GameArchivePaths(root)
                 paths.file("Game/Tracks/track$i.bin").writeText("1")
-                assertTrue(paths.file("Game/Tracks/other$i.bin").parentFile.isDirectory)
+                assertTrue(paths.file("Game/Tracks/other$i.bin").parentFile!!.isDirectory)
                 for (name in listOf("game/Tracks/x.bin", "Game/tracks/x.bin", "Game/Tracks/TRACK$i.BIN",
                     "Game/Tracks/track$i.bin/child", "Game/Tracks", "Game/Tracks/track$i.bin")) {
                     assertThrows(GameArchiveException::class.java) { paths.file(name) }
@@ -46,7 +46,7 @@ class GameArchivePathsTest {
             assertThrows(GameArchiveException::class.java) { GameArchivePaths(alias).file("new.bin") }
             val parentAlias = File(base, "parent-link")
             Files.createSymbolicLink(parentAlias.toPath(), outside.toPath())
-            assertTrue(GameArchivePaths(File(parentAlias, "cache")).file("game.bin").parentFile.isDirectory)
+            assertTrue(GameArchivePaths(File(parentAlias, "cache")).file("game.bin").parentFile!!.isDirectory)
             assertTrue(GameArchivePaths(File(base, "normal")).file("A\\B\\game.bin").path.endsWith("A/B/game.bin"))
             parentAlias.delete()
             alias.delete()

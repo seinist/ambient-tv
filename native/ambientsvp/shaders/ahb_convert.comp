@@ -18,16 +18,46 @@ layout(set=0,binding=1,rgba16f) writeonly uniform image2D destination;
 #else
 layout(set=0,binding=1,rgba8) writeonly uniform image2D destination;
 #endif
+// Linear chroma reconstruction only (see chroma_filters in ahb_vulkan.rs).
+// Near the crop edge, implicit 4:2:0 reconstruction would blend chroma
+// samples from rows/columns outside the visible picture (decoder padding).
+// There the chroma is read at the nearest position whose interpolation
+// uses visible chroma samples only, for COSITED_EVEN and MIDPOINT alike
+// (a driver's siting cannot pull padding in), and recombined with the
+// pixel's own luma. Luma adds equally to R', G' and B' in every YCbCr
+// model, and dot(K, R'G'B') is that luma: the pair keeps luma exact.
+layout(constant_id=0) const uint EDGE_CLAMP=0u;
+layout(constant_id=1) const float LUMA_KR=0.2126;
+layout(constant_id=2) const float LUMA_KB=0.0722;
 layout(push_constant) uniform Geometry {
     uvec4 crop; // left, top, visible width, visible height
     uvec2 allocation;
+    uint shift; // 1: write a half-size picture, each texel the bilinear 2x2 average
+    uint reserved;
 } geometry;
 void main(){
     uvec2 p=gl_GlobalInvocationID.xy;
-    if(any(greaterThanEqual(p,geometry.crop.zw))) return;
-    // Do not sample padded decoder rows or a cropped-out region.
-    vec2 uv=(vec2(p+geometry.crop.xy)+vec2(0.5))/vec2(geometry.allocation);
+    if(any(greaterThanEqual(p,geometry.crop.zw>>geometry.shift))) return;
+    // Do not sample padded decoder rows or a cropped-out region. At half size the
+    // sample point is the shared corner of a 2x2 block: one linear fetch averages it.
+    float scale=float(1u<<geometry.shift);
+    vec2 texel=vec2(p)*scale+vec2(geometry.crop.xy)+vec2(0.5*scale);
+    vec2 uv=texel/vec2(geometry.allocation);
     vec3 rgb=textureLod(decoder_image,uv,0.0).rgb;
+#ifndef SVP_RAW_PLANES
+    if(EDGE_CLAMP!=0u){
+        // Crop is even aligned: visible chroma samples are crop/2 .. (crop+size)/2-1.
+        // In luma texel space their centres lie at 2j+0.5 (cosited) or 2j+1 (midpoint).
+        vec2 first=vec2(geometry.crop.xy)+vec2(1.0);
+        vec2 last=vec2(geometry.crop.xy+geometry.crop.zw)-vec2(1.5);
+        vec2 inside=clamp(texel,first,last);
+        if(any(notEqual(inside,texel))){
+            vec3 edge=textureLod(decoder_image,inside/vec2(geometry.allocation),0.0).rgb;
+            vec3 k=vec3(LUMA_KR,1.0-LUMA_KR-LUMA_KB,LUMA_KB);
+            rgb=edge+vec3(dot(k,rgb)-dot(k,edge));
+        }
+    }
+#endif
 #ifdef SVP_RAW_PLANES
     // RGB_IDENTITY exposes Cr,Y,Cb in that order. Preserve codewords,
     // including limited range; P010 stores ten bits in the high bits.

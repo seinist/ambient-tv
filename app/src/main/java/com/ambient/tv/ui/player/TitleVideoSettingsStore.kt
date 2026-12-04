@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.update
 import com.ambient.tv.data.local.TitleVideoSettings
 import com.ambient.tv.ui.player.backend.MpvPlaybackController
 import com.ambient.tv.ui.player.backend.VlcPlaybackController
+import com.ambient.tv.util.runBestEffort
 
 /**
  * Remembers picture/filter choices per title (source + id) and restores them when the same title
@@ -97,7 +98,7 @@ internal object TitleVideoSettingsStore {
     }
 
     private fun logScopes(context: Context, metadata: PlaybackMetadata?, titleKey: String, values: List<Pair<VideoScopeLayer, TitleVideoSettings?>>) {
-        runCatching {
+        runBestEffort {
             val line = videoScopeDiagnosticLine(titleKey, values, choices(context).index(values.map { it.first }),
                 ResolutionVideoProfileStore.key(metadata), ResolutionVideoProfileStore.matchedKey(context, metadata),
                 videoSettingOrigins(values, ResolutionVideoProfileStore.load(context, metadata)))

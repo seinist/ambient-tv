@@ -192,6 +192,7 @@ sealed interface HomeUiState {
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val connections: com.ambient.tv.connectivity.ServerConnections,
     private val appPreferences: AppPreferences,
     private val gameLibrary: com.ambient.tv.games.library.GameLibraryRepository,
     private val gameMetadata: dagger.Lazy<com.ambient.tv.games.metadata.GameMetadataRepository>,
@@ -413,7 +414,7 @@ class HomeViewModel @Inject constructor(
             ?: return false
         val system = rowId.substringAfter(':', HomeRowDefinition.SYSTEM_TVHEADEND)
         val content = if (rowId.startsWith("recent-tv")) "recent_channels" else "live"
-        return hasEnabledRow(system, content) && !homeTvHidden(item.channel.sourceId, homeUnavailableSystems()) && liveTvRegistry.configured().any { it.source.id == item.channel.sourceId }
+        return hasEnabledRow(system, content) && !homeTvHidden(item.channel.sourceId) && liveTvRegistry.configured().any { it.source.id == item.channel.sourceId }
     }
 
     private fun playbackRowEnabled(row: ContentRowData): Boolean = when {
@@ -463,7 +464,7 @@ class HomeViewModel @Inject constructor(
     ): HomeUiState.Loaded? {
         val current = state as? HomeUiState.Loaded ?: return null
         val expected = request ?: return null
-        val unavailable = homeUnavailableSystems()
+        val unavailable = homeHiddenSystems(homeUnavailableSystems())
         if (expected.source?.id?.substringBefore('.')?.let { it in unavailable } == true) return null
         if (expected.source?.id == ALL_CONTINUE_ROW_ID &&
             expected.source.items.firstOrNull { expected.target.ratingKey in it.allRatingKeys }?.let {
@@ -544,8 +545,9 @@ class HomeViewModel @Inject constructor(
             var previousTvHidden = emptySet<String>()
             availability.changes.collect {
                 val hidden = homeUnavailableSystems()
+                // Hidden by configuration, or a programme claim lost with its live TV host.
                 val tvHidden = (tvPreview.live + tvPreview.recent).map { it.channel.sourceId }
-                    .filter { homeTvHidden(it, hidden) }.toSet()
+                    .filter { homeTvHidden(it) || homeTvHostOffline(it) }.toSet()
                 val tvChanged = tvReadAvailability.changed(::homeTvReadUnconfirmed)
                 if (hasEntered && (tvChanged || hidden != previousHidden || tvHidden != previousTvHidden)) {
                     (_uiState.value as? HomeUiState.Loaded)?.let { republishHomeVisibility() }
@@ -770,10 +772,23 @@ class HomeViewModel @Inject constructor(
         refreshing: Boolean,
         youtubeMode: HomeYouTubeLoadMode = HomeYouTubeLoadMode.BACKGROUND,
         youtubeAdoptFreshOrder: Boolean = false,
+        only: Set<String>? = null,
     ) {
-        val keepSnapshot = _uiState.value is HomeUiState.Loaded &&
-            this.plexOnly == plexOnly && this.jellyfinOnly == jellyfinOnly &&
+        val sameContext = this.plexOnly == plexOnly && this.jellyfinOnly == jellyfinOnly &&
             this.embyOnly == embyOnly && homeFocusStateKey == focusStateKey
+        val keepSnapshot = _uiState.value is HomeUiState.Loaded && sameContext
+        // A reconnect names the recovered sources; everything else keeps its rows untouched.
+        fun wants(vararg keys: String): Boolean = only == null || keys.any { key ->
+            only.any { com.ambient.tv.data.browse.browseSourceMatches(it, setOf(key)) }
+        }
+        val reloadTv = liveTvRegistry.configured().any { wants(it.source.system, it.source.id) }
+        if (only != null && sameContext && !wants(
+                HomeRowDefinition.SYSTEM_PLEX, HomeRowDefinition.SYSTEM_JELLYFIN, HomeRowDefinition.SYSTEM_EMBY)) {
+            startIndependentRows(refreshing, youtubeMode, youtubeAdoptFreshOrder, ::wants)
+            if (reloadTv && !plexOnly && !jellyfinOnly && !embyOnly) startTvPreview()
+            republishHomeVisibility()
+            return
+        }
         loadGeneration++
         loadJob?.cancel()
         jellyfinCollectionJob?.cancel()
@@ -796,16 +811,20 @@ class HomeViewModel @Inject constructor(
         _refreshing.value = false
         // Empty Home remains loading while independent providers may still produce rows.
         libraryLoading = appPreferences.isConfigured || appPreferences.isJellyfinConfigured || appPreferences.isEmbyConfigured
-        ++tvPreviewGeneration
-        tvPreviewJob?.cancel()
         val nextTvScope = liveTvRegistry.configured().joinToString {
             com.ambient.tv.livetv.liveTvDisplayNamespace(displaySnapshots, it, liveTvRegistry).orEmpty()
+        }
+        // A media-server reconnect does not re-read unrelated TV sources (their rows stay put).
+        val restartTv = reloadTv || !keepSnapshot || tvPreviewScope != nextTvScope
+        if (restartTv) {
+            ++tvPreviewGeneration
+            tvPreviewJob?.cancel()
+            tvPreviewComplete = false
         }
         if (!keepSnapshot || tvPreviewScope != nextTvScope) {
             tvPreview = HomeTvPreview()
             savedTvSourceIds.clear()
         }
-        tvPreviewComplete = false
         // Retain each provider's last answer until its asynchronous replacement arrives.
         if (!keepSnapshot) {
             continueBySystem.clear()
@@ -816,19 +835,14 @@ class HomeViewModel @Inject constructor(
             }
         }
         tvPreviewScope = nextTvScope
-        // Only the first paint is held; a Home that already shows rows updates in place.
-        if (_uiState.value !is HomeUiState.Loaded) beginColdStartReveal() else flushColdStartReveal()
-        loadPhotoRow()
-        loadTrailerRows()
-        loadRadioRows(forceRefresh = refreshing)
-        loadGameRows()
-        loadRommRows()
-        loadMoonlightRows()
-        if (!plexOnly && !jellyfinOnly && !embyOnly) prefetchMoonlightCatalogs(refreshing)
-        else moonlightPrefetchJob?.cancel()
-        loadYouTubeRows(youtubeMode, youtubeAdoptFreshOrder)
-        loadTelegramRows()
-        if (!plexOnly && !jellyfinOnly && !embyOnly && liveTvRegistry.configured().isNotEmpty()) startTvPreview()
+        if (!keepSnapshot) showStartScene()
+        // Only the first paint is held; a Home that already shows rows updates in place. A second
+        // entry while that first paint is still held (login confirmed, a server reconnecting)
+        // keeps collecting into it instead of starting the wait and its placeholders over.
+        if (_uiState.value is HomeUiState.Loaded) flushColdStartReveal()
+        else if (!(coldStartReveal.active && sameContext)) beginColdStartReveal()
+        startIndependentRows(refreshing, youtubeMode, youtubeAdoptFreshOrder, ::wants)
+        if (restartTv && !plexOnly && !jellyfinOnly && !embyOnly && liveTvRegistry.configured().isNotEmpty()) startTvPreview()
         if ((jellyfinOnly || embyOnly) && !refreshing && _uiState.value !is HomeUiState.Loaded) {
             libraryLoading = true
             // Hydration and cached row construction run in launchLoad, off the UI thread.
@@ -836,7 +850,7 @@ class HomeViewModel @Inject constructor(
         if (jellyfinOnly) {
             if (!appPreferences.isJellyfinConfigured) { _uiState.value = HomeUiState.NotConfigured; return }
             launchLoad {
-                if (jellyfinConnectionManager.ensureConnected()) loadJellyfinLibrary()
+                if (connections.ensure("jellyfin", com.ambient.tv.connectivity.ConnectReason.START)) loadJellyfinLibrary()
                 else { availability.unreachable("jellyfin"); failOrContinue(HomeUiState.Offline(activeServerName())) }
             }
             return
@@ -844,7 +858,7 @@ class HomeViewModel @Inject constructor(
         if (embyOnly) {
             if (!appPreferences.isEmbyConfigured) { _uiState.value = HomeUiState.NotConfigured; return }
             launchLoad {
-                if (embyConnectionManager.ensureConnected()) loadEmbyLibrary()
+                if (connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.START)) loadEmbyLibrary()
                 else { availability.unreachable("emby"); failOrContinue(HomeUiState.Offline(activeServerName())) }
             }
             return
@@ -873,19 +887,19 @@ class HomeViewModel @Inject constructor(
         // A retry from an error screen shows the startup progress, not the old error, while it runs.
         if (_uiState.value !is HomeUiState.Loaded) _uiState.value = HomeUiState.LoadingLibrary
         // TVHeadend connects (and wakes) like the media servers; its rows load independently of this result.
-        if (appPreferences.isTvheadendConfigured) viewModelScope.launch { tvheadendConnectionManager.ensureConnected() }
+        if (appPreferences.isTvheadendConfigured) viewModelScope.launch { connections.ensure("tvheadend", com.ambient.tv.connectivity.ConnectReason.START) }
         launchLoad {
             if (!appPreferences.isConfigured && !appPreferences.isJellyfinConfigured && appPreferences.isEmbyConfigured) {
-                if (embyConnectionManager.ensureConnected()) loadEmbyLibrary()
+                if (connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.START)) loadEmbyLibrary()
                 else { availability.unreachable("emby"); failOrContinue(HomeUiState.Offline(activeServerName())) }
                 return@launchLoad
             }
             if (!appPreferences.isConfigured && appPreferences.isJellyfinConfigured) {
                 val connected = listOf(
-                    async { jellyfinConnectionManager.ensureConnected().also { if (it) loadJellyfinLibrary() else availability.unreachable("jellyfin") } },
+                    async { connections.ensure("jellyfin", com.ambient.tv.connectivity.ConnectReason.START).also { if (it) loadJellyfinLibrary() else availability.unreachable("jellyfin") } },
                     async {
                         if (!appPreferences.isEmbyConfigured) false
-                        else embyConnectionManager.ensureConnected()
+                        else connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.START)
                             .also { if (it) loadEmbyLibrary() else availability.unreachable("emby") }
                     },
                 ).awaitAll()
@@ -918,13 +932,13 @@ class HomeViewModel @Inject constructor(
                     }
                 }
             }
-            val plexConnected = async { connectionManager.ensureConnected() }
+            val plexConnected = async { connections.ensure("plex", com.ambient.tv.connectivity.ConnectReason.START) }
             val jellyfinConnected = async {
-                !plexOnly && appPreferences.isJellyfinConfigured && jellyfinConnectionManager.ensureConnected()
+                !plexOnly && appPreferences.isJellyfinConfigured && connections.ensure("jellyfin", com.ambient.tv.connectivity.ConnectReason.START)
                     .also { if (!it) availability.unreachable("jellyfin") }
             }
             val embyConnected = async {
-                !plexOnly && appPreferences.isEmbyConfigured && embyConnectionManager.ensureConnected()
+                !plexOnly && appPreferences.isEmbyConfigured && connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.START)
                     .also { if (!it) availability.unreachable("emby") }
             }
             val providerLoads = listOf(
@@ -947,12 +961,73 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    private var startSceneJob: Job? = null
+    private var savedStartSceneKey: String? = null
+
+    /**
+     * App Home opens on the backdrop it opened on last time, before any row is ready, so a cold
+     * start begins with the ambient scene instead of grey placeholders. The first real paint
+     * replaces it (usually with the same artwork). System overviews keep their own backdrop.
+     */
+    private fun showStartScene() {
+        startSceneJob?.cancel()
+        if (plexOnly || jellyfinOnly || embyOnly || _uiState.value is HomeUiState.Loaded) return
+        startSceneJob = viewModelScope.launch {
+            val scene = runCatching { homeRowSnapshots.readStartScene() }.getOrNull() ?: return@launch
+            savedStartSceneKey = scene.key
+            if (_uiState.value !is HomeUiState.Loaded && _heroContent.value == null) _heroContent.value = scene.asHero()
+        }
+    }
+
+    /** Remember the hero this visit opened on: the next cold start shows it right away. */
+    private fun rememberStartScene(hero: HomeHeroContent?) {
+        if (plexOnly || jellyfinOnly || embyOnly || hero == null || hero.key == savedStartSceneKey) return
+        val scene = HomeStartScene.of(hero) ?: return
+        savedStartSceneKey = hero.key
+        homeRowSnapshots.saveStartScene(scene)
+    }
+
+    /** Rows that do not depend on the media-server connection; [wants] limits a targeted reload. */
+    private fun startIndependentRows(
+        refreshing: Boolean,
+        youtubeMode: HomeYouTubeLoadMode,
+        youtubeAdoptFreshOrder: Boolean,
+        wants: (Array<out String>) -> Boolean,
+    ) {
+        fun wanted(vararg keys: String) = wants(keys)
+        if (wanted("files", "dlna")) loadPhotoRow()
+        if (wanted("trailers")) loadTrailerRows()
+        if (wanted("radio")) loadRadioRows(forceRefresh = refreshing)
+        if (wanted("games")) loadGameRows()
+        if (wanted("romm")) loadRommRows()
+        if (wanted("moonlight")) {
+            loadMoonlightRows()
+            if (!plexOnly && !jellyfinOnly && !embyOnly) prefetchMoonlightCatalogs(refreshing)
+            else moonlightPrefetchJob?.cancel()
+        }
+        if (wanted("youtube")) loadYouTubeRows(youtubeMode, youtubeAdoptFreshOrder)
+        if (wanted("telegram")) loadTelegramRows()
+    }
+
+    /**
+     * A source recovered while Home is open (a woken server, the network). Only those sources
+     * reload; the other rows, the focus and the hero stay where they are. Without visible rows
+     * (an error page) the whole page is entered again as before.
+     */
+    internal fun reconnected(sources: Set<String>) {
+        if (!hasEntered) return
+        val targeted = sources.takeUnless { "*" in it }
+            ?.takeIf { _uiState.value is HomeUiState.Loaded || coldStartReveal.active }
+        start(plexOnly, jellyfinOnly, embyOnly, homeFocusStateKey, refreshing = false, only = targeted)
+    }
+
     /** Runs a library load; until it ends, an empty Home shows loading instead of "no libraries". */
     private fun launchLoad(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
         val generation = ++loadGeneration
         libraryLoading = true
         _refreshing.value = true
         loadJob = viewModelScope.launch {
+            val restoreStarted = android.os.SystemClock.elapsedRealtime()
             mediaRepository.restoreCache()
             // Independent providers may have published a Loaded state while the disk was read.
             // Always merge restored media rows; never make hydration depend on who won first.
@@ -961,7 +1036,11 @@ class HomeViewModel @Inject constructor(
                 val visible = retainedHomeRows()
                 publishRows(sortCombinedRows(mergeColdStartHomeRows(visible, restored)))
             }
-            if (generation == loadGeneration) coldStartReveal.mediaCacheRestored()
+            if (generation == loadGeneration) {
+                timber.log.Timber.i("Home: media cache read in %d ms (%d rows)",
+                    android.os.SystemClock.elapsedRealtime() - restoreStarted, restored.size)
+                coldStartReveal.mediaCacheRestored()
+            }
 
             if (!availability.hasNetwork()) {
                 failOrContinue(HomeUiState.Offline(activeServerName()))
@@ -1065,6 +1144,10 @@ class HomeViewModel @Inject constructor(
             appPreferences.isJellyfinConfigured || appPreferences.isEmbyConfigured)
         coldStartRevealJob = viewModelScope.launch {
             do { delay(HomeColdStartReveal.STEP_MS) } while (!coldStartReveal.advance(HomeColdStartReveal.STEP_MS))
+            val held = heldPublication?.first
+            timber.log.Timber.i("Home cold start: first paint after %d ms (%s; %d rows held: %s)",
+                coldStartReveal.elapsed, coldStartReveal.reason, held?.size ?: 0,
+                held?.joinToString(limit = 12) { it.id }.orEmpty())
             flushColdStartReveal()
         }
     }
@@ -2589,7 +2672,7 @@ class HomeViewModel @Inject constructor(
     private fun publishRows(rows: List<ContentRowData>, immediate: Boolean = false) {
         val offlineSystems = homeUnavailableSystems()
         publishRowsInternal(
-            withAllContinueRow(applyOverviewStyle(rows), offlineSystems),
+            withAllContinueRow(applyOverviewStyle(rows), homeHiddenSystems(offlineSystems)),
             hasRows = rows.isNotEmpty() || radioRows.isNotEmpty() || gameRows.isNotEmpty() || rommRows.isNotEmpty() || moonlightRows.isNotEmpty() || youtubeRows.isNotEmpty() || telegramRows.isNotEmpty(),
             offlineSystems = offlineSystems,
             immediate = immediate,
@@ -2686,13 +2769,20 @@ class HomeViewModel @Inject constructor(
         publishRows(retained, immediate = true)
     }
 
-    private fun homeTvHidden(sourceId: String, unavailable: Set<String>): Boolean {
+    /**
+     * Saved channel rows stay on Home while their server is offline or waking, like every
+     * server's saved shelves: only programme claims depend on the connection ([savedChannel]).
+     */
+    private fun homeTvHidden(sourceId: String): Boolean {
         if (plexOnly || jellyfinOnly || embyOnly) return false
+        return sourceId.substringBefore(':') == "tvheadend" && !appPreferences.isTvheadendConfigured
+    }
+
+    /** Other live TV hosts (Plex/Jellyfin/Emby Live TV, IPTV) report their own reachability. */
+    private fun homeTvHostOffline(sourceId: String): Boolean {
         val system = sourceId.substringBefore(':')
-        return system in unavailable || sourceId in unavailable ||
-            (system == "tvheadend" && !appPreferences.isTvheadendConfigured) ||
-            (system != "tvheadend" && (!availability.hasNetwork() || availability.serverOffline(
-                com.ambient.tv.livetv.liveTvHostSource(sourceId, system))))
+        return system != "tvheadend" && (!availability.hasNetwork() ||
+            availability.serverOffline(com.ambient.tv.livetv.liveTvHostSource(sourceId, system)))
     }
 
     private fun homeTvReadUnconfirmed(sourceId: String): Boolean =
@@ -2776,9 +2866,12 @@ class HomeViewModel @Inject constructor(
         val retainedRows = if (playedRow == null) combinedRows else combinedRows
             .filterNot { it.id == playedRow.id } + playedRow
         // Keep the backing rows for partial refresh and recovery; only expose eligible shelves.
+        // A server's saved shelves stay in place while it is offline or waking (they carry an
+        // offline title and open their saved details); only web feeds without internet hide.
+        val hiddenSystems = homeHiddenSystems(offlineSystems)
         val activeSystems = retainedRows.map { it.id.substringBefore('.') }.distinct().filter(::homeSystemActive).toSet()
         val rows = retainedRows.filter { row ->
-            row.items.isNotEmpty() && homeRowVisible(row.id, offlineSystems) { it in activeSystems }
+            row.items.isNotEmpty() && homeRowVisible(row.id, hiddenSystems) { it in activeSystems }
         }
         // Re-evaluate on every publish, not just when the preview was fetched: the server
         // can go offline while Home is still open and its cached preview is still in memory.
@@ -2786,16 +2879,17 @@ class HomeViewModel @Inject constructor(
         val nowEpochSeconds = System.currentTimeMillis() / 1_000L
         fun savedChannel(item: HomeLiveTvItem): HomeLiveTvItem = item.copy(event = item.event?.takeIf {
             homeTvSourceReachable(item.channel.sourceId, offlineSystems, tvheadendOnline) &&
+                !homeTvHostOffline(item.channel.sourceId) &&
                 tvReadStates[item.channel.sourceId] != true && it.isLive(nowEpochSeconds)
         })
-        val liveTvItems = tvPreview.live.filterNot { homeTvHidden(it.channel.sourceId, offlineSystems) }.map(::savedChannel)
-        val recentTvItems = tvPreview.recent.filterNot { homeTvHidden(it.channel.sourceId, offlineSystems) }.map(::savedChannel)
+        val liveTvItems = tvPreview.live.filterNot { homeTvHidden(it.channel.sourceId) }.map(::savedChannel)
+        val recentTvItems = tvPreview.recent.filterNot { homeTvHidden(it.channel.sourceId) }.map(::savedChannel)
         val savedLiveSources = (liveTvItems + recentTvItems).filter { item ->
             item.channel.sourceId in savedTvSourceIds || tvReadStates[item.channel.sourceId] == true
         }.associate { it.channel.sourceId to it.sourceName.ifBlank { it.channel.sourceId.substringBefore(':') } }
         val previous = _uiState.value as? HomeUiState.Loaded
         val shortcuts = if (plexOnly || jellyfinOnly || embyOnly) emptyList() else appPreferences.homeRows.filter { row ->
-            row.enabled && row.system !in offlineSystems && homeSystemActive(row.system) && when (row.system) {
+            row.enabled && row.system !in hiddenSystems && homeSystemActive(row.system) && when (row.system) {
                 HomeRowDefinition.SYSTEM_YOUTUBE ->
                     !youtubeRowsPending && youtubeRows.none { it.id == "youtube.${row.contentKey}" }
                 HomeRowDefinition.SYSTEM_SPOTIFY -> true
@@ -2823,7 +2917,7 @@ class HomeViewModel @Inject constructor(
         }
         val tvRows = if (returnedTvRow == null) refreshedTvRows else refreshedTvRows +
             (checkNotNull(returnedTvRow.target.rowId) to checkNotNull(returnedTvRow.liveTvSource).let { row ->
-                row.copy(items = row.items.filterNot { homeTvHidden(it.channel.sourceId, offlineSystems) }.map(::savedChannel))
+                row.copy(items = row.items.filterNot { homeTvHidden(it.channel.sourceId) }.map(::savedChannel))
             })
         val homeDefinitions = if (plexOnly || jellyfinOnly || embyOnly) emptyList() else appPreferences.homeRows
         val tvRowSources = tvRows.keys.filter { ':' in it }.associateWith { key -> "${key.substringAfter(':')}.${if (key.startsWith("recent")) "recent_channels" else "live"}" }
@@ -2908,7 +3002,9 @@ class HomeViewModel @Inject constructor(
         activeFocusKnown = true
         activeFocusedRatingKey = focusedKey
         activeFocusedRowId = focusedRowId
+        startSceneJob?.cancel()
         _heroContent.value = hero
+        if (initialFocusTarget != HomeInitialFocusTarget.NONE) rememberStartScene(hero)
         _uiState.value = HomeUiState.Loaded(
             rows = rows,
             retainedRows = retainedRows,
@@ -2964,6 +3060,17 @@ class HomeViewModel @Inject constructor(
                 initialFocusTarget = HomeInitialFocusTarget.NONE,
             )
         }
+    }
+
+    /**
+     * Focus has landed in Home without an item callback (the Live TV guide/channels tile). The
+     * start request is consumed: rows that arrive later (a media server's shelves above Live TV)
+     * must not move the view and its focus to a new first row, which dropped focus entirely.
+     */
+    fun releaseInitialFocus() {
+        val current = _uiState.value as? HomeUiState.Loaded ?: return
+        if (current.initialFocusTarget == HomeInitialFocusTarget.NONE) return
+        _uiState.value = current.copy(initialFocusTarget = HomeInitialFocusTarget.NONE)
     }
 
     fun onLiveTvFocused(rowId: String, item: HomeLiveTvItem) {

@@ -56,6 +56,7 @@ import com.ambient.tv.ui.common.rowColumnFocusTarget
 import com.ambient.tv.ui.common.rowColumnFocusWrapRight
 import com.ambient.tv.ui.common.containRowFocusExit
 import com.ambient.tv.ui.theme.screenGutter
+import com.ambient.tv.util.runBestEffort
 import androidx.compose.ui.layout.layout
 import java.text.DateFormat
 import java.util.Date
@@ -262,7 +263,7 @@ fun TelegramPostDetailScreen(
             }
         }
         PageUtilityBar(onBack = onBack, onSettings = onOpenSettings,
-            onDown = if (media != null) ({ runCatching { primaryFocus.requestFocus() } }) else null,
+            onDown = if (media != null) ({ runBestEffort { primaryFocus.requestFocus() } }) else null,
             leftNavigatesBack = false, modifier = Modifier.align(Alignment.TopCenter))
     }
 }

@@ -104,9 +104,9 @@ internal fun auditMedia3Anime4kShaders(context: Context, log: (String) -> Unit) 
                 log("PASS $label real GLES ${width}x$height to ${expectedWidth}x$expectedHeight, " +
                     "${probes.size} consecutive frames, max RGB error $maxError/255")
             } finally {
-                if (fbo != 0) runCatching { GlUtil.deleteFbo(fbo) }
-                if (output != 0) runCatching { GlUtil.deleteTexture(output) }
-                if (input != 0) runCatching { GlUtil.deleteTexture(input) }
+                if (fbo != 0) { val _ = runCatching { GlUtil.deleteFbo(fbo) } }
+                if (output != 0) { val _ = runCatching { GlUtil.deleteTexture(output) } }
+                if (input != 0) { val _ = runCatching { GlUtil.deleteTexture(input) } }
             }
         }
 

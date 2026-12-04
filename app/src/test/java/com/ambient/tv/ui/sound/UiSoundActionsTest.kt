@@ -29,7 +29,7 @@ class UiSoundActionsTest {
     @Test fun exceptionsDoNotLeaveTheNextActionInsideAnOldSoundTransaction() {
         val heard = mutableListOf<UiSound>()
         val sounds = UiSoundActions { heard += it }
-        runCatching { sounds.perform(UiSound.BACK) { error("failed navigation") } }
+        val _ = runCatching { sounds.perform(UiSound.BACK) { error("failed navigation") } }
         sounds.perform(UiSound.SELECT) {}
         assertEquals(listOf(UiSound.BACK, UiSound.SELECT), heard)
     }

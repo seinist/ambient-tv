@@ -186,7 +186,7 @@ class MenuOrderUiTest {
         rule.waitForIdle()
         val label = hasText(rule.activity.getString(R.string.sidebar_customize_name))
         rule.onNode((label or hasAnyDescendant(label)) and hasClickAction())
-            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+            .performSemanticsAction(SemanticsActions.OnClick) { val _ = it() }
         rule.waitForIdle()
         rule.onNode(hasSetTextAction()).assertExists()
     }
@@ -199,7 +199,7 @@ class MenuOrderUiTest {
     private fun closeEditor() {
         val done = rule.activity.getString(R.string.settings_home_genre_done)
         rule.onNode(hasText(done) and hasClickAction())
-            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+            .performSemanticsAction(SemanticsActions.OnClick) { val _ = it() }
         rule.waitForIdle()
     }
 }

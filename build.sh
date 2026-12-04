@@ -37,7 +37,7 @@
 #   ./build.sh build-deps [key]  # update Maven pins, compile/test, rollback on failure
 #   ./build.sh deps-update [key] # alias for validated Maven update
 #   ./build.sh cores-check [id[,id...]]  # check emulator core pins only
-#   ./build.sh cores-update [id[,id...]] # update emulator core pins only
+#   ./build.sh cores-update [id[,id...]] # validate native builds and update core pins
 #   ./build.sh cores-audit [id[,id...]] # audit current pinned sources without changing pins
 #   ./build.sh libs-check [svp|monogram|libretro|moonlight]  # check managed libraries, or only one
 #   ./build.sh libs-update [svp|monogram|libretro|moonlight] # update pins/assets/lockfile (no native build)
@@ -423,7 +423,7 @@ verify_build_toolchain_matrix() {
     grep -Eq '^agp[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?"' "$catalog" || fail "Invalid AGP catalog pin."
     grep -Eq '^kotlin[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?"' "$catalog" || fail "Invalid Kotlin catalog pin."
     grep -Eq '^ksp[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?"' "$catalog" || fail "Invalid KSP catalog pin."
-    grep -Eq '^hilt[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?"' "$catalog" || fail "Invalid Hilt catalog pin."
+    grep -Eq '^hilt[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+(\.[0-9]+)?([.-][A-Za-z0-9.-]+)?"' "$catalog" || fail "Invalid Hilt catalog pin."
     grep -F 'gradle-9.8.1-bin.zip' "$wrapper" >/dev/null || fail "Unexpected Gradle wrapper. Expected Gradle 9.8.1."
     grep -F 'alias(libs.plugins.android.library) apply false' "$ROOT_DIR/build.gradle.kts" >/dev/null || fail "Android library plugin is not aligned to the AGP catalog pin."
 }
@@ -1626,6 +1626,7 @@ Maven: deps-check [key], deps-update [key], build-deps [key]
 Libraries: libs-check [svp|monogram|libretro|moonlight], libs-update [svp|monogram|libretro|moonlight],
            monogram-check, monogram-update, monogram-size [abi|all]
 Core pins: cores-check [id[,id...]], cores-update [id[,id...]], cores-audit [id[,id...]]
+cores-update requires the CI Android NDK and verifies all public builds for the selected cores.
            (all by default; audit checks existing pins; no native build)
 
 Libretro cores on GitHub Actions (main):
@@ -1699,7 +1700,7 @@ if [[ "$MODE" == "libs-check" || "$MODE" == "lib-check" || "$MODE" == "libraries
     [[ $# -le 2 ]] || fail "Usage: $0 $MODE [svp|monogram|libretro|moonlight]"
     library_args=()
     [[ $# -eq 1 ]] || library_args=(--only "$2")
-    python3 "$LIB_UPDATE_SCRIPT" --check "${library_args[@]}"
+    python3 -E "$LIB_UPDATE_SCRIPT" --check "${library_args[@]}"
     exit 0
 fi
 if [[ "$MODE" == "libs-update" || "$MODE" == "lib-update" || "$MODE" == "libraries-update" ]]; then
@@ -1708,7 +1709,7 @@ if [[ "$MODE" == "libs-update" || "$MODE" == "lib-update" || "$MODE" == "librari
     [[ $# -le 2 ]] || fail "Usage: $0 $MODE [svp|monogram|libretro|moonlight]"
     library_args=()
     [[ $# -eq 1 ]] || library_args=(--only "$2")
-    python3 "$LIB_UPDATE_SCRIPT" --apply "${library_args[@]}"
+    python3 -E "$LIB_UPDATE_SCRIPT" --apply "${library_args[@]}"
     log "External pins updated. Review the diff and rebuild/test before committing."
     exit 0
 fi
@@ -1716,7 +1717,7 @@ fi
 if [[ "$MODE" == "monogram-check" || "$MODE" == "monogram-update" ]]; then
     command -v python3 >/dev/null 2>&1 || fail "python3 is required"
     [[ -f "$LIB_UPDATE_SCRIPT" ]] || fail "Missing library updater: $LIB_UPDATE_SCRIPT"
-    python3 "$LIB_UPDATE_SCRIPT" "$([[ "$MODE" == "monogram-update" ]] && echo --apply || echo --check)" --only monogram
+    python3 -E "$LIB_UPDATE_SCRIPT" "$([[ "$MODE" == "monogram-update" ]] && echo --apply || echo --check)" --only monogram
     if [[ "$MODE" == "monogram-update" ]]; then
         log "External pins updated. Review the diff and rebuild/test before committing."
     fi

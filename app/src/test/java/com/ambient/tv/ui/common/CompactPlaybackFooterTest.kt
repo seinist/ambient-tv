@@ -87,7 +87,7 @@ class CompactPlaybackFooterTest {
         assertTrue("Footer must stay within the existing right edge", back.right <= 720f)
         val layouts = mutableListOf<TextLayoutResult>()
         rule.onNodeWithText("Erweitert", useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(layouts) }
         assertFalse("The level label may wrap but must never overflow", layouts.single().hasVisualOverflow)
     }
 
@@ -95,7 +95,7 @@ class CompactPlaybackFooterTest {
         mount("Sehr ausführliche Experteneinstellungen")
         val layouts = mutableListOf<TextLayoutResult>()
         rule.onNodeWithText("Sehr ausführliche Experteneinstellungen", useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(layouts) }
         // Robolectric can give the footer more width than the rendered 720dp viewport.
         // A one-line fit is also correct; the required invariant is no visual clipping.
         val labelBounds = rule.onNodeWithText("Sehr ausführliche Experteneinstellungen", useUnmergedTree = true)

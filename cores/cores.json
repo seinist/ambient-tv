@@ -173,7 +173,7 @@
     {
       "core": "parallel_n64",
       "repo": "https://github.com/libretro/parallel-n64",
-      "commit": "d7d60424a98687eb022cd7da8fabb61ce5bb17a4",
+      "commit": "af4499439a3fcb0ca07cd36a330f5f2ad26e6eaf",
       "build": "ndk",
       "jni": "."
     },
@@ -187,7 +187,7 @@
     {
       "core": "mednafen_psx_hw",
       "repo": "https://github.com/libretro/beetle-psx-libretro",
-      "commit": "b76bfc5f3ea1e4894aa4dda5682cb3326d977921",
+      "commit": "bf4d0e27b86ecfab990da05a0527edeb66f788ac",
       "build": "ndk",
       "jni": ".",
       "env": "HAVE_HW=1"
@@ -249,7 +249,7 @@
     {
       "core": "dolphin",
       "repo": "https://github.com/libretro/dolphin",
-      "commit": "09b3ef04d08adc0b57ddc8a52e6366f95cf9de06",
+      "commit": "ef51acdf9160f57da0222c2f9a705b685b5690a5",
       "build": "cmake",
       "args": "-DLIBRETRO=ON -DENABLE_LTO=OFF",
       "abis": [
@@ -277,7 +277,7 @@
     {
       "core": "ppsspp",
       "repo": "https://github.com/hrydgard/ppsspp",
-      "commit": "a98c64d5f0619c2bad80b1423ab467bb18d4c4eb",
+      "commit": "39861366aa8d45bb8f350d48e4ea24c765668ea9",
       "build": "cmake",
       "args": "-DLIBRETRO=ON",
       "extended": true
@@ -285,7 +285,7 @@
     {
       "core": "flycast",
       "repo": "https://github.com/flyinghead/flycast",
-      "commit": "ecd369ff8dc5f41c450b88ef11bc0aed091bb064",
+      "commit": "fa00daa9a954e9c78ed0213d77c8296b8ce76c76",
       "build": "cmake",
       "args": "-DLIBRETRO=ON -DUSE_OPENMP=OFF -DANDROID_STL=c++_static -DANDROID_ARM_MODE=arm -DANDROID_WEAK_API_DEFS=ON",
       "extended": true
@@ -331,7 +331,7 @@
     {
       "core": "armsx2",
       "repo": "https://github.com/ARMSX2/ARMSX2",
-      "commit": "b97f4f1e499da20c6a4e979a9340c26929ea7685",
+      "commit": "6e660f4a5f9610c1ecbdabcbc5c1c8194224d1a1",
       "build": "cmake",
       "args": "-DENABLE_LIBRETRO=ON -DENABLE_QT_UI=OFF -DENABLE_SDL_FRONTEND=OFF -DENABLE_GSRUNNER=OFF -DENABLE_TESTS=OFF -DENABLE_RECOMPILER_TEST_HOOKS=OFF -DENABLE_SETCAP=OFF -DUSE_BACKTRACE=OFF -DX11_API=OFF -DWAYLAND_API=OFF -DDISABLE_ADVANCE_SIMD=TRUE -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON",
       "abis": [
@@ -447,7 +447,7 @@
     {
       "core": "tyrquake",
       "repo": "https://github.com/libretro/tyrquake",
-      "commit": "67db338ff4d27fdbcead61d4e54938d758ae62cb",
+      "commit": "956701d7ddddeb57f3ace660482c053c78c07418",
       "build": "ndk",
       "jni": ".",
       "extended": true
@@ -455,7 +455,7 @@
     {
       "core": "vitaquake2",
       "repo": "https://github.com/libretro/vitaquake2",
-      "commit": "4b333fe18e8816974f04432af01f87654ae16e21",
+      "commit": "058bbf257d0e517426ba445dd2d47b3a90a5c977",
       "build": "ndk",
       "jni": ".",
       "extended": true
@@ -511,7 +511,7 @@
     {
       "core": "gearcoleco",
       "repo": "https://github.com/drhelius/Gearcoleco",
-      "commit": "ff997ace9c4de29a4305f9c81c84d0ed9b1ac444",
+      "commit": "e0ae8b2ad42d9e437a01d9ff27cc4cb39f27f7a3",
       "build": "ndk",
       "jni": "platforms/libretro",
       "extended": true

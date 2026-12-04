@@ -54,8 +54,12 @@ data class PortableSettingsExtras(
     val performanceOsdInterval: Long? = null,
     /** Opt-in Next Up layout. Omitted by old backups; keeps the receiving device's choice. */
     val nextUpMinimalEnabled: Boolean? = null,
+    /** Title and artwork above the OSD timeline. Null from old backups keeps the receiver's choice. */
+    val playerOsdHeaderVisible: Boolean? = null,
     val youtubeNextUpStillWatching: Int? = null,
     val nextUpConfirmationTimeoutSeconds: Int? = null,
+    /** Accent light gesture, independent of the material. Null from old backups keeps the receiver's choice. */
+    val accentGestureKey: String? = null,
     val smartTubeNextUp: SourceNextUpSettings? = null,
     val monogramNextUp: MonogramNextUpSettings? = null,
     /** Opt-in UI navigation transition. Null from old/partial backups preserves the receiver. */
@@ -111,6 +115,12 @@ data class ConnectionSettingsExtras(
     val moonlightEnabled: Boolean? = null,
     val moonlightHosts: List<com.ambient.tv.moonlight.MoonlightHost>? = null,
     val moonlightHostProfiles: Map<String, com.ambient.tv.moonlight.MoonlightStreamProfile>? = null,
+    /** User-chosen server names by machine key; null (older backups) keeps the device's names. */
+    val serverNames: Map<String, String>? = null,
+    /** Network icon beside clock and weather; null (older backups) keeps the device's choice. */
+    val networkIconMode: String? = null,
+    /** Each server's own wake wait by machine key; null (older backups) keeps the device's. */
+    val wolRetryCounts: Map<String, Int>? = null,
 )
 
 @Serializable

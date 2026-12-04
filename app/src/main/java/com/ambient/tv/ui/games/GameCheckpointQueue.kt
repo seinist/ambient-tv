@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.games
 
+import com.ambient.tv.util.runBestEffort
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
@@ -50,7 +51,7 @@ internal class GameCheckpointQueue(
                 else if (overflowFailure == null) overflowFailure = error
             }
         }
-        runCatching { onFailure(error) }
+        runBestEffort { onFailure(error) }
     }
 
     // Called with lock held: sequence assignment and executor submission have one ordering.

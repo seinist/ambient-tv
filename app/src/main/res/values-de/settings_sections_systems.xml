@@ -20,7 +20,6 @@
     <string name="settings_system_sources_devices">Quellen und Geräte</string>
     <string name="settings_system_wake_servers">Server aufwecken</string>
     <string name="settings_system_wake_behaviour">Wake-on-LAN-Verhalten</string>
-    <string name="settings_system_auto_wake">Automatisch aufwecken</string>
     <string name="settings_system_receiver_identity">Empfang und Gerätename</string>
     <string name="settings_system_receiver_access">Freigaben und bekannte Absender</string>
     <string name="settings_system_connection_pairing">Verbindung und Kopplung</string>

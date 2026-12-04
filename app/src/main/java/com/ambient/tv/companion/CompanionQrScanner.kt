@@ -44,6 +44,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.ambient.tv.R
 import com.ambient.tv.ui.input.PointerIconFrameLayout
+import com.ambient.tv.util.runBestEffort
 import java.io.Closeable
 
 /**
@@ -100,7 +101,7 @@ internal fun QrScanner(
 }
 
 private fun openAppSettings(context: Context) {
-    runCatching {
+    runBestEffort {
         context.startActivity(
             android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                 .setData(android.net.Uri.fromParts("package", context.packageName, null))
@@ -232,8 +233,8 @@ private class QrScanSession(
                 synchronized(lock) {
                     if (closed || session != generation) {
                         // Stopped before the camera came up: close it here, or it stays open.
-                        runCatching { device.close() }
-                        if (thread !== background) runCatching { background.quitSafely() }
+                        runBestEffort { device.close() }
+                        if (thread !== background) runBestEffort { background.quitSafely() }
                         return
                     }
                     openPending = false
@@ -243,8 +244,8 @@ private class QrScanSession(
                     .onFailure { failFor(device) }
             }
             // A camera failure only ends this session; the scanner stays startable.
-            override fun onDisconnected(device: CameraDevice) { runCatching { device.close() }; failFor(device, session, background) }
-            override fun onError(device: CameraDevice, error: Int) { runCatching { device.close() }; failFor(device, session, background) }
+            override fun onDisconnected(device: CameraDevice) { runBestEffort { device.close() }; failFor(device, session, background) }
+            override fun onError(device: CameraDevice, error: Int) { runBestEffort { device.close() }; failFor(device, session, background) }
         }, backgroundHandler)
     }
 
@@ -253,7 +254,7 @@ private class QrScanSession(
         device.createCaptureSession(listOf(preview, analysis), object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(configured: CameraCaptureSession) {
                 synchronized(lock) {
-                    if (closed) { runCatching { configured.close() }; return }
+                    if (closed) { runBestEffort { configured.close() }; return }
                     captureSession = configured
                 }
                 runCatching {
@@ -265,7 +266,7 @@ private class QrScanSession(
                     configured.setRepeatingRequest(request, null, backgroundHandler)
                 }.onFailure { failFor(device) }
             }
-            override fun onConfigureFailed(configured: CameraCaptureSession) { runCatching { configured.close() }; failFor(device) }
+            override fun onConfigureFailed(configured: CameraCaptureSession) { runBestEffort { configured.close() }; failFor(device) }
         }, backgroundHandler)
     }
 
@@ -290,7 +291,7 @@ private class QrScanSession(
         } catch (_: Exception) {
             // A frame that cannot be read is simply skipped; the next one follows.
         } finally {
-            runCatching { image.close() }
+            runBestEffort { image.close() }
         }
     }
 
@@ -364,7 +365,7 @@ private class QrScanSession(
         val failed = synchronized(lock) {
             val current = !closed && session == generation && (camera == null || camera === device)
             if (current) { openPending = false; stopLocked() }
-            else if (background != null && thread !== background) runCatching { background.quitSafely() }
+            else if (background != null && thread !== background) runBestEffort { background.quitSafely() }
             current
         }
         if (failed) main.post { if (!closed) onFailure() }
@@ -379,13 +380,13 @@ private class QrScanSession(
 
     private fun stopLocked() {
         generation++
-        runCatching { captureSession?.close() }; captureSession = null
-        runCatching { camera?.close() }; camera = null
-        runCatching { reader?.close() }; reader = null
-        runCatching { previewSurface?.release() }; previewSurface = null
+        runBestEffort { captureSession?.close() }; captureSession = null
+        runBestEffort { camera?.close() }; camera = null
+        runBestEffort { reader?.close() }; reader = null
+        runBestEffort { previewSurface?.release() }; previewSurface = null
         // While the camera is still opening, its callback thread must stay alive so onOpened can
         // close the device; that callback quits the thread instead.
-        if (!openPending) thread?.let { runCatching { it.quitSafely() } }
+        if (!openPending) thread?.let { runBestEffort { it.quitSafely() } }
         openPending = false
         thread = null
         handler = null

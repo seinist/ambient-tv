@@ -135,6 +135,7 @@ import com.ambient.tv.ui.mobile.deviceDensityGridCells
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.mobile.deviceDp
 import com.ambient.tv.ui.theme.screenGutter
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.coroutineScope
@@ -288,7 +289,7 @@ fun TelegramScreen(
     LaunchedEffect(showViewOptions, restorePanelFocus) {
         if (!showViewOptions && restorePanelFocus) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { viewOptionsFocus.requestFocus() }
+            runBestEffort { viewOptionsFocus.requestFocus() }
             restorePanelFocus = false
         }
     }

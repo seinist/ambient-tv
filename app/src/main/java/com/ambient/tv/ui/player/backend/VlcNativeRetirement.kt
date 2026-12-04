@@ -53,6 +53,25 @@ internal object VlcNativeRetirement {
 
     val supported: Boolean get() = query != null
 
+    /** Diagnostics: which native call hung, and where every VLC thread stood at that moment. */
+    private fun logQuarantine(operation: String, cause: Throwable) {
+        timber.log.Timber.e(cause, "VLC native %s did not finish within %d ms; quarantining output", operation, NATIVE_LIMIT_MS)
+        runCatching {
+            Thread.getAllStackTraces().filterKeys { it.name.startsWith("vlc") }.forEach { (thread, stack) ->
+                timber.log.Timber.w("VLC thread %s state=%s\n  %s", thread.name, thread.state,
+                    stack.take(12).joinToString("\n  "))
+            }
+        }
+    }
+
+    private fun <T> timed(operation: String, block: () -> T): T {
+        val started = android.os.SystemClock.elapsedRealtime()
+        return block().also {
+            val took = android.os.SystemClock.elapsedRealtime() - started
+            if (took > 500L) timber.log.Timber.w("VLC native %s took %d ms", operation, took)
+        }
+    }
+
     @Synchronized private fun quarantine(player: MediaPlayer, library: LibVLC, cause: Throwable): Nothing {
         if (retained.none { it.first === player }) {
             retained += player to library
@@ -98,13 +117,15 @@ internal object VlcNativeRetirement {
 
     fun stop(player: MediaPlayer, library: LibVLC) {
         verify(player, library)
-        try { boundedNativeOperation(NATIVE_LIMIT_MS) { player.stop() } } catch (e: Throwable) { quarantine(player, library, e) }
+        try { timed("stop") { boundedNativeOperation(NATIVE_LIMIT_MS) { player.stop() } } }
+        catch (e: Throwable) { logQuarantine("stop", e); quarantine(player, library, e) }
         verify(player, library)
     }
 
     fun releaseLibrary(player: MediaPlayer, library: LibVLC, release: () -> Unit) {
         verify(player, library)
-        try { boundedNativeOperation(NATIVE_LIMIT_MS, release) } catch (e: Throwable) { quarantine(player, library, e) }
+        try { timed("library release") { boundedNativeOperation(NATIVE_LIMIT_MS, release) } }
+        catch (e: Throwable) { logQuarantine("library release", e); quarantine(player, library, e) }
         verify(player, library)
     }
 
@@ -112,7 +133,8 @@ internal object VlcNativeRetirement {
     // this worker runs. AWindow.detachViews is then an idempotent no-op.
     fun release(player: MediaPlayer, library: LibVLC) {
         verify(player, library)
-        try { boundedNativeOperation(NATIVE_LIMIT_MS) { player.release() } } catch (e: Throwable) { quarantine(player, library, e) }
+        try { timed("release") { boundedNativeOperation(NATIVE_LIMIT_MS) { player.release() } } }
+        catch (e: Throwable) { logQuarantine("release", e); quarantine(player, library, e) }
         verify(player, library)
     }
 }

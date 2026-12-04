@@ -22,6 +22,12 @@ data class MoonlightStreamProfile(
     val adaptiveQuality: Boolean = false,
     /** Opt-in API 30+ block-model decoder; standard input remains the default. */
     val experimentalLinearBlock: Boolean = false,
+    /**
+     * Touchscreen control on phones: a mouse at the finger ([TOUCH_MOUSE]), a relative trackpad
+     * ([TOUCH_TRACKPAD]) or Sunshine's native multi-touch ([TOUCH_NATIVE]), which only works when
+     * the host desktop maps a virtual touchscreen. Unknown stored values fall back to the mouse.
+     */
+    val touchMode: String = TOUCH_MOUSE,
 ) {
     fun validated(): MoonlightStreamProfile {
         require(width in 640..7680 && height in 360..4320)
@@ -34,6 +40,7 @@ data class MoonlightStreamProfile(
         require(audioChannels in setOf(2, 6, 8))
         require(pacing in PACING_MODES)
         require(displayOutputMode in DISPLAY_POLICIES || isFixedDisplayMode(displayOutputMode))
+        if (touchMode !in TOUCH_MODES) return copy(touchMode = TOUCH_MOUSE)
         return this
     }
     /** Reconnect-only fallback; never silently alter the stored host profile or game resolution. */
@@ -46,6 +53,10 @@ data class MoonlightStreamProfile(
         val CODECS = setOf("auto", "h264", "hevc", "av1")
         val HDR_MODES = setOf("auto", "on", "off")
         val PACING_MODES = setOf("latency", "balanced", "smooth")
+        const val TOUCH_MOUSE = "mouse"
+        const val TOUCH_TRACKPAD = "trackpad"
+        const val TOUCH_NATIVE = "touch"
+        val TOUCH_MODES = setOf(TOUCH_MOUSE, TOUCH_TRACKPAD, TOUCH_NATIVE)
         const val DISPLAY_SYSTEM = "system"
         const val DISPLAY_STREAM = "stream"
         const val DISPLAY_FULL = "full"

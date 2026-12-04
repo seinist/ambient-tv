@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvChip
 import com.ambient.tv.ui.theme.appControlSurface
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 /** System & account settings pages extracted from [SettingsScreen]. Shared chrome stays there. */
@@ -172,6 +173,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         )
                     }
                 }
+                item(key = "plex-known-server") { KnownServerPicker(currentHost = uiState.host) { viewModel.useKnownServer("plex", it) } }
                 item {
                     SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -352,6 +354,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         )
                     }
                 }
+                item(key = "jellyfin-known-server") { KnownServerPicker(currentHost = uiState.jellyfinHost) { viewModel.useKnownServer("jellyfin", it) } }
                 item {
                     SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -489,6 +492,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         )
                     }
                 }
+                item(key = "emby-known-server") { KnownServerPicker(currentHost = uiState.embyHost) { viewModel.useKnownServer("emby", it) } }
                 item {
                     SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -585,6 +589,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
             if (uiState.tvheadendEnabled) {
                 item { SystemNameField(MediaSystem.TVHEADEND, uiState, viewModel) }
                 item(key = "tvheadend-connection-section") { SettingsSubheader(stringResource(R.string.settings_system_server_access)) }
+                item(key = "tvheadend-known-server") { KnownServerPicker(currentHost = uiState.tvheadendHost) { viewModel.useKnownServer("tvheadend", it) } }
                 item {
                     SettingsGroup(card = true) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1142,7 +1147,7 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
         if (imported != previousImported) {
             previousImported = imported
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { (if (imported) testFocus else importFocus).requestFocus() }
+            runBestEffort { (if (imported) testFocus else importFocus).requestFocus() }
         }
     }
     var filePicker by remember { mutableStateOf(false) }
@@ -1151,7 +1156,7 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
     if (confirmRemove) {
         // Focus starts on Cancel so a repeated OK press can't delete the tunnel by accident.
         val cancelFocus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { delay(80); runCatching { cancelFocus.requestFocus() } }
+        LaunchedEffect(Unit) { delay(80); runBestEffort { cancelFocus.requestFocus() } }
         AppDialog(
             onDismiss = { confirmRemove = false },
             title = stringResource(R.string.wg_remove_title),
@@ -1182,7 +1187,7 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
                 {
                     filePicker = false
                     // .conf has no registered MIME type, so the picker cannot filter reliably.
-                    runCatching { documentPicker.launch(arrayOf("*/*")) }
+                    runBestEffort { documentPicker.launch(arrayOf("*/*")) }
                 }
             } else null,
             onDismiss = { filePicker = false },
@@ -1237,8 +1242,19 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
                 profile?.let { WireGuardTunnelDetails(it) }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            if (uiState.wireGuardSummary.isBlank()) {
-                // Import: paste or load a file. Hidden once a tunnel is stored; remove it to import another.
+            // A stored tunnel without its key looks set up but can never connect: say so and
+            // offer the import again right here.
+            // Read on every recomposition: a re-import changes the stored key, not necessarily the summary.
+            val keyMissing = viewModel.wireGuardPrivateKeyMissing()
+            if (keyMissing) {
+                Text(
+                    stringResource(R.string.wg_key_missing),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (uiState.wireGuardSummary.isBlank() || keyMissing) {
+                // Import: paste or load a file. Hidden once a complete tunnel is stored; remove it to import another.
                 TvTextField(
                     value = draft,
                     onValueChange = { draft = it },
@@ -1528,7 +1544,7 @@ private fun Modifier.focusFirstDiscovered(index: Int, system: String, uiState: S
     LaunchedEffect(pending) {
         if (!pending) return@LaunchedEffect
         withFrameNanos { }
-        runCatching { requester.requestFocus() }
+        runBestEffort { requester.requestFocus() }
         viewModel.consumeDiscoveredFocus(system)
     }
     return focusRequester(requester)

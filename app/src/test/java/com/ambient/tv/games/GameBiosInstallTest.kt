@@ -267,8 +267,8 @@ class GameBiosInstallTest {
             try {
                 when (mode) {
                     0 -> { assertEquals(digest, operation()); assertArrayEquals(data, target.readBytes()) }
-                    2 -> assertThrows(java.io.InterruptedIOException::class.java) { operation() }
-                    else -> assertThrows(IOException::class.java) { operation() }
+                    2 -> assertThrows(java.io.InterruptedIOException::class.java) { val _ = operation() }
+                    else -> assertThrows(IOException::class.java) { val _ = operation() }
                 }
             } finally { Thread.interrupted() }
             assertEquals(1, closes)

@@ -42,7 +42,7 @@ internal fun LiveTvProfileDialog(
         vlcDeinterlaceMode = global?.vlcDeinterlaceMode ?: initial.liveDeinterlaceMode,
         vlcDeinterlaceFilter = global?.vlcDeinterlaceFilter ?: initial.liveVlcDeinterlaceFilter,
     )) } }
-    opened.getOrPut(resolution) { draft }
+    val _ = opened.getOrPut(resolution) { draft }
     // Saved on change (debounced), like every other setting; no Save button or "saved" hint.
     LaunchedEffect(resolution, draft) {
         if (draft == opened[resolution] || draft == profiles[profileKey]) return@LaunchedEffect

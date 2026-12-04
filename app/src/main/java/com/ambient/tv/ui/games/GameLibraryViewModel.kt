@@ -20,6 +20,7 @@ import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.games.metadata.GameMetadataRepository
 import com.ambient.tv.ui.files.FilesViewModel
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -363,7 +364,7 @@ class GameLibraryViewModel @Inject constructor(
                 withContext(Dispatchers.IO) {
                     files.removeSource(source.id)
                     if (source.kind == "local" && files.sources().none { it.treeUri == source.treeUri }) {
-                        runCatching {
+                        runBestEffort {
                             context.contentResolver.releasePersistableUriPermission(
                                 Uri.parse(source.treeUri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }

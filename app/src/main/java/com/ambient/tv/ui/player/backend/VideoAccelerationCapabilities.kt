@@ -2,6 +2,7 @@ package com.ambient.tv.ui.player.backend
 
 import android.content.Context
 import android.view.Surface
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,6 +68,8 @@ object VideoAccelerationRuntime {
             mutableChecking.value = true
             try {
                 val device = probeDevice()
+                // Static device facts (decoders, GLES, Vulkan level, ABI) into the diagnostic log.
+                val _ = runCatching { com.ambient.tv.diagnostics.DeviceCapabilities.profile(context) }
                 val mpv = if (MpvBackendAvailability.nativeRuntimeAvailable) {
                     runCatching { MpvNativeBridge.nativeVulkanSupport() }.getOrDefault(0)
                 } else 0
@@ -179,7 +182,7 @@ object VideoAccelerationRuntime {
             val probed = try {
                 runCatching { probeSurface(copy) }.getOrElse { VulkanDeviceCapabilities(reason = "surface_probe") }
             } finally {
-                runCatching { copy.release() }
+                runBestEffort { copy.release() }
                 surfaceProbeSlots.release()
             }
             future.complete(probed)
@@ -217,6 +220,7 @@ object VideoAccelerationRuntime {
         com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
             "playback:vulkan", com.ambient.tv.R.string.notice_vulkan_unavailable,
             kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK, interruptPlayback = false,
+            title = com.ambient.tv.R.string.fallback_vulkan_output_title,
         ))
     }
 

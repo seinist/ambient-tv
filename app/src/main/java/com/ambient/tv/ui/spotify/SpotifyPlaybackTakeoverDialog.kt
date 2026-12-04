@@ -18,6 +18,7 @@ import com.ambient.tv.spotify.SpotifyPlaybackTakeoverPrompt
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.mobile.LocalHandheldUi
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 /**
@@ -37,7 +38,7 @@ fun SpotifyPlaybackTakeoverDialog(
 
     LaunchedEffect(prompt.backgroundGeneration) {
         delay(60)
-        runCatching { continueFocus.requestFocus() }
+        runBestEffort { continueFocus.requestFocus() }
     }
     // Both players are paused while this is open. With nobody at the TV the phone's latest action
     // (play on Spotify) wins after a visible countdown instead of blocking indefinitely.

@@ -143,8 +143,12 @@ fun ReferencePlayerHeader(
     // The bubble occupies the area above the timeline. Fade only the header's pixels,
     // never its measured height: the seekbar, badges and actions must not jump.
     val headerAlpha by seekPreviewYieldAlpha()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val headerVisible = remember(context) { videoImagePreferences(context) }.playerOsdHeaderVisible
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
+        // Minimal OSD: the bottom-anchored seekbar keeps its place; only the block above goes.
+        // The skip anchor stays, so skip actions keep their inline position.
+        if (headerVisible) Row(
             modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = headerAlpha },
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,

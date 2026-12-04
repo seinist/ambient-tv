@@ -12,6 +12,7 @@ import com.ambient.tv.ui.display.SdrToHdrRequest
 import com.ambient.tv.ui.display.SdrToHdrStatus
 import timber.log.Timber
 import com.ambient.tv.ui.player.backend.VulkanNativeProbe
+import com.ambient.tv.util.runBestEffort
 
 /** Main-thread owner shared by VLC and Media3. No decoder settings, media URL or audio changes. */
 internal class SdrHdrSurfaceOutput(
@@ -229,7 +230,7 @@ internal class SdrHdrSurfaceOutput(
                 failed = true
                 status = SdrToHdrStatus.FAILED
                 afterStop.clear()
-                if (wasRouted && !released) runCatching(unsafeRestore)
+                if (wasRouted && !released) runBestEffort(unsafeRestore)
             }
         }, 2500L)
         val finished: (Boolean) -> Unit = { clean -> main.post {
@@ -241,7 +242,7 @@ internal class SdrHdrSurfaceOutput(
                 status = SdrToHdrStatus.FAILED
                 quarantinedSurface = oldSurface
                 quarantinedGeneration = oldSurfaceGeneration
-                if (!released) runCatching(unsafeRestore)
+                if (!released) runBestEffort(unsafeRestore)
             } else if (wasRouted) {
                 runCatching {
                     // Even a detached live window needs its original colours before reuse.
@@ -256,7 +257,7 @@ internal class SdrHdrSurfaceOutput(
                     status = SdrToHdrStatus.FAILED
                     quarantinedSurface = oldSurface
                     quarantinedGeneration = oldSurfaceGeneration
-                    if (!released) runCatching(unsafeRestore)
+                    if (!released) runBestEffort(unsafeRestore)
                 }
             }
             val pending = afterStop.toList()

@@ -26,6 +26,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.util.LocalNetworkAccess
+import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.shouldIntroduceLocalNetworkAccess
 
 private data class LocalNetworkPermissionUi(val granted: Boolean, val request: () -> Unit)
@@ -78,7 +79,7 @@ fun LocalNetworkPermissionHost(activity: ComponentActivity, hasConfiguredService
     CompositionLocalProvider(LocalPermissionUi provides LocalNetworkPermissionUi(granted, request)) {
         if (showIntroduction) {
             val initialFocus = remember { FocusRequester() }
-            LaunchedEffect(Unit) { withFrameNanos { }; runCatching { initialFocus.requestFocus() } }
+            LaunchedEffect(Unit) { withFrameNanos { }; runBestEffort { initialFocus.requestFocus() } }
             BackHandler { continueWithoutPermission() }
             Column(Modifier.fillMaxSize().padding(40.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {

@@ -30,21 +30,55 @@ class MpvFrameTransportPolicyTest {
         assertFalse(mc.copy(decoder = "software").withFrameTransport(resident, true, false).residentInterop)
     }
 
-    @Test fun rgbEffectsKeepResidentButYuvAndCpuFiltersDoNot() {
+    @Test fun automaticTransportUsesZeroCopyForSdrOnVulkanOnly() {
+        val auto = MpvImageOptions()
+        val plan = mc.withFrameTransport(auto, supported = true, hdr = false, autoResident = true)
+        assertTrue(plan.residentInterop)
+        assertEquals(MPV_ZERO_COPY_HWDEC, plan.hwdec)
+        // Remembered failures (title or device) arrive as supported = false: copy-back stays.
+        assertFalse(mc.withFrameTransport(auto, supported = false, hdr = false, autoResident = true).residentInterop)
+        // HDR, HDR10+ and Dolby Vision keep their established routes unless resident is chosen.
+        assertFalse(mc.withFrameTransport(auto, true, true, staticHdrAllowed = true, autoResident = true).residentInterop)
+        assertFalse(mc.withFrameTransport(auto, true, true, planesSupported = true, hdr10Plus = true,
+            hdr10PlusSupported = true, autoResident = true).residentInterop)
+        assertFalse(mc.withFrameTransport(auto, true, true, planesSupported = true, dovi = true,
+            doviSupported = true, autoResident = true).residentInterop)
+        // Explicit copy-back, SVP, OpenGL and Vulkan decoding are unchanged.
+        assertFalse(mc.withFrameTransport(auto.copy(frameTransport = "copy"), true, false, autoResident = true).residentInterop)
+        assertFalse(mc.withFrameTransport(auto.copy(svpMode = "balanced"), true, false, autoResident = true).residentInterop)
+        assertFalse(MpvAccelerationPlan("gpu", "mediacodec").withFrameTransport(auto, true, false, autoResident = true).residentInterop)
+        assertFalse(MpvAccelerationPlan("vulkan", "vulkan").withFrameTransport(auto, true, false, autoResident = true).residentInterop)
+        // A CPU filter that needs readable frames without raw-plane support stays on copy-back.
+        assertFalse(mc.withFrameTransport(auto.copy(denoise = "medium"), true, false, autoResident = true).residentInterop)
+    }
+
+    @Test fun rgbPlaneKeepsResidentForEveryShaderButNotForCpuFiltersOrSvp() {
+        // Luma shaders run through their RGB twins, chroma shaders stay idle: no copy-back.
         for (o in listOf(resident.copy(scaler = "anime4k"), resident.copy(deblock = "medium"),
-            resident.copy(sharpening = "adaptive"), resident.copy(denoise = "medium"))) {
-            assertTrue(o.toString(), mc.withFrameTransport(o, true, false).residentInterop)
+            resident.copy(sharpening = "adaptive"), resident.copy(denoise = "medium"),
+            resident.copy(scaler = "nnedi3_nns32"), resident.copy(scaler = "fsr"), resident.copy(sharpening = "cas"),
+            resident.copy(chromaScaler = "krig"), resident.copy(filmGrain = "light"))) {
+            val plan = mc.withFrameTransport(o, true, false)
+            assertTrue(o.toString(), plan.residentInterop)
+            assertFalse(o.toString(), plan.residentPlanes)
         }
-        for (o in listOf(resident.copy(scaler = "nnedi3_nns32"), resident.copy(scaler = "fsr"),
-            resident.copy(chromaScaler = "krig"),
-            resident.copy(svpMode = "balanced"))) {
-            assertFalse(o.toString(), mc.withFrameTransport(o, true, false).residentInterop)
-        }
-        val plan = mc.withFrameTransport(resident, true, false)
-        assertEquals("mediacodec-copy", plan.hwdecForProcessing(true, false, cpuFrames = false))
-        assertTrue(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("nnedi3_nns32"), false, false))
+        assertFalse(mc.withFrameTransport(resident.copy(svpMode = "balanced"), true, false).residentInterop)
+        val plan = mc.withFrameTransport(resident.copy(scaler = "nnedi3_nns32"), true, false)
+        assertEquals(MPV_ZERO_COPY_HWDEC, plan.hwdecForProcessing(true, false, cpuFrames = false))
+        assertEquals("mediacodec-copy", plan.hwdecForProcessing(true, false, cpuFrames = true))
+        assertEquals("mediacodec-copy", plan.hwdecForProcessing(false, true, cpuFrames = false))
+        assertFalse(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("nnedi3_nns32"), false, false))
+        assertFalse(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("krig", "cas"), false, false))
         assertFalse(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("deblock_medium"), false, false))
+        assertTrue(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("nnedi3_nns32"), true, false))
+        assertTrue(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", emptyList(), false, true))
         assertTrue(mpvZeroCopyInteropFailed(plan, "mediacodec-copy"))
+        // OpenGL zero-copy is one RGB plane too: luma shaders run as RGB twins there. Chroma
+        // shaders have no twin and still reopen on copy-back (they would otherwise do nothing).
+        val gl = MpvAccelerationPlan("gpu", "mediacodec", zeroCopy = true)
+        assertFalse(mpvProcessingNeedsCopyBackReopen(gl, "mediacodec", listOf("nnedi3_nns32"), false, false))
+        assertTrue(mpvProcessingNeedsCopyBackReopen(gl, "mediacodec", listOf("krig"), false, false))
+        assertEquals("mediacodec-copy", gl.hwdecForProcessing(true, false, cpuFrames = false))
     }
 
     @Test fun nativePlaneInteropSupportsYuvShadersWithoutHostCopy() {
@@ -73,6 +107,21 @@ class MpvFrameTransportPolicyTest {
         val vlc = com.ambient.tv.data.local.VlcImageOptions(svpMode = "balanced", frameTransport = "resident")
         assertTrue(effectiveVlcImageOptions(vlc, false, true).svp.hardwareResident)
         assertFalse(effectiveVlcImageOptions(vlc.copy(frameTransport = "copy", svp = SvpOptions(hardwareResident = true)), false, true).svp.hardwareResident)
+    }
+
+    @Test fun automaticTransportUsesSvpZeroCopyOnMpvUnlessStandardWasPicked() {
+        val auto = MpvImageOptions(svpMode = "balanced")
+        assertTrue(effectiveMpvImageOptions(auto, false, true).svp.hardwareResident)
+        // SVP's own "Standard" under Automatisch and a fixed copy-back stay copy-back.
+        val standard = auto.copy(svp = SvpOptions(copyBackChosen = true))
+        assertFalse(effectiveMpvImageOptions(standard, false, true).svp.hardwareResident)
+        assertFalse(effectiveMpvImageOptions(auto.copy(frameTransport = "copy"), false, true).svp.hardwareResident)
+        // Saved options are not rewritten, and VLC keeps its explicit opt-in.
+        assertFalse(auto.svp.hardwareResident)
+        assertFalse(effectiveVlcImageOptions(com.ambient.tv.data.local.VlcImageOptions(svpMode = "balanced"), false, true)
+            .svp.hardwareResident)
+        // Picking Standard after a quality probe must probe again.
+        assertNotEquals(svpProbeOptions(auto.svp), svpProbeOptions(standard.svp))
     }
 
     @Test fun gpuDenoiseHasCpuFallbackAndDoesNotRunOnHdr() {

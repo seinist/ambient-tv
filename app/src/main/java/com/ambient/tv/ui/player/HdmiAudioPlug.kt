@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -82,7 +83,7 @@ internal class AndroidHdmiAudioWatch(private val context: Context) : HdmiAudioWa
     override suspend fun awaitReplug(timeoutMs: Long) = tracker.awaitReplug(timeoutMs)
 
     override fun stop() {
-        receiver?.let { runCatching { context.unregisterReceiver(it) } }
+        receiver?.let { runBestEffort { context.unregisterReceiver(it) } }
         receiver = null
     }
 

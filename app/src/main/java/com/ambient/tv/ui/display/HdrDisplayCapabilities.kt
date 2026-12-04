@@ -17,7 +17,10 @@ internal fun enabledHdrTypesForMode(enabled: IntArray, mode: IntArray?): Set<Int
 internal fun enabledHdrTypesForDisplay(display: Display, capabilities: Display.HdrCapabilities?): Set<Int> {
     if (!display.isValid || capabilities == null) return emptySet()
     return runCatching {
-        enabledHdrTypesForMode(capabilities.supportedHdrTypes,
+        // The capability list reflects user-disabled HDR formats.
+        @Suppress("DEPRECATION")
+        val enabledTypes = capabilities.supportedHdrTypes
+        enabledHdrTypesForMode(enabledTypes,
             if (Build.VERSION.SDK_INT >= 34) display.mode.supportedHdrTypes else null)
     }.getOrDefault(emptySet())
 }

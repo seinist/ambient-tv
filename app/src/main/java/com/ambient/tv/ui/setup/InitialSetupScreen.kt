@@ -30,6 +30,7 @@ import com.ambient.tv.ui.common.*
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.common.wrapVerticalScrollFocus
+import com.ambient.tv.util.runBestEffort
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -51,6 +52,7 @@ fun InitialSetupScreen(
     onSetupTrailers: () -> Unit,
     /** RomM game server: its settings page (address and sign-in). */
     onSetupRomm: () -> Unit = {},
+    onSetupMoonlight: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onSkip: (() -> Unit)?,
     onRestore: () -> Unit,
@@ -73,7 +75,7 @@ fun InitialSetupScreen(
         if (state.youtubeSignInCode != null) { withFrameNanos { }; codeVisibility.bringIntoView() }
     }
     val tokens = LocalUiTokens.current
-    fun cancelLogin() { viewModel.cancelYouTubeSignIn(); runCatching { loginFocus.requestFocus() } }
+    fun cancelLogin() { viewModel.cancelYouTubeSignIn(); runBestEffort { loginFocus.requestFocus() } }
     DisposableEffect(viewModel) { onDispose { viewModel.cancelYouTubeSignIn() } }
     BackHandler(telegramStep) { telegramStep = false }
     LaunchedEffect(telegramStep) {
@@ -148,7 +150,7 @@ fun InitialSetupScreen(
                                         MediaSystem.RADIO -> onUseRadio()
                                         MediaSystem.TRAILERS -> onSetupTrailers()
                                         MediaSystem.ROMM -> onSetupRomm()
-                                        MediaSystem.MOONLIGHT -> onOpenSettings()
+                                        MediaSystem.MOONLIGHT -> onSetupMoonlight()
                                         MediaSystem.FILES -> onUseFiles()
                                     }
                                 }
@@ -255,7 +257,7 @@ internal fun SetupSystemCard(system: MediaSystem, modifier: Modifier, onFocused:
 @Composable
 fun SetupCompleteScreen(onStart: () -> Unit, onAddSource: () -> Unit) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { withFrameNanos { }; runBestEffort { focus.requestFocus() } }
     val setupScroll = rememberScrollState()
     Column(Modifier.fillMaxSize().padding(LocalUiTokens.current.screenPadding).wrapVerticalScrollFocus(setupScroll).verticalScroll(setupScroll),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {

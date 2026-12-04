@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.core.content.ContextCompat
 import com.ambient.tv.ui.player.teletext.TeletextUi
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -430,7 +431,7 @@ object BackgroundPlaybackSession {
                 previousMetadata.mediaId == metadata.mediaId
         } == true
         appContext = context.applicationContext
-        if (previous != null) runCatching {
+        if (previous != null) runBestEffort {
             TitleVideoSettingsStore.capture(context, current.metadata, previous, videoSettingsOverride)
         }
         lastTitleSettingsSave = SystemClock.elapsedRealtime()
@@ -579,7 +580,7 @@ object BackgroundPlaybackSession {
         // Like a normal item change: the finished title keeps its own edits, the next one starts
         // from its stored settings, and per-item tools (A-B points) do not carry over.
         appContext?.let { context ->
-            runCatching { TitleVideoSettingsStore.capture(context, current.metadata, handle, videoSettingsOverride) }
+            runBestEffort { TitleVideoSettingsStore.capture(context, current.metadata, handle, videoSettingsOverride) }
         }
         lastTitleSettingsSave = SystemClock.elapsedRealtime()
         clearPauseRewind()
@@ -632,7 +633,7 @@ object BackgroundPlaybackSession {
             subtitlePolicy.replaceRenderer(previous, current.metadata?.subtitleTracks.orEmpty())
         }
         appContext?.let { context ->
-            runCatching { TitleVideoSettingsStore.capture(context, current.metadata, previous, videoSettingsOverride) }
+            runBestEffort { TitleVideoSettingsStore.capture(context, current.metadata, previous, videoSettingsOverride) }
         }
         if (previous != null) completed.addLast(current.copy(status = status, replacingSource = false))
         handle = null
@@ -796,7 +797,7 @@ object BackgroundPlaybackSession {
         if (now - lastTitleSettingsSave >= 1_000L) {
             lastTitleSettingsSave = now
             appContext?.let { context ->
-                runCatching { TitleVideoSettingsStore.capture(context, snapshot.value.metadata, player, videoSettingsOverride) }
+                runBestEffort { TitleVideoSettingsStore.capture(context, snapshot.value.metadata, player, videoSettingsOverride) }
             }
         }
         val current = snapshot.value
@@ -1190,7 +1191,7 @@ object BackgroundPlaybackSession {
         DisplaySwitchPlayIntent.cancel(previous)
         subtitleReplacementIdentity = null
         appContext?.let { context ->
-            runCatching { TitleVideoSettingsStore.capture(context, snapshot.value.metadata, previous, videoSettingsOverride) }
+            runBestEffort { TitleVideoSettingsStore.capture(context, snapshot.value.metadata, previous, videoSettingsOverride) }
         }
         // The next start of any title compares "changed in this session" against what is stored then.
         TitleVideoSettingsStore.endSession()

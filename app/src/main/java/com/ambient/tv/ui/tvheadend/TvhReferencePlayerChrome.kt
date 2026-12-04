@@ -58,6 +58,7 @@ import com.ambient.tv.ui.player.TvPlayerSeekBar
 import com.ambient.tv.ui.player.PlayerTimelineSlot
 import com.ambient.tv.ui.player.PlayerOsdProgressTrack
 import com.ambient.tv.ui.player.rememberPlayerTimelineDuration
+import com.ambient.tv.util.runBestEffort
 
 /** TVHeadend OSD rendered with the same chrome hierarchy and controls as the Plex/Jellyfin player. */
 @Composable
@@ -361,7 +362,7 @@ fun BoxScope.TvhReferencePlayerChrome(
                                 com.ambient.tv.ui.player.BackgroundPlaybackSession.userSeek()
                                 com.ambient.tv.livetv.LiveTimeshift.seekHandler?.invoke(null)
                                 // The player restarts at the live edge; continue from play/pause.
-                                runCatching { playFocusRequester.requestFocus() }
+                                runBestEffort { playFocusRequester.requestFocus() }
                             },
                             enabled = liveJumpActive,
                             osd = com.ambient.tv.ui.player.OsdButton.GO_LIVE,

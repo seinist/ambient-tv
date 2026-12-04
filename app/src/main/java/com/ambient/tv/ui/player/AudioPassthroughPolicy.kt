@@ -6,6 +6,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import com.ambient.tv.util.runBestEffort
 
 data class AudioPassthroughDecision(
     val requested: Boolean,
@@ -266,7 +267,7 @@ internal const val AUDIO_ROUTE_LOG_TAG = "audio-route"
 /** Writes an audio-route line to logcat (`adb logcat -s audio-route`) and, while diagnostics
  * are on, to the diagnostic file. */
 internal fun logAudioRouteLine(line: String) {
-    runCatching { android.util.Log.i(AUDIO_ROUTE_LOG_TAG, line) }
+    runBestEffort { android.util.Log.i(AUDIO_ROUTE_LOG_TAG, line) }
     com.ambient.tv.diagnostics.DiagnosticLog.log(com.ambient.tv.diagnostics.DiagnosticLevel.INFO, AUDIO_ROUTE_LOG_TAG, line,
         deduplicate = false)
 }

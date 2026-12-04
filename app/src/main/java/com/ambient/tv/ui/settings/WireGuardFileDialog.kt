@@ -32,6 +32,7 @@ import com.ambient.tv.data.files.FileSource
 import com.ambient.tv.data.files.DeviceStorageRoot
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 internal enum class WireGuardBrowseBack { Up, Roots, Dismiss }
@@ -164,7 +165,7 @@ internal fun TextFileImportDialog(
         delay(80)
         val back = returnFocusKey?.let(itemFocus::get)
         returnFocusKey = null
-        if (back == null || !runCatching { back.requestFocus() }.getOrDefault(false)) runCatching { first.requestFocus() }
+        if (back == null || !runCatching { back.requestFocus() }.getOrDefault(false)) runBestEffort { first.requestFocus() }
     }
 
     AppDialog(

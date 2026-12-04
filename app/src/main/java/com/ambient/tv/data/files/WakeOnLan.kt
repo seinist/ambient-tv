@@ -25,7 +25,8 @@ class WakeOnLan {
     private var hosts: com.ambient.tv.connectivity.HostConnectivity? = null
     private val wolManager: WolManager?
     private val directSend: (suspend (String, String, Int) -> Unit)?
-    private val retryCount: () -> Int
+    /** Wake cycles for a machine key: its own wait, else the default for all servers. */
+    private val retryCount: (machine: String) -> Int
     private val machines: com.ambient.tv.wol.WakeMachines?
     private val notices: com.ambient.tv.notifications.WakeNoticeTracker
 
@@ -36,7 +37,7 @@ class WakeOnLan {
         this.machines = machines
         this.notices = WakeNotices
         this.directSend = null
-        this.retryCount = { preferences.wolRetryCount }
+        this.retryCount = preferences::wolRetryCountFor
     }
 
     /** Test seam: sends UDP directly without WolManager coalescing. */
@@ -49,7 +50,7 @@ class WakeOnLan {
         this.machines = null
         this.notices = notices
         this.directSend = directSend
-        this.retryCount = retryCount
+        this.retryCount = { retryCount() }
     }
 
     private val lastOnline = ConcurrentHashMap<String, Long>()
@@ -85,7 +86,7 @@ class WakeOnLan {
         val machine = machineKey(source)
         val member = "files:${source.id}"
         val window = source.wolWaitSeconds.coerceIn(10, 180) * 1000L
-        val budget = com.ambient.tv.wol.wakeBudgetMs(retryCount(), window)
+        val budget = com.ambient.tv.wol.wakeBudgetMs(retryCount(machine), window)
         // On mobile data without a tunnel (or with the NAS outside this network) nothing can be
         // sent: no wake card and countdown, the notice says why.
         if (wolManager?.wakePossible(source.wolMac, source.host, source.host.takeIf { source.wireGuard },
@@ -93,28 +94,52 @@ class WakeOnLan {
             if (manual) return false
             throw java.net.SocketTimeoutException("Wake not possible from this network")
         }
+        // One wake per machine: a NAS share on the Plex/Jellyfin server joins a wake that one of
+        // its services (or a button) already runs instead of sending its own packets.
+        val registry = com.ambient.tv.wol.MachineWakeSessions.registry
+        registry.current(machine)?.let { running ->
+            val awake = registry.await(running) == com.ambient.tv.wol.MachineWakeResult.AWAKE &&
+                awaitOnline(source, window)
+            if (awake) { rememberOnline(source); return true }
+            if (manual) return false
+            throw java.net.SocketTimeoutException("Wake timeout")
+        }
         if (manual) {
             if (!notices.tryBegin(machine, "files", source.name, member, budget)) return false
         } else notices.begin(machine, "files", source.name, member, budget)
         return withCancellableWake(machine) {
         try {
-        val ready = wakeWithRetries(
-            retries = retryCount(),
-            windowMs = source.wolWaitSeconds.coerceIn(10, 180) * 1000L,
-            pollMs = 1500L,
-            send = { attempt ->
-                send(
-                    mac = source.wolMac,
-                    broadcast = source.wolBroadcast,
-                    port = source.wolPort,
-                    wireGuardHost = source.host.takeIf { source.wireGuard },
-                    retry = manual || attempt > 0,
-                )
-            },
-            reachable = { online(source) },
-            onAnswered = { wolManager?.machineAnswered(source.wolMac) },
-            onSent = { attempt, attempts -> notices.sent(machine, attempt, attempts, window) },
-        )
+        val session = registry.start(machine, budget) { report ->
+            val cycles = com.ambient.tv.wol.wakeCycles(retryCount(machine))
+            val answered = wakeWithRetries(
+                retries = retryCount(machine),
+                windowMs = window,
+                pollMs = 1500L,
+                send = { attempt ->
+                    send(
+                        mac = source.wolMac,
+                        broadcast = source.wolBroadcast,
+                        port = source.wolPort,
+                        wireGuardHost = source.host.takeIf { source.wireGuard },
+                        retry = manual || attempt > 0,
+                    )
+                },
+                reachable = { online(source) },
+                onAnswered = { wolManager?.machineAnswered(source.wolMac) },
+                onSent = { attempt, attempts ->
+                    report(attempt + 1, cycles, window)
+                    notices.sent(machine, attempt, attempts, window)
+                },
+            )
+            if (answered) com.ambient.tv.wol.MachineWakeResult.AWAKE else com.ambient.tv.wol.MachineWakeResult.TIMED_OUT
+        }
+        val ready = try {
+            registry.await(session) == com.ambient.tv.wol.MachineWakeResult.AWAKE && awaitOnline(source, window)
+        } catch (cancelled: CancellationException) {
+            // This wake was cancelled: its packets and wait stop as well.
+            session.cancel()
+            throw cancelled
+        }
         if (!ready) throw java.net.SocketTimeoutException("Wake timeout")
         rememberOnline(source)
         notices.finish(machine, "files", success = true, member = member)
@@ -131,6 +156,16 @@ class WakeOnLan {
 
     /** Light TCP probe used by resume connectivity. */
     suspend fun isReachable(source: FileSource): Boolean = online(source)
+
+    /** After its machine woke, the share's own service may need a moment longer. */
+    private suspend fun awaitOnline(source: FileSource, windowMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + windowMs
+        while (true) {
+            if (online(source)) return true
+            if (System.currentTimeMillis() >= deadline) return false
+            kotlinx.coroutines.delay(1_500L)
+        }
+    }
 
     suspend fun send(
         mac: String,

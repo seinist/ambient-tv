@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="frame_transport_prefer_resident">Zero-Copy bevorzugen (experimentell)</string>
-    <string name="frame_transport_hint">Gilt beim erneuten Öffnen der Wiedergabe. Geeignete Vulkan-RGB-Verarbeitung ist bis 4K möglich. Ungeeignete Formate oder Filter verwenden Copy-back. Eine feste Auswahl hat Vorrang vor dem SVP-Bildtransport. Für SVP gilt eine eigene Auflösungsgrenze.</string>
+    <string name="frame_transport_hint">Gilt beim erneuten Öffnen der Wiedergabe. Automatisch hält SDR-Video und SVP bei Vulkan auf der GPU (Zero-Copy), wenn das Gerät es kann. Geeignete Vulkan-RGB-Verarbeitung ist bis 4K möglich. Ungeeignete Formate, CPU-Filter und Deinterlacing auf der CPU verwenden Copy-back; Shader-Filter laufen auf der GPU. Eine feste Auswahl hat Vorrang vor dem SVP-Bildtransport. Für SVP gilt eine eigene Auflösungsgrenze.</string>
     <string name="frame_transport_active_resident">GPU-residente Decoder- und Filterframes</string>
     <string name="frame_transport_active_copy">Aktiver Bildtransport: Copy-back</string>
     <string name="frame_transport_svp_override">Der Bildtransport wird unter Ausgabe ausgewählt.</string>
@@ -9,4 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: GPU-Oberfläche initialisiert; der Player steuert den Bildtransport.</string>
     <string name="frame_transport_media3_auto">Media3: automatischer Bildtransport; keine manuelle Copy-back-Auswahl.</string>
     <string name="frame_transport_gpu_denoise">Entrauschen · GPU / CPU-Fallback</string>
+    <string name="frame_transport_rgb_chroma_idle">Das Bild kommt auf diesem Weg als RGB an: Farbskalierung und Chroma-Filter wirken nicht, Helligkeitsfilter laufen direkt auf der GPU.</string>
 </resources>

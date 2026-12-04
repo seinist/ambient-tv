@@ -43,4 +43,11 @@
     <string name="moonlight_clipboard_empty">Kein neuer Text empfangen oder Zwischenablage nicht verfügbar.</string>
     <string name="moonlight_clipboard_copied">Text in lokale Zwischenablage kopiert.</string>
     <string name="moonlight_clipboard_unsupported">Die bidirektionale Zwischenablage erfordert einen kompatiblen Foundation-Sunshine-Host mit aktivierter Zwischenablage.</string>
+    <string name="moonlight_touch_title">Touch-Steuerung</string>
+    <string name="moonlight_touch_mouse">Maus am Finger</string>
+    <string name="moonlight_touch_trackpad">Trackpad</string>
+    <string name="moonlight_touch_native">Nativer Touchscreen</string>
+    <string name="moonlight_touch_hint">Tippen klickt, langes Drücken oder Zwei-Finger-Tippen klickt rechts, zwei Finger scrollen. Trackpad: tippen, erneut berühren und bewegen zum Ziehen. Nativer Touch braucht einen virtuellen Touchscreen auf dem PC. Gilt sofort.</string>
+    <string name="moonlight_launch_rejected">Sunshine konnte „%1$s“ nicht starten (Fehler %2$d). Meist steht auf dem PC kein Bildschirm oder Video-Encoder zur Verfügung; Details stehen im Sunshine-Log.</string>
+    <string name="moonlight_launch_dropped">Sunshine hat den Start von „%1$s“ abgebrochen oder ist nicht mehr erreichbar. Prüfe, ob Sunshine läuft, und sieh ins Sunshine-Log.</string>
 </resources>

@@ -36,7 +36,7 @@ class GameRomCopyConsistencyTest {
                 val out = ByteArrayOutputStream()
                 val accepted = if (initial > 0) final == 17L else final <= 0L || final == 17L
                 val run = { copyGameMedia(source, 17, 17, exact, out, {}, {}) }
-                if (accepted) assertEquals(17L, run()) else assertThrows(IOException::class.java) { run() }
+                if (accepted) assertEquals(17L, run()) else assertThrows(IOException::class.java) { val _ = run() }
                 assertEquals(2, source.stats)
                 assertArrayEquals(ByteArray(17) { it.toByte() }, out.toByteArray())
                 assertEquals(if (!exact && initial > 0) 17L else 18L, source.end)

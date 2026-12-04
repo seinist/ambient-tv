@@ -22,6 +22,7 @@
     <string name="notice_vpn_connected">VPN-Verbindung hergestellt</string>
     <string name="wg_test_ok">WireGuard-Test erfolgreich: Der Server hat den Handshake beantwortet</string>
     <string name="notice_vpn_failed">VPN-Verbindung unterbrochen oder nicht verfügbar</string>
+    <string name="notice_vpn_config_missing">WireGuard ist für diese Systeme eingeschaltet, aber nicht vollständig eingerichtet (Konfiguration oder privater Schlüssel fehlt, z. B. nach einem Backup ohne Zugangsdaten): Konfiguration neu importieren oder ausschalten</string>
     <string name="notice_vpn_stopped">VPN getrennt</string>
     <string name="notice_network">Netzwerk</string>
     <string name="notice_network_lost">Keine Netzwerkverbindung</string>
@@ -49,7 +50,7 @@
     <string name="notice_compatibility_starting">Kompatibler Stream wird gestartet …</string>
     <string name="notice_audio_restarting">Audiowiedergabe wird neu gestartet …</string>
     <string name="notice_hdr_on_sdr">HDR-Video auf einem Display ohne HDR: Farben können blass wirken. MPV (GPU-Ausgabe) rechnet sauber auf SDR um.</string>
-    <string name="notice_svp_set_to">Bewegungsglättung wurde auf %1$s gestellt.</string>
+    <string name="notice_svp_set_to">Leistung reichte nicht – läuft jetzt mit %1$s weiter.</string>
     <string name="notice_deinterlace_set_yadif">Deinterlacing wurde auf Yadif gestellt.</string>
     <string name="notice_deinterlace_turned_off">Deinterlacing wurde ausgeschaltet.</string>
     <string name="notice_upscaler_set_lanczos">Hochskalierung wurde auf Lanczos gestellt.</string>
@@ -57,7 +58,7 @@
     <string name="notice_watched_not_saved">Konnte auf dem Server nicht als gesehen markiert werden</string>
     <string name="notice_switched_to_vlc">Wiedergabe wechselt auf VLC</string>
     <string name="notice_switched_to_mpv">Wiedergabe wechselt auf MPV</string>
-    <string name="notice_vulkan_unavailable">Vulkan nicht verfügbar – Standard-Videoausgabe wird verwendet</string>
+    <string name="notice_vulkan_unavailable">Bild läuft über die Standard-Ausgabe weiter.</string>
     <string name="notice_sleep_stopped">Sleep-Timer hat die Wiedergabe beendet</string>
     <string name="notice_stream_http_error">Wiedergabe beendet: Der Stream-Server antwortet mit HTTP %1$s</string>
     <string name="notice_children_failed">Staffeln und Episoden konnten nicht geladen werden</string>
@@ -69,4 +70,5 @@
     <string name="notice_recording_failed">Aufnahme fehlgeschlagen</string>
     <string name="notice_switched_to_media3">Wiedergabe wird mit Media3 erneut versucht</string>
     <string name="notice_wake_remaining">Noch höchstens etwa %1$d s</string>
+    <string name="notice_login_rejected">Anmeldung abgelehnt: Benutzer, Passwort oder Zugang in den Einstellungen prüfen. Neu verbinden hilft hier nicht.</string>
 </resources>

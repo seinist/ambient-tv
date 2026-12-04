@@ -22,6 +22,7 @@ import com.ambient.tv.spotify.SpotifyRepository
 import com.ambient.tv.ui.UiLocaleContext
 import com.ambient.tv.connectivity.ResumeConnectivityMonitor
 import com.ambient.tv.ui.performance.PerformanceProfileResolver
+import com.ambient.tv.util.runBestEffort
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -156,6 +157,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
     override fun onTrimMemory(level: Int) {
         // Set before super: Application.onTrimMemory dispatches to Coil's registered callback.
         lastTrimLevel = level
+        com.ambient.tv.diagnostics.SystemConditionLog.trimMemory(level)
         if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             Timber.i("Memory warning in foreground: level=%d, artwork cache %d/%d KiB", level,
                 (coil3.SingletonImageLoader.get(this).memoryCache?.size ?: 0L) / 1024L,
@@ -200,14 +202,18 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         // Clean private abandoned two-pass media after process death. The
         // directory lock prevents another live process losing its source.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-            runCatching { com.ambient.tv.ui.player.backend.HdrSceneStorage.initialize(java.io.File(noBackupFilesDir, "hdr-scene")) }
+            runBestEffort { com.ambient.tv.ui.player.backend.HdrSceneStorage.initialize(java.io.File(noBackupFilesDir, "hdr-scene")) }
         }
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEBUG || BuildConfig.LOGCAT_DIAGNOSTICS) {
             Timber.plant(Timber.DebugTree())
         }
         // Optional file log for release builds; plants its own Timber tree (Settings → Diagnostics).
         com.ambient.tv.diagnostics.DiagnosticLog.init(this, preferences.diagnosticLogEnabled)
         com.ambient.tv.modules.SystemModuleHost.logState()
+        // Main-thread hangs (e.g. while a game stops) are logged with the main thread's stack.
+        com.ambient.tv.diagnostics.MainThreadStallWatchdog.start()
+        // Device benchmarking from adb; registered only in LOGCAT_DIAGNOSTICS builds.
+        com.ambient.tv.diagnostics.DiagnosticImageReceiver.register(this)
         // Written into a crash report; engine and source only, never URLs or titles.
         com.ambient.tv.diagnostics.CrashReports.playbackDescription = {
             val snapshot = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value

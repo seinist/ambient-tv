@@ -164,7 +164,7 @@ class SectionGridFocusTest {
             }
         }
         rule.waitForIdle()
-        tile("A0").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        tile("A0").performSemanticsAction(SemanticsActions.RequestFocus) { val _ = it() }
         rule.waitForIdle()
         tile("A0").assertIsFocused()
         rule.runOnIdle { films.offscreenReads = 0 }

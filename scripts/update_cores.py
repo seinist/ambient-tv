@@ -16,6 +16,7 @@ from update_external_libraries import github_repo
 from core_update_download import fetch_core_source as get_bytes, SourceDownloadBudget
 from svp_dependency import apply_files
 from core_build_policy import unique_catalog_object, validate_catalog, validate_update_ref
+from core_update_build import validate_core_builds
 from core_update_preflight import (required_entrypoints, preflight_public_profiles,
                                    public_profiles, prepare_public_source, validate_checkout_links)
 
@@ -399,10 +400,16 @@ def main() -> int:
         if retained and audit_core_pins(retained):
             print("Retained core source audit failed; no pins were written.")
             return 1
+        proposed = render_cores(catalog, latest, engine_update)
+        try:
+            validate_core_builds(ROOT, json.loads(proposed), {core["core"] for core in selected})
+        except (OSError, ValueError) as error:
+            print(f"Native core validation failed; no pins were written. {error}", file=sys.stderr)
+            return 1
     if (changed or engine_changed) and args.apply:
-        apply_files({path: render_cores(catalog, latest, engine_update)}, {path: original})
+        apply_files({path: proposed}, {path: original})
         print("Updated core pins: " + ", ".join(changed + (["melondsds.engine"] if engine_changed else [])))
-        print("No native build performed. Review, commit and push to main for signed releases.")
+        print("Review, commit and push to main for signed releases.")
     elif changed or engine_changed:
         print("Updates available. Apply with: ./build.sh cores-update" + (f" {args.cores}" if args.cores else ""))
     else:

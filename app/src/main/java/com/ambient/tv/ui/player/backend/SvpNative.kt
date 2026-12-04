@@ -66,6 +66,7 @@ internal object SvpNative {
     /** Process-wide diagnostics; called only after updateGate confirmed the library. */
     external fun enabled(): Boolean
     external fun interpolatedFrames(): Long
+    private external fun settledCount(): Long
     external fun gpuFrames(): Long
     private external fun residentOutputs(): Long
     private external fun hdrResidentOutputs(): Long
@@ -80,4 +81,7 @@ internal object SvpNative {
     /** Process-wide synthesized frames, or null while the library is not loaded. */
     @Synchronized
     fun interpolatedFramesOrNull(): Long? = if (loaded) runCatching { interpolatedFrames() }.getOrNull() else null
+
+    /** Process-wide count of SVP engines that settled; null without the library or on older builds. */
+    fun settledCountOrNull(): Long? = if (loaded) runCatching { settledCount() }.getOrNull() else null
 }

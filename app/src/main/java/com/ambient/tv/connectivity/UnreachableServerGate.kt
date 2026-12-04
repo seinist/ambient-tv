@@ -80,6 +80,7 @@ class UnreachableServerGate @Inject constructor(
     private val machines: WakeMachines,
     private val machineWake: MachineWake,
     private val browseReconnects: BrowseReconnects,
+    private val connections: ServerConnections,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val revision = MutableStateFlow(0)
@@ -156,12 +157,16 @@ class UnreachableServerGate @Inject constructor(
      * Only pause in-flight services; healthy providers must remain connected.
      */
     fun cancelStartupWake() {
-        if (!current().waking) return
+        val sessionsRunning = com.ambient.tv.wol.MachineWakeSessions.progress.value.isNotEmpty()
+        if (!current().waking && !sessionsRunning) return
         synchronized(retryLock) { retryJobs.values.toList() }.forEach { it.cancel() }
         if (com.ambient.tv.server.isInFlightConnectState(plex.state.value)) plex.cancelStartupWake()
         if (com.ambient.tv.server.isInFlightConnectState(jellyfin.state.value)) jellyfin.cancelStartupWake()
         if (com.ambient.tv.server.isInFlightConnectState(emby.state.value)) emby.cancelStartupWake()
         if (com.ambient.tv.server.isInFlightConnectState(tvheadend.state.value)) tvheadend.cancelStartupWake()
+        // Last: the shared machine wakes run apart from the connects that joined them, and a
+        // joined connect must see its own cancellation, not a wake that merely ended.
+        com.ambient.tv.wol.MachineWakeSessions.cancelAll()
         refresh()
     }
 
@@ -189,6 +194,8 @@ class UnreachableServerGate @Inject constructor(
             tvheadend.cancelStartupWake()
             cancelled = true
         }
+        // Last (see cancelStartupWake): stops the packets and the wait shared by the machine's services.
+        if (com.ambient.tv.wol.MachineWakeSessions.cancel(machine)) cancelled = true
         if (cancelled) refresh()
         return cancelled
     }
@@ -383,13 +390,7 @@ class UnreachableServerGate @Inject constructor(
         else -> false
     }
 
-    private suspend fun reconnectService(system: String): Boolean = when (system) {
-        "plex" -> plex.reconnect()
-        "jellyfin" -> jellyfin.reconnect()
-        "emby" -> emby.reconnect()
-        "tvheadend" -> tvheadend.reconnect()
-        else -> false
-    }
+    private suspend fun reconnectService(system: String): Boolean = connections.ensure(system, ConnectReason.MANUAL)
 
     private fun allowWakeRetryFor(system: String) = when (system) {
         "plex" -> plex.allowWakeRetry()

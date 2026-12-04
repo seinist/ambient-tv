@@ -1,5 +1,6 @@
 package com.ambient.tv.games
 
+import com.ambient.tv.util.runBestEffort
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -141,7 +142,7 @@ internal class GameCoreSlotTransaction(
             throw failure
         }
         // Cleanup is not part of commit. A later access retries it if needed.
-        runCatching { clean(committed) }
+        runBestEffort { clean(committed) }
     }
 
     private fun stagedPair(partial: File, stagedInfo: File): Pair<Path, Path> {

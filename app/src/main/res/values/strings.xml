@@ -776,7 +776,6 @@
     <string name="telegram_media_selection_title">When selecting a post</string>
     <string name="telegram_media_selection_hint">Monogram only. Directly playable posts; YouTube links and photos open the post page.</string>
     <string name="settings_tvh_auto_wake">Wake TVHeadend automatically</string>
-    <string name="settings_tvh_auto_wake_hint">Wakes the server when unreachable.</string>
     <string name="settings_screensaver_mode_media">Media</string>
     <string name="settings_screensaver_date">Show date</string>
     <string name="settings_screensaver_date_hint">Shows the current date below the clock.</string>
@@ -1036,6 +1035,7 @@
     <string name="reason_host">address %1$s not found</string>
     <string name="reason_tls">HTTPS/certificate error, check the HTTPS setting</string>
     <string name="reason_unreachable">no connection to %1$s (server off, wrong port or firewall)</string>
+    <string name="reason_outside_home">%1$s is only reachable at home (turn on the VPN or join the home Wi-Fi)</string>
     <string name="reason_timeout">%1$s did not answer in time</string>
     <string name="reason_not_local">address outside the local network while “Local network only” is on</string>
     <string name="reason_vpn">WireGuard tunnel failed: %1$s</string>
@@ -1755,6 +1755,9 @@
     <string name="diagnostics_log_hint">Records errors and crashes.</string>
     <string name="diagnostics_log_enabled">Write error log</string>
     <string name="diagnostics_log_enabled_hint">Up to 3 MB.</string>
+    <string name="diagnostics_log_verbose">Detailed log (30 min)</string>
+    <string name="diagnostics_log_verbose_hint">Also records MPV, Media3 and audio events in detail. Switches itself off after 30 minutes or when the app restarts; may cost some performance while on.</string>
+    <string name="diagnostics_log_verbose_remaining">On · %1$d min left</string>
     <string name="diagnostics_log_size">Current size: %1$s</string>
     <string name="diagnostics_export">Download log (ZIP)</string>
     <string name="diagnostics_clear">Clear log</string>
@@ -1947,7 +1950,7 @@
     <string name="sleep_trigger_input">Without input</string>
     <string name="search_source_partial">%1$s: search results are incomplete. Some sources or sections could not be searched.</string>
     <string name="wol_network_unavailable">Wake-on-LAN unavailable: no LAN/Wi-Fi connection or active WireGuard route to this system.</string>
-    <string name="wol_not_local_network">Not woken: %1$s is not in this device\'s local network (for example on the road).</string>
+    <string name="wol_not_local_network">Not woken: %1$s is not in this device\'s local network (for example on the road). Turn on the VPN or join the home Wi-Fi.</string>
     <string name="settings_live_tv_title">Live TV</string>
     <string name="settings_page_live_tv_hint">Timeshift, recordings and programme reminders for live TV.</string>
     <string name="settings_live_reminders">Programme reminders</string>
@@ -1998,6 +2001,8 @@
     <string name="settings_next_up_credits_delay_hint">Countdown during credits. Back cancels.</string>
     <string name="next_up_keep_watching">Keep watching (Back)</string>
     <string name="audio_output_release_pending">Closing the previous player…</string>
+    <string name="player_svp_warmup">Preparing motion smoothing …</string>
+    <string name="player_svp_ready">Motion smoothing active</string>
     <string name="audio_output_release_failed">The previous player could not be closed.</string>
     <string name="audio_output_config_failed">The audio output could not be configured.</string>
     <string name="settings_display_allow_high_double">Allow 100/120 Hz (50→100, 60→120 Hz)</string>
@@ -2023,7 +2028,7 @@
     <string name="live_profiles_audio_inherits">Inherits from Audio profiles until you change something here.</string>
     <string name="live_profiles_deinterlace_overrides">Overrides the Tvheadend default.</string>
     <string name="settings_clock_title">Clock</string>
-    <string name="settings_page_clock_hint">Time and date in the header, on the home screen and in the player</string>
+    <string name="settings_page_clock_hint">Time, date and network icon in the header, on the home screen and in the player</string>
     <string name="settings_clock_display">Show</string>
     <string name="settings_clock_display_off">Off</string>
     <string name="settings_clock_display_home">Home screen only</string>
@@ -2323,9 +2328,6 @@
     <string name="accent_state_preview_selected">Selected</string>
     <string name="accent_state_preview_both">Both</string>
     <string name="player_seek_target">Target: %1$s</string>
-    <string name="settings_wake_on_open_title">Wake when opening an offline system</string>
-    <string name="settings_wake_on_open_for">Wake %1$s on open</string>
-    <string name="settings_wake_on_open_hint">Only when entering this offline system. Works even when automatic WOL is off.</string>
     <string name="input_mapping_ui_title">Menu controls</string>
     <string name="input_mapping_ui_hint">Remote, controller and keyboard buttons in menus</string>
     <string name="input_mapping_player_title">Playback controls</string>
@@ -2452,4 +2454,7 @@
     <string name="handheld_video_keep_zoom">Keep zoom between videos</string>
     <string name="handheld_video_keep_zoom_hint">Retain the crop while switching videos in the same playback session.</string>
     <string name="handheld_video_reset_crop">Reset picture crop</string>
+    <string name="wg_key_missing">WireGuard private key is missing (e.g. after a backup without credentials). Import the configuration again.</string>
+    <string name="settings_import_missing_credentials">Settings imported, but without credentials for: %1$s. Sign in there again or import the VPN again.</string>
+    <string name="home_connection_problems_title">Connection problems</string>
 </resources>

@@ -82,6 +82,7 @@ import androidx.compose.animation.fadeOut
 import com.ambient.tv.ui.player.LocalVisibleBackgroundVideo
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
 import com.ambient.tv.ui.theme.menuFocusMotion
+import com.ambient.tv.util.runBestEffort
 
 @Composable
 fun PageBackground(modifier: Modifier = Modifier) {
@@ -203,12 +204,15 @@ fun PageUtilityBar(
                 iconOnly = true,
                 onClick = { restoreSettings = true; onSettings() },
             )
+            com.ambient.tv.notifications.NetworkStatusIcon(Modifier.downAction(onDown), clockShown = clockVisible)
             // Detail pages use this rail instead of PageHeader. They follow the same
             // clock setting, while the buttons keep their full touch/focus targets.
             if (clockVisible) {
                 // A real, fixed gap keeps tall date/weather layouts from crowding the controls.
                 if (!handheld) Spacer(Modifier.width(HeaderActionClockGapTv))
                 HeaderClock(Modifier.testTag("utility-header-clock"), leadingPadding = if (handheld) 8.dp else 0.dp)
+                com.ambient.tv.notifications.NetworkStatusIcon(Modifier.padding(start = 8.dp).downAction(onDown),
+                    slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER)
             }
         }
     }
@@ -270,7 +274,12 @@ fun PageHeader(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // On a phone the full-width clock row keeps long dates and large type away from
         // page actions. It is real layout space, so it never covers the first content row.
-        if (handheld && clockVisible) HeaderClock(Modifier.align(Alignment.End))
+        // The network icon sits in this row beside the clock, on the side the clock settings choose.
+        if (handheld && clockVisible) Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            com.ambient.tv.notifications.NetworkStatusIcon()
+            HeaderClock()
+            com.ambient.tv.notifications.NetworkStatusIcon(slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER)
+        }
         DeviceActionRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = if (handheld) Alignment.CenterVertically else Alignment.Top) {
             // The title yields to the actions, so a long library or folder name ellipsizes instead of pushing them out.
@@ -281,6 +290,9 @@ fun PageHeader(
             val actionsWithStatus: @Composable RowScope.() -> Unit = {
                 offlineStatus?.let { OfflineStatusLabel(it, Modifier.padding(end = 6.dp)) }
                 actions()
+                // Last header action, beside clock and weather: opens the network panel. On a phone
+                // with a clock row it lives there instead.
+                if (!(handheld && clockVisible)) com.ambient.tv.notifications.NetworkStatusIcon(clockShown = clockVisible)
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalPageHeaderActions provides true) {
             if (handheld) Row(Modifier.weight(1f).focusRequester(actionFocus).browseFocusTarget("page-actions", content = false).focusRestorer().downTo(focusChain).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically, content = actionsWithStatus)
@@ -291,6 +303,8 @@ fun PageHeader(
             if (!handheld && clockVisible) {
                 Spacer(Modifier.width(HeaderActionClockGapTv))
                 HeaderClock(Modifier.align(Alignment.Top).testTag("page-header-clock"), leadingPadding = 0.dp)
+                com.ambient.tv.notifications.NetworkStatusIcon(Modifier.align(Alignment.Top).padding(start = 8.dp).downTo(focusChain),
+                    slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER)
             }
         }
     }
@@ -411,7 +425,7 @@ fun Modifier.pageContentUp(chain: PageFocusChain, target: () -> FocusRequester =
             if (requestedFocusDirection == FocusDirection.Up) {
                 cancelFocusChange()
                 if (!chain.requestPrevious(PageFocusLevel.CONTENT))
-                    runCatching { target().requestFocus() }
+                    runBestEffort { target().requestFocus() }
             }
         }
     }
@@ -535,7 +549,7 @@ fun PageChipRow(
             if (!focusHold.confirmedChipHasFocus && (focusHold.hasConfirmedChip || !chipsFocused)) {
                 if (!focusHold.restoreConfirmedChip() &&
                     !runCatching { chain.chips.requestFocus() }.getOrDefault(false)) {
-                    runCatching { chain.selectedChip.requestFocus() }
+                    runBestEffort { chain.selectedChip.requestFocus() }
                 }
             }
             withFrameNanos { }

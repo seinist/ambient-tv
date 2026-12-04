@@ -118,8 +118,27 @@ internal fun mpvSharpeningAfterOverload(sharpening: String, loadedShaders: List<
     else -> null
 }
 
+internal enum class MpvOverloadStep { SVP, SHARPENING, OPTIONS, HDR, NONE }
+
 /**
- * One lighter step of the MPV picture options after an overload, after SVP and sharpening.
+ * What "reduce" lowers after an MPV overload. SVP Quality first steps down to the preset that held;
+ * otherwise sharpening and the heavy picture options go before SVP itself, so a user who chose
+ * motion smoothing keeps it while cheaper extras can absorb the overload.
+ */
+internal fun mpvOverloadStep(
+    svpActive: Boolean, svpQuality: Boolean, sharpeningReducible: Boolean,
+    optionsReducible: Boolean, hdrPassthrough: Boolean,
+): MpvOverloadStep = when {
+    svpActive && svpQuality -> MpvOverloadStep.SVP
+    sharpeningReducible -> MpvOverloadStep.SHARPENING
+    optionsReducible -> MpvOverloadStep.OPTIONS
+    svpActive -> MpvOverloadStep.SVP
+    hdrPassthrough -> MpvOverloadStep.HDR
+    else -> MpvOverloadStep.NONE
+}
+
+/**
+ * One lighter step of the MPV picture options after an overload, after sharpening (SVP comes later).
  * Super resolution, then the lavfi denoise/deblock filters, grain and a strong deband.
  * Null when nothing heavy is left; scalers have their own backoff.
  */
@@ -196,6 +215,13 @@ internal fun mpvSvpNativeOverloaded(bypassReason: Int, nativeCostUs: Long, secon
  */
 internal fun mpvRenderWarmupSeconds(fastSample: Boolean): Int = if (fastSample) 1 else 3
 
+/**
+ * Settling time before frame drops count once SVP starts: clocks ramp up, the GPU pipeline is
+ * built and motion analysis fills its history. Drops in this window are start-up, not overload.
+ * The immediate native bypass check is not affected.
+ */
+internal const val MPV_SVP_WARMUP_SECONDS = 4
+
 internal fun mpvRenderSampleSeconds(fastSample: Boolean, configuredSeconds: Int = 0): Double =
     if (configuredSeconds in 2..60) configuredSeconds.toDouble() else if (fastSample) 2.0 else 6.0
 
@@ -208,6 +234,17 @@ internal const val MPV_SVP_PROBE_MODE = "light"
 
 internal fun mpvSvpAppliedMode(requested: String, qualityCleared: Boolean): String =
     if (requested == "quality" && !qualityCleared) MPV_SVP_PROBE_MODE else requested
+
+/**
+ * Whether a passed quality probe still covers an edited option set. The probe runs
+ * [MPV_SVP_PROBE_MODE] with [svpProbeOptions], which drops the detail values (artifacts, scene,
+ * algorithm, block, overlap, pel, search). An edit of only those would repeat the identical
+ * probe, so its verdict stays; everything the probe does depend on asks for a new one.
+ */
+internal fun mpvSvpQualityProbeStillValid(before: MpvImageOptions, after: MpvImageOptions): Boolean =
+    before.svpMode == "quality" && after.svpMode == "quality" &&
+        before.frameTransport == after.frameTransport &&
+        svpProbeOptions(before.svp) == svpProbeOptions(after.svp)
 
 /**
  * Quality did not hold. Live options switch to the lighter preset that is still
@@ -263,8 +300,17 @@ internal fun mpvCopyBackNeeded(
     shaderKeys: Collection<String>,
     cpuFilters: Boolean,
     deinterlaceEnabled: Boolean,
+    rgbTwins: Boolean = false,
 ): Boolean = deinterlaceEnabled || cpuFilters ||
-    shaderKeys.any { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true }
+    shaderKeys.any { key -> MPV_IMAGE_SHADERS[key]?.let { mpvShaderNeedsReadableFrames(it, rgbTwins) } == true }
+
+/**
+ * A LUMA/CHROMA shader needs separate planes (copy-back) unless its RGB twin can run instead.
+ * [rgbTwins]: one RGB plane reaches the renderer, i.e. OpenGL MediaCodec zero-copy (external
+ * texture). Chroma-only shaders have no twin and keep asking for copy-back there.
+ */
+internal fun mpvShaderNeedsReadableFrames(shader: MpvShaderAsset, rgbTwins: Boolean): Boolean =
+    shader.requiresCopyBack && !(rgbTwins && mpvRgbTwin(shader, null) != MpvRgbTwin.NONE)
 
 
 /**
@@ -275,10 +321,16 @@ internal fun mpvCopyBackNeeded(
  * RGB-only MAIN/OUTPUT hooks (including GPU deblock) do not require copy-back.
  * FFmpeg denoise and SVP need CPU-accessible frames before their vf chain can be attached.
  */
-internal fun mpvStartupRequiresCopyBack(effective: MpvImageOptions): Boolean {
+internal fun mpvStartupRequiresCopyBack(effective: MpvImageOptions, rgbTwins: Boolean = false): Boolean =
+    mpvStartupRequiresCpuFrames(effective) ||
+        mpvImageShaderKeys(effective.normalized(), sdr = true).any { key ->
+            MPV_IMAGE_SHADERS[key]?.let { mpvShaderNeedsReadableFrames(it, rgbTwins) } == true
+        }
+
+/** The CPU part of [mpvStartupRequiresCopyBack]: FFmpeg denoise and SVP's vf chain. */
+internal fun mpvStartupRequiresCpuFrames(effective: MpvImageOptions): Boolean {
     val o = effective.normalized()
-    return (o.denoise != "off" && o.frameTransport != "resident") || o.svpMode != "off" ||
-        mpvImageShaderKeys(o, sdr = true).any { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true }
+    return (o.denoise != "off" && o.frameTransport != "resident") || o.svpMode != "off"
 }
 
 /**
@@ -295,7 +347,10 @@ internal fun mpvProcessingNeedsCopyBackReopen(
     deinterlaceEnabled: Boolean,
 ): Boolean = (plan.output == "gpu" && plan.zeroCopy || plan.vulkan && plan.residentInterop) &&
     decoderInUse?.trim() == "mediacodec" &&
-    if (plan.residentPlanes) cpuFilters || deinterlaceEnabled else mpvCopyBackNeeded(shaderKeys, cpuFilters, deinterlaceEnabled)
+    // Resident Vulkan (raw planes or RGB plane with RGB twins) runs every shader without copy-back.
+    if (plan.vulkan && plan.residentInterop) cpuFilters || deinterlaceEnabled
+    // OpenGL zero-copy is one RGB plane as well: shaders with RGB twins run there unchanged.
+    else mpvCopyBackNeeded(shaderKeys, cpuFilters, deinterlaceEnabled, rgbTwins = plan.zeroCopy)
 
 /**
  * A registered shader list can survive in Java while mpv has recreated the GL/Vulkan output.
@@ -710,7 +765,7 @@ internal fun effectiveMpvImageOptions(
     allowSvp: Boolean = false,
     cheapDefaults: Boolean = reducedEffects,
 ): MpvImageOptions {
-    val o = options.normalized().let { it.copy(svp = it.svp.withFrameTransport(it.frameTransport)) }
+    val o = options.normalized().let { it.copy(svp = it.svp.withFrameTransport(it.frameTransport, autoResident = true)) }
         .let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
     if (!reducedEffects && !cheapDefaults) return o
     val d = MpvImageOptions()

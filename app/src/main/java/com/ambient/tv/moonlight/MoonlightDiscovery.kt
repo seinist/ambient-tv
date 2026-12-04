@@ -3,6 +3,7 @@ package com.ambient.tv.moonlight
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
@@ -73,7 +74,7 @@ class MoonlightDiscovery @Inject constructor(@ApplicationContext context: Contex
         }
         awaitClose {
             synchronized(pending) { closed = true; pending.clear() }
-            runCatching { manager.stopServiceDiscovery(listener) }
+            runBestEffort { manager.stopServiceDiscovery(listener) }
         }
     }
 }

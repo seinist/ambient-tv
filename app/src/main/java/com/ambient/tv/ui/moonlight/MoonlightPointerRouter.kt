@@ -16,9 +16,38 @@ internal class MoonlightPointerRouter(private val engine: MoonlightStreamEngine,
     private var touchMouse = false
     private var touchFallback = false
     private var view: View? = null
+    /** Phone touch control; see [com.ambient.tv.moonlight.MoonlightStreamProfile.touchMode]. */
+    var touchMode: String = com.ambient.tv.moonlight.MoonlightStreamProfile.TOUCH_MOUSE
+        set(value) {
+            if (field != value) release()
+            field = value
+        }
+    /** Stream width divided by the surface width, for trackpad speed. */
+    var streamScale: Float = 1f
+    private var gestureMouse: MoonlightTouchMouse? = null
 
-    fun attach(target: View) { view = target }
+    fun attach(target: View) {
+        view = target
+        val metrics = target.resources.displayMetrics
+        val config = android.view.ViewConfiguration.get(target.context)
+        gestureMouse = MoonlightTouchMouse(
+            sink = object : MoonlightMouseSink {
+                override fun position(x: Int, y: Int, width: Int, height: Int) = engine.sendMousePosition(owner, x, y, width, height)
+                override fun move(dx: Int, dy: Int) = engine.sendMouseMove(owner, dx, dy)
+                override fun button(button: Int, pressed: Boolean) = engine.sendMouseButton(owner, pressed, button)
+                override fun scroll(clicks: Int) = engine.sendMouseScroll(owner, clicks)
+            },
+            slop = config.scaledTouchSlop.toFloat(),
+            scrollStep = 24f * metrics.density,
+            schedule = { delayMs, action ->
+                val runnable = Runnable(action)
+                target.postDelayed(runnable, delayMs)
+                ({ target.removeCallbacks(runnable) })
+            },
+        )
+    }
     fun release() {
+        gestureMouse?.cancel()
         contacts.forEach { (id, point) -> engine.sendTouchEvent(owner, 4, id, point.first, point.second, 0f) }
         contacts.clear()
         if (touchMouse) engine.sendMouseButton(owner, false, source = 1)
@@ -89,6 +118,24 @@ internal class MoonlightPointerRouter(private val engine: MoonlightStreamEngine,
         if (event.actionMasked == MotionEvent.ACTION_CANCEL) { release(); return true }
         val width = target.width.coerceAtLeast(1)
         val height = target.height.coerceAtLeast(1)
+        val mouse = gestureMouse
+        if (touchMode != com.ambient.tv.moonlight.MoonlightStreamProfile.TOUCH_NATIVE && mouse != null) {
+            mouse.trackpad = touchMode == com.ambient.tv.moonlight.MoonlightStreamProfile.TOUCH_TRACKPAD
+            mouse.scale = streamScale.takeIf { it.isFinite() && it > 0f } ?: 1f
+            val index = event.actionIndex
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> mouse.down(event.getPointerId(0), event.x, event.y, event.eventTime, width, height)
+                MotionEvent.ACTION_POINTER_DOWN -> mouse.pointerDown(event.getPointerId(index),
+                    event.getX(index), event.getY(index), event.eventTime)
+                MotionEvent.ACTION_MOVE -> mouse.move((0 until event.pointerCount).associate {
+                    event.getPointerId(it) to (event.getX(it) to event.getY(it))
+                }, width, height)
+                MotionEvent.ACTION_POINTER_UP -> mouse.pointerUp(event.getPointerId(index), event.eventTime)
+                MotionEvent.ACTION_UP -> mouse.up(event.getPointerId(0), event.eventTime)
+                else -> return false
+            }
+            return true
+        }
         fun send(index: Int, type: Byte) {
             val id = event.getPointerId(index)
             if (id !in 0..31) return

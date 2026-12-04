@@ -128,7 +128,9 @@ data class MpvAccelerationPlan(
         decoder == "software" -> "no"
         forceCopyBack -> hwdec
         residentDynamicHdr && (cpuFrames || deinterlace) -> "vulkan-copy"
-        (svpResident || residentInterop) && (cpuFrames || deinterlace) || residentInterop && !residentPlanes && copyBack -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
+        // Shaders never need copy-back on a resident Vulkan route: on raw planes the LUMA passes run,
+        // on the RGB plane their RGB twins (MpvRgbShaderAdapter.kt). Only CPU work needs readable frames.
+        (svpResident || residentInterop) && (cpuFrames || deinterlace) -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
         decoder == "vulkan" && (cpuFrames || deinterlace) -> if (preserveDynamicMetadata) "vulkan-copy" else "vulkan-copy,mediacodec-copy"
         vulkan -> hwdec
         copyBack || deinterlace -> "mediacodec-copy"
@@ -142,8 +144,8 @@ internal fun MpvAccelerationPlan.withSvpResident(
     options: MpvImageOptions, supported: Boolean, hdr: Boolean, hdrResidentAllowed: Boolean = false,
 ): MpvAccelerationPlan = copy(svpResident = supported && vulkan && decoder != "software" &&
     options.frameTransport != "copy" && (!hdr || hdrResidentAllowed) && options.svpMode != "off" && svpResidentRequested(options.svp) &&
-    options.denoise == "off" && options.deblock == "off" &&
-    mpvImageShaderKeys(options, sdr = !hdr).none { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true })
+    // Luma shaders follow SVP's RGB output through their RGB twins; chroma shaders have nothing to do there.
+    options.denoise == "off" && options.deblock == "off")
 
 /** Prefer explicit raw planes for plane-sensitive shaders and tagged HDR10+.
  * Native device, format, chroma and per-frame metadata checks remain authoritative.
@@ -154,6 +156,7 @@ internal fun MpvAccelerationPlan.withFrameTransport(
     dovi: Boolean = false, doviSupported: Boolean = false,
     preferDeinterlacePlanes: Boolean = false,
     nativeVulkanDecode: Boolean = false,
+    autoResident: Boolean = false,
 ): MpvAccelerationPlan {
     val o = options.normalized()
     if (o.frameTransport == "copy") {
@@ -167,10 +170,19 @@ internal fun MpvAccelerationPlan.withFrameTransport(
     }
     if (o.frameTransport == "resident" && vulkan && decoder == "vulkan" && (dovi || hdr10Plus))
         return copy(preserveDynamicMetadata = true)
-    val eligible = o.frameTransport == "resident" && supported &&
+    // Auto: an SDR picture on Vulkan with MediaCodec stays on the GPU when the native
+    // import is available; otherwise every frame is copied through system memory
+    // (slow at 4K). HDR keeps its established routes unless resident is chosen.
+    val residentRequested = o.frameTransport == "resident" ||
+        o.frameTransport == "auto" && autoResident && !hdr && !hdr10Plus && !dovi
+    val eligible = residentRequested && supported &&
         vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed || hdr10Plus && planesSupported && hdr10PlusSupported || dovi && planesSupported && doviSupported) && o.svpMode == "off"
     val requiresPlanes = (preferDeinterlacePlanes && planesSupported) || hdr10Plus || dovi || !mpvRgbResidentChromaCompatible(o) || mpvStartupRequiresCopyBack(o)
     val raw = eligible && planesSupported && requiresPlanes
+    // Plane shaders prefer raw planes where the device has them (exact LUMA/CHROMA passes); without
+    // them the RGB plane stays resident (luma twins run, chroma hooks idle) instead of copying every
+    // frame. Dynamic HDR metadata and CPU filters still need planes or copy-back.
+    val planesMandatory = hdr10Plus || dovi || mpvStartupRequiresCpuFrames(o)
     val dynamic = dovi || hdr10Plus
     if (o.frameTransport == "resident" && gpu && dynamic &&
         !(raw && (!dovi || doviSupported) && (!hdr10Plus || hdr10PlusSupported))) {
@@ -179,11 +191,11 @@ internal fun MpvAccelerationPlan.withFrameTransport(
         return dynamicHdrFallback(vulkan && nativeVulkanDecode && decoder != "software",
             cpuFrames = mpvStartupRequiresCopyBack(o))
     }
-    return copy(residentInterop = eligible && (!requiresPlanes || raw), residentPlanes = raw,
+    return copy(residentInterop = eligible && (!requiresPlanes || raw || !planesMandatory), residentPlanes = raw,
         residentHdr10Plus = raw && hdr10Plus && hdr10PlusSupported, residentDovi = raw && dovi && doviSupported)
 }
 
-/** The import performs YCbCr conversion on the GPU; separate chroma-plane hooks require a different route. */
+/** The import performs YCbCr conversion on the GPU; chroma scaling and chroma hooks only apply on planes. */
 internal fun mpvRgbResidentChromaCompatible(options: MpvImageOptions): Boolean =
     options.chromaScaler in setOf("bilinear", "lanczos")
 
@@ -197,6 +209,29 @@ internal fun MpvAccelerationPlan.dynamicHdrFallback(vulkanDecode: Boolean, cpuFr
         preserveDynamicMetadata = true)
 
 internal const val MPV_ZERO_COPY_HWDEC = "mediacodec,mediacodec-copy"
+
+/**
+ * SVP on ARM Mali GPUs runs on a half-size picture (2x2 averaged in the AHB conversion; mpv scales
+ * back up). Measured on a Mali-G57 at 1080p: full-size motion search alone took 250-610 ms per
+ * source pair and the VO ~16 ms per fresh frame, far beyond the 60 fps budget.
+ */
+internal fun mpvSvpHalfResident(svpResident: Boolean, vulkanDevice: String, nativeSupported: Boolean,
+    processingScale: Int = 0): Boolean =
+    svpResident && nativeSupported && when (processingScale) {
+        1 -> false
+        2 -> true
+        else -> vulkanDevice.contains("Mali", ignoreCase = true)
+    }
+
+/**
+ * On the half-size SVP route the GPU has no budget left for VO work: on a Mali-G57 CAS and deband
+ * cost ~10 ms per fresh frame and the Lanczos 2x upscale another ~10 ms, while SVP itself already
+ * uses ~60 % of the GPU at 60 fps. While SVP runs there they are skipped and the upscale is
+ * bilinear; the saved choice is untouched and applies again without SVP.
+ */
+internal fun mpvSvpGpuBudget(options: MpvImageOptions, halfRoute: Boolean): MpvImageOptions =
+    if (halfRoute && options.svpMode != "off") options.copy(sharpening = "off", deband = "off", scaler = "bilinear")
+    else options
 
 /** hwdec-current of a zero-copy plan that ended on copy-back: the AImageReader interop failed. */
 internal fun mpvZeroCopyInteropFailed(plan: MpvAccelerationPlan, hwdecCurrent: String?): Boolean =
@@ -454,4 +489,27 @@ internal fun mpvObservedFrameTransport(decoder: String?, format: String?, hwForm
     if (decoder == "mediacodec" && vulkanFrames && interop?.contains("mediacodec-") == true)
         return if (hwFormat in setOf("nv12", "p010", "p010le")) "ahb-planes" else "ahb-rgb"
     return null
+}
+
+/** Renderer input of one RGB plane (AHB import without raw planes, SVP resident output). */
+internal fun mpvRgbHardwareFormat(hwFormat: String?): Boolean =
+    hwFormat?.trim()?.lowercase()?.let { it.startsWith("rgb") || it.startsWith("bgr") } == true
+
+/** Number of shader passes from the RGB twins in mpv's `vo-passes` (see MpvRgbShaderAdapter.kt). */
+internal fun mpvRgbTwinPassCount(voPasses: String?): Int =
+    voPasses?.let { Regex(Regex.escape(MPV_RGB_DESC_SUFFIX)).findAll(it).count() } ?: 0
+
+/**
+ * Summary of mpv's `vo-passes` (JSON node) for fresh frames: total average GPU time per
+ * frame and the most expensive passes. Diagnostics only; null when absent or unparsable.
+ */
+internal fun mpvVoPassSummary(voPasses: String?, top: Int = 4): String? {
+    val fresh = voPasses?.substringAfter("\"fresh\"", "")?.substringBefore("\"redraw\"")?.takeIf { it.isNotBlank() }
+        ?: return null
+    val pass = Regex("\"desc\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"[^{}]*?\"avg\"\\s*:\\s*(\\d+)")
+    val passes = pass.findAll(fresh).map { it.groupValues[1] to it.groupValues[2].toLong() }.toList()
+    if (passes.isEmpty()) return null
+    val ms = { ns: Long -> "%.2f".format(java.util.Locale.ROOT, ns / 1e6) }
+    return "total=${ms(passes.sumOf { it.second })}ms passes=${passes.size} top=" +
+        passes.sortedByDescending { it.second }.take(top).joinToString(";") { (desc, ns) -> "${desc.take(40)}:${ms(ns)}" }
 }

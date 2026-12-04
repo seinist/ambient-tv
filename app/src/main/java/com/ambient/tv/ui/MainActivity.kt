@@ -7,6 +7,7 @@ import com.ambient.tv.R
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 
+import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.suspendResult
 import android.os.Bundle
 import android.os.SystemClock
@@ -191,6 +192,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     @Inject lateinit var wireGuardRoute: com.ambient.tv.vpn.WireGuardRouteController
+    @Inject lateinit var connectivityOverview: com.ambient.tv.connectivity.ConnectivityOverviewSource
     @Inject lateinit var appPreferences: AppPreferences
     @Inject lateinit var performanceProfileResolver: com.ambient.tv.ui.performance.PerformanceProfileResolver
     @Inject lateinit var plexRefreshBus: PlexRefreshBus
@@ -257,7 +259,7 @@ open class MainActivity : ComponentActivity() {
         // On Android 10/11 onUserLeaveHint enters explicitly; Android 12+ can auto-enter
         // smoothly via the continuously updated eligibility flag.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching { setPictureInPictureParams(pipParams) }
+            runBestEffort { setPictureInPictureParams(pipParams) }
         }
     }
 
@@ -511,7 +513,7 @@ open class MainActivity : ComponentActivity() {
         com.ambient.tv.ui.player.SleepSession.cancelStandbyRequest()
         registerInteraction()
         if (::appPreferences.isInitialized && com.ambient.tv.ui.mobile.isTelevision(this) && appPreferences.spotifyEnabled) {
-            runCatching { spotifyRepository.get().reconcileReceiverForPlatform() }
+            runBestEffort { spotifyRepository.get().reconcileReceiverForPlatform() }
         }
     }
 
@@ -720,7 +722,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     private fun adjustKeyboardVolume(direction: Int) {
-        runCatching {
+        runBestEffort {
             getSystemService(android.media.AudioManager::class.java)?.adjustStreamVolume(
                 android.media.AudioManager.STREAM_MUSIC,
                 direction,
@@ -1006,6 +1008,8 @@ open class MainActivity : ComponentActivity() {
         disableDefaultFocusHighlight()
         val spotify = spotifyRepository.get()
         connectionNotifications.start()
+        // Read-only: the header's network icon and the network panel follow it.
+        connectivityOverview.start()
         recordingNotifications.start()
         setUiContent {
             com.ambient.tv.notifications.DisplayChangeNotifications(this@MainActivity, appPreferences)
@@ -1021,6 +1025,7 @@ open class MainActivity : ComponentActivity() {
             var accentColorKey by remember { mutableStateOf(appPreferences.accentColorKey) }
             var accentStyleKey by remember { mutableStateOf(appPreferences.accentStyleKey) }
             var accentMotionKey by remember { mutableStateOf(appPreferences.accentMotionKey) }
+            var accentGestureKey by remember { mutableStateOf(appPreferences.accentGestureKey) }
             var customAccentHex by remember { mutableStateOf(appPreferences.customAccentHex) }
             var customPlaybackAccentHex by remember { mutableStateOf(appPreferences.customPlaybackAccentHex) }
             var dualAccentEnabled by remember { mutableStateOf(appPreferences.dualAccentEnabled) }
@@ -1089,6 +1094,7 @@ open class MainActivity : ComponentActivity() {
                 accentColorKey = accentColorKey,
                 accentStyleKey = accentStyleKey,
                 accentMotionKey = accentMotionKey,
+                accentGestureKey = accentGestureKey,
                 customAccentHex = customAccentHex,
                 customPlaybackAccentHex = customPlaybackAccentHex,
                 complementaryPlayback = dualAccentEnabled,
@@ -1106,7 +1112,7 @@ open class MainActivity : ComponentActivity() {
                         // local-network access. Resume only the stored, user-originated action.
                         companionManager.onLocalNetworkPermissionGranted()
                         if (appPreferences.spotifyEnabled && com.ambient.tv.ui.mobile.isTelevision(this@MainActivity)) {
-                            Thread({ runCatching { spotifyRepository.get().reconcileReceiverForPlatform() } }, "SpotifyPermissionInit").start()
+                            Thread({ runBestEffort { spotifyRepository.get().reconcileReceiverForPlatform() } }, "SpotifyPermissionInit").start()
                         }
                     },
                 ) {
@@ -1143,11 +1149,12 @@ open class MainActivity : ComponentActivity() {
                             }
                         },
                         onRegisterInteraction = ::registerInteraction,
-                        onUiPreferencesPreview = { scale, accent, customHex, customPlaybackHex, dualAccent, theme, hdr, convertSdr, peakNits, referenceWhite, accentStyle, accentMotion ->
+                        onUiPreferencesPreview = { scale, accent, customHex, customPlaybackHex, dualAccent, theme, hdr, convertSdr, peakNits, referenceWhite, accentStyle, accentMotion, accentGesture ->
                             uiScale = scale
                             accentColorKey = accent
                             accentStyleKey = accentStyle
                             accentMotionKey = accentMotion
+                            accentGestureKey = accentGesture
                             customAccentHex = customHex
                             customPlaybackAccentHex = customPlaybackHex
                             dualAccentEnabled = dualAccent
@@ -1368,7 +1375,7 @@ private fun AmbientTvApp(
     onScreensaverHidden: () -> Boolean,
     onScreensaverActiveChanged: (Boolean) -> Unit,
     onRegisterInteraction: () -> Unit,
-    onUiPreferencesPreview: (Float, String, String, String, Boolean, String, String, Boolean, Int, Int, String, String) -> Unit,
+    onUiPreferencesPreview: (Float, String, String, String, Boolean, String, String, Boolean, Int, Int, String, String, String) -> Unit,
     onPerformanceModePreview: (String, String) -> Unit,
     visibleBackgroundVideoPlayback: Boolean,
     backgroundVideoDimPercent: Int,
@@ -2197,10 +2204,7 @@ private fun AmbientTvApp(
     val sidebarFocusRequester = remember { FocusRequester() }
     var sidebarHasFocus by remember { mutableStateOf(false) }
     var appHasFocus by remember { mutableStateOf(false) }
-    // The wake action sits outside the Sidebar/NavHost row and owns focus independently.
-    val wakeFocus = remember { com.ambient.tv.notifications.TvWakeFocusState() }
     val connectionStatusUi = remember { com.ambient.tv.notifications.ConnectionStatusUiState() }
-    var handheldNotificationBottomInset by remember { mutableStateOf(0.dp) }
     val contentFocusPermit = remember { mutableStateOf(false) }
     val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
     var contentHasFocus by remember { mutableStateOf(false) }
@@ -2243,33 +2247,28 @@ private fun AmbientTvApp(
     }
     fun requestContentFocus(): Boolean {
         if (!shellFocusAllowed()) return false
-        if (wakeFocus.hasFocus) return true
         if (sidebarContentPending) {
-            if (wakeFocus.requestFocus()) return true
             parkStartupFocus()
             return false
         }
         contentFocusPermit.value = true
         return try {
             val entry = com.ambient.tv.ui.navigation.SidebarContentEntry.requestFocus()
-            // A restoring or empty page can hand off to the global wake action as well.
             if (entry == null) {
-                if (wakeFocus.requestFocus()) return true
                 parkStartupFocus()
                 return false
             }
             if (entry == true) {
-                return (contentHasFocus && !contentContainerFocused && !startupAnchorHasFocus) || wakeFocus.requestFocus()
+                return contentHasFocus && !contentContainerFocused && !startupAnchorHasFocus
             }
             val accepted = runCatching { contentFocusRequester.requestFocus() }.getOrDefault(false)
             if (accepted && contentContainerFocused) {
-                runCatching { focusManager.moveFocus(FocusDirection.Enter) }
+                runBestEffort { focusManager.moveFocus(FocusDirection.Enter) }
             }
             // Neither the container nor the loading anchor is a usable content destination.
             val focusedContent = contentHasFocus && !contentContainerFocused && !startupAnchorHasFocus
-            val focusedWake = !focusedContent && wakeFocus.requestFocus()
-            if (!focusedContent && !focusedWake) parkStartupFocus()
-            focusedContent || focusedWake
+            if (!focusedContent) parkStartupFocus()
+            focusedContent
         } finally {
             contentFocusPermit.value = false
         }
@@ -2278,19 +2277,36 @@ private fun AmbientTvApp(
     LaunchedEffect(Unit) {
         if (handheld) return@LaunchedEffect
         kotlinx.coroutines.delay(16)
-        if (!shellFocusAllowed() || wakeFocus.hasFocus) return@LaunchedEffect
-        if (sidebarContentPending) {
-            if (!wakeFocus.requestFocus()) parkStartupFocus()
-        } else requestContentFocus()
+        if (!shellFocusAllowed()) return@LaunchedEffect
+        if (sidebarContentPending) parkStartupFocus()
+        else requestContentFocus()
+    }
+    // Focus must never stay on the invisible startup anchor (or on the bare content container)
+    // once the destination has content: the remote then does nothing until Back opens the
+    // menu. The one-shot entry attempts above can run before Home's first tile is placed (its
+    // rows appear a few frames after it reports ready), so keep trying here until a real tile
+    // has focus, the user moves elsewhere, or a few seconds have passed.
+    LaunchedEffect(startupAnchorHasFocus, contentContainerFocused, sidebarContentPending, currentRoute) {
+        if (handheld || sidebarContentPending || !(startupAnchorHasFocus || contentContainerFocused)) return@LaunchedEffect
+        repeat(60) { attempt ->
+            kotlinx.coroutines.delay(if (attempt == 0) 120L else 80L)
+            if (!(startupAnchorHasFocus || contentContainerFocused) || sidebarHasFocus ||
+                sidebarContentPending) return@LaunchedEffect
+            if (!shellFocusAllowed()) return@repeat
+            if (requestContentFocus()) {
+                timber.log.Timber.i("Startup focus: content took focus after %d retries (route=%s)", attempt + 1, currentRoute)
+                return@LaunchedEffect
+            }
+        }
+        timber.log.Timber.w("Startup focus: content did not take focus (route=%s, anchor=%s, container=%s)",
+            currentRoute, startupAnchorHasFocus, contentContainerFocused)
     }
     LaunchedEffect(currentRoute, sidebarDestinationKey, sidebarContentReady, appHasFocus,
         contentContainerFocused, sidebarHasFocus, windowInfo.isWindowFocused, screensaverOverlayPresent,
-        wakeFocus.hasFocus, wakeFocus.isAvailable, com.ambient.tv.ui.intro.IntroPresentation.active,
-        connectionStatusUi.isDetailsOpen) {
-        if (handheld || currentRoute in SIDEBAR_HIDDEN_ROUTES || !shellFocusAllowed() || wakeFocus.hasFocus) return@LaunchedEffect
+        com.ambient.tv.ui.intro.IntroPresentation.active, connectionStatusUi.isDetailsOpen) {
+        if (handheld || currentRoute in SIDEBAR_HIDDEN_ROUTES || !shellFocusAllowed()) return@LaunchedEffect
         if (sidebarContentPending) {
-            // WOL cancellation is a usable target even before the destination has content.
-            if (!appHasFocus && !wakeFocus.requestFocus()) parkStartupFocus()
+            if (!appHasFocus) parkStartupFocus()
             return@LaunchedEffect
         }
         if (sidebarHasFocus) return@LaunchedEffect
@@ -2303,16 +2319,16 @@ private fun AmbientTvApp(
             // The destination may have restored its own selection meanwhile (e.g. Home's last
             // tile after Back from Detail). Requesting the container would steal that focus and
             // Enter would land on the first tile instead.
-            if (!shellFocusAllowed() || wakeFocus.hasFocus || sidebarHasFocus ||
+            if (!shellFocusAllowed() || sidebarHasFocus ||
                 (contentHasFocus && !contentContainerFocused && !startupAnchorHasFocus)) return@LaunchedEffect
             if (requestContentFocus()) return@LaunchedEffect
             attempts++
             kotlinx.coroutines.delay(32)
         }
-        if (!shellFocusAllowed() || wakeFocus.hasFocus) return@LaunchedEffect
+        if (!shellFocusAllowed()) return@LaunchedEffect
         if (shouldAutoFocusSidebarAfterContentFailure(hasFocusedBrowseContent, waitsForSidebarContent)) {
             sidebarEntryRequested.value = true
-            runCatching { sidebarFocusRequester.requestFocus() }
+            runBestEffort { sidebarFocusRequester.requestFocus() }
         } else {
             // An empty/error/loading Home must not briefly slide out the entire menu.
             parkStartupFocus()
@@ -2325,10 +2341,7 @@ private fun AmbientTvApp(
         waitsForContent = waitsForSidebarContent,
         contentPending = sidebarContentPending,
         enabled = !handheld && shellFocusAllowed(),
-        hasUsableFocus = {
-            wakeFocus.hasFocus ||
-                (contentHasFocus && !contentContainerFocused && !startupAnchorHasFocus)
-        },
+        hasUsableFocus = { contentHasFocus && !contentContainerFocused && !startupAnchorHasFocus },
         requestFocus = { requestContentFocus() },
     )
     LaunchedEffect(currentRoute) {
@@ -2354,15 +2367,10 @@ private fun AmbientTvApp(
         sidebarContentPending,
         windowInfo.isWindowFocused,
         screensaverOverlayPresent,
-        wakeFocus.hasFocus,
         com.ambient.tv.ui.intro.IntroPresentation.active,
         connectionStatusUi.isDetailsOpen,
     ) {
         if (!restoreFocusAfterNavigation || sidebarContentPending || !shellFocusAllowed()) return@LaunchedEffect
-        if (wakeFocus.hasFocus) {
-            restoreFocusAfterNavigation = false
-            return@LaunchedEffect
-        }
 
         // The sidebar is composed before NavHost and can receive Android's fallback focus while
         // the old browse/detail destination is being put back. Wait for its first layout, then
@@ -2374,8 +2382,8 @@ private fun AmbientTvApp(
         while (attempts < 8 || com.ambient.tv.ui.navigation.SidebarContentEntry.pending) {
             if (!shellFocusAllowed()) return@LaunchedEffect
             // The destination may already have put focus back on the launching item (it keeps
-            // its own saved selection), or the global wake action has taken ownership.
-            if (wakeFocus.hasFocus || (contentHasFocus && !contentContainerFocused)) {
+            // its own saved selection).
+            if (contentHasFocus && !contentContainerFocused) {
                 restoreFocusAfterNavigation = false
                 return@LaunchedEffect
             }
@@ -2396,7 +2404,7 @@ private fun AmbientTvApp(
         // Launcher, reminder and DLNA-sender starts share the cancellable foreground gate.
         requestLocalPlayback(route) { requested ->
             val replacePlayer = requested.startsWith("player/") && navController.currentDestination?.route == Destinations.PLAYER
-            runCatching {
+            runBestEffort {
                 navController.navigate(requested) {
                     launchSingleTop = true
                     if (replacePlayer) popUpTo(Destinations.PLAYER) { inclusive = true }
@@ -2457,11 +2465,11 @@ private fun AmbientTvApp(
     val externalSearch by com.ambient.tv.search.ExternalSearch.requests.collectAsState()
     LaunchedEffect(externalSearch) {
         if (externalSearch == null || navController.currentDestination?.route == Destinations.SEARCH) return@LaunchedEffect
-        runCatching { navController.navigate(Destinations.SEARCH) { launchSingleTop = true } }
+        runBestEffort { navController.navigate(Destinations.SEARCH) { launchSingleTop = true } }
     }
     LaunchedEffect(freshUiSessionRequest) {
         // A new start after root Back: a new root entry (new list state and ViewModel) at the top.
-        if (freshUiSessionRequest > 0) runCatching {
+        if (freshUiSessionRequest > 0) runBestEffort {
             navController.navigate(rootRoute) {
                 popUpTo(navController.graph.id) { inclusive = true }
             }
@@ -2792,7 +2800,7 @@ private fun AmbientTvApp(
         // Fullscreen → Back → page → Back (menu) → Back must return to the running player.
         backgroundPlayerReturn.menuOpenedByBack(BackgroundPlaybackSession.snapshot.value.active)
         sidebarEntryRequested.value = true
-        runCatching { sidebarFocusRequester.requestFocus() }
+        runBestEffort { sidebarFocusRequester.requestFocus() }
     }
 
     fun exitApp() {
@@ -2818,6 +2826,7 @@ private fun AmbientTvApp(
                     navigateSidebar(Destinations.LIVE_TV); true
                 } else false
             com.ambient.tv.ui.keyboard.KeyAction.OPEN_PLAYER -> reopenBackgroundPlayer()
+            com.ambient.tv.ui.keyboard.KeyAction.NETWORK_PANEL -> { connectionStatusUi.openDetails(); true }
             com.ambient.tv.ui.keyboard.KeyAction.SIDEBAR -> if (handheld) false else {
                 sidebarEntryRequested.value = true
                 runCatching { sidebarFocusRequester.requestFocus() }.getOrDefault(false)
@@ -2830,7 +2839,7 @@ private fun AmbientTvApp(
             com.ambient.tv.ui.keyboard.KeyAction.START_PAGE, com.ambient.tv.ui.keyboard.KeyAction.SEARCH,
             com.ambient.tv.ui.keyboard.KeyAction.SETTINGS, com.ambient.tv.ui.keyboard.KeyAction.WEATHER,
             com.ambient.tv.ui.keyboard.KeyAction.LIVE_TV, com.ambient.tv.ui.keyboard.KeyAction.OPEN_PLAYER,
-            com.ambient.tv.ui.keyboard.KeyAction.SIDEBAR,
+            com.ambient.tv.ui.keyboard.KeyAction.SIDEBAR, com.ambient.tv.ui.keyboard.KeyAction.NETWORK_PANEL,
         ).forEach { action ->
             com.ambient.tv.ui.keyboard.KeyActionHandlers.fallback(action) { performNavigationKeyAction.value(action) }
         }
@@ -2917,6 +2926,7 @@ private fun AmbientTvApp(
                 com.ambient.tv.ui.common.LocalFocusArtworkBackdrop provides homeBackground.focusArtwork,
                 com.ambient.tv.ui.common.LocalClockSettings provides clockSettings,
                 com.ambient.tv.ui.weather.LocalWeatherPresentation provides weatherPresentation,
+                com.ambient.tv.notifications.LocalConnectionStatusUi provides connectionStatusUi,
                 LocalPersistentPlaybackVideoHost provides persistentVideoHost,
                 com.ambient.tv.ui.performance.LocalPerformanceOsdAllowed provides (
                     (onPlayerRoute || currentRoute == Destinations.GAME_PLAYER) &&
@@ -2936,7 +2946,7 @@ private fun AmbientTvApp(
                     }
                 },
                 com.ambient.tv.ui.common.LocalPlaybackFocusRequest provides { request ->
-                    if (!shellFocusAllowed() || onPlayerScreen || wakeFocus.hasFocus) {
+                    if (!shellFocusAllowed() || onPlayerScreen) {
                         false
                     } else {
                         // A prepared destination already has its exact return target. Permit
@@ -2963,7 +2973,6 @@ private fun AmbientTvApp(
                     }
                 },
                 onOpenSystemSettings = ::openSystemSettings,
-                onOverlayBottomInsetChanged = { handheldNotificationBottomInset = it },
             ) {
             Row(
                 modifier = Modifier
@@ -2991,7 +3000,7 @@ private fun AmbientTvApp(
                         if (!contentHasFocus && !sidebarHasFocus && currentRoute !in SIDEBAR_HIDDEN_ROUTES &&
                             event.type == KeyEventType.KeyDown && event.key in setOf(ComposeKey.DirectionLeft, ComposeKey.DirectionRight, ComposeKey.DirectionUp, ComposeKey.DirectionDown)) {
                             sidebarEntryRequested.value = true
-                            runCatching { sidebarFocusRequester.requestFocus() }
+                            runBestEffort { sidebarFocusRequester.requestFocus() }
                             return@onPreviewKeyEvent true
                         }
                         // A released Left disarms entry again, so a stale arm can't open the bar later.
@@ -3060,7 +3069,7 @@ private fun AmbientTvApp(
                             reopenBackgroundPlayer()
                     },
                     requestContentFocus = ::requestContentFocus,
-                    contentReady = !sidebarContentPending || wakeFocus.isAvailable,
+                    contentReady = !sidebarContentPending,
                     isEntryRequested = { sidebarEntryRequested.value },
                     onEntryRequestConsumed = { sidebarEntryRequested.value = false },
                     onFocusOwnershipChanged = { sidebarHasFocus = it },
@@ -3199,6 +3208,7 @@ private fun AmbientTvApp(
                             },
                             onSetupTrailers = { setupSource("trailers") },
                             onSetupRomm = { setupSource("romm") },
+                            onSetupMoonlight = { setupSource("moonlight") },
                             onOpenSettings = { setupSource("appearance") },
                             onRestore = { setupSource("backup") },
                             // Skipping with nothing set up would land on an empty home that leads back here.
@@ -4420,36 +4430,10 @@ private fun AmbientTvApp(
                 // The intro and app present the same retained connection session.
                 hidden = screensaverOverlayPresent || com.ambient.tv.ui.intro.IntroPresentation.active,
                 playback = onPlayerScreen,
-                // Only supply an initial target while content has no usable focus. Later status
-                // updates never take focus away from browsing or a Settings control.
-                autoFocusWake = sidebarContentPending && !sidebarHasFocus &&
-                    !(contentHasFocus && !contentContainerFocused) &&
-                    currentRoute != Destinations.SETTINGS && currentRoute != Destinations.SETUP_SETTINGS,
                 statusUiState = connectionStatusUi,
-                handheldBottomInset = handheldNotificationBottomInset,
-                wakeFocus = wakeFocus,
-                onWakeNavigateToSidebar = {
-                    if (handheld || currentRoute in SIDEBAR_HIDDEN_ROUTES || !shellFocusAllowed()) {
-                        false
-                    } else {
-                        initialContentEntryPending = false
-                        sidebarEntryRequested.value = true
-                        val entered = runCatching { sidebarFocusRequester.requestFocus() }.getOrDefault(false)
-                        if (!entered) sidebarEntryRequested.value = false
-                        entered
-                    }
-                },
-                onWakeFocusReleased = {
-                    // The action can disappear before Home has any focusable content. Restore
-                    // a usable target without taking focus from another window or an overlay.
-                    if (!handheld && currentRoute !in SIDEBAR_HIDDEN_ROUTES && shellFocusAllowed() &&
-                        !wakeFocus.hasFocus && !sidebarHasFocus && !(contentHasFocus && !contentContainerFocused) &&
-                        !requestContentFocus() &&
-                        shouldAutoFocusSidebarAfterContentFailure(hasFocusedBrowseContent, waitsForSidebarContent)) {
-                        sidebarEntryRequested.value = true
-                        runCatching { sidebarFocusRequester.requestFocus() }
-                    }
-                },
+                onOpenVpnSettings = { openSettings("wireguard") },
+                onOpenSystemSettings = { system -> openSettings(system) },
+                onOpenServerSettings = { system -> openSettings("wake", system.ifBlank { null }) },
             )
             com.ambient.tv.companion.CompanionDialogs(companionVm)
             if (!handheld) com.ambient.tv.companion.CompanionRemoteInput.Overlay(activity?.window)

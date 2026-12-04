@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Raumklang nicht möglich</string>
+    <string name="fallback_audio_bitstream">Verstärker nimmt den Originalton nicht an – Ton läuft als PCM.</string>
+    <string name="fallback_audio_ac3_title">Dolby-Umwandlung fehlgeschlagen</string>
+    <string name="fallback_audio_ac3">Ton wird stattdessen als Mehrkanal-PCM ausgegeben.</string>
+    <string name="fallback_audio_stereo_title">Ton auf Stereo umgestellt</string>
+    <string name="fallback_audio_stereo">Mehrkanalton ließ sich nicht öffnen – Ausgabe in Stereo.</string>
+    <string name="fallback_audio_channels_title">Kanalzahl angepasst</string>
+    <string name="fallback_audio_channels">Erzwungene Kanalzahl geht hier nicht – folgt dem Gerät.</string>
+    <string name="fallback_video_route_title">Bildweg umgestellt</string>
+    <string name="fallback_video_route">Direkter GPU-Weg ging nicht – kompatibler Weg aktiv.</string>
+    <string name="fallback_vulkan_decode_title">Vulkan-Decodierung nicht verfügbar</string>
+    <string name="fallback_vulkan_decode">Hardware-Decoder übernimmt, Bildqualität bleibt gleich.</string>
+    <string name="fallback_vulkan_output_title">Vulkan-Ausgabe nicht verfügbar</string>
+    <string name="fallback_hdr_title">HDR-Verarbeitung angepasst</string>
+    <string name="fallback_hdr">Gewählter HDR-Weg passt nicht zum Display – Alternative aktiv.</string>
+    <string name="fallback_svp_reduced_title">Bewegungsglättung reduziert</string>
+    <string name="fallback_svp_paused_title">Bewegungsglättung pausiert</string>
+    <string name="fallback_svp_paused">Gerät kam nicht hinterher – Titel läuft ohne Zwischenbilder.</string>
+    <string name="fallback_game_transport_title">Kompatible Bildübertragung</string>
+    <string name="fallback_game_transport">Core unterstützt den direkten Weg nicht – läuft mit Bildkopie.</string>
+    <string name="fallback_game_vulkan_title">Vulkan nicht gestartet</string>
+    <string name="fallback_game_vulkan">Spiel läuft stattdessen mit OpenGL ES weiter.</string>
+</resources>

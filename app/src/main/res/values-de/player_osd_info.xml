@@ -11,6 +11,8 @@
     <string name="player_osd_navigation_chapters">Kapitel</string>
     <string name="player_osd_info_duration">Anzeigedauer</string>
     <string name="player_osd_info_codecs_summary">Codec-Leiste</string>
+    <string name="player_osd_header">Titel &amp; Bild</string>
+    <string name="player_osd_header_hint">Zeigt Titel, Bild und Details über der Zeitleiste.</string>
     <string name="player_frame_drop_overlay">Frame-Drops-Overlay</string>
     <string name="player_frame_drop_overlay_auto">Automatisch</string>
     <string name="player_frame_drop_overlay_always">Immer anzeigen</string>

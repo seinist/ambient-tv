@@ -16,6 +16,7 @@ import com.ambient.tv.notifications.NoticeKind
 import com.ambient.tv.notifications.NoticePhase
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
 import com.ambient.tv.util.LocalNetworkAccess
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -413,7 +414,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
             // releasing every TV input in the server's authenticated-session finally block.
             if (liveInputs === mailbox) {
                 val socket = clientSocket
-                scope.launch(Dispatchers.IO) { runCatching { socket?.close() } }
+                scope.launch(Dispatchers.IO) { runBestEffort { socket?.close() } }
             }
         })
         return mailbox
@@ -576,7 +577,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
     }
     private fun stopSessionWatch(pin: String) {
         sessionWatchJobs.remove(pin)?.cancel()
-        sessionWatchSockets.remove(pin)?.let { runCatching { it.close() } }
+        sessionWatchSockets.remove(pin)?.let { runBestEffort { it.close() } }
         mutable.update { it.copy(sessions = it.sessions - pin) }
     }
     private suspend fun watchSession(peer: CompanionPeer) {
@@ -613,7 +614,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { mutable.update { it.copy(sessions = it.sessions - peer.fingerprint) } }
-                finally { runCatching { owned?.close() }; owned?.let { sessionWatchSockets.remove(peer.fingerprint, it) } }
+                finally { runBestEffort { owned?.close() }; owned?.let { sessionWatchSockets.remove(peer.fingerprint, it) } }
                 delay(5_000)
             }
         } finally {
@@ -675,9 +676,9 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
     @Synchronized private fun stopReceiver() {
         pairOpening?.cancel(); pairOpening = null
         serverJob?.cancel(); serverJob = null
-        runCatching { server?.close() }; server = null
-        registration?.let { runCatching { nsd.unregisterService(it) } }; registration = null
-        sockets.keys.forEach { runCatching { it.close() } }
+        runBestEffort { server?.close() }; server = null
+        registration?.let { runBestEffort { nsd.unregisterService(it) } }; registration = null
+        sockets.keys.forEach { runBestEffort { it.close() } }
     }
 
     fun showPanel() {
@@ -1266,7 +1267,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         } catch (cancelled: CancellationException) {
             if (cancelled !is TimeoutCancellationException) throw cancelled
             false
-        } catch (_: Exception) { false } finally { runCatching { raw.close() } }
+        } catch (_: Exception) { false } finally { runBestEffort { raw.close() } }
     }
 
     fun hidePanel() {
@@ -1329,7 +1330,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                     try {
                         bind(InetSocketAddress(link.address, port), 4)
                     } catch (failure: Exception) {
-                        runCatching { close() }
+                        runBestEffort { close() }
                         throw failure
                     }
                 }
@@ -1354,14 +1355,14 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                             sockets[socket] = ""
                             // Independently scheduled so listener cancellation cannot skip cleanup
                             // of an accepted socket before its coroutine has started.
-                            scope.launch { try { serve(socket, link, ticket) } finally { ticket.release(); sockets.remove(socket); runCatching { socket.close() } } }
+                            scope.launch { try { serve(socket, link, ticket) } finally { ticket.release(); sockets.remove(socket); runBestEffort { socket.close() } } }
                         }
                     }
                 }
             } catch (_: Exception) {
                 if (isActive && foreground) notice(R.string.companion_unavailable, error = true)
             } finally {
-                runCatching { listener?.close() }
+                runBestEffort { listener?.close() }
                 if (server === listener) server = null
             }
         }
@@ -1451,7 +1452,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         var newlyPaired = false
         // TLS and authentication must finish in time: soTimeout is per read, so a client that
         // trickles bytes would otherwise hold its unauthenticated slot indefinitely.
-        val authDeadline = scope.launch { delay(AUTH_DEADLINE_MS); runCatching { socket.close() } }
+        val authDeadline = scope.launch { delay(AUTH_DEADLINE_MS); runBestEffort { socket.close() } }
         var admitted = false
         fun authenticated() {
             if (admitted) return
@@ -1532,7 +1533,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
             if (trusted.role != auth.role) { trusted = trusted.copy(role = auth.role); savePeer(trusted) }
             peer = trusted
             val sessionPin = trusted.fingerprint
-            sockets.filterValues { it == sessionPin }.keys.filter { it !== socket }.forEach { runCatching { it.close() } }
+            sockets.filterValues { it == sessionPin }.keys.filter { it !== socket }.forEach { runBestEffort { it.close() } }
             sockets[socket] = sessionPin
             if (!observer) {
                 mutable.update { it.withConnectedPeer(nonce, peer) }
@@ -1989,7 +1990,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                             headlessShareCompletion?.complete(state.error.isEmpty())
                             if (state.error.isEmpty()) {
                                 notice(R.string.companion_sent, name)
-                                runCatching { context.getSystemService(android.content.pm.ShortcutManager::class.java)
+                                runBestEffort { context.getSystemService(android.content.pm.ShortcutManager::class.java)
                                     .reportShortcutUsed(CompanionShareTargets.id(trusted)) }
                                 mutable.update { it.copy(sharedMedia = null, panel = false) }
                             }
@@ -2101,7 +2102,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                     if (offerSession == clientSyncNonce && !mutable.value.backupBusy) rejectBackup("expired")
                     backupResults.remove(clientSyncNonce)
                 }
-                runCatching { ownedSocket?.close() }
+                runBestEffort { ownedSocket?.close() }
                 synchronized(this@CompanionManager) {
                     if (commands === queue) {
                         headlessShareCompletion?.complete(false)
@@ -2132,7 +2133,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         commands.close(); commands = Channel(16)
         liveInputs.close(); liveInputs = newLiveInputs()
         lastQueuedGamepadState = null
-        runCatching { clientSocket?.close() }; clientSocket = null
+        runBestEffort { clientSocket?.close() }; clientSocket = null
         confirmation?.complete(false)
         if (mutable.value.online) notice(R.string.companion_disconnected, mutable.value.target?.name.orEmpty())
         mutable.update { it.copy(target = if (clearTarget) null else it.target, online = false, busy = false, remote = null, sendingTo = null,
@@ -2174,9 +2175,9 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         }
         if (!saved) { notice(R.string.companion_revoke_failed, peer.name, error = true); return }
         connectionTransport?.store?.remove(peer.fingerprint)
-        scope.launch { runCatching { connectionTransport?.reconcile() } }
+        scope.launch { runBestEffort { connectionTransport?.reconcile() } }
         stopSessionWatch(peer.fingerprint)
-        sockets.filterValues { it == peer.fingerprint }.keys.forEach { runCatching { it.close() } }
+        sockets.filterValues { it == peer.fingerprint }.keys.forEach { runBestEffort { it.close() } }
         if (mutable.value.target?.fingerprint == peer.fingerprint) disconnect()
         if (!silent) notice(R.string.companion_revoked, peer.name)
     }
@@ -2290,7 +2291,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         val info = NsdServiceInfo().apply { serviceName = "Ambient TV $deviceName"; serviceType = "_ambienttv._tcp."; this.port = port; setAttribute("role", COMPANION_TV); setAttribute("name", deviceName.take(40)); setAttribute("id", identity.pin); setAttribute("auth", fingerprint(identity.certificate.publicKey.encoded)) }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) {
-                if (registration !== this) runCatching { nsd.unregisterService(this) }
+                if (registration !== this) runBestEffort { nsd.unregisterService(this) }
             }
             override fun onRegistrationFailed(info: NsdServiceInfo, error: Int) { notice(R.string.companion_unavailable, error = true) }
             override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
@@ -2365,7 +2366,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
     private fun finishResolve() {
         serviceInfoCallback?.let { callback ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                runCatching { nsd.unregisterServiceInfoCallback(callback) }
+                runBestEffort { nsd.unregisterServiceInfoCallback(callback) }
             }
             serviceInfoCallback = null
         }
@@ -2447,11 +2448,11 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         }
         serviceInfoCallback?.let { callback ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                runCatching { nsd.unregisterServiceInfoCallback(callback) }
+                runBestEffort { nsd.unregisterServiceInfoCallback(callback) }
             }
             serviceInfoCallback = null
         }
-        discovery?.let { runCatching { nsd.stopServiceDiscovery(it) } }; discovery = null
+        discovery?.let { runBestEffort { nsd.stopServiceDiscovery(it) } }; discovery = null
         multicast?.let { if (it.isHeld) it.release() }; multicast = null
         searchJob?.cancel(); searchJob = null
         mutable.update { it.copy(devices = emptyList(), searching = false, searchEmpty = false) }

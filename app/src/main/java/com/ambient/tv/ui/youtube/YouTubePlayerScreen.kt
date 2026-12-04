@@ -1060,7 +1060,7 @@ private fun YouTubeMedia3Playback(
             // length of its constantly refreshed HLS/DASH seekable window.
             duration = if (playback.isLive) liveDvrWindow?.durationMs ?: 0L
                 else player.duration.takeIf { it > 0L } ?: duration
-            position = seekCoordinator.displayedPosition(player.currentPosition.coerceAtLeast(0L))
+            position = seekCoordinator.displayedPositionLogged(player.currentPosition.coerceAtLeast(0L))
             delay(250)
         }
     }
@@ -1068,7 +1068,7 @@ private fun YouTubeMedia3Playback(
         controls, playing, panelOpen, changingItem,
     ) { controls = it }
     fun commitSeek(targetMs: Long) {
-        if (!seekIsCurrent()) return
+        if (!seekIsCurrent()) return logDroppedYouTubeSeek("commit", "target=$targetMs")
         // A decoder seek to the end of a live manifest is not an EOF seek. Media3 knows the
         // current default live position even while the manifest's window keeps moving.
         com.ambient.tv.diagnostics.DiagnosticLog.info("seek",
@@ -1077,7 +1077,7 @@ private fun YouTubeMedia3Playback(
         else player.seekToPlaybackPosition(targetMs)
     }
     fun seek(delta: Long) {
-        if (!seekIsCurrent()) return
+        if (!seekIsCurrent()) return logDroppedYouTubeSeek("request", "delta=$delta")
         if (playback.isLive && liveDvrWindow == null) return
         BackgroundPlaybackSession.userSeek()
         osd.interact()
@@ -1492,7 +1492,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
     val enginePositionMs by rememberUpdatedState(snapshot.positionMs)
     LaunchedEffect(controller) {
         while (true) {
-            displayedPosition = seekCoordinator.displayedPosition(enginePositionMs)
+            displayedPosition = seekCoordinator.displayedPositionLogged(enginePositionMs)
             delay(250)
         }
     }
@@ -1509,7 +1509,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
     LaunchedEffect(controller.ended) { if (!playback.isLive && controller.ended) onCompleted() }
     val sponsorSkipEnabled = LocalPlaybackMetadata.current?.sponsorSkipEnabled == true
     fun commitSeek(targetMs: Long) {
-        if (!seekIsCurrent()) return
+        if (!seekIsCurrent()) return logDroppedYouTubeSeek("commit", "target=$targetMs")
         val edge = liveDvrWindow
         // libVLC can mistake an exact seek to the end of a live buffer for EOF.
         val decoderTarget = if (playback.isLive && edge?.targetsLiveEdge(targetMs) == true)
@@ -1519,7 +1519,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
         controller.seekTo(decoderTarget)
     }
     fun seek(delta: Long) {
-        if (!seekIsCurrent()) return
+        if (!seekIsCurrent()) return logDroppedYouTubeSeek("request", "delta=$delta")
         if (playback.isLive && liveDvrWindow == null) return
         BackgroundPlaybackSession.userSeek()
         osd.interact()
@@ -1678,6 +1678,9 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
         PlaybackFpsOverlay(
             enabled = showFpsOverlay,
             fps = snapshot.runtimeStats?.videoFps,
+            // As in the library player: the FPS card names what SVP is doing.
+            svpStatus = snapshot.svpStatus,
+            svpTargetFps = snapshot.svpState?.takeIf { it.active }?.targetFps,
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,
         )
@@ -1790,6 +1793,8 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
             .also { chosen ->
                 if (chosen != firstLiveUri) com.ambient.tv.diagnostics.DiagnosticLog.info("playback", "YouTube live MPV: single HLS variant selected")
             }
+        // Diagnostics only, after the player already has its URL: how far back the playlist reaches.
+        liveVariant?.let { com.ambient.tv.youtube.logYouTubeLiveWindow(it, playback.headers) }
     }
     val openUri = when {
         firstLiveUri == null || playback.uri != firstLiveUri -> playback.uri
@@ -1876,7 +1881,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
     val enginePositionMs by rememberUpdatedState(snapshot.positionMs)
     LaunchedEffect(controller) {
         while (true) {
-            displayedPosition = seekCoordinator.displayedPosition(enginePositionMs)
+            displayedPosition = seekCoordinator.displayedPositionLogged(enginePositionMs)
             delay(250)
         }
     }
@@ -1893,7 +1898,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
     LaunchedEffect(controller.ended) { if (!playback.isLive && controller.ended) onCompleted() }
     val sponsorSkipEnabled = LocalPlaybackMetadata.current?.sponsorSkipEnabled == true
     fun commitSeek(targetMs: Long) {
-        if (!seekIsCurrent()) return
+        if (!seekIsCurrent()) return logDroppedYouTubeSeek("commit", "target=$targetMs")
         val edge = liveDvrWindow
         // mpv's live timeline ends at the current window edge, not the end of the video.
         val decoderTarget = if (playback.isLive && edge?.targetsLiveEdge(targetMs) == true)
@@ -1903,7 +1908,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
         controller.seekTo(decoderTarget)
     }
     fun seek(delta: Long) {
-        if (!seekIsCurrent()) return
+        if (!seekIsCurrent()) return logDroppedYouTubeSeek("request", "delta=$delta")
         if (playback.isLive && liveDvrWindow == null) return
         BackgroundPlaybackSession.userSeek()
         osd.interact()
@@ -2057,6 +2062,10 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
         PlaybackFpsOverlay(
             enabled = showFpsOverlay,
             fps = playbackOverlayFps(snapshot.fps, snapshot.containerFps),
+            // As in the library player: the FPS card names what SVP is doing.
+            svpStatus = snapshot.svpStatus,
+            svpTargetFps = snapshot.svpState?.takeIf { it.active }?.targetFps,
+            sourceFps = snapshot.containerFps,
             refreshHz = snapshot.displayFps ?: displayRefreshHz,
             nerdStatsVisible = showNerdOverlay,
         )
@@ -2492,6 +2501,22 @@ private fun SyncYouTubeSessionSeek(
             coordinator.followExternalSeek(BackgroundPlaybackSession.committedSeekPositionMs)
         }
     }
+}
+
+/** Diagnostics only: a seek the viewer requested that does not reach the decoder. */
+private fun logDroppedYouTubeSeek(stage: String, detail: String) {
+    val session = BackgroundPlaybackSession.snapshot.value
+    com.ambient.tv.diagnostics.DiagnosticLog.warn("seek",
+        "youtube seek dropped at $stage: $detail generation=${session.generation} replacing=${session.replacingSource} backend=${session.backend}")
+}
+
+/** [PlaybackSeekCoordinator.displayedPosition], reporting a target that is given up away from the decoder clock. */
+private fun PlaybackSeekCoordinator.displayedPositionLogged(enginePositionMs: Long): Long {
+    val before = pendingTarget
+    val shown = displayedPosition(enginePositionMs)
+    if (before != null && pendingTarget == null && enginePositionMs !in (before - 5_000L)..(before + 2_500L))
+        logDroppedYouTubeSeek("osd", "target=$before given up engine=$enginePositionMs")
+    return shown
 }
 
 @Composable

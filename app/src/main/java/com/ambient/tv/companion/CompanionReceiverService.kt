@@ -6,6 +6,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import com.ambient.tv.R
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.*
@@ -56,6 +57,6 @@ class CompanionReceiverBoot : BroadcastReceiver() {
         if (!com.ambient.tv.ui.mobile.isTelevision(context) || !prefs.getBoolean("enabled", false) || !prefs.getBoolean("background_receiver", false)) return
         if (Build.VERSION.SDK_INT >= 29 && !android.provider.Settings.canDrawOverlays(context)) return
         if (!com.ambient.tv.util.LocalNetworkAccess.isGranted(context)) return
-        runCatching { androidx.core.content.ContextCompat.startForegroundService(context, Intent(context, CompanionReceiverService::class.java)) }
+        runBestEffort { androidx.core.content.ContextCompat.startForegroundService(context, Intent(context, CompanionReceiverService::class.java)) }
     }
 }

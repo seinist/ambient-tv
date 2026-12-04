@@ -45,6 +45,10 @@ data class AppNotice(
     val blockedBy: ConnectivityDependency? = null,
     /** User cancellation is a retained, retryable result rather than a connection failure. */
     val cancelled: Boolean = false,
+    /** Own headline (string resource) instead of the system/app name, e.g. for playback fallbacks. */
+    val title: Int? = null,
+    /** Services whose sign-in was rejected: the row leads to their settings instead of a retry. */
+    val loginSystems: List<String> = emptyList(),
 )
 
 data class NoticeEntry(

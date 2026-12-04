@@ -32,6 +32,9 @@ internal object MpvNativeBridge {
     external fun nativeAttachSurface(handle: Long, surface: Surface)
     external fun nativeDetachSurface(handle: Long)
     external fun nativePollEvent(handle: Long): Int
+    /** Diagnostic log queue (see GameNativeLogRelay for games); [verbose] raises new instances to "v". */
+    external fun nativeSetDiagnosticCapture(enabled: Boolean, verbose: Boolean)
+    external fun nativeDrainDiagnosticLog(): Array<String>?
 
     /** Bits 0–14: event, 15: flag value, 16–31: format, 32–62: observer ID. */
     external fun nativePollEventPacked(handle: Long): Long

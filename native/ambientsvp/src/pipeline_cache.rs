@@ -83,8 +83,16 @@ mod android {
         private_directory(&path).then_some(path)
     }
 
-    pub fn load(key: &str) -> Option<Vec<u8>> {
-        let path = directory()?.join("pipeline.bin");
+    /// A slot is one cache file ("pipeline": wgpu, "resident": native Vulkan).
+    fn slot_name(slot: &str) -> Option<&str> {
+        (!slot.is_empty() && slot.len() <= 16 && slot.bytes().all(|b| b.is_ascii_lowercase())).then_some(slot)
+    }
+
+    pub fn load(key: &str) -> Option<Vec<u8>> { load_slot("pipeline", key) }
+    pub fn store(key: &str, data: &[u8]) -> Option<()> { store_slot("pipeline", key, data) }
+
+    pub fn load_slot(slot: &str, key: &str) -> Option<Vec<u8>> {
+        let path = directory()?.join(format!("{}.bin", slot_name(slot)?));
         // Never follow a symlink or block on special files.
         let file = OpenOptions::new().read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
@@ -97,7 +105,8 @@ mod android {
         Some(decode(key, &bytes)?.to_vec())
     }
 
-    pub fn store(key: &str, data: &[u8]) -> Option<()> {
+    pub fn store_slot(slot: &str, key: &str, data: &[u8]) -> Option<()> {
+        let slot = slot_name(slot)?;
         let dir = directory()?;
         let bytes = encode(key, data)?;
         // Cross-process nonblocking lock, one fixed temporary file, and one
@@ -110,7 +119,7 @@ mod android {
         // SAFETY: lock is a live owned regular file descriptor; dropping it
         // releases the advisory lock after the atomic rename.
         if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 { return None; }
-        let path = dir.join(".pipeline.tmp");
+        let path = dir.join(format!(".{slot}.tmp"));
         match fs::remove_file(&path) {
             Ok(()) => (),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
@@ -123,7 +132,7 @@ mod android {
             file.write_all(&bytes).ok()?;
             drop(file);
             // Cache data is disposable; atomic replace and checksum suffice.
-            fs::rename(&path, dir.join("pipeline.bin")).ok()?;
+            fs::rename(&path, dir.join(format!("{slot}.bin"))).ok()?;
             Some(())
         })();
         if result.is_none() { let _ = fs::remove_file(path); }
@@ -132,12 +141,16 @@ mod android {
 }
 
 #[cfg(any(target_os = "android", all(test, unix)))]
-pub use android::{configure, load, store};
+pub use android::{configure, load, store, load_slot, store_slot};
 
 #[cfg(not(any(target_os = "android", all(test, unix))))]
 pub fn load(_: &str) -> Option<Vec<u8>> { None }
 #[cfg(not(any(target_os = "android", all(test, unix))))]
 pub fn store(_: &str, _: &[u8]) -> Option<()> { None }
+#[cfg(not(any(target_os = "android", all(test, unix))))]
+pub fn load_slot(_: &str, _: &str) -> Option<Vec<u8>> { None }
+#[cfg(not(any(target_os = "android", all(test, unix))))]
+pub fn store_slot(_: &str, _: &str, _: &[u8]) -> Option<()> { None }
 
 #[cfg(test)]
 mod tests {
@@ -168,6 +181,11 @@ mod tests {
         assert_eq!(load("key"), Some(vec![4,5,6]));
         assert!(fs::symlink_metadata(&path).unwrap().is_file());
         assert!(!base.join(".pipeline.tmp").exists());
+        // Separate slots never overwrite each other; invalid slot names are refused.
+        assert_eq!(store_slot("resident", "key", &[7, 8]), Some(()));
+        assert_eq!(load_slot("resident", "key"), Some(vec![7, 8]));
+        assert_eq!(load("key"), Some(vec![4,5,6]));
+        assert!(store_slot("../x", "key", &[1]).is_none() && load_slot("", "key").is_none());
     }
     #[test]
     fn envelope_roundtrip_rejects_truncation_corruption_and_wrong_driver() {

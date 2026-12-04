@@ -46,7 +46,7 @@ internal class GameDialogInputHandler(
             prepareUiKeyEvent(event)
             if (GameInputRouting.handleKey(event)) return
             forwarding = true
-            try { dispatchTranslatedKey(event) } finally { forwarding = false }
+            try { val _ = dispatchTranslatedKey(event) } finally { forwarding = false }
         }
         override fun perform(action: KeyAction) { GameInputRouting.perform(action) }
         // Game-menu commands contain no volume actions; real volume keys go to the window.

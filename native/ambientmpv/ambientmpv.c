@@ -21,6 +21,8 @@
 #include <sys/eventfd.h>
 #include <poll.h>
 #include <unistd.h>
+#include <pthread.h>
+#include <stdatomic.h>
 
 typedef struct {
     mpv_handle *mpv;
@@ -47,6 +49,59 @@ static ambient_mpv_context *ctx_from(jlong handle) {
  * that is drained on the UI thread and prints stream URLs including X-Plex-Token/ApiKey.
  * Developers can restore it with: adb shell setprop debug.ambienttv.mpv.log v
  */
+/* --- Diagnostic log capture (begin) -------------------------------------------------------
+ * Some vendor builds never hand an app its own logcat lines, so while the in-app diagnostic
+ * log is on, MPV's (already redacted) messages are also queued here and drained by Java.
+ * Off: one relaxed atomic load per log message. Bounded: the oldest line is dropped. */
+#define AMBIENT_MPV_CAPTURE_LINES 512
+#define AMBIENT_MPV_CAPTURE_CHARS 512
+static atomic_int ambient_mpv_capture_enabled;
+/* 1 while the user's "detailed log" is on: new MPV instances request level "v". */
+static atomic_int ambient_mpv_verbose;
+static pthread_mutex_t ambient_mpv_capture_lock = PTHREAD_MUTEX_INITIALIZER;
+static char ambient_mpv_capture_ring[AMBIENT_MPV_CAPTURE_LINES][AMBIENT_MPV_CAPTURE_CHARS];
+static size_t ambient_mpv_capture_head, ambient_mpv_capture_count;
+static unsigned long ambient_mpv_capture_dropped;
+
+/* "P|prefix: text"; P is E, W or I. Non-ASCII becomes '?' (JNI modified UTF-8). */
+static void ambient_mpv_capture(int mpv_level, const char *prefix, const char *text) {
+    if (!atomic_load_explicit(&ambient_mpv_capture_enabled, memory_order_relaxed)) return;
+    char letter = mpv_level <= 20 ? 'E' : (mpv_level <= 30 ? 'W' : 'I');
+    char line[AMBIENT_MPV_CAPTURE_CHARS];
+    snprintf(line, sizeof(line), "%c|%s: %s", letter, prefix ? prefix : "", text ? text : "");
+    size_t length = strlen(line);
+    while (length > 0 && (line[length - 1] == '\n' || line[length - 1] == '\r')) line[--length] = 0;
+    for (size_t i = 0; i < length; ++i) {
+        unsigned char c = (unsigned char)line[i];
+        if (c >= 0x80 || (c < 0x20 && c != '\t')) line[i] = '?';
+    }
+    pthread_mutex_lock(&ambient_mpv_capture_lock);
+    size_t slot = (ambient_mpv_capture_head + ambient_mpv_capture_count) % AMBIENT_MPV_CAPTURE_LINES;
+    if (ambient_mpv_capture_count == AMBIENT_MPV_CAPTURE_LINES) {
+        ambient_mpv_capture_head = (ambient_mpv_capture_head + 1) % AMBIENT_MPV_CAPTURE_LINES;
+        ambient_mpv_capture_dropped++;
+    } else {
+        ambient_mpv_capture_count++;
+    }
+    memcpy(ambient_mpv_capture_ring[slot], line, length + 1);
+    pthread_mutex_unlock(&ambient_mpv_capture_lock);
+}
+
+/* Copies and empties the queue; *dropped receives (and resets) the lines lost to overflow. */
+static size_t ambient_mpv_capture_take(char (*out)[AMBIENT_MPV_CAPTURE_CHARS], unsigned long *dropped) {
+    pthread_mutex_lock(&ambient_mpv_capture_lock);
+    size_t count = ambient_mpv_capture_count;
+    for (size_t i = 0; i < count; ++i)
+        memcpy(out[i], ambient_mpv_capture_ring[(ambient_mpv_capture_head + i) % AMBIENT_MPV_CAPTURE_LINES], AMBIENT_MPV_CAPTURE_CHARS);
+    ambient_mpv_capture_head = 0;
+    ambient_mpv_capture_count = 0;
+    *dropped = ambient_mpv_capture_dropped;
+    ambient_mpv_capture_dropped = 0;
+    pthread_mutex_unlock(&ambient_mpv_capture_lock);
+    return count;
+}
+/* --- Diagnostic log capture (end) --------------------------------------------------------- */
+
 static const char *requested_log_level(void) {
     static char value[PROP_VALUE_MAX];
     static const char *allowed[] = { "no", "fatal", "error", "warn", "info", "status", "v", "debug", "trace" };
@@ -54,7 +109,7 @@ static const char *requested_log_level(void) {
         for (size_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); ++i)
             if (strcmp(value, allowed[i]) == 0) return allowed[i];
     }
-    return "warn";
+    return atomic_load(&ambient_mpv_verbose) ? "v" : "warn";
 }
 
 /* Replaces the values of credential query parameters in place, e.g. X-Plex-Token=abc -> X-Plex-Token=***. */
@@ -173,6 +228,10 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env
     if (planes && *planes == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_submit_planes") &&
         decoder_option("hevc_mediacodec", "ambient_raw_hdrplus"))
         strncat(features, "mpv-hdrplus-resident,", sizeof(features) - strlen(features) - 1);
+    const int *half = mpv ? dlsym(mpv, "ambient_mpv_svp_half_resident") : NULL;
+    if (!half) half = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_half_resident");
+    if (half && *half == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_half_output"))
+        strncat(features, "mpv-svp-half-resident,", sizeof(features) - strlen(features) - 1);
     const int *dovi = mpv ? dlsym(mpv, "ambient_mpv_dovi_resident") : NULL;
     if (!dovi) dovi = dlsym(RTLD_DEFAULT, "ambient_mpv_dovi_resident");
     if (dovi && *dovi == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_submit_planes") &&
@@ -689,6 +748,7 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativePollEvent(JNIEnv *en
         redact_credentials(text, sizeof(text));
         redact_url_queries(text);
         __android_log_print(ANDROID_LOG_INFO, "AmbientMPV", "%s: %s", message->prefix, text);
+        ambient_mpv_capture(message->log_level, message->prefix, text);
     }
     return event ? event->event_id : MPV_EVENT_NONE;
 }
@@ -792,4 +852,51 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeEventPropertyString(
     (void) thiz;
     ambient_mpv_context *ctx = ctx_from(handle);
     return ctx ? new_utf(env, ctx->prop_string) : NULL;
+}
+
+/* --- Diagnostic log capture JNI ------------------------------------------------------------ */
+
+JNIEXPORT void JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeSetDiagnosticCapture(JNIEnv *env, jobject thiz, jboolean enabled, jboolean verbose) {
+    (void) env; (void) thiz;
+    atomic_store(&ambient_mpv_verbose, verbose ? 1 : 0);
+    atomic_store(&ambient_mpv_capture_enabled, enabled ? 1 : 0);
+    if (!enabled) {
+        pthread_mutex_lock(&ambient_mpv_capture_lock);
+        ambient_mpv_capture_head = 0;
+        ambient_mpv_capture_count = 0;
+        ambient_mpv_capture_dropped = 0;
+        pthread_mutex_unlock(&ambient_mpv_capture_lock);
+    }
+}
+
+/* Queued lines ("P|prefix: text"), plus "W|ambient: N lines dropped" after an overflow. */
+JNIEXPORT jobjectArray JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeDrainDiagnosticLog(JNIEnv *env, jobject thiz) {
+    (void) thiz;
+    static char lines[AMBIENT_MPV_CAPTURE_LINES][AMBIENT_MPV_CAPTURE_CHARS];
+    static pthread_mutex_t drain_lock = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&drain_lock);
+    unsigned long dropped = 0;
+    size_t count = ambient_mpv_capture_take(lines, &dropped);
+    jclass string_class = (*env)->FindClass(env, "java/lang/String");
+    jobjectArray result = string_class ? (*env)->NewObjectArray(env, (jsize)(count + (dropped ? 1 : 0)), string_class, NULL) : NULL;
+    if (result) {
+        jsize index = 0;
+        if (dropped) {
+            char note[64];
+            snprintf(note, sizeof(note), "W|ambient: %lu lines dropped", dropped);
+            jstring value = (*env)->NewStringUTF(env, note);
+            if (value) { (*env)->SetObjectArrayElement(env, result, index, value); (*env)->DeleteLocalRef(env, value); }
+            index++;
+        }
+        for (size_t i = 0; i < count && !(*env)->ExceptionCheck(env); ++i, ++index) {
+            jstring value = (*env)->NewStringUTF(env, lines[i]);
+            if (!value) break;
+            (*env)->SetObjectArrayElement(env, result, index, value);
+            (*env)->DeleteLocalRef(env, value);
+        }
+    }
+    pthread_mutex_unlock(&drain_lock);
+    return result;
 }

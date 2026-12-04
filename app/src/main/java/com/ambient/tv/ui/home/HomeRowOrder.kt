@@ -40,6 +40,14 @@ internal fun orderedHomeRowKeys(
     return groups.keys.sortedBy { order[groups[it]] ?: Int.MAX_VALUE }
 }
 
+/**
+ * Systems whose Home shelves hide while unavailable: only web feeds (no internet, no use).
+ * A media server, TVHeadend or RomM keeps its saved shelves in place while it is offline or
+ * waking, so nothing on Home jumps when a server sleeps, wakes or stays down.
+ */
+internal fun homeHiddenSystems(unavailable: Set<String>): Set<String> =
+    unavailable.filterTo(hashSetOf()) { it in com.ambient.tv.data.browse.ONLINE_SERVICE_KEYS }
+
 /** Availability only affects visibility, never the saved source data or other shelves. */
 internal fun homeRowVisible(rowId: String, unavailable: Set<String>, systemActive: (String) -> Boolean): Boolean {
     if (rowId == HOME_PROGRAMME_REMINDER_ROW) return true

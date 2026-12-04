@@ -91,7 +91,7 @@ class GameNativeTeardownTest {
                 reportFailure = { throw AssertionError(it) },
             )
             worker!!.join(2000)
-            assertFalse(worker!!.isAlive)
+            assertFalse(worker.isAlive)
             assertEquals(1, count.get())
             assertTrue(received.get() === expected)
         }
@@ -116,7 +116,7 @@ class GameNativeTeardownTest {
         assertEquals(setOf("active"), registry.protectedKeys())
         val failure = IllegalStateException("native failure")
         callback!!(failure)
-        callback!!(null)
+        callback(null)
         assertTrue(runCatching { gate.awaitClosed() }.exceptionOrNull()?.cause === failure)
         assertEquals(setOf("active"), registry.protectedKeys())
         assertEquals(null, gate.tryOpen())

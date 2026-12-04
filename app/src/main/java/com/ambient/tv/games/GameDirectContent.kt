@@ -12,6 +12,7 @@ import android.system.OsConstants
 import android.util.Log
 import com.ambient.tv.data.files.FileAccess
 import com.ambient.tv.data.files.FileSource
+import com.ambient.tv.util.runBestEffort
 import com.swordfish.libretrodroid.VirtualFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.Closeable
@@ -33,7 +34,7 @@ class GameDirectContent internal constructor(
     override fun close() {
         // GLRetroView detaches descriptors when its native VFS takes ownership.
         // Closing detached PFDs is harmless; native VFSFile objects close the original FDs.
-        virtualFiles.forEach { runCatching { it.fileDescriptor.close() } }
+        virtualFiles.forEach { runBestEffort { it.fileDescriptor.close() } }
     }
 }
 
@@ -82,7 +83,7 @@ class GameDirectAccess @Inject constructor(
             return GameDirectContent(parts.flatMap { it.virtualFiles }, bytes)
         } catch (error: Throwable) {
             cleanupGameDirectPreservingInterrupt {
-                parts.forEach { part -> runCatching { part.close() } }
+                parts.forEach { part -> runBestEffort { part.close() } }
             }
             throw error
         } finally {
@@ -109,7 +110,7 @@ class GameDirectAccess @Inject constructor(
             if (length <= 0L) throw IOException("Document has no seekable length")
             return GameDirectContent(VirtualFile(request.virtualPath, opened), length)
         } catch (error: Throwable) {
-            cleanupGameDirectPreservingInterrupt { runCatching { descriptor?.close() } }
+            cleanupGameDirectPreservingInterrupt { runBestEffort { descriptor?.close() } }
             throwGameDirectOpenFailure("Original document is not seekable", error)
         }
     }
@@ -164,11 +165,11 @@ class GameDirectAccess @Inject constructor(
             return GameDirectContent(VirtualFile(request.virtualPath, opened), reader.size)
         } catch (error: Throwable) {
             cleanupGameDirectPreservingInterrupt {
-                runCatching { descriptor?.close() }
-                if (release != null) runCatching { release.close() }
+                runBestEffort { descriptor?.close() }
+                if (release != null) runBestEffort { release.close() }
                 else {
-                    runCatching { media.close() }
-                    runCatching { lease?.close() }
+                    runBestEffort { media.close() }
+                    runBestEffort { lease?.close() }
                 }
             }
             throwGameDirectOpenFailure("Cannot open a seekable ROM proxy", error)

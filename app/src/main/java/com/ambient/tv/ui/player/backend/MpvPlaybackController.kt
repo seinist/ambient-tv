@@ -193,7 +193,7 @@ class MpvPlaybackController(
         mailbox.submit("initialize") {
             // Already settled: the mailbox only runs once ownerReady completed. Never blocks.
             if (released) return@submit
-            val outcome = ownerReady.getNow(PreviousReleaseOutcome.TIMED_OUT)
+            val outcome = ownerReady.getNow(PreviousReleaseOutcome.TIMED_OUT) ?: PreviousReleaseOutcome.TIMED_OUT
             val waited = SystemClock.elapsedRealtime() - createdAt
             com.ambient.tv.diagnostics.CrashBreadcrumbs.add("mpv", "previous player $outcome after $waited ms")
             when (outcome) {
@@ -278,7 +278,7 @@ class MpvPlaybackController(
             hdrGpuFailure = player.hdrGpuFailure, sourceSdrConfirmed = player.sourceSdrConfirmed,
             dolbyVisionDetected = player.dolbyVisionDetected, hdrPassthroughVulkan = player.hdrPassthroughVulkan,
             hdrPassthroughConfirmed = player.hdrPassthroughConfirmed, hdrDisplaySwitched = player.hdrDisplaySwitched,
-            overloadDropPercent = player.overloadDropPercent, renderOverloaded = player.renderOverloaded, canReduceAfterOverload = player.canReduceAfterOverload,
+            overloadDropPercent = player.overloadDropPercent, renderOverloaded = player.renderOverloaded, svpWarmingUp = player.svpWarmingUp, svpReadyCount = player.svpReadyCount, svpPreparing = player.svpPreparing, canReduceAfterOverload = player.canReduceAfterOverload,
             overloadContinueSignature = player.overloadContinueSignature, renderCheckSignature = player.renderCheckSignature,
             mediaInfoGeneration = player.mediaInfoGeneration, reopenGeneration = player.reopenGeneration,
             restoredOutputAudioSelection = player.restoredOutputAudioSelection,
@@ -359,6 +359,12 @@ class MpvPlaybackController(
     val hdrDisplaySwitched get() = state.hdrDisplaySwitched.takeIf { hdrPassthroughConfirmed }
     val overloadDropPercent get() = state.overloadDropPercent
     val renderOverloaded get() = state.renderOverloaded
+    /** SVP start-up window while playing: the player shows a short hint instead of judging drops. */
+    val svpWarmingUp get() = state.svpWarmingUp && state.wantsToPlay
+    /** Increases each time SVP finished settling and passed its first check. */
+    val svpReadyCount get() = state.svpReadyCount
+    /** SVP pre-roll: the picture is covered until SVP reports it settled. */
+    val svpPreparing get() = state.svpPreparing
     val canReduceAfterOverload get() = state.canReduceAfterOverload
     private var acceptedOverloadSignature: String? = null
     val overloadContinueSignature get() = acceptedOverloadSignature ?: state.overloadContinueSignature
@@ -382,6 +388,10 @@ class MpvPlaybackController(
         val next = options.normalized()
         pendingImage = (revision + 1) to next
         command("image-options") { updateImageOptions(next) }
+    }
+    /** LOGCAT_DIAGNOSTICS benchmarking only (DiagnosticImageReceiver): one raw mpv property. */
+    internal fun diagnosticProperty(name: String, value: String) {
+        command("diag-property-$name") { diagnosticProperty(name, value) }
     }
     fun setDeinterlace(enabled: Boolean, filter: String = "auto", automatic: Boolean = false) {
         pendingDeinterlace = (revision + 1) to ((if (!enabled) "off" else if (automatic) "auto" else "on") to filter)
@@ -464,7 +474,15 @@ class MpvPlaybackController(
         command("presentation") { applyVideoPresentation(presentation) }
     }
     fun surfaceSizeChanged(width: Int, height: Int) { command("surface-size") { surfaceSizeChanged(width, height) } }
-    fun displayRefreshRateChanged(refreshRate: Float) { command("display-rate") { displayRefreshRateChanged(refreshRate) } }
+    /**
+     * Called from every layout pass of the video host. It reaches whichever engine is current
+     * (the engine ignores an unchanged rate) but neither samples nor publishes a state: as a
+     * regular [command] each pass published a new snapshot, which recomposed and re-laid out
+     * the player, which reported the rate again, so the UI redrew on every display frame.
+     */
+    fun displayRefreshRateChanged(refreshRate: Float) {
+        if (!released) mailbox.submit("display-rate") { engine?.displayRefreshRateChanged(refreshRate) }
+    }
     fun selectVideo(id: Int?) { command("video-track") { selectVideo(id) } }
     fun selectAudio(id: Int?) { command("audio-track") { selectAudio(id) } }
     fun selectSubtitle(id: Int?) { command("subtitle-track") { selectSubtitle(id) } }
@@ -668,6 +686,7 @@ class MpvPlaybackController(
     fun hardwarePixelFormat(): String? = read("hardwarePixelFormat", null, 750L) { hardwarePixelFormat() }
     fun frameTransportEvidence(): String? = read("frameTransportEvidence", null, 750L) { frameTransportEvidence() }
     fun renderingPasses(): String? = read("renderingPasses", null, 750L) { renderingPasses() }
+    fun rgbPlaneRoute(): Boolean = read("rgbPlaneRoute", false, 750L) { rgbPlaneRoute() }
     fun outputPixelFormat(): String? = read("outputPixelFormat", null, 750L) { outputPixelFormat() }
     fun activeVideoFilters(): String? = read("activeVideoFilters", null, 750L) { activeVideoFilters() }
     fun activeDeinterlace(): String? = read("activeDeinterlace", null, 750L) { activeDeinterlace() }
@@ -729,6 +748,9 @@ private data class MpvEngineState(
     val hdrDisplaySwitched: Boolean? = null,
     val overloadDropPercent: Double? = null,
     val renderOverloaded: Boolean = false,
+    val svpWarmingUp: Boolean = false,
+    val svpReadyCount: Int = 0,
+    val svpPreparing: Boolean = false,
     val canReduceAfterOverload: Boolean = false,
     val overloadContinueSignature: String? = null,
     val renderCheckSignature: String? = null,

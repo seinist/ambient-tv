@@ -152,7 +152,7 @@ class PlayerTimelineAnimationTest {
             // The first animation frame follows snapshot delivery and effect launch.
             // Advance until the actual positive-opacity boundary rather than assuming
             // that a fixed count of virtual frames schedules all three stages.
-            advancePlayheadUntil { latest?.fraction == .6f && latest?.hasAlpha == true }
+            advancePlayheadUntil { latest?.fraction == .6f && latest.hasAlpha }
             rule.mainClock.advanceTimeByFrame()
             rule.onNodeWithTag("animated-playhead").assertExists()
             var stable = 0

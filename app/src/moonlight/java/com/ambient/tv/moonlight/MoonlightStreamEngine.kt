@@ -14,6 +14,7 @@ import com.limelight.nvstream.jni.MoonBridge
 import com.limelight.nvstream.input.KeyboardPacket
 import com.limelight.nvstream.input.MouseButtonPacket
 import com.ambient.tv.data.local.AppPreferences
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -67,6 +68,8 @@ class MoonlightStreamEngine @Inject constructor(
         @Volatile var networkPoor: Boolean = false,
         @Volatile var touchSupported: Boolean? = null,
         var stopIssued: Boolean = false,
+        /** Moonlight reports the app launch as a stage named after the app. */
+        @Volatile var launchStage: String? = null,
         var preparation: Job? = null,
         var audioFocus: AudioFocusRequest? = null,
         val audioFocusIntent: MoonlightAudioFocusIntent = MoonlightAudioFocusIntent(),
@@ -84,7 +87,7 @@ class MoonlightStreamEngine @Inject constructor(
     private val inputExecutor = java.util.concurrent.ThreadPoolExecutor(0, 1, 15L,
         java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue<Runnable>(),
         java.util.concurrent.ThreadFactory { task -> Thread({
-            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY) }
+            runBestEffort { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY) }
             task.run()
         }, "moonlight-input").apply { isDaemon = true } })
     private val inputOwnership = MoonlightInputOwnership()
@@ -114,18 +117,29 @@ class MoonlightStreamEngine @Inject constructor(
               displayRefreshHz: Float? = null, displayHdr10: Boolean? = null,
               resumeOnly: Boolean = false, excludedVideoFormats: Int = 0,
               safeDecoder: Boolean = false): Boolean {
-        if (!surface.isValid || appId <= 0 || !prefs.moonlightEnabled) return false
-        val valid = runCatching { profile.validated() }.getOrNull() ?: return false
+        if (!surface.isValid || appId <= 0 || !prefs.moonlightEnabled) {
+            com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream start rejected: surfaceValid=${surface.isValid} app=$appId enabled=${prefs.moonlightEnabled}")
+            return false
+        }
+        val valid = runCatching { profile.validated() }.getOrNull() ?: run {
+            com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream start rejected: invalid stream profile")
+            return false
+        }
         val session = synchronized(lock) {
-            if (active != null) return false
+            if (active != null) {
+                com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream start rejected: previous session still active phase=${mutable.value.phase} stopIssued=${active?.stopIssued}")
+                return false
+            }
             Active(revision.incrementAndGet(), owner, hostId, appId, valid).also {
                 active = it
                 mutable.value = MoonlightStreamStatus(MoonlightStreamPhase.CONNECTING, owner = owner, generation = it.generation)
             }
         }
+        com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream start generation=${session.generation} app=$appId ${valid.width}x${valid.height}@${valid.fps} resumeOnly=$resumeOnly safeDecoder=$safeDecoder")
         session.preparation = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 val target = transport.verifiedHost(hostId)
+                com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: host verified")
                 // Playback authorization has just refreshed the pinned catalog. Reuse it only
                 // for this exact freshly verified peer; direct entry or stale data still fetches.
                 val cached = withContext(Dispatchers.IO) {
@@ -197,6 +211,7 @@ class MoonlightStreamEngine @Inject constructor(
                 val stillOwned = synchronized(lock) {
                     if (active !== session || session.cancelled) false else {
                         session.connection = connection
+                        session.launchStage = app.title
                         session.advertisedControllerMask = 0
                         session.video = video
                         session.audio = audio
@@ -221,6 +236,7 @@ class MoonlightStreamEngine @Inject constructor(
                 // NvConnection spawns its own native start thread; callbacks are generation-gated.
                 if (isOwned(session)) {
                     MoonBridge.consumeCallbackFailure()
+                    com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: connecting videoFormat=$videoFormat")
                     connection.start(audio, video, callbacks(session))
                     // Also covers failures before connectionStarted can launch the normal telemetry job.
                     scope.launch {
@@ -237,6 +253,7 @@ class MoonlightStreamEngine @Inject constructor(
                 stopSession(session)
                 throw cancel
             } catch (error: Exception) {
+                com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream generation=${session.generation}: preparation failed: ${error.javaClass.simpleName}: ${error.message}")
                 fail(session, context.getString(if (error is SecurityException)
                     com.ambient.tv.R.string.moonlight_identity_changed else com.ambient.tv.R.string.moonlight_stream_failed))
             }
@@ -267,6 +284,7 @@ class MoonlightStreamEngine @Inject constructor(
             session.clipboardConsent.request(false)
             session.inputMailbox.close()
             session.stopIssued = true
+            com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: stop requested started=${session.started}")
             session.metricsJob?.cancel()
             session.trustJob?.cancel()
             mutable.value = mutable.value.copy(
@@ -279,9 +297,12 @@ class MoonlightStreamEngine @Inject constructor(
             val watchdog = scope.launch {
                 kotlinx.coroutines.delay(6000)
                 synchronized(lock) {
-                    if (active === session) mutable.value = mutable.value.copy(
-                        phase = MoonlightStreamPhase.FAILED, error = "Moonlight teardown is still running",
-                        retryable = false)
+                    if (active === session) {
+                        com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream generation=${session.generation}: teardown still running after 6 s")
+                        mutable.value = mutable.value.copy(
+                            phase = MoonlightStreamPhase.FAILED, error = "Moonlight teardown is still running",
+                            retryable = false)
+                    }
                 }
             }
             try {
@@ -295,26 +316,26 @@ class MoonlightStreamEngine @Inject constructor(
                 // to the host before native stop (which may keep the remote game running).
                 if (connection != null && session.started) {
                     if (session.clipboardReceiving) {
-                        runCatching { MoonBridge.setAmbientClipboardReception(false) }
+                        runBestEffort { MoonBridge.setAmbientClipboardReception(false) }
                         session.clipboardReceiving = false
                     }
                     val mask = synchronized(lock) { desiredControllerMask() }.toShort()
                     for (port in 0..3) if (mask.toInt() and (1 shl port) != 0)
-                        runCatching { connection.sendControllerInput(port.toShort(), mask, 0, 0, 0, 0, 0, 0, 0) }
+                        runBestEffort { connection.sendControllerInput(port.toShort(), mask, 0, 0, 0, 0, 0, 0, 0) }
                     // The mailbox is closed: neutralize motion directly before stopping native transport.
                     val gyros = synchronized(lock) { (localCaps.keys + remoteCaps.keys).filter { port ->
                         localCaps[port]?.gyroscope == true || remoteCaps[port]?.gyroscope == true
                     } }
-                    gyros.forEach { port -> runCatching { connection.sendControllerMotionEvent(port.toByte(),
+                    gyros.forEach { port -> runBestEffort { connection.sendControllerMotionEvent(port.toByte(),
                         MoonBridge.LI_MOTION_TYPE_GYRO, 0f, 0f, 0f) } }
                     heldKeyboard.keys.forEach { key ->
-                        runCatching { connection.sendKeyboardInput(key, KeyboardPacket.KEY_UP, 0, 0) }
+                        runBestEffort { connection.sendKeyboardInput(key, KeyboardPacket.KEY_UP, 0, 0) }
                     }
                     inputOwnership.pressedMouseButtons().forEach { button ->
-                        runCatching { connection.sendMouseButtonUp(button.toByte()) }
+                        runBestEffort { connection.sendMouseButtonUp(button.toByte()) }
                     }
                     inputOwnership.activeTouchIds().forEach { id ->
-                        runCatching { connection.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_CANCEL, id,
+                        runBestEffort { connection.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_CANCEL, id,
                             0f, 0f, 0f, 0f, 0f, (-1).toShort()) }
                     }
                 }
@@ -476,7 +497,7 @@ class MoonlightStreamEngine @Inject constructor(
                 }
             }
             sendArrivals(frame)
-            runCatching {
+            runBestEffort {
                 frame.connection?.sendControllerInput(port, frame.mask, buttons, lt, rt, lx, ly, rx, ry)
             }
         }
@@ -505,7 +526,7 @@ class MoonlightStreamEngine @Inject constructor(
                 }
             }
             sendArrivals(frame)
-            if (!enabled) runCatching {
+            if (!enabled) runBestEffort {
                 frame.connection?.sendControllerInput(port.toShort(), frame.mask, 0,
                     0, 0, 0, 0, 0, 0)
             }
@@ -520,7 +541,7 @@ class MoonlightStreamEngine @Inject constructor(
             if (port !in remoteReservedPorts(owner)) return@enqueueInput
             val frame = padFrame(owner) {}
             sendArrivals(frame)
-            runCatching {
+            runBestEffort {
                 frame.connection?.sendControllerInput(port.toShort(), frame.mask, buttons,
                     lt, rt, lx, ly, rx, ry)
             }
@@ -576,7 +597,7 @@ class MoonlightStreamEngine @Inject constructor(
         enqueueInput(owner, Triple("position", width, height)) {
             if (width !in 1..32767 || height !in 1..32767) return@enqueueInput
             val conn = synchronized(lock) { active?.takeIf { it.owner === owner && it.started && !it.cancelled }?.connection }
-            runCatching {
+            runBestEffort {
                 conn?.sendMousePosition(x.coerceIn(0, width).toShort(), y.coerceIn(0, height).toShort(),
                     width.toShort(), height.toShort())
             }
@@ -588,7 +609,7 @@ class MoonlightStreamEngine @Inject constructor(
             val conn = synchronized(lock) { active?.takeIf { it.owner === owner && it.started && !it.cancelled }?.connection }
             if (conn == null) return@enqueueInput
             val transition = inputOwnership.mouse(button, source, pressed) ?: return@enqueueInput
-            runCatching {
+            runBestEffort {
                 if (transition) conn.sendMouseButtonDown(button.toByte())
                 else conn.sendMouseButtonUp(button.toByte())
             }
@@ -701,7 +722,7 @@ class MoonlightStreamEngine @Inject constructor(
                 active?.takeIf { it.owner === owner && it.started && !it.cancelled }?.connection
             else null
         }
-        runCatching { conn?.sendControllerMotionEvent(port.toByte(), type, 0f, 0f, 0f) }
+        runBestEffort { conn?.sendControllerMotionEvent(port.toByte(), type, 0f, 0f, 0f) }
     }
 
     private fun resetMotionPort(owner: Any, port: Int) {
@@ -780,7 +801,7 @@ class MoonlightStreamEngine @Inject constructor(
         val (conn, sample) = dispatch
         val (port, type) = key
         val limit = if (type == MoonBridge.LI_MOTION_TYPE_ACCEL) 200f else 8000f
-        runCatching { conn?.sendControllerMotionEvent(port.toByte(), type,
+        runBestEffort { conn?.sendControllerMotionEvent(port.toByte(), type,
             sample.x.coerceIn(-limit, limit), sample.y.coerceIn(-limit, limit), sample.z.coerceIn(-limit, limit)) }
     }
 
@@ -796,7 +817,7 @@ class MoonlightStreamEngine @Inject constructor(
             val clean = moonlightBoundedText(text)
             if (clean.isEmpty()) return@enqueueInput
             val conn = synchronized(lock) { active?.takeIf { it.owner === owner && it.started && !it.cancelled }?.connection }
-            runCatching { conn?.sendUtf8Text(clean) }
+            runBestEffort { conn?.sendUtf8Text(clean) }
         }
     }
 
@@ -851,12 +872,23 @@ class MoonlightStreamEngine @Inject constructor(
     }
 
     private fun callbacks(session: Active): NvConnectionListener = object : NvConnectionListener {
-        override fun stageStarting(stage: String) = Unit
+        override fun stageStarting(stage: String) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: stage $stage")
+        }
         override fun stageComplete(stage: String) = Unit
         override fun stageFailed(stage: String, portFlags: Int, errorCode: Int) {
-            fail(session, "Sunshine connection failed ($errorCode)")
+            com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream generation=${session.generation}: stage $stage failed error=$errorCode portFlags=$portFlags")
+            val text = when (moonlightStartFailure(stage == session.launchStage, portFlags, errorCode)) {
+                MoonlightStartFailure.LAUNCH_REJECTED ->
+                    context.getString(com.ambient.tv.R.string.moonlight_launch_rejected, stage, errorCode)
+                MoonlightStartFailure.LAUNCH_DROPPED ->
+                    context.getString(com.ambient.tv.R.string.moonlight_launch_dropped, stage)
+                MoonlightStartFailure.STREAM -> "Sunshine connection failed ($errorCode)"
+            }
+            fail(session, text)
         }
         override fun connectionStarted() {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: connection started")
             val wasCancelled = synchronized(lock) {
                 if (active !== session) return
                 session.started = true
@@ -875,6 +907,7 @@ class MoonlightStreamEngine @Inject constructor(
             }
         }
         override fun connectionTerminated(errorCode: Int) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: connection terminated error=$errorCode cancelled=${session.cancelled}")
             if (errorCode != 0 && !session.cancelled)
                 fail(session, "Sunshine stream disconnected ($errorCode)", retryable = true,
                     adaptNetworkQuality = session.networkPoor && session.profile.adaptiveQuality)
@@ -962,7 +995,7 @@ class MoonlightStreamEngine @Inject constructor(
                         session.networkPoor, intervalMissing, intervalReceived)
                     if (bufferTargets != appliedNetworkBuffers) {
                         synchronized(inputGate) {
-                            if (isOwned(session)) runCatching {
+                            if (isOwned(session)) runBestEffort {
                                 MoonBridge.setNetworkBufferTargets(bufferTargets.audioReorderMs, bufferTargets.videoBufferTier)
                                 appliedNetworkBuffers = bufferTargets
                             }
@@ -1064,6 +1097,7 @@ class MoonlightStreamEngine @Inject constructor(
                      safeDecoderRetry: Boolean = false) {
         synchronized(lock) {
             if (active !== session || session.cancelled) return
+            com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream generation=${session.generation}: failed: $text retryable=$retryable")
             mutable.value = mutable.value.copy(phase = MoonlightStreamPhase.FAILED, error = text, retryable = retryable && (session.started || rejectedVideoFormat != 0 || safeDecoderRetry),
                 rejectedVideoFormat = rejectedVideoFormat, adaptNetworkQuality = adaptNetworkQuality,
                 safeDecoderRetry = safeDecoderRetry)
@@ -1074,7 +1108,7 @@ class MoonlightStreamEngine @Inject constructor(
     private fun finishStopped(session: Active) {
         val videoReleased = runCatching { session.video?.finishCleanup() != false }.getOrDefault(false)
         val audioReleased = runCatching { session.audio?.finishCleanup() != false }.getOrDefault(false)
-        if (audioReleased) runCatching { releaseAudioFocus(session) }
+        if (audioReleased) runBestEffort { releaseAudioFocus(session) }
         if (!videoReleased || !audioReleased) {
             synchronized(lock) { if (active === session) {
                 session.stopIssued = false
@@ -1089,6 +1123,7 @@ class MoonlightStreamEngine @Inject constructor(
             remoteControllerPorts.clear()
             localCaps.clear(); remoteCaps.clear()
             active = null
+            com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: stopped")
             mutable.value = mutable.value.copy(
                 phase = if (mutable.value.phase == MoonlightStreamPhase.FAILED)
                     MoonlightStreamPhase.FAILED else MoonlightStreamPhase.ENDED,

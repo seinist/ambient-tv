@@ -27,7 +27,8 @@ class CoreUpdateTest(unittest.TestCase):
         self.cores = self.root / "cores/cores.json"
         shutil.copyfile(updater.ROOT / "cores/cores.json", self.cores)
 
-    def run_updater(self, mode, heads, compatible=lambda core, revision: True, selected="", pair_preflight=None):
+    def run_updater(self, mode, heads, compatible=lambda core, revision: True, selected="", pair_preflight=None,
+                    build_validation=None):
         def head(repo, ref="HEAD"):
             return heads(repo, ref)
         with contextlib.ExitStack() as stack:
@@ -35,10 +36,34 @@ class CoreUpdateTest(unittest.TestCase):
             stack.enter_context(mock.patch.object(updater, "remote_head", side_effect=head))
             stack.enter_context(mock.patch.object(updater, "core_candidate_compatible", side_effect=compatible))
             stack.enter_context(mock.patch.object(updater, "preflight_melonds_pair", side_effect=pair_preflight))
+            stack.enter_context(mock.patch.object(updater, "validate_core_builds", side_effect=build_validation))
             stack.enter_context(mock.patch.object(sys, "argv", ["updater", mode] + ([selected] if selected else [])))
             self.output = io.StringIO()
             stack.enter_context(contextlib.redirect_stdout(self.output))
             return updater.main()
+
+    def test_native_build_failure_blocks_pin_write(self):
+        original = self.cores.read_bytes()
+
+        def fail_build(root, catalog, selected):
+            self.assertEqual(root, self.root)
+            self.assertEqual(selected, {"pcsx_rearmed"})
+            core = next(core for core in catalog["cores"] if core["core"] == "pcsx_rearmed")
+            self.assertEqual(core["commit"], NEW)
+            raise ValueError("missing compiled acceleration evidence: gpu_acceleration")
+
+        self.assertEqual(self.run_updater("--apply", self.new_head, selected="pcsx_rearmed",
+                                          build_validation=fail_build), 1)
+        self.assertEqual(self.cores.read_bytes(), original)
+
+    def test_native_build_checks_retained_pin(self):
+        original = self.cores.read_bytes()
+        core = next(core for core in json.loads(original)["cores"] if core["core"] == "pcsx_rearmed")
+        validate = mock.Mock()
+        self.assertEqual(self.run_updater("--apply", lambda repo, ref: core["commit"],
+                                          selected="pcsx_rearmed", build_validation=validate), 0)
+        validate.assert_called_once_with(self.root, json.loads(original), {"pcsx_rearmed"})
+        self.assertEqual(self.cores.read_bytes(), original)
 
     @staticmethod
     def new_head(repo, ref="HEAD"):

@@ -10,11 +10,10 @@ import com.ambient.tv.data.local.AppPreferences
  *
  * - [AppPreferences.GPU_RENDER_PANEL]: always physical.
  * - [AppPreferences.GPU_RENDER_UI]: follows the UI render buffer; the display/HWC scales.
- * - Auto: physical on capable devices with selected GPU image work; MPV also permits a
- *   deliberately selected upscaler to request physical output on low-end devices, because a
- *   1080p logical buffer would otherwise disable 1080p→4K GPU upscaling entirely. Untouched
- *   defaults and HDR→SDR tone mapping retain the original logical window resolution, even
- *   if the UI renders at a different size. Direct MediaCodec output keeps its native plane.
+ * - Auto: MPV and VLC Vulkan use physical output. Other GPU paths use physical output on capable
+ *   devices with selected image processing. MPV OpenGL also permits a deliberately selected
+ *   upscaler to request physical output on low-end devices. Otherwise Auto follows the logical
+ *   window resolution. Direct MediaCodec output keeps its native plane.
  *
  * [gpuOutput] false (direct MediaCodec/Android surface) never fixes the buffer size.
  */
@@ -23,10 +22,11 @@ internal fun gpuRenderAtPanelResolution(
     gpuOutput: Boolean,
     lowEndDevice: Boolean,
     userImageProcessing: Boolean,
+    preferPanelInAuto: Boolean = false,
 ): Boolean = gpuOutput && when (key) {
     AppPreferences.GPU_RENDER_PANEL -> true
     AppPreferences.GPU_RENDER_UI -> false
-    else -> !lowEndDevice && userImageProcessing
+    else -> preferPanelInAuto || (!lowEndDevice && userImageProcessing)
 }
 
 /** A UI-only resolution preference must not silently lower Auto's original video target. */
@@ -41,7 +41,7 @@ internal fun gpuRenderTargetMode(
 }
 
 /**
- * A deliberately selected MPV scaler needs a real GPU output target. On low-end devices
+ * A deliberately selected MPV OpenGL scaler needs a real GPU output target. On low-end devices
  * Render Resolution=Auto previously always kept the 1080p UI buffer even if a user explicitly
  * selected NNEDI/RAVU/FSR or another upscaler to render 1080p sources at a 4K HDMI mode.
  * Respect an explicit UI target, but let an explicit upscale choice opt out of the automatic

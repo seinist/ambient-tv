@@ -21,7 +21,10 @@ class MpvUpscalerReconfigTest {
     @Test fun runtimeOnlyReopensAnActuallyOpaqueOpenGlDecoderForReadableFrames() {
         val zeroCopy = MpvAccelerationPlan("gpu", "mediacodec", zeroCopy = true)
         val yuv = listOf("nnedi3_nns32")
-        assertTrue(mpvProcessingNeedsCopyBackReopen(zeroCopy, "mediacodec", yuv, false, false))
+        // OpenGL zero-copy is one RGB plane: a luma shader runs as its RGB twin, a chroma shader
+        // (no twin) still needs readable frames.
+        assertFalse(mpvProcessingNeedsCopyBackReopen(zeroCopy, "mediacodec", yuv, false, false))
+        assertTrue(mpvProcessingNeedsCopyBackReopen(zeroCopy, "mediacodec", listOf("krig"), false, false))
         assertFalse(mpvProcessingNeedsCopyBackReopen(zeroCopy, "mediacodec-copy", yuv, false, false))
         assertFalse(mpvProcessingNeedsCopyBackReopen(zeroCopy.copy(zeroCopy = false), "mediacodec", yuv, false, false))
         assertFalse(mpvProcessingNeedsCopyBackReopen(zeroCopy, "mediacodec", listOf("deblock_medium"), false, false))

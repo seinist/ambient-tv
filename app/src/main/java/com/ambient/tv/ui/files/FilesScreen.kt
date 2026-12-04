@@ -73,6 +73,7 @@ import com.ambient.tv.ui.navigation.ReportSidebarContentReady
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.accessibleAccent
 import com.ambient.tv.ui.theme.appControlSurface
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 /** List key and focus id of the ".." row; entry ids start with "files:", sources with "source:". */
@@ -164,7 +165,7 @@ fun FilesScreen(onPlay: (String, Boolean) -> Unit, onBack: () -> Unit, contentAc
         if (index >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == index }) list.scrollToItem(index)
         delay(60)
         val requester = if (state.error != null && ids.isEmpty()) retryFocus else if (onUp) upFocus else id?.let { requesters[it] } ?: top
-        if (!runCatching { requester.requestFocus() }.getOrDefault(false)) runCatching { top.requestFocus() }
+        if (!runCatching { requester.requestFocus() }.getOrDefault(false)) runBestEffort { top.requestFocus() }
     }
     LaunchedEffect(state.editorSaved) { if (state.editorSaved > 0) editor = null }
     val focusChain = com.ambient.tv.ui.common.rememberPageFocusChain()

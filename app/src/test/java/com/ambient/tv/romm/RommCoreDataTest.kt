@@ -146,7 +146,7 @@ class RommCoreDataTest {
     @Test fun symlinkAliasesAreNeverUsedForMirrorPackOrRestore() {
         val root = temporary.newFolder("links")
         val owned = root.put("real/card.mcd", "owned", 1_000L)
-        java.nio.file.Files.createSymbolicLink(File(root, "alias").toPath(), owned.parentFile.toPath())
+        java.nio.file.Files.createSymbolicLink(File(root, "alias").toPath(), owned.parentFile!!.toPath())
         java.nio.file.Files.createSymbolicLink(File(root, "linked.bin").toPath(), owned.toPath())
         assertEquals(setOf("real/card.mcd"), RommCoreData.scan(root).keys)
         for (path in listOf("alias/card.mcd", "linked.bin")) {

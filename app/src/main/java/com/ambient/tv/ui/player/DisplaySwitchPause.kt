@@ -5,6 +5,7 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -194,11 +195,11 @@ internal suspend fun holdForDisplaySwitch(
         withContext(NonCancellable) {
             hdmiAudio?.stop()
             val owned = stillOwned()
-            if (audioReplugged && owned) runCatching { player.reopenAudioOutput() }
+            if (audioReplugged && owned) runBestEffort { player.reopenAudioOutput() }
             try {
                 if (effective == DisplaySwitchHold.MUTE) {
                     // Unmute even when the title changed: the engine can be reused by the next title.
-                    runCatching { player.setOutputMuted(false) }
+                    runBestEffort { player.setOutputMuted(false) }
                 } else if (!userTookOver && owned) {
                     // Never replay the opening seconds: the start lease held the initial frame,
                     // and a real resume position (including late source seeks) must survive HDMI.

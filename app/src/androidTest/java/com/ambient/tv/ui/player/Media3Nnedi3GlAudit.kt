@@ -154,9 +154,9 @@ internal fun auditMedia3Nnedi3Shaders(context: Context, log: (String) -> Unit, f
                 }
             }
         } finally {
-            programs.forEach { runCatching { it.release() } }
-            fbos.forEach { runCatching { GlUtil.deleteFbo(it) } }
-            textures.forEach { runCatching { GlUtil.deleteTexture(it) } }
+            programs.forEach { val _ = runCatching { it.release() } }
+            fbos.forEach { val _ = runCatching { GlUtil.deleteFbo(it) } }
+            textures.forEach { val _ = runCatching { GlUtil.deleteTexture(it) } }
         }
     }
 }

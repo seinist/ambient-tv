@@ -816,6 +816,32 @@ class AppPreferences @Inject constructor(
         get() = com.ambient.tv.wol.normalizedWolRetryCount(prefs.getInt(KEY_WOL_RETRY_COUNT, com.ambient.tv.wol.WOL_RETRY_COUNT_DEFAULT))
         set(value) = prefs.edit { putInt(KEY_WOL_RETRY_COUNT, com.ambient.tv.wol.normalizedWolRetryCount(value)) }
 
+    /** Extra wake cycles per server (machine key); a server without its own value uses [wolRetryCount]. */
+    var wolRetryCounts: Map<String, Int>
+        get() = prefs.getString(KEY_WOL_RETRY_COUNTS, null)?.let { raw ->
+            runCatching { Json.decodeFromString<Map<String, Int>>(raw) }.getOrNull()
+        }.orEmpty().filterValues { it in com.ambient.tv.wol.WOL_RETRY_COUNTS }
+        set(value) = prefs.edit {
+            putString(KEY_WOL_RETRY_COUNTS, Json.encodeToString(value.filterValues { it in com.ambient.tv.wol.WOL_RETRY_COUNTS }))
+        }
+
+    /** The wake cycles for [machine]: its own value, else the default for all servers. */
+    fun wolRetryCountFor(machine: String?): Int = machine?.let { wolRetryCounts[it] } ?: wolRetryCount
+
+    /** User-chosen server (machine) names, keyed by the shared machine key; blank = reported name. */
+    var serverNames: Map<String, String>
+        get() = prefs.getString(KEY_SERVER_NAMES, null)?.let { raw ->
+            runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrNull()
+        }.orEmpty().filterValues(String::isNotBlank)
+        set(value) = prefs.edit {
+            putString(KEY_SERVER_NAMES, Json.encodeToString(value.mapValues { it.value.trim().take(80) }.filterValues(String::isNotBlank)))
+        }
+
+    /** The network icon beside clock and weather: always, only when something is off, or never. */
+    var networkIconMode: String
+        get() = prefs.getString(KEY_NETWORK_ICON_MODE, NETWORK_ICON_ALWAYS)?.takeIf { it in NETWORK_ICON_MODES } ?: NETWORK_ICON_ALWAYS
+        set(value) = prefs.edit { putString(KEY_NETWORK_ICON_MODE, value.takeIf { it in NETWORK_ICON_MODES } ?: NETWORK_ICON_ALWAYS) }
+
     var activeServerId: String? by nullableStringPref(KEY_ACTIVE_SERVER_ID)
 
     var uiLanguageKey: String
@@ -992,6 +1018,20 @@ class AppPreferences @Inject constructor(
             else remove(KEY_MPV_ZERO_COPY_FAILED_VERSION)
         }
 
+    /**
+     * MPV's raw-plane AHB import (Y/UV images) failed on this device, e.g. MediaTek NV21 buffers
+     * that Mali exposes only as an Android external format. Later plans keep zero-copy on the
+     * RGB import instead. Bound to the app version like [mpvZeroCopyFailed]; Settings clears both.
+     */
+    var mpvRawPlanesFailed: Boolean
+        get() = mpvZeroCopyLockActive(prefs.getBoolean(KEY_MPV_RAW_PLANES_FAILED, false),
+            prefs.getInt(KEY_MPV_RAW_PLANES_FAILED_VERSION, -1), com.ambient.tv.BuildConfig.VERSION_CODE)
+        set(value) = prefs.edit {
+            putBoolean(KEY_MPV_RAW_PLANES_FAILED, value)
+            if (value) putInt(KEY_MPV_RAW_PLANES_FAILED_VERSION, com.ambient.tv.BuildConfig.VERSION_CODE)
+            else remove(KEY_MPV_RAW_PLANES_FAILED_VERSION)
+        }
+
     /** Kodi-style pause after an app-requested display mode change; 0 is off, 0.5 s steps up to 20 s. */
     /** Kodi's "Sync playback to display": mpv video-sync=display-resample on GPU outputs. */
     var syncPlaybackToDisplay: Boolean by booleanPref(KEY_SYNC_PLAYBACK_TO_DISPLAY, false)
@@ -1103,6 +1143,11 @@ class AppPreferences @Inject constructor(
     var accentMotionKey: String
         get() = com.ambient.tv.ui.theme.AccentMotionMode.fromKey(prefs.getString(KEY_ACCENT_MOTION, null)).key
         set(value) = prefs.edit { putString(KEY_ACCENT_MOTION, com.ambient.tv.ui.theme.AccentMotionMode.fromKey(value).key) }
+
+    /** The motion's light gesture, independent of the material; "material" keeps each material's own. */
+    var accentGestureKey: String
+        get() = com.ambient.tv.ui.theme.AccentGesture.normalizedKey(prefs.getString(KEY_ACCENT_GESTURE, null))
+        set(value) = prefs.edit { putString(KEY_ACCENT_GESTURE, com.ambient.tv.ui.theme.AccentGesture.normalizedKey(value)) }
 
     var accentColorKey: String
         get() = normalizedAccentKey(prefs.getString(KEY_ACCENT_COLOR, "gold") ?: "gold")
@@ -1279,6 +1324,18 @@ class AppPreferences @Inject constructor(
         set(value) {
             prefs.edit { putBoolean("player_osd_mode_icon_visible", value) }
             playerOsdModeIconRevision.intValue++
+        }
+
+    /** Artwork, title and details above the timeline; off keeps a minimal OSD. Reactive like the mode icon. */
+    private val playerOsdHeaderRevision = androidx.compose.runtime.mutableIntStateOf(0)
+    var playerOsdHeaderVisible: Boolean
+        get() {
+            playerOsdHeaderRevision.intValue
+            return prefs.getBoolean("player_osd_header_visible", true)
+        }
+        set(value) {
+            prefs.edit { putBoolean("player_osd_header_visible", value) }
+            playerOsdHeaderRevision.intValue++
         }
 
     /** OSD row with renderer, codec, HDR and similar stream badges. */
@@ -2397,7 +2454,7 @@ class AppPreferences @Inject constructor(
             }.getOrDefault(emptyList())
         }
 
-    /** Server profiles ("jellyfin:<id>", "emby:<id>") whose session the server last rejected (401). */
+    /** Server profiles ("plex:<id>", "jellyfin:<id>", "emby:<id>") whose login the server last rejected (401). */
     val loginRejected: Set<String>
         get() = prefs.getStringSet(KEY_LOGIN_REJECTED, null)?.toSet().orEmpty()
 
@@ -2904,6 +2961,8 @@ class AppPreferences @Inject constructor(
         const val KEY_MPV_IMAGE_EXPLICIT_CHOICE = "mpv_image_explicit_choice"
         const val KEY_MPV_ZERO_COPY_FAILED = "mpv_zero_copy_failed"
         const val KEY_MPV_ZERO_COPY_FAILED_VERSION = "mpv_zero_copy_failed_version"
+        const val KEY_MPV_RAW_PLANES_FAILED = "mpv_raw_planes_failed"
+        const val KEY_MPV_RAW_PLANES_FAILED_VERSION = "mpv_raw_planes_failed_version"
         const val GPU_RENDER_AUTO = "auto"
         const val GPU_RENDER_PANEL = "panel"
         const val GPU_RENDER_UI = "ui"
@@ -2945,6 +3004,7 @@ class AppPreferences @Inject constructor(
         const val KEY_ACCENT_COLOR = "accent_color"
         const val KEY_ACCENT_STYLE = "accent_style"
         const val KEY_ACCENT_MOTION = "accent_motion"
+        const val KEY_ACCENT_GESTURE = "accent_gesture"
         const val KEY_VIEW_TRANSITION_STYLE = "view_transition_style"
         const val KEY_CUSTOM_ACCENT_HEX = "custom_accent_hex"
         const val KEY_CUSTOM_PLAYBACK_ACCENT_HEX = "custom_playback_accent_hex"
@@ -2961,6 +3021,13 @@ class AppPreferences @Inject constructor(
         const val KEY_HOME_HERO_INTENSITY = "home_hero_intensity"
         const val KEY_HOME_HERO_SPREAD = "home_hero_spread"
         const val KEY_NOTIFICATION_DISPLAY_DURATION = "notification_display_duration"
+        const val KEY_SERVER_NAMES = "server_names"
+        const val KEY_WOL_RETRY_COUNTS = "wol_retry_counts"
+        const val KEY_NETWORK_ICON_MODE = "network_icon_mode"
+        const val NETWORK_ICON_ALWAYS = "always"
+        const val NETWORK_ICON_ISSUES = "issues"
+        const val NETWORK_ICON_OFF = "off"
+        val NETWORK_ICON_MODES = listOf(NETWORK_ICON_ALWAYS, NETWORK_ICON_ISSUES, NETWORK_ICON_OFF)
         const val KEY_NAV_SOUNDS_ENABLED = "nav_sounds_enabled"
         const val KEY_NAV_SOUNDS_VOLUME = "nav_sounds_volume"
         const val DEFAULT_NAV_SOUNDS_VOLUME = 0.3f
@@ -3102,3 +3169,6 @@ internal fun mpvZeroCopyLockActive(failed: Boolean, recordedVersionCode: Int, cu
 
 /** The overview has no list view: its rows are artwork rows only. */
 internal val OVERVIEW_VIEW_MODES = setOf(HomeRowDefinition.DISPLAY_POSTER, HomeRowDefinition.DISPLAY_LANDSCAPE)
+
+/** [AppPreferences.loginRejected] key of a Plex server profile. */
+fun plexLoginKey(serverId: String): String = "plex:$serverId"

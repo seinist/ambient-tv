@@ -38,6 +38,7 @@ import com.ambient.tv.ui.player.isPlaybackEndSeek
 import com.ambient.tv.ui.player.safePlaybackEndSeekTarget
 import com.ambient.tv.ui.player.VideoPresentation
 import com.ambient.tv.ui.player.VideoPresentationTarget
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -102,6 +103,11 @@ internal fun initialMpvAccelerationPlan(
         !nativeHdrPreferred && !hdrGpuPassthrough && !toneMappingRequired &&
         MpvNativeFeatures.WOVEN_RESIDENT in MpvNativeFeatures.current &&
         MpvNativeFeatures.BWDIF_VULKAN in MpvNativeFeatures.current
+    // Zero-copy on Vulkan needs AHB import, a foreign queue family, YCbCr sampling and sync fds.
+    // "Automatisch" only takes it when the device reports all four; an explicit choice still tries.
+    val vulkanInterop = VideoAccelerationRuntime.current(context).device.androidInteropPrerequisites
+    val explicitResident = initialImageOptions.normalized().frameTransport == "resident"
+    val explicitSvpResident = explicitResident || initialImageOptions.svp.hardwareResident
     return planMpvAcceleration(videoOutputMode, decoderMode, VideoAccelerationRuntime.current(context),
         // Auto uses the GPU for explicit image processing, but never starts opaque zero-copy
         // when a configured LUMA/CHROMA shader will need readable hardware-decoded frames.
@@ -109,10 +115,11 @@ internal fun initialMpvAccelerationPlan(
         nativeHdrPreferred = nativeHdrPreferred,
         hdrPassthrough = hdrGpuPassthrough, toneMappingRequired = toneMappingRequired,
         zeroCopy = !videoImagePreferences(context).mpvZeroCopyFailed &&
-            !mpvZeroCopyFailures.contains(zeroCopyScope) && !mpvStartupRequiresCopyBack(effective))
+            !mpvZeroCopyFailures.contains(zeroCopyScope) && !mpvStartupRequiresCopyBack(effective, rgbTwins = true))
         .let { plan ->
             plan.withSvpResident(effective, MpvNativeFeatures.SVP_RESIDENT in MpvNativeFeatures.current &&
-                (plan.decoder == "vulkan" || !mpvZeroCopyFailures.contains(zeroCopyScope)),
+                (plan.decoder == "vulkan" || !mpvZeroCopyFailures.contains(zeroCopyScope)) &&
+                (vulkanInterop || explicitSvpResident || plan.decoder == "vulkan"),
                 nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
                 hdrResidentAllowed = svpMpvHdrResident(sourceHdr, plan.decoder))
                 .withFrameTransport(effective,
@@ -120,13 +127,17 @@ internal fun initialMpvAccelerationPlan(
                         !videoImagePreferences(context).mpvZeroCopyFailed && !mpvZeroCopyFailures.contains(zeroCopyScope),
                     nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
                     staticHdrAllowed = svpStaticHdrResident(sourceHdr),
-                    planesSupported = MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current,
+                    planesSupported = MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current &&
+                        !videoImagePreferences(context).mpvRawPlanesFailed,
                     hdr10Plus = sourceHdr == HdrStandard.HDR10_PLUS,
                     hdr10PlusSupported = MpvNativeFeatures.HDRPLUS_RESIDENT in MpvNativeFeatures.current,
                     dovi = sourceHdr == HdrStandard.DOLBY_VISION,
                     doviSupported = MpvNativeFeatures.DOVI_RESIDENT in MpvNativeFeatures.current,
                     preferDeinterlacePlanes = ahbAudit || ahbCertified,
-                    nativeVulkanDecode = VideoAccelerationRuntime.current(context).mpvVulkanDecode)
+                    nativeVulkanDecode = VideoAccelerationRuntime.current(context).mpvVulkanDecode,
+                    // Failures fall back to copy-back and are remembered per title (zeroCopyScope)
+                    // or for the device (mpvZeroCopyFailed); both already gate `supported`.
+                    autoResident = vulkanInterop)
                 .let {
                     val eligible = it.residentInterop && it.residentPlanes && !it.residentDynamicHdr
                     it.copy(ahbFieldAudit = ahbAudit && eligible, ahbFieldCertified = ahbCertified && eligible)
@@ -189,6 +200,8 @@ internal class MpvPlaybackEngine(
         preferDeinterlacePlanes = broadcastSource)
     /** One copy-back reopen per engine after zero-copy failed at runtime. */
     private var zeroCopyRetried = false
+    /** The half-size SVP interop was configured: the GPU is too slow for SVP plus VO shaders. */
+    private var svpHalfRoute = false
     private var zeroCopyFrameCheckSinceNs = 0L
     private val zeroCopyFrameWatch = ZeroCopyFrameWatch()
     private var accelerationRetried = false
@@ -221,6 +234,10 @@ internal class MpvPlaybackEngine(
     private var requestedSubtitleId: String? = null
     /** First AO init failure re-plans. A second -14 is what forces stereo PCM. */
     private var audioAoInitRetried = false
+    /** Bitstream opens that never reach PLAYBACK_RESTART fall back to PCM instead of loading forever. */
+    private val bitstreamStartWatch = MpvBitstreamStartWatch()
+    private var bitstreamSeekSinceMs = 0L
+    private var bitstreamBlockedProbeAtMs = 0L
     internal var restoredOutputAudioSelection = false
         private set
 
@@ -254,6 +271,7 @@ internal class MpvPlaybackEngine(
         videoImagePreferences(context).gpuRenderResolutionKey, gpuQualityMode,
         performanceProfile(context).lowEndDevice && !mpvExplicitUpscalerRequestsPanel(imageOptions),
         loadedShaderKeys.isNotEmpty() || mpvUserImageProcessing(imageOptions, reducedVideoEffects(context), svpAllowed(context)),
+        preferPanelInAuto = acceleration.vulkan,
     )
     override val usesRendererScaling: Boolean get() = gpuQualityMode
     private val configuredVo: String get() = mpvColorAwareVo(acceleration, softwareDv)
@@ -339,6 +357,20 @@ internal class MpvPlaybackEngine(
     private var dvPrimeMute: String? = null
     private var dvPrimeTask: Runnable? = null
     private var dvSurfaceRestart = false
+    /**
+     * SVP pre-roll on the same priming path: SVP runs covered and muted from the start
+     * position until it reports "settled" (or a deadline), then playback seeks back there.
+     */
+    private var dvPrimeForSvp = false
+    private var svpPrimeSettled = false
+    private var svpPrimeStartTask: Runnable? = null
+    /** Render check whose SVP was settled by a pre-roll; it then needs only the short warm-up. */
+    private var svpPrimeSettledCheck = -1L
+    /** Whether the current render check includes SVP; a check that newly adds it pre-rolls. */
+    private var renderCheckHadSvp = false
+    /** The SVP pre-roll runs: the player covers the picture with a preparation screen. */
+    var svpPreparing by mutableStateOf(false)
+        private set
 
     private fun finishDvPrime(restorePlayIntent: Boolean = true) {
         dvPrimeTask?.let(workerHandler::removeCallbacks)
@@ -350,36 +382,112 @@ internal class MpvPlaybackEngine(
             if (restorePlayIntent) setProperty("pause", if (nativePlayWanted) "no" else "yes")
         }
         dvPrimeMute = null
+        if (dvPrimeForSvp) {
+            dvPrimeForSvp = false
+            svpPreparing = false
+        }
     }
 
-    private fun beginDvPrime(target: Long) {
+    private fun cancelSvpPrimeStart() {
+        svpPrimeStartTask?.let(workerHandler::removeCallbacks)
+        svpPrimeStartTask = null
+    }
+
+    /** Starts the SVP pre-roll once playback really runs from a confirmed position. */
+    private fun scheduleSvpPrime() {
+        cancelSvpPrimeStart()
+        val deadline = android.os.SystemClock.elapsedRealtime() + 15_000L
+        val task = object : Runnable {
+            override fun run() {
+                if (released || svpPrimeStartTask !== this) return
+                if ("plex-svp" !in activeCpuImageFilters || dvPrimeTarget != null ||
+                    android.os.SystemClock.elapsedRealtime() >= deadline) {
+                    svpPrimeStartTask = null
+                    return
+                }
+                if (fileReady && attached && loaded && isPlaying() && !awaitingPlaybackStart &&
+                    getPropertyString("seeking") != "yes" && getPropertyString("paused-for-cache") != "yes") {
+                    svpPrimeStartTask = null
+                    beginDvPrime(positionMs(), svp = true)
+                    return
+                }
+                workerHandler.postDelayed(this, 50L)
+            }
+        }
+        svpPrimeStartTask = task
+        workerHandler.postDelayed(task, 50L)
+    }
+
+    /** True once SVP settled, cannot settle (bypass, unusable input, removed) or ran out of time. */
+    private fun svpPrimeReady(settleDeadline: Long): Boolean {
+        if ("plex-svp" !in activeCpuImageFilters) return true
+        if (getPropertyString("vf-metadata/plex-svp/settled") == "1") {
+            svpPrimeSettled = true
+            return true
+        }
+        val bypass = getPropertyString("vf-metadata/plex-svp/bypass")
+        // 1 format, 2 unavailable, 4 error: SVP passes frames through and will not settle.
+        val passthrough = getPropertyString("vf-metadata/plex-svp/passthrough")
+        if (bypass != null && bypass != "0" || passthrough == "1" || passthrough == "2" || passthrough == "4") {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "SVP pre-roll ends without settling bypass=$bypass passthrough=$passthrough")
+            return true
+        }
+        if (android.os.SystemClock.elapsedRealtime() >= settleDeadline) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "SVP pre-roll timed out before settling")
+            return true
+        }
+        return false
+    }
+
+    private fun beginDvPrime(target: Long, svp: Boolean = false) {
         finishDvPrime()
         dvPrimeTarget = target
         dvPrimeMute = getPropertyString("mute") ?: "no"
         setProperty("mute", "yes")
-        val deadline = android.os.SystemClock.elapsedRealtime() + 10_000L
+        if (svp) {
+            dvPrimeForSvp = true
+            svpPrimeSettled = false
+            svpPreparing = true
+            com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "SVP pre-roll from $target")
+        }
+        val started = android.os.SystemClock.elapsedRealtime()
+        val deadline = started + if (svp) 14_000L else 10_000L
+        val settleDeadline = started + 8_000L
         val task = object : Runnable {
             override fun run() {
                 if (released || dvPrimeTarget == null) return
                 val position = getPropertyDouble("time-pos", 0.0) * 1000.0
                 val seeking = getPropertyString("seeking") == "yes"
-                if (!dvPrimeSeeking && fileReady && position >= 250 &&
-                    getPropertyString("video-out-params/pixelformat") != null) {
+                if (!dvPrimeSeeking && fileReady && (if (svp) svpPrimeReady(settleDeadline) else position >= 250 &&
+                    getPropertyString("video-out-params/pixelformat") != null)) {
                     dvPrimeSeeking = true
                     command("seek", (dvPrimeTarget!! / 1000.0).toString(), "absolute+exact")
-                    Timber.i("DV MPV first frame primed; seek target=%d", dvPrimeTarget)
+                    if (svp) com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "SVP pre-roll done settled=$svpPrimeSettled after ${android.os.SystemClock.elapsedRealtime() - started} ms; seek target=$dvPrimeTarget")
+                    else Timber.i("DV MPV first frame primed; seek target=%d", dvPrimeTarget)
                 } else if (dvPrimeSeeking && !seeking && kotlin.math.abs(position - dvPrimeTarget!!) < 1000) {
                     lastPlaybackPositionMs = dvPrimeTarget!!
+                    if (svp && svpPrimeSettled) {
+                        // SVP is warm: no start-up hint, only the short confirmation and warm-up.
+                        svpPrimeSettledCheck = svpWarmupCheck
+                        svpWarmingUp = false
+                        svpReadyCount++
+                    }
                     finishDvPrime()
                     return
                 }
                 if (android.os.SystemClock.elapsedRealtime() >= deadline) {
+                    if (svp) {
+                        // Never fail playback over the optional pre-roll; play on from here.
+                        com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "SVP pre-roll could not return to $dvPrimeTarget in time")
+                        finishDvPrime()
+                        return
+                    }
                     errorMessage = context.getString(com.ambient.tv.R.string.player_seek_failed)
                     finishDvPrime()
                     setProperty("pause", "yes")
                     return
                 }
-                workerHandler.postDelayed(this, 50L)
+                workerHandler.postDelayed(this, if (svp && !dvPrimeSeeking) 200L else 50L)
             }
         }
         dvPrimeTask = task
@@ -464,6 +572,9 @@ internal class MpvPlaybackEngine(
     private var svpFilterDecided = false
     /** Last adapter reason read from plex-svp metadata; null while interpolating. */
     @Volatile private var svpRuntimeReason: SvpInactiveReason? = null
+    /** Diagnostics only: the last SVP runtime state written to the log (see [logSvpRuntime]). */
+    private var svpLoggedState: String? = null
+    private var svpLogRetryAtMs = 0L
     /** Quality stays on the light preset until that probe survives a short sample. */
     private var svpQualityCleared = false
     /** Probe failed: keep light for the session and do not promote or re-prompt. */
@@ -587,6 +698,7 @@ internal class MpvPlaybackEngine(
             decided = fileReady && svpFilterDecided,
             inChain = "plex-svp" in activeCpuImageFilters,
             runtimeReason = svpRuntimeReason,
+            waitingForDisplayRate = svpWaitingForDisplayRate,
         )
     var saveImageDefaults by mutableStateOf(false)
     var imageOptionWarnings by mutableStateOf<List<String>>(emptyList())
@@ -614,6 +726,14 @@ internal class MpvPlaybackEngine(
         private set
     var renderOverloaded by mutableStateOf(false)
         private set
+    /** SVP has just started and its settling window has not passed its first check yet. */
+    var svpWarmingUp by mutableStateOf(false)
+        private set
+    /** Counts SVP start-ups that passed their first check; the player briefly confirms each one. */
+    var svpReadyCount by mutableStateOf(0)
+        private set
+    /** Identifies the render check that owns [svpWarmingUp]; a replaced check must not clear its successor's. */
+    private var svpWarmupCheck = 0L
     /**
      * "Keep watching anyway" holds for exactly these settings: the render-check signature that
      * overloaded. Any filter change produces a new signature and checking resumes.
@@ -669,6 +789,8 @@ internal class MpvPlaybackEngine(
 
     init {
         check(MpvBackendAvailability.nativeRuntimeAvailable) { "MPV native runtime is not bundled for this device" }
+        // Diagnostics only: lets MPV's messages reach the in-app log (no playback option).
+        MpvNativeLogRelay.beforeCreate()
         handle = MpvNativeBridge.nativeCreate()
         check(handle != 0L) { "mpv_create() failed" }
         try {
@@ -697,6 +819,13 @@ internal class MpvPlaybackEngine(
                     acceleration.residentDovi -> "mediacodec-dovi-vulkan"
                     acceleration.residentHdr10Plus -> "mediacodec-hdr10plus-vulkan"
                     acceleration.residentPlanes -> "mediacodec-planes-vulkan"
+                    mpvSvpHalfResident(acceleration.svpResident,
+                        VideoAccelerationRuntime.capabilities.value.device.device,
+                        MpvNativeFeatures.SVP_HALF_RESIDENT in MpvNativeFeatures.current,
+                        initialImageOptions.normalized().svp.processingScale) -> {
+                        svpHalfRoute = true
+                        "mediacodec-svp-half-vulkan"
+                    }
                     else -> "mediacodec-svp-vulkan"
                 })
             }
@@ -794,6 +923,12 @@ internal class MpvPlaybackEngine(
         audioSession.refreshRoute(context)
         setOption("audio-spdif", audioSession.outputPlan().spdifCodecs.joinToString(","))
         Timber.i("%s MPV init vo=%s hwdec=%s gpuFilters=%s passthrough=%s", HDR_AUDIT_TAG, configuredVo, acceleration.hwdec, gpuQualityMode, bitstreamPermitted)
+        // A saved choice the device cannot run was replaced when the plan was made.
+        when (acceleration.fallback) {
+            "decode_unavailable" -> com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.VIDEO_VULKAN_DECODE,
+                com.ambient.tv.notifications.PlaybackFallbackNotices.DEVICE)
+            "output_unavailable" -> VideoAccelerationRuntime.notifyUnavailable()
+        }
         if (headers.isNotEmpty()) {
             val fields = headers.entries
                 .filter { it.key.isNotBlank() && it.value.isNotBlank() }
@@ -821,7 +956,7 @@ internal class MpvPlaybackEngine(
         applyAudioOptions()
         } catch (failure: Throwable) {
             // A constructor exception otherwise loses the only reference to the native handle.
-            runCatching { imageScope.cancel() }
+            runBestEffort { imageScope.cancel() }
             val retirement = nativeAudioReleases.beginRelease()
             val main = android.os.Handler(android.os.Looper.getMainLooper())
             armNativeRetirementDeadline(retirement, delay = { ms, block -> main.postDelayed({ block() }, ms) }) {
@@ -849,10 +984,27 @@ internal class MpvPlaybackEngine(
         liveStream = liveStream,
     )
 
+    /**
+     * The same bitstream already failed on this output (same device types and announced
+     * formats) within the last hours: plan PCM straight away instead of waiting for it again.
+     * A soundbar switched on later announces itself as a different output and is tried fresh.
+     */
+    private fun avoidRememberedBitstreamFailure() {
+        val codec = audioSession.sourceCodec
+        val key = com.ambient.tv.ui.player.normalizeSourceCodec(codec) ?: return
+        if (!mpvBitstreamCodec(codec) || key in audioSession.codecRejects.current().rejected) return
+        if (!com.ambient.tv.ui.player.AudioOutputFailureMemory.failed(audioSession.effectiveRoute, codec)) return
+        audioAoInitRetried = true
+        audioSession.codecRejects.reject(codec)
+        com.ambient.tv.ui.player.logAudioRouteLine("MPV: $key bitstream failed on this output recently; planning PCM")
+        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, url)
+    }
+
     fun applyAudioOptions() {
         if (released) return
         audioSession.sourceChannels = getPropertyDouble("audio-params/channel-count", 0.0).toInt().takeIf { it > 0 }
         audioSession.refreshRoute(context, getPropertyString("audio-codec-name") ?: audioCodec())
+        avoidRememberedBitstreamFailure()
         val plan = audioSession.outputPlan()
         val raw = audioSession.options
         val dsp = audioSession.optionsForPcm()
@@ -876,6 +1028,7 @@ internal class MpvPlaybackEngine(
                 // Failed native filters must change the actual plan, including diagnostics.
                 audioSession.localEncoderFailed = true
                 Timber.w("Local AC3 encoder rejected; recovering with local PCM")
+                com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_AC3, url)
                 applyAudioOptions()
                 return
             }
@@ -1039,12 +1192,21 @@ internal class MpvPlaybackEngine(
         if (MpvNativeBridge.nativeSetPropertyString(handle, "display-fps-override", refreshRate.toString()) >= 0) {
             outputRefreshRate = refreshRate
             invalidateRenderMeasurements()
+            // SVP chosen while the display ran at the source rate: decide again at the new rate.
+            if (svpWaitingForDisplayRate && fileReady) updateImageOptions(imageOptions)
         }
     }
 
     fun detachSurface(surface: Surface? = null) {
         if (surface != null && attachedSurface !== surface) return
         if (!attached || released) return
+        // Without a picture the SVP pre-roll has no purpose; return to its start, audible again.
+        cancelSvpPrimeStart()
+        if (dvPrimeForSvp) dvPrimeTarget?.let { target ->
+            finishDvPrime()
+            lastPlaybackPositionMs = target
+            command("seek", (target / 1000.0).toString(), "absolute+exact")
+        }
         invalidateRenderMeasurements()
         resetUnconfirmedZeroCopyWatch()
         if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePassAndRetireFilter()
@@ -1194,10 +1356,12 @@ internal class MpvPlaybackEngine(
         ended = false
         observed["eof-reached"] = false
         if (reopenEndedFile) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("seek", "mpv seek target=$target reopens the ended file")
             reopenStream(target, preferPendingSeek = false)
             return
         }
         if (dvPrimeTarget != null) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("seek", "mpv seek target=$target taken over by priming seeking=$dvPrimeSeeking")
             dvPrimeTarget = target
             if (dvPrimeSeeking) command("seek", (dvPrimeTarget!! / 1000.0).toString(), "absolute+exact")
             return
@@ -1205,7 +1369,10 @@ internal class MpvPlaybackEngine(
         // loadfile returns before the demuxer/decoder is ready. A seek during that window
         // would fail or be discarded; before the first surface it belongs in loadfile's start
         // option, afterwards the newest target is replayed at FILE_LOADED.
-        if (deferredSeek.defer(positionMs, loadRequested = loaded, fileReady = fileReady, openPositionMs = target)) return
+        if (deferredSeek.defer(positionMs, loadRequested = loaded, fileReady = fileReady, openPositionMs = target)) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("seek", "mpv seek target=$target deferred until the file is ready loadRequested=$loaded")
+            return
+        }
         // Prefer a keyframe seek for the Android hardware decoder for the same reason as seekBy().
         // The final tail must be exact so a preceding keyframe cannot replay the last chapter.
         command("seek", (target / 1000.0).toString(), if (endSeek) "absolute+exact" else "absolute+keyframes")
@@ -1332,6 +1499,7 @@ internal class MpvPlaybackEngine(
             loadedShaderKeys,
             cpuFramesNeeded,
             enabled && !deinterlaceGpu,
+            rgbTwins = acceleration.zeroCopy,
         )
         if (!trySetGpuDecoder(copyBackNeeded, cpuFrames = cpuFramesNeeded)) {
             // A deliberate reopen owns restoration; do not roll back the
@@ -1388,7 +1556,9 @@ internal class MpvPlaybackEngine(
         // An explicit edit needs a new probe; automatic refreshes keep the safety verdict.
         if (next.svp != imageOptions.svp || next.svpMode != imageOptions.svpMode || next.frameTransport != imageOptions.frameTransport) {
             svpOverloaded = false
-            svpQualityCleared = false
+            // A detail-only edit would repeat the identical light probe (and a second filter
+            // rebuild after it); a verdict that already passed stays valid for it.
+            if (!mpvSvpQualityProbeStillValid(imageOptions, next)) svpQualityCleared = false
             svpQualityProbeFailed = false
         }
         imageOptions = next
@@ -1397,7 +1567,7 @@ internal class MpvPlaybackEngine(
         imageApplyStale = false
         imageUpdateJob = imageScope.launch {
             val optionsSnapshot = imageOptions
-            val effective = effectiveMpvImageOptions(optionsSnapshot, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
+            val effective = mpvSvpGpuBudget(effectiveMpvImageOptions(optionsSnapshot, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)), svpHalfRoute)
             val transfer = currentMpvTransfer()
             val sdr = fileReady && isMpvSdrTransfer(transfer)
             // PQ/HLG on this GPU VO: mpv tone-maps; only HDR-safe hooks may load.
@@ -1558,6 +1728,7 @@ internal class MpvPlaybackEngine(
                 loadedShaderKeys = installed
                 loadedShaderTransferKey = if (mpvTransferAwareShaderLoaded(loadedShaderKeys)) transferProfile?.suffix else null
                 nativeShaderRefreshRequired = loadedShaderKeys != shaderKeys
+                logShaderRoute()
             } else {
                 warnings += "glsl-shaders"
                 nativeShaderRefreshRequired = true
@@ -1592,8 +1763,7 @@ internal class MpvPlaybackEngine(
         if (mpvProcessingNeedsCopyBackReopen(
                 acceleration, getPropertyString("hwdec-current"), loadedShaderKeys,
                 cpuFiltersNeeded, deinterlaceRequested && !deinterlaceGpu,
-            ) || acceleration.residentInterop && !acceleration.residentPlanes && !mpvRgbResidentChromaCompatible(o) &&
-                getPropertyString("hwdec-current") == "mediacodec") {
+            )) {
             // The shader may have been selected while an opaque MediaCodec decoder was already
             // running (e.g. SmartTube switches to NNEDI3 mid-playback). Merely setting "hwdec"
             // will not reconstruct that decoder; reopen at the same position instead.
@@ -1610,6 +1780,7 @@ internal class MpvPlaybackEngine(
             loadedShaderKeys,
             cpuFiltersNeeded,
             deinterlaceRequested && !deinterlaceGpu,
+            rgbTwins = acceleration.zeroCopy,
         )
         if (!trySetGpuDecoder(copyBackNeeded, cpuFrames = cpuFiltersNeeded)) {
             imageApplyStale = true
@@ -1674,6 +1845,23 @@ internal class MpvPlaybackEngine(
         armRenderCheck()
     }
 
+    private var shaderRouteLogJob: Job? = null
+
+    /** Diagnostics only: which variant of the loaded shaders runs (planes or RGB twins). */
+    private fun logShaderRoute() {
+        shaderRouteLogJob?.cancel()
+        val keys = loadedShaderKeys
+        if (keys.isEmpty()) return
+        shaderRouteLogJob = imageScope.launch {
+            delay(4_000)
+            if (!attached || loadedShaderKeys != keys) return@launch
+            // OpenGL MediaCodec zero-copy is one RGB plane too (no chroma shaders run there: they copy back).
+            val rgb = rgbPlaneRoute() || (acceleration.zeroCopy && getPropertyString("hwdec-current")?.trim() == "mediacodec")
+            Timber.i("%s MPV shader route %s for %s: %d RGB twin passes active", HDR_AUDIT_TAG,
+                if (rgb) "rgb-plane" else "planes", keys.joinToString(","), mpvRgbTwinPassCount(renderingPasses()))
+        }
+    }
+
     /**
      * Non-SVP processing: 3 s of steady playback, then the configured sample (auto: 6 s).
      * SVP, NNEDI deinterlace, and a loaded heavy luma upscaler use 1 s plus a 2 s sample.
@@ -1683,7 +1871,7 @@ internal class MpvPlaybackEngine(
      * One overload takes one fallback step, then the existing pause dialog.
      */
     private fun armRenderCheck() {
-        val effective = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
+        val effective = mpvSvpGpuBudget(effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)), svpHalfRoute)
         val signature = mpvRenderCheckSignature(
             shaderKeys = loadedShaderKeys,
             cpuFilters = activeCpuImageFilters,
@@ -1699,17 +1887,26 @@ internal class MpvPlaybackEngine(
         renderCheckSignature = signature
         renderCheckJob?.cancel()
         renderCheckJob = null
+        svpWarmingUp = false
+        cancelSvpPrimeStart()
+        val svpAdded = "plex-svp" in activeCpuImageFilters && !renderCheckHadSvp
+        renderCheckHadSvp = "plex-svp" in activeCpuImageFilters
         if (signature == null || signature == overloadSuspendedSignature) return
         val svpAtStart = "plex-svp" in activeCpuImageFilters
+        // Newly added SVP warms up covered and muted, then playback returns to where it began.
+        if (svpAdded && !liveStream && dvPrimeTarget == null) scheduleSvpPrime()
         val fastSample = svpAtStart || mpvFastRenderSample(
             deinterlaceEnabled = deinterlaceRequested,
             deinterlaceFilter = deinterlaceFilterKey,
             heavyScalerLoaded = mpvHeavyScalerLoaded(effective.scaler, loadedShaderKeys),
         )
-        val warmup = mpvRenderWarmupSeconds(fastSample)
+        var warmup = if (svpAtStart) MPV_SVP_WARMUP_SECONDS else mpvRenderWarmupSeconds(fastSample)
         val sampleSeconds = mpvRenderSampleSeconds(fastSample, videoImagePreferences(context).frameDropTestSeconds)
-        val verdictSecond = warmup + sampleSeconds.toInt()
+        var verdictSecond = warmup + sampleSeconds.toInt()
+        svpWarmingUp = svpAtStart
+        val warmupCheck = ++svpWarmupCheck
         renderCheckJob = imageScope.launch {
+            try {
             var steadySeconds = 0
             var baseline = 0L
             var costBaseline = 0L
@@ -1729,6 +1926,11 @@ internal class MpvPlaybackEngine(
                     steadySeconds = 0
                     continuity.reset()
                     continue
+                }
+                // A pre-roll already warmed SVP up: the regular short warm-up suffices.
+                if (svpPrimeSettledCheck == warmupCheck && steadySeconds == 0 && warmup != mpvRenderWarmupSeconds(true)) {
+                    warmup = mpvRenderWarmupSeconds(true)
+                    verdictSecond = warmup + sampleSeconds.toInt()
                 }
                 renderSampleReader.read(if (svpNow) MPV_SAMPLE_DROPS_SVP else MPV_SAMPLE_DROPS)
                 val dropped = renderSampleReader.dropped
@@ -1786,6 +1988,8 @@ internal class MpvPlaybackEngine(
                     return@launch
                 }
                 if (!reachedVerdict) continue
+                val warmupPassed = svpAtStart && svpWarmupCheck == warmupCheck && svpWarmingUp
+                if (svpWarmupCheck == warmupCheck) svpWarmingUp = false
                 // Content complexity and thermal pressure can change after the initial sample.
                 if (qualityProbePending()) {
                     if (svpQualityProbeFailed) return@launch
@@ -1793,9 +1997,15 @@ internal class MpvPlaybackEngine(
                     updateImageOptions(imageOptions)
                     return@launch
                 }
+                // Confirmed once per start-up; a probe that hands over to quality confirms after quality.
+                if (warmupPassed) svpReadyCount++
                 steadySeconds = warmup
                 baseline = dropped
                 costBaseline = nativeCost
+            }
+            } finally {
+                // Overload or the end of this check ends the start-up hint, unless a newer check owns it.
+                if (svpWarmupCheck == warmupCheck) svpWarmingUp = false
             }
         }
     }
@@ -1829,14 +2039,18 @@ internal class MpvPlaybackEngine(
         )
         val reducedSharpening = mpvSharpeningAfterOverload(imageOptions.sharpening, loadedShaderKeys)
         val lighterOptions = mpvImageOptionsAfterOverload(imageOptions)
-        raiseRenderOverload(com.ambient.tv.ui.player.frameDropPercent(dropped, fps * sampleSeconds), when {
-            "plex-svp" in activeCpuImageFilters -> ({ reduceSvpAfterOverload() })
-            reducedSharpening != null -> ({ updateImageOptions(imageOptions.copy(sharpening = reducedSharpening)) })
-            lighterOptions != null -> ({ updateImageOptions(lighterOptions) })
-            // Nothing lighter on the GPU path: "reduce" reopens the title on the direct surface.
-            hdrPassthroughActive -> ({ failHdrPassthrough(MpvHdrGpuReason.OVERLOAD) })
-            else -> null
-        })
+        val svpActive = "plex-svp" in activeCpuImageFilters
+        val svpQuality = svpActive && effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context),
+            svpAllowed(context), mpvCheapDefaults(context)).svpMode == "quality"
+        raiseRenderOverload(com.ambient.tv.ui.player.frameDropPercent(dropped, fps * sampleSeconds),
+            when (mpvOverloadStep(svpActive, svpQuality, reducedSharpening != null, lighterOptions != null, hdrPassthroughActive)) {
+                MpvOverloadStep.SVP -> ({ reduceSvpAfterOverload() })
+                MpvOverloadStep.SHARPENING -> ({ updateImageOptions(imageOptions.copy(sharpening = reducedSharpening!!)) })
+                MpvOverloadStep.OPTIONS -> ({ updateImageOptions(lighterOptions!!) })
+                // Nothing lighter on the GPU path: "reduce" reopens the title on the direct surface.
+                MpvOverloadStep.HDR -> ({ failHdrPassthrough(MpvHdrGpuReason.OVERLOAD) })
+                MpvOverloadStep.NONE -> null
+            })
     }
 
     /** Quality steps to the preset that held (saved too); other modes drop SVP for the session. */
@@ -1848,6 +2062,7 @@ internal class MpvPlaybackEngine(
         }
         svpOverloaded = true
         updateImageOptions(imageOptions)
+        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.SVP_PAUSED, url)
     }
 
     /** Store and announce the lighter preset instead of leaving quality selected. */
@@ -1868,6 +2083,7 @@ internal class MpvPlaybackEngine(
             com.ambient.tv.notifications.AppNotice(
                 key = "playback:svp-level",
                 message = com.ambient.tv.R.string.notice_svp_set_to,
+                title = com.ambient.tv.R.string.fallback_svp_reduced_title,
                 args = listOf(level),
                 kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
                 phase = com.ambient.tv.notifications.NoticePhase.INFO,
@@ -2018,7 +2234,7 @@ internal class MpvPlaybackEngine(
         // stays only for deinterlace, a CPU filter, or a shader that still needs it.
         val svpCpu = svpCopyBackSession && !acceleration.svpResident
         val desired = acceleration.hwdecForProcessing(copyBack || svpCpu, deinterlaceRequested && !deinterlaceGpu,
-            cpuFrames = cpuFrames || svpCpu || (acceleration.svpResident && copyBack))
+            cpuFrames = cpuFrames || svpCpu)
         val current = getPropertyString("hwdec")
         if (current == desired) return true
         if (acceleration.residentDynamicHdr && desired != acceleration.hwdec) {
@@ -2044,7 +2260,7 @@ internal class MpvPlaybackEngine(
             label != "plex-svp" || !filter.endsWith(":hwresident=1")
         }
         return gpuQualityMode && trySetGpuDecoder(
-            mpvCopyBackNeeded(loadedShaderKeys, cpu, deinterlaceRequested && !deinterlaceGpu), cpuFrames = cpu,
+            mpvCopyBackNeeded(loadedShaderKeys, cpu, deinterlaceRequested && !deinterlaceGpu, rgbTwins = acceleration.zeroCopy), cpuFrames = cpu,
         )
     }
 
@@ -2127,6 +2343,7 @@ internal class MpvPlaybackEngine(
     private fun failHdrPassthrough(reason: MpvHdrGpuReason) {
         if (hdrGpuFailure != null || !hdrGpuPassthrough) return
         Timber.w("%s MPV HDR passthrough failed: %s", HDR_AUDIT_TAG, reason)
+        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.HDR_ADJUSTED, url)
         hdrPassthroughMonitor.fail(reason)
         renderCheckJob?.cancel()
         renderCheckJob = null
@@ -2224,7 +2441,7 @@ internal class MpvPlaybackEngine(
     private fun maybeStartHdrScenePass() {
         if (hdrSceneAttempted || hdrSceneJob != null || released || ended || !attached || !fileReady ||
             liveStream || broadcastSource || audioOnly || initialStartPositionMs > 0 ||
-            !imageOptions.svp.hdrTwoPass || !imageOptions.svp.withFrameTransport(imageOptions.frameTransport).hardwareResident ||
+            !imageOptions.svp.hdrTwoPass || !imageOptions.svp.withFrameTransport(imageOptions.frameTransport, autoResident = true).hardwareResident ||
             (declaredHdr ?: sourceHdrStandard) != HdrStandard.HDR10_PLUS || !svpAllowed(context) ||
             getPropertyString("seekable") != "yes" || !HdrScenePlanner.supportedSource(url)) return
         val base = activeCpuImageFilters["plex-svp"]?.takeIf { it.endsWith(":hwresident=1") } ?: return
@@ -2321,11 +2538,19 @@ internal class MpvPlaybackEngine(
         if (hdrSceneSession != null && !fileReady) activeCpuImageFilters.toMap() else desiredCopyBackImageFilters(o, sdr)
 
     private fun hdrResidentAllowed(o: MpvImageOptions): Boolean = acceleration.svpResident &&
-        !deinterlaceRequested && o.denoise == "off" && o.deblock == "off" && svpResidentRequested(o.svp.withFrameTransport(o.frameTransport)) &&
+        !deinterlaceRequested && o.denoise == "off" && o.deblock == "off" && svpResidentRequested(o.svp.withFrameTransport(o.frameTransport, autoResident = true)) &&
         svpMpvHdrResident(if (dolbyVisionDetected) HdrStandard.DOLBY_VISION else declaredHdr ?: sourceHdrStandard,
             acceleration.decoder)
 
+    /**
+     * SVP is on but the display already runs at the source rate (matching switched to 24 Hz
+     * before SVP was chosen during playback): nothing to interpolate *at this rate*. Display-mode
+     * matching then keeps the desktop rate and the filter is decided again once it applies.
+     */
+    private var svpWaitingForDisplayRate = false
+
     private fun desiredCopyBackImageFilters(o: MpvImageOptions, sdr: Boolean): Map<String, String> = buildMap {
+        svpWaitingForDisplayRate = false
         // The GPU hook replaces, never stacks with, FFmpeg's CPU filter.
         // When shader loading failed, retain the existing CPU fallback.
         putAll(mpvCpuImageFilters(o, sdr,
@@ -2341,7 +2566,10 @@ internal class MpvPlaybackEngine(
                 svpResidentRequested(tuning, size?.first, size?.second)
             // Unsupported HDR geometry must never select the old SDR CPU filter.
             if ((!sdr || declaredHdr != null || dolbyVisionDetected) && !resident) return@buildMap
-            mpvSvpFilter(mode, pipelineFps(), displayFps() ?: svpDisplayFps(context), tuning, size?.first, size?.second,
+            val display = displayFps() ?: svpDisplayFps(context)
+            svpWaitingForDisplayRate = mode != "off" &&
+                (svpDecision(pipelineFps(), display, tuning, size?.first, size?.second) as? SvpDecision.Skip)?.reason == SvpInactiveReason.NOT_NEEDED
+            mpvSvpFilter(mode, pipelineFps(), display, tuning, size?.first, size?.second,
                 hardwareResident = resident)?.let {
                 put("plex-svp", hdrSceneFilter(it))
             }
@@ -2445,6 +2673,7 @@ internal class MpvPlaybackEngine(
         if (svpInChain) renderSampleReader.read(MPV_SAMPLE_SVP_RUNTIME)
         val svpBypass = if (svpInChain) renderSampleReader.bypass else 0
         svpRuntimeReason = if (svpInChain) svpRuntimeReason(svpBypass, renderSampleReader.passthrough) else null
+        logSvpRuntime(svpInChain)
         // Do not wait out the frame sample when native already bypassed a heavy mode.
         if (mpvSvpNativeOverloaded(svpBypass, 0L, 0.0) && !svpOverloaded && !renderOverloaded &&
             (renderCheckSignature == null || renderCheckSignature != overloadSuspendedSignature)) {
@@ -2472,6 +2701,33 @@ internal class MpvPlaybackEngine(
             lastLumaShaderEligible = lumaEligible
             updateImageOptions(imageOptions)
         }
+    }
+
+    /**
+     * Diagnostics only, no effect on playback: one log line per change of what plex-svp does,
+     * so an exported log shows whether it interpolates and with which backend and transport.
+     * The metadata is read at most once a second and only until the engine reports a backend.
+     */
+    private fun logSvpRuntime(inChain: Boolean) {
+        if (!inChain) { svpLoggedState = null; return }
+        val reason = svpRuntimeReason
+        if (reason != null) {
+            if (reason.name != svpLoggedState) {
+                svpLoggedState = reason.name
+                Timber.i("%s MPV SVP not interpolating reason=%s", HDR_AUDIT_TAG, reason.name)
+            }
+            return
+        }
+        if (svpLoggedState == "running") return
+        val now = SystemClock.elapsedRealtime()
+        if (now < svpLogRetryAtMs) return
+        svpLogRetryAtMs = now + 1_000L
+        val backend = getPropertyString("vf-metadata/plex-svp/backend")
+        // "off" until the engine exists; the filter has not seen a frame yet.
+        if (backend != "cpu" && backend != "vulkan") return
+        svpLoggedState = "running"
+        Timber.i("%s MPV SVP interpolating backend=%s transport=%s filter=%s", HDR_AUDIT_TAG, backend,
+            getPropertyString("vf-metadata/plex-svp/transport"), activeCpuImageFilters["plex-svp"])
     }
 
     private fun materializeShader(shader: MpvShaderAsset, transferProfile: MpvCasTransferProfile?, gpuNextVulkan: Boolean): File? = runCatching {
@@ -2688,6 +2944,113 @@ internal class MpvPlaybackEngine(
         }
     }
 
+    /**
+     * Arms the bitstream start watch for an open whose audio leaves as IEC61937 (passthrough or
+     * local AC3). Logs the starting state so a stalled start can be compared with a good one.
+     */
+    private fun armBitstreamStartWatch() {
+        val plan = audioSession.outputPlan()
+        if (!plan.encoded || getPropertyString("aid") == "no" || !awaitingPlaybackStart) {
+            bitstreamStartWatch.disarm()
+            return
+        }
+        bitstreamStartWatch.arm(android.os.SystemClock.elapsedRealtime())
+        bitstreamSeekSinceMs = 0L
+        bitstreamBlockedProbeAtMs = 0L
+        com.ambient.tv.ui.player.logAudioRouteLine(
+            "MPV bitstream start watch armed mode=${plan.mode} codec=${audioSession.sourceCodec ?: "?"} " +
+                "timeout_ms=$MPV_BITSTREAM_START_TIMEOUT_MS")
+        com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("file-loaded", 0L, ::getPropertyString))
+    }
+
+    /**
+     * mpv can open a file and its video decoder but never open the AudioTrack for an IEC61937
+     * stream and never send PLAYBACK_RESTART (seen on HDMI-ARC). No AO error arrives, so the
+     * AO-init recovery would not run and the player loads forever. After
+     * [MPV_BITSTREAM_START_TIMEOUT_MS] of unblocked waiting this rejects the passthrough codec for
+     * this playback and reopens at the same position with the PCM plan, like a failed AO init.
+     */
+    private fun checkBitstreamStart() {
+        if (!bitstreamStartWatch.armed) return
+        if (!awaitingPlaybackStart || !fileReady || ended) {
+            bitstreamStartWatch.disarm()
+            return
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        // The resume seek of a bitstream start completes only at PLAYBACK_RESTART, which never
+        // comes when the IEC61937 AudioTrack never opens (Philips TA1, AC3/DTS over HDMI-ARC):
+        // "seeking" stayed yes forever and the watch never counted. A seek may only pause the
+        // watch for a bounded time; cache waits are still reported by paused-for-cache.
+        val seeking = getPropertyString("seeking") == "yes"
+        if (!seeking) bitstreamSeekSinceMs = 0L else if (bitstreamSeekSinceMs == 0L) bitstreamSeekSinceMs = now
+        val seekBlocks = seeking && now - bitstreamSeekSinceMs < MPV_BITSTREAM_SEEK_BLOCK_MS
+        val blocked = !desiredPlayWhenReady || hdrSceneHold.active || dvPrimeTarget != null ||
+            (!audioOnly && !attached) ||
+            com.ambient.tv.ui.player.PlaybackOutputTransition.active() ||
+            getPropertyString("paused-for-cache") == "yes" || seekBlocks
+        if (blocked && now - bitstreamBlockedProbeAtMs >= MPV_BITSTREAM_START_PROBE_MS * 2) {
+            bitstreamBlockedProbeAtMs = now
+            com.ambient.tv.ui.player.logAudioRouteLine(
+                "MPV bitstream start blocked play=$desiredPlayWhenReady hold=${hdrSceneHold.active} dvPrime=${dvPrimeTarget != null} " +
+                    "attached=$attached transition=${com.ambient.tv.ui.player.PlaybackOutputTransition.active()} " +
+                    "seekingFor_ms=${if (seeking) now - bitstreamSeekSinceMs else 0} " +
+                    mpvStartProbeLine("blocked", bitstreamStartWatch.waitedMs, ::getPropertyString))
+        }
+        when (bitstreamStartWatch.observe(now, blocked)) {
+            MpvBitstreamStartWatch.Action.NONE -> Unit
+            MpvBitstreamStartWatch.Action.PROBE ->
+                com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("waiting", bitstreamStartWatch.waitedMs, ::getPropertyString))
+            MpvBitstreamStartWatch.Action.EXPIRED -> {
+                val line = mpvStartProbeLine("stalled", bitstreamStartWatch.waitedMs, ::getPropertyString)
+                com.ambient.tv.ui.player.logAudioRouteLine(line)
+                com.ambient.tv.diagnostics.DiagnosticLog.error("playback",
+                    "MPV bitstream audio did not start within ${MPV_BITSTREAM_START_TIMEOUT_MS / 1000} s " +
+                        "(codec=${audioSession.sourceCodec ?: "?"}, mode=${audioSession.outputPlan().mode}); reopening with PCM")
+                recoverAudioOutputFailure("bitstream start timeout", positionMs())
+            }
+        }
+    }
+
+    private var outputRateLoggedAtMs = 0L
+
+    /**
+     * Diagnostics: every 10 s of playback, what mpv actually delivers to the VO against what
+     * the source and the display run at, plus the decoder path. Shows e.g. SVP reporting a
+     * 60 fps target while only source-rate frames reach the screen, or copy-back after a
+     * failed zero-copy import.
+     */
+    private fun logOutputRate() {
+        if (!fileReady || ended || !attached) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - outputRateLoggedAtMs < 10_000L) return
+        outputRateLoggedAtMs = now
+        val read = { name: String -> getPropertyString(name)?.takeIf { it.isNotBlank() }?.replace(' ', '_') ?: "?" }
+        timber.log.Timber.i("MPV output-rate vo=%s hwdec=%s container-fps=%s estimated-vf-fps=%s display-fps=%s " +
+            "estimated-display-fps=%s video-sync=%s frame-drop=%s decoder-drop=%s vo-delayed=%s mistimed=%s " +
+            "vf=%s svp=%s zeroCopy=%s resident=%s copyBack=%s pause=%s",
+            read("current-vo"), read("hwdec-current"), read("container-fps"), read("estimated-vf-fps"),
+            read("display-fps"), read("estimated-display-fps"), read("video-sync"), read("frame-drop-count"),
+            read("decoder-frame-drop-count"), read("vo-delayed-frame-count"), read("mistimed-frame-count"),
+            read("vf"), svpState()?.let { "${it.active}:${it.sourceFps}->${it.targetFps}" } ?: "off",
+            acceleration.zeroCopy, acceleration.residentInterop || acceleration.svpResident,
+            acceleration.forceCopyBack, read("pause"))
+        if (svpState() != null) {
+            val m = { key: String -> read("vf-metadata/plex-svp/$key") }
+            // bypass: engine reason (1 overload, 2 gate, 3 error); passthrough: adapter reason.
+            // The resident GPU path counts its frames as gpu-generated-frames, not interpolated-frames.
+            timber.log.Timber.i("MPV SVP state bypass=%s passthrough=%s settled=%s interpolated-frames=%s " +
+                "gpu-generated-frames=%s output-frames=%s analysis-us=%s synthesis-us=%s backend=%s transport=%s",
+                m("bypass"), m("passthrough"), m("settled"), m("interpolated-frames"),
+                m("gpu-generated-frames"), m("output-frames"),
+                m("analysis-us"), m("synthesis-us"), m("backend"), m("transport"))
+        }
+        // GPU cost of every rendered (fresh) frame, per pass: shows whether the VO or SVP
+        // limits the output rate (SVP's own stages: "SVP GPU timing" from AmbientSvpReader).
+        mpvVoPassSummary(getPropertyString("vo-passes"))?.let {
+            timber.log.Timber.i("MPV vo-passes fresh %s surface=%s", it, renderSurfaceSize?.let { (w, h) -> "${w}x$h" } ?: "?")
+        }
+    }
+
     private fun checkExpectedPicture() {
         if (!expectedLibraryVideo || !attached || attachedSurface?.isValid != true || !frameDropSampleReady() ||
             !desiredPlayWhenReady || hdrSceneHold.active || dvPrimeTarget != null ||
@@ -2724,6 +3087,8 @@ internal class MpvPlaybackEngine(
         maybeStartHdrScenePass()
         syncSdrSurface()
         checkExpectedPicture()
+        checkBitstreamStart()
+        logOutputRate()
         if (!vulkanOutputReported && acceleration.vulkan && attached && fileReady &&
             getPropertyString("current-vo") == "gpu-next" && outputPixelFormat() != null) {
             vulkanOutputReported = true
@@ -2851,6 +3216,9 @@ internal class MpvPlaybackEngine(
         getPropertyString("hwdec-interop"), activeCpuImageFilters.values.any { !it.endsWith(":hwresident=1") } ||
             (deinterlaceRequested && !deinterlaceGpu))
     fun renderingPasses(): String? = getPropertyString("vo-passes")
+    /** One RGB plane reaches the renderer: luma shaders run as RGB twins, chroma scaling/hooks idle. */
+    fun rgbPlaneRoute(): Boolean = acceleration.vulkan && (acceleration.residentInterop || acceleration.svpResident) &&
+        mpvRgbHardwareFormat(getPropertyString("video-out-params/hw-pixelformat"))
     fun outputPixelFormat(): String? = getPropertyString("video-out-params/pixelformat")?.takeIf { it.isNotBlank() }
     fun activeVideoFilters(): String? = getPropertyString("vf")?.takeIf { it.isNotBlank() && it != "[]" }
     /** Raw mpv `deinterlace` property (yes/no/auto). Explicit vf deinterlacers leave this at "no". */
@@ -2974,7 +3342,7 @@ internal class MpvPlaybackEngine(
     private fun stopEventPump() {
         pumpRunning.set(false)
         eventDriven = false
-        runCatching { MpvNativeBridge.nativeInterruptWakeup(handle) }
+        runBestEffort { MpvNativeBridge.nativeInterruptWakeup(handle) }
         val pump = eventPump ?: return
         val deadline = android.os.SystemClock.elapsedRealtime() + 2_000L
         var interrupted = false
@@ -3051,6 +3419,7 @@ internal class MpvPlaybackEngine(
      */
     private fun recoverAudioOutputFailure(cause: String, reopenPositionMs: Long) {
         if (deferHdrTransition("audio-recovery") { recoverAudioOutputFailure(cause,reopenPositionMs) }) return
+        bitstreamStartWatch.disarm()
         fallbackTrackSelection = listOf("aid", "sid", "speed").map(::getPropertyString)
         val rejected = mutableListOf<String>()
         syncAudioFilters("", false, rejected)
@@ -3067,12 +3436,18 @@ internal class MpvPlaybackEngine(
             audioSession.forcedChannelsFailed = true
             com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output rejected forced output " +
                 "(${audioSession.options.forceChannels}ch, ${audioSession.options.output}; $cause); using the reported output for this playback")
+            com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_CHANNELS, url)
         } else if (!audioAoInitRetried && mpvBitstreamCodec(codec)) {
             audioAoInitRetried = true
             audioSession.codecRejects.reject(codec)
+            com.ambient.tv.ui.player.AudioOutputFailureMemory.record(audioSession.effectiveRoute, codec)
+            com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output failed ($cause); " +
+                "no bitstream for $codec in this playback, re-planning")
+            com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, url)
         } else {
             audioSession.forceStereoPcm = true
             com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output failed ($cause); stereo PCM for this playback")
+            com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_STEREO, url)
         }
         applyAudioOptions()
         reopenStream(reopenPositionMs)
@@ -3140,6 +3515,9 @@ internal class MpvPlaybackEngine(
                 }
                 MPV_EVENT_END_FILE -> {
                     invalidateRenderMeasurements()
+                    bitstreamStartWatch.disarm()?.let { waited ->
+                        com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("ended-before-start", waited, ::getPropertyString))
+                    }
                     // Swallow only the END_FILE of our own "stop"; later failures must surface.
                     if (dvSurfaceRestart) { dvSurfaceRestart = false; return@repeat }
                     // Stop/loadfile/redirect are lifecycle events, not a completed episode.
@@ -3230,6 +3608,7 @@ internal class MpvPlaybackEngine(
                     requestedSubtitleId?.let { setProperty("sid", it) }
                     logHdrDiagnostics("file-loaded")
                     setProperty("pause", if (nativePlayWanted || dvPrimeTarget != null) "no" else "yes")
+                    armBitstreamStartWatch()
                     // FILE_LOADED is the first reliable opportunity to install upscalers:
                     // startup often had no video transfer/geometry and planned no shaders.
                     if (gpuQualityMode && !audioOnly) {
@@ -3245,6 +3624,9 @@ internal class MpvPlaybackEngine(
                 }
                 MPV_EVENT_PLAYBACK_RESTART -> {
                     awaitingPlaybackStart = false
+                    bitstreamStartWatch.disarm()?.let { waited ->
+                        com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("started", waited, ::getPropertyString))
+                    }
                     invalidateRenderMeasurements()
                     // Native playback restart is not a display-present callback, but separates
                     // decoder/cache startup from the earlier FILE_LOADED event.
@@ -3494,8 +3876,43 @@ internal class MpvPlaybackEngine(
         val wasResidentDynamicHdr = acceleration.residentDynamicHdr
         val wasFieldAudit = acceleration.ahbFieldAudit || acceleration.ahbFieldCertified
         val preserveDynamicHdr = wasResidentDynamicHdr || reason == "dynamic_hdr_discovered"
+        // Raw planes were only preferred (plane shaders, chroma scaler): when the device cannot
+        // import them (MediaTek NV21 is external-format only on Mali), stay zero-copy on the RGB
+        // import, where #733's RGB shader twins run, instead of copying every frame back.
+        val planesToRgb = reason == "decoder_negotiation" && acceleration.residentInterop &&
+            acceleration.residentPlanes && !preserveDynamicHdr && !wasFieldAudit &&
+            !mpvStartupRequiresCpuFrames(imageOptions)
+        if (planesToRgb) {
+            Timber.w("%s MPV raw-plane import unavailable; retrying zero-copy on the RGB import", HDR_AUDIT_TAG)
+            videoImagePreferences(context).mpvRawPlanesFailed = true
+            zeroCopyFrameCheckSinceNs = 0L
+            zeroCopyFrameWatch.reset()
+            resetResidentVideoWatch()
+            val position = positionMs().takeIf { it > 0L } ?: lastPlaybackPositionMs
+            fallbackTrackSelection = captureOutputRestartState()
+            noteOutputTransition()
+            fileReady = false
+            acceleration = acceleration.copy(residentPlanes = false)
+            svpHalfRoute = false
+            imageApplyStale = true
+            lastImageTransfer = null
+            lastImageGeometry.reset()
+            accelerationFallback = "MediaCodec zero-copy: raw planes → RGB import"
+            if (!trySetProperty("vo", "null") ||
+                !trySetProperty("gpu-hwdec-interop", "mediacodec-svp-vulkan") ||
+                !trySetProperty("hwdec", acceleration.hwdec) ||
+                !trySetProperty("vo", configuredVo)) {
+                failFilterRetirement()
+                return
+            }
+            svpFilterDecided = false
+            ended = false
+            if (attached) reopenStream(position)
+            return
+        }
         // Profile-specific incompatibility must not lock every MediaCodec source.
         if (remember && !preserveDynamicHdr && !wasFieldAudit) rememberZeroCopyFailure()
+        if (remember && !preserveDynamicHdr) com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.VIDEO_ROUTE, url)
         zeroCopyRetried = true
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
@@ -3510,6 +3927,7 @@ internal class MpvPlaybackEngine(
         svpCopyBackSession = false
         fileReady = false
         val wasResidentInterop = acceleration.residentInterop || acceleration.svpResident
+        svpHalfRoute = false
         acceleration = if (preserveDynamicHdr) {
             acceleration.dynamicHdrFallback(acceleration.vulkan && VideoAccelerationRuntime.current(context).mpvVulkanDecode,
                 deinterlaceRequested || imageOptions.frameTransport == "copy" ||
@@ -3576,6 +3994,7 @@ internal class MpvPlaybackEngine(
         Timber.w("MPV output fallback: %s", reason)
         loadedShaderKeys = emptyList()
         svpCopyBackSession = false
+        svpHalfRoute = false
         lastImageTransfer = null
         lastImageUpscaling = true
         lastLumaShaderEligible = true
@@ -3775,6 +4194,11 @@ internal class MpvPlaybackEngine(
         trySetProperty(name, value)
     }
 
+    /** LOGCAT_DIAGNOSTICS benchmarking only: see DiagnosticImageReceiver. */
+    internal fun diagnosticProperty(name: String, value: String) {
+        Timber.i("DIAG property %s=%s -> %s", name, value, trySetProperty(name, value))
+    }
+
     private fun trySetProperty(name: String, value: String): Boolean {
         check(android.os.Looper.myLooper() === workerHandler.looper)
         if (nativeCommandsBlocked()) return false
@@ -3812,6 +4236,7 @@ internal class MpvPlaybackEngine(
         fun cleanup(action: () -> Unit) {
             runCatching(action).onFailure { Timber.w(it, "MPV ancillary release failed") }
         }
+        cleanup { cancelSvpPrimeStart() }
         cleanup { finishDvPrime() }
         cleanup { sdrToHdr.reset() }
         cleanup { cancelHdrScenePass() }

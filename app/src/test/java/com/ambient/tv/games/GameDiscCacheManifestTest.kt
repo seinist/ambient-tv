@@ -11,7 +11,7 @@ class GameDiscCacheManifestTest {
         val root = Files.createTempDirectory("disc-cache-manifest").toFile()
         try {
             fun write(name: String, text: String) = File(root, name).apply {
-                parentFile.mkdirs()
+                parentFile!!.mkdirs()
                 writeText(text)
             }
             val main = write("game.m3u", "disc/a.cue\ndisc/b.gdi\n")

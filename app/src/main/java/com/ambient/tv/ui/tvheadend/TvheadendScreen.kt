@@ -110,6 +110,7 @@ import com.ambient.tv.ui.navigation.ReportSidebarContentReady
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.animatedFocusBorder
 import com.ambient.tv.ui.theme.animatedFocusSurface
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -328,7 +329,8 @@ fun TvheadendScreen(
 
         OperationFeedbackScope(viewModel.feedback, "dashboard", state.selectedEvent == null && state.selectedRecording == null)
         OperationFeedbackScope(viewModel.feedback, "timers", state.tab == TvheadendTab.TIMERS && state.selectedEvent == null && state.selectedRecording == null)
-        if (state.dashboard != null && state.error != null && state.tabHasContent() && !state.connectionRequired) {
+        // Stored channels stay visible; "home network only" is said above them (not just "offline").
+        if (state.dashboard != null && state.error != null && state.tabHasContent() && (!state.connectionRequired || state.homeOnly)) {
             OperationFeedbackContent(state.error, Modifier.fillMaxWidth(),
                 actionLabel = stringResource(R.string.home_retry), onAction = viewModel::refresh)
         }
@@ -1205,7 +1207,7 @@ private fun EventDialog(
     val openCurrent = com.ambient.tv.companion.LocalOpenActivePlayback.current
     val initialFocus = remember(event.eventId) { FocusRequester() }
     var pending by rememberPendingAction(busy)
-    LaunchedEffect(event.eventId) { delay(60); runCatching { initialFocus.requestFocus() } }
+    LaunchedEffect(event.eventId) { delay(60); runBestEffort { initialFocus.requestFocus() } }
     AppDialog(
         onDismiss = onDismiss,
         title = event.title,
@@ -1311,7 +1313,7 @@ private fun RecordingDialog(
     val playing = livePlaybackIndicator("recording", entry.uuid)
     val openCurrent = com.ambient.tv.companion.LocalOpenActivePlayback.current
     val initialFocus = remember(entry.uuid) { FocusRequester() }
-    LaunchedEffect(entry.uuid) { delay(60); runCatching { initialFocus.requestFocus() } }
+    LaunchedEffect(entry.uuid) { delay(60); runBestEffort { initialFocus.requestFocus() } }
     AppDialog(
         onDismiss = onDismiss,
         title = entry.title,

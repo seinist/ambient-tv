@@ -74,3 +74,45 @@ internal suspend fun resolveYouTubeLiveMpvUrl(masterUrl: String, headers: Map<St
         masterUrl
     }
 }
+
+/**
+ * Diagnostics only: what a live media playlist offers behind the live edge (how far a rewind
+ * could reach). Null when [playlist] is not a media playlist.
+ */
+internal fun describeYouTubeLiveWindow(playlist: String): String? {
+    val lines = playlist.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+    if (lines.firstOrNull() != "#EXTM3U") return null
+    val durations = lines.filter { it.startsWith("#EXTINF:") }
+        .mapNotNull { it.substringAfter(':').substringBefore(',').trim().toDoubleOrNull() }
+    if (durations.isEmpty()) return null
+    fun tag(name: String) = lines.firstOrNull { it.startsWith("$name:") }?.substringAfter(':')?.trim()
+    return "segments=${durations.size} window_s=${durations.sum().toLong()} target_s=${tag("#EXT-X-TARGETDURATION") ?: "?"}" +
+        " first_sequence=${tag("#EXT-X-MEDIA-SEQUENCE") ?: "?"} type=${tag("#EXT-X-PLAYLIST-TYPE") ?: "none"}" +
+        " ended=${lines.any { it == "#EXT-X-ENDLIST" }} dated=${lines.any { it.startsWith("#EXT-X-PROGRAM-DATE-TIME:") }}"
+}
+
+/** Diagnostics only, best effort and off the playback path: one line about the live window. */
+internal suspend fun logYouTubeLiveWindow(mediaPlaylistUrl: String, headers: Map<String, String>) {
+    val url = mediaPlaylistUrl.toHttpUrlOrNull() ?: return
+    val summary = try {
+        withTimeoutOrNull(5_000L) {
+            withContext(Dispatchers.IO) {
+                val request = Request.Builder().url(url).apply {
+                    headers.forEach { (name, value) -> if (name.isNotBlank() && value.isNotBlank()) header(name, value) }
+                }.build()
+                liveManifestClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use "http=${response.code}"
+                    val body = response.body.string().takeIf { it.length <= 4_000_000 } ?: return@use "too large"
+                    describeYouTubeLiveWindow(body) ?: "not a media playlist"
+                }
+            }
+        } ?: "timeout"
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        "failed ${error.javaClass.simpleName}"
+    }
+    // The URL itself carries access tokens; only its playlist kind is of interest.
+    val kind = Regex("/playlist_type/([A-Za-z]+)").find(url.encodedPath)?.groupValues?.get(1) ?: "?"
+    com.ambient.tv.diagnostics.DiagnosticLog.info("playback", "YouTube live window $summary url_type=$kind")
+}

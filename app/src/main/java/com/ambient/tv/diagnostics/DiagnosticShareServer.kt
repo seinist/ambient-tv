@@ -1,6 +1,7 @@
 package com.ambient.tv.diagnostics
 
 import android.content.Context
+import com.ambient.tv.util.runBestEffort
 import java.io.ByteArrayOutputStream
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
@@ -47,7 +48,7 @@ class DiagnosticShareServer private constructor(
 
     fun stop() {
         stopped = true
-        runCatching { server.close() }
+        runBestEffort { server.close() }
     }
 
     companion object {

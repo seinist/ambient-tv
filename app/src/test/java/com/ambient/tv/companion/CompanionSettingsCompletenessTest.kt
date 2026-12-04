@@ -250,7 +250,7 @@ class CompanionSettingsCompletenessTest {
             performanceGraphMetric = "gpu", performanceOsdInterval = 2000L,
             liveTvReminderAutoSwitch = true, autoUpdateCheck = false, projectmFavorites = setOf("chosen.milk"),
             keyBindings = mapOf("refresh" to "183:0"), gamepadSettings = mapOf("confirm" to "b"), retroInputSettings = mapOf("dpad_stick" to "1"), gameSettings = mapOf("shader" to "crt", "performance.profile" to "low-overhead", "rewind" to "0"),
-            viewTransitionStyleKey = "slide", nextUpMinimalEnabled = true, mousePointerHideSeconds = 5,
+            viewTransitionStyleKey = "slide", nextUpMinimalEnabled = true, playerOsdHeaderVisible = false, mousePointerHideSeconds = 5,
             gameMetadataOptions = com.ambient.tv.games.metadata.GameMetadataOptions(
                 provider = "thegamesdb", automatic = false, region = "jp", language = "de"),
         )
@@ -273,6 +273,7 @@ class CompanionSettingsCompletenessTest {
                 statisticsCardOptions = before.statisticsCardOptions, statisticsProfiles = before.statisticsProfiles,
                 youtubeNextUpStillWatching = before.youtubeNextUpStillWatching,
                 nextUpConfirmationTimeoutSeconds = before.nextUpConfirmationTimeoutSeconds,
+                accentGestureKey = before.accentGestureKey,
                 smartTubeNextUp = before.smartTubeNextUp, monogramNextUp = before.monogramNextUp,
                 gameLibraryOptions = target.gameLibraryOptions, gameLibraryOverrides = emptyList(), gameLibraryFolders = emptyList(),
                 moonlightStreamProfile = target.moonlightStreamProfile, moonlightLibraryView = target.moonlightLibraryView,
@@ -595,10 +596,13 @@ class CompanionSettingsCompletenessTest {
             "syscoresource.quake" to "buildbot",
             "syscoreexact.quake" to "1",
         )
+        // The retired app-wide source becomes the own build choice of every inheriting system.
+        val folded = com.ambient.tv.games.GameSystems.all.filter { it.id != "doom" && it.id != "quake" }
+            .associate { "syscoresource.${it.id}" to "ambient" }
         val canonical = legacy + mapOf(
             "syscoresource.doom" to "experiment-optimized",
             "gamecoresource.$key" to "experiment-optimized-a57",
-        ) - setOf("syscoreexact.doom", "gamecoreexact.$key")
+        ) + folded - setOf("core_source", "syscoreexact.doom", "gamecoreexact.$key")
         val incoming = source().copy(extras = SettingsBackupExtras(portable = PortableSettingsExtras(
             gameSettings = legacy, retroInputSettings = retro.encode())))
         val raw = json.encodeToString(SettingsBackup.serializer(), incoming)

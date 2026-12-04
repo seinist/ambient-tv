@@ -51,7 +51,7 @@ class BrowseReloadControlsTest {
     }
 
     private fun SemanticsNodeInteraction.activateOnRemote() {
-        performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        performSemanticsAction(SemanticsActions.RequestFocus)
         assertIsFocused()
         performKeyInput { pressKey(Key.DirectionCenter) }
     }

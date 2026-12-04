@@ -198,7 +198,8 @@ internal fun ConnectivitySnapshot.tickConnectivity(
     val show = entries.isNotEmpty() && !minimized && canInterrupt && when {
         working -> hasErrors || now - startedAt >= 700
         hasErrors -> completionPresentedAt?.let { now - it < (7_000 * timeoutScale).toLong() }
-            ?: (now - (completedAt ?: changedAt) < 30_000)
+            // With other services ready the error is not the whole story: step aside sooner.
+            ?: (now - (completedAt ?: changedAt) < if (readyCount > 0) 10_000 else 30_000)
         !presented -> false
         else -> completionPresentedAt?.let { now - it < (3_000 * timeoutScale).toLong() }
             ?: (now - (completedAt ?: changedAt) < 3_000)

@@ -20,6 +20,7 @@ import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.SettingsSingleAction
 import com.ambient.tv.ui.mobile.isTelevision
 import com.ambient.tv.ui.player.TvSleepStandby
+import com.ambient.tv.util.runBestEffort
 
 /** Opt-in immediate screen-off: no controls or device-admin request on handheld devices. */
 @Composable
@@ -48,7 +49,7 @@ internal fun TvSleepStandbySettings() {
         onClick = {
             if (!isTelevision(context)) return@SettingsSingleAction
             if (enabled) {
-                runCatching {
+                runBestEffort {
                     context.getSystemService(DevicePolicyManager::class.java)
                         ?.removeActiveAdmin(TvSleepStandby.component(context))
                 }
@@ -58,7 +59,7 @@ internal fun TvSleepStandbySettings() {
                     .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, TvSleepStandby.component(context))
                     .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
                         context.getString(R.string.settings_sleep_standby_explanation))
-                runCatching { launcher.launch(intent) }
+                runBestEffort { launcher.launch(intent) }
             }
         },
     )

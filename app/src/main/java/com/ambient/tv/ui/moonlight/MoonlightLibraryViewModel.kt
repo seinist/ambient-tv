@@ -71,6 +71,8 @@ data class MoonlightLibraryUiState(
     val sortKey: String = "name",
     val sortDescending: Boolean = false,
     val artwork: Map<String, com.ambient.tv.moonlight.MoonlightArtwork> = emptyMap(),
+    /** Card shape per host, from the artwork it actually serves (see [moonlightHostCardRatio]). */
+    val hostArtworkRatios: Map<String, Float> = emptyMap(),
     val favorites: Set<String> = emptySet(),
     val recent: List<String> = emptyList(),
     val errors: Map<String, String> = emptyMap(),
@@ -89,7 +91,8 @@ data class MoonlightLibraryUiState(
         val all = hosts.flatMap { host ->
             catalogs[host.id].orEmpty().map { app ->
                 val id = host.id + ":" + app.id
-                MoonlightBrowseGame(host, app, id in favorites, recentIndex[id] ?: Int.MAX_VALUE)
+                MoonlightBrowseGame(host, app, id in favorites, recentIndex[id] ?: Int.MAX_VALUE,
+                    artworkRatio = hostArtworkRatios[host.id] ?: DEFAULT_MOONLIGHT_CARD_RATIO)
             }
         }
         val chosen = all.filter { game ->
@@ -143,6 +146,7 @@ class MoonlightLibraryViewModel @Inject constructor(
     private var visible = false
     private var localRevision = 0L
     private val artworkJobs = mutableSetOf<Job>()
+    private var shapeRefresh: Job? = null
 
     init {
         viewModelScope.launch {
@@ -153,6 +157,11 @@ class MoonlightLibraryViewModel @Inject constructor(
             }.distinctUntilChanged().collectLatest { reloadLocal() }
         }
         viewModelScope.launch { store.artworkChanges.collect { revisions ->
+            // New artwork can change a host's card shape; batch a burst of downloads.
+            if (revisions != mutable.value.artworkRevisions) {
+                shapeRefresh?.cancel()
+                shapeRefresh = viewModelScope.launch { kotlinx.coroutines.delay(600); reloadLocal() }
+            }
             val previous = mutable.value.artworkRevisions
             mutable.update { it.copy(artworkVersion = store.artworkRevisions.value,
                 artworkRevisions = revisions) }
@@ -169,9 +178,14 @@ class MoonlightLibraryViewModel @Inject constructor(
         val revision = ++localRevision
         val snapshot = withContext(Dispatchers.IO) {
             val hosts = if (prefs.moonlightEnabled && transport.available) prefs.moonlightHosts else emptyList()
+            val catalogs = hosts.associate { it.id to store.catalog(it.id)?.apps.orEmpty() }
             MoonlightLibraryUiState(
                 hosts = hosts,
-                catalogs = hosts.associate { it.id to store.catalog(it.id)?.apps.orEmpty() },
+                catalogs = catalogs,
+                hostArtworkRatios = hosts.mapNotNull { host ->
+                    moonlightHostCardRatio(catalogs[host.id].orEmpty().take(HOST_RATIO_SAMPLE)
+                        .mapNotNull { app -> store.artworkInfo(host.id, app.id)?.aspectRatio })?.let { host.id to it }
+                }.toMap(),
                 onlineHosts = hosts.filter { store.isRecentlyOnline(it.id) }.map { it.id }.toSet(),
                 runningApps = hosts.mapNotNull { host -> store.runningApp(host.id)?.let { host.id to it } }.toMap(),
                 pairedHosts = hosts.filter { transport.locallyPaired(it.id) }.map { it.id }.toSet(),
@@ -182,7 +196,7 @@ class MoonlightLibraryViewModel @Inject constructor(
         }
         if (revision != localRevision) return
         mutable.update { current ->
-            current.copy(hosts = snapshot.hosts, catalogs = snapshot.catalogs,
+            current.copy(hosts = snapshot.hosts, catalogs = snapshot.catalogs, hostArtworkRatios = snapshot.hostArtworkRatios,
                 onlineHosts = snapshot.onlineHosts, runningApps = snapshot.runningApps, pairedHosts = snapshot.pairedHosts,
                 offlineHosts = snapshot.offlineHosts, hostIdentities = snapshot.hostIdentities,
                 favorites = snapshot.favorites, recent = snapshot.recent,
@@ -228,7 +242,8 @@ class MoonlightLibraryViewModel @Inject constructor(
         val host = snapshot.hosts.firstOrNull { it.id == hostId } ?: return null
         val app = snapshot.catalogs[hostId]?.firstOrNull { it.id == appId } ?: return null
         return MoonlightBrowseGame(host, app, "$hostId:$appId" in snapshot.favorites,
-            snapshot.recent.indexOf("$hostId:$appId").takeIf { it >= 0 } ?: Int.MAX_VALUE)
+            snapshot.recent.indexOf("$hostId:$appId").takeIf { it >= 0 } ?: Int.MAX_VALUE,
+            artworkRatio = snapshot.hostArtworkRatios[hostId] ?: DEFAULT_MOONLIGHT_CARD_RATIO)
     }
 
     fun artwork(game: MoonlightBrowseGame): File? = store.artworkFile(game.host.id, game.app.id)
@@ -387,5 +402,24 @@ class MoonlightLibraryViewModel @Inject constructor(
     fun recordLaunch(hostId: String, appId: Int) {
         store.recordLaunch(hostId, appId)
         mutable.update { it.copy(recent = store.recent()) }
+    }
+}
+
+internal const val DEFAULT_MOONLIGHT_CARD_RATIO = 2f / 3f
+private const val HOST_RATIO_SAMPLE = 48
+
+/**
+ * One card shape per host: GameStream box art is portrait, but hosts such as Bazzite or a plain
+ * Sunshine desktop serve square icons or wide banners. The median of the known artwork snaps to
+ * square (0.85–1.18), wide (16:9) or portrait (2:3); null while no artwork is known.
+ */
+internal fun moonlightHostCardRatio(ratios: List<Float>): Float? {
+    val known = ratios.filter { it.isFinite() && it > 0f }.sorted()
+    if (known.isEmpty()) return null
+    val median = known[known.size / 2]
+    return when {
+        median in .85f..1.18f -> 1f
+        median > 1.18f -> 16f / 9f
+        else -> DEFAULT_MOONLIGHT_CARD_RATIO
     }
 }

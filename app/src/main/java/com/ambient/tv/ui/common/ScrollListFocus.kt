@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.util.runBestEffort
 
 /** Modal bodies point directly to their own footer; never to the page behind the modal. */
 internal val LocalScrollListActionFocus = staticCompositionLocalOf<FocusRequester?> { null }
@@ -132,7 +133,7 @@ fun TvLazyColumn(
                     onExit = {
                         if (requestedFocusDirection == FocusDirection.Right) {
                             cancelFocusChange()
-                            scrollbarFocus?.let { runCatching { it.requestFocus() } }
+                            scrollbarFocus?.let { runBestEffort { it.requestFocus() } }
                         }
                     }
                 })
@@ -187,7 +188,7 @@ fun TvLazyVerticalGrid(
                     onExit = {
                         if (requestedFocusDirection == FocusDirection.Right) {
                             cancelFocusChange()
-                            scrollbarFocus?.let { runCatching { it.requestFocus() } }
+                            scrollbarFocus?.let { runBestEffort { it.requestFocus() } }
                         }
                     }
                 })

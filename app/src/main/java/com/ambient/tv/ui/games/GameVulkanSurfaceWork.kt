@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.games
 
+import com.ambient.tv.util.runBestEffort
+
 /**
  * Render-thread-local WSI bookkeeping. An Android Surface object can survive resize;
  * callers must supply a fresh revision for every real surface lifecycle callback.
@@ -70,7 +72,7 @@ internal class GameVulkanSurfaceWork<C> {
     fun retireAttachment(disableFullscreen: () -> Unit, detach: () -> Boolean): Boolean {
         retirementPending = true
         detached()
-        runCatching(disableFullscreen)
+        runBestEffort(disableFullscreen)
         val retired = runCatching(detach).getOrDefault(false)
         retirementPending = !retired
         return retired
@@ -114,7 +116,7 @@ internal class GameVulkanPresentationEvidence {
     fun applyFullscreenGate(current: () -> Key?, apply: () -> Unit, retire: () -> Boolean): Boolean {
         if (runCatching(apply).isSuccess) return true
         decision = current()?.let { Decision(it, false) }
-        runCatching(retire)
+        runBestEffort(retire)
         return false
     }
 

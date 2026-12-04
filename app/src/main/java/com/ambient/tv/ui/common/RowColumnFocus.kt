@@ -81,6 +81,11 @@ class RowColumnFocus(initialMemory: Map<String, String> = emptyMap()) {
     private var activeItem: Any? = null
     private var activeTarget: Target? = null
     private var focusGeneration = 0L
+    // The last focused tile left composition (fresh data replaced it, its row went away) and
+    // no tile has taken focus since. Distinguishes a lost focus from a move to the sidebar,
+    // where the last tile stays composed.
+    private var focusedTileRemoved = false
+    private var removedFocusRow: Any? = null
 
     /** Whether the target of the last successful move is silent itself and needs the tick. */
     internal val lastMoveNeedsSound: Boolean get() = lastMoveTarget?.soundsOnFocus != true
@@ -103,6 +108,16 @@ class RowColumnFocus(initialMemory: Map<String, String> = emptyMap()) {
     }
 
     internal fun currentRow(): Any? = activeRow ?: focusedRow
+
+    /**
+     * The row whose focused tile was removed while the rows lost focus, once; null when focus
+     * left for another reason (the last tile is still composed) or a tile was focused since.
+     */
+    internal fun consumeRemovedFocus(): Any? {
+        if (!focusedTileRemoved) return null
+        focusedTileRemoved = false
+        return removedFocusRow
+    }
 
     internal fun isFirstRow(rowOrder: List<Any>, row: Any? = null): Boolean {
         val anchor = row ?: focusedRow
@@ -241,7 +256,11 @@ class RowColumnFocus(initialMemory: Map<String, String> = emptyMap()) {
             onDispose {
                 rows[rowKey]?.let { row -> if (row[itemKey] === target) row.remove(itemKey) }
                 if (rows[rowKey]?.isEmpty() == true) rows.remove(rowKey)
-                if (focused === target) focused = null
+                if (focused === target) {
+                    focused = null
+                    focusedTileRemoved = true
+                    removedFocusRow = rowKey
+                }
                 if (lastMoveTarget === target) lastMoveTarget = null
                 clearActiveTarget(target)
             }
@@ -259,6 +278,7 @@ class RowColumnFocus(initialMemory: Map<String, String> = emptyMap()) {
                     activeTarget = target
                     focusedRow = rowKey
                     focused = target
+                    focusedTileRemoved = false
                     memory[logicalRowFocusKey(rowKey)] = itemKey
                 } else clearActiveTarget(target)
             }

@@ -2,6 +2,7 @@ package com.ambient.tv.ui.player.backend
 
 import android.content.Context
 import android.net.Uri
+import com.ambient.tv.util.runBestEffort
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +34,7 @@ internal object HdrSceneReuse {
     }
 
     fun store(directory: File, name: String, source: File, limit: Long) = synchronized(lock) {
-        runCatching {
+        runBestEffort {
             if (!source.isFile || source.length() !in 1L..limit || !directory.exists()&&!directory.mkdirs()) return@synchronized
             val tmp = File.createTempFile("analysis-", ".tmp", directory)
             try {

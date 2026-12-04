@@ -89,6 +89,7 @@ import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.theme.appOsdControlSurface
 import com.ambient.tv.ui.player.LocalPlayerChromeState
 import com.ambient.tv.ui.theme.menuFocusMotion
+import com.ambient.tv.util.runBestEffort
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
@@ -659,18 +660,18 @@ private fun RightSidePanelChrome(
                         // still needs an actual focusable row, not just the drawer's focus
                         // group. Focusing only panelFocus left the D-pad with no selection.
                         if (!bodyHasFocus && !focusFirstRow() && !panelHasFocus)
-                            runCatching { footerFocus.requestFocus() }
+                            runBestEffort { footerFocus.requestFocus() }
                         return@retryFocusFor true
                     }
                     if (!panelHasFocus && !parked) parked = parkOnFirstRow()
                     false
                 }
                 if (!placed && !panelHasFocus && windowInfo.isWindowFocused) {
-                    if (!parkOnFirstRow()) runCatching { panelFocus.requestFocus() }
+                    if (!parkOnFirstRow()) runBestEffort { panelFocus.requestFocus() }
                 }
             } finally {
                 // Let the stand-in's focus event (possibly delivered a frame later) pass first.
-                if (isActive) runCatching { androidx.compose.runtime.withFrameNanos { } }
+                if (isActive) runBestEffort { androidx.compose.runtime.withFrameNanos { } }
                 focusRescue?.parkingDone?.invoke()
             }
         }
@@ -680,7 +681,7 @@ private fun RightSidePanelChrome(
         // Let a pending rescue place its remembered row first; then fall back to a real row.
         androidx.compose.runtime.withFrameNanos { }
         androidx.compose.runtime.withFrameNanos { }
-        if (drawerSelfFocused && !focusFirstRow()) runCatching { footerFocus.requestFocus() }
+        if (drawerSelfFocused && !focusFirstRow()) runBestEffort { footerFocus.requestFocus() }
     }
     if (requestHeaderFocus && panelInteractive) {
         LaunchedEffect(requestHeaderFocus, panelInteractive) {
@@ -702,7 +703,7 @@ private fun RightSidePanelChrome(
             }
             if (!focused && !bodyHasFocus && !rescue.userMoved &&
                 (footerAllowed || focusRescue?.target?.invoke() == null)) {
-                runCatching { footerFocus.requestFocus() }
+                runBestEffort { footerFocus.requestFocus() }
             }
         }
     }
@@ -848,7 +849,7 @@ private fun RightSidePanelChrome(
                         .onPreviewKeyEvent { event ->
                             when (event.key) {
                                 Key.DirectionRight -> {
-                                    if (event.type == KeyEventType.KeyDown) runCatching { footerFocus.requestFocus() }
+                                    if (event.type == KeyEventType.KeyDown) runBestEffort { footerFocus.requestFocus() }
                                     true
                                 }
                                 Key.DirectionLeft -> {

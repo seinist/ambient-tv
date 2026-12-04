@@ -674,8 +674,10 @@ class SettingsBackupManager @Inject constructor(
                     performanceGraphMetric = preferences.performanceGraphMetric,
                     performanceOsdInterval = preferences.performanceOsdInterval,
                     nextUpMinimalEnabled = preferences.nextUpMinimalEnabled,
+                    playerOsdHeaderVisible = preferences.playerOsdHeaderVisible,
                     youtubeNextUpStillWatching = preferences.youtubeNextUpStillWatching,
                     nextUpConfirmationTimeoutSeconds = preferences.nextUpConfirmationTimeoutSeconds,
+                    accentGestureKey = preferences.accentGestureKey,
                     smartTubeNextUp = preferences.smartTubeNextUp,
                     monogramNextUp = preferences.monogramNextUp,
                     viewTransitionStyleKey = preferences.viewTransitionStyleKey,
@@ -713,6 +715,9 @@ class SettingsBackupManager @Inject constructor(
                     moonlightEnabled = preferences.moonlightEnabled,
                     moonlightHosts = preferences.moonlightHosts,
                     moonlightHostProfiles = preferences.moonlightHostProfiles,
+                    serverNames = preferences.serverNames,
+                    networkIconMode = preferences.networkIconMode,
+                    wolRetryCounts = preferences.wolRetryCounts,
                 ),
                 credentials = if (includeCredentials) tokenStore.exportGameMetadataCredentials()?.let {
                     CredentialSettingsExtras(gameMetadata = it)
@@ -1272,8 +1277,10 @@ class SettingsBackupManager @Inject constructor(
             settings.performanceGraphMetric?.let { preferences.performanceGraphMetric = it }
             settings.performanceOsdInterval?.let { preferences.performanceOsdInterval = it }
             settings.nextUpMinimalEnabled?.let { preferences.nextUpMinimalEnabled = it }
+            settings.playerOsdHeaderVisible?.let { preferences.playerOsdHeaderVisible = it }
             settings.youtubeNextUpStillWatching?.let { preferences.youtubeNextUpStillWatching = it }
             settings.nextUpConfirmationTimeoutSeconds?.let { preferences.nextUpConfirmationTimeoutSeconds = it }
+            settings.accentGestureKey?.let { preferences.accentGestureKey = it }
             settings.smartTubeNextUp?.let { preferences.smartTubeNextUp = it }
             settings.monogramNextUp?.let { preferences.monogramNextUp = it }
             settings.viewTransitionStyleKey?.let { preferences.viewTransitionStyleKey = it }
@@ -1289,7 +1296,7 @@ class SettingsBackupManager @Inject constructor(
             settings.gameSettings?.let {
                 // Canonicalize in the receiving store even before MainActivity attaches
                 // the process-wide GameSettings persistence callback (e.g. background sync).
-                val migrated = com.ambient.tv.games.GameSettingsState(it).migrateCoreSource().values
+                val migrated = com.ambient.tv.games.GameSettingsState(it).migrateCoreSource().foldGlobalCoreSource().values
                 preferences.gameSettings = migrated
                 com.ambient.tv.games.GameSettings.reload(migrated)
             }
@@ -1329,6 +1336,9 @@ class SettingsBackupManager @Inject constructor(
             settings.projectmHdrVivid?.let { preferences.projectmHdrVivid = it }
         }
         extras?.connections?.tvheadendHtspPort?.let { preferences.tvheadendHtspPort = it }
+        extras?.connections?.serverNames?.let { preferences.serverNames = it }
+        extras?.connections?.networkIconMode?.let { preferences.networkIconMode = it }
+        extras?.connections?.wolRetryCounts?.let { preferences.wolRetryCounts = it }
         extras?.connections?.let { connections ->
             connections.rommServerUrl?.let { url ->
                 // A sign-in belongs to its server: another address needs this device to sign in again.

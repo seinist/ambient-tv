@@ -23,6 +23,7 @@ import com.ambient.tv.spotify.playback.SpotifyPlaybackEngine
 import com.ambient.tv.ui.MainActivity
 import com.ambient.tv.ui.mobile.HandheldActivity
 import com.ambient.tv.ui.mobile.isTelevision
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -272,7 +273,7 @@ class SpotifyPlaybackService : Service() {
         if (engine.state.value.connected && engine.state.value.playing) engine.pause()
         abandonFocus()
         scope.cancel()
-        runCatching { unregisterReceiver(noisy) }
+        runBestEffort { unregisterReceiver(noisy) }
         session.release()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()

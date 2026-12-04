@@ -174,7 +174,7 @@ class GameLibraryPresentationTest {
         rule.waitForIdle()
         press(AndroidKeyEvent.KEYCODE_DPAD_CENTER, repeat = true)
         rule.onNodeWithTag("game-favorite:snes-game")
-            .performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+            .performSemanticsAction(SemanticsActions.RequestFocus) { val _ = it() }
         rule.waitForIdle()
         press(AndroidKeyEvent.KEYCODE_DPAD_CENTER, repeat = true)
         rule.runOnIdle {
@@ -373,7 +373,7 @@ class GameLibraryPresentationTest {
         // Sorting follows layout, density and title controls in the scrollable common panel.
         rule.onNodeWithText(rule.activity.getString(R.string.library_sort)).performScrollTo().assertIsDisplayed()
         rule.onNode(action(R.string.library_filter_bar)).performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+            .performSemanticsAction(SemanticsActions.OnClick) { val _ = it() }
         rule.runOnIdle { assertTrue(fixture.filterBarShown) }
         rule.onNodeWithTag("games-sort-bar").assertIsDisplayed()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }

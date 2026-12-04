@@ -46,14 +46,25 @@ struct priv {
     int passthrough;
     /* Timing-gap cool-down; survives the internal engine reset, cleared on seek. */
     SvpRetry retry;
+    /* Resident generated-frame count at the last reset; "settled" counts from here. */
+    uint64_t settle_base;
 };
 enum { PASS_NONE, PASS_FORMAT, PASS_UNAVAILABLE, PASS_TIMING, PASS_ERROR, PASS_STARTING };
 
 __attribute__((visibility("default"))) int mpv_ambient_svp_abi(void);
 int mpv_ambient_svp_abi(void) { return AMBIENTSVP_ABI; }
 
+/* Lifetime count of frames the resident path generated; 0 without it. */
+static uint64_t svp_generated_frames(struct priv *p) {
+#if SVP_MPV_RESIDENT
+    if (p->vk) return p->vk->generated_frames;
+#endif
+    (void) p;
+    return 0;
+}
 static void reset(struct mp_filter *f) {
     struct priv *p = f->priv;
+    p->settle_base = svp_generated_frames(p);
 #if SVP_MPV_RESIDENT
     svp_vk_reset_history(p->vk);
     svp_fel_reset(&p->fel);
@@ -72,6 +83,7 @@ static void reset(struct mp_filter *f) {
  * resources. A bypassed engine keeps the old explicit-seek retry behavior. */
 static void seek_reset(struct mp_filter *f) {
     struct priv *p = f->priv;
+    p->settle_base = svp_generated_frames(p);
 #if SVP_MPV_RESIDENT
     svp_vk_reset_history(p->vk);
     svp_fel_reset(&p->fel);
@@ -467,11 +479,26 @@ static bool command(struct mp_filter *f, struct mp_filter_command *cmd) {
         // output ticks are exposed separately from novelty statistics.
         mp_tags_set_str(tags, "gpu-generated-frames", talloc_asprintf(tags, "%llu",
             (unsigned long long)p->vk->generated_frames));
+        mp_tags_set_str(tags, "gpu-source-ticks", talloc_asprintf(tags, "%llu",
+            (unsigned long long)p->vk->source_ticks));
     }
 #endif
     /* bypass: engine reason only (1 overload, 2 gate, 3 engine error); passthrough: adapter reason. */
     mp_tags_set_str(tags, "bypass", talloc_asprintf(tags, "%u", p->engine ? s.bypass_reason : 0u));
     mp_tags_set_str(tags, "passthrough", talloc_asprintf(tags, "%d", p->passthrough));
+    /* settled: interpolation runs warm since start/seek. The engine decides on its own budget;
+     * the resident path once two output-seconds were generated. 0 for engines without it. */
+    int settled = 0;
+    if (!p->bypass && p->passthrough == PASS_NONE) {
+        if (resident) {
+            uint64_t generated = svp_generated_frames(p);
+            settled = generated >= p->settle_base && p->opts->fps > 0
+                && generated - p->settle_base >= (uint64_t)(2.0 * p->opts->fps);
+        } else if (p->engine && p->api.settled) {
+            settled = p->api.settled(p->engine) == 1;
+        }
+    }
+    mp_tags_set_str(tags, "settled", settled ? "1" : "0");
     mp_tags_set_str(tags, "interpolated-frames", talloc_asprintf(tags, "%llu", (unsigned long long)s.interpolated_frames));
     mp_tags_set_str(tags, "output-frames", talloc_asprintf(tags, "%llu", (unsigned long long)s.output_frames));
     mp_tags_set_str(tags, "analysis-us", talloc_asprintf(tags, "%llu", (unsigned long long)s.analysis_us));

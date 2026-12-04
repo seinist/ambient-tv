@@ -191,7 +191,7 @@ class WeatherMapNavigationTest {
 
     private fun focus(label: String) {
         rule.onNode(hasScrollAction()).performScrollToNode(hasText(label))
-        rule.onNodeWithText(label).performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.onNodeWithText(label).performSemanticsAction(SemanticsActions.RequestFocus) { val _ = it() }
         rule.onNodeWithText(label).assertIsFocused().assertIsDisplayed()
     }
 

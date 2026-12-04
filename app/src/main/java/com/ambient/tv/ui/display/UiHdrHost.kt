@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import com.ambient.tv.ui.settings.HdrControlDisplayObserver
+import com.ambient.tv.util.runBestEffort
 import timber.log.Timber
 
 /** Requested UI mode only. This is not a measurement of the TV's HDMI output. */
@@ -79,7 +80,7 @@ internal class UiHdrState(
         val wasOwner = ambientOwner === lease
         if (!ambient.remove(lease)) return
         ambientFailures.remove(lease)
-        try { lease.update(null) } finally { if (ambientAutomatic && wasOwner) reset() }
+        try { val _ = lease.update(null) } finally { if (ambientAutomatic && wasOwner) reset() }
     }
 
     internal fun attachNative(lease: NativeUiHdrLease) {
@@ -106,11 +107,11 @@ internal class UiHdrState(
         stopVideoConversion()
         if (failed) return
         val owner = ambientOwner ?: return
-        ambient.filter { it !== owner }.forEach { it.update(null) }
+        ambient.filter { it !== owner }.forEach { val _ = it.update(null) }
         // SurfaceControlViewHost's public API cannot request a Canvas HDR color mode.
         // Keep only that Canvas in SDR; independent video/projectM HDR surfaces still work.
         if (owner.windowOutput && !canvasHdrSupported) {
-            owner.update(null)
+            val _ = owner.update(null)
             controller.reset()
             headroom = 1f
             ambientWindowSince = 0L
@@ -128,7 +129,7 @@ internal class UiHdrState(
                 SystemClock.elapsedRealtime() - ambientWindowSince >= 2500L
             if (status == SdrToHdrStatus.FAILED || status == SdrToHdrStatus.UNAVAILABLE || unconfirmed) {
                 ambientFailures.add(owner)
-                owner.update(null)
+                val _ = owner.update(null)
                 controller.reset()
                 headroom = 1f
                 ambientWindowSince = 0L
@@ -232,7 +233,7 @@ internal class UiHdrState(
         ambientWindowSince = 0L
         stopVideoConversion()
         ambient.forEach { lease ->
-            try { lease.update(null) } catch (e: Exception) { failed = true; Timber.w(e, "Ambient HDR cleanup failed") }
+            try { val _ = lease.update(null) } catch (e: Exception) { failed = true; Timber.w(e, "Ambient HDR cleanup failed") }
         }
         controller.reset()
         headroom = 1f
@@ -242,7 +243,7 @@ internal class UiHdrState(
     internal fun fail(error: Exception) {
         Timber.w(error, "UI HDR disabled; restoring default UI color mode")
         stopVideoConversion()
-        ambient.forEach { runCatching { it.update(null) } }
+        ambient.forEach { runBestEffort { it.update(null) } }
         controller.fail()
         headroom = 1f
         failed = true

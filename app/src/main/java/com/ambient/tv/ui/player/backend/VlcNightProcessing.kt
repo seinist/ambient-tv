@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.DynamicsProcessing
+import com.ambient.tv.util.runBestEffort
 
 /** Device-scoped Android effect, attached to VLC's own AudioTrack session, never session zero. */
 internal class VlcNightProcessing(context: Context) {
@@ -51,5 +52,5 @@ internal class VlcNightProcessing(context: Context) {
         }.getOrElse { release(); false }
     }
 
-    fun release() { runCatching { effect?.release() }; effect = null }
+    fun release() { runBestEffort { effect?.release() }; effect = null }
 }

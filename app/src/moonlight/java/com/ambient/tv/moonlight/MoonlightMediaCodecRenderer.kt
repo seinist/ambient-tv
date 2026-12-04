@@ -3,6 +3,7 @@ package com.ambient.tv.moonlight
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.view.Surface
+import com.ambient.tv.util.runBestEffort
 import com.limelight.binding.video.MediaCodecHelper
 import com.limelight.nvstream.av.video.VideoDecoderRenderer
 import com.limelight.nvstream.jni.MoonBridge
@@ -127,7 +128,7 @@ class MoonlightMediaCodecRenderer(
             // Try reviewed vendor-specific options, then a clean MediaFormat.
             for (attempt in 0..5) {
                 val format = decoderFormat()
-                if (attempt < 5) runCatching {
+                if (attempt < 5) runBestEffort {
                     MediaCodecHelper.setDecoderLowLatencyOptions(format, info, attempt)
                 }
                 val decoder = runCatching { MediaCodec.createByCodecName(info.name) }.getOrNull() ?: break
@@ -164,7 +165,7 @@ class MoonlightMediaCodecRenderer(
                         it.start()
                         presentationThread = it
                     }
-                    runCatching {
+                    runBestEffort {
                         decoder.setOnFrameRenderedListener({ renderedCodec, presentationUs, renderNanos ->
                             if (codec === renderedCodec && !closing &&
                                 outputColor.get().presentation === presentation) {
@@ -222,7 +223,7 @@ class MoonlightMediaCodecRenderer(
         val worker = outputThread ?: return true
         worker.interrupt()
         if (worker === Thread.currentThread()) return false
-        runCatching { worker.join(1500) }
+        runBestEffort { worker.join(1500) }
         if (worker.isAlive) return false
         outputThread = null
         outputRunning = null

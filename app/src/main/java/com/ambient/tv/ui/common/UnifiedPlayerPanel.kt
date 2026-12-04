@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -83,6 +85,7 @@ import com.ambient.tv.R
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.theme.menuFocusMotion
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlin.reflect.KProperty
 
@@ -873,7 +876,7 @@ fun PlayerIconButton(
             withFrameNanos { }
             if (!controlFocus.hasFocus) {
                 val fallback = controlFocus.playbackFallback() ?: playPauseFocus
-                if (fallback != null) runCatching { fallback.requestFocus() }
+                if (fallback != null) runBestEffort { fallback.requestFocus() }
             }
         }
     }
@@ -904,7 +907,10 @@ fun PlayerIconButton(
                         enabled = acceptsFocus, role = Role.Button, onClick = click, onLongClick = longClick)
                 else Modifier.then(if (enabled || focusWhenDisabled) Modifier.activateOnTvKey(onClick = click) else Modifier)
                     .clickable(interactionSource = interactions, indication = null,
-                        enabled = acceptsFocus, role = Role.Button, onClick = click)),
+                        enabled = acceptsFocus, role = Role.Button, onClick = click))
+            // A disabled action that only stays focusable (focusWhenDisabled) is still disabled
+            // for accessibility and tests; its click does nothing.
+            .then(if (!enabled && focusWhenDisabled) Modifier.semantics { disabled() } else Modifier),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

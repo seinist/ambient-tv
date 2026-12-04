@@ -104,7 +104,7 @@ class AuthenticatedStreamProxyTest {
         try {
             AuthenticatedStreamProxy("http://127.0.0.1:${server.address.port}/redirect",
                 mapOf("X-Custom-Token" to "test-only", "Cookie" to "session=test-only")).use { relay ->
-                runCatching { get(url = relay.url).use { it.body.bytes() } }
+                val _ = runCatching { get(url = relay.url).use { it.body.bytes() } }
                 assertFalse(received.get())
             }
         } finally { other.stop(0) }

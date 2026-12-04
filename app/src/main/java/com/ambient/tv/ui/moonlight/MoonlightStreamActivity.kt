@@ -100,6 +100,7 @@ import com.ambient.tv.moonlight.MoonlightStreamProfile
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.ui.common.PlayerIconButton
 import com.ambient.tv.ui.common.TvActionButton
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -193,6 +194,11 @@ class MoonlightStreamActivity : ComponentActivity() {
         // background audio/video session running underneath it.
         com.ambient.tv.ui.player.BackgroundPlaybackSession.stop()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // TV stays landscape; a phone follows the user's rotation, so the desktop can also be
+        // used upright (letterboxed over the ambient backdrop, as in the game player).
+        requestedOrientation = if (com.ambient.tv.ui.mobile.isTelevision(this))
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -232,6 +238,19 @@ class MoonlightStreamActivity : ComponentActivity() {
                 LocalUiHdrState provides hdrState,
                 com.ambient.tv.ui.mobile.LocalHandheldUi provides handheld,
                 com.ambient.tv.ui.performance.LocalPerformanceProfile provides profile,
+            ) {
+            // Same palette as the rest of the app: without it the panels fell back to
+            // Material's default light scheme.
+            com.ambient.tv.ui.theme.AmbientTvTheme(
+                uiScale = preferences.uiScale,
+                accentColorKey = preferences.accentColorKey,
+                accentStyleKey = preferences.accentStyleKey,
+                accentMotionKey = preferences.accentMotionKey,
+                accentGestureKey = preferences.accentGestureKey,
+                customAccentHex = preferences.customAccentHex,
+                customPlaybackAccentHex = preferences.customPlaybackAccentHex,
+                complementaryPlayback = preferences.dualAccentEnabled,
+                themeModeKey = preferences.themeModeKey,
             ) {
             MoonlightStreamContent(
                 engine = engine,
@@ -279,6 +298,7 @@ class MoonlightStreamActivity : ComponentActivity() {
                     companion.interaction(playing = allowed, menu = menu && hasWindowFocus())
                 },
             )
+            }
             }
         }
     }
@@ -336,7 +356,7 @@ class MoonlightStreamActivity : ComponentActivity() {
     private fun setSustainedMode(enabled: Boolean) {
         // This is a media app with an optional streaming activity; do not reclassify the
         // entire application as an Android game. Smooth pacing may favor thermal stability.
-        runCatching {
+        runBestEffort {
             val power = getSystemService(android.os.PowerManager::class.java)
             if (power?.isSustainedPerformanceModeSupported == true) window.setSustainedPerformanceMode(enabled)
         }
@@ -557,7 +577,7 @@ private fun MoonlightStreamContent(
             val hint = if (sessionProfile.matchDisplayRefresh &&
                 sessionProfile.displayOutputMode == MoonlightStreamProfile.DISPLAY_SYSTEM &&
                 compatible && !displayResult.unavailable) sessionProfile.fps.toFloat() else 0f
-            runCatching { target.surface.setFrameRate(hint, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+            runBestEffort { target.surface.setFrameRate(hint, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
                 Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS) }
         }
         if (engine.start(owner, hostId, appId, target.surface, effectiveProfile,
@@ -620,7 +640,7 @@ private fun MoonlightStreamContent(
         if ((controlsShown || status.phase != MoonlightStreamPhase.STREAMING || startFailed) &&
             panel == MoonlightPlaybackPage.NONE) {
             withFrameNanos { }
-            runCatching {
+            runBestEffort {
                 val target = when {
                     controlsShown && status.phase == MoonlightStreamPhase.STREAMING &&
                         panelOrigin == MoonlightPlaybackPage.TEXT -> textFocus
@@ -659,12 +679,34 @@ private fun MoonlightStreamContent(
         val aspect = width.toFloat() / height.coerceAtLeast(1)
         val surfaceWidth = minOf(maxWidth, maxHeight * aspect)
         val surfaceHeight = surfaceWidth / aspect
+        val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        // Trackpad speed: one view pixel moves the remote cursor by stream/view pixels.
+        LaunchedEffect(pointer, streamProfile.touchMode, width, surfaceWidth) {
+            pointer.touchMode = streamProfile.touchMode
+            val viewPixels = with(density) { surfaceWidth.toPx() }
+            pointer.streamScale = if (viewPixels > 0f) width / viewPixels else 1f
+        }
+        // Bars around the picture (upright phone, or a wider phone screen) take the blurred
+        // colours of the stream, exactly like the game player; no copies without bars.
+        var streamView by remember { mutableStateOf<SurfaceView?>(null) }
+        val bars = surfaceWidth < maxWidth * .97f || surfaceHeight < maxHeight * .97f
+        val reduced = com.ambient.tv.ui.performance.LocalPerformanceProfile.current.let { it.reducedEffects || it.reducedPlayback }
+        if (handheld && bars) com.ambient.tv.ui.player.AmbientSurfaceBackdropLayer(
+            surface = streamView,
+            enabled = true,
+            landscape = maxWidth > maxHeight,
+            modifier = Modifier.fillMaxSize(),
+            sampling = status.phase == MoonlightStreamPhase.STREAMING,
+            reducedEffects = reduced,
+        )
         AndroidView(
             modifier = Modifier.size(surfaceWidth, surfaceHeight),
             factory = { context ->
                 SurfaceView(context).apply {
                     isFocusableInTouchMode = true
                     pointer.attach(this)
+                    streamView = this
                     setOnTouchListener { v, event -> inputEnabled && v.hasWindowFocus() && engine.owns(owner) && pointer.touch(v, event) }
                     setOnGenericMotionListener { v, event -> inputEnabled && v.hasWindowFocus() && engine.owns(owner) && pointer.mouse(v, event) }
                     setOnCapturedPointerListener { v, event -> inputEnabled && v.hasWindowFocus() && engine.owns(owner) && pointer.mouse(v, event, captured = true) }
@@ -737,6 +779,9 @@ private fun MoonlightStreamContent(
                             PlayerIconButton(Icons.Filled.PlayArrow, stringResource(R.string.moonlight_stream_resume),
                                 closeControls, modifier = Modifier.focusRequester(resumeFocus), primary = true)
                         }
+                        // Stop sits with the transport actions at the left, as in the other players.
+                        PlayerIconButton(Icons.Filled.Stop, stringResource(R.string.moonlight_stream_disconnect),
+                            disconnect, modifier = Modifier.focusRequester(disconnectFocus))
                     }
                     DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (status.phase == MoonlightStreamPhase.STREAMING) {
@@ -764,8 +809,6 @@ private fun MoonlightStreamContent(
                                 panel = MoonlightPlaybackPage.ROOT
                             },
                             modifier = Modifier.focusRequester(settingsFocus))
-                        PlayerIconButton(Icons.Filled.Stop, stringResource(R.string.moonlight_stream_disconnect),
-                            disconnect, modifier = Modifier.focusRequester(disconnectFocus))
                     }
                 }
             }

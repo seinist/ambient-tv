@@ -4,6 +4,7 @@ import com.ambient.tv.R
 import android.content.Context
 import android.util.Base64
 import com.ambient.tv.data.local.TokenStore
+import com.ambient.tv.util.runBestEffort
 import java.io.File
 import org.json.JSONArray
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +57,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
     private val catalogLock = Any()
     private val diskChunkLock = Any()
     // Access-ordered index, rebuilt only once per account/cache generation.
+    // Reads refresh the in-memory eviction order even when the size is already known.
     private val chunkIndex = LinkedHashMap<File, Long>(128, 0.75f, true)
     private var chunkIndexGeneration = -1L
     private var chunkIndexBytes = 0L
@@ -100,7 +102,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
         photoIndex.clear()
         inlineMemo.clear()
         displayAliases.clear()
-        runCatching { uniffi.monogram_mtproto.ambientClearPreviewIndex() }
+        runBestEffort { uniffi.monogram_mtproto.ambientClearPreviewIndex() }
     }
     /** Account-generation fences prevent older thumbnail RPCs repopulating a new account's cache. */
     @Volatile private var cacheGeneration = 0L
@@ -593,7 +595,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
                     }
                     // Telegram's session list names the app by the API ID's registered title;
                     // device and version are ours to report, so the session reads "Ambient TV".
-                    runCatching {
+                    runBestEffort {
                         val lang = java.util.Locale.getDefault().language.ifBlank { "en" }
                         native.setInitConnectionInfo(
                             deviceModel = listOf(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
@@ -658,7 +660,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
             // Waits for RPCs still using the handle (a running media chunk, a thumbnail).
             handleUse.writeLock().lock()
             try {
-                runCatching { native.destroyClient(handle) }
+                runBestEffort { native.destroyClient(handle) }
                 handle = 0L
                 connected = false
             } finally {
@@ -1520,17 +1522,17 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
                 }
                 worker.invokeOnCompletion {
                     priority.unbind()
-                    runCatching { uniffi.monogram_mtproto.releaseRequestControl(request) }
+                    runBestEffort { uniffi.monogram_mtproto.releaseRequestControl(request) }
                 }
                 continuation.invokeOnCancellation {
                     if (priority.foreground) {
-                        runCatching { uniffi.monogram_mtproto.cancelRequestControl(request) }
+                        runBestEffort { uniffi.monogram_mtproto.cancelRequestControl(request) }
                     } else {
                         // A speculative request already near a verified boundary may
                         // finish within this small grace period and keep its TCP.
                         // A blocked or obsolete transfer still gets hard-cancelled.
                         val timer = speculativeCancellation.schedule({
-                            if (!worker.isCompleted) runCatching {
+                            if (!worker.isCompleted) runBestEffort {
                                 uniffi.monogram_mtproto.cancelRequestControl(request)
                             }
                         }, 80L, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -1595,7 +1597,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
                 verifyGeneration()
                 prepareChunkIndex(dir)
                 hotChunks[cacheFile]?.takeIf { validSize(index, it.size) }?.let {
-                    chunkIndex[cacheFile]
+                    val _ = chunkIndex[cacheFile]
                     touchChunk(cacheFile)
                     return it
                 }
@@ -1636,7 +1638,10 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
                 requireAuthorized(current)
                 synchronized(diskChunkLock) {
                     verifyGeneration()
-                    cacheFiles.forEach { file -> chunkIndex[file]; touchChunk(file) }
+                    cacheFiles.forEach { file ->
+                        val _ = chunkIndex[file]
+                        touchChunk(file)
+                    }
                 }
                 found.filterNotNull()
             } finally { read.unlock() }

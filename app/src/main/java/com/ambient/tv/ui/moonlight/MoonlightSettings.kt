@@ -171,12 +171,19 @@ fun MoonlightSettingsSection(
         SettingsActionRow {
             TvActionButton(stringResource(R.string.moonlight_scan), model::discover, loading = state.scanning)
         }
-        state.discovered.filterNot { candidate -> state.hosts.any { it.host == candidate.host && it.port == candidate.port } }
-            .forEach { found ->
-                TvActionButton(found.name.ifBlank { found.host } + " · " + found.host, {
-                    model.addHost(found.host, found.port.toString(), found.name)
-                })
-            }
+        // A PC that is already in the list is still shown as found, so the search never looks empty.
+        val (known, fresh) = state.discovered.partition { candidate ->
+            state.hosts.any { it.host.equals(candidate.host, ignoreCase = true) && it.port == candidate.port }
+        }
+        fresh.forEach { found ->
+            TvActionButton(found.name.ifBlank { found.host } + " · " + found.host, {
+                model.addHost(found.host, found.port.toString(), found.name)
+            })
+        }
+        known.forEach { found ->
+            Text(stringResource(R.string.moonlight_discovery_known, found.name.ifBlank { found.host }, found.host),
+                style = MaterialTheme.typography.bodySmall)
+        }
         if (state.nativeAvailable) {
             TvActionButton(stringResource(R.string.moonlight_reset_identity), { confirmReset = true },
                 enabled = !state.pairingBusy && !state.resetBusy && state.loadingAppsId == null, loading = state.resetBusy)

@@ -47,6 +47,7 @@ class SettingsPreferenceCoverageTest {
         "hbbtvConsent" to "Device-local consent",
         "initialSetupCompleted" to "Setup state",
         "mpvZeroCopyFailed" to "Hardware probe result",
+        "mpvRawPlanesFailed" to "Hardware probe result",
         "playbackBookmarksJson" to "Viewing history, not settings",
         "plexLoginVerified" to "Verification of this device's login",
         "rommAuthMode" to "This device's RomM sign-in; its token or password is never exported",

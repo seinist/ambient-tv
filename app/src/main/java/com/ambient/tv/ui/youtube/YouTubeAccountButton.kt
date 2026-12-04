@@ -21,6 +21,7 @@ import com.ambient.tv.R
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.TvChip
+import com.ambient.tv.util.runBestEffort
 
 @Composable
 internal fun YouTubeAccountButton(
@@ -43,7 +44,7 @@ internal fun YouTubeAccountButton(
     LaunchedEffect(menuOpen, restoreFocus) {
         if (menuOpen || restoreFocus) {
             withFrameNanos { }
-            runCatching { (if (menuOpen) logoutFocus else accountFocus).requestFocus() }
+            runBestEffort { (if (menuOpen) logoutFocus else accountFocus).requestFocus() }
             restoreFocus = false
         }
     }

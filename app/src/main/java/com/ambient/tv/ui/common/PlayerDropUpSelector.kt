@@ -88,6 +88,7 @@ import com.ambient.tv.ui.theme.appOsdControlSurface
 import com.ambient.tv.ui.player.LocalPlayerChromeState
 import com.ambient.tv.ui.theme.interactionColors
 import com.ambient.tv.ui.theme.menuFocusMotion
+import com.ambient.tv.util.runBestEffort
 import kotlin.math.roundToInt
 
 data class PlayerDropUpSection(
@@ -263,7 +264,7 @@ private fun PlayerDropUpSelectorImpl(
             val generation = panelNavigation?.restoreGeneration
             withFrameNanos { }
             if (restoreTriggerFocus && panelNavigation?.restoreGeneration == generation) {
-                runCatching { triggerFocus.requestFocus() }
+                runBestEffort { triggerFocus.requestFocus() }
                 restoreTriggerFocus = false
             }
         }
@@ -314,7 +315,7 @@ private fun PlayerDropUpSelectorImpl(
                         if (event.type != if (dismissal) KeyEventType.KeyUp else KeyEventType.KeyDown) return@selectorMenuKey
                         when (event.key) {
                             Key.DirectionDown, Key.DirectionUp ->
-                                optionFocus.getOrNull(startIndex)?.let { runCatching { it.requestFocus() } }
+                                optionFocus.getOrNull(startIndex)?.let { runBestEffort { it.requestFocus() } }
                             else -> dismissAction()
                         }
                     }
@@ -517,7 +518,7 @@ private fun SelectorListPopup(
                                     }
                                 },
                                 focusScrollbar = {
-                                    if (scroll.canScrollForward || scroll.canScrollBackward) runCatching { barFocus.requestFocus() }
+                                    if (scroll.canScrollForward || scroll.canScrollBackward) runBestEffort { barFocus.requestFocus() }
                                 },
                             )
                         }
@@ -613,11 +614,11 @@ private fun PlayerDropUpOptionRow(
                     when (event.key) {
                         Key.DirectionDown ->
                             nextEnabledSelectorIndex(index, optionKeys, disabledKeys, 1)?.let { target ->
-                                if (moveFocus != null) moveFocus(target) else runCatching { optionFocus[target].requestFocus() }
+                                if (moveFocus != null) moveFocus(target) else runBestEffort { optionFocus[target].requestFocus() }
                             }
                         Key.DirectionUp ->
                             nextEnabledSelectorIndex(index, optionKeys, disabledKeys, -1)?.let { target ->
-                                if (moveFocus != null) moveFocus(target) else runCatching { optionFocus[target].requestFocus() }
+                                if (moveFocus != null) moveFocus(target) else runBestEffort { optionFocus[target].requestFocus() }
                             }
                         Key.DirectionRight -> focusScrollbar?.invoke()
                         else -> dismissAction()

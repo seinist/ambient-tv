@@ -20,7 +20,6 @@
     <string name="settings_system_sources_devices">Sources and devices</string>
     <string name="settings_system_wake_servers">Wake servers</string>
     <string name="settings_system_wake_behaviour">Wake-on-LAN behaviour</string>
-    <string name="settings_system_auto_wake">Automatic wake</string>
     <string name="settings_system_receiver_identity">Receiver and device name</string>
     <string name="settings_system_receiver_access">Access and trusted senders</string>
     <string name="settings_system_connection_pairing">Connection and pairing</string>

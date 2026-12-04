@@ -1,5 +1,6 @@
 package com.ambient.tv.diagnostics
 
+import com.ambient.tv.util.runBestEffort
 import java.io.File
 import java.io.InputStream
 import java.text.SimpleDateFormat
@@ -37,7 +38,7 @@ internal class CrashReportStore(private val dir: File) {
 
     /** Synchronous and exception-free: runs on a dying thread. */
     fun writeUncaught(timeMs: Long, threadName: String, error: Throwable, header: String, playback: String, breadcrumbs: List<String>) {
-        runCatching {
+        runBestEffort {
             dir.mkdirs()
             val text = buildString {
                 appendLine("Ambient TV crash report")
@@ -81,7 +82,7 @@ internal class CrashReportStore(private val dir: File) {
         var written = 0
         for (record in fresh.take(MAX_EXIT_RECORDS)) {
             if (record.kind == "crash" && javaCrashMs != null && kotlin.math.abs(record.timestampMs - javaCrashMs) <= SAME_CRASH_WINDOW_MS) continue
-            runCatching {
+            runBestEffort {
                 val text = buildString {
                     appendLine("Ambient TV crash report")
                     appendLine("Kind: ${record.kind}")
@@ -101,8 +102,16 @@ internal class CrashReportStore(private val dir: File) {
         }
         // Only the newest records stay on disk.
         exitFiles().drop(MAX_EXIT_RECORDS).forEach(File::delete)
-        runCatching { stateFile.writeText(fresh.first().timestampMs.toString()) }
+        runBestEffort { stateFile.writeText(fresh.first().timestampMs.toString()) }
         return written
+    }
+
+    /** Newest exit already written to the diagnostic log (all reasons, not only crashes). */
+    fun lastLoggedExitMs(): Long = runCatching { dir.resolve(LOGGED_STATE).readText().trim().toLong() }.getOrDefault(0L)
+
+    fun markLoggedExit(timestampMs: Long) {
+        if (timestampMs <= lastLoggedExitMs()) return
+        runBestEffort { dir.mkdirs(); dir.resolve(LOGGED_STATE).writeText(timestampMs.toString()) }
     }
 
     /** Newest first. */
@@ -147,6 +156,7 @@ internal class CrashReportStore(private val dir: File) {
 
     companion object {
         const val LAST_CRASH = "last_crash.txt"
+        private const val LOGGED_STATE = "exit_log_state"
         private const val STATE = "exit_state.txt"
         const val MAX_EXIT_RECORDS = 3
         const val MAX_FILE_CHARS = 256 * 1024

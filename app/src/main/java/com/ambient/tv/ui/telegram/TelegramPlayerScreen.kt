@@ -121,6 +121,7 @@ import com.ambient.tv.ui.navigation.Destinations
 import com.ambient.tv.ui.player.NextUpCandidate
 import com.ambient.tv.ui.player.NextUpConfig
 import com.ambient.tv.ui.player.RegisterPlayerItemNavigation
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -654,7 +655,7 @@ private fun TelegramPlaybackContent(
     BackHandler(enabled = panel == UnifiedPlayerPanel.NONE) {
         if (controlsVisible && !handheldUi) {
             controlsVisible = false
-            runCatching { focus.requestFocus() }
+            runBestEffort { focus.requestFocus() }
         } else if (com.ambient.tv.ui.player.backLeavesPlaybackRunning(
                 audioOnly = media.kind == TelegramMediaKind.AUDIO, handheld = handheldUi,
                 minimizeOnBack = backMinimizes())) onBack()

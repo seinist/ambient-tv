@@ -41,6 +41,7 @@ internal fun PlaybackStatusBar(
 ) {
     val accent = LocalPlaybackAccent.current.indicator
     val style = LocalAccentStyle.current
+    val gesture = com.ambient.tv.ui.theme.currentAccentGesture
     val motion = LocalAccentMotionState.current
     val shape = RoundedCornerShape(1.dp)
     Box(
@@ -50,7 +51,7 @@ internal fun PlaybackStatusBar(
             .clip(shape)
             .drawWithCache {
                 val progressBrush = accentBrush(accent, style)
-                val motionPaints = if (motion != null) AccentMotionPaints(accent, style) else null
+                val motionPaints = if (motion != null) AccentMotionPaints(accent, gesture) else null
                 onDrawBehind {
                     drawRect(trackColor)
                     val value = progress.value ?: 0f

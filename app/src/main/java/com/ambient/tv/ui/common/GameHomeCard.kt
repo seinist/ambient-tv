@@ -38,6 +38,7 @@ import com.ambient.tv.ui.mobile.deviceDp
 import com.ambient.tv.ui.sound.LocalUiSoundPlayer
 import com.ambient.tv.ui.theme.AccentMotionScope
 import com.ambient.tv.ui.theme.screenGutter
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 internal fun isGameHomeTile(item: MediaItem): Boolean =
@@ -92,7 +93,7 @@ internal fun GameHomeCard(
         if (browseFocus?.managesInitialFocus == true) return@LaunchedEffect
         if (requestInitialFocus && filterFocus?.allowContentAutoFocus != false && !handheld) {
             delay(120)
-            if (filterFocus?.allowContentAutoFocus != false) runCatching { focusRequester.requestFocus() }
+            if (filterFocus?.allowContentAutoFocus != false) runBestEffort { focusRequester.requestFocus() }
         }
     }
 

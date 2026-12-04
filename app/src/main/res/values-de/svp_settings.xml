@@ -27,6 +27,10 @@
     <string name="svp_algo_cover">Weniger Artefakte (21)</string>
     <string name="svp_algo_neighbors">Beste Qualität (23)</string>
     <string name="svp_block">Blockgröße</string>
+    <string name="svp_processing_scale">Rechenauflösung</string>
+    <string name="svp_processing_scale_full">Voll</string>
+    <string name="svp_processing_scale_half">Halb (schneller, weicher)</string>
+    <string name="svp_processing_scale_hint">Automatisch rechnet auf schwachen GPUs (ARM Mali) mit halber Auflösung: etwa viermal schneller, aber weicher und mit gröberer Bewegung. Voll nutzt jeden Bildpunkt, Halb erzwingt den schnellen Modus auf jeder GPU.</string>
     <string name="svp_overlap">Blocküberlappung</string>
     <string name="svp_pel">Subpixel-Präzision</string>
     <string name="svp_search">Aufwand der Bewegungserkennung</string>

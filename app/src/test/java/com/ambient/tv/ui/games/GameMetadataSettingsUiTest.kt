@@ -101,7 +101,7 @@ class GameMetadataSettingsUiTest {
         val save = rule.onNodeWithText(rule.activity.getString(R.string.item_edit_save))
         // TV action buttons receive focus from navigation, not from a simulated touch tap.
         // Set up that focus explicitly, then exercise the real keyboard activation below.
-        save.assertIsDisplayed().performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        save.assertIsDisplayed().performSemanticsAction(SemanticsActions.RequestFocus) { val _ = it() }
         save.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
         rule.runOnIdle {
             assertEquals(GameMetadataProviderIds.THEGAMESDB, savedOptions?.provider)

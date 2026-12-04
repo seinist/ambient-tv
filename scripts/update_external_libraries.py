@@ -489,10 +489,10 @@ def main() -> int:
             if not prepare_libretrodroid():
                 current.update(old_libretrodroid_pins)
                 svp.apply_files({PROPS: render_props(current).encode()})
-                prepare_libretrodroid()
-                print(f"WARNING: LibretroDroid kept at {old_libretrodroid}: a patch does not apply to "
-                      f"{latest['LIBRETRODROID_COMMIT']}. Rebase scripts/patches/libretrodroid, then set "
-                      "LIBRETRODROID_COMMIT by hand.")
+                if not prepare_libretrodroid():
+                    raise RuntimeError(f"Could not restore LibretroDroid sources at {old_libretrodroid}")
+                print(f"WARNING: LibretroDroid kept at {old_libretrodroid}: source preparation failed for "
+                      f"{latest['LIBRETRODROID_COMMIT']}. See the fetch script output above for the cause.")
         if moonlight_changed:
             # The reviewed patches (identity, certificate pinning, stop/quit safety) target exact
             # upstream lines: keep the new release only if every patch still applies.

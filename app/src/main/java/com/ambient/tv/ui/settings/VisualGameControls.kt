@@ -27,6 +27,7 @@ import com.ambient.tv.ui.gamepad.retro.*
 import com.ambient.tv.ui.keyboard.keyLabel
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.LocalUiTokens
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 private val systemOwnedKeys = setOf(
@@ -130,7 +131,7 @@ internal fun VisualGameControls() {
             previousDeviceId = device?.id ?: -1
             if (recoverFocus) {
                 withFrameNanos { }
-                runCatching { fallbackFocus.requestFocus() }
+                runBestEffort { fallbackFocus.requestFocus() }
             }
         }
     }

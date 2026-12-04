@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="frame_transport_prefer_resident">Prefer Zero-Copy (experimental)</string>
-    <string name="frame_transport_hint">Applies when playback is opened. Compatible Vulkan RGB processing can use up to 4K; incompatible formats or filters use copy-back. An explicit choice overrides the SVP transport setting. SVP has its own resolution limit.</string>
+    <string name="frame_transport_hint">Applies when playback is opened. Automatic keeps SDR video and SVP on the GPU (zero-copy) on Vulkan when the device supports it. Compatible Vulkan RGB processing can use up to 4K; incompatible formats, CPU filters and CPU deinterlacing use copy-back; shader filters run on the GPU. An explicit choice overrides the SVP transport setting. SVP has its own resolution limit.</string>
     <string name="frame_transport_active_resident">GPU-resident decoder and filter frames</string>
     <string name="frame_transport_active_copy">Active frame transport: Copy-back</string>
     <string name="frame_transport_svp_override">Frame transport is selected under Output.</string>
@@ -9,4 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: GPU surface initialized; frame transport is managed by the player.</string>
     <string name="frame_transport_media3_auto">Media3: automatic surface transport; no manual copy-back switch.</string>
     <string name="frame_transport_gpu_denoise">Denoise · GPU / CPU fallback</string>
+    <string name="frame_transport_rgb_chroma_idle">The picture arrives as RGB on this route: chroma scaling and chroma filters have no effect, luma filters run directly on the GPU.</string>
 </resources>

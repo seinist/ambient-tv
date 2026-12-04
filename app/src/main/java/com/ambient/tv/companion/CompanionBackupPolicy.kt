@@ -81,7 +81,7 @@ internal object CompanionBackupPolicy {
             "performanceOsdPosition", "statisticsCardPositions", "statisticsCardLevels", "statisticsCardMetrics", "statisticsCardActivation", "statisticsCardOptions", "statisticsProfiles", "performanceOsdOpacity", "performanceGraphWindowSeconds",
             "performanceGraphSmooth", "performanceGraphAutoScale", "performanceGraphCpu",
             "performanceGraphMetric", "performanceOsdInterval",
-            "nextUpMinimalEnabled", "youtubeNextUpStillWatching", "nextUpConfirmationTimeoutSeconds", "smartTubeNextUp", "monogramNextUp",
+            "nextUpMinimalEnabled", "playerOsdHeaderVisible", "youtubeNextUpStillWatching", "nextUpConfirmationTimeoutSeconds", "accentGestureKey", "smartTubeNextUp", "monogramNextUp",
             "liveTvReminderAutoSwitch", "autoUpdateCheck", "projectmFavorites", "keyBindings", "gamepadSettings", "retroInputSettings", "gameSettings", "gameLibraryOptions", "gameLibraryOverrides", "gameLibraryFolders",
             "viewTransitionStyleKey", "mousePointerHideSeconds",
             "gameMetadataOptions", "moonlightStreamProfile", "moonlightLibraryView",
@@ -89,7 +89,7 @@ internal object CompanionBackupPolicy {
         ),
         "device" to setOf("imageCacheMb", "cardImages1080", "vlcExperimentalFeaturesEnabled", "vlcHdrGpuEnabled", "projectmHdrVivid"),
         "connections" to setOf("tvheadendHtspPort", "rommEnabled", "rommServerUrl", "rommUsername",
-            "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles"),
+            "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles", "serverNames", "networkIconMode", "wolRetryCounts"),
         "credentials" to setOf("gameMetadata"),
     )
     /**
@@ -99,7 +99,10 @@ internal object CompanionBackupPolicy {
     private val companionLocalExtraFields = setOf("rommEnabled", "rommServerUrl", "rommUsername",
         // Server addresses can be transferred by explicit file backup, but a phone's local
         // network host inventory must not silently replace the TV's paired identities.
-        "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles")
+        "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles",
+        // Server names follow each device's own machine inventory, and a phone's header icon
+        // choice is not the TV's: both travel only in a file backup, like the wake settings.
+        "serverNames", "networkIconMode", "wolRetryCounts")
 
     /**
      * Fields that are not synced through the companion today (unchanged behaviour, now explicit):

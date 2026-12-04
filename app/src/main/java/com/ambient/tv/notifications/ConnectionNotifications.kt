@@ -17,6 +17,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 /** Observes actual service state independently of navigation and Home's loading focus. */
@@ -33,6 +35,7 @@ class ConnectionNotifications @Inject constructor(
     private val spotify: SpotifyRepository,
     private val wakeMachines: com.ambient.tv.wol.WakeMachines,
     private val hosts: com.ambient.tv.connectivity.HostConnectivity,
+    private val wol: javax.inject.Provider<com.ambient.tv.wol.WolManager>,
 ) {
     private var started = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -121,7 +124,13 @@ class ConnectionNotifications @Inject constructor(
                                 val online = group.all { it.state is ServerConnectionState.Online }
                                 // The cause: the connection manager's reason for an error, the address for "offline".
                                 val reason = failed.firstNotNullOfOrNull { (it.state as? ServerConnectionState.Error)?.message?.let(::sanitizeFailureDetail)?.takeIf(String::isNotBlank) }
-                                    ?: failed.firstOrNull { it.state == ServerConnectionState.Offline }?.let { context.getString(R.string.reason_unreachable, it.host.trim().ifBlank { it.system }) }
+                                    ?: failed.firstOrNull { it.state == ServerConnectionState.Offline }?.let {
+                                        val shown = it.host.trim().ifBlank { it.system }
+                                        // A home-network address seen from elsewhere (mobile data, other Wi-Fi):
+                                        // say what helps instead of "server off or firewall".
+                                        val outside = !it.vpnEnabled && runCatching { wol.get().serverUnreachableFromHere(it.host) }.getOrDefault(false)
+                                        context.getString(if (outside) R.string.reason_outside_home else R.string.reason_unreachable, shown)
+                                    }
                                 val phase = when {
                                     waking -> NoticePhase.WORKING
                                     failed.isNotEmpty() -> NoticePhase.ERROR
@@ -169,6 +178,24 @@ class ConnectionNotifications @Inject constructor(
                 previous = notices
             }
         }
+        // Rejected sign-ins (401/403), for every service at once: the server answered, so neither
+        // a retry nor a wake helps. The row names them all and leads to each one's settings.
+        scope.launch {
+            combine(com.ambient.tv.data.local.LoginStateSignal.generation, preferences.changes().onStart { emit(Unit) }) { _, _ ->
+                com.ambient.tv.connectivity.loginProblemSystems(preferences)
+            }.distinctUntilChanged().collect { systems ->
+                if (systems.isEmpty()) AppNotifications.removeConnectivity(com.ambient.tv.connectivity.LOGIN_NOTICE_KEY)
+                else AppNotifications.post(AppNotice(
+                    key = com.ambient.tv.connectivity.LOGIN_NOTICE_KEY,
+                    message = R.string.notice_login_rejected,
+                    systems = systems,
+                    phase = NoticePhase.ERROR,
+                    kind = NoticeKind.CONNECTION,
+                    interruptPlayback = false,
+                    loginSystems = systems,
+                ))
+            }
+        }
         // A machine that answers again ends its wake card at once (also for NAS/DLNA members),
         // instead of the card counting on to its budget while the services start.
         scope.launch {
@@ -193,14 +220,16 @@ class ConnectionNotifications @Inject constructor(
                     val (phase, message) = when (state) {
                         WireGuardRouteState.Connecting -> NoticePhase.WORKING to R.string.notice_vpn_connecting
                         WireGuardRouteState.Up -> NoticePhase.SUCCESS to R.string.notice_vpn_connected
-                        is WireGuardRouteState.Failed -> NoticePhase.ERROR to R.string.notice_vpn_failed_reason
+                        // Names the cause and leads to the VPN settings instead of a futile retry.
+                        is WireGuardRouteState.Failed -> NoticePhase.ERROR to
+                            if (state.missingConfig) R.string.notice_vpn_config_missing else R.string.notice_vpn_failed_reason
                         WireGuardRouteState.Idle -> NoticePhase.INFO to R.string.notice_vpn_stopped
                     }
                     // Keep the prerequisite as one stable session row. The compact presenter
                     // aggregates it with its dependants and never replays intermediate successes.
                     if (state != WireGuardRouteState.Idle || previous != null) AppNotifications.post(AppNotice(
                         "vpn", message, systems, "WireGuard", phase, NoticeKind.VPN,
-                        args = if (state is WireGuardRouteState.Failed) listOf(sanitizeFailureDetail(state.message)) else emptyList(),
+                        args = if (state is WireGuardRouteState.Failed && !state.missingConfig) listOf(sanitizeFailureDetail(state.message)) else emptyList(),
                         quietSuccess = true, interruptPlayback = phase == NoticePhase.ERROR,
                     ))
                 }

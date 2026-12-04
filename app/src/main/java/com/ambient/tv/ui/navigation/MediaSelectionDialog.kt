@@ -25,6 +25,7 @@ import com.ambient.tv.R
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.ArtworkImage
 import com.ambient.tv.ui.common.TvActionButton
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 @Composable
@@ -62,7 +63,7 @@ fun MediaSelectionDialog(
 
     LaunchedEffect(playable.ratingKey) {
         delay(60)
-        runCatching { firstFocus.requestFocus() }
+        runBestEffort { firstFocus.requestFocus() }
     }
 
     AppDialog(

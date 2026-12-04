@@ -347,7 +347,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
      * admits copied frames when direct transport was disabled. */
     fun softwareNativePresentation(core: GameCore, nativeShaders: Boolean): Boolean =
         !core.hardware && nativeShaders && when (presentationRenderer(core)) {
-            GamePresentationRenderer.AUTO -> softwareFramebufferEnabled
+            GamePresentationRenderer.AUTO -> frameTransportMode == "1"
             GamePresentationRenderer.GLES -> false
             GamePresentationRenderer.VULKAN -> true
         }
@@ -361,7 +361,10 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     /** Prefer the direct bridge copy when the native format and extent allow it. */
     val frameTransportMode: String get() = values["transport.direct"].takeIf { it == "0" || it == "1" } ?: "auto"
     val directBridge: Boolean get() = frameTransportMode != "0"
-    val softwareFramebufferEnabled: Boolean get() = frameTransportMode == "1"
+    /** Shared GPU memory for software cores (no texture upload) is used by Automatic and
+     * "Direkt bevorzugen"; a core that cannot use it renders into its own buffer as before.
+     * Only "Kompatibel" keeps the copied path. */
+    val softwareFramebufferEnabled: Boolean get() = frameTransportMode != "0"
 
     fun withFrameTransportMode(mode: String): GameSettingsState =
         set("transport.direct", mode.takeIf { it == "0" || it == "1" })
@@ -537,6 +540,24 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
             "gamecoreauto.$gameKey" to "1".takeIf { source == GameCoreSource.AUTO && explicitAutomaticCore(gameKey) },
         ))
 
+    /**
+     * The app-wide core source is no longer offered: its value becomes the own build choice of
+     * every system that inherited it, so each system and game still resolves the same build.
+     * Exactness markers of those systems stay off, as they were while the source was inherited.
+     */
+    internal fun foldGlobalCoreSource(): GameSettingsState {
+        if ("core_source" !in values) return this
+        val global = coreSource
+        val changes = mutableMapOf<String, String?>("core_source" to null)
+        if (global != GameCoreSource.AUTO) GameSystems.all.forEach { system ->
+            if (ownSystemCoreSource(system) == null) {
+                changes["syscoresource.${system.id}"] = global.key
+                changes["syscoreexact.${system.id}"] = null
+            }
+        }
+        return copy(values = updateGameCoreSelection(values, changes))
+    }
+
     internal fun migrateCoreSource(): GameSettingsState {
         // Keep emulator IDs, saves, unrelated settings and inheritance intact.
         // Old binaries stay in their own origin slots and are not relabeled.
@@ -615,7 +636,7 @@ object GameSettings {
     }
 
     fun reload(stored: Map<String, String>) {
-        val migrated = GameSettingsState(stored).migrateCoreSource()
+        val migrated = GameSettingsState(stored).migrateCoreSource().foldGlobalCoreSource()
         mutable.value = migrated
         if (migrated.values != stored) persist(migrated.values)
     }

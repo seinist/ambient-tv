@@ -3,6 +3,7 @@ package com.ambient.tv.diagnostics
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import com.ambient.tv.util.runBestEffort
 import java.io.OutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -22,6 +23,24 @@ object DiagnosticLog {
     var enabled: Boolean = false
         private set
 
+    /** Elapsed-realtime end of the user's "detailed log"; never persisted, so a restart ends it. */
+    @Volatile private var verboseUntilMs = 0L
+
+    /** Detailed logging (MPV level "v", Media3 events …), only together with [enabled]. */
+    val verbose: Boolean get() = enabled && android.os.SystemClock.elapsedRealtime() < verboseUntilMs
+
+    /** Remaining detailed-log time; 0 when off. */
+    fun verboseRemainingMs(): Long = if (!enabled) 0L else (verboseUntilMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+
+    /** Turns the detailed log on for [durationMs] (default 30 min) or off. */
+    fun setVerbose(on: Boolean, durationMs: Long = VERBOSE_DURATION_MS) {
+        verboseUntilMs = if (on && enabled) android.os.SystemClock.elapsedRealtime() + durationMs else 0L
+        log(DiagnosticLevel.INFO, "diagnostics", if (verbose) "Detailed log on for ${durationMs / 60_000} min" else "Detailed log off", null, deduplicate = false)
+        com.ambient.tv.ui.player.backend.MpvNativeLogRelay.refresh()
+    }
+
+    const val VERBOSE_DURATION_MS = 30L * 60_000L
+
     private var appContext: Context? = null
     private var files: RotatingLogFiles? = null
     // Bounded: a log storm (e.g. a server polled while offline) drops the oldest pending lines
@@ -39,9 +58,11 @@ object DiagnosticLog {
         appContext = app
         files = RotatingLogFiles(app.filesDir.resolve("diagnostics"), MAX_FILE_BYTES, MAX_FILES)
         Timber.plant(DiagnosticTree)
+        // Enabled before the exit-record thread starts, so its lines are not dropped.
+        setEnabled(enabled)
         CrashReports.init(app, ::deviceSummary)
         installCrashHandler()
-        setEnabled(enabled)
+        SystemConditionLog.start(app)
     }
 
     fun setEnabled(value: Boolean) {
@@ -51,8 +72,10 @@ object DiagnosticLog {
             log(DiagnosticLevel.INFO, "diagnostics", "Logging on · ${deviceSummary().lineSequence().take(4).joinToString(" · ")}", null)
         } else {
             log(DiagnosticLevel.INFO, "diagnostics", "Logging off", null)
+            verboseUntilMs = 0L
             enabled = false
         }
+        com.ambient.tv.ui.player.backend.MpvNativeLogRelay.refresh()
     }
 
     fun log(priority: Int, tag: String?, message: String, error: Throwable? = null, deduplicate: Boolean = true) {
@@ -66,7 +89,7 @@ object DiagnosticLog {
             (if (suppressed > 0) formatDiagnosticLine(now, DiagnosticLevel.INFO, "diagnostics", "previous message repeated $suppressed more times", null) else "") +
                 formatDiagnosticLine(now, priority, tag, message, error)
         }.getOrNull() ?: return
-        runCatching { writer.execute { runCatching { files.append(line) } } }
+        runBestEffort { writer.execute { runBestEffort { files.append(line) } } }
     }
 
     fun info(tag: String, message: String) = log(DiagnosticLevel.INFO, tag, message)
@@ -84,13 +107,13 @@ object DiagnosticLog {
     /** Waits for pending lines, then writes the ZIP. Call off the main thread. */
     fun export(out: OutputStream) {
         val files = files ?: error("Diagnostics not initialized")
-        runCatching { writer.submit {}.get(5, TimeUnit.SECONDS) }
+        runBestEffort { writer.submit {}.get(5, TimeUnit.SECONDS) }
         writeDiagnosticZip(out, files.files(), deviceSummary(), readLogcat(), runCatching { CrashReports.report() }.getOrNull())
     }
 
     fun clear() {
         val files = files ?: return
-        runCatching { writer.submit { files.clear() }.get(5, TimeUnit.SECONDS) }
+        runBestEffort { writer.submit { files.clear() }.get(5, TimeUnit.SECONDS) }
     }
 
     /** Consistent, redacted, read-only log snapshot for the in-app viewer. Call on an IO thread. */
@@ -104,10 +127,10 @@ object DiagnosticLog {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             // Always on, independent of the optional log: Settings → Diagnose → "Letzter Absturz".
-            runCatching { CrashReports.recordUncaught(thread, error, deviceSummary()) }
+            runBestEffort { CrashReports.recordUncaught(thread, error, deviceSummary()) }
             if (enabled) {
                 // The process is about to die: write synchronously, the executor may never run.
-                runCatching {
+                runBestEffort {
                     files?.append(formatDiagnosticLine(System.currentTimeMillis(), DiagnosticLevel.ASSERT, "crash",
                         "Uncaught exception on ${thread.name}", error))
                 }

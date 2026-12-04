@@ -128,8 +128,8 @@ class GameDoomPlaylistTest {
             for (text in listOf("base.wad", "base.wad\npatch.deh", "", "missing.wad")) {
                 playlist.writeText(text)
                 val operations: List<() -> Unit> = listOf(
-                    { doomPlaylistReferences(text.toByteArray()); Unit },
-                    { doomPlaylistReferences(playlist); Unit },
+                    { val _ = doomPlaylistReferences(text.toByteArray()) },
+                    { val _ = doomPlaylistReferences(playlist) },
                     { requireDoomPlaylist(playlist) },
                 )
                 for (operation in operations) {

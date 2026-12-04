@@ -142,10 +142,14 @@ data class SvpOptions(
     val maxHeight: Int = 1080,
     /** Interpolate only sources up to 30 fps (film and TV), not 50/60 fps video. */
     val filmOnly: Boolean = true,
-    /** Experimental GPU-only decoder transport; old profiles default to copy-back. */
+    /** Explicit GPU-only decoder transport (also set by frame transport "resident"). */
     val hardwareResident: Boolean = false,
+    /** SVP transport "Standard" picked explicitly; otherwise MPV's automatic transport uses zero-copy. */
+    val copyBackChosen: Boolean = false,
     /** Explicitly opt in to a full first playback followed by automatic HDR10+ replay. */
     val hdrTwoPass: Boolean = false,
+    /** GPU-resident processing resolution: 0 automatic (half on slow GPUs), 1 full, 2 half. */
+    val processingScale: Int = 0,
 ) {
     fun normalized() = copy(
         rateDivisor = rateDivisor.takeIf { it in 1..3 } ?: 1,
@@ -160,6 +164,7 @@ data class SvpOptions(
         backend = backend.takeIf { it in 0..2 } ?: 0,
         threads = threads.takeIf { it in 0..8 } ?: 0,
         maxHeight = maxHeight.takeIf { it in SVP_MAX_HEIGHTS } ?: 1080,
+        processingScale = processingScale.takeIf { it in 0..2 } ?: 0,
     )
 
     /** Analysis values that differ from the preset: the UI shows "custom". */
@@ -239,11 +244,13 @@ internal fun normalizeFrameTransport(value: String): String =
     value.takeIf { it in setOf("auto", "resident", "copy") } ?: "auto"
 
 /** Auto preserves the user's legacy SVP choice; explicit transport applies to both. */
-internal fun SvpOptions.withFrameTransport(transport: String): SvpOptions = when (normalizeFrameTransport(transport)) {
-    "resident" -> copy(hardwareResident = true)
-    "copy" -> copy(hardwareResident = false)
-    else -> this
-}
+/** [autoResident]: under "auto", zero-copy unless SVP's own "Standard" was chosen (MPV only). */
+internal fun SvpOptions.withFrameTransport(transport: String, autoResident: Boolean = false): SvpOptions =
+    when (normalizeFrameTransport(transport)) {
+        "resident" -> copy(hardwareResident = true)
+        "copy" -> copy(hardwareResident = false)
+        else -> if (autoResident && !copyBackChosen) copy(hardwareResident = true) else this
+    }
 
 @Serializable
 data class VlcImageOptions(

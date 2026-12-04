@@ -132,6 +132,7 @@ import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.theme.interactionColors
 import com.ambient.tv.ui.theme.menuFocusMotion
 import com.ambient.tv.ui.navigation.LocalSidebarContentPending
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 /**
@@ -352,7 +353,7 @@ fun Modifier.focusOnTvPointer(
                     if (!screenPosition.x.isFinite() || !screenPosition.y.isFinite()) continue
                     if (pointerFocus.onPointer(screenPosition.x, screenPosition.y,
                             entered = event.type == PointerEventType.Enter, pressed = event.type == PointerEventType.Press)) {
-                        runCatching { requester.requestFocus() }
+                        runBestEffort { requester.requestFocus() }
                     }
                 }
             }
@@ -1445,11 +1446,11 @@ fun TvTextField(
         else if (imeWasVisible) {
             // Android may consume Back in the IME before Compose sees it.
             editing = false
-            runCatching { containerFocusRequester.requestFocus() }
+            runBestEffort { containerFocusRequester.requestFocus() }
         }
     }
     BackHandler(enabled = editing) {
-        val close = { editing = false; runCatching { containerFocusRequester.requestFocus() }; Unit }
+        val close = { editing = false; runBestEffort { containerFocusRequester.requestFocus() }; Unit }
         if (uiSounds != null) uiSounds.perform(com.ambient.tv.ui.sound.UiSound.BACK, close) else close()
     }
     // Browse mode contains text only and cannot create an input session.
@@ -1457,7 +1458,7 @@ fun TvTextField(
     LaunchedEffect(editing) {
         if (editing) {
             ownedInputSession = true
-            runCatching { editFocusRequester.requestFocus() }
+            runBestEffort { editFocusRequester.requestFocus() }
             delay(40)
             if (editorHadFocus) keyboardController?.show()
         } else {
@@ -1477,7 +1478,7 @@ fun TvTextField(
             .semantics { onClick { beginEditing(); true } }
             .pointerInput(editing) {
                 if (!editing) detectTapGestures(onTap = {
-                    runCatching { containerFocusRequester.requestFocus() }
+                    runBestEffort { containerFocusRequester.requestFocus() }
                     beginEditing()
                 })
             }
@@ -1497,7 +1498,7 @@ fun TvTextField(
                         editingBackArmed = false
                         keyboardController?.hide()
                         editing = false
-                        runCatching { containerFocusRequester.requestFocus() }
+                        runBestEffort { containerFocusRequester.requestFocus() }
                     }
                     true
                 }
@@ -1516,7 +1517,7 @@ fun TvTextField(
                     passwordField && visibilityFocused && event.key == Key.DirectionLeft -> {
                         // The eye sits inside the field's own focus target; a plain focus search
                         // from it skips the field (it encloses the eye) and leaves the page.
-                        if (event.type == KeyEventType.KeyDown) runCatching { containerFocusRequester.requestFocus() }
+                        if (event.type == KeyEventType.KeyDown) runBestEffort { containerFocusRequester.requestFocus() }
                         true
                     }
                     passwordField && visibilityFocused && activationKey -> {
@@ -1527,7 +1528,7 @@ fun TvTextField(
                     }
                     !editing && passwordField && event.key == Key.DirectionRight -> {
                         if (event.type == KeyEventType.KeyDown) {
-                            runCatching { visibilityFocusRequester.requestFocus() }
+                            runBestEffort { visibilityFocusRequester.requestFocus() }
                         }
                         true
                     }

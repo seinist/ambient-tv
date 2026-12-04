@@ -3,6 +3,7 @@ package com.ambient.tv.moonlight
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import com.ambient.tv.util.runBestEffort
 import com.limelight.nvstream.av.audio.AudioRenderer
 import com.limelight.nvstream.jni.MoonBridge
 import kotlin.math.max
@@ -125,17 +126,17 @@ class MoonlightAudioTrackRenderer internal constructor(
                     .build()
             }.getOrNull() ?: continue
             if (candidate.state != AudioTrack.STATE_INITIALIZED) {
-                runCatching { candidate.release() }
+                runBestEffort { candidate.release() }
                 continue
             }
             val packets = when (pacing) { "latency" -> 2; "smooth" -> 4; else -> 3 }
-            runCatching { candidate.setBufferSizeInFrames(max(minimum / (channels * 2), samplesPerFrame * packets)) }
+            runBestEffort { candidate.setBufferSizeInFrames(max(minimum / (channels * 2), samplesPerFrame * packets)) }
             // Android 12+ permits playback to begin before the entire ring buffer fills.
             // Retain the default threshold for smooth mode and surround fallback devices.
             if (android.os.Build.VERSION.SDK_INT >= 31 && channels == 2 && lowLatency && pacing != "smooth" &&
                 candidate.performanceMode == AudioTrack.PERFORMANCE_MODE_LOW_LATENCY) {
                 val startPackets = if (pacing == "latency") 1 else 2
-                runCatching {
+                runBestEffort {
                     candidate.setStartThresholdInFrames(
                         (samplesPerFrame * startPackets).coerceIn(1, candidate.bufferSizeInFrames))
                 }
@@ -510,7 +511,7 @@ class MoonlightAudioTrackRenderer internal constructor(
 
     private fun publishSnapshot(t: AudioTrack, sampledAt: Long = 0L) {
         // A failed metrics query is not an audio device failure or a reason to abort recovery.
-        runCatching {
+        runBestEffort {
             snapshot = MoonlightAudioMetrics(outputChannels, rate, t.bufferSizeInFrames,
                 t.underrunCount, lostSamples.get(), localQueuedMs, nativeQueuedMs, recovering,
                 sampledAt, timestampBacked, appliedQueueReductionMs, audioGeneration)
@@ -535,7 +536,7 @@ class MoonlightAudioTrackRenderer internal constructor(
         val worker = lock.withLock { closing = true; playing = false; recoveryThread }
         if (worker != null) {
             if (worker === Thread.currentThread()) return false
-            runCatching { worker.join(1500L) }
+            runBestEffort { worker.join(1500L) }
             if (worker.isAlive) return false
         }
         return lock.withLock { recoveryThread = null; releaseLocked() }
@@ -545,8 +546,8 @@ class MoonlightAudioTrackRenderer internal constructor(
         playing = false
         discardPending()
         track?.let {
-            runCatching { it.pause() }
-            runCatching { it.flush() }
+            runBestEffort { it.pause() }
+            runBestEffort { it.flush() }
             if (runCatching { it.release() }.isFailure) return false
         }
         track = null

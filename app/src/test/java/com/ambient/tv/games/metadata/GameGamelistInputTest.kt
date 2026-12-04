@@ -63,7 +63,7 @@ class GameGamelistInputTest {
                     val buffer = ByteArray(133)
                     if (size > budget) {
                         assertThrows(IOException::class.java) {
-                            while (input.read(buffer, 3, 130) >= 0) Unit
+                            while (input.read(buffer, 3, 130) >= 0) {}
                         }
                         assertEquals(budget + 1, position)
                         val before = calls

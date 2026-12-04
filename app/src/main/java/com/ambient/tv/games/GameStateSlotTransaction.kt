@@ -1,5 +1,6 @@
 package com.ambient.tv.games
 
+import com.ambient.tv.util.runBestEffort
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -171,7 +172,7 @@ internal class GameStateSlotTransaction(
             throw failure
         }
         // Cleanup is not part of commit. A later access retries it if needed.
-        runCatching { clean(committed) }
+        runBestEffort { clean(committed) }
     }
 
     fun replace(state: ByteArray, preview: ByteArray?, metadata: ByteArray) {

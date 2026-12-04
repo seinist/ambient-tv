@@ -16,6 +16,7 @@ import com.ambient.tv.notifications.AppNotifications
 import com.ambient.tv.notifications.NoticeKind
 import com.ambient.tv.ui.navigation.Destinations
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -114,7 +115,7 @@ class YouTubeTvLink @Inject constructor(
         listener?.interrupt()
         reporter?.shutdownNow(); reporter = null
         // Linked phones see the TV go idle instead of a frozen last state.
-        if (reportedVideo != null) runCatching { engine.postLoungeState(0, 0, STATE_IDLE) }
+        if (reportedVideo != null) runBestEffort { engine.postLoungeState(0, 0, STATE_IDLE) }
         reportedVideo = null
         volumeReport.reset()
     }
@@ -164,7 +165,7 @@ class YouTubeTvLink @Inject constructor(
         if (percent !in 0..100) return
         val audio = context.getSystemService(AudioManager::class.java) ?: return
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (percent * max + 50) / 100, AudioManager.FLAG_SHOW_UI) }
+        runBestEffort { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (percent * max + 50) / 100, AudioManager.FLAG_SHOW_UI) }
     }
 
     /** Every 2 s: report what plays to linked phones (on change, else every 10 s). */

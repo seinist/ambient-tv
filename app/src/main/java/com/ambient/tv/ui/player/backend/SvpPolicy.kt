@@ -173,7 +173,7 @@ internal fun svpResidentRequested(options: SvpOptions, width: Int? = null, heigh
 internal fun svpProbeOptions(options: SvpOptions): SvpOptions = SvpOptions(
     rateDivisor = options.rateDivisor, backend = options.backend, threads = options.threads,
     maxHeight = options.maxHeight, filmOnly = options.filmOnly, hardwareResident = options.hardwareResident,
-    hdrTwoPass = options.hdrTwoPass,
+    copyBackChosen = options.copyBackChosen, hdrTwoPass = options.hdrTwoPass,
 ).normalized()
 
 /**
@@ -208,6 +208,8 @@ internal fun svpRuntimeReason(bypass: Int, passthrough: Int): SvpInactiveReason?
  * otherwise a 24 Hz switch would make SVP unnecessary before it starts. Afterwards only a
  * filter that is in the chain counts, and not when it permanently passes frames through
  * (unsupported format, overload). A timing gap is transient and must not switch modes.
+ * SVP chosen during playback after matching already switched to the source rate also counts,
+ * so the display returns to the desktop rate and the filter can start.
  */
 internal fun mpvSvpInterpolationIntended(
     modeOn: Boolean,
@@ -216,8 +218,10 @@ internal fun mpvSvpInterpolationIntended(
     decided: Boolean,
     inChain: Boolean,
     runtimeReason: SvpInactiveReason?,
+    /** Decided, but skipped only because the display already runs at the source rate. */
+    waitingForDisplayRate: Boolean = false,
 ): Boolean = when {
     !modeOn || overloaded || hdr -> false
-    !decided -> true
+    !decided || waitingForDisplayRate -> true
     else -> inChain && runtimeReason != SvpInactiveReason.FORMAT && runtimeReason != SvpInactiveReason.OVERLOAD
 }

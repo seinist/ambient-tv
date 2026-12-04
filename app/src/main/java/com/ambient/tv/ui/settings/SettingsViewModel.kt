@@ -3,6 +3,7 @@ package com.ambient.tv.ui.settings
 import com.ambient.tv.livetv.initializeTimeshiftStorage
 import com.ambient.tv.notifications.*
 
+import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.suspendResult
 import com.ambient.tv.network.NetworkEndpoint
 import android.content.Context
@@ -203,7 +204,7 @@ class SettingsViewModel @Inject constructor(
     private inline fun settingsAction(key: String, page: SettingsCategory?, message: Int,
         system: String? = null, subject: String? = null, block: () -> Unit) {
         val ticket = beginFeedback(key)
-        runCatching(block).fold(
+        val _ = runCatching(block).fold(
             onSuccess = { finishFeedback(ticket, page, message, true, system, subject) },
             onFailure = { finishFeedback(ticket, page, R.string.notice_failed, false, system, subject, it) },
         )
@@ -525,7 +526,7 @@ class SettingsViewModel @Inject constructor(
         customPlaybackAccentHex = appPreferences.customPlaybackAccentHex,
         dualAccentEnabled = appPreferences.dualAccentEnabled,
         themeModeKey = packThemeAndAccentStyle(appPreferences.themeModeKey, appPreferences.accentStyleKey, appPreferences.accentMotionKey,
-            appPreferences.viewTransitionStyleKey),
+            appPreferences.viewTransitionStyleKey, appPreferences.accentGestureKey),
         uiHdrModeKey = appPreferences.uiHdrModeKey,
         sdrToHdrEnabled = appPreferences.sdrToHdrEnabled,
         sdrToHdrPeakNits = appPreferences.sdrToHdrPeakNits,
@@ -658,7 +659,7 @@ class SettingsViewModel @Inject constructor(
     /** All linked phones must link again with a new code. */
     fun unlinkYouTubeDevices() {
         viewModelScope.launch {
-            runCatching { smartTubeEngine.resetLounge() }
+            runBestEffort { smartTubeEngine.resetLounge() }
             youTubeTvLink.refresh()
         }
     }
@@ -961,6 +962,95 @@ class SettingsViewModel @Inject constructor(
                 else -> Unit
             }
         }
+    }
+
+    private val _serverWolRetries = MutableStateFlow(appPreferences.wolRetryCounts)
+    /** Each server's own wake wait (extra wake cycles) by machine key; absent = the default. */
+    val serverWolRetries = _serverWolRetries.asStateFlow()
+
+    /** Saved at once, like the wake rule: null returns this server to the default wait. */
+    internal fun setServerWakeWait(group: WakeHostGroup, retries: Int?) {
+        val key = wakeMachineKey(group)
+        val next = if (retries == null) _serverWolRetries.value - key else _serverWolRetries.value + (key to retries)
+        appPreferences.wolRetryCounts = next
+        _serverWolRetries.value = appPreferences.wolRetryCounts
+    }
+
+    /** The user's own name of this server; blank = the name its media server reports. */
+    internal fun serverName(group: WakeHostGroup): String = appPreferences.serverNames[wakeMachineKey(group)].orEmpty()
+
+    internal fun setServerName(group: WakeHostGroup, name: String) {
+        val key = wakeMachineKey(group)
+        val names = appPreferences.serverNames
+        appPreferences.serverNames = if (name.isBlank()) names - key else names + (key to name)
+    }
+
+    /**
+     * One rule for the whole machine: start = every service wakes it whenever it connects;
+     * open = only opening one of its systems wakes it; manual = only the wake buttons.
+     */
+    internal fun setServerWakeRule(group: WakeHostGroup, rule: ServerWakeRule) {
+        group.members.forEach { member ->
+            setWakeMemberAutoWake(member, rule == ServerWakeRule.START)
+            if (member.kind.isMediaServer) setWakeOnOpenSystem(member.kind.linkTarget, rule != ServerWakeRule.MANUAL)
+        }
+    }
+
+    /** One VPN switch for the machine's media services (NAS sources keep their own switch). */
+    internal fun setServerVpn(group: WakeHostGroup, enabled: Boolean) {
+        group.members.forEach { member ->
+            if (member.wireGuard == enabled) return@forEach
+            when (member.kind) {
+                WakeMemberKind.PLEX -> setWireGuardPlexEnabled(enabled)
+                WakeMemberKind.JELLYFIN -> setWireGuardJellyfinEnabled(enabled)
+                WakeMemberKind.EMBY -> setWireGuardEmbyEnabled(enabled)
+                WakeMemberKind.TVHEADEND -> setWireGuardTvheadendEnabled(enabled)
+                WakeMemberKind.FILES, WakeMemberKind.DLNA -> Unit
+            }
+        }
+    }
+
+    fun setNetworkIconMode(mode: String) { appPreferences.networkIconMode = mode }
+
+    /**
+     * "Use an existing server" while setting up [system]: its address (with this system's usual
+     * port when none is entered), MAC and wake rule. Port, path and sign-in stay this system's own;
+     * the server's VPN switch then covers the new service from its server card.
+     */
+    internal fun useKnownServer(system: String, server: com.ambient.tv.connectivity.ServerStatus) {
+        val mac = server.mac.orEmpty()
+        val wakeOnOpen = appPreferences.wakeOnOpenSystems.any { open -> server.services.any { it.system == open } }
+        val rule = when {
+            server.autoWake -> ServerWakeRule.START
+            wakeOnOpen -> ServerWakeRule.OPEN
+            else -> ServerWakeRule.MANUAL
+        }
+        val auto = rule == ServerWakeRule.START
+        when (system) {
+            "plex" -> {
+                // A saved Plex profile for this address keeps its own token and MAC.
+                onHostChanged(server.host)
+                if (_uiState.value.port.isBlank()) onPortChanged("32400")
+                _uiState.update { it.copy(macAddress = it.macAddress.ifBlank { mac }, autoWakeEnabled = auto) }
+            }
+            "jellyfin" -> {
+                onJellyfinHostChanged(server.host)
+                _uiState.update { it.copy(jellyfinPort = it.jellyfinPort.ifBlank { "8096" },
+                    jellyfinMacAddress = it.jellyfinMacAddress.ifBlank { mac }, jellyfinAutoWakeEnabled = auto) }
+            }
+            "emby" -> {
+                onEmbyHostChanged(server.host)
+                _uiState.update { it.copy(embyPort = it.embyPort.ifBlank { "8096" },
+                    embyMacAddress = it.embyMacAddress.ifBlank { mac }, embyAutoWakeEnabled = auto) }
+            }
+            "tvheadend" -> {
+                onTvheadendHostChanged(server.host)
+                _uiState.update { it.copy(tvheadendPort = it.tvheadendPort.ifBlank { "9981" },
+                    tvheadendMacAddress = it.tvheadendMacAddress.ifBlank { mac }, tvheadendAutoWakeEnabled = auto) }
+            }
+            else -> return
+        }
+        setWakeOnOpenSystem(system, rule != ServerWakeRule.MANUAL)
     }
 
     private fun MutableStateFlow<Set<String>>.compareAndSetAdd(key: String): Boolean {
@@ -2174,6 +2264,19 @@ class SettingsViewModel @Inject constructor(
     /** The stored tunnel for the details card; read again whenever the summary changes. */
     fun wireGuardProfile(): WireGuardProfile? = appPreferences.wireGuardProfile()
 
+    /** Configured services the imported backup left without their sign-in secret. */
+    private fun importedWithoutCredentials(): List<String> = buildList {
+        if (appPreferences.hasPlexEndpoint && tokenStore.token.isNullOrBlank()) add("Plex")
+        if (appPreferences.jellyfinEnabled && appPreferences.jellyfinHost.isNotBlank() && tokenStore.jellyfinToken.isNullOrBlank()) add("Jellyfin")
+        if (appPreferences.embyEnabled && appPreferences.embyHost.isNotBlank() && tokenStore.embyToken.isNullOrBlank()) add("Emby")
+        if (appPreferences.hasTvheadendEndpoint && appPreferences.tvheadendUsername.isNotBlank() &&
+            tokenStore.tvheadendPassword.isNullOrBlank()) add("TVHeadend")
+        if (wireGuardRoute.privateKeyMissing()) add("VPN (WireGuard)")
+    }
+
+    /** Stored tunnel without its private key (a backup without credentials): it cannot connect. */
+    fun wireGuardPrivateKeyMissing(): Boolean = wireGuardRoute.privateKeyMissing()
+
     private fun wireGuardSummary(profile: WireGuardProfile): String =
         "${profile.endpointHost}:${profile.endpointPort} · ${profile.allowedIps.joinToString()}"
 
@@ -2228,10 +2331,11 @@ class SettingsViewModel @Inject constructor(
     }
     fun onMpvSdrCurveChanged(value: String) = _uiState.update { it.copy(mpvSdrCurveKey = value) }
     /** A runtime lock, not a draft setting: cleared at once so the next playback tries zero-copy. */
-    fun mpvZeroCopyLocked(): Boolean = appPreferences.mpvZeroCopyFailed ||
+    fun mpvZeroCopyLocked(): Boolean = appPreferences.mpvZeroCopyFailed || appPreferences.mpvRawPlanesFailed ||
         com.ambient.tv.ui.player.backend.mpvZeroCopyFailures.any()
     fun resetMpvZeroCopyLock() {
         appPreferences.mpvZeroCopyFailed = false
+        appPreferences.mpvRawPlanesFailed = false
         com.ambient.tv.ui.player.backend.mpvZeroCopyFailures.clear()
     }
     fun onAllowThreeTwoPulldownChanged(value: Boolean) = _uiState.update { it.copy(allowThreeTwoPulldown = value) }
@@ -2386,6 +2490,10 @@ class SettingsViewModel @Inject constructor(
 
     fun onAccentMotionChanged(value: String) {
         _uiState.update { it.withAccentMotionKey(value) }
+    }
+
+    fun onAccentGestureChanged(value: String) {
+        _uiState.update { it.withAccentGestureKey(value) }
     }
 
     fun onViewTransitionStyleChanged(value: String) {
@@ -3057,6 +3165,7 @@ class SettingsViewModel @Inject constructor(
         appPreferences.accentColorKey = state.accentColorKey
         appPreferences.accentStyleKey = state.accentStyleKey
         appPreferences.accentMotionKey = state.accentMotionKey
+        appPreferences.accentGestureKey = state.accentGestureKey
         appPreferences.viewTransitionStyleKey = state.viewTransitionStyleKey
         appPreferences.customAccentHex = state.customAccentHex
         appPreferences.customPlaybackAccentHex = state.customPlaybackAccentHex
@@ -3551,9 +3660,17 @@ class SettingsViewModel @Inject constructor(
                 return@launch
             }
             _uiState.update { it.copy(pendingEncryptedImport = null, backupPassphraseWrong = false) }
+            val missingLogins = if (imported) importedWithoutCredentials() else emptyList()
             if (imported && result.isFailure) {
                 val warning = feedback.complete(ticket, OperationFeedback(ticket.key, feedbackScope(SettingsCategory.BACKUP),
                     R.string.feedback_import_refresh_warning, FeedbackPhase.WARNING))
+                _uiState.update { it.copy(operationFeedback = warning) }
+            } else if (missingLogins.isNotEmpty()) {
+                // A backup without credentials restores addresses but no sign-ins: say which
+                // services need one, instead of letting them fail later with 401/403.
+                val warning = feedback.complete(ticket, OperationFeedback(ticket.key, feedbackScope(SettingsCategory.BACKUP),
+                    R.string.settings_import_missing_credentials, FeedbackPhase.WARNING,
+                    args = listOf(missingLogins.joinToString(", "))))
                 _uiState.update { it.copy(operationFeedback = warning) }
             } else {
                 finishFeedback(ticket, SettingsCategory.BACKUP,

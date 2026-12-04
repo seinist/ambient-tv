@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ambient.tv.util.runBestEffort
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.LibretroDroid
 import kotlinx.coroutines.CompletableDeferred
@@ -190,7 +191,7 @@ class GameNetplay(
             }
             override fun onServiceFound(service: NsdServiceInfo) {
                 @Suppress("DEPRECATION")
-                runCatching {
+                runBestEffort {
                     manager.resolveService(service, object : NsdManager.ResolveListener {
                         override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) = Unit
                         override fun onServiceResolved(info: NsdServiceInfo) {
@@ -205,11 +206,11 @@ class GameNetplay(
             }
         }
         discovery = listener
-        runCatching { manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }
+        runBestEffort { manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }
     }
 
     fun stopDiscovery() {
-        discovery?.let { listener -> runCatching { nsd?.stopServiceDiscovery(listener) } }
+        discovery?.let { listener -> runBestEffort { nsd?.stopServiceDiscovery(listener) } }
         discovery = null
     }
 
@@ -352,7 +353,7 @@ class GameNetplay(
     private fun end(reason: NetplayFailure?) {
         view?.let { view ->
             view.netplayTick = null
-            runCatching { LibretroDroid.setNetplayActive(false) }
+            runBestEffort { LibretroDroid.setNetplayActive(false) }
         }
         closeSockets()
         waiting = false
@@ -402,20 +403,20 @@ class GameNetplay(
             override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) = Unit
         }
         registration = listener
-        runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
+        runBestEffort { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
     }
 
     private fun unregister() {
-        registration?.let { listener -> runCatching { nsd?.unregisterService(listener) } }
+        registration?.let { listener -> runBestEffort { nsd?.unregisterService(listener) } }
         registration = null
     }
 
     private fun closeSockets() {
-        runCatching { server?.close() }
+        runBestEffort { server?.close() }
         server = null
         val open = socket
         socket = null
-        if (open != null) runCatching { open.close() }
+        if (open != null) runBestEffort { open.close() }
     }
 
     private class NetplayRefused(val reason: NetplayFailure) : IOException(reason.name)

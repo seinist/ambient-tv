@@ -52,6 +52,7 @@ import com.ambient.tv.ui.common.PlayerIconButton
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.activateOnTvKey
 import com.ambient.tv.ui.mobile.LocalHandheldUi
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
@@ -430,7 +431,7 @@ private fun ChapterDialog(
         LaunchedEffect(Unit) {
             if (!handheld) {
                 delay(120)
-                if (runCatching { initialFocus.requestFocus() }.isFailure) runCatching { closeFocus.requestFocus() }
+                if (runCatching { initialFocus.requestFocus() }.isFailure) runBestEffort { closeFocus.requestFocus() }
             }
         }
     }

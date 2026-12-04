@@ -136,8 +136,8 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 -    const size_t overhead = sizeof(rewindTimeline) + sizeof(rewindBuffer) + sizeof(rewindTempBuffer);
 -    if (budget <= overhead || stateSize >= budget - overhead) {
 +    // Include the paused-preview scratch, capture scratch, worker object,
-+    // anchor, codec metadata and history in the same 64 MiB data budget.
-+    const size_t budget = static_cast<size_t>(std::min<jlong>(budgetBytes, 64LL * 1024 * 1024));
++    // anchor, codec metadata and history in the frontend's data budget (at most 256 MiB).
++    const size_t budget = static_cast<size_t>(std::min<jlong>(budgetBytes, 256LL * 1024 * 1024));
 +    const size_t overhead = sizeof(rewindTimeline) + sizeof(rewindBuffer) +
 +        sizeof(rewindTempBuffer) + sizeof(rewindPreview) + sizeof(rewindCapture) + sizeof(AsyncRewindCapture);
 +    const size_t storageBudget = rewindStorageBudget(budget, stateSize, overhead);

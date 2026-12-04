@@ -8,6 +8,7 @@ import com.ambient.tv.games.GameStorage
 import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.PreparedGame
 import com.ambient.tv.games.UnknownGameException
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -421,7 +422,7 @@ class RommGameData @Inject constructor(
             if (!child.isDirectory || child.name.startsWith(".")) return@forEach
             val link = File(directory, child.name)
             if (link.exists()) return@forEach
-            runCatching { android.system.Os.symlink(child.absolutePath, link.absolutePath) }
+            runBestEffort { android.system.Os.symlink(child.absolutePath, link.absolutePath) }
         }
     }
 

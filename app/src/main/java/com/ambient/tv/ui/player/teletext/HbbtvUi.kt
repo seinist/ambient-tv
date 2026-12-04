@@ -84,6 +84,7 @@ import com.ambient.tv.ui.player.PlaybackVideoWindow
 import com.ambient.tv.ui.player.VideoWindowFraction
 import com.ambient.tv.ui.player.videoImagePreferences
 import com.ambient.tv.ui.theme.LocalUiTokens
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -223,9 +224,9 @@ private fun HbbtvViewer(app: HbbtvApplication, channelName: String?, channelKey:
         LaunchedEffect(controlsVisible) {
             withFrameNanos { }
             if (controlsVisible) {
-                runCatching { returnFocus.requestFocus() }
+                runBestEffort { returnFocus.requestFocus() }
             } else if (pageState == HbbtvPageState.ERROR) {
-                runCatching { retryFocus.requestFocus() }
+                runBestEffort { retryFocus.requestFocus() }
             } else {
                 focusManager.clearFocus(force = true)
                 browser?.focusPage()
@@ -234,7 +235,7 @@ private fun HbbtvViewer(app: HbbtvApplication, channelName: String?, channelKey:
         LaunchedEffect(pageState) {
             if (pageState == HbbtvPageState.ERROR && !controlsVisible) {
                 withFrameNanos { }
-                if (pageState == HbbtvPageState.ERROR && !controlsVisible) runCatching { retryFocus.requestFocus() }
+                if (pageState == HbbtvPageState.ERROR && !controlsVisible) runBestEffort { retryFocus.requestFocus() }
             }
             if (pageState == HbbtvPageState.CONTENT && showHint) {
                 delay(6_000)
@@ -244,7 +245,7 @@ private fun HbbtvViewer(app: HbbtvApplication, channelName: String?, channelKey:
         LaunchedEffect(returnAfterColorRemoved, controlsVisible) {
             if (returnAfterColorRemoved && controlsVisible) {
                 withFrameNanos { }
-                if (returnAfterColorRemoved && controlsVisible) runCatching { returnFocus.requestFocus() }
+                if (returnAfterColorRemoved && controlsVisible) runBestEffort { returnFocus.requestFocus() }
             }
             returnAfterColorRemoved = false
         }

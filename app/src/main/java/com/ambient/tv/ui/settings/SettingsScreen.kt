@@ -76,6 +76,7 @@ import com.ambient.tv.BuildConfig
 import com.ambient.tv.branding.BrandMark
 import com.ambient.tv.branding.BrandWordmark
 import com.ambient.tv.R
+import com.ambient.tv.ui.theme.gesture
 import com.ambient.tv.data.local.HomeRowDefinition
 import com.ambient.tv.data.local.HomeHeroStyle
 import com.ambient.tv.data.local.IntroAnimation
@@ -111,6 +112,7 @@ import com.ambient.tv.ui.theme.AccentOptions
 import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.vpn.WireGuardRouteState
+import com.ambient.tv.util.runBestEffort
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -121,7 +123,7 @@ fun SettingsScreen(
     onDone: () -> Unit,
     initialCategoryKey: String? = null,
     onExitGuardChanged: (SettingsExitGuard?) -> Unit = {},
-    onUiPreferencesPreview: (Float, String, String, String, Boolean, String, String, Boolean, Int, Int, String, String) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    onUiPreferencesPreview: (Float, String, String, String, Boolean, String, String, Boolean, Int, Int, String, String, String) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
     onPerformanceModePreview: (String, String) -> Unit = { _, _ -> },
     onVisibleBackgroundVideoPlaybackPreview: (Boolean, Int) -> Unit = { _, _ -> },
     onUiLanguageSaved: () -> Unit = {},
@@ -136,8 +138,8 @@ fun SettingsScreen(
     val displayContext = LocalContext.current
     val supportedDisplayModes = com.ambient.tv.ui.player.rememberAvailableDisplayModes(displayContext)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStoredSettings() }
-    LaunchedEffect(uiState.uiScale, uiState.accentColorKey, uiState.accentStyleKey, uiState.accentMotionKey, uiState.customAccentHex, uiState.customPlaybackAccentHex, uiState.dualAccentEnabled, uiState.displayThemeModeKey, uiState.uiHdrModeKey, uiState.sdrToHdrEnabled, uiState.sdrToHdrPeakNits, uiState.sdrToHdrReferenceWhiteNits) {
-        onUiPreferencesPreview(uiState.uiScale, uiState.accentColorKey, uiState.customAccentHex, uiState.customPlaybackAccentHex, uiState.dualAccentEnabled, uiState.displayThemeModeKey, uiState.uiHdrModeKey, uiState.sdrToHdrEnabled, uiState.sdrToHdrPeakNits, uiState.sdrToHdrReferenceWhiteNits, uiState.accentStyleKey, uiState.accentMotionKey)
+    LaunchedEffect(uiState.uiScale, uiState.accentColorKey, uiState.accentStyleKey, uiState.accentMotionKey, uiState.accentGestureKey, uiState.customAccentHex, uiState.customPlaybackAccentHex, uiState.dualAccentEnabled, uiState.displayThemeModeKey, uiState.uiHdrModeKey, uiState.sdrToHdrEnabled, uiState.sdrToHdrPeakNits, uiState.sdrToHdrReferenceWhiteNits) {
+        onUiPreferencesPreview(uiState.uiScale, uiState.accentColorKey, uiState.customAccentHex, uiState.customPlaybackAccentHex, uiState.dualAccentEnabled, uiState.displayThemeModeKey, uiState.uiHdrModeKey, uiState.sdrToHdrEnabled, uiState.sdrToHdrPeakNits, uiState.sdrToHdrReferenceWhiteNits, uiState.accentStyleKey, uiState.accentMotionKey, uiState.accentGestureKey)
     }
     LaunchedEffect(uiState.uiPerformanceModeKey, uiState.playbackPerformanceModeKey) {
         onPerformanceModePreview(uiState.uiPerformanceModeKey, uiState.playbackPerformanceModeKey)
@@ -145,7 +147,7 @@ fun SettingsScreen(
     androidx.compose.runtime.DisposableEffect(viewModel) {
         onDispose {
             val saved = viewModel.savedAppearance
-            onUiPreferencesPreview(saved.uiScale, saved.accentColorKey, saved.customAccentHex, saved.customPlaybackAccentHex, saved.dualAccentEnabled, saved.displayThemeModeKey, saved.uiHdrModeKey, saved.sdrToHdrEnabled, saved.sdrToHdrPeakNits, saved.sdrToHdrReferenceWhiteNits, saved.accentStyleKey, saved.accentMotionKey)
+            onUiPreferencesPreview(saved.uiScale, saved.accentColorKey, saved.customAccentHex, saved.customPlaybackAccentHex, saved.dualAccentEnabled, saved.displayThemeModeKey, saved.uiHdrModeKey, saved.sdrToHdrEnabled, saved.sdrToHdrPeakNits, saved.sdrToHdrReferenceWhiteNits, saved.accentStyleKey, saved.accentMotionKey, saved.accentGestureKey)
             onPerformanceModePreview(saved.uiPerformanceModeKey, saved.playbackPerformanceModeKey)
             onVisibleBackgroundVideoPlaybackPreview(saved.visibleBackgroundVideoPlayback, saved.backgroundVideoDimPercent)
         }
@@ -292,7 +294,7 @@ fun SettingsScreen(
         lastProbe = uiState.performanceProbe
         if (uiState.performanceProbe != null || finished == null) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
-        runCatching {
+        runBestEffort {
             if (finished == com.ambient.tv.ui.performance.PerformanceProbeTarget.UI) checkUiFocus.requestFocus()
             else checkPlaybackFocus.requestFocus()
         }
@@ -440,12 +442,17 @@ fun SettingsScreen(
                             }
                             item(key = "appearance:accent-style") {
                                 SettingsGroup {
+                                    val collator = rememberLabelCollator()
+                                    val currentStyle = com.ambient.tv.ui.theme.AccentStyle.fromKey(uiState.accentStyleKey)
+                                    val styleOptions = sortedByLabel(
+                                        com.ambient.tv.ui.theme.AccentStyle.entries.map { it to accentStyleLabel(it) }, collator,
+                                    )
                                     SettingsSelect(
                                         label = stringResource(R.string.settings_accent_style),
-                                        description = stringResource(accentStyleHintRes(com.ambient.tv.ui.theme.AccentStyle.fromKey(uiState.accentStyleKey))),
-                                        options = com.ambient.tv.ui.theme.AccentStyle.entries.map { style ->
+                                        description = stringResource(accentStyleHintRes(currentStyle)),
+                                        options = styleOptions.map { (style, label) ->
                                             SettingsSelectOption(
-                                                text = accentStyleLabel(style),
+                                                text = label,
                                                 selected = uiState.accentStyleKey == style.key,
                                                 onClick = { viewModel.onAccentStyleChanged(style.key) },
                                             )
@@ -466,7 +473,32 @@ fun SettingsScreen(
                                             )
                                         },
                                     )
-                                    AccentStylePreview(uiState.accentStyleKey, uiState.accentMotionKey)
+                                    // The gesture is a choice of its own; "match material" stays first, the rest alphabetical.
+                                    if (motion != com.ambient.tv.ui.theme.AccentMotionMode.OFF) {
+                                        val gestureChoice = com.ambient.tv.ui.theme.AccentGesture.choiceFromKey(uiState.accentGestureKey)
+                                        val matchedGesture = accentGestureLabel(currentStyle.gesture)
+                                        val gestureOptions = sortedByLabel(
+                                            com.ambient.tv.ui.theme.AccentGesture.entries.map { it to accentGestureLabel(it) }, collator,
+                                        )
+                                        SettingsSelect(
+                                            label = stringResource(R.string.settings_accent_gesture),
+                                            description = if (gestureChoice == null)
+                                                stringResource(R.string.settings_accent_gesture_material_hint, matchedGesture)
+                                            else stringResource(accentGestureHintRes(gestureChoice)),
+                                            options = listOf(SettingsSelectOption(
+                                                text = stringResource(R.string.settings_accent_gesture_material),
+                                                selected = gestureChoice == null,
+                                                onClick = { viewModel.onAccentGestureChanged(com.ambient.tv.ui.theme.AccentGesture.MATCH_MATERIAL) },
+                                            )) + gestureOptions.map { (gesture, label) ->
+                                                SettingsSelectOption(
+                                                    text = label,
+                                                    selected = gestureChoice == gesture,
+                                                    onClick = { viewModel.onAccentGestureChanged(gesture.key) },
+                                                )
+                                            },
+                                        )
+                                    }
+                                    AccentStylePreview(uiState.accentStyleKey, uiState.accentMotionKey, uiState.accentGestureKey)
                                 }
                             }
                             item(key = "appearance:accent") {
@@ -1134,7 +1166,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        SettingsCategory.CLOCK -> clockSettingsItems(uiState.clock, viewModel::onClockChanged)
+                        SettingsCategory.CLOCK -> clockSettingsItems(uiState.clock, viewModel::onClockChanged, viewModel::setNetworkIconMode)
 
                         SettingsCategory.SUBTITLES -> {
                             item { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_selection)) }
@@ -1641,6 +1673,26 @@ fun SettingsScreen(
                                             sizeBytes = viewModel.diagnosticLogSizeBytes()
                                         },
                                     )
+                                    var verboseLeftMs by remember { mutableStateOf(com.ambient.tv.diagnostics.DiagnosticLog.verboseRemainingMs()) }
+                                    LaunchedEffect(enabled, verboseLeftMs > 0L) {
+                                        // Refresh the remaining time while the detailed log runs.
+                                        verboseLeftMs = com.ambient.tv.diagnostics.DiagnosticLog.verboseRemainingMs()
+                                        while (verboseLeftMs > 0L) {
+                                            kotlinx.coroutines.delay(30_000L)
+                                            verboseLeftMs = com.ambient.tv.diagnostics.DiagnosticLog.verboseRemainingMs()
+                                        }
+                                    }
+                                    TvSettingRow(
+                                        title = stringResource(R.string.diagnostics_log_verbose),
+                                        body = if (verboseLeftMs > 0L) stringResource(R.string.diagnostics_log_verbose_remaining,
+                                            ((verboseLeftMs + 59_999L) / 60_000L).toInt()) else stringResource(R.string.diagnostics_log_verbose_hint),
+                                        checked = enabled && verboseLeftMs > 0L,
+                                        enabled = enabled,
+                                        onCheckedChange = {
+                                            com.ambient.tv.diagnostics.DiagnosticLog.setVerbose(it)
+                                            verboseLeftMs = com.ambient.tv.diagnostics.DiagnosticLog.verboseRemainingMs()
+                                        },
+                                    )
                                     Text(
                                         stringResource(R.string.diagnostics_log_size, android.text.format.Formatter.formatShortFileSize(LocalContext.current, sizeBytes)),
                                         style = MaterialTheme.typography.bodySmall,
@@ -1671,6 +1723,8 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                            item { SettingsSubheader(stringResource(R.string.device_caps_title)) }
+                            item { DeviceCapabilitiesGroup() }
                             item { SettingsSubheader(stringResource(R.string.diagnostics_crash_title)) }
                             item {
                                 val crash = remember { viewModel.lastCrash() }
@@ -2056,18 +2110,6 @@ private fun LanguageChoiceRow(
 }
 
 /** Automatic wake can only be switched while a usable MAC address is entered for that system. */
-@Composable
-internal fun AutoWakeRow(title: String, hint: String?, macAddress: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val macValid = remember(macAddress) { isUsableWakeMac(macAddress) }
-    TvSettingRow(
-        title,
-        if (macValid) hint else stringResource(R.string.settings_auto_wake_needs_mac),
-        checked && macValid,
-        onCheckedChange,
-        enabled = macValid,
-    )
-}
-
 internal fun isUsableWakeMac(macAddress: String): Boolean =
     runCatching { com.ambient.tv.data.files.WakeOnLan.packet(macAddress.trim()) }.isSuccess
 

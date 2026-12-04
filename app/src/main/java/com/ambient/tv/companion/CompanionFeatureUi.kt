@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
+import com.ambient.tv.util.runBestEffort
 
 @Composable
 internal fun CompanionReceiverStatus(manager: CompanionManager) {
@@ -67,7 +68,7 @@ internal fun CompanionImportDialog(vm: CompanionViewModel) {
                 enabled = !state.backupBusy)
         },
     ) {
-        LaunchedEffect(offer?.id, restore) { withFrameNanos { }; runCatching { cancelFocus.requestFocus() } }
+        LaunchedEffect(offer?.id, restore) { withFrameNanos { }; runBestEffort { cancelFocus.requestFocus() } }
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (restore) {
                 TransferCard(stringResource(R.string.companion_overwrite_question), stringResource(R.string.companion_restore_hint))

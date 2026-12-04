@@ -1,5 +1,6 @@
 package com.ambient.tv.youtube
 
+import com.ambient.tv.util.runBestEffort
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -112,7 +113,7 @@ class ChunkedStreamRelay(
                 entries.remove(eldest)?.let { tokens.remove(it.key) }
             }
         }
-        entries[token] // touch: recently used entries survive longest
+        val _ = entries[token] // touch: recently used entries survive longest
         return "http://127.0.0.1:${server.localPort}/$token"
     }
 
@@ -249,7 +250,7 @@ class ChunkedStreamRelay(
                     headersMs = (System.nanoTime() - openedAt) / 1_000_000
                     reportTiming("headers")
                     answered = true
-                    if (!headOnly) response.body.byteStream().let { body -> runCatching { copy(body) } }
+                    if (!headOnly) response.body.byteStream().let { body -> runBestEffort { copy(body) } }
                     flush()
                     return Step.STOP
                 }
@@ -396,7 +397,7 @@ class ChunkedStreamRelay(
 
         private fun reportTiming(stage: String) {
             // Observability must never interrupt delivery or replace the original exception.
-            runCatching { onTransferTiming(RelayTransferTiming(stage, openedAt, start, headOnly,
+            runBestEffort { onTransferTiming(RelayTransferTiming(stage, openedAt, start, headOnly,
                 upstreamRequests, position - start, headersMs, firstBodyMs)) }
         }
     }
@@ -420,7 +421,7 @@ class ChunkedStreamRelay(
             call.cancel()
             future.cancel(false)
             // A response that already arrived must be closed to give its connection back.
-            if (future.isDone && !future.isCancelled) runCatching { future.get().close() }
+            if (future.isDone && !future.isCancelled) runBestEffort { future.get().close() }
         }
     }
 

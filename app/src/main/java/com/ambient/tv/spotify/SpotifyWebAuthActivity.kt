@@ -58,6 +58,7 @@ import com.ambient.tv.ui.input.PointerIconFrameLayout
 import com.ambient.tv.ui.input.PointerIdleSurface
 import com.ambient.tv.ui.input.PointerVisibility
 import com.ambient.tv.ui.theme.AmbientTvTheme
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -113,6 +114,7 @@ class SpotifyWebAuthActivity : ComponentActivity() {
                 accentColorKey = preferences.accentColorKey,
                 accentStyleKey = preferences.accentStyleKey,
                 accentMotionKey = preferences.accentMotionKey,
+                accentGestureKey = preferences.accentGestureKey,
                 customAccentHex = preferences.customAccentHex,
                 customPlaybackAccentHex = preferences.customPlaybackAccentHex,
                 complementaryPlayback = preferences.dualAccentEnabled,
@@ -168,7 +170,7 @@ class SpotifyWebAuthActivity : ComponentActivity() {
         val focus = remember { FocusRequester() }
         val television = isTelevision(LocalContext.current)
         BackHandler { finish() }
-        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        LaunchedEffect(Unit) { runBestEffort { focus.requestFocus() } }
         BoxWithConstraints(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
         ) {

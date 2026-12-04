@@ -205,7 +205,24 @@ class WolManager @Inject constructor(
     suspend fun serverUnreachableFromHere(host: String?, wireGuardHost: String? = null): Boolean {
         val target = host?.let(NetworkEndpoint::extractHost)?.trim()?.takeIf { it.isNotBlank() } ?: return false
         if (privateIpv4Bytes(target) == null) return false
+        // Another VPN app (e.g. the WireGuard app to the home router) may route the home network:
+        // then the server is reachable and only a connection attempt can say otherwise.
+        if (withContext(Dispatchers.IO) { routedByOtherVpn(target) }) return false
         return !canReachLocally(target, wireGuardHosts = listOfNotNull(wireGuardHost))
+    }
+
+    /** A VPN network that is not Ambient TV's own tunnel has a route to [host]. */
+    @Suppress("DEPRECATION")
+    private fun routedByOtherVpn(host: String): Boolean {
+        val address = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return false
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        return connectivity.allNetworks.any { candidate ->
+            val caps = connectivity.getNetworkCapabilities(candidate) ?: return@any false
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@any false
+            val links = connectivity.getLinkProperties(candidate) ?: return@any false
+            // A full tunnel (0.0.0.0/0, e.g. to the home router) counts as well: probing decides.
+            !wireGuardRoute.ownsCompanionNetwork(links) && links.routes.any { route -> route.matches(address) }
+        }
     }
 
     /** IPv4 addresses with prefix of this device's Wi-Fi/Ethernet networks (or [network]). */
@@ -227,6 +244,7 @@ class WolManager @Inject constructor(
             key = "wol-not-local:$host",
             message = R.string.wol_not_local_network,
             subject = host,
+            args = listOf(host),
             phase = NoticePhase.ERROR,
             kind = NoticeKind.WAKE,
         ))

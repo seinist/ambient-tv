@@ -39,7 +39,7 @@ class TvPointerFocusStateTest {
                 val screenY = if (random.nextBoolean()) special.random(random) else random.nextInt(-200, 201) * .5f
                 val entered = random.nextBoolean()
                 val pressed = random.nextInt(8) == 0
-                val moved = x == null || y == null || abs(screenX - x!!) > 1f || abs(screenY - y!!) > 1f
+                val moved = x == null || y == null || abs(screenX - x) > 1f || abs(screenY - y) > 1f
                 if (moved || pressed) {
                     x = screenX
                     y = screenY

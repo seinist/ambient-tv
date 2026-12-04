@@ -1,5 +1,6 @@
 package com.ambient.tv.games.metadata
 
+import com.ambient.tv.util.runBestEffort
 import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.currentCoroutineContext
@@ -24,7 +25,7 @@ object GameGamelistReader {
 
     suspend fun parse(input: InputStream, receive: suspend (GameGamelistEntry) -> Unit): Int {
         val parser = XmlPullParserFactory.newInstance().newPullParser()
-        runCatching { parser.setFeature("http://xmlpull.org/v1/doc/features.html#process-docdecl", false) }
+        runBestEffort { parser.setFeature("http://xmlpull.org/v1/doc/features.html#process-docdecl", false) }
         val context = currentCoroutineContext()
         val guarded = GameGamelistInput(input, MAX_BYTES) { context.ensureActive() }
         guarded.ensureActive()

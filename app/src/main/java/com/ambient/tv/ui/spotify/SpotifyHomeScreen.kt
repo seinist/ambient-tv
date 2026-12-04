@@ -63,6 +63,7 @@ import com.ambient.tv.ui.common.RegisterBrowseFocusFallback
 import com.ambient.tv.ui.common.browseFocusTarget
 import com.ambient.tv.ui.common.LocalBrowseFocusReturnState
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 @Composable
@@ -135,7 +136,7 @@ fun SpotifyHomeScreen(
         delay(140)
         // The grid state was created while loading (no items yet): bring the saved tile into view first.
         val savedIndex = state.items.indexOfFirst { spotifyFocusId(it) == focusItemId }
-        if (!failed && savedIndex > 0) runCatching { gridState.scrollToItem(savedIndex) }
+        if (!failed && savedIndex > 0) runBestEffort { gridState.scrollToItem(savedIndex) }
         val requester = when {
             // With an error the header still offers sign-in or Now playing.
             failed -> if (!state.webAuthorized) signInFocusRequester else nowPlayingFocusRequester

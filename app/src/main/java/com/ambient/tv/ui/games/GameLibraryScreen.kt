@@ -95,6 +95,7 @@ import com.ambient.tv.ui.sound.LocalUiSoundPlayer
 import com.ambient.tv.ui.sound.rememberUiSoundAction
 import com.ambient.tv.ui.mobile.deviceDensityGridCells
 import com.ambient.tv.ui.mobile.deviceGridCells
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -289,7 +290,7 @@ fun GameLibraryScreen(
                     )
                     GameScanCancelButton {
                         model.cancelScan()
-                        if (!handheld) runCatching { controls.refreshFocus.requestFocus() }
+                        if (!handheld) runBestEffort { controls.refreshFocus.requestFocus() }
                     }
                 }
             }
@@ -527,8 +528,8 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
             },
             firstContentFocus = firstFocus,
             onReturnToContent = {
-                focusedId?.let { itemRequests[it] }?.let { runCatching { it.requestFocus() } }
-                    ?: runCatching { firstFocus.requestFocus() }
+                val requester = focusedId?.let { itemRequests[it] } ?: firstFocus
+                runBestEffort { requester.requestFocus() }
             },
             onSelect = { letter ->
                 val index = alphabetPositions[letter] ?: -1
@@ -541,7 +542,7 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
                         // back to an earlier letter while the finger is already moving on.
                         if (!handheld) {
                             withFrameNanos { }
-                            itemRequests[games[index].fileId]?.let { runCatching { it.requestFocus() } }
+                            itemRequests[games[index].fileId]?.let { runBestEffort { it.requestFocus() } }
                         }
                     }
                 }

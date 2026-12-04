@@ -69,6 +69,7 @@ import com.ambient.tv.R
 import com.ambient.tv.data.local.HomeRowDefinition
 import com.ambient.tv.data.local.homeSystemReady
 import com.ambient.tv.ui.common.*
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -96,9 +97,12 @@ internal fun SettingsHeaderRow(
             verticalAlignment = Alignment.Top,
             content = content,
         )
+        com.ambient.tv.notifications.NetworkStatusIcon(clockShown = clockVisible)
         if (clockVisible) {
             Spacer(Modifier.width(HeaderActionClockGapTv))
             HeaderClock(Modifier.align(Alignment.Top).testTag("settings-header-clock"), leadingPadding = 0.dp)
+            com.ambient.tv.notifications.NetworkStatusIcon(Modifier.align(Alignment.Top).padding(start = 8.dp),
+                slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER)
         }
     }
 }
@@ -268,7 +272,7 @@ internal fun SettingsHub(
             areaMenu -> areaFocus.getValue(area)
             else -> searchButtonFocus
         }
-        scope.launch { withFrameNanos { }; runCatching { target?.requestFocus() } }
+        scope.launch { withFrameNanos { }; runBestEffort { target?.requestFocus() } }
     }
     var searchLandingQuery by rememberSaveable(initialCategoryKey) {
         mutableStateOf(settingsShortcutWakeTarget(initialCategoryKey) ?: settingsShortcutGamesTarget(initialCategoryKey))
@@ -331,11 +335,11 @@ internal fun SettingsHub(
     suspend fun requestPanelContentFocus(attempts: Int = 24): Boolean {
         repeat(attempts) {
             withFrameNanos { }
-            runCatching { contentFocus.requestFocus() }
+            runBestEffort { contentFocus.requestFocus() }
             withFrameNanos { }
             if (panelHasFocus && !panelIsFocused) return true
             if (panelIsFocused) {
-                runCatching { focusManager.moveFocus(FocusDirection.Enter) }
+                runBestEffort { focusManager.moveFocus(FocusDirection.Enter) }
                 withFrameNanos { }
                 if (panelHasFocus && !panelIsFocused) return true
             }
@@ -390,6 +394,10 @@ internal fun SettingsHub(
                     append(' '); append(stringResource(R.string.settings_ui_render_resolution))
                     append(" ui render resolution auflösung aufloesung 1080p")
                 }
+            }
+            if (category == SettingsCategory.CLOCK) {
+                append(' '); append(stringResource(R.string.settings_network_icon))
+                append(" netzwerk network wlan wifi symbol icon vpn")
             }
             if (category == SettingsCategory.IMAGE) {
                 if (showSdrToHdr) {
@@ -480,7 +488,7 @@ internal fun SettingsHub(
                 scope.launch {
                     try {
                         withFrameNanos { }
-                        runCatching { parkFocus.requestFocus() }
+                        runBestEffort { parkFocus.requestFocus() }
                         back()
                         if (page == null && !focusLastPage()) requestPanelContentFocus()
                     } finally { parking = false }
@@ -500,7 +508,7 @@ internal fun SettingsHub(
         withFrameNanos { }
         when {
             areaMenu -> {
-                runCatching { areaFocus.getValue(area).requestFocus() }
+                runBestEffort { areaFocus.getValue(area).requestFocus() }
             }
             addingSystems -> {
                 if (returningFromPage) {
@@ -517,32 +525,32 @@ internal fun SettingsHub(
                     withFrameNanos { }
                     focused = runCatching { pageFocus.getValue(first).requestFocus() }.getOrDefault(false)
                 }
-                if (!focused) runCatching { contentFocus.requestFocus() }
+                if (!focused) runBestEffort { contentFocus.requestFocus() }
             }
             search -> {
                 if (returningFromPage) {
                     returningFromPage = false
                     if (focusLastPage()) return@LaunchedEffect
                 }
-                runCatching { searchFocus.requestFocus() }
+                runBestEffort { searchFocus.requestFocus() }
             }
             returningFromAdd -> {
                 returningFromAdd = false
                 if (showsAddRow) indexState.scrollToItem(visibleEntries.size)
                 if (!(showsAddRow && runCatching { addRowFocus.requestFocus() }.getOrDefault(false))) {
-                    runCatching { areaFocus.getValue(area).requestFocus() }
+                    runBestEffort { areaFocus.getValue(area).requestFocus() }
                 }
             }
             lastPage?.area == area -> {
                 if (focusLastPage()) return@LaunchedEffect
-                runCatching { areaFocus.getValue(area).requestFocus() }
+                runBestEffort { areaFocus.getValue(area).requestFocus() }
             }
             else -> {
                 indexState.scrollToItem(0)
                 val first = visibleEntries.firstOrNull()?.first
                 val focused = first != null && runCatching { pageFocus.getValue(first).requestFocus() }.getOrDefault(false)
                 if (!focused && !(showsAddRow && runCatching { addRowFocus.requestFocus() }.getOrDefault(false))) {
-                    runCatching { areaFocus.getValue(area).requestFocus() }
+                    runBestEffort { areaFocus.getValue(area).requestFocus() }
                 }
             }
         }
@@ -550,7 +558,7 @@ internal fun SettingsHub(
 
     fun openSearch() {
         if (search && page == null) {
-            runCatching { searchFocus.requestFocus() }
+            runBestEffort { searchFocus.requestFocus() }
             return
         }
         directEntry = false
@@ -590,8 +598,15 @@ internal fun SettingsHub(
         if (handheld) {
             // Keep the clock out of the narrow title/search row, including large type
             // and long dates. It follows the same visibility setting as other headers.
-            if (com.ambient.tv.ui.common.LocalClockSettings.current.inHeader || com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader) {
-                com.ambient.tv.ui.common.HeaderClock(Modifier.align(Alignment.End))
+            if (com.ambient.tv.notifications.rememberNetworkIconVisible() ||
+                com.ambient.tv.ui.common.LocalClockSettings.current.inHeader || com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader) {
+                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                    val clockShown = com.ambient.tv.ui.common.LocalClockSettings.current.inHeader ||
+                        com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader
+                    com.ambient.tv.notifications.NetworkStatusIcon(clockShown = clockShown)
+                    com.ambient.tv.ui.common.HeaderClock()
+                    com.ambient.tv.notifications.NetworkStatusIcon(slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER, clockShown = clockShown)
+                }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (showBack) androidx.compose.material3.IconButton(onClick = ::goBack) {
@@ -831,10 +846,10 @@ internal fun SettingsHub(
                         // row's left edge it returns to the current area in the settings menu, on
                         // every view of the panel; Back still closes a page.
                         fun focusAreaMenu() {
-                            if (!handheld) runCatching { areaFocus.getValue(area).requestFocus() }
+                            if (!handheld) runBestEffort { areaFocus.getValue(area).requestFocus() }
                         }
                         val before = focusedRect.rect()
-                        runCatching { contentFocus.saveFocusedChild() }
+                        runBestEffort { contentFocus.saveFocusedChild() }
                         if (focusManager.moveFocus(FocusDirection.Left)) {
                             // Geometric search also counts a narrower control in a lower row as "left"
                             // of a full-width row. Only a target sharing the row is a real move.
@@ -842,7 +857,7 @@ internal fun SettingsHub(
                                 withFrameNanos { }
                                 val after = focusedRect.rect()
                                 if (panelHasFocus && before != null && after != null && (after.top >= before.bottom || after.bottom <= before.top)) {
-                                    if (handheld) runCatching { contentFocus.restoreFocusedChild() } else focusAreaMenu()
+                                    if (handheld) runBestEffort { contentFocus.restoreFocusedChild() } else focusAreaMenu()
                                 }
                             }
                         } else if (panelHasFocus) focusAreaMenu()
@@ -910,7 +925,7 @@ internal fun SettingsHub(
                                                     scope.launch {
                                                         try {
                                                             withFrameNanos { }
-                                                            runCatching { parkFocus.requestFocus() }
+                                                            runBestEffort { parkFocus.requestFocus() }
                                                             openAddCatalog()
                                                             indexState.scrollToItem(0)
                                                             val first = addableSystems.firstOrNull()
@@ -1025,7 +1040,7 @@ internal fun SettingsHub(
                 onKeepEditing = ::dismissExitDialog,
             )
         } else {
-            LaunchedEffect(Unit) { withFrameNanos { }; runCatching { dialogFocus.requestFocus() } }
+            LaunchedEffect(Unit) { withFrameNanos { }; runBestEffort { dialogFocus.requestFocus() } }
             AppDialog(
                 onDismiss = ::dismissExitDialog,
                 title = stringResource(R.string.settings_leave_title),

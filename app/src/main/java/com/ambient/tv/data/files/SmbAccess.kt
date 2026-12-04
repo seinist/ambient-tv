@@ -1,5 +1,6 @@
 package com.ambient.tv.data.files
 
+import com.ambient.tv.util.runBestEffort
 import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.msfscc.FileAttributes
 import com.hierynomus.msfscc.fileinformation.FileIdBothDirectoryInformation
@@ -20,8 +21,8 @@ import java.util.concurrent.TimeUnit
 class SmbAccess : SmbProtocol {
     private class Lease(val client: SMBClient, val connection: Connection, val session: Session, val share: DiskShare) : Closeable {
         override fun close() {
-            runCatching { share.close() }; runCatching { session.close() }
-            runCatching { connection.close() }; runCatching { client.close() }
+            runBestEffort { share.close() }; runBestEffort { session.close() }
+            runBestEffort { connection.close() }; runBestEffort { client.close() }
         }
     }
     private class GuestLogin(val connection: Connection, val session: Session)
@@ -36,12 +37,12 @@ class SmbAccess : SmbProtocol {
         return try {
             GuestLogin(first, first.authenticate(AuthenticationContext.anonymous()))
         } catch (error: Exception) {
-            runCatching { first.close() }
+            runBestEffort { first.close() }
             val retry = client.connect(source.host, source.port)
             try {
                 GuestLogin(retry, retry.authenticate(AuthenticationContext.guest()))
             } catch (second: Exception) {
-                runCatching { retry.close() }
+                runBestEffort { retry.close() }
                 second.addSuppressed(error)
                 throw second
             }
@@ -67,7 +68,7 @@ class SmbAccess : SmbProtocol {
             require(share is DiskShare) { "Not a disk share" }
             return Lease(client, login.connection, login.session, share)
         } catch (error: Throwable) {
-            runCatching { session?.close() }; runCatching { connection?.close() }; runCatching { client.close() }; throw error
+            runBestEffort { session?.close() }; runBestEffort { connection?.close() }; runBestEffort { client.close() }; throw error
         } finally { auth.password.fill('\u0000') }
     }
     /**

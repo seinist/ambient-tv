@@ -155,7 +155,7 @@ class ControlContentTest {
     private fun textColor(label: String): Color {
         val layouts = mutableListOf<TextLayoutResult>()
         rule.onNodeWithText(label, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(layouts) }
         return layouts.single().layoutInput.style.color
     }
 }

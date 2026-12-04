@@ -96,6 +96,7 @@ import com.ambient.tv.ui.sound.rememberUiSoundAction
 import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.theme.menuFocusMotion
 import com.ambient.tv.ui.common.TvLazyColumn as LazyColumn
+import com.ambient.tv.util.runBestEffort
 
 /** One editable menu entry: the systems the television sidebar and the handheld menu both list. */
 internal data class MenuOrderItem(
@@ -413,7 +414,7 @@ internal fun MenuOrderDialog(
                         icon = Icons.Filled.SwapVert,
                         onClick = {
                             startMove(selected.id)
-                            rowFocus[selected.id]?.let { runCatching { it.requestFocus() } }
+                            rowFocus[selected.id]?.let { runBestEffort { it.requestFocus() } }
                         },
                         fillWidth = true,
                     )
