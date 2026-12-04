@@ -192,6 +192,7 @@ sealed interface HomeUiState {
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val connections: com.ambient.tv.connectivity.ServerConnections,
     private val appPreferences: AppPreferences,
     private val gameLibrary: com.ambient.tv.games.library.GameLibraryRepository,
     private val gameMetadata: dagger.Lazy<com.ambient.tv.games.metadata.GameMetadataRepository>,
@@ -849,7 +850,7 @@ class HomeViewModel @Inject constructor(
         if (jellyfinOnly) {
             if (!appPreferences.isJellyfinConfigured) { _uiState.value = HomeUiState.NotConfigured; return }
             launchLoad {
-                if (jellyfinConnectionManager.ensureConnected()) loadJellyfinLibrary()
+                if (connections.ensure("jellyfin", com.ambient.tv.connectivity.ConnectReason.START)) loadJellyfinLibrary()
                 else { availability.unreachable("jellyfin"); failOrContinue(HomeUiState.Offline(activeServerName())) }
             }
             return
@@ -857,7 +858,7 @@ class HomeViewModel @Inject constructor(
         if (embyOnly) {
             if (!appPreferences.isEmbyConfigured) { _uiState.value = HomeUiState.NotConfigured; return }
             launchLoad {
-                if (embyConnectionManager.ensureConnected()) loadEmbyLibrary()
+                if (connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.START)) loadEmbyLibrary()
                 else { availability.unreachable("emby"); failOrContinue(HomeUiState.Offline(activeServerName())) }
             }
             return
@@ -886,19 +887,19 @@ class HomeViewModel @Inject constructor(
         // A retry from an error screen shows the startup progress, not the old error, while it runs.
         if (_uiState.value !is HomeUiState.Loaded) _uiState.value = HomeUiState.LoadingLibrary
         // TVHeadend connects (and wakes) like the media servers; its rows load independently of this result.
-        if (appPreferences.isTvheadendConfigured) viewModelScope.launch { tvheadendConnectionManager.ensureConnected() }
+        if (appPreferences.isTvheadendConfigured) viewModelScope.launch { connections.ensure("tvheadend", com.ambient.tv.connectivity.ConnectReason.START) }
         launchLoad {
             if (!appPreferences.isConfigured && !appPreferences.isJellyfinConfigured && appPreferences.isEmbyConfigured) {
-                if (embyConnectionManager.ensureConnected()) loadEmbyLibrary()
+                if (connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.START)) loadEmbyLibrary()
                 else { availability.unreachable("emby"); failOrContinue(HomeUiState.Offline(activeServerName())) }
                 return@launchLoad
             }
             if (!appPreferences.isConfigured && appPreferences.isJellyfinConfigured) {
                 val connected = listOf(
-                    async { jellyfinConnectionManager.ensureConnected().also { if (it) loadJellyfinLibrary() else availability.unreachable("jellyfin") } },
+                    async { connections.ensure("jellyfin", com.ambient.tv.connectivity.ConnectReason.START).also { if (it) loadJellyfinLibrary() else availability.unreachable("jellyfin") } },
                     async {
                         if (!appPreferences.isEmbyConfigured) false
-                        else embyConnectionManager.ensureConnected()
+                        else connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.START)
                             .also { if (it) loadEmbyLibrary() else availability.unreachable("emby") }
                     },
                 ).awaitAll()
@@ -931,13 +932,13 @@ class HomeViewModel @Inject constructor(
                     }
                 }
             }
-            val plexConnected = async { connectionManager.ensureConnected() }
+            val plexConnected = async { connections.ensure("plex", com.ambient.tv.connectivity.ConnectReason.START) }
             val jellyfinConnected = async {
-                !plexOnly && appPreferences.isJellyfinConfigured && jellyfinConnectionManager.ensureConnected()
+                !plexOnly && appPreferences.isJellyfinConfigured && connections.ensure("jellyfin", com.ambient.tv.connectivity.ConnectReason.START)
                     .also { if (!it) availability.unreachable("jellyfin") }
             }
             val embyConnected = async {
-                !plexOnly && appPreferences.isEmbyConfigured && embyConnectionManager.ensureConnected()
+                !plexOnly && appPreferences.isEmbyConfigured && connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.START)
                     .also { if (!it) availability.unreachable("emby") }
             }
             val providerLoads = listOf(

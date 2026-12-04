@@ -3,9 +3,6 @@ package com.ambient.tv.launcher
 import android.content.Intent
 import com.ambient.tv.connectivity.PlaybackServerUnreachable
 import com.ambient.tv.data.local.AppPreferences
-import com.ambient.tv.server.EmbyConnectionManager
-import com.ambient.tv.server.JellyfinConnectionManager
-import com.ambient.tv.server.ServerConnectionManager
 import com.ambient.tv.ui.common.MediaSystem
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,10 +23,7 @@ import timber.log.Timber
 @Singleton
 class LauncherOpener @Inject constructor(
     private val preferences: AppPreferences,
-    private val plex: ServerConnectionManager,
-    private val jellyfin: JellyfinConnectionManager,
-    private val emby: EmbyConnectionManager,
-    private val tvheadendConnection: com.ambient.tv.server.TvheadendConnectionManager,
+    private val connections: com.ambient.tv.connectivity.ServerConnections,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
@@ -45,19 +39,16 @@ class LauncherOpener @Inject constructor(
             val playingBefore = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.metadata?.route
             val connected = runCatching {
                 when (request) {
-                    is LauncherIntents.Request.Title -> when (PlaybackServerUnreachable.mediaSystemForRatingKey(request.key)) {
-                        MediaSystem.PLEX -> plex.ensureConnected()
-                        MediaSystem.JELLYFIN -> jellyfin.ensureConnected()
-                        MediaSystem.EMBY -> emby.ensureConnected()
+                    is LauncherIntents.Request.Title -> when (val system = PlaybackServerUnreachable.mediaSystemForRatingKey(request.key)) {
+                        MediaSystem.PLEX, MediaSystem.JELLYFIN, MediaSystem.EMBY ->
+                            connections.ensure(system.key, com.ambient.tv.connectivity.ConnectReason.PLAY)
                         else -> false
                     }
                     // Live TV source ids start with their system; TVHeadend's own may be blank.
-                    is LauncherIntents.Request.Channel -> when (request.sourceId.substringBefore(':')) {
-                        "plex" -> plex.ensureConnected()
-                        "jellyfin" -> jellyfin.ensureConnected()
-                        "emby" -> emby.ensureConnected()
-                        else -> tvheadendConnection.ensureConnected()
-                    }
+                    is LauncherIntents.Request.Channel -> connections.ensure(
+                        request.sourceId.substringBefore(':').takeIf { it in setOf("plex", "jellyfin", "emby") } ?: "tvheadend",
+                        com.ambient.tv.connectivity.ConnectReason.PLAY,
+                    )
                 }
             }.onFailure { Timber.w(it, "Launcher open: connect failed") }.getOrDefault(false)
             val playingNow = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.metadata?.route
