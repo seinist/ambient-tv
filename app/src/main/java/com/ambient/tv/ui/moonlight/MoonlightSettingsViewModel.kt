@@ -60,6 +60,7 @@ class MoonlightSettingsViewModel @Inject constructor(
     private val libraryStore: MoonlightLibraryStore,
     private val catalogRepository: com.ambient.tv.moonlight.MoonlightCatalogRepository,
     private val engine: com.ambient.tv.moonlight.MoonlightStreamEngine,
+    private val wolManager: com.ambient.tv.wol.WolManager,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     private val mutable = MutableStateFlow(MoonlightSettingsUiState(
@@ -170,8 +171,15 @@ class MoonlightSettingsViewModel @Inject constructor(
         val pin = transport.newPairingPin()
         if (!pin.matches(Regex("[0-9]{4}"))) return
         mutable.update { it.copy(pairingBusy = true, pairingHostId = hostId, pairingPin = pin, error = null) }
+        val target = preferences.moonlightHosts.first { it.id == hostId }
         pairJob = viewModelScope.launch {
             try {
+                // On mobile data or in another Wi-Fi the PC's home address cannot answer: say so
+                // instead of a PIN that waits for a request Sunshine never receives.
+                if (wolManager.serverUnreachableFromHere(target.host)) {
+                    mutable.update { it.copy(error = context.getString(R.string.moonlight_pair_not_home)) }
+                    return@launch
+                }
                 val result = transport.pair(hostId, pin)
                 val error = when (result) {
                     is MoonlightPairResult.Paired, MoonlightPairResult.AlreadyPaired -> null
@@ -188,6 +196,10 @@ class MoonlightSettingsViewModel @Inject constructor(
                 throw cancel
             } catch (_: SecurityException) {
                 mutable.update { it.copy(error = context.getString(R.string.moonlight_identity_changed)) }
+            } catch (_: com.ambient.tv.moonlight.MoonlightUnreachableException) {
+                mutable.update { it.copy(error = context.getString(R.string.moonlight_pair_no_answer)) }
+            } catch (_: com.ambient.tv.moonlight.MoonlightTlsException) {
+                mutable.update { it.copy(error = context.getString(R.string.moonlight_pair_tls)) }
             } catch (_: Exception) {
                 mutable.update { it.copy(error = context.getString(R.string.moonlight_pair_failed)) }
             } finally {
@@ -250,6 +262,19 @@ class MoonlightSettingsViewModel @Inject constructor(
 
     fun discover() {
         if (!preferences.moonlightEnabled || scanJob?.isActive == true) return
+        // Sunshine announces itself only inside the same Wi-Fi/LAN, and Android 17 hides that
+        // network without the local network permission: say which one is missing.
+        val blocked = when {
+            !com.ambient.tv.util.LocalNetworkAccess.isGranted(context) -> R.string.local_network_missing
+            !hasLocalNetwork() -> R.string.moonlight_discovery_no_lan
+            else -> null
+        }
+        com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "PC search: start (permission=" +
+            com.ambient.tv.util.LocalNetworkAccess.isGranted(context) + ", lan=" + hasLocalNetwork() + ")")
+        if (blocked != null) {
+            mutable.update { it.copy(discovered = emptyList(), error = context.getString(blocked)) }
+            return
+        }
         scanJob = viewModelScope.launch {
             mutable.update { it.copy(scanning = true, discovered = emptyList(), error = null) }
             try {
@@ -265,11 +290,29 @@ class MoonlightSettingsViewModel @Inject constructor(
                 // Expected bounded discovery window.
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "PC search failed: ${error.javaClass.simpleName}")
                 mutable.update { it.copy(error = context.getString(R.string.moonlight_discovery_failed)) }
             } finally {
-                mutable.update { it.copy(scanning = false) }
+                val found = mutable.value.discovered.size
+                com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "PC search: $found found")
+                mutable.update {
+                    it.copy(scanning = false,
+                        error = it.error ?: context.getString(R.string.moonlight_discovery_none).takeIf { found == 0 })
+                }
             }
+        }
+    }
+
+    /** A Wi-Fi or Ethernet network: mDNS never crosses mobile data or a VPN. */
+    @Suppress("DEPRECATION")
+    private fun hasLocalNetwork(): Boolean {
+        val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        return connectivity.allNetworks.any { network ->
+            connectivity.getNetworkCapabilities(network)?.let {
+                it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                    it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+            } == true
         }
     }
 }

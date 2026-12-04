@@ -38,3 +38,18 @@ internal fun moonlightDiagnosticReport(metrics: MoonlightStreamMetrics, displayH
         appendLine("input_oldest_hist=${metrics.inputOldestHistogram.joinToString(",")} input_latest_hist=${metrics.inputLatestHistogram.joinToString(",")} input_operation_hist=${metrics.inputOperationHistogram.joinToString(",")}")
         appendLine("Decoder/Surface observations only; not physical display or input-to-photon measurements.")
     }
+
+/** The TLS library's reason for a failed pairing handshake, without addresses or pointers. */
+internal fun pairingTlsDetail(error: Throwable): String? {
+    val text = generateSequence(error) { it.cause }.take(4)
+        .mapNotNull { it.message?.takeIf(String::isNotBlank) }
+        .lastOrNull() ?: return null
+    // OpenSSL codes such as "error:10000416:SSL routines:…" stay; pointers and addresses do not.
+    return text
+        .replace(Regex("0x[0-9a-fA-F]+"), "0x…")
+        .replace(Regex("\\b\\d{1,3}(\\.\\d{1,3}){3}\\b"), "<ip>")
+        .replace(Regex("(?<![\\w:])\\[?(?:[0-9a-fA-F]{0,4}:){2,}[0-9a-fA-F]{0,4}\\]?(%\\w+)?(?![\\w:])"), "<addr>")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .take(240)
+}
