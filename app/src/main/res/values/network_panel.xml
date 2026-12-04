@@ -65,7 +65,6 @@
     <string name="settings_server_wake_rule_hint">Applies to every service on this server. A wake started by one service is shared by all.</string>
     <string name="settings_server_wake_needs_mac">Enter the MAC address first.</string>
     <string name="settings_server_vpn">Reach through VPN</string>
-    <string name="settings_server_vpn_hint">Routes every media service on this server through WireGuard.</string>
     <string name="settings_wol_wait">Longest wait while waking</string>
     <string name="settings_wol_wait_hint">How long the app waits for a woken server. Wake packets are repeated within this time.</string>
     <string name="settings_wol_wait_value">%1$d s</string>

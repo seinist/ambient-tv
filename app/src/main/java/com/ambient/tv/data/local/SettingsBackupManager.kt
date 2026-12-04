@@ -267,6 +267,10 @@ data class SettingsBackup(
     val wolRetryCount: Int = com.ambient.tv.wol.WOL_RETRY_COUNT_DEFAULT,
     /** Since schema 82: optional WOL on opening a specific offline media system. */
     val wakeOnOpenSystems: Set<String> = emptySet(),
+    /** User-chosen server names by machine key; null (older backups) keeps the device's names. */
+    val serverNames: Map<String, String>? = null,
+    /** Network icon beside clock and weather; null (older backups) keeps the device's choice. */
+    val networkIconMode: String? = null,
     val homeRows: List<HomeRowDefinition>? = null,
     val systemHomeHiddenRows: Set<String> = AppPreferences.DEFAULT_SYSTEM_HOME_HIDDEN_ROWS,
     val libraryPreferences: Map<String, String> = emptyMap(),
@@ -614,6 +618,8 @@ class SettingsBackupManager @Inject constructor(
             introAnimationKey = preferences.introAnimationKey,
             wolRetryCount = preferences.wolRetryCount,
             wakeOnOpenSystems = preferences.wakeOnOpenSystems,
+            serverNames = preferences.serverNames,
+            networkIconMode = preferences.networkIconMode,
             homeRows = preferences.homeRows,
             systemHomeHiddenRows = preferences.systemHomeHiddenRows,
             libraryPreferences = preferences.portableLibraryPreferences(),
@@ -1179,6 +1185,8 @@ class SettingsBackupManager @Inject constructor(
         preferences.mpvImageExplicitChoice = backup.schemaVersion >= 68 && backup.mpvImageExplicitChoice
         preferences.wolRetryCount = backup.wolRetryCount
         if (restoreWakeOnOpen) preferences.wakeOnOpenSystems = backup.wakeOnOpenSystems
+        backup.serverNames?.let { preferences.serverNames = it }
+        backup.networkIconMode?.let { preferences.networkIconMode = it }
         if (backup.homeRows != null) preferences.homeRows = backup.homeRows
         else preferences.resetHomeRowsToLegacy()
         preferences.systemHomeHiddenRows = backup.systemHomeHiddenRows

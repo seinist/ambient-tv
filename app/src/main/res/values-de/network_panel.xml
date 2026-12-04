@@ -65,7 +65,6 @@
     <string name="settings_server_wake_rule_hint">Gilt für alle Dienste dieses Servers. Ein Weckvorgang wird von allen Diensten geteilt.</string>
     <string name="settings_server_wake_needs_mac">Zuerst die MAC-Adresse eintragen.</string>
     <string name="settings_server_vpn">Über VPN erreichen</string>
-    <string name="settings_server_vpn_hint">Leitet alle Mediendienste dieses Servers über WireGuard.</string>
     <string name="settings_wol_wait">Längste Wartezeit beim Wecken</string>
     <string name="settings_wol_wait_hint">So lange wartet die App auf einen geweckten Server. Weckpakete werden in dieser Zeit wiederholt.</string>
     <string name="settings_wol_wait_value">%1$d s</string>

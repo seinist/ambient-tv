@@ -93,28 +93,52 @@ class WakeOnLan {
             if (manual) return false
             throw java.net.SocketTimeoutException("Wake not possible from this network")
         }
+        // One wake per machine: a NAS share on the Plex/Jellyfin server joins a wake that one of
+        // its services (or a button) already runs instead of sending its own packets.
+        val registry = com.ambient.tv.wol.MachineWakeSessions.registry
+        registry.current(machine)?.let { running ->
+            val awake = registry.await(running) == com.ambient.tv.wol.MachineWakeResult.AWAKE &&
+                awaitOnline(source, window)
+            if (awake) { rememberOnline(source); return true }
+            if (manual) return false
+            throw java.net.SocketTimeoutException("Wake timeout")
+        }
         if (manual) {
             if (!notices.tryBegin(machine, "files", source.name, member, budget)) return false
         } else notices.begin(machine, "files", source.name, member, budget)
         return withCancellableWake(machine) {
         try {
-        val ready = wakeWithRetries(
-            retries = retryCount(),
-            windowMs = source.wolWaitSeconds.coerceIn(10, 180) * 1000L,
-            pollMs = 1500L,
-            send = { attempt ->
-                send(
-                    mac = source.wolMac,
-                    broadcast = source.wolBroadcast,
-                    port = source.wolPort,
-                    wireGuardHost = source.host.takeIf { source.wireGuard },
-                    retry = manual || attempt > 0,
-                )
-            },
-            reachable = { online(source) },
-            onAnswered = { wolManager?.machineAnswered(source.wolMac) },
-            onSent = { attempt, attempts -> notices.sent(machine, attempt, attempts, window) },
-        )
+        val session = registry.start(machine, budget) { report ->
+            val cycles = com.ambient.tv.wol.wakeCycles(retryCount())
+            val answered = wakeWithRetries(
+                retries = retryCount(),
+                windowMs = window,
+                pollMs = 1500L,
+                send = { attempt ->
+                    send(
+                        mac = source.wolMac,
+                        broadcast = source.wolBroadcast,
+                        port = source.wolPort,
+                        wireGuardHost = source.host.takeIf { source.wireGuard },
+                        retry = manual || attempt > 0,
+                    )
+                },
+                reachable = { online(source) },
+                onAnswered = { wolManager?.machineAnswered(source.wolMac) },
+                onSent = { attempt, attempts ->
+                    report(attempt + 1, cycles, window)
+                    notices.sent(machine, attempt, attempts, window)
+                },
+            )
+            if (answered) com.ambient.tv.wol.MachineWakeResult.AWAKE else com.ambient.tv.wol.MachineWakeResult.TIMED_OUT
+        }
+        val ready = try {
+            registry.await(session) == com.ambient.tv.wol.MachineWakeResult.AWAKE && awaitOnline(source, window)
+        } catch (cancelled: CancellationException) {
+            // This wake was cancelled: its packets and wait stop as well.
+            session.cancel()
+            throw cancelled
+        }
         if (!ready) throw java.net.SocketTimeoutException("Wake timeout")
         rememberOnline(source)
         notices.finish(machine, "files", success = true, member = member)
@@ -131,6 +155,16 @@ class WakeOnLan {
 
     /** Light TCP probe used by resume connectivity. */
     suspend fun isReachable(source: FileSource): Boolean = online(source)
+
+    /** After its machine woke, the share's own service may need a moment longer. */
+    private suspend fun awaitOnline(source: FileSource, windowMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + windowMs
+        while (true) {
+            if (online(source)) return true
+            if (System.currentTimeMillis() >= deadline) return false
+            kotlinx.coroutines.delay(1_500L)
+        }
+    }
 
     suspend fun send(
         mac: String,

@@ -2070,18 +2070,6 @@ private fun LanguageChoiceRow(
 }
 
 /** Automatic wake can only be switched while a usable MAC address is entered for that system. */
-@Composable
-internal fun AutoWakeRow(title: String, hint: String?, macAddress: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val macValid = remember(macAddress) { isUsableWakeMac(macAddress) }
-    TvSettingRow(
-        title,
-        if (macValid) hint else stringResource(R.string.settings_auto_wake_needs_mac),
-        checked && macValid,
-        onCheckedChange,
-        enabled = macValid,
-    )
-}
-
 internal fun isUsableWakeMac(macAddress: String): Boolean =
     runCatching { com.ambient.tv.data.files.WakeOnLan.packet(macAddress.trim()) }.isSuccess
 
