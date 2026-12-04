@@ -70,4 +70,7 @@
     <string name="settings_wol_wait_value">%1$d s</string>
     <string name="settings_known_server">Vorhandenen Server verwenden</string>
     <string name="settings_known_server_hint">Optional: übernimmt Adresse und Wecken eines Servers, den du schon eingerichtet hast. Port und Anmeldung bleiben eigene Angaben dieses Systems.</string>
+    <string name="settings_server_wait_default">Standard (%1$d s)</string>
+    <string name="settings_server_wait_hint">So lange wartet die App auf diesen Server, nachdem sie ihn geweckt hat. Weckpakete werden in dieser Zeit wiederholt.</string>
+    <string name="settings_wol_wait_all">Standard-Wartezeit beim Wecken</string>
 </resources>

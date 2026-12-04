@@ -253,6 +253,22 @@ private fun WakeGroupCard(group: WakeHostGroup, viewModel: SettingsViewModel, ui
                     )
                 },
             )
+            val waits by viewModel.serverWolRetries.collectAsState()
+            val ownWait = waits[machineKey]
+            SettingsSelect(
+                label = stringResource(R.string.settings_wol_wait),
+                description = stringResource(R.string.settings_server_wait_hint),
+                options = listOf<Int?>(null).plus(com.ambient.tv.wol.WOL_RETRY_COUNTS).map { count ->
+                    SettingsSelectOption(
+                        text = if (count == null) stringResource(R.string.settings_server_wait_default,
+                            (com.ambient.tv.wol.wakeBudgetMs(uiState.wolRetryCount, SERVICE_WAKE_WINDOW_MS) / 1000).toInt())
+                        else stringResource(R.string.settings_wol_wait_value,
+                            (com.ambient.tv.wol.wakeBudgetMs(count, SERVICE_WAKE_WINDOW_MS) / 1000).toInt()),
+                        selected = ownWait == count,
+                        onClick = { viewModel.setServerWakeWait(group, count) },
+                    )
+                },
+            )
             val vpnMembers = group.members.filter { it.kind.isMediaServer }
             if (uiState.wireGuardSummary.isNotBlank() && vpnMembers.isNotEmpty()) {
                 WireGuardSystemSwitch(
@@ -316,7 +332,7 @@ private fun NasWakeDetails(
 @Composable
 private fun WolRetrySetting(selected: Int, onSelect: (Int) -> Unit) {
     SettingsSelect(
-        label = stringResource(R.string.settings_wol_wait),
+        label = stringResource(R.string.settings_wol_wait_all),
         description = stringResource(R.string.settings_wol_wait_hint),
         options = com.ambient.tv.wol.WOL_RETRY_COUNTS.map { count ->
         SettingsSelectOption(
