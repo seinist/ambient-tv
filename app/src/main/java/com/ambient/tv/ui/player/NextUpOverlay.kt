@@ -4,7 +4,6 @@ import com.ambient.tv.ui.common.requestHeaders
 import coil3.request.crossfade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.runtime.key
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -105,19 +104,27 @@ internal fun NextUpOverlay(
         }.focusGroup()
     val countdownTrack: @Composable () -> Unit = {
         // The label is intentionally rounded; the bar follows the millisecond clock.
-        key(candidate.source, candidate.mediaId, creditsCountdown, leadSeconds, countdownSeekVersion, countdownPlaying) {
-            val target = nextUpProgressFraction(remainingMs, leadSeconds)
-            val running = countdownPlaying && interactive && target > 0f
-            val animated = remember { androidx.compose.animation.core.Animatable(target) }
-            // The transport clock arrives about twice a second. Chasing each sample with a short
-            // tween moved the bar in visible steps; instead it runs continuously to zero and each
-            // sample only corrects its speed.
-            androidx.compose.runtime.LaunchedEffect(running, remainingMs, leadSeconds) {
-                if (!running || nextUpCountdownNeedsSnap(animated.value, target, leadSeconds)) animated.snapTo(target)
-                if (running) animated.animateTo(0f, tween(nextUpCountdownRunMs(remainingMs), easing = LinearEasing))
+        // A seek or another countdown starts a new bar; play/pause does not (it holds and resumes).
+        key(candidate.source, candidate.mediaId, creditsCountdown, leadSeconds, countdownSeekVersion) {
+            val clock = remember { NextUpCountdownClock(remainingMs) }
+            val progress = remember { androidx.compose.runtime.mutableFloatStateOf(nextUpProgressFraction(remainingMs, leadSeconds)) }
+            val running = countdownPlaying && interactive && remainingMs > 0L
+            // Samples only steer the clock (see NextUpCountdownClock); frames move the bar.
+            androidx.compose.runtime.SideEffect { clock.sample(remainingMs) }
+            androidx.compose.runtime.LaunchedEffect(running) {
+                if (!running) {
+                    clock.hold()
+                    progress.floatValue = nextUpProgressFraction(clock.displayedMs.toLong(), leadSeconds)
+                    return@LaunchedEffect
+                }
+                clock.restart()
+                // Keeps running at zero: a later large correction (no seek) must still show.
+                while (true) {
+                    val shown = androidx.compose.runtime.withFrameNanos(clock::frame)
+                    progress.floatValue = nextUpProgressFraction(kotlin.math.ceil(shown).toLong(), leadSeconds)
+                }
             }
-            // Read in the track's layout phase (as on main): no recomposition per frame.
-            val progress = animated.asState()
+            // Read in the track's layout phase: no recomposition per frame.
             PlayerOsdProgressTrack(progress = progress, modifier = Modifier.fillMaxWidth())
         }
     }
