@@ -40,6 +40,14 @@ internal fun orderedHomeRowKeys(
     return groups.keys.sortedBy { order[groups[it]] ?: Int.MAX_VALUE }
 }
 
+/**
+ * Systems whose Home shelves hide while unavailable: only web feeds (no internet, no use).
+ * A media server, TVHeadend or RomM keeps its saved shelves in place while it is offline or
+ * waking, so nothing on Home jumps when a server sleeps, wakes or stays down.
+ */
+internal fun homeHiddenSystems(unavailable: Set<String>): Set<String> =
+    unavailable.filterTo(hashSetOf()) { it in com.ambient.tv.data.browse.ONLINE_SERVICE_KEYS }
+
 /** Availability only affects visibility, never the saved source data or other shelves. */
 internal fun homeRowVisible(rowId: String, unavailable: Set<String>, systemActive: (String) -> Boolean): Boolean {
     if (rowId == HOME_PROGRAMME_REMINDER_ROW) return true
@@ -64,4 +72,35 @@ internal fun homeRowKeySources(
             put(HOME_OFFLINE_ROW_PREFIX + system, "$system.${first.contentKey}")
         }
     }
+}
+
+/** Editor position of every Home row key (rows of one widget share it); unknown keys go last. */
+internal fun homeRowKeyOrder(
+    definitions: List<HomeRowDefinition>,
+    keySources: Map<String, String>,
+): (String) -> Int {
+    val order = definitions.filter { it.enabled }.distinctBy { it.system to it.contentKey }.withIndex()
+        .associate { "${it.value.system}.${it.value.contentKey}" to it.index }
+    return { key -> keySources[key]?.let(order::get) ?: Int.MAX_VALUE }
+}
+
+/**
+ * Editor position of the first row that can be used right now (or of the first row when none
+ * can). Fixing it also keeps a row that arrives later with an earlier place from becoming the
+ * start: it joins the ring just above the start row instead of pulling the view up.
+ */
+internal fun homeStartRowAnchor(rowKeys: List<String>, order: (String) -> Int, unusable: (String) -> Boolean): Int? {
+    val first = rowKeys.firstOrNull { !unusable(it) } ?: rowKeys.firstOrNull() ?: return null
+    return order(first).takeIf { it != Int.MAX_VALUE }
+}
+
+/**
+ * Starts the ring at [anchor] (an editor position) without changing any neighbour. Rows that
+ * arrive later fall into their editor place; the anchor's own row may be gone meanwhile.
+ */
+internal fun rotateHomeRowKeys(rowKeys: List<String>, order: (String) -> Int, anchor: Int?): List<String> {
+    if (anchor == null || rowKeys.size < 2) return rowKeys
+    val start = rowKeys.indexOfFirst { order(it) >= anchor }
+    if (start <= 0) return rowKeys
+    return rowKeys.subList(start, rowKeys.size) + rowKeys.subList(0, start)
 }

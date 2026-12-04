@@ -7,6 +7,11 @@ package com.ambient.tv.ui.home
  * the media-server cache when a media server is configured, and a short quiet period without
  * further publications from the other sources. It never waits for the network, a server check
  * or a wake-up, and [CAP_MS] bounds it. Later network results update their shelves in place.
+ *
+ * One exception, bounded by [START_CAP_MS]: while the server behind the leading Home rows is
+ * still being checked, the start row cannot be chosen yet (a sleeping server should not be the
+ * row a visit opens on). The ambient start scene stays a moment longer instead of opening on
+ * that server's row and moving away from it afterwards.
  */
 internal class HomeColdStartReveal {
     var active = false
@@ -35,10 +40,11 @@ internal class HomeColdStartReveal {
     }
 
     /** Advances the clock; true once the held rows should be shown. */
-    fun advance(stepMs: Long): Boolean {
+    fun advance(stepMs: Long, startPending: Boolean = false): Boolean {
         if (!active) return false
         elapsedMs += stepMs
-        return ready()
+        if (elapsedMs >= START_CAP_MS) return true
+        return ready() && !startPending
     }
 
     private fun ready(): Boolean {
@@ -56,5 +62,6 @@ internal class HomeColdStartReveal {
         const val STEP_MS = 25L
         const val QUIET_MS = 250L
         const val CAP_MS = 1_500L
+        const val START_CAP_MS = 2_500L
     }
 }

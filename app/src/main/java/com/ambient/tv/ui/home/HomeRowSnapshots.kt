@@ -2,6 +2,7 @@ package com.ambient.tv.ui.home
 
 import com.ambient.tv.data.browse.BrowseDiskStore
 import com.ambient.tv.data.browse.BrowseScopes
+import com.ambient.tv.data.browse.displayArtworkUrl
 import com.ambient.tv.data.browse.displayOnly
 import com.ambient.tv.data.browse.encodeBrowseJson
 import com.ambient.tv.data.local.AppPreferences
@@ -27,6 +28,28 @@ internal data class HomeRowDisplaySnapshot(
         if (items.isEmpty()) return null
         return ContentRowData(title, items, runCatching { MediaTileStyle.valueOf(style) }.getOrDefault(MediaTileStyle.LANDSCAPE),
             id, showDescription)
+    }
+}
+
+/**
+ * The backdrop Home opened on last time, shown the moment Home starts again (before any row is
+ * ready) so a cold start begins with the familiar scene instead of placeholders. Display data
+ * only: artwork URLs are stripped of credentials like every saved shelf.
+ */
+@Serializable
+internal data class HomeStartScene(
+    val key: String,
+    val title: String,
+    val artworkUrl: String? = null,
+    val artworkIsLogo: Boolean = false,
+) {
+    fun asHero(): HomeHeroContent = HomeHeroContent(key = key, title = title, artworkUrl = artworkUrl,
+        artworkIsLogo = artworkIsLogo)
+
+    companion object {
+        fun of(hero: HomeHeroContent): HomeStartScene? = hero.artworkUrl
+            ?.takeUnless { hero.artworkIsLogo }
+            ?.let { HomeStartScene(hero.key, hero.title, it) }
     }
 }
 
@@ -60,6 +83,18 @@ class HomeRowSnapshots @Inject constructor(
         }
     }
 
+    internal suspend fun readStartScene(): HomeStartScene? =
+        disk.read(START_SCENE_SCOPE, START_SCENE_KEY)[START_SCENE_KEY]?.let { raw ->
+            runCatching { json.decodeFromString<HomeStartScene>(raw) }.getOrNull()
+        }?.takeIf { it.artworkUrl != null }
+
+    internal fun saveStartScene(scene: HomeStartScene) {
+        disk.put(START_SCENE_SCOPE, START_SCENE_KEY, { true }) {
+            val artwork = displayArtworkUrl(scene.artworkUrl)
+            encodeBrowseJson(json, scene.copy(artworkUrl = artwork))
+        }
+    }
+
     /** A successful empty response stores a tombstone; a failed fetch leaves the old row. */
     fun save(system: String, id: String, row: ContentRowData?) {
         val scope = namespace(system)
@@ -70,5 +105,10 @@ class HomeRowSnapshots @Inject constructor(
         disk.put(scope, id, { namespace(system) == scope }) {
             encodeBrowseJson(json, snapshot.copy(items = snapshot.items.map { it.displayOnly() }))
         }
+    }
+
+    private companion object {
+        const val START_SCENE_SCOPE = "home-start-scene-v1"
+        const val START_SCENE_KEY = "hero"
     }
 }

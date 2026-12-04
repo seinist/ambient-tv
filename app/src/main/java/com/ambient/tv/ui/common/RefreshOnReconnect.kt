@@ -16,6 +16,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.ambient.tv.data.browse.BrowseReconnects
 import com.ambient.tv.data.browse.BrowseRefreshObservation
 import com.ambient.tv.data.browse.browseReconnectVersion
+import com.ambient.tv.data.browse.browseRecoveredSources
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -38,7 +39,16 @@ interface BrowseReconnectEntryPoint {
  * ViewModel starts a fresh entry as well. Auxiliary components keep [RefreshOnReconnect] instead.
  */
 @Composable
-fun RefreshOnEnterAndReconnect(sources: Set<String>, onRefresh: () -> Unit) {
+fun RefreshOnEnterAndReconnect(sources: Set<String>, onRefresh: () -> Unit) =
+    RefreshOnEnterAndReconnect(sources, onReconnect = null, onRefresh = onRefresh)
+
+/** Like the entry/reconnect owner above; [onReconnect] receives only the recovered sources. */
+@Composable
+fun RefreshOnEnterAndReconnect(
+    sources: Set<String>,
+    onReconnect: ((Set<String>) -> Unit)?,
+    onRefresh: () -> Unit,
+) {
     val context = LocalContext.current
     val reconnects = remember(context) {
         EntryPointAccessors.fromApplication(context.applicationContext, BrowseReconnectEntryPoint::class.java).browseReconnects()
@@ -46,16 +56,26 @@ fun RefreshOnEnterAndReconnect(sources: Set<String>, onRefresh: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val currentSources = rememberUpdatedState(sources.toSet())
     val refresh = rememberUpdatedState(onRefresh)
+    val reconnect = rememberUpdatedState(onReconnect)
     LaunchedEffect(reconnects, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             // A historical or simultaneous recovery is covered by this same entry, not a second load.
             val entrySources = currentSources.value
-            val observation = BrowseRefreshObservation(entrySources, reconnects.prepareEntry(entrySources))
+            val entryRevisions = reconnects.prepareEntry(entrySources)
+            val observation = BrowseRefreshObservation(entrySources, entryRevisions)
+            var previous = entryRevisions
             refresh.value()
             combine(snapshotFlow { currentSources.value }, reconnects.revisions) { watched, revisions ->
                 watched to revisions
             }.collect { (watched, revisions) ->
-                if (observation.changed(watched, revisions)) refresh.value()
+                if (observation.changed(watched, revisions)) {
+                    // A destination that can reload single sources gets only the recovered ones;
+                    // the others keep their rows instead of reloading everything again.
+                    val targeted = reconnect.value
+                    if (targeted == null) refresh.value()
+                    else targeted(browseRecoveredSources(previous, revisions, watched))
+                }
+                previous = revisions
             }
         }
     }
