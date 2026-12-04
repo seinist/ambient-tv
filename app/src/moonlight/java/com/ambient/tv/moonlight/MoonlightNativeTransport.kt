@@ -79,10 +79,11 @@ class MoonlightNativeTransport @Inject constructor(
         val host = requireHost(hostId)
         val epoch = trust.epoch(hostId)
         if (trust.isPaired(hostId)) return@withLock MoonlightPairResult.AlreadyPaired
-        // A client key that cannot sign for TLS 1.3 fails the last, HTTPS pairing step.
+        // A Keystore client key fails the last, HTTPS pairing step on devices whose KeyMint refuses
+        // the raw RSA operation TLS needs; an unused one is replaced (see MoonlightKeystoreCryptoProvider).
         val legacyInUse = prefs.moonlightHosts.any { trust.isPaired(it.id) }
         if (withContext(Dispatchers.IO) { clientIdentity.retireUnusedLegacyIdentity(legacyInUse) }) {
-            timber.log.Timber.tag("moonlight").i("Pairing: replaced the unused v1 client key with a TLS-capable key")
+            timber.log.Timber.tag("moonlight").i("Pairing: replaced an unused Keystore client key with a software TLS key")
         }
         val result = withHttp(host, null, stage = "pair") { http ->
             val raw = http.getServerInfo(false)
