@@ -161,6 +161,7 @@ class VlcPlaybackController(
     private val missingVideoProgress = com.ambient.tv.ui.player.MissingVideoProgress()
     private var lastPictureCheckMs = 0L
     private var lastPictureCounter: Int? = null
+    private var lastPictureCounters: VlcPictureCounters? = null
     private var pictureCounterGeneration = -1
     private val startupConstructionAt = System.nanoTime()
     private var initialOpenReported = false
@@ -972,6 +973,16 @@ class VlcPlaybackController(
                 renderSurfaceSize = null
                 // A surviving SurfaceView may get an entirely new native window.
                 invalidateVulkanProbe()
+                // The window is valid only until this callback returns. Without this the GL
+                // vout kept swapping into the abandoned BufferQueue (Philips TA1: every 80 ms),
+                // never closed, and the later native stop timed out after 15 s (quarantine).
+                if (!released && !nativeCommandsBlocked() && !VlcNativeRetirement.isQuarantined) {
+                    Timber.i("AV-AUDIT VLC surfaceDestroyed: disabling video before the window goes (track=%d)",
+                        trackAccess.videoTrack)
+                    trackAccess.videoTrack.takeIf { it >= 0 }?.let { detachedVideoTrack = it }
+                    runCatching { player.setVideoTrackEnabled(false) }
+                        .onFailure { Timber.w(it, "VLC video disable on surfaceDestroyed failed") }
+                }
             }
         }
     }
@@ -2269,7 +2280,9 @@ class VlcPlaybackController(
             attachedView?.holder?.surface?.isValid != true ||
             trackAccess.currentVideoTrack == null || trackAccess.currentAudioTrack == null) return null
         val counters = readRuntimeCounters {
-            VlcMediaCounterReader.int(it, "displayedPictures") to VlcMediaCounterReader.int(it, "playedAbuffers")
+            // displayedPictures stays 0 on some MediaCodec direct-render devices; decoded pictures stand in.
+            (VlcMediaCounterReader.int(it, "displayedPictures")?.takeIf { n -> n > 0 }
+                ?: VlcMediaCounterReader.int(it, "decodedVideo")) to VlcMediaCounterReader.int(it, "playedAbuffers")
         } ?: return null
         val frames = counters.first?.toLong() ?: return null
         return com.ambient.tv.ui.player.LiveSyncSample(android.os.SystemClock.elapsedRealtime(),
@@ -2290,18 +2303,30 @@ class VlcPlaybackController(
             com.ambient.tv.ui.player.PlaybackOutputTransition.active()) {
             missingVideoProgress.reset()
             lastPictureCounter = null
+            lastPictureCounters = null
             return
         }
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastPictureCheckMs < 1_000L) return
         lastPictureCheckMs = now
         val generation = frameDropSampleGeneration()
-        if (pictureCounterGeneration != generation) { lastPictureCounter = null; pictureCounterGeneration = generation }
-        val frames = readRuntimeCounters { VlcMediaCounterReader.int(it, "displayedPictures") }
-        val missing = if (trackAccess.currentVideoTrack == null) true
-            else frames?.let { it == 0 || lastPictureCounter == it }
+        if (pictureCounterGeneration != generation) { lastPictureCounter = null; lastPictureCounters = null; pictureCounterGeneration = generation }
+        val counters = readRuntimeCounters {
+            VlcPictureCounters(
+                displayed = VlcMediaCounterReader.int(it, "displayedPictures"),
+                decodedVideo = VlcMediaCounterReader.int(it, "decodedVideo"),
+                decodedAudio = VlcMediaCounterReader.int(it, "decodedAudio"),
+                playedAudio = VlcMediaCounterReader.int(it, "playedAbuffers"),
+            )
+        }
+        val frames = counters?.displayed
+        val missing = vlcPictureMissing(trackAccess.currentVideoTrack != null, counters, lastPictureCounters)
+        if (missing != false) Timber.w("VLC picture check missing=%s counters=%s previous=%s track=%s position=%d vulkan=%s",
+            missing, counters, lastPictureCounters, trackAccess.currentVideoTrack != null, confirmedPlaybackTimeMs(), vulkanOutput)
         lastPictureCounter = frames
+        lastPictureCounters = counters
         if (missingVideoProgress.observe(now, confirmedPlaybackTimeMs(), generation.toLong(), missing)) {
+            Timber.w("VLC expected picture missing: reporting video decoder failure (counters=%s)", counters)
             if (vulkanOutput) { fallbackVulkan("no_video_frames"); missingVideoProgress.reset(); return }
             player.pause() // do not clear desiredPlayWhenReady during automatic recovery
             errorMessage = context.getString(R.string.player_error_video_decoder)

@@ -59,7 +59,10 @@ internal fun readFrameDrops(handle: PlaybackHandle?): FrameDropReading {
         )
         is VlcPlaybackController -> handle.runtimeStats()?.let {
             FrameDropReading(
-                dropped = it.lostPictures?.toLong(), rendered = it.displayedPictures?.toLong(),
+                dropped = it.lostPictures?.toLong(),
+                // Some MediaTek devices never count displayed pictures with MediaCodec direct
+                // rendering; decoded pictures then stand in instead of reporting -fps.
+                rendered = (it.displayedPictures?.takeIf { n -> n > 0 } ?: it.decodedVideo)?.toLong(),
                 positionMs = status.positionMs, playing = playing && handle.frameDropSampleReady(),
                 fps = handle.targetVideoFps(it.videoFps), speed = handle.currentSpeed().toDouble(),
             )
