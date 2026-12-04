@@ -611,6 +611,22 @@ class CoreBuildPolicyTest(unittest.TestCase):
         self.assertTrue(audit_acceleration(pico+[["-DDRC_SH2", "-c", "src/cpu/sh2/compiler.c"]],
                                           "picodrive", "arm64-v8a", "picodrive-sh2")["sh2_dynarec"])
 
+    def test_pcsx_arm64_requires_neon_assembly(self):
+        log = (
+            "clang -DUSE_ASYNC_GPU -c src/plugins/gpulib/gpu_async.c -o gpu.o\n"
+            "clang -DUSE_ASYNC_CDROM -c src/libpcsxcore/cdrom-async.c -o cd.o\n"
+            "clang -DNDRC_THREAD -c src/libpcsxcore/new_dynarec/new_dynarec.c -o drc.o\n"
+            "clang -c src/libpcsxcore/new_dynarec/linkage_arm64.S -o linkage.o\n"
+            "clang -c src/jni/../plugins/gpu_neon/psx_gpu/psx_gpu_arm64_neon.S -o neon.o\n"
+        )
+        commands = list(compiler_commands(log))
+        old_commands = list(compiler_commands(log.replace("psx_gpu_arm64_neon.S", "psx_gpu_simd.c")))
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            with self.subTest(profile=profile):
+                self.assertTrue(audit_acceleration(commands, "pcsx_rearmed", "arm64-v8a", profile)["gpu_acceleration"])
+                with self.assertRaisesRegex(ValueError, "gpu_acceleration"):
+                    audit_acceleration(old_commands, "pcsx_rearmed", "arm64-v8a", profile)
+
     def test_compile_source_ignores_non_source_operands(self):
         cases = [
             (["-c", "-include", "forced.c", "src/core.cpp", "-o", "out.o"], "src/core.cpp"),

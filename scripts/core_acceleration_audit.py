@@ -531,8 +531,13 @@ def requirements(core, abi, profile):
         return {"dynarec": ("cpu_threaded.c", (("HAVE_DYNAREC", "1"), ("MMAP_JIT_CACHE", "1"))),
                 "native_stub": (stub, ())}
     if core == "pcsx_rearmed":
-        gpu = "psx_gpu/psx_gpu_arm_neon.S" if abi == "armeabi-v7a" else "psx_gpu/psx_gpu_simd.c"
-        result = {"gpu_acceleration": ("plugins/gpu_neon/" + gpu, ()),
+        gpu = {
+            "arm64-v8a": "psx_gpu_arm64_neon.S",
+            "armeabi-v7a": "psx_gpu_arm_neon.S",
+            "x86": "psx_gpu_simd.c",
+            "x86_64": "psx_gpu_simd.c",
+        }[abi]
+        result = {"gpu_acceleration": (f"plugins/gpu_neon/psx_gpu/{gpu}", ()),
                   "async_gpu": ("plugins/gpulib/gpu_async.c", (("USE_ASYNC_GPU", "1"),)),
                   "async_cd": ("libpcsxcore/cdrom-async.c", (("USE_ASYNC_CDROM", "1"),))}
         if arm:
