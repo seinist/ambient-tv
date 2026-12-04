@@ -117,7 +117,6 @@ internal fun LazyListScope.networkWakeItems(
 ) {
     // Cross-page links resolve the semantic target key against the current lazy item keys.
     item(key = "wake-intro") { Text(stringResource(R.string.settings_network_wake_hint)) }
-    item(key = "network-icon") { NetworkIconSetting(viewModel) }
     if (hasWakeProfilePicker(uiState)) item(key = "wake-profiles") { WakeProfilePicker(uiState, viewModel, requestExit) }
     item(key = "wake-hosts-section") { SettingsSubheader(stringResource(R.string.settings_system_wake_servers)) }
     groups.forEach { group ->
@@ -346,27 +345,6 @@ private fun WolRetrySetting(selected: Int, onSelect: (Int) -> Unit) {
 
 /** The wait after each wake burst of a service connect (see ServerConnectionManager). */
 private const val SERVICE_WAKE_WINDOW_MS = 60_000L
-
-/** Network icon beside clock and weather: always, only when something is off, or never. */
-@Composable
-private fun NetworkIconSetting(viewModel: SettingsViewModel) {
-    val mode = com.ambient.tv.notifications.rememberNetworkIconMode()
-    SettingsSelect(
-        label = stringResource(R.string.settings_network_icon),
-        description = stringResource(R.string.settings_network_icon_hint),
-        options = com.ambient.tv.data.local.AppPreferences.NETWORK_ICON_MODES.map { option ->
-            SettingsSelectOption(
-                text = stringResource(when (option) {
-                    com.ambient.tv.data.local.AppPreferences.NETWORK_ICON_ISSUES -> R.string.settings_network_icon_issues
-                    com.ambient.tv.data.local.AppPreferences.NETWORK_ICON_OFF -> R.string.settings_network_icon_off
-                    else -> R.string.settings_network_icon_always
-                }),
-                selected = mode == option,
-                onClick = { viewModel.setNetworkIconMode(option) },
-            )
-        },
-    )
-}
 
 /** One wake rule per server, written to every service on it. */
 internal enum class ServerWakeRule { START, OPEN, MANUAL }

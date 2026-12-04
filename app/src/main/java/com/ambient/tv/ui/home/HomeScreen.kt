@@ -386,8 +386,11 @@ fun HomeScreen(
         if (!systemOverview && handheldHeader && (networkIconVisible || com.ambient.tv.ui.common.LocalClockSettings.current.onHome || com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader)) {
             Box(Modifier.fillMaxWidth().padding(horizontal = screenGutter(), vertical = 8.dp)) {
                 Row(Modifier.align(Alignment.TopEnd), verticalAlignment = Alignment.CenterVertically) {
-                    com.ambient.tv.notifications.NetworkStatusIcon()
+                    val clockShown = com.ambient.tv.ui.common.LocalClockSettings.current.onHome ||
+                        com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader
+                    com.ambient.tv.notifications.NetworkStatusIcon(clockShown = clockShown)
                     com.ambient.tv.ui.common.HeaderClock(showClock = com.ambient.tv.ui.common.LocalClockSettings.current.onHome)
+                    com.ambient.tv.notifications.NetworkStatusIcon(slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER, clockShown = clockShown)
                 }
             }
         }
@@ -507,13 +510,15 @@ fun HomeScreen(
                 Modifier.align(Alignment.TopEnd).padding(top = com.ambient.tv.ui.common.PageHeaderTopTv, end = screenGutter()).zIndex(2f),
                 verticalAlignment = Alignment.Top,
             ) {
-                com.ambient.tv.notifications.NetworkStatusIcon(upTargetForRows = true)
+                com.ambient.tv.notifications.NetworkStatusIcon(upTargetForRows = true, clockShown = homeClockVisible)
                 if (homeClockVisible) {
                     androidx.compose.foundation.layout.Spacer(Modifier.width(com.ambient.tv.ui.common.HeaderActionClockGapTv))
                     com.ambient.tv.ui.common.HeaderClock(
                         leadingPadding = 0.dp,
                         showClock = com.ambient.tv.ui.common.LocalClockSettings.current.onHome,
                     )
+                    com.ambient.tv.notifications.NetworkStatusIcon(Modifier.padding(start = 8.dp), upTargetForRows = true,
+                        slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER)
                 }
             }
         }

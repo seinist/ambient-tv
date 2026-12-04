@@ -97,10 +97,12 @@ internal fun SettingsHeaderRow(
             verticalAlignment = Alignment.Top,
             content = content,
         )
-        com.ambient.tv.notifications.NetworkStatusIcon()
+        com.ambient.tv.notifications.NetworkStatusIcon(clockShown = clockVisible)
         if (clockVisible) {
             Spacer(Modifier.width(HeaderActionClockGapTv))
             HeaderClock(Modifier.align(Alignment.Top).testTag("settings-header-clock"), leadingPadding = 0.dp)
+            com.ambient.tv.notifications.NetworkStatusIcon(Modifier.align(Alignment.Top).padding(start = 8.dp),
+                slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER)
         }
     }
 }
@@ -388,6 +390,10 @@ internal fun SettingsHub(
                     append(" ui render resolution auflösung aufloesung 1080p")
                 }
             }
+            if (category == SettingsCategory.CLOCK) {
+                append(' '); append(stringResource(R.string.settings_network_icon))
+                append(" netzwerk network wlan wifi symbol icon vpn")
+            }
             if (category == SettingsCategory.IMAGE) {
                 if (showSdrToHdr) {
                     append(' '); append(stringResource(R.string.settings_sdr_to_hdr))
@@ -587,8 +593,11 @@ internal fun SettingsHub(
             if (com.ambient.tv.notifications.rememberNetworkIconVisible() ||
                 com.ambient.tv.ui.common.LocalClockSettings.current.inHeader || com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader) {
                 Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                    com.ambient.tv.notifications.NetworkStatusIcon()
+                    val clockShown = com.ambient.tv.ui.common.LocalClockSettings.current.inHeader ||
+                        com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader
+                    com.ambient.tv.notifications.NetworkStatusIcon(clockShown = clockShown)
                     com.ambient.tv.ui.common.HeaderClock()
+                    com.ambient.tv.notifications.NetworkStatusIcon(slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER, clockShown = clockShown)
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

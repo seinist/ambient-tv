@@ -1,6 +1,10 @@
 package com.ambient.tv.notifications
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +61,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.ambient.tv.R
+import com.ambient.tv.data.local.ClockSettings
 import com.ambient.tv.connectivity.ConnectivityOverview
 import com.ambient.tv.connectivity.NetworkAttention
 import com.ambient.tv.connectivity.NetworkOverview
@@ -118,6 +123,44 @@ private fun transportIcon(transport: NetworkTransport): ImageVector = when (tran
     NetworkTransport.NONE -> Icons.Filled.WifiOff
 }
 
+/** Whether the icon draws at [slot]: the clock settings' side, or "before" where no clock is shown. */
+internal fun networkIconSlotActive(clock: ClockSettings, slot: String, clockShown: Boolean): Boolean =
+    slot == if (clockShown) clock.networkIcon else ClockSettings.NETWORK_ICON_BEFORE
+
+/** The clock's look carried over to the network glyph: size, colour, opacity and shadow. */
+internal data class NetworkGlyphStyle(val size: androidx.compose.ui.unit.Dp, val color: Color, val shadow: Color?)
+
+@Composable
+internal fun networkGlyphStyle(clock: ClockSettings): NetworkGlyphStyle {
+    val opacity = clock.opacityPercent / 100f
+    val color = when (clock.color) {
+        ClockSettings.COLOR_ACCENT -> MaterialTheme.colorScheme.primary
+        ClockSettings.COLOR_DIM -> Color.White.copy(alpha = 0.7f)
+        else -> Color.White
+    }.let { it.copy(alpha = it.alpha * opacity) }
+    val size = when (clock.size) {
+        ClockSettings.SIZE_SMALL -> 18.dp
+        ClockSettings.SIZE_LARGE -> 26.dp
+        else -> 21.dp
+    }
+    val shadow = when (clock.shadow) {
+        ClockSettings.SHADOW_OFF -> null
+        ClockSettings.SHADOW_STRONG -> Color.Black.copy(alpha = 0.7f * opacity)
+        else -> Color.Black.copy(alpha = 0.45f * opacity)
+    }
+    return NetworkGlyphStyle(size, color, shadow)
+}
+
+/** A quiet glyph in the clock's style, no frame (also the clock settings preview). */
+@Composable
+internal fun NetworkGlyph(icon: ImageVector, style: NetworkGlyphStyle, highlighted: Boolean = false) {
+    Box(contentAlignment = Alignment.Center) {
+        // Same soft drop shadow as the clock digits, so the glyph reads on bright backdrops.
+        style.shadow?.let { Icon(icon, null, Modifier.size(style.size).offset(y = 1.5.dp), tint = it) }
+        Icon(icon, null, Modifier.size(style.size), tint = if (highlighted) Color.White else style.color)
+    }
+}
+
 /**
  * Network state beside clock and weather: the connection type, a lock while the VPN carries
  * servers, and one dot when something is off (grey: a server sleeps or is offline, orange:
@@ -132,8 +175,13 @@ fun NetworkStatusIcon(
      * has actions left of the icon keep their own chain (Up into the actions, then Right).
      */
     upTargetForRows: Boolean = false,
+    /** This call's side of the clock; only the side chosen in the clock settings draws. */
+    slot: String = ClockSettings.NETWORK_ICON_BEFORE,
+    /** Whether this surface shows clock or weather beside it; without them it always sits "before". */
+    clockShown: Boolean = true,
 ) {
     val statusUi = LocalConnectionStatusUi.current ?: return
+    if (!networkIconSlotActive(com.ambient.tv.ui.common.LocalClockSettings.current, slot, clockShown)) return
     if (!rememberNetworkIconVisible()) return
     val overview by NetworkOverview.state.collectAsState()
     val focus = remember { FocusRequester() }
@@ -142,53 +190,42 @@ fun NetworkStatusIcon(
     val colors = MaterialTheme.colorScheme
     val reduced = LocalPerformanceProfile.current.reducedEffects
     val attention = overview.attention
-    // A quiet glyph in the clock's style (size, colour, opacity, shadow), not a button: no frame
-    // until it has focus, then a soft round highlight like the other header icons.
     val clock = com.ambient.tv.ui.common.LocalClockSettings.current
-    val opacity = clock.opacityPercent / 100f
-    val glyphColor = when (clock.color) {
-        com.ambient.tv.data.local.ClockSettings.COLOR_ACCENT -> colors.primary
-        com.ambient.tv.data.local.ClockSettings.COLOR_DIM -> Color.White.copy(alpha = 0.7f)
-        else -> Color.White
-    }.let { it.copy(alpha = it.alpha * opacity) }
-    val glyphSize = when (clock.size) {
-        com.ambient.tv.data.local.ClockSettings.SIZE_SMALL -> 18.dp
-        com.ambient.tv.data.local.ClockSettings.SIZE_LARGE -> 26.dp
-        else -> 21.dp
-    }
-    val shadowAlpha = when (clock.shadow) {
-        com.ambient.tv.data.local.ClockSettings.SHADOW_OFF -> 0f
-        com.ambient.tv.data.local.ClockSettings.SHADOW_STRONG -> 0.7f
-        else -> 0.45f
-    }
+    val style = networkGlyphStyle(clock)
+    val glyphColor = style.color
+    val glyphSize = style.size
+    val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val icon = transportIcon(overview.network.transport)
     Box(modifier) {
-        androidx.tv.material3.Surface(
-            onClick = { statusUi.openDetails { runCatching { focus.requestFocus() } } },
-            modifier = Modifier.size(glyphSize + 16.dp).focusRequester(focus).testTag("network-status-icon")
+        // Plain clickable (touch on phones, Enter/D-pad centre on TV); the TV Surface ignores taps.
+        val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val focused by interactions.collectIsFocusedAsState()
+        val pressed by interactions.collectIsPressedAsState()
+        val open = com.ambient.tv.ui.sound.rememberUiSoundAction(enabled = true) {
+            statusUi.openDetails { runCatching { focus.requestFocus() } }
+        }
+        val uiSounds = com.ambient.tv.ui.sound.LocalUiSoundPlayer.current
+        Box(
+            // Close around the glyph so it lines up with the clock digits; phones keep a finger-sized target.
+            Modifier.size(glyphSize + if (handheld) 20.dp else 10.dp)
+                .graphicsLayer { val s = if (focused) 1.08f else 1f; scaleX = s; scaleY = s }
+                .background(when {
+                    pressed -> Color.White.copy(alpha = 0.24f)
+                    focused -> Color.White.copy(alpha = 0.16f)
+                    else -> Color.Transparent
+                }, CircleShape)
+                .focusRequester(focus)
+                .onFocusChanged { if (it.isFocused) uiSounds?.playFocus() }
+                .clickable(interactionSource = interactions, indication = null, onClick = open)
+                .testTag("network-status-icon")
                 .semantics { contentDescription = description },
-            shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(CircleShape),
-            colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
-                containerColor = Color.Transparent,
-                contentColor = glyphColor,
-                focusedContainerColor = Color.White.copy(alpha = 0.16f),
-                focusedContentColor = Color.White,
-                pressedContainerColor = Color.White.copy(alpha = 0.24f),
-                pressedContentColor = Color.White,
-            ),
-            scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
-            border = com.ambient.tv.ui.common.noSurfaceBorder(),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                // Same soft drop shadow as the clock digits, so the glyph reads on bright backdrops.
-                if (shadowAlpha > 0f) Icon(icon, null, Modifier.size(glyphSize).offset(y = 1.5.dp),
-                    tint = Color.Black.copy(alpha = shadowAlpha * opacity))
-                Icon(icon, null, Modifier.size(glyphSize))
-            }
+            NetworkGlyph(icon, style, highlighted = focused || pressed)
         }
         if (overview.vpn.used && overview.vpn.phase == VpnPhase.UP) {
             Icon(Icons.Filled.Lock, null,
-                Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 4.dp).size(10.dp),
+                Modifier.align(Alignment.BottomEnd).padding(end = if (handheld) 6.dp else 1.dp, bottom = if (handheld) 6.dp else 1.dp).size(10.dp),
                 tint = glyphColor)
         }
         val dot = when (attention) {
@@ -201,7 +238,7 @@ fun NetworkStatusIcon(
             // Waking pulses with the app's one shared pulse (no own animation clock); static when reduced.
             val pulse = if (attention == NetworkAttention.BUSY && !reduced)
                 com.ambient.tv.ui.common.rememberSkeletonPulseOrNull() else null
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).size(7.dp)
+            Box(Modifier.align(Alignment.TopEnd).padding(top = if (handheld) 6.dp else 1.dp, end = if (handheld) 6.dp else 1.dp).size(7.dp)
                 .then(if (pulse != null) Modifier.graphicsLayer { alpha = pulse.value.coerceIn(.35f, 1f) } else Modifier)
                 .background(dot, CircleShape))
         }
