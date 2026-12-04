@@ -1525,6 +1525,8 @@ class PlayerViewModel @Inject constructor(
     fun requestVideoFallback(positionMs: Long, cause: String) {
         if (changingItem) return
         val current = _uiState.value as? PlayerUiState.Ready ?: return
+        Timber.w(Throwable("video fallback caller"), "Video fallback requested backend=%s position=%d cause=%s attempted=%s",
+            current.playbackBackendKey, positionMs, cause, videoFallbackAttempted)
         if (videoFallbackJob?.isActive == true) return
         if (tryLocalDolbyVisionFallback(current, positionMs, cause)) return
         if (videoFallbackAttempted || current.playbackMode == PlaybackMode.TRANSCODE) {

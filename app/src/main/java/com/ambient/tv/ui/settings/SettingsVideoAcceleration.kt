@@ -176,7 +176,9 @@ internal fun RendererVideoSettings(
             val problem = vulkanOutputProblem(backend, caps)
             TestResultLine(R.string.renderer_test_output, stringResource(problem ?: R.string.renderer_preflight_pass),
                 failed = caps.checked && problem != null)
-            ImageHint(stringResource(if (mpv) R.string.renderer_mpv_requirements else R.string.renderer_vlc_requirements))
+            // Only a failed preflight explains the requirement; after a pass it read as a contradiction.
+            if (caps.checked && problem != null)
+                ImageHint(stringResource(if (mpv) R.string.renderer_mpv_requirements else R.string.renderer_vlc_requirements))
             if (mpv) {
                 TestResultLine(R.string.renderer_test_decode, stringResource(when {
                     !caps.checked -> R.string.renderer_not_checked
