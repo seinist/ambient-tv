@@ -115,7 +115,7 @@ internal fun NavSoundEditor(
             busy = false
         }
     }
-    var section by rememberSaveable { mutableStateOf("tone") }
+    var section by rememberSaveable { mutableStateOf("voice") }
     val design = bank.design(event)
     fun update(next: NavSoundDesign) {
         val normalized = next.normalized()
@@ -124,13 +124,8 @@ internal fun NavSoundEditor(
         message = null
         previewChange(event, normalized)
     }
-    val presets = listOf(
-        "warm" to R.string.nav_editor_warm, "glass" to R.string.nav_editor_glass,
-        "deep" to R.string.nav_editor_deep, "minimal" to R.string.nav_editor_minimal,
-        "wood" to R.string.nav_editor_wood, "crystal" to R.string.nav_editor_crystal,
-        "sonar" to R.string.nav_editor_sonar, "airy" to R.string.nav_editor_airy,
-        "tape" to R.string.nav_editor_tape,
-    )
+    val collator = rememberLabelCollator()
+    val presets = sortedByLabel(NavSoundDesign.presetNames.map { it to stringResource(navSoundPresetLabel(it)) }, collator)
     val identityFocus = remember { FocusRequester() }
     val previewFocus = remember { FocusRequester() }
     val sequenceFocus = remember { FocusRequester() }
@@ -199,7 +194,7 @@ internal fun NavSoundEditor(
                     SettingsSelectOption(stringResource(soundLabel(kind)), event == kind, { if (event != kind) { event = kind; message = null; previewChange(kind, bank.design(kind)) } })
                 })
                 SettingsSelect(label = stringResource(R.string.nav_editor_preset), options = (if (preset == "custom") listOf(SettingsSelectOption(stringResource(R.string.nav_editor_custom), true, {})) else emptyList()) +
-                    presets.map { (name, label) -> SettingsSelectOption(stringResource(label), preset == name,
+                    presets.map { (name, label) -> SettingsSelectOption(label, preset == name,
                         { update(NavSoundDesign.preset(name, event).copy(enabled = design.enabled)) }) })
                 TvSettingRow(stringResource(R.string.nav_editor_preview_on_change), checked = previewOnChange,
                     onCheckedChange = { previewOnChange = it; stop() })
@@ -240,42 +235,10 @@ internal fun NavSoundEditor(
                 }
             }
             val controls: @Composable ColumnScope.() -> Unit = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("tone" to R.string.nav_editor_tone, "space" to R.string.nav_editor_space, "echo" to R.string.nav_editor_echo_section).forEach { (key, label) ->
-                        TvActionButton(stringResource(label), selected = section == key, onClick = { section = key })
-                    }
-                }
-                Text(stringResource(when (section) {
-                    "space" -> R.string.nav_editor_space_hint
-                    "echo" -> R.string.nav_editor_echo_hint
-                    else -> R.string.nav_editor_tone_hint
-                }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                when (section) {
-                    "tone" -> {
-                        SettingsSelect(listOf("sine" to R.string.nav_editor_sine, "bell" to R.string.nav_editor_bell, "pad" to R.string.nav_editor_pad).map { (voice, label) ->
-                            SettingsSelectOption(stringResource(label), design.voice == voice, { update(design.copy(voice = voice)) })
-                        })
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_pitch), design.pitchHz, 110..880, { update(design.copy(pitchHz = it)) }, step = 10, valueLabel = "${design.pitchHz} Hz")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_length), design.lengthMs, 30..1500, { update(design.copy(lengthMs = it)) }, step = 10, valueLabel = "${design.lengthMs} ms")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_attack), design.attackMs, 5..300, { update(design.copy(attackMs = it)) }, step = 5, valueLabel = "${design.attackMs} ms")
-                        if (design.attackMs > design.lengthMs) Text(stringResource(R.string.nav_editor_attack_hint),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_release), design.releaseMs, 10..1000, { update(design.copy(releaseMs = it)) }, step = 10, valueLabel = "${design.releaseMs} ms")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_warmth), design.warmth, 0..100, { update(design.copy(warmth = it)) }, step = 5)
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_detune), design.detune, 0..30, { update(design.copy(detune = it)) }, valueLabel = "${design.detune} ct")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_volume), design.volume, 0..100, { update(design.copy(volume = it)) }, step = 5, valueLabel = "${design.volume} %")
-                    }
-                    "space" -> {
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_reverb), design.reverb, 0..70, { update(design.copy(reverb = it)) }, step = 5, valueLabel = "${design.reverb} %")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_room), design.room, 0..100, { update(design.copy(room = it)) }, step = 5)
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_tail), design.tailMs, 100..4000, { update(design.copy(tailMs = it)) }, step = 100, valueLabel = "${design.tailMs} ms")
-                    }
-                    else -> {
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_echo), design.echo, 0..60, { update(design.copy(echo = it)) }, step = 5, valueLabel = "${design.echo} %")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_delay), design.echoMs, 40..600, { update(design.copy(echoMs = it)) }, step = 10, valueLabel = "${design.echoMs} ms")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_feedback), design.feedback, 0..60, { update(design.copy(feedback = it)) }, step = 5, valueLabel = "${design.feedback} %")
-                    }
-                }
+                NavSoundSectionTabs(section) { section = it }
+                Text(stringResource(navSoundSectionHint(section)),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                NavSoundSectionControls(section, design, collator, ::update)
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // The footer owns preview and file actions. A short slot cannot hold two columns
