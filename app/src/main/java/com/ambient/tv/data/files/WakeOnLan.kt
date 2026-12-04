@@ -25,7 +25,8 @@ class WakeOnLan {
     private var hosts: com.ambient.tv.connectivity.HostConnectivity? = null
     private val wolManager: WolManager?
     private val directSend: (suspend (String, String, Int) -> Unit)?
-    private val retryCount: () -> Int
+    /** Wake cycles for a machine key: its own wait, else the default for all servers. */
+    private val retryCount: (machine: String) -> Int
     private val machines: com.ambient.tv.wol.WakeMachines?
     private val notices: com.ambient.tv.notifications.WakeNoticeTracker
 
@@ -36,7 +37,7 @@ class WakeOnLan {
         this.machines = machines
         this.notices = WakeNotices
         this.directSend = null
-        this.retryCount = { preferences.wolRetryCount }
+        this.retryCount = preferences::wolRetryCountFor
     }
 
     /** Test seam: sends UDP directly without WolManager coalescing. */
@@ -49,7 +50,7 @@ class WakeOnLan {
         this.machines = null
         this.notices = notices
         this.directSend = directSend
-        this.retryCount = retryCount
+        this.retryCount = { retryCount() }
     }
 
     private val lastOnline = ConcurrentHashMap<String, Long>()
@@ -85,7 +86,7 @@ class WakeOnLan {
         val machine = machineKey(source)
         val member = "files:${source.id}"
         val window = source.wolWaitSeconds.coerceIn(10, 180) * 1000L
-        val budget = com.ambient.tv.wol.wakeBudgetMs(retryCount(), window)
+        val budget = com.ambient.tv.wol.wakeBudgetMs(retryCount(machine), window)
         // On mobile data without a tunnel (or with the NAS outside this network) nothing can be
         // sent: no wake card and countdown, the notice says why.
         if (wolManager?.wakePossible(source.wolMac, source.host, source.host.takeIf { source.wireGuard },
@@ -109,9 +110,9 @@ class WakeOnLan {
         return withCancellableWake(machine) {
         try {
         val session = registry.start(machine, budget) { report ->
-            val cycles = com.ambient.tv.wol.wakeCycles(retryCount())
+            val cycles = com.ambient.tv.wol.wakeCycles(retryCount(machine))
             val answered = wakeWithRetries(
-                retries = retryCount(),
+                retries = retryCount(machine),
                 windowMs = window,
                 pollMs = 1500L,
                 send = { attempt ->

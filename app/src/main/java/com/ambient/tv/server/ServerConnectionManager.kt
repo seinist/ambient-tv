@@ -201,7 +201,7 @@ class ServerConnectionManager @Inject constructor(
     private suspend fun connectService(
         wakeTimeoutMs: Long = 60_000L,
         wakePollMs: Long = 2_500L,
-        wakeRetries: Int = preferences.wolRetryCount,
+        wakeRetries: Int = preferences.wolRetryCountFor(hosts.machine("plex")),
         onConnected: () -> Unit,
         forceNewWake: Boolean = false,
     ): Boolean {

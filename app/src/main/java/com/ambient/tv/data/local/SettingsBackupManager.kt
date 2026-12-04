@@ -716,6 +716,7 @@ class SettingsBackupManager @Inject constructor(
                     moonlightHostProfiles = preferences.moonlightHostProfiles,
                     serverNames = preferences.serverNames,
                     networkIconMode = preferences.networkIconMode,
+                    wolRetryCounts = preferences.wolRetryCounts,
                 ),
                 credentials = if (includeCredentials) tokenStore.exportGameMetadataCredentials()?.let {
                     CredentialSettingsExtras(gameMetadata = it)
@@ -1335,6 +1336,7 @@ class SettingsBackupManager @Inject constructor(
         extras?.connections?.tvheadendHtspPort?.let { preferences.tvheadendHtspPort = it }
         extras?.connections?.serverNames?.let { preferences.serverNames = it }
         extras?.connections?.networkIconMode?.let { preferences.networkIconMode = it }
+        extras?.connections?.wolRetryCounts?.let { preferences.wolRetryCounts = it }
         extras?.connections?.let { connections ->
             connections.rommServerUrl?.let { url ->
                 // A sign-in belongs to its server: another address needs this device to sign in again.

@@ -117,6 +117,8 @@ data class ConnectionSettingsExtras(
     val serverNames: Map<String, String>? = null,
     /** Network icon beside clock and weather; null (older backups) keeps the device's choice. */
     val networkIconMode: String? = null,
+    /** Each server's own wake wait by machine key; null (older backups) keeps the device's. */
+    val wolRetryCounts: Map<String, Int>? = null,
 )
 
 @Serializable

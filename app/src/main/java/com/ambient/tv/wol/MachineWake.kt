@@ -51,6 +51,8 @@ class ManualWakeCoordinator(
     private val send: suspend (mac: String, broadcast: String, port: Int, wireGuardHost: String?, retry: Boolean) -> Result<Unit>,
     private val reachable: suspend (host: String, port: Int) -> Boolean,
     private val retries: () -> Int = { 0 },
+    /** Wake cycles of one machine (its own wait); defaults to [retries]. */
+    private val retriesFor: (machine: String) -> Int = { retries() },
     private val windowMs: Long = 60_000L,
     private val pollMs: Long = 2_500L,
     /** The machine answered: stop pending follow-up bursts of its NICs. */
@@ -101,7 +103,7 @@ class ManualWakeCoordinator(
                 notices.sent(machine, 0, 1, 0L)
                 true
             } else wakeWithRetries(
-                retries = retries(),
+                retries = retriesFor(machine),
                 windowMs = windowMs,
                 pollMs = pollMs,
                 send = { attempt -> burst(retry = attempt > 0) },
@@ -169,6 +171,7 @@ class MachineWake @Inject constructor(
             }
         },
         retries = { preferences.wolRetryCount },
+        retriesFor = preferences::wolRetryCountFor,
         answered = { macs -> macs.forEach(wolManager::machineAnswered) },
     )
 
@@ -261,7 +264,7 @@ class MachineWake @Inject constructor(
                         } else {
                             var own: ManualWakeCoordinator.Outcome? = null
                             val session = registry.start(machine,
-                                wakeBudgetMs(preferences.wolRetryCount, MANUAL_WAKE_WINDOW_MS), manual = true) { _ ->
+                                wakeBudgetMs(preferences.wolRetryCountFor(machine), MANUAL_WAKE_WINDOW_MS), manual = true) { _ ->
                                 val result = coordinator.wake(request, stillCurrent) {
                                     if (initialProbe) {
                                         initialProbe = false

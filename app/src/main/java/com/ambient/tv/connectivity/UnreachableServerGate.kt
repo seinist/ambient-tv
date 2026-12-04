@@ -80,6 +80,7 @@ class UnreachableServerGate @Inject constructor(
     private val machines: WakeMachines,
     private val machineWake: MachineWake,
     private val browseReconnects: BrowseReconnects,
+    private val connections: ServerConnections,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val revision = MutableStateFlow(0)
@@ -389,13 +390,7 @@ class UnreachableServerGate @Inject constructor(
         else -> false
     }
 
-    private suspend fun reconnectService(system: String): Boolean = when (system) {
-        "plex" -> plex.reconnect()
-        "jellyfin" -> jellyfin.reconnect()
-        "emby" -> emby.reconnect()
-        "tvheadend" -> tvheadend.reconnect()
-        else -> false
-    }
+    private suspend fun reconnectService(system: String): Boolean = connections.ensure(system, ConnectReason.MANUAL)
 
     private fun allowWakeRetryFor(system: String) = when (system) {
         "plex" -> plex.allowWakeRetry()
