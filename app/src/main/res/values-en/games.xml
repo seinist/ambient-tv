@@ -261,6 +261,7 @@
     <string name="game_info_core_needs_bios">needs BIOS</string>
     <string name="files_archive">%1$s archive</string>
     <string name="game_vulkan_fallback">Vulkan not available – running with OpenGL ES</string>
+    <string name="game_vulkan_lle_rsp_32bit">Vulkan needs the slow low-level RSP on this 32-bit device – running with OpenGL ES</string>
     <string name="game_direct_source">Play directly from source</string>
     <string name="game_cache_fallback">Try with a local copy</string>
     <string name="games_core_rollback">Restore previous core</string>

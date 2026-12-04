@@ -97,6 +97,7 @@ class GamePlayerViewModel @Inject constructor(
 ) : ViewModel() {
     /** Vulkan 1.1 on the device; without it every core starts with OpenGL ES (PackageManager only). */
     private val deviceGameVulkan = com.ambient.tv.diagnostics.DeviceCapabilities.gameVulkan(appContext)
+    private val process64Bit = android.os.Process.is64Bit()
     private val fileId: String = checkNotNull(saved.get<String>("fileId")) { "fileId" }
     /** A game from a RomM server: its firmware, saves and states are the server's. */
     val remote: Boolean = com.ambient.tv.romm.RommKeys.owns(fileId)
@@ -432,7 +433,7 @@ class GamePlayerViewModel @Inject constructor(
                 game = game,
                 core = chosen,
                 vulkan = com.ambient.tv.games.GameSettings.state.vulkan(chosen) && (chosen.requiresVulkan ||
-                    !vulkanFailed && deviceGameVulkan),
+                    !vulkanFailed && deviceGameVulkan && !gameVulkanNeedsLleRsp(chosen.id, process64Bit)),
                 coreFile = core,
                 coreStamp = stamp,
                 systemDirectory = systemDirectory,
@@ -447,7 +448,8 @@ class GamePlayerViewModel @Inject constructor(
                 com.ambient.tv.diagnostics.DiagnosticLog.info("games", "Game start system=${game.system.id} core=${chosen.id} graphics=" +
                     (if (session.vulkan) "vulkan" else if (chosen.hardware) "opengl-es" else "software") +
                     " vulkanSupported=${chosen.supportsVulkan} vulkanRequired=${chosen.requiresVulkan}" +
-                    " vulkanChosen=${com.ambient.tv.games.GameSettings.state.vulkan(chosen)} vulkanFailedBefore=$vulkanFailed")
+                    " vulkanChosen=${com.ambient.tv.games.GameSettings.state.vulkan(chosen)} vulkanFailedBefore=$vulkanFailed" +
+                    " lleRspOn32Bit=${gameVulkanNeedsLleRsp(chosen.id, process64Bit)}")
                 refreshStates(game)
             }
         }

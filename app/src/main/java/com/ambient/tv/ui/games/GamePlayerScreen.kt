@@ -1879,7 +1879,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // Vibration goes to the controllers of the player the core addresses.
     val runningNow by rememberUpdatedState(running)
     LaunchedEffect(Unit) {
-        if (core.hardware && settings.vulkan(core) && !session.vulkan) message = context.getString(R.string.game_vulkan_fallback)
+        if (core.hardware && settings.vulkan(core) && !session.vulkan) message = context.getString(
+            if (gameVulkanNeedsLleRsp(core.id, android.os.Process.is64Bit())) R.string.game_vulkan_lle_rsp_32bit
+            else R.string.game_vulkan_fallback)
     }
     LaunchedEffect(retroView) {
         retroView.getRumbleEvents().collect { event ->
