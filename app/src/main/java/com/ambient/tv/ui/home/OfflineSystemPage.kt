@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -175,5 +177,62 @@ fun rememberHostOffline(system: String?): Boolean {
     val hostStates by vm.hosts.states.collectAsState()
     return remember(system, hostStates) {
         vm.hosts.health(system) == com.ambient.tv.connectivity.HostHealth.OFFLINE
+    }
+}
+
+/** Failed connection rows of this session (every affected service, each with its cause). */
+@Composable
+internal fun rememberConnectionProblemRows(): List<com.ambient.tv.notifications.ConnectivityRow> {
+    val snapshot by com.ambient.tv.notifications.AppNotifications.store.state.collectAsState()
+    return remember(snapshot.connectivity.rows) {
+        snapshot.connectivity.rows.filter { it.notice.phase == com.ambient.tv.notifications.NoticePhase.ERROR }
+    }
+}
+
+/**
+ * Home without any shelf because services failed: lists every failed service with its cause
+ * and the action that can actually help (sign-in settings, VPN setup, retry/wake), the same
+ * rows as the connection status panel, instead of one "retry" for the first offline system.
+ */
+@Composable
+internal fun ConnectionProblemsPage(
+    rows: List<com.ambient.tv.notifications.ConnectivityRow>,
+    onOpenSettings: (String) -> Unit,
+) {
+    val vm: UnreachableServerViewModel = hiltViewModel()
+    val firstAction = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runBestEffort { firstAction.requestFocus() }
+    }
+    Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.widthIn(max = 640.dp).padding(24.dp)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                stringResource(R.string.home_connection_problems_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            rows.forEachIndexed { index, row ->
+                androidx.compose.runtime.key(row.key) {
+                    Box(if (index == 0) Modifier.focusRequester(firstAction).focusGroup() else Modifier) {
+                        com.ambient.tv.notifications.ConnectionStatusDetailRow(
+                            row, reduced = false,
+                            onCancel = vm::cancelConnection,
+                            onRetry = vm::retryConnection,
+                            canRetry = vm::canRetryConnection,
+                            onOpenVpnSettings = { onOpenSettings("wireguard") },
+                            onOpenSystemSettings = onOpenSettings,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

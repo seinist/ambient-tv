@@ -69,7 +69,9 @@ class WireGuardVpnService : VpnService() {
         val profile = preferences.wireGuardProfile()
         val privateKey = tokenStore.wireGuardPrivateKey?.let { runCatching { decodeKey(it) }.getOrNull() }
         if (profile == null || !profile.ready() || privateKey == null) {
-            route.note(WireGuardRouteState.Failed(getString(R.string.wg_missing), missingConfig = true)); stopSelf(); return START_NOT_STICKY
+            route.note(WireGuardRouteState.Failed(getString(
+                if (profile?.ready() == true && privateKey == null) R.string.wg_key_missing else R.string.wg_missing,
+            ), missingConfig = true)); stopSelf(); return START_NOT_STICKY
         }
         val preshared = tokenStore.wireGuardPresharedKey?.let { runCatching { decodeKey(it) }.getOrNull() }
         thread(name = "wireguard-route") {

@@ -2404,7 +2404,7 @@ class AppPreferences @Inject constructor(
             }.getOrDefault(emptyList())
         }
 
-    /** Server profiles ("jellyfin:<id>", "emby:<id>") whose session the server last rejected (401). */
+    /** Server profiles ("plex:<id>", "jellyfin:<id>", "emby:<id>") whose login the server last rejected (401). */
     val loginRejected: Set<String>
         get() = prefs.getStringSet(KEY_LOGIN_REJECTED, null)?.toSet().orEmpty()
 
@@ -3111,3 +3111,6 @@ internal fun mpvZeroCopyLockActive(failed: Boolean, recordedVersionCode: Int, cu
 
 /** The overview has no list view: its rows are artwork rows only. */
 internal val OVERVIEW_VIEW_MODES = setOf(HomeRowDefinition.DISPLAY_POSTER, HomeRowDefinition.DISPLAY_LANDSCAPE)
+
+/** [AppPreferences.loginRejected] key of a Plex server profile. */
+fun plexLoginKey(serverId: String): String = "plex:$serverId"

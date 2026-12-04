@@ -22,4 +22,5 @@
     <string name="start_status_wait_remaining">Maximum remaining wait: %1$d s</string>
     <string name="start_status_retry_in">Next wake attempt in %1$d s</string>
     <string name="start_status_time_budget_hint">The time limit is a wait budget, not the server’s startup progress.</string>
+    <string name="start_status_login_settings">%1$s: check sign-in</string>
 </resources>

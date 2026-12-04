@@ -22,7 +22,7 @@
     <string name="notice_vpn_connected">VPN connection established</string>
     <string name="wg_test_ok">WireGuard test successful: the server answered the handshake</string>
     <string name="notice_vpn_failed">VPN connection interrupted or unavailable</string>
-    <string name="notice_vpn_config_missing">WireGuard is switched on for these systems but not set up: import a configuration or switch it off</string>
+    <string name="notice_vpn_config_missing">WireGuard is switched on for these systems but not completely set up (configuration or private key missing, e.g. after a backup without credentials): import the configuration again or switch it off</string>
     <string name="notice_vpn_stopped">VPN disconnected</string>
     <string name="notice_network">Network</string>
     <string name="notice_network_lost">No network connection</string>
@@ -69,4 +69,5 @@
     <string name="notice_recording_failed">Recording failed</string>
     <string name="notice_switched_to_media3">Retrying playback with Media3</string>
     <string name="notice_wake_remaining">At most about %1$d s left</string>
+    <string name="notice_login_rejected">Sign-in rejected: check user, password or access in the settings. Reconnecting does not help here.</string>
 </resources>

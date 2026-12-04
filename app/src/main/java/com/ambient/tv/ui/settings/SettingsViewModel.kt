@@ -2175,6 +2175,19 @@ class SettingsViewModel @Inject constructor(
     /** The stored tunnel for the details card; read again whenever the summary changes. */
     fun wireGuardProfile(): WireGuardProfile? = appPreferences.wireGuardProfile()
 
+    /** Configured services the imported backup left without their sign-in secret. */
+    private fun importedWithoutCredentials(): List<String> = buildList {
+        if (appPreferences.hasPlexEndpoint && tokenStore.token.isNullOrBlank()) add("Plex")
+        if (appPreferences.jellyfinEnabled && appPreferences.jellyfinHost.isNotBlank() && tokenStore.jellyfinToken.isNullOrBlank()) add("Jellyfin")
+        if (appPreferences.embyEnabled && appPreferences.embyHost.isNotBlank() && tokenStore.embyToken.isNullOrBlank()) add("Emby")
+        if (appPreferences.hasTvheadendEndpoint && appPreferences.tvheadendUsername.isNotBlank() &&
+            tokenStore.tvheadendPassword.isNullOrBlank()) add("TVHeadend")
+        if (wireGuardRoute.privateKeyMissing()) add("VPN (WireGuard)")
+    }
+
+    /** Stored tunnel without its private key (a backup without credentials): it cannot connect. */
+    fun wireGuardPrivateKeyMissing(): Boolean = wireGuardRoute.privateKeyMissing()
+
     private fun wireGuardSummary(profile: WireGuardProfile): String =
         "${profile.endpointHost}:${profile.endpointPort} · ${profile.allowedIps.joinToString()}"
 
@@ -3551,9 +3564,17 @@ class SettingsViewModel @Inject constructor(
                 return@launch
             }
             _uiState.update { it.copy(pendingEncryptedImport = null, backupPassphraseWrong = false) }
+            val missingLogins = if (imported) importedWithoutCredentials() else emptyList()
             if (imported && result.isFailure) {
                 val warning = feedback.complete(ticket, OperationFeedback(ticket.key, feedbackScope(SettingsCategory.BACKUP),
                     R.string.feedback_import_refresh_warning, FeedbackPhase.WARNING))
+                _uiState.update { it.copy(operationFeedback = warning) }
+            } else if (missingLogins.isNotEmpty()) {
+                // A backup without credentials restores addresses but no sign-ins: say which
+                // services need one, instead of letting them fail later with 401/403.
+                val warning = feedback.complete(ticket, OperationFeedback(ticket.key, feedbackScope(SettingsCategory.BACKUP),
+                    R.string.settings_import_missing_credentials, FeedbackPhase.WARNING,
+                    args = listOf(missingLogins.joinToString(", "))))
                 _uiState.update { it.copy(operationFeedback = warning) }
             } else {
                 finishFeedback(ticket, SettingsCategory.BACKUP,

@@ -1238,8 +1238,19 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
                 profile?.let { WireGuardTunnelDetails(it) }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            if (uiState.wireGuardSummary.isBlank()) {
-                // Import: paste or load a file. Hidden once a tunnel is stored; remove it to import another.
+            // A stored tunnel without its key looks set up but can never connect: say so and
+            // offer the import again right here.
+            // Read on every recomposition: a re-import changes the stored key, not necessarily the summary.
+            val keyMissing = viewModel.wireGuardPrivateKeyMissing()
+            if (keyMissing) {
+                Text(
+                    stringResource(R.string.wg_key_missing),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (uiState.wireGuardSummary.isBlank() || keyMissing) {
+                // Import: paste or load a file. Hidden once a complete tunnel is stored; remove it to import another.
                 TvTextField(
                     value = draft,
                     onValueChange = { draft = it },

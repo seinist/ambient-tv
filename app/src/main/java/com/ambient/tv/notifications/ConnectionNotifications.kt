@@ -17,6 +17,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 /** Observes actual service state independently of navigation and Home's loading focus. */
@@ -174,6 +176,24 @@ class ConnectionNotifications @Inject constructor(
                     }
                 }
                 previous = notices
+            }
+        }
+        // Rejected sign-ins (401/403), for every service at once: the server answered, so neither
+        // a retry nor a wake helps. The row names them all and leads to each one's settings.
+        scope.launch {
+            combine(com.ambient.tv.data.local.LoginStateSignal.generation, preferences.changes().onStart { emit(Unit) }) { _, _ ->
+                com.ambient.tv.connectivity.loginProblemSystems(preferences)
+            }.distinctUntilChanged().collect { systems ->
+                if (systems.isEmpty()) AppNotifications.removeConnectivity(com.ambient.tv.connectivity.LOGIN_NOTICE_KEY)
+                else AppNotifications.post(AppNotice(
+                    key = com.ambient.tv.connectivity.LOGIN_NOTICE_KEY,
+                    message = R.string.notice_login_rejected,
+                    systems = systems,
+                    phase = NoticePhase.ERROR,
+                    kind = NoticeKind.CONNECTION,
+                    interruptPlayback = false,
+                    loginSystems = systems,
+                ))
             }
         }
         // A machine that answers again ends its wake card at once (also for NAS/DLNA members),

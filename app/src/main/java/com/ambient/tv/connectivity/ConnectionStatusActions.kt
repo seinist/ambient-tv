@@ -59,6 +59,8 @@ class ConnectionStatusActions @Inject constructor(
     fun canRetry(notice: AppNotice): Boolean =
         // Without an imported setup a VPN retry cannot succeed; the row leads to the settings instead.
         !(notice.kind == com.ambient.tv.notifications.NoticeKind.VPN && notice.message == com.ambient.tv.R.string.notice_vpn_config_missing) &&
+            // A rejected sign-in answers the same way again: only its settings help.
+            !onlyLoginProblems(notice, loginProblemSystems(preferences)) &&
             prepare(notice).plan.possible
 
     fun retry(notice: AppNotice) {
