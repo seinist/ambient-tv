@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -161,9 +160,6 @@ class AccentMaterialPatternRenderingTest {
             Size(WIDTH.toFloat(), HEIGHT.toFloat()), draw)
         return bitmap
     }
-
-    private fun android.graphics.Color.luminance(): Float =
-        Color(red(), green(), blue(), 1f, androidx.compose.ui.graphics.colorspace.ColorSpaces.LinearExtendedSrgb).luminance()
 
     private fun assertColorEquals(message: String, expected: android.graphics.Color, actual: android.graphics.Color) {
         assertEquals("$message red", expected.red(), actual.red(), .002f)

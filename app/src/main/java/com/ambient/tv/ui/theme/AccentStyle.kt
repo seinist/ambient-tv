@@ -259,10 +259,10 @@ fun accentWashOpacity(style: AccentStyle): Float = when (style) {
     AccentStyle.CHROME -> 0.18f
     AccentStyle.FACET -> 0.18f
     // Darker materials carry body in their stops; filigree keeps the surface almost neutral.
-    AccentStyle.SMOKE -> 0.20f
-    AccentStyle.LACQUER -> 0.20f
-    AccentStyle.GUILLOCHE -> 0.18f
-    AccentStyle.VELVET -> 0.20f
+    AccentStyle.SMOKE -> 0.18f
+    AccentStyle.LACQUER -> 0.18f
+    AccentStyle.GUILLOCHE -> 0.16f
+    AccentStyle.VELVET -> 0.18f
     AccentStyle.FILIGREE -> 0.06f
     AccentStyle.ANODIZED -> 0.18f
 }
