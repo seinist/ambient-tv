@@ -86,6 +86,12 @@ typedef struct {
  * This avoids even a GPU copy into the player's output frame. */
 int ambient_svp_ahb_submit_into(const AmbientSvpAhbImporter *,AmbientSvpMediaFrame **frame,
     uint32_t sdr8,const AmbientSvpAhbDestination *,AmbientSvpAhbJob **job);
+/* Optional: submit_into with the stream's signalled colour instead of the
+ * driver's suggested conversion (matrix 1=BT.709 2=BT.601, range 1=limited
+ * 2=full, siting 1=left 2=center 3=top-left; 0 keeps the suggestion). A
+ * siting the external format does not advertise keeps the suggested offset. */
+int ambient_svp_ahb_submit_into_colour(const AmbientSvpAhbImporter *,AmbientSvpMediaFrame **frame,
+    uint32_t sdr8,uint32_t matrix,uint32_t range,uint32_t siting,const AmbientSvpAhbDestination *,AmbientSvpAhbJob **job);
 /* Optional high-depth conversion into RGBA16F. mode=4 limited or 6
  * full BT2020 NCL P010; caller guarantees matching PQ/HLG metadata.
  * Requires explicitly identified P010 AHB and VkFormat and matching

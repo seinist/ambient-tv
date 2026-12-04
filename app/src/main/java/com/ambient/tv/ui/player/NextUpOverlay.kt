@@ -118,11 +118,11 @@ internal fun NextUpOverlay(
                     return@LaunchedEffect
                 }
                 clock.restart()
-                // Keeps running at zero: a later large correction (no seek) must still show.
-                while (true) {
+                // Ends at zero like the former tween, so the composition can become idle.
+                do {
                     val shown = androidx.compose.runtime.withFrameNanos(clock::frame)
                     progress.floatValue = nextUpProgressFraction(kotlin.math.ceil(shown).toLong(), leadSeconds)
-                }
+                } while (shown > 0.0)
             }
             // Read in the track's layout phase: no recomposition per frame.
             PlayerOsdProgressTrack(progress = progress, modifier = Modifier.fillMaxWidth())
