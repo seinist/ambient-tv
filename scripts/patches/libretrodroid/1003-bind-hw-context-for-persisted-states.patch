@@ -1,0 +1,47 @@
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -249,7 +249,13 @@
+         currentSize,
+         policy,
+         [this](const void* stateData, size_t stateSize) {
+-            return core->retro_unserialize(stateData, stateSize);
++            // GL hardware cores (GLideN64) recreate framebuffers and textures while
++            // loading a state; they must run in the core's own context, as during rewind.
++            const bool hw = video && video->isHWAccelerated();
++            if (hw) video->bindHWContext();
++            const bool loaded = core->retro_unserialize(stateData, stateSize);
++            if (hw) video->bindMainContext();
++            return loaded;
+         }
+     );
+     if (!result) {
+@@ -1262,7 +1268,13 @@
+ 
+ bool LibretroDroid::showRewindState(const uint8_t* data, size_t size) {
+     if (!VulkanBackend::getInstance().prepareCoreStateAccess(true)) return false;
+-    if (!core->retro_unserialize(data, size)) return false;
++    {
++        const bool hw = video && video->isHWAccelerated();
++        if (hw) video->bindHWContext();
++        const bool loaded = core->retro_unserialize(data, size);
++        if (hw) video->bindMainContext();
++        if (!loaded) return false;
++    }
+     const bool hadAudio = audioEnabled;
+     audioEnabled = false;
+     VulkanBackend::getInstance().invalidateNativeFrame();
+@@ -1991,7 +2003,12 @@
+     }
+     auto data = new int8_t[size];
+ 
+-    if (!core->retro_serialize(data, size)) {
++    // A GL hardware core may read its framebuffers back into the state.
++    const bool hw = video && video->isHWAccelerated();
++    if (hw) video->bindHWContext();
++    const bool saved = core->retro_serialize(data, size);
++    if (hw) video->bindMainContext();
++    if (!saved) {
+         delete[] data;
+         return std::pair(nullptr, 0);
+     }
