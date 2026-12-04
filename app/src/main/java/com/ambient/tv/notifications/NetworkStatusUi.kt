@@ -1,6 +1,10 @@
 package com.ambient.tv.notifications
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -163,28 +167,34 @@ fun NetworkStatusIcon(
     }
     val icon = transportIcon(overview.network.transport)
     Box(modifier) {
-        androidx.tv.material3.Surface(
-            onClick = { statusUi.openDetails { runCatching { focus.requestFocus() } } },
-            modifier = Modifier.size(glyphSize + 16.dp).focusRequester(focus).testTag("network-status-icon")
+        // Plain clickable (touch on phones, Enter/D-pad centre on TV); the TV Surface ignores taps.
+        val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val focused by interactions.collectIsFocusedAsState()
+        val pressed by interactions.collectIsPressedAsState()
+        val open = com.ambient.tv.ui.sound.rememberUiSoundAction(enabled = true) {
+            statusUi.openDetails { runCatching { focus.requestFocus() } }
+        }
+        val uiSounds = com.ambient.tv.ui.sound.LocalUiSoundPlayer.current
+        Box(
+            Modifier.size(glyphSize + 16.dp)
+                .graphicsLayer { val s = if (focused) 1.08f else 1f; scaleX = s; scaleY = s }
+                .background(when {
+                    pressed -> Color.White.copy(alpha = 0.24f)
+                    focused -> Color.White.copy(alpha = 0.16f)
+                    else -> Color.Transparent
+                }, CircleShape)
+                .focusRequester(focus)
+                .onFocusChanged { if (it.isFocused) uiSounds?.playFocus() }
+                .clickable(interactionSource = interactions, indication = null, onClick = open)
+                .testTag("network-status-icon")
                 .semantics { contentDescription = description },
-            shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(CircleShape),
-            colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
-                containerColor = Color.Transparent,
-                contentColor = glyphColor,
-                focusedContainerColor = Color.White.copy(alpha = 0.16f),
-                focusedContentColor = Color.White,
-                pressedContainerColor = Color.White.copy(alpha = 0.24f),
-                pressedContentColor = Color.White,
-            ),
-            scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
-            border = com.ambient.tv.ui.common.noSurfaceBorder(),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                // Same soft drop shadow as the clock digits, so the glyph reads on bright backdrops.
-                if (shadowAlpha > 0f) Icon(icon, null, Modifier.size(glyphSize).offset(y = 1.5.dp),
-                    tint = Color.Black.copy(alpha = shadowAlpha * opacity))
-                Icon(icon, null, Modifier.size(glyphSize))
-            }
+            val tint = if (focused || pressed) Color.White else glyphColor
+            // Same soft drop shadow as the clock digits, so the glyph reads on bright backdrops.
+            if (shadowAlpha > 0f) Icon(icon, null, Modifier.size(glyphSize).offset(y = 1.5.dp),
+                tint = Color.Black.copy(alpha = shadowAlpha * opacity))
+            Icon(icon, null, Modifier.size(glyphSize), tint = tint)
         }
         if (overview.vpn.used && overview.vpn.phase == VpnPhase.UP) {
             Icon(Icons.Filled.Lock, null,
