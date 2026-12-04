@@ -73,34 +73,3 @@ internal fun homeRowKeySources(
         }
     }
 }
-
-/** Editor position of every Home row key (rows of one widget share it); unknown keys go last. */
-internal fun homeRowKeyOrder(
-    definitions: List<HomeRowDefinition>,
-    keySources: Map<String, String>,
-): (String) -> Int {
-    val order = definitions.filter { it.enabled }.distinctBy { it.system to it.contentKey }.withIndex()
-        .associate { "${it.value.system}.${it.value.contentKey}" to it.index }
-    return { key -> keySources[key]?.let(order::get) ?: Int.MAX_VALUE }
-}
-
-/**
- * Editor position of the first row that can be used right now (or of the first row when none
- * can). Fixing it also keeps a row that arrives later with an earlier place from becoming the
- * start: it joins the ring just above the start row instead of pulling the view up.
- */
-internal fun homeStartRowAnchor(rowKeys: List<String>, order: (String) -> Int, unusable: (String) -> Boolean): Int? {
-    val first = rowKeys.firstOrNull { !unusable(it) } ?: rowKeys.firstOrNull() ?: return null
-    return order(first).takeIf { it != Int.MAX_VALUE }
-}
-
-/**
- * Starts the ring at [anchor] (an editor position) without changing any neighbour. Rows that
- * arrive later fall into their editor place; the anchor's own row may be gone meanwhile.
- */
-internal fun rotateHomeRowKeys(rowKeys: List<String>, order: (String) -> Int, anchor: Int?): List<String> {
-    if (anchor == null || rowKeys.size < 2) return rowKeys
-    val start = rowKeys.indexOfFirst { order(it) >= anchor }
-    if (start <= 0) return rowKeys
-    return rowKeys.subList(start, rowKeys.size) + rowKeys.subList(0, start)
-}

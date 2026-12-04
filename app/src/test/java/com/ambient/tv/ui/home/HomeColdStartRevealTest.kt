@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomeColdStartRevealTest {
-    private fun HomeColdStartReveal.runUntilReady(maxMs: Long = 5_000L): Long {
+    private fun HomeColdStartReveal.runUntilReady(maxMs: Long = 20_000L): Long {
         var elapsed = 0L
         while (elapsed < maxMs) {
             elapsed += HomeColdStartReveal.STEP_MS
@@ -35,11 +35,29 @@ class HomeColdStartRevealTest {
         assertTrue(reveal.advance(HomeColdStartReveal.STEP_MS))
     }
 
-    @Test fun aSlowOrMissingCacheNeverHoldsHomeBeyondTheCap() {
+    @Test fun aSlowCacheRevealsAllShelvesTogetherInsteadOfLiveTvAlone() {
+        val reveal = HomeColdStartReveal()
+        reveal.begin(mediaConfigured = true)
+        reveal.published() // Live TV at once
+        repeat(120) { assertFalse(reveal.advance(HomeColdStartReveal.STEP_MS)) } // 3 s of cache reading
+        reveal.mediaCacheRestored()
+        reveal.published()
+        assertEquals(HomeColdStartReveal.QUIET_MS, reveal.runUntilReady())
+    }
+
+    @Test fun aStuckCacheNeverHoldsHomeBeyondTheMediaCap() {
         val reveal = HomeColdStartReveal()
         reveal.begin(mediaConfigured = true)
         reveal.published()
-        assertEquals(HomeColdStartReveal.CAP_MS, reveal.runUntilReady())
+        assertEquals(HomeColdStartReveal.MEDIA_CAP_MS, reveal.runUntilReady())
+    }
+
+    @Test fun anEmptyCacheWithoutOtherSourcesEndsTheHoldRightAway() {
+        val reveal = HomeColdStartReveal()
+        reveal.begin(mediaConfigured = true)
+        repeat(4) { reveal.advance(HomeColdStartReveal.STEP_MS) }
+        reveal.mediaCacheRestored()
+        assertEquals(HomeColdStartReveal.QUIET_MS, reveal.runUntilReady())
     }
 
     @Test fun nothingToShowKeepsLoadingUntilTheCapOnly() {
@@ -63,19 +81,5 @@ class HomeColdStartRevealTest {
         reveal.begin(mediaConfigured = false)
         reveal.end()
         assertFalse(reveal.advance(10_000L))
-    }
-
-    @Test fun aPendingStartChoiceWaitsOnlyUntilTheServerIsKnownOrTheStartCap() {
-        val reveal = HomeColdStartReveal()
-        reveal.begin(mediaConfigured = false)
-        reveal.published()
-        repeat(20) { assertFalse(reveal.advance(HomeColdStartReveal.STEP_MS, startPending = true)) } // 500 ms
-        assertTrue(reveal.advance(HomeColdStartReveal.STEP_MS, startPending = false))
-
-        val capped = HomeColdStartReveal()
-        capped.begin(mediaConfigured = false)
-        var elapsed = 0L
-        while (!capped.advance(HomeColdStartReveal.STEP_MS, startPending = true)) elapsed += HomeColdStartReveal.STEP_MS
-        assertEquals(HomeColdStartReveal.START_CAP_MS, elapsed + HomeColdStartReveal.STEP_MS)
     }
 }

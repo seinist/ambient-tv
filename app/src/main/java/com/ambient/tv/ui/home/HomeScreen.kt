@@ -311,9 +311,6 @@ fun HomeScreen(
             onBack()
         }
     }
-    // TV Home is a ring of rows: a visit may open on its first usable row (see HomeViewModel).
-    val cyclicHome = !LocalHandheldUi.current
-    androidx.compose.runtime.SideEffect { viewModel.cyclicHomeRows = cyclicHome }
     com.ambient.tv.ui.common.RefreshOnEnterAndReconnect(
         viewModel.reconnectSources(plexOnly, jellyfinOnly, embyOnly),
         // A server that wakes up reloads its own rows; the rest of Home stays as it is.
