@@ -218,6 +218,14 @@ internal const val MPV_ZERO_COPY_HWDEC = "mediacodec,mediacodec-copy"
 internal fun mpvSvpHalfResident(svpResident: Boolean, vulkanDevice: String, nativeSupported: Boolean): Boolean =
     svpResident && nativeSupported && vulkanDevice.contains("Mali", ignoreCase = true)
 
+/**
+ * On the half-size SVP route the GPU has no budget left for VO shaders: CAS and deband cost ~10 ms
+ * per fresh frame on a Mali-G57, ~60 % of the 60 fps budget. While SVP runs there they are
+ * skipped; the saved choice is untouched and applies again without SVP.
+ */
+internal fun mpvSvpGpuBudget(options: MpvImageOptions, halfRoute: Boolean): MpvImageOptions =
+    if (halfRoute && options.svpMode != "off") options.copy(sharpening = "off", deband = "off") else options
+
 /** hwdec-current of a zero-copy plan that ended on copy-back: the AImageReader interop failed. */
 internal fun mpvZeroCopyInteropFailed(plan: MpvAccelerationPlan, hwdecCurrent: String?): Boolean =
     (plan.zeroCopy && plan.output == "gpu" || plan.residentInterop && plan.vulkan) && hwdecCurrent?.trim() == "mediacodec-copy"

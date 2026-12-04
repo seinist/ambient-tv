@@ -118,8 +118,27 @@ internal fun mpvSharpeningAfterOverload(sharpening: String, loadedShaders: List<
     else -> null
 }
 
+internal enum class MpvOverloadStep { SVP, SHARPENING, OPTIONS, HDR, NONE }
+
 /**
- * One lighter step of the MPV picture options after an overload, after SVP and sharpening.
+ * What "reduce" lowers after an MPV overload. SVP Quality first steps down to the preset that held;
+ * otherwise sharpening and the heavy picture options go before SVP itself, so a user who chose
+ * motion smoothing keeps it while cheaper extras can absorb the overload.
+ */
+internal fun mpvOverloadStep(
+    svpActive: Boolean, svpQuality: Boolean, sharpeningReducible: Boolean,
+    optionsReducible: Boolean, hdrPassthrough: Boolean,
+): MpvOverloadStep = when {
+    svpActive && svpQuality -> MpvOverloadStep.SVP
+    sharpeningReducible -> MpvOverloadStep.SHARPENING
+    optionsReducible -> MpvOverloadStep.OPTIONS
+    svpActive -> MpvOverloadStep.SVP
+    hdrPassthrough -> MpvOverloadStep.HDR
+    else -> MpvOverloadStep.NONE
+}
+
+/**
+ * One lighter step of the MPV picture options after an overload, after sharpening (SVP comes later).
  * Super resolution, then the lavfi denoise/deblock filters, grain and a strong deband.
  * Null when nothing heavy is left; scalers have their own backoff.
  */

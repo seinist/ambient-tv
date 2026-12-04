@@ -20,4 +20,15 @@ class MpvSvpHalfResidentTest {
         // Older native libraries without the half route.
         assertFalse(mpvSvpHalfResident(svpResident = true, vulkanDevice = "Mali-G57 MC2", nativeSupported = false))
     }
+
+    @Test
+    fun halfRouteDropsVoShadersOnlyWhileSvpRuns() {
+        val o = com.ambient.tv.data.local.MpvImageOptions(sharpening = "cas", deband = "medium", svpMode = "light")
+        val budget = mpvSvpGpuBudget(o, halfRoute = true)
+        org.junit.Assert.assertEquals("off", budget.sharpening)
+        org.junit.Assert.assertEquals("off", budget.deband)
+        org.junit.Assert.assertEquals(o, mpvSvpGpuBudget(o, halfRoute = false))
+        val noSvp = o.copy(svpMode = "off")
+        org.junit.Assert.assertEquals(noSvp, mpvSvpGpuBudget(noSvp, halfRoute = true))
+    }
 }

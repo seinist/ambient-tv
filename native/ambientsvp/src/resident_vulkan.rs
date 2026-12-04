@@ -306,10 +306,17 @@ impl ResidentSearchWeights{
         (f64::from(self.lambda)*depth/scale/f64::from(pel*pel)).min(21_474_836.0) as u32
     }
 }
-fn tuned_motion_spirv(mode:u32,t:ResidentTuning)->Result<Arc<[u32]>>{
+#[cfg(test)]
+fn tuned_motion_spirv(mode:u32,t:ResidentTuning)->Result<Arc<[u32]>>{tuned_motion_spirv_stride(mode,t,1)}
+/// `stride` 2 visits every other cached source sample (16 instead of 64 loads per
+/// candidate); the cache layout and candidates are unchanged.
+fn tuned_motion_spirv_stride(mode:u32,t:ResidentTuning,stride:u32)->Result<Arc<[u32]>>{
+    spirv(&tuned_motion_source(mode,t,stride)?,"@group(0) @binding(3) var<uniform> geometry:vec4u;","analyse")
+}
+pub(crate) fn tuned_motion_source(mode:u32,t:ResidentTuning,stride:u32)->Result<String>{
     let sample=t.block/8;
-    let mut source=MOTION.replace("y<16;y+=2",&format!("y<{};y+={sample}",t.block))
-        .replace("x<16;x+=2",&format!("x<{};x+={sample}",t.block))
+    let mut source=MOTION.replace("y<16;y+=2",&format!("y<{};y+={}",t.block,sample*stride))
+        .replace("x<16;x+=2",&format!("x<{};x+={}",t.block,sample*stride))
         .replace("y/2*8+x/2",&format!("y/{sample}*8+x/{sample}"))
         .replace("gx*16u,gy*16u",&format!("gx*{}u,gy*{}u",t.step(),t.step()))
         .replace("i32(lane%8u)*2,i32(lane/8u)*2",&format!("i32(lane%8u)*{sample},i32(lane/8u)*{sample}"));
@@ -318,7 +325,7 @@ fn tuned_motion_spirv(mode:u32,t:ResidentTuning)->Result<Arc<[u32]>>{
         source=source.replace("luminance*255.0",&format!("clamp(luminance*({scale}),0.0,1023.0)"))
             .replace("sad+=255u;","sad+=1023u;").replace("i32(scores[0]/128u)","i32(scores[0]/512u)");
     }
-    spirv(&source,"@group(0) @binding(3) var<uniform> geometry:vec4u;","analyse")
+    Ok(source)
 }
 #[cfg(test)]
 fn quality_spirv(mode:u32,t:ResidentTuning,entry:&str)->Result<Arc<[u32]>>{
@@ -1145,11 +1152,14 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
         return Err("unsupported resident dimensions".into());
     }
     let properties=unsafe{instance.get_physical_device_properties(physical)};
-    let (tuning,weights)=if properties.vendor_id==VENDOR_ARM&&tuning.is_some(){
-        #[cfg(all(target_os="android",feature="vulkan"))]
-        crate::mediacodec_reader::log_timing("SVP resident: ARM GPU, plain search instead of the weighted quality search".into());
-        (None,None)
-    }else{(tuning,weights)};
+    // ARM: keep the tuned block grid (SVP light: 32 px blocks, a quarter of the
+    // 16 px plain grid) but never build the weighted quality-search or mask shaders.
+    let arm=properties.vendor_id==VENDOR_ARM;
+    #[cfg(all(target_os="android",feature="vulkan"))]
+    if arm&&tuning.is_some(){
+        crate::mediacodec_reader::log_timing(format!("SVP resident: ARM GPU, tuned {} px grid with sparse samples, no weighted quality search",
+            tuning.map_or(0,|t|t.block)));
+    }
     let memory=OrdinaryMemoryTypes::new(&unsafe{instance.get_physical_device_memory_properties(physical)});
     let limits=properties.limits;
     let step=tuning.map_or(16,ResidentTuning::step);
@@ -1189,7 +1199,7 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
     let started=std::time::Instant::now();create_stage(started,"begin");
     let disk=DiskPipelineCache::open(instance,physical,&device);
     let cache=disk.handle();
-    let motion_words=if let Some(t)=tuning{tuned_motion_spirv(mode,t)?}
+    let motion_words=if let Some(t)=tuning{tuned_motion_spirv_stride(mode,t,if arm{2}else{1})?}
         else if properties.vendor_id==VENDOR_ARM{sparse_motion_spirv(mode)?}
         else if mode==0{motion_spirv()?}else{high_motion_spirv(mode)?};
     let motion=Pipeline::new_cached(&device,cache,&[vk::DescriptorType::SAMPLED_IMAGE,vk::DescriptorType::SAMPLED_IMAGE,
@@ -1205,7 +1215,7 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
     create_stage(started,"synthesis spirv");
     let synthesis=Pipeline::new_cached(&device,cache,&types,&synthesis_words,c"synthesize")?;
     create_stage(started,"synthesis");
-    let quality=if let Some(t)=tuning{
+    let quality=if let Some(t)=tuning.filter(|_|!arm){
         let mut types=vec![vk::DescriptorType::SAMPLED_IMAGE;6];types.push(vk::DescriptorType::STORAGE_BUFFER);
         let w=weights.unwrap_or_else(||ResidentSearchWeights::legacy(t));
         Some((Pipeline::new_cached(&device,cache,&types,quality_spirv_weighted(mode,t,w,"analyse")?.as_ref(),c"analyse")?,
@@ -1213,7 +1223,7 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
             Pipeline::new_cached(&device,cache,&types,quality_spirv_weighted(mode,t,w,"snapshot")?.as_ref(),c"snapshot")?))
     }else{None};
     create_stage(started,"quality");
-    let masks=if let Some(t)=tuning{
+    let masks=if let Some(t)=tuning.filter(|_|!arm){
         let mut types=vec![vk::DescriptorType::SAMPLED_IMAGE;6];types.push(vk::DescriptorType::STORAGE_BUFFER);
         Some([Pipeline::new_cached(&device,cache,&types,mask_spirv(mode,t,"clear")?.as_ref(),c"clear")?,
             Pipeline::new_cached(&device,cache,&types,mask_spirv(mode,t,"scatter")?.as_ref(),c"scatter")?,
@@ -1340,8 +1350,8 @@ pub unsafe extern "C" fn ambient_svp_vk_create_quality(instance:vk::Instance,phy
     catch_unwind(AssertUnwindSafe(||{
         let Some((t,w,algo))=unsafe{*options}.resolve(width,height)else{return ptr::null_mut();};
         let p=unsafe{ambient_svp_vk_create_weighted(instance,physical,device,get_proc,width,height,mode,&t,&w)};
-        // A core created without tuning (ARM fallback) keeps the plain search's synthesis.
-        if !p.is_null()&&unsafe{(&(*p).0).tuning.is_some()}&&unsafe{ambient_svp_vk_set_synthesis(p,algo)}!=0{
+        // Without mask pipelines (ARM) the core keeps the plain synthesis family.
+        if !p.is_null()&&unsafe{(&(*p).0).masks.is_some()}&&unsafe{ambient_svp_vk_set_synthesis(p,algo)}!=0{
             unsafe{ambient_svp_vk_destroy(p)};return ptr::null_mut();
         }
         p

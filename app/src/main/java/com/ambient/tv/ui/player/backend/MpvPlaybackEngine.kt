@@ -200,6 +200,8 @@ internal class MpvPlaybackEngine(
         preferDeinterlacePlanes = broadcastSource)
     /** One copy-back reopen per engine after zero-copy failed at runtime. */
     private var zeroCopyRetried = false
+    /** The half-size SVP interop was configured: the GPU is too slow for SVP plus VO shaders. */
+    private var svpHalfRoute = false
     private var zeroCopyFrameCheckSinceNs = 0L
     private val zeroCopyFrameWatch = ZeroCopyFrameWatch()
     private var accelerationRetried = false
@@ -817,7 +819,10 @@ internal class MpvPlaybackEngine(
                     acceleration.residentPlanes -> "mediacodec-planes-vulkan"
                     mpvSvpHalfResident(acceleration.svpResident,
                         VideoAccelerationRuntime.capabilities.value.device.device,
-                        MpvNativeFeatures.SVP_HALF_RESIDENT in MpvNativeFeatures.current) -> "mediacodec-svp-half-vulkan"
+                        MpvNativeFeatures.SVP_HALF_RESIDENT in MpvNativeFeatures.current) -> {
+                        svpHalfRoute = true
+                        "mediacodec-svp-half-vulkan"
+                    }
                     else -> "mediacodec-svp-vulkan"
                 })
             }
@@ -1556,7 +1561,7 @@ internal class MpvPlaybackEngine(
         imageApplyStale = false
         imageUpdateJob = imageScope.launch {
             val optionsSnapshot = imageOptions
-            val effective = effectiveMpvImageOptions(optionsSnapshot, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
+            val effective = mpvSvpGpuBudget(effectiveMpvImageOptions(optionsSnapshot, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)), svpHalfRoute)
             val transfer = currentMpvTransfer()
             val sdr = fileReady && isMpvSdrTransfer(transfer)
             // PQ/HLG on this GPU VO: mpv tone-maps; only HDR-safe hooks may load.
@@ -1858,7 +1863,7 @@ internal class MpvPlaybackEngine(
      * One overload takes one fallback step, then the existing pause dialog.
      */
     private fun armRenderCheck() {
-        val effective = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
+        val effective = mpvSvpGpuBudget(effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)), svpHalfRoute)
         val signature = mpvRenderCheckSignature(
             shaderKeys = loadedShaderKeys,
             cpuFilters = activeCpuImageFilters,
@@ -2026,14 +2031,18 @@ internal class MpvPlaybackEngine(
         )
         val reducedSharpening = mpvSharpeningAfterOverload(imageOptions.sharpening, loadedShaderKeys)
         val lighterOptions = mpvImageOptionsAfterOverload(imageOptions)
-        raiseRenderOverload(com.ambient.tv.ui.player.frameDropPercent(dropped, fps * sampleSeconds), when {
-            "plex-svp" in activeCpuImageFilters -> ({ reduceSvpAfterOverload() })
-            reducedSharpening != null -> ({ updateImageOptions(imageOptions.copy(sharpening = reducedSharpening)) })
-            lighterOptions != null -> ({ updateImageOptions(lighterOptions) })
-            // Nothing lighter on the GPU path: "reduce" reopens the title on the direct surface.
-            hdrPassthroughActive -> ({ failHdrPassthrough(MpvHdrGpuReason.OVERLOAD) })
-            else -> null
-        })
+        val svpActive = "plex-svp" in activeCpuImageFilters
+        val svpQuality = svpActive && effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context),
+            svpAllowed(context), mpvCheapDefaults(context)).svpMode == "quality"
+        raiseRenderOverload(com.ambient.tv.ui.player.frameDropPercent(dropped, fps * sampleSeconds),
+            when (mpvOverloadStep(svpActive, svpQuality, reducedSharpening != null, lighterOptions != null, hdrPassthroughActive)) {
+                MpvOverloadStep.SVP -> ({ reduceSvpAfterOverload() })
+                MpvOverloadStep.SHARPENING -> ({ updateImageOptions(imageOptions.copy(sharpening = reducedSharpening!!)) })
+                MpvOverloadStep.OPTIONS -> ({ updateImageOptions(lighterOptions!!) })
+                // Nothing lighter on the GPU path: "reduce" reopens the title on the direct surface.
+                MpvOverloadStep.HDR -> ({ failHdrPassthrough(MpvHdrGpuReason.OVERLOAD) })
+                MpvOverloadStep.NONE -> null
+            })
     }
 
     /** Quality steps to the preset that held (saved too); other modes drop SVP for the session. */
@@ -3865,6 +3874,7 @@ internal class MpvPlaybackEngine(
             noteOutputTransition()
             fileReady = false
             acceleration = acceleration.copy(residentPlanes = false)
+            svpHalfRoute = false
             imageApplyStale = true
             lastImageTransfer = null
             lastImageGeometry.reset()
@@ -3898,6 +3908,7 @@ internal class MpvPlaybackEngine(
         svpCopyBackSession = false
         fileReady = false
         val wasResidentInterop = acceleration.residentInterop || acceleration.svpResident
+        svpHalfRoute = false
         acceleration = if (preserveDynamicHdr) {
             acceleration.dynamicHdrFallback(acceleration.vulkan && VideoAccelerationRuntime.current(context).mpvVulkanDecode,
                 deinterlaceRequested || imageOptions.frameTransport == "copy" ||
@@ -3964,6 +3975,7 @@ internal class MpvPlaybackEngine(
         Timber.w("MPV output fallback: %s", reason)
         loadedShaderKeys = emptyList()
         svpCopyBackSession = false
+        svpHalfRoute = false
         lastImageTransfer = null
         lastImageUpscaling = true
         lastLumaShaderEligible = true

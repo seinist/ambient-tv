@@ -378,9 +378,10 @@ fn probe(@builtin(global_invocation_id) id:vec3u){
 
 /// Share of interior blocks whose forward and reverse vectors equal the true
 /// displacement, for the resident MOTION shader `source` and its causal schedule.
-fn motion_accuracy(source:&str,shift:(i32,i32))->f64{
+fn motion_accuracy(source:&str,shift:(i32,i32))->f64{motion_accuracy_step(source,shift,16)}
+fn motion_accuracy_step(source:&str,shift:(i32,i32),step:u32)->f64{
     const W:u32=256;const H:u32=128;
-    let (gw,gh)=(W/16,H/16);
+    let (gw,gh)=(W/step,H/step);
     let (device,queue)=device();
     let noise=|x:i32,y:i32|->u8{
         let h=|a:i32,b:i32|((a.wrapping_mul(73856093)^b.wrapping_mul(19349663)) as u32).wrapping_mul(2654435761)>>24;
@@ -441,5 +442,20 @@ fn sparse_motion_sampling_keeps_vector_accuracy(){
         // at 23,14 on this 3-pixel texture), the price of 2.5× faster search on Mali-G57.
         if shift.0.abs()<16{assert!(thin+0.05>=dense,"sparse sampling lost accuracy at {shift:?}: {thin} < {dense}");}
         else{assert!(thin>=0.5,"sparse sampling lost too much at {shift:?}: {thin}");}
+    }
+}
+
+#[test]
+#[ignore="requires Vulkan, including Mesa software Vulkan"]
+fn arm_tuned_sparse_grid_finds_vectors(){
+    let o=super::ResidentOptions{preset:1,..Default::default()};
+    let (t,_,_)=o.resolve(960,540).unwrap();
+    let source=super::tuned_motion_source(0,t,2).unwrap();
+    let dense=super::tuned_motion_source(0,t,1).unwrap();
+    for shift in [(5,-3),(11,-7),(23,14)]{
+        let thin=motion_accuracy_step(&source,shift,t.step());
+        let full=motion_accuracy_step(&dense,shift,t.step());
+        eprintln!("block {} shift {shift:?}: tuned {:.1} %, tuned sparse {:.1} %",t.block,full*100.0,thin*100.0);
+        assert!(thin>=0.5,"tuned sparse grid lost too much at {shift:?}: {thin}");
     }
 }
