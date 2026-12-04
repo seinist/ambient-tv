@@ -66,6 +66,8 @@ data class TvheadendUiState(
     val initialDashboardSettled: Boolean = false,
     val playbackReturnRevision: Long = 0L,
     val hbbtvPending: Boolean = false,
+    /** The last read was skipped: the server is only reachable in the home network. */
+    val homeOnly: Boolean = false,
 )
 
 @HiltViewModel
@@ -342,8 +344,26 @@ class TvheadendViewModel @Inject constructor(
             }
             }
             if (!stillCurrent()) { load(force = false); return@launch }
-            _uiState.update { it.copy(loading = it.dashboard == null, refreshing = it.dashboard != null, error = null) }
+            _uiState.update { it.copy(loading = it.dashboard == null, refreshing = it.dashboard != null, error = null, homeOnly = false) }
             val accessSource = liveTvHostSource(requestedRepository.source.id, requestedRepository.source.system)
+            // Server only reachable in the home network (mobile data, other Wi-Fi, no VPN route) and
+            // not answering: show the stored channels and say why at once, instead of waiting for
+            // several 8 s connect timeouts and then "programme information unavailable".
+            if (liveTvHomeOnly(hosts.machine(accessSource), hosts.health(accessSource),
+                    com.ambient.tv.connectivity.NetworkOverview.state.value)) {
+                val result = feedback.complete(ticket, OperationFeedback(
+                    "refresh:${repository.source.id}", "dashboard", R.string.feedback_live_load_failed,
+                    detail = R.string.feedback_live_home_only, system = repository.source.system,
+                    subject = repository.source.name, kind = NoticeKind.LIBRARY, delivery = FeedbackDelivery.INLINE,
+                )) ?: return@launch
+                refreshPolicy.completed(request)
+                refreshNeedsRetry = true
+                val offline = offlineNow()
+                _uiState.update { it.copy(offline = offline, canWake = offline && canWake(),
+                    savedView = true, loading = false, refreshing = false, initialDashboardSettled = true,
+                    homeOnly = true, error = result) }
+                return@launch
+            }
             val forceRead = request.force || availability.browseUnconfirmed(accessSource)
             val accessGeneration = availability.accessGeneration(accessSource)
             // Only this load's own reads decide whether the view shows stored data. A global

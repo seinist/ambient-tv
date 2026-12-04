@@ -184,7 +184,11 @@ internal suspend fun waitForService(
     val bundled = machine != null && sessions != null
     // Another service or a button is already waking this machine: wait for it like the others.
     val joinable = bundled && sessions!!.isWaking(machine!!)
-    if (unreachableFromHere && !canWake && !joinable) return ServiceWaitResult(ServerConnectionState.Offline, 0L, waited = false)
+    // "Home network only" is a guess from this device's routes; a machine that answered a probe
+    // (e.g. through a VPN app) is reachable, so the service is asked after all (log 2026-12-04).
+    if (unreachableFromHere && !canWake && !joinable &&
+        hostHealth() != com.ambient.tv.connectivity.HostHealth.ONLINE
+    ) return ServiceWaitResult(ServerConnectionState.Offline, 0L, waited = false)
     val hostWasOffline = hostHealth() == com.ambient.tv.connectivity.HostHealth.OFFLINE
     if (serviceReady()) return ServiceWaitResult(null, nowMs() + CONNECT_RETRY_GRACE_MS, waited = false)
     val machineUp = machineAwake()
