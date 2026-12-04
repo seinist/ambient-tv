@@ -79,15 +79,24 @@ class MoonlightNativeTransport @Inject constructor(
         val host = requireHost(hostId)
         val epoch = trust.epoch(hostId)
         if (trust.isPaired(hostId)) return@withLock MoonlightPairResult.AlreadyPaired
-        // A client key that cannot sign for TLS 1.3 fails the last, HTTPS pairing step.
+        // A Keystore client key fails the last, HTTPS pairing step on devices whose KeyMint refuses
+        // the raw RSA operation TLS needs; an unused one is replaced (see MoonlightKeystoreCryptoProvider).
         val legacyInUse = prefs.moonlightHosts.any { trust.isPaired(it.id) }
         if (withContext(Dispatchers.IO) { clientIdentity.retireUnusedLegacyIdentity(legacyInUse) }) {
-            timber.log.Timber.tag("moonlight").i("Pairing: replaced the unused v1 client key with a TLS-capable key")
+            timber.log.Timber.tag("moonlight").i("Pairing: replaced an unused Keystore client key with a software TLS key")
         }
         val result = withHttp(host, null, stage = "pair") { http ->
             val raw = http.getServerInfo(false)
             val server = parseMoonlightServerInfo(raw.toByteArray())
-            val state = http.pairingManager.pair(raw, pin)
+            val state = try {
+                http.pairingManager.pair(raw, pin)
+            } catch (refused: com.limelight.nvstream.http.HostHttpResponseException) {
+                // Sunshine answers 409 while an earlier request of this device still waits for its
+                // PIN (for example after the app or the connection was closed during pairing), and
+                // 503 while too many requests wait. Both clear on the host, not by retrying here.
+                timber.log.Timber.tag("moonlight").w("Pairing: host refused with status %d", refused.errorCode)
+                if (refused.errorCode in setOf(409, 503)) PairingManager.PairState.ALREADY_IN_PROGRESS else throw refused
+            }
             val cert = if (state == PairingManager.PairState.PAIRED)
                 http.pairingManager.pairedCert ?: throw IOException("Pairing did not return a certificate")
                 else null
@@ -226,8 +235,11 @@ class MoonlightNativeTransport @Inject constructor(
                     continuation.resume(action(http))
                 } catch (error: Exception) {
                     // Exception types only: host messages can carry addresses or server text.
-                    if (stage != null) timber.log.Timber.tag("moonlight").w("Pairing step %s failed: %s%s", stage,
-                        error.javaClass.simpleName, error.cause?.let { " (${it.javaClass.simpleName})" }.orEmpty())
+                    // Release builds rename library classes; the host's status code stays readable.
+                    if (stage != null) timber.log.Timber.tag("moonlight").w("Pairing step %s failed: %s%s%s", stage,
+                        error.javaClass.simpleName,
+                        (error as? com.limelight.nvstream.http.HostHttpResponseException)?.let { " status=${it.errorCode}" }.orEmpty(),
+                        error.cause?.let { " (${it.javaClass.simpleName})" }.orEmpty())
                     val identityFailure = certificate != null &&
                         (error is javax.net.ssl.SSLHandshakeException ||
                             error is javax.net.ssl.SSLPeerUnverifiedException ||
