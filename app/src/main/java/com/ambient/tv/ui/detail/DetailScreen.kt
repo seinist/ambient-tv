@@ -101,6 +101,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Lock
@@ -231,6 +232,7 @@ fun DetailScreen(
                         item = state.item,
                         checking = state.connectionChecking,
                         removed = state.removed,
+                        canWake = rememberCanWakeSystem(com.ambient.tv.data.browse.mediaProvider(state.item.ratingKey)),
                         onRetry = viewModel::retryConnection,
                         onBack = onBack,
                         onOpenSettings = onOpenSettings,
@@ -306,6 +308,14 @@ fun DetailScreen(
     }
 }
 
+/** The item's server is offline and a Wake-on-LAN packet can reach it (its own MAC or a sibling's). */
+@Composable
+private fun rememberCanWakeSystem(system: String): Boolean {
+    val gateVm: com.ambient.tv.ui.home.UnreachableServerViewModel = hiltViewModel()
+    val gate by gateVm.state.collectAsState()
+    return system in gate.wakeReady
+}
+
 /**
  * A cached item's useful, deliberately small preview. The full detail composition (and its
  * focus registrations, menus and episode callbacks) does not exist while access is unverified.
@@ -318,6 +328,8 @@ internal fun LockedDetailPreview(
     onRetry: () -> Unit,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
+    /** The server is known offline and Wake-on-LAN can reach it: the action wakes it. */
+    canWake: Boolean = false,
 ) {
     BrowseFocusContentIdentity("locked-detail:${item.ratingKey}", restoreInitialTarget = true)
     BrowseFocusInitialTarget("detail:retry")
@@ -379,12 +391,22 @@ internal fun LockedDetailPreview(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         }
-                        if (!removed) Text(stringResource(R.string.offline_detail_connection_description),
+                        if (!removed) Text(stringResource(if (canWake) R.string.offline_detail_wake_description
+                            else R.string.offline_detail_connection_description),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            // Retry already wakes a sleeping server; with Wake-on-LAN it says so. Once
+                            // the server answers, the full page opens with its play action focused.
+                            val wake = canWake && !removed
                             TvActionButton(
-                                text = stringResource(if (checking) R.string.offline_detail_checking else R.string.offline_detail_retry),
-                                onClick = onRetry, loading = checking, icon = Icons.Filled.Refresh,
+                                text = stringResource(when {
+                                    checking && wake -> R.string.offline_detail_waking
+                                    checking -> R.string.offline_detail_checking
+                                    wake -> R.string.offline_wake
+                                    else -> R.string.offline_detail_retry
+                                }),
+                                onClick = onRetry, loading = checking,
+                                icon = if (wake) Icons.Filled.PowerSettingsNew else Icons.Filled.Refresh,
                                 modifier = Modifier.browseFocusTarget("detail:retry").focusRequester(focus),
                             )
                             TvActionButton(stringResource(R.string.back), onBack, modifier = Modifier.browseFocusTarget("detail:back"))

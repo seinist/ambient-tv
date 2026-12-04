@@ -311,8 +311,13 @@ fun HomeScreen(
             onBack()
         }
     }
+    // TV Home is a ring of rows: a visit may open on its first usable row (see HomeViewModel).
+    val cyclicHome = !LocalHandheldUi.current
+    androidx.compose.runtime.SideEffect { viewModel.cyclicHomeRows = cyclicHome }
     com.ambient.tv.ui.common.RefreshOnEnterAndReconnect(
         viewModel.reconnectSources(plexOnly, jellyfinOnly, embyOnly),
+        // A server that wakes up reloads its own rows; the rest of Home stays as it is.
+        onReconnect = viewModel::reconnected,
     ) {
         viewModel.enter(
             plexOnly = plexOnly,
@@ -366,13 +371,15 @@ fun HomeScreen(
     // The overview's focus backdrop runs behind its header too, like the library pages: no dark
     // strip above the rows, the header actions sit on the artwork beside the title.
     val overviewRowsScrolling = remember { MutableStateFlow(false) }
-    // System overviews retain offline badges; Home omits unavailable shelves. The shared
-    // connection status remains independent of the hero and visible rows.
+    // Home and the system overviews keep a server's saved shelves while it is offline or waking
+    // and mark them (row title, hero badge). The shared connection status stays independent.
     val offlineMarkers = rememberOfflineMarkers(
         (uiState as? HomeUiState.Loaded)?.savedLiveSources?.keys.orEmpty())
     Box(Modifier.fillMaxSize().claimBrowseStartupFocusOnInput(startupFocus)) {
         androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalOfflineMarkers provides offlineMarkers) {
-    if (systemOverview && !LocalHandheldUi.current) HomeFocusBackdrop(heroContent, overviewRowsScrolling)
+    // TV: one backdrop for loading and loaded Home alike, so the start scene shown while rows
+    // load does not fade out and back in when the first rows replace the placeholders.
+    if (!LocalHandheldUi.current) HomeFocusBackdrop(heroContent, overviewRowsScrolling)
     Column(Modifier.fillMaxSize()) {
         if (!systemOverview) com.ambient.tv.update.UpdateHomeCard()
         val handheldHeader = LocalHandheldUi.current
@@ -410,7 +417,11 @@ fun HomeScreen(
             when (val state = uiState) {
                 HomeUiState.NotConfigured -> NotConfiguredDialog(onAddSystem)
                 // Connection progress is presented by the global, non-focusable notification host.
-                HomeUiState.LoadingLibrary, is HomeUiState.Waking -> LoadingRows(loadingRowStyles, loadingRowsMonogram)
+                HomeUiState.LoadingLibrary, is HomeUiState.Waking -> LoadingRows(loadingRowStyles, loadingRowsMonogram) {
+                    // The screen-wide backdrop above already shows the start scene on TV.
+                    HomeStartAmbient(heroContent, homeHeroStyleKey, homeHeroIntensityPercent, homeHeroSpreadKey,
+                        drawBackdrop = false)
+                }
                 is HomeUiState.Loaded -> SoftViewChange(
                     if (systemOverview) overviewViewMode else Unit,
                     Modifier.fillMaxSize(),
@@ -459,7 +470,7 @@ fun HomeScreen(
                         liveTvTitleArt = viewModel.liveTvTitleArt,
                         onLiveTvArtworkNeeded = viewModel::requestHomeLiveTvTitleArt,
                         entranceProgress = entranceProgressProvider,
-                        externalBackdropScrolling = if (systemOverview) overviewRowsScrolling else null,
+                        externalBackdropScrolling = if (!LocalHandheldUi.current) overviewRowsScrolling else null,
                         returnToken = returnKey,
                         returnFocus = playbackReturnController,
                     )
@@ -634,8 +645,29 @@ private fun NotConfiguredDialog(onAddSystem: () -> Unit) {
     )
 }
 
+/**
+ * What a TV Home shows before its first rows are ready: the backdrop it opened on last time and
+ * the hero light, both the very same layers the loaded Home draws, so the first rows simply
+ * appear on an already living scene instead of replacing a grey placeholder page.
+ */
 @Composable
-private fun LoadingRows(rowStyles: List<MediaTileStyle>, monogramRows: List<Boolean> = emptyList()) {
+private fun HomeStartAmbient(
+    heroContent: StateFlow<HomeHeroContent?>,
+    heroStyleKey: String,
+    intensityPercent: Int,
+    spreadKey: String,
+    drawBackdrop: Boolean,
+) {
+    if (drawBackdrop) HomeFocusBackdrop(heroContent)
+    HomeHeroAmbient(heroContent, heroStyleKey, intensityPercent, spreadKey, Modifier.fillMaxSize())
+}
+
+@Composable
+private fun LoadingRows(
+    rowStyles: List<MediaTileStyle>,
+    monogramRows: List<Boolean> = emptyList(),
+    ambient: @Composable () -> Unit = {},
+) {
     val styles = rowStyles.ifEmpty { listOf(MediaTileStyle.POSTER) }
     // Monogram rows render SmartTube-style MonogramMediaCards, not MediaTiles: use their placeholder.
     fun monogram(index: Int) = monogramRows.getOrElse(index) { false }
@@ -656,29 +688,13 @@ private fun LoadingRows(rowStyles: List<MediaTileStyle>, monogramRows: List<Bool
 
     // TV: the actual Home shows just the active, enlarged row parked at the screen bottom.
     // Using the same composition locals and bottom anchor avoids both a size pop and a jump
-    // when the first cached/provider row replaces its placeholder.
+    // when the first cached/provider row replaces its placeholder. The hero area carries the
+    // ambient scene (last backdrop, hero light) instead of grey text placeholders.
     val heroHeight = homeHeroHeight()
     val viewport = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     val rowScale = com.ambient.tv.ui.common.heroRowTileScale(viewport - homeRowParkOffset(heroHeight))
     Box(Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier.fillMaxWidth().height(heroHeight).background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.70f),
-                        MaterialTheme.colorScheme.background,
-                    ),
-                ),
-            ),
-        ) {
-            Column(
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = screenGutter(), bottom = HomeHeroFadeTail),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                Box(Modifier.widthIn(min = 320.dp, max = 420.dp).height(26.dp).background(MaterialTheme.colorScheme.surfaceVariant, androidx.compose.foundation.shape.RoundedCornerShape(999.dp)))
-                Box(Modifier.widthIn(min = 210.dp, max = 270.dp).height(14.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f), androidx.compose.foundation.shape.RoundedCornerShape(999.dp)))
-            }
-        }
+        ambient()
         CompositionLocalProvider(
             com.ambient.tv.ui.common.LocalHeroRowTiles provides true,
             com.ambient.tv.ui.common.LocalHeroRowTileScale provides rowScale,
@@ -740,7 +756,10 @@ internal fun LibraryContent(
 ) {
     // A pending focus target or connection must not keep an available cached shelf uncomposed.
     if (state.loading && state.rowKeys.isEmpty()) {
-        LoadingRows(loadingRowStyles, loadingRowsMonogram)
+        LoadingRows(loadingRowStyles, loadingRowsMonogram) {
+            HomeStartAmbient(heroContent, homeHeroStyleKey, homeHeroIntensityPercent, homeHeroSpreadKey,
+                drawBackdrop = externalBackdropScrolling == null)
+        }
         return
     }
     if (state.rowKeys.isEmpty()) {
