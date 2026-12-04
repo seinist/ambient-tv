@@ -584,8 +584,12 @@ internal fun SettingsHub(
         if (handheld) {
             // Keep the clock out of the narrow title/search row, including large type
             // and long dates. It follows the same visibility setting as other headers.
-            if (com.ambient.tv.ui.common.LocalClockSettings.current.inHeader || com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader) {
-                com.ambient.tv.ui.common.HeaderClock(Modifier.align(Alignment.End))
+            if (com.ambient.tv.notifications.rememberNetworkIconVisible() ||
+                com.ambient.tv.ui.common.LocalClockSettings.current.inHeader || com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader) {
+                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                    com.ambient.tv.notifications.NetworkStatusIcon()
+                    com.ambient.tv.ui.common.HeaderClock()
+                }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (showBack) androidx.compose.material3.IconButton(onClick = ::goBack) {
