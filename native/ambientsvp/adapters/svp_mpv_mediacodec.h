@@ -77,6 +77,9 @@ struct svp_mc_state {
     int (*release)(AmbientSvpAhbJob *,VkFence);
     int (*submit_format)(const AmbientSvpAhbImporter *,AmbientSvpMediaFrame **,uint32_t,
         const AmbientSvpAhbDestination *,AmbientSvpAhbJob **);
+    // Optional: SDR import with the stream's matrix/range/siting instead of the driver's suggestion.
+    int (*submit_colour)(const AmbientSvpAhbImporter *,AmbientSvpMediaFrame **,uint32_t,uint32_t,uint32_t,uint32_t,
+        const AmbientSvpAhbDestination *,AmbientSvpAhbJob **);
     int (*submit_planes)(const AmbientSvpAhbImporter *,AmbientSvpMediaFrame **,uint32_t,uint32_t,
         const AmbientSvpAhbDestination *,const AmbientSvpAhbDestination *,AmbientSvpAhbJob **);
     PFN_vkCreateImageView create_view;
@@ -135,6 +138,8 @@ struct svp_mc_submit_context {
     AmbientSvpAhbJob **job;
     unsigned depth,siting;
     bool high,full_range;
+    // Stream colour for submit_colour (0 = driver's suggestion).
+    uint32_t matrix,range,chroma;
 };
 static int svp_mc_submit_attempt(void *opaque)
 {
@@ -152,8 +157,9 @@ static int svp_mc_submit_attempt(void *opaque)
         AmbientSvpAhbDestination uv={vkf->img[1],c->uv_view,vkf->sem[1],vkf->sem_value[1],vkf->layout[1],
             vkf->queue_family[1],s->width/2,s->height/2};
         rc=s->submit_planes(s->importer,c->frame,c->depth,c->siting,&dest,&uv,c->job);
-    } else rc=c->high?s->submit_format(s->importer,c->frame,c->full_range?6:4,&dest,c->job):
-        s->submit(s->importer,c->frame,1,&dest,c->job);
+    } else if (c->high) rc=s->submit_format(s->importer,c->frame,c->full_range?6:4,&dest,c->job);
+    else if (s->submit_colour) rc=s->submit_colour(s->importer,c->frame,1,c->matrix,c->range,c->chroma,&dest,c->job);
+    else rc=s->submit(s->importer,c->frame,1,&dest,c->job);
     s->vkdev->unlock_queue(s->avdev,s->family,0);
 #pragma GCC diagnostic pop
     if (!rc) {
@@ -399,6 +405,7 @@ static AVBufferRef *svp_mc_create_device(AVBufferRef *vkref,JNIEnv *env,bool pla
     // PRIVATE reader dimensions are placeholders until MediaCodec connects.
     AmbientSvpMediaReader *(*create_format)(uint32_t,uint32_t,uint32_t)=
         dlsym(s->lib,"ambient_svp_mediacodec_reader_create_format");
+    s->submit_colour=dlsym(s->lib,"ambient_svp_ahb_submit_into_colour");
     s->submit_format=dlsym(s->lib,"ambient_svp_ahb_submit_into_format");
     if (!create_format || !s->submit_format) s->submit_format=NULL;
     if (s->submit_format) {
@@ -825,6 +832,13 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         .s=s,.fc=fc,.v=v,.vkf=vkf,.view=view.view,.uv_view=uv_view.view,
         .frame=&frame,.job=&job,.depth=depth,.siting=siting,.high=high,
         .full_range=src->color_range==AVCOL_RANGE_JPEG,
+        // Same interpretation as mpv's own conversion on the copy-back route;
+        // an unspecified 4:2:0 siting is left (MPEG-2/H.264 default).
+        .matrix=src->colorspace==AVCOL_SPC_BT709?1:
+            (src->colorspace==AVCOL_SPC_BT470BG || src->colorspace==AVCOL_SPC_SMPTE170M)?2:0,
+        .range=src->color_range==AVCOL_RANGE_MPEG?1:src->color_range==AVCOL_RANGE_JPEG?2:0,
+        .chroma=(src->chroma_location==AVCHROMA_LOC_LEFT || src->chroma_location==AVCHROMA_LOC_UNSPECIFIED)?1:
+            src->chroma_location==AVCHROMA_LOC_CENTER?2:src->chroma_location==AVCHROMA_LOC_TOPLEFT?3:0,
     };
     // Only -2 preserves ownership of the same unsubmitted AImage and permits
     // retry. Bound extra backpressure to 16 attempts (at most 15 one-ms sleeps).
