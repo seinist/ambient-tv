@@ -232,6 +232,11 @@ internal fun SvpAdvancedPage(mode: String, options: SvpOptions, change: (String,
         0 to stringResource(R.string.svp_search_standard), 1 to stringResource(R.string.image_light),
         2 to stringResource(R.string.image_medium), 3 to stringResource(R.string.image_strong),
     )) { change(activeMode, o.copy(search = it)) }
+    SvpChoice(R.string.svp_processing_scale, o.processingScale, listOf(0 to automatic,
+        1 to stringResource(R.string.svp_processing_scale_full), 2 to stringResource(R.string.svp_processing_scale_half))) {
+        change(activeMode, o.copy(processingScale = it))
+    }
+    ImageHint(stringResource(R.string.svp_processing_scale_hint))
     SvpChoice(R.string.svp_backend, o.backend, listOf(0 to automatic, 1 to "CPU", 2 to "Vulkan")) { change(activeMode, o.copy(backend = it)) }
     SvpChoice(R.string.svp_threads, o.threads, listOf(0 to automatic) + (1..8).map { it to it.toString() }) { change(activeMode, o.copy(threads = it)) }
     ImageHint(stringResource(R.string.svp_advanced_hint))

@@ -215,16 +215,23 @@ internal const val MPV_ZERO_COPY_HWDEC = "mediacodec,mediacodec-copy"
  * back up). Measured on a Mali-G57 at 1080p: full-size motion search alone took 250-610 ms per
  * source pair and the VO ~16 ms per fresh frame, far beyond the 60 fps budget.
  */
-internal fun mpvSvpHalfResident(svpResident: Boolean, vulkanDevice: String, nativeSupported: Boolean): Boolean =
-    svpResident && nativeSupported && vulkanDevice.contains("Mali", ignoreCase = true)
+internal fun mpvSvpHalfResident(svpResident: Boolean, vulkanDevice: String, nativeSupported: Boolean,
+    processingScale: Int = 0): Boolean =
+    svpResident && nativeSupported && when (processingScale) {
+        1 -> false
+        2 -> true
+        else -> vulkanDevice.contains("Mali", ignoreCase = true)
+    }
 
 /**
- * On the half-size SVP route the GPU has no budget left for VO shaders: CAS and deband cost ~10 ms
- * per fresh frame on a Mali-G57, ~60 % of the 60 fps budget. While SVP runs there they are
- * skipped; the saved choice is untouched and applies again without SVP.
+ * On the half-size SVP route the GPU has no budget left for VO work: on a Mali-G57 CAS and deband
+ * cost ~10 ms per fresh frame and the Lanczos 2x upscale another ~10 ms, while SVP itself already
+ * uses ~60 % of the GPU at 60 fps. While SVP runs there they are skipped and the upscale is
+ * bilinear; the saved choice is untouched and applies again without SVP.
  */
 internal fun mpvSvpGpuBudget(options: MpvImageOptions, halfRoute: Boolean): MpvImageOptions =
-    if (halfRoute && options.svpMode != "off") options.copy(sharpening = "off", deband = "off") else options
+    if (halfRoute && options.svpMode != "off") options.copy(sharpening = "off", deband = "off", scaler = "bilinear")
+    else options
 
 /** hwdec-current of a zero-copy plan that ended on copy-back: the AImageReader interop failed. */
 internal fun mpvZeroCopyInteropFailed(plan: MpvAccelerationPlan, hwdecCurrent: String?): Boolean =

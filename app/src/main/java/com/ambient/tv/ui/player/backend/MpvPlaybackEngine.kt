@@ -819,7 +819,8 @@ internal class MpvPlaybackEngine(
                     acceleration.residentPlanes -> "mediacodec-planes-vulkan"
                     mpvSvpHalfResident(acceleration.svpResident,
                         VideoAccelerationRuntime.capabilities.value.device.device,
-                        MpvNativeFeatures.SVP_HALF_RESIDENT in MpvNativeFeatures.current) -> {
+                        MpvNativeFeatures.SVP_HALF_RESIDENT in MpvNativeFeatures.current,
+                        initialImageOptions.normalized().svp.processingScale) -> {
                         svpHalfRoute = true
                         "mediacodec-svp-half-vulkan"
                     }

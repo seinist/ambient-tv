@@ -27,8 +27,17 @@ class MpvSvpHalfResidentTest {
         val budget = mpvSvpGpuBudget(o, halfRoute = true)
         org.junit.Assert.assertEquals("off", budget.sharpening)
         org.junit.Assert.assertEquals("off", budget.deband)
+        org.junit.Assert.assertEquals("bilinear", budget.scaler)
         org.junit.Assert.assertEquals(o, mpvSvpGpuBudget(o, halfRoute = false))
         val noSvp = o.copy(svpMode = "off")
         org.junit.Assert.assertEquals(noSvp, mpvSvpGpuBudget(noSvp, halfRoute = true))
+    }
+
+    @Test
+    fun processingScaleOverridesTheAutomaticChoice() {
+        assertFalse(mpvSvpHalfResident(true, "Mali-G57 MC2", true, processingScale = 1))
+        assertTrue(mpvSvpHalfResident(true, "NVIDIA Tegra X1 (nvgpu)", true, processingScale = 2))
+        assertFalse(mpvSvpHalfResident(true, "NVIDIA Tegra X1 (nvgpu)", true, processingScale = 0))
+        assertFalse(mpvSvpHalfResident(false, "Mali-G57 MC2", true, processingScale = 2))
     }
 }
