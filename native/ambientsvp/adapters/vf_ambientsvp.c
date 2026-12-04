@@ -479,6 +479,8 @@ static bool command(struct mp_filter *f, struct mp_filter_command *cmd) {
         // output ticks are exposed separately from novelty statistics.
         mp_tags_set_str(tags, "gpu-generated-frames", talloc_asprintf(tags, "%llu",
             (unsigned long long)p->vk->generated_frames));
+        mp_tags_set_str(tags, "gpu-source-ticks", talloc_asprintf(tags, "%llu",
+            (unsigned long long)p->vk->source_ticks));
     }
 #endif
     /* bypass: engine reason only (1 overload, 2 gate, 3 engine error); passthrough: adapter reason. */

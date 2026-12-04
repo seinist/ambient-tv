@@ -3011,6 +3011,11 @@ internal class MpvPlaybackEngine(
                 m("bypass"), m("passthrough"), m("settled"), m("interpolated-frames"),
                 m("analysis-us"), m("synthesis-us"), m("backend"), m("transport"))
         }
+        // GPU cost of every rendered (fresh) frame, per pass: shows whether the VO or SVP
+        // limits the output rate (SVP's own stages: "SVP GPU timing" from AmbientSvpReader).
+        mpvVoPassSummary(getPropertyString("vo-passes"))?.let {
+            timber.log.Timber.i("MPV vo-passes fresh %s surface=%s", it, renderSurfaceSize?.let { (w, h) -> "${w}x$h" } ?: "?")
+        }
     }
 
     private fun checkExpectedPicture() {
