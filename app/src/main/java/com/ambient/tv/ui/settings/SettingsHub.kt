@@ -97,6 +97,7 @@ internal fun SettingsHeaderRow(
             verticalAlignment = Alignment.Top,
             content = content,
         )
+        com.ambient.tv.notifications.NetworkStatusIcon()
         if (clockVisible) {
             Spacer(Modifier.width(HeaderActionClockGapTv))
             HeaderClock(Modifier.align(Alignment.Top).testTag("settings-header-clock"), leadingPadding = 0.dp)

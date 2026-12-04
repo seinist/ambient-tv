@@ -382,9 +382,13 @@ fun HomeScreen(
         val handheldHeader = LocalHandheldUi.current
         // Phones have no tall hero corner: reserve a real row so the configured clock
         // stays visible without covering the first cards or update notice.
-        if (!systemOverview && handheldHeader && (com.ambient.tv.ui.common.LocalClockSettings.current.onHome || com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader)) {
+        val networkIconVisible = com.ambient.tv.notifications.rememberNetworkIconVisible()
+        if (!systemOverview && handheldHeader && (networkIconVisible || com.ambient.tv.ui.common.LocalClockSettings.current.onHome || com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader)) {
             Box(Modifier.fillMaxWidth().padding(horizontal = screenGutter(), vertical = 8.dp)) {
-                com.ambient.tv.ui.common.HeaderClock(Modifier.align(Alignment.TopEnd), showClock = com.ambient.tv.ui.common.LocalClockSettings.current.onHome)
+                Row(Modifier.align(Alignment.TopEnd), verticalAlignment = Alignment.CenterVertically) {
+                    com.ambient.tv.notifications.NetworkStatusIcon()
+                    com.ambient.tv.ui.common.HeaderClock(showClock = com.ambient.tv.ui.common.LocalClockSettings.current.onHome)
+                }
             }
         }
         val overviewHeader: @Composable (Modifier) -> Unit = { headerModifier ->
@@ -494,11 +498,23 @@ fun HomeScreen(
     }
         // The global compact status owns wake cancellation on TV and handhelds.
         // The app home has no header row: the clock floats where the library pages put it.
-        if (!systemOverview && !LocalHandheldUi.current && (com.ambient.tv.ui.common.LocalClockSettings.current.onHome || com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader)) {
-            com.ambient.tv.ui.common.HeaderClock(
+        val homeClockVisible = com.ambient.tv.ui.common.LocalClockSettings.current.onHome ||
+            com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader
+        if (!systemOverview && !LocalHandheldUi.current && (homeClockVisible || com.ambient.tv.notifications.rememberNetworkIconVisible())) {
+            // The network icon sits left of clock and weather; Up from the top row reaches it.
+            Row(
                 Modifier.align(Alignment.TopEnd).padding(top = com.ambient.tv.ui.common.PageHeaderTopTv, end = screenGutter()).zIndex(2f),
-                showClock = com.ambient.tv.ui.common.LocalClockSettings.current.onHome,
-            )
+                verticalAlignment = Alignment.Top,
+            ) {
+                com.ambient.tv.notifications.NetworkStatusIcon()
+                if (homeClockVisible) {
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(com.ambient.tv.ui.common.HeaderActionClockGapTv))
+                    com.ambient.tv.ui.common.HeaderClock(
+                        leadingPadding = 0.dp,
+                        showClock = com.ambient.tv.ui.common.LocalClockSettings.current.onHome,
+                    )
+                }
+            }
         }
         if (showOverviewOptions) {
             com.ambient.tv.ui.common.RightPanelOverlay(onOutsideTap = { showOverviewOptions = false }) {

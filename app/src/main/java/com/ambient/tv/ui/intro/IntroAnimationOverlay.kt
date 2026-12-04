@@ -260,7 +260,7 @@ fun IntroAnimationOverlay(styleKey: String, onFinished: () -> Unit, modifier: Mo
     // Count the session as shown only when its compact content is actually on screen. This same
     // presentation state carries over to Home, without replaying each completed startup notice.
     val statusHasOpacity by remember { derivedStateOf { statusAlpha.value > 0f && exit.value > 0f } }
-    val statusPresented = style != IntroAnimation.OFF && statusReady && status.visible &&
+    val statusPresented = style != IntroAnimation.OFF && statusReady && status.visible && status.hasErrors && !status.working &&
         statusHasOpacity && windowInfo.isWindowFocused
     LaunchedEffect(status.sessionId, statusPresented) {
         if (statusPresented) AppNotifications.store.markConnectivityPresented()
@@ -334,7 +334,8 @@ fun IntroAnimationOverlay(styleKey: String, onFinished: () -> Unit, modifier: Mo
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (status.visible) {
+                // Waking and connecting show in the header's network icon; the intro names only a failure.
+                if (status.visible && status.hasErrors && !status.working) {
                     IntroConnectionStatus(status = status, modifier = Modifier.widthIn(max = 440.dp))
                 }
                 Text(

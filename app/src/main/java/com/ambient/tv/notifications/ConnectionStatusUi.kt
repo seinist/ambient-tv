@@ -1,23 +1,14 @@
 package com.ambient.tv.notifications
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HourglassEmpty
@@ -28,52 +19,27 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.ambient.tv.R
-import com.ambient.tv.ui.common.RightPanelDivider
-import com.ambient.tv.ui.common.RightPanelOverlay
-import com.ambient.tv.ui.common.RightSidePanel
 import com.ambient.tv.ui.common.TvActionButton
-import com.ambient.tv.ui.mobile.LocalHandheldUi
 import kotlinx.coroutines.delay
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * The shell observes only availability and panel visibility. Packet/countdown updates stay in
@@ -189,238 +155,6 @@ private fun ConnectionPhaseIcon(phase: NoticePhase, reduced: Boolean, modifier: 
                 modifier = Modifier.size(22.dp),
                 tint = color,
             )
-        }
-    }
-}
-
-/** Child disposal may run in the same removal as its whole card; only the card owns hand-back. */
-private class ConnectionStatusFocusAttachment {
-    var attached = false
-}
-
-/**
- * Details is the stable TV focus anchor. A disappearing cancel action returns there; Back
- * leaves the card without cancelling any job. Progress updates never request focus again.
- */
-@Composable
-internal fun CompactConnectionStatus(
-    status: ConnectivitySnapshot,
-    reduced: Boolean,
-    onDetails: () -> Unit,
-    onCancel: (AppNotice) -> Unit,
-    modifier: Modifier = Modifier,
-    autoFocus: Boolean = false,
-    wakeFocus: TvWakeFocusState = remember { TvWakeFocusState() },
-    onNavigateToSidebar: () -> Boolean = { false },
-    onFocusReleased: () -> Unit = {},
-) {
-    val handheld = LocalHandheldUi.current
-    val view = LocalView.current
-    val release by rememberUpdatedState(onFocusReleased)
-    var cardFocused by remember { mutableStateOf(false) }
-    var detailsFocused by remember { mutableStateOf(false) }
-    var cancelFocused by remember { mutableStateOf(false) }
-    val cardFocusedNow by rememberUpdatedState(cardFocused)
-    val cancelFocusedNow by rememberUpdatedState(cancelFocused)
-    val cancel = status.activeWakes.singleOrNull()
-    val attachment = remember { ConnectionStatusFocusAttachment() }
-    var autoFocusAttempted by remember(status.sessionId) { mutableStateOf(false) }
-    DisposableEffect(wakeFocus, handheld) {
-        attachment.attached = true
-        if (!handheld) wakeFocus.attach()
-        onDispose {
-            attachment.attached = false
-            if (!handheld) {
-                val shouldReturn = cardFocusedNow
-                wakeFocus.detach()
-                if (shouldReturn) view.post { release() }
-            }
-        }
-    }
-    LaunchedEffect(autoFocus, status.sessionId, handheld) {
-        if (handheld || !autoFocus || autoFocusAttempted) return@LaunchedEffect
-        autoFocusAttempted = true
-        repeat(8) {
-            withFrameNanos { }
-            if (wakeFocus.requestFocus()) return@LaunchedEffect
-        }
-    }
-    BackHandler(enabled = !handheld && cardFocused) {
-        if (!onNavigateToSidebar()) release()
-    }
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(14.dp)
-    val detailsLabel = stringResource(R.string.start_status_details)
-    val cancelLabel = stringResource(R.string.home_cancel_wake)
-    Row(
-        modifier
-            .testTag("connection-status-card")
-            .onFocusChanged {
-                cardFocused = it.hasFocus
-                if (!handheld) wakeFocus.onFocusChanged(it.hasFocus)
-            }
-            .onPreviewKeyEvent { event ->
-                !handheld && detailsFocused && event.key == Key.DirectionLeft &&
-                    event.type == KeyEventType.KeyDown && onNavigateToSidebar()
-            }
-            .focusGroup()
-            .background(colors.surface.copy(alpha = .98f), shape)
-            .border(1.dp, colors.onSurface.copy(alpha = .16f), shape)
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Preserve the existing notification chrome and two-line status summary; only
-        // place the actions beside it instead of expanding the card with a button row.
-        ConnectionStatusSummary(status, reduced, Modifier.weight(1f))
-        TvActionButton(
-            text = "",
-            onClick = onDetails,
-            icon = Icons.Filled.Info,
-            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("connection-status-details")
-                .semantics { contentDescription = detailsLabel }
-                .then(if (!handheld) Modifier.focusRequester(wakeFocus.requester) else Modifier)
-                .onFocusChanged { detailsFocused = it.isFocused },
-        )
-        if (cancel != null) {
-            key(cancel.key) {
-                DisposableEffect(cancel.key) {
-                    onDispose {
-                        if (!handheld && cancelFocusedNow) view.post {
-                            // Whole-card removal already posted the external hand-back.
-                            // When just Cancel disappears, return to the stable Details action.
-                            if (attachment.attached && !wakeFocus.requestEntryFocus()) release()
-                        }
-                    }
-                }
-                TvActionButton(
-                    text = "",
-                    onClick = { onCancel(cancel) },
-                    icon = Icons.Filled.Close,
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("connection-status-cancel")
-                        .semantics { contentDescription = cancelLabel }
-                        .onFocusChanged { cancelFocused = it.isFocused },
-                )
-            }
-        }
-    }
-}
-
-/** Swiping changes presentation only; the reachable badge still opens the live operation. */
-@Composable
-internal fun MinimizableConnectionStatus(
-    onMinimize: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    var offset by remember { mutableFloatStateOf(0f) }
-    val threshold = with(LocalDensity.current) { 72.dp.toPx() }
-    val minimize by rememberUpdatedState(onMinimize)
-    val minimizeLabel = stringResource(R.string.start_status_minimize)
-    Box(
-        modifier.offset { IntOffset(offset.roundToInt(), 0) }
-            .semantics { dismiss(label = minimizeLabel) { minimize(); true } }
-            .pointerInput(threshold) {
-                detectHorizontalDragGestures(
-                    onDragCancel = { offset = 0f },
-                    onDragEnd = {
-                        if (abs(offset) >= threshold) minimize()
-                        offset = 0f
-                    },
-                    onHorizontalDrag = { change, distance ->
-                        change.consume()
-                        offset += distance
-                    },
-                )
-            },
-    ) { content() }
-}
-
-@Composable
-internal fun ConnectionStatusBadge(
-    hasErrors: Boolean,
-    onOpen: () -> Unit,
-    modifier: Modifier = Modifier,
-    sessionId: Long = 0L,
-    autoFocus: Boolean = false,
-    wakeFocus: TvWakeFocusState = remember { TvWakeFocusState() },
-    onNavigateToSidebar: () -> Boolean = { false },
-    onFocusReleased: () -> Unit = {},
-) {
-    val handheld = LocalHandheldUi.current
-    val view = LocalView.current
-    val release by rememberUpdatedState(onFocusReleased)
-    var focused by remember { mutableStateOf(false) }
-    val focusedNow by rememberUpdatedState(focused)
-    var autoFocusAttempted by remember(sessionId) { mutableStateOf(false) }
-    DisposableEffect(wakeFocus, handheld) {
-        if (!handheld) wakeFocus.attach()
-        onDispose {
-            if (!handheld) {
-                val shouldReturn = focusedNow
-                wakeFocus.detach()
-                if (shouldReturn) view.post { release() }
-            }
-        }
-    }
-    LaunchedEffect(sessionId, autoFocus, handheld) {
-        if (handheld || !autoFocus || autoFocusAttempted) return@LaunchedEffect
-        autoFocusAttempted = true
-        repeat(8) {
-            withFrameNanos { }
-            if (wakeFocus.requestFocus()) return@LaunchedEffect
-        }
-    }
-    BackHandler(enabled = !handheld && focused) {
-        if (!onNavigateToSidebar()) release()
-    }
-    TvActionButton(
-        text = stringResource(if (hasErrors) R.string.start_status_problem else R.string.start_status_title),
-        onClick = onOpen,
-        icon = if (hasErrors) Icons.Filled.Warning else Icons.Filled.Info,
-        modifier = modifier.testTag("connection-status-badge")
-            .then(if (!handheld) Modifier.focusRequester(wakeFocus.requester) else Modifier)
-            .onFocusChanged {
-                focused = it.isFocused
-                if (!handheld) wakeFocus.onFocusChanged(it.hasFocus)
-            }
-            .onPreviewKeyEvent { event ->
-                !handheld && event.key == Key.DirectionLeft && event.type == KeyEventType.KeyDown &&
-                    onNavigateToSidebar()
-            },
-    )
-}
-
-@Composable
-internal fun ConnectionStatusDetails(
-    status: ConnectivitySnapshot,
-    reduced: Boolean,
-    onClose: () -> Unit,
-    onCancel: (AppNotice) -> Unit,
-    onRetry: (AppNotice) -> Unit,
-    canRetry: (AppNotice) -> Boolean,
-    onOpenVpnSettings: (() -> Unit)? = null,
-    onOpenSystemSettings: ((String) -> Unit)? = null,
-) {
-    RightPanelOverlay(onOutsideTap = onClose) {
-        RightSidePanel(
-            title = stringResource(R.string.start_status_title),
-            onBack = onClose,
-            closeInsteadOfBack = true,
-            modifier = Modifier.align(Alignment.TopEnd).testTag("connection-status-panel"),
-        ) {
-            if (status.rows.isEmpty()) {
-                Text(stringResource(R.string.start_status_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                status.rows.forEachIndexed { index, row ->
-                    key(row.key) {
-                        if (index > 0) RightPanelDivider()
-                        ConnectionStatusDetailRow(row, reduced, onCancel, onRetry, canRetry, onOpenVpnSettings, onOpenSystemSettings)
-                    }
-                }
-            }
         }
     }
 }

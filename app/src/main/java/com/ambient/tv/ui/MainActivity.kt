@@ -192,6 +192,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     @Inject lateinit var wireGuardRoute: com.ambient.tv.vpn.WireGuardRouteController
+    @Inject lateinit var connectivityOverview: com.ambient.tv.connectivity.ConnectivityOverviewSource
     @Inject lateinit var appPreferences: AppPreferences
     @Inject lateinit var performanceProfileResolver: com.ambient.tv.ui.performance.PerformanceProfileResolver
     @Inject lateinit var plexRefreshBus: PlexRefreshBus
@@ -1007,6 +1008,8 @@ open class MainActivity : ComponentActivity() {
         disableDefaultFocusHighlight()
         val spotify = spotifyRepository.get()
         connectionNotifications.start()
+        // Read-only: the header's network icon and the network panel follow it.
+        connectivityOverview.start()
         recordingNotifications.start()
         setUiContent {
             com.ambient.tv.notifications.DisplayChangeNotifications(this@MainActivity, appPreferences)
@@ -2201,7 +2204,6 @@ private fun AmbientTvApp(
     // The wake action sits outside the Sidebar/NavHost row and owns focus independently.
     val wakeFocus = remember { com.ambient.tv.notifications.TvWakeFocusState() }
     val connectionStatusUi = remember { com.ambient.tv.notifications.ConnectionStatusUiState() }
-    var handheldNotificationBottomInset by remember { mutableStateOf(0.dp) }
     val contentFocusPermit = remember { mutableStateOf(false) }
     val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
     var contentHasFocus by remember { mutableStateOf(false) }
@@ -2839,6 +2841,7 @@ private fun AmbientTvApp(
                     navigateSidebar(Destinations.LIVE_TV); true
                 } else false
             com.ambient.tv.ui.keyboard.KeyAction.OPEN_PLAYER -> reopenBackgroundPlayer()
+            com.ambient.tv.ui.keyboard.KeyAction.NETWORK_PANEL -> { connectionStatusUi.openDetails(); true }
             com.ambient.tv.ui.keyboard.KeyAction.SIDEBAR -> if (handheld) false else {
                 sidebarEntryRequested.value = true
                 runCatching { sidebarFocusRequester.requestFocus() }.getOrDefault(false)
@@ -2851,7 +2854,7 @@ private fun AmbientTvApp(
             com.ambient.tv.ui.keyboard.KeyAction.START_PAGE, com.ambient.tv.ui.keyboard.KeyAction.SEARCH,
             com.ambient.tv.ui.keyboard.KeyAction.SETTINGS, com.ambient.tv.ui.keyboard.KeyAction.WEATHER,
             com.ambient.tv.ui.keyboard.KeyAction.LIVE_TV, com.ambient.tv.ui.keyboard.KeyAction.OPEN_PLAYER,
-            com.ambient.tv.ui.keyboard.KeyAction.SIDEBAR,
+            com.ambient.tv.ui.keyboard.KeyAction.SIDEBAR, com.ambient.tv.ui.keyboard.KeyAction.NETWORK_PANEL,
         ).forEach { action ->
             com.ambient.tv.ui.keyboard.KeyActionHandlers.fallback(action) { performNavigationKeyAction.value(action) }
         }
@@ -2938,6 +2941,7 @@ private fun AmbientTvApp(
                 com.ambient.tv.ui.common.LocalFocusArtworkBackdrop provides homeBackground.focusArtwork,
                 com.ambient.tv.ui.common.LocalClockSettings provides clockSettings,
                 com.ambient.tv.ui.weather.LocalWeatherPresentation provides weatherPresentation,
+                com.ambient.tv.notifications.LocalConnectionStatusUi provides connectionStatusUi,
                 LocalPersistentPlaybackVideoHost provides persistentVideoHost,
                 com.ambient.tv.ui.performance.LocalPerformanceOsdAllowed provides (
                     (onPlayerRoute || currentRoute == Destinations.GAME_PLAYER) &&
@@ -2984,7 +2988,6 @@ private fun AmbientTvApp(
                     }
                 },
                 onOpenSystemSettings = ::openSystemSettings,
-                onOverlayBottomInsetChanged = { handheldNotificationBottomInset = it },
             ) {
             Row(
                 modifier = Modifier
@@ -4441,38 +4444,10 @@ private fun AmbientTvApp(
                 // The intro and app present the same retained connection session.
                 hidden = screensaverOverlayPresent || com.ambient.tv.ui.intro.IntroPresentation.active,
                 playback = onPlayerScreen,
-                // Only supply an initial target while content has no usable focus. Later status
-                // updates never take focus away from browsing or a Settings control.
-                autoFocusWake = sidebarContentPending && !sidebarHasFocus &&
-                    !(contentHasFocus && !contentContainerFocused) &&
-                    currentRoute != Destinations.SETTINGS && currentRoute != Destinations.SETUP_SETTINGS,
                 statusUiState = connectionStatusUi,
-                handheldBottomInset = handheldNotificationBottomInset,
                 onOpenVpnSettings = { openSettings("wireguard") },
                 onOpenSystemSettings = { system -> openSettings(system) },
-                wakeFocus = wakeFocus,
-                onWakeNavigateToSidebar = {
-                    if (handheld || currentRoute in SIDEBAR_HIDDEN_ROUTES || !shellFocusAllowed()) {
-                        false
-                    } else {
-                        initialContentEntryPending = false
-                        sidebarEntryRequested.value = true
-                        val entered = runCatching { sidebarFocusRequester.requestFocus() }.getOrDefault(false)
-                        if (!entered) sidebarEntryRequested.value = false
-                        entered
-                    }
-                },
-                onWakeFocusReleased = {
-                    // The action can disappear before Home has any focusable content. Restore
-                    // a usable target without taking focus from another window or an overlay.
-                    if (!handheld && currentRoute !in SIDEBAR_HIDDEN_ROUTES && shellFocusAllowed() &&
-                        !wakeFocus.hasFocus && !sidebarHasFocus && !(contentHasFocus && !contentContainerFocused) &&
-                        !requestContentFocus() &&
-                        shouldAutoFocusSidebarAfterContentFailure(hasFocusedBrowseContent, waitsForSidebarContent)) {
-                        sidebarEntryRequested.value = true
-                        runBestEffort { sidebarFocusRequester.requestFocus() }
-                    }
-                },
+                onOpenServerSettings = { system -> openSettings("wake", system.ifBlank { null }) },
             )
             com.ambient.tv.companion.CompanionDialogs(companionVm)
             if (!handheld) com.ambient.tv.companion.CompanionRemoteInput.Overlay(activity?.window)
