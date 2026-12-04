@@ -829,6 +829,7 @@ class HomeViewModel @Inject constructor(
             continueBySystem.clear()
             lastPublication = null
             homeStartAnchor = null
+            homeStartAnchorEditor = null
             if (_uiState.value is HomeUiState.Loaded) {
                 _uiState.value = HomeUiState.LoadingLibrary
                 _heroContent.value = null
@@ -2781,6 +2782,7 @@ class HomeViewModel @Inject constructor(
 
     /** Editor position where this visit's TV ring starts; fixed until Home is entered anew. */
     private var homeStartAnchor: Int? = null
+    private var homeStartAnchorEditor: List<String>? = null
 
     /** Set by the screen: the TV Home is a ring (rotation keeps neighbours), phones are a list. */
     internal var cyclicHomeRows = false
@@ -2964,6 +2966,12 @@ class HomeViewModel @Inject constructor(
         val keySources = homeRowKeySources(rows.map { it.id }, shortcuts, tvRows.containsKey("live-tv"),
             tvRows.containsKey("recent-tv"), tvRowSources)
         val keyOrder = homeRowKeyOrder(homeDefinitions, keySources)
+        // A changed Home editor order means the user arranged the rows anew: follow it as is.
+        val editorSignature = homeDefinitions.filter { it.enabled }.map { "${it.system}.${it.contentKey}" }
+        if (editorSignature != homeStartAnchorEditor) {
+            if (homeStartAnchorEditor != null) homeStartAnchor = null
+            homeStartAnchorEditor = editorSignature
+        }
         if (homeStartAnchor == null && cyclicHomeRows && !plexOnly && !jellyfinOnly && !embyOnly &&
             (previous == null || previous.rowKeys.isEmpty()) && editorRowKeys.isNotEmpty()) {
             homeStartAnchor = homeStartRowAnchor(editorRowKeys, keyOrder) { key ->
