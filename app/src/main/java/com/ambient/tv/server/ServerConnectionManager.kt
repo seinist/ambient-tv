@@ -322,7 +322,10 @@ class ServerConnectionManager @Inject constructor(
             hosts.online(hosts.begin("plex"))
             browseReconnects.request("plex")
         }.onFailure {
-            if (com.ambient.tv.notifications.failureHttpCode(it) == 401) preferences.plexLoginVerified = false
+            if (com.ambient.tv.notifications.failureHttpCode(it) == 401) {
+                preferences.plexLoginVerified = false
+                preferences.activeServerId?.let { id -> preferences.setLoginRejected(com.ambient.tv.data.local.plexLoginKey(id), true) }
+            }
             _state.value = ServerConnectionState.Error(com.ambient.tv.notifications.failureReasonText(context, it, "${preferences.host}:${preferences.port}"))
         }
         return result

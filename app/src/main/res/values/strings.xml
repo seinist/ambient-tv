@@ -2458,4 +2458,7 @@
     <string name="handheld_video_keep_zoom">Keep zoom between videos</string>
     <string name="handheld_video_keep_zoom_hint">Retain the crop while switching videos in the same playback session.</string>
     <string name="handheld_video_reset_crop">Reset picture crop</string>
+    <string name="wg_key_missing">WireGuard private key is missing (e.g. after a backup without credentials). Import the configuration again.</string>
+    <string name="settings_import_missing_credentials">Settings imported, but without credentials for: %1$s. Sign in there again or import the VPN again.</string>
+    <string name="home_connection_problems_title">Connection problems</string>
 </resources>

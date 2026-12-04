@@ -2457,4 +2457,7 @@
     <string name="handheld_video_keep_zoom">Zoom beim Videowechsel beibehalten</string>
     <string name="handheld_video_keep_zoom_hint">Bildausschnitt beim Videowechsel innerhalb derselben Wiedergabesitzung beibehalten.</string>
     <string name="handheld_video_reset_crop">Bildausschnitt zurücksetzen</string>
+    <string name="wg_key_missing">Privater WireGuard-Schlüssel fehlt (z. B. nach einem Backup ohne Zugangsdaten). Konfiguration neu importieren.</string>
+    <string name="settings_import_missing_credentials">Einstellungen importiert, aber ohne Zugangsdaten für: %1$s. Dort neu anmelden bzw. das VPN neu importieren.</string>
+    <string name="home_connection_problems_title">Verbindungsprobleme</string>
 </resources>

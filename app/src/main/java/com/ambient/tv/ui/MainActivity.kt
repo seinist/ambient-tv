@@ -4449,6 +4449,7 @@ private fun AmbientTvApp(
                 statusUiState = connectionStatusUi,
                 handheldBottomInset = handheldNotificationBottomInset,
                 onOpenVpnSettings = { openSettings("wireguard") },
+                onOpenSystemSettings = { system -> openSettings(system) },
                 wakeFocus = wakeFocus,
                 onWakeNavigateToSidebar = {
                     if (handheld || currentRoute in SIDEBAR_HIDDEN_ROUTES || !shellFocusAllowed()) {

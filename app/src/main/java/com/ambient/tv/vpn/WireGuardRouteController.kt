@@ -225,7 +225,14 @@ class WireGuardRouteController @Inject constructor(
     }
 
     /** One stable failure state for a missing setup: repeated attempts neither connect nor re-announce it. */
-    private fun failMissingConfig(): Result<Unit> = fail(context.getString(R.string.wg_missing), missingConfig = true)
+    private fun failMissingConfig(): Result<Unit> = fail(context.getString(
+        // A stored profile without its key (e.g. a backup imported without credentials) looks
+        // set up in the settings; say exactly what is missing.
+        if (preferences.wireGuardProfile()?.ready() == true) R.string.wg_key_missing else R.string.wg_missing,
+    ), missingConfig = true)
+
+    /** The tunnel profile is stored but its private key is not (it cannot connect). */
+    fun privateKeyMissing(): Boolean = preferences.wireGuardProfile()?.ready() == true && !configComplete()
 
     private suspend fun ensureSystem(enabled: Boolean, host: String): Result<Unit> {
         if (!enabled) return Result.success(Unit)

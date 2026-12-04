@@ -22,4 +22,5 @@
     <string name="start_status_wait_remaining">Maximale verbleibende Wartezeit: %1$d s</string>
     <string name="start_status_retry_in">Nächster Weckversuch in %1$d s</string>
     <string name="start_status_time_budget_hint">Die Zeit begrenzt das Warten; sie misst nicht den Startfortschritt des Servers.</string>
+    <string name="start_status_login_settings">%1$s: Anmeldung prüfen</string>
 </resources>
