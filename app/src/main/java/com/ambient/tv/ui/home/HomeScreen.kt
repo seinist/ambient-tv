@@ -501,12 +501,13 @@ fun HomeScreen(
         val homeClockVisible = com.ambient.tv.ui.common.LocalClockSettings.current.onHome ||
             com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader
         if (!systemOverview && !LocalHandheldUi.current && (homeClockVisible || com.ambient.tv.notifications.rememberNetworkIconVisible())) {
-            // The network icon sits left of clock and weather; Up from the top row reaches it.
+            // The network icon sits left of clock and weather. Up from the first row lands on it
+            // (Home has no header actions); the ring of rows still wraps with Down at the end.
             Row(
                 Modifier.align(Alignment.TopEnd).padding(top = com.ambient.tv.ui.common.PageHeaderTopTv, end = screenGutter()).zIndex(2f),
                 verticalAlignment = Alignment.Top,
             ) {
-                com.ambient.tv.notifications.NetworkStatusIcon()
+                com.ambient.tv.notifications.NetworkStatusIcon(upTargetForRows = true)
                 if (homeClockVisible) {
                     androidx.compose.foundation.layout.Spacer(Modifier.width(com.ambient.tv.ui.common.HeaderActionClockGapTv))
                     com.ambient.tv.ui.common.HeaderClock(

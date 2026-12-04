@@ -123,11 +123,19 @@ private fun transportIcon(transport: NetworkTransport): ImageVector = when (tran
  * network panel and never moves other content.
  */
 @Composable
-fun NetworkStatusIcon(modifier: Modifier = Modifier) {
+fun NetworkStatusIcon(
+    modifier: Modifier = Modifier,
+    /**
+     * TV pages without header actions (Home): Up from the top row lands here. Pages whose header
+     * has actions left of the icon keep their own chain (Up into the actions, then Right).
+     */
+    upTargetForRows: Boolean = false,
+) {
     val statusUi = LocalConnectionStatusUi.current ?: return
     if (!rememberNetworkIconVisible()) return
     val overview by NetworkOverview.state.collectAsState()
     val focus = remember { FocusRequester() }
+    if (upTargetForRows) com.ambient.tv.ui.common.RegisterScrollListActions(focus)
     val description = stringResource(R.string.network_icon_description)
     val colors = MaterialTheme.colorScheme
     val reduced = LocalPerformanceProfile.current.reducedEffects
