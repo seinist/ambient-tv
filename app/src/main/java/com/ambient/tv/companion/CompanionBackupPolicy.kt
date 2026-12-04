@@ -14,7 +14,7 @@ internal object CompanionBackupPolicy {
         "preferredSubtitleLanguage", "subtitlesEnabled", "forcedSubtitlesEnabled", "subtitleModeKey",
         "subtitleLanguageKey", "subtitleFallbackLanguageKey", "fullSubtitlesOnForeignAudio", "forcedSubtitlesInUiLanguage", "mediaSelectionBehaviorKey",
         "showLibraryRowsOnHome", "showContinueWatchingHub", "showRecentHomeHubs", "showCollectionHomeHubs", "homeRows", "systemHomeHiddenRows",
-        "accentColorKey", "accentStyleKey", "accentMotionKey", "accentGestureKey", "customAccentHex", "customPlaybackAccentHex", "dualAccentEnabled", "themeModeKey", "homeHeroStyleKey", "introAnimationKey", "notificationDisplayDurationKey",
+        "accentColorKey", "accentStyleKey", "accentMotionKey", "customAccentHex", "customPlaybackAccentHex", "dualAccentEnabled", "themeModeKey", "homeHeroStyleKey", "introAnimationKey", "notificationDisplayDurationKey",
         "trailersEnabled", "trailerLanguage", "youtubeSponsorBlockEnabled", "youtubeSponsorBlockModes", "youtubeSponsorBlockShowSegments", "youtubeAutoCaptions", "youtubeHistoryPaused", "youtubeHideShorts", "youtubeHideLiveInSubscriptions", "youtubeDeArrow", "youtubeFeedKeys", "youtubeStartFeedKey",
         "youtubeAutoplayNextEnabled", "youtubeSubtitlesEnabled", "youtubeMediaSelectionBehaviorKey", "telegramMediaSelectionBehaviorKey", "introSkipMode", "creditsSkipMode",
         "nextUpEnabled", "nextUpLeadSeconds", "nextUpCreditsDelaySeconds", "nextUpAutoplayEpisodes", "nextUpAutoplayCollections", "nextUpOverlayEnabled",
@@ -81,7 +81,7 @@ internal object CompanionBackupPolicy {
             "performanceOsdPosition", "statisticsCardPositions", "statisticsCardLevels", "statisticsCardMetrics", "statisticsCardActivation", "statisticsCardOptions", "statisticsProfiles", "performanceOsdOpacity", "performanceGraphWindowSeconds",
             "performanceGraphSmooth", "performanceGraphAutoScale", "performanceGraphCpu",
             "performanceGraphMetric", "performanceOsdInterval",
-            "nextUpMinimalEnabled", "playerOsdHeaderVisible", "youtubeNextUpStillWatching", "nextUpConfirmationTimeoutSeconds", "smartTubeNextUp", "monogramNextUp",
+            "nextUpMinimalEnabled", "playerOsdHeaderVisible", "youtubeNextUpStillWatching", "nextUpConfirmationTimeoutSeconds", "accentGestureKey", "smartTubeNextUp", "monogramNextUp",
             "liveTvReminderAutoSwitch", "autoUpdateCheck", "projectmFavorites", "keyBindings", "gamepadSettings", "retroInputSettings", "gameSettings", "gameLibraryOptions", "gameLibraryOverrides", "gameLibraryFolders",
             "viewTransitionStyleKey", "mousePointerHideSeconds",
             "gameMetadataOptions", "moonlightStreamProfile", "moonlightLibraryView",
@@ -335,7 +335,6 @@ internal object CompanionBackupPolicy {
             (portable + if (deviceSettings) hardware else emptySet()).filter { source.schemaVersion >= 50 || it !in navSounds }.filter { source.schemaVersion >= 58 || it !in sinceSchema58 }.filter { source.schemaVersion >= 59 || it !in setOf("liveTimeshiftEnabled", "liveDirectRecordEnabled") }.filter { source.schemaVersion >= 60 || it != "playerOsdSeconds" }.filter { source.schemaVersion >= 61 || it != "displaySwitchPauseMs" }.filter { source.schemaVersion >= 62 || it !in sinceSchema62 }.filter { source.schemaVersion >= 63 || it != "sleepDailyStopMinute" }.filter { source.schemaVersion >= 64 || it != "mpvHdrGpuEnabled" }.filter { source.schemaVersion >= 65 || it != "sdrToHdrReferenceWhiteNits" }.filter { source.schemaVersion >= 66 || it !in sinceSchema66 }.filter { source.schemaVersion >= 67 || it != "syncPlaybackToDisplay" }.filter { source.schemaVersion >= 68 || it != "mpvImageExplicitChoice" }.filter { source.schemaVersion >= 69 || it !in sinceSchema69 }.filter { source.schemaVersion >= 71 || it != "preferDoubleRefreshRate" }.filter { source.schemaVersion >= 73 || it !in setOf("playerBackMinimizes", "networkBufferKey") }.filter { source.schemaVersion >= 74 || it !in sinceSchema74 }.filter { source.schemaVersion >= 75 || it !in sinceSchema75 }
                 .filter { source.schemaVersion >= 77 || it != "uiRenderResolutionKey" }
                 .filter { source.schemaVersion >= 78 || it != "accentMotionKey" }
-                .filter { it != "accentGestureKey" || (presentFields?.contains(it) ?: (source.schemaVersion >= 88)) }
                 .filter { it != "accentStyleKey" || presentFields == null || it in presentFields }
                 .filter { source.schemaVersion >= 72 || it != "introAnimationKey" }
                 .filter { it !in sinceSchema80 || (presentFields?.contains(it) ?: (source.schemaVersion >= 80)) }

@@ -4,6 +4,8 @@ import com.ambient.tv.companion.CompanionBackupPolicy
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.data.local.SettingsBackup
 import com.ambient.tv.data.local.SettingsBackupManager
+import com.ambient.tv.data.local.SettingsBackupExtras
+import com.ambient.tv.data.local.PortableSettingsExtras
 import com.ambient.tv.data.local.TokenStore
 import com.ambient.tv.data.local.memoryPreferences
 import com.ambient.tv.ui.settings.SettingsUiState
@@ -144,15 +146,16 @@ class AccentGestureTest {
 
     @Test fun companionTransfersTheGestureOnlyFromSendersThatHaveIt() {
         val json = Json { ignoreUnknownKeys = true }
-        val target = SettingsBackup(schemaVersion = 88, exportedAtEpochMs = 2, accentGestureKey = "flash")
-        val source = SettingsBackup(schemaVersion = 88, exportedAtEpochMs = 1, accentGestureKey = "spark")
+        fun backup(gesture: String?, at: Long) = SettingsBackup(exportedAtEpochMs = at,
+            extras = SettingsBackupExtras(portable = PortableSettingsExtras(accentGestureKey = gesture)))
+        val target = backup("flash", 2)
+        val source = backup("spark", 1)
         val settings = json.decodeFromString<SettingsBackup>(CompanionBackupPolicy.merge(source, target, "settings", true, false))
-        assertEquals("spark", settings.accentGestureKey)
+        assertEquals("spark", settings.extras?.portable?.accentGestureKey)
         val accounts = json.decodeFromString<SettingsBackup>(CompanionBackupPolicy.merge(source, target, "accounts", false, false))
-        assertEquals("flash", accounts.accentGestureKey)
-        val older = json.decodeFromString<SettingsBackup>(
-            CompanionBackupPolicy.merge(SettingsBackup(schemaVersion = 87, exportedAtEpochMs = 1), target, "settings", true, false))
-        assertEquals("flash", older.accentGestureKey)
+        assertEquals("flash", accounts.extras?.portable?.accentGestureKey)
+        val older = json.decodeFromString<SettingsBackup>(CompanionBackupPolicy.merge(backup(null, 1), target, "settings", true, false))
+        assertEquals("flash", older.extras?.portable?.accentGestureKey)
     }
 
     @Test fun optionsSortByVisibleNameIgnoringAccents() {

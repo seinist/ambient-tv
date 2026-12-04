@@ -58,6 +58,8 @@ data class PortableSettingsExtras(
     val playerOsdHeaderVisible: Boolean? = null,
     val youtubeNextUpStillWatching: Int? = null,
     val nextUpConfirmationTimeoutSeconds: Int? = null,
+    /** Accent light gesture, independent of the material. Null from old backups keeps the receiver's choice. */
+    val accentGestureKey: String? = null,
     val smartTubeNextUp: SourceNextUpSettings? = null,
     val monogramNextUp: MonogramNextUpSettings? = null,
     /** Opt-in UI navigation transition. Null from old/partial backups preserves the receiver. */
