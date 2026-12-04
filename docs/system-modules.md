@@ -25,24 +25,12 @@ override does not delete the embedded engine. No hot replacement of JNI/JNA.
 
 In main: stage 1 (signed catalog, store, archive checks, transport), unused.
 
-On the stacked branches (not merged): the materializer, binary validation,
-dependency resolution, owned DEX class loader and runtime; the availability
-registry with `MODULE_PACKAGING` (only `full`); the module host; and the first
-connected engine, the **Spotify receiver**.
-
-What the Spotify stage does in the Full build:
-- The APK still contains the receiver. Without a downloaded package it loads
-  exactly as before; the host does not open its store or any file in that case.
-- About → System libraries can download a verified, newer receiver package,
-  roll back or remove it. A change applies at the next app start; a running
-  process never swaps a loaded engine.
-- A selected package that fails verification or activation is not replaced by
-  the embedded library in the same process.
-
-Still in draft #532: the Modular build, the other engines (ProjectM, SVP and
-MPV share native interfaces with VLC), and the packaging and publication
-pipeline. A local Modular build must produce the engine packages it leaves out
-of the APK (owner requirement). Nothing has been validated on a device.
+In PR #686 (draft, not merged): the materializer, binary validation, dependency
+resolution, owned DEX class loader and runtime; the availability registry with
+`MODULE_PACKAGING` (`full`, the default, or `modular`); the module host; all
+eleven engines connected (sections below); the local test path; the release
+and publishing workflows; the update channel per packaging. Full builds behave
+as before. Nothing has been validated on a device.
 
 ## An absent engine shows nothing (owner requirement)
 
@@ -464,20 +452,84 @@ Not tested on a device yet.
 
 ## Publishing
 
-`.github/workflows/system-modules.yml` (manual, main only, with the reviewed box
-ticked) takes the Full APKs of one successful "Build release" run of the same
-commit, cuts the chosen engine's packages for all four ABIs out of them, builds
-them twice to prove they are reproducible, signs the catalog with
-`CORES_SIGNING_KEY` and publishes the release `modules-<engine>-v<run id>`. The
-app finds releases by that tag prefix. Licence notices come from the Full APK
-(Moonlight) or the pinned upstream source (Spotify receiver, Slang runtime).
+1. "Build release" with `engine_packages` ticked: besides the Full APKs it cuts
+   every engine the build contains into packages (`dist/engines/`), with the
+   licence notices of exactly the sources it built. With `modular` ticked it also
+   builds the Modular APKs (`dist/modular/`, see "App updates").
+2. `.github/workflows/system-modules.yml` (manual, main only, with the reviewed
+   box ticked) takes the Full APKs of that run of the same commit, cuts the
+   chosen engine's packages for all four ABIs, builds them twice to prove they
+   are reproducible, takes the licence notices from that run's package, signs the
+   catalog with `CORES_SIGNING_KEY` and publishes `modules-<engine>-v<run id>`.
+   The app finds releases by that tag prefix. All eleven engines can be chosen.
 
 A package pins the APK libraries it links against by hash, so it belongs to the
-Full/Modular APKs of that build. The engine must be part of that release run
-(`moonlight_native` for Moonlight; Spotify needs a build with `SPOTIFY_NATIVE=1`,
-which the release workflow does not offer yet).
+Full/Modular APKs of that build. MPV pins FFmpeg's libraries: a Modular build
+needs the ffmpeg package of the same run. An engine can only be published from a run that
+contains it: Moonlight needs `moonlight_native`; the Spotify receiver needs
+`SPOTIFY_NATIVE=1`, which the release workflow does not offer yet. Publish engines before a release that
+offers Modular APKs, otherwise those APKs start without engines.
 
-Not run yet: the workflow can only be started once it is on main.
+Not run yet: the workflows can only be started once they are on main.
+
+## App updates
+
+A Modular installation must never update to a Full APK or the other way round.
+Each kind has its own manifest asset in a release: `update.json` (Full, as
+before) and `update-modular.json`, whose manifest says `"packaging": "modular"`.
+The app reads only the asset of its own packaging and refuses a manifest of the
+other kind (`UpdateManifest.kt`). Modular APKs are named
+`ambient-tv-<abi>-modular-<version>.apk`. `./build.sh release-modular-apks`
+builds only them (release key, no local key); the release workflow runs it when
+`modular` is ticked.
+
+## Security review of the loading path (2026-12-04)
+
+Reviewed line by line: `SystemModuleChannel`, `SystemModuleStore`,
+`SystemModuleArchive`, `SystemModuleMaterializer`, `SystemModuleBinary`,
+`SystemModuleRuntime`, `SystemModuleHost`, `SystemModuleTransport`,
+`SystemModuleLocalSource`, and the publishing workflow.
+
+What holds:
+- Trust comes only from the pinned key (`MODULES_PUBLIC_KEY`). The catalog is
+  verified before it is parsed; tag, schema, ABI, profile, size, SHA-256,
+  interface number and dependencies are validated; the version floor prevents
+  automatic downgrades. URLs come from fixed origins only; redirects may not
+  leave GitHub's release hosts; transfer encodings and sizes are bounded.
+- An archive is copied into private storage while it is hashed, so what is
+  checked is what is used. The ZIP is parsed by hand before `ZipFile` sees it:
+  no ZIP64, no comments, no gaps or overlaps, only regular files, ASCII names
+  confined to four roots, case-insensitively unique, every byte CRC-checked
+  and bounded against decompression bombs.
+- Materialization writes each file read-only into a fresh private directory,
+  re-verifies the archive afterwards, and re-hashes every file and the exact
+  directory tree (no links, no extra paths) right before loading.
+- ELF checks: matching machine and class, no interpreter, no executable stack,
+  no writable+executable or unaligned segments (16 KiB), no RPATH/RUNPATH or
+  text relocations, dependency names bounded and validated. A package may only
+  link against its own libraries, the public NDK libraries and APK libraries
+  pinned by hash; it cannot replace an APK library unless the contract names it.
+- Activation is serialized, never falls back to the embedded copy once native
+  code of a package may have run, and never swaps an engine in a running process.
+
+Findings and how they were handled:
+- Publishing offered only three engines and fetched licence notices from
+  upstream: now all eleven, with notices from the release run's own build tree.
+- Updates did not distinguish Modular from Full: fixed ("App updates").
+- New screens from main named Moonlight and MPV directly: they now ask the
+  availability gates (network overview and panel, device capabilities).
+- Cores and engine catalogs share one signing key. They cannot be confused
+  (different schema, `modules-` tag inside the signed bytes); a separate key
+  would add domain separation and is a possible later step.
+- Local test builds read packages from `Android/data/…/files/engines`, which a
+  legacy app on Android 10 could write to. Harmless: catalog signature and
+  archive hash are checked after the copy into private storage. Local test
+  builds are refused in CI and in Full builds.
+- First use of an engine verifies and extracts its package on the calling
+  thread, which can be the main thread (VLC, the shader runtime). For tens of MB
+  this can stall the UI for a moment. The `modules` log now records the time and
+  the thread of every package load; a device log decides whether a background
+  warm-up is needed.
 
 ## Diagnostics
 

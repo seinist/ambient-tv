@@ -12,9 +12,9 @@ on:
       module:
         description: Engine to publish
         type: choice
-        options: [spotify, moonlight, shaders]
+        options: [ffmpeg, libretrodroid, monogram, moonlight, mpv, projectm, shaders, smarttube, spotify, svp, vlc]
       release_run_id:
-        description: Run ID of a successful "Build release" run of this commit (its Full APKs are the source)
+        description: Run ID of a successful "Build release" run of this commit with engine_packages (its Full APKs are the source)
         type: string
         required: true
       reviewed:
@@ -77,27 +77,19 @@ jobs:
       - name: Collect the engine's licence notices
         run: |
           set -euo pipefail
-          prop() { sed -n "s/^$1=//p" gradle/external-versions.properties | head -n1; }
-          mkdir -p licences src
-          case "$MODULE" in
-            moonlight)
-              # The Full APK carries the exact notices of the Moonlight build it contains.
-              apk="$(ls release-apks/*.apk | head -n1)"
-              unzip -j -q "$apk" 'assets/moonlight-licenses/*.txt' 'assets/moonlight-licenses/native-artifacts.git-blobs' -d licences
-              ;;
-            spotify)
-              ref="$(prop SPOTIFY_RUSTY_COMMIT)"; [ -n "$ref" ]
-              curl -fsSL --retry 3 "https://codeload.github.com/SerafiniJose/rusty/tar.gz/$ref" | tar -xz -C src --strip-components=1
-              find src -maxdepth 1 -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' \) -exec cp {} licences/ \;
-              ;;
-            shaders)
-              repo="$(prop LIBRASHADER_REPO)"; ref="$(prop LIBRASHADER_COMMIT)"; [ -n "$repo" ] && [ -n "$ref" ]
-              git init -q src && git -C src fetch -q --depth 1 "$repo" "$ref" && git -C src checkout -q --detach FETCH_HEAD
-              find src -maxdepth 1 -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' \) -exec cp {} licences/ \;
-              ;;
-          esac
+          # The release run cut this engine's packages from its own build tree, with the notices
+          # of exactly the sources it built (build.sh package_engine_packages). Take them from there.
+          shopt -s nullglob
+          zips=(release-apks/engines/"$MODULE"/*.zip)
+          [[ ${#zips[@]} -gt 0 ]] ||
+            { echo "::error::Run $RELEASE_RUN has no $MODULE engine package; start \"Build release\" with engine_packages"; exit 1; }
+          mkdir -p licences
+          unzip -j -q "${zips[0]}" 'licenses/*' -d licences
           [ -n "$(ls -A licences)" ] || { echo "::error::No licence notices found for $MODULE"; exit 1; }
           ls -l licences
+          if [[ "$MODULE" == mpv ]]; then
+            echo "::notice::MPV pins the FFmpeg libraries of this release run by hash. A Modular build needs the ffmpeg package of the same run."
+          fi
 
       - name: Build the packages (twice, must be identical)
         run: |

@@ -5,22 +5,33 @@ import org.json.JSONObject
 internal const val UPDATE_REPOSITORY = "seinist/ambient-tv"
 internal const val UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000L
 
+/**
+ * A Modular build (engines as separate packages) updates only to Modular APKs and a Full build
+ * only to Full ones: both kinds of a release carry their own manifest asset, and a manifest names
+ * the packaging it describes ("full" when absent, as in every manifest before Modular builds).
+ */
+internal fun updateManifestAsset(packaging: String): String =
+    if (packaging == "modular") "update-modular.json" else "update.json"
+
 internal data class UpdateApk(val name: String, val abi: String, val size: Long, val sha256: String)
 internal data class UpdateManifest(
     val versionCode: Long,
     val versionName: String,
     val minSdk: Int,
     val apks: List<UpdateApk>,
+    val packaging: String = "full",
 ) {
     fun select(supportedAbis: List<String>): UpdateApk? = supportedAbis.firstNotNullOfOrNull { abi ->
         apks.firstOrNull { it.abi == abi }
     } ?: apks.firstOrNull { it.abi == "universal" }
 
     companion object {
-        fun parse(text: String): UpdateManifest {
+        fun parse(text: String, expectedPackaging: String = "full"): UpdateManifest {
             val json = JSONObject(text)
             require(json.getInt("schemaVersion") == 1)
             require(json.getString("packageName") == "com.ambient.tv")
+            val packaging = json.optString("packaging", "full")
+            require(packaging in setOf("full", "modular") && packaging == expectedPackaging)
             val code = json.getLong("versionCode")
             val name = json.getString("versionName")
             val minSdk = json.getInt("minSdk")
@@ -36,7 +47,7 @@ internal data class UpdateManifest(
                 }
             }
             require(apks.map { it.name }.distinct().size == apks.size && apks.map { it.abi }.distinct().size == apks.size)
-            return UpdateManifest(code, name, minSdk, apks)
+            return UpdateManifest(code, name, minSdk, apks, packaging)
         }
     }
 }

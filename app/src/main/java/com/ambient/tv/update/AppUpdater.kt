@@ -119,7 +119,7 @@ class AppUpdater @Inject constructor(@ApplicationContext private val context: Co
                     require(!json.getBoolean("draft") && !json.getBoolean("prerelease"))
                     val assets = json.getJSONArray("assets")
                     val manifestAssets = (0 until assets.length()).map { assets.getJSONObject(it) }
-                        .filter { it.optString("name") == "update.json" }
+                        .filter { it.optString("name") == updateManifestAsset(BuildConfig.MODULE_PACKAGING) }
                     if (manifestAssets.size != 1) throw UpdateFailure(R.string.update_manifest_missing)
                     val manifestUrl = manifestAssets.single().getString("browser_download_url")
                     require(trustedReleaseAsset(manifestUrl))
@@ -142,7 +142,7 @@ class AppUpdater @Inject constructor(@ApplicationContext private val context: Co
     private fun parseOffer(release: String, text: String): UpdateOffer? {
         val json = JSONObject(release)
         require(!json.getBoolean("draft") && !json.getBoolean("prerelease"))
-        val manifest = UpdateManifest.parse(text)
+        val manifest = UpdateManifest.parse(text, BuildConfig.MODULE_PACKAGING)
         if (manifest.versionCode <= BuildConfig.VERSION_CODE) return null
         if (BuildConfig.APPLICATION_ID != "com.ambient.tv" || manifest.minSdk > Build.VERSION.SDK_INT)
             throw UpdateFailure(R.string.update_incompatible)

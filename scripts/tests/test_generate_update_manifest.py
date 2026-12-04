@@ -48,5 +48,16 @@ class SigningCertificateTest(unittest.TestCase):
                                   "aapt2", "apksigner", ["arm64-v8a", "x86"])
 
 
+    def test_full_manifest_is_unchanged_and_modular_names_its_packaging(self):
+        identity = ("com.ambient.tv", 451, "1.0.451", 29, ("a" * 64,))
+        apk = {"abi": "arm64-v8a", "name": "a.apk", "size": 1, "sha256": "a" * 64}
+        with mock.patch.object(manifest, "inspect_apk", return_value=(identity, dict(apk))):
+            full = manifest.generate([Path("a.apk")], "aapt2", "apksigner", ["arm64-v8a"])
+        self.assertNotIn("packaging", full)
+        self.assertEqual(["schemaVersion", "packageName", "versionCode", "versionName", "minSdk", "apks"], list(full))
+        with mock.patch.object(manifest, "inspect_apk", return_value=(identity, dict(apk))):
+            modular = manifest.generate([Path("a.apk")], "aapt2", "apksigner", ["arm64-v8a"], "modular")
+        self.assertEqual("modular", modular["packaging"])
+
 if __name__ == "__main__":
     unittest.main()

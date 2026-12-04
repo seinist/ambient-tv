@@ -15,6 +15,14 @@ on:
       version_code:
         description: 'Android versionCode (empty = version.properties; increase for updates)'
         type: string
+      engine_packages:
+        description: 'Also cut the engine packages out of the Full APKs (input for "System library packages")'
+        type: boolean
+        default: false
+      modular:
+        description: 'Also build Modular APKs (engines as downloads; only once their packages are published)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,6 +44,8 @@ jobs:
       NATIVE_JOBS: '2'
       CARGO_BUILD_JOBS: '2'
       MOONLIGHT_NATIVE: ${{ inputs.moonlight_native && '1' || '0' }}
+      ENGINE_PACKAGES: ${{ inputs.engine_packages && '1' || '0' }}
+      MODULAR: ${{ inputs.modular && '1' || '0' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -128,6 +138,10 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$AMBIENT_TV_KEYSTORE_FILE"
           bash build.sh release
           test -s dist/update.json
+          if [[ "$MODULAR" == 1 ]]; then
+            ENGINE_PACKAGES=0 bash build.sh release-modular-apks
+            test -s dist/modular/update-modular.json
+          fi
 
       - name: Validate and package Moonlight corresponding sources
         if: env.MOONLIGHT_NATIVE == '1'
@@ -145,6 +159,9 @@ jobs:
             dist/*.apk
             dist/update.json
             dist/moonlight-sources.tar.gz
+            dist/engines/
+            dist/modular/*.apk
+            dist/modular/update-modular.json
           if-no-files-found: error
           compression-level: 0
 
@@ -169,6 +186,10 @@ jobs:
             args+=(--target "$GITHUB_SHA")
           fi
           assets=(dist/*.apk dist/update.json)
+          if [[ "$MODULAR" == 1 ]]; then
+            test -s dist/modular/update-modular.json
+            assets+=(dist/modular/*.apk dist/modular/update-modular.json)
+          fi
           if [[ "$MOONLIGHT_NATIVE" == 1 ]]; then
             test -s dist/moonlight-sources.tar.gz
             assets+=(dist/moonlight-sources.tar.gz)

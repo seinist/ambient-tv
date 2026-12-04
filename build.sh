@@ -9,6 +9,8 @@
 #   ./build.sh release-modular-arm # APKs without the migrated engines (dist/modular/)
 #   ./build.sh release-modular-x86_64  # the same for one ABI only (also -arm64, -armv7, -x86);
 #                                      # x86_64 is the quick build for an emulator on a PC
+#   ./build.sh release-modular-apks    # only the Modular APKs (dist/modular/, update-modular.json)
+#                                      # for a release; they accept published packages only
 #                             ENGINE_PACKAGES=1 with release/release-arm also writes the engine
 #                             packages of the downloadable system libraries to dist/engines/.
 #   ./build.sh arm64          # arm64-v8a release APK only
@@ -1044,6 +1046,8 @@ package_release_variant_output() {
     local suffix label
     suffix="$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')"
     label="$(apk_version_label "$name" "$code")"
+    # Modular APKs carry their own name, so both kinds can sit in one release.
+    [[ "${MODULE_PACKAGING:-full}" == modular ]] && suffix="${suffix}-modular"
     local signed_dest="$DIST_DIR/ambient-tv-${suffix}-${label}.apk"
     local unsigned_dest="$DIST_DIR/ambient-tv-${suffix}-unsigned-${label}.apk"
 
@@ -1071,7 +1075,9 @@ package_release_variant_output() {
 UPDATE_APKS=()
 UPDATE_ABIS=()
 generate_release_update_manifest() {
-    local output="$DIST_DIR/update.json"
+    # A Modular build updates only to Modular APKs: it reads update-modular.json (UpdateManifest.kt).
+    local packaging="${MODULE_PACKAGING:-full}" output="$DIST_DIR/update.json"
+    [[ "$packaging" == modular ]] && output="$DIST_DIR/update-modular.json"
     rm -f "$output"
     local apk
     for apk in "${UPDATE_APKS[@]}"; do
@@ -1085,7 +1091,7 @@ generate_release_update_manifest() {
     apksigner="$(find_build_tool apksigner)"
     [[ -n "$aapt2" && -n "$apksigner" ]] || fail "aapt2 and apksigner are required for the update manifest."
     expected="$(IFS=,; printf '%s' "${UPDATE_ABIS[*]}")"
-    python3 "$ROOT_DIR/scripts/generate_update_manifest.py" --output "$output" \
+    python3 "$ROOT_DIR/scripts/generate_update_manifest.py" --output "$output" --packaging "$packaging" \
         --aapt2 "$aapt2" --apksigner "$apksigner" --expected-abis "$expected" "${UPDATE_APKS[@]}"
 }
 
@@ -1418,6 +1424,15 @@ build_release_modular() {
     fi
 }
 
+# Release CI: only the Modular half, after the Full build of the same run. No local key exists
+# there, so the APKs pin the release key and install published packages only.
+build_release_modular_apks() {
+    export MODULE_PACKAGING=modular
+    DIST_DIR="$DIST_DIR/modular"
+    ENGINE_PACKAGES=0 build_release
+    log "Modular APKs: $DIST_DIR"
+}
+
 gen_keystore() {
     command -v keytool >/dev/null 2>&1 || fail "keytool not found; install/use a full JDK 17."
     local out="${2:-keystore/release.jks}"
@@ -1615,7 +1630,7 @@ print_usage() {
     cat <<EOT
 Usage: $0 <command> [args]
 
-Android: debug, release, release-arm, release-modular, release-modular-arm, release-modular-{arm64,armv7,x86,x86_64}, arm64, armv7, x86, x86_64, all, clean, gen-keystore
+Android: debug, release, release-arm, release-modular, release-modular-arm, release-modular-apks, release-modular-{arm64,armv7,x86,x86_64}, arm64, armv7, x86, x86_64, all, clean, gen-keystore
 Deploy: arm64-adb, armv7-adb, x86-adb, x86_64-adb [adb-ip[:port]]
 Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
@@ -1744,7 +1759,7 @@ fi
 # Reserve one version for the entire local invocation, including all APKs in "all".
 # The wrapper holds an inter-process lock and commits only after this script exits successfully.
 case "$MODE" in
-    debug|release|release-arm|release-modular|release-modular-arm|release-modular-arm64|release-modular-armv7|release-modular-x86|release-modular-x86_64|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
+    debug|release|release-arm|release-modular|release-modular-arm|release-modular-apks|release-modular-arm64|release-modular-armv7|release-modular-x86|release-modular-x86_64|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
         if [[ -z "${AMBIENT_TV_LOCAL_BUILD_CODE:-}" && -z "${CI:-}" && -z "${ORG_GRADLE_PROJECT_versionCode:-}" ]]; then
             exec python3 "$ROOT_DIR/scripts/local_build_version.py" "$ROOT_DIR" "$@"
         fi
@@ -1778,6 +1793,9 @@ case "$MODE" in
         ;;
     release-modular-arm)
         build_release_modular build_release arm-only
+        ;;
+    release-modular-apks)
+        build_release_modular_apks
         ;;
     release-modular-arm64)
         build_release_modular build_release_variant "ARM64" "arm64-v8a"

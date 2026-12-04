@@ -383,6 +383,7 @@ internal object SystemModuleHost {
         processSelections[module]?.let { return it.getOrThrow() }
         return synchronized(moduleLocks.getValue(module)) {
             processSelections.getOrPut(module) {
+                val started = android.os.SystemClock.elapsedRealtime()
                 runCatching {
                     // Nothing was ever downloaded on this device: use the embedded engine without
                     // opening the store, taking the process lease or touching any other file.
@@ -393,7 +394,7 @@ internal object SystemModuleHost {
                         if (SystemModuleAvailability.bundled(module)) null
                         else throw SystemModuleTrustException("Downloaded module is incompatible with installed APK")
                     } else session.runtime.load(module, pkg)
-                }.also { result -> logLoad(module, result) }
+                }.also { result -> logLoad(module, result, android.os.SystemClock.elapsedRealtime() - started) }
             }.onFailure { SystemModuleAvailability.reportFailure(module) }.getOrThrow()
         }
     }
@@ -402,12 +403,15 @@ internal object SystemModuleHost {
     private const val LOG = "modules"
 
     /** One line per engine and process, and only where a package is or should be involved. */
-    private fun logLoad(module: SystemModule, result: Result<SystemModuleRuntime.Loaded?>) {
+    private fun logLoad(module: SystemModule, result: Result<SystemModuleRuntime.Loaded?>, elapsedMs: Long) {
         val loaded = result.getOrNull()
         val error = result.exceptionOrNull()
+        // Verification and extraction run on the caller's thread; the time and thread show
+        // whether a large engine is first opened where it would stall the UI.
+        val where = "${elapsedMs} ms on ${if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) "main" else "worker"}"
         when {
-            error != null -> com.ambient.tv.diagnostics.DiagnosticLog.warn(LOG, "load ${module.id}: package failed: ${error.javaClass.simpleName}: ${error.message}")
-            loaded != null -> com.ambient.tv.diagnostics.DiagnosticLog.info(LOG, "load ${module.id}: package v${loaded.build.version} (${loaded.build.abi})")
+            error != null -> com.ambient.tv.diagnostics.DiagnosticLog.warn(LOG, "load ${module.id}: package failed after $where: ${error.javaClass.simpleName}: ${error.message}")
+            loaded != null -> com.ambient.tv.diagnostics.DiagnosticLog.info(LOG, "load ${module.id}: package v${loaded.build.version} (${loaded.build.abi}), $where")
             SystemModuleAvailability.external(module) -> com.ambient.tv.diagnostics.DiagnosticLog.warn(LOG, "load ${module.id}: no package installed and not in this APK")
         }
     }

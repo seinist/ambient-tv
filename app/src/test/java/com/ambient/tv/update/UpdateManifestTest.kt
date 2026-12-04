@@ -37,6 +37,18 @@ class UpdateManifestTest {
         ).forEach { assertTrue(runCatching { UpdateManifest.parse(it) }.isFailure) }
     }
 
+    @Test fun fullAndModularBuildsOnlyAcceptTheirOwnManifest() {
+        assertEquals("update.json", updateManifestAsset("full"))
+        assertEquals("update-modular.json", updateManifestAsset("modular"))
+        // Manifests from before Modular builds have no packaging field and describe Full APKs.
+        assertEquals("full", UpdateManifest.parse(json).packaging)
+        assertTrue(runCatching { UpdateManifest.parse(json, "modular") }.isFailure)
+        val modular = json.replace("\"minSdk\":29,", "\"minSdk\":29,\"packaging\":\"modular\",")
+        assertEquals("modular", UpdateManifest.parse(modular, "modular").packaging)
+        assertTrue(runCatching { UpdateManifest.parse(modular) }.isFailure)
+        assertTrue(runCatching { UpdateManifest.parse(json.replace("\"minSdk\":29,", "\"minSdk\":29,\"packaging\":\"lite\","), "lite") }.isFailure)
+    }
+
     @Test fun automaticCheckIsDailyAndRecoversFromClockMovingBackwards() {
         assertTrue(updateCheckDue(1000, 0))
         assertFalse(updateCheckDue(2000, 1000))
