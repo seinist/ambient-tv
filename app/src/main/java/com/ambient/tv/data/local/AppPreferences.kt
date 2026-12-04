@@ -973,6 +973,20 @@ class AppPreferences @Inject constructor(
             else remove(KEY_MPV_ZERO_COPY_FAILED_VERSION)
         }
 
+    /**
+     * MPV's raw-plane AHB import (Y/UV images) failed on this device, e.g. MediaTek NV21 buffers
+     * that Mali exposes only as an Android external format. Later plans keep zero-copy on the
+     * RGB import instead. Bound to the app version like [mpvZeroCopyFailed]; Settings clears both.
+     */
+    var mpvRawPlanesFailed: Boolean
+        get() = mpvZeroCopyLockActive(prefs.getBoolean(KEY_MPV_RAW_PLANES_FAILED, false),
+            prefs.getInt(KEY_MPV_RAW_PLANES_FAILED_VERSION, -1), com.ambient.tv.BuildConfig.VERSION_CODE)
+        set(value) = prefs.edit {
+            putBoolean(KEY_MPV_RAW_PLANES_FAILED, value)
+            if (value) putInt(KEY_MPV_RAW_PLANES_FAILED_VERSION, com.ambient.tv.BuildConfig.VERSION_CODE)
+            else remove(KEY_MPV_RAW_PLANES_FAILED_VERSION)
+        }
+
     /** Kodi-style pause after an app-requested display mode change; 0 is off, 0.5 s steps up to 20 s. */
     /** Kodi's "Sync playback to display": mpv video-sync=display-resample on GPU outputs. */
     var syncPlaybackToDisplay: Boolean by booleanPref(KEY_SYNC_PLAYBACK_TO_DISPLAY, false)
@@ -2885,6 +2899,8 @@ class AppPreferences @Inject constructor(
         const val KEY_MPV_IMAGE_EXPLICIT_CHOICE = "mpv_image_explicit_choice"
         const val KEY_MPV_ZERO_COPY_FAILED = "mpv_zero_copy_failed"
         const val KEY_MPV_ZERO_COPY_FAILED_VERSION = "mpv_zero_copy_failed_version"
+        const val KEY_MPV_RAW_PLANES_FAILED = "mpv_raw_planes_failed"
+        const val KEY_MPV_RAW_PLANES_FAILED_VERSION = "mpv_raw_planes_failed_version"
         const val GPU_RENDER_AUTO = "auto"
         const val GPU_RENDER_PANEL = "panel"
         const val GPU_RENDER_UI = "ui"
