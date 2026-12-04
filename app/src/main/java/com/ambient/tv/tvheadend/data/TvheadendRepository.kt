@@ -211,7 +211,7 @@ class TvheadendRepository @Inject constructor(
 
     suspend fun testConnection(explicit: Boolean = false): Result<TvhServerInfo> =
         suspendResult { serverInfo(force = true) }.onFailure { error ->
-            if (explicit && error is TvheadendHttpException && error.code == 401 &&
+            if (explicit && error is TvheadendHttpException && (error.code == 401 || error.code == 403) &&
                 loginRejection.on401(TvheadendLoginRejection.PROBE_PATH, explicit = true, portReachable = true, lastWakeAtMs = 0L, nowMs = System.currentTimeMillis())
             ) {
                 preferences.tvheadendLoginState = com.ambient.tv.data.local.TvheadendLoginState.REJECTED
@@ -1138,7 +1138,8 @@ class TvheadendRepository @Inject constructor(
                     // A 401 alone does not hide TVHeadend: right after a wake the port opens before
                     // the login works, and other paths answer 401 for a missing right. The policy
                     // rejects only on repeated serverinfo 401s on a settled, reachable server.
-                    if (response.code == 401 && path == TvheadendLoginRejection.PROBE_PATH) {
+                    // 403: the server knows the request but the user (or no user) lacks access.
+                    if ((response.code == 401 || response.code == 403) && path == TvheadendLoginRejection.PROBE_PATH) {
                         val now = System.currentTimeMillis()
                         val lastWake = maxOf(com.ambient.tv.wol.WolManager.lastWakeBurstAtMs, lastUnreachableAtMs)
                         if (loginRejection.on401(path, explicit = false, portReachable = isTvheadendReachable(), lastWakeAtMs = lastWake, nowMs = now)) {

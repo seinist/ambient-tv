@@ -402,6 +402,7 @@ internal fun ConnectionStatusDetails(
     onRetry: (AppNotice) -> Unit,
     canRetry: (AppNotice) -> Boolean,
     onOpenVpnSettings: (() -> Unit)? = null,
+    onOpenSystemSettings: ((String) -> Unit)? = null,
 ) {
     RightPanelOverlay(onOutsideTap = onClose) {
         RightSidePanel(
@@ -416,7 +417,7 @@ internal fun ConnectionStatusDetails(
                 status.rows.forEachIndexed { index, row ->
                     key(row.key) {
                         if (index > 0) RightPanelDivider()
-                        ConnectionStatusDetailRow(row, reduced, onCancel, onRetry, canRetry, onOpenVpnSettings)
+                        ConnectionStatusDetailRow(row, reduced, onCancel, onRetry, canRetry, onOpenVpnSettings, onOpenSystemSettings)
                     }
                 }
             }
@@ -432,6 +433,7 @@ internal fun ConnectionStatusDetailRow(
     onRetry: (AppNotice) -> Unit,
     canRetry: (AppNotice) -> Boolean,
     onOpenVpnSettings: (() -> Unit)? = null,
+    onOpenSystemSettings: ((String) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val notice = row.notice
@@ -488,6 +490,20 @@ internal fun ConnectionStatusDetailRow(
                     fillWidth = true,
                     modifier = Modifier.testTag("connection-retry:" + row.key),
                 )
+            }
+            // A rejected sign-in is fixed in that service's settings: one button per service.
+            if (onOpenSystemSettings != null && notice.phase == NoticePhase.ERROR) {
+                notice.loginSystems.forEach { system ->
+                    val name = com.ambient.tv.ui.common.MediaSystem.fromKey(system)
+                        ?.let { com.ambient.tv.ui.common.systemName(it) } ?: system
+                    TvActionButton(
+                        text = stringResource(R.string.start_status_login_settings, name),
+                        onClick = { onOpenSystemSettings(system) },
+                        icon = Icons.Filled.Settings,
+                        fillWidth = true,
+                        modifier = Modifier.testTag("connection-login:" + system),
+                    )
+                }
             }
             // A failed VPN is usually fixed in its settings (setup missing, switch, AllowedIPs).
             if (onOpenVpnSettings != null && notice.kind == NoticeKind.VPN && notice.phase == NoticePhase.ERROR) {

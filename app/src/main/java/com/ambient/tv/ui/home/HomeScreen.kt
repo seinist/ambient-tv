@@ -767,6 +767,14 @@ internal fun LibraryContent(
         // instead of claiming there are no libraries while other systems still work.
         val unreachableVm: UnreachableServerViewModel = hiltViewModel()
         val gate by unreachableVm.state.collectAsState()
+        // Every failed service with its cause (rejected sign-in, missing VPN key, offline) and
+        // the action that helps; the single-system page remains for an offline server without
+        // a status row.
+        val problemRows = rememberConnectionProblemRows()
+        if (problemRows.isNotEmpty()) {
+            ConnectionProblemsPage(problemRows, onOpenRelevantSettings)
+            return
+        }
         gate.offline.firstOrNull()?.let { system ->
             OfflineSystemPage(system, gate, { unreachableVm.retrySystem(system) }, { onOpenRelevantSettings("wake:$system") })
             return

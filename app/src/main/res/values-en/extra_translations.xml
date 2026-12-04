@@ -90,7 +90,7 @@
     <string name="notice_vpn_connected">VPN connection established</string>
     <string name="wg_test_ok">WireGuard test successful: the server answered the handshake</string>
     <string name="notice_vpn_failed">VPN connection interrupted or unavailable</string>
-    <string name="notice_vpn_config_missing">WireGuard is switched on for these systems but not set up: import a configuration or switch it off</string>
+    <string name="notice_vpn_config_missing">WireGuard is switched on for these systems but not completely set up (configuration or private key missing, e.g. after a backup without credentials): import the configuration again or switch it off</string>
     <string name="notice_vpn_stopped">VPN disconnected</string>
     <string name="notice_network">Network</string>
     <string name="notice_network_lost">No network connection</string>
@@ -358,4 +358,9 @@
     <string name="settings_mpv_zero_copy_locked">An earlier playback failed with this. MPV uses the safer picture path for affected sources until retry or reset.</string>
     <string name="settings_mpv_zero_copy_reset">Clear the lock</string>
     <string name="settings_mpv_zero_copy_reset_done">The faster picture path is tried again on the next playback.</string>
+    <string name="notice_login_rejected">Sign-in rejected: check user, password or access in the settings. Reconnecting does not help here.</string>
+    <string name="start_status_login_settings">%1$s: check sign-in</string>
+    <string name="wg_key_missing">WireGuard private key is missing (e.g. after a backup without credentials). Import the configuration again.</string>
+    <string name="settings_import_missing_credentials">Settings imported, but without credentials for: %1$s. Sign in there again or import the VPN again.</string>
+    <string name="home_connection_problems_title">Connection problems</string>
 </resources>
