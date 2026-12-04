@@ -29,7 +29,7 @@
     <string name="moonlight_pair_help">Enter this PIN in Sunshine on the gaming PC. The request expires after about two minutes.</string>
     <string name="moonlight_pair_waiting">Waiting for pairing approval…</string>
     <string name="moonlight_pair_wrong_pin">PIN incorrect. Try again.</string>
-    <string name="moonlight_pair_busy">A different pairing is already running.</string>
+    <string name="moonlight_pair_busy">An earlier pairing request from this device is still waiting on the PC. Restart Sunshine (or wait until the request expires) and try again.</string>
     <string name="moonlight_pair_unavailable">Moonlight native support is not part of this build.</string>
     <string name="moonlight_pair_failed">Pairing failed. Check Sunshine and the PC connection.</string>
     <string name="moonlight_identity_changed">The saved PC certificate or identity no longer matches. Remove the PC and pair again only if you trust the new identity.</string>
