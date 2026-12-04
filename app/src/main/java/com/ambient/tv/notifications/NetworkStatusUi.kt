@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Wifi
@@ -115,11 +114,33 @@ fun rememberNetworkIconVisible(): Boolean {
     return mode == AppPreferences.NETWORK_ICON_ALWAYS || overview.attention != NetworkAttention.NONE
 }
 
+/**
+ * A LAN socket seen from the front (Material has no such icon): a rounded body with the jack
+ * opening, its latch notch at the bottom and five contacts at the top (even-odd fill).
+ */
+internal val EthernetPortIcon: ImageVector by lazy {
+    ImageVector.Builder("EthernetPort", 24.dp, 24.dp, 24f, 24f).apply {
+        addPath(
+            androidx.compose.ui.graphics.vector.PathParser().parsePathString(
+                // Body (rounded square).
+                "M5,2.5h14a2.5,2.5 0 0 1 2.5,2.5v14a2.5,2.5 0 0 1 -2.5,2.5h-14a2.5,2.5 0 0 1 -2.5,-2.5v-14a2.5,2.5 0 0 1 2.5,-2.5z" +
+                    // Jack opening with the latch notch.
+                    "M6,7h12v8.5h-3v3h-6v-3h-3z" +
+                    // Contacts inside the opening.
+                    "M7.5,7h1v3h-1z M9.5,7h1v3h-1z M11.5,7h1v3h-1z M13.5,7h1v3h-1z M15.5,7h1v3h-1z",
+            ).toNodes(),
+            pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
+            fill = androidx.compose.ui.graphics.SolidColor(Color.Black),
+        )
+    }.build()
+}
+
 private fun transportIcon(transport: NetworkTransport): ImageVector = when (transport) {
-    NetworkTransport.ETHERNET -> Icons.Filled.SettingsEthernet
+    // An RJ45 socket; Material's "settings ethernet" glyph read as a double arrow <···>.
+    NetworkTransport.ETHERNET -> EthernetPortIcon
     NetworkTransport.WIFI -> Icons.Filled.Wifi
     NetworkTransport.CELLULAR -> Icons.Filled.NetworkCell
-    NetworkTransport.OTHER -> Icons.Filled.Lan
+    NetworkTransport.OTHER -> Icons.Filled.Public
     NetworkTransport.NONE -> Icons.Filled.WifiOff
 }
 
