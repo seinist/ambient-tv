@@ -21,6 +21,13 @@ import timber.log.Timber
  */
 internal object DiagnosticImageReceiver {
     const val ACTION = "com.ambient.tv.DIAG_MPV_IMAGE"
+    /**
+     * Game core options for device tests, e.g. `--es core ppsspp` alone logs the stored options;
+     * with `--es key ppsspp_internal_resolution --es value 480x272` sets one for all games of that
+     * core (`--es value -` removes it again, back to the core default). `--es vulkan 1|0` and
+     * `--es transport auto|0|1` change the core's renderer and the frame transport.
+     */
+    const val GAME_ACTION = "com.ambient.tv.DIAG_GAME_OPTION"
     private val PLATFORM_PREFIXES = listOf("java.", "javax.", "android.os.", "android.view.", "android.app.",
         "com.android.", "dalvik.", "libcore.", "sun.")
 
@@ -29,12 +36,33 @@ internal object DiagnosticImageReceiver {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = apply(context, intent)
         }
-        val filter = IntentFilter(ACTION)
+        val filter = IntentFilter(ACTION).apply { addAction(GAME_ACTION) }
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
         else context.registerReceiver(receiver, filter)
     }
 
+    private fun applyGameOption(intent: Intent) {
+        val id = intent.getStringExtra("core") ?: return
+        val core = com.ambient.tv.games.GameSystems.all.firstNotNullOfOrNull { it.core(id) }
+        if (core == null) { Timber.w("DIAG game: unknown core %s", id); return }
+        intent.getStringExtra("vulkan")?.let { on ->
+            com.ambient.tv.games.GameSettings.update { it.withVulkan(core, on == "1") }
+        }
+        intent.getStringExtra("transport")?.let { mode ->
+            com.ambient.tv.games.GameSettings.update { it.withFrameTransportMode(mode) }
+        }
+        val key = intent.getStringExtra("key")
+        if (key != null) {
+            val value = intent.getStringExtra("value")?.takeIf { it != "-" }
+            com.ambient.tv.games.GameSettings.update { it.withCoreOption(core, key, value) }
+        }
+        val state = com.ambient.tv.games.GameSettings.state
+        Timber.i("DIAG game: %s vulkan=%s transport=%s stored=%s defaults=%s", core.id, state.vulkan(core),
+            state.frameTransportMode, state.coreOptions(core), core.defaultOptions)
+    }
+
     private fun apply(context: Context, intent: Intent) {
+        if (intent.action == GAME_ACTION) { applyGameOption(intent); return }
         intent.getStringExtra("sampleMain")?.toIntOrNull()?.let { samples ->
             sampleMainThread(samples, java.io.File(context.getExternalFilesDir(null), "main-sample.txt"))
             return
