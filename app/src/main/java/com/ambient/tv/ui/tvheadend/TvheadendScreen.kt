@@ -329,7 +329,8 @@ fun TvheadendScreen(
 
         OperationFeedbackScope(viewModel.feedback, "dashboard", state.selectedEvent == null && state.selectedRecording == null)
         OperationFeedbackScope(viewModel.feedback, "timers", state.tab == TvheadendTab.TIMERS && state.selectedEvent == null && state.selectedRecording == null)
-        if (state.dashboard != null && state.error != null && state.tabHasContent() && !state.connectionRequired) {
+        // Stored channels stay visible; "home network only" is said above them (not just "offline").
+        if (state.dashboard != null && state.error != null && state.tabHasContent() && (!state.connectionRequired || state.homeOnly)) {
             OperationFeedbackContent(state.error, Modifier.fillMaxWidth(),
                 actionLabel = stringResource(R.string.home_retry), onAction = viewModel::refresh)
         }

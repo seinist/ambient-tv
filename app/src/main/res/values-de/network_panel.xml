@@ -79,4 +79,5 @@
     <string name="moonlight_pair_not_home">Der PC ist von hier aus nicht erreichbar (nur im Heimnetz). Ins Heim-WLAN wechseln oder VPN einschalten und dann koppeln.</string>
     <string name="moonlight_pair_no_answer">Der PC hat nicht geantwortet, oder die PIN wurde nicht rechtzeitig in Sunshine eingegeben. Läuft Sunshine, und ist das Gerät im selben Netz wie der PC?</string>
     <string name="moonlight_pair_tls">Der PC hat die gesicherte Verbindung im letzten Kopplungsschritt abgebrochen. Sunshine neu starten und erneut koppeln; der genaue Grund steht im Log.</string>
+    <string name="feedback_live_home_only">Der Server ist nur im Heimnetz erreichbar. VPN einschalten oder ins Heim-WLAN wechseln.</string>
 </resources>
