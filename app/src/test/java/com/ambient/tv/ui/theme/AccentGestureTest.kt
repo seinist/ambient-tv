@@ -146,7 +146,8 @@ class AccentGestureTest {
 
     @Test fun companionTransfersTheGestureOnlyFromSendersThatHaveIt() {
         val json = Json { ignoreUnknownKeys = true }
-        fun backup(gesture: String?, at: Long) = SettingsBackup(exportedAtEpochMs = at,
+        fun backup(gesture: String?, at: Long) = SettingsBackup(
+            schemaVersion = SettingsBackupManager.CURRENT_SCHEMA_VERSION, exportedAtEpochMs = at,
             extras = SettingsBackupExtras(portable = PortableSettingsExtras(accentGestureKey = gesture)))
         val target = backup("flash", 2)
         val source = backup("spark", 1)

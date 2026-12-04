@@ -273,6 +273,7 @@ class CompanionSettingsCompletenessTest {
                 statisticsCardOptions = before.statisticsCardOptions, statisticsProfiles = before.statisticsProfiles,
                 youtubeNextUpStillWatching = before.youtubeNextUpStillWatching,
                 nextUpConfirmationTimeoutSeconds = before.nextUpConfirmationTimeoutSeconds,
+                accentGestureKey = before.accentGestureKey,
                 smartTubeNextUp = before.smartTubeNextUp, monogramNextUp = before.monogramNextUp,
                 gameLibraryOptions = target.gameLibraryOptions, gameLibraryOverrides = emptyList(), gameLibraryFolders = emptyList(),
                 moonlightStreamProfile = target.moonlightStreamProfile, moonlightLibraryView = target.moonlightLibraryView,
