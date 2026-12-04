@@ -1526,7 +1526,7 @@ if [[ "$MODE" == "libs-check" || "$MODE" == "lib-check" || "$MODE" == "libraries
     [[ $# -le 2 ]] || fail "Usage: $0 $MODE [svp|monogram|libretro|moonlight]"
     library_args=()
     [[ $# -eq 1 ]] || library_args=(--only "$2")
-    python3 "$LIB_UPDATE_SCRIPT" --check "${library_args[@]}"
+    python3 -E "$LIB_UPDATE_SCRIPT" --check "${library_args[@]}"
     exit 0
 fi
 if [[ "$MODE" == "libs-update" || "$MODE" == "lib-update" || "$MODE" == "libraries-update" ]]; then
@@ -1535,7 +1535,7 @@ if [[ "$MODE" == "libs-update" || "$MODE" == "lib-update" || "$MODE" == "librari
     [[ $# -le 2 ]] || fail "Usage: $0 $MODE [svp|monogram|libretro|moonlight]"
     library_args=()
     [[ $# -eq 1 ]] || library_args=(--only "$2")
-    python3 "$LIB_UPDATE_SCRIPT" --apply "${library_args[@]}"
+    python3 -E "$LIB_UPDATE_SCRIPT" --apply "${library_args[@]}"
     log "External pins updated. Review the diff and rebuild/test before committing."
     exit 0
 fi
@@ -1543,7 +1543,7 @@ fi
 if [[ "$MODE" == "monogram-check" || "$MODE" == "monogram-update" ]]; then
     command -v python3 >/dev/null 2>&1 || fail "python3 is required"
     [[ -f "$LIB_UPDATE_SCRIPT" ]] || fail "Missing library updater: $LIB_UPDATE_SCRIPT"
-    python3 "$LIB_UPDATE_SCRIPT" "$([[ "$MODE" == "monogram-update" ]] && echo --apply || echo --check)" --only monogram
+    python3 -E "$LIB_UPDATE_SCRIPT" "$([[ "$MODE" == "monogram-update" ]] && echo --apply || echo --check)" --only monogram
     if [[ "$MODE" == "monogram-update" ]]; then
         log "External pins updated. Review the diff and rebuild/test before committing."
     fi

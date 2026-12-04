@@ -80,12 +80,12 @@ for patch in "$PATCHES"/*.patch; do
         || fail "Patch $(basename "$patch") does not apply"
 done
 # Match core-call boundaries after all source patches, independent of neighboring hunks.
-python3 "$ROOT/scripts/instrument_libretro_trace.py" "$DEST/src/main/cpp/libretrodroid.cpp" \
+python3 -E "$ROOT/scripts/instrument_libretro_trace.py" "$DEST/src/main/cpp/libretrodroid.cpp" \
     || fail "Native core tracing layout changed"
 if [[ "$audit_mode" == 1 ]]; then
     cp "$ROOT/scripts/native_core_candidates/core_app_replay.h" "$DEST/src/main/cpp/core_app_replay.h"
     cp "$ROOT/scripts/native_core_candidates/core_benchmark_input.h" "$DEST/src/main/cpp/core_benchmark_input.h"
-    python3 "$ROOT/scripts/prepare_core_app_audit.py" "$DEST/src/main/cpp" || fail "Native app audit layout changed"
+    python3 -E "$ROOT/scripts/prepare_core_app_audit.py" "$DEST/src/main/cpp" || fail "Native app audit layout changed"
 fi
 # The Vulkan Slang helper is authored in this repository, separate from the pinned
 # upstream frontend sources. Copy AFTER applying the pinned patches so CMake sees the
