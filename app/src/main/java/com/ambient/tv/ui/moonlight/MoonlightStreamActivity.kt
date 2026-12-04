@@ -241,6 +241,7 @@ class MoonlightStreamActivity : ComponentActivity() {
                 accentColorKey = preferences.accentColorKey,
                 accentStyleKey = preferences.accentStyleKey,
                 accentMotionKey = preferences.accentMotionKey,
+                accentGestureKey = preferences.accentGestureKey,
                 customAccentHex = preferences.customAccentHex,
                 customPlaybackAccentHex = preferences.customPlaybackAccentHex,
                 complementaryPlayback = preferences.dualAccentEnabled,

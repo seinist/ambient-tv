@@ -8,9 +8,10 @@ import androidx.compose.ui.graphics.lerp
 
 /**
  * Accent material is independent of the chosen accent hue and playback accent.
- * Each style has its own material and its own subtle motion (see AccentMotionPaints):
- * Light (flat), Satin, Glass, Chrome (metal), Glow, Pearl, Ceramic and Facet. Light keeps the
- * solid-color look. Static base brushes; optional, Maximum-only motion is drawn separately.
+ * Materials: Light (flat), Satin, Glass, Chrome (metal), Glow, Pearl, Ceramic, Facet, Smoke
+ * (smoked glass), Lacquer, Guilloché, Velvet, Filigree and Anodized. Light keeps the solid-color
+ * look. Static base brushes; the optional, Maximum-only motion is a separate choice
+ * ([AccentGesture]) drawn by AccentMotionPaints. Settings list them by localized name.
  */
 enum class AccentStyle(val key: String) {
     SATIN("satin"),
@@ -20,7 +21,13 @@ enum class AccentStyle(val key: String) {
     CERAMIC("ceramic"),
     CHROME("chrome"),
     FACET("facet"),
-    LIGHT("light");
+    LIGHT("light"),
+    SMOKE("smoke"),
+    LACQUER("lacquer"),
+    GUILLOCHE("guilloche"),
+    VELVET("velvet"),
+    FILIGREE("filigree"),
+    ANODIZED("anodized");
 
     companion object {
         const val DEFAULT = "satin"
@@ -132,11 +139,52 @@ internal fun accentMaterialStops(accent: Color, style: AccentStyle): List<Pair<F
         0.5f to accent,
         1f to accentLerp(accent, Color.Black, 0.24f),
     )
+    // Smoked glass: a thin clear lip above a darkened, tinted body.
+    AccentStyle.SMOKE -> listOf(
+        0f to accentLerp(accent, Color.White, 0.18f),
+        0.10f to accentLerp(accent, Color.Black, 0.22f),
+        1f to accentLerp(accent, Color.Black, 0.46f),
+    )
+    // Deep piano lacquer: a sharp, narrow reflection band near the top.
+    AccentStyle.LACQUER -> listOf(
+        0f to accentLerp(accent, Color.Black, 0.28f),
+        0.10f to accentLerp(accent, Color.Black, 0.22f),
+        0.13f to accentLerp(accent, Color.White, 0.46f),
+        0.19f to accentLerp(accent, Color.White, 0.46f),
+        0.23f to accentLerp(accent, Color.Black, 0.30f),
+        1f to accentLerp(accent, Color.Black, 0.56f),
+    )
+    // Even sheen below fine engraved waves (pattern tiled by the brush).
+    AccentStyle.GUILLOCHE -> listOf(
+        0f to accentLerp(accent, Color.White, 0.22f),
+        0.5f to accent,
+        1f to accentLerp(accent, Color.Black, 0.20f),
+    )
+    // Velvet: deep in the middle, the pile catches light along every edge (radial brush).
+    AccentStyle.VELVET -> listOf(
+        0f to accentLerp(accent, Color.Black, 0.38f),
+        0.62f to accentLerp(accent, Color.Black, 0.14f),
+        1f to accentLerp(accent, Color.White, 0.14f),
+    )
+    // Filigree speaks through its double rim; the surface stays almost flat.
+    AccentStyle.FILIGREE -> listOf(
+        0f to accentLerp(accent, Color.White, 0.12f),
+        1f to accentLerp(accent, Color.Black, 0.08f),
+    )
+    // Matte anodized aluminium: a soft sheen without a specular line, hairlines tiled on top.
+    AccentStyle.ANODIZED -> listOf(
+        0f to accentLerp(accent, Color.White, 0.20f),
+        0.5f to accent,
+        1f to accentLerp(accent, Color.Black, 0.16f),
+    )
 }
 
 internal fun accentMaterialBrush(stops: List<Pair<Float, Color>>, style: AccentStyle): Brush = when (style) {
     AccentStyle.LIGHT -> SolidColor(stops.first().second)
     AccentStyle.FACET -> facetBrush(stops.first().second, stops[stops.size / 2].second, stops.last().second, FACET_PLANE_PX)
+    AccentStyle.GUILLOCHE -> PatternedMaterialBrush(stops, AccentPattern.GUILLOCHE)
+    AccentStyle.ANODIZED -> PatternedMaterialBrush(stops, AccentPattern.HAIRLINE)
+    AccentStyle.VELVET -> VelvetMaterialBrush(stops)
     else -> Brush.verticalGradient(*stops.toTypedArray())
 }
 
@@ -172,6 +220,16 @@ internal fun accentFocusBorderStops(accent: Color, style: AccentStyle): List<Pai
         )
         AccentStyle.FACET -> listOf(0f to lip, .5f to accent, 1f to shadow)
         AccentStyle.LIGHT -> listOf(0f to accent)
+        // A clear lip on a tinted, slightly dimmed rim.
+        AccentStyle.SMOKE -> listOf(0f to highlight, .18f to accent, 1f to accentLerp(accent, Color.Black, .30f))
+        // The lacquer's narrow reflection also crosses its rim.
+        AccentStyle.LACQUER -> listOf(
+            0f to shadow, .12f to shadow, .16f to highlight, .22f to highlight, .28f to shadow, 1f to accentLerp(accent, Color.Black, .32f),
+        )
+        AccentStyle.GUILLOCHE, AccentStyle.ANODIZED -> listOf(0f to lip, .5f to accent, 1f to shadow)
+        AccentStyle.VELVET -> listOf(0f to lip, .5f to accentLerp(accent, Color.Black, .10f), 1f to lip)
+        // Precise and even; the inner rim (drawAccentInnerRim) repeats it.
+        AccentStyle.FILIGREE -> listOf(0f to lip, 1f to accent)
     }
 }
 
@@ -179,6 +237,9 @@ internal fun accentFocusBorderBrush(stops: List<Pair<Float, Color>>, style: Acce
     when (style) {
         AccentStyle.LIGHT, AccentStyle.GLOW -> SolidColor(stops.first().second)
         AccentStyle.FACET -> facetBrush(stops.first().second, stops[1].second, stops.last().second, FACET_BORDER_PLANE_PX)
+        // The engraving and hairlines continue into the rim, as on the surface.
+        AccentStyle.GUILLOCHE -> PatternedMaterialBrush(stops, AccentPattern.GUILLOCHE)
+        AccentStyle.ANODIZED -> PatternedMaterialBrush(stops, AccentPattern.HAIRLINE)
         else -> Brush.verticalGradient(*stops.toTypedArray())
     }
 
@@ -197,4 +258,11 @@ fun accentWashOpacity(style: AccentStyle): Float = when (style) {
     AccentStyle.CERAMIC -> 0.22f
     AccentStyle.CHROME -> 0.18f
     AccentStyle.FACET -> 0.18f
+    // Darker materials carry body in their stops; filigree keeps the surface almost neutral.
+    AccentStyle.SMOKE -> 0.20f
+    AccentStyle.LACQUER -> 0.20f
+    AccentStyle.GUILLOCHE -> 0.18f
+    AccentStyle.VELVET -> 0.20f
+    AccentStyle.FILIGREE -> 0.06f
+    AccentStyle.ANODIZED -> 0.18f
 }

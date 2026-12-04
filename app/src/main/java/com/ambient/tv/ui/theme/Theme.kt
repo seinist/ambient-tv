@@ -63,6 +63,7 @@ fun AmbientTvTheme(
     complementaryPlayback: Boolean = false,
     customPlaybackAccentHex: String? = null,
     accentMotionKey: String = AccentMotionMode.DEFAULT,
+    accentGestureKey: String = AccentGesture.MATCH_MATERIAL,
     content: @Composable () -> Unit,
 ) {
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
@@ -121,6 +122,7 @@ fun AmbientTvTheme(
     }
 
     val accentStyle = AccentStyle.fromKey(accentStyleKey)
+    val gestureChoice = AccentGesture.choiceFromKey(accentGestureKey)
     val design = remember(accent, usableAccent, onAccent, background, surface, raised, playback, accentStyle) {
         AmbientPaletteDesign(accent, usableAccent, onAccent, background, surface, raised, playback, accentStyle)
     }
@@ -132,6 +134,7 @@ fun AmbientTvTheme(
         LocalUiTokens provides tokens,
         LocalAccentModeKey provides accentColorKey,
         LocalAccentStyle provides accentStyle,
+        LocalAccentGestureChoice provides gestureChoice,
         LocalAmbientPaletteDesign provides design,
         LocalAccentMotionMode provides AccentMotionMode.fromKey(accentMotionKey),
         LocalBringIntoViewSpec provides bringIntoViewSpec,

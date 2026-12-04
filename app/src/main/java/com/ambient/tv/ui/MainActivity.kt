@@ -1022,6 +1022,7 @@ open class MainActivity : ComponentActivity() {
             var accentColorKey by remember { mutableStateOf(appPreferences.accentColorKey) }
             var accentStyleKey by remember { mutableStateOf(appPreferences.accentStyleKey) }
             var accentMotionKey by remember { mutableStateOf(appPreferences.accentMotionKey) }
+            var accentGestureKey by remember { mutableStateOf(appPreferences.accentGestureKey) }
             var customAccentHex by remember { mutableStateOf(appPreferences.customAccentHex) }
             var customPlaybackAccentHex by remember { mutableStateOf(appPreferences.customPlaybackAccentHex) }
             var dualAccentEnabled by remember { mutableStateOf(appPreferences.dualAccentEnabled) }
@@ -1090,6 +1091,7 @@ open class MainActivity : ComponentActivity() {
                 accentColorKey = accentColorKey,
                 accentStyleKey = accentStyleKey,
                 accentMotionKey = accentMotionKey,
+                accentGestureKey = accentGestureKey,
                 customAccentHex = customAccentHex,
                 customPlaybackAccentHex = customPlaybackAccentHex,
                 complementaryPlayback = dualAccentEnabled,
@@ -1144,11 +1146,12 @@ open class MainActivity : ComponentActivity() {
                             }
                         },
                         onRegisterInteraction = ::registerInteraction,
-                        onUiPreferencesPreview = { scale, accent, customHex, customPlaybackHex, dualAccent, theme, hdr, convertSdr, peakNits, referenceWhite, accentStyle, accentMotion ->
+                        onUiPreferencesPreview = { scale, accent, customHex, customPlaybackHex, dualAccent, theme, hdr, convertSdr, peakNits, referenceWhite, accentStyle, accentMotion, accentGesture ->
                             uiScale = scale
                             accentColorKey = accent
                             accentStyleKey = accentStyle
                             accentMotionKey = accentMotion
+                            accentGestureKey = accentGesture
                             customAccentHex = customHex
                             customPlaybackAccentHex = customPlaybackHex
                             dualAccentEnabled = dualAccent
@@ -1369,7 +1372,7 @@ private fun AmbientTvApp(
     onScreensaverHidden: () -> Boolean,
     onScreensaverActiveChanged: (Boolean) -> Unit,
     onRegisterInteraction: () -> Unit,
-    onUiPreferencesPreview: (Float, String, String, String, Boolean, String, String, Boolean, Int, Int, String, String) -> Unit,
+    onUiPreferencesPreview: (Float, String, String, String, Boolean, String, String, Boolean, Int, Int, String, String, String) -> Unit,
     onPerformanceModePreview: (String, String) -> Unit,
     visibleBackgroundVideoPlayback: Boolean,
     backgroundVideoDimPercent: Int,

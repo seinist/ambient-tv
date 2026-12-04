@@ -3,6 +3,7 @@ package com.ambient.tv.ui.settings
 import androidx.annotation.StringRes
 import com.ambient.tv.R
 import com.ambient.tv.ui.performance.PerformanceMode
+import com.ambient.tv.ui.theme.AccentGesture
 import com.ambient.tv.ui.theme.AccentStyle
 
 @StringRes
@@ -31,6 +32,30 @@ internal fun accentStyleHintRes(style: AccentStyle): Int = when (style) {
     AccentStyle.CHROME -> R.string.settings_accent_style_chrome_hint
     AccentStyle.FACET -> R.string.settings_accent_style_facet_hint
     AccentStyle.LIGHT -> R.string.settings_accent_style_light_hint
+    AccentStyle.SMOKE -> R.string.settings_accent_style_smoke_hint
+    AccentStyle.LACQUER -> R.string.settings_accent_style_lacquer_hint
+    AccentStyle.GUILLOCHE -> R.string.settings_accent_style_guilloche_hint
+    AccentStyle.VELVET -> R.string.settings_accent_style_velvet_hint
+    AccentStyle.FILIGREE -> R.string.settings_accent_style_filigree_hint
+    AccentStyle.ANODIZED -> R.string.settings_accent_style_anodized_hint
+}
+
+@StringRes
+internal fun accentGestureHintRes(gesture: AccentGesture): Int = when (gesture) {
+    AccentGesture.BREATH -> R.string.settings_accent_gesture_breath_hint
+    AccentGesture.SHEEN -> R.string.settings_accent_gesture_sheen_hint
+    AccentGesture.GLINT -> R.string.settings_accent_gesture_glint_hint
+    AccentGesture.FLASH -> R.string.settings_accent_gesture_flash_hint
+    AccentGesture.HALO -> R.string.settings_accent_gesture_halo_hint
+    AccentGesture.IRIDESCENCE -> R.string.settings_accent_gesture_iridescence_hint
+    AccentGesture.LAMP -> R.string.settings_accent_gesture_lamp_hint
+    AccentGesture.SPARKLE -> R.string.settings_accent_gesture_sparkle_hint
+    AccentGesture.SMOKE -> R.string.settings_accent_gesture_smoke_hint
+    AccentGesture.GLOSS -> R.string.settings_accent_gesture_gloss_hint
+    AccentGesture.ENGRAVING -> R.string.settings_accent_gesture_engraving_hint
+    AccentGesture.NAP -> R.string.settings_accent_gesture_nap_hint
+    AccentGesture.SPARK -> R.string.settings_accent_gesture_spark_hint
+    AccentGesture.BRUSHED -> R.string.settings_accent_gesture_brushed_hint
 }
 
 @StringRes

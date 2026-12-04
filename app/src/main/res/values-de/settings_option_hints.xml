@@ -19,14 +19,14 @@
     <string name="settings_playback_performance_balanced_hint">Erlaubt Bildfilter ohne Bewegungsglättung.</string>
     <string name="settings_playback_performance_maximum_hint">Erlaubt aufwendige Bildverarbeitung und Bewegungsglättung.</string>
     <string name="settings_playback_performance_low_hint">Reduziert den Aufwand für die Bildverarbeitung.</string>
-    <string name="settings_accent_style_satin_hint">Weicher Glanz, Licht von oben. Animation: ein breiter, sanfter Schimmer gleitet durch.</string>
-    <string name="settings_accent_style_glass_hint">Heller Glasrand an der Oberkante. Animation: ein Lichtreflex läuft an der Oberkante entlang.</string>
-    <string name="settings_accent_style_glow_hint">Weicher Lichthof um das Element. Animation: Der Lichthof pulsiert sanft.</string>
-    <string name="settings_accent_style_pearl_hint">Schimmer in der Akzentfarbe. Animation: Die Farbtöne wandern einmal um den Rahmen.</string>
-    <string name="settings_accent_style_ceramic_hint">Satte, matte Glasur. Animation: ein weicher Lichtfleck wandert wie eine Lampenspiegelung.</string>
-    <string name="settings_accent_style_chrome_hint">Gebürstetes Metall mit harter Glanzlinie. Animation: ein schneller, schmaler Lichtblitz.</string>
-    <string name="settings_accent_style_facet_hint">Feste Kristallflächen. Animation: Ecken und Flächen funkeln nacheinander auf.</string>
-    <string name="settings_accent_style_light_hint">Vollfarbe ohne Verlauf. Animation: Die Farbe pulsiert sanft.</string>
+    <string name="settings_accent_style_satin_hint">Weicher Glanz, Licht von oben.</string>
+    <string name="settings_accent_style_glass_hint">Heller Glasrand an der Oberkante.</string>
+    <string name="settings_accent_style_glow_hint">Weicher Lichthof um das Element.</string>
+    <string name="settings_accent_style_pearl_hint">Schimmer in den Nachbartönen der Akzentfarbe.</string>
+    <string name="settings_accent_style_ceramic_hint">Satte, matte Glasur.</string>
+    <string name="settings_accent_style_chrome_hint">Gebürstetes Metall mit harter Glanzlinie.</string>
+    <string name="settings_accent_style_facet_hint">Feste Kristallflächen.</string>
+    <string name="settings_accent_style_light_hint">Vollfarbe ohne Verlauf.</string>
     <string name="settings_audio_visualizer_projectm_hint">Zeigt animierte Muster passend zur Musik.</string>
     <string name="settings_audio_visualizer_spectrum_hint">Zeigt die Frequenzverteilung des Tons.</string>
     <string name="settings_audio_visualizer_off_hint">Deaktiviert die Audio-Visualisierung.</string>
@@ -43,4 +43,10 @@
     <string name="settings_display_adjustment_always_hint">Passt den Modus auch während der Wiedergabe an und stellt ihn am Ende zurück.</string>
     <string name="settings_display_adjustment_start_stop_hint">Passt den Modus beim Start an und stellt ihn am Ende zurück.</string>
     <string name="settings_display_adjustment_start_hint">Passt den Modus beim Start an, ohne ihn am Ende zurückzustellen.</string>
+    <string name="settings_accent_style_smoke_hint">Getöntes, abgedunkeltes Glas mit klarer Kante.</string>
+    <string name="settings_accent_style_lacquer_hint">Tiefer Klavierlack mit schmalem Glanzstreifen oben.</string>
+    <string name="settings_accent_style_guilloche_hint">Feine gravierte Wellen wie auf einem Uhren-Zifferblatt.</string>
+    <string name="settings_accent_style_velvet_hint">In der Mitte tief, an allen Rändern vom Licht gestreift.</string>
+    <string name="settings_accent_style_filigree_hint">Feiner doppelter Rand, die Fläche bleibt fast neutral.</string>
+    <string name="settings_accent_style_anodized_hint">Mattes Aluminium mit feinen Haarlinien.</string>
 </resources>

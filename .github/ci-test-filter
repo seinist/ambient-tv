@@ -1,0 +1,5 @@
+com.ambient.tv.ui.theme.*
+com.ambient.tv.ui.settings.*
+com.ambient.tv.companion.*
+com.ambient.tv.data.local.*
+com.ambient.tv.ui.games.GameMetadataEditorFocusTest

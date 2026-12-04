@@ -20,4 +20,10 @@
     <string name="settings_accent_style_chrome">Metall</string>
     <string name="settings_accent_style_facet">Facette</string>
     <string name="settings_accent_style_light">Flach</string>
+    <string name="settings_accent_style_smoke">Rauchglas</string>
+    <string name="settings_accent_style_lacquer">Lack</string>
+    <string name="settings_accent_style_guilloche">Guilloché</string>
+    <string name="settings_accent_style_velvet">Samt</string>
+    <string name="settings_accent_style_filigree">Filigran</string>
+    <string name="settings_accent_style_anodized">Eloxal</string>
 </resources>

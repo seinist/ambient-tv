@@ -88,7 +88,8 @@ fun HandheldSeekBar(
     val accent = com.ambient.tv.ui.theme.LocalPlaybackAccent.current.indicator
     val style = LocalAccentStyle.current
     val progressBrush = remember(accent, style) { accentBrush(accent, style) }
-    val progressMotionPaints = remember(accent, style) { AccentMotionPaints(accent, style) }
+    val gesture = com.ambient.tv.ui.theme.currentAccentGesture
+    val progressMotionPaints = remember(accent, gesture) { AccentMotionPaints(accent, gesture) }
     val navigation = LocalPlaybackNavigation.current
     val chapterGaps = rememberSeekChapterGapFractions(navigation?.timeline?.chapters.orEmpty(), durationMs)
     val osd = LocalPlayerChromeState.current?.osd
