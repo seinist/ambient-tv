@@ -2284,6 +2284,26 @@ private fun AmbientTvApp(
             if (!wakeFocus.requestFocus()) parkStartupFocus()
         } else requestContentFocus()
     }
+    // Focus must never stay on the invisible startup anchor (or on the bare content container)
+    // once the destination has content: the remote then does nothing until Back opens the
+    // menu. The one-shot entry attempts above can run before Home's first tile is placed (its
+    // rows appear a few frames after it reports ready), so keep trying here until a real tile
+    // has focus, the user moves elsewhere, or a few seconds have passed.
+    LaunchedEffect(startupAnchorHasFocus, contentContainerFocused, sidebarContentPending, currentRoute) {
+        if (handheld || sidebarContentPending || !(startupAnchorHasFocus || contentContainerFocused)) return@LaunchedEffect
+        repeat(60) { attempt ->
+            kotlinx.coroutines.delay(if (attempt == 0) 120L else 80L)
+            if (!(startupAnchorHasFocus || contentContainerFocused) || sidebarHasFocus || wakeFocus.hasFocus ||
+                sidebarContentPending) return@LaunchedEffect
+            if (!shellFocusAllowed()) return@repeat
+            if (requestContentFocus()) {
+                timber.log.Timber.i("Startup focus: content took focus after %d retries (route=%s)", attempt + 1, currentRoute)
+                return@LaunchedEffect
+            }
+        }
+        timber.log.Timber.w("Startup focus: content did not take focus (route=%s, anchor=%s, container=%s)",
+            currentRoute, startupAnchorHasFocus, contentContainerFocused)
+    }
     LaunchedEffect(currentRoute, sidebarDestinationKey, sidebarContentReady, appHasFocus,
         contentContainerFocused, sidebarHasFocus, windowInfo.isWindowFocused, screensaverOverlayPresent,
         wakeFocus.hasFocus, wakeFocus.isAvailable, com.ambient.tv.ui.intro.IntroPresentation.active,
