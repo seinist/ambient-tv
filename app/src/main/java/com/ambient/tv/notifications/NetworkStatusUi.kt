@@ -1,11 +1,5 @@
 package com.ambient.tv.notifications
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -158,15 +152,12 @@ fun NetworkStatusIcon(modifier: Modifier = Modifier) {
             NetworkAttention.NONE, NetworkAttention.NO_NETWORK -> null
         }
         if (dot != null) {
-            val pulse = if (attention == NetworkAttention.BUSY && !reduced) {
-                rememberInfiniteTransition(label = "networkBusy").animateFloat(
-                    initialValue = 1f, targetValue = .35f,
-                    animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
-                    label = "networkBusyDot",
-                ).value
-            } else 1f
+            // Waking pulses with the app's one shared pulse (no own animation clock); static when reduced.
+            val pulse = if (attention == NetworkAttention.BUSY && !reduced)
+                com.ambient.tv.ui.common.rememberSkeletonPulseOrNull() else null
             Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(8.dp)
-                .graphicsLayer { alpha = pulse }.background(dot, CircleShape))
+                .then(if (pulse != null) Modifier.graphicsLayer { alpha = pulse.value.coerceIn(.35f, 1f) } else Modifier)
+                .background(dot, CircleShape))
         }
     }
 }

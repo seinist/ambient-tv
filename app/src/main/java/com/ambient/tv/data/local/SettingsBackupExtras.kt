@@ -113,6 +113,10 @@ data class ConnectionSettingsExtras(
     val moonlightEnabled: Boolean? = null,
     val moonlightHosts: List<com.ambient.tv.moonlight.MoonlightHost>? = null,
     val moonlightHostProfiles: Map<String, com.ambient.tv.moonlight.MoonlightStreamProfile>? = null,
+    /** User-chosen server names by machine key; null (older backups) keeps the device's names. */
+    val serverNames: Map<String, String>? = null,
+    /** Network icon beside clock and weather; null (older backups) keeps the device's choice. */
+    val networkIconMode: String? = null,
 )
 
 @Serializable
