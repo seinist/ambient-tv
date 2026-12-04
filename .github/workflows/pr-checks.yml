@@ -272,6 +272,14 @@ jobs:
           ./gradlew :app:compileCoreAuditKotlin :app:compileCoreAuditAndroidTestKotlin :libretrodroid:assembleRelease \
             -PAPK_ABI=arm64 -PCORE_APP_AUDIT=true -PtestBuildType=coreAudit --no-daemon --console=plain
 
+      - name: Print network icon previews (temporary)
+        if: always()
+        run: |
+          for f in app/build/reports/input-artwork/network-icon-*.png; do
+            [ -f "$f" ] || continue
+            echo "PREVIEW_PNG $(basename "$f") $(base64 -w0 "$f")"
+          done
+
       - name: Upload input artwork previews
         if: always()
         uses: actions/upload-artifact@v5
