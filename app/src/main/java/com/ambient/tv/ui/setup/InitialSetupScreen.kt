@@ -52,6 +52,7 @@ fun InitialSetupScreen(
     onSetupTrailers: () -> Unit,
     /** RomM game server: its settings page (address and sign-in). */
     onSetupRomm: () -> Unit = {},
+    onSetupMoonlight: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onSkip: (() -> Unit)?,
     onRestore: () -> Unit,
@@ -144,7 +145,7 @@ fun InitialSetupScreen(
                                         MediaSystem.RADIO -> onUseRadio()
                                         MediaSystem.TRAILERS -> onSetupTrailers()
                                         MediaSystem.ROMM -> onSetupRomm()
-                                        MediaSystem.MOONLIGHT -> onOpenSettings()
+                                        MediaSystem.MOONLIGHT -> onSetupMoonlight()
                                         MediaSystem.FILES -> onUseFiles()
                                     }
                                 }
