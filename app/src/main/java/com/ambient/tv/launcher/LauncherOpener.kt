@@ -39,11 +39,9 @@ class LauncherOpener @Inject constructor(
             val playingBefore = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.metadata?.route
             val connected = runCatching {
                 when (request) {
-                    is LauncherIntents.Request.Title -> when (val system = PlaybackServerUnreachable.mediaSystemForRatingKey(request.key)) {
-                        MediaSystem.PLEX, MediaSystem.JELLYFIN, MediaSystem.EMBY ->
-                            connections.ensure(system.key, com.ambient.tv.connectivity.ConnectReason.PLAY)
-                        else -> false
-                    }
+                    is LauncherIntents.Request.Title -> PlaybackServerUnreachable.mediaSystemForRatingKey(request.key)
+                        ?.takeIf { it == MediaSystem.PLEX || it == MediaSystem.JELLYFIN || it == MediaSystem.EMBY }
+                        ?.let { connections.ensure(it.key, com.ambient.tv.connectivity.ConnectReason.PLAY) } ?: false
                     // Live TV source ids start with their system; TVHeadend's own may be blank.
                     is LauncherIntents.Request.Channel -> connections.ensure(
                         request.sourceId.substringBefore(':').takeIf { it in setOf("plex", "jellyfin", "emby") } ?: "tvheadend",
