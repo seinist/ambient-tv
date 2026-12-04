@@ -18,6 +18,8 @@ internal object MpvNativeFeatures {
     const val EGL_HDR_SURFACE = "mpv-egl-hdr-surface"
     const val SVP_RESIDENT = "mpv-svp-resident"
     const val PLANES_RESIDENT = "mpv-planes-resident"
+    /** "mediacodec-svp-half-vulkan": RGB zero-copy at half width/height for SVP on slow GPUs. */
+    const val SVP_HALF_RESIDENT = "mpv-svp-half-resident"
     const val DOVI_RESIDENT = "mpv-dovi-resident"
     const val DOVI_FEL_RESIDENT = "mpv-dovi-fel-resident"
     const val DOVI_AV1_RESIDENT = "mpv-dovi-av1-resident"

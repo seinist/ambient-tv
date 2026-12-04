@@ -66,7 +66,7 @@ pub(crate) fn resident_push_constants(words: [u32; 4]) -> [u8; 16] {
 }
 
 #[cfg(any(test, target_os = "android"))]
-pub(crate) fn ahb_push_constants(words: [u32; 6]) -> [u8; 24] {
+pub(crate) fn ahb_push_constants(words: [u32; 8]) -> [u8; 32] {
     push_constant_bytes(words)
 }
 
@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn push_constants_match_previous_native_endian_packing() {
-        let words = [1, 0x12345678, 1920, 1080, 2048, 1088];
+        let words = [1, 0x12345678, 1920, 1080, 2048, 1088, 1, 0];
         let reference: Vec<_> = words.into_iter().flat_map(u32::to_ne_bytes).collect();
         assert_eq!(ahb_push_constants(words).as_slice(), reference.as_slice());
         let mut state = 613u32;

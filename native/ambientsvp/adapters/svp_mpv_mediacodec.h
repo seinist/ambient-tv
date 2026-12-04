@@ -55,6 +55,9 @@ struct svp_mc_state {
     uint32_t family;
     unsigned width,height;
     bool high_depth,allow_uhd,raw_planes,require_hdr10plus,require_dovi,enhancement,split_track;
+    /* "mediacodec-svp-half-vulkan": RGB pictures at half width/height (2x2 averaged in the
+     * conversion), for SVP on GPUs too slow for full-size motion search and synthesis. */
+    bool half_output;
     bool transport_reported,certified_fields,half_field_audit;
     const char *last_reject; // diagnostics: last logged import rejection reason
     // Diagnostics: per-stage wall time of successful imports, logged every 240 frames.
@@ -494,6 +497,8 @@ static int svp_mc_init(struct ra_hwdec *hw)
     bool planes=dovi || hdrplus || strcmp(hw->driver->name,"mediacodec-planes-vulkan")==0;
     AVBufferRef *ref=svp_mc_create_device(p->vk.hwctx.av_device_ref,MP_JNI_GET_ENV(hw),planes,dovi,hdrplus,false);
     if(!ref)return -1;
+    if(strcmp(hw->driver->name,"mediacodec-svp-half-vulkan")==0)
+        ((struct svp_mc_state *)((AVHWDeviceContext *)ref->data)->user_opaque)->half_output=true;
     p->mc=(struct mp_hwdec_ctx){.driver_name=hw->driver->name,.av_device_ref=ref,
         .hw_imgfmt=IMGFMT_MEDIACODEC};
     hwdec_devices_add(hw->devs,&p->mc);
@@ -858,7 +863,9 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     }
     if (slot==MC_SLOTS) SVP_MC_REJECT("no free job slot");
     const int64_t t_slot=av_gettime_relative();
-    if (!svp_mc_pool(s,src->width,src->height,high)) SVP_MC_REJECT("vulkan frame pool init");
+    const bool half=s->half_output && !s->raw_planes && !(src->width&3) && !(src->height&3) && src->width>=1280;
+    if (!svp_mc_pool(s,half?src->width/2:src->width,half?src->height/2:src->height,high))
+        SVP_MC_REJECT("vulkan frame pool init");
     // Only the output scratch header is needed. A pending job pins the
     // underlying Vulkan buffer and frame pool, never the decoder metadata.
     struct svp_mc_job *pending=&s->jobs[slot];
@@ -899,14 +906,14 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     // Retry immediately on retirement progress; otherwise sleep outside locks.
     struct svp_mc_acquire_diag acquire_diag;
     frame=svp_mc_acquire_match_diag(s->reader,s->acquire,s->frame_info,s->discard,
-        svp_mc_backpressure,s,svp_mc_sleep,200,expected,tolerance,s->width,s->height,s->certified_fields,&acquire_diag);
+        svp_mc_backpressure,s,svp_mc_sleep,200,expected,tolerance,src->width,src->height,s->certified_fields,&acquire_diag);
     if (!frame) {
         // Diagnostics: the reader's actual timestamp against MediaCodec's presentation time.
         av_log(avctx,AV_LOG_WARNING,"Ambient AHB acquire failed: %s expected_ns=%"PRId64" last_ns=%"PRId64
             " delta_ns=%"PRId64" last_size=%ux%u want=%ux%u stale=%u empty=%u tolerance_ns=%"PRId64"\n",
             acquire_diag.outcome,expected,acquire_diag.last_timestamp_ns,
             acquire_diag.last_timestamp_ns>=0?acquire_diag.last_timestamp_ns-expected:0,
-            acquire_diag.last_width,acquire_diag.last_height,s->width,s->height,
+            acquire_diag.last_width,acquire_diag.last_height,src->width,src->height,
             acquire_diag.stale,acquire_diag.empty,tolerance);
         goto fail;
     }
@@ -1020,6 +1027,21 @@ const struct ra_hwdec_driver ra_hwdec_mediacodec_svp_vulkan={
         .begin_access=mapper_begin_access,.end_access=mapper_end_access,
     },
 };
+
+const struct ra_hwdec_driver ra_hwdec_mediacodec_svp_half_vulkan={
+    .name="mediacodec-svp-half-vulkan",
+    .priv_size=sizeof(struct svp_mc_driver),
+    .imgfmts={IMGFMT_MEDIACODEC,IMGFMT_VULKAN,0},
+    .device_type=AV_HWDEVICE_TYPE_MEDIACODEC,
+    .explicit_only=true,
+    .init=svp_mc_init,.uninit=svp_mc_uninit,
+    .mapper=&(const struct ra_hwdec_mapper_driver){
+        .priv_size=sizeof(struct vulkan_mapper_priv),
+        .init=mapper_init,.uninit=mapper_uninit,.map=mapper_map,.unmap=mapper_unmap,
+        .begin_access=mapper_begin_access,.end_access=mapper_end_access,
+    },
+};
+__attribute__((visibility("default"))) const int ambient_mpv_svp_half_resident = 1;
 
 const struct ra_hwdec_driver ra_hwdec_mediacodec_planes_vulkan={
     .name="mediacodec-planes-vulkan",

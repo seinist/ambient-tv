@@ -815,6 +815,9 @@ internal class MpvPlaybackEngine(
                     acceleration.residentDovi -> "mediacodec-dovi-vulkan"
                     acceleration.residentHdr10Plus -> "mediacodec-hdr10plus-vulkan"
                     acceleration.residentPlanes -> "mediacodec-planes-vulkan"
+                    mpvSvpHalfResident(acceleration.svpResident,
+                        VideoAccelerationRuntime.capabilities.value.device.device,
+                        MpvNativeFeatures.SVP_HALF_RESIDENT in MpvNativeFeatures.current) -> "mediacodec-svp-half-vulkan"
                     else -> "mediacodec-svp-vulkan"
                 })
             }

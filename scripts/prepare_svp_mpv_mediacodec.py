@@ -126,6 +126,23 @@ insert("video/out/gpu/hwdec.c",
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
        "    &ra_hwdec_mediacodec_hdr10plus_vulkan,",
        "    &ra_hwdec_mediacodec_dovi_vulkan,")
+# Half-size RGB SVP route for slow GPUs (2x2 averaged in the AHB conversion).
+insert("video/out/gpu/hwdec.c",
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "extern const struct ra_hwdec_driver ra_hwdec_mediacodec_dovi_vulkan;",
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "extern const struct ra_hwdec_driver ra_hwdec_mediacodec_svp_half_vulkan;\n#endif\n"
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "extern const struct ra_hwdec_driver ra_hwdec_mediacodec_dovi_vulkan;",
+       "extern const struct ra_hwdec_driver ra_hwdec_mediacodec_svp_half_vulkan;")
+insert("video/out/gpu/hwdec.c",
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "    &ra_hwdec_mediacodec_dovi_vulkan,",
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "    &ra_hwdec_mediacodec_svp_half_vulkan,\n#endif\n"
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "    &ra_hwdec_mediacodec_dovi_vulkan,",
+       "    &ra_hwdec_mediacodec_svp_half_vulkan,")
 p = source / "video/out/hwdec/hwdec_vulkan.c"
 suffix = '\n#if HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n#include "svp_mpv_mediacodec.h"\n#endif\n'
 # An explicit exported marker is compiled only with the actual driver.

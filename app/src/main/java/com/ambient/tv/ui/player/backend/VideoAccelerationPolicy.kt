@@ -210,6 +210,14 @@ internal fun MpvAccelerationPlan.dynamicHdrFallback(vulkanDecode: Boolean, cpuFr
 
 internal const val MPV_ZERO_COPY_HWDEC = "mediacodec,mediacodec-copy"
 
+/**
+ * SVP on ARM Mali GPUs runs on a half-size picture (2x2 averaged in the AHB conversion; mpv scales
+ * back up). Measured on a Mali-G57 at 1080p: full-size motion search alone took 250-610 ms per
+ * source pair and the VO ~16 ms per fresh frame, far beyond the 60 fps budget.
+ */
+internal fun mpvSvpHalfResident(svpResident: Boolean, vulkanDevice: String, nativeSupported: Boolean): Boolean =
+    svpResident && nativeSupported && vulkanDevice.contains("Mali", ignoreCase = true)
+
 /** hwdec-current of a zero-copy plan that ended on copy-back: the AImageReader interop failed. */
 internal fun mpvZeroCopyInteropFailed(plan: MpvAccelerationPlan, hwdecCurrent: String?): Boolean =
     (plan.zeroCopy && plan.output == "gpu" || plan.residentInterop && plan.vulkan) && hwdecCurrent?.trim() == "mediacodec-copy"

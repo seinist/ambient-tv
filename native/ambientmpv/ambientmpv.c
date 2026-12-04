@@ -228,6 +228,10 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env
     if (planes && *planes == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_submit_planes") &&
         decoder_option("hevc_mediacodec", "ambient_raw_hdrplus"))
         strncat(features, "mpv-hdrplus-resident,", sizeof(features) - strlen(features) - 1);
+    const int *half = mpv ? dlsym(mpv, "ambient_mpv_svp_half_resident") : NULL;
+    if (!half) half = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_half_resident");
+    if (half && *half == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_half_output"))
+        strncat(features, "mpv-svp-half-resident,", sizeof(features) - strlen(features) - 1);
     const int *dovi = mpv ? dlsym(mpv, "ambient_mpv_dovi_resident") : NULL;
     if (!dovi) dovi = dlsym(RTLD_DEFAULT, "ambient_mpv_dovi_resident");
     if (dovi && *dovi == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_submit_planes") &&

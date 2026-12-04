@@ -32,12 +32,16 @@ layout(constant_id=2) const float LUMA_KB=0.0722;
 layout(push_constant) uniform Geometry {
     uvec4 crop; // left, top, visible width, visible height
     uvec2 allocation;
+    uint shift; // 1: write a half-size picture, each texel the bilinear 2x2 average
+    uint reserved;
 } geometry;
 void main(){
     uvec2 p=gl_GlobalInvocationID.xy;
-    if(any(greaterThanEqual(p,geometry.crop.zw))) return;
-    // Do not sample padded decoder rows or a cropped-out region.
-    vec2 texel=vec2(p+geometry.crop.xy)+vec2(0.5);
+    if(any(greaterThanEqual(p,geometry.crop.zw>>geometry.shift))) return;
+    // Do not sample padded decoder rows or a cropped-out region. At half size the
+    // sample point is the shared corner of a 2x2 block: one linear fetch averages it.
+    float scale=float(1u<<geometry.shift);
+    vec2 texel=vec2(p)*scale+vec2(geometry.crop.xy)+vec2(0.5*scale);
     vec2 uv=texel/vec2(geometry.allocation);
     vec3 rgb=textureLod(decoder_image,uv,0.0).rgb;
 #ifndef SVP_RAW_PLANES

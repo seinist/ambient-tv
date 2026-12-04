@@ -33,6 +33,9 @@ fn idle_image_budget(memory:&vk::PhysicalDeviceMemoryProperties)->u64{
     crate::vulkan_memory::local_image_budget(memory,64,MAX_IDLE_IMAGE_BYTES)
 }
 type Result<T>=std::result::Result<T,String>;
+/// Marker: RGB destinations may be half the visible picture size (2x2 averaged).
+#[unsafe(no_mangle)]
+pub static ambient_svp_ahb_half_output:i32=1;
 
 /// Diagnostics: where the per-frame AHB conversion spends its CPU time
 /// (claim, import incl. cache, output, fences, record+queue submit). Logged
@@ -388,7 +391,7 @@ impl Converter{
             let binding_count=if key.raw_planes{3}else{2};
             c.set_layout=d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings[..binding_count]),None).map_err(|e|core.vk_error(e))?;
             let layouts=[c.set_layout];
-            let ranges=[vk::PushConstantRange::default().stage_flags(vk::ShaderStageFlags::COMPUTE).size(24)];
+            let ranges=[vk::PushConstantRange::default().stage_flags(vk::ShaderStageFlags::COMPUTE).size(32)];
             c.pipeline_layout=d.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts)
                 .push_constant_ranges(&ranges),None).map_err(|e|core.vk_error(e))?;
             let bytes:&[u8]=if key.raw_planes{
@@ -845,6 +848,10 @@ impl Destination{
             &&(self.family==vk::QUEUE_FAMILY_IGNORED||self.family==core.family)
             &&(self.width,self.height)==(info.width,info.height)
     }
+    /// RGB destinations may also be exactly half the visible picture (2x2 averaged).
+    fn half(self,info:FrameInfo)->bool{
+        (self.width,self.height)==(info.width/2,info.height/2)&&info.width%2==0&&info.height%2==0
+    }
 }
 pub struct Job{
     core:Arc<Core>,info:FrameInfo,mode:u32,chroma_siting:u32,colour:StreamColour,
@@ -858,6 +865,8 @@ pub struct Job{
     set:vk::DescriptorSet,descriptor_owner:Option<Arc<Converter>>,
     wait:vk::Semaphore,signal:vk::Semaphore,wait_active:bool,signal_exported:bool,
     frame:Option<Box<Frame>>,completed:bool,recyclable:bool,commands_reset:bool,
+    /// RGB destination is half the visible size (2x2 averaged by the conversion).
+    half_output:bool,
     consumers:AtomicU32,
 }
 impl Drop for Job{
@@ -996,9 +1005,10 @@ impl Job{
             || core.limits.max_per_stage_descriptor_storage_images<(if raw{2}else{1})
             || core.limits.max_descriptor_set_storage_images<(if raw{2}else{1})
             || combined_sampler_slots(&core.limits)==0
-            || destination.is_some_and(|dst|!dst.valid(&core,info)) || frame.buffer.is_null() || info.buffer_width>core.limits.max_image_dimension2_d
+            || destination.is_some_and(|dst|!dst.valid(&core,info)&&!(!raw&&dst.valid(&core,FrameInfo{width:dst.width,height:dst.height,..info})&&dst.half(info)))
+            || frame.buffer.is_null() || info.buffer_width>core.limits.max_image_dimension2_d
             || info.buffer_height>core.limits.max_image_dimension2_d
-            || core.limits.max_push_constants_size<24
+            || core.limits.max_push_constants_size<32
             || core.limits.max_compute_work_group_invocations<64
             || core.limits.max_compute_work_group_size[0]<8 || core.limits.max_compute_work_group_size[1]<8
             || info.width.div_ceil(8)>core.limits.max_compute_work_group_count[0]
@@ -1012,7 +1022,8 @@ impl Job{
             pool:vk::DescriptorPool::null(),commands:vk::CommandPool::null(),cmd:vk::CommandBuffer::null(),fence:vk::Fence::null(),
             set:vk::DescriptorSet::null(),descriptor_owner:None,
             wait:vk::Semaphore::null(),signal:vk::Semaphore::null(),wait_active:false,signal_exported:false,
-            frame:None,completed:false,recyclable:false,commands_reset:false,consumers:AtomicU32::new(0)};
+            frame:None,completed:false,recyclable:false,commands_reset:false,consumers:AtomicU32::new(0),
+            half_output:destination.is_some_and(|dst|!raw&&dst.half(info))};
         let t0=std::time::Instant::now();
         unsafe{AHardwareBuffer_acquire(j.buffer)};
         let identity=j.core.source_identity(j.buffer)?;
@@ -1308,9 +1319,10 @@ impl Job{
             d.cmd_bind_pipeline(cmd,vk::PipelineBindPoint::COMPUTE,converter.pipeline);
             d.cmd_bind_descriptor_sets(cmd,vk::PipelineBindPoint::COMPUTE,converter.pipeline_layout,0,&[set],&[]);
             let f=self.info;
-            let bytes=ahb_push_constants([f.crop_left,f.crop_top,f.width,f.height,f.buffer_width,f.buffer_height]);
+            let shift=u32::from(self.half_output);
+            let bytes=ahb_push_constants([f.crop_left,f.crop_top,f.width,f.height,f.buffer_width,f.buffer_height,shift,0]);
             d.cmd_push_constants(cmd,converter.pipeline_layout,vk::ShaderStageFlags::COMPUTE,0,&bytes);
-            d.cmd_dispatch(cmd,f.width.div_ceil(8),f.height.div_ceil(8),1);
+            d.cmd_dispatch(cmd,(f.width>>shift).div_ceil(8),(f.height>>shift).div_ceil(8),1);
             let release=[vk::ImageMemoryBarrier::default().image(self.source).subresource_range(range())
                 .old_layout(vk::ImageLayout::GENERAL).new_layout(vk::ImageLayout::GENERAL)
                 .src_queue_family_index(self.core.family).dst_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
