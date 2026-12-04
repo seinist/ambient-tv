@@ -37,7 +37,7 @@ internal class HandheldNavSoundOutput(private val scope: CoroutineScope) {
                         .setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                     .setAudioFormat(AudioFormat.Builder().setSampleRate(NavSoundRenderer.RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .setBufferSizeInBytes(pcm.size * 2)
@@ -50,7 +50,7 @@ internal class HandheldNavSoundOutput(private val scope: CoroutineScope) {
                 track.play()
                 check(track.playState == AudioTrack.PLAYSTATE_PLAYING)
                 val cleanup = scope.launch {
-                    delay(pcm.size * 1000L / NavSoundRenderer.RATE + 150)
+                    delay(pcm.size * 1000L / (NavSoundRenderer.RATE * NavSoundRenderer.CHANNELS) + 150)
                     playing.firstOrNull { it.track === track }?.let(::release)
                 }
                 playing += Playback(track, cleanup)
