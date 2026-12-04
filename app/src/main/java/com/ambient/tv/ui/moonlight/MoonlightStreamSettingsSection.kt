@@ -98,6 +98,15 @@ fun MoonlightStreamSettingsSection(
                 selectorKey = "moonlight-adaptive-quality", onSelected = { update(profile.copy(adaptiveQuality = it == "on")) })
             Text(stringResource(R.string.moonlight_adaptive_quality_hint),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
+                val touch = moonlightTouchOptions()
+                PlayerDropUpSelector(label = stringResource(R.string.moonlight_touch_title),
+                    value = touch.firstOrNull { it.first == profile.touchMode }?.second ?: profile.touchMode,
+                    options = touch, selectedKey = profile.touchMode, dropUp = false,
+                    selectorKey = "moonlight-touch", onSelected = { update(profile.copy(touchMode = it)) })
+                Text(stringResource(R.string.moonlight_touch_hint),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             val audio = listOf("2" to "Stereo", "6" to "5.1", "8" to "7.1")
             val audioKey = profile.audioChannels.toString()
             PlayerDropUpSelector(label = stringResource(R.string.moonlight_quality_audio),
@@ -123,3 +132,11 @@ fun MoonlightStreamSettingsSection(
     }
     if (includeDisplay) MoonlightDisplaySettingsSection(profile, update)
 }
+
+/** Phone touch modes with their labels, mouse first as the default. */
+@Composable
+internal fun moonlightTouchOptions(): List<Pair<String, String>> = listOf(
+    MoonlightStreamProfile.TOUCH_MOUSE to stringResource(R.string.moonlight_touch_mouse),
+    MoonlightStreamProfile.TOUCH_TRACKPAD to stringResource(R.string.moonlight_touch_trackpad),
+    MoonlightStreamProfile.TOUCH_NATIVE to stringResource(R.string.moonlight_touch_native),
+)

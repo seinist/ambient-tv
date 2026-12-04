@@ -113,6 +113,18 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                         selected = false,
                         onClick = { onPage(MoonlightPlaybackPage.DISPLAY) },
                     )
+                    // Phones only: how the touchscreen controls the host; applies immediately.
+                    if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
+                        RightPanelSectionTitle(stringResource(R.string.moonlight_touch_title))
+                        moonlightTouchOptions().forEach { (mode, label) ->
+                            RightPanelChoice(
+                                text = label,
+                                selected = streamProfile.touchMode == mode,
+                                onClick = { onUpdateProfile(streamProfile.copy(touchMode = mode)) },
+                            )
+                        }
+                        RightPanelInfoRow(stringResource(R.string.moonlight_touch_hint))
+                    }
                     RightPanelChoice(
                         text = stringResource(R.string.moonlight_player_input),
                         subtitle = stringResource(R.string.moonlight_player_input_hint),

@@ -194,6 +194,11 @@ class MoonlightStreamActivity : ComponentActivity() {
         // background audio/video session running underneath it.
         com.ambient.tv.ui.player.BackgroundPlaybackSession.stop()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // TV stays landscape; a phone follows the user's rotation, so the desktop can also be
+        // used upright (letterboxed over the ambient backdrop, as in the game player).
+        requestedOrientation = if (com.ambient.tv.ui.mobile.isTelevision(this))
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -674,12 +679,34 @@ private fun MoonlightStreamContent(
         val aspect = width.toFloat() / height.coerceAtLeast(1)
         val surfaceWidth = minOf(maxWidth, maxHeight * aspect)
         val surfaceHeight = surfaceWidth / aspect
+        val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        // Trackpad speed: one view pixel moves the remote cursor by stream/view pixels.
+        LaunchedEffect(pointer, streamProfile.touchMode, width, surfaceWidth) {
+            pointer.touchMode = streamProfile.touchMode
+            val viewPixels = with(density) { surfaceWidth.toPx() }
+            pointer.streamScale = if (viewPixels > 0f) width / viewPixels else 1f
+        }
+        // Bars around the picture (upright phone, or a wider phone screen) take the blurred
+        // colours of the stream, exactly like the game player; no copies without bars.
+        var streamView by remember { mutableStateOf<SurfaceView?>(null) }
+        val bars = surfaceWidth < maxWidth * .97f || surfaceHeight < maxHeight * .97f
+        val reduced = com.ambient.tv.ui.performance.LocalPerformanceProfile.current.let { it.reducedEffects || it.reducedPlayback }
+        if (handheld && bars) com.ambient.tv.ui.player.AmbientSurfaceBackdropLayer(
+            surface = streamView,
+            enabled = true,
+            landscape = maxWidth > maxHeight,
+            modifier = Modifier.fillMaxSize(),
+            sampling = status.phase == MoonlightStreamPhase.STREAMING,
+            reducedEffects = reduced,
+        )
         AndroidView(
             modifier = Modifier.size(surfaceWidth, surfaceHeight),
             factory = { context ->
                 SurfaceView(context).apply {
                     isFocusableInTouchMode = true
                     pointer.attach(this)
+                    streamView = this
                     setOnTouchListener { v, event -> inputEnabled && v.hasWindowFocus() && engine.owns(owner) && pointer.touch(v, event) }
                     setOnGenericMotionListener { v, event -> inputEnabled && v.hasWindowFocus() && engine.owns(owner) && pointer.mouse(v, event) }
                     setOnCapturedPointerListener { v, event -> inputEnabled && v.hasWindowFocus() && engine.owns(owner) && pointer.mouse(v, event, captured = true) }
