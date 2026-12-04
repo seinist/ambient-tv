@@ -255,7 +255,7 @@ internal fun GpuOutputPreferenceSettings(mpv: Boolean, state: SettingsUiState, m
         ImageHint(stringResource(when (shownResolution) {
             AppPreferences.GPU_RENDER_PANEL -> R.string.renderer_render_resolution_panel_hint
             AppPreferences.GPU_RENDER_UI -> R.string.renderer_render_resolution_ui_hint
-            else -> R.string.renderer_render_resolution_auto_hint
+            else -> if (mpv) R.string.renderer_render_resolution_auto_mpv_hint else R.string.renderer_render_resolution_auto_hint
         }))
         ImageHint(stringResource(R.string.settings_defaults_hint))
         if (mpv) {

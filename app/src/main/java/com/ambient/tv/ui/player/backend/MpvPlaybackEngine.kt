@@ -271,6 +271,7 @@ internal class MpvPlaybackEngine(
         videoImagePreferences(context).gpuRenderResolutionKey, gpuQualityMode,
         performanceProfile(context).lowEndDevice && !mpvExplicitUpscalerRequestsPanel(imageOptions),
         loadedShaderKeys.isNotEmpty() || mpvUserImageProcessing(imageOptions, reducedVideoEffects(context), svpAllowed(context)),
+        preferPanelInAuto = acceleration.vulkan,
     )
     override val usesRendererScaling: Boolean get() = gpuQualityMode
     private val configuredVo: String get() = mpvColorAwareVo(acceleration, softwareDv)
