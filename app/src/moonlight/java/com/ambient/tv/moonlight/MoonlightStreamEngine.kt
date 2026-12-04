@@ -68,6 +68,8 @@ class MoonlightStreamEngine @Inject constructor(
         @Volatile var networkPoor: Boolean = false,
         @Volatile var touchSupported: Boolean? = null,
         var stopIssued: Boolean = false,
+        /** Moonlight reports the app launch as a stage named after the app. */
+        @Volatile var launchStage: String? = null,
         var preparation: Job? = null,
         var audioFocus: AudioFocusRequest? = null,
         val audioFocusIntent: MoonlightAudioFocusIntent = MoonlightAudioFocusIntent(),
@@ -209,6 +211,7 @@ class MoonlightStreamEngine @Inject constructor(
                 val stillOwned = synchronized(lock) {
                     if (active !== session || session.cancelled) false else {
                         session.connection = connection
+                        session.launchStage = app.title
                         session.advertisedControllerMask = 0
                         session.video = video
                         session.audio = audio
@@ -875,7 +878,14 @@ class MoonlightStreamEngine @Inject constructor(
         override fun stageComplete(stage: String) = Unit
         override fun stageFailed(stage: String, portFlags: Int, errorCode: Int) {
             com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream generation=${session.generation}: stage $stage failed error=$errorCode portFlags=$portFlags")
-            fail(session, "Sunshine connection failed ($errorCode)")
+            val text = when (moonlightStartFailure(stage == session.launchStage, portFlags, errorCode)) {
+                MoonlightStartFailure.LAUNCH_REJECTED ->
+                    context.getString(com.ambient.tv.R.string.moonlight_launch_rejected, stage, errorCode)
+                MoonlightStartFailure.LAUNCH_DROPPED ->
+                    context.getString(com.ambient.tv.R.string.moonlight_launch_dropped, stage)
+                MoonlightStartFailure.STREAM -> "Sunshine connection failed ($errorCode)"
+            }
+            fail(session, text)
         }
         override fun connectionStarted() {
             com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: connection started")

@@ -43,4 +43,11 @@
     <string name="moonlight_clipboard_empty">No new text received or clipboard unavailable.</string>
     <string name="moonlight_clipboard_copied">Text copied to local clipboard.</string>
     <string name="moonlight_clipboard_unsupported">Bidirectional clipboard requires a compatible Foundation Sunshine host with clipboard support enabled.</string>
+    <string name="moonlight_touch_title">Touch control</string>
+    <string name="moonlight_touch_mouse">Mouse at your finger</string>
+    <string name="moonlight_touch_trackpad">Trackpad</string>
+    <string name="moonlight_touch_native">Native touchscreen</string>
+    <string name="moonlight_touch_hint">Tap clicks; a long press or a two-finger tap right-clicks; two fingers scroll. Trackpad: tap, then touch again and move to drag. Native touch needs a virtual touchscreen on the PC. Applies immediately.</string>
+    <string name="moonlight_launch_rejected">Sunshine could not start “%1$s” (error %2$d). Usually no display or video encoder is available on the PC; the Sunshine log has the details.</string>
+    <string name="moonlight_launch_dropped">Sunshine aborted the start of “%1$s” or is no longer reachable. Check that Sunshine is running and look at its log.</string>
 </resources>
