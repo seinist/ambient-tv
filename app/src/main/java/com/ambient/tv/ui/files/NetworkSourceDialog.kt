@@ -156,12 +156,20 @@ internal fun NetworkSourceDialog(
         SourceField(R.string.files_source_name, name, { name = it }, !busy)
         // Optional: a NAS share on a server the app already knows takes over its address,
         // wake-up and VPN; typing an address or the LAN search above stay as they are.
-        if (kind != FileKinds.WEBDAV) com.ambient.tv.ui.settings.KnownServerPicker(currentHost = host) { server ->
-            host = server.host
-            if (mac.isBlank()) mac = server.mac.orEmpty()
-            autoWake = server.autoWake && server.canWake
-            wireGuard = server.viaVpn
-            if (mac.isNotBlank()) showWake = true
+        // Same look as the NAS search above: one button per known server.
+        val knownServers = com.ambient.tv.connectivity.NetworkOverview.state.collectAsState().value.servers
+            .filter { it.host.isNotBlank() }
+        if (kind != FileKinds.WEBDAV && knownServers.isNotEmpty()) {
+            Text(stringResource(R.string.settings_known_server), style = MaterialTheme.typography.bodySmall)
+            knownServers.forEach { server ->
+                TvActionButton(if (server.name == server.host) server.host else server.name + " · " + server.host, {
+                    host = server.host
+                    if (mac.isBlank()) mac = server.mac.orEmpty()
+                    autoWake = server.autoWake && server.canWake
+                    wireGuard = server.viaVpn
+                    if (mac.isNotBlank()) showWake = true
+                }, selected = cleanHost(host).equals(server.host, ignoreCase = true), enabled = !busy)
+            }
         }
         SourceField(if (kind == FileKinds.WEBDAV) R.string.files_webdav_address else R.string.files_host, host, { host = it }, !busy)
         // The field keeps what was typed; a full address or host:port is read when the form is built.
