@@ -85,6 +85,8 @@ class MoonlightNativeTransport @Inject constructor(
         if (withContext(Dispatchers.IO) { clientIdentity.retireUnusedLegacyIdentity(legacyInUse) }) {
             timber.log.Timber.tag("moonlight").i("Pairing: replaced an unused Keystore client key with a software TLS key")
         }
+        timber.log.Timber.tag("moonlight").i("Pairing: client identity %s (another host paired: %s)",
+            withContext(Dispatchers.IO) { clientIdentity.identityKind() }, legacyInUse)
         val result = withHttp(host, null, stage = "pair") { http ->
             val raw = http.getServerInfo(false)
             val server = parseMoonlightServerInfo(raw.toByteArray())
@@ -236,10 +238,13 @@ class MoonlightNativeTransport @Inject constructor(
                 } catch (error: Exception) {
                     // Exception types only: host messages can carry addresses or server text.
                     // Release builds rename library classes; the host's status code stays readable.
-                    if (stage != null) timber.log.Timber.tag("moonlight").w("Pairing step %s failed: %s%s%s", stage,
+                    if (stage != null) timber.log.Timber.tag("moonlight").w("Pairing step %s failed: %s%s%s%s", stage,
                         error.javaClass.simpleName,
                         (error as? com.limelight.nvstream.http.HostHttpResponseException)?.let { " status=${it.errorCode}" }.orEmpty(),
-                        error.cause?.let { " (${it.javaClass.simpleName})" }.orEmpty())
+                        error.cause?.let { " (${it.javaClass.simpleName})" }.orEmpty(),
+                        // TLS failures carry the library's reason (alert, verify error); addresses are masked.
+                        if (error is javax.net.ssl.SSLException || error.cause is javax.net.ssl.SSLException)
+                            pairingTlsDetail(error)?.let { " reason=$it" }.orEmpty() else "")
                     val identityFailure = certificate != null &&
                         (error is javax.net.ssl.SSLHandshakeException ||
                             error is javax.net.ssl.SSLPeerUnverifiedException ||
@@ -249,6 +254,9 @@ class MoonlightNativeTransport @Inject constructor(
                     // Do not propagate arbitrary host messages or URLs to a player/diagnostic UI.
                     continuation.resumeWithException(when {
                         identityFailure || error is SecurityException -> SecurityException("Moonlight host authentication failed")
+                        error is java.net.SocketTimeoutException || error is java.net.ConnectException ||
+                            error is java.net.NoRouteToHostException -> MoonlightUnreachableException()
+                        error is javax.net.ssl.SSLException -> MoonlightTlsException()
                         else -> IOException("Moonlight request failed")
                     })
                 }

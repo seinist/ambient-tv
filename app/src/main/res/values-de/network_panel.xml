@@ -73,4 +73,10 @@
     <string name="settings_server_wait_default">Standard (%1$d s)</string>
     <string name="settings_server_wait_hint">So lange wartet die App auf diesen Server, nachdem sie ihn geweckt hat. Weckpakete werden in dieser Zeit wiederholt.</string>
     <string name="settings_wol_wait_all">Standard-Wartezeit beim Wecken</string>
+    <string name="moonlight_discovery_no_lan">Die PC-Suche funktioniert nur im selben WLAN oder LAN wie der PC. Sonst die PC-Adresse von Hand eintragen.</string>
+    <string name="moonlight_discovery_none">Kein PC gefunden. Läuft Sunshine und ist der PC im selben Netz? Die Adresse kannst du auch von Hand eintragen.</string>
+    <string name="moonlight_discovery_known">Gefunden: %1$s · %2$s (bereits eingetragen)</string>
+    <string name="moonlight_pair_not_home">Der PC ist von hier aus nicht erreichbar (nur im Heimnetz). Ins Heim-WLAN wechseln oder VPN einschalten und dann koppeln.</string>
+    <string name="moonlight_pair_no_answer">Der PC hat nicht geantwortet, oder die PIN wurde nicht rechtzeitig in Sunshine eingegeben. Läuft Sunshine, und ist das Gerät im selben Netz wie der PC?</string>
+    <string name="moonlight_pair_tls">Der PC hat die gesicherte Verbindung im letzten Kopplungsschritt abgebrochen. Sunshine neu starten und erneut koppeln; der genaue Grund steht im Log.</string>
 </resources>

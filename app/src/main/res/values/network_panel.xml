@@ -73,4 +73,10 @@
     <string name="settings_server_wait_default">Default (%1$d s)</string>
     <string name="settings_server_wait_hint">How long the app waits for this server after waking it. Wake packets are repeated within this time.</string>
     <string name="settings_wol_wait_all">Default wait while waking</string>
+    <string name="moonlight_discovery_no_lan">The PC search works only in the same Wi-Fi or LAN as the PC. Enter the PC\'s address by hand otherwise.</string>
+    <string name="moonlight_discovery_none">No PC found. Is Sunshine running and the PC in the same network? You can also enter its address by hand.</string>
+    <string name="moonlight_discovery_known">Found: %1$s · %2$s (already in the list)</string>
+    <string name="moonlight_pair_not_home">The PC cannot be reached from here (home network only). Switch to the home Wi-Fi or turn on the VPN, then pair.</string>
+    <string name="moonlight_pair_no_answer">The PC did not answer, or the PIN was not entered in Sunshine in time. Is Sunshine running, and is this device in the same network as the PC?</string>
+    <string name="moonlight_pair_tls">The PC broke off the secure connection in the last pairing step. Restart Sunshine and pair again; the exact reason is in the log.</string>
 </resources>

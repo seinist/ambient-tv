@@ -69,6 +69,13 @@ class MoonlightKeystoreCryptoProvider @Inject constructor(
         true
     }
 
+    /** Which identity the next request uses, for the pairing log: v3, a legacy alias, or new. */
+    internal fun identityKind(): String = synchronized(lock) {
+        if (identityFile.isFile) return@synchronized "v3"
+        val ks = runCatching { keyStore() }.getOrNull() ?: return@synchronized "unknown"
+        legacyAliases.firstOrNull(ks::containsAlias)?.substringAfterLast('_') ?: "new"
+    }
+
     private fun keyStore(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     private fun identity(): Identity = synchronized(lock) {

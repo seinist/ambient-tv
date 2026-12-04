@@ -3208,6 +3208,7 @@ private fun AmbientTvApp(
                             },
                             onSetupTrailers = { setupSource("trailers") },
                             onSetupRomm = { setupSource("romm") },
+                            onSetupMoonlight = { setupSource("moonlight") },
                             onOpenSettings = { setupSource("appearance") },
                             onRestore = { setupSource("backup") },
                             // Skipping with nothing set up would land on an empty home that leads back here.
