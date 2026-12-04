@@ -11,6 +11,8 @@
     <string name="player_osd_navigation_chapters">Chapters</string>
     <string name="player_osd_info_duration">Display time</string>
     <string name="player_osd_info_codecs_summary">Codec strip</string>
+    <string name="player_osd_header">Title &amp; artwork</string>
+    <string name="player_osd_header_hint">Shows title, artwork and details above the timeline.</string>
     <string name="player_frame_drop_overlay">Frame-drop overlay</string>
     <string name="player_frame_drop_overlay_auto">Automatic</string>
     <string name="player_frame_drop_overlay_always">Always show</string>

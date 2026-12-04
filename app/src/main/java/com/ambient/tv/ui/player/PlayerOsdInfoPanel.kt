@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material.icons.filled.Visibility
@@ -22,6 +23,7 @@ private enum class OsdInfoEntry(@StringRes val summary: Int, @StringRes val sect
     BUTTONS(R.string.player_osd_info_buttons_summary, R.string.player_osd_info_controls),
     DURATION(R.string.player_osd_info_duration, R.string.player_osd_info_controls),
     NAVIGATION_MODE(R.string.player_osd_navigation_indicator, R.string.player_osd_info_controls),
+    HEADER(R.string.player_osd_header, R.string.player_osd_info_information),
     CODECS(R.string.player_osd_info_codecs_summary, R.string.player_osd_info_information),
     STATISTICS(R.string.statistics_overlays_title, R.string.player_osd_info_information),
 }
@@ -31,6 +33,7 @@ private fun osdInfoEntries(hasVideo: Boolean, tvRemote: Boolean): List<OsdInfoEn
     if (activeOsdPlayer?.offeredButtons()?.let { filterVideoOnlyOsdButtons(it, hasVideo).isNotEmpty() } == true) add(OsdInfoEntry.BUTTONS)
     add(OsdInfoEntry.DURATION)
     if (tvRemote) add(OsdInfoEntry.NAVIGATION_MODE)
+    add(OsdInfoEntry.HEADER)
     add(OsdInfoEntry.CODECS)
     add(OsdInfoEntry.STATISTICS)
 }
@@ -91,6 +94,15 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                     title = stringResource(R.string.player_osd_navigation_indicator),
                     value = stringResource(if (visible) R.string.player_on else R.string.player_off),
                     onClick = { preferences.playerOsdModeIconVisible = !visible },
+                )
+            }
+            OsdInfoEntry.HEADER -> {
+                val visible = preferences.playerOsdHeaderVisible
+                PlayerPanelEntry(
+                    icon = Icons.Filled.Title,
+                    title = stringResource(R.string.player_osd_header),
+                    value = stringResource(if (visible) R.string.player_on else R.string.player_off),
+                    onClick = { preferences.playerOsdHeaderVisible = !visible },
                 )
             }
             OsdInfoEntry.CODECS -> {

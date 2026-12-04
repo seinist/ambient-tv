@@ -674,6 +674,7 @@ class SettingsBackupManager @Inject constructor(
                     performanceGraphMetric = preferences.performanceGraphMetric,
                     performanceOsdInterval = preferences.performanceOsdInterval,
                     nextUpMinimalEnabled = preferences.nextUpMinimalEnabled,
+                    playerOsdHeaderVisible = preferences.playerOsdHeaderVisible,
                     youtubeNextUpStillWatching = preferences.youtubeNextUpStillWatching,
                     nextUpConfirmationTimeoutSeconds = preferences.nextUpConfirmationTimeoutSeconds,
                     smartTubeNextUp = preferences.smartTubeNextUp,
@@ -1272,6 +1273,7 @@ class SettingsBackupManager @Inject constructor(
             settings.performanceGraphMetric?.let { preferences.performanceGraphMetric = it }
             settings.performanceOsdInterval?.let { preferences.performanceOsdInterval = it }
             settings.nextUpMinimalEnabled?.let { preferences.nextUpMinimalEnabled = it }
+            settings.playerOsdHeaderVisible?.let { preferences.playerOsdHeaderVisible = it }
             settings.youtubeNextUpStillWatching?.let { preferences.youtubeNextUpStillWatching = it }
             settings.nextUpConfirmationTimeoutSeconds?.let { preferences.nextUpConfirmationTimeoutSeconds = it }
             settings.smartTubeNextUp?.let { preferences.smartTubeNextUp = it }

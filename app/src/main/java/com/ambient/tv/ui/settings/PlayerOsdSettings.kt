@@ -42,6 +42,13 @@ internal fun PlayerOsdSettingsGroup(viewModel: LiveTvExtrasSettingsViewModel = a
                 )
             },
         )
+        var headerVisible by remember { mutableStateOf(viewModel.preferences.playerOsdHeaderVisible) }
+        TvSettingRow(
+            title = stringResource(R.string.player_osd_header),
+            body = stringResource(R.string.player_osd_header_hint),
+            checked = headerVisible,
+            onCheckedChange = { value -> headerVisible = value; viewModel.preferences.playerOsdHeaderVisible = value },
+        )
         StatisticsSettingsEntry(viewModel.preferences)
     }
 }

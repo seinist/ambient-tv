@@ -250,7 +250,7 @@ class CompanionSettingsCompletenessTest {
             performanceGraphMetric = "gpu", performanceOsdInterval = 2000L,
             liveTvReminderAutoSwitch = true, autoUpdateCheck = false, projectmFavorites = setOf("chosen.milk"),
             keyBindings = mapOf("refresh" to "183:0"), gamepadSettings = mapOf("confirm" to "b"), retroInputSettings = mapOf("dpad_stick" to "1"), gameSettings = mapOf("shader" to "crt", "performance.profile" to "low-overhead", "rewind" to "0"),
-            viewTransitionStyleKey = "slide", nextUpMinimalEnabled = true, mousePointerHideSeconds = 5,
+            viewTransitionStyleKey = "slide", nextUpMinimalEnabled = true, playerOsdHeaderVisible = false, mousePointerHideSeconds = 5,
             gameMetadataOptions = com.ambient.tv.games.metadata.GameMetadataOptions(
                 provider = "thegamesdb", automatic = false, region = "jp", language = "de"),
         )

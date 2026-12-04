@@ -54,6 +54,8 @@ data class PortableSettingsExtras(
     val performanceOsdInterval: Long? = null,
     /** Opt-in Next Up layout. Omitted by old backups; keeps the receiving device's choice. */
     val nextUpMinimalEnabled: Boolean? = null,
+    /** Title and artwork above the OSD timeline. Null from old backups keeps the receiver's choice. */
+    val playerOsdHeaderVisible: Boolean? = null,
     val youtubeNextUpStillWatching: Int? = null,
     val nextUpConfirmationTimeoutSeconds: Int? = null,
     val smartTubeNextUp: SourceNextUpSettings? = null,

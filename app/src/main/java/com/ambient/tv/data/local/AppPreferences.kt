@@ -1276,6 +1276,18 @@ class AppPreferences @Inject constructor(
             playerOsdModeIconRevision.intValue++
         }
 
+    /** Artwork, title and details above the timeline; off keeps a minimal OSD. Reactive like the mode icon. */
+    private val playerOsdHeaderRevision = androidx.compose.runtime.mutableIntStateOf(0)
+    var playerOsdHeaderVisible: Boolean
+        get() {
+            playerOsdHeaderRevision.intValue
+            return prefs.getBoolean("player_osd_header_visible", true)
+        }
+        set(value) {
+            prefs.edit { putBoolean("player_osd_header_visible", value) }
+            playerOsdHeaderRevision.intValue++
+        }
+
     /** OSD row with renderer, codec, HDR and similar stream badges. */
     var playerTechBadgesVisible: Boolean by booleanPref(KEY_PLAYER_TECH_BADGES_VISIBLE, true)
 
