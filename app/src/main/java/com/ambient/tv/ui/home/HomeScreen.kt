@@ -462,6 +462,7 @@ fun HomeScreen(
                         onWatchLiveChannel = watchLiveChannel,
                         onLiveTvFocused = viewModel::onLiveTvFocused,
                         onShortcutFocused = viewModel::onShortcutFocused,
+                        onInitialFocusLanded = viewModel::releaseInitialFocus,
                         onOpenHomeContent = openHomeContent,
                         tvheadendImageHeaders = viewModel.tvheadendImageHeaders,
                         liveTvTitleArt = viewModel.liveTvTitleArt,
@@ -729,6 +730,8 @@ internal fun LibraryContent(
     onShortcutFocused: (HomeRowDefinition) -> Unit,
     onOpenHomeContent: (HomeRowDefinition) -> Unit,
     tvheadendImageHeaders: Map<String, String>,
+    /** A row took focus on its own (e.g. the Live TV guide tile): the start focus has landed. */
+    onInitialFocusLanded: () -> Unit = {},
     /** Only visible TVHeadend cards collect their matching title. No Home-wide artwork refresh. */
     liveTvTitleArt: StateFlow<Map<String, String>> = NoLiveTvTitleArt,
     onLiveTvArtworkNeeded: (String, kotlinx.coroutines.CoroutineScope) -> Unit = { _, _ -> },
@@ -1272,6 +1275,9 @@ internal fun LibraryContent(
                                 onRowFocused = {
                                     restoreArmed = false
                                     centeredRowKey.value = physicalKey
+                                    // The guide/channels tile reports no item: still, the start
+                                    // focus has landed and later rows must not pull it away.
+                                    onInitialFocusLanded()
                                 },
                                 onItemFocused = { onLiveTvFocused(rowKey, it) },
                                 bringContextIntoView = false,

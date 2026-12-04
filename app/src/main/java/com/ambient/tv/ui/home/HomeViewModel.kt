@@ -3061,6 +3061,17 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Focus has landed in Home without an item callback (the Live TV guide/channels tile). The
+     * start request is consumed: rows that arrive later (a media server's shelves above Live TV)
+     * must not move the view and its focus to a new first row, which dropped focus entirely.
+     */
+    fun releaseInitialFocus() {
+        val current = _uiState.value as? HomeUiState.Loaded ?: return
+        if (current.initialFocusTarget == HomeInitialFocusTarget.NONE) return
+        _uiState.value = current.copy(initialFocusTarget = HomeInitialFocusTarget.NONE)
+    }
+
     fun onLiveTvFocused(rowId: String, item: HomeLiveTvItem) {
         val key = homeLiveTvFocusKey(item)
         trailerPlaybackReturn.focused(rowId, key)
