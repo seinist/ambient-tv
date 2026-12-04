@@ -68,4 +68,6 @@
     <string name="settings_wol_wait">Longest wait while waking</string>
     <string name="settings_wol_wait_hint">How long the app waits for a woken server. Wake packets are repeated within this time.</string>
     <string name="settings_wol_wait_value">%1$d s</string>
+    <string name="settings_known_server">Use an existing server</string>
+    <string name="settings_known_server_hint">Optional: takes over the address and wake-up of a server you already set up. Port and sign-in stay this system\'s own.</string>
 </resources>

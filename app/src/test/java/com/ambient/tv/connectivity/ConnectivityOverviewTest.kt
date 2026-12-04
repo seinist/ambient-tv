@@ -118,6 +118,13 @@ class ConnectivityOverviewTest {
     }
 
     @Test
+    fun `a server wakes automatically when one of its services does`() {
+        val base = inputs(health = mapOf(machine to HostHealth.ONLINE))
+        assertFalse(buildConnectivityOverview(base).home().autoWake)
+        assertTrue(buildConnectivityOverview(base.copy(autoWake = setOf("tvheadend"))).home().autoWake)
+    }
+
+    @Test
     fun `problems are listed before ready servers`() {
         val overview = buildConnectivityOverview(inputs(
             health = mapOf(machine to HostHealth.OFFLINE, "host:192.168.1.20" to HostHealth.ONLINE),

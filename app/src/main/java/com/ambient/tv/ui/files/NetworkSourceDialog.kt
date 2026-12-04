@@ -154,6 +154,15 @@ internal fun NetworkSourceDialog(
             TvActionButton("SFTP", { choose(FileKinds.SFTP) }, selected = kind == FileKinds.SFTP, enabled = !busy)
         }
         SourceField(R.string.files_source_name, name, { name = it }, !busy)
+        // Optional: a NAS share on a server the app already knows takes over its address,
+        // wake-up and VPN; typing an address or the LAN search above stay as they are.
+        if (kind != FileKinds.WEBDAV) com.ambient.tv.ui.settings.KnownServerPicker(currentHost = host) { server ->
+            host = server.host
+            if (mac.isBlank()) mac = server.mac.orEmpty()
+            autoWake = server.autoWake && server.canWake
+            wireGuard = server.viaVpn
+            if (mac.isNotBlank()) showWake = true
+        }
         SourceField(if (kind == FileKinds.WEBDAV) R.string.files_webdav_address else R.string.files_host, host, { host = it }, !busy)
         // The field keeps what was typed; a full address or host:port is read when the form is built.
         if (address != null || hostPort != null) Text(stringResource(R.string.files_address_used, edited.host + ":" + edited.port +

@@ -53,6 +53,8 @@ data class ServerStatus(
     val wake: MachineWakeProgress? = null,
     /** Seconds left of a wake reported by a service connect (when no bundled wake runs). */
     val wakeRemainingSeconds: Int? = null,
+    /** A service on it wakes it automatically when it connects (the server's wake rule). */
+    val autoWake: Boolean = false,
 ) {
     val canWake: Boolean get() = !mac.isNullOrBlank()
     val loginSystems: List<String> get() = services.filter { it.loginRejected }.map { it.system }
@@ -102,6 +104,8 @@ internal data class OverviewInputs(
     /** Display name by machine key (custom name, else the name a media server reports). */
     val names: Map<String, String>,
     val nowMs: Long,
+    /** Service keys whose automatic wake is on. */
+    val autoWake: Set<String> = emptySet(),
 )
 
 /** Saved profiles of the active server duplicate it; the overview lists each service once. */
@@ -194,6 +198,7 @@ internal fun buildConnectivityOverview(inputs: OverviewInputs): ConnectivityOver
             viaVpn = viaVpn,
             wake = wake,
             wakeRemainingSeconds = remaining,
+            autoWake = endpoints.any { it.system in inputs.autoWake },
         )
     }.sortedWith(compareBy<ServerStatus> { serverUrgency(it.phase) }.thenBy { it.name.lowercase() })
     return ConnectivityOverview(inputs.network, vpn, servers)

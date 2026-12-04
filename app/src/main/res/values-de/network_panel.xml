@@ -68,4 +68,6 @@
     <string name="settings_wol_wait">Längste Wartezeit beim Wecken</string>
     <string name="settings_wol_wait_hint">So lange wartet die App auf einen geweckten Server. Weckpakete werden in dieser Zeit wiederholt.</string>
     <string name="settings_wol_wait_value">%1$d s</string>
+    <string name="settings_known_server">Vorhandenen Server verwenden</string>
+    <string name="settings_known_server_hint">Optional: übernimmt Adresse und Wecken eines Servers, den du schon eingerichtet hast. Port und Anmeldung bleiben eigene Angaben dieses Systems.</string>
 </resources>

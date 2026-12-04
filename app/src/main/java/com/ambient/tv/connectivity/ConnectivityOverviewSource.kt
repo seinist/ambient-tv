@@ -150,6 +150,13 @@ class ConnectivityOverviewSource @Inject constructor(
             homeOnly = signals.homeOnly,
             names = serverNames(endpoints, preferences),
             nowMs = System.currentTimeMillis(),
+            autoWake = buildSet {
+                if (preferences.autoWakeEnabled) add("plex")
+                if (preferences.jellyfinAutoWakeEnabled) add("jellyfin")
+                if (preferences.embyAutoWakeEnabled) add("emby")
+                if (preferences.tvheadendAutoWakeEnabled) add("tvheadend")
+                preferences.fileSources.filter { it.wolAuto }.forEach { add("files:${it.id}") }
+            },
         ))
     }
 

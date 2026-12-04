@@ -1000,6 +1000,47 @@ class SettingsViewModel @Inject constructor(
 
     fun setNetworkIconMode(mode: String) { appPreferences.networkIconMode = mode }
 
+    /**
+     * "Use an existing server" while setting up [system]: its address (with this system's usual
+     * port when none is entered), MAC and wake rule. Port, path and sign-in stay this system's own;
+     * the server's VPN switch then covers the new service from its server card.
+     */
+    internal fun useKnownServer(system: String, server: com.ambient.tv.connectivity.ServerStatus) {
+        val mac = server.mac.orEmpty()
+        val wakeOnOpen = appPreferences.wakeOnOpenSystems.any { open -> server.services.any { it.system == open } }
+        val rule = when {
+            server.autoWake -> ServerWakeRule.START
+            wakeOnOpen -> ServerWakeRule.OPEN
+            else -> ServerWakeRule.MANUAL
+        }
+        val auto = rule == ServerWakeRule.START
+        when (system) {
+            "plex" -> {
+                // A saved Plex profile for this address keeps its own token and MAC.
+                onHostChanged(server.host)
+                if (_uiState.value.port.isBlank()) onPortChanged("32400")
+                _uiState.update { it.copy(macAddress = it.macAddress.ifBlank { mac }, autoWakeEnabled = auto) }
+            }
+            "jellyfin" -> {
+                onJellyfinHostChanged(server.host)
+                _uiState.update { it.copy(jellyfinPort = it.jellyfinPort.ifBlank { "8096" },
+                    jellyfinMacAddress = it.jellyfinMacAddress.ifBlank { mac }, jellyfinAutoWakeEnabled = auto) }
+            }
+            "emby" -> {
+                onEmbyHostChanged(server.host)
+                _uiState.update { it.copy(embyPort = it.embyPort.ifBlank { "8096" },
+                    embyMacAddress = it.embyMacAddress.ifBlank { mac }, embyAutoWakeEnabled = auto) }
+            }
+            "tvheadend" -> {
+                onTvheadendHostChanged(server.host)
+                _uiState.update { it.copy(tvheadendPort = it.tvheadendPort.ifBlank { "9981" },
+                    tvheadendMacAddress = it.tvheadendMacAddress.ifBlank { mac }, tvheadendAutoWakeEnabled = auto) }
+            }
+            else -> return
+        }
+        setWakeOnOpenSystem(system, rule != ServerWakeRule.MANUAL)
+    }
+
     private fun MutableStateFlow<Set<String>>.compareAndSetAdd(key: String): Boolean {
         while (true) {
             val current = value
