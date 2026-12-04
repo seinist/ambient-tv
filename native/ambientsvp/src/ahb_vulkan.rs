@@ -120,8 +120,28 @@ impl ImportCommands{
         Ok(x)
     }
 }
+/// Colour signalled by the stream (0 = use the driver's suggestion).
+#[derive(Clone,Copy,PartialEq,Eq)]
+pub(crate) struct StreamColour{matrix:u32,range:u32,siting:u32}
+impl StreamColour{
+    pub(crate) const DRIVER:Self=Self{matrix:0,range:0,siting:0};
+    /// Model, range and chroma offsets for an SDR RGB conversion. Applications may
+    /// choose any model/range for an external format; a chroma offset only where
+    /// the format advertises it, otherwise that axis keeps the suggestion.
+    fn resolve(self,model:vk::SamplerYcbcrModelConversion,range:vk::SamplerYcbcrRange,
+        x:vk::ChromaLocation,y:vk::ChromaLocation,features:vk::FormatFeatureFlags)
+        ->(vk::SamplerYcbcrModelConversion,vk::SamplerYcbcrRange,vk::ChromaLocation,vk::ChromaLocation){
+        use vk::ChromaLocation as L;
+        let model=match self.matrix{1=>vk::SamplerYcbcrModelConversion::YCBCR_709,2=>vk::SamplerYcbcrModelConversion::YCBCR_601,_=>model};
+        let range=match self.range{1=>vk::SamplerYcbcrRange::ITU_NARROW,2=>vk::SamplerYcbcrRange::ITU_FULL,_=>range};
+        let supported=|l:L|features.contains(if l==L::COSITED_EVEN{vk::FormatFeatureFlags::COSITED_CHROMA_SAMPLES}
+            else{vk::FormatFeatureFlags::MIDPOINT_CHROMA_SAMPLES});
+        let (sx,sy)=match self.siting{1=>(L::COSITED_EVEN,L::MIDPOINT),2=>(L::MIDPOINT,L::MIDPOINT),3=>(L::COSITED_EVEN,L::COSITED_EVEN),_=>(x,y)};
+        (model,range,if supported(sx){sx}else{x},if supported(sy){sy}else{y})
+    }
+}
 /// Everything a conversion depends on besides the per-frame AHB memory.
-/// Equal keys describe the same external format and the same suggested
+/// Equal keys describe the same external format and the same
 /// YCbCr reconstruction, so the immutable sampler and pipeline are valid
 /// for every image imported with that key.
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]
@@ -130,6 +150,8 @@ struct ConverterKey{
     components:[i32;4],x_offset:i32,y_offset:i32,high_depth:bool,raw_planes:bool,
     /// Chroma reconstruction and sampler filters ([chroma_filters]).
     chroma_filter:i32,sampler_filter:i32,
+    /// The driver's suggested model, range, x and y offset (diagnostics only).
+    suggested:[i32;4],
 }
 /// Implicit 4:2:0 reconstruction of an external-format import. NEAREST repeats
 /// each chroma sample over its 2x2 luma block (stair-stepped colour edges); LINEAR
@@ -169,12 +191,14 @@ fn convert_constants(key:&ConverterKey)->[u32;3]{
 }
 /// One line per new decoder format: what the driver suggested and what is used.
 fn converter_description(key:&ConverterKey)->String{
-    let model=match key.model{0=>"rgb-identity",1=>"ycbcr-identity",2=>"bt709",3=>"bt601",4=>"bt2020",_=>"?"};
-    let range=match key.range{0=>"full",1=>"limited",_=>"?"};
+    let model=|v:i32|match v{0=>"rgb-identity",1=>"ycbcr-identity",2=>"bt709",3=>"bt601",4=>"bt2020",_=>"?"};
+    let range=|v:i32|match v{0=>"full",1=>"limited",_=>"?"};
     let siting=|v:i32|match v{0=>"cosited",1=>"midpoint",_=>"?"};
     let filter=|v:i32|if v==vk::Filter::LINEAR.as_raw(){"linear"}else{"nearest"};
-    format!("AHB converter: external=0x{:x} format={} model={} range={} chroma-x={} chroma-y={} chroma-filter={} sampler={} swizzle={:?} {} {}",
-        key.external_format,key.format,model,range,siting(key.x_offset),siting(key.y_offset),
+    let [sm,sr,sx,sy]=key.suggested;
+    format!("AHB converter: external=0x{:x} format={} model={} range={} chroma-x={} chroma-y={} (driver suggested {} {} {} {}) chroma-filter={} sampler={} swizzle={:?} {} {}",
+        key.external_format,key.format,model(key.model),range(key.range),siting(key.x_offset),siting(key.y_offset),
+        model(sm),range(sr),siting(sx),siting(sy),
         filter(key.chroma_filter),filter(key.sampler_filter),key.components,
         if key.high_depth{"rgba16f"}else{"rgba8"},if key.raw_planes{"raw-planes"}else{"rgb"})
 }
@@ -271,7 +295,7 @@ fn converter_lru_preserves_hot_keys_and_external_owners(){
 #[test]
 fn converter_cache_separates_rgb_and_raw_plane_layouts(){
     let rgb=ConverterKey{external_format:0,format:0,model:0,range:0,components:[0;4],
-        x_offset:0,y_offset:0,high_depth:false,raw_planes:false,chroma_filter:0,sampler_filter:0};
+        x_offset:0,y_offset:0,high_depth:false,raw_planes:false,chroma_filter:0,sampler_filter:0,suggested:[0;4]};
     assert_ne!(rgb,ConverterKey{raw_planes:true,..rgb});
     assert_ne!(rgb,ConverterKey{high_depth:true,..rgb});
     assert_ne!(rgb,ConverterKey{external_format:1,..rgb});
@@ -298,7 +322,7 @@ fn chroma_reconstruction_is_linear_only_where_the_external_format_allows_it(){
     assert!(chroma_filters(all,false,true,vk::SamplerYcbcrModelConversion::YCBCR_2020)==(l,n));
     let key=ConverterKey{external_format:1,format:0,model:vk::SamplerYcbcrModelConversion::YCBCR_601.as_raw(),range:0,components:[0;4],
         x_offset:vk::ChromaLocation::COSITED_EVEN.as_raw(),y_offset:vk::ChromaLocation::MIDPOINT.as_raw(),
-        high_depth:false,raw_planes:false,chroma_filter:l.as_raw(),sampler_filter:l.as_raw()};
+        high_depth:false,raw_planes:false,chroma_filter:l.as_raw(),sampler_filter:l.as_raw(),suggested:[0;4]};
     assert!(convert_constants(&key)==[1,0.299f32.to_bits(),0.114f32.to_bits()]);
     assert!(convert_constants(&ConverterKey{chroma_filter:n.as_raw(),..key})[0]==0);
     assert!(convert_constants(&ConverterKey{raw_planes:true,..key})[0]==0);
@@ -821,7 +845,7 @@ impl Destination{
     }
 }
 pub struct Job{
-    core:Arc<Core>,info:FrameInfo,mode:u32,chroma_siting:u32,
+    core:Arc<Core>,info:FrameInfo,mode:u32,chroma_siting:u32,colour:StreamColour,
     buffer:*mut c_void,source:vk::Image,source_memory:vk::DeviceMemory,source_view:vk::ImageView,
     // Keep conversion alive through source-view destruction and GPU retirement.
     converter:Option<Arc<Converter>>,
@@ -958,7 +982,7 @@ impl Job{
         }
         1
     }
-    fn new(core:Arc<Core>,frame:&Frame,destination:Option<Destination>,chroma:Option<Destination>,mode:u32,chroma_siting:u32)->Result<Self>{
+    fn new(core:Arc<Core>,frame:&Frame,destination:Option<Destination>,chroma:Option<Destination>,mode:u32,chroma_siting:u32,colour:StreamColour)->Result<Self>{
         if core.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
         let info=frame.info;
         let raw=matches!(mode,8|10);
@@ -980,7 +1004,7 @@ impl Job{
         {return Err("AHB image/dispatch limits".into());}
         core.in_flight.fetch_update(Ordering::AcqRel,Ordering::Acquire,|n|(n<core.max_jobs.load(Ordering::Acquire)).then_some(n+1))
             .map_err(|_|"AHB outstanding job budget")?;
-        let mut j=Self{core,info,mode,chroma_siting,buffer:frame.buffer,source:vk::Image::null(),source_memory:vk::DeviceMemory::null(),
+        let mut j=Self{core,info,mode,chroma_siting,colour,buffer:frame.buffer,source:vk::Image::null(),source_memory:vk::DeviceMemory::null(),
             source_view:vk::ImageView::null(),converter:None,source_key:None,source_identity:None,source_bytes:0,
             output:vk::Image::null(),output_memory:vk::DeviceMemory::null(),output_view:vk::ImageView::null(),output_bytes:0,destination,chroma,
             pool:vk::DescriptorPool::null(),commands:vk::CommandPool::null(),cmd:vk::CommandBuffer::null(),fence:vk::Fence::null(),
@@ -1070,16 +1094,27 @@ impl Job{
                 model={:?} range={:?} x={:?} y={:?}",fmt.format,c.r,c.g,c.b,c.a,fmt.suggested_ycbcr_model,
                 fmt.suggested_ycbcr_range,fmt.suggested_x_chroma_offset,fmt.suggested_y_chroma_offset));
         }
-        let model=if raw{vk::SamplerYcbcrModelConversion::RGB_IDENTITY}else{fmt.suggested_ycbcr_model};
+        // SDR RGB import: the stream's signalled matrix, range and siting win
+        // over the driver's suggestion, as on the copy-back route.
+        let (model,ycbcr_range,x_offset,y_offset)=if raw{
+            (vk::SamplerYcbcrModelConversion::RGB_IDENTITY,vk::SamplerYcbcrRange::ITU_FULL,
+                fmt.suggested_x_chroma_offset,fmt.suggested_y_chroma_offset)
+        }else if self.mode==0{
+            self.colour.resolve(fmt.suggested_ycbcr_model,fmt.suggested_ycbcr_range,
+                fmt.suggested_x_chroma_offset,fmt.suggested_y_chroma_offset,fmt.format_features)
+        }else{
+            (fmt.suggested_ycbcr_model,fmt.suggested_ycbcr_range,fmt.suggested_x_chroma_offset,fmt.suggested_y_chroma_offset)
+        };
         let (chroma_filter,sampler_filter)=chroma_filters(fmt.format_features,raw,external,model);
         let converter_key=ConverterKey{
             external_format:if external{fmt.external_format}else{0},format:source_format.as_raw(),
-            model:if raw{vk::SamplerYcbcrModelConversion::RGB_IDENTITY.as_raw()}else{fmt.suggested_ycbcr_model.as_raw()},
-            range:if raw{vk::SamplerYcbcrRange::ITU_FULL.as_raw()}else{fmt.suggested_ycbcr_range.as_raw()},
+            model:model.as_raw(),range:ycbcr_range.as_raw(),
             components:[c.r.as_raw(),c.g.as_raw(),c.b.as_raw(),c.a.as_raw()],
-            x_offset:fmt.suggested_x_chroma_offset.as_raw(),y_offset:fmt.suggested_y_chroma_offset.as_raw(),
+            x_offset:x_offset.as_raw(),y_offset:y_offset.as_raw(),
             high_depth:self.high_depth(),raw_planes:raw,
             chroma_filter:chroma_filter.as_raw(),sampler_filter:sampler_filter.as_raw(),
+            suggested:[fmt.suggested_ycbcr_model.as_raw(),fmt.suggested_ycbcr_range.as_raw(),
+                fmt.suggested_x_chroma_offset.as_raw(),fmt.suggested_y_chroma_offset.as_raw()],
         };
         let key=SourceKey{identity:self.source_identity.ok_or("missing source claim")?,width:desc.width,height:desc.height,
             format:desc.format,usage:desc.usage,stride:desc.stride,bytes:size,memory_bits:bits,converter:converter_key};
@@ -1374,7 +1409,7 @@ pub unsafe extern "C" fn ambient_svp_ahb_importer_destroy(importer:*mut Importer
 pub unsafe extern "C" fn ambient_svp_ahb_submit(importer:*const Importer,frame:*mut *mut Frame,
     sdr8:u32,out:*mut *mut Job)->i32{
     if sdr8!=1{if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,0,None,None,0,out)}
+    unsafe{submit_impl(importer,frame,0,None,None,0,StreamColour::DRIVER,out)}
 }
 /// Same import, directly into the renderer's native storage image.
 /// Requires an actually enabled timeline semaphore feature.
@@ -1383,18 +1418,27 @@ pub unsafe extern "C" fn ambient_svp_ahb_submit_into(importer:*const Importer,fr
     sdr8:u32,destination:*const Destination,out:*mut *mut Job)->i32{
     if destination.is_null(){if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
     if sdr8!=1{if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,0,Some(*destination),None,0,out)}
+    unsafe{submit_impl(importer,frame,0,Some(*destination),None,0,StreamColour::DRIVER,out)}
+}
+/// Optional ABI: submit_into with the stream's signalled colour. matrix 1=BT.709,
+/// 2=BT.601; range 1=limited, 2=full; siting 1=left, 2=center, 3=top-left;
+/// 0 keeps the driver's suggestion for that field.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_ahb_submit_into_colour(importer:*const Importer,frame:*mut *mut Frame,
+    sdr8:u32,matrix:u32,range:u32,siting:u32,destination:*const Destination,out:*mut *mut Job)->i32{
+    if destination.is_null() || sdr8!=1{if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
+    unsafe{submit_impl(importer,frame,0,Some(*destination),None,0,StreamColour{matrix,range,siting},out)}
 }
 // Optional ABI: 4=BT2020 limited P010, 6=BT2020 full P010.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ambient_svp_ahb_submit_into_format(importer:*const Importer,frame:*mut *mut Frame,
     mode:u32,destination:*const Destination,out:*mut *mut Job)->i32{
     if destination.is_null() || !matches!(mode,4|6){if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,mode,Some(*destination),None,0,out)}
+    unsafe{submit_impl(importer,frame,mode,Some(*destination),None,0,StreamColour::DRIVER,out)}
 }
 pub(crate) unsafe fn submit_high_local(importer:*const Importer,frame:*mut *mut Frame,mode:u32,out:*mut *mut Job)->i32{
     if !matches!(mode,4|6){if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,mode,None,None,0,out)}
+    unsafe{submit_impl(importer,frame,mode,None,None,0,StreamColour::DRIVER,out)}
 }
 /// Caller guarantees enabled extended storage-image formats and native 4:2:0
 /// codeword storage. Distinct Y/UV images and timelines, no CPU pixel transfer.
@@ -1402,10 +1446,10 @@ pub(crate) unsafe fn submit_high_local(importer:*const Importer,frame:*mut *mut 
 pub unsafe extern "C" fn ambient_svp_ahb_submit_planes(importer:*const Importer,frame:*mut *mut Frame,
     mode:u32,chroma_siting:u32,y:*const Destination,uv:*const Destination,out:*mut *mut Job)->i32{
     if y.is_null() || uv.is_null() || !matches!(mode,8|10){if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,mode,Some(*y),Some(*uv),chroma_siting,out)}
+    unsafe{submit_impl(importer,frame,mode,Some(*y),Some(*uv),chroma_siting,StreamColour::DRIVER,out)}
 }
 unsafe fn submit_impl(importer:*const Importer,frame:*mut *mut Frame,mode:u32,
-    destination:Option<Destination>,chroma:Option<Destination>,chroma_siting:u32,out:*mut *mut Job)->i32{
+    destination:Option<Destination>,chroma:Option<Destination>,chroma_siting:u32,colour:StreamColour,out:*mut *mut Job)->i32{
     if out.is_null(){return -4;}
     unsafe{*out=ptr::null_mut();}
     if importer.is_null() || frame.is_null() || !matches!(mode,0|4|6|8|10){return -4;}
@@ -1414,7 +1458,7 @@ unsafe fn submit_impl(importer:*const Importer,frame:*mut *mut Frame,mode:u32,
         let core=unsafe{(&*importer).0.clone()};
         if core.lost.load(Ordering::Acquire){return -4;}
         if core.in_flight.load(Ordering::Acquire) >=core.max_jobs.load(Ordering::Acquire){return -2;}
-        let j=match Job::new(core,unsafe{&**frame},destination,chroma,mode,chroma_siting){
+        let j=match Job::new(core,unsafe{&**frame},destination,chroma,mode,chroma_siting,colour){
             Ok(j)=>j,
             Err(e) if matches!(e.as_str(),ERR_IMAGE_BUDGET|ERR_SOURCE_BUSY|"AHB outstanding job budget")=>return -2,
             Err(e)=>{
@@ -1827,4 +1871,24 @@ mod device_tests{
             d.destroy_device(None);instance.destroy_instance(None);
         }
     }
+}
+#[cfg(test)]
+#[test]
+fn stream_colour_overrides_the_driver_where_vulkan_allows_it(){
+    use vk::{ChromaLocation as L,FormatFeatureFlags as F,SamplerYcbcrModelConversion as M,SamplerYcbcrRange as R};
+    let both=F::SAMPLED_IMAGE|F::COSITED_CHROMA_SAMPLES|F::MIDPOINT_CHROMA_SAMPLES;
+    let driver=(M::YCBCR_601,R::ITU_FULL,L::MIDPOINT,L::MIDPOINT);
+    let resolve=|c:StreamColour,f:F|c.resolve(driver.0,driver.1,driver.2,driver.3,f)==(driver.0,driver.1,driver.2,driver.3);
+    // Unsignalled fields keep the suggestion.
+    assert!(resolve(StreamColour::DRIVER,both));
+    // HD stream on a driver that suggests BT.601 full: the stream wins (left siting).
+    let hd=StreamColour{matrix:1,range:1,siting:1};
+    assert!(hd.resolve(driver.0,driver.1,driver.2,driver.3,both)==(M::YCBCR_709,R::ITU_NARROW,L::COSITED_EVEN,L::MIDPOINT));
+    assert!(StreamColour{matrix:2,range:2,siting:3}.resolve(M::YCBCR_709,R::ITU_NARROW,L::MIDPOINT,L::MIDPOINT,both)
+        ==(M::YCBCR_601,R::ITU_FULL,L::COSITED_EVEN,L::COSITED_EVEN));
+    assert!(StreamColour{matrix:0,range:0,siting:2}.resolve(M::YCBCR_709,R::ITU_NARROW,L::COSITED_EVEN,L::COSITED_EVEN,both)
+        ==(M::YCBCR_709,R::ITU_NARROW,L::MIDPOINT,L::MIDPOINT));
+    // A siting the format does not advertise keeps the driver's offset for that axis.
+    assert!(hd.resolve(driver.0,driver.1,driver.2,driver.3,F::SAMPLED_IMAGE|F::MIDPOINT_CHROMA_SAMPLES)
+        ==(M::YCBCR_709,R::ITU_NARROW,L::MIDPOINT,L::MIDPOINT));
 }
