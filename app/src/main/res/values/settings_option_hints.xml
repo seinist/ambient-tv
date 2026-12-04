@@ -1,6 +1,6 @@
 <resources>
     <string name="renderer_render_resolution_auto_hint">Chooses the resolution to suit the device and image processing.</string>
-    <string name="renderer_render_resolution_auto_mpv_hint">MPV Vulkan uses the display resolution. With OpenGL, the resolution depends on the device and image processing.</string>
+    <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan uses the display resolution. With other GPU outputs, the resolution depends on the device and image processing.</string>
     <string name="renderer_render_resolution_panel_hint">Image filters and scaling at display resolution.</string>
     <string name="renderer_render_resolution_ui_hint">Image filters and scaling at the app interface resolution.</string>
     <string name="renderer_mpv_output_auto_hint">Chooses video output to suit the decoder, device and image processing.</string>

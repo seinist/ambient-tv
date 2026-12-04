@@ -10,7 +10,7 @@ import com.ambient.tv.data.local.AppPreferences
  *
  * - [AppPreferences.GPU_RENDER_PANEL]: always physical.
  * - [AppPreferences.GPU_RENDER_UI]: follows the UI render buffer; the display/HWC scales.
- * - Auto: MPV Vulkan uses physical output. Other GPU paths use physical output on capable
+ * - Auto: MPV and VLC Vulkan use physical output. Other GPU paths use physical output on capable
  *   devices with selected image processing. MPV OpenGL also permits a deliberately selected
  *   upscaler to request physical output on low-end devices. Otherwise Auto follows the logical
  *   window resolution. Direct MediaCodec output keeps its native plane.

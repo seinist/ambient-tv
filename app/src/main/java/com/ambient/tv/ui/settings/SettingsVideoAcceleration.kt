@@ -54,7 +54,7 @@ internal fun SettingsVideoAcceleration(state: SettingsUiState, model: SettingsVi
                     ImageHint(stringResource(R.string.settings_vlc_hdr_gpu_unavailable))
             }
         }
-        if (backend in setOf("mpv", "vlc", "media3")) GpuOutputPreferenceSettings(mpv = backend == "mpv", state, model)
+        if (backend in setOf("mpv", "vlc", "media3")) GpuOutputPreferenceSettings(backend, state, model)
         if (com.ambient.tv.ui.player.sparsamGpuOutputHeadsUp(backend == "mpv", state.mpvVideoOutputModeKey,
                 com.ambient.tv.ui.performance.LocalPerformanceProfile.current.gateExpensiveVideoVisuals)) {
             Text(
@@ -237,7 +237,7 @@ internal fun HighRefreshDoublingRow(state: SettingsUiState, model: SettingsViewM
 
 /** Device-wide GPU output choices: render resolution (mpv, VLC, Media3 effect chain) and SDR curve (mpv), saved with Settings. */
 @Composable
-internal fun GpuOutputPreferenceSettings(mpv: Boolean, state: SettingsUiState, model: SettingsViewModel) {
+private fun GpuOutputPreferenceSettings(backend: String, state: SettingsUiState, model: SettingsViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.renderer_render_resolution),
             style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
@@ -255,10 +255,13 @@ internal fun GpuOutputPreferenceSettings(mpv: Boolean, state: SettingsUiState, m
         ImageHint(stringResource(when (shownResolution) {
             AppPreferences.GPU_RENDER_PANEL -> R.string.renderer_render_resolution_panel_hint
             AppPreferences.GPU_RENDER_UI -> R.string.renderer_render_resolution_ui_hint
-            else -> if (mpv) R.string.renderer_render_resolution_auto_mpv_hint else R.string.renderer_render_resolution_auto_hint
+            else -> when (backend) {
+                "mpv", "vlc" -> R.string.renderer_render_resolution_auto_vulkan_hint
+                else -> R.string.renderer_render_resolution_auto_hint
+            }
         }))
         ImageHint(stringResource(R.string.settings_defaults_hint))
-        if (mpv) {
+        if (backend == "mpv") {
             Text(stringResource(R.string.renderer_sdr_curve),
                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
             val curves = sdrCurveChoices()
