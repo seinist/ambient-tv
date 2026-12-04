@@ -14,6 +14,51 @@ mod spirv_cache;
 use hdr_stats::{HdrWindow,HdrResult,HdrTrack,StatsJob,StatsPipelines,HdrScene,SceneResult,TwoPass,LegacySceneResult};
 
 const MAX_PHASES:usize=8;
+/// Timestamps per pair: analyse start, after motion, after quality, then
+/// before/after each synthesized phase (diagnostics only, see gpu_timing).
+const TIMESTAMP_QUERIES:u32=3+2*MAX_PHASES as u32;
+/// GPU time per resident stage, from timestamps of retired pairs. Logged
+/// every 10 s on Android; never read back before the pair's fence signaled.
+mod gpu_timing{
+    use std::time::{Duration,Instant};
+    #[derive(Default)]
+    pub(super) struct Acc{pairs:u32,frames:u32,motion:f64,quality:f64,synthesis:f64,max_pair:f64,since:Option<Instant>,reports:u32}
+    impl Acc{
+        /// Stage durations in milliseconds for one retired pair.
+        pub(super) fn record(&mut self,motion:f64,quality:f64,synthesis:f64,frames:u32)->Option<String>{
+            let now=Instant::now();
+            let since=*self.since.get_or_insert(now);
+            self.pairs+=1;self.frames+=frames;self.motion+=motion;self.quality+=quality;self.synthesis+=synthesis;
+            self.max_pair=self.max_pair.max(motion+quality+synthesis);
+            let elapsed=now.duration_since(since);
+            if elapsed<Duration::from_secs(10)||self.reports>=360{return None;}
+            let pairs=f64::from(self.pairs);
+            let busy=(self.motion+self.quality+self.synthesis)/elapsed.as_secs_f64();
+            let line=format!("SVP GPU timing over {:.1} s: {} pairs, {} synthesized frames; motion={:.2} quality={:.2} ms/pair, \
+                synthesis={:.2} ms/frame, max pair={:.2} ms, SVP GPU busy={:.0} ms/s",elapsed.as_secs_f64(),self.pairs,self.frames,
+                self.motion/pairs,self.quality/pairs,if self.frames>0{self.synthesis/f64::from(self.frames)}else{0.0},
+                self.max_pair,busy);
+            *self=Acc{reports:self.reports+1,since:Some(now),..Acc::default()};
+            Some(line)
+        }
+    }
+    pub(super) fn log(line:String){
+        #[cfg(target_os="android")]
+        crate::mediacodec_reader::log_timing(line);
+        #[cfg(not(target_os="android"))]
+        let _=line;
+    }
+    #[test]
+    fn reports_averages_once_per_interval(){
+        let mut a=Acc::default();
+        assert!(a.record(1.0,2.0,3.0,2).is_none());
+        a.since=Some(Instant::now()-Duration::from_secs(11));
+        let line=a.record(3.0,4.0,5.0,2).unwrap();
+        assert!(line.contains("2 pairs, 4 synthesized frames; motion=2.00 quality=3.00 ms/pair, synthesis=2.00 ms/frame, max pair=12.00 ms"),"{line}");
+        assert_eq!(a.pairs,0);
+        assert!(a.record(1.0,1.0,1.0,1).is_none());
+    }
+}
 const MAX_HELD_IMAGES:usize=5;
 const MAX_IN_FLIGHT:u32=4;
 const MAX_PIXELS:u64=3840*2160;
@@ -484,8 +529,53 @@ impl Drop for Pipeline{
         self.device.destroy_descriptor_set_layout(self.set,None);
     }}
 }
+/// Timestamp period (ns per tick) and valid-bit mask for diagnostics. The
+/// caller's queue family is unknown here: use the smallest valid-bit count of
+/// all compute-capable families, and none at all if one lacks timestamps.
+fn timestamp_config(instance:&ash::Instance,physical:vk::PhysicalDevice,limits:&vk::PhysicalDeviceLimits)->Option<(f64,u64)>{
+    if limits.timestamp_compute_and_graphics!=vk::TRUE||limits.timestamp_period<=0.0{return None;}
+    let families=unsafe{instance.get_physical_device_queue_family_properties(physical)};
+    let bits=families.iter().filter(|f|f.queue_flags.contains(vk::QueueFlags::COMPUTE))
+        .map(|f|f.timestamp_valid_bits).min()?;
+    if bits==0{return None;}
+    Some((f64::from(limits.timestamp_period),if bits>=64{u64::MAX}else{(1u64<<bits)-1}))
+}
+/// Driver pipeline cache for one engine construction, persisted in the app's
+/// private cache directory ("resident" slot of pipeline_cache.rs). The SPIR-V
+/// and pipelines are unchanged; only the driver's compiled binaries are reused,
+/// keyed by vendor, device, driver version and pipelineCacheUUID. The driver
+/// validates the header itself and ignores incompatible data.
+struct DiskPipelineCache{device:ash::Device,cache:vk::PipelineCache,key:String,loaded:Vec<u8>}
+impl DiskPipelineCache{
+    const SLOT:&'static str="resident";
+    fn open(instance:&ash::Instance,physical:vk::PhysicalDevice,device:&ash::Device)->Self{
+        let p=unsafe{instance.get_physical_device_properties(physical)};
+        let uuid:String=p.pipeline_cache_uuid.iter().map(|b|format!("{b:02x}")).collect();
+        let key=format!("resident:{:08x}:{:08x}:{:08x}:{uuid}",p.vendor_id,p.device_id,p.driver_version);
+        let loaded=crate::pipeline_cache::load_slot(Self::SLOT,&key).unwrap_or_default();
+        let create=|data:&[u8]|unsafe{device.create_pipeline_cache(&vk::PipelineCacheCreateInfo::default().initial_data(data),None)};
+        // Optional acceleration: a rejected blob or a failed cache never blocks compilation.
+        let cache=create(&loaded).or_else(|_|if loaded.is_empty(){Err(vk::Result::ERROR_UNKNOWN)}else{create(&[])})
+            .unwrap_or(vk::PipelineCache::null());
+        Self{device:device.clone(),cache,key,loaded}
+    }
+    fn handle(&self)->vk::PipelineCache{self.cache}
+    /// Write back only when the driver added binaries (first run, new driver).
+    fn persist(&self){
+        if self.cache==vk::PipelineCache::null(){return;}
+        if let Ok(data)=unsafe{self.device.get_pipeline_cache_data(self.cache)}{
+            if !data.is_empty()&&data!=self.loaded{let _=crate::pipeline_cache::store_slot(Self::SLOT,&self.key,&data);}
+        }
+    }
+}
+impl Drop for DiskPipelineCache{
+    fn drop(&mut self){unsafe{self.device.destroy_pipeline_cache(self.cache,None);}}
+}
 impl Pipeline{
     fn new(device:&ash::Device,types:&[vk::DescriptorType],words:&[u32],entry:&std::ffi::CStr)->Result<Self>{
+        Self::new_cached(device,vk::PipelineCache::null(),types,words,entry)
+    }
+    fn new_cached(device:&ash::Device,cache:vk::PipelineCache,types:&[vk::DescriptorType],words:&[u32],entry:&std::ffi::CStr)->Result<Self>{
         let mut p=Self{device:device.clone(),set:vk::DescriptorSetLayout::null(),
             layout:vk::PipelineLayout::null(),pipeline:vk::Pipeline::null()};
         let bindings=types.iter().enumerate().map(|(i,&t)|vk::DescriptorSetLayoutBinding::default()
@@ -499,8 +589,16 @@ impl Pipeline{
                 .push_constant_ranges(&ranges),None).map_err(err)?;
             let shader=device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(words),None).map_err(err)?;
             let stage=vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(shader).name(entry);
-            let result=device.create_compute_pipelines(vk::PipelineCache::null(),
-                &[vk::ComputePipelineCreateInfo::default().stage(stage).layout(p.layout)],None);
+            let info=[vk::ComputePipelineCreateInfo::default().stage(stage).layout(p.layout)];
+            let result=match device.create_compute_pipelines(cache,&info,None){
+                // Drop only the optional cache on memory pressure; one ordinary retry.
+                Err((partial,vk::Result::ERROR_OUT_OF_HOST_MEMORY|vk::Result::ERROR_OUT_OF_DEVICE_MEMORY))
+                    if cache!=vk::PipelineCache::null()=>{
+                    for pipeline in partial{device.destroy_pipeline(pipeline,None);}
+                    device.create_compute_pipelines(vk::PipelineCache::null(),&info,None)
+                },
+                result=>result,
+            };
             device.destroy_shader_module(shader,None);
             p.pipeline=match result{
                 Ok(pipelines)=>pipelines[0],
@@ -536,10 +634,11 @@ impl Pipeline{
 // its exact submission fence retires. Cache only fully initialized bundles.
 struct PairResources{
     device:ash::Device,pool:vk::DescriptorPool,field:vk::Buffer,
-    memory:vk::DeviceMemory,sets:Vec<vk::DescriptorSet>,
+    memory:vk::DeviceMemory,sets:Vec<vk::DescriptorSet>,queries:vk::QueryPool,
 }
 impl Drop for PairResources{
     fn drop(&mut self){unsafe{
+        self.device.destroy_query_pool(self.queries,None);
         self.device.destroy_descriptor_pool(self.pool,None);
         self.device.destroy_buffer(self.field,None);
         self.device.free_memory(self.memory,None);
@@ -665,6 +764,9 @@ struct Core{
     lost:AtomicBool,
     stats_supported:bool,
     stats:Mutex<Option<Arc<StatsPipelines>>>,stats_idle:Mutex<Vec<StatsJob>>,
+    /// Nanoseconds per timestamp tick and valid-bit mask; None without
+    /// timestampComputeAndGraphics.
+    timestamps:Option<(f64,u64)>,timing:Mutex<gpu_timing::Acc>,
 }
 pub struct VulkanResident(Arc<Core>);
 #[cfg(target_os="android")]
@@ -709,6 +811,8 @@ pub struct VulkanPair{
     rgb_outputs:[vk::ImageView;MAX_PHASES],
     hdr_jobs:[Option<StatsJob>;MAX_PHASES],
     fence:vk::Fence,
+    /// Diagnostics: timestamp pool and the queries recorded into it.
+    queries:vk::QueryPool,stamped:AtomicU32,
     #[cfg(target_os="android")]
     ahb_inputs:Option<[*const crate::ahb_vulkan::Job;4]>,
 }
@@ -718,6 +822,7 @@ impl Drop for VulkanPair{
             self.core.adjacent.lock().unwrap_or_else(|e|e.into_inner()).recording=false;
         }
         let d=&self.core.device;
+        d.destroy_query_pool(self.queries,None);
         d.destroy_descriptor_pool(self.pool,None);
         d.destroy_buffer(self.field,None);
         d.free_memory(self.memory,None);
@@ -748,6 +853,7 @@ impl VulkanPair{
         let mut p=Self{core,pool:vk::DescriptorPool::null(),field:vk::Buffer::null(),
             memory:vk::DeviceMemory::null(),sets:Vec::new(),command,a,b,phases:0,prepared_mask:None,extended:Vec::new(),auxiliary,cached_extended:false,adjacent_publish:None,dynamic_scene:false,
             rgb_outputs:[vk::ImageView::null();MAX_PHASES],hdr_jobs:std::array::from_fn(|_|None),fence:vk::Fence::null(),
+            queries:vk::QueryPool::null(),stamped:AtomicU32::new(0),
             #[cfg(target_os="android")]
             ahb_inputs:None};
         let cached=p.core.idle.lock().unwrap_or_else(|e|e.into_inner()).pop();
@@ -756,7 +862,13 @@ impl VulkanPair{
             p.field=std::mem::replace(&mut cached.field,vk::Buffer::null());
             p.memory=std::mem::replace(&mut cached.memory,vk::DeviceMemory::null());
             p.sets=std::mem::take(&mut cached.sets);
+            p.queries=std::mem::replace(&mut cached.queries,vk::QueryPool::null());
             return Ok(p);
+        }
+        // Optional diagnostics: a pool that cannot be created disables timing for this pair.
+        if p.core.timestamps.is_some(){
+            p.queries=unsafe{p.core.device.create_query_pool(&vk::QueryPoolCreateInfo::default()
+                .query_type(vk::QueryType::TIMESTAMP).query_count(TIMESTAMP_QUERIES),None)}.unwrap_or(vk::QueryPool::null());
         }
         let c=&p.core;
         let d=&c.device;
@@ -804,7 +916,33 @@ impl VulkanPair{
             field:std::mem::replace(&mut self.field,vk::Buffer::null()),
             memory:std::mem::replace(&mut self.memory,vk::DeviceMemory::null()),
             sets:std::mem::take(&mut self.sets),
+            queries:std::mem::replace(&mut self.queries,vk::QueryPool::null()),
         });
+    }
+    unsafe fn stamp(&self,query:u32){
+        if self.queries==vk::QueryPool::null()||query>=TIMESTAMP_QUERIES{return;}
+        unsafe{
+            if self.stamped.load(Ordering::Relaxed)==0{
+                self.core.device.cmd_reset_query_pool(self.command,self.queries,0,TIMESTAMP_QUERIES);
+            }
+            self.core.device.cmd_write_timestamp(self.command,vk::PipelineStageFlags::BOTTOM_OF_PIPE,self.queries,query);
+        }
+        self.stamped.fetch_or(1<<query,Ordering::Relaxed);
+    }
+    /// After the pair's fence signaled: fold its stage times into the log.
+    fn collect_timing(&self){
+        let Some((period,mask))=self.core.timestamps else{return;};
+        let phases=self.phases.min(MAX_PHASES) as u32;
+        let count=3+2*phases;
+        if self.queries==vk::QueryPool::null()||phases==0||self.stamped.load(Ordering::Relaxed)!=(1u32<<count)-1{return;}
+        let mut ticks=[0u64;TIMESTAMP_QUERIES as usize];
+        if unsafe{self.core.device.get_query_pool_results(self.queries,0,&mut ticks[..count as usize],
+            vk::QueryResultFlags::TYPE_64)}.is_err(){return;}
+        let ms=|a:u64,b:u64|(b.wrapping_sub(a)&mask) as f64*period/1e6;
+        let synthesis=(0..phases as usize).map(|i|ms(ticks[3+2*i],ticks[4+2*i])).sum();
+        let line=self.core.timing.lock().unwrap_or_else(|e|e.into_inner())
+            .record(ms(ticks[0],ticks[1]),ms(ticks[1],ticks[2]),synthesis,phases);
+        if let Some(line)=line{gpu_timing::log(line);}
     }
     // One driver call per descriptor set, with stack-backed write
     // storage. No per-binding update or heap allocation on each phase.
@@ -825,6 +963,7 @@ impl VulkanPair{
         unsafe{self.core.device.update_descriptor_sets(&writes[..images.len()+1],&[]);}
     }
     unsafe fn analyse(&self){
+        unsafe{self.stamp(0);}
         let c=&self.core;
         let set=self.sets[0];
         self.descriptors(set,&[(0,self.a.y,vk::DescriptorType::SAMPLED_IMAGE),
@@ -852,6 +991,7 @@ impl VulkanPair{
                 c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
             }
+            self.stamp(1);
             if let Some((quality,scene,snapshot))=&c.quality{
                 let set=self.sets[MAX_PHASES+1];
                 let [ay,au,av]=self.a.views();let [by,bu,bv]=self.b.views();
@@ -875,6 +1015,7 @@ impl VulkanPair{
                 c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
             }
+            self.stamp(2);
         }
     }
     unsafe fn prepare_masks(&mut self,phase:f32)->u32{
@@ -928,11 +1069,14 @@ impl VulkanPair{
             (3,by,sampled),(4,bu,sampled),(5,bv,sampled),(7,output,vk::DescriptorType::STORAGE_IMAGE)],6);
         let phase=if self.core.algorithm.load(Ordering::Acquire)!=0{(phase*256.0).round()/256.0}else{phase};
         let flags=if self.a.rgb(){64}else{self.a.nv12|(self.b.nv12<<1)|(self.a.chroma_location<<2)|(self.b.chroma_location<<4)};
+        let query=3+2*self.phases as u32;
+        unsafe{self.stamp(query);}
         let algo=unsafe{self.prepare_masks(phase)};
         let c=&self.core;
         let scene=if self.dynamic_scene{8192}else{0};
         unsafe{c.synthesis.dispatch(self.command,set,[phase.to_bits(),flags|algo|scene,matrix,c.width|(c.height<<16)],
             c.width.div_ceil(8),c.height.div_ceil(8));}
+        unsafe{self.stamp(query+1);}
         self.rgb_outputs[self.phases]=output;
         self.phases+=1;
         Ok(())
@@ -1003,8 +1147,10 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
         }else{vk::FormatFeatureFlags::SAMPLED_IMAGE};
         if !f.optimal_tiling_features.contains(needed){return Err("resident image format unsupported".into());}
     }
+    let disk=DiskPipelineCache::open(instance,physical,&device);
+    let cache=disk.handle();
     let motion_words=if let Some(t)=tuning{tuned_motion_spirv(mode,t)?}else if mode==0{motion_spirv()?}else{high_motion_spirv(mode)?};
-    let motion=Pipeline::new(&device,&[vk::DescriptorType::SAMPLED_IMAGE,vk::DescriptorType::SAMPLED_IMAGE,
+    let motion=Pipeline::new_cached(&device,cache,&[vk::DescriptorType::SAMPLED_IMAGE,vk::DescriptorType::SAMPLED_IMAGE,
         vk::DescriptorType::STORAGE_BUFFER],&motion_words,c"analyse")?;
     let mut types=vec![vk::DescriptorType::SAMPLED_IMAGE;6];
     types.push(vk::DescriptorType::STORAGE_BUFFER);
@@ -1013,26 +1159,31 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
         if let Some(t)=tuning{spirv(&tuned_synthesis(SYNTHESIS,t,0)?,"@group(0) @binding(8) var<uniform> params:vec4u;","synthesize")?}
         else{synthesis_spirv()?}
     }else if mode>=4{raw_synthesis_config(mode,tuning)?}else{high_synthesis_config(mode,tuning)?};
-    let synthesis=Pipeline::new(&device,&types,&synthesis_words,c"synthesize")?;
+    let synthesis=Pipeline::new_cached(&device,cache,&types,&synthesis_words,c"synthesize")?;
     let quality=if let Some(t)=tuning{
         let mut types=vec![vk::DescriptorType::SAMPLED_IMAGE;6];types.push(vk::DescriptorType::STORAGE_BUFFER);
         let w=weights.unwrap_or_else(||ResidentSearchWeights::legacy(t));
-        Some((Pipeline::new(&device,&types,quality_spirv_weighted(mode,t,w,"analyse")?.as_ref(),c"analyse")?,
-            Pipeline::new(&device,&types,quality_spirv_weighted(mode,t,w,"scene")?.as_ref(),c"scene")?,
-            Pipeline::new(&device,&types,quality_spirv_weighted(mode,t,w,"snapshot")?.as_ref(),c"snapshot")?))
+        Some((Pipeline::new_cached(&device,cache,&types,quality_spirv_weighted(mode,t,w,"analyse")?.as_ref(),c"analyse")?,
+            Pipeline::new_cached(&device,cache,&types,quality_spirv_weighted(mode,t,w,"scene")?.as_ref(),c"scene")?,
+            Pipeline::new_cached(&device,cache,&types,quality_spirv_weighted(mode,t,w,"snapshot")?.as_ref(),c"snapshot")?))
     }else{None};
     let masks=if let Some(t)=tuning{
         let mut types=vec![vk::DescriptorType::SAMPLED_IMAGE;6];types.push(vk::DescriptorType::STORAGE_BUFFER);
-        Some([Pipeline::new(&device,&types,mask_spirv(mode,t,"clear")?.as_ref(),c"clear")?,
-            Pipeline::new(&device,&types,mask_spirv(mode,t,"scatter")?.as_ref(),c"scatter")?,
-            Pipeline::new(&device,&types,mask_spirv(mode,t,"finish")?.as_ref(),c"finish")?])
+        Some([Pipeline::new_cached(&device,cache,&types,mask_spirv(mode,t,"clear")?.as_ref(),c"clear")?,
+            Pipeline::new_cached(&device,cache,&types,mask_spirv(mode,t,"scatter")?.as_ref(),c"scatter")?,
+            Pipeline::new_cached(&device,cache,&types,mask_spirv(mode,t,"finish")?.as_ref(),c"finish")?])
     }else{None};
+    // Every pipeline of this engine is built; persist new driver binaries once.
+    disk.persist();
+    drop(disk);
     Ok(VulkanResident(Arc::new(Core{device,memory,motion,synthesis,quality,tuning,masks,algorithm:AtomicU32::new(0),width,height,gw,gh,field_size,mode,in_flight:AtomicU32::new(0),aux_in_flight:AtomicU32::new(0),idle:Mutex::new(Vec::new()),held_idle:Mutex::new(Vec::new()),held_field:Mutex::new(Vec::new()),adjacent:Mutex::new(AdjacentCache::default()),held_source_ids:Mutex::new(None),lost:AtomicBool::new(false),
         stats_supported:matches!(mode,1..=3)&&limits.max_per_stage_descriptor_storage_buffers>=4&&
             limits.max_storage_buffer_range>=100001*4*3&&
             u64::from(limits.max_storage_buffer_range)>=4*(3*100001+u64::from(width.div_ceil(5))*u64::from(height.div_ceil(5))+1)&&
             (width.div_ceil(5)*height.div_ceil(5)).div_ceil(256)<=limits.max_compute_work_group_count[0],
         stats:Mutex::new(None),stats_idle:Mutex::new(Vec::new()),
+        timestamps:timestamp_config(instance,physical,&limits),
+        timing:Mutex::new(gpu_timing::Acc::default()),
         #[cfg(test)]
         held_hits:AtomicU32::new(0),
         #[cfg(test)]
@@ -2045,7 +2196,7 @@ pub unsafe extern "C" fn ambient_svp_vk_release(pair:*mut VulkanPair)->i32{
     // Do not probe a dead device or recycle any of its resources.
     if p.core.lost.load(Ordering::Acquire){unsafe{drop(Box::from_raw(pair))};return 1;}
     match unsafe{p.core.device.get_fence_status(p.fence)}{
-        Ok(true)=>{let mut p=unsafe{Box::from_raw(pair)};p.recycle();drop(p);1}
+        Ok(true)=>{let mut p=unsafe{Box::from_raw(pair)};p.collect_timing();p.recycle();drop(p);1}
         Ok(false)=>0,
         // A confirmed lost device no longer executes the submission.
         Err(vk::Result::ERROR_DEVICE_LOST)=>{p.core.lost.store(true,Ordering::Release);unsafe{drop(Box::from_raw(pair))};1}
