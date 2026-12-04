@@ -828,8 +828,6 @@ class HomeViewModel @Inject constructor(
         if (!keepSnapshot) {
             continueBySystem.clear()
             lastPublication = null
-            homeStartAnchor = null
-            homeStartAnchorEditor = null
             if (_uiState.value is HomeUiState.Loaded) {
                 _uiState.value = HomeUiState.LoadingLibrary
                 _heroContent.value = null
@@ -1028,6 +1026,7 @@ class HomeViewModel @Inject constructor(
         libraryLoading = true
         _refreshing.value = true
         loadJob = viewModelScope.launch {
+            val restoreStarted = android.os.SystemClock.elapsedRealtime()
             mediaRepository.restoreCache()
             // Independent providers may have published a Loaded state while the disk was read.
             // Always merge restored media rows; never make hydration depend on who won first.
@@ -1036,7 +1035,11 @@ class HomeViewModel @Inject constructor(
                 val visible = retainedHomeRows()
                 publishRows(sortCombinedRows(mergeColdStartHomeRows(visible, restored)))
             }
-            if (generation == loadGeneration) coldStartReveal.mediaCacheRestored()
+            if (generation == loadGeneration) {
+                timber.log.Timber.i("Home: media cache read in %d ms (%d rows)",
+                    android.os.SystemClock.elapsedRealtime() - restoreStarted, restored.size)
+                coldStartReveal.mediaCacheRestored()
+            }
 
             if (!availability.hasNetwork()) {
                 failOrContinue(HomeUiState.Offline(activeServerName()))
@@ -1138,11 +1141,12 @@ class HomeViewModel @Inject constructor(
         heldPublication = null
         coldStartReveal.begin(mediaConfigured = appPreferences.isConfigured ||
             appPreferences.isJellyfinConfigured || appPreferences.isEmbyConfigured)
-        startLeadSystems = if (cyclicHomeRows && !plexOnly && !jellyfinOnly && !embyOnly)
-            appPreferences.homeRows.filter { it.enabled }.map { it.system }.distinct() else emptyList()
         coldStartRevealJob = viewModelScope.launch {
-            do { delay(HomeColdStartReveal.STEP_MS) } while (
-                !coldStartReveal.advance(HomeColdStartReveal.STEP_MS, startPending = homeStartDecisionPending()))
+            do { delay(HomeColdStartReveal.STEP_MS) } while (!coldStartReveal.advance(HomeColdStartReveal.STEP_MS))
+            val held = heldPublication?.first
+            timber.log.Timber.i("Home cold start: first paint after %d ms (%s; %d rows held: %s)",
+                coldStartReveal.elapsed, coldStartReveal.reason, held?.size ?: 0,
+                held?.joinToString(limit = 12) { it.id }.orEmpty())
             flushColdStartReveal()
         }
     }
@@ -2780,51 +2784,6 @@ class HomeViewModel @Inject constructor(
             availability.serverOffline(com.ambient.tv.livetv.liveTvHostSource(sourceId, system)))
     }
 
-    /** Editor position where this visit's TV ring starts; fixed until Home is entered anew. */
-    private var homeStartAnchor: Int? = null
-    private var homeStartAnchorEditor: List<String>? = null
-
-    /** Set by the screen: the TV Home is a ring (rotation keeps neighbours), phones are a list. */
-    internal var cyclicHomeRows = false
-
-    /**
-     * Whether a visit may not open on this system's rows: offline, or a server that has not
-     * confirmed it is online by the time the start is chosen. After the bounded wait in
-     * [homeStartDecisionPending] a server still checking is almost always asleep (TVHeadend on
-     * the same sleeping machine is often still "checking" when Plex already wakes it).
-     */
-    private fun homeSystemUnusable(system: String, offline: Set<String>): Boolean {
-        if (system in offline) return true
-        return homeServerState(system)?.let { it !is ServerConnectionState.Online } == true
-    }
-
-    private fun homeServerState(system: String): ServerConnectionState? = when (system) {
-        HomeRowDefinition.SYSTEM_PLEX -> connectionManager.state.value
-        HomeRowDefinition.SYSTEM_JELLYFIN -> jellyfinConnectionManager.state.value
-        HomeRowDefinition.SYSTEM_EMBY -> embyConnectionManager.state.value
-        HomeRowDefinition.SYSTEM_TVHEADEND -> tvheadendConnectionManager.state.value
-        else -> null
-    }
-
-    /** Home row systems in editor order, captured when the first paint starts to be held. */
-    private var startLeadSystems: List<String> = emptyList()
-
-    /**
-     * The first paint may wait (see [HomeColdStartReveal.START_CAP_MS]) while the server of the
-     * leading Home rows is still being checked: whether a visit opens on its rows depends on it.
-     * Servers already known asleep are skipped; a web or local row, or no network, decides now.
-     */
-    private fun homeStartDecisionPending(): Boolean {
-        if (homeStartAnchor != null || startLeadSystems.isEmpty() || !availability.hasNetwork()) return false
-        for (system in startLeadSystems) {
-            if (!homeSystemActive(system)) continue
-            val state = homeServerState(system) ?: return false
-            if (homeConnectionUnusable(state)) continue
-            return homeConnectionPending(state)
-        }
-        return false
-    }
-
     private fun homeTvReadUnconfirmed(sourceId: String): Boolean =
         availability.browseUnconfirmed(com.ambient.tv.livetv.liveTvHostSource(sourceId, sourceId.substringBefore(':')))
 
@@ -2963,27 +2922,8 @@ class HomeViewModel @Inject constructor(
         val tvRowSources = tvRows.keys.filter { ':' in it }.associateWith { key -> "${key.substringAfter(':')}.${if (key.startsWith("recent")) "recent_channels" else "live"}" }
         // Every available shelf is published immediately in editor order. A missing shelf
         // must never hold back an unrelated cached or online system.
-        val editorRowKeys = orderedHomeRowKeys(homeDefinitions, rows.map { it.id },
+        val rowKeys = orderedHomeRowKeys(homeDefinitions, rows.map { it.id },
             shortcuts, tvRows.containsKey("live-tv"), tvRows.containsKey("recent-tv"), tvRowSources)
-        // TV Home is a ring of rows. A new visit opens on the first row that works right now
-        // (a sleeping server's saved shelves are still there, one row up); the ring keeps every
-        // neighbour, and the start stays fixed for the visit so arriving rows never move it.
-        val keySources = homeRowKeySources(rows.map { it.id }, shortcuts, tvRows.containsKey("live-tv"),
-            tvRows.containsKey("recent-tv"), tvRowSources)
-        val keyOrder = homeRowKeyOrder(homeDefinitions, keySources)
-        // A changed Home editor order means the user arranged the rows anew: follow it as is.
-        val editorSignature = homeDefinitions.filter { it.enabled }.map { "${it.system}.${it.contentKey}" }
-        if (editorSignature != homeStartAnchorEditor) {
-            if (homeStartAnchorEditor != null) homeStartAnchor = null
-            homeStartAnchorEditor = editorSignature
-        }
-        if (homeStartAnchor == null && cyclicHomeRows && !plexOnly && !jellyfinOnly && !embyOnly &&
-            (previous == null || previous.rowKeys.isEmpty()) && editorRowKeys.isNotEmpty()) {
-            homeStartAnchor = homeStartRowAnchor(editorRowKeys, keyOrder) { key ->
-                homeSystemUnusable(keySources[key]?.substringBefore('.') ?: key.substringBefore('.'), offlineSystems)
-            }
-        }
-        val rowKeys = if (cyclicHomeRows) rotateHomeRowKeys(editorRowKeys, keyOrder, homeStartAnchor) else editorRowKeys
         val defaultItem = rows.firstNotNullOfOrNull { it.items.firstOrNull() }
         // Initial focus belongs to the first row on screen, which follows rowKeys (the editor
         // order), not the provider order of `rows`.
@@ -3119,6 +3059,17 @@ class HomeViewModel @Inject constructor(
                 initialFocusTarget = HomeInitialFocusTarget.NONE,
             )
         }
+    }
+
+    /**
+     * Focus has landed in Home without an item callback (the Live TV guide/channels tile). The
+     * start request is consumed: rows that arrive later (a media server's shelves above Live TV)
+     * must not move the view and its focus to a new first row, which dropped focus entirely.
+     */
+    fun releaseInitialFocus() {
+        val current = _uiState.value as? HomeUiState.Loaded ?: return
+        if (current.initialFocusTarget == HomeInitialFocusTarget.NONE) return
+        _uiState.value = current.copy(initialFocusTarget = HomeInitialFocusTarget.NONE)
     }
 
     fun onLiveTvFocused(rowId: String, item: HomeLiveTvItem) {
