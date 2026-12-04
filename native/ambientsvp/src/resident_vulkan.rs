@@ -156,6 +156,25 @@ fn high_motion_spirv(mode:u32)->Result<Arc<[u32]>>{
         .replace("i32(scores[0]/128u)","i32(scores[0]/512u)");
     spirv(&source,"@group(0) @binding(3) var<uniform> geometry:vec4u;","analyse")
 }
+/// ARM Mali: the plain search is texture-load bound (~610 ms per pair at 1080p on a
+/// Mali-G57). Sample every 4th instead of every 2nd pixel per 16x16 block (16 instead
+/// of 64 loads per candidate). Candidates, schedule and the cached source samples are
+/// unchanged: y/2*8+x/2 still addresses the same 8x8 cache. The cost normalises by
+/// the sample count, so scores keep their scale.
+/// Measured on the Philips TA1 (1080p, SVP light): motion 610 → 249 ms per pair,
+/// 2.5× as many synthesized frames. Still not real time on that GPU.
+fn sparse_motion_spirv(mode:u32)->Result<Arc<[u32]>>{
+    for anchor in ["y<16;y+=2","x<16;x+=2"]{
+        if MOTION.matches(anchor).count()!=1{return Err("sparse motion shader contract changed".into());}
+    }
+    let mut source=MOTION.replace("y<16;y+=2","y<16;y+=4").replace("x<16;x+=2","x<16;x+=4");
+    if mode!=0{
+        let scale=match mode{1|4=>"65535.0/64.0",2|5=>"65535.0",3=>"1023.0",_=>return Err("unknown high-depth mode".into())};
+        source=source.replace("luminance*255.0",&format!("clamp(luminance*({scale}),0.0,1023.0)"))
+            .replace("sad+=255u;","sad+=1023u;").replace("i32(scores[0]/128u)","i32(scores[0]/512u)");
+    }
+    spirv(&source,"@group(0) @binding(3) var<uniform> geometry:vec4u;","analyse")
+}
 #[cfg(test)]
 fn high_synthesis_spirv(mode:u32)->Result<Arc<[u32]>>{high_synthesis_config(mode,None)}
 fn high_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Arc<[u32]>>{
@@ -1170,7 +1189,9 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
     let started=std::time::Instant::now();create_stage(started,"begin");
     let disk=DiskPipelineCache::open(instance,physical,&device);
     let cache=disk.handle();
-    let motion_words=if let Some(t)=tuning{tuned_motion_spirv(mode,t)?}else if mode==0{motion_spirv()?}else{high_motion_spirv(mode)?};
+    let motion_words=if let Some(t)=tuning{tuned_motion_spirv(mode,t)?}
+        else if properties.vendor_id==VENDOR_ARM{sparse_motion_spirv(mode)?}
+        else if mode==0{motion_spirv()?}else{high_motion_spirv(mode)?};
     let motion=Pipeline::new_cached(&device,cache,&[vk::DescriptorType::SAMPLED_IMAGE,vk::DescriptorType::SAMPLED_IMAGE,
         vk::DescriptorType::STORAGE_BUFFER],&motion_words,c"analyse")?;
     create_stage(started,"motion");

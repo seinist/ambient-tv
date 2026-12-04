@@ -375,3 +375,71 @@ fn probe(@builtin(global_invocation_id) id:vec3u){
         }
     }
 }
+
+/// Share of interior blocks whose forward and reverse vectors equal the true
+/// displacement, for the resident MOTION shader `source` and its causal schedule.
+fn motion_accuracy(source:&str,shift:(i32,i32))->f64{
+    const W:u32=256;const H:u32=128;
+    let (gw,gh)=(W/16,H/16);
+    let (device,queue)=device();
+    let noise=|x:i32,y:i32|->u8{
+        let h=|a:i32,b:i32|((a.wrapping_mul(73856093)^b.wrapping_mul(19349663)) as u32).wrapping_mul(2654435761)>>24;
+        ((h(x/3,y/3)+h(x/7+101,y/7+57)+h(x/13+7,y/13+3))/3) as u8
+    };
+    let texture=|dx:i32,dy:i32|{
+        let mut data=Vec::with_capacity((W*H*4) as usize);
+        for y in 0..H as i32{for x in 0..W as i32{let v=noise(x-dx,y-dy);data.extend_from_slice(&[v,v,v,255]);}}
+        device.create_texture_with_data(&queue,&wgpu::TextureDescriptor{label:None,
+            size:wgpu::Extent3d{width:W,height:H,depth_or_array_layers:1},mip_level_count:1,sample_count:1,
+            dimension:wgpu::TextureDimension::D2,format:wgpu::TextureFormat::Rgba8Unorm,
+            usage:wgpu::TextureUsages::TEXTURE_BINDING,view_formats:&[]},wgpu::util::TextureDataOrder::LayerMajor,&data)
+            .create_view(&Default::default())
+    };
+    let (a,b)=(texture(0,0),texture(shift.0,shift.1));
+    let size=u64::from(gw*gh*2*16);
+    let fields=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:None,
+        contents:&vec![0u8;size as usize],usage:wgpu::BufferUsages::STORAGE|wgpu::BufferUsages::COPY_SRC});
+    let module=device.create_shader_module(wgpu::ShaderModuleDescriptor{label:None,source:wgpu::ShaderSource::Wgsl(source.into())});
+    let compute=pipeline(&device,&module,None,"analyse");
+    let layout=compute.get_bind_group_layout(0);
+    let mut passes:Vec<(u32,u32,u32)>=vec![(0,gw,gh*2),(1<<30,gw,gh*2),((1<<30)|(1<<29),gw,gh*2)];
+    for wave in 0..gw+2*(gh-1){
+        let groups=super::causal_wave_groups(gw,gh,wave);
+        if groups>0{passes.push(((1<<28)|(wave<<16),groups,2));}
+    }
+    let mut encoder=device.create_command_encoder(&Default::default());
+    for &(mode,x,y) in &passes{
+        let uniform=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:None,
+            contents:&bytes(&[W as i32,H as i32,gw as i32,(gh|mode) as i32]),usage:wgpu::BufferUsages::UNIFORM});
+        let group=device.create_bind_group(&wgpu::BindGroupDescriptor{label:None,layout:&layout,entries:&[
+            wgpu::BindGroupEntry{binding:0,resource:wgpu::BindingResource::TextureView(&a)},
+            wgpu::BindGroupEntry{binding:1,resource:wgpu::BindingResource::TextureView(&b)},
+            wgpu::BindGroupEntry{binding:2,resource:fields.as_entire_binding()},
+            wgpu::BindGroupEntry{binding:3,resource:uniform.as_entire_binding()}]});
+        let mut pass=encoder.begin_compute_pass(&Default::default());
+        pass.set_pipeline(&compute);pass.set_bind_group(0,&group,&[]);pass.dispatch_workgroups(x,y,1);
+    }
+    let field=read(&device,&queue,encoder,&fields,size);
+    let count=(gw*gh) as usize;let (mut good,mut total)=(0,0);
+    for y in 1..gh-1{for x in 1..gw-1{
+        let i=(y*gw+x) as usize;total+=2;
+        if (field[i*4],field[i*4+1])==shift{good+=1;}
+        if (field[(count+i)*4],field[(count+i)*4+1])==(-shift.0,-shift.1){good+=1;}
+    }}
+    f64::from(good)/f64::from(total)
+}
+
+#[test]
+#[ignore="requires Vulkan, including Mesa software Vulkan"]
+fn sparse_motion_sampling_keeps_vector_accuracy(){
+    let sparse=crate::resident::MOTION.replace("y<16;y+=2","y<16;y+=4").replace("x<16;x+=2","x<16;x+=4");
+    for shift in [(5,-3),(11,-7),(23,14)]{
+        let dense=motion_accuracy(crate::resident::MOTION,shift);
+        let thin=motion_accuracy(&sparse,shift);
+        eprintln!("shift {shift:?}: dense {:.1} %, sparse {:.1} %",dense*100.0,thin*100.0);
+        // Small motion must stay exact; large motion may lose some exact vectors (82.7 → 60.7 %
+        // at 23,14 on this 3-pixel texture), the price of 2.5× faster search on Mali-G57.
+        if shift.0.abs()<16{assert!(thin+0.05>=dense,"sparse sampling lost accuracy at {shift:?}: {thin} < {dense}");}
+        else{assert!(thin>=0.5,"sparse sampling lost too much at {shift:?}: {thin}");}
+    }
+}
