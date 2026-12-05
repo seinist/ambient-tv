@@ -483,6 +483,17 @@ other kind (`UpdateManifest.kt`). Modular APKs are named
 builds only them (release key, no local key); the release workflow runs it when
 `modular` is ticked.
 
+## CI check of a real Modular build
+
+The `modular-build` job in PR checks builds the Full and the Modular release APK for arm64 in two
+separate Gradle runs, as the release does, with LibretroDroid, projectM and SVP. With the
+release's own packaging code it cuts every engine the Full APK contains into a package and
+checks (`scripts/check_modular_build.py`): an external engine leaves no library or data in the
+Modular APK; every library a package pins by hash is in the Modular APK with exactly that hash
+(or in another external package); embedded engines and all other libraries are identical in
+both APKs. It runs when build files, native sources, the packaging scripts or the module code
+change. MPV, FFmpeg, VLC, Moonlight and the Spotify receiver are not built there.
+
 ## Security review of the loading path (2026-12-04)
 
 Reviewed line by line: `SystemModuleChannel`, `SystemModuleStore`,

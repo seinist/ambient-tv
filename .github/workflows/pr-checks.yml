@@ -4,6 +4,8 @@ name: PR checks
 # Packaging an APK needs native libraries that only ./build.sh produces (mpv/FFmpeg,
 # Spotify, projectM, SVP), so this job stops at compile + unit tests; the full native
 # release workflow calls ./build.sh to build and package those libraries.
+# Exception: modular-build packages one ABI with projectM and SVP to compare a Modular APK
+# with its Full APK, only when files that decide their contents change.
 
 on:
   pull_request:
@@ -31,6 +33,7 @@ jobs:
     outputs:
       native: ${{ steps.detect.outputs.native }}
       slang: ${{ steps.detect.outputs.slang }}
+      modular: ${{ steps.detect.outputs.modular }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -53,7 +56,7 @@ jobs:
               :
             else
               echo "::warning::PR merge diff unavailable; running all game checks"
-              printf 'native=true\nslang=true\n' >> "$GITHUB_OUTPUT"
+              printf 'native=true\nslang=true\nmodular=true\n' >> "$GITHUB_OUTPUT"
               exit 0
             fi
           elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
@@ -69,7 +72,68 @@ jobs:
           if grep -Eq '^(shader_packs/|app/src/main/assets/games/slang/|app/src/main/java/com/ambient/tv/games/GameShaderPack|app/src/main/java/com/ambient/tv/games/GameShaderNativeGraph|app/src/main/java/com/ambient/tv/ui/games/|scripts/(build_advanced_game_shader_pack\.py|game_shader_hdr_graphs\.py|shader_pack_jvm_check/|native_libretro_vulkan/|host_vulkan_stubs/|native_game_vulkan_slang_test\.cpp|test_game_vulkan_slang\.py|patches/(libretrodroid|librashader)/|build_librashader_android\.sh|apply_librashader_patches\.py|librashader_publication\.py|check_elf_page_alignment\.py|tests/test_librashader_publication\.py|check_game_slang\.py|tests/test_check_game_slang\.py|test_librashader_preset_api\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
             slang=true
           fi
-          printf 'native=%s\nslang=%s\n' "$native" "$slang" >> "$GITHUB_OUTPUT"
+          # Modular build: what decides which libraries an APK or an engine package contains.
+          modular=false
+          if grep -Eq '^(app/build\.gradle\.kts|settings\.gradle\.kts|build\.sh|gradle/|native/|libretrodroid_wrapper/|app/src/main/java/com/ambient/tv/modules/|scripts/(package_system_modules\.py|check_modular_build\.py|tests/test_check_modular_build\.py|build_projectm_android\.sh|build_svp_android\.sh|fetch_libretrodroid\.sh|patches/libretrodroid/)|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
+            modular=true
+          fi
+          printf 'native=%s\nslang=%s\nmodular=%s\n' "$native" "$slang" "$modular" >> "$GITHUB_OUTPUT"
+
+  # A real Modular build next to its Full build (one ABI, release, two separate Gradle runs as in
+  # the release): the Modular APK must be the Full APK minus the engine packages cut from it, and
+  # every library a package pins by hash must match the Modular APK (docs/system-modules.md).
+  modular-build:
+    needs: games-changes
+    if: needs.games-changes.outputs.modular == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SVP_RUST_TARGET: aarch64-linux-android
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Android platform, NDK and Rust
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$sdkmanager" ] || sdkmanager="$(command -v sdkmanager)"
+          yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$sdkmanager" --channel=3 "platforms;${ANDROID_PLATFORM}" "platforms;android-37.0" "ndk;${NDK_VERSION}" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add --toolchain stable "$SVP_RUST_TARGET"
+          cargo install cargo-ndk --locked
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the engines a release APK needs (arm64)
+        run: |
+          ./scripts/fetch_libretrodroid.sh
+          PROJECTM_ABIS=arm64-v8a bash scripts/build_projectm_android.sh
+          SVP_ABIS=arm64-v8a bash scripts/build_svp_android.sh
+      - name: Full and Modular release APKs
+        run: |
+          set -euo pipefail
+          capture() {
+            shopt -s nullglob
+            local apks=(app/build/outputs/apk/release/*.apk)
+            [[ ${#apks[@]} == 1 ]] || { echo "::error::expected one release APK, got ${#apks[@]}"; exit 1; }
+            cp "${apks[0]}" "$RUNNER_TEMP/$1.apk"
+            rm -f "${apks[@]}"
+          }
+          ./gradlew --no-daemon :app:packageRelease -PAPK_ABI=arm64 -PMODULE_PACKAGING=full --console=plain
+          capture full
+          ./gradlew --no-daemon :app:packageRelease -PAPK_ABI=arm64 -PMODULE_PACKAGING=modular --console=plain
+          capture modular
+          external="$(sed -n 's/.*String EXTERNAL_MODULES = "\(.*\)";.*/\1/p' app/build/generated/source/buildConfig/release/com/ambient/tv/BuildConfig.java)"
+          echo "EXTERNAL_MODULES=$external" >> "$GITHUB_ENV"
+          ls -l "$RUNNER_TEMP"/*.apk
+      - name: Modular APK = Full APK minus the engine packages
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_check_modular_build.py'
+          python3 scripts/check_modular_build.py --full "$RUNNER_TEMP/full.apk" --modular "$RUNNER_TEMP/modular.apk" \
+            --external "$EXTERNAL_MODULES"
 
   core-policy:
     runs-on: ubuntu-latest
