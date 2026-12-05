@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">A transmissão ao vivo ainda não começou</string>
+    <string name="youtube_live_planned">Agendada</string>
+    <string name="youtube_live_start_at">Agendada: %1$s</string>
+    <string name="youtube_live_countdown">Começa em %1$s</string>
+    <string name="youtube_live_delayed">A transmissão ainda não começou. O horário de início programado já passou.</string>
+    <string name="youtube_live_unknown_time">A transmissão ainda não está ao vivo. Não há horário de início disponível.</string>
+    <string name="youtube_live_wait">Aguardar início</string>
+    <string name="youtube_live_stop_waiting">Parar de aguardar</string>
+    <string name="youtube_live_check">Verificar novamente</string>
+    <string name="youtube_live_checking">Verificando transmissão…</string>
+    <string name="youtube_live_waiting_hint">Enquanto esta tela estiver aberta, verificamos a cada 30 segundos e reproduzimos quando a transmissão estiver disponível.</string>
+    <string name="youtube_live_check_failed">Não foi possível verificar a transmissão. Tente novamente.</string>
+</resources>

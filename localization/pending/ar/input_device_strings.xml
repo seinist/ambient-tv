@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">مظهر وحدة التحكم</string>
+    <string name="input_device_model_hint">اضبط الصورة وتسميات الأزرار لـ %1$s.</string>
+    <string name="input_device_model_auto">تلقائي: %1$s</string>
+    <string name="input_device_model_generic">وحدة تحكم عامة</string>
+    <string name="input_device_model_xbox">عائلة Xbox</string>
+    <string name="input_device_model_playstation">عائلة PlayStation</string>
+    <string name="input_device_model_nintendo">عائلة Nintendo</string>
+    <string name="input_device_phone_offline">مقترن · غير متصل</string>
+    <string name="input_device_phone_connected">متصل</string>
+    <string name="input_device_phone_active">نشط · اللاعب %1$d</string>
+    <string name="input_device_connect_phone">توصيل هاتف</string>
+    <string name="input_device_no_controller">صِل جهازًا أو اقرن هاتفًا لتعيين الأزرار.</string>
+    <string name="input_device_touch_available">لا يوجد جهاز خارجي متصل.</string>
+</resources>

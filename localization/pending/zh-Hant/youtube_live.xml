@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">直播尚未開始</string>
+    <string name="youtube_live_planned">已排程</string>
+    <string name="youtube_live_start_at">預定時間：%1$s</string>
+    <string name="youtube_live_countdown">將在 %1$s 後開始</string>
+    <string name="youtube_live_delayed">直播尚未開始，已超過預定開始時間。</string>
+    <string name="youtube_live_unknown_time">直播尚未開始，目前沒有開始時間。</string>
+    <string name="youtube_live_wait">等待開始</string>
+    <string name="youtube_live_stop_waiting">停止等待</string>
+    <string name="youtube_live_check">重新檢查</string>
+    <string name="youtube_live_checking">正在檢查直播…</string>
+    <string name="youtube_live_waiting_hint">此畫面開啟時，每 30 秒檢查一次，直播可用時自動播放。</string>
+    <string name="youtube_live_check_failed">無法檢查直播。請再試一次。</string>
+</resources>

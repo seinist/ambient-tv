@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">Servicii ale canalului și redare</string>
+    <string name="player_live_tv_timeshift_active">Timeshift activ</string>
+    <string name="player_live_tv_timeshift_unavailable">Timeshift nu este disponibil pentru acest flux.</string>
+    <string name="player_live_tv_timeshift_inactive">Timeshift este activat, dar nu este activ pentru acest flux.</string>
+    <string name="player_live_tv_timeshift_recording">Redai o înregistrare. Timeshift nu poate fi modificat aici.</string>
+    <string name="player_live_tv_switching">Se schimbă canalul…</string>
+    <string name="player_live_tv_buffer_size">Dimensiunea bufferului</string>
+    <string name="player_live_tv_buffer_hint">Schimbarea dimensiunii repornește bufferul Timeshift.</string>
+    <string name="player_live_tv_record_now">Înregistrează programul curent</string>
+    <string name="player_live_tv_record_unavailable">Înregistrarea nu este disponibilă pentru programul curent.</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">Службы канала и воспроизведение</string>
+    <string name="player_live_tv_timeshift_active">Timeshift активен</string>
+    <string name="player_live_tv_timeshift_unavailable">Timeshift недоступен для этого потока.</string>
+    <string name="player_live_tv_timeshift_inactive">Timeshift включён, но не активен для этого потока.</string>
+    <string name="player_live_tv_timeshift_recording">Воспроизводится запись. Изменить Timeshift здесь нельзя.</string>
+    <string name="player_live_tv_switching">Переключение канала…</string>
+    <string name="player_live_tv_buffer_size">Размер буфера</string>
+    <string name="player_live_tv_buffer_hint">Изменение размера перезапускает буфер Timeshift.</string>
+    <string name="player_live_tv_record_now">Записать текущую передачу</string>
+    <string name="player_live_tv_record_unavailable">Запись текущей передачи недоступна.</string>
+</resources>
