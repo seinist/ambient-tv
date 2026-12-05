@@ -86,6 +86,8 @@ mod worker_tests {
 }
 static ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static INTERPOLATED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+// Emitted target-cadence ticks, including intentional copies of static scenes.
+static HOST_TARGET_OUTPUTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static GPU_FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// Process-wide count of engines that became settled; players without per-engine access compare it.
 static SETTLED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1049,6 +1051,7 @@ impl AmbientSvp {
         }
         self.output += 1;
         self.stats.output_frames += 1;
+        HOST_TARGET_OUTPUTS.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
         self.last_output = Some(pts);
         let keep = self.smoother.plan(self.output)[0].saturating_sub(3);
         while self.frames.first_key_value().is_some_and(|(key, _)| *key < keep) {
@@ -1130,6 +1133,10 @@ pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_interpola
 ) -> i64 {
     INTERPOLATED.load(std::sync::atomic::Ordering::Relaxed) as i64
 }
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_hostTargetOutputs(
+    _: *mut std::ffi::c_void, _: *mut std::ffi::c_void,
+) -> i64 { HOST_TARGET_OUTPUTS.load(std::sync::atomic::Ordering::Relaxed) as i64 }
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_settledCount(
     _env: *mut std::ffi::c_void,
