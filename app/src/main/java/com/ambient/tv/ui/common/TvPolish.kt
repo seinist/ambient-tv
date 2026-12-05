@@ -1932,6 +1932,9 @@ fun TvActionButton(
  *    press wraps, so holding Down does not circle through a short list endlessly.
  * 4. [footerFocus]: D-pad Right with nothing further right jumps to the footer's last button
  *    (Back/Close/Cancel). The footer group should cancel Right exits so the walk stops there.
+ *    [rightBoundaryAction] opts a host into explicit horizontal boundary routing, bypassing
+ *    the legacy right-to-last-action shortcut; [downBoundaryAction] handles a fresh press
+ *    at the bottom instead of wrapping. Descendant key handlers keep priority.
  * Uses [onKeyEvent], so children that handle Up/Down/Right themselves (open selectors, text
  * fields, steppers) keep priority.
  *
@@ -2094,7 +2097,8 @@ fun Modifier.tvModalFocus(
                 uiSounds?.playFocus()
                 return@onKeyEvent true
             }
-            val held = !wrapOnRepeat && event.nativeKeyEvent.repeatCount > 0
+            val freshPress = event.nativeKeyEvent.repeatCount == 0
+            val held = !wrapOnRepeat && !freshPress
             wrapping = true
             wrapJob = scope.launch {
                 try {
@@ -2117,7 +2121,7 @@ fun Modifier.tvModalFocus(
                         }
                     }
                     if (direction == FocusDirection.Down && downBoundaryAction != null) {
-                        if (event.nativeKeyEvent.repeatCount == 0 && downBoundaryAction()) uiSounds?.playFocus()
+                        if (freshPress && downBoundaryAction()) uiSounds?.playFocus()
                         return@launch
                     }
                     if (allowUpExit && direction == FocusDirection.Up && focusUpExit()) return@launch

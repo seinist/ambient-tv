@@ -239,6 +239,15 @@ internal val LocalRightPanelReturnFocus = androidx.compose.runtime.staticComposi
 /** A pinned leading footer action requires its own entry route, not a shortcut to Back. */
 private val LocalPanelLeadingFooter = staticCompositionLocalOf<(() -> Boolean)?> { null }
 
+/** A scroll gesture changes the return viewport: never resurrect a pinned/offscreen lazy row. */
+private fun returnFromPanelScrollbar(holder: RightPanelReturnFocus, group: FocusRequester, unchanged: Boolean): Boolean {
+    if (unchanged) {
+        if (holder.target?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true) return true
+        if (runCatching { group.restoreFocusedChild() }.getOrDefault(false)) return true
+    }
+    return runCatching { group.requestFocus(androidx.compose.ui.focus.FocusDirection.Left) }.getOrDefault(false)
+}
+
 /**
  * Left from the scrollbar would otherwise re-enter the body by geometry and pick whatever lies
  * level with the bar. A control marked with this is restored exactly when it was the last focus.
@@ -384,7 +393,8 @@ fun RightSidePanel(
         scrollToTop = if (scrollable) ({ scrollState.scrollTo(0) }) else null,
         scrollbar = if (overflow) {
             { OverlayScrollbar(scrollState, Modifier.fillMaxHeight().focusRequester(scrollbarFocus),
-                contentFocus = returnFocus.target ?: scrollbarContentFocus, allowRightExit = footerStart == null) }
+                contentFocus = scrollbarContentFocus, allowRightExit = footerStart == null,
+                restoreContent = { unchanged -> returnFromPanelScrollbar(returnFocus, scrollbarContentFocus, unchanged) }) }
         } else null,
         canScrollBackward = scrollable && scrollState.canScrollBackward,
         canScrollForward = scrollable && scrollState.canScrollForward,
@@ -402,7 +412,7 @@ fun RightSidePanel(
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .focusRequester(scrollbarContentFocus)
-                .focusProperties { onExit = { if (enterFooter != null) scrollbarContentFocus.saveFocusedChild() } }
+                .focusProperties { onExit = { scrollbarContentFocus.saveFocusedChild() } }
                 .focusGroup()
                 // Any unmarked control taking focus ends the marked one's claim on the return.
                 .onFocusEvent { if (it.hasFocus && !returnFocus.memberFocused) returnFocus.target = null }
@@ -464,7 +474,9 @@ fun RightSideLazyPanel(
         scrollToTop = { listState.scrollToItem(0) },
         scrollToEnd = { listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) },
         scrollbar = if (overflow) {
-            { OverlayLazyScrollbar(listState, Modifier.fillMaxHeight().focusRequester(scrollbarFocus), contentFocus = returnFocus.target ?: scrollbarContentFocus) }
+            { OverlayLazyScrollbar(listState, Modifier.fillMaxHeight().focusRequester(scrollbarFocus),
+                contentFocus = scrollbarContentFocus,
+                restoreContent = { unchanged -> returnFromPanelScrollbar(returnFocus, scrollbarContentFocus, unchanged) }) }
         } else null,
         canScrollBackward = listState.canScrollBackward,
         canScrollForward = listState.canScrollForward,
@@ -487,7 +499,9 @@ fun RightSideLazyPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight()
-                    .focusRequester(scrollbarContentFocus).focusGroup()
+                    .focusRequester(scrollbarContentFocus)
+                    .focusProperties { onExit = { scrollbarContentFocus.saveFocusedChild() } }
+                    .focusGroup()
                     .onFocusEvent { if (it.hasFocus && !returnFocus.memberFocused) returnFocus.target = null }
                     .padding(end = if (overflow) 16.dp else 0.dp)
                     .padding(vertical = 12.dp),
@@ -871,7 +885,6 @@ private fun RightSidePanelChrome(
                 Box(
                     Modifier.weight(1f)
                         .focusRequester(footerStartFocus)
-                        .focusGroup()
                         // The selector owns its open popup; only unhandled keys navigate the
                         // closed footer. Keep each direction local to its actual neighbor.
                         .onKeyEvent { event ->
@@ -886,7 +899,7 @@ private fun RightSidePanelChrome(
                                 Key.DirectionLeft, Key.DirectionDown -> true
                                 else -> false
                             }
-                        },
+                        }.focusGroup(),
                 ) { footerStart() }
             }
             TvActionButton(
