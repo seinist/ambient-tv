@@ -11,11 +11,11 @@ of current catalog pins.
 ```
 
 - **cores-check** reports potential upstream updates.
-- **cores-update** runs source preflight, then builds the proposed catalog
-  revisions for the selected cores, including retained pins. It uses the
-  Android NDK version and the build and verification steps from core CI.
-  Every supported ABI and public profile must pass before it writes any pins.
-  Use the optional core selection to limit build time.
+- **cores-update** runs source preflight for selected cores, including retained
+  pins. It builds cores whose pins change, including melonDS engine-only
+  updates, using the Android NDK version and verification steps from core CI.
+  Every supported ABI and public profile for those cores must pass before it
+  writes any pins. If no pin changes, the update ends after source preflight.
 - **cores-audit** checks the exact pinned revisions, including unchanged pins,
   without resolving moving branch heads or writing the catalog. An unsuccessful
   source audit returns a nonzero exit status. Other selected sources are still

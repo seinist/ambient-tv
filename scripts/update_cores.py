@@ -400,13 +400,16 @@ def main() -> int:
         if retained and audit_core_pins(retained):
             print("Retained core source audit failed; no pins were written.")
             return 1
+    if (changed or engine_changed) and args.apply:
+        build_cores = set(changed)
+        if engine_changed:
+            build_cores.add("melondsds")
         proposed = render_cores(catalog, latest, engine_update)
         try:
-            validate_core_builds(ROOT, json.loads(proposed), {core["core"] for core in selected})
+            validate_core_builds(ROOT, json.loads(proposed), build_cores)
         except (OSError, ValueError) as error:
             print(f"Native core validation failed; no pins were written. {error}", file=sys.stderr)
             return 1
-    if (changed or engine_changed) and args.apply:
         apply_files({path: proposed}, {path: original})
         print("Updated core pins: " + ", ".join(changed + (["melondsds.engine"] if engine_changed else [])))
         print("Review, commit and push to main for signed releases.")
