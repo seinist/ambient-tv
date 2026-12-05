@@ -36,8 +36,8 @@ CHANGES = {
          f"if (!{FEATURE}.nativeAvailable || hostId == null || appId <= 0)"),
     ],
     "app/src/moonlight/java/com/ambient/tv/moonlight/MoonlightStreamEngine.kt": [
-        ("if (!surface.isValid || appId <= 0 || !prefs.moonlightEnabled) return false",
-         "if (!MoonlightFeature.nativeAvailable || !surface.isValid || appId <= 0 || !prefs.moonlightEnabled) return false"),
+        ("if (!surface.isValid || appId <= 0 || !prefs.moonlightEnabled) {",
+         "if (!MoonlightFeature.nativeAvailable || !surface.isValid || appId <= 0 || !prefs.moonlightEnabled) {"),
     ],
     "app/src/moonlight/java/com/ambient/tv/moonlight/MoonlightSystemTransport.kt": [
         ("    val available = true",
@@ -95,9 +95,13 @@ def reconcile(root, check=False):
         content = path.read_text()
         original = content
         for before, after in changes:
-            if content.count(after) == 1:
+            applied = content.count(after)
+            original_count = content.count(before)
+            # Some replacements include the old anchor (e.g. prepended calls).
+            # An extra unpatched copy is drift, even if a patched copy exists.
+            if applied == 1 and original_count == after.count(before):
                 continue
-            if check or content.count(before) != 1:
+            if check or applied or original_count != 1:
                 raise ValueError(f"Moonlight integration anchor requires review: {relative}: {before[:80]}")
             content = content.replace(before, after, 1)
         if original != content:
