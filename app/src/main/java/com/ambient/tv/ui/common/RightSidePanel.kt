@@ -230,20 +230,21 @@ internal val LocalRightPanelScrollbarFocus = androidx.compose.runtime.staticComp
 /** Return ownership belongs to one panel body and its actual Android focus window. */
 internal class RightPanelReturnFocus(val view: android.view.View, private val viewport: () -> Long) {
     private val origin = PanelReturnOrigin<FocusRequester>()
+    private var groupSaved = false
     fun focused(target: FocusRequester) = origin.focused(target)
     fun blurred(target: FocusRequester) = origin.blurred(target)
     fun detached(target: FocusRequester) = origin.detached(target)
 
     fun capture(group: FocusRequester) {
         origin.capture(viewport())
-        group.saveFocusedChild()
+        groupSaved = runCatching { group.saveFocusedChild() }.getOrDefault(false)
     }
 
     fun restore(group: FocusRequester): Boolean {
         val current = viewport()
         if (!origin.matches(current)) return false
         if (origin.target(current)?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true) return true
-        return runCatching { group.restoreFocusedChild() }.getOrDefault(false)
+        return groupSaved && runCatching { group.restoreFocusedChild() }.getOrDefault(false)
     }
 }
 
@@ -434,6 +435,7 @@ fun RightSidePanel(
                     scrollable -> Modifier.wrapVerticalScrollFocus(
                         scrollState, focusActionsOnRight = enterFooter == null,
                         wrapOnRepeat = enterFooter == null,
+                        wrapVerticalFocus = enterFooter == null,
                         rightBoundaryAction = enterFooter?.let { enter ->
                             { (overflow && runCatching { scrollbarFocus.requestFocus() }.getOrDefault(false)) || enter() }
                         },
@@ -442,7 +444,7 @@ fun RightSidePanel(
                     // A non-scrollable panel has no attached ScrollState. Do not scroll its
                     // unmeasured maxValue when moving up from its first item.
                     enterFooter != null -> Modifier.tvModalFocus(
-                        initialFocus = false, wrapOnRepeat = false,
+                        initialFocus = false, wrapOnRepeat = false, wrapVerticalFocus = false,
                         rightBoundaryAction = enterFooter, downBoundaryAction = enterFooter,
                     )
                     else -> Modifier
@@ -504,6 +506,8 @@ fun RightSideLazyPanel(
         retainFocus = true,
         bodyOwnsNavigation = !com.ambient.tv.ui.mobile.LocalHandheldUi.current,
         footerReturnFocus = scrollbarFocus.takeIf { overflow },
+        bodyContentFocus = scrollbarContentFocus,
+        bodyReturnFocus = { returnFocus.restore(scrollbarContentFocus) },
     ) {
         // Rows mark their rightmost control with LocalRightPanelScrollbarFocus so Right reaches the bar.
         androidx.compose.runtime.CompositionLocalProvider(
@@ -960,6 +964,7 @@ private fun RightSidePanelChrome(
                 modifier = Modifier.focusRequester(footerFocus)
                     .onFocusChanged { if (!it.isFocused) footerWrapJob?.cancel() }
                     .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key != Key.DirectionDown) footerWrapJob?.cancel()
                         if (footerStart != null && !handheld) {
                             when (event.key) {
                                 Key.DirectionUp, Key.DirectionLeft -> {
@@ -971,6 +976,13 @@ private fun RightSidePanelChrome(
                                 }
                                 Key.DirectionRight, Key.DirectionDown -> return@onPreviewKeyEvent true
                             }
+                        }
+                        // A single-action footer still supports its established lateral
+                        // scrollbar shortcut, but Up goes directly to real content too.
+                        if (!handheld && (event.key == Key.DirectionUp || event.key == Key.DirectionRight)) {
+                            if (event.key == Key.DirectionUp && event.type == KeyEventType.KeyDown &&
+                                event.nativeKeyEvent.repeatCount == 0) returnToContent()
+                            return@onPreviewKeyEvent true
                         }
                         if (bodyOwnsNavigation && event.key == Key.DirectionDown) {
                             // The lazy body owns vertical wrapping; the footer is outside

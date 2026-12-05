@@ -64,7 +64,6 @@ import com.ambient.tv.ui.games.GameCoreSelectionOptions
 import com.ambient.tv.ui.mobile.DeviceActionRow
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.screenGutter
-import com.ambient.tv.util.runBestEffort
 
 /** A RomM game's page in the layout of the local game details; the data are the server's. */
 @Composable

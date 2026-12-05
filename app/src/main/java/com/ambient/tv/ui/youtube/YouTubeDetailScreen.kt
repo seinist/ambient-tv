@@ -56,7 +56,6 @@ import com.ambient.tv.ui.common.rowColumnFocusWrapRight
 import com.ambient.tv.ui.common.containRowFocusExit
 import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.player.LocalVisibleBackgroundVideo
-import com.ambient.tv.util.runBestEffort
 
 /** Titled horizontal strip below the detail hero. */
 @Composable

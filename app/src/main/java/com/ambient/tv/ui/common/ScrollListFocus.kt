@@ -290,6 +290,7 @@ fun Modifier.wrapVerticalScrollFocus(
     wrapOnRepeat: Boolean = true,
     rightBoundaryAction: (() -> Boolean)? = null,
     downBoundaryAction: (() -> Boolean)? = null,
+    wrapVerticalFocus: Boolean = true,
 ): Modifier = composed {
     if (LocalHandheldUi.current) Modifier else Modifier.tvModalFocus(
         initialFocus = false,
@@ -300,5 +301,6 @@ fun Modifier.wrapVerticalScrollFocus(
         wrapOnRepeat = wrapOnRepeat,
         rightBoundaryAction = rightBoundaryAction,
         downBoundaryAction = downBoundaryAction,
+        wrapVerticalFocus = wrapVerticalFocus,
     )
 }

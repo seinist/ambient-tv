@@ -191,6 +191,7 @@ private fun InteractiveScrollbar(
                 }
                 if (event.type == KeyEventType.KeyUp && input.horizontalPress == event.key) {
                     input.horizontalPress = null
+                    if (event.nativeKeyEvent.isCanceled) return@onPreviewKeyEvent true
                     val unchanged = input.entryViewport?.let { it == viewportKey?.invoke() } == true
                     if (restoreContent?.invoke(unchanged) != true &&
                         (contentFocus == null || !runCatching {
@@ -214,6 +215,7 @@ private fun InteractiveScrollbar(
                 }
                 if (event.type == KeyEventType.KeyUp && input.horizontalPress == event.key) {
                     input.horizontalPress = null
+                    if (event.nativeKeyEvent.isCanceled) return@onPreviewKeyEvent true
                     // Prefer adjacent controls, then the owning modal footer/page header.
                     // An explicit modal target must never fall through to the page behind it.
                     if (!focusManager.moveFocus(FocusDirection.Right)) {
