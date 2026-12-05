@@ -6,9 +6,15 @@
 #define AMBIENTSVP_PLACEBO_QUALITY_H
 #include <dlfcn.h>
 #include <string.h>
+#include <stdlib.h>
 #include <math.h>
 #include <libplacebo/vulkan.h>
 #include "ambientsvp_vulkan.h"
+#ifdef __ANDROID__
+#include <pthread.h>
+#include <stdatomic.h>
+#include <sys/resource.h>
+#endif
 struct svp_placebo_hdr {
     uint32_t count;
     AmbientSvpHdrWindow windows[3];
@@ -144,6 +150,11 @@ struct svp_placebo_quality {
     struct svp_placebo_hold_pool hold_pool;
     void *lib;
     AmbientSvpVk *engine;
+#ifdef __ANDROID__
+    struct svp_placebo_prepare *preparation;
+    bool prepare_failed;
+#endif
+    bool exact_scene;
     void (*destroy)(AmbientSvpVk *);
     AmbientSvpVk *(*create)(VkInstance,VkPhysicalDevice,VkDevice,PFN_vkGetInstanceProcAddr,
         uint32_t,uint32_t,uint32_t,const AmbientSvpQuality *);
@@ -187,6 +198,74 @@ struct svp_placebo_quality {
     int w,h;
     AmbientSvpQuality options;
 };
+#ifdef __ANDROID__
+// One preparation per renderer module, never a texture/queue submission.
+// Renderer teardown joins before destroying its borrowed Vulkan device.
+struct svp_placebo_prepare {
+    pthread_t thread;
+    atomic_bool done;
+    VkInstance instance;
+    VkPhysicalDevice physical;
+    VkDevice device;
+    PFN_vkGetInstanceProcAddr get_proc;
+    int w,h;
+    AmbientSvpQuality options;
+    AmbientSvpVk *result;
+    AmbientSvpVk *(*create)(VkInstance,VkPhysicalDevice,VkDevice,PFN_vkGetInstanceProcAddr,
+        uint32_t,uint32_t,uint32_t,const AmbientSvpQuality *);
+};
+static atomic_bool svp_placebo_prepare_busy=ATOMIC_VAR_INIT(false);
+static void *svp_placebo_prepare_worker(void *arg)
+{
+    struct svp_placebo_prepare *j=arg;
+    // Best effort: compile below playback's normal scheduling priority.
+    (void)setpriority(PRIO_PROCESS,0,5);
+    j->result=j->create(j->instance,j->physical,j->device,j->get_proc,j->w,j->h,3,&j->options);
+    atomic_store_explicit(&j->done,true,memory_order_release);
+    return NULL;
+}
+static inline void svp_placebo_prepare_finish(struct svp_placebo_quality *s,bool claim)
+{
+    struct svp_placebo_prepare *j=s->preparation;
+    if(!j)return;
+    pthread_join(j->thread,NULL);
+    if(claim)s->engine=j->result;
+    else if(j->result)s->destroy(j->result);
+    s->preparation=NULL;free(j);
+    atomic_store_explicit(&svp_placebo_prepare_busy,false,memory_order_release);
+}
+// 1 ready, 0 keep rendering originals, -1 failed for this key.
+static inline int svp_placebo_prepare_engine(struct svp_placebo_quality *s,pl_vulkan vk,
+    int w,int h,const AmbientSvpQuality *options,bool exact)
+{
+    bool same=s->w==w&&s->h==h&&!memcmp(&s->options,options,sizeof(*options));
+    if(s->preparation){
+        if(!exact&&!atomic_load_explicit(&s->preparation->done,memory_order_acquire))return 0;
+        svp_placebo_prepare_finish(s,same);
+        if(same){
+            s->prepare_failed=!s->engine;
+            return s->engine?1:-1;
+        }
+    }
+    if(same&&s->prepare_failed&&!exact)return -1;
+    s->w=w;s->h=h;s->options=*options;s->prepare_failed=false;
+    if(exact){
+        s->engine=s->create(vk->instance,vk->phys_device,vk->device,vk->get_proc_addr,w,h,3,options);
+        return s->engine?1:-1;
+    }
+    if(atomic_exchange_explicit(&svp_placebo_prepare_busy,true,memory_order_acq_rel))return 0;
+    struct svp_placebo_prepare *j=calloc(1,sizeof(*j));
+    if(!j)goto fail;
+    j->instance=vk->instance;j->physical=vk->phys_device;j->device=vk->device;j->get_proc=vk->get_proc_addr;
+    j->w=w;j->h=h;j->options=*options;j->create=s->create;
+    atomic_init(&j->done,false);
+    if(pthread_create(&j->thread,NULL,svp_placebo_prepare_worker,j)){free(j);goto fail;}
+    s->preparation=j;return 0;
+fail:
+    atomic_store_explicit(&svp_placebo_prepare_busy,false,memory_order_release);
+    s->prepare_failed=true;return -1;
+}
+#endif
 // Retire native image views before a renderer-owned texture can be
 // destroyed or recreated. No queue mutex is held during fence waits.
 static inline void svp_placebo_remove_pending(pl_gpu gpu,struct svp_placebo_quality *s,unsigned i,bool consumed)
@@ -286,6 +365,9 @@ static inline void svp_placebo_quality_source_changed(pl_gpu gpu,struct svp_plac
 }
 static inline bool svp_placebo_quality_destroy(pl_gpu gpu,struct svp_placebo_quality *s)
 {
+    #ifdef __ANDROID__
+    svp_placebo_prepare_finish(s,false);
+    #endif
     for(unsigned i=0;i<s->pending_count;i++)s->pending[i].stats_token=0;
     if(!svp_placebo_quality_try_retire_texture(gpu,s,NULL))return false;
     // Renderer dependencies on the shared timeline may outlive native jobs.
@@ -379,9 +461,14 @@ static inline bool svp_placebo_quality_render_pass_ex(pl_gpu gpu,struct svp_plac
         for(unsigned i=0;i<s->pending_count;i++)s->pending[i].stats_token=0;
         if(!svp_placebo_quality_try_retire_texture(gpu,s,NULL)||s->device_lost)return false;
         if(s->engine)s->destroy(s->engine);
+        s->engine=NULL;
+#ifdef __ANDROID__
+        if(svp_placebo_prepare_engine(s,vk,w,h,options,s->exact_scene||pass||capture)!=1)return false;
+#else
         s->engine=s->create(vk->instance,vk->phys_device,vk->device,vk->get_proc_addr,w,h,3,options);
         if(!s->engine)return false;
         s->w=w;s->h=h;s->options=*options;
+#endif
     }
     // Poll all existing jobs, then apply bounded backpressure outside
     // the queue lock. The legacy and metadata paths also share the budget.
