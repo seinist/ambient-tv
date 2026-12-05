@@ -1186,7 +1186,6 @@ mod async_prepare {
         invalidated: bool,
     }
     impl Prepare {
-        #[cfg(target_os = "android")]
         pub(super) fn invalidate(&mut self) {
             if let Some(warm)=self.1.as_mut() { warm.invalidated=true; }
         }
@@ -1299,6 +1298,7 @@ mod async_prepare {
         assert_eq!(engine.recycled_frames.frames.len(),3);
         assert!(engine.recycled_frames.bytes <= 16*1024*1024);
         assert!(engine.frames.is_empty() && engine.previous.is_none() && engine.origin.is_none());
+        let deadline=Instant::now()+std::time::Duration::from_secs(10);
         let mut live = loop {
             if let Some(job)=start_warm(c).unwrap(){break job;}
             assert!(Instant::now()<deadline,"legacy worker did not retire");
@@ -1317,6 +1317,29 @@ mod async_prepare {
         assert!((1..=6).contains(&copied));
         assert_eq!(prepared.stats().output_frames,0);
         assert_eq!(prepared.stats().input_frames,0);
+        // Keep the worker alive through a seek, but never claim any
+        // motion history from before the discontinuity.
+        let deadline=Instant::now()+std::time::Duration::from_secs(10);
+        let mut flushed=loop {
+            if let Some(job)=start_warm(c).unwrap(){break job;}
+            assert!(Instant::now()<deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+        let mut n=0i64;
+        let mut invalidated=false;
+        let claimed=loop {
+            assert!(Instant::now()<deadline);
+            let mut offered=false;
+            if let Some(engine)=flushed.step(n*1_000_000/24,|dst|{
+                assert!(!invalidated,"copy after seek invalidation");
+                dst.fill(128);offered=true;true
+            }).unwrap(){break engine;}
+            if offered {flushed.invalidate();invalidated=true;}
+            n+=1;
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        assert!(invalidated);
+        assert!(claimed.input==0 && claimed.frames.is_empty());
     }
 }
 
@@ -2303,8 +2326,12 @@ mod settled_tests {
             stale.claim_primed(Some(source_pts(3)),source_pts(4)).unwrap();
             assert_eq!(stale.input,0);
             assert!(stale.frames.is_empty());
-            stale.push(&moving(&c,4),source_pts(4)).unwrap();
-            assert_eq!(stale.receive(&mut out,false).unwrap(),Some(source_pts(4)));
+            let mut first=None;
+            for n in 4..8 {
+                stale.push(&moving(&c,n),source_pts(n)).unwrap();
+                while let Some(pts)=stale.receive(&mut out,false).unwrap() { if first.is_none(){first=Some(pts);} }
+            }
+            assert_eq!(first,Some(source_pts(4)));
         }
     }
 
