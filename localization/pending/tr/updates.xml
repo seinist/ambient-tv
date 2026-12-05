@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Uygulama güncellemeleri</string>
+    <string name="update_automatic">Uygulama başlatılırken güncellemeleri denetle</string>
+    <string name="update_automatic_hint">Günde en fazla bir kez denetler. Uyumlu bir sürüm varsa ana ekranda bildirim gösterir. İndirme ve kurulum elle yapılır.</string>
+    <string name="update_available_notice">Ambient TV %1$s kullanılabilir. Ana ekranda veya Ayarlar → Hakkında bölümünde Güncellemeleri açın.</string>
+    <string name="update_home">Ambient TV %1$s kullanılabilir · Güncellemeyi aç</string>
+    <string name="update_installed">Yüklü: %1$s (%2$d)</string>
+    <string name="update_checking">Güncellemeler denetleniyor…</string>
+    <string name="update_current">En güncel sürümü kullanıyorsunuz.</string>
+    <string name="update_details">Kullanılabilir: %1$s · %2$s</string>
+    <string name="update_check">Güncellemeleri denetle</string>
+    <string name="update_progress">İndiriliyor: %1$d%%</string>
+    <string name="update_cancel">İndirmeyi iptal et</string>
+    <string name="update_install">Şimdi yükle</string>
+    <string name="update_download">İndir</string>
+    <string name="update_skip">Bu sürümü atla</string>
+    <string name="update_install_hint">Android kurulumu onaylamanızı ister. Gerekirse Ambient TV için bilinmeyen uygulamaları yükleme izni verin ve buraya dönün. Ayarlarınız korunur.</string>
+    <string name="update_manifest_missing">Son sürümde henüz güncelleme bildirimi dosyası yok.</string>
+    <string name="update_incompatible">Bu sürüm cihazınızla veya uygulama çeşidiyle uyumlu değil.</string>
+    <string name="update_rate_limited">GitHub istekleri geçici olarak sınırlıyor. Daha sonra tekrar deneyin.</string>
+    <string name="update_no_space">Güncelleme için yeterli boş alan yok.</string>
+    <string name="update_invalid_apk">Güncelleme verileri veya APK doğrulanamadı. Tekrar denetleyin veya yeniden indirin.</string>
+    <string name="update_network_error">Güncelleme alınamadı. Bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="update_signature_mismatch">Bu APK farklı bir imzalama anahtarı kullanıyor ve yüklü uygulamayı güncelleyemez.</string>
+    <string name="update_install_failed">Yükleyici açılamadı veya izin verilmedi. Ambient TV üzerinden kuruluma izin verip tekrar deneyin.</string>
+    <string name="update_channel">Uygulama güncellemeleri</string>
+    <string name="update_confirm_title">Ambient TV güncellemesi hazır</string>
+    <string name="update_confirm_text">Kurulumu onaylamak için seçin.</string>
+</resources>

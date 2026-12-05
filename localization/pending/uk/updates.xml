@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Оновлення застосунку</string>
+    <string name="update_automatic">Перевіряти оновлення під час запуску застосунку</string>
+    <string name="update_automatic_hint">Перевірка не частіше ніж раз на день. На головній з’явиться сповіщення про сумісну версію. Завантаження й установлення виконуються вручну.</string>
+    <string name="update_available_notice">Доступна Ambient TV %1$s. Відкрийте «Оновлення» на головній або в розділі Налаштування → Про застосунок.</string>
+    <string name="update_home">Ambient TV %1$s доступна · Відкрити оновлення</string>
+    <string name="update_installed">Установлено: %1$s (%2$d)</string>
+    <string name="update_checking">Перевірка оновлень…</string>
+    <string name="update_current">У вас актуальна версія.</string>
+    <string name="update_details">Доступна: %1$s · %2$s</string>
+    <string name="update_check">Перевірити оновлення</string>
+    <string name="update_progress">Завантаження: %1$d%%</string>
+    <string name="update_cancel">Скасувати завантаження</string>
+    <string name="update_install">Установити зараз</string>
+    <string name="update_download">Завантажити</string>
+    <string name="update_skip">Пропустити цю версію</string>
+    <string name="update_install_hint">Android попросить підтвердити встановлення. За потреби дозвольте Ambient TV встановлювати невідомі застосунки й поверніться сюди. Ваші налаштування збережуться.</string>
+    <string name="update_manifest_missing">В останньому випуску ще немає маніфесту оновлення.</string>
+    <string name="update_incompatible">Цей випуск несумісний із пристроєм або варіантом застосунку.</string>
+    <string name="update_rate_limited">GitHub тимчасово обмежує запити. Спробуйте пізніше.</string>
+    <string name="update_no_space">Недостатньо вільного місця для оновлення.</string>
+    <string name="update_invalid_apk">Не вдалося перевірити дані оновлення або APK. Перевірте ще раз чи завантажте заново.</string>
+    <string name="update_network_error">Не вдалося отримати оновлення. Перевірте з’єднання й повторіть спробу.</string>
+    <string name="update_signature_mismatch">Цей APK підписано іншим ключем, тому він не може оновити встановлений застосунок.</string>
+    <string name="update_install_failed">Не вдалося відкрити інсталятор або не надано дозволу. Дозвольте встановлення з Ambient TV і повторіть спробу.</string>
+    <string name="update_channel">Оновлення застосунку</string>
+    <string name="update_confirm_title">Оновлення Ambient TV готове</string>
+    <string name="update_confirm_text">Виберіть, щоб підтвердити встановлення.</string>
+</resources>
