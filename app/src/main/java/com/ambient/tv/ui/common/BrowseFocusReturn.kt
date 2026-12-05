@@ -1012,3 +1012,44 @@ private fun RegisterBrowseFocusCollection(
     // resolve a formerly unavailable address before this collection's next measure.
     SideEffect { owner.prepareCollectionReturn(token) }
 }
+
+/**
+ * Down from a control that floats over the page (Home's overview header, the network icon) into
+ * the page's last focused tile. Geometric Down search from there may find nothing or only another
+ * floating control, and lazy rows can be offscreen or not yet composed after a refresh: one Down
+ * press asks for their placement and retries only while focus still belongs to this control, so
+ * it cannot steal focus after Back, another key or a dialog. Without tiles (offline, empty) the
+ * normal focus search runs. Unchanged where no browse page provides its focus state.
+ */
+@Composable
+internal fun Modifier.downIntoBrowseContent(): Modifier {
+    val contentFocus = LocalBrowseFocusReturnState.current ?: return this
+    var hasFocus by remember { mutableStateOf(false) }
+    var pendingDown by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(pendingDown, hasFocus) {
+        if (pendingDown == 0 || !hasFocus) return@LaunchedEffect
+        repeat(16) {
+            withFrameNanos { }
+            if (!hasFocus) return@LaunchedEffect
+            when (contentFocus.requestContentFocus()) {
+                true, false -> return@LaunchedEffect
+                null -> Unit
+            }
+        }
+    }
+    return this
+        .onFocusChanged { hasFocus = it.hasFocus }
+        .onPreviewKeyEvent { event ->
+            if (event.key != Key.DirectionDown) {
+                if (event.type == KeyEventType.KeyDown) pendingDown = 0
+                return@onPreviewKeyEvent false
+            }
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
+            when (contentFocus.requestContentFocus()) {
+                true -> { pendingDown = 0; true }
+                null -> { pendingDown++; true }
+                false -> false
+            }
+        }
+}
+

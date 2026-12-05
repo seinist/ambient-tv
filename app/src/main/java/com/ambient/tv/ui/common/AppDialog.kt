@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -246,10 +247,17 @@ fun AppDialog(
                 Spacer(Modifier.height(scaledTokens.itemGap))
                 if (content != null) {
                     OverlayHairline()
+                    // A focused row grows a little and draws its border; the list clips at this box. The
+                    // clip reaches 8 dp into the card's side padding so the row's edges stay visible,
+                    // and the same padding inside keeps every row's width and position. Lists inside
+                    // (LazyColumn, verticalScroll) only clip along their scroll axis, so this box is
+                    // the one place that cut the edges.
+                    val listBleed = deviceDp(8.dp, 0.dp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(if (fillHeight) Modifier.weight(1f) else Modifier.weight(1f, fill = false))
+                            .horizontalFocusBleed(listBleed)
                             .clipToBounds(),
                     ) {
                         Column(
@@ -257,6 +265,7 @@ fun AppDialog(
                                 .fillMaxWidth()
                                 .then(if (fillHeight) Modifier.fillMaxSize() else Modifier)
                                 .focusRequester(scrollbarContentFocus).focusGroup()
+                                .padding(horizontal = listBleed)
                                 .padding(end = if (listOverflow) 16.dp else 0.dp)
                                 .padding(vertical = 12.dp)
                                 .then(if (scrollable) Modifier.wrapVerticalScrollFocus(listScroll, actionsFocus = footerFocus).verticalScroll(listScroll) else Modifier),
@@ -277,6 +286,7 @@ fun AppDialog(
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
                                     .fillMaxHeight()
+                                    .padding(end = listBleed)
                                     .padding(vertical = 12.dp),
                             )
                         }
@@ -320,3 +330,23 @@ private fun DialogResizesForKeyboard() {
         onDispose { }
     }
 }
+
+/**
+ * Lets a clipping container draw [bleed] beyond its layout bounds on the left and right without
+ * moving or resizing anything around it: it is measured that much wider and placed that much to
+ * the left. Pair it with the same horizontal padding inside, so the content keeps its width.
+ */
+internal fun Modifier.horizontalFocusBleed(bleed: Dp): Modifier = if (bleed <= 0.dp) this else
+    this.then(Modifier.layout { measurable, constraints ->
+        val extra = bleed.roundToPx()
+        if (!constraints.hasBoundedWidth) {
+            val placeable = measurable.measure(constraints)
+            return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
+        val placeable = measurable.measure(constraints.copy(
+            minWidth = constraints.minWidth + 2 * extra,
+            maxWidth = constraints.maxWidth + 2 * extra,
+        ))
+        val width = (placeable.width - 2 * extra).coerceIn(constraints.minWidth, constraints.maxWidth)
+        layout(width, placeable.height) { placeable.place(-extra, 0) }
+    })

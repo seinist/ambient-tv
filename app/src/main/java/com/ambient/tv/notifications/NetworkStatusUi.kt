@@ -1,5 +1,6 @@
 package com.ambient.tv.notifications
 
+import com.ambient.tv.ui.common.downIntoBrowseContent
 import androidx.compose.foundation.background
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -236,6 +237,8 @@ fun NetworkStatusIcon(
                     else -> Color.Transparent
                 }, CircleShape)
                 .focusRequester(focus)
+                // Up from the first row lands here; Down must lead back into the rows.
+                .then(if (upTargetForRows) Modifier.downIntoBrowseContent() else Modifier)
                 .onFocusChanged { if (it.isFocused) uiSounds?.playFocus() }
                 .clickable(interactionSource = interactions, indication = null, onClick = open)
                 .testTag("network-status-icon")
