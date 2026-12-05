@@ -1953,6 +1953,8 @@ fun Modifier.tvModalFocus(
     allowUpExit: Boolean = false,
     wrapVerticalFocus: Boolean = true,
     wrapOnRepeat: Boolean = true,
+    rightBoundaryAction: (() -> Boolean)? = null,
+    downBoundaryAction: (() -> Boolean)? = null,
 ): Modifier = composed {
     val focusManager = LocalFocusManager.current
     val linearVertical = LocalLinearSettingsFocus.current && !com.ambient.tv.ui.mobile.LocalHandheldUi.current
@@ -2054,6 +2056,14 @@ fun Modifier.tvModalFocus(
         .onKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
             if (wrapping && (event.key == Key.DirectionUp || event.key == Key.DirectionDown)) return@onKeyEvent true
+            if (event.key == Key.DirectionRight && rightBoundaryAction != null) {
+                wrapJob?.cancel()
+                // A panel with multiple footer actions owns this edge. Never let geometry
+                // bypass the scrollbar or select a footer button on a diagonal.
+                if (moveInside(FocusDirection.Right) ||
+                    (event.nativeKeyEvent.repeatCount == 0 && rightBoundaryAction())) uiSounds?.playFocus()
+                return@onKeyEvent true
+            }
             if (event.key == Key.DirectionRight && footerFocus != null) {
                 if (focusManager.moveFocus(FocusDirection.Right)) {
                     uiSounds?.playFocus()
@@ -2105,6 +2115,10 @@ fun Modifier.tvModalFocus(
                             uiSounds?.playFocus()
                             return@launch
                         }
+                    }
+                    if (direction == FocusDirection.Down && downBoundaryAction != null) {
+                        if (event.nativeKeyEvent.repeatCount == 0 && downBoundaryAction()) uiSounds?.playFocus()
+                        return@launch
                     }
                     if (allowUpExit && direction == FocusDirection.Up && focusUpExit()) return@launch
                     if (!wrapVerticalFocus || held) return@launch

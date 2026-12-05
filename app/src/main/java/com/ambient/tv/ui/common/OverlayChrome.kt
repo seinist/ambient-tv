@@ -121,7 +121,7 @@ private class ScrollbarInputState {
     var horizontalPress: Key? = null
 }
 
-/** Horizontal entry only: Left returns to content, Right reaches adjacent or registered actions. */
+/** Horizontal entry only: Left returns to content; the host chooses the Right-edge policy. */
 @Composable
 private fun InteractiveScrollbar(
     canFocus: Boolean,
@@ -132,6 +132,7 @@ private fun InteractiveScrollbar(
     scrollState: ScrollableState,
     viewportSize: () -> Float,
     reverseLayout: () -> Boolean = { false },
+    allowRightExit: Boolean = true,
 ) {
     var focused by remember { mutableStateOf(false) }
     val input = remember { ScrollbarInputState() }
@@ -190,6 +191,7 @@ private fun InteractiveScrollbar(
                 return@onPreviewKeyEvent true
             }
             if (event.key == Key.DirectionRight) {
+                if (!allowRightExit) return@onPreviewKeyEvent true
                 // The Right-down that entered the bar belongs to the list. Its release
                 // must not immediately skip the bar and continue to the footer.
                 if (event.type == KeyEventType.KeyDown) {
@@ -215,6 +217,7 @@ private fun InteractiveScrollbar(
             // Vertical input belongs to this scrollbar until the user leaves sideways.
             up = FocusRequester.Cancel
             down = FocusRequester.Cancel
+            if (!allowRightExit) right = FocusRequester.Cancel
         }
         .semantics { contentDescription = scrollbarDescription }
         .focusable(enabled = canFocus && !handheld)
@@ -229,12 +232,13 @@ private fun InteractiveScrollbar(
 }
 
 @Composable
-internal fun OverlayScrollbar(state: ScrollState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null) {
+internal fun OverlayScrollbar(state: ScrollState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null, allowRightExit: Boolean = true) {
     val canFocus by remember(state) { derivedStateOf(structuralEqualityPolicy()) { state.maxValue > 0 } }
     InteractiveScrollbar(
         canFocus, { packScrollGeometry(state.value, state.maxValue) }, modifier, contentFocus, actionsFocus,
         scrollState = state,
         viewportSize = { state.viewportSize.toFloat() },
+        allowRightExit = allowRightExit,
     )
 }
 

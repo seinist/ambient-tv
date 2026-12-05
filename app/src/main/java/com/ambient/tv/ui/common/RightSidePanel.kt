@@ -236,6 +236,9 @@ internal class RightPanelReturnFocus {
 
 internal val LocalRightPanelReturnFocus = androidx.compose.runtime.staticCompositionLocalOf<RightPanelReturnFocus?> { null }
 
+/** A pinned leading footer action requires its own entry route, not a shortcut to Back. */
+private val LocalPanelLeadingFooter = staticCompositionLocalOf<(() -> Boolean)?> { null }
+
 /**
  * Left from the scrollbar would otherwise re-enter the body by geometry and pick whatever lies
  * level with the bar. A control marked with this is restored exactly when it was the last focus.
@@ -380,7 +383,8 @@ fun RightSidePanel(
         requestHeaderFocus = requestHeaderFocus,
         scrollToTop = if (scrollable) ({ scrollState.scrollTo(0) }) else null,
         scrollbar = if (overflow) {
-            { OverlayScrollbar(scrollState, Modifier.fillMaxHeight().focusRequester(scrollbarFocus), contentFocus = returnFocus.target ?: scrollbarContentFocus) }
+            { OverlayScrollbar(scrollState, Modifier.fillMaxHeight().focusRequester(scrollbarFocus),
+                contentFocus = returnFocus.target ?: scrollbarContentFocus, allowRightExit = footerStart == null) }
         } else null,
         canScrollBackward = scrollable && scrollState.canScrollBackward,
         canScrollForward = scrollable && scrollState.canScrollForward,
@@ -388,19 +392,31 @@ fun RightSidePanel(
         onOutsideTap = onOutsideTap,
         retainFocus = retainFocus,
         focusRescue = focusRescue,
+        bodyContentFocus = scrollbarContentFocus,
         footerStart = footerStart,
         backWithinPanel = backWithinPanel,
     ) {
+        val enterFooter = LocalPanelLeadingFooter.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
-                .focusRequester(scrollbarContentFocus).focusGroup()
+                .focusRequester(scrollbarContentFocus)
+                .focusProperties { onExit = { if (enterFooter != null) scrollbarContentFocus.saveFocusedChild() } }
+                .focusGroup()
                 // Any unmarked control taking focus ends the marked one's claim on the return.
                 .onFocusEvent { if (it.hasFocus && !returnFocus.memberFocused) returnFocus.target = null }
                 .padding(end = if (overflow) 16.dp else 0.dp)
                 .padding(vertical = 12.dp)
-                .then(if (scrollable) Modifier.wrapVerticalScrollFocus(scrollState, focusActionsOnRight = true).verticalScroll(scrollState) else Modifier)
+                .then(if (scrollable || enterFooter != null) Modifier.wrapVerticalScrollFocus(
+                    scrollState, focusActionsOnRight = enterFooter == null,
+                    wrapOnRepeat = enterFooter == null,
+                    rightBoundaryAction = enterFooter?.let { enter ->
+                        { (overflow && runCatching { scrollbarFocus.requestFocus() }.getOrDefault(false)) || enter() }
+                    },
+                    downBoundaryAction = enterFooter,
+                ) else Modifier)
+                .then(if (scrollable) Modifier.verticalScroll(scrollState) else Modifier)
                 .padding(horizontal = 6.dp),
             verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.itemGap),
         ) {
@@ -503,6 +519,7 @@ private fun RightSidePanelChrome(
     focusRescue: PanelFocusRescue? = null,
     bodyOwnsNavigation: Boolean = false,
     footerReturnFocus: FocusRequester? = null,
+    bodyContentFocus: FocusRequester? = null,
     footerStart: (@Composable () -> Unit)? = null,
     backWithinPanel: Boolean = false,
     body: @Composable () -> Unit,
@@ -580,7 +597,7 @@ private fun RightSidePanelChrome(
                 RightSidePanelChrome(title, onBack, Modifier, subtitle, width, closeInsteadOfBack, requestHeaderFocus,
                     scrollToTop, scrollToEnd, scrollbar, canScrollBackward, canScrollForward, header, onOutsideTap = null,
                     retainFocus = retainFocus, focusRescue = focusRescue, bodyOwnsNavigation = bodyOwnsNavigation,
-                    footerReturnFocus = footerReturnFocus, footerStart = footerStart,
+                    footerReturnFocus = footerReturnFocus, bodyContentFocus = bodyContentFocus, footerStart = footerStart,
                     backWithinPanel = backWithinPanel, body = body)
             }
         }
@@ -605,6 +622,13 @@ private fun RightSidePanelChrome(
     val footerFocus = remember { FocusRequester() }
     val footerStartFocus = remember { FocusRequester() }
     val bodyFocus = remember { FocusRequester() }
+    fun enterLeadingFooter(): Boolean = (footerStart != null &&
+        runCatching { footerStartFocus.requestFocus() }.getOrDefault(false)) ||
+        runCatching { footerFocus.requestFocus() }.getOrDefault(false)
+    fun returnToContent(): Boolean {
+        val target = bodyContentFocus ?: bodyFocus
+        return runCatching { target.restoreFocusedChild() || target.requestFocus(androidx.compose.ui.focus.FocusDirection.Enter) }.getOrDefault(false)
+    }
     var footerWrapJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var panelHasFocus by remember { mutableStateOf(false) }
     // The drawer's own focus group holding focus (no row inside it) is not a usable selection:
@@ -769,7 +793,7 @@ private fun RightSidePanelChrome(
             // A lazy body already owns its parking target and wrap coroutine. A second
             // modal handler can move/restore focus while that body recycles its old row.
             // The Chrome's focusFirstRow effect still handles initial focus for both.
-            .then(if (bodyOwnsNavigation) Modifier else Modifier.tvModalFocus(
+            .then(if (bodyOwnsNavigation || (footerStart != null && !handheld)) Modifier else Modifier.tvModalFocus(
                 initialFocus = false, scrollToTop = scrollToTop,
                 footerFocus = footerFocus, scrollToEnd = scrollToEnd))
             // Handheld edge-to-edge: keep header and footer clear of the status and navigation bars.
@@ -815,7 +839,8 @@ private fun RightSidePanelChrome(
         ) {
             // Nested lazy lists route their right-edge shortcut to this panel's own footer.
             androidx.compose.runtime.CompositionLocalProvider(
-                LocalScrollListActionFocus provides footerFocus,
+                LocalScrollListActionFocus provides if (footerStart != null && !handheld) footerStartFocus else footerFocus,
+                LocalPanelLeadingFooter provides if (footerStart != null && !handheld) ::enterLeadingFooter else null,
                 LocalSettingsPresentation provides SettingsPresentation.Panel,
             ) { body() }
             OverlayEdgeFades(canScrollBackward, canScrollForward)
@@ -846,22 +871,19 @@ private fun RightSidePanelChrome(
                 Box(
                     Modifier.weight(1f)
                         .focusRequester(footerStartFocus)
-                        .onPreviewKeyEvent { event ->
+                        .focusGroup()
+                        // The selector owns its open popup; only unhandled keys navigate the
+                        // closed footer. Keep each direction local to its actual neighbor.
+                        .onKeyEvent { event ->
                             when (event.key) {
-                                Key.DirectionRight -> {
-                                    if (event.type == KeyEventType.KeyDown) runBestEffort { footerFocus.requestFocus() }
-                                    true
-                                }
-                                Key.DirectionLeft -> {
-                                    if (event.type == KeyEventType.KeyDown) {
-                                        // A second Left returns to the last scrolled setting.
-                                        val returned = footerReturnFocus?.let {
-                                            runCatching { it.requestFocus() }.getOrDefault(false)
-                                        } == true
-                                        if (!returned && !bodyFocus.restoreFocusedChild()) bodyFocus.requestFocus()
+                                Key.DirectionRight, Key.DirectionUp -> {
+                                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                                        if (event.key == Key.DirectionRight) runBestEffort { footerFocus.requestFocus() }
+                                        else returnToContent()
                                     }
                                     true
                                 }
+                                Key.DirectionLeft, Key.DirectionDown -> true
                                 else -> false
                             }
                         },
@@ -873,6 +895,18 @@ private fun RightSidePanelChrome(
                 modifier = Modifier.focusRequester(footerFocus)
                     .onFocusChanged { if (!it.isFocused) footerWrapJob?.cancel() }
                     .onPreviewKeyEvent { event ->
+                        if (footerStart != null) {
+                            when (event.key) {
+                                Key.DirectionUp, Key.DirectionLeft -> {
+                                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                                        if (event.key == Key.DirectionUp) returnToContent()
+                                        else if (!runCatching { footerStartFocus.requestFocus() }.getOrDefault(false)) returnToContent()
+                                    }
+                                    return@onPreviewKeyEvent true
+                                }
+                                Key.DirectionRight, Key.DirectionDown -> return@onPreviewKeyEvent true
+                            }
+                        }
                         if (bodyOwnsNavigation && event.key == Key.DirectionDown) {
                             // The lazy body owns vertical wrapping; the footer is outside
                             // that group. Keep its existing Down-to-first-row shortcut.
@@ -886,18 +920,11 @@ private fun RightSidePanelChrome(
                         }
                         if (event.key != Key.DirectionLeft) return@onPreviewKeyEvent false
                         if (event.type == KeyEventType.KeyDown) {
-                            // With two footer controls, Left moves from Back to the selector;
-                            // another Left from the selector returns to the scrolled body.
-                            val leadingFocused = footerStart != null &&
-                                runCatching { footerStartFocus.requestFocus() }.getOrDefault(false)
-                            if (!leadingFocused) {
-                                // Keep the lazy panel's list -> scrollbar -> footer route reversible.
-                                // Its nested focus groups cannot reliably restore the bar implicitly.
-                                val returned = footerReturnFocus?.let {
-                                    runCatching { it.requestFocus() }.getOrDefault(false)
-                                } == true
-                                if (!returned && !bodyFocus.restoreFocusedChild()) bodyFocus.requestFocus()
-                            }
+                            // Keep the existing single-action lazy list shortcut reversible.
+                            val returned = footerReturnFocus?.let {
+                                runCatching { it.requestFocus() }.getOrDefault(false)
+                            } == true
+                            if (!returned && !bodyFocus.restoreFocusedChild()) bodyFocus.requestFocus()
                         }
                         true
                     },
