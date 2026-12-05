@@ -169,6 +169,10 @@ class CompactPlaybackFooterTest {
         mount(rows = 24)
         setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
         setting(0).assertIsFocused()
+        // The multi-action root stops at the top; it no longer parks focus and wraps
+        // asynchronously into the opposite edge of the body.
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(0).assertIsFocused()
         press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
         val scrollbar = rule.onNodeWithContentDescription(rule.activity.getString(R.string.common_scrollbar))
         scrollbar.assertIsFocused()
