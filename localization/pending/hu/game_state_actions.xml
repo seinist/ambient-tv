@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">Betöltés</string>
+    <string name="game_state_rename">Átnevezés</string>
+    <string name="game_state_name">Név</string>
+    <string name="game_state_delete_title">Törlöd ezt: „%1$s”?</string>
+    <string name="game_state_working">Mentett állapot frissítése…</string>
+    <string name="game_state_kind_manual">Kézi</string>
+</resources>

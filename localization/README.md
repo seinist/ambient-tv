@@ -6,7 +6,7 @@ Only English and German are enabled until the full resource catalogue, source st
 
 ## Current work
 
-All 22 proposed new locales contain 56 translated navigation/home/search/player/language texts, the 27 entries in the app-update module and all 72 general/system settings section headings, and 37 connectivity/offline/settings-level/Next Up entries plus 87 playback, startup, feedback, selection and OSD entries: 279 entries per locale, 6,138 total. The initial CI inventory found 5,512 translatable resource keys per locale (including modules), so 5,233 remain per new locale at that baseline. These are drafts awaiting full resource coverage and linguistic review, not completed translations. The coverage report is recalculated from the current source, not a fixed count.
+All 22 proposed new locales contain 56 translated navigation/home/search/player/language texts, the 27 entries in the app-update module and all 72 general/system settings section headings, and 37 connectivity/offline/settings-level/Next Up entries plus 87 playback, startup, feedback, selection and OSD entries, and 63 live TV, audio conversion, game and playback status entries: 342 entries per locale, 7,524 total. The initial CI inventory found 5,512 translatable resource keys per locale (including modules), so 5,170 remain per new locale at that baseline. These are drafts awaiting full resource coverage and linguistic review, not completed translations. The coverage report is recalculated from the current source, not a fixed count.
 
 ## Workflow
 

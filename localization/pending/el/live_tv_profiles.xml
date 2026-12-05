@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">Ζωντανή τηλεόραση · Ήχος και βίντεο ανά πλάτος</string>
+    <string name="live_profiles_hint">Ξεχωριστές προεπιλογές για ζωντανά κανάλια ανά πλάτος πηγής· εφαρμόζονται στην επόμενη εκκίνηση καναλιού.</string>
+    <string name="live_profiles_resolution">Πλάτος πηγής · οποιοδήποτε ύψος</string>
+    <string name="live_profiles_section">Ρυθμίσεις</string>
+    <string name="live_profiles_edit_renderer">Ρυθμίσεις απόδοσης προς επεξεργασία</string>
+    <string name="live_profiles_inherited">Χωρίς προεπιλογή ζωντανής τηλεόρασης: χρησιμοποιείται η κανονική προεπιλογή για αυτό το πλάτος ή οι καθολικές προεπιλογές.</string>
+    <string name="live_profiles_active">Έχει αποθηκευτεί ξεχωριστή προεπιλογή ζωντανής τηλεόρασης για αυτό το πλάτος.</string>
+    <string name="live_profiles_reset">Χρήση της κανονικής προεπιλογής για αυτό το πλάτος</string>
+</resources>

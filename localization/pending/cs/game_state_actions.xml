@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">Načíst</string>
+    <string name="game_state_rename">Přejmenovat</string>
+    <string name="game_state_name">Název</string>
+    <string name="game_state_delete_title">Odstranit „%1$s“?</string>
+    <string name="game_state_working">Aktualizace uloženého stavu…</string>
+    <string name="game_state_kind_manual">Ruční</string>
+</resources>
