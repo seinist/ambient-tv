@@ -959,7 +959,7 @@ static bool svp_vk_sync_features(const AVVulkanDeviceContext *ctx)
 }
 /* The caller has just validated this source with svp_vk_eligible_mode.
  * Keep the admission result local to this synchronous processing step. */
-static struct svp_vk_mpv *svp_vk_new_admitted(void *library,struct mp_image *img,int mode,double source,double target,const AmbientSvpQuality *quality)
+static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,int width,int height,int mode,double source,double target,const AmbientSvpQuality *quality)
 {
     if (!library || !(source>0 && target>source && target/source<=SVP_VK_PHASES))
         return NULL;
@@ -979,7 +979,7 @@ static struct svp_vk_mpv *svp_vk_new_admitted(void *library,struct mp_image *img
     s->hdr_read_ellipses=dlsym(library,"ambient_svp_vk_hdr_read_ellipses");
     s->hdr_read_rectangles=dlsym(library,"ambient_svp_vk_hdr_read_rectangles");
 #undef LOAD_API
-    AVHWFramesContext *fc=(AVHWFramesContext *)img->hwctx->data;
+    AVHWFramesContext *fc=(AVHWFramesContext *)hwctx->data;
     s->device_ref=av_buffer_ref(fc->device_ref);
     if (!s->device_ref) goto fail;
     s->avdev=fc->device_ctx;
@@ -1017,7 +1017,7 @@ static struct svp_vk_mpv *svp_vk_new_admitted(void *library,struct mp_image *img
         .queueFamilyIndex=s->family,.queueIndex=0};
     get_queue(s->device,&qi,&s->queue);
     if (!s->queue) goto fail;
-    s->width=img->w;s->height=img->h;s->source_rate=source;s->target_rate=target;
+    s->width=width;s->height=height;s->source_rate=source;s->target_rate=target;
     s->mode=mode;
     // One cached view per possible outstanding output plane. The owner
     // supplies fixed CPU storage; actual Vulkan views are created lazily.
@@ -1060,6 +1060,127 @@ static struct svp_vk_mpv *svp_vk_new_admitted(void *library,struct mp_image *img
 fail:
     svp_vk_destroy_state(s);return NULL;
 }
+
+static struct svp_vk_mpv *svp_vk_new_admitted(void *library,struct mp_image *img,int mode,double source,double target,const AmbientSvpQuality *quality)
+{
+    return svp_vk_new_context(library,img->hwctx,img->w,img->h,mode,source,target,quality);
+}
+
+struct svp_vk_prepare;
+#if defined(__ANDROID__) && defined(RTLD_NODELETE)
+#include <pthread.h>
+#include <stdatomic.h>
+/* No AVVkFrame, image, player or filter pointer crosses the worker boundary.
+ * The retained AVHWFramesContext owns the decoder device; the worker creates
+ * independent objects only. Pin the adapter code and native SVP library for
+ * cancellation/driver stalls, not the player. A single slot bounds work. */
+struct svp_vk_prepare {
+    atomic_uint refs;
+    pthread_mutex_t lock;
+    pthread_cond_t changed;
+    bool done,cancelled;
+    AVBufferRef *hwctx;
+    int width,height,mode;
+    double source,target;
+    AmbientSvpQuality quality;
+    void *lib,*module;
+    struct svp_vk_mpv *result;
+};
+static atomic_bool svp_vk_preparing=ATOMIC_VAR_INIT(false);
+static void svp_vk_prepare_unref(struct svp_vk_prepare *j)
+{
+    if(atomic_fetch_sub_explicit(&j->refs,1,memory_order_acq_rel)!=1)return;
+    av_buffer_unref(&j->hwctx);
+    if(j->lib)dlclose(j->lib);
+    if(j->module)dlclose(j->module);
+    pthread_cond_destroy(&j->changed);pthread_mutex_destroy(&j->lock);free(j);
+}
+static void *svp_vk_prepare_worker(void *arg)
+{
+    struct svp_vk_prepare *j=arg;
+    struct svp_vk_mpv *result=svp_vk_new_context(j->lib,j->hwctx,j->width,j->height,
+        j->mode,j->source,j->target,&j->quality);
+    pthread_mutex_lock(&j->lock);
+    j->result=result;j->done=true;
+    while(!j->cancelled)pthread_cond_wait(&j->changed,&j->lock);
+    result=j->result;j->result=NULL;
+    pthread_mutex_unlock(&j->lock);
+    // A prepared but unclaimed engine has never submitted a picture.
+    if(result)svp_vk_destroy_state(result);
+    svp_vk_prepare_unref(j);
+    atomic_store_explicit(&svp_vk_preparing,false,memory_order_release);
+    return NULL;
+}
+static void svp_vk_cancel_prepare(struct svp_vk_prepare **job)
+{
+    struct svp_vk_prepare *j=*job;if(!j)return;
+    *job=NULL;
+    pthread_mutex_lock(&j->lock);
+    j->cancelled=true;pthread_cond_signal(&j->changed);
+    pthread_mutex_unlock(&j->lock);
+    svp_vk_prepare_unref(j);
+}
+static int svp_vk_poll_prepare(struct svp_vk_prepare **job,struct svp_vk_mpv **out)
+{
+    struct svp_vk_prepare *j=*job;
+    if(pthread_mutex_trylock(&j->lock))return 0;
+    if(!j->done){pthread_mutex_unlock(&j->lock);return 0;}
+    *out=j->result;j->result=NULL;
+    pthread_mutex_unlock(&j->lock);
+    svp_vk_cancel_prepare(job);
+    return *out?1:-1;
+}
+static int svp_vk_prepare_admitted(struct svp_vk_prepare **job,struct svp_vk_mpv **out,
+    void *library,struct mp_image *img,int mode,double source,double target,const AmbientSvpQuality *quality)
+{
+    (void)library;
+    if(*job){
+        struct svp_vk_prepare *j=*job;
+        AVHWFramesContext *old=(AVHWFramesContext *)j->hwctx->data;
+        AVHWFramesContext *now=(AVHWFramesContext *)img->hwctx->data;
+        if(j->width!=img->w||j->height!=img->h||j->mode!=mode||
+            old->device_ctx!=now->device_ctx||old->sw_format!=now->sw_format)
+            svp_vk_cancel_prepare(job);
+    }
+    if(*job)return svp_vk_poll_prepare(job,out);
+    if(atomic_exchange_explicit(&svp_vk_preparing,true,memory_order_acq_rel))return 0;
+    struct svp_vk_prepare *j=calloc(1,sizeof(*j));
+    if(!j)goto fail_slot;
+    if(pthread_mutex_init(&j->lock,NULL)){free(j);goto fail_slot;}
+    if(pthread_cond_init(&j->changed,NULL)){pthread_mutex_destroy(&j->lock);free(j);goto fail_slot;}
+    atomic_init(&j->refs,1);
+    j->hwctx=av_buffer_ref(img->hwctx);
+    j->width=img->w;j->height=img->h;j->mode=mode;j->source=source;j->target=target;j->quality=*quality;
+    Dl_info info;
+    if(dladdr((const void *)svp_vk_prepare_worker,&info)&&info.dli_fname)
+        j->module=dlopen(info.dli_fname,RTLD_NOW|RTLD_LOCAL|RTLD_NODELETE);
+    j->lib=dlopen("libambientsvp.so",RTLD_NOW|RTLD_LOCAL|RTLD_NODELETE);
+    if(!j->hwctx||!j->module||!j->lib)goto fail_job;
+    pthread_attr_t attr;
+    if(pthread_attr_init(&attr))goto fail_job;
+    if(pthread_attr_setdetachstate(&attr,PTHREAD_CREATE_DETACHED)){
+        pthread_attr_destroy(&attr);goto fail_job;
+    }
+    pthread_t thread;
+    atomic_store_explicit(&j->refs,2,memory_order_relaxed);
+    int rc=pthread_create(&thread,&attr,svp_vk_prepare_worker,j);
+    pthread_attr_destroy(&attr);
+    if(rc){atomic_store_explicit(&j->refs,1,memory_order_relaxed);goto fail_job;}
+    *job=j;return 0;
+fail_job:
+    svp_vk_prepare_unref(j);
+fail_slot:
+    atomic_store_explicit(&svp_vk_preparing,false,memory_order_release);
+    return -1;
+}
+#else
+static void svp_vk_cancel_prepare(struct svp_vk_prepare **job){(void)job;}
+static int svp_vk_prepare_admitted(struct svp_vk_prepare **job,struct svp_vk_mpv **out,
+    void *library,struct mp_image *img,int mode,double source,double target,const AmbientSvpQuality *quality)
+{
+    (void)job;*out=svp_vk_new_admitted(library,img,mode,source,target,quality);return *out?1:-1;
+}
+#endif
 
 static bool svp_vk_scene_open(struct svp_vk_mpv *s,void *lib,const struct mp_image *img,
     const AmbientSvpQuality *q,unsigned mode,const char *plan,const char *cache,const char *key)
