@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">今すぐ再生</string>
+    <string name="programme_reminder_snooze">5分後に通知</string>
+    <string name="programme_reminder_manage">リマインダーを管理</string>
+    <string name="programme_reminder_empty">リマインダーなし</string>
+    <string name="programme_reminder_status_due">リマインダーの時刻です</string>
+    <string name="programme_reminder_smarttube">SmartTube リマインダー</string>
+    <string name="programme_reminder_scheduled_hint">予定開始時刻に達しました。再生を要求したときに利用可能か確認します。</string>
+    <string name="programme_reminder_home">ホームにリマインダーを表示</string>
+    <string name="programme_reminder_row">予約済み</string>
+    <string name="programme_reminder_ready">再生可能</string>
+    <string name="programme_reminder_auto_play">自動再生</string>
+    <string name="programme_reminder_auto_play_hint">アプリが開いている間に利用可能と確認できると再生を開始します。複数のリマインダーの時刻が重なった場合は先に確認します。</string>
+    <string name="schedule_playback">予約</string>
+    <string name="schedule_edit">予約を編集</string>
+    <string name="schedule_save">予約を保存</string>
+    <string name="schedule_today">今日</string>
+    <string name="schedule_tomorrow">明日</string>
+    <string name="schedule_date">日付</string>
+    <string name="schedule_hour">時</string>
+    <string name="schedule_minute">分</string>
+    <string name="schedule_restart">最初から再生</string>
+    <string name="schedule_weekly">毎週繰り返す</string>
+    <string name="schedule_duration">予定再生時間</string>
+    <string name="schedule_end">終了予定：%1$s</string>
+    <string name="schedule_conflict">別の予約と重複しています。自動開始は同時に実行されません。</string>
+    <string name="schedule_future">未来の時刻を選択してください。</string>
+    <string name="schedule_failed">予約を保存できませんでした。ソースまたはアカウントが変更されたか、ストレージがいっぱいです。</string>
+    <string name="schedule_remind_end">ゲームセッション終了時に通知</string>
+    <string name="schedule_session_end_title">予定のゲーム時間が終了しました：%1$s</string>
+</resources>

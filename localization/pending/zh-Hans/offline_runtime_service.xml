@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_open_to_retry">打开播放器以继续播放。</string>
+    <string name="offline_playback_open_player">打开播放器</string>
+</resources>

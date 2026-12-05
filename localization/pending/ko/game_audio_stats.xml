@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">알 수 없음</string>
+    <string name="game_audio_format_metric">게임 오디오 형식</string>
+    <string name="game_audio_queue_metric">게임 오디오 버퍼링</string>
+    <string name="game_audio_drops_metric">게임 오디오 프레임 손실</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d 채널</string>
+    <string name="game_audio_device_line">기기 %1$s · 버스트 %2$s · 콜백 %3$s 프레임</string>
+    <string name="game_audio_queue_line">앱 대기열: %1$.1f ms (%2$d/%3$d 프레임)</string>
+    <string name="game_audio_sink_buffer_line">출력 버퍼 크기: %1$.1f ms (출력 지연 아님)</string>
+    <string name="game_audio_drops_line">누락 %1$d · 버린 PCM 프레임 %2$d · xruns %3$s</string>
+    <string name="game_audio_timing_metric">게임 오디오 타이밍</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">예상 출력 지연 %1$s · 리샘플링 비율 %2$s</string>
+    <string name="game_audio_callback_line">콜백 p95 %1$s · p99 %2$s (%3$d 샘플)</string>
+</resources>

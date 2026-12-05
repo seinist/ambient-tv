@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">Velmi vysoká zátěž a pevné pořadí půlsnímků. Často příliš pomalé pro živou televizi.</string>
+    <string name="deint_group_auto">Automaticky · proměnlivá zátěž</string>
+    <string name="deint_group_light">Nízká zátěž · jednodušší obraz</string>
+    <string name="deint_group_balanced">Vyvážené · střední zátěž</string>
+    <string name="deint_group_double">Plynulejší pohyb · dvojnásobná snímková frekvence</string>
+    <string name="deint_group_expert">Speciální metody · přečtěte si poznámky</string>
+    <string name="deint_group_film">Film · pouze kino</string>
+    <string name="deint_hint_auto">Metodu vybírá přehrávač. Hardwarové odstranění prokladu není zaručeno.</string>
+    <string name="deint_hint_discard">Velmi nenáročné. Jeden půlsnímek se zahodí, takže svislé detaily ubývají.</string>
+    <string name="deint_hint_mean">Velmi nenáročné. Řádky půlsnímků se zprůměrují, takže svislé detaily ubývají.</string>
+    <string name="deint_hint_blend">Nenáročné. Pohybující se objekty mohou mít dvojité okraje.</string>
+    <string name="deint_hint_bob">Plynulý pohyb. Tenké čáry mohou blikat.</string>
+    <string name="deint_hint_balanced">Střední zátěž, stabilní obraz.</string>
+    <string name="deint_hint_double">Vyšší zátěž a plynulost, užitečné pro sport.</string>
+    <string name="deint_hint_w3fdif">Střední zátěž. Varianta s dvojnásobnou frekvencí je plynulejší a náročnější.</string>
+    <string name="deint_hint_estdif">Vysoká zátěž. Vyzkoušejte na svém zařízení.</string>
+    <string name="deint_hint_nnedi">Velmi vysoká zátěž. Často příliš pomalé pro živou HD televizi.</string>
+    <string name="deint_hint_kernel">Pevné pořadí půlsnímků. Pokud se pohyb trhá, zvolte jinou metodu.</string>
+    <string name="deint_hint_phosphor">Může zanechávat stopy pohybu.</string>
+    <string name="deint_hint_ivtc">Pouze filmy s pulldown 3:2, nikoli běžná živá televize.</string>
+    <string name="deint_hint_x">Nízká až střední zátěž. Některé obrazy mohou použít jinou metodu.</string>
+    <string name="deint_low_override">Režim nízké spotřeby používá %1$s. Vaše volba zůstává uložena.</string>
+    <string name="deint_failure">Tuto metodu se nepodařilo použít. Zkuste Automaticky nebo jinou metodu.</string>
+</resources>

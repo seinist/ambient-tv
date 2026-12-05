@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">Có thể mở ứng dụng HbbTV do TVHeadend báo cáo mà không cần khởi động luồng TV trước. Một số ứng dụng vẫn cần kênh phát sóng: dùng Xem kênh và điều khiển HbbTV trong trình phát nếu cần.</string>
+    <string name="tvh_hbbtv_browse_empty">Không có ứng dụng HbbTV nào được báo cáo cho các kênh này. Kiểm tra siêu dữ liệu TVHeadend và làm mới.</string>
+    <string name="tvh_hbbtv_watch_channel">Xem kênh</string>
+    <string name="settings_tvh_htsp_port">Cổng HTSP (phát hiện HbbTV)</string>
+</resources>

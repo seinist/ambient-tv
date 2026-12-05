@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">Laden</string>
+    <string name="game_state_rename">Hernoemen</string>
+    <string name="game_state_name">Naam</string>
+    <string name="game_state_delete_title">‘%1$s’ verwijderen?</string>
+    <string name="game_state_working">Opgeslagen spelstatus bijwerken…</string>
+    <string name="game_state_kind_manual">Handmatig</string>
+</resources>

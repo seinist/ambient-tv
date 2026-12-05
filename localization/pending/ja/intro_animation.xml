@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">起動アニメーション</string>
+    <string name="settings_intro_animation_hint">起動時に選択した色で最大5秒間表示します。接続処理はバックグラウンドで続行します。</string>
+    <string name="settings_intro_off">オフ</string>
+    <string name="settings_intro_bloom">ライトフィールド</string>
+    <string name="settings_intro_horizon">夜明け</string>
+    <string name="settings_intro_signature">シグネチャー</string>
+    <string name="settings_intro_prism">プリズム</string>
+    <string name="settings_intro_preview">プレビュー</string>
+    <string name="intro_skip_hint">いずれかのキーを押して続行</string>
+    <string name="intro_skip_touch_hint">タップして続行</string>
+</resources>

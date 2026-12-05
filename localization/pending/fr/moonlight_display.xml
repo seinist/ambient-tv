@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">Écran</string>
+    <string name="moonlight_display_refresh">Adapter la fréquence de rafraîchissement de l’écran</string>
+    <string name="moonlight_display_output">Sortie physique de l’écran</string>
+    <string name="moonlight_display_system">Valeur système par défaut</string>
+    <string name="moonlight_display_stream">Automatique · résolution du flux</string>
+    <string name="moonlight_display_full">Automatique · résolution maximale de l’écran</string>
+    <string name="moonlight_display_performance">Automatique · performances (jusqu’à 1080p)</string>
+    <string name="moonlight_display_double">Privilégier le double de la fréquence de rafraîchissement</string>
+    <string name="moonlight_display_off">Désactivé</string>
+    <string name="moonlight_display_on">Activé</string>
+    <string name="moonlight_display_unavailable">Mode enregistré indisponible</string>
+    <string name="moonlight_display_hint">S’applique à la prochaine connexion. La résolution et la fréquence d’images du flux restent inchangées. Les modes non pris en charge utilisent une solution de repli sûre ; le réglage précédent de l’écran est restauré à la sortie.</string>
+    <string name="moonlight_display_switching">Réglage de l’écran…</string>
+    <string name="moonlight_display_fallback">Mode d’affichage demandé indisponible ; utilisation de la sortie actuelle.</string>
+    <string name="moonlight_display_actual">Sortie de l’écran : %1$s</string>
+    <string name="moonlight_display_source">Flux demandé : %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">Inconnu</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dlna_title">DLNA</string>
+    <string name="dlna_explanation">Tìm máy chủ đa phương tiện trên mạng cục bộ và thêm các máy chủ bạn muốn duyệt.</string>
+    <string name="dlna_search">Tìm máy chủ DLNA</string>
+    <string name="dlna_saved_servers">Máy chủ đã lưu</string>
+    <string name="dlna_found_servers">Máy chủ tìm thấy</string>
+    <string name="dlna_no_servers_found">Không tìm thấy máy chủ DLNA mới.</string>
+    <string name="dlna_notification_search_failed">Tìm kiếm máy chủ DLNA thất bại</string>
+    <string name="dlna_notification_browse_failed">Không thể tải thư mục DLNA</string>
+    <string name="dlna_remove">Xóa %1$s</string>
+    <string name="dlna_remove_confirm">Xóa %1$s khỏi thanh bên và xóa tiến độ phát cục bộ của máy chủ này?</string>
+    <string name="dlna_servers">Máy chủ</string>
+    <string name="dlna_root">Đa phương tiện</string>
+    <string name="dlna_empty">Thư mục này không có nội dung có thể phát hoặc thư mục con.</string>
+    <string name="settings_page_dlna_hint">Máy chủ đa phương tiện DLNA và UPnP trên mạng cục bộ</string>
+    <string name="dlna_view_hint">Chọn cách hiển thị nội dung đa phương tiện.</string>
+    <string name="dlna_loading_more">Đang tải thêm mục…</string>
+    <string name="dlna_page_failed">Không thể tải thêm mục.</string>
+</resources>

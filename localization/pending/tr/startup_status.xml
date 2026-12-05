@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_status_title">Bağlantı durumu</string>
+    <string name="start_status_details">Ayrıntılar</string>
+    <string name="start_status_empty">Bu oturumda bağlantı etkinliği yok.</string>
+    <string name="start_status_connecting">Bağlantılar hazırlanıyor</string>
+    <string name="start_status_connecting_vpn">VPN bağlanıyor</string>
+    <string name="start_status_waking_server">Sunucu uyandırılıyor</string>
+    <string name="start_status_waking_servers">Sunucular uyandırılıyor</string>
+    <string name="start_status_starting_services">Hizmetler bekleniyor</string>
+    <string name="start_status_ready">Bağlantılar hazır</string>
+    <string name="start_status_unavailable">Bağlantı kullanılamıyor</string>
+    <string name="start_status_vpn_unavailable">VPN kullanılamıyor</string>
+    <string name="start_status_source_and_ready">%1$s · %2$d hazır</string>
+    <string name="start_status_service_detail">%1$s: %2$s</string>
+    <string name="start_status_retry">Tekrar dene</string>
+    <string name="start_status_vpn_settings">VPN ayarları</string>
+    <string name="start_status_technical_details">Teknik ayrıntılar</string>
+    <string name="start_status_hide_technical_details">Teknik ayrıntıları gizle</string>
+    <string name="start_status_packets">Gönderilen uyandırma paketleri: %1$d / %2$d</string>
+    <string name="start_status_wait_remaining">Kalan en uzun bekleme süresi: %1$d sn</string>
+    <string name="start_status_retry_in">Sonraki uyandırma denemesi %1$d sn sonra</string>
+    <string name="start_status_time_budget_hint">Süre sınırı bekleme süresini belirtir, sunucunun açılma ilerlemesini değil.</string>
+    <string name="start_status_login_settings">%1$s: oturum açmayı kontrol et</string>
+</resources>

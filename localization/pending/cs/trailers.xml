@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">Na vašem serveru</string>
+    <string name="trailers_play">Upoutávka</string>
+    <string name="trailers_cinema">Právě v kinech</string>
+    <string name="trailers_upcoming">Již brzy</string>
+    <string name="trailers_movies">Oblíbené filmy</string>
+    <string name="trailers_series">Oblíbené seriály</string>
+    <string name="trailers_empty">Nebyly nalezeny přehratelné upoutávky.</string>
+    <string name="trailers_failed">Upoutávky se nepodařilo načíst. Zkuste to znovu.</string>
+    <string name="trailers_unconfigured">Pro sledování upoutávek přidejte vlastní klíč API TMDB.</string>
+    <string name="trailers_setup_hint">S vlastním klíčem TMDB.</string>
+    <string name="trailers_api_key">Klíč TMDB nebo token pro čtení</string>
+    <string name="trailers_key_help">Vytvořte klíč na themoviedb.org/settings/api a vložte jej sem; přihlášení do této aplikace není nutné.</string>
+    <string name="trailers_connect">Zkontrolovat a uložit</string>
+    <string name="trailers_disconnect">Odebrat klíč API</string>
+    <string name="trailers_connected">Přístup k TMDB nastaven</string>
+    <string name="trailers_key_invalid">TMDB tento klíč odmítla. Zkontrolujte jej a zkuste to znovu.</string>
+    <string name="trailers_settings">Nastavení upoutávek</string>
+    <string name="trailers_enable">Povolit upoutávky</string>
+    <string name="trailers_language">Preferovaný jazyk upoutávek</string>
+    <string name="trailers_auto">Jazyk zařízení</string>
+    <string name="trailers_retry">Zkusit znovu</string>
+    <string name="trailers_back">Zpět</string>
+    <string name="trailers_partial_failure">Upoutávky některých titulů se nepodařilo ověřit. Zobrazují se dostupné výsledky.</string>
+    <string name="trailers_empty_filtered">Žádný titul neodpovídá vybranému filtru.</string>
+    <string name="trailers_empty_title">TMDB nemá pro tento titul přehratelnou upoutávku z YouTube.</string>
+    <string name="trailers_rate_limited">TMDB aktuálně omezuje požadavky.</string>
+    <string name="trailers_retry_seconds">Zkuste to znovu za %1$d s.</string>
+    <string name="trailers_not_found">TMDB již tento titul nemá.</string>
+    <string name="trailers_service_unavailable">TMDB je dočasně nedostupná.</string>
+    <string name="trailers_view_landscape">Na šířku</string>
+    <string name="trailers_view_poster">Plakáty</string>
+    <string name="trailers_view_list">Seznam</string>
+    <string name="trailers_sort_default">Pořadí TMDB</string>
+    <string name="trailers_sort_date">Datum vydání</string>
+    <string name="trailers_filter_official">Pouze oficiální</string>
+    <string name="trailers_filter_trailers">Pouze trailery</string>
+    <string name="trailers_filter_teasers">Pouze teasery</string>
+</resources>

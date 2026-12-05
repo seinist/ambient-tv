@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">Valores globales predeterminados</string>
+    <string name="moonlight_profile_scope">Ajustes para</string>
+    <string name="moonlight_profile_override">Usar perfil individual</string>
+    <string name="moonlight_profile_override_hint">Sustituye los valores globales para este PC. Los cambios se aplican en la próxima conexión.</string>
+</resources>

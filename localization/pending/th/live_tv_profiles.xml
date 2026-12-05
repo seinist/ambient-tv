@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">ทีวีสด · เสียงและวิดีโอตามความกว้าง</string>
+    <string name="live_profiles_hint">ค่าเริ่มต้นแยกตามความกว้างของแหล่งสื่อสำหรับช่องสด มีผลเมื่อเริ่มช่องครั้งถัดไป</string>
+    <string name="live_profiles_resolution">ความกว้างของแหล่งสื่อ · ความสูงใดก็ได้</string>
+    <string name="live_profiles_section">การตั้งค่า</string>
+    <string name="live_profiles_edit_renderer">การตั้งค่าตัวเรนเดอร์ที่จะแก้ไข</string>
+    <string name="live_profiles_inherited">ไม่มีค่าที่ตั้งไว้สำหรับทีวีสด: ใช้ค่าที่ตั้งไว้ปกติสำหรับความกว้างนี้ หรือค่าเริ่มต้นทั่วทั้งแอป</string>
+    <string name="live_profiles_active">บันทึกค่าที่ตั้งไว้สำหรับทีวีสดแยกสำหรับความกว้างนี้แล้ว</string>
+    <string name="live_profiles_reset">ใช้ค่าที่ตั้งไว้ปกติสำหรับความกว้างนี้</string>
+</resources>

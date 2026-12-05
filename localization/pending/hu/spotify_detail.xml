@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Népszerű számok</string>
+    <string name="spotify_kind_album">Album</string>
+    <string name="spotify_kind_playlist">Lejátszási lista</string>
+    <string name="spotify_kind_artist">Előadó</string>
+    <string name="settings_fanart_api_key">fanart.tv API-kulcs (opcionális)</string>
+    <string name="settings_fanart_api_key_hint">Széles háttérképek Spotify-előadói oldalakhoz a fanart.tv-ről. Ingyenes kulcs: fanart.tv/get-an-api-key. Enélkül a szerver médiatára vagy az elmosott borító használatos.</string>
+    <string name="diagnostics_share_network">Megosztás a hálózaton</string>
+    <string name="diagnostics_share_title">Napló letöltése</string>
+    <string name="diagnostics_share_hint">A napló letöltéséhez nyisd meg ezt a címet ugyanazon a hálózaton egy telefonon vagy számítógépen (vagy olvasd be a kódot). 10 percig vagy az ablak bezárásáig érhető el.</string>
+    <string name="diagnostics_share_stop">Megosztás leállítása</string>
+    <string name="diagnostics_share_ready">A napló letölthető az otthoni hálózaton.</string>
+    <string name="diagnostics_share_no_network">Nincs Wi-Fi/Ethernet-hálózat: a napló nem osztható meg.</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Aspetto del controller</string>
+    <string name="input_device_model_hint">Regola l’immagine e le etichette dei pulsanti per %1$s.</string>
+    <string name="input_device_model_auto">Automatico: %1$s</string>
+    <string name="input_device_model_generic">Controller generico</string>
+    <string name="input_device_model_xbox">Famiglia Xbox</string>
+    <string name="input_device_model_playstation">Famiglia PlayStation</string>
+    <string name="input_device_model_nintendo">Famiglia Nintendo</string>
+    <string name="input_device_phone_offline">Associato · offline</string>
+    <string name="input_device_phone_connected">Connesso</string>
+    <string name="input_device_phone_active">Attivo · giocatore %1$d</string>
+    <string name="input_device_connect_phone">Connetti un telefono</string>
+    <string name="input_device_no_controller">Connetti un dispositivo o associa un telefono per assegnare i pulsanti.</string>
+    <string name="input_device_touch_available">Nessun dispositivo esterno connesso.</string>
+</resources>

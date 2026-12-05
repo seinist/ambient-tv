@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">ถัดไป</string>
+    <string name="next_up_panel_autoplay">เล่นอัตโนมัติ</string>
+    <string name="next_up_panel_on">เปิด</string>
+    <string name="next_up_panel_off">ปิด</string>
+    <string name="next_up_panel_dialog">แสดงกล่องโต้ตอบ</string>
+    <string name="next_up_panel_style">เค้าโครง</string>
+    <string name="next_up_panel_style_classic">คลาสสิก</string>
+    <string name="next_up_panel_style_minimal">มินิมอล</string>
+</resources>

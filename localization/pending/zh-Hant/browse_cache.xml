@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">來源無法使用 · 正在顯示已儲存的內容</string>
+    <string name="browse_playback_unavailable">此來源無法使用，無法開始播放。</string>
+    <string name="browse_item_removed">此項目已無法使用。</string>
+</resources>

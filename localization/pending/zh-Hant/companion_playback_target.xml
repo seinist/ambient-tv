@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">要在哪裡播放？</string>
+    <string name="companion_play_on">在 %1$s 上播放 · 已連線</string>
+    <string name="companion_reconnect_play">%1$s · 重新連線並播放</string>
+    <string name="companion_starting_on">正在 %1$s 上開始播放…</string>
+    <string name="companion_playing_on">正在 %1$s 上播放</string>
+    <string name="companion_start_failed">電視無法開始播放。請檢查連線以及電視是否已設定此來源。請再試一次或在此手機上播放。</string>
+    <string name="companion_target_start_timeout">電視尚未確認播放。重試前請檢查電視是否顯示確認對話框或播放錯誤。</string>
+    <string name="companion_source_phone_only">此內容僅在此手機上可用。</string>
+    <string name="companion_paired">%1$s · 已配對</string>
+    <string name="companion_mute">靜音</string>
+    <string name="companion_unmute">恢復音量</string>
+    <string name="companion_target_source_missing">此媒體來源在電視上無法使用。請在電視上設定或在此手機上播放。</string>
+    <string name="companion_choose_device">選擇播放裝置</string>
+    <string name="companion_play_here">在此手機上播放</string>
+</resources>

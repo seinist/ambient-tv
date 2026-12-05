@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">Livestream chưa bắt đầu</string>
+    <string name="youtube_live_planned">Đã lên lịch</string>
+    <string name="youtube_live_start_at">Đã lên lịch: %1$s</string>
+    <string name="youtube_live_countdown">Bắt đầu sau %1$s</string>
+    <string name="youtube_live_delayed">Luồng chưa bắt đầu. Thời gian bắt đầu theo lịch đã qua.</string>
+    <string name="youtube_live_unknown_time">Luồng chưa phát trực tiếp. Chưa có thời gian bắt đầu.</string>
+    <string name="youtube_live_wait">Chờ bắt đầu</string>
+    <string name="youtube_live_stop_waiting">Dừng chờ</string>
+    <string name="youtube_live_check">Kiểm tra lại</string>
+    <string name="youtube_live_checking">Đang kiểm tra luồng…</string>
+    <string name="youtube_live_waiting_hint">Khi màn hình này đang mở, chúng tôi kiểm tra mỗi 30 giây và phát khi luồng khả dụng.</string>
+    <string name="youtube_live_check_failed">Không thể kiểm tra luồng. Hãy thử lại.</string>
+</resources>

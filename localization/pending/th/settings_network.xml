@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">อุปกรณ์และเครือข่าย</string>
+    <string name="settings_network_devices">โทรศัพท์และทีวี</string>
+    <string name="settings_network_receiver">ตัวรับ UPnP</string>
+    <string name="settings_network_wake">เซิร์ฟเวอร์และ Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">ที่อยู่ MAC และการตั้งค่าการปลุก การเลือกโปรไฟล์จะเปลี่ยนเซิร์ฟเวอร์ที่ใช้งาน</string>
+    <string name="settings_network_link">การตั้งค่าเครือข่าย</string>
+    <string name="settings_network_routes">ใช้ WireGuard สำหรับระบบเหล่านี้</string>
+    <string name="settings_network_wake_now">ปลุกตอนนี้</string>
+    <string name="settings_network_receiver_name">ชื่อที่แสดงบนเครือข่าย</string>
+    <string name="settings_network_receiver_running">การรับสื่อทำงานอยู่ แอปบนเครือข่ายสามารถค้นพบอุปกรณ์นี้ได้</string>
+    <string name="settings_network_receiver_stopped">การรับสื่อยังไม่ทำงาน เปิดใช้งานและอนุญาตการเข้าถึงเครือข่ายท้องถิ่น</string>
+    <string name="settings_network_dlna_hint">เซิร์ฟเวอร์ DLNA ที่ค้นพบ เมื่อเปิด Wake-on-LAN เซิร์ฟเวอร์ที่พักอยู่จะถูกปลุก</string>
+    <string name="settings_network_receiving">กำลังเล่น: %1$s</string>
+    <string name="settings_network_receiver_save_hint">การเปลี่ยนการรับสื่อมีผลทันที เลือกบันทึกเพื่อใช้ชื่ออุปกรณ์</string>
+    <string name="settings_wake_group_services">บริการ: %1$s</string>
+    <string name="settings_wake_mac_conflict">มีที่อยู่ MAC ที่แตกต่างกันบันทึกไว้สำหรับเซิร์ฟเวอร์นี้: %1$s ป้อนที่อยู่ที่ถูกต้องหรือใช้ที่อยู่แรกสำหรับทุกบริการ</string>
+    <string name="settings_wake_apply_mac">ใช้ %1$s สำหรับทุกบริการ</string>
+    <string name="settings_wake_profiles">โปรไฟล์เซิร์ฟเวอร์ที่ใช้งาน</string>
+    <string name="settings_wake_empty">ยังไม่ได้ตั้งค่าเซิร์ฟเวอร์</string>
+    <string name="settings_wake_nas_details">%1$s: รายละเอียด Wake-on-LAN</string>
+    <string name="unreachable_retrying">กำลังตรวจสอบ…</string>
+    <string name="tvh_unreachable_no_wake">TVHeadend ไม่ตอบสนอง ยังไม่ได้ตั้งค่า Wake-on-LAN เปิดเซิร์ฟเวอร์แล้วลองอีกครั้ง</string>
+    <string name="tvh_unreachable_wake_failed">TVHeadend ไม่ตอบสนองแม้พยายามปลุกแล้ว ตรวจสอบว่าเซิร์ฟเวอร์เปิดอยู่และเชื่อมต่อกับเครือข่าย</string>
+    <string name="player_server_unreachable_rechecking">ไม่สามารถเข้าถึงเซิร์ฟเวอร์ กำลังตรวจสอบอีกครั้ง…</string>
+</resources>

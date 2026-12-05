@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_scalefx">ScaleFX</string>
+    <string name="game_shader_scalefx_hint">Suaviza curvas y diagonales en pixel art; más exigente</string>
+    <string name="game_shader_sabr">SABR v3</string>
+    <string name="game_shader_sabr_hint">Suaviza los bordes diagonales conservando los detalles del pixel art</string>
+    <string name="game_shader_xbr_lv2">xBR Level 2</string>
+    <string name="game_shader_xbr_lv2_hint">Suaviza esquinas y líneas diagonales en juegos 2D</string>
+    <string name="game_shader_xbrz">xBRZ Freescale</string>
+    <string name="game_shader_xbrz_hint">Suavizado fino de bordes a cualquier tamaño de imagen</string>
+    <string name="game_shader_2xsal">2xSaL</string>
+    <string name="game_shader_2xsal_hint">Escalado suave clásico con bordes de píxel mezclados</string>
+    <string name="game_shader_super_2xsai">Super 2xSaI</string>
+    <string name="game_shader_super_2xsai_hint">Suavizado clásico para sprites y fondos con texturas</string>
+    <string name="game_shader_super_eagle">SuperEagle</string>
+    <string name="game_shader_super_eagle_hint">Bordes de píxel redondeados para una imagen 2D más suave</string>
+    <string name="game_shader_scalehq2x">ScaleHQ 2x</string>
+    <string name="game_shader_scalehq2x_hint">Suaviza pequeños patrones de píxeles conservando contornos definidos</string>
+</resources>

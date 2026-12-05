@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">Pantalla</string>
+    <string name="moonlight_display_refresh">Ajustar la frecuencia de actualización de la pantalla</string>
+    <string name="moonlight_display_output">Salida física de pantalla</string>
+    <string name="moonlight_display_system">Predeterminado del sistema</string>
+    <string name="moonlight_display_stream">Automático · resolución de la transmisión</string>
+    <string name="moonlight_display_full">Automático · resolución completa de pantalla</string>
+    <string name="moonlight_display_performance">Automático · rendimiento (hasta 1080p)</string>
+    <string name="moonlight_display_double">Preferir el doble de frecuencia de actualización</string>
+    <string name="moonlight_display_off">Desactivado</string>
+    <string name="moonlight_display_on">Activado</string>
+    <string name="moonlight_display_unavailable">Modo guardado no disponible</string>
+    <string name="moonlight_display_hint">Se aplica en la próxima conexión. La resolución y la frecuencia de fotogramas de la transmisión no cambian. Si un modo no es compatible, se usa una alternativa segura; al salir se restaura el ajuste anterior de pantalla.</string>
+    <string name="moonlight_display_switching">Ajustando pantalla…</string>
+    <string name="moonlight_display_fallback">Modo de pantalla solicitado no disponible; se utiliza la salida actual.</string>
+    <string name="moonlight_display_actual">Salida de pantalla: %1$s</string>
+    <string name="moonlight_display_source">Solicitud de transmisión: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">Desconocido</string>
+</resources>

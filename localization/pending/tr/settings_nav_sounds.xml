@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Menü sesleri</string>
+    <string name="settings_nav_sounds_page_hint">Menü sesleri, ses düzeyi ve ses düzenleyici</string>
+    <string name="settings_nav_sounds_draft_hint">Değişiklikler ayarlarınızla birlikte kaydedilir. Menü sesleri kapalı olsa da önizleme çalışır.</string>
+</resources>

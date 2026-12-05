@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">ปิดตัวกรองภาพสำหรับ Dolby Vision เพื่อรักษาการประมวลผลแบบเนทีฟและเมทาดาทาแบบไดนามิก</string>
+    <string name="image_media3_source_hdr">ตัวกรองภาพ Media3 ปัจจุบันรองรับ SDR และจะยังคงปิดสำหรับวิดีโอ HDR</string>
+    <string name="image_media3_source_protected">แทร็กวิดีโอนี้ได้รับการป้องกันด้วย DRM ไม่สามารถใช้เอฟเฟกต์ภาพได้</string>
+    <string name="image_media3_source_unknown_color">ไม่สามารถตรวจพบรูปแบบสี SDR เอฟเฟกต์ภาพจะยังคงปิดอยู่</string>
+    <string name="image_media3_source_waiting">กำลังรอรายละเอียดแทร็กวิดีโอเพื่อตรวจสอบเอฟเฟกต์ภาพที่พร้อมใช้งาน</string>
+    <string name="image_media3_effects_failed">ปิดเอฟเฟกต์ภาพหลังเกิดข้อผิดพลาด ตัวเลือกตัวกรองของคุณยังคงอยู่</string>
+    <string name="image_media3_filter_budget_detail">ข้าม %1$s: %2$d × %3$d ที่ประมาณ %4$s fps ใช้ทรัพยากรมากเกินไปสำหรับตัวกรองนี้</string>
+    <string name="image_media3_scaler_fallback">%1$s: ใช้ %3$s แทน %2$s สำหรับวิดีโอนี้ การตั้งค่าที่เลือกยังคงอยู่</string>
+    <string name="image_media3_reconstruction_reduced">SSimSuperRes ไม่ทำงานกับภาระการประมวลผลวิดีโอนี้ การตั้งค่าที่เลือกยังคงอยู่</string>
+    <string name="image_media3_antiring_reduced">ลดขอบฮาโล: เลือก %1$d%% ใช้จริง %2$d%% ด้วย %3$s</string>
+    <string name="image_media3_sigmoid_reduced">การเพิ่มความละเอียดแบบซิกมอยด์ไม่พร้อมใช้งานกับการประมวลผลภาพปัจจุบัน ตัวเลือกของคุณยังคงอยู่</string>
+    <string name="image_media3_stage_not_applied">%1$s ไม่ทำงานสำหรับวิดีโอนี้ การตั้งค่าที่เลือกยังคงอยู่</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">ลดสัญญาณรบกวน</string>
+</resources>

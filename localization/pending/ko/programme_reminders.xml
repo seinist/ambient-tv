@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">지금 재생</string>
+    <string name="programme_reminder_snooze">5분 후 알림</string>
+    <string name="programme_reminder_manage">알림 관리</string>
+    <string name="programme_reminder_empty">알림 없음</string>
+    <string name="programme_reminder_status_due">알림 시간이 됨</string>
+    <string name="programme_reminder_smarttube">SmartTube 알림</string>
+    <string name="programme_reminder_scheduled_hint">예정된 시작 시간에 도달했습니다. 재생을 요청할 때 이용 가능 여부를 확인합니다.</string>
+    <string name="programme_reminder_home">홈에 알림 표시</string>
+    <string name="programme_reminder_row">예약됨</string>
+    <string name="programme_reminder_ready">재생 준비 완료</string>
+    <string name="programme_reminder_auto_play">자동 재생</string>
+    <string name="programme_reminder_auto_play_hint">앱이 열려 있고 이용 가능 여부가 확인되면 재생합니다. 여러 알림 시간이 겹치면 먼저 확인합니다.</string>
+    <string name="schedule_playback">예약</string>
+    <string name="schedule_edit">예약 편집</string>
+    <string name="schedule_save">예약 저장</string>
+    <string name="schedule_today">오늘</string>
+    <string name="schedule_tomorrow">내일</string>
+    <string name="schedule_date">날짜</string>
+    <string name="schedule_hour">시</string>
+    <string name="schedule_minute">분</string>
+    <string name="schedule_restart">처음부터 재생</string>
+    <string name="schedule_weekly">매주 반복</string>
+    <string name="schedule_duration">예정 재생 시간</string>
+    <string name="schedule_end">예상 종료: %1$s</string>
+    <string name="schedule_conflict">다른 예약과 겹칩니다. 자동 시작은 동시에 실행되지 않습니다.</string>
+    <string name="schedule_future">미래의 시간을 선택하세요.</string>
+    <string name="schedule_failed">예약을 저장하지 못했습니다. 소스나 계정이 변경되었거나 저장 공간이 부족합니다.</string>
+    <string name="schedule_remind_end">게임 세션 종료 시 알림</string>
+    <string name="schedule_session_end_title">예정된 게임 시간 종료: %1$s</string>
+</resources>

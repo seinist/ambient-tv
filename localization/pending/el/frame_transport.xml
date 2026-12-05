@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Προτίμηση Zero-Copy (πειραματικό)</string>
+    <string name="frame_transport_hint">Εφαρμόζεται κατά το άνοιγμα της αναπαραγωγής. Η αυτόματη λειτουργία διατηρεί το βίντεο SDR και το SVP στη GPU (Zero-Copy) μέσω Vulkan όταν υποστηρίζεται από τη συσκευή. Η συμβατή επεξεργασία RGB μέσω Vulkan μπορεί να φτάσει τα 4K· ασύμβατες μορφές, φίλτρα CPU και αποπλέξη μέσω CPU χρησιμοποιούν Copy-back· τα φίλτρα shader εκτελούνται στη GPU. Μια ρητή επιλογή παρακάμπτει τη ρύθμιση μεταφοράς SVP. Το SVP έχει δικό του όριο ανάλυσης.</string>
+    <string name="frame_transport_active_resident">Καρέ αποκωδικοποιητή και φίλτρων που παραμένουν στη GPU</string>
+    <string name="frame_transport_active_copy">Ενεργή μεταφορά καρέ: Copy-back</string>
+    <string name="frame_transport_svp_override">Η μεταφορά καρέ επιλέγεται στην Έξοδο.</string>
+    <string name="frame_transport_vlc_hint">Το VLC χρησιμοποιεί την υποστηριζόμενη διαδρομή buffer υλικού όταν διατίθεται. Το Copy-back απενεργοποιεί αυτή τη διαδρομή. Η εγγενής έξοδος HDR και οι μη υποστηριζόμενες μορφές διατηρούν τις συμβατές διαδρομές τους.</string>
+    <string name="frame_transport_media3_gpu">Media3: η επιφάνεια GPU αρχικοποιήθηκε· τη μεταφορά καρέ διαχειρίζεται το πρόγραμμα αναπαραγωγής.</string>
+    <string name="frame_transport_media3_auto">Media3: αυτόματη μεταφορά μέσω επιφάνειας· χωρίς χειροκίνητο διακόπτη Copy-back.</string>
+    <string name="frame_transport_gpu_denoise">Μείωση θορύβου · GPU / εναλλακτική CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">Η εικόνα φτάνει ως RGB σε αυτή τη διαδρομή: η κλιμάκωση και τα φίλτρα χρωματικότητας δεν έχουν αποτέλεσμα· τα φίλτρα φωτεινότητας εκτελούνται απευθείας στη GPU.</string>
+</resources>

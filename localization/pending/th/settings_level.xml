@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">การตั้งค่าที่แสดง</string>
+    <string name="settings_level_simple">พื้นฐาน</string>
+    <string name="settings_level_advanced">ขั้นสูง</string>
+    <string name="settings_level_expert">ผู้เชี่ยวชาญ</string>
+</resources>

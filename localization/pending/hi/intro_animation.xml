@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">स्टार्ट ऐनिमेशन</string>
+    <string name="settings_intro_animation_hint">शुरू होने पर आपके चुने रंगों में अधिकतम 5 सेकंड। कनेक्शन बैकग्राउंड में जारी रहते हैं।</string>
+    <string name="settings_intro_off">बंद</string>
+    <string name="settings_intro_bloom">प्रकाश क्षेत्र</string>
+    <string name="settings_intro_horizon">भोर</string>
+    <string name="settings_intro_signature">सिग्नेचर</string>
+    <string name="settings_intro_prism">प्रिज़्म</string>
+    <string name="settings_intro_preview">पूर्वावलोकन</string>
+    <string name="intro_skip_hint">जारी रखने के लिए कोई भी कुंजी दबाएँ</string>
+    <string name="intro_skip_touch_hint">जारी रखने के लिए टैप करें</string>
+</resources>

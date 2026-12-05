@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">लोकप्रिय ट्रैक</string>
+    <string name="spotify_kind_album">एल्बम</string>
+    <string name="spotify_kind_playlist">प्लेलिस्ट</string>
+    <string name="spotify_kind_artist">कलाकार</string>
+    <string name="settings_fanart_api_key">fanart.tv API कुंजी (वैकल्पिक)</string>
+    <string name="settings_fanart_api_key_hint">fanart.tv से Spotify कलाकार पेज के लिए चौड़े बैकग्राउंड। मुफ़्त कुंजी fanart.tv/get-an-api-key पर मिलती है। उसके बिना सर्वर लाइब्रेरी या धुँधला कवर इस्तेमाल होता है।</string>
+    <string name="diagnostics_share_network">नेटवर्क पर शेयर करें</string>
+    <string name="diagnostics_share_title">लॉग डाउनलोड</string>
+    <string name="diagnostics_share_hint">लॉग डाउनलोड करने के लिए इसी नेटवर्क के फ़ोन या PC पर यह पता खोलें (या कोड स्कैन करें)। यह 10 मिनट तक या इस स्क्रीन को बंद करने तक उपलब्ध रहता है।</string>
+    <string name="diagnostics_share_stop">शेयर करना बंद करें</string>
+    <string name="diagnostics_share_ready">लॉग होम नेटवर्क पर डाउनलोड किया जा सकता है।</string>
+    <string name="diagnostics_share_no_network">Wi-Fi/Ethernet नेटवर्क नहीं है: लॉग शेयर नहीं किया जा सकता।</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">Rádio</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">Bibliotecas de música</string>
+    <string name="car_audio_favorites">Favoritos</string>
+    <string name="car_audio_recent">Reproduzidos recentemente</string>
+    <string name="car_audio_popular">Populares</string>
+    <string name="car_audio_home">Início</string>
+    <string name="car_audio_liked">Músicas de que gostas</string>
+    <string name="car_audio_playlists">Listas de reprodução</string>
+    <string name="car_audio_albums">Álbuns</string>
+    <string name="car_audio_artists">Artistas</string>
+    <string name="car_audio_storage">DLNA e ficheiros</string>
+    <string name="car_audio_more">Mais…</string>
+    <string name="car_audio_all">Todas as estações</string>
+    <string name="car_audio_genres">Géneros</string>
+    <string name="car_audio_countries">Países</string>
+    <string name="car_audio_languages">Idiomas</string>
+    <string name="car_audio_iptv_radio">Rádio IPTV</string>
+    <string name="car_audio_tvh_radio">Rádio TVHeadend</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">Áudio</string>
+    <string name="car_audio_telegram_channels">Canais</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">Znovu se připojte pro přehrávání a přístup k nahrávkám.</string>
+    <string name="offline_browse_no_cache_title">Zatím nebyl načten žádný obsah</string>
+    <string name="offline_browse_no_cache_body">Znovu se připojte pro načtení obsahu.</string>
+    <string name="offline_browse_section_unavailable">Obsah momentálně není dostupný</string>
+    <string name="offline_browse_section_unavailable_body">Znovu se připojte pro načtení této sekce.</string>
+    <string name="offline_browse_programme_unavailable">Informace o pořadu nejsou dostupné</string>
+    <string name="offline_browse_search_unavailable">Některé zdroje nebylo možné prohledat</string>
+    <string name="offline_browse_actions_unavailable">Znovu se připojte pro provedení změn.</string>
+    <string name="offline_browse_action_unconfirmed">Změna nebyla potvrzena. Před dalším pokusem obnovte obsah.</string>
+</resources>

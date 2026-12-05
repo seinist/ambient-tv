@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">الراديو</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">مكتبات الموسيقى</string>
+    <string name="car_audio_favorites">المفضلة</string>
+    <string name="car_audio_recent">تم تشغيلها مؤخرًا</string>
+    <string name="car_audio_popular">شائع</string>
+    <string name="car_audio_home">الرئيسية</string>
+    <string name="car_audio_liked">الأغاني التي أعجبتك</string>
+    <string name="car_audio_playlists">قوائم التشغيل</string>
+    <string name="car_audio_albums">الألبومات</string>
+    <string name="car_audio_artists">الفنانون</string>
+    <string name="car_audio_storage">DLNA والملفات</string>
+    <string name="car_audio_more">المزيد…</string>
+    <string name="car_audio_all">جميع المحطات</string>
+    <string name="car_audio_genres">الأنواع</string>
+    <string name="car_audio_countries">البلدان</string>
+    <string name="car_audio_languages">اللغات</string>
+    <string name="car_audio_iptv_radio">راديو IPTV</string>
+    <string name="car_audio_tvh_radio">راديو TVHeadend</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">الصوت</string>
+    <string name="car_audio_telegram_channels">القنوات</string>
+</resources>

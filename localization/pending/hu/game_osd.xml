@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">Játék befejezése</string>
+    <string name="game_rewind">Visszatekerés</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f mp</string>
+    <string name="game_rewind_hold">Tartsd nyomva a visszatekeréshez</string>
+    <string name="game_rewind_timeline_live">Most</string>
+    <string name="game_rewind_timeline_back">%1$.1f mp-cel korábban</string>
+    <string name="game_reset_failed">A játék nem indítható újra</string>
+    <string name="game_netplay_synchronizing">Játékállapot szinkronizálása…</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Canciones principales</string>
+    <string name="spotify_kind_album">Álbum</string>
+    <string name="spotify_kind_playlist">Lista de reproducción</string>
+    <string name="spotify_kind_artist">Artista</string>
+    <string name="settings_fanart_api_key">Clave API de fanart.tv (opcional)</string>
+    <string name="settings_fanart_api_key_hint">Fondos panorámicos para las páginas de artistas de Spotify desde fanart.tv. Clave gratuita en fanart.tv/get-an-api-key. Sin ella, se usa la biblioteca del servidor o la portada desenfocada.</string>
+    <string name="diagnostics_share_network">Compartir en la red</string>
+    <string name="diagnostics_share_title">Descarga del registro</string>
+    <string name="diagnostics_share_hint">Abre esta dirección en un teléfono o PC de la misma red (o escanea el código) para descargar el registro. Estará disponible durante 10 minutos o hasta que cierres esto.</string>
+    <string name="diagnostics_share_stop">Dejar de compartir</string>
+    <string name="diagnostics_share_ready">El registro se puede descargar en la red doméstica.</string>
+    <string name="diagnostics_share_no_network">Sin red Wi-Fi/Ethernet: no se puede compartir el registro.</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">Şimdi oynat</string>
+    <string name="programme_reminder_snooze">5 dakika sonra hatırlat</string>
+    <string name="programme_reminder_manage">Hatırlatıcıları yönet</string>
+    <string name="programme_reminder_empty">Hatırlatıcı yok</string>
+    <string name="programme_reminder_status_due">Hatırlatma zamanı geldi</string>
+    <string name="programme_reminder_smarttube">SmartTube hatırlatıcıları</string>
+    <string name="programme_reminder_scheduled_hint">Planlanan başlangıç zamanı geldi; oynatma istendiğinde kullanılabilirlik kontrol edilir.</string>
+    <string name="programme_reminder_home">Hatırlatıcıları ana ekranda göster</string>
+    <string name="programme_reminder_row">Planlandı</string>
+    <string name="programme_reminder_ready">Oynatmaya hazır</string>
+    <string name="programme_reminder_auto_play">Otomatik oynat</string>
+    <string name="programme_reminder_auto_play_hint">Uygulama açıkken kullanılabilirlik doğrulanınca başlar. Birden fazla hatırlatıcının zamanı geldiyse önce sorar.</string>
+    <string name="schedule_playback">Planla</string>
+    <string name="schedule_edit">Planı düzenle</string>
+    <string name="schedule_save">Planı kaydet</string>
+    <string name="schedule_today">Bugün</string>
+    <string name="schedule_tomorrow">Yarın</string>
+    <string name="schedule_date">Tarih</string>
+    <string name="schedule_hour">Saat</string>
+    <string name="schedule_minute">Dakika</string>
+    <string name="schedule_restart">Baştan başlat</string>
+    <string name="schedule_weekly">Haftalık tekrarla</string>
+    <string name="schedule_duration">Planlanan oynatma süresi</string>
+    <string name="schedule_end">Tahmini bitiş: %1$s</string>
+    <string name="schedule_conflict">Başka bir planla çakışıyor. Otomatik başlangıçlar eşzamanlı çalışmaz.</string>
+    <string name="schedule_future">Gelecekteki bir zamanı seçin.</string>
+    <string name="schedule_failed">Plan kaydedilmedi. Kaynak veya hesap değişti ya da depolama alanı dolu.</string>
+    <string name="schedule_remind_end">Oyun oturumunun sonunda hatırlat</string>
+    <string name="schedule_session_end_title">Planlanan oyun süresi sona erdi: %1$s</string>
+</resources>

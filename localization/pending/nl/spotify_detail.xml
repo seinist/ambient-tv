@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Populaire nummers</string>
+    <string name="spotify_kind_album">Album</string>
+    <string name="spotify_kind_playlist">Afspeellijst</string>
+    <string name="spotify_kind_artist">Artiest</string>
+    <string name="settings_fanart_api_key">fanart.tv-API-sleutel (optioneel)</string>
+    <string name="settings_fanart_api_key_hint">Brede achtergronden voor Spotify-artiestenpagina’s van fanart.tv. Gratis sleutel op fanart.tv/get-an-api-key. Zonder sleutel wordt de serverbibliotheek of vervaagde hoes gebruikt.</string>
+    <string name="diagnostics_share_network">Delen op netwerk</string>
+    <string name="diagnostics_share_title">Log downloaden</string>
+    <string name="diagnostics_share_hint">Open dit adres op een telefoon of pc in hetzelfde netwerk (of scan de code) om het log te downloaden. Het blijft 10 minuten beschikbaar of totdat je dit sluit.</string>
+    <string name="diagnostics_share_stop">Delen stoppen</string>
+    <string name="diagnostics_share_ready">Het log kan op het thuisnetwerk worden gedownload.</string>
+    <string name="diagnostics_share_no_network">Geen Wi-Fi/Ethernet-netwerk: het log kan niet worden gedeeld.</string>
+</resources>

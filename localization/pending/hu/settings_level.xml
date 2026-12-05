@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">Megjelenített beállítások</string>
+    <string name="settings_level_simple">Egyszerű</string>
+    <string name="settings_level_advanced">Haladó</string>
+    <string name="settings_level_expert">Szakértői</string>
+</resources>

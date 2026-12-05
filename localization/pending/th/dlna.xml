@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dlna_title">DLNA</string>
+    <string name="dlna_explanation">ค้นหาเซิร์ฟเวอร์สื่อในเครือข่ายท้องถิ่นและเพิ่มเซิร์ฟเวอร์ที่ต้องการเรียกดู</string>
+    <string name="dlna_search">ค้นหาเซิร์ฟเวอร์ DLNA</string>
+    <string name="dlna_saved_servers">เซิร์ฟเวอร์ที่บันทึกไว้</string>
+    <string name="dlna_found_servers">เซิร์ฟเวอร์ที่พบ</string>
+    <string name="dlna_no_servers_found">ไม่พบเซิร์ฟเวอร์ DLNA ใหม่</string>
+    <string name="dlna_notification_search_failed">การค้นหาเซิร์ฟเวอร์ DLNA ล้มเหลว</string>
+    <string name="dlna_notification_browse_failed">ไม่สามารถโหลดโฟลเดอร์ DLNA ได้</string>
+    <string name="dlna_remove">นำ %1$s ออก</string>
+    <string name="dlna_remove_confirm">นำ %1$s ออกจากแถบด้านข้างและลบความคืบหน้าการเล่นในเครื่องหรือไม่?</string>
+    <string name="dlna_servers">เซิร์ฟเวอร์</string>
+    <string name="dlna_root">สื่อ</string>
+    <string name="dlna_empty">โฟลเดอร์นี้ไม่มีสื่อที่เล่นได้หรือโฟลเดอร์ย่อย</string>
+    <string name="settings_page_dlna_hint">เซิร์ฟเวอร์สื่อ DLNA และ UPnP ในเครือข่ายท้องถิ่น</string>
+    <string name="dlna_view_hint">เลือกวิธีแสดงสื่อ</string>
+    <string name="dlna_loading_more">กำลังโหลดรายการเพิ่มเติม…</string>
+    <string name="dlna_page_failed">ไม่สามารถโหลดรายการเพิ่มเติมได้</string>
+</resources>

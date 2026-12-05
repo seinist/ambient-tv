@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">إنهاء اللعبة</string>
+    <string name="game_rewind">إرجاع</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f ث</string>
+    <string name="game_rewind_hold">اضغط مطولًا للإرجاع</string>
+    <string name="game_rewind_timeline_live">الآن</string>
+    <string name="game_rewind_timeline_back">قبل %1$.1f ث</string>
+    <string name="game_reset_failed">تعذر إعادة تشغيل اللعبة</string>
+    <string name="game_netplay_synchronizing">جارٍ مزامنة حالة اللعبة…</string>
+</resources>

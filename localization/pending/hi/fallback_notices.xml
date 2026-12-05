@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">सराउंड पासथ्रू उपलब्ध नहीं है</string>
+    <string name="fallback_audio_bitstream">रिसीवर ने मूल ऑडियो स्वीकार नहीं किया; PCM में चल रहा है।</string>
+    <string name="fallback_audio_ac3_title">Dolby रूपांतरण विफल</string>
+    <string name="fallback_audio_ac3">इसके बजाय ऑडियो मल्टीचैनल PCM में भेजा जा रहा है।</string>
+    <string name="fallback_audio_stereo_title">ऑडियो स्टीरियो पर बदला गया</string>
+    <string name="fallback_audio_stereo">मल्टीचैनल आउटपुट नहीं खुल सका; स्टीरियो में चल रहा है।</string>
+    <string name="fallback_audio_channels_title">चैनल संख्या समायोजित</string>
+    <string name="fallback_audio_channels">अनिवार्य चैनल संख्या यहाँ संभव नहीं है; डिवाइस की सेटिंग इस्तेमाल हो रही है।</string>
+    <string name="fallback_video_route_title">चित्र का रूट बदला गया</string>
+    <string name="fallback_video_route">डायरेक्ट GPU रूट विफल रहा; संगत रूट इस्तेमाल हो रहा है।</string>
+    <string name="fallback_vulkan_decode_title">Vulkan डिकोडिंग उपलब्ध नहीं है</string>
+    <string name="fallback_vulkan_decode">हार्डवेयर डिकोडर काम संभालता है; चित्र की गुणवत्ता समान रहती है।</string>
+    <string name="fallback_vulkan_output_title">Vulkan आउटपुट उपलब्ध नहीं है</string>
+    <string name="fallback_hdr_title">HDR प्रोसेसिंग समायोजित</string>
+    <string name="fallback_hdr">चुना गया HDR रूट इस स्क्रीन के लिए उपयुक्त नहीं है; विकल्प सक्रिय है।</string>
+    <string name="fallback_svp_reduced_title">मोशन स्मूदिंग कम की गई</string>
+    <string name="fallback_svp_paused_title">मोशन स्मूदिंग रोकी गई</string>
+    <string name="fallback_svp_paused">डिवाइस पर्याप्त तेज़ नहीं था; बीच के फ़्रेम के बिना चल रहा है।</string>
+    <string name="fallback_game_transport_title">संगत फ़्रेम ट्रांसफ़र</string>
+    <string name="fallback_game_transport">यह कोर डायरेक्ट रूट का समर्थन नहीं करता; फ़्रेम की कॉपी इस्तेमाल हो रही है।</string>
+    <string name="fallback_game_vulkan_title">Vulkan शुरू नहीं हुआ</string>
+    <string name="fallback_game_vulkan">गेम इसके बजाय OpenGL ES से जारी रहता है।</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">Berikutnya</string>
+    <string name="next_up_panel_autoplay">Putar otomatis</string>
+    <string name="next_up_panel_on">Aktif</string>
+    <string name="next_up_panel_off">Nonaktif</string>
+    <string name="next_up_panel_dialog">Tampilkan dialog</string>
+    <string name="next_up_panel_style">Tata letak</string>
+    <string name="next_up_panel_style_classic">Klasik</string>
+    <string name="next_up_panel_style_minimal">Minimalis</string>
+</resources>

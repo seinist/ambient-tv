@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">A lejátszó nem válaszol</string>
+    <string name="mpv_unresponsive_body">A videó feldolgozása a vártnál tovább tart. Várhatsz vagy bezárhatod a lejátszást. A lejátszó felszabadítja az erőforrásait, amikor újra válaszol.</string>
+    <string name="mpv_unresponsive_wait">Várakozás</string>
+</resources>

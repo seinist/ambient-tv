@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">此转换需要 MPV。请在此处选择仅 PCM 或媒体服务器。</string>
+    <string name="audio_vlc_pcm_limit_fallback">VLC 无法将此输出限制为 5.1。立体声可满足限制。</string>
+    <string name="audio_pcm_channels">PCM 声道</string>
+    <string name="audio_pcm_channels_hint">仅适用于转换后的声音，不适用于直通输出。</string>
+    <string name="audio_channel_mix">声道混合 / 降混</string>
+    <string name="audio_ac3_no_route">不可用。输出必须支持该格式。</string>
+    <string name="audio_ac3_no_passthrough">需要直通输出。请将音频输出设为自动。</string>
+    <string name="audio_ac3_multichannel_pcm">多声道声音保持不变。转换适用于立体声。</string>
+    <string name="audio_ac3_no_encoder">已安装的播放器不支持 AC3 转码。</string>
+</resources>

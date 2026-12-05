@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">チャンネルサービスと再生</string>
+    <string name="player_live_tv_timeshift_active">タイムシフト有効</string>
+    <string name="player_live_tv_timeshift_unavailable">このストリームではタイムシフトを利用できません。</string>
+    <string name="player_live_tv_timeshift_inactive">タイムシフトは有効ですが、このストリームでは動作していません。</string>
+    <string name="player_live_tv_timeshift_recording">録画を再生しています。ここではタイムシフトを変更できません。</string>
+    <string name="player_live_tv_switching">チャンネル切り替え中…</string>
+    <string name="player_live_tv_buffer_size">バッファーサイズ</string>
+    <string name="player_live_tv_buffer_hint">サイズを変更するとタイムシフトバッファーが再起動します。</string>
+    <string name="player_live_tv_record_now">現在の番組を録画</string>
+    <string name="player_live_tv_record_unavailable">現在の番組は録画できません。</string>
+</resources>

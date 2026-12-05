@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Suara menu</string>
+    <string name="settings_nav_sounds_page_hint">Suara menu, volume, dan editor suara</string>
+    <string name="settings_nav_sounds_draft_hint">Perubahan disimpan bersama pengaturan Anda. Pratinjau tetap berfungsi meskipun suara menu dinonaktifkan.</string>
+</resources>

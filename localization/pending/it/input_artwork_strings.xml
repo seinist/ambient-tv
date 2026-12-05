@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">Su</string>
+    <string name="input_artwork_down">Giù</string>
+    <string name="input_artwork_left">Sinistra</string>
+    <string name="input_artwork_right">Destra</string>
+    <string name="input_artwork_space">Spazio</string>
+    <string name="input_artwork_power">Accensione</string>
+    <string name="input_artwork_menu">Menu</string>
+    <string name="input_artwork_home">Home</string>
+    <string name="input_artwork_back">Indietro</string>
+    <string name="input_artwork_play_pause">Riproduci/pausa</string>
+    <string name="input_artwork_red">Rosso</string>
+    <string name="input_artwork_green">Verde</string>
+    <string name="input_artwork_yellow">Giallo</string>
+    <string name="input_artwork_blue">Blu</string>
+</resources>

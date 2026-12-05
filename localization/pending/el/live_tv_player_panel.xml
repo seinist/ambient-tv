@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">Υπηρεσίες καναλιού και αναπαραγωγή</string>
+    <string name="player_live_tv_timeshift_active">Χρονική μετατόπιση ενεργή</string>
+    <string name="player_live_tv_timeshift_unavailable">Η χρονική μετατόπιση δεν είναι διαθέσιμη για αυτήν τη ροή.</string>
+    <string name="player_live_tv_timeshift_inactive">Η χρονική μετατόπιση είναι ενεργοποιημένη, αλλά δεν είναι ενεργή για αυτήν τη ροή.</string>
+    <string name="player_live_tv_timeshift_recording">Αναπαράγεις μια εγγραφή. Η χρονική μετατόπιση δεν μπορεί να αλλάξει εδώ.</string>
+    <string name="player_live_tv_switching">Αλλαγή καναλιού…</string>
+    <string name="player_live_tv_buffer_size">Μέγεθος προσωρινής μνήμης</string>
+    <string name="player_live_tv_buffer_hint">Η αλλαγή μεγέθους επανεκκινεί την προσωρινή μνήμη χρονικής μετατόπισης.</string>
+    <string name="player_live_tv_record_now">Εγγραφή τρέχοντος προγράμματος</string>
+    <string name="player_live_tv_record_unavailable">Η εγγραφή δεν είναι διαθέσιμη για το τρέχον πρόγραμμα.</string>
+</resources>

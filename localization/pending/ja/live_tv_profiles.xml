@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">ライブテレビ · 幅別の音声と映像</string>
+    <string name="live_profiles_hint">ソース映像の幅ごとにライブチャンネルの既定値を設定します。次のチャンネル起動時に適用されます。</string>
+    <string name="live_profiles_resolution">ソース映像の幅 · 高さは任意</string>
+    <string name="live_profiles_section">設定</string>
+    <string name="live_profiles_edit_renderer">編集するレンダラー設定</string>
+    <string name="live_profiles_inherited">ライブテレビのプリセットなし：この幅の通常プリセット、なければ全体の既定値を使用します。</string>
+    <string name="live_profiles_active">この幅専用のライブテレビプリセットが保存されています。</string>
+    <string name="live_profiles_reset">この幅の通常プリセットを使用</string>
+</resources>

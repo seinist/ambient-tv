@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Ekran</string>
+    <string name="game_display_rate">Yenileme hızını eşleştir</string>
+    <string name="game_display_rate_off">Kapalı</string>
+    <string name="game_display_rate_on">Başlangıçta ve durdururken</string>
+    <string name="game_display_resolution">Ekran çözünürlüğü</string>
+    <string name="game_display_system">Sistem varsayılanı</string>
+    <string name="game_display_display">Otomatik · tam ekran çözünürlüğü</string>
+    <string name="game_display_game">Otomatik · oyun çözünürlüğü</string>
+    <string name="game_display_performance">Otomatik · performans (1080p’ye kadar)</string>
+    <string name="game_display_prefer_double">İki kat yenileme hızını tercih et</string>
+    <string name="game_display_scope">Ayarları şuna uygula</string>
+    <string name="game_display_global">Tüm oyunlar</string>
+    <string name="game_display_core">Çekirdek</string>
+    <string name="game_display_game_scope">Oyun</string>
+    <string name="game_display_inherit">Devralınan varsayılanları kullan</string>
+    <string name="game_display_source">Oyun çıkışı</string>
+    <string name="game_display_output">Ekran çıkışı</string>
+    <string name="game_display_unavailable">Kayıtlı mod kullanılamıyor</string>
+    <string name="game_display_failed">Uyumlu ekran modu yok.</string>
+    <string name="game_display_hint">Yalnızca desteklenen ekran modları kullanılabilir. Oyunun dahili çözünürlüğü değişmez. Çıkışta özgün ekran modu geri yüklenir.</string>
+    <string name="game_display_fixed_hint">Elle seçilen mod hem çözünürlüğü hem yenileme hızını sabitler.</string>
+    <string name="game_display_switching">Ekran ayarlanıyor…</string>
+    <string name="game_display_netplay">Ağ üzerinden oyun sırasında ekran modu değişiklikleri devre dışıdır.</string>
+    <string name="game_display_unknown">Bilinmiyor</string>
+    <string name="game_display_prefer_double_on">Açık</string>
+</resources>

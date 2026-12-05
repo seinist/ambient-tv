@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">Verbinding vereist</string>
+    <string name="offline_detail_connection_description">Maak opnieuw verbinding om af te spelen en meer details te bekijken.</string>
+    <string name="offline_detail_retry">Opnieuw proberen</string>
+    <string name="offline_detail_checking">Verbinding controleren…</string>
+    <string name="offline_detail_waking">Bezig met wekken…</string>
+    <string name="offline_detail_wake_description">De server staat in slaapstand. Wek deze om dit af te spelen en meer details te bekijken.</string>
+</resources>

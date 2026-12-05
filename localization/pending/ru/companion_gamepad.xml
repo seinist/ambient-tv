@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">Геймпад</string>
+    <string name="companion_gamepad_title">Игровой контроллер</string>
+    <string name="companion_gamepad_back">Назад к пульту телевизора</string>
+    <string name="companion_gamepad_player">Игрок %1$d · Подключён</string>
+    <string name="companion_gamepad_menu">Меню игры</string>
+    <string name="companion_gamepad_no_game">Запустите игру на телевизоре.</string>
+    <string name="companion_gamepad_not_claimed">Игрок не назначен. Проверьте назначения игроков на телевизоре.</string>
+    <string name="companion_gamepad_paused">Игра приостановлена. Продолжите через меню игры.</string>
+    <string name="companion_gamepad_claim">Подключить контроллер</string>
+    <string name="companion_gamepad_input_pad">Геймпад</string>
+    <string name="companion_gamepad_input_touch">Касание / стилус</string>
+    <string name="companion_gamepad_input_mouse">Мышь</string>
+    <string name="companion_gamepad_input_gun">Световой пистолет</string>
+    <string name="companion_gamepad_region_full">Весь кадр</string>
+    <string name="companion_gamepad_region_lower">Нижний экран</string>
+    <string name="companion_gamepad_region_upper">Верхний экран</string>
+    <string name="companion_gamepad_region_left">Левый экран</string>
+    <string name="companion_gamepad_region_right">Правый экран</string>
+    <string name="companion_gamepad_motion_on">Управление движением включено</string>
+    <string name="companion_gamepad_motion_off">Управление движением выключено</string>
+    <string name="companion_gamepad_reload">Перезарядить</string>
+    <string name="companion_gamepad_touch_hint">Касайтесь или перетаскивайте для управления игрой</string>
+    <string name="companion_gamepad_mouse_hint">Перетаскивайте для перемещения · Коснитесь для нажатия</string>
+    <string name="companion_gamepad_gun_hint">Прицельтесь и коснитесь для выстрела</string>
+</resources>

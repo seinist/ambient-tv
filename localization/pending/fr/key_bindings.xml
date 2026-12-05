@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_bindings_explanation">Choisissez une action, puis appuyez brièvement sur la touche ou maintenez-la enfoncée. OK supprime l’attribution, Retour annule. Les flèches, OK, Retour, Accueil et le volume conservent leur fonction. Dans le lecteur, les touches du lecteur sont prioritaires sur les touches générales.</string>
+    <string name="key_bindings_scope_global">Partout</string>
+    <string name="key_bindings_scope_player">Dans le lecteur</string>
+    <string name="key_bindings_reset">Supprimer toutes les attributions</string>
+    <string name="key_binding_none">Non attribué</string>
+    <string name="key_binding_listening">Appuyez sur une touche… (maintenez-la pour un appui long)</string>
+    <string name="key_binding_long">%1$s (appui long)</string>
+    <string name="key_binding_replaced">« %1$s » était « %2$s » et devient « %3$s ».</string>
+    <string name="key_binding_unavailable">« %1$s » n’est pas disponible ici.</string>
+    <string name="key_action_start_page">Page d’accueil</string>
+    <string name="key_action_sidebar">Ouvrir le menu latéral</string>
+    <string name="key_action_open_player">Ouvrir la lecture actuelle</string>
+    <string name="key_action_live_tv">TV en direct</string>
+    <string name="key_action_screensaver">Lancer l’écran de veille</string>
+    <string name="key_action_play_pause">Lecture/Pause</string>
+    <string name="key_action_show_osd">Afficher les commandes</string>
+    <string name="key_action_seek_back">Reculer</string>
+    <string name="key_action_seek_forward">Avancer</string>
+    <string name="key_action_previous_item">Précédent</string>
+    <string name="key_action_next_item">Suivant</string>
+    <string name="key_action_subtitles">Sous-titres</string>
+    <string name="key_action_audio_tracks">Piste audio</string>
+    <string name="key_name_red">Rouge</string>
+    <string name="key_name_green">Vert</string>
+    <string name="key_name_yellow">Jaune</string>
+    <string name="key_name_blue">Bleu</string>
+    <string name="key_name_channel_up">Chaîne +</string>
+    <string name="key_name_channel_down">Chaîne −</string>
+    <string name="key_name_menu">Menu</string>
+    <string name="key_name_space">Espace</string>
+    <string name="key_name_digit">Touche %1$d</string>
+</resources>

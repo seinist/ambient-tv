@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_gamepad_osd_title">Herní nabídka na TV</string>
+    <string name="companion_gamepad_busy">Čekejte prosím…</string>
+    <string name="companion_gamepad_background">Pro pokračování otevřete Ambient TV na televizoru.</string>
+</resources>

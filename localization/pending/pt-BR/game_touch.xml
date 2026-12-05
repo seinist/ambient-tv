@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Layout de toque</string>
+    <string name="game_touch_customization_hint">Para jogar no telefone e controlar jogos na TV.</string>
+    <string name="game_touch_size">Tamanho dos controles</string>
+    <string name="game_touch_opacity">Opacidade dos controles</string>
+    <string name="game_touch_button_haptics">Vibração dos botões</string>
+    <string name="game_touch_button_haptics_hint">Vibração leve ao pressionar botões, exceto o direcional e os analógicos.</string>
+    <string name="game_touch_portrait_position">Posição em retrato</string>
+    <string name="game_touch_landscape_position">Posição em paisagem</string>
+    <string name="game_touch_position_upper">Mais acima</string>
+    <string name="game_touch_position_middle">Centro</string>
+    <string name="game_touch_position_lower">Mais abaixo</string>
+    <string name="game_touch_deadzone">Zona morta do analógico</string>
+    <string name="game_touch_diagonals">Diagonais do direcional</string>
+    <string name="game_touch_diagonals_narrow">Estreitas</string>
+    <string name="game_touch_diagonals_equal">Equilibradas</string>
+    <string name="game_touch_diagonals_wide">Largas</string>
+    <string name="game_touch_hide_gamepad">Ocultar ao usar um controle</string>
+    <string name="game_touch_hide_gamepad_hint">Oculto ao usar um controle conectado. Use o botão de controle para mostrar os controles na tela novamente.</string>
+    <string name="game_touch_show">Mostrar controles de toque</string>
+    <string name="game_touch_system_layout">Original (automático)</string>
+    <string name="game_touch_full_retropad">Genérico (RetroPad)</string>
+    <string name="game_touch_profile_global">Perfil de controle padrão</string>
+    <string name="game_touch_profile_system">Perfil de controle para este sistema</string>
+    <string name="game_touch_profile_game">Perfil de controle para este jogo</string>
+    <string name="game_touch_profile_inherit">Usar perfil herdado</string>
+</resources>

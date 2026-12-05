@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">音频转换</string>
+    <string name="audio_conversion_local">在此设备上本地转换</string>
+    <string name="audio_conversion_server">由媒体服务器转换</string>
+    <string name="audio_badge_dts_core">DTS 核心</string>
+    <string name="audio_badge_server">服务器</string>
+    <string name="audio_route_confirmed">输出已确认：%1$s</string>
+    <string name="audio_route_unconfirmed">未确认：%1$s</string>
+    <string name="audio_route_none">此输出不接受任何直通格式。声音将被转换。</string>
+</resources>

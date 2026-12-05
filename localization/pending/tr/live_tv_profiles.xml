@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">Canlı TV · Genişliğe göre ses ve video</string>
+    <string name="live_profiles_hint">Kaynak genişliğine göre canlı kanallar için ayrı varsayılanlar; sonraki kanal açılışında uygulanır.</string>
+    <string name="live_profiles_resolution">Kaynak genişliği · herhangi bir yükseklik</string>
+    <string name="live_profiles_section">Ayarlar</string>
+    <string name="live_profiles_edit_renderer">Düzenlenecek işleyici ayarları</string>
+    <string name="live_profiles_inherited">Canlı TV ön ayarı yok: bu genişliğin normal ön ayarını veya genel varsayılanları kullanır.</string>
+    <string name="live_profiles_active">Bu genişlik için ayrı bir canlı TV ön ayarı kaydedildi.</string>
+    <string name="live_profiles_reset">Bu genişlik için normal ön ayarı kullan</string>
+</resources>

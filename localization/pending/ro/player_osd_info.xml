@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">OSD și informații</string>
+    <string name="player_osd_info_controls">Comenzi</string>
+    <string name="player_osd_info_information">Informații</string>
+    <string name="player_osd_info_buttons_summary">Butoane</string>
+    <string name="player_osd_navigation_indicator">Pictogramă de navigare</string>
+    <string name="player_osd_navigation_seek">Derulare directă</string>
+    <string name="player_osd_navigation_timeline">Cronologie (Jos deschide comenzile)</string>
+    <string name="player_osd_navigation_buttons">Comenzi</string>
+    <string name="player_osd_navigation_chapters">Capitole</string>
+    <string name="player_osd_info_duration">Durată de afișare</string>
+    <string name="player_osd_info_codecs_summary">Bară cu codecuri</string>
+    <string name="player_osd_header">Titlu și imagini</string>
+    <string name="player_osd_header_hint">Afișează titlul, imaginile și detaliile deasupra cronologiei.</string>
+    <string name="player_frame_drop_overlay">Indicator de cadre pierdute</string>
+    <string name="player_frame_drop_overlay_auto">Automat</string>
+    <string name="player_frame_drop_overlay_always">Afișează mereu</string>
+    <string name="player_frame_drop_presentation">Afișarea cadrelor pierdute</string>
+    <string name="player_frame_drop_compact">Compactă</string>
+    <string name="player_frame_drop_with_history">Cu istoric</string>
+    <string name="osd_buttons_section_picture_sound">Imagine și sunet</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">Afișat</string>
+    <string name="osd_button_hidden">Ascuns</string>
+</resources>

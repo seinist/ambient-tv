@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">Πάνω</string>
+    <string name="input_artwork_down">Κάτω</string>
+    <string name="input_artwork_left">Αριστερά</string>
+    <string name="input_artwork_right">Δεξιά</string>
+    <string name="input_artwork_space">Διάστημα</string>
+    <string name="input_artwork_power">Τροφοδοσία</string>
+    <string name="input_artwork_menu">Μενού</string>
+    <string name="input_artwork_home">Αρχική</string>
+    <string name="input_artwork_back">Πίσω</string>
+    <string name="input_artwork_play_pause">Αναπαραγωγή/παύση</string>
+    <string name="input_artwork_red">Κόκκινο</string>
+    <string name="input_artwork_green">Πράσινο</string>
+    <string name="input_artwork_yellow">Κίτρινο</string>
+    <string name="input_artwork_blue">Μπλε</string>
+</resources>

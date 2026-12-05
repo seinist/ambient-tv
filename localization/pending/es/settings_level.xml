@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">Ajustes visibles</string>
+    <string name="settings_level_simple">Sencillos</string>
+    <string name="settings_level_advanced">Avanzados</string>
+    <string name="settings_level_expert">Experto</string>
+</resources>

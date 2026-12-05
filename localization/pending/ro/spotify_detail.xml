@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Piese populare</string>
+    <string name="spotify_kind_album">Album</string>
+    <string name="spotify_kind_playlist">Listă de redare</string>
+    <string name="spotify_kind_artist">Artist</string>
+    <string name="settings_fanart_api_key">Cheie API fanart.tv (opțional)</string>
+    <string name="settings_fanart_api_key_hint">Fundaluri panoramice pentru paginile artiștilor Spotify de la fanart.tv. Cheie gratuită la fanart.tv/get-an-api-key. Fără cheie se utilizează biblioteca serverului sau coperta neclară.</string>
+    <string name="diagnostics_share_network">Partajează în rețea</string>
+    <string name="diagnostics_share_title">Descărcare jurnal</string>
+    <string name="diagnostics_share_hint">Deschide această adresă pe un telefon sau PC din aceeași rețea (sau scanează codul) pentru a descărca jurnalul. Este disponibil timp de 10 minute sau până închizi acest ecran.</string>
+    <string name="diagnostics_share_stop">Oprește partajarea</string>
+    <string name="diagnostics_share_ready">Jurnalul poate fi descărcat în rețeaua de acasă.</string>
+    <string name="diagnostics_share_no_network">Fără rețea Wi-Fi/Ethernet: jurnalul nu poate fi partajat.</string>
+</resources>

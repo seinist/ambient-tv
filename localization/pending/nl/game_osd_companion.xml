@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_gamepad_osd_title">Spelmenu op tv</string>
+    <string name="companion_gamepad_busy">Even geduld…</string>
+    <string name="companion_gamepad_background">Open Ambient TV op de tv om verder te gaan.</string>
+</resources>

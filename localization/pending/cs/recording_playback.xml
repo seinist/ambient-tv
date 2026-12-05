@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">Přehrávání záznamu</string>
+    <string name="live_recording_playback_failed">Nahrávání pokračuje. Přehrávání během nahrávání není dostupné. Je vyžadováno MPEG-TS a oprávnění k přehrávání záznamů.</string>
+    <string name="live_recording_seek_failed">V záznamu se nepodařilo změnit pozici.</string>
+    <string name="tvh_recording_started">Nahrávání zahájeno</string>
+</resources>

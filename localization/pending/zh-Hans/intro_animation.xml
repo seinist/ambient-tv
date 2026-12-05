@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">启动动画</string>
+    <string name="settings_intro_animation_hint">启动时使用你选择的颜色，最长 5 秒。连接过程在后台继续。</string>
+    <string name="settings_intro_off">关闭</string>
+    <string name="settings_intro_bloom">光场</string>
+    <string name="settings_intro_horizon">黎明</string>
+    <string name="settings_intro_signature">签名</string>
+    <string name="settings_intro_prism">棱镜</string>
+    <string name="settings_intro_preview">预览</string>
+    <string name="intro_skip_hint">按任意键继续</string>
+    <string name="intro_skip_touch_hint">点击继续</string>
+</resources>

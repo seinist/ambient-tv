@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">الإعدادات المعروضة</string>
+    <string name="settings_level_simple">بسيطة</string>
+    <string name="settings_level_advanced">متقدمة</string>
+    <string name="settings_level_expert">خبير</string>
+</resources>

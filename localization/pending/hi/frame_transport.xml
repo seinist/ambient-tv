@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Zero-Copy को प्राथमिकता दें (प्रयोगात्मक)</string>
+    <string name="frame_transport_hint">प्लेबैक खोलने पर लागू होता है। डिवाइस के समर्थन पर स्वचालित मोड Vulkan से SDR वीडियो और SVP को GPU पर रखता है (Zero-Copy)। संगत Vulkan RGB प्रोसेसिंग 4K तक हो सकती है; असंगत फ़ॉर्मैट, CPU फ़िल्टर और CPU डीइंटरलेसिंग Copy-back इस्तेमाल करते हैं; शेडर फ़िल्टर GPU पर चलते हैं। स्पष्ट चयन SVP ट्रांसपोर्ट सेटिंग को बदल देता है। SVP की अपनी रिज़ॉल्यूशन सीमा है।</string>
+    <string name="frame_transport_active_resident">GPU पर रहने वाले डिकोडर और फ़िल्टर फ़्रेम</string>
+    <string name="frame_transport_active_copy">सक्रिय फ़्रेम ट्रांसपोर्ट: Copy-back</string>
+    <string name="frame_transport_svp_override">फ़्रेम ट्रांसपोर्ट आउटपुट में चुना जाता है।</string>
+    <string name="frame_transport_vlc_hint">VLC उपलब्ध होने पर समर्थित हार्डवेयर बफ़र रूट इस्तेमाल करता है। Copy-back उस रूट को बंद करता है। नेटिव HDR आउटपुट और असमर्थित फ़ॉर्मैट अपने संगत रूट रखते हैं।</string>
+    <string name="frame_transport_media3_gpu">Media3: GPU सरफ़ेस शुरू हो गई; प्लेयर फ़्रेम ट्रांसपोर्ट संभालता है।</string>
+    <string name="frame_transport_media3_auto">Media3: स्वचालित सरफ़ेस ट्रांसपोर्ट; मैन्युअल Copy-back स्विच नहीं है।</string>
+    <string name="frame_transport_gpu_denoise">नॉइज़ घटाना · GPU / CPU फ़ॉलबैक</string>
+    <string name="frame_transport_rgb_chroma_idle">इस रूट पर चित्र RGB में आता है: क्रोमा स्केलिंग और क्रोमा फ़िल्टर का असर नहीं होता; ल्यूमा फ़िल्टर सीधे GPU पर चलते हैं।</string>
+</resources>

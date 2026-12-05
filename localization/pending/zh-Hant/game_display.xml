@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">顯示</string>
+    <string name="game_display_rate">配合更新率</string>
+    <string name="game_display_rate_off">關閉</string>
+    <string name="game_display_rate_on">開始和停止時</string>
+    <string name="game_display_resolution">顯示解析度</string>
+    <string name="game_display_system">系統預設</string>
+    <string name="game_display_display">自動 · 顯示器完整解析度</string>
+    <string name="game_display_game">自動 · 遊戲解析度</string>
+    <string name="game_display_performance">自動 · 效能（最高 1080p）</string>
+    <string name="game_display_prefer_double">優先使用雙倍更新率</string>
+    <string name="game_display_scope">將設定套用至</string>
+    <string name="game_display_global">所有遊戲</string>
+    <string name="game_display_core">核心</string>
+    <string name="game_display_game_scope">遊戲</string>
+    <string name="game_display_inherit">使用繼承的預設值</string>
+    <string name="game_display_source">遊戲輸出</string>
+    <string name="game_display_output">顯示輸出</string>
+    <string name="game_display_unavailable">已儲存的模式無法使用</string>
+    <string name="game_display_failed">沒有相容的顯示模式。</string>
+    <string name="game_display_hint">僅提供受支援的顯示模式。遊戲內部算繪解析度保持不變。離開時還原原始顯示模式。</string>
+    <string name="game_display_fixed_hint">手動選取的模式會同時固定解析度與更新率。</string>
+    <string name="game_display_switching">正在調整顯示…</string>
+    <string name="game_display_netplay">連線遊戲期間停用顯示模式切換。</string>
+    <string name="game_display_unknown">未知</string>
+    <string name="game_display_prefer_double_on">開啟</string>
+</resources>

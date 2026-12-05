@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">تحويل الصوت</string>
+    <string name="audio_conversion_local">محليًا على هذا الجهاز</string>
+    <string name="audio_conversion_server">بواسطة خادم الوسائط</string>
+    <string name="audio_badge_dts_core">نواة DTS</string>
+    <string name="audio_badge_server">الخادم</string>
+    <string name="audio_route_confirmed">يؤكد المخرج: %1$s</string>
+    <string name="audio_route_unconfirmed">غير مؤكد: %1$s</string>
+    <string name="audio_route_none">لا يقبل هذا المخرج أي تنسيق مباشر. يُحوّل الصوت.</string>
+</resources>

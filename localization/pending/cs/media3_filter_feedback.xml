@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">Filtry obrazu jsou pro Dolby Vision vypnuty, aby zůstalo zachováno nativní zpracování a dynamická metadata.</string>
+    <string name="image_media3_source_hdr">Současné filtry obrazu Media3 podporují SDR. Pro video HDR zůstávají vypnuté.</string>
+    <string name="image_media3_source_protected">Tato videostopa je chráněna DRM. Obrazové efekty nejsou dostupné.</string>
+    <string name="image_media3_source_unknown_color">Barevný formát SDR se nepodařilo rozpoznat. Obrazové efekty zůstávají vypnuté.</string>
+    <string name="image_media3_source_waiting">Čeká se na podrobnosti videostopy pro ověření dostupných obrazových efektů.</string>
+    <string name="image_media3_effects_failed">Obrazové efekty byly po chybě vypnuty. Vaše volby filtrů zůstaly zachovány.</string>
+    <string name="image_media3_filter_budget_detail">%1$s se přeskakuje: %2$d × %3$d při přibližně %4$s fps je pro tento filtr příliš náročné.</string>
+    <string name="image_media3_scaler_fallback">%1$s: pro toto video se používá %3$s místo %2$s. Vybrané nastavení zůstává zachováno.</string>
+    <string name="image_media3_reconstruction_reduced">SSimSuperRes je při této zátěži videa neaktivní. Vybrané nastavení zůstává zachováno.</string>
+    <string name="image_media3_antiring_reduced">Potlačení obrysových artefaktů: vybráno %1$d%%, použito %2$d%% s %3$s.</string>
+    <string name="image_media3_sigmoid_reduced">Sigmoidální zvětšování není při současném zpracování obrazu dostupné. Vaše volba zůstává zachována.</string>
+    <string name="image_media3_stage_not_applied">%1$s je pro toto video neaktivní. Vybrané nastavení zůstává zachováno.</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">Redukce šumu</string>
+</resources>

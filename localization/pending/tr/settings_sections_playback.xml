@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">İleri ve geri sarma</string>
+    <string name="settings_playback_section_pause">Duraklatmadan sonra</string>
+    <string name="settings_playback_section_resume">Sürdürme</string>
+    <string name="settings_playback_scope_global">Tüm oynatmalar için geçerlidir.</string>
+    <string name="settings_playback_scope_defaults">Genel varsayılanlar</string>
+    <string name="settings_playback_scope_current">Mevcut oynatma</string>
+    <string name="settings_playback_scope_remember">Değişiklikleri şunun için hatırla: %1$s</string>
+    <string name="settings_playback_scope_live_width">Seçilen kaynak genişliğinde canlı TV için geçerlidir.</string>
+    <string name="settings_playback_section_controls">Kontroller</string>
+    <string name="settings_playback_section_streaming">Akış ve arabelleğe alma</string>
+    <string name="settings_playback_section_renderer">İşleyici ve çıkış</string>
+    <string name="settings_playback_section_device_profile">Cihaz ve profil</string>
+    <string name="settings_playback_section_profile_scope">Profil ve kapsam</string>
+    <string name="settings_playback_section_audio_output">Çıkış ve kanallar</string>
+    <string name="settings_playback_section_audio_sync">Eşitleme</string>
+    <string name="settings_playback_section_audio_formats">Biçimler ve uyumluluk</string>
+    <string name="settings_playback_section_audio_mix">Kanallar ve miksleme</string>
+    <string name="settings_playback_section_audio_dynamics">Ses düzeyi ve dinamikler</string>
+    <string name="settings_playback_section_profile_actions">Profil işlemleri</string>
+    <string name="settings_playback_profile_type">Profil türü</string>
+    <string name="settings_playback_timeshift_size">Arabellek boyutu</string>
+    <string name="settings_playback_live_functions">Canlı TV özellikleri</string>
+</resources>

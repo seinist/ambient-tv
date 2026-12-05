@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">Pengeras suara</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">Headphone</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">Digital (optik)</string>
+    <string name="audio_output_kind_other">Keluaran</string>
+    <string name="audio_route_bitstream_on">Bitstream diizinkan</string>
+    <string name="audio_route_bitstream_planned">Bitstream direncanakan</string>
+    <string name="audio_route_pcm_planned">PCM direncanakan</string>
+    <string name="audio_route_pcm_capacity">PCM hingga %1$d saluran</string>
+    <string name="audio_route_bitstream_off">Bitstream nonaktif</string>
+    <string name="audio_route_forced">(%1$s dipaksakan)</string>
+    <string name="audio_route_output">Rute dan rencana keluaran</string>
+    <string name="audio_route_stereo_mix_hint">Rencana keluaran PCM membatasi audio multisaluran menjadi stereo.</string>
+    <string name="notice_audio_eac3_conversion">Server media mengonversi trek audio yang dipilih ke E-AC3 5.1. Video tidak dikodekan ulang.</string>
+    <string name="audio_route_output_plan">Rencana keluaran</string>
+    <string name="audio_route_bitstream_unconfirmed">Direncanakan (belum dikonfirmasi)</string>
+</resources>

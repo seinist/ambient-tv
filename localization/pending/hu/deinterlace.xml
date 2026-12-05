@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">Nagyon nagy terhelés és rögzített félkép-sorrend. Gyakran túl lassú élő tévéhez.</string>
+    <string name="deint_group_auto">Automatikus · változó terhelés</string>
+    <string name="deint_group_light">Alacsony terhelés · egyszerűbb kép</string>
+    <string name="deint_group_balanced">Kiegyensúlyozott · közepes terhelés</string>
+    <string name="deint_group_double">Simább mozgás · kétszeres képkockasebesség</string>
+    <string name="deint_group_expert">Speciális módszerek · olvasd el a megjegyzéseket</string>
+    <string name="deint_group_film">Film · csak mozi</string>
+    <string name="deint_hint_auto">A lejátszó választ módszert. A hardveres váltottsorosság-mentesítés nem garantált.</string>
+    <string name="deint_hint_discard">Nagyon kis terhelés. Az egyik félkép eldobása miatt csökken a függőleges részletesség.</string>
+    <string name="deint_hint_mean">Nagyon kis terhelés. A félképek sorainak átlagolása miatt csökken a függőleges részletesség.</string>
+    <string name="deint_hint_blend">Kis terhelés. A mozgó tárgyakon kettős élek jelenhetnek meg.</string>
+    <string name="deint_hint_bob">Sima mozgás. A vékony vonalak villoghatnak.</string>
+    <string name="deint_hint_balanced">Közepes terhelés, stabil kép.</string>
+    <string name="deint_hint_double">Nagyobb terhelés, simább mozgás, sporthoz hasznos.</string>
+    <string name="deint_hint_w3fdif">Közepes terhelés. A dupla sebességű változat simább és nagyobb terhelésű.</string>
+    <string name="deint_hint_estdif">Nagy terhelés. Próbáld ki az eszközödön.</string>
+    <string name="deint_hint_nnedi">Nagyon nagy terhelés. Gyakran túl lassú HD élő tévéhez.</string>
+    <string name="deint_hint_kernel">Rögzített félkép-sorrend. Ha a mozgás akadozik, válassz másik módszert.</string>
+    <string name="deint_hint_phosphor">Mozgási nyomokat hagyhat.</string>
+    <string name="deint_hint_ivtc">Csak 3:2 pulldown filmekhez, nem normál élő tévéhez.</string>
+    <string name="deint_hint_x">Kis vagy közepes terhelés. Egyes képeknél más módszer használható.</string>
+    <string name="deint_low_override">Az alacsony fogyasztású mód ezt használja: %1$s. A választásod mentve marad.</string>
+    <string name="deint_failure">A módszer nem alkalmazható. Próbáld az Automatikus vagy másik módszert.</string>
+</resources>

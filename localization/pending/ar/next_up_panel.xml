@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">التالي</string>
+    <string name="next_up_panel_autoplay">التشغيل التلقائي</string>
+    <string name="next_up_panel_on">تشغيل</string>
+    <string name="next_up_panel_off">إيقاف</string>
+    <string name="next_up_panel_dialog">عرض مربع الحوار</string>
+    <string name="next_up_panel_style">التخطيط</string>
+    <string name="next_up_panel_style_classic">كلاسيكي</string>
+    <string name="next_up_panel_style_minimal">مختصر</string>
+</resources>

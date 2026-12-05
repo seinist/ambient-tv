@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">Scherm</string>
+    <string name="moonlight_display_refresh">Vernieuwingsfrequentie van scherm aanpassen</string>
+    <string name="moonlight_display_output">Fysieke schermuitvoer</string>
+    <string name="moonlight_display_system">Systeemstandaard</string>
+    <string name="moonlight_display_stream">Automatisch · streamresolutie</string>
+    <string name="moonlight_display_full">Automatisch · volledige schermresolutie</string>
+    <string name="moonlight_display_performance">Automatisch · prestaties (tot 1080p)</string>
+    <string name="moonlight_display_double">Dubbele vernieuwingsfrequentie verkiezen</string>
+    <string name="moonlight_display_off">Uit</string>
+    <string name="moonlight_display_on">Aan</string>
+    <string name="moonlight_display_unavailable">Opgeslagen modus niet beschikbaar</string>
+    <string name="moonlight_display_hint">Geldt bij de volgende verbinding. Streamresolutie en beeldsnelheid blijven ongewijzigd. Niet-ondersteunde modi vallen veilig terug; de vorige scherminstelling wordt bij afsluiten hersteld.</string>
+    <string name="moonlight_display_switching">Scherm aanpassen…</string>
+    <string name="moonlight_display_fallback">Gevraagde schermmodus niet beschikbaar; huidige uitvoer wordt gebruikt.</string>
+    <string name="moonlight_display_actual">Schermuitvoer: %1$s</string>
+    <string name="moonlight_display_source">Aangevraagde stream: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">Onbekend</string>
+</resources>

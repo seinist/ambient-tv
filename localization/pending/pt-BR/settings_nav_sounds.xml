@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Sons do menu</string>
+    <string name="settings_nav_sounds_page_hint">Sons do menu, volume e editor de sons</string>
+    <string name="settings_nav_sounds_draft_hint">As alterações são salvas com suas configurações. A prévia funciona mesmo quando os sons do menu estão desativados.</string>
+</resources>

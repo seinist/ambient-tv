@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">Definições apresentadas</string>
+    <string name="settings_level_simple">Simples</string>
+    <string name="settings_level_advanced">Avançadas</string>
+    <string name="settings_level_expert">Especialista</string>
+</resources>

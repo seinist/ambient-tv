@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">จับคู่อุปกรณ์ ควบคุมทีวี โอนบัญชีและการตั้งค่า และตั้งค่าการเชื่อมต่อ</string>
+    <string name="settings_companion_devices">อุปกรณ์และรีโมตคอนโทรล</string>
+    <string name="settings_companion_receiver">อนุญาตการเชื่อมต่อบนทีวีเครื่องนี้</string>
+    <string name="settings_companion_receiver_hint">อุปกรณ์ที่จับคู่แล้วสามารถเชื่อมต่อได้ขณะที่ Ambient TV เปิดอยู่</string>
+    <string name="settings_companion_transfer">โอนบัญชีและการตั้งค่า</string>
+    <string name="settings_companion_transfer_hint">ส่งบัญชี การตั้งค่า หรือเสียงเมนู อุปกรณ์รับจะยืนยันการนำเข้า</string>
+    <string name="settings_companion_network">ความพร้อมใช้งานและเครือข่าย</string>
+    <string name="settings_companion_select_device">การเชื่อมต่ออุปกรณ์: เลือกอุปกรณ์ที่จับคู่แล้ว ใช้การเปลี่ยนแปลงที่นี่ด้วย “บันทึกการเชื่อมต่อ”</string>
+</resources>

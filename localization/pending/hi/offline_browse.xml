@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">प्लेबैक और रिकॉर्डिंग के लिए फिर से कनेक्ट करें।</string>
+    <string name="offline_browse_no_cache_title">अभी कोई सामग्री लोड नहीं हुई</string>
+    <string name="offline_browse_no_cache_body">सामग्री लोड करने के लिए फिर से कनेक्ट करें।</string>
+    <string name="offline_browse_section_unavailable">सामग्री अभी उपलब्ध नहीं है</string>
+    <string name="offline_browse_section_unavailable_body">इस सेक्शन को लोड करने के लिए फिर से कनेक्ट करें।</string>
+    <string name="offline_browse_programme_unavailable">कार्यक्रम की जानकारी उपलब्ध नहीं है</string>
+    <string name="offline_browse_search_unavailable">कुछ स्रोतों में खोज नहीं की जा सकी</string>
+    <string name="offline_browse_actions_unavailable">बदलाव करने के लिए फिर से कनेक्ट करें।</string>
+    <string name="offline_browse_action_unconfirmed">बदलाव की पुष्टि नहीं हुई। दोबारा कोशिश करने से पहले रीफ़्रेश करें।</string>
+</resources>

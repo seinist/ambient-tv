@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">ความละเอียดอินเทอร์เฟซ</string>
+    <string name="settings_ui_render_resolution_system">ค่าเริ่มต้นของระบบ</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">ความละเอียดหน้าจอ</string>
+    <string name="settings_ui_render_resolution_system_hint">ใช้ความละเอียดอินเทอร์เฟซที่ระบบกำหนด</string>
+    <string name="settings_ui_render_resolution_1080_hint">จำกัดอินเทอร์เฟซไว้ที่ 1080p</string>
+    <string name="settings_ui_render_resolution_panel_hint">แสดงอินเทอร์เฟซตามความละเอียดหน้าจอ</string>
+    <string name="settings_ui_render_resolution_restart">มีผลเมื่อเริ่มแอปครั้งถัดไป</string>
+    <string name="settings_ui_render_resolution_hdr_hint">HDR ของอินเทอร์เฟซต้องใช้ความละเอียดของระบบ</string>
+    <string name="settings_ui_render_resolution_unavailable">ความละเอียดอินเทอร์เฟซแบบแยกต้องใช้ Android 12 ขึ้นไป</string>
+</resources>

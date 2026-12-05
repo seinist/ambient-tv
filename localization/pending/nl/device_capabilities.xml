@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">Apparaatmogelijkheden</string>
+    <string name="device_caps_hint">Wat dit apparaat kan met video en games. De app verbergt niet-ondersteunde functies; Automatisch kiest alleen wat hier werkt.</string>
+    <string name="device_caps_checking">Controleren…</string>
+    <string name="device_caps_video">Video</string>
+    <string name="device_caps_audio">Audio</string>
+    <string name="device_caps_games">Games</string>
+    <string name="device_caps_decoder_software">%1$s: alleen softwaredecodering</string>
+    <string name="device_caps_decoder_hw">%1$s: hardware, %2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s: hardware, %2$s, 10-bit</string>
+    <string name="device_caps_decoder_4k60">tot 4K bij 60 fps</string>
+    <string name="device_caps_decoder_4k">tot 4K (60 fps niet opgegeven door apparaat)</string>
+    <string name="device_caps_decoder_below_4k">lager dan 4K</string>
+    <string name="device_caps_dolby_vision">Dolby Vision-decoder: %1$s</string>
+    <string name="device_caps_yes">aanwezig</string>
+    <string name="device_caps_no">niet aanwezig</string>
+    <string name="device_caps_display">Scherm: %1$s · tot %2$s Hz</string>
+    <string name="device_caps_no_hdr">geen HDR</string>
+    <string name="device_caps_vulkan_output">Vulkan-uitvoer (MPV): %1$s</string>
+    <string name="device_caps_available">beschikbaar</string>
+    <string name="device_caps_unavailable">niet beschikbaar</string>
+    <string name="device_caps_vulkan_decode_yes">Vulkan-decodering: beschikbaar</string>
+    <string name="device_caps_vulkan_decode_no">Vulkan-decodering: niet ondersteund door apparaat – hardwaredecoder neemt over</string>
+    <string name="device_caps_zero_copy_yes">Zero-Copy met Vulkan: mogelijk</string>
+    <string name="device_caps_zero_copy_no">Zero-Copy met Vulkan: niet mogelijk – frames worden gekopieerd</string>
+    <string name="device_caps_vulkan_checking">Vulkan controleren…</string>
+    <string name="device_caps_audio_live">Bij elke afspeelsessie opnieuw gecontroleerd, omdat een soundbar of receiver later kan worden ingeschakeld.</string>
+    <string name="device_caps_abi64">64-bits apparaat: alle cores mogelijk</string>
+    <string name="device_caps_abi32">32-bits apparaat: sommige cores niet beschikbaar</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">Vulkan %1$s voor games: beschikbaar</string>
+    <string name="device_caps_game_vulkan_no">Vulkan voor games: niet beschikbaar – games gebruiken OpenGL ES</string>
+    <string name="device_caps_check_again">Opnieuw controleren</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">アプリの更新</string>
+    <string name="update_automatic">アプリ起動時に更新を確認</string>
+    <string name="update_automatic_hint">確認は1日1回までです。対応するバージョンがあればホームに通知します。ダウンロードとインストールは手動で行います。</string>
+    <string name="update_available_notice">Ambient TV %1$s が利用できます。ホームまたは設定 → アプリについての更新画面を開いてください。</string>
+    <string name="update_home">Ambient TV %1$s が利用可能 · 更新を開く</string>
+    <string name="update_installed">インストール済み：%1$s（%2$d）</string>
+    <string name="update_checking">更新を確認中…</string>
+    <string name="update_current">最新版です。</string>
+    <string name="update_details">利用可能：%1$s · %2$s</string>
+    <string name="update_check">更新を確認</string>
+    <string name="update_progress">ダウンロード中：%1$d%%</string>
+    <string name="update_cancel">ダウンロードをキャンセル</string>
+    <string name="update_install">今すぐインストール</string>
+    <string name="update_download">ダウンロード</string>
+    <string name="update_skip">このバージョンをスキップ</string>
+    <string name="update_install_hint">Android がインストールの確認を求めます。必要に応じて Ambient TV からの不明なアプリのインストールを許可し、ここに戻ってください。設定は保持されます。</string>
+    <string name="update_manifest_missing">最新リリースにはまだ更新マニフェストがありません。</string>
+    <string name="update_incompatible">このリリースはこの端末またはアプリの種類に対応していません。</string>
+    <string name="update_rate_limited">GitHub が一時的にリクエスト数を制限しています。後でもう一度お試しください。</string>
+    <string name="update_no_space">更新に必要な空き容量が不足しています。</string>
+    <string name="update_invalid_apk">更新データまたは APK を検証できませんでした。再確認するか、再ダウンロードしてください。</string>
+    <string name="update_network_error">更新を取得できませんでした。接続を確認して再試行してください。</string>
+    <string name="update_signature_mismatch">この APK は別の署名鍵を使用しているため、インストール済みのアプリを更新できません。</string>
+    <string name="update_install_failed">インストーラーを開けないか、権限が許可されていません。Ambient TV からのインストールを許可して再試行してください。</string>
+    <string name="update_channel">アプリの更新</string>
+    <string name="update_confirm_title">Ambient TV の更新準備完了</string>
+    <string name="update_confirm_text">選択してインストールを確認してください。</string>
+</resources>

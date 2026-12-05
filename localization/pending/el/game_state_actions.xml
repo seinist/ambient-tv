@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">Φόρτωση</string>
+    <string name="game_state_rename">Μετονομασία</string>
+    <string name="game_state_name">Όνομα</string>
+    <string name="game_state_delete_title">Διαγραφή «%1$s»;</string>
+    <string name="game_state_working">Ενημέρωση αποθηκευμένης κατάστασης…</string>
+    <string name="game_state_kind_manual">Χειροκίνητη</string>
+</resources>

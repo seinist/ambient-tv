@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_options">Επιλογές οδηγού</string>
+    <string name="guide_options_hint">Συνδύασε τον τύπο καναλιού, τη λήψη και τις ομάδες. Οι πληροφορίες που λείπουν εμφανίζονται ως Άγνωστες.</string>
+    <string name="guide_sort_number">Αριθμός καναλιού</string>
+    <string name="guide_sort_name">Όνομα</string>
+    <string name="guide_kind">Τύπος καναλιού</string>
+    <string name="guide_tv">Τηλεόραση</string>
+    <string name="guide_radio">Ραδιόφωνο</string>
+    <string name="guide_unknown">Άγνωστο</string>
+    <string name="guide_access">Λήψη</string>
+    <string name="guide_fta">Ελεύθερης λήψης (FTA)</string>
+    <string name="guide_encrypted">Κρυπτογραφημένο</string>
+    <string name="guide_group">Ομάδα καναλιών</string>
+    <string name="guide_category">Κατηγορία</string>
+    <string name="guide_hbbtv">HbbTV</string>
+    <string name="guide_epg">Δεδομένα προγράμματος</string>
+    <string name="guide_all_channels">Όλα τα κανάλια</string>
+    <string name="guide_with_epg">Μόνο με δεδομένα προγράμματος</string>
+    <string name="guide_no_matches">Κανένα κανάλι δεν ταιριάζει με αυτά τα φίλτρα</string>
+    <string name="guide_count">%1$d κανάλια</string>
+    <string name="guide_az">A–Z</string>
+    <string name="guide_no_programme">Δεν υπάρχουν δεδομένα προγράμματος</string>
+    <string name="guide_options_filtered">%1$s (%2$d)</string>
+</resources>

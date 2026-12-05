@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_this_tv">Αυτή η τηλεόραση</string>
+    <string name="playback_status_playing">Αναπαραγωγή</string>
+    <string name="playback_status_paused">Σε παύση</string>
+    <string name="playback_status_loading">Φόρτωση…</string>
+    <string name="playback_status_error">Σφάλμα αναπαραγωγής</string>
+    <string name="playback_status_idle">Δεν αναπαράγεται τίποτα</string>
+    <string name="playback_status_on_device">%1$s · %2$s</string>
+    <string name="playback_open">Άνοιγμα αναπαραγωγής</string>
+</resources>

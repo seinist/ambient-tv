@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Cập nhật ứng dụng</string>
+    <string name="update_automatic">Kiểm tra cập nhật khi khởi động ứng dụng</string>
+    <string name="update_automatic_hint">Kiểm tra tối đa một lần mỗi ngày. Thông báo trên Trang chủ khi có bản phát hành tương thích. Việc tải xuống và cài đặt được thực hiện thủ công.</string>
+    <string name="update_available_notice">Ambient TV %1$s đã có sẵn. Mở Cập nhật trên Trang chủ hoặc Cài đặt → Giới thiệu.</string>
+    <string name="update_home">Ambient TV %1$s đã có · Mở cập nhật</string>
+    <string name="update_installed">Đã cài đặt: %1$s (%2$d)</string>
+    <string name="update_checking">Đang kiểm tra cập nhật…</string>
+    <string name="update_current">Bạn đang dùng phiên bản mới nhất.</string>
+    <string name="update_details">Có sẵn: %1$s · %2$s</string>
+    <string name="update_check">Kiểm tra cập nhật</string>
+    <string name="update_progress">Đang tải xuống: %1$d%%</string>
+    <string name="update_cancel">Hủy tải xuống</string>
+    <string name="update_install">Cài đặt ngay</string>
+    <string name="update_download">Tải xuống</string>
+    <string name="update_skip">Bỏ qua phiên bản này</string>
+    <string name="update_install_hint">Android yêu cầu xác nhận cài đặt. Nếu cần, hãy cho phép Ambient TV cài đặt ứng dụng không xác định rồi quay lại đây. Các cài đặt sẽ được giữ nguyên.</string>
+    <string name="update_manifest_missing">Bản phát hành mới nhất chưa có tệp kê khai cập nhật.</string>
+    <string name="update_incompatible">Bản phát hành này không tương thích với thiết bị hoặc biến thể ứng dụng này.</string>
+    <string name="update_rate_limited">GitHub đang tạm thời giới hạn yêu cầu. Vui lòng thử lại sau.</string>
+    <string name="update_no_space">Không đủ dung lượng trống cho bản cập nhật này.</string>
+    <string name="update_invalid_apk">Không thể xác minh dữ liệu cập nhật hoặc APK. Hãy kiểm tra lại hoặc tải xuống lại.</string>
+    <string name="update_network_error">Không thể lấy bản cập nhật. Kiểm tra kết nối và thử lại.</string>
+    <string name="update_signature_mismatch">APK này sử dụng khóa ký khác và không thể cập nhật ứng dụng đã cài đặt.</string>
+    <string name="update_install_failed">Không thể mở trình cài đặt hoặc chưa được cấp quyền. Hãy cho phép cài đặt từ Ambient TV rồi thử lại.</string>
+    <string name="update_channel">Cập nhật ứng dụng</string>
+    <string name="update_confirm_title">Bản cập nhật Ambient TV đã sẵn sàng</string>
+    <string name="update_confirm_text">Chọn để xác nhận cài đặt.</string>
+</resources>

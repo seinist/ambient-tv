@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dlna_title">DLNA</string>
+    <string name="dlna_explanation">ابحث عن خوادم الوسائط على شبكتك المحلية وأضف ما تريد تصفحه.</string>
+    <string name="dlna_search">البحث عن خوادم DLNA</string>
+    <string name="dlna_saved_servers">الخوادم المحفوظة</string>
+    <string name="dlna_found_servers">الخوادم التي تم العثور عليها</string>
+    <string name="dlna_no_servers_found">لم يُعثر على خوادم DLNA جديدة.</string>
+    <string name="dlna_notification_search_failed">فشل البحث عن خوادم DLNA</string>
+    <string name="dlna_notification_browse_failed">تعذر تحميل مجلد DLNA</string>
+    <string name="dlna_remove">إزالة %1$s</string>
+    <string name="dlna_remove_confirm">هل تريد إزالة %1$s من الشريط الجانبي وحذف تقدم التشغيل المحلي الخاص به؟</string>
+    <string name="dlna_servers">الخوادم</string>
+    <string name="dlna_root">الوسائط</string>
+    <string name="dlna_empty">لا يحتوي هذا المجلد على وسائط قابلة للتشغيل أو مجلدات فرعية.</string>
+    <string name="settings_page_dlna_hint">خوادم وسائط DLNA وUPnP على الشبكة المحلية</string>
+    <string name="dlna_view_hint">اختر طريقة عرض الوسائط.</string>
+    <string name="dlna_loading_more">جارٍ تحميل المزيد من العناصر…</string>
+    <string name="dlna_page_failed">تعذر تحميل المزيد من العناصر.</string>
+</resources>

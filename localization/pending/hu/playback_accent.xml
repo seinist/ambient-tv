@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">Folytatás innen: %1$s</string>
+    <string name="settings_accent_pair_hint">Minden előbeállítás párosít egy főszínt és egy lejátszási színt; az Egyéni lehetőséggel mindkettőt kiválaszthatod.</string>
+    <string name="settings_primary_accent">Főszín</string>
+    <string name="settings_playback_accent">Lejátszási szín</string>
+    <string name="settings_primary_accent_hint">A műveletekhez, kiválasztott beállításokhoz és az alkalmazás arculatához használatos.</string>
+    <string name="settings_playback_accent_hint">A lejátszás állapotához és előrehaladásához használatos. A főszín módosítása megőrzi ezt a választást.</string>
+    <string name="settings_choose_primary_accent">Főszín kiválasztása</string>
+    <string name="settings_choose_playback_accent">Lejátszási szín kiválasztása</string>
+    <string name="settings_artwork_playback_accent_hint">A borítóképek árnyalatai csak az adott címre vonatkoznak. Máshol a műveletek aranyszínűek, a lejátszás kék.</string>
+    <string name="settings_accent_single_hint">Egy szín a műveletekhez, kijelöléshez, a lejátszás állapotához és előrehaladásához.</string>
+    <string name="settings_dual_accent">Külön lejátszási szín</string>
+    <string name="settings_dual_accent_hint">Második szín használata a lejátszás állapotához és előrehaladásához. Ki: minden a főszínt használja.</string>
+    <string name="settings_accent_style">Kiemelési stílus</string>
+    <string name="settings_accent_style_satin">Szatén</string>
+    <string name="settings_accent_style_glass">Üveg</string>
+    <string name="settings_accent_style_glow">Ragyogás</string>
+    <string name="settings_accent_style_pearl">Gyöngyház</string>
+    <string name="settings_accent_style_ceramic">Kerámia</string>
+    <string name="settings_accent_style_chrome">Fém</string>
+    <string name="settings_accent_style_facet">Csiszolt</string>
+    <string name="settings_accent_style_light">Sík</string>
+    <string name="settings_accent_style_smoke">Füstüveg</string>
+    <string name="settings_accent_style_lacquer">Lakk</string>
+    <string name="settings_accent_style_guilloche">Guilloché</string>
+    <string name="settings_accent_style_velvet">Bársony</string>
+    <string name="settings_accent_style_filigree">Filigrán</string>
+    <string name="settings_accent_style_anodized">Eloxált</string>
+</resources>

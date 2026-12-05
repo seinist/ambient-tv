@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">Onthouden voor deze zender.</string>
+    <string name="channel_renderer_default">Algemene standaardwaarde: %1$s</string>
+    <string name="channel_renderer_saved">Opgeslagen voor deze zender: %1$s</string>
+    <string name="channel_renderer_live_preset">Live-tv-voorinstelling: %1$s</string>
+    <string name="channel_renderer_video_preset">Algemene videovoorinstelling per breedte: %1$s</string>
+    <string name="channel_renderer_manual">Handmatige selectie: %1$s</string>
+    <string name="channel_renderer_recovery">Terugval na afspeelfout: %1$s</string>
+    <string name="channel_renderer_dv">Dolby Vision-bescherming: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV niet beschikbaar. Actieve renderer: %1$s</string>
+</resources>

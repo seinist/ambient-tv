@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general_design">Dizájn és színek</string>
+    <string name="settings_section_general_display_size">Méret és képernyőszélek</string>
+    <string name="settings_section_general_app_start">Alkalmazás indítása</string>
+    <string name="settings_section_general_performance">Teljesítmény</string>
+    <string name="settings_section_general_artwork">Képek és világítás</string>
+    <string name="settings_section_general_background_video">Háttérvideó</string>
+    <string name="settings_section_general_activation">Indítás időpontja</string>
+    <string name="settings_section_general_motif_quality">Jelenet és minőség</string>
+    <string name="settings_section_general_clock_date">Óra és dátum</string>
+    <string name="settings_section_general_brightness">Fényerő</string>
+    <string name="settings_section_general_clock_display">Megjelenítés és formátum</string>
+    <string name="settings_section_general_playback">Lejátszás közben</string>
+    <string name="settings_section_general_subtitle_selection">Automatikus kiválasztás</string>
+    <string name="settings_section_general_subtitle_languages">Nyelvek</string>
+    <string name="settings_section_general_subtitle_look">Megjelenés</string>
+    <string name="settings_section_general_subtitle_online">Online feliratok</string>
+    <string name="settings_section_general_skipping">Átugrás</string>
+    <string name="settings_section_general_next_title">Következő cím</string>
+    <string name="settings_section_general_autoplay">Automatikus lejátszás</string>
+    <string name="settings_section_general_sleep">Alvás és leállítás</string>
+    <string name="settings_section_general_slideshow">Diavetítés</string>
+    <string name="settings_section_general_photo_order">Kiválasztás és sorrend</string>
+    <string name="settings_section_general_overlays">Képernyőn megjelenő információk</string>
+    <string name="settings_section_general_presets">Előbeállítások és átmenetek</string>
+    <string name="settings_section_general_quality_output">Minőség és kimenet</string>
+    <string name="settings_section_general_home_sources">Tartalom és források</string>
+    <string name="settings_section_general_history">Előzmények</string>
+    <string name="settings_section_general_export">Beállítások exportálása</string>
+    <string name="settings_section_general_restore">Beállítások visszaállítása</string>
+    <string name="settings_section_general_app_updates">Alkalmazás és frissítések</string>
+    <string name="settings_section_general_notifications_display">Értesítések megjelenítése</string>
+    <string name="settings_section_general_connection">Fiók és kapcsolat</string>
+    <string name="settings_section_general_trailer_behavior">Lejátszás és nyelv</string>
+    <string name="settings_section_general_sound_general">Általános</string>
+    <string name="settings_section_general_sound_event">Eseményenkénti finomhangolás</string>
+    <string name="settings_section_general_transfer">Importálás és exportálás</string>
+    <string name="settings_section_general_renderer">Lejátszó és profilok</string>
+    <string name="settings_section_general_display">Képernyő és frissítési frekvencia</string>
+    <string name="settings_section_general_audio_language">Hang nyelve</string>
+    <string name="settings_section_general_preset_filter">Előbeállítás kiválasztása</string>
+</resources>

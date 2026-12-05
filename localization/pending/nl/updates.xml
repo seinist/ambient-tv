@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">App-updates</string>
+    <string name="update_automatic">Controleren op updates bij het starten van de app</string>
+    <string name="update_automatic_hint">Controleert maximaal eenmaal per dag. Geeft op Start een melding als er een compatibele versie beschikbaar is. Downloaden en installeren doe je handmatig.</string>
+    <string name="update_available_notice">Ambient TV %1$s is beschikbaar. Open Updates op Start of in Instellingen → Over.</string>
+    <string name="update_home">Ambient TV %1$s beschikbaar · Update openen</string>
+    <string name="update_installed">Geïnstalleerd: %1$s (%2$d)</string>
+    <string name="update_checking">Controleren op updates…</string>
+    <string name="update_current">Je hebt de nieuwste versie.</string>
+    <string name="update_details">Beschikbaar: %1$s · %2$s</string>
+    <string name="update_check">Controleren op updates</string>
+    <string name="update_progress">Downloaden: %1$d%%</string>
+    <string name="update_cancel">Download annuleren</string>
+    <string name="update_install">Nu installeren</string>
+    <string name="update_download">Downloaden</string>
+    <string name="update_skip">Deze versie overslaan</string>
+    <string name="update_install_hint">Android vraagt je de installatie te bevestigen. Sta Ambient TV indien nodig toe onbekende apps te installeren en keer dan hier terug. Je instellingen blijven behouden.</string>
+    <string name="update_manifest_missing">De nieuwste release bevat nog geen updatemanifest.</string>
+    <string name="update_incompatible">Deze release is niet compatibel met dit apparaat of deze appvariant.</string>
+    <string name="update_rate_limited">GitHub beperkt tijdelijk het aantal verzoeken. Probeer het later opnieuw.</string>
+    <string name="update_no_space">Er is onvoldoende vrije ruimte voor deze update.</string>
+    <string name="update_invalid_apk">De updategegevens of APK konden niet worden geverifieerd. Controleer of download opnieuw.</string>
+    <string name="update_network_error">De update kon niet worden opgehaald. Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="update_signature_mismatch">Deze APK gebruikt een andere ondertekeningssleutel en kan de geïnstalleerde app niet bijwerken.</string>
+    <string name="update_install_failed">Het installatieprogramma kon niet worden geopend of er is geen toestemming verleend. Sta installatie vanuit Ambient TV toe en probeer opnieuw.</string>
+    <string name="update_channel">App-updates</string>
+    <string name="update_confirm_title">Ambient TV-update gereed</string>
+    <string name="update_confirm_text">Selecteer om de installatie te bevestigen.</string>
+</resources>

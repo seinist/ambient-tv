@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_artwork_cache_retry">Nie udało się zapisać obrazów. Odśwież ponownie później.</string>
+</resources>

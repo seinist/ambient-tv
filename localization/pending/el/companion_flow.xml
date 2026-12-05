@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_tv">Επιλογή τηλεόρασης</string>
+    <string name="companion_add_tv">Σύζευξη άλλης τηλεόρασης</string>
+    <string name="companion_change_tv">Επιλογή άλλης συσκευής</string>
+    <string name="sync_loading">Φόρτωση ρυθμίσεων…</string>
+    <string name="sync_save_reload">Αποθήκευση εκκρεμών ρυθμίσεων</string>
+    <string name="sync_send_action">Μεταφορά</string>
+    <string name="sync_retry_connection">Επανασύνδεση</string>
+    <string name="sync_content_label">Τι θέλεις να μεταφέρεις;</string>
+    <string name="sync_preferences">Μόνο ρυθμίσεις</string>
+    <string name="sync_preferences_hint">Μεταφέρει εμφάνιση, γλώσσα, προτιμήσεις αναπαραγωγής και ήχους μενού. Οι λογαριασμοί, οι πηγές και οι συνδέσεις παραμένουν αμετάβλητες.</string>
+    <string name="sync_accounts_hint">Επίλεξε τους λογαριασμούς και τις πηγές δικτύου που θα προστεθούν ή θα ενημερωθούν στη συσκευή λήψης.</string>
+    <string name="sync_confirmation_hint">Κράτησε το Ambient TV ανοιχτό και στις δύο συσκευές. Επιβεβαίωσε την εισαγωγή στην τηλεόραση.</string>
+    <string name="sync_wireguard_hint">Έχει επιλεγεί το WireGuard. Μη χρησιμοποιείς το ίδιο κλειδί VPN και στις δύο συσκευές ταυτόχρονα.</string>
+    <string name="sync_credentials_on">Περιλαμβάνει κωδικούς πρόσβασης και κλειδιά (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, Monogram API). Η συσκευή λήψης ζητά επιβεβαίωση.</string>
+    <string name="sync_credentials_off">Χωρίς κωδικούς πρόσβασης ή κλειδιά. Η πρόσβαση IPTV απαιτεί ενεργοποίηση αυτής της επιλογής.</string>
+    <string name="sync_sessions_on">Η συσκευή λήψης συνδέεται στα Plex, Jellyfin, Emby, SmartTube και Spotify. Το Telegram (Monogram) απαιτεί ξεχωριστή σύνδεση εκεί.</string>
+    <string name="sync_sessions_off">Χωρίς συνεδρίες σύνδεσης: συνδέσου ξανά στη συσκευή λήψης.</string>
+    <string name="companion_include_sessions">Συμπερίληψη συνεδριών σύνδεσης</string>
+    <string name="sync_more_options">Περισσότερες επιλογές</string>
+    <string name="sync_reload">Επαναφόρτωση τρεχουσών ρυθμίσεων</string>
+    <string name="companion_setup_phone">Τηλεχειριστήριο TV και σύζευξη</string>
+    <string name="companion_setup_tv">Ρύθμιση με το τηλέφωνο</string>
+    <string name="sync_phone_to_tv_only">Οι μεταφορές γίνονται μόνο από το τηλέφωνο στην τηλεόραση. Ξεκίνησε στο τηλέφωνο και επιβεβαίωσε εδώ στην τηλεόραση.</string>
+</resources>

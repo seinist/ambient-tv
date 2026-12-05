@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">不明</string>
+    <string name="game_audio_format_metric">ゲーム音声形式</string>
+    <string name="game_audio_queue_metric">ゲーム音声のバッファリング</string>
+    <string name="game_audio_drops_metric">ゲーム音声フレームの欠落</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d ch</string>
+    <string name="game_audio_device_line">端末 %1$s · バースト %2$s · コールバック %3$s フレーム</string>
+    <string name="game_audio_queue_line">アプリキュー：%1$.1f ms（%2$d/%3$d フレーム）</string>
+    <string name="game_audio_sink_buffer_line">出力バッファサイズ：%1$.1f ms（出力遅延ではありません）</string>
+    <string name="game_audio_drops_line">欠落 %1$d · 破棄 %2$d PCM フレーム · xruns %3$s</string>
+    <string name="game_audio_timing_metric">ゲーム音声のタイミング</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">推定出力遅延 %1$s · リサンプリング比率 %2$s</string>
+    <string name="game_audio_callback_line">コールバック p95 %1$s · p99 %2$s（%3$d サンプル）</string>
+</resources>

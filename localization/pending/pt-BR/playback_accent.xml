@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">Retomar em %1$s</string>
+    <string name="settings_accent_pair_hint">Cada predefinição combina uma cor principal e uma cor de reprodução; Personalizado permite escolher ambas.</string>
+    <string name="settings_primary_accent">Cor principal</string>
+    <string name="settings_playback_accent">Cor de reprodução</string>
+    <string name="settings_primary_accent_hint">Usada em ações, opções selecionadas e na identidade do aplicativo.</string>
+    <string name="settings_playback_accent_hint">Usada no estado e no progresso da reprodução. Alterar a cor principal mantém esta escolha.</string>
+    <string name="settings_choose_primary_accent">Escolher cor principal</string>
+    <string name="settings_choose_playback_accent">Escolher cor de reprodução</string>
+    <string name="settings_artwork_playback_accent_hint">As tonalidades das imagens ficam restritas ao título. Nas demais telas, ações usam dourado e reprodução usa azul.</string>
+    <string name="settings_accent_single_hint">Uma cor para ações, seleção, estado e progresso de reprodução.</string>
+    <string name="settings_dual_accent">Cor de reprodução separada</string>
+    <string name="settings_dual_accent_hint">Use uma segunda cor para estado e progresso da reprodução. Desativado: tudo usa a cor principal.</string>
+    <string name="settings_accent_style">Estilo de destaque</string>
+    <string name="settings_accent_style_satin">Acetinado</string>
+    <string name="settings_accent_style_glass">Vidro</string>
+    <string name="settings_accent_style_glow">Brilho</string>
+    <string name="settings_accent_style_pearl">Pérola</string>
+    <string name="settings_accent_style_ceramic">Cerâmica</string>
+    <string name="settings_accent_style_chrome">Metal</string>
+    <string name="settings_accent_style_facet">Facetado</string>
+    <string name="settings_accent_style_light">Plano</string>
+    <string name="settings_accent_style_smoke">Vidro fumê</string>
+    <string name="settings_accent_style_lacquer">Laca</string>
+    <string name="settings_accent_style_guilloche">Guilloché</string>
+    <string name="settings_accent_style_velvet">Veludo</string>
+    <string name="settings_accent_style_filigree">Filigrana</string>
+    <string name="settings_accent_style_anodized">Anodizado</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Maximale prestaties</string>
+    <string name="image_svp_locked">Uit in de energiebesparingsmodus. Je keuze blijft opgeslagen.</string>
+    <string name="settings_svp_available">Bewegingsvervloeiing (SVP) beschikbaar</string>
+    <string name="settings_svp_available_hint">Uit verbergt de optie in de speler. Aan vereist nog steeds de schakelaar in de speler en voldoende prestaties.</string>
+</resources>

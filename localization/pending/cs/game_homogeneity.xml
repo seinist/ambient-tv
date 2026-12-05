@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · test</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · test</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · test</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">Možnosti</string>
+    <string name="game_info_diagnostics">Podrobnosti vykreslování a HDR</string>
+    <string name="game_info_diagnostics_hint">Zkontrolovat Vulkan a výstup HDR</string>
+    <string name="game_picture_effect">Další efekt</string>
+    <string name="game_picture_effect_hint">Použije se na původní obraz před filtrem, například barevný signál s Sharp Bilinear nebo mřížka LCD</string>
+    <string name="game_picture_effect_none">Žádný</string>
+    <string name="game_picture_hdr_steps">Při vstupu HDR10 se zapne také vlastní výstup HDR jádra. Pro skutečný signál HDR na televizoru otestujte nativní výstup v Informace → Podrobnosti vykreslování a HDR; bez něj se obraz převede do SDR.</string>
+    <string name="game_picture_integer_auto">Automaticky</string>
+    <string name="game_picture_integer_auto_hint">Celočíselné měřítko pouze při malém okraji, například na obrazovkách 4K; jinak obraz vyplní obrazovku</string>
+    <string name="game_picture_integer_off">Vypnuto</string>
+    <string name="game_picture_integer_on">Vždy</string>
+    <string name="game_picture_scope_game_hint">Filtr, intenzita, tvar a škálování platí pouze pro tuto hru</string>
+    <string name="game_picture_sdr_to_hdr">SDR jako HDR</string>
+    <string name="game_picture_sdr_to_hdr_hint">Pro všechny hry na televizorech HDR; hra se restartuje. Bílá SDR má zvolený jas, stejně jako video SDR v HDR.</string>
+    <string name="game_picture_sdr_to_hdr_switch">Zobrazovat hry v HDR10</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">Toto zařízení neposkytuje povrch HDR10 pro OpenGL ES; obraz zůstává SDR.</string>
+    <string name="game_reset_confirm_hint">Postup od posledního uložení se uchová pro obnovení.</string>
+    <string name="game_reset_confirm_title">Začít tuto hru znovu?</string>
+    <string name="game_shader_recommended">Vhodné pro tento systém</string>
+    <string name="game_touch_companion">Ovladač v telefonu</string>
+    <string name="games_bios_import">Přidat firmware</string>
+    <string name="games_bios_import_hint">Otevřete složku se soubory BIOS a vyberte „Importovat herní data“. Soubory se automaticky zkontrolují.</string>
+    <string name="games_bios_remove">Vyberte pro odebrání</string>
+    <string name="games_remove_confirm">Odebrat %1$s?</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Εμφάνιση χειριστηρίου</string>
+    <string name="input_device_model_hint">Προσάρμοσε την εικόνα και τις ετικέτες κουμπιών για %1$s.</string>
+    <string name="input_device_model_auto">Αυτόματα: %1$s</string>
+    <string name="input_device_model_generic">Γενικό χειριστήριο</string>
+    <string name="input_device_model_xbox">Οικογένεια Xbox</string>
+    <string name="input_device_model_playstation">Οικογένεια PlayStation</string>
+    <string name="input_device_model_nintendo">Οικογένεια Nintendo</string>
+    <string name="input_device_phone_offline">Συζευγμένο · εκτός σύνδεσης</string>
+    <string name="input_device_phone_connected">Συνδεδεμένο</string>
+    <string name="input_device_phone_active">Ενεργό · παίκτης %1$d</string>
+    <string name="input_device_connect_phone">Σύνδεση τηλεφώνου</string>
+    <string name="input_device_no_controller">Σύνδεσε μια συσκευή ή σύζευξε ένα τηλέφωνο για αντιστοίχιση κουμπιών.</string>
+    <string name="input_device_touch_available">Δεν έχει συνδεθεί εξωτερική συσκευή.</string>
+</resources>

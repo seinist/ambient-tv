@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">स्पीकर</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">हेडफ़ोन</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">डिजिटल (ऑप्टिकल)</string>
+    <string name="audio_output_kind_other">आउटपुट</string>
+    <string name="audio_route_bitstream_on">बिटस्ट्रीम की अनुमति है</string>
+    <string name="audio_route_bitstream_planned">बिटस्ट्रीम नियोजित</string>
+    <string name="audio_route_pcm_planned">PCM नियोजित</string>
+    <string name="audio_route_pcm_capacity">%1$d चैनलों तक PCM</string>
+    <string name="audio_route_bitstream_off">बिटस्ट्रीम बंद</string>
+    <string name="audio_route_forced">(%1$s अनिवार्य)</string>
+    <string name="audio_route_output">आउटपुट रूट और योजना</string>
+    <string name="audio_route_stereo_mix_hint">PCM आउटपुट योजना मल्टीचैनल ऑडियो को स्टीरियो तक सीमित करती है।</string>
+    <string name="notice_audio_eac3_conversion">मीडिया सर्वर चुने गए ऑडियो ट्रैक को E-AC3 5.1 में बदलता है। वीडियो दोबारा एन्कोड नहीं होता।</string>
+    <string name="audio_route_output_plan">आउटपुट योजना</string>
+    <string name="audio_route_bitstream_unconfirmed">नियोजित (पुष्टि नहीं हुई)</string>
+</resources>

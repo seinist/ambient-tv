@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">Toegang geweigerd. Controleer je account en machtigingen.</string>
+    <string name="feedback_connection_hint">Controleer de server en netwerkverbinding en probeer het opnieuw.</string>
+    <string name="feedback_retry_hint">De bewerking kon niet worden voltooid. Probeer het opnieuw.</string>
+    <string name="feedback_recording_failed">Opnameactie mislukt</string>
+    <string name="feedback_live_load_failed">Live-tv kon niet worden geladen</string>
+    <string name="feedback_live_partial">Sommige live-tv-gegevens zijn niet beschikbaar</string>
+    <string name="feedback_live_partial_hint">Beschikbare zenders en opnamen blijven toegankelijk. Vernieuw om de ontbrekende gegevens opnieuw op te halen.</string>
+    <string name="feedback_source_removed">Deze server is niet meer geconfigureerd. Selecteer een andere server.</string>
+    <string name="feedback_folder_added">Map toegevoegd</string>
+    <string name="feedback_folder_updated">Map bijgewerkt</string>
+    <string name="feedback_source_removed_success">Bron verwijderd</string>
+    <string name="feedback_server_added">Server toegevoegd</string>
+    <string name="feedback_server_removed">Server verwijderd</string>
+    <string name="feedback_settings_save_failed">Instellingen konden niet worden opgeslagen</string>
+    <string name="feedback_import_refresh_warning">Instellingen geïmporteerd. Sommige diensten konden niet worden vernieuwd. Open de app opnieuw om alle wijzigingen toe te passen.</string>
+    <string name="feedback_playback_command_failed">Afspeelopdracht mislukt</string>
+</resources>

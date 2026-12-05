@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Màn hình</string>
+    <string name="game_display_rate">Khớp tần số quét</string>
+    <string name="game_display_rate_off">Tắt</string>
+    <string name="game_display_rate_on">Khi bắt đầu và dừng</string>
+    <string name="game_display_resolution">Độ phân giải màn hình</string>
+    <string name="game_display_system">Mặc định hệ thống</string>
+    <string name="game_display_display">Tự động · độ phân giải đầy đủ của màn hình</string>
+    <string name="game_display_game">Tự động · độ phân giải trò chơi</string>
+    <string name="game_display_performance">Tự động · hiệu năng (tối đa 1080p)</string>
+    <string name="game_display_prefer_double">Ưu tiên tần số quét gấp đôi</string>
+    <string name="game_display_scope">Áp dụng cài đặt cho</string>
+    <string name="game_display_global">Tất cả trò chơi</string>
+    <string name="game_display_core">Lõi</string>
+    <string name="game_display_game_scope">Trò chơi</string>
+    <string name="game_display_inherit">Dùng mặc định kế thừa</string>
+    <string name="game_display_source">Đầu ra trò chơi</string>
+    <string name="game_display_output">Đầu ra màn hình</string>
+    <string name="game_display_unavailable">Chế độ đã lưu không khả dụng</string>
+    <string name="game_display_failed">Không có chế độ màn hình tương thích.</string>
+    <string name="game_display_hint">Chỉ có các chế độ màn hình được hỗ trợ. Độ phân giải nội bộ của trò chơi không đổi. Chế độ màn hình ban đầu được khôi phục khi thoát.</string>
+    <string name="game_display_fixed_hint">Chế độ chọn thủ công sẽ cố định cả độ phân giải và tần số quét.</string>
+    <string name="game_display_switching">Đang điều chỉnh màn hình…</string>
+    <string name="game_display_netplay">Không chuyển đổi chế độ màn hình trong khi chơi qua mạng.</string>
+    <string name="game_display_unknown">Không xác định</string>
+    <string name="game_display_prefer_double_on">Bật</string>
+</resources>

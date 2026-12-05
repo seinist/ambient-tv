@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">แหล่งที่มาไม่พร้อมใช้งาน · กำลังแสดงเนื้อหาที่บันทึกไว้</string>
+    <string name="browse_playback_unavailable">แหล่งที่มานี้ไม่พร้อมใช้งาน ไม่สามารถเริ่มเล่นได้</string>
+    <string name="browse_item_removed">รายการนี้ไม่พร้อมใช้งานอีกต่อไป</string>
+</resources>

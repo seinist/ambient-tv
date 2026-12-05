@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">إمكانات الجهاز</string>
+    <string name="device_caps_hint">ما يستطيع هذا الجهاز فعله مع الفيديو والألعاب. يخفي التطبيق الميزات غير المدعومة؛ ويختار الوضع التلقائي ما يعمل هنا فقط.</string>
+    <string name="device_caps_checking">جارٍ التحقق…</string>
+    <string name="device_caps_video">الفيديو</string>
+    <string name="device_caps_audio">الصوت</string>
+    <string name="device_caps_games">الألعاب</string>
+    <string name="device_caps_decoder_software">%1$s: فك ترميز برمجي فقط</string>
+    <string name="device_caps_decoder_hw">%1$s: عتادي، %2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s: عتادي، %2$s، 10 بت</string>
+    <string name="device_caps_decoder_4k60">حتى 4K بمعدل 60 إطارًا/ث</string>
+    <string name="device_caps_decoder_4k">حتى 4K (لم يعلن الجهاز دعم 60 إطارًا/ث)</string>
+    <string name="device_caps_decoder_below_4k">أقل من 4K</string>
+    <string name="device_caps_dolby_vision">مفكك ترميز Dolby Vision: %1$s</string>
+    <string name="device_caps_yes">موجود</string>
+    <string name="device_caps_no">غير موجود</string>
+    <string name="device_caps_display">الشاشة: %1$s · حتى %2$s هرتز</string>
+    <string name="device_caps_no_hdr">دون HDR</string>
+    <string name="device_caps_vulkan_output">إخراج Vulkan (MPV): %1$s</string>
+    <string name="device_caps_available">متاح</string>
+    <string name="device_caps_unavailable">غير متاح</string>
+    <string name="device_caps_vulkan_decode_yes">فك ترميز Vulkan: متاح</string>
+    <string name="device_caps_vulkan_decode_no">فك ترميز Vulkan: لا يدعمه الجهاز – يتولى مفكك الترميز العتادي المهمة</string>
+    <string name="device_caps_zero_copy_yes">Zero-Copy مع Vulkan: ممكن</string>
+    <string name="device_caps_zero_copy_no">Zero-Copy مع Vulkan: غير ممكن – تُنسخ الإطارات</string>
+    <string name="device_caps_vulkan_checking">جارٍ التحقق من Vulkan…</string>
+    <string name="device_caps_audio_live">يُعاد التحقق عند كل تشغيل، فقد يُشغّل مكبر الصوت الشريطي أو المستقبل لاحقًا.</string>
+    <string name="device_caps_abi64">جهاز 64 بت: جميع النوى ممكنة</string>
+    <string name="device_caps_abi32">جهاز 32 بت: بعض النوى غير متاحة</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">Vulkan %1$s للألعاب: متاح</string>
+    <string name="device_caps_game_vulkan_no">Vulkan للألعاب: غير متاح – تستخدم الألعاب OpenGL ES</string>
+    <string name="device_caps_check_again">التحقق مجددًا</string>
+</resources>

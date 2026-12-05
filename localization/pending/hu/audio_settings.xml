@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">Közvetlen hangtovábbítás (passthrough)</string>
+    <string name="audio_profile_hdmi">HDMI (tévé vagy erősítő)</string>
+    <string name="audio_profile_reason_hdmi">A hang HDMI-n keresztül hagyja el az eszközt. Az Android nem tudja megkülönböztetni a csatlakoztatott tévét és erősítőt, ezért a HDMI-profil mindkettőre vonatkozik. A formátumok és csatornák mindig a csatlakoztatott eszköztől függnek.</string>
+    <string name="audio_profile_reason_arc">A hang HDMI ARC vagy eARC kapcsolaton keresztül jut a hangprojektorra vagy erősítőre. A formátumok és csatornák ettől az eszköztől függnek.</string>
+    <string name="audio_profile_reason_speaker">A hang a tévé hangszóróin szól.</string>
+    <string name="audio_profile_reason_personal">A hang fejhallgatóra vagy Bluetooth-on keresztül jut ki.</string>
+    <string name="audio_profile_reason_mixed">A tévéprofil érvényes. A formátumok és csatornák az aktuális kimenettől függnek.</string>
+    <string name="audio_unsupported">Nem támogatott hang</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">Médiaszerver</string>
+    <string name="audio_unsupported_hint">Az olyan hanghoz, amelyet a kimenet közvetlenül nem tud lejátszani.</string>
+</resources>

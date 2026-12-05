@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Μέγιστη απόδοση</string>
+    <string name="image_svp_locked">Απενεργοποιημένο στη λειτουργία χαμηλής κατανάλωσης. Η επιλογή σου παραμένει αποθηκευμένη.</string>
+    <string name="settings_svp_available">Διαθέσιμη εξομάλυνση κίνησης (SVP)</string>
+    <string name="settings_svp_available_hint">Όταν είναι ανενεργή, αποκρύπτεται στο πρόγραμμα αναπαραγωγής. Όταν είναι ενεργή, χρειάζεται ακόμη τον διακόπτη του προγράμματος και επαρκή απόδοση.</string>
+</resources>

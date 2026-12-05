@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">기기를 페어링하고 TV를 제어하며 계정과 설정을 전송하고 연결을 구성합니다.</string>
+    <string name="settings_companion_devices">기기 및 리모컨</string>
+    <string name="settings_companion_receiver">이 TV에 연결 허용</string>
+    <string name="settings_companion_receiver_hint">Ambient TV가 열려 있는 동안 페어링된 기기가 연결할 수 있습니다.</string>
+    <string name="settings_companion_transfer">계정 및 설정 전송</string>
+    <string name="settings_companion_transfer_hint">계정, 설정 또는 메뉴 효과음을 전송합니다. 수신 기기에서 가져오기를 확인합니다.</string>
+    <string name="settings_companion_network">가용성 및 네트워크</string>
+    <string name="settings_companion_select_device">기기 연결: 페어링된 기기를 선택하세요. 여기에서 ‘연결 저장’으로 변경 사항을 적용합니다.</string>
+</resources>

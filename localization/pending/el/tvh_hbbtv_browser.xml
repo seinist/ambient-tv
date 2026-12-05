@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">Οι εφαρμογές HbbTV που αναφέρει το TVHeadend ανοίγουν χωρίς προηγούμενη εκκίνηση της ροής τηλεόρασης. Ορισμένες χρειάζονται ακόμη κανάλι εκπομπής: χρησιμοποίησε την Παρακολούθηση καναλιού και το χειριστήριο HbbTV του προγράμματος αναπαραγωγής, αν χρειάζεται.</string>
+    <string name="tvh_hbbtv_browse_empty">Δεν αναφέρθηκαν εφαρμογές HbbTV για αυτά τα κανάλια. Έλεγξε τα μεταδεδομένα του TVHeadend και ανανέωσε.</string>
+    <string name="tvh_hbbtv_watch_channel">Παρακολούθηση καναλιού</string>
+    <string name="settings_tvh_htsp_port">Θύρα HTSP (εντοπισμός HbbTV)</string>
+</resources>

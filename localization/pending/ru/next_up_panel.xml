@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">Далее</string>
+    <string name="next_up_panel_autoplay">Автовоспроизведение</string>
+    <string name="next_up_panel_on">Включено</string>
+    <string name="next_up_panel_off">Выключено</string>
+    <string name="next_up_panel_dialog">Показать диалог</string>
+    <string name="next_up_panel_style">Компоновка</string>
+    <string name="next_up_panel_style_classic">Классическая</string>
+    <string name="next_up_panel_style_minimal">Минимальная</string>
+</resources>

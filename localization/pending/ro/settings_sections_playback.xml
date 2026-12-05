@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">Derulare în timpul redării</string>
+    <string name="settings_playback_section_pause">După pauză</string>
+    <string name="settings_playback_section_resume">Reluare</string>
+    <string name="settings_playback_scope_global">Se aplică tuturor redărilor.</string>
+    <string name="settings_playback_scope_defaults">Valori implicite globale</string>
+    <string name="settings_playback_scope_current">Redare curentă</string>
+    <string name="settings_playback_scope_remember">Reține modificările pentru: %1$s</string>
+    <string name="settings_playback_scope_live_width">Se aplică televiziunii în direct la lățimea sursei selectate.</string>
+    <string name="settings_playback_section_controls">Comenzi</string>
+    <string name="settings_playback_section_streaming">Streaming și buffer</string>
+    <string name="settings_playback_section_renderer">Renderer și ieșire</string>
+    <string name="settings_playback_section_device_profile">Dispozitiv și profil</string>
+    <string name="settings_playback_section_profile_scope">Profil și domeniu</string>
+    <string name="settings_playback_section_audio_output">Ieșire și canale</string>
+    <string name="settings_playback_section_audio_sync">Sincronizare</string>
+    <string name="settings_playback_section_audio_formats">Formate și compatibilitate</string>
+    <string name="settings_playback_section_audio_mix">Canale și mixare</string>
+    <string name="settings_playback_section_audio_dynamics">Volum și dinamică</string>
+    <string name="settings_playback_section_profile_actions">Acțiuni de profil</string>
+    <string name="settings_playback_profile_type">Tip de profil</string>
+    <string name="settings_playback_timeshift_size">Dimensiune buffer</string>
+    <string name="settings_playback_live_functions">Funcții TV în direct</string>
+</resources>

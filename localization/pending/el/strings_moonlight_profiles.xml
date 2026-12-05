@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">Καθολικές προεπιλογές</string>
+    <string name="moonlight_profile_scope">Ρυθμίσεις για</string>
+    <string name="moonlight_profile_override">Χρήση μεμονωμένου προφίλ</string>
+    <string name="moonlight_profile_override_hint">Αντικαθιστά τις καθολικές προεπιλογές για αυτόν τον υπολογιστή. Οι αλλαγές εφαρμόζονται στην επόμενη σύνδεση.</string>
+</resources>

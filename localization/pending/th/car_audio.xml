@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">วิทยุ</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">คลังเพลง</string>
+    <string name="car_audio_favorites">รายการโปรด</string>
+    <string name="car_audio_recent">เล่นล่าสุด</string>
+    <string name="car_audio_popular">ยอดนิยม</string>
+    <string name="car_audio_home">หน้าหลัก</string>
+    <string name="car_audio_liked">เพลงที่ชอบ</string>
+    <string name="car_audio_playlists">เพลย์ลิสต์</string>
+    <string name="car_audio_albums">อัลบั้ม</string>
+    <string name="car_audio_artists">ศิลปิน</string>
+    <string name="car_audio_storage">DLNA และไฟล์</string>
+    <string name="car_audio_more">เพิ่มเติม…</string>
+    <string name="car_audio_all">ทุกสถานี</string>
+    <string name="car_audio_genres">แนวเพลง</string>
+    <string name="car_audio_countries">ประเทศ</string>
+    <string name="car_audio_languages">ภาษา</string>
+    <string name="car_audio_iptv_radio">วิทยุ IPTV</string>
+    <string name="car_audio_tvh_radio">วิทยุ TVHeadend</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">เสียง</string>
+    <string name="car_audio_telegram_channels">ช่อง</string>
+</resources>

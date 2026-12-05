@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">Urmează</string>
+    <string name="next_up_panel_autoplay">Redare automată</string>
+    <string name="next_up_panel_on">Activată</string>
+    <string name="next_up_panel_off">Dezactivată</string>
+    <string name="next_up_panel_dialog">Afișează dialogul</string>
+    <string name="next_up_panel_style">Aspect</string>
+    <string name="next_up_panel_style_classic">Clasic</string>
+    <string name="next_up_panel_style_minimal">Minimalist</string>
+</resources>

@@ -1,0 +1,29 @@
+name: UI localization
+on:
+  pull_request:
+    paths:
+      - 'app/src/main/res/values*/**'
+      - 'app/src/main/java/com/ambient/tv/data/local/LanguagePreferences.kt'
+      - 'localization/**'
+      - 'scripts/check_ui_localization.py'
+      - 'scripts/tests/test_ui_localization.py'
+      - '.github/workflows/ui-localization.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'app/src/main/res/values*/**'
+      - 'app/src/main/java/com/ambient/tv/data/local/LanguagePreferences.kt'
+      - 'localization/**'
+      - 'scripts/check_ui_localization.py'
+      - 'scripts/tests/test_ui_localization.py'
+      - '.github/workflows/ui-localization.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  localization:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m unittest discover -s scripts/tests -p test_ui_localization.py -v
+      - run: python3 scripts/check_ui_localization.py --report

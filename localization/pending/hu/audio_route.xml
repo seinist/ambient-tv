@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">Hangszóró</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">Fejhallgató</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">Digitális (optikai)</string>
+    <string name="audio_output_kind_other">Kimenet</string>
+    <string name="audio_route_bitstream_on">Bitstream engedélyezett</string>
+    <string name="audio_route_bitstream_planned">Bitstream tervezve</string>
+    <string name="audio_route_pcm_planned">PCM tervezve</string>
+    <string name="audio_route_pcm_capacity">PCM legfeljebb %1$d csatornáig</string>
+    <string name="audio_route_bitstream_off">Bitstream kikapcsolva</string>
+    <string name="audio_route_forced">(%1$s kényszerítve)</string>
+    <string name="audio_route_output">Kimeneti útvonal és terv</string>
+    <string name="audio_route_stereo_mix_hint">A PCM-kimeneti terv a többcsatornás hangot sztereóra korlátozza.</string>
+    <string name="notice_audio_eac3_conversion">A médiaszerver a kiválasztott hangsávot E-AC3 5.1-re konvertálja. A videó nem kerül újrakódolásra.</string>
+    <string name="audio_route_output_plan">Kimeneti terv</string>
+    <string name="audio_route_bitstream_unconfirmed">Tervezve (nincs megerősítve)</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_input_actions">Thao tác trò chơi</string>
+    <string name="game_core_input_actions_player">Thao tác trò chơi · Người chơi %1$d</string>
+</resources>

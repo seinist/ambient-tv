@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">스피커</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">헤드폰</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">디지털(광)</string>
+    <string name="audio_output_kind_other">출력</string>
+    <string name="audio_route_bitstream_on">비트스트림 허용</string>
+    <string name="audio_route_bitstream_planned">비트스트림 예정</string>
+    <string name="audio_route_pcm_planned">PCM 예정</string>
+    <string name="audio_route_pcm_capacity">최대 %1$d채널 PCM</string>
+    <string name="audio_route_bitstream_off">비트스트림 꺼짐</string>
+    <string name="audio_route_forced">(%1$s 강제 적용)</string>
+    <string name="audio_route_output">출력 경로 및 계획</string>
+    <string name="audio_route_stereo_mix_hint">PCM 출력 계획은 다채널 오디오를 스테레오로 제한합니다.</string>
+    <string name="notice_audio_eac3_conversion">미디어 서버가 선택한 오디오 트랙을 E-AC3 5.1로 변환합니다. 동영상은 다시 인코딩되지 않습니다.</string>
+    <string name="audio_route_output_plan">출력 계획</string>
+    <string name="audio_route_bitstream_unconfirmed">예정(확인되지 않음)</string>
+</resources>

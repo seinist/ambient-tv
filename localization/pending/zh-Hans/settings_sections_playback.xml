@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">快进和快退</string>
+    <string name="settings_playback_section_pause">暂停后</string>
+    <string name="settings_playback_section_resume">继续播放</string>
+    <string name="settings_playback_scope_global">适用于所有播放。</string>
+    <string name="settings_playback_scope_defaults">全局默认设置</string>
+    <string name="settings_playback_scope_current">当前播放</string>
+    <string name="settings_playback_scope_remember">记住以下内容的更改：%1$s</string>
+    <string name="settings_playback_scope_live_width">适用于所选源视频宽度的直播电视。</string>
+    <string name="settings_playback_section_controls">控制</string>
+    <string name="settings_playback_section_streaming">流媒体与缓冲</string>
+    <string name="settings_playback_section_renderer">渲染器与输出</string>
+    <string name="settings_playback_section_device_profile">设备与配置文件</string>
+    <string name="settings_playback_section_profile_scope">配置文件与适用范围</string>
+    <string name="settings_playback_section_audio_output">输出与声道</string>
+    <string name="settings_playback_section_audio_sync">同步</string>
+    <string name="settings_playback_section_audio_formats">格式与兼容性</string>
+    <string name="settings_playback_section_audio_mix">声道与混音</string>
+    <string name="settings_playback_section_audio_dynamics">音量与动态范围</string>
+    <string name="settings_playback_section_profile_actions">配置文件操作</string>
+    <string name="settings_playback_profile_type">配置文件类型</string>
+    <string name="settings_playback_timeshift_size">缓冲区大小</string>
+    <string name="settings_playback_live_functions">直播电视功能</string>
+</resources>

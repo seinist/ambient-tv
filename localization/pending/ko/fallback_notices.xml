@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">서라운드 패스스루를 사용할 수 없음</string>
+    <string name="fallback_audio_bitstream">리시버가 원본 오디오를 수락하지 않아 PCM으로 재생합니다.</string>
+    <string name="fallback_audio_ac3_title">Dolby 변환 실패</string>
+    <string name="fallback_audio_ac3">대신 다채널 PCM으로 오디오를 전송합니다.</string>
+    <string name="fallback_audio_stereo_title">오디오가 스테레오로 전환됨</string>
+    <string name="fallback_audio_stereo">다채널 출력을 열 수 없어 스테레오로 재생합니다.</string>
+    <string name="fallback_audio_channels_title">채널 수 조정됨</string>
+    <string name="fallback_audio_channels">강제 지정한 채널 수를 사용할 수 없어 기기 설정을 따릅니다.</string>
+    <string name="fallback_video_route_title">화면 경로 변경됨</string>
+    <string name="fallback_video_route">GPU 직접 경로에 실패하여 호환 경로를 사용합니다.</string>
+    <string name="fallback_vulkan_decode_title">Vulkan 디코딩을 사용할 수 없음</string>
+    <string name="fallback_vulkan_decode">하드웨어 디코더가 대신 처리하며 화질은 유지됩니다.</string>
+    <string name="fallback_vulkan_output_title">Vulkan 출력을 사용할 수 없음</string>
+    <string name="fallback_hdr_title">HDR 처리 조정됨</string>
+    <string name="fallback_hdr">선택한 HDR 경로가 이 화면에 적합하지 않아 대체 경로가 활성화됩니다.</string>
+    <string name="fallback_svp_reduced_title">모션 보간 감소됨</string>
+    <string name="fallback_svp_paused_title">모션 보간 일시 중지됨</string>
+    <string name="fallback_svp_paused">기기가 처리 속도를 따라가지 못해 중간 프레임 없이 재생합니다.</string>
+    <string name="fallback_game_transport_title">호환 프레임 전송</string>
+    <string name="fallback_game_transport">이 코어는 직접 경로를 지원하지 않아 프레임 복사를 사용합니다.</string>
+    <string name="fallback_game_vulkan_title">Vulkan 시작 실패</string>
+    <string name="fallback_game_vulkan">대신 OpenGL ES로 게임을 계속합니다.</string>
+</resources>

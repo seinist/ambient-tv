@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">इंटरफ़ेस रिज़ॉल्यूशन</string>
+    <string name="settings_ui_render_resolution_system">सिस्टम डिफ़ॉल्ट</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">स्क्रीन रिज़ॉल्यूशन</string>
+    <string name="settings_ui_render_resolution_system_hint">सिस्टम द्वारा दिया गया इंटरफ़ेस रिज़ॉल्यूशन इस्तेमाल करता है।</string>
+    <string name="settings_ui_render_resolution_1080_hint">इंटरफ़ेस को 1080p तक सीमित करता है।</string>
+    <string name="settings_ui_render_resolution_panel_hint">इंटरफ़ेस को स्क्रीन रिज़ॉल्यूशन पर दिखाता है।</string>
+    <string name="settings_ui_render_resolution_restart">ऐप अगली बार शुरू होने पर लागू होगा।</string>
+    <string name="settings_ui_render_resolution_hdr_hint">इंटरफ़ेस HDR के लिए सिस्टम रिज़ॉल्यूशन ज़रूरी है।</string>
+    <string name="settings_ui_render_resolution_unavailable">अलग इंटरफ़ेस रिज़ॉल्यूशन के लिए Android 12 या नया संस्करण चाहिए।</string>
+</resources>

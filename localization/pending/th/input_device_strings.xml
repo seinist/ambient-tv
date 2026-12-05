@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">รูปลักษณ์คอนโทรลเลอร์</string>
+    <string name="input_device_model_hint">ปรับภาพและป้ายกำกับปุ่มสำหรับ %1$s</string>
+    <string name="input_device_model_auto">อัตโนมัติ: %1$s</string>
+    <string name="input_device_model_generic">คอนโทรลเลอร์ทั่วไป</string>
+    <string name="input_device_model_xbox">ตระกูล Xbox</string>
+    <string name="input_device_model_playstation">ตระกูล PlayStation</string>
+    <string name="input_device_model_nintendo">ตระกูล Nintendo</string>
+    <string name="input_device_phone_offline">จับคู่แล้ว · ออฟไลน์</string>
+    <string name="input_device_phone_connected">เชื่อมต่อแล้ว</string>
+    <string name="input_device_phone_active">ทำงานอยู่ · ผู้เล่น %1$d</string>
+    <string name="input_device_connect_phone">เชื่อมต่อโทรศัพท์</string>
+    <string name="input_device_no_controller">เชื่อมต่ออุปกรณ์หรือจับคู่โทรศัพท์เพื่อกำหนดปุ่ม</string>
+    <string name="input_device_touch_available">ไม่ได้เชื่อมต่ออุปกรณ์ภายนอก</string>
+</resources>

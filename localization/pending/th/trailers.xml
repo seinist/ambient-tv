@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">บนเซิร์ฟเวอร์ของคุณ</string>
+    <string name="trailers_play">ตัวอย่าง</string>
+    <string name="trailers_cinema">กำลังฉายในโรงภาพยนตร์</string>
+    <string name="trailers_upcoming">เร็ว ๆ นี้</string>
+    <string name="trailers_movies">ภาพยนตร์ยอดนิยม</string>
+    <string name="trailers_series">ซีรีส์ยอดนิยม</string>
+    <string name="trailers_empty">ไม่พบตัวอย่างที่เล่นได้</string>
+    <string name="trailers_failed">ไม่สามารถโหลดตัวอย่างได้ โปรดลองอีกครั้ง</string>
+    <string name="trailers_unconfigured">เพิ่มคีย์ API ของ TMDB ของคุณเองเพื่อดูตัวอย่าง</string>
+    <string name="trailers_setup_hint">ใช้คีย์ TMDB ของคุณเอง</string>
+    <string name="trailers_api_key">คีย์หรือโทเค็นสำหรับอ่านของ TMDB</string>
+    <string name="trailers_key_help">สร้างคีย์ที่ themoviedb.org/settings/api แล้ววางที่นี่ ไม่จำเป็นต้องลงชื่อเข้าใช้ในแอปนี้</string>
+    <string name="trailers_connect">ตรวจสอบและบันทึก</string>
+    <string name="trailers_disconnect">นำคีย์ API ออก</string>
+    <string name="trailers_connected">ตั้งค่าการเข้าถึง TMDB แล้ว</string>
+    <string name="trailers_key_invalid">TMDB ปฏิเสธคีย์นี้ ตรวจสอบคีย์แล้วลองอีกครั้ง</string>
+    <string name="trailers_settings">การตั้งค่าตัวอย่าง</string>
+    <string name="trailers_enable">เปิดใช้ตัวอย่าง</string>
+    <string name="trailers_language">ภาษาตัวอย่างที่ต้องการ</string>
+    <string name="trailers_auto">ภาษาของอุปกรณ์</string>
+    <string name="trailers_retry">ลองอีกครั้ง</string>
+    <string name="trailers_back">ย้อนกลับ</string>
+    <string name="trailers_partial_failure">ไม่สามารถตรวจสอบตัวอย่างของบางรายการได้ ระบบจะแสดงผลลัพธ์ที่มีอยู่</string>
+    <string name="trailers_empty_filtered">ไม่มีรายการตรงกับตัวกรองตัวอย่างที่เลือก</string>
+    <string name="trailers_empty_title">TMDB ไม่มีตัวอย่าง YouTube ที่เล่นได้สำหรับรายการนี้</string>
+    <string name="trailers_rate_limited">ขณะนี้ TMDB กำลังจำกัดคำขอ</string>
+    <string name="trailers_retry_seconds">ลองอีกครั้งใน %1$d วินาที</string>
+    <string name="trailers_not_found">ไม่มีรายการนี้ใน TMDB แล้ว</string>
+    <string name="trailers_service_unavailable">TMDB ไม่พร้อมใช้งานชั่วคราว</string>
+    <string name="trailers_view_landscape">แนวนอน</string>
+    <string name="trailers_view_poster">โปสเตอร์</string>
+    <string name="trailers_view_list">รายการ</string>
+    <string name="trailers_sort_default">ลำดับ TMDB</string>
+    <string name="trailers_sort_date">วันเผยแพร่</string>
+    <string name="trailers_filter_official">เฉพาะทางการ</string>
+    <string name="trailers_filter_trailers">เฉพาะตัวอย่าง</string>
+    <string name="trailers_filter_teasers">เฉพาะทีเซอร์</string>
+</resources>

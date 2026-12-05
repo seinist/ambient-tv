@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">ไม่สามารถส่งผ่านเสียงรอบทิศทางโดยตรงได้</string>
+    <string name="fallback_audio_bitstream">เครื่องรับไม่ยอมรับเสียงต้นฉบับ กำลังเล่นเป็น PCM</string>
+    <string name="fallback_audio_ac3_title">การแปลง Dolby ล้มเหลว</string>
+    <string name="fallback_audio_ac3">ส่งเสียงเป็น PCM หลายช่องสัญญาณแทน</string>
+    <string name="fallback_audio_stereo_title">เปลี่ยนเสียงเป็นสเตอริโอแล้ว</string>
+    <string name="fallback_audio_stereo">ไม่สามารถเปิดเอาต์พุตหลายช่องสัญญาณได้ กำลังเล่นแบบสเตอริโอ</string>
+    <string name="fallback_audio_channels_title">ปรับจำนวนช่องสัญญาณแล้ว</string>
+    <string name="fallback_audio_channels">ไม่สามารถใช้จำนวนช่องสัญญาณที่บังคับไว้ได้ จึงใช้การตั้งค่าของอุปกรณ์</string>
+    <string name="fallback_video_route_title">เปลี่ยนเส้นทางภาพแล้ว</string>
+    <string name="fallback_video_route">เส้นทาง GPU โดยตรงล้มเหลว กำลังใช้เส้นทางที่เข้ากันได้</string>
+    <string name="fallback_vulkan_decode_title">ไม่สามารถถอดรหัสด้วย Vulkan ได้</string>
+    <string name="fallback_vulkan_decode">ตัวถอดรหัสฮาร์ดแวร์ทำงานแทน คุณภาพภาพยังคงเดิม</string>
+    <string name="fallback_vulkan_output_title">เอาต์พุต Vulkan ไม่พร้อมใช้งาน</string>
+    <string name="fallback_hdr_title">ปรับการประมวลผล HDR แล้ว</string>
+    <string name="fallback_hdr">เส้นทาง HDR ที่เลือกไม่เหมาะกับจอภาพนี้ กำลังใช้ทางเลือกสำรอง</string>
+    <string name="fallback_svp_reduced_title">ลดการปรับการเคลื่อนไหวให้ลื่นไหลแล้ว</string>
+    <string name="fallback_svp_paused_title">หยุดการปรับการเคลื่อนไหวให้ลื่นไหลชั่วคราว</string>
+    <string name="fallback_svp_paused">อุปกรณ์ประมวลผลไม่ทัน กำลังเล่นโดยไม่มีเฟรมแทรก</string>
+    <string name="fallback_game_transport_title">การส่งเฟรมที่เข้ากันได้</string>
+    <string name="fallback_game_transport">คอร์นี้ไม่รองรับเส้นทางโดยตรง จึงใช้การคัดลอกเฟรม</string>
+    <string name="fallback_game_vulkan_title">Vulkan เริ่มทำงานไม่สำเร็จ</string>
+    <string name="fallback_game_vulkan">เกมจะเล่นต่อด้วย OpenGL ES แทน</string>
+</resources>

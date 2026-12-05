@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Menugeluiden</string>
+    <string name="settings_nav_sounds_page_hint">Menugeluiden, volume en geluidseditor</string>
+    <string name="settings_nav_sounds_draft_hint">Wijzigingen worden met je instellingen opgeslagen. Voorbeeldweergave werkt ook als menugeluiden uitstaan.</string>
+</resources>

@@ -8,7 +8,18 @@ object LanguagePreferences {
     const val AUTO = "auto"
     /** Audio preference: keep the title's original (default) audio track. */
     const val ORIGINAL = "original"
-    val SETTINGS_LANGUAGE_KEYS = setOf(AUTO, "de", "en")
+    // Only fully released UI languages belong here. The localization CI gate
+    // verifies new entries against the complete default Android resource catalogue.
+    val UI_LANGUAGE_TAGS: List<String> = listOf("de", "en")
+    val SETTINGS_LANGUAGE_KEYS = setOf(AUTO) + UI_LANGUAGE_TAGS
+    val METADATA_LANGUAGE_TAGS: List<String> = listOf("de", "en")
+
+    /** Autonyms remain recognizable even when the current UI language is unfamiliar. */
+    fun uiLanguageLabel(tag: String): String {
+        val locale = Locale.forLanguageTag(tag)
+        return locale.getDisplayName(locale).takeIf(String::isNotBlank)
+            ?.replaceFirstChar { it.titlecase(locale) } ?: tag
+    }
 
     private val aliases = mapOf(
         "deu" to "de", "ger" to "de", "deutsch" to "de", "german" to "de",

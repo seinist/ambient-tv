@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">請重新連線以播放內容和存取錄影。</string>
+    <string name="offline_browse_no_cache_title">尚未載入內容</string>
+    <string name="offline_browse_no_cache_body">請重新連線以載入內容。</string>
+    <string name="offline_browse_section_unavailable">內容目前無法使用</string>
+    <string name="offline_browse_section_unavailable_body">請重新連線以載入此區段。</string>
+    <string name="offline_browse_programme_unavailable">節目資訊無法使用</string>
+    <string name="offline_browse_search_unavailable">部分來源無法搜尋</string>
+    <string name="offline_browse_actions_unavailable">請重新連線以進行變更。</string>
+    <string name="offline_browse_action_unconfirmed">變更尚未確認。請重新整理後再試。</string>
+</resources>

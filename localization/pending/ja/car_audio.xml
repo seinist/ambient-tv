@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">ラジオ</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">音楽ライブラリ</string>
+    <string name="car_audio_favorites">お気に入り</string>
+    <string name="car_audio_recent">最近再生した項目</string>
+    <string name="car_audio_popular">人気</string>
+    <string name="car_audio_home">ホーム</string>
+    <string name="car_audio_liked">高評価した曲</string>
+    <string name="car_audio_playlists">プレイリスト</string>
+    <string name="car_audio_albums">アルバム</string>
+    <string name="car_audio_artists">アーティスト</string>
+    <string name="car_audio_storage">DLNA とファイル</string>
+    <string name="car_audio_more">その他…</string>
+    <string name="car_audio_all">すべての放送局</string>
+    <string name="car_audio_genres">ジャンル</string>
+    <string name="car_audio_countries">国</string>
+    <string name="car_audio_languages">言語</string>
+    <string name="car_audio_iptv_radio">IPTV ラジオ</string>
+    <string name="car_audio_tvh_radio">TVHeadend ラジオ</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">音声</string>
+    <string name="car_audio_telegram_channels">チャンネル</string>
+</resources>

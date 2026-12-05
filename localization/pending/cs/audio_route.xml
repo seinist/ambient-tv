@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">Reproduktor</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">Sluchátka</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">Digitální (optický)</string>
+    <string name="audio_output_kind_other">Výstup</string>
+    <string name="audio_route_bitstream_on">Bitstream povolen</string>
+    <string name="audio_route_bitstream_planned">Bitstream plánován</string>
+    <string name="audio_route_pcm_planned">PCM plánováno</string>
+    <string name="audio_route_pcm_capacity">PCM až %1$d kanálů</string>
+    <string name="audio_route_bitstream_off">Bitstream vypnut</string>
+    <string name="audio_route_forced">(%1$s vynuceno)</string>
+    <string name="audio_route_output">Trasa a plán výstupu</string>
+    <string name="audio_route_stereo_mix_hint">Plán výstupu PCM omezuje vícekanálový zvuk na stereo.</string>
+    <string name="notice_audio_eac3_conversion">Multimediální server převede vybranou zvukovou stopu na E-AC3 5.1. Video se znovu nekóduje.</string>
+    <string name="audio_route_output_plan">Plán výstupu</string>
+    <string name="audio_route_bitstream_unconfirmed">Plánováno (nepotvrzeno)</string>
+</resources>

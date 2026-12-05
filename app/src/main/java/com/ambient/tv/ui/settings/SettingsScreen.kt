@@ -2,6 +2,7 @@ package com.ambient.tv.ui.settings
 
 import com.ambient.tv.ui.theme.animatedFocusBorder
 import com.ambient.tv.data.local.AppPreferences
+import com.ambient.tv.data.local.LanguagePreferences
 import com.ambient.tv.data.radio.radioLanguageDisplayName
 import com.ambient.tv.ui.common.withTvFocusInsets
 
@@ -651,6 +652,7 @@ fun SettingsScreen(
                                     description = stringResource(R.string.settings_ui_language_hint),
                                     selected = uiState.uiLanguageKey,
                                     onSelected = viewModel::onUiLanguageChanged,
+                                    supportedTags = LanguagePreferences.UI_LANGUAGE_TAGS,
                                 )
                             }
                             item {
@@ -659,6 +661,7 @@ fun SettingsScreen(
                                     description = MediaSystem.renamedAll(stringResource(R.string.settings_metadata_language_hint)),
                                     selected = uiState.metadataLanguageKey,
                                     onSelected = viewModel::onMetadataLanguageChanged,
+                                    supportedTags = LanguagePreferences.METADATA_LANGUAGE_TAGS,
                                 )
                             }
                         }
@@ -2066,37 +2069,33 @@ private fun LanguageChoiceRow(
     description: String?,
     selected: String,
     onSelected: (String) -> Unit,
+    supportedTags: List<String>,
 ) {
     SettingsSelect(label = label, description = description, options = buildList {
-        run {
-            add(SettingsSelectOption(
-                text = stringResource(R.string.settings_language_auto),
-                selected = selected == "auto",
-                onClick = { onSelected("auto") },
-            ))
-        }
-        run {
-            add(SettingsSelectOption(
-                text = stringResource(R.string.settings_language_german),
-                selected = selected == "de",
-                onClick = { onSelected("de") },
-            ))
-        }
-        run {
-            add(SettingsSelectOption(
-                text = stringResource(R.string.settings_language_english),
-                selected = selected == "en",
-                onClick = { onSelected("en") },
-            ))
-        }
-        if (selected !in setOf("auto", "de", "en")) {
-            run {
-                add(SettingsSelectOption(
-                    text = selected.uppercase(),
-                    selected = true,
-                    onClick = { onSelected(selected) },
-                ))
+        add(SettingsSelectOption(
+            text = stringResource(R.string.settings_language_auto),
+            selected = selected == LanguagePreferences.AUTO,
+            onClick = { onSelected(LanguagePreferences.AUTO) },
+        ))
+        supportedTags.forEach { tag ->
+            val name = when (tag) {
+                "de" -> stringResource(R.string.settings_language_german)
+                "en" -> stringResource(R.string.settings_language_english)
+                else -> LanguagePreferences.uiLanguageLabel(tag)
             }
+            add(SettingsSelectOption(
+                text = name,
+                selected = selected == tag,
+                onClick = { onSelected(tag) },
+            ))
+        }
+        // Preserve imported/older choices without silently replacing their stored value.
+        if (selected != LanguagePreferences.AUTO && selected !in supportedTags) {
+            add(SettingsSelectOption(
+                text = selected.uppercase(java.util.Locale.ROOT),
+                selected = true,
+                onClick = { onSelected(selected) },
+            ))
         }
     })
 }

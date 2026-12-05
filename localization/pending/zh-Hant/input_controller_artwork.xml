@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">控制器插圖</string>
+    <string name="input_controller_artwork_credit">控制器插圖由 Kieran McClung 繪製。</string>
+    <string name="input_controller_artwork_details">來源、變更和授權</string>
+    <string name="input_controller_artwork_modifications">原始 SVG 路徑已轉換為 Android 向量圖，裁剪了邊界，保留了比例並套用佈景主題色彩。</string>
+</resources>

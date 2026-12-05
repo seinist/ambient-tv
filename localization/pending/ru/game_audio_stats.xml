@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">Неизвестно</string>
+    <string name="game_audio_format_metric">Формат звука игры</string>
+    <string name="game_audio_queue_metric">Буферизация звука игры</string>
+    <string name="game_audio_drops_metric">Потери звуковых кадров игры</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Гц · %4$d кан.</string>
+    <string name="game_audio_device_line">Устройство %1$s · пакет %2$s · callback %3$s кадров</string>
+    <string name="game_audio_queue_line">Очередь приложения: %1$.1f мс (%2$d/%3$d кадров)</string>
+    <string name="game_audio_sink_buffer_line">Размер буфера выхода: %1$.1f мс (не задержка вывода)</string>
+    <string name="game_audio_drops_line">Пропущено %1$d · отброшено %2$d кадров PCM · xruns %3$s</string>
+    <string name="game_audio_timing_metric">Временные параметры звука игры</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">Оценка задержки вывода %1$s · коэффициент ресемплинга %2$s</string>
+    <string name="game_audio_callback_line">Callback p95 %1$s · p99 %2$s (%3$d отсчётов)</string>
+</resources>

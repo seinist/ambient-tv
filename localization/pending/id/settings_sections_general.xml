@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general_design">Desain dan warna</string>
+    <string name="settings_section_general_display_size">Ukuran dan tepi layar</string>
+    <string name="settings_section_general_app_start">Pengaktifan aplikasi</string>
+    <string name="settings_section_general_performance">Kinerja</string>
+    <string name="settings_section_general_artwork">Gambar dan pencahayaan</string>
+    <string name="settings_section_general_background_video">Video latar belakang</string>
+    <string name="settings_section_general_activation">Waktu memulai</string>
+    <string name="settings_section_general_motif_quality">Adegan dan kualitas</string>
+    <string name="settings_section_general_clock_date">Jam dan tanggal</string>
+    <string name="settings_section_general_brightness">Kecerahan</string>
+    <string name="settings_section_general_clock_display">Tampilan dan format</string>
+    <string name="settings_section_general_playback">Selama pemutaran</string>
+    <string name="settings_section_general_subtitle_selection">Pemilihan otomatis</string>
+    <string name="settings_section_general_subtitle_languages">Bahasa</string>
+    <string name="settings_section_general_subtitle_look">Tampilan</string>
+    <string name="settings_section_general_subtitle_online">Subtitel daring</string>
+    <string name="settings_section_general_skipping">Lewati bagian</string>
+    <string name="settings_section_general_next_title">Judul berikutnya</string>
+    <string name="settings_section_general_autoplay">Pemutaran otomatis</string>
+    <string name="settings_section_general_sleep">Tidur dan matikan</string>
+    <string name="settings_section_general_slideshow">Tayangan slide</string>
+    <string name="settings_section_general_photo_order">Pilihan dan urutan</string>
+    <string name="settings_section_general_overlays">Informasi di layar</string>
+    <string name="settings_section_general_presets">Prasetel dan transisi</string>
+    <string name="settings_section_general_quality_output">Kualitas dan keluaran</string>
+    <string name="settings_section_general_home_sources">Konten dan sumber</string>
+    <string name="settings_section_general_history">Riwayat</string>
+    <string name="settings_section_general_export">Ekspor pengaturan</string>
+    <string name="settings_section_general_restore">Pulihkan pengaturan</string>
+    <string name="settings_section_general_app_updates">Aplikasi dan pembaruan</string>
+    <string name="settings_section_general_notifications_display">Tampilan notifikasi</string>
+    <string name="settings_section_general_connection">Akun dan koneksi</string>
+    <string name="settings_section_general_trailer_behavior">Pemutaran dan bahasa</string>
+    <string name="settings_section_general_sound_general">Umum</string>
+    <string name="settings_section_general_sound_event">Penyesuaian per peristiwa</string>
+    <string name="settings_section_general_transfer">Impor dan ekspor</string>
+    <string name="settings_section_general_renderer">Pemutar dan profil</string>
+    <string name="settings_section_general_display">Layar dan laju penyegaran</string>
+    <string name="settings_section_general_audio_language">Bahasa audio</string>
+    <string name="settings_section_general_preset_filter">Pilihan prasetel</string>
+</resources>

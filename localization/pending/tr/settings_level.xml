@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">Gösterilen ayarlar</string>
+    <string name="settings_level_simple">Basit</string>
+    <string name="settings_level_advanced">Gelişmiş</string>
+    <string name="settings_level_expert">Uzman</string>
+</resources>

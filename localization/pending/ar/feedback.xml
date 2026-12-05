@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">تم رفض الوصول. تحقق من حسابك والأذونات.</string>
+    <string name="feedback_connection_hint">تحقق من الخادم واتصال الشبكة ثم حاول مجددًا.</string>
+    <string name="feedback_retry_hint">تعذر إكمال العملية. يرجى المحاولة مجددًا.</string>
+    <string name="feedback_recording_failed">فشل إجراء التسجيل</string>
+    <string name="feedback_live_load_failed">تعذر تحميل التلفزيون المباشر</string>
+    <string name="feedback_live_partial">بعض بيانات التلفزيون المباشر غير متاحة</string>
+    <string name="feedback_live_partial_hint">لا تزال القنوات والتسجيلات المتاحة قابلة للوصول. أعد التحميل لمحاولة جلب البيانات الناقصة.</string>
+    <string name="feedback_source_removed">لم يعد هذا الخادم مهيّأً. اختر خادمًا آخر.</string>
+    <string name="feedback_folder_added">تمت إضافة المجلد</string>
+    <string name="feedback_folder_updated">تم تحديث المجلد</string>
+    <string name="feedback_source_removed_success">تمت إزالة المصدر</string>
+    <string name="feedback_server_added">تمت إضافة الخادم</string>
+    <string name="feedback_server_removed">تمت إزالة الخادم</string>
+    <string name="feedback_settings_save_failed">تعذر حفظ الإعدادات</string>
+    <string name="feedback_import_refresh_warning">تم استيراد الإعدادات. تعذر تحديث بعض الخدمات. أعد فتح التطبيق لتطبيق جميع التغييرات.</string>
+    <string name="feedback_playback_command_failed">فشل أمر التشغيل</string>
+</resources>

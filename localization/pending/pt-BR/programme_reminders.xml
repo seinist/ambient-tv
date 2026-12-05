@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">Reproduzir agora</string>
+    <string name="programme_reminder_snooze">Lembrar em 5 minutos</string>
+    <string name="programme_reminder_manage">Gerenciar lembretes</string>
+    <string name="programme_reminder_empty">Nenhum lembrete</string>
+    <string name="programme_reminder_status_due">Lembrete pendente</string>
+    <string name="programme_reminder_smarttube">Lembretes do SmartTube</string>
+    <string name="programme_reminder_scheduled_hint">O horário agendado chegou; a disponibilidade é verificada ao solicitar a reprodução.</string>
+    <string name="programme_reminder_home">Mostrar lembretes na tela inicial</string>
+    <string name="programme_reminder_row">Agendado</string>
+    <string name="programme_reminder_ready">Pronto para reproduzir</string>
+    <string name="programme_reminder_auto_play">Reproduzir automaticamente</string>
+    <string name="programme_reminder_auto_play_hint">Inicia quando a disponibilidade é confirmada com o aplicativo aberto. Se houver vários lembretes pendentes, pergunta primeiro.</string>
+    <string name="schedule_playback">Agendar</string>
+    <string name="schedule_edit">Editar agendamento</string>
+    <string name="schedule_save">Salvar agendamento</string>
+    <string name="schedule_today">Hoje</string>
+    <string name="schedule_tomorrow">Amanhã</string>
+    <string name="schedule_date">Data</string>
+    <string name="schedule_hour">Hora</string>
+    <string name="schedule_minute">Minuto</string>
+    <string name="schedule_restart">Começar do início</string>
+    <string name="schedule_weekly">Repetir semanalmente</string>
+    <string name="schedule_duration">Tempo de reprodução planejado</string>
+    <string name="schedule_end">Término estimado: %1$s</string>
+    <string name="schedule_conflict">Sobrepõe outro agendamento. Os inícios automáticos não serão executados simultaneamente.</string>
+    <string name="schedule_future">Escolha um horário futuro.</string>
+    <string name="schedule_failed">Agendamento não salvo. A fonte ou a conta mudou, ou o armazenamento está cheio.</string>
+    <string name="schedule_remind_end">Lembrar ao fim da sessão de jogo</string>
+    <string name="schedule_session_end_title">Tempo de jogo planejado encerrado: %1$s</string>
+</resources>

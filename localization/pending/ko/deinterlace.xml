@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">부하가 매우 높으며 필드 순서가 고정됩니다. 실시간 TV에는 너무 느린 경우가 많습니다.</string>
+    <string name="deint_group_auto">자동 · 가변 부하</string>
+    <string name="deint_group_light">낮은 부하 · 단순한 화면</string>
+    <string name="deint_group_balanced">균형 · 중간 부하</string>
+    <string name="deint_group_double">더 부드러운 움직임 · 두 배의 프레임 속도</string>
+    <string name="deint_group_expert">특수 방식 · 참고 사항 읽기</string>
+    <string name="deint_group_film">영화 · 영화 전용</string>
+    <string name="deint_hint_auto">플레이어가 방식을 선택합니다. 하드웨어 디인터레이싱이 보장되지 않습니다.</string>
+    <string name="deint_hint_discard">매우 가볍습니다. 한 필드를 버리므로 세로 방향 세부 정보가 줄어듭니다.</string>
+    <string name="deint_hint_mean">매우 가볍습니다. 필드의 주사선을 평균화하므로 세로 방향 세부 정보가 줄어듭니다.</string>
+    <string name="deint_hint_blend">가볍습니다. 움직이는 물체에 이중 윤곽이 나타날 수 있습니다.</string>
+    <string name="deint_hint_bob">움직임이 부드럽습니다. 가는 선이 깜박일 수 있습니다.</string>
+    <string name="deint_hint_balanced">중간 부하, 안정적인 화면.</string>
+    <string name="deint_hint_double">부하가 높고 더 부드러워 스포츠에 유용합니다.</string>
+    <string name="deint_hint_w3fdif">중간 부하입니다. 두 배 속도 방식은 더 부드럽고 부하가 높습니다.</string>
+    <string name="deint_hint_estdif">높은 부하입니다. 기기에서 시험해 보세요.</string>
+    <string name="deint_hint_nnedi">매우 높은 부하입니다. HD 실시간 TV에는 너무 느린 경우가 많습니다.</string>
+    <string name="deint_hint_kernel">필드 순서가 고정됩니다. 움직임이 끊기면 다른 방식을 선택하세요.</string>
+    <string name="deint_hint_phosphor">움직임의 잔상이 남을 수 있습니다.</string>
+    <string name="deint_hint_ivtc">3:2 풀다운 영화 전용이며 일반 실시간 TV에는 적합하지 않습니다.</string>
+    <string name="deint_hint_x">낮거나 중간 부하입니다. 일부 화면에서는 다른 방식이 사용될 수 있습니다.</string>
+    <string name="deint_low_override">저전력 모드에서는 %1$s을(를) 사용합니다. 선택 사항은 저장됩니다.</string>
+    <string name="deint_failure">해당 방식을 적용할 수 없습니다. 자동 또는 다른 방식을 사용해 보세요.</string>
+</resources>

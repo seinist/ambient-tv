@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">Animație de pornire</string>
+    <string name="settings_intro_animation_hint">Până la 5 secunde la pornire, în culorile tale. Conexiunile continuă în fundal.</string>
+    <string name="settings_intro_off">Dezactivată</string>
+    <string name="settings_intro_bloom">Câmp luminos</string>
+    <string name="settings_intro_horizon">Zori</string>
+    <string name="settings_intro_signature">Semnătură</string>
+    <string name="settings_intro_prism">Prismă</string>
+    <string name="settings_intro_preview">Previzualizare</string>
+    <string name="intro_skip_hint">Apasă orice tastă pentru a continua</string>
+    <string name="intro_skip_touch_hint">Atinge pentru a continua</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">Ανάλυση διεπαφής</string>
+    <string name="settings_ui_render_resolution_system">Προεπιλογή συστήματος</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">Ανάλυση οθόνης</string>
+    <string name="settings_ui_render_resolution_system_hint">Χρησιμοποιεί την ανάλυση διεπαφής που παρέχει το σύστημα.</string>
+    <string name="settings_ui_render_resolution_1080_hint">Περιορίζει τη διεπαφή σε 1080p.</string>
+    <string name="settings_ui_render_resolution_panel_hint">Εμφανίζει τη διεπαφή στην ανάλυση της οθόνης.</string>
+    <string name="settings_ui_render_resolution_restart">Ισχύει από την επόμενη εκκίνηση της εφαρμογής.</string>
+    <string name="settings_ui_render_resolution_hdr_hint">Το HDR της διεπαφής απαιτεί την ανάλυση του συστήματος.</string>
+    <string name="settings_ui_render_resolution_unavailable">Η ξεχωριστή ανάλυση διεπαφής απαιτεί Android 12 ή νεότερο.</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">Callbacks de rendu</string>
+    <string name="moonlight_perf_released_fps">Sortie du décodeur</string>
+    <string name="moonlight_perf_rtt">RTT réseau</string>
+    <string name="moonlight_perf_target_fps">Cadence cible</string>
+    <string name="moonlight_perf_received_fps">Images reçues</string>
+    <string name="moonlight_perf_network_gap">Images manquantes sur le réseau</string>
+    <string name="moonlight_perf_input_rejected">Entrées rejetées / intervalle</string>
+    <string name="moonlight_perf_output_discarded">Sorties écartées / intervalle</string>
+    <string name="moonlight_perf_rtt_variance">Variance du RTT</string>
+    <string name="moonlight_perf_underruns">Sous-alimentations audio / intervalle</string>
+    <string name="moonlight_perf_decoder">Décodeur</string>
+    <string name="moonlight_perf_input_path">Entrée du décodeur</string>
+    <string name="moonlight_perf_assembly">Assemblage d’image p95</string>
+    <string name="moonlight_perf_release">Libération du décodeur p95</string>
+    <string name="moonlight_perf_presentation">Callback de rendu p95</string>
+    <string name="moonlight_perf_dispatch">Envoi des entrées p95</string>
+    <string name="moonlight_perf_video_queue">File vidéo (images)</string>
+    <string name="moonlight_perf_input_queue">File des entrées</string>
+    <string name="moonlight_perf_audio_queue">File audio estimée</string>
+    <string name="moonlight_perf_output_discard_share">Part des sorties du décodeur écartées</string>
+    <string name="moonlight_perf_callback_deficit">Déficit de cadence des callbacks de rendu</string>
+</resources>

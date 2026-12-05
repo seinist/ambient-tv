@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">Accesso negato. Controlla account e autorizzazioni.</string>
+    <string name="feedback_connection_hint">Controlla il server e la connessione di rete, poi riprova.</string>
+    <string name="feedback_retry_hint">Impossibile completare l’operazione. Riprova.</string>
+    <string name="feedback_recording_failed">Azione di registrazione non riuscita</string>
+    <string name="feedback_live_load_failed">Impossibile caricare la TV in diretta</string>
+    <string name="feedback_live_partial">Alcuni dati della TV in diretta non sono disponibili</string>
+    <string name="feedback_live_partial_hint">I canali e le registrazioni disponibili restano accessibili. Aggiorna per tentare di recuperare i dati mancanti.</string>
+    <string name="feedback_source_removed">Questo server non è più configurato. Seleziona un altro server.</string>
+    <string name="feedback_folder_added">Cartella aggiunta</string>
+    <string name="feedback_folder_updated">Cartella aggiornata</string>
+    <string name="feedback_source_removed_success">Fonte rimossa</string>
+    <string name="feedback_server_added">Server aggiunto</string>
+    <string name="feedback_server_removed">Server rimosso</string>
+    <string name="feedback_settings_save_failed">Impossibile salvare le impostazioni</string>
+    <string name="feedback_import_refresh_warning">Impostazioni importate. Impossibile aggiornare alcuni servizi. Riapri l’app per applicare tutte le modifiche.</string>
+    <string name="feedback_playback_command_failed">Comando di riproduzione non riuscito</string>
+</resources>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general_design">Thiết kế và màu sắc</string>
+    <string name="settings_section_general_display_size">Kích thước và mép màn hình</string>
+    <string name="settings_section_general_app_start">Khởi động ứng dụng</string>
+    <string name="settings_section_general_performance">Hiệu năng</string>
+    <string name="settings_section_general_artwork">Hình ảnh và ánh sáng</string>
+    <string name="settings_section_general_background_video">Video nền</string>
+    <string name="settings_section_general_activation">Thời điểm khởi động</string>
+    <string name="settings_section_general_motif_quality">Cảnh và chất lượng</string>
+    <string name="settings_section_general_clock_date">Đồng hồ và ngày</string>
+    <string name="settings_section_general_brightness">Độ sáng</string>
+    <string name="settings_section_general_clock_display">Hiển thị và định dạng</string>
+    <string name="settings_section_general_playback">Trong khi phát</string>
+    <string name="settings_section_general_subtitle_selection">Lựa chọn tự động</string>
+    <string name="settings_section_general_subtitle_languages">Ngôn ngữ</string>
+    <string name="settings_section_general_subtitle_look">Giao diện</string>
+    <string name="settings_section_general_subtitle_online">Phụ đề trực tuyến</string>
+    <string name="settings_section_general_skipping">Bỏ qua</string>
+    <string name="settings_section_general_next_title">Tiêu đề tiếp theo</string>
+    <string name="settings_section_general_autoplay">Tự động phát</string>
+    <string name="settings_section_general_sleep">Ngủ và tắt máy</string>
+    <string name="settings_section_general_slideshow">Trình chiếu</string>
+    <string name="settings_section_general_photo_order">Lựa chọn và thứ tự</string>
+    <string name="settings_section_general_overlays">Thông tin trên màn hình</string>
+    <string name="settings_section_general_presets">Cài đặt sẵn và chuyển tiếp</string>
+    <string name="settings_section_general_quality_output">Chất lượng và đầu ra</string>
+    <string name="settings_section_general_home_sources">Nội dung và nguồn</string>
+    <string name="settings_section_general_history">Lịch sử</string>
+    <string name="settings_section_general_export">Xuất cài đặt</string>
+    <string name="settings_section_general_restore">Khôi phục cài đặt</string>
+    <string name="settings_section_general_app_updates">Ứng dụng và cập nhật</string>
+    <string name="settings_section_general_notifications_display">Hiển thị thông báo</string>
+    <string name="settings_section_general_connection">Tài khoản và kết nối</string>
+    <string name="settings_section_general_trailer_behavior">Phát và ngôn ngữ</string>
+    <string name="settings_section_general_sound_general">Chung</string>
+    <string name="settings_section_general_sound_event">Tinh chỉnh theo sự kiện</string>
+    <string name="settings_section_general_transfer">Nhập và xuất</string>
+    <string name="settings_section_general_renderer">Trình phát và hồ sơ</string>
+    <string name="settings_section_general_display">Màn hình và tần số quét</string>
+    <string name="settings_section_general_audio_language">Ngôn ngữ âm thanh</string>
+    <string name="settings_section_general_preset_filter">Chọn cài đặt sẵn</string>
+</resources>

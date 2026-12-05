@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">Bron niet beschikbaar · opgeslagen inhoud wordt getoond</string>
+    <string name="browse_playback_unavailable">Deze bron is niet beschikbaar. Afspelen kan niet starten.</string>
+    <string name="browse_item_removed">Dit item is niet meer beschikbaar.</string>
+</resources>

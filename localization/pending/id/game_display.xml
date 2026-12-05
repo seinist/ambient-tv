@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Layar</string>
+    <string name="game_display_rate">Sesuaikan laju penyegaran</string>
+    <string name="game_display_rate_off">Nonaktif</string>
+    <string name="game_display_rate_on">Saat memulai dan berhenti</string>
+    <string name="game_display_resolution">Resolusi layar</string>
+    <string name="game_display_system">Default sistem</string>
+    <string name="game_display_display">Otomatis · resolusi layar penuh</string>
+    <string name="game_display_game">Otomatis · resolusi gim</string>
+    <string name="game_display_performance">Otomatis · kinerja (hingga 1080p)</string>
+    <string name="game_display_prefer_double">Utamakan laju penyegaran ganda</string>
+    <string name="game_display_scope">Terapkan pengaturan ke</string>
+    <string name="game_display_global">Semua gim</string>
+    <string name="game_display_core">Core</string>
+    <string name="game_display_game_scope">Gim</string>
+    <string name="game_display_inherit">Gunakan default yang diwariskan</string>
+    <string name="game_display_source">Keluaran gim</string>
+    <string name="game_display_output">Keluaran layar</string>
+    <string name="game_display_unavailable">Mode tersimpan tidak tersedia</string>
+    <string name="game_display_failed">Tidak ada mode layar yang kompatibel.</string>
+    <string name="game_display_hint">Hanya mode layar yang didukung yang tersedia. Resolusi internal gim tetap sama. Mode layar awal dipulihkan saat keluar.</string>
+    <string name="game_display_fixed_hint">Mode yang dipilih secara manual menetapkan resolusi dan laju penyegaran sekaligus.</string>
+    <string name="game_display_switching">Menyesuaikan layar…</string>
+    <string name="game_display_netplay">Pergantian mode layar dinonaktifkan selama permainan jaringan.</string>
+    <string name="game_display_unknown">Tidak diketahui</string>
+    <string name="game_display_prefer_double_on">Aktif</string>
+</resources>

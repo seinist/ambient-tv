@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_waiting_for_vpn">VPN की प्रतीक्षा</string>
+    <string name="notice_waiting_for_network">नेटवर्क की प्रतीक्षा</string>
+    <string name="notice_wake_cancelled">जगाने का प्रयास रद्द किया गया</string>
+    <string name="notice_vpn_failed_reason">VPN कनेक्शन विफल: %1$s</string>
+</resources>

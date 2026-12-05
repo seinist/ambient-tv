@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">Connexion requise</string>
+    <string name="offline_detail_connection_description">Reconnectez-vous pour la lecture et plus de détails.</string>
+    <string name="offline_detail_retry">Réessayer</string>
+    <string name="offline_detail_checking">Vérification de la connexion…</string>
+    <string name="offline_detail_waking">Réveil en cours…</string>
+    <string name="offline_detail_wake_description">Le serveur est en veille. Réveillez-le pour lire ce contenu et voir plus de détails.</string>
+</resources>

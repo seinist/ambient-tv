@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">OSD en informatie</string>
+    <string name="player_osd_info_controls">Bediening</string>
+    <string name="player_osd_info_information">Informatie</string>
+    <string name="player_osd_info_buttons_summary">Knoppen</string>
+    <string name="player_osd_navigation_indicator">Navigatiepictogram</string>
+    <string name="player_osd_navigation_seek">Direct zoeken</string>
+    <string name="player_osd_navigation_timeline">Tijdlijn (Omlaag opent bediening)</string>
+    <string name="player_osd_navigation_buttons">Bediening</string>
+    <string name="player_osd_navigation_chapters">Hoofdstukken</string>
+    <string name="player_osd_info_duration">Weergavetijd</string>
+    <string name="player_osd_info_codecs_summary">Codecstrook</string>
+    <string name="player_osd_header">Titel en afbeeldingen</string>
+    <string name="player_osd_header_hint">Toont titel, afbeeldingen en details boven de tijdlijn.</string>
+    <string name="player_frame_drop_overlay">Overlay voor verloren frames</string>
+    <string name="player_frame_drop_overlay_auto">Automatisch</string>
+    <string name="player_frame_drop_overlay_always">Altijd tonen</string>
+    <string name="player_frame_drop_presentation">Weergave verloren frames</string>
+    <string name="player_frame_drop_compact">Compact</string>
+    <string name="player_frame_drop_with_history">Met geschiedenis</string>
+    <string name="osd_buttons_section_picture_sound">Beeld en geluid</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">Zichtbaar</string>
+    <string name="osd_button_hidden">Verborgen</string>
+</resources>

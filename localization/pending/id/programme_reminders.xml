@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">Putar sekarang</string>
+    <string name="programme_reminder_snooze">Ingatkan dalam 5 menit</string>
+    <string name="programme_reminder_manage">Kelola pengingat</string>
+    <string name="programme_reminder_empty">Tidak ada pengingat</string>
+    <string name="programme_reminder_status_due">Waktu pengingat tiba</string>
+    <string name="programme_reminder_smarttube">Pengingat SmartTube</string>
+    <string name="programme_reminder_scheduled_hint">Waktu mulai terjadwal telah tiba; ketersediaan diperiksa saat pemutaran diminta.</string>
+    <string name="programme_reminder_home">Tampilkan pengingat di Beranda</string>
+    <string name="programme_reminder_row">Terjadwal</string>
+    <string name="programme_reminder_ready">Siap diputar</string>
+    <string name="programme_reminder_auto_play">Putar secara otomatis</string>
+    <string name="programme_reminder_auto_play_hint">Dimulai ketika ketersediaan dikonfirmasi saat aplikasi terbuka. Jika beberapa pengingat jatuh tempo, konfirmasi diminta terlebih dahulu.</string>
+    <string name="schedule_playback">Jadwalkan</string>
+    <string name="schedule_edit">Edit jadwal</string>
+    <string name="schedule_save">Simpan jadwal</string>
+    <string name="schedule_today">Hari ini</string>
+    <string name="schedule_tomorrow">Besok</string>
+    <string name="schedule_date">Tanggal</string>
+    <string name="schedule_hour">Jam</string>
+    <string name="schedule_minute">Menit</string>
+    <string name="schedule_restart">Mulai dari awal</string>
+    <string name="schedule_weekly">Ulangi setiap minggu</string>
+    <string name="schedule_duration">Durasi pemutaran terencana</string>
+    <string name="schedule_end">Perkiraan selesai: %1$s</string>
+    <string name="schedule_conflict">Bertumpang tindih dengan jadwal lain. Pemutaran otomatis tidak dimulai bersamaan.</string>
+    <string name="schedule_future">Pilih waktu di masa mendatang.</string>
+    <string name="schedule_failed">Jadwal tidak tersimpan. Sumber atau akun berubah, atau penyimpanan penuh.</string>
+    <string name="schedule_remind_end">Ingatkan pada akhir sesi gim</string>
+    <string name="schedule_session_end_title">Waktu bermain yang direncanakan telah berakhir: %1$s</string>
+</resources>

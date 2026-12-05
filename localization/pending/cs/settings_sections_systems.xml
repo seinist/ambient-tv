@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">Zdroje a síť</string>
+    <string name="settings_system_tunnel_import">Importovat konfiguraci</string>
+    <string name="settings_system_tunnel_status">Tunel a stav</string>
+    <string name="settings_system_server_account">Servery a přihlášení</string>
+    <string name="settings_system_connection_start">Připojení a spuštění</string>
+    <string name="settings_system_library_display">Knihovna a vzhled</string>
+    <string name="settings_system_server_access">Server a přístup</string>
+    <string name="settings_system_menu_home">Nabídka a domovská obrazovka</string>
+    <string name="settings_system_live_playback">Přehrávání živé televize</string>
+    <string name="settings_system_account_setup">Účet a nastavení</string>
+    <string name="settings_system_device_playback">Zařízení a přehrávání</string>
+    <string name="settings_system_menu_display">Nabídka a vzhled</string>
+    <string name="settings_system_playback">Přehrávání</string>
+    <string name="settings_system_menu_start">Nabídka a úvodní sekce</string>
+    <string name="settings_system_video_quality">Kvalita videa</string>
+    <string name="settings_system_network_buffer">Síť a vyrovnávací paměť</string>
+    <string name="settings_system_account_devices">Účet a propojení zařízení</string>
+    <string name="settings_system_sources_devices">Zdroje a zařízení</string>
+    <string name="settings_system_wake_servers">Probudit servery</string>
+    <string name="settings_system_wake_behaviour">Chování Wake-on-LAN</string>
+    <string name="settings_system_receiver_identity">Přijímač a název zařízení</string>
+    <string name="settings_system_receiver_access">Přístup a důvěryhodní odesílatelé</string>
+    <string name="settings_system_connection_pairing">Připojení a párování</string>
+    <string name="settings_system_receiver_background">Přijímač a spuštění na pozadí</string>
+    <string name="settings_system_connection_network">Připojení a síť</string>
+    <string name="settings_system_wake_device">Probudit toto zařízení</string>
+    <string name="settings_system_paired_tvs">Spárované televizory</string>
+    <string name="settings_system_device_management">Spravovat zařízení</string>
+    <string name="settings_system_playlists_sources">Playlisty a zdroje</string>
+    <string name="settings_system_source">Zdroj</string>
+    <string name="settings_system_programme_guide">Programový průvodce</string>
+    <string name="settings_system_connection_options">Možnosti připojení</string>
+</resources>

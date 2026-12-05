@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">配对设备、控制电视、传输账户和设置，并配置连接。</string>
+    <string name="settings_companion_devices">设备与遥控</string>
+    <string name="settings_companion_receiver">允许连接此电视</string>
+    <string name="settings_companion_receiver_hint">Ambient TV 打开时，已配对设备可以连接。</string>
+    <string name="settings_companion_transfer">传输账户和设置</string>
+    <string name="settings_companion_transfer_hint">发送账户、设置或菜单音效；接收设备确认导入。</string>
+    <string name="settings_companion_network">可用性与网络</string>
+    <string name="settings_companion_select_device">设备连接：选择已配对设备。在此使用“保存连接”应用更改。</string>
+</resources>

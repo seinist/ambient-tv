@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_tv">テレビを選択</string>
+    <string name="companion_add_tv">別のテレビをペアリング</string>
+    <string name="companion_change_tv">別の端末を選択</string>
+    <string name="sync_loading">設定を読み込み中…</string>
+    <string name="sync_save_reload">未保存の設定を保存</string>
+    <string name="sync_send_action">転送</string>
+    <string name="sync_retry_connection">再接続</string>
+    <string name="sync_content_label">何を転送しますか？</string>
+    <string name="sync_preferences">設定のみ</string>
+    <string name="sync_preferences_hint">外観、言語、再生設定、メニュー効果音を転送します。アカウント、ソース、ログイン状態は変更されません。</string>
+    <string name="sync_accounts_hint">受信端末で追加または更新するアカウントとネットワークソースを選択してください。</string>
+    <string name="sync_confirmation_hint">両方の端末で Ambient TV を開いたままにしてください。テレビでインポートを確認します。</string>
+    <string name="sync_wireguard_hint">WireGuard が選択されています。同じ VPN キーを両方の端末で同時に使用しないでください。</string>
+    <string name="sync_credentials_on">パスワードとキーを含みます（Jellyfin/Emby、TVHeadend、SMB/SFTP、WireGuard、IPTV、TMDB、OpenSubtitles、Monogram API）。受信端末で確認が求められます。</string>
+    <string name="sync_credentials_off">パスワードやキーは含みません。IPTV へのアクセスにはこのオプションの有効化が必要です。</string>
+    <string name="sync_sessions_on">受信端末で Plex、Jellyfin、Emby、SmartTube、Spotify にログインします。Telegram（Monogram）は受信端末で個別にログインする必要があります。</string>
+    <string name="sync_sessions_off">ログインセッションなし：受信端末で再度ログインしてください。</string>
+    <string name="companion_include_sessions">ログインセッションを含める</string>
+    <string name="sync_more_options">その他のオプション</string>
+    <string name="sync_reload">現在の設定を再読み込み</string>
+    <string name="companion_setup_phone">テレビリモコンとペアリング</string>
+    <string name="companion_setup_tv">スマートフォンで設定</string>
+    <string name="sync_phone_to_tv_only">転送はスマートフォンからテレビへのみ可能です。スマートフォンで開始し、こちらのテレビで確認してください。</string>
+</resources>

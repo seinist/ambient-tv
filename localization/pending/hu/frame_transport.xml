@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Zero-Copy előnyben (kísérleti)</string>
+    <string name="frame_transport_hint">A lejátszás megnyitásakor lép életbe. Automatikus módban a Vulkan az SDR-videót és az SVP-t a GPU-n tartja (Zero-Copy), ha az eszköz támogatja. A kompatibilis Vulkan RGB-feldolgozás akár 4K felbontású is lehet; az inkompatibilis formátumok, CPU-szűrők és CPU-s váltottsorosság-mentesítés Copy-back módot használnak; a shaderes szűrők a GPU-n futnak. A kifejezett választás felülírja az SVP átviteli beállítását. Az SVP saját felbontási korláttal rendelkezik.</string>
+    <string name="frame_transport_active_resident">GPU-n tárolt dekóder- és szűrőképkockák</string>
+    <string name="frame_transport_active_copy">Aktív képkockaátvitel: Copy-back</string>
+    <string name="frame_transport_svp_override">A képkockaátvitelt a Kimenet alatt lehet kiválasztani.</string>
+    <string name="frame_transport_vlc_hint">A VLC a támogatott hardverpuffer-útvonalat használja, ha elérhető. A Copy-back kikapcsolja ezt az útvonalat. A natív HDR-kimenet és a nem támogatott formátumok megtartják kompatibilis útvonalukat.</string>
+    <string name="frame_transport_media3_gpu">Media3: GPU-felület inicializálva; a képkockaátvitelt a lejátszó kezeli.</string>
+    <string name="frame_transport_media3_auto">Media3: automatikus felületátvitel; nincs kézi Copy-back kapcsoló.</string>
+    <string name="frame_transport_gpu_denoise">Zajcsökkentés · GPU / tartalék CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">A kép ezen az útvonalon RGB formában érkezik: a színösszetevő skálázása és szűrése hatástalan; a fényességszűrők közvetlenül a GPU-n futnak.</string>
+</resources>

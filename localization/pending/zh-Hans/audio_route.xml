@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">扬声器</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">耳机</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">数字（光纤）</string>
+    <string name="audio_output_kind_other">输出</string>
+    <string name="audio_route_bitstream_on">允许 Bitstream</string>
+    <string name="audio_route_bitstream_planned">计划使用 Bitstream</string>
+    <string name="audio_route_pcm_planned">计划使用 PCM</string>
+    <string name="audio_route_pcm_capacity">PCM 最多 %1$d 个声道</string>
+    <string name="audio_route_bitstream_off">Bitstream 关闭</string>
+    <string name="audio_route_forced">（强制 %1$s）</string>
+    <string name="audio_route_output">输出路径与方案</string>
+    <string name="audio_route_stereo_mix_hint">PCM 输出方案将多声道音频限制为立体声。</string>
+    <string name="notice_audio_eac3_conversion">媒体服务器将选定的音轨转换为 E-AC3 5.1。视频不会重新编码。</string>
+    <string name="audio_route_output_plan">输出方案</string>
+    <string name="audio_route_bitstream_unconfirmed">已计划（未确认）</string>
+</resources>

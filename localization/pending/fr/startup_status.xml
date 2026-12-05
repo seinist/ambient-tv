@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_status_title">État de la connexion</string>
+    <string name="start_status_details">Détails</string>
+    <string name="start_status_empty">Aucune activité de connexion dans cette session.</string>
+    <string name="start_status_connecting">Préparation des connexions</string>
+    <string name="start_status_connecting_vpn">Connexion au VPN</string>
+    <string name="start_status_waking_server">Réveil du serveur</string>
+    <string name="start_status_waking_servers">Réveil des serveurs</string>
+    <string name="start_status_starting_services">En attente des services</string>
+    <string name="start_status_ready">Connexions prêtes</string>
+    <string name="start_status_unavailable">Connexion indisponible</string>
+    <string name="start_status_vpn_unavailable">VPN indisponible</string>
+    <string name="start_status_source_and_ready">%1$s · %2$d prêts</string>
+    <string name="start_status_service_detail">%1$s : %2$s</string>
+    <string name="start_status_retry">Réessayer</string>
+    <string name="start_status_vpn_settings">Paramètres VPN</string>
+    <string name="start_status_technical_details">Détails techniques</string>
+    <string name="start_status_hide_technical_details">Masquer les détails techniques</string>
+    <string name="start_status_packets">Paquets de réveil envoyés : %1$d sur %2$d</string>
+    <string name="start_status_wait_remaining">Attente maximale restante : %1$d s</string>
+    <string name="start_status_retry_in">Prochaine tentative de réveil dans %1$d s</string>
+    <string name="start_status_time_budget_hint">La limite de temps correspond au délai d’attente, pas à la progression du démarrage du serveur.</string>
+    <string name="start_status_login_settings">%1$s : vérifier la connexion au compte</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Disposition tactile</string>
+    <string name="game_touch_customization_hint">Pour jouer sur votre téléphone et contrôler les jeux sur votre téléviseur.</string>
+    <string name="game_touch_size">Taille des commandes</string>
+    <string name="game_touch_opacity">Opacité des commandes</string>
+    <string name="game_touch_button_haptics">Vibration des boutons</string>
+    <string name="game_touch_button_haptics_hint">Légère vibration à chaque pression, sauf pour la croix directionnelle et les sticks analogiques.</string>
+    <string name="game_touch_portrait_position">Position en portrait</string>
+    <string name="game_touch_landscape_position">Position en paysage</string>
+    <string name="game_touch_position_upper">Plus haut</string>
+    <string name="game_touch_position_middle">Milieu</string>
+    <string name="game_touch_position_lower">Plus bas</string>
+    <string name="game_touch_deadzone">Zone morte du stick</string>
+    <string name="game_touch_diagonals">Diagonales de la croix directionnelle</string>
+    <string name="game_touch_diagonals_narrow">Étroites</string>
+    <string name="game_touch_diagonals_equal">Équilibrées</string>
+    <string name="game_touch_diagonals_wide">Larges</string>
+    <string name="game_touch_hide_gamepad">Masquer lorsqu’une manette est utilisée</string>
+    <string name="game_touch_hide_gamepad_hint">Masqué lors de l’utilisation d’une manette connectée. Utilisez le bouton de manette pour réafficher les commandes à l’écran.</string>
+    <string name="game_touch_show">Afficher les commandes tactiles</string>
+    <string name="game_touch_system_layout">Originale (automatique)</string>
+    <string name="game_touch_full_retropad">Générique (RetroPad)</string>
+    <string name="game_touch_profile_global">Profil de manette par défaut</string>
+    <string name="game_touch_profile_system">Profil de manette pour ce système</string>
+    <string name="game_touch_profile_game">Profil de manette pour ce jeu</string>
+    <string name="game_touch_profile_inherit">Utiliser le profil hérité</string>
+</resources>

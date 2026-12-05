@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">เลือก Zero-Copy ก่อน (ทดลอง)</string>
+    <string name="frame_transport_hint">มีผลเมื่อเปิดการเล่น โหมดอัตโนมัติจะเก็บวิดีโอ SDR และ SVP ไว้บน GPU (Zero-Copy) ผ่าน Vulkan หากอุปกรณ์รองรับ การประมวลผล RGB ของ Vulkan ที่เข้ากันได้รองรับสูงสุด 4K รูปแบบที่ไม่เข้ากัน ตัวกรอง CPU และการขจัดภาพสลับเส้นด้วย CPU ใช้ Copy-back ตัวกรองเชดเดอร์ทำงานบน GPU การเลือกโดยตรงจะแทนที่การตั้งค่าการส่งเฟรมของ SVP โดย SVP มีขีดจำกัดความละเอียดของตนเอง</string>
+    <string name="frame_transport_active_resident">เฟรมของตัวถอดรหัสและตัวกรองที่อยู่บน GPU</string>
+    <string name="frame_transport_active_copy">การส่งเฟรมที่ใช้งาน: Copy-back</string>
+    <string name="frame_transport_svp_override">เลือกการส่งเฟรมในส่วนเอาต์พุต</string>
+    <string name="frame_transport_vlc_hint">VLC ใช้เส้นทางบัฟเฟอร์ฮาร์ดแวร์ที่รองรับเมื่อพร้อมใช้งาน Copy-back จะปิดเส้นทางดังกล่าว เอาต์พุต HDR แบบเนทีฟและรูปแบบที่ไม่รองรับยังคงใช้เส้นทางที่เข้ากันได้</string>
+    <string name="frame_transport_media3_gpu">Media3: เริ่มต้นพื้นผิว GPU แล้ว เครื่องเล่นจัดการการส่งเฟรม</string>
+    <string name="frame_transport_media3_auto">Media3: ส่งเฟรมผ่านพื้นผิวโดยอัตโนมัติ ไม่มีสวิตช์ Copy-back แบบกำหนดเอง</string>
+    <string name="frame_transport_gpu_denoise">ลดสัญญาณรบกวน · GPU / สำรอง CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">ภาพมาถึงเป็น RGB ผ่านเส้นทางนี้ การปรับขนาดและตัวกรององค์ประกอบสีจึงไม่มีผล ตัวกรองความสว่างทำงานบน GPU โดยตรง</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">無須先啟動電視串流即可開啟 TVHeadend 回報的 HbbTV 應用程式。部分應用程式仍需要廣播頻道：必要時使用觀看頻道及播放器中的 HbbTV 控制項。</string>
+    <string name="tvh_hbbtv_browse_empty">這些頻道未回報 HbbTV 應用程式。請檢查 TVHeadend 中繼資料並重新整理。</string>
+    <string name="tvh_hbbtv_watch_channel">觀看頻道</string>
+    <string name="settings_tvh_htsp_port">HTSP 連接埠（HbbTV 探索）</string>
+</resources>

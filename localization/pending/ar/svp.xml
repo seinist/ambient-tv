@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">أقصى أداء</string>
+    <string name="image_svp_locked">متوقف في وضع الطاقة المنخفضة. يبقى اختيارك محفوظًا.</string>
+    <string name="settings_svp_available">تنعيم الحركة (SVP) متاح</string>
+    <string name="settings_svp_available_hint">عند إيقافه يُخفى من المشغل. عند تشغيله يظل بحاجة إلى مفتاح المشغل وأداء كافٍ.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Sfondo Home su tutte le schermate</string>
+    <string name="settings_home_background_everywhere_hint">Mostra l’effetto Home anche dietro altre schermate; disattivato in modalità a basse prestazioni.</string>
+    <string name="settings_focus_artwork_backdrop">Immagine di sfondo del contenuto</string>
+    <string name="settings_focus_artwork_backdrop_hint">Mostra l’immagine del titolo selezionato dietro Home, librerie e YouTube.</string>
+</resources>

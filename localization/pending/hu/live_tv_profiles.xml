@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">Élő TV · Hang és videó szélesség szerint</string>
+    <string name="live_profiles_hint">Külön alapértékek az élő csatornákhoz a forrás szélessége szerint; a következő csatornaindításkor lépnek érvénybe.</string>
+    <string name="live_profiles_resolution">Forrás szélessége · bármilyen magasság</string>
+    <string name="live_profiles_section">Beállítások</string>
+    <string name="live_profiles_edit_renderer">Szerkesztendő renderelőbeállítások</string>
+    <string name="live_profiles_inherited">Nincs élő TV-előbeállítás: az adott szélesség normál előbeállítását vagy a globális alapértékeket használja.</string>
+    <string name="live_profiles_active">Ehhez a szélességhez külön élő TV-előbeállítás van mentve.</string>
+    <string name="live_profiles_reset">Használd a normál előbeállítást ehhez a szélességhez</string>
+</resources>

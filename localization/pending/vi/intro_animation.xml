@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">Hiệu ứng khởi động</string>
+    <string name="settings_intro_animation_hint">Tối đa 5 giây khi khởi động, với màu bạn chọn. Các kết nối tiếp tục chạy nền.</string>
+    <string name="settings_intro_off">Tắt</string>
+    <string name="settings_intro_bloom">Trường ánh sáng</string>
+    <string name="settings_intro_horizon">Bình minh</string>
+    <string name="settings_intro_signature">Chữ ký</string>
+    <string name="settings_intro_prism">Lăng kính</string>
+    <string name="settings_intro_preview">Xem trước</string>
+    <string name="intro_skip_hint">Nhấn phím bất kỳ để tiếp tục</string>
+    <string name="intro_skip_touch_hint">Chạm để tiếp tục</string>
+</resources>

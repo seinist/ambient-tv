@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">Tiếp tục tại %1$s</string>
+    <string name="settings_accent_pair_hint">Mỗi mẫu kết hợp màu chính với màu phát; Tùy chỉnh cho phép chọn cả hai.</string>
+    <string name="settings_primary_accent">Màu chính</string>
+    <string name="settings_playback_accent">Màu phát</string>
+    <string name="settings_primary_accent_hint">Dùng cho thao tác, tùy chọn được chọn và nhận diện ứng dụng.</string>
+    <string name="settings_playback_accent_hint">Dùng cho trạng thái và tiến độ phát. Đổi màu chính không làm mất lựa chọn này.</string>
+    <string name="settings_choose_primary_accent">Chọn màu chính</string>
+    <string name="settings_choose_playback_accent">Chọn màu phát</string>
+    <string name="settings_artwork_playback_accent_hint">Sắc màu ảnh chỉ áp dụng cho tiêu đề đó. Ở nơi khác, thao tác dùng màu vàng kim và phát dùng màu xanh lam.</string>
+    <string name="settings_accent_single_hint">Một màu cho thao tác, lựa chọn, trạng thái và tiến độ phát.</string>
+    <string name="settings_dual_accent">Màu phát riêng</string>
+    <string name="settings_dual_accent_hint">Dùng màu thứ hai cho trạng thái và tiến độ phát. Tắt: mọi thứ dùng màu chính.</string>
+    <string name="settings_accent_style">Kiểu màu nhấn</string>
+    <string name="settings_accent_style_satin">Satin</string>
+    <string name="settings_accent_style_glass">Kính</string>
+    <string name="settings_accent_style_glow">Phát sáng</string>
+    <string name="settings_accent_style_pearl">Ngọc trai</string>
+    <string name="settings_accent_style_ceramic">Gốm</string>
+    <string name="settings_accent_style_chrome">Kim loại</string>
+    <string name="settings_accent_style_facet">Đa diện</string>
+    <string name="settings_accent_style_light">Phẳng</string>
+    <string name="settings_accent_style_smoke">Kính khói</string>
+    <string name="settings_accent_style_lacquer">Sơn bóng</string>
+    <string name="settings_accent_style_guilloche">Guilloché</string>
+    <string name="settings_accent_style_velvet">Nhung</string>
+    <string name="settings_accent_style_filigree">Hoa văn sợi</string>
+    <string name="settings_accent_style_anodized">Anốt hóa</string>
+</resources>

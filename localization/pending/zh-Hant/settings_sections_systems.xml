@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">來源與網路</string>
+    <string name="settings_system_tunnel_import">匯入組態</string>
+    <string name="settings_system_tunnel_status">通道與狀態</string>
+    <string name="settings_system_server_account">伺服器與登入</string>
+    <string name="settings_system_connection_start">連線與啟動</string>
+    <string name="settings_system_library_display">媒體庫與外觀</string>
+    <string name="settings_system_server_access">伺服器與存取</string>
+    <string name="settings_system_menu_home">選單與首頁</string>
+    <string name="settings_system_live_playback">直播電視播放</string>
+    <string name="settings_system_account_setup">帳號與設定</string>
+    <string name="settings_system_device_playback">裝置與播放</string>
+    <string name="settings_system_menu_display">選單與外觀</string>
+    <string name="settings_system_playback">播放</string>
+    <string name="settings_system_menu_start">選單與啟動區段</string>
+    <string name="settings_system_video_quality">影片畫質</string>
+    <string name="settings_system_network_buffer">網路與緩衝</string>
+    <string name="settings_system_account_devices">帳號與裝置連結</string>
+    <string name="settings_system_sources_devices">來源與裝置</string>
+    <string name="settings_system_wake_servers">喚醒伺服器</string>
+    <string name="settings_system_wake_behaviour">網路喚醒行為</string>
+    <string name="settings_system_receiver_identity">接收端與裝置名稱</string>
+    <string name="settings_system_receiver_access">存取與信任的傳送端</string>
+    <string name="settings_system_connection_pairing">連線與配對</string>
+    <string name="settings_system_receiver_background">接收端與背景啟動</string>
+    <string name="settings_system_connection_network">連線與網路</string>
+    <string name="settings_system_wake_device">喚醒此裝置</string>
+    <string name="settings_system_paired_tvs">已配對電視</string>
+    <string name="settings_system_device_management">管理裝置</string>
+    <string name="settings_system_playlists_sources">播放清單與來源</string>
+    <string name="settings_system_source">來源</string>
+    <string name="settings_system_programme_guide">節目指南</string>
+    <string name="settings_system_connection_options">連線選項</string>
+</resources>

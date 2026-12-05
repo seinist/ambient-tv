@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Zvuky nabídky</string>
+    <string name="settings_nav_sounds_page_hint">Zvuky nabídky, hlasitost a editor zvuků</string>
+    <string name="settings_nav_sounds_draft_hint">Změny se ukládají spolu s nastavením. Náhled funguje i při vypnutých zvucích nabídky.</string>
+</resources>

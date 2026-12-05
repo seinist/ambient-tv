@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">来源与网络</string>
+    <string name="settings_system_tunnel_import">导入配置</string>
+    <string name="settings_system_tunnel_status">隧道与状态</string>
+    <string name="settings_system_server_account">服务器与登录</string>
+    <string name="settings_system_connection_start">连接与启动</string>
+    <string name="settings_system_library_display">媒体库与外观</string>
+    <string name="settings_system_server_access">服务器与访问</string>
+    <string name="settings_system_menu_home">菜单与首页</string>
+    <string name="settings_system_live_playback">直播电视播放</string>
+    <string name="settings_system_account_setup">账户与设置</string>
+    <string name="settings_system_device_playback">设备与播放</string>
+    <string name="settings_system_menu_display">菜单与外观</string>
+    <string name="settings_system_playback">播放</string>
+    <string name="settings_system_menu_start">菜单与启动区域</string>
+    <string name="settings_system_video_quality">视频画质</string>
+    <string name="settings_system_network_buffer">网络与缓冲</string>
+    <string name="settings_system_account_devices">账户与设备关联</string>
+    <string name="settings_system_sources_devices">来源与设备</string>
+    <string name="settings_system_wake_servers">唤醒服务器</string>
+    <string name="settings_system_wake_behaviour">网络唤醒行为</string>
+    <string name="settings_system_receiver_identity">接收端与设备名称</string>
+    <string name="settings_system_receiver_access">访问与可信发送方</string>
+    <string name="settings_system_connection_pairing">连接与配对</string>
+    <string name="settings_system_receiver_background">接收端与后台启动</string>
+    <string name="settings_system_connection_network">连接与网络</string>
+    <string name="settings_system_wake_device">唤醒此设备</string>
+    <string name="settings_system_paired_tvs">已配对电视</string>
+    <string name="settings_system_device_management">管理设备</string>
+    <string name="settings_system_playlists_sources">播放列表与来源</string>
+    <string name="settings_system_source">来源</string>
+    <string name="settings_system_programme_guide">节目指南</string>
+    <string name="settings_system_connection_options">连接选项</string>
+</resources>

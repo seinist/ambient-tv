@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_cadence">화면 표시 주기</string>
+    <string name="player_cadence_double">두 배 프레임률</string>
+    <string name="player_cadence_pulldown">3:2 풀다운</string>
+</resources>

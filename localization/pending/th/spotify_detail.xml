@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">เพลงยอดนิยม</string>
+    <string name="spotify_kind_album">อัลบั้ม</string>
+    <string name="spotify_kind_playlist">เพลย์ลิสต์</string>
+    <string name="spotify_kind_artist">ศิลปิน</string>
+    <string name="settings_fanart_api_key">คีย์ API ของ fanart.tv (ไม่บังคับ)</string>
+    <string name="settings_fanart_api_key_hint">ภาพพื้นหลังแบบกว้างสำหรับหน้าศิลปิน Spotify จาก fanart.tv รับคีย์ฟรีได้ที่ fanart.tv/get-an-api-key หากไม่มีคีย์ จะใช้คลังสื่อของเซิร์ฟเวอร์หรือภาพปกที่เบลอ</string>
+    <string name="diagnostics_share_network">แชร์บนเครือข่าย</string>
+    <string name="diagnostics_share_title">ดาวน์โหลดบันทึก</string>
+    <string name="diagnostics_share_hint">เปิดที่อยู่นี้บนโทรศัพท์หรือพีซีในเครือข่ายเดียวกัน (หรือสแกนรหัส) เพื่อดาวน์โหลดบันทึก ใช้ได้เป็นเวลา 10 นาทีหรือจนกว่าจะปิดหน้าจอนี้</string>
+    <string name="diagnostics_share_stop">หยุดแชร์</string>
+    <string name="diagnostics_share_ready">สามารถดาวน์โหลดบันทึกบนเครือข่ายภายในบ้านได้</string>
+    <string name="diagnostics_share_no_network">ไม่มีเครือข่าย Wi-Fi/Ethernet: ไม่สามารถแชร์บันทึกได้</string>
+</resources>

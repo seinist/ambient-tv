@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wg_internet_required">Az internet nem érhető el – a WireGuard-kapcsolat nem indult el</string>
+</resources>

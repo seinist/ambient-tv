@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">TV’ye bağlan</string>
+    <string name="companion_pair_phone">Telefonu eşleştir</string>
+    <string name="companion_tv_only_hint">Telefonunuzda Companion’ı açın ve QR kodunu tarayın. Bu TV bağlantıları kabul eder ve başka TV’leri aramaz.</string>
+    <string name="companion_role_required">Cihaz rolü desteklenmiyor. Uygulamayı her iki cihazda güncelleyin ve telefonu TV’ye bağlayın.</string>
+</resources>

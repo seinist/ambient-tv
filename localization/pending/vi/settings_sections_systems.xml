@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">Nguồn và mạng</string>
+    <string name="settings_system_tunnel_import">Nhập cấu hình</string>
+    <string name="settings_system_tunnel_status">Đường hầm và trạng thái</string>
+    <string name="settings_system_server_account">Máy chủ và đăng nhập</string>
+    <string name="settings_system_connection_start">Kết nối và khởi động</string>
+    <string name="settings_system_library_display">Thư viện và giao diện</string>
+    <string name="settings_system_server_access">Máy chủ và truy cập</string>
+    <string name="settings_system_menu_home">Menu và màn hình chính</string>
+    <string name="settings_system_live_playback">Phát TV trực tiếp</string>
+    <string name="settings_system_account_setup">Tài khoản và thiết lập</string>
+    <string name="settings_system_device_playback">Thiết bị và phát</string>
+    <string name="settings_system_menu_display">Menu và giao diện</string>
+    <string name="settings_system_playback">Phát</string>
+    <string name="settings_system_menu_start">Menu và mục khởi đầu</string>
+    <string name="settings_system_video_quality">Chất lượng video</string>
+    <string name="settings_system_network_buffer">Mạng và bộ đệm</string>
+    <string name="settings_system_account_devices">Tài khoản và liên kết thiết bị</string>
+    <string name="settings_system_sources_devices">Nguồn và thiết bị</string>
+    <string name="settings_system_wake_servers">Đánh thức máy chủ</string>
+    <string name="settings_system_wake_behaviour">Hành vi Wake-on-LAN</string>
+    <string name="settings_system_receiver_identity">Bộ nhận và tên thiết bị</string>
+    <string name="settings_system_receiver_access">Truy cập và người gửi tin cậy</string>
+    <string name="settings_system_connection_pairing">Kết nối và ghép đôi</string>
+    <string name="settings_system_receiver_background">Bộ nhận và khởi động nền</string>
+    <string name="settings_system_connection_network">Kết nối và mạng</string>
+    <string name="settings_system_wake_device">Đánh thức thiết bị này</string>
+    <string name="settings_system_paired_tvs">TV đã ghép đôi</string>
+    <string name="settings_system_device_management">Quản lý thiết bị</string>
+    <string name="settings_system_playlists_sources">Danh sách phát và nguồn</string>
+    <string name="settings_system_source">Nguồn</string>
+    <string name="settings_system_programme_guide">Hướng dẫn chương trình</string>
+    <string name="settings_system_connection_options">Tùy chọn kết nối</string>
+</resources>

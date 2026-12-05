@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">Source indisponible · affichage du contenu enregistré</string>
+    <string name="browse_playback_unavailable">Cette source est indisponible. La lecture ne peut pas démarrer.</string>
+    <string name="browse_item_removed">Cet élément n’est plus disponible.</string>
+</resources>

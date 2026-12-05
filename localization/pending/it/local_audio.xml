@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">Solo PCM</string>
+    <string name="player_local_audio_failed">Impossibile riprodurre l’audio localmente con i player disponibili e questo formato video. Prova un’altra traccia audio o cambia l’uscita audio. Non è stata richiesta la transcodifica al server.</string>
+    <string name="player_video_compatibility_failed">Impossibile riprodurre il video localmente e il flusso compatibile del server non è riuscito o non è disponibile.</string>
+    <string name="notice_audio_ac3_conversion">Il server multimediale converte la traccia audio selezionata in AC3; il video può essere copiato senza ricodifica.</string>
+    <string name="notice_audio_local_ac3_conversion">Conversione dell’audio in AC3 su questo dispositivo per l’uscita attuale.</string>
+    <string name="notice_audio_aac_conversion">AC3 non disponibile o non riuscito. Tentativo con un flusso audio AAC compatibile.</string>
+    <string name="notice_audio_conversion_failed">Conversione audio non riuscita. Prova un’altra traccia o riprova; AAC è offerto se disponibile.</string>
+    <string name="player_audio_ac3_failed">Impossibile riprodurre l’audio AC3. Prova AAC o seleziona un’altra traccia.</string>
+    <string name="player_audio_conversion_failed">Impossibile creare il flusso audio compatibile. Prova un’altra traccia o riprova.</string>
+    <string name="player_try_aac">Prova AAC</string>
+</resources>

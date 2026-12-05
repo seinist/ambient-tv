@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">Tải</string>
+    <string name="game_state_rename">Đổi tên</string>
+    <string name="game_state_name">Tên</string>
+    <string name="game_state_delete_title">Xóa “%1$s”?</string>
+    <string name="game_state_working">Đang cập nhật trạng thái lưu…</string>
+    <string name="game_state_kind_manual">Thủ công</string>
+</resources>

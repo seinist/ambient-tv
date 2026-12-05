@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">负载很高，场顺序固定。通常对直播电视来说太慢。</string>
+    <string name="deint_group_auto">自动 · 可变负载</string>
+    <string name="deint_group_light">低负载 · 较简单的画面</string>
+    <string name="deint_group_balanced">均衡 · 中等负载</string>
+    <string name="deint_group_double">运动更流畅 · 双倍帧率</string>
+    <string name="deint_group_expert">特殊方法 · 请阅读说明</string>
+    <string name="deint_group_film">电影 · 仅限电影</string>
+    <string name="deint_hint_auto">播放器选择方法。不保证使用硬件去隔行。</string>
+    <string name="deint_hint_discard">负载很低。丢弃一个场，因此垂直细节减少。</string>
+    <string name="deint_hint_mean">负载很低。对场扫描线取平均值，因此垂直细节减少。</string>
+    <string name="deint_hint_blend">低负载。运动物体可能出现双重边缘。</string>
+    <string name="deint_hint_bob">运动流畅。细线可能闪烁。</string>
+    <string name="deint_hint_balanced">中等负载，画面稳定。</string>
+    <string name="deint_hint_double">负载更高，运动更流畅，适合体育节目。</string>
+    <string name="deint_hint_w3fdif">中等负载。双倍帧率版本更流畅，负载也更高。</string>
+    <string name="deint_hint_estdif">高负载。请在你的设备上试用。</string>
+    <string name="deint_hint_nnedi">负载很高。通常对高清直播电视来说太慢。</string>
+    <string name="deint_hint_kernel">场顺序固定。如果运动出现顿挫，请选择其他方法。</string>
+    <string name="deint_hint_phosphor">可能留下运动拖影。</string>
+    <string name="deint_hint_ivtc">仅用于采用 3:2 pulldown 的电影，不适用于普通直播电视。</string>
+    <string name="deint_hint_x">低至中等负载。部分画面可能使用其他方法。</string>
+    <string name="deint_low_override">低功耗模式正在使用 %1$s。你的选择仍会保存。</string>
+    <string name="deint_failure">无法应用该方法。请尝试自动或其他方法。</string>
+</resources>

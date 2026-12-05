@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">A TVHeadend által jelzett HbbTV-alkalmazások a tévéadás előzetes indítása nélkül is megnyithatók. Egyes alkalmazásokhoz továbbra is szükséges adáscsatorna: szükség esetén használd a Csatorna megtekintése lehetőséget és a lejátszó HbbTV-vezérlőjét.</string>
+    <string name="tvh_hbbtv_browse_empty">Ezekhez a csatornákhoz nem jeleztek HbbTV-alkalmazásokat. Ellenőrizd a TVHeadend metaadatait, és frissíts.</string>
+    <string name="tvh_hbbtv_watch_channel">Csatorna megtekintése</string>
+    <string name="settings_tvh_htsp_port">HTSP-port (HbbTV-felderítés)</string>
+</resources>

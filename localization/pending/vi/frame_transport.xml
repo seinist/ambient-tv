@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Ưu tiên Zero-Copy (thử nghiệm)</string>
+    <string name="frame_transport_hint">Áp dụng khi mở trình phát. Chế độ tự động giữ video SDR và SVP trên GPU (Zero-Copy) qua Vulkan nếu thiết bị hỗ trợ. Xử lý RGB Vulkan tương thích có thể lên đến 4K; định dạng không tương thích, bộ lọc CPU và khử xen kẽ CPU dùng Copy-back; bộ lọc shader chạy trên GPU. Lựa chọn rõ ràng ghi đè cài đặt vận chuyển SVP. SVP có giới hạn độ phân giải riêng.</string>
+    <string name="frame_transport_active_resident">Khung hình bộ giải mã và bộ lọc lưu trên GPU</string>
+    <string name="frame_transport_active_copy">Vận chuyển khung hình đang dùng: Copy-back</string>
+    <string name="frame_transport_svp_override">Chọn vận chuyển khung hình trong Đầu ra.</string>
+    <string name="frame_transport_vlc_hint">VLC dùng đường dẫn bộ đệm phần cứng được hỗ trợ khi khả dụng. Copy-back tắt đường dẫn đó. Đầu ra HDR gốc và định dạng không được hỗ trợ giữ đường dẫn tương thích.</string>
+    <string name="frame_transport_media3_gpu">Media3: bề mặt GPU đã khởi tạo; trình phát quản lý vận chuyển khung hình.</string>
+    <string name="frame_transport_media3_auto">Media3: vận chuyển bề mặt tự động; không có công tắc Copy-back thủ công.</string>
+    <string name="frame_transport_gpu_denoise">Khử nhiễu · GPU / dự phòng CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">Hình ảnh đến dưới dạng RGB qua đường dẫn này: co giãn và bộ lọc sắc độ không có tác dụng; bộ lọc độ sáng chạy trực tiếp trên GPU.</string>
+</resources>

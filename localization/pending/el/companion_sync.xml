@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Μεταφορά δεδομένων</string>
+    <string name="sync_no_devices">Δεν υπάρχουν ακόμη συζευγμένες συσκευές. Σύζευξε πρώτα τις δύο συσκευές.</string>
+    <string name="sync_accounts">Μόνο λογαριασμοί και πηγές</string>
+    <string name="sync_all">Ρυθμίσεις + λογαριασμοί και πηγές</string>
+    <string name="sync_sounds">Μόνο ήχοι μενού</string>
+    <string name="sync_select_all">Όλα εκτός WireGuard</string>
+    <string name="sync_select_none">Αποεπιλογή όλων</string>
+    <string name="sync_save_first">Αποθήκευσε πρώτα τις εκκρεμείς ρυθμίσεις. Μεταφέρεται η αποθηκευμένη διαμόρφωση.</string>
+    <string name="sync_waiting">Αναμονή επιβεβαίωσης στη συσκευή λήψης.</string>
+    <string name="sync_profiles_omitted">Τα προφίλ εικόνας τίτλων και σειρών ήταν πολύ μεγάλα για μεταφορά και παρέμειναν σε αυτή τη συσκευή· η συσκευή λήψης διατηρεί τα δικά της.</string>
+    <string name="sync_another">Άλλη μεταφορά</string>
+</resources>

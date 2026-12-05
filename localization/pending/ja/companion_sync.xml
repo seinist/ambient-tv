@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">データ転送</string>
+    <string name="sync_no_devices">ペアリング済み端末がありません。まず2台の端末をペアリングしてください。</string>
+    <string name="sync_accounts">アカウントとソースのみ</string>
+    <string name="sync_all">設定 + アカウントとソース</string>
+    <string name="sync_sounds">メニュー効果音のみ</string>
+    <string name="sync_select_all">WireGuard 以外すべて</string>
+    <string name="sync_select_none">すべての選択を解除</string>
+    <string name="sync_save_first">先に未保存の設定を保存してください。保存済みの構成が転送されます。</string>
+    <string name="sync_waiting">受信端末での確認を待機中です。</string>
+    <string name="sync_profiles_omitted">作品とシリーズの画質プロファイルは大きすぎて転送できず、この端末に残りました。受信端末は自身のプロファイルを保持します。</string>
+    <string name="sync_another">別の転送</string>
+</resources>

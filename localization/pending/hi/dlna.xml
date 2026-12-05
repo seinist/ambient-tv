@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dlna_title">DLNA</string>
+    <string name="dlna_explanation">अपने स्थानीय नेटवर्क पर मीडिया सर्वर खोजें और जिन्हें ब्राउज़ करना चाहते हैं उन्हें जोड़ें।</string>
+    <string name="dlna_search">DLNA सर्वर खोजें</string>
+    <string name="dlna_saved_servers">सहेजे गए सर्वर</string>
+    <string name="dlna_found_servers">मिले हुए सर्वर</string>
+    <string name="dlna_no_servers_found">कोई नया DLNA सर्वर नहीं मिला।</string>
+    <string name="dlna_notification_search_failed">DLNA सर्वर खोज विफल</string>
+    <string name="dlna_notification_browse_failed">DLNA फ़ोल्डर लोड नहीं हो सका</string>
+    <string name="dlna_remove">%1$s हटाएँ</string>
+    <string name="dlna_remove_confirm">%1$s को साइडबार से हटाएँ और उसकी स्थानीय प्लेबैक प्रगति मिटाएँ?</string>
+    <string name="dlna_servers">सर्वर</string>
+    <string name="dlna_root">मीडिया</string>
+    <string name="dlna_empty">इस फ़ोल्डर में चलाने योग्य मीडिया या सबफ़ोल्डर नहीं हैं।</string>
+    <string name="settings_page_dlna_hint">स्थानीय नेटवर्क पर DLNA और UPnP मीडिया सर्वर</string>
+    <string name="dlna_view_hint">चुनें कि मीडिया कैसे दिखाया जाए।</string>
+    <string name="dlna_loading_more">और आइटम लोड हो रहे हैं…</string>
+    <string name="dlna_page_failed">और आइटम लोड नहीं हो सके।</string>
+</resources>

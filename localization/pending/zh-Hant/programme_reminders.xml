@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">立即播放</string>
+    <string name="programme_reminder_snooze">5 分鐘後提醒</string>
+    <string name="programme_reminder_manage">管理提醒</string>
+    <string name="programme_reminder_empty">無提醒</string>
+    <string name="programme_reminder_status_due">提醒時間已到</string>
+    <string name="programme_reminder_smarttube">SmartTube 提醒</string>
+    <string name="programme_reminder_scheduled_hint">已到排定的開始時間；要求播放時檢查可用性。</string>
+    <string name="programme_reminder_home">在首頁顯示提醒</string>
+    <string name="programme_reminder_row">已排程</string>
+    <string name="programme_reminder_ready">可以播放</string>
+    <string name="programme_reminder_auto_play">自動播放</string>
+    <string name="programme_reminder_auto_play_hint">應用程式開啟時，確認內容可用後開始播放。如果多個提醒同時到期，會先詢問。</string>
+    <string name="schedule_playback">排程播放</string>
+    <string name="schedule_edit">編輯排程</string>
+    <string name="schedule_save">儲存排程</string>
+    <string name="schedule_today">今天</string>
+    <string name="schedule_tomorrow">明天</string>
+    <string name="schedule_date">日期</string>
+    <string name="schedule_hour">小時</string>
+    <string name="schedule_minute">分鐘</string>
+    <string name="schedule_restart">從頭開始</string>
+    <string name="schedule_weekly">每週重複</string>
+    <string name="schedule_duration">預計播放時間</string>
+    <string name="schedule_end">預計結束：%1$s</string>
+    <string name="schedule_conflict">與其他排程重疊。自動播放不會同時啟動。</string>
+    <string name="schedule_future">請選擇未來的時間。</string>
+    <string name="schedule_failed">未儲存排程。來源或帳號已變更，或儲存空間已滿。</string>
+    <string name="schedule_remind_end">遊戲時段結束時提醒</string>
+    <string name="schedule_session_end_title">預定遊戲時間已結束：%1$s</string>
+</resources>

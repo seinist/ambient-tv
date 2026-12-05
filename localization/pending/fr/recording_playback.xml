@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">Lecture d’un enregistrement</string>
+    <string name="live_recording_playback_failed">L’enregistrement continue. La lecture pendant l’enregistrement est indisponible. MPEG-TS et l’autorisation de lecture des enregistrements sont nécessaires.</string>
+    <string name="live_recording_seek_failed">Impossible de se déplacer dans l’enregistrement.</string>
+    <string name="tvh_recording_started">Enregistrement démarré</string>
+</resources>

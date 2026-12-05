@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">Memória de imagens</string>
+    <string name="settings_image_cache_hint">Espaço em memória para capas. Um valor maior mantém mais imagens carregadas ao rolar de volta.</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">Automático (%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">Valores muito altos podem deixar o aplicativo instável em TVs menos potentes.</string>
+    <string name="settings_image_cache_usage">Em uso: %1$d de %2$d MB</string>
+    <string name="settings_card_images_1080">Capas em 1080p</string>
+    <string name="settings_card_images_1080_hint">Em telas 4K, mantém até quatro vezes mais capas na memória. As capas ficam um pouco menos nítidas.</string>
+</resources>

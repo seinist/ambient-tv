@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">結束遊戲</string>
+    <string name="game_rewind">倒帶</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f 秒</string>
+    <string name="game_rewind_hold">按住以倒帶</string>
+    <string name="game_rewind_timeline_live">現在</string>
+    <string name="game_rewind_timeline_back">%1$.1f 秒前</string>
+    <string name="game_reset_failed">無法重新啟動遊戲</string>
+    <string name="game_netplay_synchronizing">正在同步遊戲狀態…</string>
+</resources>

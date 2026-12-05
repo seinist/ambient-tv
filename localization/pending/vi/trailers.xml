@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">Trên máy chủ của bạn</string>
+    <string name="trailers_play">Trailer</string>
+    <string name="trailers_cinema">Đang chiếu rạp</string>
+    <string name="trailers_upcoming">Sắp ra mắt</string>
+    <string name="trailers_movies">Phim phổ biến</string>
+    <string name="trailers_series">Phim bộ phổ biến</string>
+    <string name="trailers_empty">Không tìm thấy trailer có thể phát.</string>
+    <string name="trailers_failed">Không thể tải trailer. Hãy thử lại.</string>
+    <string name="trailers_unconfigured">Thêm khóa API TMDB của riêng bạn để xem trailer.</string>
+    <string name="trailers_setup_hint">Với khóa TMDB của riêng bạn.</string>
+    <string name="trailers_api_key">Khóa hoặc token đọc TMDB</string>
+    <string name="trailers_key_help">Tạo khóa tại themoviedb.org/settings/api rồi dán vào đây; không cần đăng nhập ứng dụng này.</string>
+    <string name="trailers_connect">Kiểm tra và lưu</string>
+    <string name="trailers_disconnect">Xóa khóa API</string>
+    <string name="trailers_connected">Đã thiết lập quyền truy cập TMDB</string>
+    <string name="trailers_key_invalid">TMDB từ chối khóa này. Kiểm tra khóa và thử lại.</string>
+    <string name="trailers_settings">Cài đặt trailer</string>
+    <string name="trailers_enable">Bật trailer</string>
+    <string name="trailers_language">Ngôn ngữ trailer ưu tiên</string>
+    <string name="trailers_auto">Ngôn ngữ thiết bị</string>
+    <string name="trailers_retry">Thử lại</string>
+    <string name="trailers_back">Quay lại</string>
+    <string name="trailers_partial_failure">Không thể kiểm tra trailer của một số tiêu đề. Hiển thị các kết quả có sẵn.</string>
+    <string name="trailers_empty_filtered">Không có tiêu đề nào khớp với bộ lọc trailer đã chọn.</string>
+    <string name="trailers_empty_title">TMDB không có trailer YouTube có thể phát cho tiêu đề này.</string>
+    <string name="trailers_rate_limited">TMDB hiện đang giới hạn yêu cầu.</string>
+    <string name="trailers_retry_seconds">Thử lại sau %1$d giây.</string>
+    <string name="trailers_not_found">TMDB không còn tiêu đề này.</string>
+    <string name="trailers_service_unavailable">TMDB tạm thời không khả dụng.</string>
+    <string name="trailers_view_landscape">Ngang</string>
+    <string name="trailers_view_poster">Áp phích</string>
+    <string name="trailers_view_list">Danh sách</string>
+    <string name="trailers_sort_default">Thứ tự TMDB</string>
+    <string name="trailers_sort_date">Ngày phát hành</string>
+    <string name="trailers_filter_official">Chỉ chính thức</string>
+    <string name="trailers_filter_trailers">Chỉ trailer</string>
+    <string name="trailers_filter_teasers">Chỉ teaser</string>
+</resources>

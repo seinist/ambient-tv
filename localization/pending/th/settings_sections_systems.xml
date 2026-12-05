@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">แหล่งที่มาและเครือข่าย</string>
+    <string name="settings_system_tunnel_import">นำเข้าการกำหนดค่า</string>
+    <string name="settings_system_tunnel_status">อุโมงค์และสถานะ</string>
+    <string name="settings_system_server_account">เซิร์ฟเวอร์และการเข้าสู่ระบบ</string>
+    <string name="settings_system_connection_start">การเชื่อมต่อและการเริ่มทำงาน</string>
+    <string name="settings_system_library_display">คลังสื่อและรูปลักษณ์</string>
+    <string name="settings_system_server_access">เซิร์ฟเวอร์และการเข้าถึง</string>
+    <string name="settings_system_menu_home">เมนูและหน้าหลัก</string>
+    <string name="settings_system_live_playback">การเล่นทีวีสด</string>
+    <string name="settings_system_account_setup">บัญชีและการตั้งค่า</string>
+    <string name="settings_system_device_playback">อุปกรณ์และการเล่น</string>
+    <string name="settings_system_menu_display">เมนูและรูปลักษณ์</string>
+    <string name="settings_system_playback">การเล่น</string>
+    <string name="settings_system_menu_start">เมนูและส่วนเริ่มต้น</string>
+    <string name="settings_system_video_quality">คุณภาพวิดีโอ</string>
+    <string name="settings_system_network_buffer">เครือข่ายและบัฟเฟอร์</string>
+    <string name="settings_system_account_devices">บัญชีและการเชื่อมโยงอุปกรณ์</string>
+    <string name="settings_system_sources_devices">แหล่งที่มาและอุปกรณ์</string>
+    <string name="settings_system_wake_servers">ปลุกเซิร์ฟเวอร์</string>
+    <string name="settings_system_wake_behaviour">พฤติกรรม Wake-on-LAN</string>
+    <string name="settings_system_receiver_identity">ตัวรับและชื่ออุปกรณ์</string>
+    <string name="settings_system_receiver_access">การเข้าถึงและผู้ส่งที่เชื่อถือได้</string>
+    <string name="settings_system_connection_pairing">การเชื่อมต่อและจับคู่</string>
+    <string name="settings_system_receiver_background">ตัวรับและการเริ่มในพื้นหลัง</string>
+    <string name="settings_system_connection_network">การเชื่อมต่อและเครือข่าย</string>
+    <string name="settings_system_wake_device">ปลุกอุปกรณ์นี้</string>
+    <string name="settings_system_paired_tvs">ทีวีที่จับคู่แล้ว</string>
+    <string name="settings_system_device_management">จัดการอุปกรณ์</string>
+    <string name="settings_system_playlists_sources">เพลย์ลิสต์และแหล่งที่มา</string>
+    <string name="settings_system_source">แหล่งที่มา</string>
+    <string name="settings_system_programme_guide">คู่มือรายการ</string>
+    <string name="settings_system_connection_options">ตัวเลือกการเชื่อมต่อ</string>
+</resources>

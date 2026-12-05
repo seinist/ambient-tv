@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_input_actions">ゲーム操作</string>
+    <string name="game_core_input_actions_player">ゲーム操作 · プレイヤー %1$d</string>
+</resources>

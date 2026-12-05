@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">ゲームを終了</string>
+    <string name="game_rewind">巻き戻す</string>
+    <string name="game_rewind_buffer_seconds">約 %1$.1f 秒</string>
+    <string name="game_rewind_hold">長押しで巻き戻す</string>
+    <string name="game_rewind_timeline_live">現在</string>
+    <string name="game_rewind_timeline_back">%1$.1f 秒前</string>
+    <string name="game_reset_failed">ゲームを再起動できませんでした</string>
+    <string name="game_netplay_synchronizing">ゲーム状態を同期中…</string>
+</resources>

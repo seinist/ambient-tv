@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">触控布局</string>
+    <string name="game_touch_customization_hint">用于在手机上玩游戏和控制电视上的游戏。</string>
+    <string name="game_touch_size">控件大小</string>
+    <string name="game_touch_opacity">控件不透明度</string>
+    <string name="game_touch_button_haptics">按键振动</string>
+    <string name="game_touch_button_haptics_hint">按下按键时轻微振动，方向键和模拟摇杆除外。</string>
+    <string name="game_touch_portrait_position">竖屏位置</string>
+    <string name="game_touch_landscape_position">横屏位置</string>
+    <string name="game_touch_position_upper">偏上</string>
+    <string name="game_touch_position_middle">居中</string>
+    <string name="game_touch_position_lower">偏下</string>
+    <string name="game_touch_deadzone">摇杆死区</string>
+    <string name="game_touch_diagonals">方向键斜向区域</string>
+    <string name="game_touch_diagonals_narrow">窄</string>
+    <string name="game_touch_diagonals_equal">均衡</string>
+    <string name="game_touch_diagonals_wide">宽</string>
+    <string name="game_touch_hide_gamepad">使用控制器时隐藏</string>
+    <string name="game_touch_hide_gamepad_hint">使用已连接的控制器时隐藏。使用手柄按钮重新显示屏幕控件。</string>
+    <string name="game_touch_show">显示触控控件</string>
+    <string name="game_touch_system_layout">原始（自动）</string>
+    <string name="game_touch_full_retropad">通用（RetroPad）</string>
+    <string name="game_touch_profile_global">默认控制器配置文件</string>
+    <string name="game_touch_profile_system">此系统的控制器配置文件</string>
+    <string name="game_touch_profile_game">此游戏的控制器配置文件</string>
+    <string name="game_touch_profile_inherit">使用继承的配置文件</string>
+</resources>

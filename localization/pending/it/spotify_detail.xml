@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Brani più ascoltati</string>
+    <string name="spotify_kind_album">Album</string>
+    <string name="spotify_kind_playlist">Playlist</string>
+    <string name="spotify_kind_artist">Artista</string>
+    <string name="settings_fanart_api_key">Chiave API fanart.tv (facoltativa)</string>
+    <string name="settings_fanart_api_key_hint">Sfondi panoramici per le pagine degli artisti Spotify da fanart.tv. Chiave gratuita su fanart.tv/get-an-api-key. Senza chiave, viene usata la libreria del server o la copertina sfocata.</string>
+    <string name="diagnostics_share_network">Condividi in rete</string>
+    <string name="diagnostics_share_title">Download del registro</string>
+    <string name="diagnostics_share_hint">Apri questo indirizzo su un telefono o PC nella stessa rete (o scansiona il codice) per scaricare il registro. Rimane disponibile per 10 minuti o fino alla chiusura di questa schermata.</string>
+    <string name="diagnostics_share_stop">Interrompi condivisione</string>
+    <string name="diagnostics_share_ready">Il registro può essere scaricato sulla rete domestica.</string>
+    <string name="diagnostics_share_no_network">Nessuna rete Wi-Fi/Ethernet: impossibile condividere il registro.</string>
+</resources>

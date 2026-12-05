@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">라디오</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">음악 라이브러리</string>
+    <string name="car_audio_favorites">즐겨찾기</string>
+    <string name="car_audio_recent">최근 재생</string>
+    <string name="car_audio_popular">인기</string>
+    <string name="car_audio_home">홈</string>
+    <string name="car_audio_liked">좋아요 표시한 곡</string>
+    <string name="car_audio_playlists">재생 목록</string>
+    <string name="car_audio_albums">앨범</string>
+    <string name="car_audio_artists">아티스트</string>
+    <string name="car_audio_storage">DLNA 및 파일</string>
+    <string name="car_audio_more">더보기…</string>
+    <string name="car_audio_all">모든 방송국</string>
+    <string name="car_audio_genres">장르</string>
+    <string name="car_audio_countries">국가</string>
+    <string name="car_audio_languages">언어</string>
+    <string name="car_audio_iptv_radio">IPTV 라디오</string>
+    <string name="car_audio_tvh_radio">TVHeadend 라디오</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">오디오</string>
+    <string name="car_audio_telegram_channels">채널</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">Carga muito elevada e ordem dos campos fixa. Frequentemente demasiado lento para TV em direto.</string>
+    <string name="deint_group_auto">Automático · carga variável</string>
+    <string name="deint_group_light">Carga baixa · imagem mais simples</string>
+    <string name="deint_group_balanced">Equilibrado · carga moderada</string>
+    <string name="deint_group_double">Movimento mais suave · taxa de fotogramas duplicada</string>
+    <string name="deint_group_expert">Métodos especiais · lê as notas</string>
+    <string name="deint_group_film">Filme · apenas cinema</string>
+    <string name="deint_hint_auto">O leitor escolhe o método. O desentrelaçamento por hardware não é garantido.</string>
+    <string name="deint_hint_discard">Muito leve. Um campo é descartado, reduzindo o detalhe vertical.</string>
+    <string name="deint_hint_mean">Muito leve. É calculada a média das linhas dos campos, reduzindo o detalhe vertical.</string>
+    <string name="deint_hint_blend">Leve. Os objetos em movimento podem apresentar contornos duplos.</string>
+    <string name="deint_hint_bob">Movimento suave. As linhas finas podem cintilar.</string>
+    <string name="deint_hint_balanced">Carga moderada, imagem estável.</string>
+    <string name="deint_hint_double">Mais exigente e suave, útil para desporto.</string>
+    <string name="deint_hint_w3fdif">Carga moderada. A variante de taxa dupla é mais suave e exigente.</string>
+    <string name="deint_hint_estdif">Carga elevada. Experimenta no teu dispositivo.</string>
+    <string name="deint_hint_nnedi">Carga muito elevada. Frequentemente demasiado lento para TV HD em direto.</string>
+    <string name="deint_hint_kernel">Ordem dos campos fixa. Se o movimento apresentar solavancos, escolhe outro método.</string>
+    <string name="deint_hint_phosphor">Pode deixar rastos de movimento.</string>
+    <string name="deint_hint_ivtc">Apenas filmes com pulldown 3:2, não TV em direto normal.</string>
+    <string name="deint_hint_x">Carga leve a moderada. Algumas imagens podem utilizar outro método.</string>
+    <string name="deint_low_override">O modo de baixo consumo utiliza %1$s. A tua escolha mantém-se guardada.</string>
+    <string name="deint_failure">Não foi possível aplicar esse método. Experimenta Automático ou outro método.</string>
+</resources>

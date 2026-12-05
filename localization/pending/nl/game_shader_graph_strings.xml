@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">Dit filter vereist native Vulkan-uitvoer. Tot die actief is, wordt het oorspronkelijke beeld weergegeven.</string>
+    <string name="game_shader_hdr_guided">Experimentele HDR-gestuurde reconstructie. De oorspronkelijke HDR-kleuren blijven een afzonderlijke referentie; het model is niet native in HDR getraind.</string>
+    <string name="game_shader_pack_pixel_accurate">Pixelnauwkeurig schalen</string>
+    <string name="game_shader_pack_pixel_art">Pixelart-upscalers</string>
+    <string name="game_shader_pack_general">Algemene en 3D-upscalers</string>
+    <string name="game_shader_pack_neural">Neurale upscalers</string>
+    <string name="game_shader_pack_interpolation">Interpolatie</string>
+    <string name="game_shader_pack_classic">Klassieke pixelfilters</string>
+    <string name="game_shader_pack_vulkan_only">Alleen Vulkan</string>
+    <string name="game_shader_pack_optional">Optioneel</string>
+    <string name="game_shader_pack_test_output">Vulkan-uitvoer testen</string>
+    <string name="game_shader_pack_test_output_hint">Hervat het spel om het gekozen filter te testen voordat je uitvoer op volledig scherm inschakelt.</string>
+    <string name="game_shader_pack_use_native">Vulkan-uitvoer gebruiken</string>
+    <string name="game_shader_pack_use_native_hint">Toont het geverifieerde native filter op volledig scherm wanneer het afspelen wordt hervat.</string>
+    <string name="game_shader_pack_native_unavailable">Native uitvoer is niet beschikbaar met het huidige filter en de scherminstellingen.</string>
+</resources>

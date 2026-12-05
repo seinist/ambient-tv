@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">डिस्प्ले</string>
+    <string name="game_display_rate">रीफ़्रेश दर मिलाएँ</string>
+    <string name="game_display_rate_off">बंद</string>
+    <string name="game_display_rate_on">शुरू और बंद करते समय</string>
+    <string name="game_display_resolution">डिस्प्ले रिज़ॉल्यूशन</string>
+    <string name="game_display_system">सिस्टम डिफ़ॉल्ट</string>
+    <string name="game_display_display">स्वचालित · पूरा डिस्प्ले रिज़ॉल्यूशन</string>
+    <string name="game_display_game">स्वचालित · गेम रिज़ॉल्यूशन</string>
+    <string name="game_display_performance">स्वचालित · प्रदर्शन (1080p तक)</string>
+    <string name="game_display_prefer_double">दोगुनी रीफ़्रेश दर को प्राथमिकता दें</string>
+    <string name="game_display_scope">सेटिंग्स लागू करें</string>
+    <string name="game_display_global">सभी गेम</string>
+    <string name="game_display_core">कोर</string>
+    <string name="game_display_game_scope">गेम</string>
+    <string name="game_display_inherit">इनहेरिट किए गए डिफ़ॉल्ट इस्तेमाल करें</string>
+    <string name="game_display_source">गेम आउटपुट</string>
+    <string name="game_display_output">डिस्प्ले आउटपुट</string>
+    <string name="game_display_unavailable">सहेजा गया मोड उपलब्ध नहीं है</string>
+    <string name="game_display_failed">कोई संगत डिस्प्ले मोड उपलब्ध नहीं है।</string>
+    <string name="game_display_hint">केवल समर्थित स्क्रीन मोड उपलब्ध हैं। गेम का आंतरिक रिज़ॉल्यूशन नहीं बदलता। बाहर निकलने पर मूल स्क्रीन मोड बहाल होता है।</string>
+    <string name="game_display_fixed_hint">मैन्युअल रूप से चुना गया मोड रिज़ॉल्यूशन और रीफ़्रेश दर दोनों को स्थिर करता है।</string>
+    <string name="game_display_switching">डिस्प्ले समायोजित हो रहा है…</string>
+    <string name="game_display_netplay">नेटप्ले के दौरान डिस्प्ले मोड बदलना बंद रहता है।</string>
+    <string name="game_display_unknown">अज्ञात</string>
+    <string name="game_display_prefer_double_on">चालू</string>
+</resources>

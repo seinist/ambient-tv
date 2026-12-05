@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">算繪回呼</string>
+    <string name="moonlight_perf_released_fps">解碼器輸出</string>
+    <string name="moonlight_perf_rtt">網路 RTT</string>
+    <string name="moonlight_perf_target_fps">目標影格節奏</string>
+    <string name="moonlight_perf_received_fps">接收影格</string>
+    <string name="moonlight_perf_network_gap">網路影格遺失</string>
+    <string name="moonlight_perf_input_rejected">拒絕的輸入 / 間隔</string>
+    <string name="moonlight_perf_output_discarded">捨棄的輸出 / 間隔</string>
+    <string name="moonlight_perf_rtt_variance">RTT 變異數</string>
+    <string name="moonlight_perf_underruns">音訊緩衝不足 / 間隔</string>
+    <string name="moonlight_perf_decoder">解碼器</string>
+    <string name="moonlight_perf_input_path">解碼器輸入</string>
+    <string name="moonlight_perf_assembly">影格組裝 p95</string>
+    <string name="moonlight_perf_release">解碼器釋放 p95</string>
+    <string name="moonlight_perf_presentation">算繪回呼 p95</string>
+    <string name="moonlight_perf_dispatch">輸入派送 p95</string>
+    <string name="moonlight_perf_video_queue">影片佇列（影格）</string>
+    <string name="moonlight_perf_input_queue">輸入佇列</string>
+    <string name="moonlight_perf_audio_queue">預估音訊佇列</string>
+    <string name="moonlight_perf_output_discard_share">解碼器輸出捨棄比例</string>
+    <string name="moonlight_perf_callback_deficit">算繪回呼節奏不足</string>
+</resources>

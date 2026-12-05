@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Φόντο Αρχικής σε όλες τις οθόνες</string>
+    <string name="settings_home_background_everywhere_hint">Εμφανίζει το εφέ της Αρχικής και πίσω από άλλες οθόνες· ανενεργό στη λειτουργία χαμηλής απόδοσης.</string>
+    <string name="settings_focus_artwork_backdrop">Εικόνα περιεχομένου ως φόντο</string>
+    <string name="settings_focus_artwork_backdrop_hint">Εμφανίζει την εικόνα του επιλεγμένου τίτλου πίσω από την Αρχική, τις βιβλιοθήκες και το YouTube.</string>
+</resources>

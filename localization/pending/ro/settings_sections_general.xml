@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general_design">Design și culori</string>
+    <string name="settings_section_general_display_size">Dimensiune și margini ale ecranului</string>
+    <string name="settings_section_general_app_start">Pornirea aplicației</string>
+    <string name="settings_section_general_performance">Performanță</string>
+    <string name="settings_section_general_artwork">Imagini și iluminare</string>
+    <string name="settings_section_general_background_video">Video de fundal</string>
+    <string name="settings_section_general_activation">Când să pornească</string>
+    <string name="settings_section_general_motif_quality">Scenă și calitate</string>
+    <string name="settings_section_general_clock_date">Ceas și dată</string>
+    <string name="settings_section_general_brightness">Luminozitate</string>
+    <string name="settings_section_general_clock_display">Afișare și format</string>
+    <string name="settings_section_general_playback">În timpul redării</string>
+    <string name="settings_section_general_subtitle_selection">Selecție automată</string>
+    <string name="settings_section_general_subtitle_languages">Limbi</string>
+    <string name="settings_section_general_subtitle_look">Aspect</string>
+    <string name="settings_section_general_subtitle_online">Subtitrări online</string>
+    <string name="settings_section_general_skipping">Omitere</string>
+    <string name="settings_section_general_next_title">Titlul următor</string>
+    <string name="settings_section_general_autoplay">Redare automată</string>
+    <string name="settings_section_general_sleep">Repaus și oprire</string>
+    <string name="settings_section_general_slideshow">Prezentare de diapozitive</string>
+    <string name="settings_section_general_photo_order">Selecție și ordine</string>
+    <string name="settings_section_general_overlays">Informații pe ecran</string>
+    <string name="settings_section_general_presets">Presetări și tranziții</string>
+    <string name="settings_section_general_quality_output">Calitate și ieșire</string>
+    <string name="settings_section_general_home_sources">Conținut și surse</string>
+    <string name="settings_section_general_history">Istoric</string>
+    <string name="settings_section_general_export">Exportă setările</string>
+    <string name="settings_section_general_restore">Restaurează setările</string>
+    <string name="settings_section_general_app_updates">Aplicație și actualizări</string>
+    <string name="settings_section_general_notifications_display">Afișarea notificărilor</string>
+    <string name="settings_section_general_connection">Cont și conexiune</string>
+    <string name="settings_section_general_trailer_behavior">Redare și limbă</string>
+    <string name="settings_section_general_sound_general">General</string>
+    <string name="settings_section_general_sound_event">Ajustare per eveniment</string>
+    <string name="settings_section_general_transfer">Import și export</string>
+    <string name="settings_section_general_renderer">Player și profiluri</string>
+    <string name="settings_section_general_display">Ecran și rată de reîmprospătare</string>
+    <string name="settings_section_general_audio_language">Limba audio</string>
+    <string name="settings_section_general_preset_filter">Selectarea presetării</string>
+</resources>

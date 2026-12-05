@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Aranjament tactil</string>
+    <string name="game_touch_customization_hint">Pentru a juca pe telefon și a controla jocurile pe televizor.</string>
+    <string name="game_touch_size">Dimensiunea comenzilor</string>
+    <string name="game_touch_opacity">Opacitatea comenzilor</string>
+    <string name="game_touch_button_haptics">Vibrația butoanelor</string>
+    <string name="game_touch_button_haptics_hint">Vibrație ușoară la apăsarea butoanelor, cu excepția butonului direcțional și a manetelor analogice.</string>
+    <string name="game_touch_portrait_position">Poziție în mod portret</string>
+    <string name="game_touch_landscape_position">Poziție în mod peisaj</string>
+    <string name="game_touch_position_upper">Mai sus</string>
+    <string name="game_touch_position_middle">Centru</string>
+    <string name="game_touch_position_lower">Mai jos</string>
+    <string name="game_touch_deadzone">Zona moartă a manetei</string>
+    <string name="game_touch_diagonals">Diagonalele butonului direcțional</string>
+    <string name="game_touch_diagonals_narrow">Înguste</string>
+    <string name="game_touch_diagonals_equal">Echilibrate</string>
+    <string name="game_touch_diagonals_wide">Largi</string>
+    <string name="game_touch_hide_gamepad">Ascunde când este folosit un controler</string>
+    <string name="game_touch_hide_gamepad_hint">Ascuns la utilizarea unui controler conectat. Folosește butonul gamepad pentru a afișa din nou comenzile pe ecran.</string>
+    <string name="game_touch_show">Afișează comenzile tactile</string>
+    <string name="game_touch_system_layout">Original (automat)</string>
+    <string name="game_touch_full_retropad">Generic (RetroPad)</string>
+    <string name="game_touch_profile_global">Profil implicit al controlerului</string>
+    <string name="game_touch_profile_system">Profil controler pentru acest sistem</string>
+    <string name="game_touch_profile_game">Profil controler pentru acest joc</string>
+    <string name="game_touch_profile_inherit">Folosește profilul moștenit</string>
+</resources>

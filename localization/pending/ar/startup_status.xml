@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_status_title">حالة الاتصال</string>
+    <string name="start_status_details">التفاصيل</string>
+    <string name="start_status_empty">لا يوجد نشاط اتصال في هذه الجلسة.</string>
+    <string name="start_status_connecting">جارٍ تحضير الاتصالات</string>
+    <string name="start_status_connecting_vpn">جارٍ الاتصال بـ VPN</string>
+    <string name="start_status_waking_server">جارٍ إيقاظ الخادم</string>
+    <string name="start_status_waking_servers">جارٍ إيقاظ الخوادم</string>
+    <string name="start_status_starting_services">في انتظار الخدمات</string>
+    <string name="start_status_ready">الاتصالات جاهزة</string>
+    <string name="start_status_unavailable">الاتصال غير متاح</string>
+    <string name="start_status_vpn_unavailable">VPN غير متاح</string>
+    <string name="start_status_source_and_ready">%1$s · جاهز: %2$d</string>
+    <string name="start_status_service_detail">%1$s: %2$s</string>
+    <string name="start_status_retry">حاول مجددًا</string>
+    <string name="start_status_vpn_settings">إعدادات VPN</string>
+    <string name="start_status_technical_details">التفاصيل التقنية</string>
+    <string name="start_status_hide_technical_details">إخفاء التفاصيل التقنية</string>
+    <string name="start_status_packets">حزم الإيقاظ المرسلة: %1$d من %2$d</string>
+    <string name="start_status_wait_remaining">الحد الأقصى للانتظار المتبقي: %1$d ث</string>
+    <string name="start_status_retry_in">محاولة الإيقاظ التالية خلال %1$d ث</string>
+    <string name="start_status_time_budget_hint">الحد الزمني هو مدة الانتظار المتاحة وليس تقدم بدء تشغيل الخادم.</string>
+    <string name="start_status_login_settings">%1$s: تحقق من تسجيل الدخول</string>
+</resources>

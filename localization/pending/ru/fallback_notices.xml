@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Прямой вывод объёмного звука недоступен</string>
+    <string name="fallback_audio_bitstream">Ресивер не принял исходный звук — воспроизведение в PCM.</string>
+    <string name="fallback_audio_ac3_title">Сбой преобразования Dolby</string>
+    <string name="fallback_audio_ac3">Вместо этого звук передаётся в многоканальном PCM.</string>
+    <string name="fallback_audio_stereo_title">Звук переключён на стерео</string>
+    <string name="fallback_audio_stereo">Не удалось открыть многоканальный выход — воспроизведение в стерео.</string>
+    <string name="fallback_audio_channels_title">Число каналов скорректировано</string>
+    <string name="fallback_audio_channels">Заданное число каналов здесь недоступно — используются настройки устройства.</string>
+    <string name="fallback_video_route_title">Путь изображения изменён</string>
+    <string name="fallback_video_route">Прямой путь GPU не сработал — используется совместимый путь.</string>
+    <string name="fallback_vulkan_decode_title">Декодирование Vulkan недоступно</string>
+    <string name="fallback_vulkan_decode">Аппаратный декодер берёт обработку на себя; качество изображения не меняется.</string>
+    <string name="fallback_vulkan_output_title">Вывод Vulkan недоступен</string>
+    <string name="fallback_hdr_title">Обработка HDR скорректирована</string>
+    <string name="fallback_hdr">Выбранный путь HDR не подходит для этого экрана — активен запасной вариант.</string>
+    <string name="fallback_svp_reduced_title">Сглаживание движения уменьшено</string>
+    <string name="fallback_svp_paused_title">Сглаживание движения приостановлено</string>
+    <string name="fallback_svp_paused">Устройство не справилось — воспроизведение без промежуточных кадров.</string>
+    <string name="fallback_game_transport_title">Совместимая передача кадров</string>
+    <string name="fallback_game_transport">Это ядро не поддерживает прямой путь — используется копирование кадров.</string>
+    <string name="fallback_game_vulkan_title">Vulkan не запустился</string>
+    <string name="fallback_game_vulkan">Игра продолжается с OpenGL ES.</string>
+</resources>

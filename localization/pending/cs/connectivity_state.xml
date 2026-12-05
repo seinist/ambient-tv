@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_waiting_for_vpn">Čekání na VPN</string>
+    <string name="notice_waiting_for_network">Čekání na síť</string>
+    <string name="notice_wake_cancelled">Pokus o probuzení zrušen</string>
+    <string name="notice_vpn_failed_reason">Připojení k VPN selhalo: %1$s</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">Deze conversie vereist MPV. Kies hier alleen PCM of de mediaserver.</string>
+    <string name="audio_vlc_pcm_limit_fallback">VLC kan deze uitvoer niet beperken tot 5.1. Stereo houdt zich aan de limiet.</string>
+    <string name="audio_pcm_channels">PCM-kanalen</string>
+    <string name="audio_pcm_channels_hint">Alleen voor geconverteerd geluid, niet voor directe uitvoer.</string>
+    <string name="audio_channel_mix">Kanaalmix / downmix</string>
+    <string name="audio_ac3_no_route">Niet beschikbaar. De uitvoer moet het formaat ondersteunen.</string>
+    <string name="audio_ac3_no_passthrough">Vereist directe uitvoer. Stel audio-uitvoer in op Automatisch.</string>
+    <string name="audio_ac3_multichannel_pcm">Meerkanaalsgeluid blijft ongewijzigd. Conversie geldt voor stereo.</string>
+    <string name="audio_ac3_no_encoder">AC3-transcodering is niet beschikbaar met de geïnstalleerde spelers.</string>
+</resources>

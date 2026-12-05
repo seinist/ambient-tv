@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">显示</string>
+    <string name="moonlight_display_refresh">匹配显示刷新率</string>
+    <string name="moonlight_display_output">物理显示输出</string>
+    <string name="moonlight_display_system">系统默认</string>
+    <string name="moonlight_display_stream">自动 · 串流分辨率</string>
+    <string name="moonlight_display_full">自动 · 显示器完整分辨率</string>
+    <string name="moonlight_display_performance">自动 · 性能（最高 1080p）</string>
+    <string name="moonlight_display_double">优先使用双倍刷新率</string>
+    <string name="moonlight_display_off">关闭</string>
+    <string name="moonlight_display_on">开启</string>
+    <string name="moonlight_display_unavailable">已保存的模式不可用</string>
+    <string name="moonlight_display_hint">下次连接时生效。串流分辨率和帧率保持不变。不支持的模式会安全回退；退出时恢复之前的显示设置。</string>
+    <string name="moonlight_display_switching">正在调整显示…</string>
+    <string name="moonlight_display_fallback">请求的显示模式不可用；使用当前输出。</string>
+    <string name="moonlight_display_actual">显示输出：%1$s</string>
+    <string name="moonlight_display_source">串流请求：%1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">未知</string>
+</resources>

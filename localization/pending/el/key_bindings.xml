@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_bindings_explanation">Επίλεξε μια ενέργεια και πάτησε στιγμιαία ή παρατεταμένα το πλήκτρο. Το OK αφαιρεί την αντιστοίχιση, το Πίσω ακυρώνει. Τα βέλη, το OK, το Πίσω, η Αρχική και η ένταση διατηρούν τη λειτουργία τους. Στην αναπαραγωγή, τα πλήκτρα του προγράμματος αναπαραγωγής προηγούνται των γενικών.</string>
+    <string name="key_bindings_scope_global">Παντού</string>
+    <string name="key_bindings_scope_player">Στην αναπαραγωγή</string>
+    <string name="key_bindings_reset">Αφαίρεση όλων των αντιστοιχίσεων</string>
+    <string name="key_binding_none">Χωρίς αντιστοίχιση</string>
+    <string name="key_binding_listening">Πάτησε ένα πλήκτρο… (κράτησέ το πατημένο για παρατεταμένο πάτημα)</string>
+    <string name="key_binding_long">%1$s (παρατεταμένο πάτημα)</string>
+    <string name="key_binding_replaced">Το «%1$s» ήταν «%2$s» και τώρα είναι «%3$s».</string>
+    <string name="key_binding_unavailable">Το «%1$s» δεν είναι διαθέσιμο εδώ.</string>
+    <string name="key_action_start_page">Αρχική σελίδα</string>
+    <string name="key_action_sidebar">Άνοιγμα πλαϊνής γραμμής</string>
+    <string name="key_action_open_player">Άνοιγμα τρέχουσας αναπαραγωγής</string>
+    <string name="key_action_live_tv">Ζωντανή τηλεόραση</string>
+    <string name="key_action_screensaver">Έναρξη προφύλαξης οθόνης</string>
+    <string name="key_action_play_pause">Αναπαραγωγή/Παύση</string>
+    <string name="key_action_show_osd">Εμφάνιση χειριστηρίων</string>
+    <string name="key_action_seek_back">Μετάβαση πίσω</string>
+    <string name="key_action_seek_forward">Μετάβαση μπροστά</string>
+    <string name="key_action_previous_item">Προηγούμενο</string>
+    <string name="key_action_next_item">Επόμενο</string>
+    <string name="key_action_subtitles">Υπότιτλοι</string>
+    <string name="key_action_audio_tracks">Κομμάτι ήχου</string>
+    <string name="key_name_red">Κόκκινο</string>
+    <string name="key_name_green">Πράσινο</string>
+    <string name="key_name_yellow">Κίτρινο</string>
+    <string name="key_name_blue">Μπλε</string>
+    <string name="key_name_channel_up">Κανάλι +</string>
+    <string name="key_name_channel_down">Κανάλι −</string>
+    <string name="key_name_menu">Μενού</string>
+    <string name="key_name_space">Διάστημα</string>
+    <string name="key_name_digit">Πλήκτρο %1$d</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">録画の再生</string>
+    <string name="live_recording_playback_failed">録画は継続しています。録画中の再生は利用できません。MPEG-TS と録画再生権限が必要です。</string>
+    <string name="live_recording_seek_failed">録画内のシークができませんでした。</string>
+    <string name="tvh_recording_started">録画を開始しました</string>
+</resources>

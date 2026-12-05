@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">모든 화면에 홈 배경 표시</string>
+    <string name="settings_home_background_everywhere_hint">다른 화면 뒤에도 홈 효과를 표시합니다. 저성능 모드에서는 꺼집니다.</string>
+    <string name="settings_focus_artwork_backdrop">콘텐츠 이미지 배경</string>
+    <string name="settings_focus_artwork_backdrop_hint">홈, 라이브러리 및 YouTube 뒤에 선택된 콘텐츠의 이미지를 표시합니다.</string>
+</resources>

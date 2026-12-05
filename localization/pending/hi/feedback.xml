@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">एक्सेस अस्वीकृत। अपना खाता और अनुमतियाँ जाँचें।</string>
+    <string name="feedback_connection_hint">सर्वर और नेटवर्क कनेक्शन जाँचें, फिर कोशिश करें।</string>
+    <string name="feedback_retry_hint">कार्रवाई पूरी नहीं हो सकी। फिर कोशिश करें।</string>
+    <string name="feedback_recording_failed">रिकॉर्डिंग कार्रवाई विफल</string>
+    <string name="feedback_live_load_failed">लाइव टीवी लोड नहीं हो सका</string>
+    <string name="feedback_live_partial">कुछ लाइव टीवी डेटा उपलब्ध नहीं है</string>
+    <string name="feedback_live_partial_hint">उपलब्ध चैनल और रिकॉर्डिंग अभी भी देखे जा सकते हैं। छूटा हुआ डेटा लाने के लिए रीफ़्रेश करें।</string>
+    <string name="feedback_source_removed">यह सर्वर अब कॉन्फ़िगर नहीं है। दूसरा सर्वर चुनें।</string>
+    <string name="feedback_folder_added">फ़ोल्डर जोड़ा गया</string>
+    <string name="feedback_folder_updated">फ़ोल्डर अपडेट हुआ</string>
+    <string name="feedback_source_removed_success">स्रोत हटाया गया</string>
+    <string name="feedback_server_added">सर्वर जोड़ा गया</string>
+    <string name="feedback_server_removed">सर्वर हटाया गया</string>
+    <string name="feedback_settings_save_failed">सेटिंग्स सहेजी नहीं जा सकीं</string>
+    <string name="feedback_import_refresh_warning">सेटिंग्स इम्पोर्ट हुईं। कुछ सेवाएँ रीफ़्रेश नहीं हो सकीं। सभी बदलाव लागू करने के लिए ऐप दोबारा खोलें।</string>
+    <string name="feedback_playback_command_failed">प्लेबैक कमांड विफल</string>
+</resources>

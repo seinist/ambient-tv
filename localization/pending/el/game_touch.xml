@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Διάταξη αφής</string>
+    <string name="game_touch_customization_hint">Για παιχνίδια στο τηλέφωνο και έλεγχο παιχνιδιών στην τηλεόραση.</string>
+    <string name="game_touch_size">Μέγεθος χειριστηρίων</string>
+    <string name="game_touch_opacity">Αδιαφάνεια χειριστηρίων</string>
+    <string name="game_touch_button_haptics">Δόνηση κουμπιών</string>
+    <string name="game_touch_button_haptics_hint">Ελαφριά δόνηση στο πάτημα κουμπιών, εκτός των πλήκτρων κατεύθυνσης και των αναλογικών μοχλών.</string>
+    <string name="game_touch_portrait_position">Θέση κατακόρυφου προσανατολισμού</string>
+    <string name="game_touch_landscape_position">Θέση οριζόντιου προσανατολισμού</string>
+    <string name="game_touch_position_upper">Πιο ψηλά</string>
+    <string name="game_touch_position_middle">Μέση</string>
+    <string name="game_touch_position_lower">Πιο χαμηλά</string>
+    <string name="game_touch_deadzone">Νεκρή ζώνη μοχλού</string>
+    <string name="game_touch_diagonals">Διαγώνιες πλήκτρων κατεύθυνσης</string>
+    <string name="game_touch_diagonals_narrow">Στενές</string>
+    <string name="game_touch_diagonals_equal">Ισορροπημένες</string>
+    <string name="game_touch_diagonals_wide">Πλατιές</string>
+    <string name="game_touch_hide_gamepad">Απόκρυψη κατά τη χρήση χειριστηρίου</string>
+    <string name="game_touch_hide_gamepad_hint">Αποκρύπτεται κατά τη χρήση συνδεδεμένου χειριστηρίου. Χρησιμοποίησε το κουμπί χειριστηρίου για να εμφανίσεις ξανά τα στοιχεία ελέγχου στην οθόνη.</string>
+    <string name="game_touch_show">Εμφάνιση χειριστηρίων αφής</string>
+    <string name="game_touch_system_layout">Αρχική (αυτόματη)</string>
+    <string name="game_touch_full_retropad">Γενική (RetroPad)</string>
+    <string name="game_touch_profile_global">Προεπιλεγμένο προφίλ χειριστηρίου</string>
+    <string name="game_touch_profile_system">Προφίλ χειριστηρίου για αυτό το σύστημα</string>
+    <string name="game_touch_profile_game">Προφίλ χειριστηρίου για αυτό το παιχνίδι</string>
+    <string name="game_touch_profile_inherit">Χρήση κληρονομημένου προφίλ</string>
+</resources>

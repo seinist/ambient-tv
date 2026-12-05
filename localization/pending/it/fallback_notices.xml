@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Passthrough surround non disponibile</string>
+    <string name="fallback_audio_bitstream">Il ricevitore non ha accettato l’audio originale; riproduzione in PCM.</string>
+    <string name="fallback_audio_ac3_title">Conversione Dolby non riuscita</string>
+    <string name="fallback_audio_ac3">L’audio viene inviato in PCM multicanale.</string>
+    <string name="fallback_audio_stereo_title">Audio passato a stereo</string>
+    <string name="fallback_audio_stereo">Impossibile aprire l’uscita multicanale; riproduzione in stereo.</string>
+    <string name="fallback_audio_channels_title">Numero di canali adattato</string>
+    <string name="fallback_audio_channels">Il numero di canali forzato non è possibile qui; si seguono le impostazioni del dispositivo.</string>
+    <string name="fallback_video_route_title">Percorso immagine cambiato</string>
+    <string name="fallback_video_route">Il percorso GPU diretto non è riuscito; viene usato il percorso compatibile.</string>
+    <string name="fallback_vulkan_decode_title">Decodifica Vulkan non disponibile</string>
+    <string name="fallback_vulkan_decode">Subentra il decoder hardware; la qualità dell’immagine resta invariata.</string>
+    <string name="fallback_vulkan_output_title">Uscita Vulkan non disponibile</string>
+    <string name="fallback_hdr_title">Elaborazione HDR adattata</string>
+    <string name="fallback_hdr">Il percorso HDR scelto non è adatto a questo schermo; alternativa attiva.</string>
+    <string name="fallback_svp_reduced_title">Fluidificazione del movimento ridotta</string>
+    <string name="fallback_svp_paused_title">Fluidificazione del movimento sospesa</string>
+    <string name="fallback_svp_paused">Il dispositivo non è riuscito a tenere il ritmo; riproduzione senza fotogrammi intermedi.</string>
+    <string name="fallback_game_transport_title">Trasferimento fotogrammi compatibile</string>
+    <string name="fallback_game_transport">Questo core non supporta il percorso diretto; viene usata una copia dei fotogrammi.</string>
+    <string name="fallback_game_vulkan_title">Vulkan non si è avviato</string>
+    <string name="fallback_game_vulkan">Il gioco continua con OpenGL ES.</string>
+</resources>

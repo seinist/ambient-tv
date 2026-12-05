@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">Kontrola připojení</string>
+    <string name="offline_playback_checking_message">Příprava přehrávání…</string>
+    <string name="offline_playback_locked">Zdroj není dostupný</string>
+    <string name="offline_playback_auth">Znovu se přihlaste k %1$s.</string>
+    <string name="offline_playback_login">Přihlásit se</string>
+    <string name="offline_playback_unavailable">%1$s momentálně není dostupný.</string>
+</resources>

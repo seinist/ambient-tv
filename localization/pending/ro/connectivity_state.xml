@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_waiting_for_vpn">Se așteaptă VPN</string>
+    <string name="notice_waiting_for_network">Se așteaptă rețeaua</string>
+    <string name="notice_wake_cancelled">Încercarea de trezire a fost anulată</string>
+    <string name="notice_vpn_failed_reason">Conexiunea VPN a eșuat: %1$s</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_cadence">Cadencia de pantalla</string>
+    <string name="player_cadence_double">Doble frecuencia de fotogramas</string>
+    <string name="player_cadence_pulldown">Pulldown 3:2</string>
+</resources>

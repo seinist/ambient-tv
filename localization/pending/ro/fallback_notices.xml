@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Transmiterea directă surround indisponibilă</string>
+    <string name="fallback_audio_bitstream">Receptorul nu a acceptat sunetul original; redare în PCM.</string>
+    <string name="fallback_audio_ac3_title">Conversia Dolby a eșuat</string>
+    <string name="fallback_audio_ac3">Sunetul este transmis în PCM multicanal.</string>
+    <string name="fallback_audio_stereo_title">Sunet comutat la stereo</string>
+    <string name="fallback_audio_stereo">Ieșirea multicanal nu a putut fi deschisă; redare stereo.</string>
+    <string name="fallback_audio_channels_title">Număr de canale ajustat</string>
+    <string name="fallback_audio_channels">Numărul de canale impus nu este posibil aici; se urmează setarea dispozitivului.</string>
+    <string name="fallback_video_route_title">Rută de imagine modificată</string>
+    <string name="fallback_video_route">Ruta GPU directă a eșuat; se utilizează ruta compatibilă.</string>
+    <string name="fallback_vulkan_decode_title">Decodare Vulkan indisponibilă</string>
+    <string name="fallback_vulkan_decode">Decodorul hardware preia procesarea; calitatea imaginii rămâne aceeași.</string>
+    <string name="fallback_vulkan_output_title">Ieșire Vulkan indisponibilă</string>
+    <string name="fallback_hdr_title">Procesare HDR ajustată</string>
+    <string name="fallback_hdr">Ruta HDR aleasă nu este potrivită pentru acest ecran; alternativă activă.</string>
+    <string name="fallback_svp_reduced_title">Fluidizarea mișcării redusă</string>
+    <string name="fallback_svp_paused_title">Fluidizarea mișcării în pauză</string>
+    <string name="fallback_svp_paused">Dispozitivul nu a putut ține pasul; redare fără cadre intermediare.</string>
+    <string name="fallback_game_transport_title">Transfer de cadre compatibil</string>
+    <string name="fallback_game_transport">Acest nucleu nu acceptă ruta directă; se utilizează o copie a cadrelor.</string>
+    <string name="fallback_game_vulkan_title">Vulkan nu a pornit</string>
+    <string name="fallback_game_vulkan">Jocul continuă cu OpenGL ES.</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">डिवाइस और नेटवर्क</string>
+    <string name="settings_network_devices">फ़ोन और टीवी</string>
+    <string name="settings_network_receiver">UPnP रिसीवर</string>
+    <string name="settings_network_wake">सर्वर और Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">MAC पते और जगाने की सेटिंग्स; प्रोफ़ाइल चुनने पर सक्रिय सर्वर बदलता है।</string>
+    <string name="settings_network_link">नेटवर्क सेटिंग्स</string>
+    <string name="settings_network_routes">इन सिस्टम के लिए WireGuard इस्तेमाल करें</string>
+    <string name="settings_network_wake_now">अभी जगाएँ</string>
+    <string name="settings_network_receiver_name">नेटवर्क पर दिखने वाला नाम</string>
+    <string name="settings_network_receiver_running">मीडिया रिसेप्शन सक्रिय है। आपके नेटवर्क के ऐप इस डिवाइस को खोज सकते हैं।</string>
+    <string name="settings_network_receiver_stopped">मीडिया रिसेप्शन सक्रिय नहीं है। इसे चालू करें और स्थानीय नेटवर्क एक्सेस की अनुमति दें।</string>
+    <string name="settings_network_dlna_hint">खोजे गए DLNA सर्वर। Wake-on-LAN चालू होने पर सो रहे सर्वर जगाए जाते हैं।</string>
+    <string name="settings_network_receiving">मौजूदा प्लेबैक: %1$s</string>
+    <string name="settings_network_receiver_save_hint">मीडिया रिसेप्शन के बदलाव तुरंत लागू होते हैं। डिवाइस का नाम लागू करने के लिए सहेजें चुनें।</string>
+    <string name="settings_wake_group_services">सेवाएँ: %1$s</string>
+    <string name="settings_wake_mac_conflict">इस सर्वर के लिए अलग-अलग MAC पते सहेजे गए हैं: %1$s। सही पता डालें या सभी सेवाओं के लिए पहला इस्तेमाल करें।</string>
+    <string name="settings_wake_apply_mac">सभी सेवाओं के लिए %1$s इस्तेमाल करें</string>
+    <string name="settings_wake_profiles">सक्रिय सर्वर प्रोफ़ाइल</string>
+    <string name="settings_wake_empty">अभी कोई सर्वर सेट नहीं है।</string>
+    <string name="settings_wake_nas_details">%1$s: Wake-on-LAN विवरण</string>
+    <string name="unreachable_retrying">जाँच हो रही है…</string>
+    <string name="tvh_unreachable_no_wake">TVHeadend जवाब नहीं दे रहा। Wake-on-LAN सेट नहीं है – सर्वर चालू करें और फिर कोशिश करें।</string>
+    <string name="tvh_unreachable_wake_failed">जगाने की कोशिश के बाद भी TVHeadend जवाब नहीं दे रहा। जाँचें कि सर्वर चालू है और नेटवर्क से जुड़ा है।</string>
+    <string name="player_server_unreachable_rechecking">सर्वर तक पहुँच नहीं – फिर जाँच हो रही है…</string>
+</resources>

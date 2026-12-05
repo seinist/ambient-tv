@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">Odtwórz teraz</string>
+    <string name="programme_reminder_snooze">Przypomnij za 5 minut</string>
+    <string name="programme_reminder_manage">Zarządzaj przypomnieniami</string>
+    <string name="programme_reminder_empty">Brak przypomnień</string>
+    <string name="programme_reminder_status_due">Czas przypomnienia</string>
+    <string name="programme_reminder_smarttube">Przypomnienia SmartTube</string>
+    <string name="programme_reminder_scheduled_hint">Nadszedł zaplanowany czas rozpoczęcia; dostępność zostanie sprawdzona przy żądaniu odtwarzania.</string>
+    <string name="programme_reminder_home">Pokaż przypomnienia na stronie głównej</string>
+    <string name="programme_reminder_row">Zaplanowane</string>
+    <string name="programme_reminder_ready">Gotowe do odtworzenia</string>
+    <string name="programme_reminder_auto_play">Odtwarzaj automatycznie</string>
+    <string name="programme_reminder_auto_play_hint">Uruchamia po potwierdzeniu dostępności, gdy aplikacja jest otwarta. Jeśli przypada kilka przypomnień, najpierw pyta o potwierdzenie.</string>
+    <string name="schedule_playback">Zaplanuj</string>
+    <string name="schedule_edit">Edytuj harmonogram</string>
+    <string name="schedule_save">Zapisz harmonogram</string>
+    <string name="schedule_today">Dzisiaj</string>
+    <string name="schedule_tomorrow">Jutro</string>
+    <string name="schedule_date">Data</string>
+    <string name="schedule_hour">Godzina</string>
+    <string name="schedule_minute">Minuta</string>
+    <string name="schedule_restart">Rozpocznij od początku</string>
+    <string name="schedule_weekly">Powtarzaj co tydzień</string>
+    <string name="schedule_duration">Planowany czas odtwarzania</string>
+    <string name="schedule_end">Szacowany koniec: %1$s</string>
+    <string name="schedule_conflict">Nakłada się na inny harmonogram. Automatyczne uruchomienia nie odbędą się jednocześnie.</string>
+    <string name="schedule_future">Wybierz przyszły termin.</string>
+    <string name="schedule_failed">Nie zapisano harmonogramu. Zmieniono źródło lub konto albo pamięć jest pełna.</string>
+    <string name="schedule_remind_end">Przypomnij po zakończeniu sesji gry</string>
+    <string name="schedule_session_end_title">Planowany czas gry zakończony: %1$s</string>
+</resources>

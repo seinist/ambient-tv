@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Illustrations des manettes</string>
+    <string name="input_controller_artwork_credit">Illustrations des manettes par Kieran McClung.</string>
+    <string name="input_controller_artwork_details">Source, modifications et licence</string>
+    <string name="input_controller_artwork_modifications">Les tracés SVG originaux ont été convertis en vecteurs Android, avec des marges réduites, les proportions conservées et les couleurs du thème.</string>
+</resources>

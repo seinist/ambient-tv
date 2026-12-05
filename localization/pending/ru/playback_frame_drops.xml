@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">Пропущенные кадры в выборке: %1$s от ожидаемого количества</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · Цель %2$s</string>
+    <string name="player_frame_drop_measured_fps">Вывод %1$s FPS · Пропущено %2$s</string>
+    <string name="player_frame_drop_history_title">Пропущенные кадры · %1$d с</string>
+    <string name="player_frame_drop_history_estimated">Оценка</string>
+    <string name="player_frame_drop_history_now">Сейчас</string>
+    <string name="player_frame_drop_history_age">−%1$d с</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

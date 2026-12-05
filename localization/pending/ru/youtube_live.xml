@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">Прямая трансляция ещё не началась</string>
+    <string name="youtube_live_planned">Запланирована</string>
+    <string name="youtube_live_start_at">Запланирована: %1$s</string>
+    <string name="youtube_live_countdown">Начало через %1$s</string>
+    <string name="youtube_live_delayed">Трансляция ещё не началась. Запланированное время начала уже прошло.</string>
+    <string name="youtube_live_unknown_time">Трансляция ещё не идёт. Время начала неизвестно.</string>
+    <string name="youtube_live_wait">Ждать начала</string>
+    <string name="youtube_live_stop_waiting">Прекратить ожидание</string>
+    <string name="youtube_live_check">Проверить снова</string>
+    <string name="youtube_live_checking">Проверка трансляции…</string>
+    <string name="youtube_live_waiting_hint">Пока этот экран открыт, мы проверяем трансляцию каждые 30 секунд и начинаем воспроизведение, когда она становится доступной.</string>
+    <string name="youtube_live_check_failed">Не удалось проверить трансляцию. Повторите попытку.</string>
+</resources>

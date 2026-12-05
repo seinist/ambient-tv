@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Fondo de Inicio en todas las pantallas</string>
+    <string name="settings_home_background_everywhere_hint">Muestra el efecto de Inicio también detrás de otras pantallas; desactivado en el modo de bajo rendimiento.</string>
+    <string name="settings_focus_artwork_backdrop">Fondo con imágenes del contenido</string>
+    <string name="settings_focus_artwork_backdrop_hint">Muestra la imagen del título seleccionado detrás de Inicio, bibliotecas y YouTube.</string>
+</resources>

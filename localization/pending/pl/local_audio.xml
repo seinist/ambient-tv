@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">Tylko PCM</string>
+    <string name="player_local_audio_failed">Nie można odtwarzać dźwięku lokalnie przy użyciu dostępnych odtwarzaczy i tego formatu wideo. Spróbuj innej ścieżki dźwiękowej lub zmień wyjście audio. Nie zażądano transkodowania na serwerze.</string>
+    <string name="player_video_compatibility_failed">Nie można odtworzyć wideo lokalnie, a zgodny strumień z serwera nie działa lub jest niedostępny.</string>
+    <string name="notice_audio_ac3_conversion">Serwer multimediów konwertuje wybraną ścieżkę audio do AC3; wideo nadal może być kopiowane bez ponownego kodowania.</string>
+    <string name="notice_audio_local_ac3_conversion">Konwertowanie dźwięku do AC3 na tym urządzeniu dla bieżącego wyjścia.</string>
+    <string name="notice_audio_aac_conversion">AC3 jest niedostępne lub nie działa. Próba użycia zgodnego strumienia audio AAC.</string>
+    <string name="notice_audio_conversion_failed">Konwersja dźwięku nie powiodła się. Spróbuj innej ścieżki lub ponów próbę; AAC jest oferowane, gdy jest dostępne.</string>
+    <string name="player_audio_ac3_failed">Nie można odtworzyć dźwięku AC3. Spróbuj AAC lub wybierz inną ścieżkę.</string>
+    <string name="player_audio_conversion_failed">Nie można utworzyć zgodnego strumienia audio. Spróbuj innej ścieżki lub ponów próbę.</string>
+    <string name="player_try_aac">Spróbuj AAC</string>
+</resources>

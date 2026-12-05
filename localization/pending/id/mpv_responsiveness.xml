@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">Pemutar tidak merespons</string>
+    <string name="mpv_unresponsive_body">Pemrosesan video memerlukan waktu lebih lama dari perkiraan. Anda dapat menunggu atau menutup pemutaran. Pemutar akan melepaskan sumber dayanya saat kembali merespons.</string>
+    <string name="mpv_unresponsive_wait">Tunggu</string>
+</resources>

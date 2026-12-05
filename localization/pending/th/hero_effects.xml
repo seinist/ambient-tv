@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">แสงเหนือ</string>
+    <string name="settings_home_hero_cinema">แสงโรงภาพยนตร์</string>
+    <string name="settings_home_hero_prism">ปริซึม</string>
+    <string name="settings_home_hero_dusk">ยามพลบค่ำ</string>
+    <string name="settings_home_hero_ember">ถ่านคุ</string>
+    <string name="settings_home_hero_tide">กระแสน้ำ</string>
+    <string name="settings_home_hero_focus">โฟกัส</string>
+    <string name="settings_home_hero_moon">แสงจันทร์</string>
+    <string name="settings_home_hero_mist">หมอก</string>
+    <string name="settings_home_hero_candle">แสงเทียน</string>
+    <string name="settings_home_hero_stardust">ฝุ่นดาว</string>
+    <string name="settings_home_hero_projector">โปรเจกเตอร์</string>
+    <string name="settings_home_hero_breath">สีเต้นเป็นจังหวะ</string>
+</resources>

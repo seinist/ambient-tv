@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">स्रोत और नेटवर्क</string>
+    <string name="settings_system_tunnel_import">कॉन्फ़िगरेशन इम्पोर्ट करें</string>
+    <string name="settings_system_tunnel_status">टनल और स्थिति</string>
+    <string name="settings_system_server_account">सर्वर और साइन इन</string>
+    <string name="settings_system_connection_start">कनेक्शन और शुरुआत</string>
+    <string name="settings_system_library_display">लाइब्रेरी और दिखावट</string>
+    <string name="settings_system_server_access">सर्वर और एक्सेस</string>
+    <string name="settings_system_menu_home">मेनू और होम स्क्रीन</string>
+    <string name="settings_system_live_playback">लाइव टीवी प्लेबैक</string>
+    <string name="settings_system_account_setup">खाता और सेटअप</string>
+    <string name="settings_system_device_playback">डिवाइस और प्लेबैक</string>
+    <string name="settings_system_menu_display">मेनू और दिखावट</string>
+    <string name="settings_system_playback">प्लेबैक</string>
+    <string name="settings_system_menu_start">मेनू और आरंभिक सेक्शन</string>
+    <string name="settings_system_video_quality">वीडियो गुणवत्ता</string>
+    <string name="settings_system_network_buffer">नेटवर्क और बफ़रिंग</string>
+    <string name="settings_system_account_devices">खाता और डिवाइस लिंक करना</string>
+    <string name="settings_system_sources_devices">स्रोत और डिवाइस</string>
+    <string name="settings_system_wake_servers">सर्वर जगाएँ</string>
+    <string name="settings_system_wake_behaviour">Wake-on-LAN व्यवहार</string>
+    <string name="settings_system_receiver_identity">रिसीवर और डिवाइस का नाम</string>
+    <string name="settings_system_receiver_access">एक्सेस और भरोसेमंद प्रेषक</string>
+    <string name="settings_system_connection_pairing">कनेक्शन और पेयरिंग</string>
+    <string name="settings_system_receiver_background">रिसीवर और बैकग्राउंड स्टार्ट</string>
+    <string name="settings_system_connection_network">कनेक्शन और नेटवर्क</string>
+    <string name="settings_system_wake_device">इस डिवाइस को जगाएँ</string>
+    <string name="settings_system_paired_tvs">पेयर किए गए टीवी</string>
+    <string name="settings_system_device_management">डिवाइस प्रबंधित करें</string>
+    <string name="settings_system_playlists_sources">प्लेलिस्ट और स्रोत</string>
+    <string name="settings_system_source">स्रोत</string>
+    <string name="settings_system_programme_guide">कार्यक्रम गाइड</string>
+    <string name="settings_system_connection_options">कनेक्शन विकल्प</string>
+</resources>

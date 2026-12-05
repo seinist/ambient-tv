@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_select_placeholder">选择…</string>
+    <string name="settings_select_count">已选择 %1$d 项</string>
+</resources>

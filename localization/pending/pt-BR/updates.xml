@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Atualizações do aplicativo</string>
+    <string name="update_automatic">Verificar atualizações ao iniciar o aplicativo</string>
+    <string name="update_automatic_hint">Verifica no máximo uma vez por dia. Notifica na tela inicial quando há uma versão compatível. O download e a instalação são manuais.</string>
+    <string name="update_available_notice">Ambient TV %1$s está disponível. Abra Atualizações na tela inicial ou em Configurações → Sobre.</string>
+    <string name="update_home">Ambient TV %1$s disponível · Abrir atualização</string>
+    <string name="update_installed">Instalada: %1$s (%2$d)</string>
+    <string name="update_checking">Verificando atualizações…</string>
+    <string name="update_current">Você está na versão mais recente.</string>
+    <string name="update_details">Disponível: %1$s · %2$s</string>
+    <string name="update_check">Verificar atualizações</string>
+    <string name="update_progress">Baixando: %1$d%%</string>
+    <string name="update_cancel">Cancelar download</string>
+    <string name="update_install">Instalar agora</string>
+    <string name="update_download">Baixar</string>
+    <string name="update_skip">Ignorar esta versão</string>
+    <string name="update_install_hint">O Android pede que você confirme a instalação. Se necessário, permita que o Ambient TV instale aplicativos desconhecidos e volte aqui. Suas configurações serão mantidas.</string>
+    <string name="update_manifest_missing">Ainda não há um manifesto de atualização na versão mais recente.</string>
+    <string name="update_incompatible">Esta versão não é compatível com este dispositivo ou variante do aplicativo.</string>
+    <string name="update_rate_limited">O GitHub está limitando temporariamente as solicitações. Tente novamente mais tarde.</string>
+    <string name="update_no_space">Não há espaço livre suficiente para esta atualização.</string>
+    <string name="update_invalid_apk">Não foi possível verificar os dados da atualização ou o APK. Verifique novamente ou baixe de novo.</string>
+    <string name="update_network_error">Não foi possível obter a atualização. Verifique sua conexão e tente novamente.</string>
+    <string name="update_signature_mismatch">Este APK usa outra chave de assinatura e não pode atualizar o aplicativo instalado.</string>
+    <string name="update_install_failed">Não foi possível abrir o instalador ou a permissão não foi concedida. Permita a instalação pelo Ambient TV e tente novamente.</string>
+    <string name="update_channel">Atualizações do aplicativo</string>
+    <string name="update_confirm_title">Atualização do Ambient TV pronta</string>
+    <string name="update_confirm_text">Selecione para confirmar a instalação.</string>
+</resources>

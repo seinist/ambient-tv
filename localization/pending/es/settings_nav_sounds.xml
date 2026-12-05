@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Sonidos del menú</string>
+    <string name="settings_nav_sounds_page_hint">Sonidos del menú, volumen y editor de sonido</string>
+    <string name="settings_nav_sounds_draft_hint">Los cambios se guardan con los ajustes. La vista previa funciona incluso con los sonidos del menú desactivados.</string>
+</resources>

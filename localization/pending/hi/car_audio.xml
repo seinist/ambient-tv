@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">रेडियो</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">संगीत लाइब्रेरी</string>
+    <string name="car_audio_favorites">पसंदीदा</string>
+    <string name="car_audio_recent">हाल में चलाए गए</string>
+    <string name="car_audio_popular">लोकप्रिय</string>
+    <string name="car_audio_home">होम</string>
+    <string name="car_audio_liked">पसंद किए गए गाने</string>
+    <string name="car_audio_playlists">प्लेलिस्ट</string>
+    <string name="car_audio_albums">एल्बम</string>
+    <string name="car_audio_artists">कलाकार</string>
+    <string name="car_audio_storage">DLNA और फ़ाइलें</string>
+    <string name="car_audio_more">और…</string>
+    <string name="car_audio_all">सभी स्टेशन</string>
+    <string name="car_audio_genres">शैलियाँ</string>
+    <string name="car_audio_countries">देश</string>
+    <string name="car_audio_languages">भाषाएँ</string>
+    <string name="car_audio_iptv_radio">IPTV रेडियो</string>
+    <string name="car_audio_tvh_radio">TVHeadend रेडियो</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">ऑडियो</string>
+    <string name="car_audio_telegram_channels">चैनल</string>
+</resources>

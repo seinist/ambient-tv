@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">Zapamiętano dla tego kanału.</string>
+    <string name="channel_renderer_default">Globalna wartość domyślna: %1$s</string>
+    <string name="channel_renderer_saved">Zapisano dla tego kanału: %1$s</string>
+    <string name="channel_renderer_live_preset">Preset telewizji na żywo: %1$s</string>
+    <string name="channel_renderer_video_preset">Ogólny preset według szerokości wideo: %1$s</string>
+    <string name="channel_renderer_manual">Wybór ręczny: %1$s</string>
+    <string name="channel_renderer_recovery">Tryb zastępczy po błędzie odtwarzania: %1$s</string>
+    <string name="channel_renderer_dv">Ochrona Dolby Vision: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV niedostępny. Aktywny renderer: %1$s</string>
+</resources>

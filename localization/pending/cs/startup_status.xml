@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_status_title">Stav připojení</string>
+    <string name="start_status_details">Podrobnosti</string>
+    <string name="start_status_empty">V této relaci neprobíhá žádná aktivita připojení.</string>
+    <string name="start_status_connecting">Příprava připojení</string>
+    <string name="start_status_connecting_vpn">Připojování k VPN</string>
+    <string name="start_status_waking_server">Probouzení serveru</string>
+    <string name="start_status_waking_servers">Probouzení serverů</string>
+    <string name="start_status_starting_services">Čekání na služby</string>
+    <string name="start_status_ready">Připojení připravena</string>
+    <string name="start_status_unavailable">Připojení není dostupné</string>
+    <string name="start_status_vpn_unavailable">VPN není dostupná</string>
+    <string name="start_status_source_and_ready">%1$s · připraveno: %2$d</string>
+    <string name="start_status_service_detail">%1$s: %2$s</string>
+    <string name="start_status_retry">Zkusit znovu</string>
+    <string name="start_status_vpn_settings">Nastavení VPN</string>
+    <string name="start_status_technical_details">Technické podrobnosti</string>
+    <string name="start_status_hide_technical_details">Skrýt technické podrobnosti</string>
+    <string name="start_status_packets">Odeslané probouzecí pakety: %1$d z %2$d</string>
+    <string name="start_status_wait_remaining">Maximální zbývající doba čekání: %1$d s</string>
+    <string name="start_status_retry_in">Další pokus o probuzení za %1$d s</string>
+    <string name="start_status_time_budget_hint">Časový limit určuje dobu čekání, nikoli průběh spouštění serveru.</string>
+    <string name="start_status_login_settings">%1$s: zkontrolujte přihlášení</string>
+</resources>

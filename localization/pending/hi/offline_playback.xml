@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">कनेक्शन जाँचा जा रहा है</string>
+    <string name="offline_playback_checking_message">प्लेबैक तैयार हो रहा है…</string>
+    <string name="offline_playback_locked">स्रोत उपलब्ध नहीं है</string>
+    <string name="offline_playback_auth">%1$s में फिर से साइन इन करें।</string>
+    <string name="offline_playback_login">साइन इन करें</string>
+    <string name="offline_playback_unavailable">%1$s अभी उपलब्ध नहीं है।</string>
+</resources>

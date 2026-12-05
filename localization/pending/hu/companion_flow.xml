@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_tv">Tévé kiválasztása</string>
+    <string name="companion_add_tv">Másik tévé párosítása</string>
+    <string name="companion_change_tv">Másik eszköz kiválasztása</string>
+    <string name="sync_loading">Beállítások betöltése…</string>
+    <string name="sync_save_reload">Függőben lévő beállítások mentése</string>
+    <string name="sync_send_action">Átvitel</string>
+    <string name="sync_retry_connection">Újracsatlakozás</string>
+    <string name="sync_content_label">Mit szeretnél átvinni?</string>
+    <string name="sync_preferences">Csak beállítások</string>
+    <string name="sync_preferences_hint">Átviszi a megjelenést, a nyelvet, a lejátszási beállításokat és a menühangokat. A fiókok, források és bejelentkezések változatlanok maradnak.</string>
+    <string name="sync_accounts_hint">Válaszd ki a fogadó eszközön hozzáadandó vagy frissítendő fiókokat és hálózati forrásokat.</string>
+    <string name="sync_confirmation_hint">Tartsd nyitva az Ambient TV-t mindkét eszközön. Erősítsd meg az importálást a tévén.</string>
+    <string name="sync_wireguard_hint">A WireGuard ki van választva. Ne használd ugyanazt a VPN-kulcsot egyszerre mindkét eszközön.</string>
+    <string name="sync_credentials_on">Jelszavakat és kulcsokat tartalmaz (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, Monogram API). A fogadó eszköz megerősítést kér.</string>
+    <string name="sync_credentials_off">Jelszavak és kulcsok nélkül. Az IPTV-hozzáféréshez be kell kapcsolni ezt a lehetőséget.</string>
+    <string name="sync_sessions_on">A fogadó eszköz bejelentkezik a Plex, Jellyfin, Emby, SmartTube és Spotify szolgáltatásokba. A Telegram (Monogram) esetében külön bejelentkezés szükséges azon az eszközön.</string>
+    <string name="sync_sessions_off">Bejelentkezési munkamenetek nélkül: jelentkezz be újra a fogadó eszközön.</string>
+    <string name="companion_include_sessions">Bejelentkezési munkamenetek átvitele</string>
+    <string name="sync_more_options">További lehetőségek</string>
+    <string name="sync_reload">Aktuális beállítások újratöltése</string>
+    <string name="companion_setup_phone">Tévétávirányító és párosítás</string>
+    <string name="companion_setup_tv">Beállítás telefonnal</string>
+    <string name="sync_phone_to_tv_only">Az átvitel csak telefonról tévére lehetséges. Indítsd a telefonon, és erősítsd meg itt a tévén.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Maksymalna wydajność</string>
+    <string name="image_svp_locked">Wyłączone w trybie niskiego zużycia energii. Wybór zostaje zapisany.</string>
+    <string name="settings_svp_available">Wygładzanie ruchu (SVP) dostępne</string>
+    <string name="settings_svp_available_hint">Wyłączenie ukrywa opcję w odtwarzaczu. Włączenie nadal wymaga przełącznika odtwarzacza i wystarczającej wydajności.</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">負荷が非常に高く、フィールド順序は固定です。ライブテレビには遅すぎる場合があります。</string>
+    <string name="deint_group_auto">自動 · 負荷は可変</string>
+    <string name="deint_group_light">低負荷 · 簡易画質</string>
+    <string name="deint_group_balanced">バランス · 中程度の負荷</string>
+    <string name="deint_group_double">より滑らかな動き · 2倍のフレームレート</string>
+    <string name="deint_group_expert">特殊な方式 · 注意事項を確認</string>
+    <string name="deint_group_film">映画 · 映画専用</string>
+    <string name="deint_hint_auto">プレーヤーが方式を選択します。ハードウェアデインターレースは保証されません。</string>
+    <string name="deint_hint_discard">非常に軽量です。片方のフィールドを破棄するため、垂直方向の細部が失われます。</string>
+    <string name="deint_hint_mean">非常に軽量です。フィールドの走査線を平均化するため、垂直方向の細部が失われます。</string>
+    <string name="deint_hint_blend">軽量です。動く物体に二重の輪郭が現れる場合があります。</string>
+    <string name="deint_hint_bob">滑らかな動きです。細い線がちらつく場合があります。</string>
+    <string name="deint_hint_balanced">中程度の負荷で安定した画質。</string>
+    <string name="deint_hint_double">負荷が高い分滑らかで、スポーツに適しています。</string>
+    <string name="deint_hint_w3fdif">中程度の負荷です。2倍速の方式はより滑らかですが負荷も高くなります。</string>
+    <string name="deint_hint_estdif">高負荷です。端末でお試しください。</string>
+    <string name="deint_hint_nnedi">非常に高負荷です。HD ライブテレビには遅すぎる場合があります。</string>
+    <string name="deint_hint_kernel">フィールド順序は固定です。動きがぎこちない場合は別の方式を選択してください。</string>
+    <string name="deint_hint_phosphor">動きの残像が残る場合があります。</string>
+    <string name="deint_hint_ivtc">3:2 プルダウンの映画専用で、通常のライブテレビには適しません。</string>
+    <string name="deint_hint_x">低～中程度の負荷です。一部の画像では別の方式が使用されることがあります。</string>
+    <string name="deint_low_override">省電力モードでは %1$s を使用します。選択は保存されます。</string>
+    <string name="deint_failure">この方式を適用できませんでした。自動または別の方式をお試しください。</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">Filtry obrazu są wyłączone dla Dolby Vision, aby zachować natywne przetwarzanie i dynamiczne metadane.</string>
+    <string name="image_media3_source_hdr">Obecne filtry obrazu Media3 obsługują SDR. Pozostają wyłączone dla wideo HDR.</string>
+    <string name="image_media3_source_protected">Ta ścieżka wideo jest chroniona przez DRM. Efekty obrazu są niedostępne.</string>
+    <string name="image_media3_source_unknown_color">Nie udało się wykryć formatu kolorów SDR. Efekty obrazu pozostają wyłączone.</string>
+    <string name="image_media3_source_waiting">Oczekiwanie na szczegóły ścieżki wideo w celu sprawdzenia dostępnych efektów obrazu.</string>
+    <string name="image_media3_effects_failed">Efekty obrazu zostały wyłączone po błędzie. Wybrane filtry zostały zachowane.</string>
+    <string name="image_media3_filter_budget_detail">Pominięto %1$s: %2$d × %3$d przy około %4$s kl./s jest zbyt wymagające dla tego filtra.</string>
+    <string name="image_media3_scaler_fallback">%1$s: dla tego wideo używane jest %3$s zamiast %2$s. Wybrane ustawienie zostaje zachowane.</string>
+    <string name="image_media3_reconstruction_reduced">SSimSuperRes jest nieaktywny przy tym obciążeniu wideo. Wybrane ustawienie zostaje zachowane.</string>
+    <string name="image_media3_antiring_reduced">Redukcja obwódek: wybrano %1$d%%, zastosowano %2$d%% z %3$s.</string>
+    <string name="image_media3_sigmoid_reduced">Skalowanie sigmoidalne jest niedostępne przy obecnym przetwarzaniu obrazu. Twój wybór zostaje zachowany.</string>
+    <string name="image_media3_stage_not_applied">%1$s jest nieaktywny dla tego wideo. Wybrane ustawienie zostaje zachowane.</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">Redukcja szumu</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">立即播放</string>
+    <string name="programme_reminder_snooze">5 分钟后提醒</string>
+    <string name="programme_reminder_manage">管理提醒</string>
+    <string name="programme_reminder_empty">无提醒</string>
+    <string name="programme_reminder_status_due">提醒时间已到</string>
+    <string name="programme_reminder_smarttube">SmartTube 提醒</string>
+    <string name="programme_reminder_scheduled_hint">已到计划开始时间；请求播放时检查可用性。</string>
+    <string name="programme_reminder_home">在首页显示提醒</string>
+    <string name="programme_reminder_row">已计划</string>
+    <string name="programme_reminder_ready">可以播放</string>
+    <string name="programme_reminder_auto_play">自动播放</string>
+    <string name="programme_reminder_auto_play_hint">应用打开时，确认内容可用后开始播放。如果多个提醒同时到期，会先询问。</string>
+    <string name="schedule_playback">计划播放</string>
+    <string name="schedule_edit">编辑计划</string>
+    <string name="schedule_save">保存计划</string>
+    <string name="schedule_today">今天</string>
+    <string name="schedule_tomorrow">明天</string>
+    <string name="schedule_date">日期</string>
+    <string name="schedule_hour">小时</string>
+    <string name="schedule_minute">分钟</string>
+    <string name="schedule_restart">从头开始</string>
+    <string name="schedule_weekly">每周重复</string>
+    <string name="schedule_duration">计划播放时长</string>
+    <string name="schedule_end">预计结束：%1$s</string>
+    <string name="schedule_conflict">与其他计划重叠。自动播放不会同时启动。</string>
+    <string name="schedule_future">请选择未来的时间。</string>
+    <string name="schedule_failed">未保存计划。来源或账户已更改，或存储空间已满。</string>
+    <string name="schedule_remind_end">游戏时段结束时提醒</string>
+    <string name="schedule_session_end_title">计划游戏时间已结束：%1$s</string>
+</resources>

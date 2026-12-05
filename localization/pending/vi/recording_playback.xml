@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">Phát bản ghi</string>
+    <string name="live_recording_playback_failed">Quá trình ghi vẫn tiếp tục. Không thể phát trong khi ghi. Cần MPEG-TS và quyền phát bản ghi.</string>
+    <string name="live_recording_seek_failed">Không thể tua trong bản ghi.</string>
+    <string name="tvh_recording_started">Đã bắt đầu ghi</string>
+</resources>

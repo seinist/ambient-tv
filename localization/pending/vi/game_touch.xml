@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Bố cục cảm ứng</string>
+    <string name="game_touch_customization_hint">Để chơi trò chơi trên điện thoại và điều khiển trò chơi trên TV.</string>
+    <string name="game_touch_size">Kích thước nút điều khiển</string>
+    <string name="game_touch_opacity">Độ đục của nút điều khiển</string>
+    <string name="game_touch_button_haptics">Rung nút</string>
+    <string name="game_touch_button_haptics_hint">Rung nhẹ khi nhấn nút, ngoại trừ phím điều hướng và cần analog.</string>
+    <string name="game_touch_portrait_position">Vị trí dọc</string>
+    <string name="game_touch_landscape_position">Vị trí ngang</string>
+    <string name="game_touch_position_upper">Cao hơn</string>
+    <string name="game_touch_position_middle">Giữa</string>
+    <string name="game_touch_position_lower">Thấp hơn</string>
+    <string name="game_touch_deadzone">Vùng chết của cần analog</string>
+    <string name="game_touch_diagonals">Vùng chéo của phím điều hướng</string>
+    <string name="game_touch_diagonals_narrow">Hẹp</string>
+    <string name="game_touch_diagonals_equal">Cân bằng</string>
+    <string name="game_touch_diagonals_wide">Rộng</string>
+    <string name="game_touch_hide_gamepad">Ẩn khi sử dụng tay cầm</string>
+    <string name="game_touch_hide_gamepad_hint">Ẩn khi sử dụng tay cầm đã kết nối. Dùng nút tay cầm để hiện lại các nút điều khiển trên màn hình.</string>
+    <string name="game_touch_show">Hiện nút điều khiển cảm ứng</string>
+    <string name="game_touch_system_layout">Gốc (tự động)</string>
+    <string name="game_touch_full_retropad">Chung (RetroPad)</string>
+    <string name="game_touch_profile_global">Hồ sơ tay cầm mặc định</string>
+    <string name="game_touch_profile_system">Hồ sơ tay cầm cho hệ máy này</string>
+    <string name="game_touch_profile_game">Hồ sơ tay cầm cho trò chơi này</string>
+    <string name="game_touch_profile_inherit">Dùng hồ sơ kế thừa</string>
+</resources>

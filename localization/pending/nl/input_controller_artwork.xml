@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Controllerillustraties</string>
+    <string name="input_controller_artwork_credit">Controllerillustraties door Kieran McClung.</string>
+    <string name="input_controller_artwork_details">Bron, wijzigingen en licentie</string>
+    <string name="input_controller_artwork_modifications">De oorspronkelijke SVG-paden zijn omgezet in Android-vectoren met bijgesneden marges, behouden verhoudingen en themakleuren.</string>
+</resources>

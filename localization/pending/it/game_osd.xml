@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">Termina gioco</string>
+    <string name="game_rewind">Riavvolgi</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f s</string>
+    <string name="game_rewind_hold">Tieni premuto per riavvolgere</string>
+    <string name="game_rewind_timeline_live">Ora</string>
+    <string name="game_rewind_timeline_back">%1$.1f s fa</string>
+    <string name="game_reset_failed">Impossibile riavviare il gioco</string>
+    <string name="game_netplay_synchronizing">Sincronizzazione stato del gioco…</string>
+</resources>

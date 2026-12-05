@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">오디오 변환</string>
+    <string name="audio_conversion_local">이 기기에서 로컬 변환</string>
+    <string name="audio_conversion_server">미디어 서버에서 변환</string>
+    <string name="audio_badge_dts_core">DTS 코어</string>
+    <string name="audio_badge_server">서버</string>
+    <string name="audio_route_confirmed">출력 확인됨: %1$s</string>
+    <string name="audio_route_unconfirmed">확인되지 않음: %1$s</string>
+    <string name="audio_route_none">이 출력은 직접 출력 형식을 지원하지 않습니다. 오디오가 변환됩니다.</string>
+</resources>

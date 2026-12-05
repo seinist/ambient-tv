@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">Tải rất cao và thứ tự trường cố định. Thường quá chậm cho TV trực tiếp.</string>
+    <string name="deint_group_auto">Tự động · tải thay đổi</string>
+    <string name="deint_group_light">Tải thấp · hình ảnh đơn giản hơn</string>
+    <string name="deint_group_balanced">Cân bằng · tải vừa phải</string>
+    <string name="deint_group_double">Chuyển động mượt hơn · tốc độ khung hình gấp đôi</string>
+    <string name="deint_group_expert">Phương pháp đặc biệt · đọc ghi chú</string>
+    <string name="deint_group_film">Phim · chỉ dành cho điện ảnh</string>
+    <string name="deint_hint_auto">Trình phát chọn phương pháp. Không đảm bảo khử xen kẽ bằng phần cứng.</string>
+    <string name="deint_hint_discard">Rất nhẹ. Một trường bị bỏ nên chi tiết theo chiều dọc giảm.</string>
+    <string name="deint_hint_mean">Rất nhẹ. Các dòng của trường được lấy trung bình nên chi tiết theo chiều dọc giảm.</string>
+    <string name="deint_hint_blend">Nhẹ. Vật thể chuyển động có thể xuất hiện viền kép.</string>
+    <string name="deint_hint_bob">Chuyển động mượt. Đường mảnh có thể nhấp nháy.</string>
+    <string name="deint_hint_balanced">Tải vừa phải, hình ảnh ổn định.</string>
+    <string name="deint_hint_double">Tải nặng hơn, mượt hơn, hữu ích cho thể thao.</string>
+    <string name="deint_hint_w3fdif">Tải vừa phải. Biến thể tốc độ gấp đôi mượt hơn và nặng hơn.</string>
+    <string name="deint_hint_estdif">Tải cao. Hãy thử trên thiết bị của bạn.</string>
+    <string name="deint_hint_nnedi">Tải rất cao. Thường quá chậm cho TV HD trực tiếp.</string>
+    <string name="deint_hint_kernel">Thứ tự trường cố định. Nếu chuyển động giật, hãy chọn phương pháp khác.</string>
+    <string name="deint_hint_phosphor">Có thể để lại vệt chuyển động.</string>
+    <string name="deint_hint_ivtc">Chỉ phim có pulldown 3:2, không dành cho TV trực tiếp thông thường.</string>
+    <string name="deint_hint_x">Tải nhẹ đến vừa. Một số hình ảnh có thể dùng phương pháp khác.</string>
+    <string name="deint_low_override">Chế độ tiết kiệm điện đang dùng %1$s. Lựa chọn của bạn vẫn được lưu.</string>
+    <string name="deint_failure">Không thể áp dụng phương pháp đó. Hãy thử Tự động hoặc phương pháp khác.</string>
+</resources>

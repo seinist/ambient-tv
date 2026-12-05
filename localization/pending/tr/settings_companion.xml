@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Cihazları eşleştirin, TV’nizi kontrol edin, hesapları ve ayarları aktarın ve bağlantıları yapılandırın.</string>
+    <string name="settings_companion_devices">Cihazlar ve uzaktan kumanda</string>
+    <string name="settings_companion_receiver">Bu TV’de bağlantılara izin ver</string>
+    <string name="settings_companion_receiver_hint">Eşleştirilmiş cihazlar Ambient TV açıkken bağlanabilir.</string>
+    <string name="settings_companion_transfer">Hesapları ve ayarları aktar</string>
+    <string name="settings_companion_transfer_hint">Hesapları, ayarları veya menü seslerini gönderin; alıcı cihaz içe aktarmayı onaylar.</string>
+    <string name="settings_companion_network">Kullanılabilirlik ve ağ</string>
+    <string name="settings_companion_select_device">Cihaz bağlantısı: eşleştirilmiş bir cihaz seçin. Değişiklikleri burada “Bağlantıyı kaydet” ile uygulayın.</string>
+</resources>

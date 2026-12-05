@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">Sıradaki</string>
+    <string name="next_up_panel_autoplay">Otomatik oynatma</string>
+    <string name="next_up_panel_on">Açık</string>
+    <string name="next_up_panel_off">Kapalı</string>
+    <string name="next_up_panel_dialog">İletişim kutusunu göster</string>
+    <string name="next_up_panel_style">Düzen</string>
+    <string name="next_up_panel_style_classic">Klasik</string>
+    <string name="next_up_panel_style_minimal">Minimal</string>
+</resources>

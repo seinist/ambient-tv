@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">Los filtros de imagen se desactivan para Dolby Vision a fin de conservar su procesamiento nativo y sus metadatos dinámicos.</string>
+    <string name="image_media3_source_hdr">Los filtros de imagen actuales de Media3 admiten SDR. Permanecen desactivados para vídeo HDR.</string>
+    <string name="image_media3_source_protected">Esta pista de vídeo está protegida por DRM. Los efectos de imagen no están disponibles.</string>
+    <string name="image_media3_source_unknown_color">No se pudo detectar el formato de color SDR. Los efectos de imagen permanecen desactivados.</string>
+    <string name="image_media3_source_waiting">Esperando los detalles de la pista de vídeo para comprobar qué efectos de imagen están disponibles.</string>
+    <string name="image_media3_effects_failed">Los efectos de imagen se desactivaron tras un error. Se han conservado tus filtros seleccionados.</string>
+    <string name="image_media3_filter_budget_detail">Se omite %1$s: %2$d × %3$d a unos %4$s fps exige demasiado para este filtro.</string>
+    <string name="image_media3_scaler_fallback">%1$s: se usa %3$s en lugar de %2$s para este vídeo. Se conserva el ajuste seleccionado.</string>
+    <string name="image_media3_reconstruction_reduced">SSimSuperRes está inactivo para esta carga de procesamiento de vídeo. Se conserva el ajuste seleccionado.</string>
+    <string name="image_media3_antiring_reduced">Reducción de halos: seleccionado %1$d%%, aplicado %2$d%% con %3$s.</string>
+    <string name="image_media3_sigmoid_reduced">El escalado sigmoide no está disponible con el procesamiento de imagen actual. Se conserva tu selección.</string>
+    <string name="image_media3_stage_not_applied">%1$s está inactivo para este vídeo. Se conserva el ajuste seleccionado.</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">Reducción de ruido</string>
+</resources>

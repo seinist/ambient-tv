@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Transférer les données</string>
+    <string name="sync_no_devices">Aucun appareil associé. Associez d’abord les deux appareils.</string>
+    <string name="sync_accounts">Comptes et sources uniquement</string>
+    <string name="sync_all">Paramètres + comptes et sources</string>
+    <string name="sync_sounds">Sons du menu uniquement</string>
+    <string name="sync_select_all">Tout sauf WireGuard</string>
+    <string name="sync_select_none">Tout désélectionner</string>
+    <string name="sync_save_first">Enregistrez d’abord les paramètres en attente. La configuration enregistrée est transférée.</string>
+    <string name="sync_waiting">En attente de confirmation sur l’appareil destinataire.</string>
+    <string name="sync_profiles_omitted">Les profils d’image des titres et séries étaient trop volumineux pour le transfert et restent sur cet appareil ; l’appareil destinataire conserve les siens.</string>
+    <string name="sync_another">Autre transfert</string>
+</resources>

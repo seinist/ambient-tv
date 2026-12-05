@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_open_to_retry">Άνοιξε το πρόγραμμα αναπαραγωγής για να συνεχίσεις.</string>
+    <string name="offline_playback_open_player">Άνοιγμα προγράμματος αναπαραγωγής</string>
+</resources>

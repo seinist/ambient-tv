@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">Cài đặt hiển thị</string>
+    <string name="settings_level_simple">Đơn giản</string>
+    <string name="settings_level_advanced">Nâng cao</string>
+    <string name="settings_level_expert">Chuyên gia</string>
+</resources>

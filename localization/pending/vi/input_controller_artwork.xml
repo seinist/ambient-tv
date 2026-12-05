@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Hình minh họa tay cầm</string>
+    <string name="input_controller_artwork_credit">Hình minh họa tay cầm của Kieran McClung.</string>
+    <string name="input_controller_artwork_details">Nguồn, thay đổi và giấy phép</string>
+    <string name="input_controller_artwork_modifications">Các đường dẫn SVG gốc được chuyển thành vector Android với lề đã cắt, giữ nguyên tỷ lệ và dùng màu chủ đề.</string>
+</resources>

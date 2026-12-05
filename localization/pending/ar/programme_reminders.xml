@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">تشغيل الآن</string>
+    <string name="programme_reminder_snooze">تذكير بعد 5 دقائق</string>
+    <string name="programme_reminder_manage">إدارة التذكيرات</string>
+    <string name="programme_reminder_empty">لا توجد تذكيرات</string>
+    <string name="programme_reminder_status_due">حان موعد التذكير</string>
+    <string name="programme_reminder_smarttube">تذكيرات SmartTube</string>
+    <string name="programme_reminder_scheduled_hint">حلّ وقت البدء المجدول؛ يُتحقق من التوفر عند طلب التشغيل.</string>
+    <string name="programme_reminder_home">إظهار التذكيرات على الرئيسية</string>
+    <string name="programme_reminder_row">مجدول</string>
+    <string name="programme_reminder_ready">جاهز للتشغيل</string>
+    <string name="programme_reminder_auto_play">التشغيل تلقائيًا</string>
+    <string name="programme_reminder_auto_play_hint">يبدأ عند تأكيد التوفر أثناء فتح التطبيق. إذا حان موعد عدة تذكيرات، يطلب التأكيد أولًا.</string>
+    <string name="schedule_playback">جدولة</string>
+    <string name="schedule_edit">تعديل الجدول</string>
+    <string name="schedule_save">حفظ الجدول</string>
+    <string name="schedule_today">اليوم</string>
+    <string name="schedule_tomorrow">غدًا</string>
+    <string name="schedule_date">التاريخ</string>
+    <string name="schedule_hour">الساعة</string>
+    <string name="schedule_minute">الدقيقة</string>
+    <string name="schedule_restart">البدء من البداية</string>
+    <string name="schedule_weekly">التكرار أسبوعيًا</string>
+    <string name="schedule_duration">مدة التشغيل المخطط لها</string>
+    <string name="schedule_end">النهاية المقدّرة: %1$s</string>
+    <string name="schedule_conflict">يتداخل مع جدول آخر. لن تعمل عمليات البدء التلقائي في الوقت نفسه.</string>
+    <string name="schedule_future">اختر وقتًا في المستقبل.</string>
+    <string name="schedule_failed">لم يُحفظ الجدول. تغير المصدر أو الحساب، أو امتلأت مساحة التخزين.</string>
+    <string name="schedule_remind_end">التذكير عند نهاية جلسة اللعب</string>
+    <string name="schedule_session_end_title">انتهى وقت اللعب المخطط له: %1$s</string>
+</resources>
