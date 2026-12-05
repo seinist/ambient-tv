@@ -34,6 +34,7 @@ class GameSelectionCoordinatorTest {
         var wake: suspend (String) -> Boolean = { true }
         var checks = 0
         var wakes = 0
+        var moduleAvailable = true
         var launchOffers = 0
         val details = mutableListOf<LibraryGame>()
         val started = mutableListOf<LibraryGame>()
@@ -58,6 +59,7 @@ class GameSelectionCoordinatorTest {
         val coordinator = GameSelectionCoordinator(
             scope, origin = { page }, source = { source }, lookup = { lookup(it) },
             needsWake = { checks++; needsWake(it) }, wake = { wakes++; wake(it) },
+            playbackAvailable = { moduleAvailable },
             onNewSelection = { intents.begin() },
             openDetails = { details += it },
             launch = { selected, complete ->
@@ -74,6 +76,22 @@ class GameSelectionCoordinatorTest {
             coordinator.cancel()
             return intents.begin(keepPlaybackRequest)
         }
+    }
+
+    @Test fun missingFrontendDoesNotWakeNasForScheduledGame() = runTest {
+        val f = Fixture(this, network = true)
+        f.moduleAvailable = false
+        f.needsWake = { true }
+        f.coordinator.playScheduled(f.game.fileId, fresh = false)
+        runCurrent()
+        assertEquals(GameSelectionPhase.FAILED, f.coordinator.state.value?.phase)
+        assertEquals(0, f.checks)
+        assertEquals(0, f.wakes)
+        assertTrue(f.started.isEmpty())
+        f.moduleAvailable = true
+        f.coordinator.playPending(allowWake = true)
+        runCurrent()
+        assertEquals(listOf(f.game), f.started)
     }
 
     @Test fun testLaunchSurvivesWakeConsentAndDoesNotChangeTheNextRegularLaunch() = runTest {
