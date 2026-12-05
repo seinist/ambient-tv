@@ -13,6 +13,7 @@ STUB = r"""
 #include <stdatomic.h>
 #include <pthread.h>
 #include <stdlib.h>
+#include <sys/resource.h>
 typedef uintptr_t VkDevice;
 #define VK_NULL_HANDLE 0
 typedef struct { int unused; } AVHWDeviceContext;
@@ -28,9 +29,9 @@ static void av_buffer_unref(AVBufferRef **p) {
 }
 static int dlclose(void *p){(void)p;return 0;}
 static struct svp_vk_mpv *svp_vk_new_context(void *lib,AVBufferRef *ref,int w,int h,int mode,
-    double source,double target,const AmbientSvpQuality *q)
+    double source,double target,const AmbientSvpQuality *q,bool metadata)
 {
-    (void)lib;(void)w;(void)h;(void)mode;(void)source;(void)target;(void)q;
+    (void)lib;(void)w;(void)h;(void)mode;(void)source;(void)target;(void)q;(void)metadata;
     assert(ref);
     pthread_mutex_lock(&test_lock);
     atomic_fetch_add(&builds,1);
