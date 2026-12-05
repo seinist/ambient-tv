@@ -31,7 +31,7 @@ internal object TelegramEngineLoader {
     private fun load(): Result<Unit> {
         val engine = SystemModule.MONOGRAM
         var external = false
-        return runCatching {
+        return runCatching<Unit> {
             val loaded = SystemModuleHost.loadSelected(engine)
             external = loaded != null
             if (loaded != null) {
