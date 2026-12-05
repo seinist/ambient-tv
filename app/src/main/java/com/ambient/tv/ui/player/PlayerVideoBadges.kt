@@ -70,12 +70,12 @@ internal fun PlayerVideoBadges(
 @Composable
 internal fun PlayerStreamBadges(values: List<String>, svp: com.ambient.tv.ui.player.backend.SvpState? = null,
     hasVideo: Boolean = true) {
-    val parts = playerStreamBadgeParts(values)
+    val parts = playerStreamBadgeParts(values.flatMap { it.split('·') }.filterNot { osdNominalFps(listOf(it)) != null })
     PlayerVideoBadges(dimensions = parts.dimensions, hdrLabel = parts.hdr)
     // Own slot after size/HDR, before codecs, outside the extra-badge limit.
     SvpBadge(svp)
     PlaybackRateBadge(hasVideo = hasVideo, nominalFps = osdNominalFps(values))
-    parts.extras.filterNot { osdNominalFps(listOf(it)) != null }.forEach { MetaBadge(compactStreamBadge(it).uppercase()) }
+    parts.extras.forEach { MetaBadge(compactStreamBadge(it).uppercase()) }
 }
 
 internal const val PLAYER_STREAM_EXTRA_BADGES = 4
