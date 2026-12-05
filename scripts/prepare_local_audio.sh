@@ -6,7 +6,7 @@ check_only=0
 if [[ "${1:-}" == --check ]]; then check_only=1; shift; fi
 build_root="${MPV_BUILD_ROOT:-$root/.native/mpv-android}"
 ready() {
-  local abi arch header lib ref commit marker pins pinned_ref pinned_commit
+  local abi arch header lib ref commit marker pins pinned_ref pinned_commit expected_commit=
   local expected_ref pipeline=0 svp_hash shim_hash patch_hash dir
   pins="$root/gradle/external-versions.properties"
   pinned_ref="$(sed -n 's/^FFMPEG_REF=//p' "$pins")" || return 1
@@ -14,14 +14,10 @@ ready() {
   expected_ref="${MPV_ANDROID_REF:-$(sed -n 's/^MPV_ANDROID_REF=//p' "$pins")}" || return 1
   ref="${FFMPEG_REF:-$pinned_ref}"
   [[ -n "$ref" && -n "$expected_ref" ]] || return 1
-  marker="$root/app/src/main/jniLibs/.mpv-version"
-  [[ -f "$marker" ]] || return 1
-  grep -Fx "mpv_android_ref=$expected_ref" "$marker" >/dev/null || return 1
-  grep -Fx "ffmpeg_ref=$ref" "$marker" >/dev/null || return 1
-  commit="$(sed -n 's/^ffmpeg_commit=//p' "$marker")" || return 1
-  [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || return 1
+  [[ $# -gt 0 ]] || return 1
   if [[ "$ref" == "$pinned_ref" ]]; then
-    [[ "$commit" == "$pinned_commit" ]] || return 1
+    [[ "$pinned_commit" =~ ^[0-9a-f]{40}$ ]] || return 1
+    expected_commit="$pinned_commit"
   fi
   if [[ "${MPV_ENABLE_VULKAN:-1}" == 1 ]]; then pipeline=1; fi
   # Direct Gradle builds must respect the same per-ABI publication contract
@@ -39,6 +35,13 @@ ready() {
       *) return 1 ;;
     esac
     dir="$root/app/src/main/jniLibs/$abi"
+    marker="$dir/.mpv-runtime"
+    [[ -f "$marker" && ! -L "$marker" ]] || return 1
+    commit="$(sed -n 's/^ffmpeg_commit=//p' "$marker")" || return 1
+    [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || return 1
+    # All selected ABIs must be from the same commit, including custom refs.
+    if [[ -z "$expected_commit" ]]; then expected_commit="$commit"; fi
+    [[ "$commit" == "$expected_commit" ]] || return 1
     mpv_runtime_ready "$dir" "$pipeline" "$expected_ref" "$ref" "$commit" \
       "$svp_hash" "$shim_hash" "$patch_hash" || return 1
     for header in libavcodec/avcodec.h libavutil/avutil.h libavutil/audio_fifo.h libavutil/opt.h libswresample/swresample.h; do

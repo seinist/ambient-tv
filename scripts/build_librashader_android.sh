@@ -91,7 +91,7 @@ for abi in "${abis[@]}"; do
     esac
     dest="$OUTPUT/$abi/liblibrashader_capi.so"
     stamp="$OUTPUT/$abi/.librashader-vulkan-pin"
-    expected="$SOURCE_STAMP runtime-vulkan api5 abi2 lto 16k toolchain=$TOOLCHAIN_STAMP"
+    expected="$SOURCE_STAMP runtime-vulkan api5 abi2 lto 16k soname-v1 toolchain=$TOOLCHAIN_STAMP"
     if [[ "${REBUILD_LIBRASHADER:-0}" != 1 ]] &&
         python3 -E "$PUBLISH" cached "$abi" "$dest" "$stamp" "$expected"; then
         echo "Pinned librashader $abi already built"
@@ -109,8 +109,10 @@ for abi in "${abis[@]}"; do
       i686-linux-android) export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$BIN/$clang" ;;
       x86_64-linux-android) export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$BIN/$clang" ;;
     esac
-    cargo build --manifest-path "$WORK/Cargo.toml" -p librashader-capi \
-        --locked --release --target "$target" --no-default-features --features runtime-vulkan
+    cargo rustc --manifest-path "$WORK/Cargo.toml" -p librashader-capi \
+        --locked --release --target "$target" --no-default-features --features runtime-vulkan \
+        -- -C link-arg=-Wl,-soname,liblibrashader_capi.so
+    "$BIN/llvm-readelf" -d "$CARGO_CACHE/$target/release/liblibrashader_capi.so" | grep -Eq 'SONAME.*\[liblibrashader_capi\.so\]'
     python3 -E "$PUBLISH" publish "$abi" "$dest" "$stamp" "$expected" \
         "$CARGO_CACHE/$target/release/liblibrashader_capi.so" "$BIN/llvm-strip" "$BIN/llvm-readelf"
     printf '%s: %s bytes\n' "$abi" "$(stat -c%s "$dest")"

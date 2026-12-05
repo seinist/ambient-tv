@@ -12,7 +12,7 @@ export PATH="$(dirname "$RUSTC_BIN"):$HOME/.cargo/bin:$PATH"
 [[ -z "${CARGO_ENCODED_RUSTFLAGS+x}" ]] || { echo "SVP requires RUSTFLAGS, not CARGO_ENCODED_RUSTFLAGS" >&2; exit 2; }
 export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-z,max-page-size=16384"
 source "$ROOT/scripts/svp_pgo_metadata.sh"
-TOOLCHAIN_KEY="$(rustc --version)|$(<"$ANDROID_NDK_HOME/source.properties")|$RUSTFLAGS|${CARGO_ENCODED_RUSTFLAGS:-}"
+TOOLCHAIN_KEY="$(rustc --version)|$(<"$ANDROID_NDK_HOME/source.properties")|$RUSTFLAGS|${CARGO_ENCODED_RUSTFLAGS:-}|module-soname-v1"
 # Use the Android toolchain's reader; do not silently substitute an unrelated SDK.
 readelf=""
 for candidate in "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-readelf; do
@@ -38,7 +38,8 @@ if (len(header) < (64 if elf_class == 2 else 52)
         or struct.unpack_from("<HHI", header, 16) != (3, machine, 1)):
     sys.exit(f"ERROR: {path}: not a little-endian shared ELF for {abi}")
 PYTHON
-    python3 -E "$ROOT/scripts/check_elf_page_alignment.py" "$readelf" "$binary"
+    python3 -E "$ROOT/scripts/check_elf_page_alignment.py" "$readelf" "$binary" || return 1
+    "$readelf" -d "$binary" | grep -Eq 'SONAME.*\[libambientsvp\.so\]'
 }
 
 # Bind the build key to the exact validated binary, not merely its ELF shape.
@@ -129,7 +130,7 @@ done
 for index in "${!build_abis[@]}"; do
     abi="${build_abis[$index]}"
     RUSTFLAGS="${build_flags[$index]}" cargo ndk --manifest-path "$ROOT/native/ambientsvp/Cargo.toml" -t "$abi" -P 29 \
-        -o "$stage" build --release --locked --lib
+        -o "$stage" rustc --release --locked --lib -- -C link-arg=-Wl,-soname,libambientsvp.so
     [[ -s "$stage/$abi/libambientsvp.so" ]] || { echo "Missing new SVP runtime: $abi" >&2; exit 1; }
     verify_svp_runtime "$stage/$abi/libambientsvp.so" "$abi"
     prune_svp_dep_libs "$stage/$abi"

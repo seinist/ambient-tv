@@ -31,11 +31,12 @@ DEPS="$BUILDSCRIPTS/deps"
 [[ -f "$EXTERNAL_VERSIONS" ]] || fail "missing $EXTERNAL_VERSIONS"
 
 fetch_tarball() (
-  local dir="$1" url="$2" file expected actual target stage installed=0
+  local dir="$1" url="$2" file expected actual target stage retained installed=0
   file="$(basename "$url")"
   expected="$(external_version "MPV_DEP_SHA256_$file")" || fail "missing or duplicate SHA-256 pin for $file"
   [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || fail "missing or invalid SHA-256 pin for $file"
   target="$DEPS/$dir"
+  retained="$BUILDSCRIPTS/source-archives/$file"
   if [[ -L "$target" || ( -e "$target" && ! -d "$target" ) ]]; then
     fail "invalid dependency directory: $target"
   fi
@@ -44,6 +45,10 @@ fetch_tarball() (
   # be refreshed once; a changed pin must never reuse the previous sources.
   if [[ -f "$target/.ambient-archive-sha256" && ! -L "$target/.ambient-archive-sha256" &&
         "$(<"$target/.ambient-archive-sha256")" == "$expected" ]]; then
+    if [[ "${MPV_RETAIN_SOURCE_ARCHIVES:-0}" == 1 ]]; then
+      [[ -f "$retained" && ! -L "$retained" ]] || fail "missing original source archive for $dir; use a fresh dependency checkout"
+      [[ "$(sha256sum "$retained" | cut -d ' ' -f1)" == "$expected" ]] || fail "retained source archive checksum mismatch: $file"
+    fi
     return 0
   fi
   [[ "$MODE" != verify ]] || fail "unverified cached archive for $dir; run prefetch first"
@@ -66,6 +71,11 @@ fetch_tarball() (
   tar -xf "$stage/archive" -C "$stage/source" --strip-components=1
   rm -f -- "$stage/source/.ambient-archive-sha256"
   printf '%s\n' "$expected" > "$stage/source/.ambient-archive-sha256"
+  if [[ "${MPV_RETAIN_SOURCE_ARCHIVES:-0}" == 1 ]]; then
+    [[ ! -L "$BUILDSCRIPTS/source-archives" ]] || fail "invalid source archive directory"
+    mkdir -p "$BUILDSCRIPTS/source-archives"
+    mv -f -- "$stage/archive" "$retained"
+  fi
   if [[ -d "$target" ]]; then mv "$target" "$stage/previous"; fi
   mv "$stage/source" "$target"
   installed=1

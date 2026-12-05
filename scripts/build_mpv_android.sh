@@ -205,7 +205,21 @@ sed -i 's/-Dmanpage-build=disabled.*/-Dmanpage-build=disabled -Dvulkan=disabled/
 # Apply changed options to existing Meson directories as well as fresh ones.
 sed -i 's/meson setup \$build /meson setup $build --reconfigure /; s/--reconfigure --reconfigure/--reconfigure/' \
   "$BUILDSCRIPTS/scripts/libplacebo.sh" "$BUILDSCRIPTS/scripts/mpv.sh"
-MPV_ANDROID_ABIS="${MPV_ANDROID_ABIS:-arm64 armv7l x86 x86_64}"
+# Accept the Android ABI names used by Gradle and the upstream architecture names.
+read -r -a requested_abis <<< "${MPV_ANDROID_ABIS:-arm64 armv7l x86 x86_64}"
+selected_arches=()
+for requested in "${requested_abis[@]}"; do
+  case "$requested" in
+    arm64|arm64-v8a) arch=arm64 ;;
+    armv7l|armeabi-v7a) arch=armv7l ;;
+    x86|x86_64) arch="$requested" ;;
+    *) echo "Invalid MPV architecture: $requested" >&2; exit 2 ;;
+  esac
+  [[ " ${selected_arches[*]} " != *" $arch "* ]] || { echo "Duplicate MPV architecture: $arch" >&2; exit 2; }
+  selected_arches+=("$arch")
+done
+(( ${#selected_arches[@]} > 0 )) || { echo "No MPV ABI selected" >&2; exit 2; }
+MPV_ANDROID_ABIS="${selected_arches[*]}"
 . "$ROOT_DIR/scripts/mpv_ndk_toolchain.sh"
 mpv_ndk_resolve "$BUILDSCRIPTS" "$ANDROID_API" $MPV_ANDROID_ABIS
 NDK_DIR="$MPV_NDK_DIR"
