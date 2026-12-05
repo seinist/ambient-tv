@@ -1,6 +1,16 @@
 package com.ambient.tv.ui.common
 
 import android.app.Application
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,7 +55,8 @@ class CompactPlaybackFooterTest {
     private var chosen by mutableStateOf("advanced")
     private var backCount = 0
 
-    private fun mount(value: String = "Erweitert") {
+    private fun mount(value: String = "Erweitert", rows: Int = 1, simpleRows: Int = rows,
+                      extraOptions: Int = 0, scrollable: Boolean = true) {
         rule.setContent {
             // The compact selector is used by player-owned settings panels. Model that
             // actual host here; the standalone drawer entrance/exit is covered separately.
@@ -57,11 +68,13 @@ class CompactPlaybackFooterTest {
                     RightSidePanel(
                         title = "Wiedergabe",
                         onBack = { backCount++ },
+                        scrollable = scrollable,
                         footerStart = {
                             PlayerDropUpSelector(
                                 label = "Einstellungsumfang",
                                 value = if (chosen == "advanced") value else "Einfach",
-                                options = listOf("simple" to "Einfach", "advanced" to value, "expert" to "Experte"),
+                                options = listOf("simple" to "Einfach", "advanced" to value, "expert" to "Experte") +
+                                    (0 until extraOptions).map { "extra:$it" to "Option $it" },
                                 selectedKey = chosen,
                                 modifier = Modifier.fillMaxWidth().testTag("scope-in-footer"),
                                 compactFooter = true,
@@ -69,12 +82,150 @@ class CompactPlaybackFooterTest {
                             )
                         },
                     ) {
-                        TvActionButton("Video", onClick = {}, modifier = Modifier.fillMaxWidth())
+                        repeat(if (chosen == "simple") simpleRows else rows) { index ->
+                            TvActionButton("Video $index", onClick = {}, modifier = Modifier.fillMaxWidth()
+                                .height(60.dp).testTag("setting:$index"))
+                        }
                     }
                 }
             }
         }
         rule.waitForIdle()
+    }
+
+    private fun press(code: Int, repeat: Int = 0) {
+        rule.runOnUiThread {
+            rule.activity.dispatchKeyEvent(AndroidKeyEvent(0L, 0L, AndroidKeyEvent.ACTION_DOWN, code, repeat))
+            rule.activity.dispatchKeyEvent(AndroidKeyEvent(0L, 0L, AndroidKeyEvent.ACTION_UP, code, 0))
+        }
+        rule.waitForIdle()
+    }
+
+    private fun level() = rule.onNodeWithContentDescription("Einstellungsumfang: Erweitert", useUnmergedTree = true)
+    private fun back() = rule.onNode(hasText(rule.activity.getString(R.string.back)) and hasClickAction())
+    private fun setting(index: Int) = rule.onNodeWithTag("setting:$index")
+
+    @Test fun footerHasDirectHorizontalAndVerticalRoutesWithoutOverflow() {
+        mount()
+        setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        setting(0).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_LEFT)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT, repeat = 1)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        back().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        back().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_LEFT)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(0).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        level().assertIsFocused()
+    }
+
+    @Test fun emptyBodyStartsOnTheSafeLeadingActionRatherThanBack() {
+        mount(rows = 0)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        back().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_LEFT)
+        level().assertIsFocused()
+        rule.runOnIdle { assertEquals(0, backCount) }
+    }
+
+    @Test fun nonScrollablePanelUsesTheSameFooterContract() {
+        mount(scrollable = false)
+        setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(0).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(0).assertIsFocused()
+    }
+
+    @Test fun newerHorizontalInputCancelsPendingDownBoundaryMove() {
+        mount()
+        setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.runOnUiThread {
+            // The body checks its vertical boundary after a frame. A later Left in
+            // that same frame must supersede Down, rather than move to the footer.
+            listOf(AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_DPAD_LEFT).forEach { code ->
+                rule.activity.dispatchKeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, code))
+                rule.activity.dispatchKeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_UP, code))
+            }
+        }
+        rule.waitForIdle()
+        setting(0).assertIsFocused()
+    }
+
+    @Test fun overflowScrollbarDoesNotSkipTheLeadingFooterAction() {
+        mount(rows = 24)
+        setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        setting(0).assertIsFocused()
+        // The multi-action root stops at the top; it no longer parks focus and wraps
+        // asynchronously into the opposite edge of the body.
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(0).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        val scrollbar = rule.onNodeWithContentDescription(rule.activity.getString(R.string.common_scrollbar))
+        scrollbar.assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        scrollbar.assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_LEFT)
+        setting(0).assertIsFocused()
+        // The last row is composed in the regular scroll column; requesting its focus
+        // brings it into view without changing the panel's footer state.
+        setting(23).performSemanticsAction(SemanticsActions.RequestFocus)
+        setting(23).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        back().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_LEFT)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(23).assertIsFocused()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun longSelectorScrollbarCannotEscapeToTheParentFooter() {
+        mount(extraOptions = 40)
+        setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_CENTER)
+        val option = rule.onNodeWithText("Experte")
+        option.performSemanticsAction(SemanticsActions.RequestFocus)
+        option.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        val scrollbar = rule.onNodeWithContentDescription(rule.activity.getString(R.string.common_scrollbar))
+        scrollbar.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        scrollbar.assertIsFocused()
+        rule.runOnIdle { assertEquals(0, backCount) }
+    }
+
+    @Test fun shrinkingSettingsLevelRetainsFooterAndReturnsToAnExistingRow() {
+        mount(rows = 24, simpleRows = 1)
+        setting(23).performSemanticsAction(SemanticsActions.RequestFocus)
+        setting(23).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_CENTER)
+        rule.onNodeWithText("Einfach").performClick()
+        rule.mainClock.advanceTimeBy(400L)
+        rule.waitForIdle()
+        rule.runOnIdle { assertEquals("simple", chosen) }
+        rule.onNodeWithContentDescription("Einstellungsumfang: Einfach", useUnmergedTree = true).assertIsFocused()
+        setting(23).assertDoesNotExist()
+        rule.onNodeWithContentDescription(rule.activity.getString(R.string.common_scrollbar)).assertDoesNotExist()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(0).assertIsFocused()
     }
 
     @Test fun levelAndBackFitBesideEachOtherWithNoPanelGrowth() {

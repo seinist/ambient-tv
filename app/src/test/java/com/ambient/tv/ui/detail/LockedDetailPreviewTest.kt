@@ -17,6 +17,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import com.ambient.tv.connectivity.ConnectivityOverview
+import com.ambient.tv.connectivity.NetworkOverview
+import com.ambient.tv.connectivity.NetworkStatus
+import com.ambient.tv.connectivity.NetworkTransport
+import com.ambient.tv.notifications.ConnectionStatusUiState
+import com.ambient.tv.notifications.LocalConnectionStatusUi
+import org.junit.After
 import com.ambient.tv.R
 import com.ambient.tv.data.local.ClockSettings
 import com.ambient.tv.domain.model.CastMember
@@ -38,6 +48,81 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, qualifiers = "w1280dp-h720dp-land-mdpi")
 class LockedDetailPreviewTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @After fun resetNetwork() = NetworkOverview.publish(ConnectivityOverview())
+
+    @Test fun networkBeforeClockReturnsToRetryEvenWhileChecking() = auditNetworkReturn(ClockSettings.NETWORK_ICON_BEFORE)
+
+    @Test fun networkAfterClockReturnsToRetryEvenWhileChecking() = auditNetworkReturn(ClockSettings.NETWORK_ICON_AFTER)
+
+    private fun auditNetworkReturn(slot: String) {
+        val checking = mutableStateOf(false)
+        val status = ConnectionStatusUiState()
+        NetworkOverview.publish(ConnectivityOverview(NetworkStatus(NetworkTransport.WIFI, internet = true)))
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalHandheldUi provides false,
+                LocalClockSettings provides ClockSettings(display = ClockSettings.DISPLAY_EVERYWHERE, networkIcon = slot),
+                LocalConnectionStatusUi provides status,
+            ) {
+                AmbientTvTheme {
+                    LockedDetailPreview(item(), checking.value, removed = false,
+                        onRetry = { checking.value = true }, onBack = {}, onOpenSettings = {})
+                }
+            }
+        }
+        rule.waitForIdle()
+        val retry = rule.onNode(hasText(rule.activity.getString(R.string.offline_detail_retry)) and hasClickAction())
+        retry.assertIsFocused()
+        val network = rule.onNodeWithTag("network-status-icon")
+        network.performSemanticsAction(SemanticsActions.RequestFocus)
+        network.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        retry.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        val busy = rule.onNode(hasText(rule.activity.getString(R.string.offline_detail_checking)) and hasClickAction())
+        busy.assertIsFocused()
+        network.performSemanticsAction(SemanticsActions.RequestFocus)
+        network.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.runOnIdle {
+            org.junit.Assert.assertTrue(status.isDetailsOpen)
+            status.closeDetails()
+        }
+        network.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        busy.assertIsFocused()
+        // If the user last selected Back on the card, the header must restore that exact action.
+        busy.performKeyInput { pressKey(Key.DirectionRight) }
+        val back = rule.onNode(hasText(rule.activity.getString(R.string.back)) and hasClickAction() and !hasTestTag("utility-header-back"))
+        back.assertIsFocused()
+        network.performSemanticsAction(SemanticsActions.RequestFocus)
+        network.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        back.assertIsFocused()
+    }
+
+    @Test fun networkReturnFallsBackToRetryWhenWakeActionDisappears() {
+        val canWake = mutableStateOf(true)
+        NetworkOverview.publish(ConnectivityOverview(NetworkStatus(NetworkTransport.WIFI, internet = true)))
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalHandheldUi provides false,
+                LocalClockSettings provides ClockSettings(display = ClockSettings.DISPLAY_OFF),
+                LocalConnectionStatusUi provides ConnectionStatusUiState(),
+            ) {
+                AmbientTvTheme {
+                    LockedDetailPreview(item(), checking = false, removed = false, canWake = canWake.value,
+                        onRetry = {}, onBack = {}, onOpenSettings = {}, onPlayWhenReady = {})
+                }
+            }
+        }
+        rule.waitForIdle()
+        val wake = rule.onNode(hasText(rule.activity.getString(R.string.offline_wake)) and hasClickAction())
+        wake.performSemanticsAction(SemanticsActions.RequestFocus)
+        wake.assertIsFocused()
+        val network = rule.onNodeWithTag("network-status-icon")
+        network.performSemanticsAction(SemanticsActions.RequestFocus)
+        network.assertIsFocused()
+        rule.runOnIdle { canWake.value = false }
+        network.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        rule.onNode(hasText(rule.activity.getString(R.string.offline_detail_retry)) and hasClickAction()).assertIsFocused()
+    }
 
     @Test fun cachedMetadataIsReadableButNoPlaybackPeopleOrCollectionActionsExist() {
         val checking = mutableStateOf(false)

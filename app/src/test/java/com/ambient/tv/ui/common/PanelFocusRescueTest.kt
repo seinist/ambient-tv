@@ -7,6 +7,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PanelFocusRescueTest {
+    @Test fun panelOriginIsCapturedBeforeExitAndNotLostByLaterBlur() {
+        val memory = PanelReturnOrigin<Any>()
+        val first = Any()
+        val second = Any()
+        memory.focused(first)
+        memory.focused(second)
+        memory.blurred(first) // Delayed focus-loss event from the previous control.
+        memory.capture(10L)
+        memory.blurred(second)
+        assertTrue(memory.target(10L) === second)
+        assertTrue(memory.matches(10L))
+    }
+
+    @Test fun changedViewportInvalidatesSavedLeafAndGroupRestoration() {
+        val memory = PanelReturnOrigin<Any>()
+        val row = Any()
+        assertFalse(memory.matches(0L))
+        memory.focused(row)
+        memory.capture(10L)
+        memory.blurred(row)
+        assertNull(memory.target(11L))
+        assertFalse(memory.matches(11L))
+        // An intentional return to the original viewport may restore its origin.
+        assertTrue(memory.target(10L) === row)
+    }
+
+    @Test fun disposedOrUnmarkedControlCannotRestoreAnOlderLeaf() {
+        val memory = PanelReturnOrigin<Any>()
+        val row = Any()
+        memory.focused(row)
+        memory.capture(10L)
+        memory.detached(row)
+        assertNull(memory.target(10L))
+        memory.focused(row)
+        memory.blurred(row) // A control without registration now owns focus.
+        memory.capture(10L)
+        assertNull(memory.target(10L))
+    }
+
     @Test fun retryRunsForTheTimeWindowNotAFrameCount() {
         val start = 1_000_000_000L
         assertTrue(focusRetryWithin(start, start + 599_000_000L))
