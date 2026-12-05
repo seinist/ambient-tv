@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">Для этого фильтра требуется нативный вывод Vulkan. Пока он не активен, отображается исходное изображение.</string>
+    <string name="game_shader_hdr_guided">Экспериментальная реконструкция с учётом HDR. Исходные цвета HDR остаются отдельным эталоном; модель не обучалась непосредственно на HDR.</string>
+    <string name="game_shader_pack_pixel_accurate">Масштабирование с точностью до пикселя</string>
+    <string name="game_shader_pack_pixel_art">Масштабирование пиксельной графики</string>
+    <string name="game_shader_pack_general">Общее и 3D-масштабирование</string>
+    <string name="game_shader_pack_neural">Нейросетевое масштабирование</string>
+    <string name="game_shader_pack_interpolation">Интерполяция</string>
+    <string name="game_shader_pack_classic">Классические пиксельные фильтры</string>
+    <string name="game_shader_pack_vulkan_only">Только Vulkan</string>
+    <string name="game_shader_pack_optional">Необязательно</string>
+    <string name="game_shader_pack_test_output">Проверить вывод Vulkan</string>
+    <string name="game_shader_pack_test_output_hint">Возобновите игру, чтобы проверить выбранный фильтр перед включением полноэкранного вывода.</string>
+    <string name="game_shader_pack_use_native">Использовать вывод Vulkan</string>
+    <string name="game_shader_pack_use_native_hint">При возобновлении воспроизведения показывает проверенный нативный фильтр на весь экран.</string>
+    <string name="game_shader_pack_native_unavailable">Нативный вывод недоступен для текущего фильтра и настроек экрана.</string>
+</resources>

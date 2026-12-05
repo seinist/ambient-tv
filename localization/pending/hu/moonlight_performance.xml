@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">Renderelési visszahívások</string>
+    <string name="moonlight_perf_released_fps">Dekóderkimenet</string>
+    <string name="moonlight_perf_rtt">Hálózati RTT</string>
+    <string name="moonlight_perf_target_fps">Célütem</string>
+    <string name="moonlight_perf_received_fps">Fogadott képkockák</string>
+    <string name="moonlight_perf_network_gap">Hálózati képkockahiányok</string>
+    <string name="moonlight_perf_input_rejected">Elutasított bemenet / időszak</string>
+    <string name="moonlight_perf_output_discarded">Eldobott kimenet / időszak</string>
+    <string name="moonlight_perf_rtt_variance">RTT-variancia</string>
+    <string name="moonlight_perf_underruns">Hangpufferhiány / időszak</string>
+    <string name="moonlight_perf_decoder">Dekóder</string>
+    <string name="moonlight_perf_input_path">Dekóderbemenet</string>
+    <string name="moonlight_perf_assembly">Képkocka-összeállítás p95</string>
+    <string name="moonlight_perf_release">Dekóderfelszabadítás p95</string>
+    <string name="moonlight_perf_presentation">Renderelési visszahívás p95</string>
+    <string name="moonlight_perf_dispatch">Bemenet továbbítása p95</string>
+    <string name="moonlight_perf_video_queue">Videósor (képkockák)</string>
+    <string name="moonlight_perf_input_queue">Bemeneti sor</string>
+    <string name="moonlight_perf_audio_queue">Becsült hangsor</string>
+    <string name="moonlight_perf_output_discard_share">Eldobott dekóderkimenet aránya</string>
+    <string name="moonlight_perf_callback_deficit">Renderelési visszahívások ütemhiánya</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">Callback kết xuất</string>
+    <string name="moonlight_perf_released_fps">Đầu ra bộ giải mã</string>
+    <string name="moonlight_perf_rtt">RTT mạng</string>
+    <string name="moonlight_perf_target_fps">Nhịp mục tiêu</string>
+    <string name="moonlight_perf_received_fps">Khung hình nhận được</string>
+    <string name="moonlight_perf_network_gap">Khoảng trống khung hình mạng</string>
+    <string name="moonlight_perf_input_rejected">Đầu vào bị từ chối / khoảng thời gian</string>
+    <string name="moonlight_perf_output_discarded">Đầu ra bị loại bỏ / khoảng thời gian</string>
+    <string name="moonlight_perf_rtt_variance">Phương sai RTT</string>
+    <string name="moonlight_perf_underruns">Thiếu dữ liệu âm thanh / khoảng thời gian</string>
+    <string name="moonlight_perf_decoder">Bộ giải mã</string>
+    <string name="moonlight_perf_input_path">Đầu vào bộ giải mã</string>
+    <string name="moonlight_perf_assembly">Lắp ráp khung hình p95</string>
+    <string name="moonlight_perf_release">Giải phóng bộ giải mã p95</string>
+    <string name="moonlight_perf_presentation">Callback kết xuất p95</string>
+    <string name="moonlight_perf_dispatch">Gửi đầu vào p95</string>
+    <string name="moonlight_perf_video_queue">Hàng đợi video (khung hình)</string>
+    <string name="moonlight_perf_input_queue">Hàng đợi đầu vào</string>
+    <string name="moonlight_perf_audio_queue">Hàng đợi âm thanh ước tính</string>
+    <string name="moonlight_perf_output_discard_share">Tỷ lệ đầu ra bộ giải mã bị loại bỏ</string>
+    <string name="moonlight_perf_callback_deficit">Thiếu hụt nhịp callback kết xuất</string>
+</resources>

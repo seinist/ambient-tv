@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">Αυτό το φίλτρο απαιτεί εγγενή έξοδο Vulkan. Μέχρι να ενεργοποιηθεί, εμφανίζεται η αρχική εικόνα.</string>
+    <string name="game_shader_hdr_guided">Πειραματική ανακατασκευή καθοδηγούμενη από HDR. Τα αρχικά χρώματα HDR παραμένουν ξεχωριστή αναφορά· το μοντέλο δεν εκπαιδεύτηκε εγγενώς σε HDR.</string>
+    <string name="game_shader_pack_pixel_accurate">Κλιμάκωση με ακρίβεια pixel</string>
+    <string name="game_shader_pack_pixel_art">Αναβάθμιση ανάλυσης pixel art</string>
+    <string name="game_shader_pack_general">Γενική και 3D αναβάθμιση ανάλυσης</string>
+    <string name="game_shader_pack_neural">Νευρωνική αναβάθμιση ανάλυσης</string>
+    <string name="game_shader_pack_interpolation">Παρεμβολή</string>
+    <string name="game_shader_pack_classic">Κλασικά φίλτρα pixel</string>
+    <string name="game_shader_pack_vulkan_only">Μόνο Vulkan</string>
+    <string name="game_shader_pack_optional">Προαιρετικό</string>
+    <string name="game_shader_pack_test_output">Δοκιμή εξόδου Vulkan</string>
+    <string name="game_shader_pack_test_output_hint">Συνέχισε το παιχνίδι για να δοκιμάσεις το επιλεγμένο φίλτρο πριν ενεργοποιήσεις την έξοδο πλήρους οθόνης.</string>
+    <string name="game_shader_pack_use_native">Χρήση εξόδου Vulkan</string>
+    <string name="game_shader_pack_use_native_hint">Εμφανίζει το επαληθευμένο εγγενές φίλτρο σε πλήρη οθόνη όταν συνεχίζεται η αναπαραγωγή.</string>
+    <string name="game_shader_pack_native_unavailable">Η εγγενής έξοδος δεν είναι διαθέσιμη για το τρέχον φίλτρο και τις ρυθμίσεις οθόνης.</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">استدعاءات التصيير</string>
+    <string name="moonlight_perf_released_fps">خرج مفكك الترميز</string>
+    <string name="moonlight_perf_rtt">زمن RTT للشبكة</string>
+    <string name="moonlight_perf_target_fps">الإيقاع المستهدف</string>
+    <string name="moonlight_perf_received_fps">الإطارات المستلمة</string>
+    <string name="moonlight_perf_network_gap">فجوات إطارات الشبكة</string>
+    <string name="moonlight_perf_input_rejected">إدخالات مرفوضة / فترة</string>
+    <string name="moonlight_perf_output_discarded">مخرجات مستبعدة / فترة</string>
+    <string name="moonlight_perf_rtt_variance">تباين RTT</string>
+    <string name="moonlight_perf_underruns">نفاد مخزن الصوت / فترة</string>
+    <string name="moonlight_perf_decoder">مفكك الترميز</string>
+    <string name="moonlight_perf_input_path">دخل مفكك الترميز</string>
+    <string name="moonlight_perf_assembly">تجميع الإطارات p95</string>
+    <string name="moonlight_perf_release">تحرير مفكك الترميز p95</string>
+    <string name="moonlight_perf_presentation">استدعاء التصيير p95</string>
+    <string name="moonlight_perf_dispatch">إرسال الإدخال p95</string>
+    <string name="moonlight_perf_video_queue">طابور الفيديو (إطارات)</string>
+    <string name="moonlight_perf_input_queue">طابور الإدخال</string>
+    <string name="moonlight_perf_audio_queue">طابور الصوت المقدّر</string>
+    <string name="moonlight_perf_output_discard_share">نسبة المخرجات المستبعدة من مفكك الترميز</string>
+    <string name="moonlight_perf_callback_deficit">نقص إيقاع استدعاءات التصيير</string>
+</resources>
