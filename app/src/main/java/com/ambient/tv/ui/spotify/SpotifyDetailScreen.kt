@@ -252,7 +252,7 @@ fun SpotifyDetailScreen(
             },
             onDown = if (!handheld && !state.loading && (!state.offline || state.error != null)) ({
                 rememberFocused(null)
-                runBestEffort { primaryFocus.requestFocus() }
+                runCatching { primaryFocus.requestFocus() }.getOrDefault(false)
             }) else null,
             requestInitialFocus = !handheld && (state.loading || (state.offline && state.error == null)),
             leftNavigatesBack = false,

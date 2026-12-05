@@ -241,6 +241,7 @@ fun DetailScreen(
                 BrowseFocusHoldEntry(false)
                 ReportSidebarContentReady(true)
                 val retryFocus = remember { FocusRequester() }
+                BrowseFocusContentIdentity("detail-error:${viewModel.focusScope}", restoreInitialTarget = true)
                 BrowseFocusInitialTarget("detail:retry")
                 StatePanel(
                     title = stringResource(R.string.detail_load_failed),
@@ -253,7 +254,7 @@ fun DetailScreen(
                 PageUtilityBar(
                     onBack = onBack,
                     onSettings = onOpenSettings,
-                    onDown = { runBestEffort { retryFocus.requestFocus() } },
+                    onDown = { runCatching { retryFocus.requestFocus() }.getOrDefault(false) },
                     leftNavigatesBack = false,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
@@ -399,9 +400,9 @@ internal fun LockedDetailPreview(
     val focus = remember(item.ratingKey) { FocusRequester() }
     val wakeFocus = remember(item.ratingKey) { FocusRequester() }
     val backFocus = remember(item.ratingKey) { FocusRequester() }
-    var lastAction by remember(item.ratingKey) { mutableStateOf(focus) }
+    val lastAction = remember(item.ratingKey) { object { var target = focus } }
     fun actionFocus(requester: FocusRequester): Modifier = Modifier.focusRequester(requester)
-        .onFocusChanged { if (it.isFocused) lastAction = requester }
+        .onFocusChanged { if (it.isFocused) lastAction.target = requester }
     val handheld = LocalHandheldUi.current
     val active = isActiveNavigationDestination()
     val pending = com.ambient.tv.ui.navigation.LocalSidebarContentPending.current
@@ -501,10 +502,9 @@ internal fun LockedDetailPreview(
             onDown = {
                 // The network icon may be far from the reconnect card. Restore a real action,
                 // falling back to the primary action if WOL changed the available controls.
-                if (!runCatching { lastAction.requestFocus() }.getOrDefault(false) &&
-                    !runCatching { focus.requestFocus() }.getOrDefault(false)) {
-                    runBestEffort { backFocus.requestFocus() }
-                }
+                runCatching { lastAction.target.requestFocus() }.getOrDefault(false) ||
+                    runCatching { focus.requestFocus() }.getOrDefault(false) ||
+                    runCatching { backFocus.requestFocus() }.getOrDefault(false)
             },
             leftNavigatesBack = false, modifier = Modifier.align(Alignment.TopCenter))
     }
@@ -1211,6 +1211,7 @@ internal fun DetailContent(
             onDown = {
                 rememberFocused(null)
                 if (heroHasFocusTarget) focusContentFromUtility() else enterPrimaryPending = true
+                true // The row may need layout before the accepted request completes.
             },
             requestInitialFocus = requestUtilityFocus,
             leftNavigatesBack = false,

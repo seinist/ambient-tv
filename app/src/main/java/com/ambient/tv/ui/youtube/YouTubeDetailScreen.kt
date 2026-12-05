@@ -211,6 +211,7 @@ fun YouTubeDetailScreen(
                 body = state.error,
                 actionLabel = stringResource(R.string.home_retry),
                 onAction = viewModel::load,
+                actionModifier = Modifier.focusRequester(primaryFocusRequester),
                 modifier = Modifier.fillMaxSize(),
             )
             else -> {
@@ -328,7 +329,8 @@ fun YouTubeDetailScreen(
         PageUtilityBar(
             onBack = onBack,
             onSettings = onOpenSettings,
-            onDown = if (!state.loading && state.metadata != null && !state.offline) ({ runBestEffort { primaryFocusRequester.requestFocus() } }) else null,
+            onDown = if (!state.loading && (state.metadata == null || !state.offline))
+                ({ runCatching { primaryFocusRequester.requestFocus() }.getOrDefault(false) }) else null,
             requestInitialFocus = state.loading || (state.metadata != null && state.offline),
             leftNavigatesBack = false,
             modifier = Modifier.align(Alignment.TopCenter),

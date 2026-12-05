@@ -140,6 +140,7 @@ fun TelegramPostDetailScreen(
                 kind = BrowseStatusKind.ERROR,
                 actionLabel = stringResource(R.string.home_retry),
                 onAction = { retry++ },
+                actionModifier = Modifier.focusRequester(primaryFocus),
                 modifier = Modifier.fillMaxSize(),
             )
             else -> {
@@ -263,7 +264,7 @@ fun TelegramPostDetailScreen(
             }
         }
         PageUtilityBar(onBack = onBack, onSettings = onOpenSettings,
-            onDown = if (media != null) ({ runBestEffort { primaryFocus.requestFocus() } }) else null,
+            onDown = if (media != null || !loading) ({ runCatching { primaryFocus.requestFocus() }.getOrDefault(false) }) else null,
             leftNavigatesBack = false, modifier = Modifier.align(Alignment.TopCenter))
     }
 }

@@ -75,7 +75,8 @@ fun MoonlightGameDetailScreen(
             game == null -> StatePanel(
                 title = stringResource(R.string.moonlight_title),
                 body = stringResource(R.string.game_detail_missing),
-                actionLabel = stringResource(R.string.back), onAction = onBack, modifier = Modifier.fillMaxSize())
+                actionLabel = stringResource(R.string.back), onAction = onBack,
+                actionModifier = Modifier.focusRequester(primaryFocus), modifier = Modifier.fillMaxSize())
             else -> TvLazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().overlayLazyScrollbar(listState),
@@ -123,7 +124,7 @@ fun MoonlightGameDetailScreen(
             }
         }
         PageUtilityBar(onBack = onBack, onSettings = onOpenSettings,
-            onDown = if (game != null) ({ runBestEffort { primaryFocus.requestFocus() } }) else null,
+            onDown = if (game != null || state.ready) ({ runCatching { primaryFocus.requestFocus() }.getOrDefault(false) }) else null,
             leftNavigatesBack = false, modifier = Modifier.align(Alignment.TopCenter))
     }
     if (showQuitConfirmation) AppDialog(
