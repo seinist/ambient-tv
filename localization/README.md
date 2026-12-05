@@ -4,12 +4,16 @@ Target: 25 UI locale variants for the Android TV launch, as tracked in #767. The
 
 Only English and German are enabled until the full resource catalogue, source strings and device presentation for additional locales are ready. Work in `pending/<tag>/` is genuine translated content, **not shipped Android resources**. Do not copy English fallback text merely to increase coverage.
 
+## Current work
+
+All 23 proposed new locales contain 56 translated navigation/home/search/player/language texts and the 27 entries in the app-update module. These are drafts awaiting full resource coverage and linguistic review, not completed translations.
+
 ## Workflow
 
 1. Run `python3 scripts/check_ui_localization.py --report` for current coverage, and `python3 scripts/check_ui_localization.py --missing es` for untranslated keys and source text. The tool inventories every default values XML (not only strings.xml), including plurals and string arrays, and excludes explicit non-translatable entries.
 2. Add translations to the locale's pending XML files, preserving Android formatting, argument order/indices, markup, plurals and escaped apostrophes. Translate technical descriptions, not brand names, URLs or codec identifiers.
 3. Run the checker and Android resource build; review translations in context on TV, phones and Android Auto. Verify long labels, fonts and navigation, plus RTL layout and focus before enabling Arabic.
-4. Once all required entries exist and are reviewed, move the pending XMLs into the specified Android values qualifier, set enabled in locales.json and add the tag to LanguagePreferences.UI_LANGUAGE_TAGS in the same commit. The gate rejects incomplete new enabled locales and premature packaging of draft locales.
+4. Once all required entries exist and are reviewed, move the pending XMLs into the specified Android values qualifier, set enabled in locales.json and add the tag to LanguagePreferences.UI_LANGUAGE_TAGS in the same commit. The gate rejects incomplete new enabled locales and premature packaging of draft locales. If a reviewed translation intentionally matches the English source (e.g. a codec or brand name), add its exact `type/name` to `reviewed_unchanged` in that locale's catalogue record. This is not a blanket exemption.
 5. Check app language selection, system Auto, Activity recreation, settings backups and companion synchronization. Metadata, audio and subtitle languages stay independent. No runtime network translation or new mandatory service.
 
 For community translators, the pending files are standard Android resource XML and can be maintained using a Git-based Android translation component (e.g. self-hosted Weblate). Do not advertise a language before it is actually enabled in the released APK. Translation drafts need native-speaker review and AAPT/device testing.
