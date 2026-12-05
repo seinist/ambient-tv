@@ -51,7 +51,17 @@ internal fun nextUpProgressFraction(remainingMs: Long, leadSeconds: Int): Float 
  * explains (a seek restarts the bar) is shown as a jump. Presentation only: Next Up itself
  * still starts from the transport clock.
  */
-internal class NextUpCountdownClock(initialRemainingMs: Long) {
+internal class NextUpCountdownClock(
+    initialRemainingMs: Long,
+    /** Differences larger than this are shown at once. */
+    private val snapMs: Double = SNAP_MS,
+    /**
+     * How far past its latest sample the transport is assumed to keep running. A sample that
+     * stops changing (pause without a pause signal, stall) then holds the bar after this much
+     * instead of letting it run on. Unlimited for the Next Up countdown, as before.
+     */
+    private val maxExtrapolationMs: Double = Double.MAX_VALUE,
+) {
     var displayedMs: Double = initialRemainingMs.coerceAtLeast(0L).toDouble()
         private set
     private var sampleMs = initialRemainingMs.coerceAtLeast(0L)
@@ -74,7 +84,7 @@ internal class NextUpCountdownClock(initialRemainingMs: Long) {
 
     /** While paused: hold the bar, unless the sample is far away or the end (then show it). */
     fun hold() {
-        if (sampleMs == 0L || kotlin.math.abs(displayedMs - sampleMs) > SNAP_MS) displayedMs = sampleMs.toDouble()
+        if (sampleMs == 0L || kotlin.math.abs(displayedMs - sampleMs) > snapMs) displayedMs = sampleMs.toDouble()
     }
 
     /** One display frame while the countdown runs; returns the remaining time to show. */
@@ -85,7 +95,7 @@ internal class NextUpCountdownClock(initialRemainingMs: Long) {
         if (previous == UNSET) return displayedMs
         // Compare like with like: the shown value belongs to the previous frame.
         val error = displayedMs - estimateAt(maxOf(previous, sampleAtNanos))
-        if (kotlin.math.abs(error) > SNAP_MS) {
+        if (kotlin.math.abs(error) > snapMs) {
             displayedMs = estimateAt(frameNanos)
             return displayedMs
         }
@@ -97,7 +107,7 @@ internal class NextUpCountdownClock(initialRemainingMs: Long) {
 
     /** The transport's remaining time extrapolated in real time from its latest sample. */
     private fun estimateAt(frameNanos: Long): Double =
-        (sampleMs - (frameNanos - sampleAtNanos) / 1_000_000.0).coerceAtLeast(0.0)
+        (sampleMs - ((frameNanos - sampleAtNanos) / 1_000_000.0).coerceAtMost(maxExtrapolationMs)).coerceAtLeast(0.0)
 
     internal companion object {
         private const val UNSET = Long.MIN_VALUE

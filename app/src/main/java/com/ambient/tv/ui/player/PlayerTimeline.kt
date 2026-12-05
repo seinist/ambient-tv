@@ -263,3 +263,45 @@ internal fun PlayerTimelineTimeText(
         )
     }
 }
+
+/**
+ * The seek bar's fill while it is drawn. Not live (paused, aiming at a seek target, no duration):
+ * exactly [progress]. Live: driven by display frames with [NextUpCountdownClock] counting down
+ * the remaining time, so it moves smoothly between transport samples, never backwards except for
+ * a real jump (more than 1.5 s, a seek), and holds 1.5 s after the last changing sample if the
+ * transport stops without a pause signal. Read it in the draw phase: no recomposition per frame.
+ * Uses the infinite-animation frame clock, so UI tests and "remove animations" settle at once.
+ */
+@Composable
+internal fun rememberSmoothSeekFill(
+    progress: Float,
+    positionMs: Long,
+    durationMs: Long,
+    live: Boolean,
+    key: Any?,
+): androidx.compose.runtime.State<Float> {
+    val fill = remember { androidx.compose.runtime.mutableFloatStateOf(progress) }
+    val running = remember { androidx.compose.runtime.mutableStateOf(false) }
+    val clock = remember(key, durationMs, live) {
+        if (live) NextUpCountdownClock(durationMs - positionMs, snapMs = 1_500.0, maxExtrapolationMs = 1_500.0) else null
+    }
+    androidx.compose.runtime.SideEffect {
+        clock?.sample((durationMs - positionMs).coerceAtLeast(0L))
+        if (clock == null || !running.value) fill.floatValue = progress
+    }
+    LaunchedEffect(clock) {
+        if (clock == null || durationMs <= 0L) return@LaunchedEffect
+        clock.restart()
+        running.value = true
+        try {
+            while (true) {
+                val remaining = androidx.compose.animation.core.withInfiniteAnimationFrameNanos(clock::frame)
+                fill.floatValue = ((durationMs - remaining) / durationMs).toFloat().coerceIn(0f, 1f)
+            }
+        } finally {
+            running.value = false
+        }
+    }
+    return fill
+}
+
