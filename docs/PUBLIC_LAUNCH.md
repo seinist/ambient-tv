@@ -9,6 +9,7 @@ The message: **Simple by default. Powerful by choice.** Independent, free and op
 - [x] Fastlane store descriptions (EN/DE), existing project graphics referenced in the press kit.
 - [x] Independent F-Droid operator setup and license/distribution review checklist.
 - [x] Outreach drafts and demo recording storyboard.
+- [ ] Expand app UI language availability beyond German and English: [international localization workstream #767](https://github.com/seinist/ambient-tv/issues/767). Publish the actual supported language list with the final release; localize store/website materials for completed packs.
 - [ ] Review exact combined APK licensing, dependencies and downloadable core/shader terms. Confirm FOSS-only candidate packaging before submitting to external repositories.
 - [ ] Publish a current reviewed, signed app release with matching update manifest. Existing beta downloads are not evidence of the current source feature set.
 - [ ] Record and publish a real demo video; capture recent game and phone screenshots and verify media artwork rights.
