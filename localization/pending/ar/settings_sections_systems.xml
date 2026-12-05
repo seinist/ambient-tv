@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">المصادر والشبكة</string>
+    <string name="settings_system_tunnel_import">استيراد التهيئة</string>
+    <string name="settings_system_tunnel_status">النفق والحالة</string>
+    <string name="settings_system_server_account">الخوادم وتسجيل الدخول</string>
+    <string name="settings_system_connection_start">الاتصال وبدء التشغيل</string>
+    <string name="settings_system_library_display">المكتبة والمظهر</string>
+    <string name="settings_system_server_access">الخادم والوصول</string>
+    <string name="settings_system_menu_home">القائمة والشاشة الرئيسية</string>
+    <string name="settings_system_live_playback">تشغيل التلفزيون المباشر</string>
+    <string name="settings_system_account_setup">الحساب والإعداد</string>
+    <string name="settings_system_device_playback">الجهاز والتشغيل</string>
+    <string name="settings_system_menu_display">القائمة والمظهر</string>
+    <string name="settings_system_playback">التشغيل</string>
+    <string name="settings_system_menu_start">القائمة وقسم البداية</string>
+    <string name="settings_system_video_quality">جودة الفيديو</string>
+    <string name="settings_system_network_buffer">الشبكة والتخزين المؤقت</string>
+    <string name="settings_system_account_devices">الحساب وربط الأجهزة</string>
+    <string name="settings_system_sources_devices">المصادر والأجهزة</string>
+    <string name="settings_system_wake_servers">إيقاظ الخوادم</string>
+    <string name="settings_system_wake_behaviour">سلوك Wake-on-LAN</string>
+    <string name="settings_system_receiver_identity">المستقبِل واسم الجهاز</string>
+    <string name="settings_system_receiver_access">الوصول والمرسلون الموثوقون</string>
+    <string name="settings_system_connection_pairing">الاتصال والاقتران</string>
+    <string name="settings_system_receiver_background">المستقبِل والبدء في الخلفية</string>
+    <string name="settings_system_connection_network">الاتصال والشبكة</string>
+    <string name="settings_system_wake_device">إيقاظ هذا الجهاز</string>
+    <string name="settings_system_paired_tvs">أجهزة التلفزيون المقترنة</string>
+    <string name="settings_system_device_management">إدارة الجهاز</string>
+    <string name="settings_system_playlists_sources">قوائم التشغيل والمصادر</string>
+    <string name="settings_system_source">المصدر</string>
+    <string name="settings_system_programme_guide">دليل البرامج</string>
+    <string name="settings_system_connection_options">خيارات الاتصال</string>
+</resources>
