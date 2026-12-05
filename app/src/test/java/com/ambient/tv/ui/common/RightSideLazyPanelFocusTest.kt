@@ -213,6 +213,18 @@ class RightSideLazyPanelFocusTest {
         assertEquals(0, favoriteChanges)
     }
 
+    @Test fun heldRightDoesNotSkipScrollbarAfterEntry() {
+        mount(count = 100)
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        focused("favorite:0")
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        scrollbar().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT, repeatCount = 2)
+        scrollbar().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.onNode(hasText(rule.activity.getString(R.string.back)) and hasClickAction()).assertIsFocused()
+    }
+
     @Test fun rightReachesOneScrollbarThenFooterAndPagingReturnsToVisibleContent() {
         mount()
         rule.onAllNodesWithContentDescription(rule.activity.getString(R.string.common_scrollbar)).assertCountEquals(1)

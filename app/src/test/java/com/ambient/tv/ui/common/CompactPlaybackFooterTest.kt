@@ -7,6 +7,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.CompositionLocalProvider
@@ -51,7 +55,7 @@ class CompactPlaybackFooterTest {
     private var chosen by mutableStateOf("advanced")
     private var backCount = 0
 
-    private fun mount(value: String = "Erweitert", rows: Int = 1, simpleRows: Int = rows) {
+    private fun mount(value: String = "Erweitert", rows: Int = 1, simpleRows: Int = rows, extraOptions: Int = 0) {
         rule.setContent {
             // The compact selector is used by player-owned settings panels. Model that
             // actual host here; the standalone drawer entrance/exit is covered separately.
@@ -67,7 +71,8 @@ class CompactPlaybackFooterTest {
                             PlayerDropUpSelector(
                                 label = "Einstellungsumfang",
                                 value = if (chosen == "advanced") value else "Einfach",
-                                options = listOf("simple" to "Einfach", "advanced" to value, "expert" to "Experte"),
+                                options = listOf("simple" to "Einfach", "advanced" to value, "expert" to "Experte") +
+                                    (0 until extraOptions).map { "extra:$it" to "Option $it" },
                                 selectedKey = chosen,
                                 modifier = Modifier.fillMaxWidth().testTag("scope-in-footer"),
                                 compactFooter = true,
@@ -143,6 +148,22 @@ class CompactPlaybackFooterTest {
         level().assertIsFocused()
         press(AndroidKeyEvent.KEYCODE_DPAD_UP)
         setting(23).assertIsFocused()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun longSelectorScrollbarCannotEscapeToTheParentFooter() {
+        mount(extraOptions = 40)
+        setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_CENTER)
+        val option = rule.onNodeWithText("Experte")
+        option.performSemanticsAction(SemanticsActions.RequestFocus)
+        option.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        val scrollbar = rule.onNodeWithContentDescription(rule.activity.getString(R.string.common_scrollbar))
+        scrollbar.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        scrollbar.assertIsFocused()
+        rule.runOnIdle { assertEquals(0, backCount) }
     }
 
     @Test fun shrinkingSettingsLevelRetainsFooterAndReturnsToAnExistingRow() {
