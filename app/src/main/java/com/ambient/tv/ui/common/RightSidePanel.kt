@@ -649,9 +649,12 @@ private fun RightSidePanelChrome(
     val footerFocus = remember { FocusRequester() }
     val footerStartFocus = remember { FocusRequester() }
     val bodyFocus = remember { FocusRequester() }
-    fun enterLeadingFooter(): Boolean = (footerStart != null &&
-        runCatching { footerStartFocus.requestFocus() }.getOrDefault(false)) ||
-        runCatching { footerFocus.requestFocus() }.getOrDefault(false)
+    val enterLeadingFooter = remember(footerStartFocus, footerFocus) {
+        {
+            runCatching { footerStartFocus.requestFocus() }.getOrDefault(false) ||
+                runCatching { footerFocus.requestFocus() }.getOrDefault(false)
+        }
+    }
     fun returnToContent(): Boolean {
         if (bodyReturnFocus?.invoke() == true) return true
         val target = bodyContentFocus ?: bodyFocus
@@ -868,7 +871,7 @@ private fun RightSidePanelChrome(
             // Nested lazy lists route their right-edge shortcut to this panel's own footer.
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalScrollListActionFocus provides if (footerStart != null && !handheld) footerStartFocus else footerFocus,
-                LocalPanelLeadingFooter provides if (footerStart != null && !handheld) ::enterLeadingFooter else null,
+                LocalPanelLeadingFooter provides if (footerStart != null && !handheld) enterLeadingFooter else null,
                 LocalSettingsPresentation provides SettingsPresentation.Panel,
             ) { body() }
             OverlayEdgeFades(canScrollBackward, canScrollForward)

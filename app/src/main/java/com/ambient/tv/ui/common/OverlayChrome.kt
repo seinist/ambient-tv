@@ -184,7 +184,9 @@ private fun InteractiveScrollbar(
             // focus, so its release cannot accidentally close the newly focused option.
             if (event.key == Key.DirectionLeft) {
                 if (event.type == KeyEventType.KeyDown) {
-                    input.horizontalPress = event.key
+                    // A held repeat may have entered the bar from a content row. Only a
+                    // fresh press owns the following release and may leave the scrollbar.
+                    if (event.nativeKeyEvent.repeatCount == 0) input.horizontalPress = event.key
                     scrolling.stop()
                 }
                 if (event.type == KeyEventType.KeyUp && input.horizontalPress == event.key) {
@@ -205,7 +207,9 @@ private fun InteractiveScrollbar(
                 // The Right-down that entered the bar belongs to the list. Its release
                 // must not immediately skip the bar and continue to the footer.
                 if (event.type == KeyEventType.KeyDown) {
-                    input.horizontalPress = event.key
+                    // A held repeat may have entered the bar from a content row. Only a
+                    // fresh press owns the following release and may leave the scrollbar.
+                    if (event.nativeKeyEvent.repeatCount == 0) input.horizontalPress = event.key
                     scrolling.stop()
                 }
                 if (event.type == KeyEventType.KeyUp && input.horizontalPress == event.key) {
