@@ -815,7 +815,7 @@ impl AmbientSvp {
             && last_forwarded.is_some_and(|pts| next_pts > pts);
         // If decoding ran ahead, or a gap/seek intervened, only carry the
         // prepared resources forward. Never output obsolete source pictures.
-        if !contiguous && self.input > 0 || self.stats.bypass_reason != 0 {
+        if (!contiguous && self.input > 0) || self.stats.bypass_reason != 0 {
             self.reset()?;
         }
         // Preparation work is not presented output or a playback sample.
@@ -1176,14 +1176,20 @@ mod async_prepare {
         buffers: mpsc::Receiver<Vec<u8>>,
         sources: mpsc::SyncSender<(Vec<u8>, i64)>,
         last_forwarded: Option<i64>,
+        invalidated: bool,
     }
     impl Prepare {
+        #[cfg(target_os = "android")]
+        pub(super) fn invalidate(&mut self) {
+            if let Some(warm)=self.1.as_mut() { warm.invalidated=true; }
+        }
         pub(super) fn step(&mut self, pts: i64, fill: impl FnOnce(&mut [u8]) -> bool)
             -> Result<Option<AmbientSvp>, ()> {
             let warm = self.1.as_mut().ok_or(())?;
             match self.0.try_recv() {
                 Ok(Some(mut engine)) => {
-                    engine.claim_primed(warm.last_forwarded, pts).map_err(|_| ())?;
+                    engine.claim_primed(if warm.invalidated { None } else { warm.last_forwarded }, pts)
+                        .map_err(|_| ())?;
                     return Ok(Some(engine));
                 }
                 Err(mpsc::TryRecvError::Empty) => (),
@@ -1192,8 +1198,10 @@ mod async_prepare {
             // Only copy when the worker has supplied an already allocated
             // buffer. At most one outstanding copy; no wait or allocation
             // is required on the adapter thread.
-            if let Ok(mut buffer) = warm.buffers.try_recv() {
-                if fill(&mut buffer) { let _ = warm.sources.try_send((buffer, pts)); }
+            if !warm.invalidated {
+                if let Ok(mut buffer) = warm.buffers.try_recv() {
+                    if fill(&mut buffer) { let _ = warm.sources.try_send((buffer, pts)); }
+                }
             }
             warm.last_forwarded = Some(pts);
             Ok(None)
@@ -1257,7 +1265,7 @@ mod async_prepare {
             let _ = send.send(result);
         }).map_err(|_| ())?;
         Ok(Some(Prepare(receive, warm.then_some(WarmState {
-            buffers: buffer_rx, sources: source_tx, last_forwarded: None,
+            buffers: buffer_rx, sources: source_tx, last_forwarded: None, invalidated: false,
         }))))
     }
 
@@ -1354,6 +1362,16 @@ pub unsafe extern "C" fn ambient_svp_prepare_step(
             Err(()) => -1,
         }
     })).unwrap_or(-1)
+}
+
+/// A flush invalidates copied source history but does not interrupt an
+/// in-flight compilation on a compatible device. Claim returns empty history.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_prepare_discontinuity(job:*mut async_prepare::Prepare) {
+    if !job.is_null() {
+        let _=catch_unwind(AssertUnwindSafe(||unsafe{(&mut *job).invalidate()}));
+    }
 }
 
 /// Nonblocking claim. The caller cancels/releases the preparation handle
