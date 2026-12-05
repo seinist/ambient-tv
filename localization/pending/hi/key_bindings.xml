@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_bindings_explanation">कोई क्रिया चुनें, फिर बटन को थोड़ी देर दबाएँ या दबाए रखें। OK असाइनमेंट हटाता है, वापस रद्द करता है। दिशा बटन, OK, वापस, होम और वॉल्यूम अपने मूल काम बनाए रखते हैं। प्लेयर में प्लेयर के बटन सामान्य बटनों से पहले काम करते हैं।</string>
+    <string name="key_bindings_scope_global">हर जगह</string>
+    <string name="key_bindings_scope_player">प्लेयर में</string>
+    <string name="key_bindings_reset">सभी असाइनमेंट हटाएँ</string>
+    <string name="key_binding_none">असाइन नहीं है</string>
+    <string name="key_binding_listening">कोई बटन दबाएँ… (लंबे प्रेस के लिए दबाए रखें)</string>
+    <string name="key_binding_long">%1$s (दबाए रखें)</string>
+    <string name="key_binding_replaced">“%1$s” पहले “%2$s” था और अब “%3$s” है।</string>
+    <string name="key_binding_unavailable">“%1$s” यहाँ उपलब्ध नहीं है।</string>
+    <string name="key_action_start_page">होम पेज</string>
+    <string name="key_action_sidebar">साइडबार खोलें</string>
+    <string name="key_action_open_player">मौजूदा प्लेबैक खोलें</string>
+    <string name="key_action_live_tv">लाइव टीवी</string>
+    <string name="key_action_screensaver">स्क्रीनसेवर शुरू करें</string>
+    <string name="key_action_play_pause">चलाएँ/रोकें</string>
+    <string name="key_action_show_osd">कंट्रोल दिखाएँ</string>
+    <string name="key_action_seek_back">पीछे जाएँ</string>
+    <string name="key_action_seek_forward">आगे जाएँ</string>
+    <string name="key_action_previous_item">पिछला</string>
+    <string name="key_action_next_item">अगला</string>
+    <string name="key_action_subtitles">सबटाइटल</string>
+    <string name="key_action_audio_tracks">ऑडियो ट्रैक</string>
+    <string name="key_name_red">लाल</string>
+    <string name="key_name_green">हरा</string>
+    <string name="key_name_yellow">पीला</string>
+    <string name="key_name_blue">नीला</string>
+    <string name="key_name_channel_up">चैनल +</string>
+    <string name="key_name_channel_down">चैनल −</string>
+    <string name="key_name_menu">मेनू</string>
+    <string name="key_name_space">स्पेस</string>
+    <string name="key_name_digit">बटन %1$d</string>
+</resources>

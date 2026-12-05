@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_bindings_explanation">Kies een actie en druk kort op de toets of houd deze ingedrukt. OK verwijdert de toewijzing, Terug annuleert. De pijlen, OK, Terug, Home en volume behouden hun functie. In de speler hebben spelertoetsen voorrang op algemene toetsen.</string>
+    <string name="key_bindings_scope_global">Overal</string>
+    <string name="key_bindings_scope_player">In de speler</string>
+    <string name="key_bindings_reset">Alle toewijzingen verwijderen</string>
+    <string name="key_binding_none">Niet toegewezen</string>
+    <string name="key_binding_listening">Druk op een toets… (houd ingedrukt voor lang indrukken)</string>
+    <string name="key_binding_long">%1$s (ingedrukt houden)</string>
+    <string name="key_binding_replaced">‘%1$s’ was ‘%2$s’ en is nu ‘%3$s’.</string>
+    <string name="key_binding_unavailable">‘%1$s’ is hier niet beschikbaar.</string>
+    <string name="key_action_start_page">Startpagina</string>
+    <string name="key_action_sidebar">Zijbalk openen</string>
+    <string name="key_action_open_player">Huidige afspeelsessie openen</string>
+    <string name="key_action_live_tv">Live-tv</string>
+    <string name="key_action_screensaver">Schermbeveiliging starten</string>
+    <string name="key_action_play_pause">Afspelen/Pauzeren</string>
+    <string name="key_action_show_osd">Bediening tonen</string>
+    <string name="key_action_seek_back">Terugspringen</string>
+    <string name="key_action_seek_forward">Vooruitspringen</string>
+    <string name="key_action_previous_item">Vorige</string>
+    <string name="key_action_next_item">Volgende</string>
+    <string name="key_action_subtitles">Ondertiteling</string>
+    <string name="key_action_audio_tracks">Audiospoor</string>
+    <string name="key_name_red">Rood</string>
+    <string name="key_name_green">Groen</string>
+    <string name="key_name_yellow">Geel</string>
+    <string name="key_name_blue">Blauw</string>
+    <string name="key_name_channel_up">Zender +</string>
+    <string name="key_name_channel_down">Zender −</string>
+    <string name="key_name_menu">Menu</string>
+    <string name="key_name_space">Spatie</string>
+    <string name="key_name_digit">Toets %1$d</string>
+</resources>

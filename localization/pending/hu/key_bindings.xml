@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_bindings_explanation">Válassz műveletet, majd nyomd meg röviden vagy tartsd lenyomva a gombot. Az OK eltávolítja a hozzárendelést, a Vissza megszakítja. A nyilak, az OK, a Vissza, a Kezdőlap és a hangerő megtartják funkciójukat. A lejátszóban a lejátszó saját gombjai elsőbbséget élveznek az általánosakkal szemben.</string>
+    <string name="key_bindings_scope_global">Mindenhol</string>
+    <string name="key_bindings_scope_player">A lejátszóban</string>
+    <string name="key_bindings_reset">Összes hozzárendelés eltávolítása</string>
+    <string name="key_binding_none">Nincs hozzárendelve</string>
+    <string name="key_binding_listening">Nyomj meg egy gombot… (hosszú nyomáshoz tartsd lenyomva)</string>
+    <string name="key_binding_long">%1$s (nyomva tartás)</string>
+    <string name="key_binding_replaced">„%1$s” korábban „%2$s” volt, most „%3$s”.</string>
+    <string name="key_binding_unavailable">„%1$s” itt nem érhető el.</string>
+    <string name="key_action_start_page">Kezdőlap</string>
+    <string name="key_action_sidebar">Oldalsáv megnyitása</string>
+    <string name="key_action_open_player">Aktuális lejátszás megnyitása</string>
+    <string name="key_action_live_tv">Élő tévé</string>
+    <string name="key_action_screensaver">Képernyőkímélő indítása</string>
+    <string name="key_action_play_pause">Lejátszás/Szünet</string>
+    <string name="key_action_show_osd">Vezérlők megjelenítése</string>
+    <string name="key_action_seek_back">Ugrás vissza</string>
+    <string name="key_action_seek_forward">Ugrás előre</string>
+    <string name="key_action_previous_item">Előző</string>
+    <string name="key_action_next_item">Következő</string>
+    <string name="key_action_subtitles">Feliratok</string>
+    <string name="key_action_audio_tracks">Hangsáv</string>
+    <string name="key_name_red">Piros</string>
+    <string name="key_name_green">Zöld</string>
+    <string name="key_name_yellow">Sárga</string>
+    <string name="key_name_blue">Kék</string>
+    <string name="key_name_channel_up">Csatorna +</string>
+    <string name="key_name_channel_down">Csatorna −</string>
+    <string name="key_name_menu">Menü</string>
+    <string name="key_name_space">Szóköz</string>
+    <string name="key_name_digit">%1$d gomb</string>
+</resources>

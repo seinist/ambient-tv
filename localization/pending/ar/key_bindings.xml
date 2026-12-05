@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_bindings_explanation">اختر إجراءً، ثم اضغط على الزر ضغطة قصيرة أو مطوّلة. يزيل OK التعيين، ويلغي الرجوع العملية. تحتفظ أزرار الاتجاهات وOK والرجوع والرئيسية ومستوى الصوت بوظائفها. في المشغل تكون الأولوية لأزرار المشغل على الأزرار العامة.</string>
+    <string name="key_bindings_scope_global">في كل مكان</string>
+    <string name="key_bindings_scope_player">في المشغل</string>
+    <string name="key_bindings_reset">إزالة جميع التعيينات</string>
+    <string name="key_binding_none">غير معيّن</string>
+    <string name="key_binding_listening">اضغط على زر… (اضغط مطولًا لتعيين ضغطة مطوّلة)</string>
+    <string name="key_binding_long">%1$s (ضغط مطوّل)</string>
+    <string name="key_binding_replaced">كان «%1$s» معيّنًا إلى «%2$s» وأصبح «%3$s».</string>
+    <string name="key_binding_unavailable">«%1$s» غير متاح هنا.</string>
+    <string name="key_action_start_page">الصفحة الرئيسية</string>
+    <string name="key_action_sidebar">فتح الشريط الجانبي</string>
+    <string name="key_action_open_player">فتح التشغيل الحالي</string>
+    <string name="key_action_live_tv">التلفزيون المباشر</string>
+    <string name="key_action_screensaver">بدء شاشة التوقف</string>
+    <string name="key_action_play_pause">تشغيل/إيقاف مؤقت</string>
+    <string name="key_action_show_osd">إظهار عناصر التحكم</string>
+    <string name="key_action_seek_back">تخطي للخلف</string>
+    <string name="key_action_seek_forward">تخطي للأمام</string>
+    <string name="key_action_previous_item">السابق</string>
+    <string name="key_action_next_item">التالي</string>
+    <string name="key_action_subtitles">الترجمة</string>
+    <string name="key_action_audio_tracks">مسار الصوت</string>
+    <string name="key_name_red">أحمر</string>
+    <string name="key_name_green">أخضر</string>
+    <string name="key_name_yellow">أصفر</string>
+    <string name="key_name_blue">أزرق</string>
+    <string name="key_name_channel_up">القناة +</string>
+    <string name="key_name_channel_down">القناة −</string>
+    <string name="key_name_menu">القائمة</string>
+    <string name="key_name_space">مسافة</string>
+    <string name="key_name_digit">الزر %1$d</string>
+</resources>
