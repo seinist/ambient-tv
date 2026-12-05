@@ -18,7 +18,21 @@ The message: **Simple by default. Powerful by choice.** Independent, free and op
 - [ ] Verify site deployment, mobile/TV usability and indexing; optionally register Google Search Console or a privacy-friendly webmaster tool without adding tracking scripts.
 - [ ] Publish community announcements individually after reviewing the venue's current self-promotion rules.
 
+## Release-day runbook
+
+1. Merge the reviewed website/launch change before the release. Check the deployed GitHub Pages site on phone, desktop and TV. Keep preview APKs clearly labelled.
+2. Finish the app release's license and FOSS packaging review. Build the final release through [Build release](github-releases.md) with the existing key and an increased versionCode. Do not publish a draft automatically.
+3. Review the APKs and matching update.json, release notes, checksums and install/update path. Confirm that the release's actual features match the public description.
+4. In GitHub Releases publish the approved app release as a **regular, latest** release, with a v-prefixed numeric tag and a title starting with `Ambient TV [version]`. Do not mark separate cores or shaders as latest. The website will switch to the new app release automatically and Obtainium's prepared final-release filter will select it.
+5. Check the website in a fresh browser session and verify all offered download links and the matching ABI on actual devices. Check the built-in updater and the Obtainium import on a device.
+6. Finalize the store changelog with the real release versionCode and changes. Publish only verified current screenshots/video and reviewed press materials. Then post the announcements and submit eligible listings.
+7. For an independent F-Droid feed, follow [FOSS distribution](FOSS_DISTRIBUTION.md) after the signed APK and signing/index host are ready; validate the endpoint and fingerprint before adding a public link.
+
+The final APK remains a separate release decision; this preparation neither creates nor publishes one.
+
 ## Community approach
+
+See [venue-specific drafts and directory listing](COMMUNITY_LAUNCH.md).
 
 Start with FOSS and self-hosting audiences; tailor each message and disclose maintainer affiliation. Post one useful demonstration and invite feedback rather than repeatedly posting links. Use official links only. Review each community's rules.
 

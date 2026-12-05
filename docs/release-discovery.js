@@ -3,7 +3,7 @@
   "use strict";
   const repo = "seinist/ambient-tv";
   const base = "https://github.com/" + repo + "/releases/";
-  const assetPattern = /^ambient-tv-(?:arm64|armv7|x86_64|x86|universal)-[A-Za-z0-9._-]+\.apk$/;
+  const assetPattern = /^ambient-tv-(?:arm64|armv7|x86_64|x86|universal)-[0-9][A-Za-z0-9._-]*\.apk$/;
   function normalize(release) {
     if (!release || release.draft !== false || typeof release.tag_name !== "string" ||
         !/^v\d[\w.-]*$/.test(release.tag_name) ||

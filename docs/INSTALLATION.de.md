@@ -21,10 +21,10 @@ Entscheidend ist die ABI des Betriebssystems, nicht allein der Prozessor. Per AD
 
 Der aktuelle Quellcode enthält einen Updater mit signaturgeprüften APKs unter Einstellungen → Über → App-Updates. Automatische Prüfung ist optional. Er setzt ein kompatibles veröffentlichtes APK und dessen `update.json` voraus; ältere Releases enthalten diese Funktion möglicherweise noch nicht. Alternativ die passende APK des nächsten App-Releases installieren oder [Obtainium](https://github.com/ImranR98/Obtainium) nutzen.
 
-In Obtainium `https://github.com/seinist/ambient-tv` hinzufügen, automatische ABI-Filterung aktivieren, sofern verfügbar, und folgenden APK-Dateinamensfilter setzen:
+Sobald ein finales App-Release veröffentlicht ist, kannst du den vorkonfigurierten Obtainium-Link auf der [Installationsseite](https://seinist.github.io/ambient-tv/?lang=de#install) nutzen (Bestätigung erforderlich) oder die Einstellungen manuell setzen. In Obtainium `https://github.com/seinist/ambient-tv` hinzufügen, automatische ABI-Filterung aktivieren, sofern verfügbar, und folgenden APK-Dateinamensfilter setzen:
 
 ```regex
-^ambient-tv-(arm64|armv7|x86_64|x86|universal)-.*\.apk$
+^ambient-tv-(arm64|armv7|x86_64|x86|universal)-[0-9][A-Za-z0-9._-]*\.apk$
 ```
 
 Falls ein Release-Titelfilter angeboten wird, für künftige reguläre Releases `^Ambient TV [0-9]` verwenden und die Vorschau kontrollieren; ältere Titel können abweichen. Nur App-Releases mit passenden APKs wählen. Wenn die automatische Erkennung scheitert, Installationsseite oder manuelle Release-Auswahl nutzen. [Obtainium-Quellenoptionen](https://wiki.obtainium.imranr.dev/sources/).

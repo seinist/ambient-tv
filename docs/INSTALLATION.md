@@ -21,10 +21,10 @@ The operating system ABI, not just the processor, determines compatibility. With
 
 Current source includes an updater that verifies the APK signature and checks the published manifest under Settings → About → App updates. Automatic checking is optional. This requires a compatible published APK and its `update.json`; older releases may not contain the updater or manifest. Alternatively, download the matching APK from the next app release or use [Obtainium](https://github.com/ImranR98/Obtainium).
 
-In Obtainium, add `https://github.com/seinist/ambient-tv`, enable automatic ABI filtering where available, and set the APK filename filter to:
+Once a final app release is published, use the preconfigured Obtainium button on the [installation page](https://seinist.github.io/ambient-tv/#install) (confirmation required), or configure it manually. In Obtainium, add `https://github.com/seinist/ambient-tv`, enable automatic ABI filtering where available, and set the APK filename filter to:
 
 ```regex
-^ambient-tv-(arm64|armv7|x86_64|x86|universal)-.*\.apk$
+^ambient-tv-(arm64|armv7|x86_64|x86|universal)-[0-9][A-Za-z0-9._-]*\.apk$
 ```
 
 If the installed Obtainium version provides a release-title filter, use `^Ambient TV [0-9]` for future regular app releases and inspect its preview; historical titles may differ. Choose app releases containing matching APK assets, not core/shader releases. If automatic discovery fails, use the website or manual release page instead. [Obtainium source options](https://wiki.obtainium.imranr.dev/sources/).

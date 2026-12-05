@@ -20,6 +20,7 @@ test("normalizes real app assets and rejects components, drafts and external lin
   assert.equal(normalize(valid).assets.length, 4);
   assert.equal(normalize(release("cores-1", ["ambient-tv-arm64-1.0.apk"])), null);
   assert.equal(normalize(release("v1.0", ["shader-pack.zip"])), null);
+  assert.equal(normalize(release("v1.0", ["ambient-tv-arm64-unsigned-1.0.apk","ambient-tv-debug-1.0.apk"])), null);
   assert.equal(normalize({...valid, draft:true}), null);
   assert.equal(normalize({...valid, html_url:"https://example.com"}), null);
   assert.equal(normalize({...valid, assets:[{...valid.assets[0], browser_download_url:"https://example.com/app.apk"}]}), null);

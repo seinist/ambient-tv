@@ -18,6 +18,8 @@ const T = {
     install_intro: "Lade die offizielle APK von GitHub herunter. Wähle die von deinem Android-Gerät unterstützte Architektur, kein separates Core- oder Shader-Archiv.",
     apk_button: "App-Release öffnen",
     release_fallback: "Vorabversion als Ersatzlink: v1.0.0-beta. Das finale Release erscheint hier nach Veröffentlichung. Release-Hinweise beachten.",
+    obtainium_button: "Finale Releases in Obtainium hinzufügen",
+    obtainium_get: "Obtainium installieren",
     feature_boundary: "Die Funktionen beschreiben den aktuellen Projektstand. Welche Funktionen deine APK enthält, steht in den Release-Hinweisen.",
     all_releases: "Alle Releases",
     install_guide: "Installation und Updates",
