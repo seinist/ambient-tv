@@ -45,5 +45,5 @@ raw POM candidates, missing POM list, native APK and notice inventory, source
 manifest and a license-review.json containing actual dependency findings.
 binding.json hashes the review report along with the other evidence.
 No automated green build means legal clearance. Unknown components must not
-be silently assigned a permissive license. Source acquisition and verification
-for all non-Moonlight parts and practical device validation remain open.
+be silently assigned a permissive license. The scope of release acceptance includes source acquisition and verification
+for all non-Moonlight parts and practical hardware checks; this report does not establish their completion.

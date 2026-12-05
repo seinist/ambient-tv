@@ -35,5 +35,5 @@ This does **not** promise faster FPS on a particular device. Full GLES/Vulkan
 frame handoff elimination, glFinish removal, async frame slots, Slang
 ImageView/Framebuffer caching and replacing the GLSurfaceView EGL swap still
 require owner-tracked Android AHardwareBuffer and SurfaceFlinger synchronization,
-TV timing traces and device testing. An unproven fence completion must never
+TV timing traces and hardware measurements. An unproven fence completion must never
 cause an in-flight Vulkan resource to be reused or freed.

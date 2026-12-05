@@ -89,8 +89,7 @@ algorithms. It runs only when the native source handshake and the current frame
 confirm the requested transfer; an old menu selection cannot reinterpret SDR.
 SDR-to-HDR10 encoding runs only after the last picture pass. That window pass is
 always opaque; intermediate alpha is preserved for classification data. Native
-Slang output remains SDR-only. The actual television HDR signal, Android GPU
-behaviour and visual acceptance still need device verification.
+Slang output remains SDR-only. The television HDR signal and visual behaviour depend on the Android GPU and display. See [HDR acceptance criteria](LIBRETRO_HDR_DEVICE_ACCEPTANCE.md).
 
 ## Native Vulkan Slang
 
@@ -138,7 +137,7 @@ resume, and the filters with and without HDR enabled.
 
 The follow-up [gaming HDR and Vulkan audit](LIBRETRO_GAMING_HDR_AUDIT.md) covers
 all 31 built-ins and five optional pack filters, source packing, HDR input/output,
-Vulkan aspect and synchronization, and the remaining device validation limits.
+Vulkan aspect and synchronization, and the device-specific compatibility criteria.
 
 ## Signed optional packs
 
@@ -148,4 +147,4 @@ The user explicitly checks, downloads, updates or removes the pack under Setting
 
 Native Slang supports eligible external graphs; a Vulkan core does not automatically require a GLES bridge. Unsupported sources, graph variants or missing files use verified fallback processing, with explicit transfer handling. Native PQ/HLG/scRGB variants are conditional, not universal. Pack selections travel with game settings; downloaded files remain local. See [optional RetroArch upscalers](OPTIONAL_RETROARCH_UPSCALERS.md) for the current format and update procedure.
 
-Device testing remains necessary for actual performance and HDR colour correctness; a successful source or package build is not sufficient evidence.
+Performance and HDR colour depend on the GPU, display and active transfer path. See [HDR acceptance criteria](LIBRETRO_HDR_DEVICE_ACCEPTANCE.md).

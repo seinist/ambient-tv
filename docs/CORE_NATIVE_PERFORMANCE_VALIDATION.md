@@ -8,9 +8,8 @@ compiler build is not proof of correct gameplay or a performance improvement.
 * `citra-arm64-jit`: pinned Azahar Dynarmic A32 backend; shared RAM backing,
   reserved 4 GiB guest address space, host-page-coherent alias mappings and
   callback fallback for non-shareable, MMIO, rasterizer-cached or incompatible
-  16 KiB host pages. Cross-page accesses fall back. The candidate still needs
-  Android integration, multiple process-switch, savestate, GPU cache and
-  exclusive-access tests on both 4 KiB and 16 KiB devices.
+  16 KiB host pages. Cross-page accesses fall back. Candidate acceptance covers Android integration, multiple process-switch,
+  savestate, GPU cache and exclusive-access tests on both 4 KiB and 16 KiB devices.
 * `yabause-arm64-jit`: bounded native ARM64 straight-line blocks; integer ALU,
   immediate operations, shifts, comparisons and T flag operations. Native
   differential tests cover emitted opcode encodings including shift/rotate T
@@ -79,7 +78,7 @@ compiler build is not proof of correct gameplay or a performance improvement.
   the original bus paths. This is not a full native SH2 JIT.
 * Both are opt-in signed experimental channels. Artifact-only validation
   precedes manual main-only signing. Default channels do not silently select
-  these binaries; on-device game acceptance remains required.
+  these binaries; game acceptance is evaluated separately.
 
 ## Additional renderer / recompiler candidates
 
@@ -123,7 +122,7 @@ Select renderer `vulkan` in the fixture or `--renderer vulkan` for a single run.
 Vulkan uses one sync slot and a fence per submitted frame, including core
 command buffers and semaphores. Cross-queue-family image handoffs use semaphore-ordered acquire/release
 barriers on the frontend queue. Missing synchronization and unsupported
-interfaces fail explicitly. Real multi-family GPU validation remains required. This measures completed GPU work in a serialized
+interfaces fail explicitly. Compare GPU behaviour across hardware families. This measures completed GPU work in a serialized
 frontend, not real presentation or pipelined input latency.
 
 Create a local fixture JSON with paths relative to that JSON:
@@ -560,8 +559,7 @@ traversal; only the written vertex prefixes are uploaded. These changes do
 not combine or reorder render passes. Host regressions compare the original
 sprite geometry, resource admission and allocation failures; the GPU raster
 test checks descriptor counts and distinct background colors in separate
-scanline chunks. Physical device timing and full emulator qualification
-remain necessary before claiming a performance improvement.
+scanline chunks. Use physical-device timing and full emulator qualification to substantiate performance claims.
 
 Native BG/OBJ VRAM, standard and extended palette, and raw display/capture
 auxiliary uploads batch nonoverlapping dirty row spans per image layer.

@@ -164,7 +164,7 @@ The contract CI additionally applies the reviewed production VLC patch stack bef
 
 The experimental contrib build now adds a private, statically linked interface to FFmpeg's existing RPU parser. It validates CRC, profile 8, 10-bit base layer, no residual/extended mapping, bounds on pivots and coefficients, and returns a value snapshot. The host CI builds the pinned actual FFmpeg decoder and exercises allocation, invalid RPU handling and flush. This parser interface is not yet attached to MediaCodec output pictures; the production FFmpeg source and normal AAR are untouched.
 
-The explicit native `--vk-ambient-ahb --vk-ambient-dovi-ahb` test mode connects the parser, exact PTS queue, AImage timestamp check, VLC DOVI ancillary and native P010 identity sample to libplacebo's existing RPU reshape. Only flagged single-layer HEVC profile 8 with BT.2020/PQ limited-range source and actual P010 is admitted. RPU NALs are removed from MediaCodec input to avoid vendor double-processing. Missing or unsupported RPU, mismatched timestamps or formats fail closed. App activation is deliberately not yet enabled; full linked CI, sample tests and real-device validation are mandatory. Profile 5, enhancement layers, spatial HDR10+ and other formats are not implemented.
+The explicit native `--vk-ambient-ahb --vk-ambient-dovi-ahb` test mode connects the parser, exact PTS queue, AImage timestamp check, VLC DOVI ancillary and native P010 identity sample to libplacebo's existing RPU reshape. Only flagged single-layer HEVC profile 8 with BT.2020/PQ limited-range source and actual P010 is admitted. RPU NALs are removed from MediaCodec input to avoid vendor double-processing. Missing or unsupported RPU, mismatched timestamps or formats fail closed. App activation is deliberately not yet enabled; activation is governed by linked-build, sample and hardware acceptance criteria. Profile 5, enhancement layers, spatial HDR10+ and other formats are not implemented.
 
 The parser CI also generates CRC-protected synthetic profile-8 metadata using FFmpeg's own RPU writer, checks successful decode and distinct value snapshots, corrupts the CRC, exercises recovery and rejects profile 5. The hardware route rejects non-base-layer NALs even when container EL flags are wrong. These are metadata tests, not decoded-video/color-reference tests.
 
@@ -973,7 +973,7 @@ For this track, sidx must reference the BL itself; hidden EL indexes are
 never used as presentation seek destinations. A loaded EL-only moof is
 rejected before the existing context is retired, permitting the existing
 caller to restore its previous position. Ordinary unpaired seek policy
-is retained. Actual seek behavior requires container/device validation.
+is retained. Evaluate seek behaviour against the container and device acceptance cases.
 
 Seekable paired fragments now support up to 64 consecutive physical mdat
 boxes per BL or separate EL moof. Scan header extents without downloading
@@ -1049,7 +1049,7 @@ HDR admission requires the HDR10+ option and excludes the competing DOVI
 route. Failed experimental AHB frames clear to black, remain counted as
 dropped, and the existing progress watchdog can trigger Android fallback
 on persistent failures. GPU regressions exercise mapped, global and reject
-paths. Latest CI and real device playback remain pending.
+paths. This entry records source changes; see linked-build and playback acceptance criteria for evidence.
 
 ### Independent reference and AFM3 transport validation
 

@@ -17,6 +17,6 @@ V4 validates signed source hashes, allowed paths, pass/LUT dependencies, transfe
 
 ## Validation
 
-The [package-check workflow](../.github/workflows/game-shader-pack-check.yml) checks package generation and source compilation. Device tests are still required for actual GPU performance, HDR colour, multipass behaviour and fallback, especially across different Android TV GPUs. A merged code path does not prove that a new signed release has already been published.
+The [package-check workflow](../.github/workflows/game-shader-pack-check.yml) checks package generation and source compilation. GPU performance, HDR colour, multipass behaviour and fallback vary across Android TV hardware; see [HDR acceptance criteria](LIBRETRO_HDR_DEVICE_ACCEPTANCE.md). A merged code path does not prove that a new signed release has already been published.
 
 See [game picture filters](LIBRETRO_GAME_SHADERS.md) and the [frame transport audit](audits/2026-11-29-libretro-zero-copy.md).

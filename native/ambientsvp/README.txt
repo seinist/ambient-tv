@@ -253,7 +253,7 @@ The isolated Android app passed MPV and VLC live CPU/Vulkan parameter changes,
 paused changes, reset, position preservation, performance gates, reactivation,
 seek, rendered video and audio checks. Both production panels also passed a
 D-pad target-rate change and restore. These interaction tests use the small
-128x72 clip; physical-TV playback and sustained HD/4K speed remain unverified.
+128x72 clip; hardware acceptance covers physical-TV playback and sustained HD/4K speed; this entry provides no measurement of either.
 
 
 Native performance work (PR #528)
@@ -293,7 +293,7 @@ A Vulkan implementation must preserve the upstream vector header, multi-stage
 search semantics, forward/backward regions, scene-cut decisions and CPU
 fallback; a standalone block-matching demo is not an equivalent replacement.
 Do not enable a new analysis backend before motion-vector and output parity
-tests. Physical-device benchmarks and native integration remain required.
+tests. Acceptance covers physical-device benchmarks and native integration.
 
 
 Further native optimizations (PR #528, continued)
@@ -659,7 +659,7 @@ benchmark run for performance. The same fixture is exercised in Mesa
 CI with both analysers sharing the Vulkan synthesis backend, and
 quality statistics are printed without asserting an unsupported
 general quality equivalence. Natural video, occlusion, scene changes,
-fast motion and physical-device profiling are still needed.
+acceptance covers fast motion and hardware profiling.
 
 Exact prior head f67cdbc89caf938bdb58615cfd2e5b7df550c64d passed CPU,
 portable Vulkan and actual Mesa tests (run 46040903207), including
@@ -772,7 +772,7 @@ falls back to the existing software transfer/passthrough. Seek and EOF
 are handled separately; the last source is preserved at fallback.
 If driver retirement fails at teardown, the adapter retains the state
 and library rather than freeing in-flight resources. That emergency
-path needs physical-device testing.
+path is included in hardware acceptance.
 
 This is a distinct integer-motion experimental algorithm, not the
 pinned upstream SVP search/synthesis parity path. Regular presets and

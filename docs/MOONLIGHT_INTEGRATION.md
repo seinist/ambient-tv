@@ -305,7 +305,7 @@ Test on a paired Foundation host with clipboard text enabled, including
 Unicode/newline, 4096-byte boundary, empty/invalid messages, page/background
 exit, reconnect, hostile unsupported kinds and a regular Sunshine host.
 A successful ENet send is not a host clipboard acknowledgment. Device
-interop and performance testing remain required; no physical success claimed.
+interoperability and performance are evaluated using the acceptance matrix; this entry records implementation evidence.
 
 ## Experimental block-model input (2026-11-29)
 
