@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">Képmemória</string>
+    <string name="settings_image_cache_hint">Memóriahely a borítóképeknek. Nagyobb értéknél visszagörgetéskor több kép marad betöltve.</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">Automatikus (%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">A nagyon nagy értékek instabillá tehetik az alkalmazást gyengébb tévéken.</string>
+    <string name="settings_image_cache_usage">Használatban: %1$d / %2$d MB</string>
+    <string name="settings_card_images_1080">Borítóképek 1080p felbontásban</string>
+    <string name="settings_card_images_1080_hint">4K képernyőkön akár négyszer több borítóképet tárol a memóriában. A borítóképek kissé kevésbé élesek.</string>
+</resources>

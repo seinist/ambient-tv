@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">الإطارات المفقودة في العينة: %1$s من الإطارات المتوقعة</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · الهدف %2$s</string>
+    <string name="player_frame_drop_measured_fps">الإخراج %1$s FPS · المفقودة %2$s</string>
+    <string name="player_frame_drop_history_title">الإطارات المفقودة · %1$d ث</string>
+    <string name="player_frame_drop_history_estimated">تقديري</string>
+    <string name="player_frame_drop_history_now">الآن</string>
+    <string name="player_frame_drop_history_age">−%1$d ث</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

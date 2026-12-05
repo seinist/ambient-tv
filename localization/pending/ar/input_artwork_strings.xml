@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">أعلى</string>
+    <string name="input_artwork_down">أسفل</string>
+    <string name="input_artwork_left">يسار</string>
+    <string name="input_artwork_right">يمين</string>
+    <string name="input_artwork_space">مسافة</string>
+    <string name="input_artwork_power">الطاقة</string>
+    <string name="input_artwork_menu">القائمة</string>
+    <string name="input_artwork_home">الرئيسية</string>
+    <string name="input_artwork_back">رجوع</string>
+    <string name="input_artwork_play_pause">تشغيل/إيقاف مؤقت</string>
+    <string name="input_artwork_red">أحمر</string>
+    <string name="input_artwork_green">أخضر</string>
+    <string name="input_artwork_yellow">أصفر</string>
+    <string name="input_artwork_blue">أزرق</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">Kimaradt képkockák a mintában: a várt képkockák %1$s része</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · Cél %2$s</string>
+    <string name="player_frame_drop_measured_fps">Kimenet %1$s FPS · Kimaradt %2$s</string>
+    <string name="player_frame_drop_history_title">Kimaradt képkockák · %1$d mp</string>
+    <string name="player_frame_drop_history_estimated">Becsült</string>
+    <string name="player_frame_drop_history_now">Most</string>
+    <string name="player_frame_drop_history_age">−%1$d mp</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">Omhoog</string>
+    <string name="input_artwork_down">Omlaag</string>
+    <string name="input_artwork_left">Links</string>
+    <string name="input_artwork_right">Rechts</string>
+    <string name="input_artwork_space">Spatie</string>
+    <string name="input_artwork_power">Aan/uit</string>
+    <string name="input_artwork_menu">Menu</string>
+    <string name="input_artwork_home">Start</string>
+    <string name="input_artwork_back">Terug</string>
+    <string name="input_artwork_play_pause">Afspelen/pauzeren</string>
+    <string name="input_artwork_red">Rood</string>
+    <string name="input_artwork_green">Groen</string>
+    <string name="input_artwork_yellow">Geel</string>
+    <string name="input_artwork_blue">Blauw</string>
+</resources>

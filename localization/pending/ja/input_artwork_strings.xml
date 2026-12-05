@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">上</string>
+    <string name="input_artwork_down">下</string>
+    <string name="input_artwork_left">左</string>
+    <string name="input_artwork_right">右</string>
+    <string name="input_artwork_space">スペース</string>
+    <string name="input_artwork_power">電源</string>
+    <string name="input_artwork_menu">メニュー</string>
+    <string name="input_artwork_home">ホーム</string>
+    <string name="input_artwork_back">戻る</string>
+    <string name="input_artwork_play_pause">再生/一時停止</string>
+    <string name="input_artwork_red">赤</string>
+    <string name="input_artwork_green">緑</string>
+    <string name="input_artwork_yellow">黄</string>
+    <string name="input_artwork_blue">青</string>
+</resources>

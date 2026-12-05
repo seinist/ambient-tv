@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">Pamięć obrazów</string>
+    <string name="settings_image_cache_hint">Miejsce w pamięci na okładki. Większa wartość pozwala zachować więcej obrazów podczas przewijania wstecz.</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">Automatycznie (%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">Bardzo wysokie wartości mogą powodować niestabilność aplikacji na słabszych telewizorach.</string>
+    <string name="settings_image_cache_usage">W użyciu: %1$d z %2$d MB</string>
+    <string name="settings_card_images_1080">Okładki w 1080p</string>
+    <string name="settings_card_images_1080_hint">Na ekranach 4K zachowuje w pamięci nawet cztery razy więcej okładek. Okładki są nieco mniej ostre.</string>
+</resources>

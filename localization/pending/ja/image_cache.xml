@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">画像メモリ</string>
+    <string name="settings_image_cache_hint">カバー画像用のメモリ領域です。増やすとスクロールを戻したときにより多くの画像が読み込み済みの状態で残ります。</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">自動（%1$d MB）</string>
+    <string name="settings_image_cache_large_warning">値が大きすぎると、性能の低いテレビでアプリが不安定になる場合があります。</string>
+    <string name="settings_image_cache_usage">使用中：%1$d / %2$d MB</string>
+    <string name="settings_card_images_1080">1080p のカバー画像</string>
+    <string name="settings_card_images_1080_hint">4K 画面でメモリに保持できるカバー画像が最大4倍になります。カバー画像の鮮明さは少し低下します。</string>
+</resources>

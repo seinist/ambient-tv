@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">เฟรมที่ตกในตัวอย่าง: %1$s ของจำนวนเฟรมที่คาดไว้</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · เป้าหมาย %2$s</string>
+    <string name="player_frame_drop_measured_fps">เอาต์พุต %1$s FPS · เฟรมตก %2$s</string>
+    <string name="player_frame_drop_history_title">เฟรมตก · %1$d วินาที</string>
+    <string name="player_frame_drop_history_estimated">โดยประมาณ</string>
+    <string name="player_frame_drop_history_now">ตอนนี้</string>
+    <string name="player_frame_drop_history_age">−%1$d วินาที</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

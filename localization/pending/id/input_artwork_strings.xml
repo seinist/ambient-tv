@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">Atas</string>
+    <string name="input_artwork_down">Bawah</string>
+    <string name="input_artwork_left">Kiri</string>
+    <string name="input_artwork_right">Kanan</string>
+    <string name="input_artwork_space">Spasi</string>
+    <string name="input_artwork_power">Daya</string>
+    <string name="input_artwork_menu">Menu</string>
+    <string name="input_artwork_home">Beranda</string>
+    <string name="input_artwork_back">Kembali</string>
+    <string name="input_artwork_play_pause">Putar/jeda</string>
+    <string name="input_artwork_red">Merah</string>
+    <string name="input_artwork_green">Hijau</string>
+    <string name="input_artwork_yellow">Kuning</string>
+    <string name="input_artwork_blue">Biru</string>
+</resources>

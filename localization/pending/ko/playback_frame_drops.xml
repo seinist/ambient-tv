@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">샘플에서 누락된 프레임: 예상 프레임의 %1$s</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · 목표 %2$s</string>
+    <string name="player_frame_drop_measured_fps">출력 %1$s FPS · 누락 %2$s</string>
+    <string name="player_frame_drop_history_title">프레임 누락 · %1$d초</string>
+    <string name="player_frame_drop_history_estimated">추정</string>
+    <string name="player_frame_drop_history_now">현재</string>
+    <string name="player_frame_drop_history_age">−%1$d초</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

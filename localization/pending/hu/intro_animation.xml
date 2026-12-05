@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">Indítási animáció</string>
+    <string name="settings_intro_animation_hint">Indításkor legfeljebb 5 másodperc a választott színeiddel. A kapcsolódások a háttérben folytatódnak.</string>
+    <string name="settings_intro_off">Ki</string>
+    <string name="settings_intro_bloom">Fénymező</string>
+    <string name="settings_intro_horizon">Hajnal</string>
+    <string name="settings_intro_signature">Aláírás</string>
+    <string name="settings_intro_prism">Prizma</string>
+    <string name="settings_intro_preview">Előnézet</string>
+    <string name="intro_skip_hint">Nyomj meg egy tetszőleges gombot a folytatáshoz</string>
+    <string name="intro_skip_touch_hint">Érintsd meg a folytatáshoz</string>
+</resources>

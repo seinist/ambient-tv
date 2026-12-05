@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">图片内存</string>
+    <string name="settings_image_cache_hint">为封面图片分配的内存空间。增加空间可在向回滚动时保留更多已加载图片。</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">自动（%1$d MB）</string>
+    <string name="settings_image_cache_large_warning">过大的数值可能导致性能较弱的电视上应用不稳定。</string>
+    <string name="settings_image_cache_usage">已使用：%1$d / %2$d MB</string>
+    <string name="settings_card_images_1080">1080p 封面图片</string>
+    <string name="settings_card_images_1080_hint">在 4K 屏幕上最多可在内存中保留四倍数量的封面。封面清晰度会略有下降。</string>
+</resources>

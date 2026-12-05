@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">Animação de arranque</string>
+    <string name="settings_intro_animation_hint">Até 5 segundos no arranque, com as tuas cores. As ligações continuam em segundo plano.</string>
+    <string name="settings_intro_off">Desativada</string>
+    <string name="settings_intro_bloom">Campo de luz</string>
+    <string name="settings_intro_horizon">Amanhecer</string>
+    <string name="settings_intro_signature">Assinatura</string>
+    <string name="settings_intro_prism">Prisma</string>
+    <string name="settings_intro_preview">Pré-visualização</string>
+    <string name="intro_skip_hint">Prime qualquer tecla para continuar</string>
+    <string name="intro_skip_touch_hint">Toca para continuar</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">Cima</string>
+    <string name="input_artwork_down">Baixo</string>
+    <string name="input_artwork_left">Esquerda</string>
+    <string name="input_artwork_right">Direita</string>
+    <string name="input_artwork_space">Espaço</string>
+    <string name="input_artwork_power">Liga/desliga</string>
+    <string name="input_artwork_menu">Menu</string>
+    <string name="input_artwork_home">Início</string>
+    <string name="input_artwork_back">Voltar</string>
+    <string name="input_artwork_play_pause">Reproduzir/pausar</string>
+    <string name="input_artwork_red">Vermelho</string>
+    <string name="input_artwork_green">Verde</string>
+    <string name="input_artwork_yellow">Amarelo</string>
+    <string name="input_artwork_blue">Azul</string>
+</resources>
