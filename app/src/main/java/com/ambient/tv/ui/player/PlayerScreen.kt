@@ -1503,9 +1503,9 @@ internal fun TvPlayerSeekBar(
                         .background(Color.White.copy(alpha = 0.24f), RoundedCornerShape(50)),
                 ) {
                     androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                        drawAccentProgress(progressBrush, smoothFill.floatValue,
+                        drawAccentProgress(progressBrush, smoothFill.value,
                             fromRight = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl)
-                        drawAccentProgressMotion(progressMotionPaints, motionState?.value, smoothFill.floatValue,
+                        drawAccentProgressMotion(progressMotionPaints, motionState?.value, smoothFill.value,
                             fromRight = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl)
                     }
                     if (durationMs > 0 && navigation != null) {
