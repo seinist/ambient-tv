@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Opslaglocatie</string>
+    <string name="settings_page_storage_hint">Plaats caches, databases en de gamebibliotheek op een externe schijf</string>
+    <string name="settings_storage_intro">Grote gegevens die opnieuw kunnen worden opgebouwd, kunnen op een externe schijf staan (USB-stick, USB-schijf, SD-kaart) als de interne opslag vol raakt. Instellingen, aanmeldingen, opgeslagen spellen en kijkvoortgang blijven intern.</string>
+    <string name="settings_storage_location">Schijf</string>
+    <string name="settings_storage_no_drive">Geen externe schijf aangesloten. Sluit een USB-stick of SD-kaart aan en open deze pagina opnieuw.</string>
+    <string name="settings_storage_internal">Interne opslag (%1$s vrij)</string>
+    <string name="settings_storage_internal_short">interne opslag</string>
+    <string name="settings_storage_drive">%1$s (%2$s vrij)</string>
+    <string name="settings_storage_drive_generic">Externe schijf</string>
+    <string name="settings_storage_groups">Wat verplaatsen</string>
+    <string name="settings_storage_groups_hint">De gamebibliotheek bevat de verzamelde metadata. Op de schijf hoeven games na herinstallatie niet opnieuw te worden ingelezen en van metadata voorzien.</string>
+    <string name="settings_storage_group_caches">Caches en databases (afbeeldingen, programmagids, bladercache, audiotags, IPTV)</string>
+    <string name="settings_storage_group_games">Gamebibliotheek en ROM-cache</string>
+    <string name="settings_storage_app_folder_hint">Zonder de machtiging ‘Toegang tot alle bestanden’ staan de gegevens in de appmap op de schijf en worden ze bij verwijdering van de app gewist. Met de machtiging staan ze in de map ‘AmbientTV’ en blijven ze behouden.</string>
+    <string name="settings_storage_existing">Gegevens op de schijf</string>
+    <string name="settings_storage_existing_hint">De schijf bevat al Ambient TV-gegevens (laatst gebruikt: %1$s).</string>
+    <string name="settings_storage_existing_use">Bestaande gegevens gebruiken</string>
+    <string name="settings_storage_existing_replace">Overschrijven met huidige gegevens</string>
+    <string name="settings_storage_current">Huidig: %1$s, in gebruik: %2$s</string>
+    <string name="settings_storage_missing">De gekozen schijf ontbreekt. Ambient TV gebruikt interne opslag; de gegevens op de schijf blijven onaangetast.</string>
+    <string name="settings_storage_apply">Toepassen en herstarten</string>
+    <string name="settings_storage_restart_hint">Ambient TV herstart en verplaatst de gegevens voordat ze worden geopend.</string>
+    <string name="storage_drive_removed">De schijf met Ambient TV-gegevens is verwijderd. Sluit deze opnieuw aan; tot die tijd kan sommige inhoud niet worden geladen.</string>
+</resources>

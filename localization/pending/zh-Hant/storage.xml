@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">儲存位置</string>
+    <string name="settings_page_storage_hint">將快取、資料庫和遊戲庫放在外接磁碟上</string>
+    <string name="settings_storage_intro">內部儲存空間不足時，可將能重新建立的大型資料存放在外接磁碟（USB 隨身碟、USB 硬碟、SD 卡）上。設定、登入狀態、遊戲存檔和觀看進度仍保存在內部儲存空間。</string>
+    <string name="settings_storage_location">磁碟</string>
+    <string name="settings_storage_no_drive">未連接外接磁碟。請插入 USB 隨身碟或 SD 卡，再重新開啟此頁面。</string>
+    <string name="settings_storage_internal">內部儲存空間（剩餘 %1$s）</string>
+    <string name="settings_storage_internal_short">內部儲存空間</string>
+    <string name="settings_storage_drive">%1$s（剩餘 %2$s）</string>
+    <string name="settings_storage_drive_generic">外接磁碟</string>
+    <string name="settings_storage_groups">要移動的資料</string>
+    <string name="settings_storage_groups_hint">遊戲庫包含已擷取的中繼資料。存放在磁碟上可避免重新安裝後再次掃描遊戲和擷取中繼資料。</string>
+    <string name="settings_storage_group_caches">快取和資料庫（圖片、節目指南、瀏覽快取、音訊標籤、IPTV）</string>
+    <string name="settings_storage_group_games">遊戲庫和 ROM 快取</string>
+    <string name="settings_storage_app_folder_hint">沒有「存取所有檔案」權限時，資料存放在磁碟上的應用程式資料夾中，解除安裝時會被刪除。授予權限後，資料存放在「AmbientTV」資料夾中並得以保留。</string>
+    <string name="settings_storage_existing">磁碟上的資料</string>
+    <string name="settings_storage_existing_hint">磁碟已包含 Ambient TV 資料（上次使用：%1$s）。</string>
+    <string name="settings_storage_existing_use">使用現有資料</string>
+    <string name="settings_storage_existing_replace">以目前資料覆寫</string>
+    <string name="settings_storage_current">目前：%1$s，已使用 %2$s</string>
+    <string name="settings_storage_missing">選取的磁碟未連接。Ambient TV 正在使用內部儲存空間，磁碟上的資料維持不變。</string>
+    <string name="settings_storage_apply">套用並重新啟動</string>
+    <string name="settings_storage_restart_hint">Ambient TV 將重新啟動，並在開啟資料前完成移動。</string>
+    <string name="storage_drive_removed">包含 Ambient TV 資料的磁碟已移除。請重新連接；在此之前部分內容無法載入。</string>
+</resources>
