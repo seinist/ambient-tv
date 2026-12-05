@@ -1108,13 +1108,14 @@ fun StatePanel(
     centered: Boolean = false,
     phase: com.ambient.tv.notifications.FeedbackPhase? = null,
     actionLoading: Boolean = false,
+    actionModifier: Modifier = Modifier,
 ) {
     // Callers often hand in fillMaxSize/fillMaxWidth for placement; the panel itself only takes
     // the width its text needs and wraps long text at a readable line length.
     Box(modifier, contentAlignment = Alignment.Center) {
         FeedbackContent(
             title = title, body = body, phase = phase, modifier = Modifier.widthIn(max = if (centered) 520.dp else 620.dp), layout = FeedbackLayout.PAGE,
-            actionLabel = actionLabel, onAction = onAction,
+            actionLabel = actionLabel, onAction = onAction, actionModifier = actionModifier,
             secondaryActionLabel = secondaryActionLabel, onSecondaryAction = onSecondaryAction,
             requestActionFocus = onAction != null && actionLabel != null,
             icon = icon, centered = centered, actionLoading = actionLoading,
