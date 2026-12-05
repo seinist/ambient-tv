@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">Воспроизвести сейчас</string>
+    <string name="programme_reminder_snooze">Напомнить через 5 минут</string>
+    <string name="programme_reminder_manage">Управление напоминаниями</string>
+    <string name="programme_reminder_empty">Нет напоминаний</string>
+    <string name="programme_reminder_status_due">Наступило время напоминания</string>
+    <string name="programme_reminder_smarttube">Напоминания SmartTube</string>
+    <string name="programme_reminder_scheduled_hint">Наступило запланированное время начала; доступность проверяется при запросе воспроизведения.</string>
+    <string name="programme_reminder_home">Показывать напоминания на главной странице</string>
+    <string name="programme_reminder_row">Запланировано</string>
+    <string name="programme_reminder_ready">Готово к воспроизведению</string>
+    <string name="programme_reminder_auto_play">Воспроизводить автоматически</string>
+    <string name="programme_reminder_auto_play_hint">Запускается при подтверждении доступности, пока приложение открыто. Если наступило время нескольких напоминаний, сначала запрашивается подтверждение.</string>
+    <string name="schedule_playback">Запланировать</string>
+    <string name="schedule_edit">Изменить расписание</string>
+    <string name="schedule_save">Сохранить расписание</string>
+    <string name="schedule_today">Сегодня</string>
+    <string name="schedule_tomorrow">Завтра</string>
+    <string name="schedule_date">Дата</string>
+    <string name="schedule_hour">Час</string>
+    <string name="schedule_minute">Минута</string>
+    <string name="schedule_restart">Начать с начала</string>
+    <string name="schedule_weekly">Повторять еженедельно</string>
+    <string name="schedule_duration">Запланированная длительность воспроизведения</string>
+    <string name="schedule_end">Ожидаемое окончание: %1$s</string>
+    <string name="schedule_conflict">Пересекается с другим расписанием. Автоматические запуски не выполняются одновременно.</string>
+    <string name="schedule_future">Выберите время в будущем.</string>
+    <string name="schedule_failed">Расписание не сохранено. Источник или учётная запись изменились либо хранилище заполнено.</string>
+    <string name="schedule_remind_end">Напомнить в конце игровой сессии</string>
+    <string name="schedule_session_end_title">Запланированное время игры истекло: %1$s</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">Lejátszás most</string>
+    <string name="programme_reminder_snooze">Emlékeztetés 5 perc múlva</string>
+    <string name="programme_reminder_manage">Emlékeztetők kezelése</string>
+    <string name="programme_reminder_empty">Nincs emlékeztető</string>
+    <string name="programme_reminder_status_due">Eljött az emlékeztető ideje</string>
+    <string name="programme_reminder_smarttube">SmartTube-emlékeztetők</string>
+    <string name="programme_reminder_scheduled_hint">Elérkezett az ütemezett kezdési idő; az elérhetőség ellenőrzése a lejátszás kérésekor történik.</string>
+    <string name="programme_reminder_home">Emlékeztetők megjelenítése a kezdőlapon</string>
+    <string name="programme_reminder_row">Ütemezve</string>
+    <string name="programme_reminder_ready">Lejátszásra kész</string>
+    <string name="programme_reminder_auto_play">Automatikus lejátszás</string>
+    <string name="programme_reminder_auto_play_hint">Akkor indul, amikor az alkalmazás nyitva van, és az elérhetőség megerősítést nyer. Ha több emlékeztető esedékes, előbb rákérdez.</string>
+    <string name="schedule_playback">Ütemezés</string>
+    <string name="schedule_edit">Ütemezés szerkesztése</string>
+    <string name="schedule_save">Ütemezés mentése</string>
+    <string name="schedule_today">Ma</string>
+    <string name="schedule_tomorrow">Holnap</string>
+    <string name="schedule_date">Dátum</string>
+    <string name="schedule_hour">Óra</string>
+    <string name="schedule_minute">Perc</string>
+    <string name="schedule_restart">Kezdés az elejétől</string>
+    <string name="schedule_weekly">Ismétlés hetente</string>
+    <string name="schedule_duration">Tervezett lejátszási idő</string>
+    <string name="schedule_end">Becsült befejezés: %1$s</string>
+    <string name="schedule_conflict">Átfedésben van egy másik ütemezéssel. Az automatikus indítások nem futnak egyidejűleg.</string>
+    <string name="schedule_future">Válassz jövőbeli időpontot.</string>
+    <string name="schedule_failed">Az ütemezés nem lett mentve. A forrás vagy a fiók megváltozott, vagy a tárhely megtelt.</string>
+    <string name="schedule_remind_end">Emlékeztetés a játékmenet végén</string>
+    <string name="schedule_session_end_title">A tervezett játékidő lejárt: %1$s</string>
+</resources>

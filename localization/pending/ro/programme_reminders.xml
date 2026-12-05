@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">Redă acum</string>
+    <string name="programme_reminder_snooze">Amintește peste 5 minute</string>
+    <string name="programme_reminder_manage">Gestionează mementourile</string>
+    <string name="programme_reminder_empty">Niciun memento</string>
+    <string name="programme_reminder_status_due">A sosit ora mementoului</string>
+    <string name="programme_reminder_smarttube">Mementouri SmartTube</string>
+    <string name="programme_reminder_scheduled_hint">A sosit ora de începere programată; disponibilitatea se verifică la solicitarea redării.</string>
+    <string name="programme_reminder_home">Afișează mementourile pe ecranul Acasă</string>
+    <string name="programme_reminder_row">Programat</string>
+    <string name="programme_reminder_ready">Gata de redare</string>
+    <string name="programme_reminder_auto_play">Redă automat</string>
+    <string name="programme_reminder_auto_play_hint">Pornește când disponibilitatea este confirmată, cu aplicația deschisă. Dacă sunt scadente mai multe mementouri, întreabă mai întâi.</string>
+    <string name="schedule_playback">Programează</string>
+    <string name="schedule_edit">Editează programarea</string>
+    <string name="schedule_save">Salvează programarea</string>
+    <string name="schedule_today">Astăzi</string>
+    <string name="schedule_tomorrow">Mâine</string>
+    <string name="schedule_date">Dată</string>
+    <string name="schedule_hour">Oră</string>
+    <string name="schedule_minute">Minut</string>
+    <string name="schedule_restart">Pornește de la început</string>
+    <string name="schedule_weekly">Repetă săptămânal</string>
+    <string name="schedule_duration">Durată de redare planificată</string>
+    <string name="schedule_end">Sfârșit estimat: %1$s</string>
+    <string name="schedule_conflict">Se suprapune cu altă programare. Pornirile automate nu vor rula simultan.</string>
+    <string name="schedule_future">Alege un moment din viitor.</string>
+    <string name="schedule_failed">Programarea nu a fost salvată. Sursa sau contul s-a schimbat ori spațiul de stocare este plin.</string>
+    <string name="schedule_remind_end">Amintește la sfârșitul sesiunii de joc</string>
+    <string name="schedule_session_end_title">Timpul de joc planificat s-a încheiat: %1$s</string>
+</resources>

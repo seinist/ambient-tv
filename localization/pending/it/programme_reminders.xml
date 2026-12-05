@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">Riproduci ora</string>
+    <string name="programme_reminder_snooze">Ricorda tra 5 minuti</string>
+    <string name="programme_reminder_manage">Gestisci promemoria</string>
+    <string name="programme_reminder_empty">Nessun promemoria</string>
+    <string name="programme_reminder_status_due">Promemoria in scadenza</string>
+    <string name="programme_reminder_smarttube">Promemoria SmartTube</string>
+    <string name="programme_reminder_scheduled_hint">È arrivato l’orario di inizio programmato; la disponibilità viene verificata quando si richiede la riproduzione.</string>
+    <string name="programme_reminder_home">Mostra promemoria nella Home</string>
+    <string name="programme_reminder_row">Programmato</string>
+    <string name="programme_reminder_ready">Pronto per la riproduzione</string>
+    <string name="programme_reminder_auto_play">Riproduci automaticamente</string>
+    <string name="programme_reminder_auto_play_hint">Si avvia quando la disponibilità è confermata mentre l’app è aperta. Se più promemoria sono in scadenza, chiede prima conferma.</string>
+    <string name="schedule_playback">Programma</string>
+    <string name="schedule_edit">Modifica programmazione</string>
+    <string name="schedule_save">Salva programmazione</string>
+    <string name="schedule_today">Oggi</string>
+    <string name="schedule_tomorrow">Domani</string>
+    <string name="schedule_date">Data</string>
+    <string name="schedule_hour">Ora</string>
+    <string name="schedule_minute">Minuto</string>
+    <string name="schedule_restart">Inizia dall’inizio</string>
+    <string name="schedule_weekly">Ripeti ogni settimana</string>
+    <string name="schedule_duration">Tempo di riproduzione previsto</string>
+    <string name="schedule_end">Fine prevista: %1$s</string>
+    <string name="schedule_conflict">Si sovrappone a un’altra programmazione. Gli avvii automatici non avverranno contemporaneamente.</string>
+    <string name="schedule_future">Scegli un orario futuro.</string>
+    <string name="schedule_failed">Programmazione non salvata. La fonte o l’account sono cambiati oppure lo spazio è esaurito.</string>
+    <string name="schedule_remind_end">Ricorda al termine della sessione di gioco</string>
+    <string name="schedule_session_end_title">Tempo di gioco previsto terminato: %1$s</string>
+</resources>
