@@ -115,6 +115,8 @@ import com.ambient.tv.ui.common.LocalBrowseRightIndexFocus
 import com.ambient.tv.ui.common.pageFocusStage
 import com.ambient.tv.ui.common.PageFocusLevel
 import com.ambient.tv.ui.common.skeletonPulseAlpha
+import com.ambient.tv.ui.common.artworkSkeletonPlate
+import com.ambient.tv.ui.common.skeletonLayerAlpha
 import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.common.transparentSurfaceColors
 import com.ambient.tv.ui.mobile.deviceDensityGridCells
@@ -983,8 +985,8 @@ private fun RadioListPlaceholder(isFacet: Boolean, rowScale: Float, pulse: State
         if (!isFacet) {
             Box(
                 Modifier.size(72.dp * rowScale)
-                    .skeletonPulseAlpha(pulse)
-                    .background(fill, RoundedCornerShape(8.dp)),
+                    .clip(RoundedCornerShape(8.dp))
+                    .artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) },
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1031,8 +1033,8 @@ private fun RadioEndPlaceholder(modifier: Modifier = Modifier, sharedPulse: Stat
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .skeletonPulseAlpha(pulse)
-                .background(fill, RoundedCornerShape(8.dp)),
+                .clip(RoundedCornerShape(8.dp))
+                .artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) },
         )
         Box(
             Modifier

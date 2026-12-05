@@ -93,6 +93,8 @@ import com.ambient.tv.ui.common.MediaArtworkWithStreamIcons
 import com.ambient.tv.ui.common.StatePanel
 import com.ambient.tv.ui.common.SkeletonRow
 import com.ambient.tv.ui.common.skeletonPulseAlpha
+import com.ambient.tv.ui.common.artworkSkeletonPlate
+import com.ambient.tv.ui.common.skeletonLayerAlpha
 import com.ambient.tv.ui.common.PageHeader
 import com.ambient.tv.ui.common.LocalFilterFocusState
 import com.ambient.tv.ui.common.ViewOption
@@ -840,7 +842,7 @@ private fun SearchLoadingSquareRow(title: String, system: MediaSystem) {
                     verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
-                        .skeletonPulseAlpha(pulse).background(fill, shape))
+                        .artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) })
                     Box(Modifier.fillMaxWidth(.78f).height(17.dp)
                         .skeletonPulseAlpha(pulse).background(fill, RoundedCornerShape(5.dp)))
                     Box(Modifier.fillMaxWidth(.56f).height(12.dp)
@@ -877,7 +879,7 @@ private fun SearchLoadingList(title: String, system: MediaSystem) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.width(artWidth).aspectRatio(if (artwork == SearchLoadingArtwork.SQUARE) 1f else 16f / 9f)
-                    .clip(shape).skeletonPulseAlpha(pulse).background(fill, shape))
+                    .clip(shape).artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) })
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.fillMaxWidth(.72f).height(18.dp).skeletonPulseAlpha(pulse).background(fill, shape))
                     Box(Modifier.fillMaxWidth(.44f).height(12.dp).skeletonPulseAlpha(pulse).background(fill, shape))
