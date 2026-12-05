@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">Eszközképességek</string>
+    <string name="device_caps_hint">Az eszköz videós és játékos képességei. Az alkalmazás elrejti a nem támogatott funkciókat; az Automatikus csak a működő lehetőségeket választja.</string>
+    <string name="device_caps_checking">Ellenőrzés…</string>
+    <string name="device_caps_video">Videó</string>
+    <string name="device_caps_audio">Hang</string>
+    <string name="device_caps_games">Játékok</string>
+    <string name="device_caps_decoder_software">%1$s: csak szoftveres dekódolás</string>
+    <string name="device_caps_decoder_hw">%1$s: hardveres, %2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s: hardveres, %2$s, 10 bit</string>
+    <string name="device_caps_decoder_4k60">legfeljebb 4K 60 fps mellett</string>
+    <string name="device_caps_decoder_4k">legfeljebb 4K (az eszköz nem jelzi a 60 fps támogatását)</string>
+    <string name="device_caps_decoder_below_4k">4K alatt</string>
+    <string name="device_caps_dolby_vision">Dolby Vision-dekóder: %1$s</string>
+    <string name="device_caps_yes">van</string>
+    <string name="device_caps_no">nincs</string>
+    <string name="device_caps_display">Kijelző: %1$s · legfeljebb %2$s Hz</string>
+    <string name="device_caps_no_hdr">nincs HDR</string>
+    <string name="device_caps_vulkan_output">Vulkan-kimenet (MPV): %1$s</string>
+    <string name="device_caps_available">elérhető</string>
+    <string name="device_caps_unavailable">nem elérhető</string>
+    <string name="device_caps_vulkan_decode_yes">Vulkan-dekódolás: elérhető</string>
+    <string name="device_caps_vulkan_decode_no">Vulkan-dekódolás: az eszköz nem támogatja – a hardveres dekóder veszi át</string>
+    <string name="device_caps_zero_copy_yes">Zero-Copy Vulkannal: lehetséges</string>
+    <string name="device_caps_zero_copy_no">Zero-Copy Vulkannal: nem lehetséges – a képkockák másolódnak</string>
+    <string name="device_caps_vulkan_checking">Vulkan ellenőrzése…</string>
+    <string name="device_caps_audio_live">Minden lejátszáskor újra ellenőrizve, mert a hangprojektor vagy erősítő később is bekapcsolható.</string>
+    <string name="device_caps_abi64">64 bites eszköz: minden mag lehetséges</string>
+    <string name="device_caps_abi32">32 bites eszköz: néhány mag nem elérhető</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">Vulkan %1$s játékokhoz: elérhető</string>
+    <string name="device_caps_game_vulkan_no">Vulkan játékokhoz: nem elérhető – a játékok OpenGL ES-t használnak</string>
+    <string name="device_caps_check_again">Újraellenőrzés</string>
+</resources>

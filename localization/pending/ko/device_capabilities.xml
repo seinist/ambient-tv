@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">기기 기능</string>
+    <string name="device_caps_hint">이 기기에서 동영상과 게임에 사용할 수 있는 기능입니다. 앱은 지원되지 않는 기능을 숨기며 자동 모드는 작동하는 기능만 선택합니다.</string>
+    <string name="device_caps_checking">확인 중…</string>
+    <string name="device_caps_video">동영상</string>
+    <string name="device_caps_audio">오디오</string>
+    <string name="device_caps_games">게임</string>
+    <string name="device_caps_decoder_software">%1$s: 소프트웨어 디코딩만</string>
+    <string name="device_caps_decoder_hw">%1$s: 하드웨어, %2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s: 하드웨어, %2$s, 10비트</string>
+    <string name="device_caps_decoder_4k60">최대 4K 60 fps</string>
+    <string name="device_caps_decoder_4k">최대 4K(기기가 60 fps 지원을 명시하지 않음)</string>
+    <string name="device_caps_decoder_below_4k">4K 미만</string>
+    <string name="device_caps_dolby_vision">Dolby Vision 디코더: %1$s</string>
+    <string name="device_caps_yes">있음</string>
+    <string name="device_caps_no">없음</string>
+    <string name="device_caps_display">디스플레이: %1$s · 최대 %2$s Hz</string>
+    <string name="device_caps_no_hdr">HDR 없음</string>
+    <string name="device_caps_vulkan_output">Vulkan 출력(MPV): %1$s</string>
+    <string name="device_caps_available">사용 가능</string>
+    <string name="device_caps_unavailable">사용 불가</string>
+    <string name="device_caps_vulkan_decode_yes">Vulkan 디코딩: 사용 가능</string>
+    <string name="device_caps_vulkan_decode_no">Vulkan 디코딩: 기기 미지원 – 하드웨어 디코더 사용</string>
+    <string name="device_caps_zero_copy_yes">Vulkan Zero-Copy: 가능</string>
+    <string name="device_caps_zero_copy_no">Vulkan Zero-Copy: 불가능 – 프레임 복사</string>
+    <string name="device_caps_vulkan_checking">Vulkan 확인 중…</string>
+    <string name="device_caps_audio_live">사운드바나 리시버가 나중에 켜질 수 있으므로 재생할 때마다 확인합니다.</string>
+    <string name="device_caps_abi64">64비트 기기: 모든 코어 사용 가능</string>
+    <string name="device_caps_abi32">32비트 기기: 일부 코어 사용 불가</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">게임용 Vulkan %1$s: 사용 가능</string>
+    <string name="device_caps_game_vulkan_no">게임용 Vulkan: 사용 불가 – 게임은 OpenGL ES 사용</string>
+    <string name="device_caps_check_again">다시 확인</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">Cihaz yetenekleri</string>
+    <string name="device_caps_hint">Bu cihazın video ve oyunlarda yapabildikleri. Uygulama desteklenmeyen özellikleri gizler; Otomatik yalnızca burada çalışanları seçer.</string>
+    <string name="device_caps_checking">Kontrol ediliyor…</string>
+    <string name="device_caps_video">Video</string>
+    <string name="device_caps_audio">Ses</string>
+    <string name="device_caps_games">Oyunlar</string>
+    <string name="device_caps_decoder_software">%1$s: yalnızca yazılımsal kod çözme</string>
+    <string name="device_caps_decoder_hw">%1$s: donanım, %2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s: donanım, %2$s, 10 bit</string>
+    <string name="device_caps_decoder_4k60">60 fps ile 4K’ya kadar</string>
+    <string name="device_caps_decoder_4k">4K’ya kadar (60 fps cihaz tarafından belirtilmemiş)</string>
+    <string name="device_caps_decoder_below_4k">4K altında</string>
+    <string name="device_caps_dolby_vision">Dolby Vision kod çözücü: %1$s</string>
+    <string name="device_caps_yes">var</string>
+    <string name="device_caps_no">yok</string>
+    <string name="device_caps_display">Ekran: %1$s · %2$s Hz’e kadar</string>
+    <string name="device_caps_no_hdr">HDR yok</string>
+    <string name="device_caps_vulkan_output">Vulkan çıkışı (MPV): %1$s</string>
+    <string name="device_caps_available">kullanılabilir</string>
+    <string name="device_caps_unavailable">kullanılamıyor</string>
+    <string name="device_caps_vulkan_decode_yes">Vulkan kod çözme: kullanılabilir</string>
+    <string name="device_caps_vulkan_decode_no">Vulkan kod çözme: cihaz desteklemiyor – donanım kod çözücüsü devralır</string>
+    <string name="device_caps_zero_copy_yes">Vulkan ile Zero-Copy: mümkün</string>
+    <string name="device_caps_zero_copy_no">Vulkan ile Zero-Copy: mümkün değil – kareler kopyalanır</string>
+    <string name="device_caps_vulkan_checking">Vulkan kontrol ediliyor…</string>
+    <string name="device_caps_audio_live">Ses çubuğu veya alıcı daha sonra açılabileceğinden her oynatmada yeniden kontrol edilir.</string>
+    <string name="device_caps_abi64">64 bit cihaz: tüm çekirdekler mümkün</string>
+    <string name="device_caps_abi32">32 bit cihaz: bazı çekirdekler kullanılamıyor</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">Oyunlar için Vulkan %1$s: kullanılabilir</string>
+    <string name="device_caps_game_vulkan_no">Oyunlar için Vulkan: kullanılamıyor – oyunlar OpenGL ES kullanır</string>
+    <string name="device_caps_check_again">Yeniden kontrol et</string>
+</resources>

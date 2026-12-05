@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">端末の対応機能</string>
+    <string name="device_caps_hint">この端末が動画やゲームで利用できる機能です。アプリは非対応機能を非表示にし、自動モードでは利用可能な機能のみを選択します。</string>
+    <string name="device_caps_checking">確認中…</string>
+    <string name="device_caps_video">動画</string>
+    <string name="device_caps_audio">音声</string>
+    <string name="device_caps_games">ゲーム</string>
+    <string name="device_caps_decoder_software">%1$s：ソフトウェアデコードのみ</string>
+    <string name="device_caps_decoder_hw">%1$s：ハードウェア、%2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s：ハードウェア、%2$s、10ビット</string>
+    <string name="device_caps_decoder_4k60">最大 4K 60 fps</string>
+    <string name="device_caps_decoder_4k">最大 4K（端末による60 fpsの対応表明なし）</string>
+    <string name="device_caps_decoder_below_4k">4K 未満</string>
+    <string name="device_caps_dolby_vision">Dolby Vision デコーダー：%1$s</string>
+    <string name="device_caps_yes">あり</string>
+    <string name="device_caps_no">なし</string>
+    <string name="device_caps_display">ディスプレイ：%1$s · 最大 %2$s Hz</string>
+    <string name="device_caps_no_hdr">HDR なし</string>
+    <string name="device_caps_vulkan_output">Vulkan 出力（MPV）：%1$s</string>
+    <string name="device_caps_available">利用可能</string>
+    <string name="device_caps_unavailable">利用不可</string>
+    <string name="device_caps_vulkan_decode_yes">Vulkan デコード：利用可能</string>
+    <string name="device_caps_vulkan_decode_no">Vulkan デコード：端末非対応。ハードウェアデコーダーに切り替えます</string>
+    <string name="device_caps_zero_copy_yes">Vulkan Zero-Copy：可能</string>
+    <string name="device_caps_zero_copy_no">Vulkan Zero-Copy：不可。フレームをコピーします</string>
+    <string name="device_caps_vulkan_checking">Vulkan を確認中…</string>
+    <string name="device_caps_audio_live">サウンドバーや AV レシーバーが後から起動される場合があるため、再生ごとに確認します。</string>
+    <string name="device_caps_abi64">64ビット端末：すべてのコアを使用可能</string>
+    <string name="device_caps_abi32">32ビット端末：一部のコアは利用不可</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">ゲーム用 Vulkan %1$s：利用可能</string>
+    <string name="device_caps_game_vulkan_no">ゲーム用 Vulkan：利用不可。ゲームは OpenGL ES を使用します</string>
+    <string name="device_caps_check_again">再確認</string>
+</resources>

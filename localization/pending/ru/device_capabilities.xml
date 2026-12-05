@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">Возможности устройства</string>
+    <string name="device_caps_hint">Что это устройство умеет при воспроизведении видео и в играх. Приложение скрывает неподдерживаемые функции; автоматический режим выбирает только рабочие варианты.</string>
+    <string name="device_caps_checking">Проверка…</string>
+    <string name="device_caps_video">Видео</string>
+    <string name="device_caps_audio">Звук</string>
+    <string name="device_caps_games">Игры</string>
+    <string name="device_caps_decoder_software">%1$s: только программное декодирование</string>
+    <string name="device_caps_decoder_hw">%1$s: аппаратное, %2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s: аппаратное, %2$s, 10 бит</string>
+    <string name="device_caps_decoder_4k60">до 4K при 60 кадр/с</string>
+    <string name="device_caps_decoder_4k">до 4K (60 кадр/с не заявлены устройством)</string>
+    <string name="device_caps_decoder_below_4k">ниже 4K</string>
+    <string name="device_caps_dolby_vision">Декодер Dolby Vision: %1$s</string>
+    <string name="device_caps_yes">есть</string>
+    <string name="device_caps_no">нет</string>
+    <string name="device_caps_display">Экран: %1$s · до %2$s Гц</string>
+    <string name="device_caps_no_hdr">без HDR</string>
+    <string name="device_caps_vulkan_output">Вывод Vulkan (MPV): %1$s</string>
+    <string name="device_caps_available">доступно</string>
+    <string name="device_caps_unavailable">недоступно</string>
+    <string name="device_caps_vulkan_decode_yes">Декодирование Vulkan: доступно</string>
+    <string name="device_caps_vulkan_decode_no">Декодирование Vulkan: не поддерживается устройством — используется аппаратный декодер</string>
+    <string name="device_caps_zero_copy_yes">Zero-Copy с Vulkan: возможно</string>
+    <string name="device_caps_zero_copy_no">Zero-Copy с Vulkan: невозможно — кадры копируются</string>
+    <string name="device_caps_vulkan_checking">Проверка Vulkan…</string>
+    <string name="device_caps_audio_live">Проверяется при каждом воспроизведении, так как саундбар или ресивер могут быть включены позже.</string>
+    <string name="device_caps_abi64">64-битное устройство: возможны все ядра</string>
+    <string name="device_caps_abi32">32-битное устройство: некоторые ядра недоступны</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">Vulkan %1$s для игр: доступно</string>
+    <string name="device_caps_game_vulkan_no">Vulkan для игр: недоступно — игры используют OpenGL ES</string>
+    <string name="device_caps_check_again">Проверить снова</string>
+</resources>

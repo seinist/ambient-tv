@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">Recursos do dispositivo</string>
+    <string name="device_caps_hint">O que este dispositivo consegue fazer com vídeos e jogos. O aplicativo oculta recursos incompatíveis; “Automático” escolhe apenas o que funciona aqui.</string>
+    <string name="device_caps_checking">Verificando…</string>
+    <string name="device_caps_video">Vídeo</string>
+    <string name="device_caps_audio">Áudio</string>
+    <string name="device_caps_games">Jogos</string>
+    <string name="device_caps_decoder_software">%1$s: somente decodificação por software</string>
+    <string name="device_caps_decoder_hw">%1$s: hardware, %2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s: hardware, %2$s, 10 bits</string>
+    <string name="device_caps_decoder_4k60">até 4K a 60 fps</string>
+    <string name="device_caps_decoder_4k">até 4K (60 fps não declarados pelo dispositivo)</string>
+    <string name="device_caps_decoder_below_4k">abaixo de 4K</string>
+    <string name="device_caps_dolby_vision">Decodificador Dolby Vision: %1$s</string>
+    <string name="device_caps_yes">presente</string>
+    <string name="device_caps_no">ausente</string>
+    <string name="device_caps_display">Tela: %1$s · até %2$s Hz</string>
+    <string name="device_caps_no_hdr">sem HDR</string>
+    <string name="device_caps_vulkan_output">Saída Vulkan (MPV): %1$s</string>
+    <string name="device_caps_available">disponível</string>
+    <string name="device_caps_unavailable">indisponível</string>
+    <string name="device_caps_vulkan_decode_yes">Decodificação Vulkan: disponível</string>
+    <string name="device_caps_vulkan_decode_no">Decodificação Vulkan: não suportada pelo dispositivo – o decodificador de hardware assume</string>
+    <string name="device_caps_zero_copy_yes">Zero-Copy com Vulkan: possível</string>
+    <string name="device_caps_zero_copy_no">Zero-Copy com Vulkan: impossível – os quadros são copiados</string>
+    <string name="device_caps_vulkan_checking">Verificando Vulkan…</string>
+    <string name="device_caps_audio_live">Verificado a cada reprodução, pois uma soundbar ou receiver pode ser ligado posteriormente.</string>
+    <string name="device_caps_abi64">Dispositivo de 64 bits: todos os núcleos possíveis</string>
+    <string name="device_caps_abi32">Dispositivo de 32 bits: alguns núcleos estão indisponíveis</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">Vulkan %1$s para jogos: disponível</string>
+    <string name="device_caps_game_vulkan_no">Vulkan para jogos: indisponível – os jogos usam OpenGL ES</string>
+    <string name="device_caps_check_again">Verificar novamente</string>
+</resources>
