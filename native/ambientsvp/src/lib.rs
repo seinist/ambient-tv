@@ -782,6 +782,57 @@ impl AmbientSvp {
         Ok(())
     }
 
+    // Warm-up originals were already sent to the player. Keep their real
+    // motion history, but advance the output clock without emitting or
+    // counting any of those ticks. The next output must be strictly newer.
+    #[cfg(any(test, target_os = "android"))]
+    fn prime_source(&mut self, data: &[u8], pts: i64) -> Result<(), i32> {
+        if let Err(code) = self.push(data, pts) {
+            if code != -3 { return Err(code); }
+            self.reset().map_err(|_| -1)?;
+            self.push(data, pts)?;
+        }
+        let origin = self.origin.ok_or(-1)?;
+        // At most five output ticks per input plus rounding tolerance.
+        // Never iterate over a discontinuous or unbounded timestamp.
+        let mut skipped = 0;
+        while origin.checked_add((self.output as i128 * 1_000_000 * self.config.target_den as i128
+            / self.config.target_num as i128) as i64).ok_or(-1)? <= pts {
+            self.output += 1;
+            skipped += 1;
+            if skipped > 8 { return Err(-3); }
+        }
+        self.last_output = Some(pts);
+        Ok(())
+    }
+
+    #[cfg(any(test, target_os = "android"))]
+    fn claim_primed(&mut self, last_forwarded: Option<i64>, next_pts: i64) -> Result<(), String> {
+        let expected = self.origin.and_then(|origin| origin.checked_add(self.source_time(self.input)));
+        let contiguous = self.input > 0 && self.last_output == last_forwarded
+            && expected.is_some_and(|pts| (i128::from(pts)-i128::from(next_pts)).abs()
+                <= i128::from((self.source_time(1)/4).max(3000)))
+            && last_forwarded.is_some_and(|pts| next_pts > pts);
+        // If decoding ran ahead, or a gap/seek intervened, only carry the
+        // prepared resources forward. Never output obsolete source pictures.
+        if !contiguous && self.input > 0 || self.stats.bypass_reason != 0 {
+            self.reset()?;
+        }
+        // Preparation work is not presented output or a playback sample.
+        self.stats.input_frames = 0;
+        self.stats.output_frames = 0;
+        self.stats.interpolated_frames = 0;
+        self.stats.analysis_us = 0;
+        self.stats.synthesis_us = 0;
+        self.window_cost_us = 0;
+        self.window_inputs = 0;
+        self.window_output_base = 0;
+        self.slow_windows = 0;
+        self.slow_inputs = 0;
+        self.settled = false;
+        Ok(())
+    }
+
     fn source_time(&self, index: i32) -> i64 {
         (index as i128 * 1_000_000 * self.config.source_den as i128
             / self.config.source_num as i128) as i64
@@ -1110,8 +1161,9 @@ pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_enabled(
 }
 
 // A single background preparation slot bounds CPU/GPU work during rapid
-// filter toggles. Only configuration crosses the thread boundary; no player
-// references, frames, or callbacks are retained. The rendezvous channel keeps
+// filter toggles. Only configuration and optional owned packed source bytes
+// cross the thread boundary; no player references or callbacks are retained.
+// The rendezvous channel keeps
 // an unclaimed engine on the worker so cancellation never destroys it on the
 // playback thread. Android adapters keep this library mapped (RTLD_NODELETE).
 #[cfg(any(test, target_os = "android"))]
@@ -1119,7 +1171,56 @@ mod async_prepare {
     use super::*;
     use std::sync::{atomic::{AtomicBool, Ordering}, mpsc};
     static BUSY: AtomicBool = AtomicBool::new(false);
-    pub struct Prepare(pub mpsc::Receiver<Option<AmbientSvp>>);
+    pub struct Prepare(pub mpsc::Receiver<Option<AmbientSvp>>, Option<WarmState>);
+    struct WarmState {
+        buffers: mpsc::Receiver<Vec<u8>>,
+        sources: mpsc::SyncSender<(Vec<u8>, i64)>,
+        last_forwarded: Option<i64>,
+    }
+    impl Prepare {
+        pub(super) fn step(&mut self, pts: i64, fill: impl FnOnce(&mut [u8]) -> bool)
+            -> Result<Option<AmbientSvp>, ()> {
+            let warm = self.1.as_mut().ok_or(())?;
+            match self.0.try_recv() {
+                Ok(Some(mut engine)) => {
+                    engine.claim_primed(warm.last_forwarded, pts).map_err(|_| ())?;
+                    return Ok(Some(engine));
+                }
+                Err(mpsc::TryRecvError::Empty) => (),
+                _ => return Err(()),
+            }
+            // Only copy when the worker has supplied an already allocated
+            // buffer. At most one outstanding copy; no wait or allocation
+            // is required on the adapter thread.
+            if let Ok(mut buffer) = warm.buffers.try_recv() {
+                if fill(&mut buffer) { let _ = warm.sources.try_send((buffer, pts)); }
+            }
+            warm.last_forwarded = Some(pts);
+            Ok(None)
+        }
+    }
+
+    fn prime(engine: &mut AmbientSvp, buffers: mpsc::SyncSender<Vec<u8>>,
+        sources: mpsc::Receiver<(Vec<u8>,i64)>) -> Result<(), ()> {
+        // Three contiguous originals cover pairwise and extended lookahead.
+        // At most six offers, no more than half a second waiting per offer.
+        for _ in 0..6 {
+            let mut buffer = engine.recycled_frames.pop().unwrap_or_default();
+            if buffer.try_reserve_exact(engine.frame_len().saturating_sub(buffer.len())).is_err() { break; }
+            buffer.resize(engine.frame_len(), 0);
+            if buffers.send(buffer).is_err() { return Err(()); }
+            let (buffer,pts) = match sources.recv_timeout(std::time::Duration::from_millis(500)) {
+                Ok(input) => input,
+                Err(mpsc::RecvTimeoutError::Timeout) => break,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(()),
+            };
+            let result = engine.prime_source(&buffer,pts);
+            engine.recycle_frame(buffer);
+            if result.is_err() { engine.reset().map_err(|_| ())?; break; }
+            if engine.input >= 3 || engine.stats.bypass_reason != 0 { break; }
+        }
+        Ok(())
+    }
     pub(crate) struct Slot;
     impl Drop for Slot {
         fn drop(&mut self) { BUSY.store(false, Ordering::Release); }
@@ -1131,8 +1232,16 @@ mod async_prepare {
     }
 
     pub fn start(config: Config) -> Result<Option<Prepare>, ()> {
+        spawn(config,false)
+    }
+    pub(super) fn start_warm(config: Config) -> Result<Option<Prepare>, ()> {
+        spawn(config,true)
+    }
+    fn spawn(config: Config, warm: bool) -> Result<Option<Prepare>, ()> {
         let Some(slot) = Slot::acquire() else { return Ok(None); };
         let (send, receive) = mpsc::sync_channel(0);
+        let (buffer_tx, buffer_rx) = mpsc::sync_channel(1);
+        let (source_tx, source_rx) = mpsc::sync_channel(1);
         // The closure owns Slot even on spawn failure, so capacity is restored.
         std::thread::Builder::new().name("svp-prepare".into()).spawn(move || {
             let _slot = slot;
@@ -1141,12 +1250,15 @@ mod async_prepare {
                 engine.prewarm_input_storage();
                 #[cfg(feature = "vulkan")]
                 engine.warm_initial_pipelines();
+                if warm { prime(&mut engine,buffer_tx,source_rx).ok()?; }
                 Some(engine)
             })).ok().flatten();
             // Cancelled receiver -> drop any completed GPU on this worker.
             let _ = send.send(result);
         }).map_err(|_| ())?;
-        Ok(Some(Prepare(receive)))
+        Ok(Some(Prepare(receive, warm.then_some(WarmState {
+            buffers: buffer_rx, sources: source_tx, last_forwarded: None,
+        }))))
     }
 
     #[cfg(test)]
@@ -1188,6 +1300,41 @@ pub unsafe extern "C" fn ambient_svp_prepare_start(
         Ok(Some(job)) => { unsafe { *out = Box::into_raw(Box::new(job)); } 1 },
         Ok(None) => 0,
         Err(()) => -1,
+    })).unwrap_or(-1)
+}
+
+/// Optional live-source preparation. Frames offered by step are copied into
+/// an owned worker buffer; the caller continues presenting the original.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_prepare_start_warm(
+    c: *const Config, out: *mut *mut async_prepare::Prepare,
+) -> i32 {
+    if out.is_null() || c.is_null() || ambient_svp_enabled()==0 { return -1; }
+    unsafe { *out = std::ptr::null_mut(); }
+    catch_unwind(AssertUnwindSafe(|| match async_prepare::start_warm(unsafe { *c }) {
+        Ok(Some(job)) => { unsafe { *out = Box::into_raw(Box::new(job)); } 1 },
+        Ok(None) => 0,
+        Err(()) => -1,
+    })).unwrap_or(-1)
+}
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_prepare_step(
+    job: *mut async_prepare::Prepare, pts: i64, context: *mut std::ffi::c_void,
+    fill: Option<unsafe extern "C" fn(*mut std::ffi::c_void,*mut u8,usize)->i32>,
+    out: *mut *mut AmbientSvp,
+) -> i32 {
+    if job.is_null() || out.is_null() || fill.is_none() || ambient_svp_enabled()==0 { return -1; }
+    unsafe { *out = std::ptr::null_mut(); }
+    catch_unwind(AssertUnwindSafe(|| {
+        match unsafe { &mut *job }.step(pts, |buffer|
+            unsafe { fill.unwrap()(context,buffer.as_mut_ptr(),buffer.len()) == 0 }) {
+            Ok(Some(engine)) => { unsafe { *out = Box::into_raw(Box::new(engine)); } 1 },
+            Ok(None) => 0,
+            Err(()) => -1,
+        }
     })).unwrap_or(-1)
 }
 
