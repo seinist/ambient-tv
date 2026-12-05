@@ -17,6 +17,8 @@ checks=(
     'video/out/hwdec/hwdec_vulkan.c|#include "svp_mpv_mediacodec.h"'
     'video/decode/vd_lavc.c|SVP MediaCodec Vulkan import failed'
     'video/out/vulkan/context.c|SVP optional raw YUV storage'
+    'video/out/vulkan/context.c|SVP preparation owner registration'
+    'video/out/vulkan/context.c|SVP preparation owner retirement'
     'demux/stheader.h|bool ambient_dovi_el;'
     'demux/demux_lavf.c|bl_sh->codec->ambient_dovi_separate=true;'
     'filters/f_enhancement_pair.c|el_sh->codec->ambient_dovi_el = true;'
