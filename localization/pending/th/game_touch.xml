@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">รูปแบบการควบคุมแบบสัมผัส</string>
+    <string name="game_touch_customization_hint">สำหรับเล่นเกมบนโทรศัพท์และควบคุมเกมบนทีวี</string>
+    <string name="game_touch_size">ขนาดปุ่มควบคุม</string>
+    <string name="game_touch_opacity">ความทึบของปุ่มควบคุม</string>
+    <string name="game_touch_button_haptics">การสั่นของปุ่ม</string>
+    <string name="game_touch_button_haptics_hint">สั่นเบา ๆ เมื่อกดปุ่ม ยกเว้นปุ่มทิศทางและก้านอนาล็อก</string>
+    <string name="game_touch_portrait_position">ตำแหน่งแนวตั้ง</string>
+    <string name="game_touch_landscape_position">ตำแหน่งแนวนอน</string>
+    <string name="game_touch_position_upper">สูงขึ้น</string>
+    <string name="game_touch_position_middle">กลาง</string>
+    <string name="game_touch_position_lower">ต่ำลง</string>
+    <string name="game_touch_deadzone">เดดโซนของก้าน</string>
+    <string name="game_touch_diagonals">ช่วงแนวทแยงของปุ่มทิศทาง</string>
+    <string name="game_touch_diagonals_narrow">แคบ</string>
+    <string name="game_touch_diagonals_equal">สมดุล</string>
+    <string name="game_touch_diagonals_wide">กว้าง</string>
+    <string name="game_touch_hide_gamepad">ซ่อนเมื่อใช้ตัวควบคุม</string>
+    <string name="game_touch_hide_gamepad_hint">ซ่อนเมื่อใช้ตัวควบคุมที่เชื่อมต่อ ใช้ปุ่มเกมแพดเพื่อแสดงปุ่มควบคุมบนหน้าจออีกครั้ง</string>
+    <string name="game_touch_show">แสดงปุ่มควบคุมแบบสัมผัส</string>
+    <string name="game_touch_system_layout">ดั้งเดิม (อัตโนมัติ)</string>
+    <string name="game_touch_full_retropad">ทั่วไป (RetroPad)</string>
+    <string name="game_touch_profile_global">โปรไฟล์ตัวควบคุมเริ่มต้น</string>
+    <string name="game_touch_profile_system">โปรไฟล์ตัวควบคุมสำหรับระบบนี้</string>
+    <string name="game_touch_profile_game">โปรไฟล์ตัวควบคุมสำหรับเกมนี้</string>
+    <string name="game_touch_profile_inherit">ใช้โปรไฟล์ที่สืบทอดมา</string>
+</resources>

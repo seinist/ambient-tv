@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">Gamepad</string>
+    <string name="companion_gamepad_title">Kontroler gry</string>
+    <string name="companion_gamepad_back">Wróć do pilota TV</string>
+    <string name="companion_gamepad_player">Gracz %1$d · Połączono</string>
+    <string name="companion_gamepad_menu">Menu gry</string>
+    <string name="companion_gamepad_no_game">Uruchom grę na telewizorze.</string>
+    <string name="companion_gamepad_not_claimed">Nie przypisano gracza. Sprawdź przypisania graczy na telewizorze.</string>
+    <string name="companion_gamepad_paused">Gra wstrzymana. Wznów z menu gry.</string>
+    <string name="companion_gamepad_claim">Połącz kontroler</string>
+    <string name="companion_gamepad_input_pad">Gamepad</string>
+    <string name="companion_gamepad_input_touch">Dotyk / rysik</string>
+    <string name="companion_gamepad_input_mouse">Mysz</string>
+    <string name="companion_gamepad_input_gun">Pistolet świetlny</string>
+    <string name="companion_gamepad_region_full">Cały obraz</string>
+    <string name="companion_gamepad_region_lower">Dolny ekran</string>
+    <string name="companion_gamepad_region_upper">Górny ekran</string>
+    <string name="companion_gamepad_region_left">Lewy ekran</string>
+    <string name="companion_gamepad_region_right">Prawy ekran</string>
+    <string name="companion_gamepad_motion_on">Sterowanie ruchem włączone</string>
+    <string name="companion_gamepad_motion_off">Sterowanie ruchem wyłączone</string>
+    <string name="companion_gamepad_reload">Przeładuj</string>
+    <string name="companion_gamepad_touch_hint">Dotknij lub przeciągnij, aby sterować grą</string>
+    <string name="companion_gamepad_mouse_hint">Przeciągnij, aby przesunąć · Dotknij, aby kliknąć</string>
+    <string name="companion_gamepad_gun_hint">Wyceluj i dotknij, aby strzelić</string>
+</resources>

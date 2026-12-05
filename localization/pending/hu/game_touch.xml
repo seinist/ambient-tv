@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Érintéses elrendezés</string>
+    <string name="game_touch_customization_hint">Telefonos játékhoz és a tévén futó játékok vezérléséhez.</string>
+    <string name="game_touch_size">Vezérlők mérete</string>
+    <string name="game_touch_opacity">Vezérlők átlátszatlansága</string>
+    <string name="game_touch_button_haptics">Gombrezgés</string>
+    <string name="game_touch_button_haptics_hint">Enyhe rezgés gombnyomáskor, az iránygombok és az analóg karok kivételével.</string>
+    <string name="game_touch_portrait_position">Álló helyzetben elfoglalt pozíció</string>
+    <string name="game_touch_landscape_position">Fekvő helyzetben elfoglalt pozíció</string>
+    <string name="game_touch_position_upper">Felül</string>
+    <string name="game_touch_position_middle">Középen</string>
+    <string name="game_touch_position_lower">Alul</string>
+    <string name="game_touch_deadzone">Kar holtzónája</string>
+    <string name="game_touch_diagonals">Iránygombok átlós tartománya</string>
+    <string name="game_touch_diagonals_narrow">Keskeny</string>
+    <string name="game_touch_diagonals_equal">Kiegyensúlyozott</string>
+    <string name="game_touch_diagonals_wide">Széles</string>
+    <string name="game_touch_hide_gamepad">Elrejtés kontroller használatakor</string>
+    <string name="game_touch_hide_gamepad_hint">Csatlakoztatott kontroller használatakor elrejtve. A gamepadgombbal újra megjeleníthetők a képernyős vezérlők.</string>
+    <string name="game_touch_show">Érintéses vezérlők megjelenítése</string>
+    <string name="game_touch_system_layout">Eredeti (automatikus)</string>
+    <string name="game_touch_full_retropad">Általános (RetroPad)</string>
+    <string name="game_touch_profile_global">Alapértelmezett kontrollerprofil</string>
+    <string name="game_touch_profile_system">Kontrollerprofil ehhez a rendszerhez</string>
+    <string name="game_touch_profile_game">Kontrollerprofil ehhez a játékhoz</string>
+    <string name="game_touch_profile_inherit">Örökölt profil használata</string>
+</resources>

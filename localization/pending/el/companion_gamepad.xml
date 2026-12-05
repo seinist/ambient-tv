@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">Χειριστήριο</string>
+    <string name="companion_gamepad_title">Χειριστήριο παιχνιδιού</string>
+    <string name="companion_gamepad_back">Επιστροφή στο τηλεχειριστήριο TV</string>
+    <string name="companion_gamepad_player">Παίκτης %1$d · Συνδεδεμένος</string>
+    <string name="companion_gamepad_menu">Μενού παιχνιδιού</string>
+    <string name="companion_gamepad_no_game">Ξεκίνησε ένα παιχνίδι στην τηλεόραση.</string>
+    <string name="companion_gamepad_not_claimed">Δεν έχει αντιστοιχιστεί παίκτης. Έλεγξε τις αντιστοιχίσεις στην τηλεόραση.</string>
+    <string name="companion_gamepad_paused">Το παιχνίδι έχει τεθεί σε παύση. Συνέχισε από το μενού παιχνιδιού.</string>
+    <string name="companion_gamepad_claim">Σύνδεση χειριστηρίου</string>
+    <string name="companion_gamepad_input_pad">Χειριστήριο</string>
+    <string name="companion_gamepad_input_touch">Αφή / γραφίδα</string>
+    <string name="companion_gamepad_input_mouse">Ποντίκι</string>
+    <string name="companion_gamepad_input_gun">Φωτοπίστολο</string>
+    <string name="companion_gamepad_region_full">Πλήρες καρέ</string>
+    <string name="companion_gamepad_region_lower">Κάτω οθόνη</string>
+    <string name="companion_gamepad_region_upper">Πάνω οθόνη</string>
+    <string name="companion_gamepad_region_left">Αριστερή οθόνη</string>
+    <string name="companion_gamepad_region_right">Δεξιά οθόνη</string>
+    <string name="companion_gamepad_motion_on">Κίνηση ενεργή</string>
+    <string name="companion_gamepad_motion_off">Κίνηση ανενεργή</string>
+    <string name="companion_gamepad_reload">Επαναγέμιση</string>
+    <string name="companion_gamepad_touch_hint">Άγγιξε ή σύρε για να ελέγξεις το παιχνίδι</string>
+    <string name="companion_gamepad_mouse_hint">Σύρε για μετακίνηση · Άγγιξε για κλικ</string>
+    <string name="companion_gamepad_gun_hint">Στόχευσε και άγγιξε για να πυροβολήσεις</string>
+</resources>
