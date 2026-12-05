@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">OSD a informace</string>
+    <string name="player_osd_info_controls">Ovládání</string>
+    <string name="player_osd_info_information">Informace</string>
+    <string name="player_osd_info_buttons_summary">Tlačítka</string>
+    <string name="player_osd_navigation_indicator">Ikona navigace</string>
+    <string name="player_osd_navigation_seek">Přímý posun</string>
+    <string name="player_osd_navigation_timeline">Časová osa (Dolů otevře ovládání)</string>
+    <string name="player_osd_navigation_buttons">Ovládání</string>
+    <string name="player_osd_navigation_chapters">Kapitoly</string>
+    <string name="player_osd_info_duration">Doba zobrazení</string>
+    <string name="player_osd_info_codecs_summary">Pruh kodeků</string>
+    <string name="player_osd_header">Název a obrázky</string>
+    <string name="player_osd_header_hint">Zobrazuje název, obrázky a podrobnosti nad časovou osou.</string>
+    <string name="player_frame_drop_overlay">Překryv zahozených snímků</string>
+    <string name="player_frame_drop_overlay_auto">Automaticky</string>
+    <string name="player_frame_drop_overlay_always">Vždy zobrazit</string>
+    <string name="player_frame_drop_presentation">Zobrazení zahozených snímků</string>
+    <string name="player_frame_drop_compact">Kompaktní</string>
+    <string name="player_frame_drop_with_history">S historií</string>
+    <string name="osd_buttons_section_picture_sound">Obraz a zvuk</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">Zobrazeno</string>
+    <string name="osd_button_hidden">Skryto</string>
+</resources>
