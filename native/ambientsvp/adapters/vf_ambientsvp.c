@@ -442,7 +442,8 @@ static void process(struct mp_filter *f) {
         AmbientSvpConfig cfg = {AMBIENTSVP_ABI, img->w, img->h, src.num, src.den, dst.num, dst.den,
             p->opts->preset, p->opts->backend, p->opts->threads, p->opts->artifacts, p->opts->scene, p->opts->algo, p->opts->block, p->opts->overlap, p->opts->pel, p->opts->search};
         p->width = img->w; p->height = img->h; p->bytes = (size_t)img->w * img->h * 3 / 2;
-        int prepared = svp_prepare_engine(&p->api, &cfg, &p->preparation, &p->engine);
+        int prepared = svp_prepare_engine(&p->api, &cfg, &p->preparation, &p->engine,
+            llround(img->pts * 1000000.0), img, fill_input);
         if (prepared == 0) {
             p->passthrough = PASS_STARTING;
             mp_pin_in_write(f->ppins[1], frame); return;
