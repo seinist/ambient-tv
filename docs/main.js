@@ -2,10 +2,41 @@
 const REPO = "seinist/ambient-tv";
 const T = {
   de: {
+    nav_install: "Installation",
+    nav_features: "Funktionen",
+    nav_source: "Quellcode",
+    headline: "Einfach im Einstieg. Frei in der Anpassung.",
+    source_button: "Quellcode ansehen",
+    philosophy_h: "Deine Unterhaltung. Deine Entscheidung.",
+    easy_h: "Einfach von Anfang an",
+    easy_p: "Medienquellen verbinden, mit Fernbedienung oder Touch stöbern und abspielen. Sinnvolle Standardeinstellungen machen aufwendige Konfiguration überflüssig.",
+    power_h: "Mach es zu deiner App",
+    power_p: "Startseite, Steuerung, Untertitel, Bild und Ton nach Wunsch anpassen. Bei Bedarf Player, Shader, HDR, Spiele-Cores und Netzwerkoptionen bis ins Detail einstellen.",
+    freedom_h: "Frei und unabhängig",
+    freedom_p: "Der Quellcode ist öffentlich, die App wird unabhängig von Google Play verteilt. Ambient-eigener Code steht unter CC0; eingebundene Komponenten behalten ihre jeweiligen Lizenzen. Externe Dienste können Konten oder kostenpflichtige Abos erfordern.",
+    install_h: "Loslegen",
+    install_intro: "Lade die offizielle APK von GitHub herunter. Wähle die von deinem Android-Gerät unterstützte Architektur, kein separates Core- oder Shader-Archiv.",
+    apk_button: "App-Release öffnen",
+    release_fallback: "Vorabversion als Ersatzlink: v1.0.0-beta. Das finale Release erscheint hier nach Veröffentlichung. Release-Hinweise beachten.",
+    obtainium_button: "Finale Releases in Obtainium hinzufügen",
+    obtainium_get: "Obtainium installieren",
+    feature_boundary: "Die Funktionen beschreiben den aktuellen Projektstand. Welche Funktionen deine APK enthält, steht in den Release-Hinweisen.",
+    all_releases: "Alle Releases",
+    install_guide: "Installation und Updates",
+    step1: "Passende APK herunterladen (ARM64, ARMv7, x86 oder x86_64).",
+    step2: "Am TV per vertrauenswürdigem lokalem Dateimanager oder USB-Stick übertragen. Installationsberechtigung nur für diesen Installer erlauben und anschließend entziehen.",
+    step3: "Ambient TV öffnen, Medienquellen in den Einstellungen verbinden und loslegen.",
+    update_note: "Für Updates den integrierten Updater verwenden, sofern verfügbar, oder Obtainium mit App-Release-Filter. Signatur beibehalten; eine inkompatible Aktualisierung nicht durch Deinstallation erzwingen.",
+    qr_note: "Mit dem Handy scannen, um diese Installationsseite zu öffnen.",
+    moon_h: "PC-Spielestreaming",
+    moon_p: "In unterstützten Builds über Moonlight mit einem kompatiblen Sunshine-Host verbinden. Verfügbarkeit hängt von Release, Hardware und Netzwerk ab.",
+    feedback: "Feedback und Mitwirken",
+    press: "Pressepaket",
+    licenses: "Lizenzen und Distribution",
     skip: "Zum Inhalt springen",
-    tagline: "Deine Mediatheken, Live-TV und Dateien auf dem großen Bildschirm. Am Handy stöbern, am TV schauen und selbst wählen, wie deine Videos abgespielt werden.",
-    download: "Neueste Version laden",
-    meta: "Android TV &amp; Smartphone · Android 10+ (API 29) · Frei &amp; quelloffen (CC0)",
+    tagline: "Eine App für Filme, Serien, Live-TV, Musik und Spiele. Einfach starten und bei Bedarf bis ins Detail anpassen.",
+    download: "Ambient TV installieren",
+    meta: "Android TV · Google TV · Android-Handy und Tablet · Android Auto Audio · Android 10+ · Freies, quelloffenes Projekt",
     why_h: "Warum?",
     why1: "Ambient TV begann mit ein paar Wünschen für den eigenen Filmabend: den Server vom Sofa aus wecken, den Player selbst wählen und das Bild passend zum Film einstellen.",
     why2: "Daraus ist ein gemeinsamer Ort für Mediatheken, Netzwerkordner und Live-TV geworden – mit Fernbedienungssteuerung am TV und Touch-Bedienung auf Handy und Tablet.",
@@ -15,7 +46,7 @@ const T = {
     f14h: "Internetradio", f14: "Radio-Browser-Sender nach Land, Sprache und Genre, mit Favoriten, Verlauf, Suche und Hintergrundwiedergabe – ohne Benutzerkonto.",
     f15h: "Wetter &amp; Karten", f15: "Gespeicherte Orte, Stunden- und Tagesvorhersage, frei gewählte Radar-/Satellitenquellen und animierte Karten im einheitlichen Player.",
     f16h: "Android Auto (Audio)", f16: "Radio, Musik aus Mediatheken und Netzwerkdateien im normalen Audiobrowser des Fahrzeugs hören.",
-    f17h: "Retro-Spiele", f17: "Ein libretro-Spiele-Player für 31 Konsolen, von NES bis PlayStation 2, GameCube und Wii. Eigene Spieleordner werden zur Bibliothek mit Covern; Spielstände funktionieren wie Kapitel, mit Zurückspulen, Cheats und RetroAchievements.",
+    f17h: "Retro-Spiele", f17: "Ein libretro-Spiele-Player für zahlreiche Konsolen, von NES bis PlayStation 2, GameCube und Wii (je nach Core und Gerät). Eigene Spieleordner werden zur Bibliothek mit Covern; Spielstände funktionieren wie Kapitel, mit Zurückspulen, Cheats und RetroAchievements.",
     f18h: "RomM-Spieleserver", f18: "Die Spiele des eigenen RomM-Servers spielen. Firmware, Speicherstände, Spielstände, Memory Cards und Favoriten bleiben auf dem Server; Anmeldung per Code vom Handy.",
     f19h: "Steuerung nach Wunsch", f19: "Eigene Aktionen auf Tasten von Fernbedienung, Tastatur und Controller legen. Spielecontroller bedienen die ganze App, jede Konsole bekommt ihre eigene Belegung, und Handys bekommen Touch-Steuerung oder werden zum Gamepad für den TV.",
     spotify_note: "<strong>Spotify:</strong> derzeit deaktiviert. Spotify stellt dem Wiedergabekern von Ambient TV keine funktionierenden Audioschlüssel mehr bereit; deshalb funktioniert die Integration in regulären Builds nicht.",
@@ -59,8 +90,10 @@ function setLang(lang) {
   document.querySelectorAll(".lang").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
   try { localStorage.setItem("lang", lang); } catch (_) {}
   if (galleryReady) renderGallery();
+  document.querySelector("[data-install-guide]").href = `https://github.com/${REPO}/blob/main/docs/${lang === "de" ? "INSTALLATION.de.md" : "INSTALLATION.md"}`;
+  if (typeof renderRelease === "function") renderRelease();
 }
-document.querySelectorAll("[data-release]").forEach(a => a.href = `https://github.com/${REPO}/releases/latest`);
+
 document.querySelectorAll("[data-repo]").forEach(a => a.href = `https://github.com/${REPO}`);
 document.querySelectorAll("[data-repo-releases]").forEach(a => a.href = `https://github.com/${REPO}/releases`);
 document.querySelectorAll(".lang").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));
@@ -246,3 +279,26 @@ function renderGallery() {
 }
 lightbox.querySelector(".lb-close").addEventListener("click", () => lightbox.close());
 lightbox.addEventListener("click", e => { if (e.target === lightbox) lightbox.close(); });
+
+var selectedAppRelease;
+function renderRelease() {
+  if (!selectedAppRelease) return;
+  const lang = html.lang === "de" ? "de" : "en";
+  const r = selectedAppRelease;
+  const status = document.getElementById("release-status");
+  status.textContent = (lang === "de" ? "App-Release: " : "App release: ") + r.tag_name +
+    (r.preview ? (lang === "de" ? " (Vorabversion – finales Release folgt)" : " (preview – final release to follow)") : "") +
+    (lang === "de" ? " · Hinweise im Release beachten." : " · Read the release notes.");
+  document.querySelector("[data-apk-release]").href = r.html_url;
+  const list = document.getElementById("apk-assets");
+  list.replaceChildren();
+  for (const asset of r.assets) {
+    const li = document.createElement("li"), link = document.createElement("a");
+    link.href = asset.browser_download_url;
+    link.textContent = asset.name + (Number.isFinite(asset.size) ? " · " + (asset.size / 1048576).toFixed(1) + " MiB" : "");
+    li.append(link); list.append(li);
+  }
+}
+if (typeof AmbientReleaseDiscovery !== "undefined") {
+  AmbientReleaseDiscovery.findAppRelease(fetch).then(r => { if (r) { selectedAppRelease = r; renderRelease(); } }).catch(() => {});
+}

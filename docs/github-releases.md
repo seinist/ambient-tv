@@ -29,6 +29,11 @@ als Secret speichern. Ohne vollständige Signierung bricht der Workflow früh ab
    Für installierbare Updates muss der Code höher als bei der vorherigen Version sein.
 3. Nach erfolgreichem Build unter **Releases** den Entwurf prüfen und veröffentlichen.
    Die Dateien stehen zusätzlich als Actions-Artefakt bereit.
+   Für das finale App-Release im GitHub-Dialog **Set as the latest release** wählen
+   (kein Prerelease). Der numerische v-Tag, der Titel `Ambient TV <Version>` und die
+   passenden APKs plus `update.json` ermöglichen die automatische Erkennung durch
+   Website, Obtainium und den integrierten Updater. Core-/Shader-Releases sind keine
+   App-Releases und bleiben ausdrücklich `--latest=false`. Siehe [Launch-Ablauf](PUBLIC_LAUNCH.md#release-day-runbook).
 
 Beispiel: `1.0-beta` und Code `274` ergeben den Tag `v1.0.274-beta` und:
 
