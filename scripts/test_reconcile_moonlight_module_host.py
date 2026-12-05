@@ -37,6 +37,34 @@ class MoonlightModuleHostTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 moonlight.reconcile(root, check=True)
 
+    def test_stream_guard_preserves_existing_diagnostics_and_return(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.fixture(root)
+            path = root / "app/src/moonlight/java/com/ambient/tv/moonlight/MoonlightStreamEngine.kt"
+            before, after = moonlight.CHANGES[path.relative_to(root).as_posix()][0]
+            block = '\n    DiagnosticLog.warn("moonlight", "Stream start rejected")\n    return false\n}\n'
+            path.write_text(before + block)
+            moonlight.reconcile(root)
+            self.assertEqual(after + block, path.read_text())
+            self.assertEqual(0, moonlight.reconcile(root, check=True))
+
+    def test_mixed_patched_and_unpatched_anchors_fail_closed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.fixture(root)
+            moonlight.reconcile(root)
+            path = root / "scripts/fetch_moonlight_sources.sh"
+            before, after = moonlight.CHANGES[path.relative_to(root).as_posix()][0]
+            original = path.read_text()
+            for extra in (before, after):
+                mixed = original + "\n" + extra + "\n"
+                path.write_text(mixed)
+                for check in (True, False):
+                    with self.assertRaises(ValueError):
+                        moonlight.reconcile(root, check=check)
+                    self.assertEqual(mixed, path.read_text())
+
     def test_drift_never_partially_modifies_other_files(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
