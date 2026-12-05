@@ -27,10 +27,13 @@ internal object MpvNativeFeatures {
     const val BWDIF_VULKAN = "bwdif-vulkan"
     const val WOVEN_RESIDENT = "mpv-woven-resident"
 
-    val current: Set<String> by lazy {
-        if (!MpvBackendAvailability.nativeRuntimeAvailable) return@lazy emptySet()
+    @Volatile private var features: Set<String> = emptySet()
+    val current: Set<String> get() = features
+
+    /** Read once during the native IO probe; an early UI read cannot freeze an empty result. */
+    internal fun probe() {
         // UnsatisfiedLinkError (an older libambientmpv) is caught: no features.
-        runCatching { parseMpvNativeFeatures(MpvNativeBridge.nativeFeatures()) }
+        features = runCatching { parseMpvNativeFeatures(MpvNativeBridge.nativeFeatures()) }
             .onFailure { timber.log.Timber.w("MPV native features unavailable (%s); old option set", it.javaClass.simpleName) }
             .getOrDefault(emptySet())
             .also { timber.log.Timber.i("MPV native features %s", it.sorted()) }

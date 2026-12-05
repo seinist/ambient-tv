@@ -19,20 +19,43 @@ internal object SvpNative {
     private var attempted = false
     private var cacheAttempted = false
 
+    private var selectedPath: String? = null
+
     @Synchronized
-    fun updateGate(allowed: Boolean, context: Context? = null): Boolean {
-        // Ordinary playback never loads this optional native library.
-        if (allowed && !attempted) {
+    fun sharedNativePath(): String? = if (probe()) selectedPath else null
+
+    /** Probe the selected engine without enabling frame interpolation. */
+    @Synchronized
+    fun probe(): Boolean {
+        if (!attempted) {
+            var external = false
             attempted = true
             loaded = runCatching {
-                System.loadLibrary("ambientsvp")
+                val selected = com.ambient.tv.modules.SystemModuleHost.loadSelected(com.ambient.tv.modules.SystemModule.SVP)
+                external = selected != null
+                if (selected == null) {
+                    if (!com.ambient.tv.modules.SystemModuleAvailability.bundled(com.ambient.tv.modules.SystemModule.SVP))
+                        return@runCatching false
+                    System.loadLibrary("ambientsvp")
+                }
+                selectedPath = selected?.nativeDirectory?.resolve("libambientsvp.so")?.absolutePath ?: "libambientsvp.so"
                 val native = abi()
                 if (native != SVP_NATIVE_ABI) {
                     timber.log.Timber.w("SVP disabled: libambientsvp ABI %d, app expects %d (rebuild native libs together)", native, SVP_NATIVE_ABI)
                 }
                 native == SVP_NATIVE_ABI
-            }.getOrDefault(false)
+            }.onFailure { timber.log.Timber.w(it, "SVP runtime unavailable") }.getOrDefault(false)
+            com.ambient.tv.modules.SystemModuleAvailability.reportProbe(
+                com.ambient.tv.modules.SystemModule.SVP, external, loaded,
+            )
         }
+        return loaded
+    }
+
+    @Synchronized
+    fun updateGate(allowed: Boolean, context: Context? = null): Boolean {
+        // Ordinary playback never loads this optional native library.
+        if (allowed && !attempted) probe()
         if (allowed && loaded && context != null && !cacheAttempted) {
             cacheAttempted = true
             // Never use external storage or accept an imported pipeline blob.
@@ -69,6 +92,7 @@ internal object SvpNative {
     /** Missing entry means an older engine; never enable its experimental transport. */
     @Synchronized
     fun residentOutputsOrNull(): Long? = if (loaded) runCatching { residentOutputs() }.getOrNull() else null
+    @Synchronized
     fun hdrResidentOutputsOrNull(): Long? = if (loaded) runCatching { hdrResidentOutputs() }.getOrNull() else null
 
     /** Process-wide synthesized frames, or null while the library is not loaded. */
@@ -76,5 +100,6 @@ internal object SvpNative {
     fun interpolatedFramesOrNull(): Long? = if (loaded) runCatching { interpolatedFrames() }.getOrNull() else null
 
     /** Process-wide count of SVP engines that settled; null without the library or on older builds. */
+    @Synchronized
     fun settledCountOrNull(): Long? = if (loaded) runCatching { settledCount() }.getOrNull() else null
 }
