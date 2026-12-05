@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">Dispozitive și rețea</string>
+    <string name="settings_network_devices">Telefon și TV</string>
+    <string name="settings_network_receiver">Receptor UPnP</string>
+    <string name="settings_network_wake">Servere și Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">Adrese MAC și setări de trezire; alegerea unui profil schimbă serverul activ.</string>
+    <string name="settings_network_link">Setări de rețea</string>
+    <string name="settings_network_routes">Folosește WireGuard pentru aceste sisteme</string>
+    <string name="settings_network_wake_now">Trezește acum</string>
+    <string name="settings_network_receiver_name">Nume vizibil în rețea</string>
+    <string name="settings_network_receiver_running">Recepția media este activă. Aplicațiile din rețea pot găsi acest dispozitiv.</string>
+    <string name="settings_network_receiver_stopped">Recepția media este inactivă. Activeaz-o și permite accesul la rețeaua locală.</string>
+    <string name="settings_network_dlna_hint">Servere DLNA descoperite. Cu Wake-on-LAN activat, serverele în repaus sunt trezite.</string>
+    <string name="settings_network_receiving">Redare curentă: %1$s</string>
+    <string name="settings_network_receiver_save_hint">Modificările recepției media se aplică imediat. Selectează Salvează pentru a aplica numele dispozitivului.</string>
+    <string name="settings_wake_group_services">Servicii: %1$s</string>
+    <string name="settings_wake_mac_conflict">Sunt salvate adrese MAC diferite pentru acest server: %1$s. Introdu adresa corectă sau folosește prima pentru toate serviciile.</string>
+    <string name="settings_wake_apply_mac">Folosește %1$s pentru toate serviciile</string>
+    <string name="settings_wake_profiles">Profiluri de server active</string>
+    <string name="settings_wake_empty">Nu există încă servere configurate.</string>
+    <string name="settings_wake_nas_details">%1$s: detalii Wake-on-LAN</string>
+    <string name="unreachable_retrying">Se verifică…</string>
+    <string name="tvh_unreachable_no_wake">TVHeadend nu răspunde. Wake-on-LAN nu este configurat – pornește serverul și încearcă din nou.</string>
+    <string name="tvh_unreachable_wake_failed">TVHeadend nu răspunde nici după o încercare de trezire. Verifică dacă serverul este pornit și conectat la rețea.</string>
+    <string name="player_server_unreachable_rechecking">Server inaccesibil – se verifică din nou…</string>
+</resources>

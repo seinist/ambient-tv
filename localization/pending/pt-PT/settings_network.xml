@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">Dispositivos e rede</string>
+    <string name="settings_network_devices">Telemóvel e TV</string>
+    <string name="settings_network_receiver">Recetor UPnP</string>
+    <string name="settings_network_wake">Servidores e Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">Endereços MAC e definições de ativação; escolher um perfil muda o servidor ativo.</string>
+    <string name="settings_network_link">Definições de rede</string>
+    <string name="settings_network_routes">Usar WireGuard para estes sistemas</string>
+    <string name="settings_network_wake_now">Ativar agora</string>
+    <string name="settings_network_receiver_name">Nome visível na rede</string>
+    <string name="settings_network_receiver_running">A receção multimédia está ativa. As aplicações na tua rede podem encontrar este dispositivo.</string>
+    <string name="settings_network_receiver_stopped">A receção multimédia está inativa. Ativa-a e permite o acesso à rede local.</string>
+    <string name="settings_network_dlna_hint">Servidores DLNA encontrados. Com Wake-on-LAN ativo, os servidores em suspensão são reativados.</string>
+    <string name="settings_network_receiving">Reprodução atual: %1$s</string>
+    <string name="settings_network_receiver_save_hint">As alterações à receção multimédia aplicam-se imediatamente. Seleciona Guardar para aplicar o nome do dispositivo.</string>
+    <string name="settings_wake_group_services">Serviços: %1$s</string>
+    <string name="settings_wake_mac_conflict">Estão guardados diferentes endereços MAC para este servidor: %1$s. Introduz o endereço correto ou usa o primeiro para todos os serviços.</string>
+    <string name="settings_wake_apply_mac">Usar %1$s para todos os serviços</string>
+    <string name="settings_wake_profiles">Perfis de servidor ativos</string>
+    <string name="settings_wake_empty">Ainda não há servidores configurados.</string>
+    <string name="settings_wake_nas_details">%1$s: detalhes de Wake-on-LAN</string>
+    <string name="unreachable_retrying">A verificar…</string>
+    <string name="tvh_unreachable_no_wake">O TVHeadend não está a responder. O Wake-on-LAN não está configurado – liga o servidor e tenta novamente.</string>
+    <string name="tvh_unreachable_wake_failed">O TVHeadend não está a responder, mesmo após uma tentativa de ativação. Verifica se o servidor está ligado e conectado à rede.</string>
+    <string name="player_server_unreachable_rechecking">Servidor inacessível – a verificar novamente…</string>
+</resources>

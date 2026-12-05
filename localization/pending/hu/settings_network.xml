@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">Eszközök és hálózat</string>
+    <string name="settings_network_devices">Telefon és tévé</string>
+    <string name="settings_network_receiver">UPnP-vevő</string>
+    <string name="settings_network_wake">Kiszolgálók és Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">MAC-címek és ébresztési beállítások; a profil kiválasztása átváltja az aktív kiszolgálót.</string>
+    <string name="settings_network_link">Hálózati beállítások</string>
+    <string name="settings_network_routes">WireGuard használata ezekhez a rendszerekhez</string>
+    <string name="settings_network_wake_now">Ébresztés most</string>
+    <string name="settings_network_receiver_name">A hálózaton látható név</string>
+    <string name="settings_network_receiver_running">A médiafogadás aktív. A hálózatodon lévő alkalmazások megtalálhatják ezt az eszközt.</string>
+    <string name="settings_network_receiver_stopped">A médiafogadás inaktív. Kapcsold be, és engedélyezd a helyi hálózati hozzáférést.</string>
+    <string name="settings_network_dlna_hint">Felderített DLNA-kiszolgálók. Bekapcsolt Wake-on-LAN esetén az alvó kiszolgálók felébrednek.</string>
+    <string name="settings_network_receiving">Aktuális lejátszás: %1$s</string>
+    <string name="settings_network_receiver_save_hint">A médiafogadás módosításai azonnal érvénybe lépnek. Az eszköznév alkalmazásához válaszd a Mentés lehetőséget.</string>
+    <string name="settings_wake_group_services">Szolgáltatások: %1$s</string>
+    <string name="settings_wake_mac_conflict">Eltérő MAC-címek vannak mentve ehhez a kiszolgálóhoz: %1$s. Add meg a helyes címet, vagy használd az elsőt minden szolgáltatáshoz.</string>
+    <string name="settings_wake_apply_mac">%1$s használata minden szolgáltatáshoz</string>
+    <string name="settings_wake_profiles">Aktív kiszolgálóprofilok</string>
+    <string name="settings_wake_empty">Még nincs beállított kiszolgáló.</string>
+    <string name="settings_wake_nas_details">%1$s: Wake-on-LAN részletek</string>
+    <string name="unreachable_retrying">Ellenőrzés…</string>
+    <string name="tvh_unreachable_no_wake">A TVHeadend nem válaszol. A Wake-on-LAN nincs beállítva – kapcsold be a kiszolgálót, és próbáld újra.</string>
+    <string name="tvh_unreachable_wake_failed">A TVHeadend ébresztési kísérlet után sem válaszol. Ellenőrizd, hogy a kiszolgáló be van-e kapcsolva és csatlakozik-e a hálózathoz.</string>
+    <string name="player_server_unreachable_rechecking">A kiszolgáló nem érhető el – újraellenőrzés…</string>
+</resources>

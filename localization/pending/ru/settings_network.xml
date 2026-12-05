@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">Устройства и сеть</string>
+    <string name="settings_network_devices">Телефон и телевизор</string>
+    <string name="settings_network_receiver">Приёмник UPnP</string>
+    <string name="settings_network_wake">Серверы и Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">MAC-адреса и настройки пробуждения; выбор профиля меняет активный сервер.</string>
+    <string name="settings_network_link">Настройки сети</string>
+    <string name="settings_network_routes">Использовать WireGuard для этих систем</string>
+    <string name="settings_network_wake_now">Разбудить сейчас</string>
+    <string name="settings_network_receiver_name">Имя, видимое в сети</string>
+    <string name="settings_network_receiver_running">Приём мультимедиа активен. Приложения в вашей сети могут обнаружить это устройство.</string>
+    <string name="settings_network_receiver_stopped">Приём мультимедиа отключён. Включите его и разрешите доступ к локальной сети.</string>
+    <string name="settings_network_dlna_hint">Обнаруженные серверы DLNA. При включённом Wake-on-LAN спящие серверы пробуждаются.</string>
+    <string name="settings_network_receiving">Текущее воспроизведение: %1$s</string>
+    <string name="settings_network_receiver_save_hint">Изменения приёма мультимедиа применяются сразу. Нажмите «Сохранить», чтобы применить имя устройства.</string>
+    <string name="settings_wake_group_services">Службы: %1$s</string>
+    <string name="settings_wake_mac_conflict">Для этого сервера сохранены разные MAC-адреса: %1$s. Введите правильный адрес или используйте первый для всех служб.</string>
+    <string name="settings_wake_apply_mac">Использовать %1$s для всех служб</string>
+    <string name="settings_wake_profiles">Активные профили серверов</string>
+    <string name="settings_wake_empty">Серверы пока не настроены.</string>
+    <string name="settings_wake_nas_details">%1$s: сведения о Wake-on-LAN</string>
+    <string name="unreachable_retrying">Проверка…</string>
+    <string name="tvh_unreachable_no_wake">TVHeadend не отвечает. Wake-on-LAN не настроен — включите сервер и повторите попытку.</string>
+    <string name="tvh_unreachable_wake_failed">TVHeadend не отвечает даже после попытки пробуждения. Проверьте, включён ли сервер и подключён ли он к сети.</string>
+    <string name="player_server_unreachable_rechecking">Сервер недоступен — повторная проверка…</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">Thiết bị và mạng</string>
+    <string name="settings_network_devices">Điện thoại và TV</string>
+    <string name="settings_network_receiver">Bộ nhận UPnP</string>
+    <string name="settings_network_wake">Máy chủ và Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">Địa chỉ MAC và cài đặt đánh thức; chọn hồ sơ sẽ đổi máy chủ đang hoạt động.</string>
+    <string name="settings_network_link">Cài đặt mạng</string>
+    <string name="settings_network_routes">Dùng WireGuard cho các hệ thống này</string>
+    <string name="settings_network_wake_now">Đánh thức ngay</string>
+    <string name="settings_network_receiver_name">Tên hiển thị trên mạng</string>
+    <string name="settings_network_receiver_running">Tính năng nhận nội dung đa phương tiện đang hoạt động. Ứng dụng trên mạng có thể tìm thấy thiết bị này.</string>
+    <string name="settings_network_receiver_stopped">Tính năng nhận nội dung đa phương tiện chưa hoạt động. Hãy bật và cho phép truy cập mạng cục bộ.</string>
+    <string name="settings_network_dlna_hint">Các máy chủ DLNA đã phát hiện. Khi bật Wake-on-LAN, máy chủ đang ngủ sẽ được đánh thức.</string>
+    <string name="settings_network_receiving">Nội dung đang phát: %1$s</string>
+    <string name="settings_network_receiver_save_hint">Thay đổi tính năng nhận nội dung có hiệu lực ngay. Chọn Lưu để áp dụng tên thiết bị.</string>
+    <string name="settings_wake_group_services">Dịch vụ: %1$s</string>
+    <string name="settings_wake_mac_conflict">Có các địa chỉ MAC khác nhau được lưu cho máy chủ này: %1$s. Nhập địa chỉ đúng hoặc dùng địa chỉ đầu tiên cho mọi dịch vụ.</string>
+    <string name="settings_wake_apply_mac">Dùng %1$s cho mọi dịch vụ</string>
+    <string name="settings_wake_profiles">Hồ sơ máy chủ đang hoạt động</string>
+    <string name="settings_wake_empty">Chưa thiết lập máy chủ nào.</string>
+    <string name="settings_wake_nas_details">%1$s: chi tiết Wake-on-LAN</string>
+    <string name="unreachable_retrying">Đang kiểm tra…</string>
+    <string name="tvh_unreachable_no_wake">TVHeadend không phản hồi. Chưa thiết lập Wake-on-LAN – bật máy chủ và thử lại.</string>
+    <string name="tvh_unreachable_wake_failed">TVHeadend không phản hồi ngay cả sau khi thử đánh thức. Kiểm tra máy chủ đã bật và kết nối mạng chưa.</string>
+    <string name="player_server_unreachable_rechecking">Không thể truy cập máy chủ – đang kiểm tra lại…</string>
+</resources>
