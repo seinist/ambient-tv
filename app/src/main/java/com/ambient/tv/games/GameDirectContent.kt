@@ -13,12 +13,14 @@ import android.util.Log
 import com.ambient.tv.data.files.FileAccess
 import com.ambient.tv.data.files.FileSource
 import com.ambient.tv.util.runBestEffort
-import com.swordfish.libretrodroid.VirtualFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.Closeable
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Host-owned FD descriptor; only the selected frontend detaches it at handoff. */
+data class GameVirtualFile(val path: String, val fileDescriptor: ParcelFileDescriptor)
 
 /**
  * One open, read-only libretro content mount. No full ROM copy is made in storage or RAM.
@@ -26,10 +28,10 @@ import javax.inject.Singleton
  * object closes them on cancellation. Each proxy's onRelease closes its remote connection.
  */
 class GameDirectContent internal constructor(
-    val virtualFiles: List<VirtualFile>,
+    val virtualFiles: List<GameVirtualFile>,
     val bytes: Long,
 ) : Closeable {
-    constructor(virtualFile: VirtualFile, bytes: Long) : this(listOf(virtualFile), bytes)
+    constructor(virtualFile: GameVirtualFile, bytes: Long) : this(listOf(virtualFile), bytes)
 
     override fun close() {
         // GLRetroView detaches descriptors when its native VFS takes ownership.
@@ -108,7 +110,7 @@ class GameDirectAccess @Inject constructor(
             val length = Os.fstat(opened.fileDescriptor).st_size
             active()
             if (length <= 0L) throw IOException("Document has no seekable length")
-            return GameDirectContent(VirtualFile(request.virtualPath, opened), length)
+            return GameDirectContent(GameVirtualFile(request.virtualPath, opened), length)
         } catch (error: Throwable) {
             cleanupGameDirectPreservingInterrupt { runBestEffort { descriptor?.close() } }
             throwGameDirectOpenFailure("Original document is not seekable", error)
@@ -162,7 +164,7 @@ class GameDirectAccess @Inject constructor(
             val opened = storage.openProxyFileDescriptor(ParcelFileDescriptor.MODE_READ_ONLY, callback, handler)
             descriptor = opened
             active()
-            return GameDirectContent(VirtualFile(request.virtualPath, opened), reader.size)
+            return GameDirectContent(GameVirtualFile(request.virtualPath, opened), reader.size)
         } catch (error: Throwable) {
             cleanupGameDirectPreservingInterrupt {
                 runBestEffort { descriptor?.close() }

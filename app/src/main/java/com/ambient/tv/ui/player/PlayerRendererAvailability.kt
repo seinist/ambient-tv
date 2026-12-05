@@ -41,6 +41,7 @@ internal fun currentPlayerRendererAvailability(
     metadata: PlaybackMetadata?,
     observedDolbyVision: Boolean = false,
     mpvAvailable: Boolean = MpvBackendAvailability.isAvailable,
+    vlcAvailable: Boolean = com.ambient.tv.ui.player.backend.VlcBackendAvailability.isAvailable,
 ): RendererAvailability {
     val currentMetadata = BackgroundPlaybackSession.snapshot.value.metadata
         ?.takeIf { sameVideoSettingsPlayback(metadata, it) }
@@ -60,6 +61,7 @@ internal fun currentPlayerRendererAvailability(
                 sourceMetadata?.handheldHdrStandard == HdrStandard.DOLBY_VISION ||
                 observedDolbyVision || runtimeDolbyVision),
         mpvAvailable = mpvAvailable,
+        vlcAvailable = vlcAvailable,
         nativeDolbyVisionAllowed = ready?.let {
             RendererCapabilityPolicy.nativeDolbyVisionAllowed(it.videoCodec, it.videoDynamicRange, it.videoProfile,
                 observedDolbyVision || runtimeDolbyVision, it.playbackMode == com.ambient.tv.domain.playback.PlaybackMode.TRANSCODE)
@@ -71,6 +73,7 @@ internal fun currentPlayerRendererAvailability(
 /** Runtime-aware shared selector for library, Live TV, YouTube and Monogram player panels. */
 @Composable
 internal fun rememberPlayerRendererAvailability(metadata: PlaybackMetadata?): RendererAvailability {
+    val moduleStates by com.ambient.tv.modules.SystemModuleAvailability.states.collectAsState()
     val snapshot by BackgroundPlaybackSession.snapshot.collectAsState()
     val sourceMetadata = snapshot.metadata?.takeIf { sameVideoSettingsPlayback(metadata, it) } ?: metadata
     val player = (rendererHandle(sourceMetadata) as? Media3PlaybackHandle)?.player
@@ -99,7 +102,10 @@ internal fun rememberPlayerRendererAvailability(metadata: PlaybackMetadata?): Re
             player?.removeListener(tracksListener)
         }
     }
-    return currentPlayerRendererAvailability(sourceMetadata, media3DolbyVision)
+    return currentPlayerRendererAvailability(sourceMetadata, media3DolbyVision,
+        vlcAvailable = moduleStates.getValue(com.ambient.tv.modules.SystemModule.VLC).usable,
+        mpvAvailable = moduleStates.getValue(com.ambient.tv.modules.SystemModule.MPV).usable && MpvBackendAvailability.isAvailable,
+    )
 }
 
 /** No preference writes or engine callbacks for an unavailable or stale panel choice. */
