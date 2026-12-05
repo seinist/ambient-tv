@@ -155,6 +155,7 @@ struct svp_placebo_quality {
     bool prepare_failed;
 #endif
     bool exact_scene;
+    int (*prewarm)(const AmbientSvpVk *,uint32_t,uint32_t);
     void (*destroy)(AmbientSvpVk *);
     AmbientSvpVk *(*create)(VkInstance,VkPhysicalDevice,VkDevice,PFN_vkGetInstanceProcAddr,
         uint32_t,uint32_t,uint32_t,const AmbientSvpQuality *);
@@ -209,7 +210,9 @@ struct svp_placebo_prepare {
     VkDevice device;
     PFN_vkGetInstanceProcAddr get_proc;
     int w,h;
+    uint32_t family,flags;
     AmbientSvpQuality options;
+    int (*prewarm)(const AmbientSvpVk *,uint32_t,uint32_t);
     AmbientSvpVk *result;
     AmbientSvpVk *(*create)(VkInstance,VkPhysicalDevice,VkDevice,PFN_vkGetInstanceProcAddr,
         uint32_t,uint32_t,uint32_t,const AmbientSvpQuality *);
@@ -221,6 +224,7 @@ static void *svp_placebo_prepare_worker(void *arg)
     // Best effort: compile below playback's normal scheduling priority.
     (void)setpriority(PRIO_PROCESS,0,5);
     j->result=j->create(j->instance,j->physical,j->device,j->get_proc,j->w,j->h,3,&j->options);
+    if(j->result&&j->prewarm)(void)j->prewarm(j->result,j->family,j->flags);
     // Finished jobs may remain cached until the next eligible frame. Do
     // not let an idle renderer monopolize preparation for another player.
     atomic_store_explicit(&svp_placebo_prepare_busy,false,memory_order_release);
@@ -240,7 +244,7 @@ static inline bool svp_placebo_prepare_finish(struct svp_placebo_quality *s,bool
 }
 // 1 ready, 0 keep rendering originals, -1 failed for this key.
 static inline int svp_placebo_prepare_engine(struct svp_placebo_quality *s,pl_vulkan vk,
-    int w,int h,const AmbientSvpQuality *options,bool exact)
+    int w,int h,const AmbientSvpQuality *options,bool exact,bool metadata)
 {
     bool same=s->w==w&&s->h==h&&!memcmp(&s->options,options,sizeof(*options));
     if(s->preparation){
@@ -262,6 +266,7 @@ static inline int svp_placebo_prepare_engine(struct svp_placebo_quality *s,pl_vu
     if(!j)goto fail;
     j->instance=vk->instance;j->physical=vk->phys_device;j->device=vk->device;j->get_proc=vk->get_proc_addr;
     j->w=w;j->h=h;j->options=*options;j->create=s->create;
+    j->prewarm=s->prewarm;j->family=vk->queue_compute.index;j->flags=2u|(metadata?1u:0u);
     atomic_init(&j->done,false);
     if(pthread_create(&j->thread,NULL,svp_placebo_prepare_worker,j)){free(j);goto fail;}
     s->preparation=j;return 0;
@@ -432,6 +437,7 @@ static inline bool svp_placebo_quality_render_pass_ex(pl_gpu gpu,struct svp_plac
         if(!s->lib)return false;
         s->create=dlsym(s->lib,"ambient_svp_vk_create_quality");
         s->destroy=dlsym(s->lib,"ambient_svp_vk_destroy");
+        s->prewarm=dlsym(s->lib,"ambient_svp_vk_prewarm");
         s->render=dlsym(s->lib,"ambient_svp_vk_render_held");
         s->render_hdr=dlsym(s->lib,"ambient_svp_vk_render_held_hdr");
         s->render_pass=dlsym(s->lib,"ambient_svp_vk_render_held_pass");
@@ -467,7 +473,7 @@ static inline bool svp_placebo_quality_render_pass_ex(pl_gpu gpu,struct svp_plac
         if(s->engine)s->destroy(s->engine);
         s->engine=NULL;
 #ifdef __ANDROID__
-        if(svp_placebo_prepare_engine(s,vk,w,h,options,s->exact_scene||pass||capture)!=1)return false;
+        if(svp_placebo_prepare_engine(s,vk,w,h,options,s->exact_scene||pass||capture,hdr!=NULL)!=1)return false;
 #else
         s->engine=s->create(vk->instance,vk->phys_device,vk->device,vk->get_proc_addr,w,h,3,options);
         if(!s->engine)return false;
