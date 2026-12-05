@@ -146,6 +146,8 @@ internal object VlcEngineRuntime {
             check(pointers.size == 2)
             val bound = candidate.bindSharedNative(pointers[0], pointers[1])
             check(bound in 0..3) { "VLC shared native registration unavailable" }
+            check(pointers[0] == 0L || bound and 1 != 0) { "VLC shared SVP ABI rejected" }
+            check(pointers[1] == 0L || bound and 2 != 0) { "VLC shared PCM ABI rejected" }
             sharedSvp = bound and 1 != 0
             sharedPcm = bound and 2 != 0
         }

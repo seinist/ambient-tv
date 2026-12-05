@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import com.ambient.tv.ui.common.dispatchBackOnRelease
@@ -665,11 +666,13 @@ internal fun DescriptionLinkButtons(
             )
         }
         // Public names need a signed-in Monogram to resolve; without it they stay text.
-        val telegram = remember(context) {
-            if (!com.ambient.tv.BuildConfig.MONOGRAM_NATIVE) null else EntryPointAccessors.fromApplication(
+        val modules by com.ambient.tv.modules.SystemModuleAvailability.states.collectAsState()
+        val monogramAvailable = modules.getValue(com.ambient.tv.modules.SystemModule.MONOGRAM).usable
+        val telegram = remember(context, monogramAvailable) {
+            if (!monogramAvailable) null else EntryPointAccessors.fromApplication(
                 context.applicationContext, PlayerDetailTelegramEntryPoint::class.java).telegram()
         }
-        telegramLinks.filter { it.chatId != null || telegram != null }.take(8).forEach { link ->
+        telegramLinks.filter { monogramAvailable && (it.chatId != null || telegram != null) }.take(8).forEach { link ->
             TvActionButton(
                 text = link.label,
                 onClick = {
