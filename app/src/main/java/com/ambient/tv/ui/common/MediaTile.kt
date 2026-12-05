@@ -248,6 +248,9 @@ fun MediaTile(
         val tileShape = RoundedCornerShape(tokens.cardRadius)
         Surface(
             onClick = activate,
+            // The artwork and animated border own the card appearance. Do not let TV
+            // Material's light inverse-surface focus fill shine through unloaded artwork.
+            colors = transparentSurfaceColors(),
             // Surface applies its own default focus-scale on top of whatever scale we set via
             // the graphics-layer transform below - left at the default, the two compounded to grow well
             // beyond what the reserved padding above accounted for, and the tile bled into its
