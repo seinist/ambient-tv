@@ -824,6 +824,20 @@ static VkResult svp_vk_record_result(struct svp_vk_mpv *s,VkResult result)
     }
     return result;
 }
+// Create only private, unsubmitted command storage. The same constructor
+// is used by normal submissions and by the renderer's preparation worker.
+static bool svp_vk_job_prepare(struct svp_vk_mpv *s,struct svp_vk_job *j)
+{
+    if(j->pool)return true;
+    VkCommandPoolCreateInfo pi={.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags=VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,.queueFamilyIndex=s->family};
+    if(svp_vk_record_result(s,s->create_pool(s->device,&pi,NULL,&j->pool))!=VK_SUCCESS)return false;
+    VkCommandBufferAllocateInfo ci={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,.commandPool=j->pool,
+        .level=VK_COMMAND_BUFFER_LEVEL_PRIMARY,.commandBufferCount=1};
+    if(svp_vk_record_result(s,s->allocate_commands(s->device,&ci,&j->cmd))!=VK_SUCCESS)return false;
+    VkFenceCreateInfo fi={.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    return svp_vk_record_result(s,s->create_fence(s->device,&fi,NULL,&j->fence))==VK_SUCCESS;
+}
 static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
 {
     unsigned outstanding=0;
@@ -959,7 +973,7 @@ static bool svp_vk_sync_features(const AVVulkanDeviceContext *ctx)
 }
 /* The caller has just validated this source with svp_vk_eligible_mode.
  * Keep the admission result local to this synchronous processing step. */
-static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,int width,int height,int mode,double source,double target,const AmbientSvpQuality *quality,bool metadata)
+static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,int width,int height,int mode,double source,double target,const AmbientSvpQuality *quality,bool metadata,bool background)
 {
     if (!library || !(source>0 && target>source && target/source<=SVP_VK_PHASES))
         return NULL;
@@ -1042,7 +1056,7 @@ static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,in
     } else s->engine=s->create(s->vkdev->inst,s->vkdev->phys_dev,s->device,s->vkdev->get_proc_addr,s->width,s->height);
     if (!s->engine) goto fail;
     int (*prewarm)(const AmbientSvpVk *,uint32_t,uint32_t)=dlsym(library,"ambient_svp_vk_prewarm");
-    if(prewarm)(void)prewarm(s->engine,s->family,metadata?1:0);
+    if(background&&prewarm)(void)prewarm(s->engine,s->family,metadata?1:0);
     if(quality){
         s->algorithm=quality->algorithm?quality->algorithm:quality->preset==3?23:13;
         s->begin_extended=dlsym(library,"ambient_svp_vk_begin_extended");
@@ -1058,6 +1072,25 @@ static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,in
     vfc->flags=AV_VK_FRAME_FLAG_DISABLE_MULTIPLANE;
     vfc->nb_layers=1;
     if (av_hwframe_ctx_init(s->output_hwframes)<0 || !vfc->lock_frame || !vfc->unlock_frame) goto fail;
+    if(background){
+        struct svp_vk_job *j=calloc(1,sizeof(*j));
+        if(j){
+            if(svp_vk_job_prepare(s,j))s->idle_commands[s->idle_count++]=j;
+            else svp_vk_job_free(s,j);
+        }
+        if(s->device_lost)goto fail;
+        // Only one speculative output allocation, and only up to 1080p.
+        // Return the frame to FFmpeg's own pool; no decoded picture or
+        // synthetic timestamp is retained in the filter history.
+        if((uint64_t)s->width*s->height<=1920u*1080u){
+            AVFrame *warm=av_frame_alloc();
+            if(warm){
+                if(av_hwframe_get_buffer(s->output_hwframes,warm,0)>=0)
+                    svp_vk_output_header_put(s,&warm);
+                av_frame_free(&warm);
+            }
+        }
+    }
     return s;
 fail:
     svp_vk_destroy_state(s);return NULL;
@@ -1066,7 +1099,7 @@ fail:
 static struct svp_vk_mpv *svp_vk_new_admitted(void *library,struct mp_image *img,int mode,double source,double target,const AmbientSvpQuality *quality)
 {
     return svp_vk_new_context(library,img->hwctx,img->w,img->h,mode,source,target,quality,
-        mode>0&&mode<4&&svp_vk_hdr10plus(img)!=NULL);
+        mode>0&&mode<4&&svp_vk_hdr10plus(img)!=NULL,false);
 }
 
 struct svp_vk_prepare;
@@ -1148,7 +1181,7 @@ static void *svp_vk_prepare_worker(void *arg)
     struct svp_vk_prepare *j=arg;
     (void)setpriority(PRIO_PROCESS,0,5);
     struct svp_vk_mpv *result=svp_vk_new_context(j->lib,j->hwctx,j->width,j->height,
-        j->mode,j->source,j->target,&j->quality,j->metadata);
+        j->mode,j->source,j->target,&j->quality,j->metadata,true);
     pthread_mutex_lock(&j->lock);
     j->result=result;j->done=true;
     while(!j->cancelled)pthread_cond_wait(&j->changed,&j->lock);
@@ -1545,16 +1578,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
         outputs[i]->pts=times[i];outputs[i]->pkt_duration=1.0/s->target_rate;
         outputs[i]->nominal_fps=s->target_rate;
     }
-    VkCommandPoolCreateInfo pi={.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-        .flags=VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,.queueFamilyIndex=s->family};
-    if(!j->pool){
-        if (svp_vk_record_result(s,s->create_pool(s->device,&pi,NULL,&j->pool))!=VK_SUCCESS) goto fail;
-        VkCommandBufferAllocateInfo ci={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,.commandPool=j->pool,
-            .level=VK_COMMAND_BUFFER_LEVEL_PRIMARY,.commandBufferCount=1};
-        if (svp_vk_record_result(s,s->allocate_commands(s->device,&ci,&j->cmd))!=VK_SUCCESS) goto fail;
-        VkFenceCreateInfo fi={.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        if (svp_vk_record_result(s,s->create_fence(s->device,&fi,NULL,&j->fence))!=VK_SUCCESS) goto fail;
-    }
+    if(!svp_vk_job_prepare(s,j))goto fail;
     cmd=j->cmd;
     VkCommandBufferBeginInfo bi={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     if (svp_vk_record_result(s,s->begin_commands(cmd,&bi))!=VK_SUCCESS) goto fail;
