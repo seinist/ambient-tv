@@ -58,8 +58,8 @@ internal class ArtworkFocusCache(
 ) : SQLiteOpenHelper(context.applicationContext, com.ambient.tv.data.local.AppStorage.database(context, name), null, 1) {
     init {
         require(maxEntries > 0)
-        // External drives (FAT/exFAT) have no shared-memory WAL; use a rollback journal there.
-        setWriteAheadLoggingEnabled(com.ambient.tv.data.local.AppStorage.writeAheadLogging(context, name))
+        // External drives (FAT/exFAT) have no shared-memory WAL; keep the default internally.
+        if (!com.ambient.tv.data.local.AppStorage.writeAheadLogging(context, name)) setWriteAheadLoggingEnabled(false)
     }
 
     override fun onCreate(db: SQLiteDatabase) {

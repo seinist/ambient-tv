@@ -25,7 +25,7 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
             db.execSQL("CREATE TABLE entries (scope TEXT NOT NULL, key TEXT NOT NULL, part INTEGER NOT NULL, payload TEXT NOT NULL, bytes INTEGER NOT NULL, stamp INTEGER NOT NULL, PRIMARY KEY(scope,key,part))")
         }
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-    }.apply { setWriteAheadLoggingEnabled(com.ambient.tv.data.local.AppStorage.writeAheadLogging(context, "browse-display-v1.db")) }
+    }.apply { if (!com.ambient.tv.data.local.AppStorage.writeAheadLogging(context, "browse-display-v1.db")) setWriteAheadLoggingEnabled(false) }
     private data class Pending(val scope: String, val key: String, val valid: () -> Boolean, val encode: () -> String)
     private val pending = linkedMapOf<Pair<String, String>, Pending>()
     private val signal = Channel<Unit>(Channel.CONFLATED)

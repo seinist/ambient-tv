@@ -60,7 +60,7 @@ internal class MediaArtworkRevisionStore(
     private val memoryOnly = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile private var hasRevisions: Boolean? = null
 
-    init { setWriteAheadLoggingEnabled(com.ambient.tv.data.local.AppStorage.writeAheadLogging(context, name)) }
+    init { if (!com.ambient.tv.data.local.AppStorage.writeAheadLogging(context, name)) setWriteAheadLoggingEnabled(false) }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE artwork_revision (image_key TEXT NOT NULL PRIMARY KEY,revision TEXT NOT NULL)")
