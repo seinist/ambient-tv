@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">Accès refusé. Vérifiez votre compte et vos autorisations.</string>
+    <string name="feedback_connection_hint">Vérifiez le serveur et la connexion réseau, puis réessayez.</string>
+    <string name="feedback_retry_hint">L’opération n’a pas pu être terminée. Veuillez réessayer.</string>
+    <string name="feedback_recording_failed">Échec de l’action d’enregistrement</string>
+    <string name="feedback_live_load_failed">Impossible de charger la TV en direct</string>
+    <string name="feedback_live_partial">Certaines données de TV en direct sont indisponibles</string>
+    <string name="feedback_live_partial_hint">Les chaînes et enregistrements disponibles restent accessibles. Actualisez pour tenter de récupérer les données manquantes.</string>
+    <string name="feedback_source_removed">Ce serveur n’est plus configuré. Sélectionnez un autre serveur.</string>
+    <string name="feedback_folder_added">Dossier ajouté</string>
+    <string name="feedback_folder_updated">Dossier mis à jour</string>
+    <string name="feedback_source_removed_success">Source supprimée</string>
+    <string name="feedback_server_added">Serveur ajouté</string>
+    <string name="feedback_server_removed">Serveur supprimé</string>
+    <string name="feedback_settings_save_failed">Impossible d’enregistrer les paramètres</string>
+    <string name="feedback_import_refresh_warning">Paramètres importés. Certains services n’ont pas pu être actualisés. Rouvrez l’application pour appliquer toutes les modifications.</string>
+    <string name="feedback_playback_command_failed">Échec de la commande de lecture</string>
+</resources>

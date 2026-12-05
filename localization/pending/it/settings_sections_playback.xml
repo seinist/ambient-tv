@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">Ricerca nella riproduzione</string>
+    <string name="settings_playback_section_pause">Dopo una pausa</string>
+    <string name="settings_playback_section_resume">Ripresa</string>
+    <string name="settings_playback_scope_global">Si applica a tutte le riproduzioni.</string>
+    <string name="settings_playback_scope_defaults">Impostazioni predefinite globali</string>
+    <string name="settings_playback_scope_current">Riproduzione attuale</string>
+    <string name="settings_playback_scope_remember">Memorizza modifiche per: %1$s</string>
+    <string name="settings_playback_scope_live_width">Si applica alla TV in diretta alla larghezza della sorgente selezionata.</string>
+    <string name="settings_playback_section_controls">Controlli</string>
+    <string name="settings_playback_section_streaming">Streaming e buffering</string>
+    <string name="settings_playback_section_renderer">Renderer e uscita</string>
+    <string name="settings_playback_section_device_profile">Dispositivo e profilo</string>
+    <string name="settings_playback_section_profile_scope">Profilo e ambito</string>
+    <string name="settings_playback_section_audio_output">Uscita e canali</string>
+    <string name="settings_playback_section_audio_sync">Sincronizzazione</string>
+    <string name="settings_playback_section_audio_formats">Formati e compatibilità</string>
+    <string name="settings_playback_section_audio_mix">Canali e missaggio</string>
+    <string name="settings_playback_section_audio_dynamics">Volume e dinamica</string>
+    <string name="settings_playback_section_profile_actions">Azioni del profilo</string>
+    <string name="settings_playback_profile_type">Tipo di profilo</string>
+    <string name="settings_playback_timeshift_size">Dimensione buffer</string>
+    <string name="settings_playback_live_functions">Funzioni TV in diretta</string>
+</resources>

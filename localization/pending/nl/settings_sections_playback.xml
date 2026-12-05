@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">Zoeken in de tijdlijn</string>
+    <string name="settings_playback_section_pause">Na een pauze</string>
+    <string name="settings_playback_section_resume">Hervatten</string>
+    <string name="settings_playback_scope_global">Geldt voor alle afspeelsessies.</string>
+    <string name="settings_playback_scope_defaults">Algemene standaardwaarden</string>
+    <string name="settings_playback_scope_current">Huidige afspeelsessie</string>
+    <string name="settings_playback_scope_remember">Wijzigingen onthouden voor: %1$s</string>
+    <string name="settings_playback_scope_live_width">Geldt voor live-tv met de geselecteerde bronbreedte.</string>
+    <string name="settings_playback_section_controls">Bediening</string>
+    <string name="settings_playback_section_streaming">Streaming en buffering</string>
+    <string name="settings_playback_section_renderer">Renderer en uitvoer</string>
+    <string name="settings_playback_section_device_profile">Apparaat en profiel</string>
+    <string name="settings_playback_section_profile_scope">Profiel en bereik</string>
+    <string name="settings_playback_section_audio_output">Uitvoer en kanalen</string>
+    <string name="settings_playback_section_audio_sync">Synchronisatie</string>
+    <string name="settings_playback_section_audio_formats">Indelingen en compatibiliteit</string>
+    <string name="settings_playback_section_audio_mix">Kanalen en mixen</string>
+    <string name="settings_playback_section_audio_dynamics">Volume en dynamiek</string>
+    <string name="settings_playback_section_profile_actions">Profielacties</string>
+    <string name="settings_playback_profile_type">Profieltype</string>
+    <string name="settings_playback_timeshift_size">Buffergrootte</string>
+    <string name="settings_playback_live_functions">Live-tv-functies</string>
+</resources>
