@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">Altifalante</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">Auscultadores</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">Digital (ótica)</string>
+    <string name="audio_output_kind_other">Saída</string>
+    <string name="audio_route_bitstream_on">Bitstream permitido</string>
+    <string name="audio_route_bitstream_planned">Bitstream planeado</string>
+    <string name="audio_route_pcm_planned">PCM planeado</string>
+    <string name="audio_route_pcm_capacity">PCM até %1$d canais</string>
+    <string name="audio_route_bitstream_off">Bitstream desativado</string>
+    <string name="audio_route_forced">(%1$s forçado)</string>
+    <string name="audio_route_output">Percurso e plano de saída</string>
+    <string name="audio_route_stereo_mix_hint">O plano de saída PCM limita o áudio multicanal a estéreo.</string>
+    <string name="notice_audio_eac3_conversion">O servidor multimédia converte a faixa de áudio selecionada para E-AC3 5.1. O vídeo não é recodificado.</string>
+    <string name="audio_route_output_plan">Plano de saída</string>
+    <string name="audio_route_bitstream_unconfirmed">Planeado (não confirmado)</string>
+</resources>

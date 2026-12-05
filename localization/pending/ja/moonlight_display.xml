@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">ディスプレイ</string>
+    <string name="moonlight_display_refresh">画面のリフレッシュレートを合わせる</string>
+    <string name="moonlight_display_output">物理ディスプレイ出力</string>
+    <string name="moonlight_display_system">システムの既定値</string>
+    <string name="moonlight_display_stream">自動 · ストリーム解像度</string>
+    <string name="moonlight_display_full">自動 · ディスプレイの最大解像度</string>
+    <string name="moonlight_display_performance">自動 · パフォーマンス（最大 1080p）</string>
+    <string name="moonlight_display_double">2倍のリフレッシュレートを優先</string>
+    <string name="moonlight_display_off">オフ</string>
+    <string name="moonlight_display_on">オン</string>
+    <string name="moonlight_display_unavailable">保存済みモードを利用できません</string>
+    <string name="moonlight_display_hint">次回の接続時に適用されます。ストリーム解像度とフレームレートは変わりません。非対応モードでは安全に代替設定を使用し、終了時に以前の画面設定を復元します。</string>
+    <string name="moonlight_display_switching">画面を調整中…</string>
+    <string name="moonlight_display_fallback">要求された画面モードを利用できないため、現在の出力を使用します。</string>
+    <string name="moonlight_display_actual">画面出力：%1$s</string>
+    <string name="moonlight_display_source">ストリーム要求：%1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">不明</string>
+</resources>

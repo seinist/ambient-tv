@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">Obrazovka</string>
+    <string name="moonlight_display_refresh">Přizpůsobit obnovovací frekvenci obrazovky</string>
+    <string name="moonlight_display_output">Fyzický obrazový výstup</string>
+    <string name="moonlight_display_system">Výchozí nastavení systému</string>
+    <string name="moonlight_display_stream">Automaticky · rozlišení streamu</string>
+    <string name="moonlight_display_full">Automaticky · plné rozlišení obrazovky</string>
+    <string name="moonlight_display_performance">Automaticky · výkon (až 1080p)</string>
+    <string name="moonlight_display_double">Upřednostnit dvojnásobnou obnovovací frekvenci</string>
+    <string name="moonlight_display_off">Vypnuto</string>
+    <string name="moonlight_display_on">Zapnuto</string>
+    <string name="moonlight_display_unavailable">Uložený režim není dostupný</string>
+    <string name="moonlight_display_hint">Použije se při příštím připojení. Rozlišení a snímková frekvence streamu zůstávají beze změny. Nepodporované režimy bezpečně použijí náhradní možnost; při ukončení se obnoví předchozí nastavení obrazovky.</string>
+    <string name="moonlight_display_switching">Úprava obrazovky…</string>
+    <string name="moonlight_display_fallback">Požadovaný režim obrazovky není dostupný; používá se aktuální výstup.</string>
+    <string name="moonlight_display_actual">Výstup obrazovky: %1$s</string>
+    <string name="moonlight_display_source">Požadovaný stream: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">Neznámé</string>
+</resources>

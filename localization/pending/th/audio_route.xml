@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">ลำโพง</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">หูฟัง</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">ดิจิทัล (ออปติคัล)</string>
+    <string name="audio_output_kind_other">เอาต์พุต</string>
+    <string name="audio_route_bitstream_on">อนุญาต Bitstream</string>
+    <string name="audio_route_bitstream_planned">วางแผนใช้ Bitstream</string>
+    <string name="audio_route_pcm_planned">วางแผนใช้ PCM</string>
+    <string name="audio_route_pcm_capacity">PCM สูงสุด %1$d ช่อง</string>
+    <string name="audio_route_bitstream_off">ปิด Bitstream</string>
+    <string name="audio_route_forced">(%1$s แบบบังคับ)</string>
+    <string name="audio_route_output">เส้นทางและแผนเอาต์พุต</string>
+    <string name="audio_route_stereo_mix_hint">แผนเอาต์พุต PCM จำกัดเสียงหลายช่องสัญญาณให้เป็นสเตอริโอ</string>
+    <string name="notice_audio_eac3_conversion">เซิร์ฟเวอร์สื่อแปลงแทร็กเสียงที่เลือกเป็น E-AC3 5.1 โดยไม่เข้ารหัสวิดีโอใหม่</string>
+    <string name="audio_route_output_plan">แผนเอาต์พุต</string>
+    <string name="audio_route_bitstream_unconfirmed">วางแผนไว้ (ยังไม่ยืนยัน)</string>
+</resources>

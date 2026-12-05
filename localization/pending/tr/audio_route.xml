@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">Hoparlör</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">Kulaklık</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">Dijital (optik)</string>
+    <string name="audio_output_kind_other">Çıkış</string>
+    <string name="audio_route_bitstream_on">Bitstream izinli</string>
+    <string name="audio_route_bitstream_planned">Bitstream planlandı</string>
+    <string name="audio_route_pcm_planned">PCM planlandı</string>
+    <string name="audio_route_pcm_capacity">%1$d kanala kadar PCM</string>
+    <string name="audio_route_bitstream_off">Bitstream kapalı</string>
+    <string name="audio_route_forced">(%1$s zorlandı)</string>
+    <string name="audio_route_output">Çıkış yolu ve planı</string>
+    <string name="audio_route_stereo_mix_hint">PCM çıkış planı çok kanallı sesi stereo ile sınırlar.</string>
+    <string name="notice_audio_eac3_conversion">Medya sunucusu seçilen ses parçasını E-AC3 5.1 biçimine dönüştürür. Video yeniden kodlanmaz.</string>
+    <string name="audio_route_output_plan">Çıkış planı</string>
+    <string name="audio_route_bitstream_unconfirmed">Planlandı (doğrulanmadı)</string>
+</resources>

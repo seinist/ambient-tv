@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">スピーカー</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">ヘッドホン</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">デジタル（光）</string>
+    <string name="audio_output_kind_other">出力</string>
+    <string name="audio_route_bitstream_on">ビットストリーム許可</string>
+    <string name="audio_route_bitstream_planned">ビットストリーム予定</string>
+    <string name="audio_route_pcm_planned">PCM 予定</string>
+    <string name="audio_route_pcm_capacity">PCM 最大 %1$d チャンネル</string>
+    <string name="audio_route_bitstream_off">ビットストリーム無効</string>
+    <string name="audio_route_forced">（%1$s を強制）</string>
+    <string name="audio_route_output">出力経路と計画</string>
+    <string name="audio_route_stereo_mix_hint">PCM 出力計画はマルチチャンネル音声をステレオに制限します。</string>
+    <string name="notice_audio_eac3_conversion">メディアサーバーが選択した音声トラックを E-AC3 5.1 に変換します。動画は再エンコードされません。</string>
+    <string name="audio_route_output_plan">出力計画</string>
+    <string name="audio_route_bitstream_unconfirmed">予定（未確認）</string>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">喇叭</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">耳機</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">數位（光纖）</string>
+    <string name="audio_output_kind_other">輸出</string>
+    <string name="audio_route_bitstream_on">允許 Bitstream</string>
+    <string name="audio_route_bitstream_planned">預計使用 Bitstream</string>
+    <string name="audio_route_pcm_planned">預計使用 PCM</string>
+    <string name="audio_route_pcm_capacity">PCM 最多 %1$d 個聲道</string>
+    <string name="audio_route_bitstream_off">Bitstream 關閉</string>
+    <string name="audio_route_forced">（強制 %1$s）</string>
+    <string name="audio_route_output">輸出路徑與方案</string>
+    <string name="audio_route_stereo_mix_hint">PCM 輸出方案將多聲道音訊限制為立體聲。</string>
+    <string name="notice_audio_eac3_conversion">媒體伺服器將選取的音軌轉換為 E-AC3 5.1。影片不會重新編碼。</string>
+    <string name="audio_route_output_plan">輸出方案</string>
+    <string name="audio_route_bitstream_unconfirmed">已規劃（未確認）</string>
+</resources>

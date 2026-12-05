@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">مكبر الصوت</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">سماعات الرأس</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">رقمي (بصري)</string>
+    <string name="audio_output_kind_other">المخرج</string>
+    <string name="audio_route_bitstream_on">السماح بتمرير Bitstream</string>
+    <string name="audio_route_bitstream_planned">تمرير Bitstream مخطط له</string>
+    <string name="audio_route_pcm_planned">PCM مخطط له</string>
+    <string name="audio_route_pcm_capacity">PCM حتى %1$d قناة</string>
+    <string name="audio_route_bitstream_off">تمرير Bitstream متوقف</string>
+    <string name="audio_route_forced">(%1$s إجباري)</string>
+    <string name="audio_route_output">مسار الإخراج وخطته</string>
+    <string name="audio_route_stereo_mix_hint">تحد خطة إخراج PCM الصوت متعدد القنوات إلى الاستريو.</string>
+    <string name="notice_audio_eac3_conversion">يحوّل خادم الوسائط مسار الصوت المحدد إلى E-AC3 5.1. لا يُعاد ترميز الفيديو.</string>
+    <string name="audio_route_output_plan">خطة الإخراج</string>
+    <string name="audio_route_bitstream_unconfirmed">مخطط له (غير مؤكد)</string>
+</resources>
