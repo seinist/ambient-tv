@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">접근이 거부되었습니다. 계정과 권한을 확인하세요.</string>
+    <string name="feedback_connection_hint">서버와 네트워크 연결을 확인한 후 다시 시도하세요.</string>
+    <string name="feedback_retry_hint">작업을 완료하지 못했습니다. 다시 시도하세요.</string>
+    <string name="feedback_recording_failed">녹화 작업 실패</string>
+    <string name="feedback_live_load_failed">실시간 TV를 불러올 수 없음</string>
+    <string name="feedback_live_partial">일부 실시간 TV 데이터를 사용할 수 없음</string>
+    <string name="feedback_live_partial_hint">사용 가능한 채널과 녹화에는 계속 접근할 수 있습니다. 누락된 데이터를 가져오려면 새로고침하세요.</string>
+    <string name="feedback_source_removed">이 서버는 더 이상 설정되어 있지 않습니다. 다른 서버를 선택하세요.</string>
+    <string name="feedback_folder_added">폴더 추가됨</string>
+    <string name="feedback_folder_updated">폴더 업데이트됨</string>
+    <string name="feedback_source_removed_success">소스 제거됨</string>
+    <string name="feedback_server_added">서버 추가됨</string>
+    <string name="feedback_server_removed">서버 제거됨</string>
+    <string name="feedback_settings_save_failed">설정을 저장할 수 없음</string>
+    <string name="feedback_import_refresh_warning">설정을 가져왔습니다. 일부 서비스를 새로고침하지 못했습니다. 모든 변경 사항을 적용하려면 앱을 다시 여세요.</string>
+    <string name="feedback_playback_command_failed">재생 명령 실패</string>
+</resources>

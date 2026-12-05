@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">早送り・巻き戻し</string>
+    <string name="settings_playback_section_pause">一時停止後</string>
+    <string name="settings_playback_section_resume">再開</string>
+    <string name="settings_playback_scope_global">すべての再生に適用されます。</string>
+    <string name="settings_playback_scope_defaults">全体の既定値</string>
+    <string name="settings_playback_scope_current">現在の再生</string>
+    <string name="settings_playback_scope_remember">次の対象の変更を記憶：%1$s</string>
+    <string name="settings_playback_scope_live_width">選択したソース映像の幅のライブテレビに適用されます。</string>
+    <string name="settings_playback_section_controls">操作</string>
+    <string name="settings_playback_section_streaming">ストリーミングとバッファリング</string>
+    <string name="settings_playback_section_renderer">レンダラーと出力</string>
+    <string name="settings_playback_section_device_profile">端末とプロファイル</string>
+    <string name="settings_playback_section_profile_scope">プロファイルと適用範囲</string>
+    <string name="settings_playback_section_audio_output">出力とチャンネル</string>
+    <string name="settings_playback_section_audio_sync">同期</string>
+    <string name="settings_playback_section_audio_formats">形式と互換性</string>
+    <string name="settings_playback_section_audio_mix">チャンネルとミキシング</string>
+    <string name="settings_playback_section_audio_dynamics">音量とダイナミクス</string>
+    <string name="settings_playback_section_profile_actions">プロファイルの操作</string>
+    <string name="settings_playback_profile_type">プロファイルの種類</string>
+    <string name="settings_playback_timeshift_size">バッファサイズ</string>
+    <string name="settings_playback_live_functions">ライブテレビの機能</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_status_title">Status koneksi</string>
+    <string name="start_status_details">Detail</string>
+    <string name="start_status_empty">Tidak ada aktivitas koneksi dalam sesi ini.</string>
+    <string name="start_status_connecting">Menyiapkan koneksi</string>
+    <string name="start_status_connecting_vpn">Menghubungkan VPN</string>
+    <string name="start_status_waking_server">Membangunkan server</string>
+    <string name="start_status_waking_servers">Membangunkan beberapa server</string>
+    <string name="start_status_starting_services">Menunggu layanan</string>
+    <string name="start_status_ready">Koneksi siap</string>
+    <string name="start_status_unavailable">Koneksi tidak tersedia</string>
+    <string name="start_status_vpn_unavailable">VPN tidak tersedia</string>
+    <string name="start_status_source_and_ready">%1$s · %2$d siap</string>
+    <string name="start_status_service_detail">%1$s: %2$s</string>
+    <string name="start_status_retry">Coba lagi</string>
+    <string name="start_status_vpn_settings">Pengaturan VPN</string>
+    <string name="start_status_technical_details">Detail teknis</string>
+    <string name="start_status_hide_technical_details">Sembunyikan detail teknis</string>
+    <string name="start_status_packets">Paket bangun terkirim: %1$d dari %2$d</string>
+    <string name="start_status_wait_remaining">Waktu tunggu maksimum tersisa: %1$d dtk</string>
+    <string name="start_status_retry_in">Upaya membangunkan berikutnya dalam %1$d dtk</string>
+    <string name="start_status_time_budget_hint">Batas waktu adalah waktu tunggu yang tersedia, bukan kemajuan pengaktifan server.</string>
+    <string name="start_status_login_settings">%1$s: periksa login</string>
+</resources>
