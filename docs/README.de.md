@@ -51,6 +51,10 @@ Aktuelle Funktionen im Kompendium:
 - [Statistik-OSD-Audit (EN)](audits/2026-11-29-stats-osd-audit.md)
 - [Video-GPU-Bildtransport (EN)](mpv-frame-transport.md)
 
+## Technische Referenz
+
+- [Entwicklerdokumentation zur Validierung (EN)](ENGINEERING_VALIDATION.md): Abnahmeverfahren, Freigabekriterien und historische Auditnachweise.
+
 ## Weitere Projektnotizen (Repo-Root)
 
 Technische Notizen im Repository:

@@ -51,6 +51,10 @@ Current features in the compendium:
 - [Statistics integration audit](audits/2026-11-29-stats-osd-audit.md)
 - [Video GPU transport](mpv-frame-transport.md)
 
+## Engineering reference
+
+- [Engineering validation and compatibility evidence](ENGINEERING_VALIDATION.md): acceptance procedures, release gates and historical audit records.
+
 ## Other project notes (repo root)
 
 Technical notes in the repository:
