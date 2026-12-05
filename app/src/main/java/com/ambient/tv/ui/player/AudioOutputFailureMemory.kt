@@ -1,7 +1,13 @@
 package com.ambient.tv.ui.player
 
-/** A bitstream that did not start on an output stays avoided on that output for this long. */
-internal const val AUDIO_OUTPUT_FAILURE_TTL_MS = 4L * 60 * 60 * 1000
+import android.content.Context
+
+/**
+ * A bitstream that did not start on an output stays avoided on that output for this long. A TV
+ * whose HDMI-ARC never opens mpv's IEC61937 track (Philips TA1) fails the same way every time;
+ * waiting for that failure on each playback is what made the player look hung.
+ */
+internal const val AUDIO_OUTPUT_FAILURE_TTL_MS = 14L * 24 * 60 * 60 * 1000
 
 /**
  * Identity of an audio output as the app sees it: the device types behind the route and what
@@ -12,38 +18,79 @@ internal fun audioOutputSignature(route: AudioRouteCapabilities): String =
     route.outputTypes.joinToString(",") + "|" + route.passthrough.sorted().joinToString(",") + "|" + route.pcmChannels
 
 /**
- * Bitstream codecs that failed on an output (no AudioTrack, no start). Not a device fact:
- * kept only in memory, per output, and only for [ttlMs]. The next playback on the same output
- * plans PCM straight away instead of waiting for the failure again.
+ * Bitstream codecs that failed on an output (no AudioTrack, no start), per output and only for
+ * [ttlMs]. The next playback on the same output plans PCM straight away instead of waiting for
+ * the failure again. Times are wall-clock milliseconds so the record survives a reboot.
  */
 internal class AudioOutputFailures(private val ttlMs: Long = AUDIO_OUTPUT_FAILURE_TTL_MS) {
-    private val failures = HashMap<Pair<String, String>, Long>()
+    private val failures = LinkedHashMap<Pair<String, String>, Long>()
 
     @Synchronized
     fun record(signature: String, codec: String, nowMs: Long) {
+        failures.remove(signature to codec)
         failures[signature to codec] = nowMs
-        if (failures.size > 64) failures.entries.minByOrNull { it.value }?.let { failures.remove(it.key) }
+        while (failures.size > MAX_ENTRIES) failures.remove(failures.keys.first())
     }
 
     @Synchronized
     fun failed(signature: String, codec: String, nowMs: Long): Boolean {
         val at = failures[signature to codec] ?: return false
+        // A clock set backwards keeps the record; it still ends ttlMs after its time.
         if (nowMs - at < ttlMs) return true
         failures.remove(signature to codec)
         return false
     }
+
+    /** One line per failure: signature, codec and time, tab separated. Expired ones are dropped. */
+    @Synchronized
+    fun encode(nowMs: Long): String = failures.entries
+        .filter { nowMs - it.value < ttlMs }
+        .joinToString("\n") { (key, at) -> "${key.first}\t${key.second}\t$at" }
+
+    /** Adds the failures of [encoded] that are still current; malformed lines are ignored. */
+    @Synchronized
+    fun restore(encoded: String?, nowMs: Long) {
+        encoded?.lineSequence()?.forEach { line ->
+            val parts = line.split('\t')
+            val at = parts.getOrNull(2)?.toLongOrNull() ?: return@forEach
+            if (parts.size != 3 || parts[0].isEmpty() || parts[1].isEmpty() || nowMs - at >= ttlMs) return@forEach
+            val key = parts[0] to parts[1]
+            if ((failures[key] ?: Long.MIN_VALUE) < at) failures[key] = at
+        }
+        while (failures.size > MAX_ENTRIES) failures.remove(failures.keys.first())
+    }
+
+    private companion object { const val MAX_ENTRIES = 64 }
 }
 
 internal object AudioOutputFailureMemory {
+    private const val PREFS = "audio_output_failures"
+    private const val KEY = "failures_v1"
     private val failures = AudioOutputFailures()
+    @Volatile private var loaded = false
 
-    fun record(route: AudioRouteCapabilities, codec: String?) {
-        val key = normalizeSourceCodec(codec) ?: return
-        failures.record(audioOutputSignature(route), key, android.os.SystemClock.elapsedRealtime())
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun ensureLoaded(context: Context) {
+        if (loaded) return
+        synchronized(this) {
+            if (loaded) return
+            runCatching { failures.restore(prefs(context).getString(KEY, null), System.currentTimeMillis()) }
+            loaded = true
+        }
     }
 
-    fun failed(route: AudioRouteCapabilities, codec: String?): Boolean {
+    fun record(context: Context, route: AudioRouteCapabilities, codec: String?) {
+        val key = normalizeSourceCodec(codec) ?: return
+        ensureLoaded(context)
+        val now = System.currentTimeMillis()
+        failures.record(audioOutputSignature(route), key, now)
+        runCatching { prefs(context).edit().putString(KEY, failures.encode(now)).apply() }
+    }
+
+    fun failed(context: Context, route: AudioRouteCapabilities, codec: String?): Boolean {
         val key = normalizeSourceCodec(codec) ?: return false
-        return failures.failed(audioOutputSignature(route), key, android.os.SystemClock.elapsedRealtime())
+        ensureLoaded(context)
+        return failures.failed(audioOutputSignature(route), key, System.currentTimeMillis())
     }
 }

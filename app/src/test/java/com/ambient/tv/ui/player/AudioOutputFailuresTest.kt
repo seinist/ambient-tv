@@ -34,4 +34,39 @@ class AudioOutputFailuresTest {
         // Runtime port ids are not part of it (they change across reconnects).
         assertEquals(audioOutputSignature(arc), audioOutputSignature(arc.copy(outputDeviceIds = setOf(42))))
     }
+
+    @Test fun failuresSurviveARestartThroughTheirEncoding() {
+        val before = AudioOutputFailures(ttlMs = 1_000)
+        val signature = audioOutputSignature(arc)
+        before.record(signature, "eac3", 100)
+        before.record("old", "ac3", -2_000)
+        val after = AudioOutputFailures(ttlMs = 1_000)
+        after.restore(before.encode(500), 600)
+        assertTrue(after.failed(signature, "eac3", 600))
+        // Expired records are neither written nor read back.
+        assertFalse(after.failed("old", "ac3", 600))
+        assertFalse(before.encode(500).contains("old"))
+    }
+
+    @Test fun restoreIgnoresMalformedAndExpiredLines() {
+        val failures = AudioOutputFailures(ttlMs = 1_000)
+        failures.restore("broken\nx\teac3\nx\teac3\tnot-a-time\ny\teac3\t0\nz\tdts\t900\n\t\t900", 1_500)
+        assertFalse(failures.failed("x", "eac3", 1_500))
+        assertFalse(failures.failed("y", "eac3", 1_500))
+        assertTrue(failures.failed("z", "dts", 1_500))
+        assertEquals("z\tdts\t900", failures.encode(1_500))
+        failures.restore(null, 1_500)
+        assertTrue(failures.failed("z", "dts", 1_500))
+    }
+
+    @Test fun theNewestRecordWinsAndTheStoreStaysBounded() {
+        val failures = AudioOutputFailures(ttlMs = 10_000)
+        failures.record("x", "eac3", 1_000)
+        failures.restore("x\teac3\t500", 1_000)
+        assertTrue(failures.encode(1_000).endsWith("\t1000"))
+        repeat(80) { failures.record("s$it", "ac3", 2_000L + it) }
+        assertEquals(64, failures.encode(3_000).lines().size)
+        assertTrue(failures.failed("s79", "ac3", 3_000))
+        assertFalse(failures.failed("s0", "ac3", 3_000))
+    }
 }
