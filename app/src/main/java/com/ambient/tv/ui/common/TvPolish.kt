@@ -1852,7 +1852,7 @@ fun TvActionButton(
         // Surface itself clips its slot. Matching its interaction shape to the frame avoids
         // truncating anti-aliased border pixels at the rounded corners.
         shape = ClickableSurfaceDefaults.shape(shape = buttonShape),
-        modifier = modifier
+        modifier = modifier.panelContentReturn()
             .dialogButtonFocus(visuallyEnabled || focused)
             .sizeIn(minHeight = 48.dp * uiScale)
             .padding(2.dp)

@@ -292,6 +292,7 @@ private fun PlayerDropUpSelectorImpl(
                 .heightIn(min = 48.dp)
                 .then(if (compactFooter) Modifier.semantics { contentDescription = "$label: $value" } else Modifier)
                 .focusRequester(triggerFocus)
+                .panelContentReturn()
                 .focusProperties { canFocus = enabled }
                 .onFocusChanged {
                     focused = it.hasFocus
