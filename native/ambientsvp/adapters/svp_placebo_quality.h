@@ -221,6 +221,9 @@ static void *svp_placebo_prepare_worker(void *arg)
     // Best effort: compile below playback's normal scheduling priority.
     (void)setpriority(PRIO_PROCESS,0,5);
     j->result=j->create(j->instance,j->physical,j->device,j->get_proc,j->w,j->h,3,&j->options);
+    // Finished jobs may remain cached until the next eligible frame. Do
+    // not let an idle renderer monopolize preparation for another player.
+    atomic_store_explicit(&svp_placebo_prepare_busy,false,memory_order_release);
     atomic_store_explicit(&j->done,true,memory_order_release);
     return NULL;
 }
@@ -232,7 +235,6 @@ static inline void svp_placebo_prepare_finish(struct svp_placebo_quality *s,bool
     if(claim)s->engine=j->result;
     else if(j->result)s->destroy(j->result);
     s->preparation=NULL;free(j);
-    atomic_store_explicit(&svp_placebo_prepare_busy,false,memory_order_release);
 }
 // 1 ready, 0 keep rendering originals, -1 failed for this key.
 static inline int svp_placebo_prepare_engine(struct svp_placebo_quality *s,pl_vulkan vk,
