@@ -2,7 +2,7 @@ package com.ambient.tv.ui.games
 
 import com.ambient.tv.games.GameShader
 import com.ambient.tv.games.GameShaderPackMigration
-import com.swordfish.libretrodroid.ShaderConfig
+import com.ambient.tv.games.RetroShaderConfig as ShaderConfig
 
 /** Legacy keys stay valid, but the original advanced algorithms now live in the
  * signed optional package. The default here is only the explicit missing-pack
