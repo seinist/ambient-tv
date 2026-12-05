@@ -263,3 +263,55 @@ internal fun PlayerTimelineTimeText(
         )
     }
 }
+
+/**
+ * The seek bar's fill while it is drawn. Not live (paused, aiming at a seek target, no duration):
+ * exactly [progress]. Live: driven by display frames with [NextUpCountdownClock] counting down
+ * the remaining time, so it moves smoothly between transport samples, never backwards except for
+ * a real jump (more than 1.5 s, a seek), and holds 1.5 s after the last changing sample if the
+ * transport stops without a pause signal. Read it in the draw phase: no recomposition per frame.
+ *
+ * A timeline whose duration changes while it is shown (live timeshift, a live DVR window, a
+ * duration still being refined) is drawn exactly as before for that item: extrapolating the
+ * remaining time is wrong when the end moves with the playhead.
+ * Uses the infinite-animation frame clock, so UI tests and "remove animations" settle at once.
+ */
+@Composable
+internal fun rememberSmoothSeekFill(
+    progress: Float,
+    positionMs: Long,
+    durationMs: Long,
+    live: Boolean,
+    key: Any?,
+): androidx.compose.runtime.State<Float> {
+    val fill = remember { androidx.compose.runtime.mutableFloatStateOf(progress) }
+    val running = remember { androidx.compose.runtime.mutableStateOf(false) }
+    // Sticky per timeline: once the end has moved, this timeline is not smoothed.
+    val firstDuration = remember(key) { longArrayOf(durationMs) }
+    val movingEnd = remember(key) { androidx.compose.runtime.mutableStateOf(false) }
+    if (durationMs > 0L && firstDuration[0] <= 0L) firstDuration[0] = durationMs
+    if (durationMs > 0L && durationMs != firstDuration[0]) movingEnd.value = true
+    val smooth = live && !movingEnd.value
+    val clock = remember(key, durationMs, smooth) {
+        if (smooth) NextUpCountdownClock(durationMs - positionMs, snapMs = 1_500.0, maxExtrapolationMs = 1_500.0) else null
+    }
+    androidx.compose.runtime.SideEffect {
+        clock?.sample((durationMs - positionMs).coerceAtLeast(0L))
+        if (clock == null || !running.value) fill.floatValue = progress
+    }
+    LaunchedEffect(clock) {
+        if (clock == null || durationMs <= 0L) return@LaunchedEffect
+        clock.restart()
+        running.value = true
+        try {
+            while (true) {
+                val remaining = androidx.compose.animation.core.withInfiniteAnimationFrameNanos(clock::frame)
+                fill.floatValue = ((durationMs - remaining) / durationMs).toFloat().coerceIn(0f, 1f)
+            }
+        } finally {
+            running.value = false
+        }
+    }
+    return fill
+}
+

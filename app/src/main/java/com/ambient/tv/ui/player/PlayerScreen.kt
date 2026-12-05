@@ -1296,6 +1296,12 @@ internal fun TvPlayerSeekBar(
     val remaining = (durationMs - displayedPosition).coerceAtLeast(0L)
     val scrubbing = pointerTarget != null || pendingTarget != null || progressiveTarget != null
     val aiming = scrubbing || awaitingVisualTarget != null
+    // The fill follows the transport clock (about two samples a second); drawn as is it moved in
+    // steps, very visible on short videos. While playing it runs on display frames instead.
+    val smoothFill = rememberSmoothSeekFill(
+        progress = progress, positionMs = positionMs, durationMs = durationMs,
+        live = !aiming && !paused && durationMs > 0L, key = timelineKey,
+    )
     // Keep the live clock beside an uncommitted preview. Once released/tapped, the elapsed
     // readout follows the same accepted target as the bar while the decoder catches up.
     val showingSeekTarget = seekBarHasDistinctTarget(positionMs, displayedPosition, scrubbing)
@@ -1497,9 +1503,9 @@ internal fun TvPlayerSeekBar(
                         .background(Color.White.copy(alpha = 0.24f), RoundedCornerShape(50)),
                 ) {
                     androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                        drawAccentProgress(progressBrush, progress,
+                        drawAccentProgress(progressBrush, smoothFill.value,
                             fromRight = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl)
-                        drawAccentProgressMotion(progressMotionPaints, motionState?.value, progress,
+                        drawAccentProgressMotion(progressMotionPaints, motionState?.value, smoothFill.value,
                             fromRight = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl)
                     }
                     if (durationMs > 0 && navigation != null) {
