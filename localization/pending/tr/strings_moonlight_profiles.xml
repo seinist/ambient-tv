@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">Genel varsayılanlar</string>
+    <string name="moonlight_profile_scope">Şunun için ayarlar</string>
+    <string name="moonlight_profile_override">Ayrı profil kullan</string>
+    <string name="moonlight_profile_override_hint">Bu bilgisayar için genel varsayılanların yerine geçer. Değişiklikler sonraki bağlantıda uygulanır.</string>
+</resources>

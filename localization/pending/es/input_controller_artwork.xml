@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Ilustraciones de mandos</string>
+    <string name="input_controller_artwork_credit">Ilustraciones de mandos de Kieran McClung.</string>
+    <string name="input_controller_artwork_details">Origen, cambios y licencia</string>
+    <string name="input_controller_artwork_modifications">Las rutas SVG originales se convirtieron en vectores de Android con márgenes recortados, proporciones conservadas y colores del tema.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">すべての画面にホーム背景を表示</string>
+    <string name="settings_home_background_everywhere_hint">他の画面の背後にもホームの効果を表示します。低パフォーマンスモードではオフになります。</string>
+    <string name="settings_focus_artwork_backdrop">作品画像の背景</string>
+    <string name="settings_focus_artwork_backdrop_hint">ホーム、ライブラリ、YouTube の背後に選択中の作品画像を表示します。</string>
+</resources>

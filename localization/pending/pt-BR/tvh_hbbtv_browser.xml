@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">Os aplicativos HbbTV informados pelo TVHeadend podem ser abertos sem iniciar primeiro a transmissão de TV. Alguns ainda exigem um canal de transmissão: use Assistir canal e o controle HbbTV do player, se necessário.</string>
+    <string name="tvh_hbbtv_browse_empty">Nenhum aplicativo HbbTV foi informado para esses canais. Verifique os metadados do TVHeadend e atualize.</string>
+    <string name="tvh_hbbtv_watch_channel">Assistir canal</string>
+    <string name="settings_tvh_htsp_port">Porta HTSP (detecção de HbbTV)</string>
+</resources>

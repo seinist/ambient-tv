@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">Aplikasi HbbTV yang dilaporkan TVHeadend dapat dibuka tanpa memulai aliran TV terlebih dahulu. Beberapa aplikasi tetap memerlukan saluran siaran: gunakan Tonton saluran dan kontrol HbbTV di pemutar jika diperlukan.</string>
+    <string name="tvh_hbbtv_browse_empty">Tidak ada aplikasi HbbTV yang dilaporkan untuk saluran ini. Periksa metadata TVHeadend dan muat ulang.</string>
+    <string name="tvh_hbbtv_watch_channel">Tonton saluran</string>
+    <string name="settings_tvh_htsp_port">Port HTSP (penemuan HbbTV)</string>
+</resources>

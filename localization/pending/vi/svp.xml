@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Hiệu năng tối đa</string>
+    <string name="image_svp_locked">Tắt trong chế độ tiết kiệm điện. Lựa chọn của bạn vẫn được lưu.</string>
+    <string name="settings_svp_available">Có thể làm mượt chuyển động (SVP)</string>
+    <string name="settings_svp_available_hint">Tắt sẽ ẩn tùy chọn trong trình phát. Bật vẫn cần công tắc trong trình phát và đủ hiệu năng.</string>
+</resources>

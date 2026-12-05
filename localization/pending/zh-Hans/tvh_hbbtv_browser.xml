@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">无需先启动电视流即可打开 TVHeadend 报告的 HbbTV 应用。某些应用仍需要广播频道：必要时使用观看频道以及播放器中的 HbbTV 控件。</string>
+    <string name="tvh_hbbtv_browse_empty">这些频道未报告 HbbTV 应用。请检查 TVHeadend 元数据并刷新。</string>
+    <string name="tvh_hbbtv_watch_channel">观看频道</string>
+    <string name="settings_tvh_htsp_port">HTSP 端口（HbbTV 发现）</string>
+</resources>

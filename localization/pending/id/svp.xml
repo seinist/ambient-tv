@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Kinerja maksimum</string>
+    <string name="image_svp_locked">Nonaktif dalam mode daya rendah. Pilihan Anda tetap tersimpan.</string>
+    <string name="settings_svp_available">Penghalusan gerakan (SVP) tersedia</string>
+    <string name="settings_svp_available_hint">Jika nonaktif, opsi disembunyikan di pemutar. Jika aktif, masih diperlukan sakelar di pemutar dan kinerja yang memadai.</string>
+</resources>

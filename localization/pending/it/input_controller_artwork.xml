@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Illustrazioni dei controller</string>
+    <string name="input_controller_artwork_credit">Illustrazioni dei controller di Kieran McClung.</string>
+    <string name="input_controller_artwork_details">Fonte, modifiche e licenza</string>
+    <string name="input_controller_artwork_modifications">I tracciati SVG originali sono stati convertiti in vettori Android con margini ritagliati, proporzioni conservate e colori del tema.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Ilustrace ovladačů</string>
+    <string name="input_controller_artwork_credit">Ilustrace ovladačů od Kierana McClunga.</string>
+    <string name="input_controller_artwork_details">Zdroj, změny a licence</string>
+    <string name="input_controller_artwork_modifications">Původní cesty SVG byly převedeny na vektory Androidu s oříznutými okraji, zachovanými proporcemi a barvami motivu.</string>
+</resources>

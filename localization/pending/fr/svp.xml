@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Performances maximales</string>
+    <string name="image_svp_locked">Désactivé en mode basse consommation. Votre choix reste enregistré.</string>
+    <string name="settings_svp_available">Fluidification des mouvements (SVP) disponible</string>
+    <string name="settings_svp_available_hint">Désactivé, ce réglage est masqué dans le lecteur. Activé, il nécessite encore l’option du lecteur et des performances suffisantes.</string>
+</resources>

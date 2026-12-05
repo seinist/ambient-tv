@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Maximální výkon</string>
+    <string name="image_svp_locked">V režimu nízké spotřeby vypnuto. Vaše volba zůstává uložena.</string>
+    <string name="settings_svp_available">Vyhlazování pohybu (SVP) dostupné</string>
+    <string name="settings_svp_available_hint">Vypnutím se volba v přehrávači skryje. Zapnutí stále vyžaduje přepínač v přehrávači a dostatečný výkon.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">Conectar à TV</string>
+    <string name="companion_pair_phone">Parear telefone</string>
+    <string name="companion_tv_only_hint">Abra o Companion no telefone e escaneie o código QR. Esta TV recebe conexões e não procura outras TVs.</string>
+    <string name="companion_role_required">Função do dispositivo incompatível. Atualize o aplicativo nos dois dispositivos e conecte o telefone à TV.</string>
+</resources>

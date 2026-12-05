@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">Общие настройки по умолчанию</string>
+    <string name="moonlight_profile_scope">Настройки для</string>
+    <string name="moonlight_profile_override">Использовать отдельный профиль</string>
+    <string name="moonlight_profile_override_hint">Переопределяет общие настройки для этого ПК. Изменения действуют при следующем подключении.</string>
+</resources>

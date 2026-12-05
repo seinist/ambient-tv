@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Tło strony głównej na wszystkich ekranach</string>
+    <string name="settings_home_background_everywhere_hint">Wyświetla efekt strony głównej również za innymi ekranami; wyłączony w trybie niskiej wydajności.</string>
+    <string name="settings_focus_artwork_backdrop">Grafika w tle</string>
+    <string name="settings_focus_artwork_backdrop_hint">Wyświetla obraz zaznaczonego tytułu za stroną główną, bibliotekami i YouTube.</string>
+</resources>

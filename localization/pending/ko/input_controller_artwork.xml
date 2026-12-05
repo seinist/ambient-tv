@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">컨트롤러 일러스트</string>
+    <string name="input_controller_artwork_credit">컨트롤러 일러스트: Kieran McClung.</string>
+    <string name="input_controller_artwork_details">출처, 변경 사항 및 라이선스</string>
+    <string name="input_controller_artwork_modifications">원본 SVG 경로를 Android 벡터로 변환하고 여백을 잘라내며 비율을 유지하고 테마 색상을 적용했습니다.</string>
+</resources>

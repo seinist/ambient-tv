@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">Ligar à TV</string>
+    <string name="companion_pair_phone">Emparelhar telemóvel</string>
+    <string name="companion_tv_only_hint">Abre o Companion no telemóvel e lê o código QR. Esta TV recebe ligações e não procura outras TVs.</string>
+    <string name="companion_role_required">Função do dispositivo não suportada. Atualiza a aplicação nos dois dispositivos e liga o telemóvel à TV.</string>
+</resources>

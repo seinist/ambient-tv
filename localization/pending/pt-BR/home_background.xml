@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Fundo da tela inicial em todas as telas</string>
+    <string name="settings_home_background_everywhere_hint">Exibe o efeito da tela inicial também atrás de outras telas; desativado no modo de baixo desempenho.</string>
+    <string name="settings_focus_artwork_backdrop">Imagem de fundo do conteúdo</string>
+    <string name="settings_focus_artwork_backdrop_hint">Exibe a imagem do título em foco atrás da tela inicial, bibliotecas e YouTube.</string>
+</resources>

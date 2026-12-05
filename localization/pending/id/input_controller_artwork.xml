@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Ilustrasi pengontrol</string>
+    <string name="input_controller_artwork_credit">Ilustrasi pengontrol oleh Kieran McClung.</string>
+    <string name="input_controller_artwork_details">Sumber, perubahan, dan lisensi</string>
+    <string name="input_controller_artwork_modifications">Jalur SVG asli dikonversi menjadi vektor Android dengan margin dipangkas, proporsi dipertahankan, dan warna tema diterapkan.</string>
+</resources>

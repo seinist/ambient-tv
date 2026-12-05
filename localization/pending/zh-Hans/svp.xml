@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">最高性能</string>
+    <string name="image_svp_locked">低功耗模式下关闭。你的选择仍会保存。</string>
+    <string name="settings_svp_available">运动平滑（SVP）可用</string>
+    <string name="settings_svp_available_hint">关闭时在播放器中隐藏。开启后仍需启用播放器内的开关并具备足够性能。</string>
+</resources>

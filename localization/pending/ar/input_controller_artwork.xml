@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">رسوم وحدات التحكم</string>
+    <string name="input_controller_artwork_credit">رسوم وحدات التحكم من إعداد Kieran McClung.</string>
+    <string name="input_controller_artwork_details">المصدر والتغييرات والترخيص</string>
+    <string name="input_controller_artwork_modifications">حُوّلت مسارات SVG الأصلية إلى رسوم Android متجهة مع قص الهوامش والحفاظ على النسب وتطبيق ألوان السمة.</string>
+</resources>

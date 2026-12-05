@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">सभी स्क्रीन पर होम बैकग्राउंड</string>
+    <string name="settings_home_background_everywhere_hint">होम प्रभाव दूसरी स्क्रीन के पीछे भी दिखाता है; कम प्रदर्शन मोड में बंद रहता है।</string>
+    <string name="settings_focus_artwork_backdrop">कंटेंट चित्र की पृष्ठभूमि</string>
+    <string name="settings_focus_artwork_backdrop_hint">होम, लाइब्रेरी और YouTube के पीछे चयनित शीर्षक का चित्र दिखाता है।</string>
+</resources>
