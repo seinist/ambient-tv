@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Schermo</string>
+    <string name="game_display_rate">Adatta frequenza di aggiornamento</string>
+    <string name="game_display_rate_off">Disattivato</string>
+    <string name="game_display_rate_on">All’avvio e all’arresto</string>
+    <string name="game_display_resolution">Risoluzione dello schermo</string>
+    <string name="game_display_system">Predefinito di sistema</string>
+    <string name="game_display_display">Automatico · risoluzione completa dello schermo</string>
+    <string name="game_display_game">Automatico · risoluzione del gioco</string>
+    <string name="game_display_performance">Automatico · prestazioni (fino a 1080p)</string>
+    <string name="game_display_prefer_double">Preferisci frequenza di aggiornamento doppia</string>
+    <string name="game_display_scope">Applica impostazioni a</string>
+    <string name="game_display_global">Tutti i giochi</string>
+    <string name="game_display_core">Core</string>
+    <string name="game_display_game_scope">Gioco</string>
+    <string name="game_display_inherit">Usa impostazioni predefinite ereditate</string>
+    <string name="game_display_source">Uscita del gioco</string>
+    <string name="game_display_output">Uscita schermo</string>
+    <string name="game_display_unavailable">Modalità salvata non disponibile</string>
+    <string name="game_display_failed">Nessuna modalità schermo compatibile disponibile.</string>
+    <string name="game_display_hint">Sono disponibili solo le modalità schermo supportate. La risoluzione interna del gioco resta invariata. All’uscita viene ripristinata la modalità schermo originale.</string>
+    <string name="game_display_fixed_hint">Una modalità selezionata manualmente fissa sia la risoluzione sia la frequenza di aggiornamento.</string>
+    <string name="game_display_switching">Regolazione schermo…</string>
+    <string name="game_display_netplay">I cambi di modalità schermo sono disattivati durante il gioco in rete.</string>
+    <string name="game_display_unknown">Sconosciuto</string>
+    <string name="game_display_prefer_double_on">Attivato</string>
+</resources>

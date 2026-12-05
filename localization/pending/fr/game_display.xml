@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Écran</string>
+    <string name="game_display_rate">Adapter la fréquence de rafraîchissement</string>
+    <string name="game_display_rate_off">Désactivé</string>
+    <string name="game_display_rate_on">Au démarrage et à l’arrêt</string>
+    <string name="game_display_resolution">Résolution de l’écran</string>
+    <string name="game_display_system">Valeur système par défaut</string>
+    <string name="game_display_display">Automatique · résolution maximale de l’écran</string>
+    <string name="game_display_game">Automatique · résolution du jeu</string>
+    <string name="game_display_performance">Automatique · performances (jusqu’à 1080p)</string>
+    <string name="game_display_prefer_double">Privilégier le double de la fréquence de rafraîchissement</string>
+    <string name="game_display_scope">Appliquer les paramètres à</string>
+    <string name="game_display_global">Tous les jeux</string>
+    <string name="game_display_core">Cœur d’émulation</string>
+    <string name="game_display_game_scope">Jeu</string>
+    <string name="game_display_inherit">Utiliser les valeurs héritées</string>
+    <string name="game_display_source">Sortie du jeu</string>
+    <string name="game_display_output">Sortie de l’écran</string>
+    <string name="game_display_unavailable">Mode enregistré indisponible</string>
+    <string name="game_display_failed">Aucun mode d’affichage compatible disponible.</string>
+    <string name="game_display_hint">Seuls les modes d’écran pris en charge sont disponibles. La résolution interne du jeu reste inchangée. Le mode d’écran d’origine est restauré à la sortie.</string>
+    <string name="game_display_fixed_hint">Un mode sélectionné manuellement fixe la résolution et la fréquence de rafraîchissement.</string>
+    <string name="game_display_switching">Réglage de l’écran…</string>
+    <string name="game_display_netplay">Les changements de mode d’écran sont désactivés pendant le jeu en réseau.</string>
+    <string name="game_display_unknown">Inconnu</string>
+    <string name="game_display_prefer_double_on">Activé</string>
+</resources>

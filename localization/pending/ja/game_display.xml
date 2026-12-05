@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">ディスプレイ</string>
+    <string name="game_display_rate">リフレッシュレートを合わせる</string>
+    <string name="game_display_rate_off">オフ</string>
+    <string name="game_display_rate_on">開始時と停止時</string>
+    <string name="game_display_resolution">ディスプレイ解像度</string>
+    <string name="game_display_system">システムの既定値</string>
+    <string name="game_display_display">自動 · ディスプレイの最大解像度</string>
+    <string name="game_display_game">自動 · ゲーム解像度</string>
+    <string name="game_display_performance">自動 · パフォーマンス（最大 1080p）</string>
+    <string name="game_display_prefer_double">2倍のリフレッシュレートを優先</string>
+    <string name="game_display_scope">設定の適用先</string>
+    <string name="game_display_global">すべてのゲーム</string>
+    <string name="game_display_core">コア</string>
+    <string name="game_display_game_scope">ゲーム</string>
+    <string name="game_display_inherit">継承した既定値を使用</string>
+    <string name="game_display_source">ゲーム出力</string>
+    <string name="game_display_output">画面出力</string>
+    <string name="game_display_unavailable">保存済みモードを利用できません</string>
+    <string name="game_display_failed">対応する画面モードがありません。</string>
+    <string name="game_display_hint">対応する画面モードのみ利用できます。ゲームの内部解像度は変更されません。終了時に元の画面モードが復元されます。</string>
+    <string name="game_display_fixed_hint">手動で選択したモードは解像度とリフレッシュレートの両方を固定します。</string>
+    <string name="game_display_switching">画面を調整中…</string>
+    <string name="game_display_netplay">ネットプレイ中は画面モードの切り替えが無効になります。</string>
+    <string name="game_display_unknown">不明</string>
+    <string name="game_display_prefer_double_on">オン</string>
+</resources>

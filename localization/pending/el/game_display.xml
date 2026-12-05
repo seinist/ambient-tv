@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Οθόνη</string>
+    <string name="game_display_rate">Αντιστοίχιση ρυθμού ανανέωσης</string>
+    <string name="game_display_rate_off">Ανενεργό</string>
+    <string name="game_display_rate_on">Κατά την έναρξη και τη διακοπή</string>
+    <string name="game_display_resolution">Ανάλυση οθόνης</string>
+    <string name="game_display_system">Προεπιλογή συστήματος</string>
+    <string name="game_display_display">Αυτόματα · πλήρης ανάλυση οθόνης</string>
+    <string name="game_display_game">Αυτόματα · ανάλυση παιχνιδιού</string>
+    <string name="game_display_performance">Αυτόματα · απόδοση (έως 1080p)</string>
+    <string name="game_display_prefer_double">Προτίμηση διπλάσιου ρυθμού ανανέωσης</string>
+    <string name="game_display_scope">Εφαρμογή ρυθμίσεων σε</string>
+    <string name="game_display_global">Όλα τα παιχνίδια</string>
+    <string name="game_display_core">Πυρήνας</string>
+    <string name="game_display_game_scope">Παιχνίδι</string>
+    <string name="game_display_inherit">Χρήση κληρονομημένων προεπιλογών</string>
+    <string name="game_display_source">Έξοδος παιχνιδιού</string>
+    <string name="game_display_output">Έξοδος οθόνης</string>
+    <string name="game_display_unavailable">Η αποθηκευμένη λειτουργία δεν είναι διαθέσιμη</string>
+    <string name="game_display_failed">Δεν υπάρχει συμβατή λειτουργία οθόνης.</string>
+    <string name="game_display_hint">Διατίθενται μόνο υποστηριζόμενες λειτουργίες οθόνης. Η εσωτερική ανάλυση του παιχνιδιού παραμένει αμετάβλητη. Κατά την έξοδο επαναφέρεται η αρχική λειτουργία οθόνης.</string>
+    <string name="game_display_fixed_hint">Η χειροκίνητα επιλεγμένη λειτουργία ορίζει σταθερή ανάλυση και ρυθμό ανανέωσης.</string>
+    <string name="game_display_switching">Προσαρμογή οθόνης…</string>
+    <string name="game_display_netplay">Οι αλλαγές λειτουργίας οθόνης απενεργοποιούνται κατά το δικτυακό παιχνίδι.</string>
+    <string name="game_display_unknown">Άγνωστο</string>
+    <string name="game_display_prefer_double_on">Ενεργό</string>
+</resources>
