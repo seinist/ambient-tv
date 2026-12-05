@@ -57,6 +57,8 @@ int ambient_svp_push_fill(AmbientSvp *, int64_t pts_us, void *context, AmbientSv
  * On -1, continue originals and cancel the job. Cancel on discontinuity. */
 int ambient_svp_prepare_start_warm(const AmbientSvpConfig *, AmbientSvpPrepare **);
 int ambient_svp_prepare_step(AmbientSvpPrepare *, int64_t, void *, AmbientSvpFill, AmbientSvp **);
+/* Discard all warm source history after a seek/flush, preserving setup. */
+void ambient_svp_prepare_discontinuity(AmbientSvpPrepare *);
  /* 1 output, 0 needs input/end of drain, -1 failure. Always drain before push.
  * eof=1 closes the input and drains the finite tail without extrapolation. */
 int ambient_svp_receive(AmbientSvp *svp, uint8_t *i420, size_t len, int64_t *pts_us, int eof);
