@@ -22,6 +22,6 @@
     <string name="settings_wake_nas_details">%1$s: detalhes de Wake-on-LAN</string>
     <string name="unreachable_retrying">A verificar…</string>
     <string name="tvh_unreachable_no_wake">O TVHeadend não está a responder. O Wake-on-LAN não está configurado – liga o servidor e tenta novamente.</string>
-    <string name="tvh_unreachable_wake_failed">O TVHeadend não está a responder, mesmo após uma tentativa de ativação. Verifica se o servidor está ligado e conectado à rede.</string>
+    <string name="tvh_unreachable_wake_failed">O TVHeadend não está a responder, mesmo após uma tentativa de ativação. Verifica se o servidor está ligado e com acesso à rede.</string>
     <string name="player_server_unreachable_rechecking">Servidor inacessível – a verificar novamente…</string>
 </resources>
