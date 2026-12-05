@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Trek populer</string>
+    <string name="spotify_kind_album">Album</string>
+    <string name="spotify_kind_playlist">Daftar putar</string>
+    <string name="spotify_kind_artist">Artis</string>
+    <string name="settings_fanart_api_key">Kunci API fanart.tv (opsional)</string>
+    <string name="settings_fanart_api_key_hint">Latar lebar untuk halaman artis Spotify dari fanart.tv. Kunci gratis di fanart.tv/get-an-api-key. Tanpa kunci, pustaka server atau sampul buram digunakan.</string>
+    <string name="diagnostics_share_network">Bagikan di jaringan</string>
+    <string name="diagnostics_share_title">Unduh log</string>
+    <string name="diagnostics_share_hint">Buka alamat ini di ponsel atau PC pada jaringan yang sama (atau pindai kode) untuk mengunduh log. Log tersedia selama 10 menit atau hingga Anda menutup layar ini.</string>
+    <string name="diagnostics_share_stop">Berhenti berbagi</string>
+    <string name="diagnostics_share_ready">Log dapat diunduh pada jaringan rumah.</string>
+    <string name="diagnostics_share_no_network">Tidak ada jaringan Wi-Fi/Ethernet: log tidak dapat dibagikan.</string>
+</resources>

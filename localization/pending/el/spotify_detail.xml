@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Δημοφιλή κομμάτια</string>
+    <string name="spotify_kind_album">Άλμπουμ</string>
+    <string name="spotify_kind_playlist">Λίστα αναπαραγωγής</string>
+    <string name="spotify_kind_artist">Καλλιτέχνης</string>
+    <string name="settings_fanart_api_key">Κλειδί API fanart.tv (προαιρετικό)</string>
+    <string name="settings_fanart_api_key_hint">Ευρείες εικόνες φόντου για σελίδες καλλιτεχνών Spotify από το fanart.tv. Δωρεάν κλειδί στο fanart.tv/get-an-api-key. Χωρίς κλειδί χρησιμοποιείται η βιβλιοθήκη του διακομιστή ή το θολό εξώφυλλο.</string>
+    <string name="diagnostics_share_network">Κοινοποίηση στο δίκτυο</string>
+    <string name="diagnostics_share_title">Λήψη αρχείου καταγραφής</string>
+    <string name="diagnostics_share_hint">Άνοιξε αυτή τη διεύθυνση σε τηλέφωνο ή υπολογιστή στο ίδιο δίκτυο (ή σάρωσε τον κωδικό) για λήψη του αρχείου καταγραφής. Παραμένει διαθέσιμο για 10 λεπτά ή μέχρι να κλείσεις αυτό το παράθυρο.</string>
+    <string name="diagnostics_share_stop">Διακοπή κοινοποίησης</string>
+    <string name="diagnostics_share_ready">Το αρχείο καταγραφής μπορεί να ληφθεί στο οικιακό δίκτυο.</string>
+    <string name="diagnostics_share_no_network">Δεν υπάρχει δίκτυο Wi-Fi/Ethernet: δεν είναι δυνατή η κοινοποίηση του αρχείου καταγραφής.</string>
+</resources>

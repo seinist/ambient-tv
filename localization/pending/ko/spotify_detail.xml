@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">인기 트랙</string>
+    <string name="spotify_kind_album">앨범</string>
+    <string name="spotify_kind_playlist">재생 목록</string>
+    <string name="spotify_kind_artist">아티스트</string>
+    <string name="settings_fanart_api_key">fanart.tv API 키(선택 사항)</string>
+    <string name="settings_fanart_api_key_hint">fanart.tv에서 제공하는 Spotify 아티스트 페이지용 넓은 배경 이미지입니다. fanart.tv/get-an-api-key에서 무료 키를 받을 수 있습니다. 키가 없으면 서버 라이브러리 또는 흐리게 처리된 커버를 사용합니다.</string>
+    <string name="diagnostics_share_network">네트워크에서 공유</string>
+    <string name="diagnostics_share_title">로그 다운로드</string>
+    <string name="diagnostics_share_hint">같은 네트워크의 휴대전화나 PC에서 이 주소를 열거나 코드를 스캔하여 로그를 다운로드하세요. 10분 동안 또는 이 화면을 닫을 때까지 사용할 수 있습니다.</string>
+    <string name="diagnostics_share_stop">공유 중지</string>
+    <string name="diagnostics_share_ready">홈 네트워크에서 로그를 다운로드할 수 있습니다.</string>
+    <string name="diagnostics_share_no_network">Wi-Fi/Ethernet 네트워크 없음: 로그를 공유할 수 없습니다.</string>
+</resources>

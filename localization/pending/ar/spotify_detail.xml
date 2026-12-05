@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">أشهر المقاطع</string>
+    <string name="spotify_kind_album">ألبوم</string>
+    <string name="spotify_kind_playlist">قائمة تشغيل</string>
+    <string name="spotify_kind_artist">فنان</string>
+    <string name="settings_fanart_api_key">مفتاح API لخدمة fanart.tv (اختياري)</string>
+    <string name="settings_fanart_api_key_hint">خلفيات عريضة لصفحات فناني Spotify من fanart.tv. مفتاح مجاني على fanart.tv/get-an-api-key. بدونه تُستخدم مكتبة الخادم أو صورة الغلاف المموهة.</string>
+    <string name="diagnostics_share_network">المشاركة على الشبكة</string>
+    <string name="diagnostics_share_title">تنزيل السجل</string>
+    <string name="diagnostics_share_hint">افتح هذا العنوان على هاتف أو حاسوب في الشبكة نفسها (أو امسح الرمز) لتنزيل السجل. يبقى متاحًا لمدة 10 دقائق أو حتى إغلاق هذه النافذة.</string>
+    <string name="diagnostics_share_stop">إيقاف المشاركة</string>
+    <string name="diagnostics_share_ready">يمكن تنزيل السجل على الشبكة المنزلية.</string>
+    <string name="diagnostics_share_no_network">لا توجد شبكة Wi-Fi/Ethernet: لا يمكن مشاركة السجل.</string>
+</resources>

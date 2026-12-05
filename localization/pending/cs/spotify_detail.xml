@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Nejoblíbenější skladby</string>
+    <string name="spotify_kind_album">Album</string>
+    <string name="spotify_kind_playlist">Playlist</string>
+    <string name="spotify_kind_artist">Interpret</string>
+    <string name="settings_fanart_api_key">Klíč API fanart.tv (volitelné)</string>
+    <string name="settings_fanart_api_key_hint">Široká pozadí pro stránky interpretů Spotify z fanart.tv. Bezplatný klíč na fanart.tv/get-an-api-key. Bez něj se použije knihovna serveru nebo rozmazaný obal.</string>
+    <string name="diagnostics_share_network">Sdílet v síti</string>
+    <string name="diagnostics_share_title">Stažení protokolu</string>
+    <string name="diagnostics_share_hint">Pro stažení protokolu otevřete tuto adresu v telefonu nebo počítači ve stejné síti (nebo naskenujte kód). Je dostupný 10 minut nebo do zavření tohoto okna.</string>
+    <string name="diagnostics_share_stop">Ukončit sdílení</string>
+    <string name="diagnostics_share_ready">Protokol lze stáhnout v domácí síti.</string>
+    <string name="diagnostics_share_no_network">Žádná síť Wi-Fi/Ethernet: protokol nelze sdílet.</string>
+</resources>

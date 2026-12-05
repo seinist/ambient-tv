@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Faixas populares</string>
+    <string name="spotify_kind_album">Álbum</string>
+    <string name="spotify_kind_playlist">Lista de reprodução</string>
+    <string name="spotify_kind_artist">Artista</string>
+    <string name="settings_fanart_api_key">Chave API do fanart.tv (opcional)</string>
+    <string name="settings_fanart_api_key_hint">Fundos panorâmicos para páginas de artistas do Spotify através do fanart.tv. Chave gratuita em fanart.tv/get-an-api-key. Sem ela, usa-se a biblioteca do servidor ou a capa desfocada.</string>
+    <string name="diagnostics_share_network">Partilhar na rede</string>
+    <string name="diagnostics_share_title">Transferência do registo</string>
+    <string name="diagnostics_share_hint">Abre este endereço num telemóvel ou PC da mesma rede (ou lê o código) para transferir o registo. Fica disponível durante 10 minutos ou até fechares este ecrã.</string>
+    <string name="diagnostics_share_stop">Parar partilha</string>
+    <string name="diagnostics_share_ready">O registo pode ser transferido na rede doméstica.</string>
+    <string name="diagnostics_share_no_network">Sem rede Wi-Fi/Ethernet: não é possível partilhar o registo.</string>
+</resources>

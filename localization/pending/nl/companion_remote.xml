@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">D-pad</string>
+    <string name="remote_tab_mouse">Muis</string>
+    <string name="remote_tab_keyboard">Toetsenbord</string>
+    <string name="remote_disconnected">Tv niet verbonden</string>
+    <string name="remote_ready">Gereed om je tv te bedienen</string>
+    <string name="remote_waiting">Bediening niet actief</string>
+    <string name="remote_reconnect_hint">Maak opnieuw verbinding met de tv om deze te blijven bedienen.</string>
+    <string name="remote_dpad_hint">Navigeer met de pijlen. Bevestig met de middelste knop.</string>
+    <string name="remote_up">Omhoog</string>
+    <string name="remote_down">Omlaag</string>
+    <string name="remote_left">Links</string>
+    <string name="remote_right">Rechts</string>
+    <string name="remote_ok">OK · Selecteren</string>
+    <string name="remote_click">Klikken op tv</string>
+    <string name="remote_mouse_hint">Beweeg met één vinger\nTik om te klikken\nScroll met twee vingers</string>
+    <string name="remote_sensitivity">Gevoeligheid</string>
+    <string name="remote_keyboard_hint">Selecteer eerst een tekstveld op je tv. Invoegen verzendt je concept; verwijderen en Enter werken in het tv-veld.</string>
+    <string name="remote_rewind">10 seconden terug</string>
+    <string name="remote_forward">10 seconden vooruit</string>
+    <string name="remote_player_options">Meer speleropties</string>
+    <string name="remote_tv_back">Terug op tv</string>
+</resources>

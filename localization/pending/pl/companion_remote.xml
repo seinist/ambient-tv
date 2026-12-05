@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">Krzyżak</string>
+    <string name="remote_tab_mouse">Mysz</string>
+    <string name="remote_tab_keyboard">Klawiatura</string>
+    <string name="remote_disconnected">Telewizor rozłączony</string>
+    <string name="remote_ready">Gotowe do sterowania telewizorem</string>
+    <string name="remote_waiting">Sterowanie nieaktywne</string>
+    <string name="remote_reconnect_hint">Połącz się ponownie z telewizorem, aby dalej nim sterować.</string>
+    <string name="remote_dpad_hint">Nawiguj strzałkami. Potwierdzaj środkowym przyciskiem.</string>
+    <string name="remote_up">Góra</string>
+    <string name="remote_down">Dół</string>
+    <string name="remote_left">Lewo</string>
+    <string name="remote_right">Prawo</string>
+    <string name="remote_ok">OK · Wybierz</string>
+    <string name="remote_click">Kliknij na telewizorze</string>
+    <string name="remote_mouse_hint">Przesuwaj jednym palcem\nDotknij, aby kliknąć\nPrzewijaj dwoma palcami</string>
+    <string name="remote_sensitivity">Czułość</string>
+    <string name="remote_keyboard_hint">Najpierw wybierz pole tekstowe na telewizorze. Wstaw wysyła przygotowany tekst; usuwanie i Enter działają w polu telewizora.</string>
+    <string name="remote_rewind">Cofnij o 10 sekund</string>
+    <string name="remote_forward">Przewiń o 10 sekund</string>
+    <string name="remote_player_options">Więcej opcji odtwarzacza</string>
+    <string name="remote_tv_back">Wstecz na telewizorze</string>
+</resources>

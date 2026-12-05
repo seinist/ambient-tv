@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Bài hát nổi bật</string>
+    <string name="spotify_kind_album">Album</string>
+    <string name="spotify_kind_playlist">Danh sách phát</string>
+    <string name="spotify_kind_artist">Nghệ sĩ</string>
+    <string name="settings_fanart_api_key">Khóa API fanart.tv (tùy chọn)</string>
+    <string name="settings_fanart_api_key_hint">Ảnh nền rộng cho trang nghệ sĩ Spotify từ fanart.tv. Khóa miễn phí tại fanart.tv/get-an-api-key. Nếu không có khóa, sử dụng thư viện máy chủ hoặc ảnh bìa làm mờ.</string>
+    <string name="diagnostics_share_network">Chia sẻ trên mạng</string>
+    <string name="diagnostics_share_title">Tải nhật ký</string>
+    <string name="diagnostics_share_hint">Mở địa chỉ này trên điện thoại hoặc PC cùng mạng (hoặc quét mã) để tải nhật ký. Nhật ký có sẵn trong 10 phút hoặc đến khi bạn đóng màn hình này.</string>
+    <string name="diagnostics_share_stop">Dừng chia sẻ</string>
+    <string name="diagnostics_share_ready">Có thể tải nhật ký trên mạng gia đình.</string>
+    <string name="diagnostics_share_no_network">Không có mạng Wi-Fi/Ethernet: không thể chia sẻ nhật ký.</string>
+</resources>
