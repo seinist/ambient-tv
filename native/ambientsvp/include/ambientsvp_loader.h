@@ -67,7 +67,7 @@ static inline void svp_cancel_preparation(SvpApi *api, AmbientSvpPrepare **job) 
 /* 1 ready, 0 pending, -1 error. Older engines retain synchronous creation. */
 static inline int svp_prepare_engine(SvpApi *api, const AmbientSvpConfig *cfg,
         AmbientSvpPrepare **job, AmbientSvp **engine) {
-    if (!api->prepare_start || cfg->backend == 1) {
+    if (!api->prepare_start) {
         *engine = api->create(cfg);
         return *engine ? 1 : -1;
     }
