@@ -12,6 +12,7 @@ on:
       - '.github/workflows/modular-distribution.yml'
       - 'scripts/check_modular_build.py'
       - 'scripts/package_system_modules.py'
+      - 'build.sh'
   workflow_dispatch:
 
 permissions:
