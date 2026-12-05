@@ -45,7 +45,7 @@ object StorageVolumeWatcher {
             AppNotifications.post(AppNotice(
                 key = "storage-drive-removed",
                 message = R.string.storage_drive_removed,
-                phase = NoticePhase.FAILED,
+                phase = NoticePhase.ERROR,
                 kind = NoticeKind.SETTINGS,
                 interruptPlayback = false,
             ))
