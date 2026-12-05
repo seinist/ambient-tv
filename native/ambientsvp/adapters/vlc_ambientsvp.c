@@ -16,7 +16,8 @@
 static _Atomic(const AmbientSharedSvp *) ambient_shared_svp;
 static atomic_bool ambient_isolated;
 __attribute__((visibility("default"))) int ambient_vlc_bind_svp_v1(const AmbientSharedSvp *api) {
-    if (api && !ambient_shared_svp_valid(api)) return 0;
+    // Even an incompatible host contract must disable the local fallback.
+    if (!ambient_shared_svp_valid(api)) api = NULL;
     atomic_store_explicit(&ambient_shared_svp, api, memory_order_release);
     atomic_store_explicit(&ambient_isolated, true, memory_order_release);
     return api != NULL;

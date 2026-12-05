@@ -64,6 +64,7 @@ fail:
     svp_unload(api); return 0;
 }
 static inline int svp_load(SvpApi *api) {
+    memset(api, 0, sizeof(*api));
     int flags = RTLD_NOW | RTLD_LOCAL;
 #if defined(__ANDROID__) && defined(RTLD_NODELETE)
     // A cancelled async worker may still be compiling a driver pipeline.
