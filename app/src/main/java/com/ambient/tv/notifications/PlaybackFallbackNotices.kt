@@ -11,7 +11,6 @@ enum class PlaybackFallback(val title: Int, val message: Int) {
     AUDIO_AC3(R.string.fallback_audio_ac3_title, R.string.fallback_audio_ac3),
     AUDIO_STEREO(R.string.fallback_audio_stereo_title, R.string.fallback_audio_stereo),
     AUDIO_CHANNELS(R.string.fallback_audio_channels_title, R.string.fallback_audio_channels),
-    AUDIO_UNAVAILABLE(R.string.fallback_audio_unavailable_title, R.string.fallback_audio_unavailable),
     VIDEO_ROUTE(R.string.fallback_video_route_title, R.string.fallback_video_route),
     VIDEO_VULKAN_DECODE(R.string.fallback_vulkan_decode_title, R.string.fallback_vulkan_decode),
     HDR_ADJUSTED(R.string.fallback_hdr_title, R.string.fallback_hdr),

@@ -53,4 +53,11 @@ class MpvAudioOutputMissingTest {
         assertEquals(48_000, mpvIec61937Layout(null).first)
         assertTrue(mpvIec61937Layout("truehd").second != mpvIec61937Layout("eac3").second)
     }
+
+    @Test fun onlyMpvsOwnBitstreamsNameAnEncodedOutput() {
+        assertEquals("ac3", mpvEncodedOutputCodec(com.ambient.tv.ui.player.AudioOutputMode.LOCAL_AC3))
+        assertEquals("dts", mpvEncodedOutputCodec(com.ambient.tv.ui.player.AudioOutputMode.DTS_CORE))
+        assertEquals(null, mpvEncodedOutputCodec(com.ambient.tv.ui.player.AudioOutputMode.PASSTHROUGH))
+        assertEquals(null, mpvEncodedOutputCodec(com.ambient.tv.ui.player.AudioOutputMode.PCM))
+    }
 }

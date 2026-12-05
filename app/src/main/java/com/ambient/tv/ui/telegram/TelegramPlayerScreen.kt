@@ -686,6 +686,12 @@ private fun TelegramPlaybackContent(
                     LaunchedEffect(controller, loopbackUrl) {
                         if (controller == null) onFailure(rendererUnavailable.format("VLC"))
                     }
+                    // An engine error (no audio output, decoder failure) must end in a message,
+                    // not a screen that keeps loading.
+                    val engineError = controller?.errorMessage
+                    LaunchedEffect(controller, engineError) {
+                        if (controller != null && engineError != null && BackgroundPlaybackSession.owns(controller)) onFailure(engineError)
+                    }
                 }
                 "mpv" -> if (loopbackUrl != null) {
                     val controller = rememberMpvPlaybackController(
@@ -695,6 +701,10 @@ private fun TelegramPlaybackContent(
                     )
                     LaunchedEffect(controller, loopbackUrl) {
                         if (controller == null) onFailure(rendererUnavailable.format("MPV"))
+                    }
+                    val engineError = controller?.errorMessage
+                    LaunchedEffect(controller, engineError) {
+                        if (controller != null && engineError != null && BackgroundPlaybackSession.owns(controller)) onFailure(engineError)
                     }
                 }
                 else -> LaunchedEffect(media.mediaKey, renderer, repository) {

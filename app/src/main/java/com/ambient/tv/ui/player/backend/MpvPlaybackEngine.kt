@@ -991,7 +991,16 @@ internal class MpvPlaybackEngine(
      */
     private fun avoidRememberedBitstreamFailure() {
         val codec = audioSession.sourceCodec
-        val key = com.ambient.tv.ui.player.normalizeSourceCodec(codec) ?: return
+        val key = com.ambient.tv.ui.player.normalizeSourceCodec(codec)
+        // AC-3 encoded by mpv and DTS core leave as the same IEC61937 bitstream as passthrough:
+        // where they failed, the plan goes straight to PCM.
+        for (encoded in listOf("ac3", "dts")) {
+            if (encoded == key || encoded in audioSession.codecRejects.current().rejected) continue
+            if (!com.ambient.tv.ui.player.AudioOutputFailureMemory.failed(context, audioSession.effectiveRoute, encoded)) continue
+            audioSession.codecRejects.reject(encoded)
+            com.ambient.tv.ui.player.logAudioRouteLine("MPV: $encoded bitstream failed on this output recently; not planning it")
+        }
+        key ?: return
         if (!mpvBitstreamCodec(codec) || key in audioSession.codecRejects.current().rejected) return
         if (!com.ambient.tv.ui.player.AudioOutputFailureMemory.failed(context, audioSession.effectiveRoute, codec)) return
         audioAoInitRetried = true
@@ -2788,8 +2797,6 @@ internal class MpvPlaybackEngine(
         // never re-plan against the outgoing track or a fixed timer.
         audioAoInitRetried = false
         audioDroppedSinceNs = 0L
-        // A track chosen after the output was given up is a request to try audio again.
-        audioOutputAbandoned = false
         audioOutputMissingSinceMs = 0L
         audioReplanPending = true
     }
@@ -3023,7 +3030,7 @@ internal class MpvPlaybackEngine(
     }
 
     private var audioOutputMissingSinceMs = 0L
-    /** Stereo PCM failed too: this playback runs without audio until a track is chosen again. */
+    /** Stereo PCM failed too: the screen's fallback takes over; do not report it twice. */
     private var audioOutputAbandoned = false
 
     /**
@@ -3032,8 +3039,8 @@ internal class MpvPlaybackEngine(
      * so its clock and a pending seek never move and the player looks hung. Unlike the bitstream
      * start watch this also covers PCM and the time after the start. After
      * [MPV_AUDIO_OUTPUT_MISSING_MS] of continuous evidence it re-plans like a failed AO init
-     * (bitstream → PCM → stereo); when stereo PCM has failed as well, playback continues
-     * without audio instead of hanging.
+     * (bitstream → AC-3 encode or PCM → stereo); when stereo PCM has failed as well, the
+     * screen's fallback (server conversion, another player) takes over instead of a hang.
      */
     private fun checkMissingAudioOutput() {
         val candidate = !audioOutputAbandoned && fileReady && !ended && desiredPlayWhenReady &&
@@ -3066,9 +3073,11 @@ internal class MpvPlaybackEngine(
             return
         }
         audioOutputAbandoned = true
-        com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output unavailable even as stereo PCM; continuing without audio")
-        setProperty("aid", "no")
-        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_UNAVAILABLE, url)
+        // Even stereo PCM gets no output from mpv. The screens own the fallbacks that still
+        // work (Plex/Jellyfin: server audio conversion or another player such as Media3;
+        // YouTube: Media3; Live TV: its recovery); "MPV audio:" routes it as an audio failure.
+        com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output unavailable even as stereo PCM; handing over to the player fallback")
+        errorMessage = "MPV audio: no audio output"
     }
 
     private var outputRateLoggedAtMs = 0L
@@ -3481,6 +3490,8 @@ internal class MpvPlaybackEngine(
     private fun recoverAudioOutputFailure(cause: String, reopenPositionMs: Long) {
         if (deferHdrTransition("audio-recovery") { recoverAudioOutputFailure(cause,reopenPositionMs) }) return
         bitstreamStartWatch.disarm()
+        // The plan that just failed, before anything below changes the session.
+        val failedPlan = audioSession.outputPlan().mode
         fallbackTrackSelection = listOf("aid", "sid", "speed").map(::getPropertyString)
         val rejected = mutableListOf<String>()
         syncAudioFilters("", false, rejected)
@@ -3491,6 +3502,8 @@ internal class MpvPlaybackEngine(
         // (AAC, MP3, FLAC, Opus) would reopen the same PCM output, so it goes
         // straight to the stereo retry.
         val codec = audioSession.sourceCodec
+        val failedEncoding = mpvEncodedOutputCodec(failedPlan)
+            ?.takeIf { it !in audioSession.codecRejects.current().rejected }
         if (audioSession.options.normalized().forcesOutput() && !audioSession.forcedChannelsFailed) {
             // A forced 5.1/7.1 asked for more than the output accepts: follow the
             // route again for this playback; the saved setting stays as it is.
@@ -3498,7 +3511,17 @@ internal class MpvPlaybackEngine(
             com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output rejected forced output " +
                 "(${audioSession.options.forceChannels}ch, ${audioSession.options.output}; $cause); using the reported output for this playback")
             com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_CHANNELS, url)
-        } else if (!audioAoInitRetried && mpvBitstreamCodec(codec)) {
+        } else if (failedEncoding != null) {
+            // mpv's own AC-3 encode or DTS core failed, not the source: the next plan is PCM
+            // (multichannel where the output takes it), then stereo.
+            audioSession.codecRejects.reject(failedEncoding)
+            com.ambient.tv.ui.player.AudioOutputFailureMemory.record(context, audioSession.effectiveRoute, failedEncoding)
+            com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output failed ($cause); " +
+                "no $failedEncoding bitstream ($failedPlan) on this output, re-planning")
+            com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, url)
+        } else if (!audioAoInitRetried && failedPlan == com.ambient.tv.ui.player.AudioOutputMode.PASSTHROUGH && mpvBitstreamCodec(codec)) {
+            // Passthrough failed: the next plan is AC-3 encoded by mpv where the output only takes
+            // stereo PCM (and AC-3 encode is on), otherwise PCM.
             audioAoInitRetried = true
             audioSession.codecRejects.reject(codec)
             com.ambient.tv.ui.player.AudioOutputFailureMemory.record(context, audioSession.effectiveRoute, codec)
@@ -4359,6 +4382,13 @@ internal fun mpvIec61937Layout(codec: String?): Pair<Int, Int> = when (codec?.lo
     "truehd", "mlp" -> 192_000 to android.media.AudioFormat.CHANNEL_OUT_7POINT1_SURROUND
     "eac3", "dtshd", "dts-hd" -> 192_000 to android.media.AudioFormat.CHANNEL_OUT_STEREO
     else -> 48_000 to android.media.AudioFormat.CHANNEL_OUT_STEREO
+}
+
+/** The bitstream mpv makes itself for [mode] (AC-3 encode, DTS core), or null for passthrough and PCM. */
+internal fun mpvEncodedOutputCodec(mode: com.ambient.tv.ui.player.AudioOutputMode): String? = when (mode) {
+    com.ambient.tv.ui.player.AudioOutputMode.LOCAL_AC3 -> "ac3"
+    com.ambient.tv.ui.player.AudioOutputMode.DTS_CORE -> "dts"
+    else -> null
 }
 
 /** Codecs MPV may send as bitstream (passthrough, DTS core, local AC3 plan). */
