@@ -38,13 +38,19 @@ class GameMetadataLibretroMirrorTest {
             "snes", title, "$title.sfc")).first().metadata
         for (reference in listOf(candidate.coverUrl, candidate.backdropUrl, candidate.titleScreenUrl)) {
             val safe = requireNotNull(sanitizedGameArtworkUrl(provider, reference))
+            assertEquals(reference, safe)
+            assertEquals(safe, sanitizedGameMetadataUrl(safe))
+            assertTrue(safe.contains("%5B!%5D"))
             val url = safe.toHttpUrl()
             assertEquals("$title.png", url.pathSegments.last())
             assertTrue(url.encodedPath.contains("%5BRelease%5D"))
             val mirror = requireNotNull(libretroArtworkMirrorUrl(url))
             assertEquals("$title.png", mirror.pathSegments.last())
-            assertNotNull(sanitizedGameArtworkUrl(provider, mirror.toString()))
+            assertEquals(mirror, credentialFreeGameUrl(mirror))
+            assertTrue(allowedGameProviderHost(provider, mirror))
+            assertEquals(mirror.toString(), sanitizedGameArtworkUrl(provider, mirror.toString()))
         }
+        assertNull(sanitizedGameArtworkUrl(provider, "https://user:secret@thumbnails.libretro.com/game.png"))
     }
 
     @Test fun fallbackConstructionDropsEveryQueryAndFragmentWithoutChangingTheCanonicalReference() {
