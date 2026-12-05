@@ -959,7 +959,7 @@ static bool svp_vk_sync_features(const AVVulkanDeviceContext *ctx)
 }
 /* The caller has just validated this source with svp_vk_eligible_mode.
  * Keep the admission result local to this synchronous processing step. */
-static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,int width,int height,int mode,double source,double target,const AmbientSvpQuality *quality)
+static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,int width,int height,int mode,double source,double target,const AmbientSvpQuality *quality,bool metadata)
 {
     if (!library || !(source>0 && target>source && target/source<=SVP_VK_PHASES))
         return NULL;
@@ -1041,6 +1041,8 @@ static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,in
         s->engine=s->create_format(s->vkdev->inst,s->vkdev->phys_dev,s->device,s->vkdev->get_proc_addr,s->width,s->height,s->mode);
     } else s->engine=s->create(s->vkdev->inst,s->vkdev->phys_dev,s->device,s->vkdev->get_proc_addr,s->width,s->height);
     if (!s->engine) goto fail;
+    int (*prewarm)(const AmbientSvpVk *,uint32_t,uint32_t)=dlsym(library,"ambient_svp_vk_prewarm");
+    if(prewarm)(void)prewarm(s->engine,s->family,metadata?1:0);
     if(quality){
         s->algorithm=quality->algorithm?quality->algorithm:quality->preset==3?23:13;
         s->begin_extended=dlsym(library,"ambient_svp_vk_begin_extended");
@@ -1063,13 +1065,15 @@ fail:
 
 static struct svp_vk_mpv *svp_vk_new_admitted(void *library,struct mp_image *img,int mode,double source,double target,const AmbientSvpQuality *quality)
 {
-    return svp_vk_new_context(library,img->hwctx,img->w,img->h,mode,source,target,quality);
+    return svp_vk_new_context(library,img->hwctx,img->w,img->h,mode,source,target,quality,
+        mode>0&&mode<4&&svp_vk_hdr10plus(img)!=NULL);
 }
 
 struct svp_vk_prepare;
 #if defined(__ANDROID__) && defined(RTLD_NODELETE)
 #include <pthread.h>
 #include <stdatomic.h>
+#include <sys/resource.h>
 /* No AVVkFrame, image, player or filter pointer crosses the worker boundary.
  * The retained AVHWFramesContext owns the decoder device; the worker creates
  * independent objects only. Pin the adapter code and native SVP library for
@@ -1078,7 +1082,7 @@ struct svp_vk_prepare {
     atomic_uint refs;
     pthread_mutex_t lock;
     pthread_cond_t changed;
-    bool done,cancelled;
+    bool done,cancelled,metadata;
     AVBufferRef *hwctx;
     AVHWDeviceContext *device_ctx;
     VkDevice device;
@@ -1142,8 +1146,9 @@ static void svp_vk_prepare_unref(struct svp_vk_prepare *j)
 static void *svp_vk_prepare_worker(void *arg)
 {
     struct svp_vk_prepare *j=arg;
+    (void)setpriority(PRIO_PROCESS,0,5);
     struct svp_vk_mpv *result=svp_vk_new_context(j->lib,j->hwctx,j->width,j->height,
-        j->mode,j->source,j->target,&j->quality);
+        j->mode,j->source,j->target,&j->quality,j->metadata);
     pthread_mutex_lock(&j->lock);
     j->result=result;j->done=true;
     while(!j->cancelled)pthread_cond_wait(&j->changed,&j->lock);
@@ -1212,6 +1217,7 @@ static int svp_vk_prepare_admitted(struct svp_vk_prepare **job,struct svp_vk_mpv
     j->hwctx=av_buffer_ref(img->hwctx);
     j->device_ctx=now->device_ctx;j->device=device;j->sw_format=now->sw_format;
     j->width=img->w;j->height=img->h;j->mode=mode;j->source=source;j->target=target;j->quality=*quality;
+    j->metadata=mode>0&&mode<4&&svp_vk_hdr10plus(img)!=NULL;
     Dl_info info;
     if(dladdr((const void *)svp_vk_prepare_worker,&info)&&info.dli_fname)
         j->module=dlopen(info.dli_fname,RTLD_NOW|RTLD_LOCAL|RTLD_NODELETE);
