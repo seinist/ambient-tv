@@ -308,7 +308,7 @@ private fun LazyListState.estimatedScroll(): Long {
 }
 
 @Composable
-internal fun OverlayLazyScrollbar(state: LazyListState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null, restoreContent: ((Boolean) -> Boolean)? = null) {
+internal fun OverlayLazyScrollbar(state: LazyListState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null, restoreContent: ((Boolean) -> Boolean)? = null, allowRightExit: Boolean = true) {
     val visible by remember(state) { derivedStateOf(structuralEqualityPolicy()) { state.hasScrollbarGeometry() } }
     if (!visible) return
     InteractiveScrollbar(
@@ -320,6 +320,7 @@ internal fun OverlayLazyScrollbar(state: LazyListState, modifier: Modifier = Mod
             (state.firstVisibleItemIndex.toLong() shl 32) or (state.firstVisibleItemScrollOffset.toLong() and 0xffffffffL)
         }) else null,
         restoreContent = restoreContent,
+        allowRightExit = allowRightExit,
     )
 }
 
