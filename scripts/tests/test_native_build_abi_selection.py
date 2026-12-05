@@ -19,6 +19,7 @@ SUPPORTED_ABIS=(arm64-v8a armeabi-v7a x86 x86_64)
 ROOT_DIR="$1"
 DIST_DIR="$ROOT_DIR/dist"
 MONOGRAM_NATIVE=0
+unset MOONLIGHT_NATIVE
 MODULE_PACKAGING=full
 log() { :; }
 check_native() { printf '%s|%s|%s\n' "$1" "$2" "$3"; }
@@ -26,6 +27,7 @@ ensure_monogram_native() { check_native monogram "$*" "$(echo "$SUPPORTED_ABIS")
 prepare_nnedi3_quality_ladder() { :; }
 ensure_spotify() { check_native spotify "$*" "$SPOTIFY_ABIS"; }
 ensure_libretrodroid() { :; }
+ensure_moonlight_sources() { check_native moonlight "$MOONLIGHT_NATIVE" "$(echo "$SUPPORTED_ABIS")"; }
 ensure_librashader_native() { check_native shader "$*" "$(echo "$SUPPORTED_ABIS")"; }
 ensure_youtube_engine() { :; }
 ensure_mpv() {
@@ -53,7 +55,7 @@ VLC_VULKAN_ABIS="all-original"
                 check=True, capture_output=True, text=True,
             ).stdout
         arm, full = result.split("manifest:arm64-v8a armeabi-v7a:ARM64 ARMV7\n")
-        self.assertIn("mpv|arm64-v8a armeabi-v7a|arm64 armv7l", arm)
+        self.assertIn("mpv|arm64 armv7l|arm64 armv7l", arm)
         self.assertIn("spotify||arm64-v8a armeabi-v7a", arm)
         self.assertIn("svp||arm64-v8a armeabi-v7a", arm)
         self.assertIn("vlc||arm64-v8a armeabi-v7a", arm)
@@ -62,36 +64,50 @@ VLC_VULKAN_ABIS="all-original"
         self.assertIn("monogram|arm64-v8a armeabi-v7a|arm64-v8a", arm)
         self.assertIn("shader|arm64-v8a armeabi-v7a|arm64-v8a", arm)
         self.assertIn("graph:-PAPK_ABI=arm-only", arm)
+        self.assertIn("moonlight|1|arm64-v8a", arm)
         self.assertNotIn("x86", arm.lower())
         self.assertIn("mpv|all-original|all-original", full)
         self.assertIn("manifest:arm64-v8a armeabi-v7a x86 x86_64:ARM64 ARMV7 X86 X86_64", full)
 
-    def test_partial_mpv_marker_cannot_certify_stale_x86_audio(self):
+    def test_partial_mpv_receipts_cannot_certify_stale_x86_audio(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "scripts").mkdir()
-            script = root / "scripts/prepare_local_audio.sh"
-            shutil.copyfile(ROOT / "scripts/prepare_local_audio.sh", script)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            for name in ("prepare_local_audio.sh", "mpv_runtime_stamp.sh"):
+                shutil.copyfile(ROOT / "scripts" / name, scripts / name)
+            (scripts / "prepare_svp_sources.sh").write_text("echo " + "b" * 64 + "\n")
+            (scripts / "mpv_patch_hash.sh").write_text("echo " + "c" * 64 + "\n")
+            shim = root / "native/ambientmpv/ambientmpv.c"
+            shim.parent.mkdir(parents=True)
+            shim.write_text("fixture")
             (root / "gradle").mkdir()
-            (root / "gradle/external-versions.properties").write_text("FFMPEG_REF=pin\nFFMPEG_COMMIT=commit\n")
+            (root / "gradle/external-versions.properties").write_text(
+                "MPV_ANDROID_REF=mpv-pin\nFFMPEG_REF=pin\nFFMPEG_COMMIT=" + "a" * 40 + "\n")
             jni = root / "app/src/main/jniLibs"
-            jni.mkdir(parents=True)
-            marker = jni / ".mpv-version"
-            marker.write_text("ffmpeg_ref=pin\nffmpeg_commit=commit\nabis=arm64-v8a armeabi-v7a\n")
+            env = {k: v for k, v in os.environ.items() if k not in (
+                "FFMPEG_REF", "MPV_BUILD_ROOT", "MPV_ANDROID_REF", "MPV_ENABLE_VULKAN")}
             for abi, arch in (("arm64-v8a", "arm64"), ("armeabi-v7a", "armv7l"), ("x86", "x86")):
                 include = root / ".native/mpv-android/buildscripts/prefix" / arch / "include"
                 for header in ("libavcodec/avcodec.h", "libavutil/avutil.h", "libavutil/audio_fifo.h", "libavutil/opt.h", "libswresample/swresample.h"):
                     path = include / header
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text("header")
-                (jni / abi).mkdir()
-                for lib in ("avcodec", "avutil", "swresample"):
+                (jni / abi).mkdir(parents=True)
+                for lib in ("mpv", "ambientmpv", "avcodec", "avutil", "swresample"):
                     (jni / abi / f"lib{lib}.so").write_text("binary")
-            env = dict(os.environ, MPV_BUILD_ROOT=str(root / ".native/mpv-android"), FFMPEG_REF="pin")
+                if abi != "x86":
+                    subprocess.run(
+                        ["bash", "-ec", 'source "$1/scripts/mpv_runtime_stamp.sh"; '
+                         'mpv_runtime_publish "$1" "$2" 1 mpv-pin pin "$3"',
+                         "fixture", str(root), str(jni / abi), "a" * 40], check=True, env=env)
             def check(*abis):
-                return subprocess.run(["bash", str(script), "--check", *abis], env=env, capture_output=True).returncode
+                return subprocess.run(["bash", str(scripts / "prepare_local_audio.sh"), "--check", *abis],
+                                      env=env, capture_output=True).returncode
+            self.assertFalse((jni / ".mpv-version").exists())
             self.assertEqual(0, check("arm64-v8a", "armeabi-v7a"))
             self.assertNotEqual(0, check("arm64-v8a", "x86"))
+            self.assertNotEqual(0, check("x86"))
 
 
 if __name__ == "__main__":

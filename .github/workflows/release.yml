@@ -200,6 +200,7 @@ jobs:
         with:
           path: |
             app/src/main/jniLibs/.mpv-version
+            app/src/main/jniLibs/*/.mpv-runtime
             app/src/main/jniLibs/*/.svp-mpv
             app/src/main/jniLibs/*/.projectm-pcm
             app/src/main/jniLibs/*/.ambientmpv-src
@@ -363,6 +364,7 @@ jobs:
         with:
           path: |
             app/src/main/jniLibs/.mpv-version
+            app/src/main/jniLibs/*/.mpv-runtime
             app/src/main/jniLibs/*/.svp-mpv
             app/src/main/jniLibs/*/.projectm-pcm
             app/src/main/jniLibs/*/.ambientmpv-src

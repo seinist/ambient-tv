@@ -78,15 +78,20 @@ class FFmpegCacheTest(unittest.TestCase):
         if check_only:
             self.assertFalse((self.scripts / 'build_mpv_android.sh.called').exists())
 
-    def test_only_matching_snapshot_reuses_local_audio(self):
-        valid = self.marker.read_text()
+    def test_only_matching_abi_receipts_reuse_local_audio(self):
+        # The global marker is a legacy full-matrix summary, not cache evidence.
+        self.marker.unlink()
+        self.check(0)
+        marker = self.libs / self.abis[0] / '.mpv-runtime'
+        valid = marker.read_text()
         for content in ('', valid.replace('a' * 40, 'b' * 40),
                         valid.replace('a' * 40, 'not-a-commit'),
                         valid.replace('mpv-pin', 'wrong-mpv')):
             with self.subTest(marker=content):
-                self.marker.write_text(content)
+                marker.write_text(content)
                 self.check(1)
-        self.marker.write_text(valid)
+                self.check(0, self.abis[1])
+        marker.write_text(valid)
         self.check(0)
 
     def test_partial_install_and_stale_recipe_are_rejected(self):
