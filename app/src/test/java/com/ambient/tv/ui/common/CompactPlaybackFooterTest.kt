@@ -1,6 +1,12 @@
 package com.ambient.tv.ui.common
 
 import android.app.Application
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,7 +51,7 @@ class CompactPlaybackFooterTest {
     private var chosen by mutableStateOf("advanced")
     private var backCount = 0
 
-    private fun mount(value: String = "Erweitert") {
+    private fun mount(value: String = "Erweitert", rows: Int = 1) {
         rule.setContent {
             // The compact selector is used by player-owned settings panels. Model that
             // actual host here; the standalone drawer entrance/exit is covered separately.
@@ -69,12 +75,71 @@ class CompactPlaybackFooterTest {
                             )
                         },
                     ) {
-                        TvActionButton("Video", onClick = {}, modifier = Modifier.fillMaxWidth())
+                        repeat(rows) { index ->
+                            TvActionButton("Video $index", onClick = {}, modifier = Modifier.fillMaxWidth()
+                                .height(60.dp).testTag("setting:$index"))
+                        }
                     }
                 }
             }
         }
         rule.waitForIdle()
+    }
+
+    private fun press(code: Int, repeat: Int = 0) {
+        rule.runOnUiThread {
+            rule.activity.dispatchKeyEvent(AndroidKeyEvent(0L, 0L, AndroidKeyEvent.ACTION_DOWN, code, repeat))
+            rule.activity.dispatchKeyEvent(AndroidKeyEvent(0L, 0L, AndroidKeyEvent.ACTION_UP, code, 0))
+        }
+        rule.waitForIdle()
+    }
+
+    private fun level() = rule.onNodeWithContentDescription("Einstellungsumfang: Erweitert", useUnmergedTree = true)
+    private fun back() = rule.onNode(hasText(rule.activity.getString(R.string.back)) and hasClickAction())
+    private fun setting(index: Int) = rule.onNodeWithTag("setting:$index")
+
+    @Test fun footerHasDirectHorizontalAndVerticalRoutesWithoutOverflow() {
+        mount()
+        setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        setting(0).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_LEFT)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        back().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        back().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_LEFT)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(0).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        level().assertIsFocused()
+    }
+
+    @Test fun overflowScrollbarDoesNotSkipTheLeadingFooterAction() {
+        mount(rows = 24)
+        setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        setting(0).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        val scrollbar = rule.onNodeWithContentDescription(rule.activity.getString(R.string.common_scrollbar))
+        scrollbar.assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        scrollbar.assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_LEFT)
+        // The last row is composed in the regular scroll column; requesting its focus
+        // brings it into view without changing the panel's footer state.
+        setting(23).performSemanticsAction(SemanticsActions.RequestFocus)
+        setting(23).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        back().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_LEFT)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(23).assertIsFocused()
     }
 
     @Test fun levelAndBackFitBesideEachOtherWithNoPanelGrowth() {
