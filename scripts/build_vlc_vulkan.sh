@@ -17,7 +17,7 @@ if [[ "${1:-}" == "--hash" ]]; then
     (cd "$ROOT"; sha256sum gradle/external-versions.properties scripts/build_vlc_vulkan.sh scripts/vlc_ccache_compiler.sh native/vlc-aar/patches/*.patch native/vlc-aar/jni-patches/*.patch
         sha256sum native/ambientmpv/patches/ffmpeg-image-copy-packed.patch
         sha256sum scripts/prepare_mpv_fel_libplacebo.py
-        sha256sum scripts/vlc_runtime_receipt.py scripts/check_elf_page_alignment.py
+        sha256sum scripts/vlc_runtime_receipt.py scripts/check_elf_page_alignment.py scripts/check_vlc_shared_native.py scripts/patch_vlc_module_loader.py native/ambientprojectm/native_audio_tap.h
         bash scripts/prepare_svp_sources.sh --hash vlc
         sha256sum native/vlc-aar/build.gradle.kts native/vlc-aar/settings.gradle.kts native/vlc-aar/consumer-rules.pro gradle/libs.versions.toml gradle/wrapper/gradle-wrapper.properties gradle/wrapper/gradle-wrapper.jar gradle.properties
         if [[ "$EXPERIMENTAL_AHB" == 1 ]]; then
@@ -145,6 +145,7 @@ for patch in "$ROOT"/native/vlc-aar/jni-patches/*.patch; do
         git -C "$JNI" apply --reverse --check "$patch"
     fi
 done
+python3 "$ROOT/scripts/patch_vlc_module_loader.py" "$JNI/libvlc/src/main/java" --jni-root "$JNI/libvlc/jni"
 bash "$ROOT/scripts/prepare_svp_sources.sh" vlc "$JNI/vlc"
 for patch in "$JNI"/libvlc/patches/*.patch; do
     if git -C "$JNI/vlc" apply --check "$patch" 2>/dev/null; then
@@ -220,6 +221,11 @@ sed -i 's/^FLAC_CONF = \\/FLAC_CONF = -DHAVE_FSEEKO=1 -DHAVE_FTELLO=1 \\/' "$JNI
 if ! grep -q 'wildcard.*libintl.a' "$JNI/libvlc/jni/libvlc.mk"; then
     sed -i 's/-lintl //g; s/    -ldl -lm -llog /    $(if $(wildcard $(VLC_CONTRIB)\/lib\/libintl.a),-lintl) -ldl -lm -llog /' "$JNI/libvlc/jni/libvlc.mk"
 fi
+# Retain shared host registration entry points across static archive linking.
+if ! grep -q '^LOCAL_LDFLAGS += .*--undefined=ambient_vlc_bind_svp_v1' "$JNI/libvlc/jni/libvlc.mk"; then
+    sed -i '/^LOCAL_LDFLAGS += .*--gc-sections/a\LOCAL_LDFLAGS += -Wl,--undefined=ambient_vlc_bind_svp_v1 -Wl,--undefined=ambient_vlc_bind_pcm_v1 -Wl,--export-dynamic-symbol=ambient_vlc_bind_svp_v1 -Wl,--export-dynamic-symbol=ambient_vlc_bind_pcm_v1' "$JNI/libvlc/jni/libvlc.mk"
+fi
+grep -q '^LOCAL_LDFLAGS += .*--undefined=ambient_vlc_bind_svp_v1' "$JNI/libvlc/jni/libvlc.mk"
 # Keep the visualizer used by the app (upstream's minimal Android build omits it).
 sed -i '/^[[:space:]]*visual$/d' "$JNI/buildsystem/build-libvlc.sh"
 # The linked seek audit uses VLC's real headless window/display modules.
@@ -305,6 +311,9 @@ if [[ "$package_status" != 0 ]]; then
     exit "$package_status"
 fi
 aar="$ROOT/native/vlc-aar/build/outputs/aar/libvlc-vulkan-release.aar"
+# Validate the actual packaged native exports before publishing any AAR or receipt.
+python3 "$ROOT/scripts/check_vlc_shared_native.py" "$aar" \
+    --abis "${VLC_VULKAN_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}"
 if [[ "$EXPERIMENTAL_AHB" == 1 ]]; then
     # Embed an artifact capability marker. Old or Maven AARs must never
     # advertise native options that are not compiled into their libraries.

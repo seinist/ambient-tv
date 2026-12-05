@@ -225,6 +225,10 @@ for abi in "${pending[@]}"; do
           sleep "$delay"
       done
     )
+    # Reject incompatible generated bindings before writing the per-ABI cache.
+    generated="$source_dir/native/mtproto/src/main/java/uniffi/monogram_mtproto/monogram_mtproto.kt"
+    grep -Fq 'System.getProperty("uniffi.component.$componentName.libraryOverride")' "$generated"
+    grep -Fq 'findLibraryName(componentName = "monogram_mtproto")' "$generated"
     aar="$source_dir/native/mtproto/build/outputs/aar/mtproto-release.aar"
     [[ -s "$aar" ]] || { echo "Missing $aar" >&2; exit 1; }
     # A checksum mismatch after an interrupted write is a cache miss.
