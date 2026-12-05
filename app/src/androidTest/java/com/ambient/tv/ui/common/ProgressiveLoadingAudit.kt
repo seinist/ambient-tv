@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -102,6 +103,7 @@ class ProgressiveLoadingAudit(private val instrumentation: Instrumentation, priv
                                     Column(Modifier.width(200.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text("Available title ${index + 1}", color = androidx.tv.material3.MaterialTheme.colorScheme.onSurface)
                                         ArtworkImage(art, "Artwork ${index + 1}", Modifier.width(200.dp).height(110.dp)
+                                            .background(androidx.compose.ui.graphics.Color.White)
                                             .onGloballyPositioned { bounds[index] = it.boundsInWindow() })
                                         TvActionButton("Open ${index + 1}", { clicked.set(index) },
                                             if (index == 0) Modifier.focusRequester(first) else Modifier)
@@ -119,6 +121,24 @@ class ProgressiveLoadingAudit(private val instrumentation: Instrumentation, priv
             Thread.sleep(350)
             val before = capture("loading-before-images")
             check(artwork.indices.all { before[it] != artwork[it].color })
+            // Deliberately put the pending art over a white parent. Every sampled frame must
+            // remain dark even when the shared pulse is active.
+            fun assertDarkPending(colors: List<Int>, pending: Iterable<Int>) {
+                for (index in pending) {
+                    val pixel = colors[index]
+                    check(maxOf(Color.red(pixel), Color.green(pixel), Color.blue(pixel)) <= 40) {
+                        "Bright loading plate in slot $index: $pixel"
+                    }
+                }
+            }
+            assertDarkPending(before, artwork.indices)
+            repeat(5) {
+                Thread.sleep(110)
+                val bitmap = frame()
+                try { assertDarkPending(artwork.indices.map { sample(bitmap, it) }, artwork.indices) }
+                finally { bitmap.recycle() }
+            }
+            log("PASS pending artwork stays dark throughout the pulse over a white parent")
             // Text is composed while every image is still pending; remote actions already work.
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
             check(clicked.get() == 0) { "Initial action not usable while images load" }
@@ -127,6 +147,7 @@ class ProgressiveLoadingAudit(private val instrumentation: Instrumentation, priv
             awaitColor(0, Color.RED)
             val partial = capture("loading-first-image")
             check(partial[1] != artwork[1].color && partial[2] != artwork[2].color) { "Pending slots resolved with the first image" }
+            assertDarkPending(partial, listOf(1, 2))
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT)
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
             check(clicked.get() == 1) { "D-pad failed on the still-loading second item" }
