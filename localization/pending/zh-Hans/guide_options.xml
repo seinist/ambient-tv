@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_options">节目指南选项</string>
+    <string name="guide_options_hint">组合频道类型、接收方式和分组。缺失信息显示为未知。</string>
+    <string name="guide_sort_number">频道编号</string>
+    <string name="guide_sort_name">名称</string>
+    <string name="guide_kind">频道类型</string>
+    <string name="guide_tv">电视</string>
+    <string name="guide_radio">广播</string>
+    <string name="guide_unknown">未知</string>
+    <string name="guide_access">接收方式</string>
+    <string name="guide_fta">免费无线或卫星广播（FTA）</string>
+    <string name="guide_encrypted">加密</string>
+    <string name="guide_group">频道组</string>
+    <string name="guide_category">类别</string>
+    <string name="guide_hbbtv">HbbTV</string>
+    <string name="guide_epg">节目数据</string>
+    <string name="guide_all_channels">所有频道</string>
+    <string name="guide_with_epg">仅有节目数据的频道</string>
+    <string name="guide_no_matches">没有频道符合这些筛选条件</string>
+    <string name="guide_count">%1$d 个频道</string>
+    <string name="guide_az">A–Z</string>
+    <string name="guide_no_programme">无节目数据</string>
+    <string name="guide_options_filtered">%1$s (%2$d)</string>
+</resources>

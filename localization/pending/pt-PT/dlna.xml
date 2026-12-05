@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dlna_title">DLNA</string>
+    <string name="dlna_explanation">Encontra servidores multimédia na rede local e adiciona aqueles que queres explorar.</string>
+    <string name="dlna_search">Procurar servidores DLNA</string>
+    <string name="dlna_saved_servers">Servidores guardados</string>
+    <string name="dlna_found_servers">Servidores encontrados</string>
+    <string name="dlna_no_servers_found">Não foram encontrados novos servidores DLNA.</string>
+    <string name="dlna_notification_search_failed">Falha na procura de servidores DLNA</string>
+    <string name="dlna_notification_browse_failed">Não foi possível carregar a pasta DLNA</string>
+    <string name="dlna_remove">Remover %1$s</string>
+    <string name="dlna_remove_confirm">Remover %1$s da barra lateral e apagar o seu progresso de reprodução local?</string>
+    <string name="dlna_servers">Servidores</string>
+    <string name="dlna_root">Multimédia</string>
+    <string name="dlna_empty">Esta pasta não contém multimédia reproduzível nem subpastas.</string>
+    <string name="settings_page_dlna_hint">Servidores multimédia DLNA e UPnP na rede local</string>
+    <string name="dlna_view_hint">Escolhe como apresentar a multimédia.</string>
+    <string name="dlna_loading_more">A carregar mais itens…</string>
+    <string name="dlna_page_failed">Não foi possível carregar mais itens.</string>
+</resources>

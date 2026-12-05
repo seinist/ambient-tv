@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_options">Opciones de la guía</string>
+    <string name="guide_options_hint">Combina el tipo de canal, la recepción y los grupos. La información que falta se muestra como Desconocido.</string>
+    <string name="guide_sort_number">Número de canal</string>
+    <string name="guide_sort_name">Nombre</string>
+    <string name="guide_kind">Tipo de canal</string>
+    <string name="guide_tv">TV</string>
+    <string name="guide_radio">Radio</string>
+    <string name="guide_unknown">Desconocido</string>
+    <string name="guide_access">Recepción</string>
+    <string name="guide_fta">Emisión en abierto (FTA)</string>
+    <string name="guide_encrypted">Cifrado</string>
+    <string name="guide_group">Grupo de canales</string>
+    <string name="guide_category">Categoría</string>
+    <string name="guide_hbbtv">HbbTV</string>
+    <string name="guide_epg">Datos de programación</string>
+    <string name="guide_all_channels">Todos los canales</string>
+    <string name="guide_with_epg">Solo con datos de programación</string>
+    <string name="guide_no_matches">Ningún canal coincide con estos filtros</string>
+    <string name="guide_count">%1$d canales</string>
+    <string name="guide_az">A–Z</string>
+    <string name="guide_no_programme">Sin datos de programación</string>
+    <string name="guide_options_filtered">%1$s (%2$d)</string>
+</resources>

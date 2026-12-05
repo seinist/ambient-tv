@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_options">خيارات دليل البرامج</string>
+    <string name="guide_options_hint">ادمج نوع القناة والاستقبال والمجموعات. تُعرض المعلومات الناقصة على أنها غير معروفة.</string>
+    <string name="guide_sort_number">رقم القناة</string>
+    <string name="guide_sort_name">الاسم</string>
+    <string name="guide_kind">نوع القناة</string>
+    <string name="guide_tv">تلفزيون</string>
+    <string name="guide_radio">راديو</string>
+    <string name="guide_unknown">غير معروف</string>
+    <string name="guide_access">الاستقبال</string>
+    <string name="guide_fta">بث مجاني غير مشفر (FTA)</string>
+    <string name="guide_encrypted">مشفر</string>
+    <string name="guide_group">مجموعة القنوات</string>
+    <string name="guide_category">الفئة</string>
+    <string name="guide_hbbtv">HbbTV</string>
+    <string name="guide_epg">بيانات البرامج</string>
+    <string name="guide_all_channels">جميع القنوات</string>
+    <string name="guide_with_epg">فقط القنوات التي تتوفر لها بيانات البرامج</string>
+    <string name="guide_no_matches">لا توجد قنوات تطابق عوامل التصفية هذه</string>
+    <string name="guide_count">عدد القنوات: %1$d</string>
+    <string name="guide_az">أ–ي</string>
+    <string name="guide_no_programme">لا توجد بيانات برامج</string>
+    <string name="guide_options_filtered">%1$s (%2$d)</string>
+</resources>

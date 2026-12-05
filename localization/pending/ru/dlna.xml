@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dlna_title">DLNA</string>
+    <string name="dlna_explanation">Найдите медиасерверы в локальной сети и добавьте те, которые хотите просматривать.</string>
+    <string name="dlna_search">Поиск серверов DLNA</string>
+    <string name="dlna_saved_servers">Сохранённые серверы</string>
+    <string name="dlna_found_servers">Найденные серверы</string>
+    <string name="dlna_no_servers_found">Новые серверы DLNA не найдены.</string>
+    <string name="dlna_notification_search_failed">Не удалось найти серверы DLNA</string>
+    <string name="dlna_notification_browse_failed">Не удалось загрузить папку DLNA</string>
+    <string name="dlna_remove">Удалить %1$s</string>
+    <string name="dlna_remove_confirm">Удалить %1$s из бокового меню и стереть локальный прогресс воспроизведения?</string>
+    <string name="dlna_servers">Серверы</string>
+    <string name="dlna_root">Мультимедиа</string>
+    <string name="dlna_empty">В этой папке нет воспроизводимых медиафайлов или вложенных папок.</string>
+    <string name="settings_page_dlna_hint">Медиасерверы DLNA и UPnP в локальной сети</string>
+    <string name="dlna_view_hint">Выберите способ отображения мультимедиа.</string>
+    <string name="dlna_loading_more">Загрузка дополнительных элементов…</string>
+    <string name="dlna_page_failed">Не удалось загрузить дополнительные элементы.</string>
+</resources>

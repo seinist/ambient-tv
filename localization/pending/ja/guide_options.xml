@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_options">番組表のオプション</string>
+    <string name="guide_options_hint">チャンネルの種類、受信方式、グループを組み合わせます。不明な情報は「不明」と表示されます。</string>
+    <string name="guide_sort_number">チャンネル番号</string>
+    <string name="guide_sort_name">名前</string>
+    <string name="guide_kind">チャンネルの種類</string>
+    <string name="guide_tv">テレビ</string>
+    <string name="guide_radio">ラジオ</string>
+    <string name="guide_unknown">不明</string>
+    <string name="guide_access">受信方式</string>
+    <string name="guide_fta">無料放送（FTA）</string>
+    <string name="guide_encrypted">暗号化</string>
+    <string name="guide_group">チャンネルグループ</string>
+    <string name="guide_category">カテゴリー</string>
+    <string name="guide_hbbtv">HbbTV</string>
+    <string name="guide_epg">番組データ</string>
+    <string name="guide_all_channels">すべてのチャンネル</string>
+    <string name="guide_with_epg">番組データがあるもののみ</string>
+    <string name="guide_no_matches">フィルターに一致するチャンネルがありません</string>
+    <string name="guide_count">%1$d チャンネル</string>
+    <string name="guide_az">A–Z</string>
+    <string name="guide_no_programme">番組データなし</string>
+    <string name="guide_options_filtered">%1$s (%2$d)</string>
+</resources>

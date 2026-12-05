@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dlna_title">DLNA</string>
+    <string name="dlna_explanation">Zoek mediaservers op je lokale netwerk en voeg de servers toe die je wilt doorzoeken.</string>
+    <string name="dlna_search">DLNA-servers zoeken</string>
+    <string name="dlna_saved_servers">Opgeslagen servers</string>
+    <string name="dlna_found_servers">Gevonden servers</string>
+    <string name="dlna_no_servers_found">Geen nieuwe DLNA-servers gevonden.</string>
+    <string name="dlna_notification_search_failed">Zoeken naar DLNA-servers mislukt</string>
+    <string name="dlna_notification_browse_failed">DLNA-map kon niet worden geladen</string>
+    <string name="dlna_remove">%1$s verwijderen</string>
+    <string name="dlna_remove_confirm">%1$s uit de zijbalk verwijderen en de lokale afspeelvoortgang wissen?</string>
+    <string name="dlna_servers">Servers</string>
+    <string name="dlna_root">Media</string>
+    <string name="dlna_empty">Deze map bevat geen afspeelbare media of submappen.</string>
+    <string name="settings_page_dlna_hint">DLNA- en UPnP-mediaservers op het lokale netwerk</string>
+    <string name="dlna_view_hint">Kies hoe media worden weergegeven.</string>
+    <string name="dlna_loading_more">Meer items laden…</string>
+    <string name="dlna_page_failed">Meer items konden niet worden geladen.</string>
+</resources>
