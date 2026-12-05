@@ -119,15 +119,56 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
         signal.trySend(Unit)
     }
 
-    suspend fun read(scope: String, key: String? = null): Map<String, String> = withContext(dispatcher) {
-        runCatching {
+    suspend fun read(scope: String, key: String? = null): Map<String, String> =
+        readMatching(scope, key?.let(::setOf))
+
+    suspend fun readKeys(scope: String, keys: Set<String>): Map<String, String> =
+        readMatching(scope, keys)
+
+    /** Prefixes use an indexed range. Exact keys are bound parameters, including arbitrary ids. */
+    internal suspend fun readMatching(
+        scope: String,
+        keys: Set<String>?,
+        prefixes: List<String> = emptyList(),
+    ): Map<String, String> = withContext(dispatcher) {
+        try {
             val parts = linkedMapOf<String, StringBuilder>()
-            database.readableDatabase.query("entries", arrayOf("key", "payload"), "scope=? AND stamp>?" + if (key != null) " AND key=?" else "",
-                (listOf(scope, (System.currentTimeMillis() - RETENTION_MS).toString()) + listOfNotNull(key)).toTypedArray(), null, null, "stamp DESC, key, part ASC").use { cursor ->
-                while (cursor.moveToNext()) parts.getOrPut(cursor.getString(0)) { StringBuilder() }.append(cursor.getString(1))
+            val batches = keys?.chunked(128)?.ifEmpty { listOf(emptyList()) } ?: listOf(null)
+            batches.forEachIndexed { index, batch ->
+                currentCoroutineContext().ensureActive()
+                val conditions = mutableListOf<String>()
+                val arguments = mutableListOf(scope, (System.currentTimeMillis() - RETENTION_MS).toString())
+                if (batch != null) {
+                    if (batch.isNotEmpty()) {
+                        conditions += "key IN (${batch.joinToString { "?" }})"
+                        arguments += batch
+                    }
+                    if (index == 0) prefixes.forEach { prefix ->
+                        require(prefix.endsWith(':'))
+                        conditions += "(key >= ? AND key < ?)"
+                        arguments += prefix
+                        arguments += prefix.dropLast(1) + ";"
+                    }
+                    if (conditions.isEmpty()) return@forEachIndexed
+                }
+                val where = "scope=? AND stamp>?" +
+                    if (conditions.isEmpty()) "" else conditions.joinToString(" OR ", " AND (", ")")
+                database.readableDatabase.query(
+                    "entries", arrayOf("key", "payload"), where, arguments.toTypedArray(),
+                    null, null, "stamp DESC, key, part ASC",
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        currentCoroutineContext().ensureActive()
+                        parts.getOrPut(cursor.getString(0)) { StringBuilder() }.append(cursor.getString(1))
+                    }
+                }
             }
             parts.mapValues { it.value.toString() }
-        }.getOrDefault(emptyMap())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyMap()
+        }
     }
 
     fun remove(scope: String) {

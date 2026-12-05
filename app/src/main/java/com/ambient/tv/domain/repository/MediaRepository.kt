@@ -20,6 +20,8 @@ import com.ambient.tv.domain.model.ThemeMusic
  */
 interface MediaRepository {
     suspend fun restoreCache() = Unit
+    suspend fun restoreHomeCache(previewLimit: Int) = restoreCache()
+    suspend fun restoreCacheFor(ratingKey: String) = restoreCache()
     fun refreshCaches() = invalidateCaches()
     fun cachedChildren(ratingKey: String): List<MediaItem>? = null
     fun cachedSectionPreview(sectionKey: String, sort: String, limit: Int): List<MediaItem>? = null
