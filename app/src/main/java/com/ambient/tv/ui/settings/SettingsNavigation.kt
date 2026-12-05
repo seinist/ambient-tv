@@ -79,7 +79,7 @@ internal val SettingsCategory.level: com.ambient.tv.ui.common.SettingsLevel get(
         SettingsCategory.CONTROLLER, SettingsCategory.KEY_BINDINGS, SettingsCategory.GAME_CONTROLS) ->
         com.ambient.tv.ui.common.SettingsLevel.SIMPLE
     this in setOf(SettingsCategory.IMAGE, SettingsCategory.VISUALIZER, SettingsCategory.WIREGUARD,
-        SettingsCategory.DIAGNOSTICS, SettingsCategory.ADVANCED) ->
+        SettingsCategory.DIAGNOSTICS, SettingsCategory.STORAGE, SettingsCategory.ADVANCED) ->
         com.ambient.tv.ui.common.SettingsLevel.EXPERT
     else -> com.ambient.tv.ui.common.SettingsLevel.ADVANCED
 }
@@ -140,6 +140,8 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
     NOTIFICATIONS(SettingsArea.APP, R.string.notice_history, R.string.notice_history_hint),
     TRANSFER(SettingsArea.APP, R.string.settings_companion_transfer, R.string.settings_companion_transfer_hint),
     BACKUP(SettingsArea.APP, R.string.settings_backup_title, R.string.settings_page_backup_hint),
+    /** Where the rebuildable data (caches, databases, game library) lives: internal or a drive. */
+    STORAGE(SettingsArea.APP, R.string.settings_storage_title, R.string.settings_page_storage_hint),
     DIAGNOSTICS(SettingsArea.APP, R.string.settings_diagnostics_title, R.string.settings_page_diagnostics_hint),
     /** Remote/keyboard keys the user put actions on (ui.keyboard.KeyBindings). */
     KEY_BINDINGS(SettingsArea.APP, R.string.input_mapping_ui_title, R.string.input_mapping_ui_hint),
@@ -180,6 +182,7 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
             "games", "spiele", "bios", "cores", "libretro" -> GAMES
             "moonlight", "sunshine", "gamestream" -> MOONLIGHT.takeIf { com.ambient.tv.BuildConfig.MOONLIGHT_EXPERIMENTAL }
             "log", "logs", "logging", "debug", "diagnostics" -> DIAGNOSTICS
+            "storage", "speicher", "external", "usb", "sdcard", "sd" -> STORAGE
             // Empty ADVANCED hub page removed; deep-link to the Spotify page (account section holds the client ID).
             "advanced", "developer", "clientid", "client_id" -> SPOTIFY
             else -> entries.firstOrNull { it.name.equals(key, ignoreCase = true) }

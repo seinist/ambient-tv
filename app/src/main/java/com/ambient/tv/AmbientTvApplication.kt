@@ -93,7 +93,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
     /** One disk cache for both loaders: a backdrop fetched once is a card thumbnail's neighbour on disk. */
     private val imageDiskCache: DiskCache by lazy {
         DiskCache.Builder()
-            .directory(cacheDir.resolve("image_cache").toOkioPath())
+            .directory(com.ambient.tv.data.local.AppStorage.cacheDir(this, "image_cache").toOkioPath())
             .maxSizePercent(if (systemLowRamDevice()) 0.02 else 0.04)
             .build()
     }
@@ -193,6 +193,10 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // Resolve the data folder (internal or external drive) and move/adopt the data before
+        // anything opens a database or the image cache.
+        com.ambient.tv.data.local.AppStorage.init(this)
+        com.ambient.tv.data.local.StorageVolumeWatcher.register(this)
         // Clean private abandoned two-pass media after process death. The
         // directory lock prevents another live process losing its source.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {

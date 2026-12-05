@@ -55,10 +55,12 @@ internal fun revisedMediaArtworkDiskKey(baseKey: String, revision: String): Stri
 internal class MediaArtworkRevisionStore(
     context: Context,
     name: String = "media_artwork_revisions.db",
-) : SQLiteOpenHelper(context.applicationContext, name, null, 1) {
+) : SQLiteOpenHelper(context.applicationContext, com.ambient.tv.data.local.AppStorage.database(context, name), null, 1) {
     private val known = LruCache<String, String>(512)
     private val memoryOnly = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile private var hasRevisions: Boolean? = null
+
+    init { setWriteAheadLoggingEnabled(com.ambient.tv.data.local.AppStorage.writeAheadLogging(context, name)) }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE artwork_revision (image_key TEXT NOT NULL PRIMARY KEY,revision TEXT NOT NULL)")
