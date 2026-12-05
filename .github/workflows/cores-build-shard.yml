@@ -272,7 +272,8 @@ jobs:
             cp build/compile_commands.json reports/compile_commands.json
             # GNU Make must buffer each target; otherwise concurrent diagnostics can
             # splice into a verbose compiler/link command and corrupt the flag audit.
-            cmake --build build --verbose -j"$(nproc)" -- --output-sync=target 2>&1 | tee reports/build.log
+            # The audit also uses GNU Make's English directory markers to scope paths.
+            LC_ALL=C cmake --build build --verbose -j"$(nproc)" -- --output-sync=target 2>&1 | tee reports/build.log
             output_root=build
             if [[ "$CORE" == cemu ]]; then output_root=src/bin; fi
             lib=$(python3 scripts/core_build_policy.py select --nm "$bin/llvm-nm" --root "$output_root" --pattern '*libretro*.so')

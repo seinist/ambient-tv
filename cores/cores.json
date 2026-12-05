@@ -173,7 +173,7 @@
     {
       "core": "parallel_n64",
       "repo": "https://github.com/libretro/parallel-n64",
-      "commit": "af4499439a3fcb0ca07cd36a330f5f2ad26e6eaf",
+      "commit": "85e2bd30f124844679ff61c01234d4106d595c0b",
       "build": "ndk",
       "jni": "."
     },
@@ -187,7 +187,7 @@
     {
       "core": "mednafen_psx_hw",
       "repo": "https://github.com/libretro/beetle-psx-libretro",
-      "commit": "bf4d0e27b86ecfab990da05a0527edeb66f788ac",
+      "commit": "03f47c07e409c0c3ab4b8127fc0f26ba4ac74df6",
       "build": "ndk",
       "jni": ".",
       "env": "HAVE_HW=1"
@@ -261,7 +261,7 @@
     {
       "core": "cemu",
       "repo": "https://github.com/WizzardSK/cemu-libretro",
-      "commit": "a6bcbe6b73b41a4d6b05c0a3622241411acf7602",
+      "commit": "290dd22993e5c0fac82346c05b8a8392aacac960",
       "build": "cmake",
       "args": "-DENABLE_LIBRETRO=ON -DENABLE_BLUEZ=OFF -DENABLE_FERAL_GAMEMODE=OFF -DENABLE_WAYLAND=OFF -DENABLE_DISCORD_RPC=OFF -DVCPKG_HOST_TRIPLET=x64-linux",
       "abis": [
@@ -277,7 +277,7 @@
     {
       "core": "ppsspp",
       "repo": "https://github.com/hrydgard/ppsspp",
-      "commit": "39861366aa8d45bb8f350d48e4ea24c765668ea9",
+      "commit": "4c2ef00f695b623cd52edb1b872d676e9c079186",
       "build": "cmake",
       "args": "-DLIBRETRO=ON",
       "extended": true
@@ -285,7 +285,7 @@
     {
       "core": "flycast",
       "repo": "https://github.com/flyinghead/flycast",
-      "commit": "fa00daa9a954e9c78ed0213d77c8296b8ce76c76",
+      "commit": "9f4baa92a4fb9c9390e0e04f786a4a46284847aa",
       "build": "cmake",
       "args": "-DLIBRETRO=ON -DUSE_OPENMP=OFF -DANDROID_STL=c++_static -DANDROID_ARM_MODE=arm -DANDROID_WEAK_API_DEFS=ON",
       "extended": true
@@ -331,7 +331,7 @@
     {
       "core": "armsx2",
       "repo": "https://github.com/ARMSX2/ARMSX2",
-      "commit": "6e660f4a5f9610c1ecbdabcbc5c1c8194224d1a1",
+      "commit": "bcfb7fdd66f31248555e01a447b8b63795b059b2",
       "build": "cmake",
       "args": "-DENABLE_LIBRETRO=ON -DENABLE_QT_UI=OFF -DENABLE_SDL_FRONTEND=OFF -DENABLE_GSRUNNER=OFF -DENABLE_TESTS=OFF -DENABLE_RECOMPILER_TEST_HOOKS=OFF -DENABLE_SETCAP=OFF -DUSE_BACKTRACE=OFF -DX11_API=OFF -DWAYLAND_API=OFF -DDISABLE_ADVANCE_SIMD=TRUE -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON",
       "abis": [
@@ -511,7 +511,7 @@
     {
       "core": "gearcoleco",
       "repo": "https://github.com/drhelius/Gearcoleco",
-      "commit": "e0ae8b2ad42d9e437a01d9ff27cc4cb39f27f7a3",
+      "commit": "c28eef512062b8fabecd016eab44764e9cc60b1e",
       "build": "ndk",
       "jni": "platforms/libretro",
       "extended": true
