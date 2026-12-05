@@ -3072,12 +3072,19 @@ internal class MpvPlaybackEngine(
             recoverAudioOutputFailure("no audio output", positionMs())
             return
         }
+        abandonAudioOutput("no audio output even as stereo PCM")
+    }
+
+    /**
+     * mpv gets no usable output even as stereo PCM. The screens own the fallbacks that still
+     * work (Plex/Jellyfin: server audio conversion or another player such as Media3; YouTube:
+     * Media3; Live TV: its recovery); the "MPV audio:" prefix routes it as an audio failure.
+     */
+    private fun abandonAudioOutput(reason: String) {
+        if (audioOutputAbandoned) return
         audioOutputAbandoned = true
-        // Even stereo PCM gets no output from mpv. The screens own the fallbacks that still
-        // work (Plex/Jellyfin: server audio conversion or another player such as Media3;
-        // YouTube: Media3; Live TV: its recovery); "MPV audio:" routes it as an audio failure.
-        com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output unavailable even as stereo PCM; handing over to the player fallback")
-        errorMessage = "MPV audio: no audio output"
+        com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output unavailable ($reason); handing over to the player fallback")
+        errorMessage = "MPV audio: $reason"
     }
 
     private var outputRateLoggedAtMs = 0L
@@ -3462,7 +3469,7 @@ internal class MpvPlaybackEngine(
      */
     private fun checkDroppedAudio(): Boolean {
         // Cheapest read first: normally an audio track is active and nothing else is queried.
-        val dropped = !audioSession.forceStereoPcm && fileReady && desiredPlayWhenReady && !audioOnly &&
+        val dropped = !audioOutputAbandoned && fileReady && desiredPlayWhenReady && !audioOnly &&
             dvPrimeTarget == null && getPropertyString("current-tracks/audio/id").isNullOrBlank() &&
             positionMs() > 1_500 &&
             mpvAudioOutputDropped(
@@ -3479,6 +3486,11 @@ internal class MpvPlaybackEngine(
         if (audioDroppedSinceNs == 0L) audioDroppedSinceNs = now
         if (now - audioDroppedSinceNs < MPV_AUDIO_DROP_CONFIRM_NS) return false
         audioDroppedSinceNs = 0L
+        if (audioSession.forceStereoPcm) {
+            // Stereo PCM was dropped as well: hand over instead of playing on silently.
+            abandonAudioOutput("audio track dropped by mpv even as stereo PCM")
+            return true
+        }
         recoverAudioOutputFailure("audio track dropped by mpv", positionMs())
         return true
     }
