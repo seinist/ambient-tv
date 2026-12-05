@@ -705,10 +705,11 @@ impl AmbientSvp {
         // A full source-second window amortizes multi-output synthesis and analysis.
         // Two slow windows are required; initial shader setup is excluded.
         if self.stats.bypass_reason == 0 && self.window_inputs as i64 * self.source_time(1) >= 1_000_000 {
-            if self.stats.input_frames > (self.window_inputs * 2) as u64
+            if self.stats.input_frames >= (self.window_inputs * 2) as u64
                 && self.window_cost_us > 850_000
             {
                 self.slow_windows += 1;
+                self.settled = false;
             } else {
                 self.slow_windows = 0;
             }
