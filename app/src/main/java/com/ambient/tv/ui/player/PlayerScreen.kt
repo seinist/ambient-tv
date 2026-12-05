@@ -1646,7 +1646,8 @@ private fun PlaybackMediaFlags(state: PlayerUiState.Ready, player: ExoPlayer, ru
                 ?: formatHdrMetadata(state.videoDynamicRange, state.videoProfile),
             hasVideo = format != null,
         )
-        formatNerdFps(format?.frameRate?.toDouble())?.let { PlayerMediaFlag(Icons.Filled.Movie, it) }
+        PlaybackRateBadge(hasVideo = format != null, nominalFps = format?.frameRate?.toDouble(),
+            audioFallbackBits = runtime.audioFormat?.bitrate?.toLong())
         state.videoCodec?.takeIf { it.isNotBlank() }?.let { PlayerMediaFlag(Icons.Filled.Movie, playerCodecLabel(it)) }
         state.audioCodec?.takeIf { it.isNotBlank() }?.let { codec ->
             val channels = runtime.audioFormat?.channelCount?.takeIf { it > 0 }?.let(::formatChannelCount)
