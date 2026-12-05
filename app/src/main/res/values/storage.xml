@@ -22,5 +22,5 @@
     <string name="settings_storage_missing">The chosen drive is missing. Ambient TV is running from internal storage; the data on the drive is left untouched.</string>
     <string name="settings_storage_apply">Apply and restart</string>
     <string name="settings_storage_restart_hint">Ambient TV restarts and moves the data before anything opens it.</string>
-    <string name="storage_drive_removed">The drive with Ambient TV's data was removed. Plug it back in; until then some content cannot load.</string>
+    <string name="storage_drive_removed">The drive with Ambient TV\'s data was removed. Plug it back in; until then some content cannot load.</string>
 </resources>
