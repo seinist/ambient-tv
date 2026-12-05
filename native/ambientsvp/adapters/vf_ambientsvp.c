@@ -465,7 +465,13 @@ static void process(struct mp_filter *f) {
         r = p->api.push(p->engine, p->buffer, p->bytes, pts);
     }
     if (r == -3) {
-        reset(f); svp_retry_gap(&p->retry); p->passthrough = PASS_TIMING;
+        // A PTS gap invalidates history, not compatible shader/device resources.
+        AmbientSvpStats stats = {0};
+        if (!p->api.stats(p->engine,&stats) && !stats.bypass_reason && !p->api.reset(p->engine)) {
+            mp_image_unrefp(&p->reference);
+            p->eof = false;
+        } else reset(f);
+        svp_retry_gap(&p->retry); p->passthrough = PASS_TIMING;
         MP_WARN(f, "SVP timing gap #%d; passing through for %d frames, then retrying\n", p->retry.gaps, p->retry.cooldown);
         mp_pin_in_write(f->ppins[1], frame); return;
     }
@@ -475,6 +481,7 @@ static void process(struct mp_filter *f) {
         mp_pin_in_write(f->ppins[1], frame); return;
     }
     svp_retry_frame_ok(&p->retry);
+    p->passthrough = PASS_NONE;
     mp_image_unrefp(&p->reference); p->reference = img;
     mp_filter_internal_mark_progress(f);
 }
