@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">Filter gambar dinonaktifkan untuk Dolby Vision agar pemrosesan native dan metadata dinamis tetap terjaga.</string>
+    <string name="image_media3_source_hdr">Filter gambar Media3 saat ini mendukung SDR. Filter tetap nonaktif untuk video HDR.</string>
+    <string name="image_media3_source_protected">Trek video ini dilindungi DRM. Efek gambar tidak tersedia.</string>
+    <string name="image_media3_source_unknown_color">Format warna SDR tidak dapat dideteksi. Efek gambar tetap nonaktif.</string>
+    <string name="image_media3_source_waiting">Menunggu detail trek video untuk memeriksa efek gambar yang tersedia.</string>
+    <string name="image_media3_effects_failed">Efek gambar dinonaktifkan setelah terjadi kesalahan. Pilihan filter Anda tetap tersimpan.</string>
+    <string name="image_media3_filter_budget_detail">%1$s dilewati: %2$d × %3$d pada perkiraan %4$s fps terlalu berat untuk filter ini.</string>
+    <string name="image_media3_scaler_fallback">%1$s: menggunakan %3$s sebagai pengganti %2$s untuk video ini. Pengaturan pilihan Anda tetap tersimpan.</string>
+    <string name="image_media3_reconstruction_reduced">SSimSuperRes tidak aktif untuk beban video ini. Pengaturan pilihan Anda tetap tersimpan.</string>
+    <string name="image_media3_antiring_reduced">Pengurangan ringing: dipilih %1$d%%, diterapkan %2$d%% dengan %3$s.</string>
+    <string name="image_media3_sigmoid_reduced">Peningkatan resolusi sigmoid tidak tersedia dengan pemrosesan gambar saat ini. Pilihan Anda tetap tersimpan.</string>
+    <string name="image_media3_stage_not_applied">%1$s tidak aktif untuk video ini. Pengaturan pilihan Anda tetap tersimpan.</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">Pengurangan derau</string>
+</resources>

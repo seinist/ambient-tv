@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">تُعطّل مرشحات الصورة في Dolby Vision للحفاظ على المعالجة الأصلية والبيانات الوصفية الديناميكية.</string>
+    <string name="image_media3_source_hdr">تدعم مرشحات الصورة الحالية في Media3 فيديو SDR. وتظل متوقفة لفيديو HDR.</string>
+    <string name="image_media3_source_protected">مسار الفيديو محمي بتقنية DRM. تأثيرات الصورة غير متاحة.</string>
+    <string name="image_media3_source_unknown_color">تعذر اكتشاف تنسيق ألوان SDR. تظل تأثيرات الصورة متوقفة.</string>
+    <string name="image_media3_source_waiting">في انتظار تفاصيل مسار الفيديو للتحقق من تأثيرات الصورة المتاحة.</string>
+    <string name="image_media3_effects_failed">عُطلت تأثيرات الصورة بعد خطأ. تم الاحتفاظ باختيارات المرشحات.</string>
+    <string name="image_media3_filter_budget_detail">تم تجاوز %1$s: الدقة %2$d × %3$d بمعدل مقدّر %4$s إطار/ث تتطلب أداءً أعلى من قدرة المرشح.</string>
+    <string name="image_media3_scaler_fallback">%1$s: يُستخدم %3$s بدلًا من %2$s لهذا الفيديو. يُحتفظ بالإعداد المحدد.</string>
+    <string name="image_media3_reconstruction_reduced">SSimSuperRes غير نشط مع عبء معالجة هذا الفيديو. يُحتفظ بالإعداد المحدد.</string>
+    <string name="image_media3_antiring_reduced">تقليل الهالات: المحدد %1$d%%، المطبق %2$d%% باستخدام %3$s.</string>
+    <string name="image_media3_sigmoid_reduced">التكبير السيغمويدي غير متاح مع معالجة الصورة الحالية. يُحتفظ باختيارك.</string>
+    <string name="image_media3_stage_not_applied">%1$s غير نشط لهذا الفيديو. يُحتفظ بالإعداد المحدد.</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">إزالة الضوضاء</string>
+</resources>
