@@ -91,8 +91,23 @@ static void seek_reset(struct mp_filter *f) {
     svp_fel_reset(&p->fel);
     p->vk_disabled = false;
 #endif
+    // Setup owns no decoder pictures. A seek invalidates copied CPU
+    // history, not compatible shader/device resources. The next picture
+    // still checks geometry and device identity before claiming the job.
+    bool preparing = p->preparation != NULL;
+#if SVP_MPV_RESIDENT
+    preparing = preparing || p->vk_preparation != NULL;
+#endif
     AmbientSvpStats stats = {0};
-    if (p->engine && !p->bypass && p->api.enabled()
+    if (preparing && !p->engine && !p->bypass && p->api.lib && p->api.enabled()) {
+        if (p->preparation && p->api.prepare_start_warm) {
+            if (p->api.prepare_discontinuity) p->api.prepare_discontinuity(p->preparation);
+            else svp_cancel_preparation(&p->api, &p->preparation);
+        }
+        mp_image_unrefp(&p->reference);
+        p->eof = false;
+        p->passthrough = PASS_STARTING;
+    } else if (p->engine && !p->bypass && p->api.enabled()
         && !p->api.stats(p->engine, &stats) && !stats.bypass_reason
         && !p->api.reset(p->engine)) {
         mp_image_unrefp(&p->reference);
