@@ -1,0 +1,9 @@
+Ambient TV is a free, open-source entertainment project for Android TV, Google TV, phones and tablets, with Android Auto audio support.
+
+Simple by default. Powerful by choice.
+
+Connect the sources you use and enjoy movies, series, live TV, music and games in a unified interface. Sensible defaults make it easy to start. When you want more control, customize your Home screen, remote and controller mappings, playback engines, subtitles, picture, audio and networking.
+
+The project includes support for Plex, Jellyfin, Emby, TVHeadend, IPTV, local and network files, internet radio, YouTube through SmartTube, Libretro retro gaming, RomM and supported Moonlight/Sunshine streaming builds. Media3, VLC and MPV provide selectable playback paths. Hardware, release and source capabilities determine feature availability.
+
+Ambient TV does not provide media subscriptions, ROMs, BIOS files or IPTV playlists. Some sources require your own account, credentials or server. The project's own code is CC0; integrated components have their respective licenses. See the official website for downloads and release notes.
