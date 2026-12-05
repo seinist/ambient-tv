@@ -494,6 +494,12 @@ Modular APK; every library a package pins by hash is in the Modular APK with exa
 both APKs. It runs when build files, native sources, the packaging scripts or the module code
 change. MPV, FFmpeg, VLC, Moonlight and the Spotify receiver are not built there.
 
+`.github/workflows/modular-distribution.yml` is the complete test run for PR #686: the whole
+`./build.sh release-modular` path for all four ABIs with every engine built from source (one run
+with the release engines and Moonlight, one with the Spotify receiver and Telegram), a
+disposable APK signature and the same check for each ABI. It publishes nothing; its APKs and
+unsigned package catalogs stay workflow artifacts for 14 days.
+
 ## Security review of the loading path (2026-12-04)
 
 Reviewed line by line: `SystemModuleChannel`, `SystemModuleStore`,
