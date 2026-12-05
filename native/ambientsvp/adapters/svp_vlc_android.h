@@ -27,6 +27,12 @@ static void svp_recycle_unref(SvpRecycle *r)
 typedef struct {
     SvpApi api;
     AmbientSvpAndroidStream *stream;
+    AmbientSvpAndroidPrepare *preparation;
+    int (*prepare_start)(uint32_t,uint32_t,uint32_t,const AmbientSvpQuality *,AmbientSvpAndroidPrepare **);
+    int (*prepare_poll)(AmbientSvpAndroidPrepare *,AmbientSvpAndroidStream **);
+    void (*prepare_cancel)(AmbientSvpAndroidPrepare *);
+    AmbientSvpQuality quality;
+    uint32_t width,height;
     AmbientSvpAndroidStream *(*create)(uint32_t,uint32_t);
     int (*push)(AmbientSvpAndroidStream *,AHardwareBuffer *,int,int64_t,
         uint32_t,uint32_t,uint32_t,uint32_t,void *,AmbientSvpSourceRelease,
@@ -132,9 +138,26 @@ static picture_t *svp_android_chain(filter_t *f,picture_t *reference,
     }
     return head;
 }
+static void svp_android_cancel_prepare(SvpAndroid *s)
+{
+    if(s->preparation){s->prepare_cancel(s->preparation);s->preparation=NULL;}
+}
+/* No source picture is retained until native setup has finished. */
+static int svp_android_prepare(SvpAndroid *s)
+{
+    if(s->stream)return 1;
+    if(!s->prepare_start)return -1;
+    if(!s->preparation){
+        int rc=s->prepare_start(s->width,s->height,s->mode,&s->quality,&s->preparation);
+        if(rc<=0)return rc;
+    }
+    int rc=s->prepare_poll(s->preparation,&s->stream);
+    if(rc)svp_android_cancel_prepare(s);
+    return rc;
+}
 static void svp_android_reset_history(SvpAndroid *s)
 {
-    s->reset(s->stream);
+    if(s->stream)s->reset(s->stream);
     if (s->previous) picture_Release(s->previous);
     if (s->lookahead) picture_Release(s->lookahead);
     s->previous=s->lookahead=NULL;s->tick=0;
@@ -145,8 +168,8 @@ static void svp_android_flush(filter_t *f)
 }
 static void svp_android_close(filter_t *f)
 {
-    SvpAndroid *s=f->p_sys;svp_android_reset_history(s);
-    if (s->destroy(s->stream)!=1) {
+    SvpAndroid *s=f->p_sys;svp_android_cancel_prepare(s);svp_android_reset_history(s);
+    if (s->stream && s->destroy(s->stream)!=1) {
         // Rare stuck driver: keep native callbacks and retained input
         // picture references alive. Never unload in-flight Vulkan code.
         msg_Warn(f,"SVP Android compositor stream did not retire; retaining native library");
@@ -173,7 +196,7 @@ static unsigned svp_android_phases(SvpAndroid *s,vlc_tick_t end,
 static picture_t *svp_android_passthrough(SvpAndroid *s,picture_t *pic,bool drop)
 {
     picture_t *old=s->previous,*delayed=s->lookahead;s->previous=s->lookahead=NULL;
-    s->reset(s->stream);s->tick=0;
+    if(s->stream)s->reset(s->stream);s->tick=0;
     if (drop && pic) {picture_Release(pic);pic=NULL;}
     if(delayed){delayed->p_next=pic;pic=delayed;}
     if (old) {old->p_next=pic;return old;}
@@ -212,13 +235,15 @@ static picture_t *svp_android_filter(filter_t *f,picture_t *pic)
 {
     SvpAndroid *s=f->p_sys;
     android_video_context_t *vctx=vlc_video_context_GetPrivate(f->vctx_in,VLC_VIDEO_CONTEXT_AWINDOW);
-    if (!s->api.enabled() || s->bypass || !vctx || atomic_load(&vctx->svp_dynamic_hdr))
+    if (!s->api.enabled() || s->bypass || !vctx || atomic_load(&vctx->svp_dynamic_hdr)) {
+        svp_android_cancel_prepare(s);
         return svp_android_passthrough(s,pic,false);
+    }
     float phases[SVP_ANDROID_PHASES]={0};vlc_tick_t dates[SVP_ANDROID_PHASES];
     AmbientSvpDisplayOutput outputs[SVP_ANDROID_PHASES];
     uint64_t next=s->tick;unsigned count=0;
     if (!pic) {
-        if (!s->previous) return NULL;
+        if (!s->previous) {svp_android_cancel_prepare(s);return NULL;}
         if(s->extended)return svp_android_passthrough(s,NULL,false);
         count=svp_android_phases(s,s->previous->date+VLC_TICK_FROM_US(llround(1000000.0/s->source)),
             phases,dates,&next);
@@ -232,6 +257,11 @@ static picture_t *svp_android_filter(filter_t *f,picture_t *pic)
     AHardwareBuffer *buffer=NULL;struct android_picture_ctx *ctx=NULL;
     if (!svp_android_input(s,pic,&buffer,&ctx))
         return svp_android_passthrough(s,pic,false);
+    int prepared=svp_android_prepare(s);
+    if(prepared<=0){
+        if(prepared<0){s->bypass=true;msg_Warn(f,"SVP Android preparation failed; passing through");}
+        return pic;
+    }
     if (s->previous) {
         picture_t *last=s->lookahead?s->lookahead:s->previous;
         const video_format_t *previous=&last->format;
@@ -316,9 +346,20 @@ static int svp_android_open(filter_t *f)
     AmbientSvpAndroidStream *(*create_quality)(uint32_t,uint32_t,uint32_t,const AmbientSvpQuality *)=
         dlsym(s->api.lib,"ambient_svp_android_stream_create_quality");
     if(!create_quality)goto fail;
-    s->stream=create_quality(v->i_visible_width,v->i_visible_height,mode,&quality);
+    s->width=v->i_visible_width;s->height=v->i_visible_height;s->quality=quality;
     s->extended=ambient_svp_quality_extended(&quality);
-    if (!s->stream) goto fail;
+#if defined(__ANDROID__) && defined(RTLD_NODELETE)
+    s->prepare_start=dlsym(s->api.lib,"ambient_svp_android_stream_prepare_start");
+    s->prepare_poll=dlsym(s->api.lib,"ambient_svp_android_stream_prepare_poll");
+    s->prepare_cancel=dlsym(s->api.lib,"ambient_svp_android_stream_prepare_cancel");
+    if(!s->prepare_start||!s->prepare_poll||!s->prepare_cancel)
+        s->prepare_start=NULL;
+#endif
+    // Older ABI-compatible engines retain the synchronous constructor.
+    if(!s->prepare_start){
+        s->stream=create_quality(s->width,s->height,mode,&quality);
+        if(!s->stream)goto fail;
+    }
     // Optional ABI extension: older engines retain the fresh-buffer path.
     s->lease_output=dlsym(s->api.lib,"ambient_svp_android_stream_lease_output");
     if (s->lease_output) {
