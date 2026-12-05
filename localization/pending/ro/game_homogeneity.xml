@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · test</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · test</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · test</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">Opțiuni</string>
+    <string name="game_info_diagnostics">Detalii de randare și HDR</string>
+    <string name="game_info_diagnostics_hint">Verifică Vulkan și ieșirea HDR</string>
+    <string name="game_picture_effect">Efect suplimentar</string>
+    <string name="game_picture_effect_hint">Se aplică imaginii originale înaintea filtrului, de exemplu un semnal de culoare cu Sharp Bilinear sau o grilă LCD</string>
+    <string name="game_picture_effect_none">Niciunul</string>
+    <string name="game_picture_hdr_steps">La intrare HDR10 se activează și ieșirea HDR a nucleului. Pentru un semnal HDR real pe televizor, testează ieșirea nativă în Informații → Detalii de randare și HDR; fără aceasta imaginea este mapată la SDR.</string>
+    <string name="game_picture_integer_auto">Automat</string>
+    <string name="game_picture_integer_auto_hint">Factori întregi doar când marginea rămâne mică, de exemplu pe ecrane 4K; altfel imaginea umple ecranul</string>
+    <string name="game_picture_integer_off">Dezactivat</string>
+    <string name="game_picture_integer_on">Întotdeauna</string>
+    <string name="game_picture_scope_game_hint">Filtrul, intensitatea, forma și scalarea se aplică doar acestui joc</string>
+    <string name="game_picture_sdr_to_hdr">SDR ca HDR</string>
+    <string name="game_picture_sdr_to_hdr_hint">Pentru toate jocurile pe televizoare HDR; jocul repornește. Albul SDR folosește luminozitatea aleasă, la fel ca video SDR în HDR.</string>
+    <string name="game_picture_sdr_to_hdr_switch">Afișează jocurile în HDR10</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">Acest dispozitiv nu oferă suprafață HDR10 pentru OpenGL ES; imaginea rămâne SDR.</string>
+    <string name="game_reset_confirm_hint">Progresul de la ultima salvare este păstrat pentru recuperare.</string>
+    <string name="game_reset_confirm_title">Reîncepi acest joc?</string>
+    <string name="game_shader_recommended">Potrivit pentru acest sistem</string>
+    <string name="game_touch_companion">Controler pe telefon</string>
+    <string name="games_bios_import">Adaugă firmware</string>
+    <string name="games_bios_import_hint">Deschide dosarul care conține fișierele BIOS și alege „Importă date de jocuri”. Fișierele sunt verificate automat.</string>
+    <string name="games_bios_remove">Selectează pentru eliminare</string>
+    <string name="games_remove_confirm">Elimini %1$s?</string>
+</resources>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · 테스트</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · 테스트</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · 테스트</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">옵션</string>
+    <string name="game_info_diagnostics">렌더러 및 HDR 세부 정보</string>
+    <string name="game_info_diagnostics_hint">Vulkan 및 HDR 출력 확인</string>
+    <string name="game_picture_effect">추가 효과</string>
+    <string name="game_picture_effect_hint">필터 전에 원본 화면에 적용됩니다. 예: Sharp Bilinear와 색상 신호 또는 LCD 격자</string>
+    <string name="game_picture_effect_none">없음</string>
+    <string name="game_picture_hdr_steps">HDR10 입력 시 코어 자체의 HDR 출력도 켜집니다. TV에서 실제 HDR 신호를 얻으려면 정보 → 렌더러 및 HDR 세부 정보에서 네이티브 출력을 테스트하세요. 사용하지 않으면 화면이 SDR로 매핑됩니다.</string>
+    <string name="game_picture_integer_auto">자동</string>
+    <string name="game_picture_integer_auto_hint">4K 화면처럼 테두리가 작게 유지될 때만 정수 배율을 사용하고, 그 외에는 화면을 채웁니다</string>
+    <string name="game_picture_integer_off">끄기</string>
+    <string name="game_picture_integer_on">항상</string>
+    <string name="game_picture_scope_game_hint">필터, 강도, 형태 및 스케일링은 이 게임에만 적용됩니다</string>
+    <string name="game_picture_sdr_to_hdr">SDR을 HDR로 표시</string>
+    <string name="game_picture_sdr_to_hdr_hint">HDR TV의 모든 게임에 적용되며 게임이 다시 시작됩니다. HDR 내 SDR 동영상과 같이 SDR 흰색에 선택한 밝기를 적용합니다.</string>
+    <string name="game_picture_sdr_to_hdr_switch">게임을 HDR10으로 출력</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">이 기기는 OpenGL ES용 HDR10 표면을 제공하지 않습니다. 화면은 SDR로 유지됩니다.</string>
+    <string name="game_reset_confirm_hint">마지막 저장 이후의 진행 상황을 복구용으로 보존합니다.</string>
+    <string name="game_reset_confirm_title">이 게임을 처음부터 시작할까요?</string>
+    <string name="game_shader_recommended">이 시스템에 적합</string>
+    <string name="game_touch_companion">휴대전화 컨트롤러</string>
+    <string name="games_bios_import">펌웨어 추가</string>
+    <string name="games_bios_import_hint">BIOS 파일이 있는 폴더를 열고 ‘게임 데이터 가져오기’를 선택하세요. 파일은 자동으로 확인됩니다.</string>
+    <string name="games_bios_remove">선택하여 제거</string>
+    <string name="games_remove_confirm">%1$s을(를) 제거할까요?</string>
+</resources>
