@@ -717,7 +717,10 @@ fun ArtworkImage(
             if (progressivePreview != null && showProgressiveArtworkPreview(loadAdmitted, loading, fadeBackground, failed)) {
                 ArtworkImage(progressivePreview, title, Modifier.matchParentSize(), contentScale,
                     alignment = alignment, crossfadeOnLoad = false, cacheOnly = cacheOnly)
-            } else if (loadAdmitted && placeholder && (loading || fadeBackground)) PulsingArtworkPlaceholder()
+            } else if (placeholder && (loading || fadeBackground || !loadAdmitted)) {
+                // Waiting for admission must not expose the focused card's underlying surface.
+                PulsingArtworkPlaceholder(animatePulse = loadAdmitted)
+            }
             if (request != null) com.ambient.tv.ui.display.HdrArtworkImage(
                 model = request,
                 contentDescription = title,
@@ -919,21 +922,25 @@ fun CrossfadeBackdropImage(
     }
 }
 
+/** Neutral SDR loading plate, deliberately independent of focus, accent and UI HDR gain.
+ * Keep every frame opaque: animating layer opacity would expose the surface behind the art.
+ */
+internal fun artworkLoadingColor(pulse: Float = SkeletonPulseCurve.REST_ALPHA): Color {
+    val progress = pulse.coerceIn(0f, 1f)
+    val level = (16f + 12f * progress) / 255f
+    return Color(red = level, green = level, blue = level)
+}
+
 @Composable
-internal fun PulsingArtworkPlaceholder() {
-    // Sparsam stays a flat fill and never touches the pulse clock.
-    val animate = !LocalPerformanceProfile.current.reducedEffects
+internal fun PulsingArtworkPlaceholder(animatePulse: Boolean = true) {
+    // Deferred requests and Sparsam stay static and never acquire the shared pulse clock.
+    val animate = animatePulse && !LocalPerformanceProfile.current.reducedEffects
     val pulse = if (animate) rememberSharedPulse(SharedArtworkPulse) else null
-    val fill = MaterialTheme.colorScheme.surfaceVariant
     Box(
         Modifier.fillMaxSize()
-            .graphicsLayer {
-                // Updating this RenderNode keeps the pulse visible through cached parent
-                // layers without re-recording the whole Home list on every animation frame.
-                alpha = pulse?.value ?: 1f
-                compositingStrategy = CompositingStrategy.ModulateAlpha
-            }
-            .drawBehind { drawRect(fill) },
+            // Isolate draw invalidations from the cached parent list; no per-frame composition.
+            .graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha }
+            .drawBehind { drawRect(artworkLoadingColor(pulse?.value ?: SkeletonPulseCurve.REST_ALPHA)) },
     )
 }
 
