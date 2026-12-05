@@ -9,6 +9,7 @@ import com.ambient.tv.data.local.EncryptedPrefs
 import com.ambient.tv.data.local.RegularPrefs
 import com.ambient.tv.data.local.TitleSettingsPrefs
 import com.ambient.tv.util.runBestEffort
+import com.ambient.tv.diagnostics.StartupTrace
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -36,7 +37,7 @@ object StorageModule {
     @Singleton
     @EncryptedPrefs
     fun provideEncryptedPreferences(@ApplicationContext context: Context): SharedPreferences =
-        CachedSharedPreferences(openEncryptedPreferences(context))
+        StartupTrace.section("startup: encrypted preferences") { CachedSharedPreferences(openEncryptedPreferences(context)) }
 
     /**
      * A broken Android keystore entry or a keyset that no longer decrypts (restored app data,

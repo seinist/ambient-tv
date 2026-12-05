@@ -59,10 +59,22 @@ class MoonlightCatalogRepository @Inject constructor(
             store.catalog(host.id)?.let { return it }
         // Separate lightweight proof from catalog downloads, but serialize the two per host
         // so a late proof never invalidates a newer catalog request token.
-        return browse.request("moonlight", "catalog:${host.id}:$identity:${host.host}:${host.port}:$download", priority) {
+        val priorProof = store.proofStamp(host.id)
+        val strictProof = renewProof && priority != BrowseLoadPriority.BACKGROUND
+        return browse.request("moonlight", "catalog:${host.id}:$identity:${host.host}:${host.port}:$download:$strictProof", priority) {
             hostLocks[(host.id.hashCode() and Int.MAX_VALUE) % hostLocks.size].withLock {
             slots.withPermit {
                 if (!current()) throw SecurityException("Moonlight host changed")
+                // A request admitted while another was running can reuse that request's proof.
+                // Forced catalog refresh still wins, and trust is checked under the host lock.
+                val stamped = store.proofStamp(host.id)
+                val age = stamped?.let { android.os.SystemClock.elapsedRealtime() - it }
+                val preloaderHasRecentProof = priority == BrowseLoadPriority.BACKGROUND &&
+                    (priorProof != stamped || age != null && age in 0 until MOONLIGHT_PROBE_TTL_MS - MOONLIGHT_PROBE_INTERVAL_MS)
+                if (!forceCatalog && store.isCatalogFresh(host.id) && store.isRecentlyOnline(host.id) &&
+                    (!renewProof || preloaderHasRecentProof)) {
+                    store.catalog(host.id)?.let { return@withPermit it }
+                }
                 val token = store.beginRequest(host.id) ?: throw SecurityException("Moonlight host not paired")
                 val check = connectivity.begin("moonlight:${host.id}")
                 try {

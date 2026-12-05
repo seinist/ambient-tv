@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onStart
 
+internal const val MOONLIGHT_PROBE_INTERVAL_MS = 45_000L
+
 /** Only configured, pinned peers are prefetched. No wake or untrusted discovery. */
 @Singleton
 class MoonlightBrowsePreloader @Inject constructor(
@@ -44,7 +46,7 @@ class MoonlightBrowsePreloader @Inject constructor(
                             }
                         }
                     }
-                    kotlinx.coroutines.delay(45_000L)
+                    kotlinx.coroutines.delay(MOONLIGHT_PROBE_INTERVAL_MS)
                 }
             }
         }

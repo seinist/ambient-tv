@@ -139,6 +139,10 @@ class MoonlightLibraryStore @Inject constructor(
         moonlightProbeFresh(identity, probe.first, probe.second, android.os.SystemClock.elapsedRealtime())
     }
 
+    internal fun proofStamp(hostId: String): Long? = synchronized(lock) {
+        online[hostId]?.takeIf { it.first == trust.identity(hostId) }?.second
+    }
+
     fun markOnline(request: Request, runningAppId: Int? = null): Boolean = synchronized(lock) {
         if (!isCurrent(request)) return@synchronized false
         val wasOnline = isRecentlyOnline(request.hostId)
