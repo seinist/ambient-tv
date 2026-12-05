@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Preferisci Zero-Copy (sperimentale)</string>
+    <string name="frame_transport_hint">Si applica all’apertura della riproduzione. La modalità automatica mantiene video SDR e SVP sulla GPU (Zero-Copy) con Vulkan se il dispositivo lo supporta. L’elaborazione RGB Vulkan compatibile può raggiungere il 4K; formati incompatibili, filtri CPU e deinterlacciamento CPU usano Copy-back; i filtri shader vengono eseguiti sulla GPU. Una scelta esplicita sostituisce l’impostazione di trasporto SVP. SVP ha un proprio limite di risoluzione.</string>
+    <string name="frame_transport_active_resident">Fotogrammi del decoder e dei filtri residenti sulla GPU</string>
+    <string name="frame_transport_active_copy">Trasporto fotogrammi attivo: Copy-back</string>
+    <string name="frame_transport_svp_override">Il trasporto dei fotogrammi si seleziona in Uscita.</string>
+    <string name="frame_transport_vlc_hint">VLC usa il percorso compatibile con buffer hardware quando disponibile. Copy-back disattiva tale percorso. L’uscita HDR nativa e i formati non supportati mantengono i percorsi compatibili.</string>
+    <string name="frame_transport_media3_gpu">Media3: superficie GPU inizializzata; il lettore gestisce il trasporto dei fotogrammi.</string>
+    <string name="frame_transport_media3_auto">Media3: trasporto automatico tramite superficie; nessun interruttore Copy-back manuale.</string>
+    <string name="frame_transport_gpu_denoise">Riduzione rumore · GPU / alternativa CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">L’immagine arriva in RGB su questo percorso: scalatura e filtri di crominanza non hanno effetto; i filtri di luminanza vengono eseguiti direttamente sulla GPU.</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Utamakan Zero-Copy (eksperimental)</string>
+    <string name="frame_transport_hint">Berlaku saat pemutaran dibuka. Mode otomatis mempertahankan video SDR dan SVP di GPU (Zero-Copy) melalui Vulkan jika perangkat mendukungnya. Pemrosesan RGB Vulkan yang kompatibel dapat mencapai 4K; format yang tidak kompatibel, filter CPU, dan deinterlacing CPU menggunakan Copy-back; filter shader berjalan di GPU. Pilihan eksplisit menggantikan pengaturan transportasi SVP. SVP memiliki batas resolusi tersendiri.</string>
+    <string name="frame_transport_active_resident">Frame dekoder dan filter yang tetap di GPU</string>
+    <string name="frame_transport_active_copy">Transportasi frame aktif: Copy-back</string>
+    <string name="frame_transport_svp_override">Transportasi frame dipilih di bagian Keluaran.</string>
+    <string name="frame_transport_vlc_hint">VLC menggunakan jalur buffer perangkat keras yang didukung jika tersedia. Copy-back menonaktifkan jalur tersebut. Keluaran HDR native dan format yang tidak didukung mempertahankan jalur kompatibelnya.</string>
+    <string name="frame_transport_media3_gpu">Media3: surface GPU diinisialisasi; transportasi frame dikelola oleh pemutar.</string>
+    <string name="frame_transport_media3_auto">Media3: transportasi surface otomatis; tidak ada sakelar Copy-back manual.</string>
+    <string name="frame_transport_gpu_denoise">Pengurangan derau · GPU / alternatif CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">Gambar tiba sebagai RGB melalui jalur ini: penskalaan dan filter kroma tidak berpengaruh; filter luma berjalan langsung di GPU.</string>
+</resources>

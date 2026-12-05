@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Preferă Zero-Copy (experimental)</string>
+    <string name="frame_transport_hint">Se aplică la deschiderea redării. Modul automat păstrează video SDR și SVP pe GPU (Zero-Copy) prin Vulkan dacă dispozitivul permite. Procesarea RGB Vulkan compatibilă poate ajunge la 4K; formatele incompatibile, filtrele CPU și deîntrețeserea pe CPU folosesc Copy-back; filtrele shader rulează pe GPU. O alegere explicită suprascrie setarea de transport SVP. SVP are propria limită de rezoluție.</string>
+    <string name="frame_transport_active_resident">Cadre ale decodorului și filtrelor rezidente pe GPU</string>
+    <string name="frame_transport_active_copy">Transport activ al cadrelor: Copy-back</string>
+    <string name="frame_transport_svp_override">Transportul cadrelor se selectează în Ieșire.</string>
+    <string name="frame_transport_vlc_hint">VLC utilizează ruta de buffer hardware acceptată când este disponibilă. Copy-back dezactivează acea rută. Ieșirea HDR nativă și formatele neacceptate își păstrează rutele compatibile.</string>
+    <string name="frame_transport_media3_gpu">Media3: suprafață GPU inițializată; playerul gestionează transportul cadrelor.</string>
+    <string name="frame_transport_media3_auto">Media3: transport automat prin suprafață; fără comutator Copy-back manual.</string>
+    <string name="frame_transport_gpu_denoise">Reducerea zgomotului · GPU / alternativă CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">Imaginea sosește ca RGB pe această rută: scalarea și filtrele de crominanță nu au efect; filtrele de luminanță rulează direct pe GPU.</string>
+</resources>

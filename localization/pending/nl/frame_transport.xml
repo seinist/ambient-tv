@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Zero-Copy verkiezen (experimenteel)</string>
+    <string name="frame_transport_hint">Geldt bij het openen van de afspeelsessie. Automatisch houdt SDR-video en SVP op de GPU (Zero-Copy) met Vulkan als het apparaat dit ondersteunt. Compatibele Vulkan-RGB-verwerking kan tot 4K gaan; incompatibele formaten, CPU-filters en CPU-de-interlacing gebruiken Copy-back; shaderfilters draaien op de GPU. Een expliciete keuze overschrijft de SVP-transportinstelling. SVP heeft een eigen resolutielimiet.</string>
+    <string name="frame_transport_active_resident">Decoder- en filterframes op de GPU</string>
+    <string name="frame_transport_active_copy">Actief frametransport: Copy-back</string>
+    <string name="frame_transport_svp_override">Frametransport wordt geselecteerd onder Uitvoer.</string>
+    <string name="frame_transport_vlc_hint">VLC gebruikt de ondersteunde hardwarebufferroute indien beschikbaar. Copy-back schakelt die route uit. Native HDR-uitvoer en niet-ondersteunde formaten behouden hun compatibele routes.</string>
+    <string name="frame_transport_media3_gpu">Media3: GPU-oppervlak geïnitialiseerd; de speler beheert het frametransport.</string>
+    <string name="frame_transport_media3_auto">Media3: automatisch oppervlaktetransport; geen handmatige Copy-back-schakelaar.</string>
+    <string name="frame_transport_gpu_denoise">Ruisonderdrukking · GPU / CPU-terugval</string>
+    <string name="frame_transport_rgb_chroma_idle">Het beeld komt via deze route als RGB binnen: chromaschaling en chromafilters hebben geen effect; lumafilters draaien rechtstreeks op de GPU.</string>
+</resources>
