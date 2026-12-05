@@ -2282,7 +2282,7 @@ internal data class YouTubeOsdModel(
                 PlayerTechBadgeRow {
                     MetaBadge(com.ambient.tv.ui.common.systemName(com.ambient.tv.ui.common.MediaSystem.YOUTUBE), emphasized = true)
                     MetaBadge(backend)
-                    com.ambient.tv.ui.player.PlayerStreamBadges(info, svp)
+                    com.ambient.tv.ui.player.PlayerStreamBadges(info, svp, hasVideo = hasVideo)
                     audioBadge?.let { MetaBadge(it) }
                 }
                 PlayerControlBar(
