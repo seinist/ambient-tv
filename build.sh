@@ -82,6 +82,19 @@
 
 set -euo pipefail
 
+# PyGObject's warning category cannot be resolved during Python startup.
+if [[ "${PYTHONWARNINGS:-}" == *:PyGIDeprecationWarning* ]]; then
+    IFS=, read -r -a python_warning_filters <<< "$PYTHONWARNINGS"
+    PYTHONWARNINGS=
+    for python_warning_filter in "${python_warning_filters[@]}"; do
+        case "$python_warning_filter" in
+            *:*:PyGIDeprecationWarning|*:*:PyGIDeprecationWarning:*) continue ;;
+        esac
+        PYTHONWARNINGS+="${PYTHONWARNINGS:+,}$python_warning_filter"
+    done
+    export PYTHONWARNINGS
+fi
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
@@ -410,6 +423,7 @@ ensure_root_build_kts() {
 verify_build_toolchain_matrix() {
     local catalog="$ROOT_DIR/gradle/libs.versions.toml"
     local wrapper="$ROOT_DIR/gradle/wrapper/gradle-wrapper.properties"
+    local gradle_version
     [[ -f "$catalog" ]] || fail "Missing Gradle version catalog: $catalog"
     [[ -f "$wrapper" ]] || fail "Missing Gradle wrapper properties: $wrapper"
     # AGP and KSP are checked by Gradle plugin resolution/compilation; do not pin
@@ -418,8 +432,10 @@ verify_build_toolchain_matrix() {
     grep -Eq '^kotlin[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?"' "$catalog" || fail "Invalid Kotlin catalog pin."
     grep -Eq '^ksp[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?"' "$catalog" || fail "Invalid KSP catalog pin."
     grep -Eq '^hilt[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+(\.[0-9]+)?([.-][A-Za-z0-9.-]+)?"' "$catalog" || fail "Invalid Hilt catalog pin."
-    grep -F 'gradle-9.8.1-bin.zip' "$wrapper" >/dev/null || fail "Unexpected Gradle wrapper. Expected Gradle 9.8.1."
+    gradle_version=$(sed -nE 's#^distributionUrl=.*/gradle-([0-9]+\.[0-9]+(\.[0-9]+)?(-[A-Za-z0-9.-]+)?)-(bin|all)\.zip[[:space:]]*$#\1#p' "$wrapper")
+    [[ -n "$gradle_version" && "$gradle_version" != *$'\n'* ]] || fail "Invalid Gradle distributionUrl in $wrapper."
     grep -F 'alias(libs.plugins.android.library) apply false' "$ROOT_DIR/build.gradle.kts" >/dev/null || fail "Android library plugin is not aligned to the AGP catalog pin."
+    printf '%s\n' "$gradle_version"
 }
 
 require_project() {
@@ -431,8 +447,9 @@ require_project() {
         log "Explicit Gradle project cache reset"
         rm -rf "$ROOT_DIR/.gradle"
     fi
-    verify_build_toolchain_matrix
-    log "Build toolchain: $(grep -E '^(agp|kotlin|ksp|hilt) = ' "$ROOT_DIR/gradle/libs.versions.toml" | paste -sd ' ' -) / Gradle 9.8.1 / JVM bytecode 17"
+    local gradle_version
+    gradle_version=$(verify_build_toolchain_matrix)
+    log "Build toolchain: $(grep -E '^(agp|kotlin|ksp|hilt) = ' "$ROOT_DIR/gradle/libs.versions.toml" | paste -sd ' ' -) / Gradle $gradle_version / JVM bytecode 17"
     [[ -f "$APP_GRADLE" ]] || fail "Run this script from the Ambient TV project root. Missing app/build.gradle.kts."
     [[ -x "$ROOT_DIR/gradlew" ]] || chmod +x "$ROOT_DIR/gradlew"
     [[ -x "$ROOT_DIR/gradlew" ]] || fail "gradlew is not executable."
