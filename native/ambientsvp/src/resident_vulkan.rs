@@ -2965,6 +2965,15 @@ mod gpu_tests{
             let engine=ambient_svp_vk_create(instance.handle(),physical,d.handle(),
                 Some(entry.static_fn().get_instance_proc_addr),w,h);
             assert!(!engine.is_null(),"native resident initialization failed");
+            assert_eq!(ambient_svp_vk_prewarm(std::ptr::null(),family,0),-1);
+            assert_eq!(ambient_svp_vk_prewarm(engine,family,4),-1);
+            assert_eq!(ambient_svp_vk_prewarm(engine,family,2),0);
+            let warm_field={let idle=(&*engine).0.idle.lock().unwrap();assert_eq!(idle.len(),1);idle[0].field};
+            let warm_command={let idle=(&*engine).0.held_idle.lock().unwrap();assert_eq!(idle.len(),1);idle[0].cmd};
+            assert_eq!(ambient_svp_vk_prewarm(engine,family,2),0);
+            assert_eq!((&*engine).0.idle.lock().unwrap()[0].field,warm_field);
+            assert_eq!((&*engine).0.held_idle.lock().unwrap()[0].cmd,warm_command);
+            assert!((&*engine).0.stats.lock().unwrap().is_none());
             let pool=d.create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(family)
                 .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER),None).unwrap();
             let cmd=d.allocate_command_buffers(&vk::CommandBufferAllocateInfo::default().command_pool(pool)
@@ -3013,6 +3022,8 @@ mod gpu_tests{
             let b=VulkanPicture{y:images[1].view,u:images[3].view,v:images[4].view,nv12:0,chroma_location:2};
             let pair=ambient_svp_vk_begin(engine,cmd,&a,&b);
             assert!(!pair.is_null());
+            assert_eq!((*pair).field,warm_field);
+            assert_eq!(ambient_svp_vk_prewarm(engine,family,2),-1);
             assert_eq!(ambient_svp_vk_release(pair),-1);
             assert_eq!(ambient_svp_vk_render(pair,0.5,3,a.y),-1);
             assert_eq!(ambient_svp_vk_render(pair,f32::NAN,3,images[5].view),-1);
@@ -3169,6 +3180,13 @@ mod gpu_tests{
                     Some(entry.static_fn().get_instance_proc_addr),w,h,mode,&tune)}else{ambient_svp_vk_create_format(instance.handle(),physical,d.handle(),
                     Some(entry.static_fn().get_instance_proc_addr),w,h,mode)};
                 assert!(!engine.is_null(),"high depth resident mode {mode}");
+                // The same real HDR output tests below now consume the
+                // precompiled statistics pipelines on the prepared path.
+                assert_eq!(ambient_svp_vk_prewarm(engine,family,1),0);
+                let warm_stats=(&*engine).0.stats.lock().unwrap().as_ref().unwrap().clone();
+                assert_eq!(ambient_svp_vk_prewarm(engine,family,1),0);
+                assert!(Arc::ptr_eq(&warm_stats,(&*engine).0.stats.lock().unwrap().as_ref().unwrap()));
+                drop(warm_stats);
                 let input_format=if mode==3{vk::Format::R16G16B16A16_SFLOAT}else{vk::Format::R16_UNORM};
                 let high=[
                     image(&d,&props,w,h,input_format,src),
