@@ -434,6 +434,7 @@ class VlcPlaybackController(
     /** libVLC exposes no filter metadata: the shared native counter shows whether frames are synthesized. */
     private var svpFramesSeen = -1L
     private var svpFramesChangedAt = 0L
+    private var svpHasProgress = false
     private fun currentSourceFps(): Double? = runCatching { trackAccess.currentVideoTrack }.getOrNull()
         ?.takeIf { it.frameRateDen > 0 && it.frameRateNum > 0 }?.let { it.frameRateNum.toDouble() / it.frameRateDen }
     private var configuredSvpMode = vlcOptionsForNativeHdr(
@@ -451,6 +452,7 @@ class VlcPlaybackController(
     private var configuredDeinterlaceFilter = if (preserveHdrSource) "auto" else effectiveDeinterlaceFilter(deinterlaceFilter, reducedVideoEffects(context))
     private var residentLastOutput: Long? = null
     private var residentLastProgressMs = 0L
+    private var residentHasProgress = false
     private fun residentOutputCount(): Long? = if (combinedResidentRoute()) SvpNative.hdrResidentOutputsOrNull() else SvpNative.residentOutputsOrNull()
     private fun wantsResident(options: VlcImageOptions, deint: String): Boolean =
         !residentRejected && !audioOnly && residentTransportAvailable() && (!preserveHdrSource || hdrResidentAvailable()) && deint == "off" &&
@@ -1865,6 +1867,10 @@ class VlcPlaybackController(
             .filterNot { com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT && it == ":mediacodec-svp-vulkan" }.forEach(media::addOption)
         residentLastOutput = if (configuredResident) residentOutputCount() else null
         residentLastProgressMs = 0L
+        residentHasProgress = false
+        svpFramesSeen = (if (configuredResident) residentOutputCount() else SvpNative.hostTargetOutputsOrNull() ?: SvpNative.interpolatedFramesOrNull()) ?: -1L
+        svpFramesChangedAt = 0L
+        svpHasProgress = false
         if (audioVisualizationEnabled && !bitstreamPermitted) {
             // VLC's visual module performs a real FFT over decoded audio and renders it through
             // the same vout surface. This is preferable to synthesizing movement in Compose.
@@ -2281,16 +2287,18 @@ class VlcPlaybackController(
             val outputReady = audioOnly || attachedView?.holder?.surface?.isValid == true
             val effective = effectiveImage()
             val effectiveMode = effective.svpMode
-            if (configuredResident && outputReady && player.isPlaying && !openingOrRestarting &&
+            if (configuredResident && outputReady && frameDropSampleReady() &&
                 !com.ambient.tv.ui.player.PlaybackOutputTransition.active()) {
                 val now = android.os.SystemClock.elapsedRealtime()
                 // Count actual renderer output on the HDR display route.
                 // Old native libraries retain the playback-clock fallback.
                 val frames = residentOutputCount()
                 if (residentLastProgressMs == 0L || frames != residentLastOutput) {
+                    val previous = residentLastOutput
+                    if (frames != null && previous != null && frames > previous) residentHasProgress = true
                     residentLastOutput = frames
                     residentLastProgressMs = now
-                } else if (now - residentLastProgressMs > VLC_SVP_STALL_MS) {
+                } else if (now - residentLastProgressMs > if (residentHasProgress || hdrSceneSession != null) VLC_SVP_STALL_MS else VLC_SVP_STARTUP_MS) {
                     // Unsupported codec/profile, rejected external format or native backpressure.
                     // Retry the existing copy-back filter, not the experimental Surface again.
                     Timber.w("VLC resident SVP produced no output; reopening on standard transport")
@@ -2855,16 +2863,21 @@ class VlcPlaybackController(
     fun svpStatus(): String? = formatSvpStatus(svpState())
 
     private fun vlcSvpRuntimeReason(): SvpInactiveReason? {
-        val frames = (if (configuredResident) SvpNative.residentOutputsOrNull() else SvpNative.interpolatedFramesOrNull())
+        val frames = (if (configuredResident) residentOutputCount() else SvpNative.hostTargetOutputsOrNull() ?: SvpNative.interpolatedFramesOrNull())
             ?: return SvpInactiveReason.PASSTHROUGH
         val now = android.os.SystemClock.elapsedRealtime()
         val playing = !released && runCatching { player.isPlaying }.getOrDefault(false)
-        if (frames != svpFramesSeen || !playing || svpFramesSeen < 0) {
+        if (frames != svpFramesSeen || !playing || svpFramesSeen < 0 || svpFramesChangedAt == 0L) {
+            if (svpFramesSeen >= 0 && frames > svpFramesSeen) svpHasProgress = true
             svpFramesSeen = frames
             svpFramesChangedAt = now
-            return null
         }
-        return if (now - svpFramesChangedAt > VLC_SVP_STALL_MS) SvpInactiveReason.PASSTHROUGH else null
+        val timeout = if (svpHasProgress) VLC_SVP_STALL_MS else VLC_SVP_STARTUP_MS
+        return when {
+            now - svpFramesChangedAt > timeout -> SvpInactiveReason.PASSTHROUGH
+            !svpHasProgress -> SvpInactiveReason.STARTING
+            else -> null
+        }
     }
 
     // Compose polling can outlive session release until its disposal is applied.
@@ -3318,6 +3331,8 @@ internal fun vlcSvpAllowed(context: Context): Boolean = com.ambient.tv.BuildConf
 
 /** Without a new synthesized frame for this long while playing, VLC reports passthrough. */
 private const val VLC_SVP_STALL_MS = 4_000L
+// Cold shader setup may take longer than the steady-state stall watchdog.
+private const val VLC_SVP_STARTUP_MS = 12_000L
 
 /**
  * VLC: known facts that rule SVP out (film-only limit, resolution limit, source >= target).
