@@ -41,7 +41,7 @@ fun UpdateSettingsCard(viewModel: UpdateViewModel = hiltViewModel()) {
     val state by updater.state.collectAsState()
     var open by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TvSettingRow(
+        if (updater.installedVariant != null) TvSettingRow(
             title = stringResource(R.string.update_automatic), body = stringResource(R.string.update_automatic_hint),
             checked = state.automatic, onCheckedChange = updater::setAutomatic,
         )
@@ -89,7 +89,7 @@ private fun UpdateDialog(updater: AppUpdater, dismiss: () -> Unit) {
         footer = {
             if (offer == null) {
                 TvActionButton(text = stringResource(R.string.update_check), onClick = { updater.check() },
-                    enabled = !state.checking && !state.downloading && !state.preparingInstall, loading = state.checking,
+                    enabled = updater.installedVariant != null && !state.checking && !state.downloading && !state.preparingInstall, loading = state.checking,
                     selected = true)
             } else {
                 when {
@@ -122,6 +122,21 @@ private fun UpdateDialog(updater: AppUpdater, dismiss: () -> Unit) {
         content = {
         Text(stringResource(R.string.update_installed, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
             style = MaterialTheme.typography.bodyMedium)
+        if (updater.installedVariant != null) {
+            val installed = if (updater.installedVariant == UpdateVariant.FULL) "Full" else "Modular"
+            Text(stringResource(R.string.update_variant_installed, installed))
+            Text(stringResource(R.string.update_variant_hint), style = MaterialTheme.typography.bodySmall)
+            val canChange = !state.checking && !state.downloading && !state.preparingInstall
+            UpdateVariant.entries.forEach { variant ->
+                val label = if (variant == UpdateVariant.FULL) "Full" else "Modular"
+                TvActionButton(text = stringResource(R.string.update_variant_choice, label).let {
+                    if (state.target == variant) "✓ $it" else it
+                }, enabled = canChange && state.target != variant,
+                    onClick = { updater.setTarget(variant) })
+            }
+        } else {
+            Text(stringResource(R.string.update_variant_preview))
+        }
         if (state.checking) Text(stringResource(R.string.update_checking))
         if (state.checked && offer == null && state.error == null) Text(stringResource(R.string.update_current))
         state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
