@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">サラウンドパススルーを利用できません</string>
+    <string name="fallback_audio_bitstream">AV レシーバーが元の音声を受け付けなかったため、PCM で再生します。</string>
+    <string name="fallback_audio_ac3_title">Dolby 変換に失敗しました</string>
+    <string name="fallback_audio_ac3">代わりにマルチチャンネル PCM で音声を送信します。</string>
+    <string name="fallback_audio_stereo_title">音声をステレオに切り替えました</string>
+    <string name="fallback_audio_stereo">マルチチャンネル出力を開けなかったため、ステレオで再生します。</string>
+    <string name="fallback_audio_channels_title">チャンネル数を調整しました</string>
+    <string name="fallback_audio_channels">指定したチャンネル数を使用できないため、機器の設定に従います。</string>
+    <string name="fallback_video_route_title">映像経路を変更しました</string>
+    <string name="fallback_video_route">GPU の直接経路に失敗したため、互換経路を使用します。</string>
+    <string name="fallback_vulkan_decode_title">Vulkan デコードを利用できません</string>
+    <string name="fallback_vulkan_decode">ハードウェアデコーダーが引き継ぎます。画質は変わりません。</string>
+    <string name="fallback_vulkan_output_title">Vulkan 出力を利用できません</string>
+    <string name="fallback_hdr_title">HDR 処理を調整しました</string>
+    <string name="fallback_hdr">選択した HDR 経路がこの画面に適さないため、代替経路を使用します。</string>
+    <string name="fallback_svp_reduced_title">動き補間を縮小しました</string>
+    <string name="fallback_svp_paused_title">動き補間を一時停止しました</string>
+    <string name="fallback_svp_paused">端末の処理が追いつかないため、中間フレームなしで再生します。</string>
+    <string name="fallback_game_transport_title">互換フレーム転送</string>
+    <string name="fallback_game_transport">このコアは直接経路に対応していないため、フレームコピーを使用します。</string>
+    <string name="fallback_game_vulkan_title">Vulkan が起動しませんでした</string>
+    <string name="fallback_game_vulkan">代わりに OpenGL ES でゲームを続行します。</string>
+</resources>

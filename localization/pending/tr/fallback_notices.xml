@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Çevresel ses doğrudan aktarımı kullanılamıyor</string>
+    <string name="fallback_audio_bitstream">Alıcı özgün sesi kabul etmedi; PCM olarak oynatılıyor.</string>
+    <string name="fallback_audio_ac3_title">Dolby dönüştürme başarısız</string>
+    <string name="fallback_audio_ac3">Ses bunun yerine çok kanallı PCM olarak gönderiliyor.</string>
+    <string name="fallback_audio_stereo_title">Ses stereoya geçirildi</string>
+    <string name="fallback_audio_stereo">Çok kanallı çıkış açılamadı; stereo oynatılıyor.</string>
+    <string name="fallback_audio_channels_title">Kanal sayısı ayarlandı</string>
+    <string name="fallback_audio_channels">Zorlanan kanal sayısı burada mümkün değil; cihaz ayarı kullanılıyor.</string>
+    <string name="fallback_video_route_title">Görüntü yolu değişti</string>
+    <string name="fallback_video_route">Doğrudan GPU yolu başarısız oldu; uyumlu yol kullanılıyor.</string>
+    <string name="fallback_vulkan_decode_title">Vulkan kod çözme kullanılamıyor</string>
+    <string name="fallback_vulkan_decode">Donanım kod çözücü devralıyor; görüntü kalitesi aynı kalıyor.</string>
+    <string name="fallback_vulkan_output_title">Vulkan çıkışı kullanılamıyor</string>
+    <string name="fallback_hdr_title">HDR işleme ayarlandı</string>
+    <string name="fallback_hdr">Seçilen HDR yolu bu ekrana uygun değil; alternatif etkin.</string>
+    <string name="fallback_svp_reduced_title">Hareket yumuşatma azaltıldı</string>
+    <string name="fallback_svp_paused_title">Hareket yumuşatma duraklatıldı</string>
+    <string name="fallback_svp_paused">Cihaz yetişemedi; ara kareler olmadan oynatılıyor.</string>
+    <string name="fallback_game_transport_title">Uyumlu kare aktarımı</string>
+    <string name="fallback_game_transport">Bu çekirdek doğrudan yolu desteklemiyor; kare kopyası kullanılıyor.</string>
+    <string name="fallback_game_vulkan_title">Vulkan başlatılamadı</string>
+    <string name="fallback_game_vulkan">Oyun OpenGL ES ile devam ediyor.</string>
+</resources>

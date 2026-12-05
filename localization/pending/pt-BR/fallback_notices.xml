@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Passthrough surround indisponível</string>
+    <string name="fallback_audio_bitstream">O receiver não aceitou o áudio original; reproduzindo em PCM.</string>
+    <string name="fallback_audio_ac3_title">Falha na conversão Dolby</string>
+    <string name="fallback_audio_ac3">O áudio é enviado em PCM multicanal.</string>
+    <string name="fallback_audio_stereo_title">Áudio alterado para estéreo</string>
+    <string name="fallback_audio_stereo">Não foi possível abrir a saída multicanal; reproduzindo em estéreo.</string>
+    <string name="fallback_audio_channels_title">Número de canais ajustado</string>
+    <string name="fallback_audio_channels">O número de canais forçado não é possível aqui; seguindo o dispositivo.</string>
+    <string name="fallback_video_route_title">Rota de imagem alterada</string>
+    <string name="fallback_video_route">A rota direta da GPU falhou; usando a rota compatível.</string>
+    <string name="fallback_vulkan_decode_title">Decodificação Vulkan indisponível</string>
+    <string name="fallback_vulkan_decode">O decodificador de hardware assume; a qualidade de imagem permanece igual.</string>
+    <string name="fallback_vulkan_output_title">Saída Vulkan indisponível</string>
+    <string name="fallback_hdr_title">Processamento HDR ajustado</string>
+    <string name="fallback_hdr">A rota HDR escolhida não é adequada para esta tela; alternativa ativa.</string>
+    <string name="fallback_svp_reduced_title">Suavização de movimento reduzida</string>
+    <string name="fallback_svp_paused_title">Suavização de movimento pausada</string>
+    <string name="fallback_svp_paused">O dispositivo não conseguiu acompanhar; reproduzindo sem quadros intermediários.</string>
+    <string name="fallback_game_transport_title">Transferência de quadros compatível</string>
+    <string name="fallback_game_transport">Este núcleo não suporta a rota direta; usando uma cópia dos quadros.</string>
+    <string name="fallback_game_vulkan_title">Vulkan não iniciou</string>
+    <string name="fallback_game_vulkan">O jogo continua com OpenGL ES.</string>
+</resources>

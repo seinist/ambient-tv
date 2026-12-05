@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Sortie directe surround indisponible</string>
+    <string name="fallback_audio_bitstream">L’amplificateur n’a pas accepté l’audio original ; lecture en PCM.</string>
+    <string name="fallback_audio_ac3_title">Échec de la conversion Dolby</string>
+    <string name="fallback_audio_ac3">Le son est transmis en PCM multicanal à la place.</string>
+    <string name="fallback_audio_stereo_title">Passage du son en stéréo</string>
+    <string name="fallback_audio_stereo">Impossible d’ouvrir la sortie multicanal ; lecture en stéréo.</string>
+    <string name="fallback_audio_channels_title">Nombre de canaux ajusté</string>
+    <string name="fallback_audio_channels">Le nombre de canaux imposé est impossible ici ; les paramètres de l’appareil sont utilisés.</string>
+    <string name="fallback_video_route_title">Chemin d’image modifié</string>
+    <string name="fallback_video_route">Le chemin GPU direct a échoué ; utilisation du chemin compatible.</string>
+    <string name="fallback_vulkan_decode_title">Décodage Vulkan indisponible</string>
+    <string name="fallback_vulkan_decode">Le décodeur matériel prend le relais ; la qualité d’image reste identique.</string>
+    <string name="fallback_vulkan_output_title">Sortie Vulkan indisponible</string>
+    <string name="fallback_hdr_title">Traitement HDR ajusté</string>
+    <string name="fallback_hdr">Le chemin HDR choisi ne convient pas à cet écran ; alternative active.</string>
+    <string name="fallback_svp_reduced_title">Fluidification des mouvements réduite</string>
+    <string name="fallback_svp_paused_title">Fluidification des mouvements suspendue</string>
+    <string name="fallback_svp_paused">L’appareil n’a pas pu suivre ; lecture sans images intermédiaires.</string>
+    <string name="fallback_game_transport_title">Transfert d’images compatible</string>
+    <string name="fallback_game_transport">Ce cœur d’émulation ne prend pas en charge le chemin direct ; utilisation d’une copie des images.</string>
+    <string name="fallback_game_vulkan_title">Vulkan n’a pas démarré</string>
+    <string name="fallback_game_vulkan">Le jeu continue avec OpenGL ES.</string>
+</resources>

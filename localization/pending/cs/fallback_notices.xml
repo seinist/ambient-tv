@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Přímý průchod prostorového zvuku nedostupný</string>
+    <string name="fallback_audio_bitstream">Receiver nepřijal původní zvuk; přehrává se jako PCM.</string>
+    <string name="fallback_audio_ac3_title">Převod Dolby selhal</string>
+    <string name="fallback_audio_ac3">Zvuk se místo toho odesílá jako vícekanálové PCM.</string>
+    <string name="fallback_audio_stereo_title">Zvuk přepnut na stereo</string>
+    <string name="fallback_audio_stereo">Vícekanálový výstup se nepodařilo otevřít; přehrává se stereo.</string>
+    <string name="fallback_audio_channels_title">Počet kanálů upraven</string>
+    <string name="fallback_audio_channels">Vynucený počet kanálů zde není možný; použije se nastavení zařízení.</string>
+    <string name="fallback_video_route_title">Změněna cesta obrazu</string>
+    <string name="fallback_video_route">Přímá cesta GPU selhala; používá se kompatibilní cesta.</string>
+    <string name="fallback_vulkan_decode_title">Dekódování Vulkan nedostupné</string>
+    <string name="fallback_vulkan_decode">Přebírá hardwarový dekodér; kvalita obrazu zůstává stejná.</string>
+    <string name="fallback_vulkan_output_title">Výstup Vulkan nedostupný</string>
+    <string name="fallback_hdr_title">Zpracování HDR upraveno</string>
+    <string name="fallback_hdr">Zvolená cesta HDR není pro tuto obrazovku vhodná; aktivní je alternativa.</string>
+    <string name="fallback_svp_reduced_title">Vyhlazování pohybu omezeno</string>
+    <string name="fallback_svp_paused_title">Vyhlazování pohybu pozastaveno</string>
+    <string name="fallback_svp_paused">Zařízení nestíhalo; přehrává se bez mezisnímků.</string>
+    <string name="fallback_game_transport_title">Kompatibilní přenos snímků</string>
+    <string name="fallback_game_transport">Toto jádro nepodporuje přímou cestu; používá se kopie snímků.</string>
+    <string name="fallback_game_vulkan_title">Vulkan se nespustil</string>
+    <string name="fallback_game_vulkan">Hra pokračuje s OpenGL ES.</string>
+</resources>

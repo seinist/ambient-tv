@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Surround-passthrough niet beschikbaar</string>
+    <string name="fallback_audio_bitstream">De receiver accepteerde het oorspronkelijke geluid niet; afspelen als PCM.</string>
+    <string name="fallback_audio_ac3_title">Dolby-conversie mislukt</string>
+    <string name="fallback_audio_ac3">Audio wordt in plaats daarvan als meerkanaals PCM verzonden.</string>
+    <string name="fallback_audio_stereo_title">Audio overgeschakeld naar stereo</string>
+    <string name="fallback_audio_stereo">Meerkanaalsuitvoer kon niet worden geopend; afspelen in stereo.</string>
+    <string name="fallback_audio_channels_title">Aantal kanalen aangepast</string>
+    <string name="fallback_audio_channels">Het geforceerde aantal kanalen is hier niet mogelijk; de apparaatinstelling wordt gevolgd.</string>
+    <string name="fallback_video_route_title">Beeldroute gewijzigd</string>
+    <string name="fallback_video_route">De directe GPU-route is mislukt; de compatibele route wordt gebruikt.</string>
+    <string name="fallback_vulkan_decode_title">Vulkan-decodering niet beschikbaar</string>
+    <string name="fallback_vulkan_decode">De hardwaredecoder neemt het over; beeldkwaliteit blijft gelijk.</string>
+    <string name="fallback_vulkan_output_title">Vulkan-uitvoer niet beschikbaar</string>
+    <string name="fallback_hdr_title">HDR-verwerking aangepast</string>
+    <string name="fallback_hdr">De gekozen HDR-route past niet bij dit scherm; alternatief actief.</string>
+    <string name="fallback_svp_reduced_title">Bewegingsvervloeiing verminderd</string>
+    <string name="fallback_svp_paused_title">Bewegingsvervloeiing gepauzeerd</string>
+    <string name="fallback_svp_paused">Het apparaat kon het tempo niet bijhouden; afspelen zonder tussenframes.</string>
+    <string name="fallback_game_transport_title">Compatibele frameoverdracht</string>
+    <string name="fallback_game_transport">Deze core ondersteunt de directe route niet; een framekopie wordt gebruikt.</string>
+    <string name="fallback_game_vulkan_title">Vulkan is niet gestart</string>
+    <string name="fallback_game_vulkan">De game gaat verder met OpenGL ES.</string>
+</resources>
