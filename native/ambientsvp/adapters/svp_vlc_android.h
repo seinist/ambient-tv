@@ -22,7 +22,7 @@ typedef struct {
 } SvpRecycle;
 static void svp_recycle_unref(SvpRecycle *r)
 {
-    if (r && atomic_fetch_sub(&r->refs,1)==1) { dlclose(r->lib);free(r); }
+    if (r && atomic_fetch_sub(&r->refs,1)==1) { if (r->lib) dlclose(r->lib);free(r); }
 }
 typedef struct {
     SvpApi api;
@@ -150,7 +150,7 @@ static void svp_android_close(filter_t *f)
         // Rare stuck driver: keep native callbacks and retained input
         // picture references alive. Never unload in-flight Vulkan code.
         msg_Warn(f,"SVP Android compositor stream did not retire; retaining native library");
-    } else dlclose(s->api.lib);
+    } else svp_unload(&s->api);
     svp_recycle_unref(s->recycle);s->recycle=NULL;
     vlc_video_context_Release(f->vctx_out);f->vctx_out=NULL;
 }
@@ -302,9 +302,9 @@ static int svp_android_open(filter_t *f)
     if (!s) return VLC_ENOMEM;
     s->source=(double)v->i_frame_rate/v->i_frame_rate_base;
     s->target=var_InheritFloat(f,"ambientsvp-fps");
-    if (!(s->target>s->source && s->target/s->source<=SVP_ANDROID_PHASES) || !svp_load(&s->api))
+    if (!(s->target>s->source && s->target/s->source<=SVP_ANDROID_PHASES) || !ambient_vlc_svp_load(&s->api))
         return VLC_EGENERIC;
-#define LOAD(member) s->member=dlsym(s->api.lib,"ambient_svp_android_stream_" #member);if(!s->member) goto fail
+#define LOAD(member) s->member=svp_symbol(&s->api,"ambient_svp_android_stream_" #member);if(!s->member) goto fail
     LOAD(create);LOAD(push);LOAD(drain);LOAD(reset);LOAD(destroy);
 #undef LOAD
     s->mode=mode;
@@ -314,18 +314,23 @@ static int svp_android_open(filter_t *f)
         .search=var_InheritInteger(f,"ambientsvp-search"),.artifacts=var_InheritInteger(f,"ambientsvp-artifacts"),
         .scene=var_InheritInteger(f,"ambientsvp-scene"),.algorithm=var_InheritInteger(f,"ambientsvp-algo")};
     AmbientSvpAndroidStream *(*create_quality)(uint32_t,uint32_t,uint32_t,const AmbientSvpQuality *)=
-        dlsym(s->api.lib,"ambient_svp_android_stream_create_quality");
+        svp_symbol(&s->api,"ambient_svp_android_stream_create_quality");
     if(!create_quality)goto fail;
     s->stream=create_quality(v->i_visible_width,v->i_visible_height,mode,&quality);
     s->extended=ambient_svp_quality_extended(&quality);
     if (!s->stream) goto fail;
     // Optional ABI extension: older engines retain the fresh-buffer path.
-    s->lease_output=dlsym(s->api.lib,"ambient_svp_android_stream_lease_output");
+    s->lease_output=svp_symbol(&s->api,"ambient_svp_android_stream_lease_output");
     if (s->lease_output) {
         SvpRecycle *r=calloc(1,sizeof(*r));
         if (r) {
-            r->lib=dlopen("libambientsvp.so",RTLD_NOW|RTLD_LOCAL);
-            if (r->lib) r->release=dlsym(r->lib,"ambient_svp_android_output_release");
+            if (s->api.borrowed_resolve) {
+                // Host retains its mapping until process exit, including outstanding picture leases.
+                r->release=svp_symbol(&s->api,"ambient_svp_android_output_release");
+            } else {
+                r->lib=dlopen("libambientsvp.so",RTLD_NOW|RTLD_LOCAL);
+                if (r->lib) r->release=dlsym(r->lib,"ambient_svp_android_output_release");
+            }
             if (r->release) { atomic_init(&r->refs,1);s->recycle=r; }
             else { if (r->lib) dlclose(r->lib);free(r); }
         }
@@ -338,6 +343,6 @@ static int svp_android_open(filter_t *f)
     msg_Info(f,"SVP Android AImageReader -> Vulkan -> SurfaceControl %.3f -> %.3f",s->source,s->target);
     return VLC_SUCCESS;
 fail:
-    dlclose(s->api.lib);return VLC_EGENERIC;
+    svp_unload(&s->api);return VLC_EGENERIC;
 }
 #endif

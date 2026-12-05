@@ -6,6 +6,7 @@
 #include <string.h>
 typedef struct {
     void *lib;
+    void *(*borrowed_resolve)(const char *name);
     AmbientSvp *(*create)(const AmbientSvpConfig *);
     void (*destroy)(AmbientSvp *);
     int (*reset)(AmbientSvp *);
@@ -24,6 +25,44 @@ typedef struct {
     int (*prepare_poll)(AmbientSvpPrepare *, AmbientSvp **);
     void (*prepare_cancel)(AmbientSvpPrepare *);
 } SvpApi;
+/* Owned mappings may be closed; borrowed host mappings live for the process. */
+static inline void *svp_symbol(const SvpApi *api, const char *name) {
+    return api->borrowed_resolve ? api->borrowed_resolve(name) :
+        (api->lib ? dlsym(api->lib, name) : NULL);
+}
+static inline void svp_unload(SvpApi *api) {
+    if (api->lib) dlclose(api->lib);
+    memset(api, 0, sizeof(*api));
+}
+static inline int svp_bind(SvpApi *api) {
+    uint32_t (*abi)(void) = svp_symbol(api, "ambient_svp_abi");
+#define SVP_LOAD(name) api->name = svp_symbol(api, "ambient_svp_" #name); if (!api->name) goto fail
+    SVP_LOAD(create); SVP_LOAD(destroy); SVP_LOAD(push); SVP_LOAD(receive);
+    SVP_LOAD(reset);
+    SVP_LOAD(stats); SVP_LOAD(bypass); SVP_LOAD(enabled);
+#undef SVP_LOAD
+    if (!abi || abi() != AMBIENTSVP_ABI) goto fail;
+    /* Optional on older ABI-compatible engines; retain legacy packed path. */
+    api->push_fill = svp_symbol(api, "ambient_svp_push_fill");
+    api->ready = svp_symbol(api, "ambient_svp_ready");
+    api->settled = svp_symbol(api, "ambient_svp_settled");
+    api->receive_visit = svp_symbol(api, "ambient_svp_receive_visit");
+    api->push_ahardwarebuffer = svp_symbol(api, "ambient_svp_push_ahardwarebuffer");
+    api->receive_ahardwarebuffer = svp_symbol(api, "ambient_svp_receive_ahardwarebuffer");
+#if defined(__ANDROID__) && defined(RTLD_NODELETE)
+    api->prepare_start = svp_symbol(api, "ambient_svp_prepare_start");
+    api->prepare_poll = svp_symbol(api, "ambient_svp_prepare_poll");
+    api->prepare_cancel = svp_symbol(api, "ambient_svp_prepare_cancel");
+    if (!api->prepare_start || !api->prepare_poll || !api->prepare_cancel) {
+        api->prepare_start = NULL;
+        api->prepare_poll = NULL;
+        api->prepare_cancel = NULL;
+    }
+#endif
+    return 1;
+fail:
+    svp_unload(api); return 0;
+}
 static inline int svp_load(SvpApi *api) {
     int flags = RTLD_NOW | RTLD_LOCAL;
 #if defined(__ANDROID__) && defined(RTLD_NODELETE)
@@ -33,33 +72,13 @@ static inline int svp_load(SvpApi *api) {
 #endif
     api->lib = dlopen("libambientsvp.so", flags);
     if (!api->lib) return 0;
-    uint32_t (*abi)(void) = dlsym(api->lib, "ambient_svp_abi");
-#define SVP_LOAD(name) api->name = dlsym(api->lib, "ambient_svp_" #name); if (!api->name) goto fail
-    SVP_LOAD(create); SVP_LOAD(destroy); SVP_LOAD(push); SVP_LOAD(receive);
-    SVP_LOAD(reset);
-    SVP_LOAD(stats); SVP_LOAD(bypass); SVP_LOAD(enabled);
-#undef SVP_LOAD
-    if (!abi || abi() != AMBIENTSVP_ABI) goto fail;
-    /* Optional on older ABI-compatible engines; retain legacy packed path. */
-    api->push_fill = dlsym(api->lib, "ambient_svp_push_fill");
-    api->ready = dlsym(api->lib, "ambient_svp_ready");
-    api->settled = dlsym(api->lib, "ambient_svp_settled");
-    api->receive_visit = dlsym(api->lib, "ambient_svp_receive_visit");
-    api->push_ahardwarebuffer = dlsym(api->lib, "ambient_svp_push_ahardwarebuffer");
-    api->receive_ahardwarebuffer = dlsym(api->lib, "ambient_svp_receive_ahardwarebuffer");
-#if defined(__ANDROID__) && defined(RTLD_NODELETE)
-    api->prepare_start = dlsym(api->lib, "ambient_svp_prepare_start");
-    api->prepare_poll = dlsym(api->lib, "ambient_svp_prepare_poll");
-    api->prepare_cancel = dlsym(api->lib, "ambient_svp_prepare_cancel");
-    if (!api->prepare_start || !api->prepare_poll || !api->prepare_cancel) {
-        api->prepare_start = NULL;
-        api->prepare_poll = NULL;
-        api->prepare_cancel = NULL;
-    }
-#endif
-    return 1;
-fail:
-    dlclose(api->lib); memset(api, 0, sizeof(*api)); return 0;
+    return svp_bind(api);
+}
+static inline int svp_load_borrowed(SvpApi *api, void *(*resolve)(const char *)) {
+    if (!resolve) return 0;
+    memset(api, 0, sizeof(*api));
+    api->borrowed_resolve = resolve;
+    return svp_bind(api);
 }
 static inline void svp_cancel_preparation(SvpApi *api, AmbientSvpPrepare **job) {
     if (*job) { api->prepare_cancel(*job); *job = NULL; }

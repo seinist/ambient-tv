@@ -37,7 +37,7 @@ static void svp_hdr_close(filter_t *f)
     }
     svp_hdr_flush(f);
     ambient_svp_scene_config_release(s->scene);s->scene=NULL;
-    dlclose(s->api.lib);
+    svp_unload(&s->api);
     vlc_video_context_Release(f->vctx_out);f->vctx_out=NULL;
 }
 // Match the actual AHB import contract, not every nominal SDR transfer.
@@ -204,7 +204,7 @@ static int svp_android_open(filter_t *f)
     if(!s)return VLC_ENOMEM;
     s->source=(double)v->i_frame_rate/v->i_frame_rate_base;
     s->target=var_InheritFloat(f,"ambientsvp-fps");
-    if(!(s->target>s->source&&s->target/s->source<=8)||!svp_load(&s->api))return VLC_EGENERIC;
+    if(!(s->target>s->source&&s->target/s->source<=8)||!ambient_vlc_svp_load(&s->api))return VLC_EGENERIC;
     s->quality=(AmbientSvpQuality){.preset=var_InheritInteger(f,"ambientsvp-preset"),
         .block=var_InheritInteger(f,"ambientsvp-block"),.overlap=var_InheritInteger(f,"ambientsvp-overlap"),
         .pel=var_InheritInteger(f,"ambientsvp-pel"),.search=var_InheritInteger(f,"ambientsvp-search"),
@@ -217,7 +217,7 @@ static int svp_android_open(filter_t *f)
         char *key=var_InheritString(f,"ambientsvp-hdr-key");
         s->scene=ambient_svp_scene_config_new(mode,s->source,s->target,plan,cache,key);
         free(plan);free(cache);free(key);
-        if(!s->scene){dlclose(s->api.lib);return VLC_EGENERIC;}
+        if(!s->scene){svp_unload(&s->api);return VLC_EGENERIC;}
     }
     f->p_sys=s;f->vctx_out=f->vctx_in;vlc_video_context_Hold(f->vctx_out);
     f->fmt_out.video.i_frame_rate=llround(s->target*1000.0);

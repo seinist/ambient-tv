@@ -402,6 +402,10 @@ Java_com_ambient_tv_ui_player_backend_VulkanNativeProbe_sharedVlcFunctions(
             AMBIENT_BIND(push); AMBIENT_BIND(receive); AMBIENT_BIND(stats);
             AMBIENT_BIND(bypass); AMBIENT_BIND(enabled);
 #undef AMBIENT_BIND
+            candidate.resolve = +[](const char *name) -> void * {
+                if (!name || strncmp(name, "ambient_svp_", 12) != 0) return nullptr;
+                return svpHandle ? dlsym(svpHandle, name) : nullptr;
+            };
             if (ambient_shared_svp_valid(&candidate)) {
                 shared = candidate;
                 svpHandle = handle;
