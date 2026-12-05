@@ -95,6 +95,9 @@ jobs:
         run: |
           set -euo pipefail
           dir="app/src/main/jniLibs/$SVP_ABIS"
+          expected_svp_hash="$(bash scripts/prepare_svp_sources.sh --hash mpv)"
+          test -s "$dir/.svp-mpv"
+          test "$(cat "$dir/.svp-mpv")" = "$expected_svp_hash"
           for lib in libmpv.so libambientmpv.so libambientsvp.so libavcodec.so libavfilter.so; do
             test -s "$dir/$lib"
             readelf -h "$dir/$lib" | grep -F "$ELF_MACHINE" > /dev/null
