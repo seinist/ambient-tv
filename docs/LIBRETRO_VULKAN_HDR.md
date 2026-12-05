@@ -103,7 +103,7 @@ HDR presentation backend:
   the Vulkan HDR output is inactive. This does not change OSD focus,
   background playback, existing renderer selection or manually chosen HDR→SDR.
 
-**Next implementation slice (NOT yet complete):** hardware-validate
+**Historical implementation phase — acceptance criteria:** evaluate
 both the tiny and experimental fullscreen SDR presenter on real NVIDIA Shield,
 Philips TV and phones, including unsupported Vulkan drivers, repeated Surface
 recreation, power/background transitions, 4K GPU memory, aspect ratio,

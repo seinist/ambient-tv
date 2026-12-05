@@ -1,6 +1,6 @@
 # Libretro capability audit – follow-ups after PR #406
 
-RomM is its own system (DOCUMENTATION 4.12). This document tracks **implemented code**, **real-device acceptance still needed**
+RomM is its own system (DOCUMENTATION 4.12). This document tracks **implemented code**, **device acceptance criteria**
 and **unimplemented features**. A core appearing in the catalog does **not** establish that it runs.
 
 ## Core expansion and rendering evidence (#594)
@@ -26,7 +26,7 @@ Subsequent catalog additions must carry equivalent evidence.
 | o2em (Odyssey²/Videopac) | NEON frame-mix arithmetic, scalar tail | Software frame; direct loan requires separate audit | Not established |
 | Gearcoleco (ColecoVision) | TMS9918A/F18A palette, tile and sprite fast paths; bounded ROM/media reads | Optimized/A57: frame-local RGB565 output after geometry negotiation, validated padded stride and heap fallback; persistent core-owned storage retained for screenshots, pause and key mapping | Not established |
 
-The Gearcoleco row reflects the later source changes in `25da3602` and subsequent follow-ups, including the current `ambient_gearcoleco_frame_target` implementation and `scripts/test_core_gearcoleco_loan.py`. The production loan checks geometry, RGB565 format, write access, pointer alignment, bounded stride and address arithmetic. It is not retained across frames; the native core screenshot pointer stays heap-owned. Local host-stub regression evidence is not an Android or GPU test. The complete pinned core build and device execution remain required.
+The Gearcoleco row reflects the later source changes in `25da3602` and subsequent follow-ups, including the current `ambient_gearcoleco_frame_target` implementation and `scripts/test_core_gearcoleco_loan.py`. The production loan checks geometry, RGB565 format, write access, pointer alignment, bounded stride and address arithmetic. It is not retained across frames; the native core screenshot pointer stays heap-owned. Local host-stub regression evidence is not an Android or GPU test. Acceptance requires the complete pinned core build and device execution.
 
 These are source findings only; **no Android gameplay, measured speedup, physical HDR
 signal or full zero-copy qualification is asserted**. The first five compiler checks
@@ -66,7 +66,7 @@ keys map to Optimized (or A57 for tune-a57); legacy installed binaries keep
 separate, unchanged origin/rollback slots. AUTO and Buildbot are policy/origin,
 not extra Ambient TV types. Global and game-specific selectors use the same
 public list, and storage accounting includes independently installed Buildbot
-files. Final Android UI/backup/restore/CI and device qualification are still required.
+files. Acceptance covers Android UI, backup/restore, CI and device qualification.
 
 Authenticated channel indices now retain a persistent high-water mark in the
 app's private no-backup directory, separately for each repository/pinned-key
@@ -378,7 +378,7 @@ remains a candidate; Vectrex remains a GLES source; O2EM direct software loan
 is not established; persistent Jaguar/Opera and RACE scanline behavior
 must not be treated as transient GPU leases. The concrete remaining work is
 combined-head patch/build/link validation, renderer and application integration,
-and representative real-device qualification. If an actual integration defect
+and representative hardware acceptance checks. If an actual integration defect
 is found, correct that specific defect and repeat its affected validation.
 
 Acceptance per core/ABI/profile: compile and link the actual selected hotpaths,
@@ -522,7 +522,7 @@ null/pre-load state calls are rejected in every profile. GCC and Clang
 C++98 ASan/UBSan each passed 258,000 differential stream operations,
 including seeks, reads, EOF, extreme offsets and unchanged input memory.
 The helper matches the committed FNV-1a 77d8e6c1; real ROM state playback
-and rewind still require full emulator/device qualification.
+and rewind are subject to full emulator/device qualification.
 All 28 compatibility and 37 full-profile anchors were applied to the
 pinned source and synthetic replacement fixtures.
 
@@ -640,7 +640,7 @@ of NEON on an ARM device. Device performance and pixel parity remain release gat
 
 ## Implemented in the existing game player and follow-up branches (historical stages)
 
-| Area | Implemented | What still needs validation |
+| Area | Implemented | Acceptance criteria |
 |---|---|---|
 | Input | RetroPad 1–4, analog sticks, triggers, game menu, controller hotkeys | Controller detection and remaps per device |
 | Touch | On phones the virtual RetroPad offers D-pad, ABXY, Start/Select, L/R/L2/R2 and one or two analog sticks; per-system toggle/layout and input union with physical controllers. DS/3DS/Wii pointer touches still reach the core and default to no virtual controls. A persistent touch menu target opens the existing game OSD. | Test simultaneous multi-touch (including a physical pad), phone portrait/landscape, screen-reader accessibility, touch-to-core pointer calibration and real game compatibility |

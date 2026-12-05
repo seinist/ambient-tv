@@ -23,7 +23,7 @@ This is GPU-resident transport, not a promise of zero GPU-side writes or
 allocations. The RGB bridge cannot supply independent YUV planes. A separate experimental native plane bridge handles eligible explicit NV12/P010 buffers. CPU filters and incompatible formats still use copy-back. Native Vulkan BWDIF and explicitly supported dynamic HDR have separate experimental routes.
 Standard SVP and the experimental SVP-specific choice remain available under Auto. The SVP editor explains when Output overrides it.
 
-Device validation (not a measured result): use exact new native libraries,
+Device acceptance procedure (not a measurement): use exact new native libraries,
 compare 1080p and 2160p SDR/HDR10/HLG at 24/30/60 fps, compare Auto/Prefer/
 Copy-back using Stats for Nerds and logs, check source colors, crop, seek,
 pause, subtitle selection, renderer switch, filter toggles and live streams.
@@ -164,11 +164,11 @@ Mixed HDR10+ overlap options are validated using the authored ellipse geometry i
 
 The raw HDR/EL AHB importer checks a lossless MediaCodec microsecond timestamp and exact AImage nanosecond timestamp. Independent FEL roles, Vulkan format, valid dimensions, non-interlaced sources and absence of nested EL are checked before pairing. Separate tracks require exactly one RPU across the pair; interleaved streams retain the BL-only RPU contract. SVP source scheduling retains the exact imported pair timestamp contract; native software pairing keeps its existing tolerance. Unsupported residual mappings and device-specific resource failures remain fallback cases. The pinned FFmpeg/libplacebo reconstruction supports linear deadzone NLQ; extended inverse mapping and unimplemented NLQ methods are not enabled.
 
-The new AV1 regression fixtures include a real 10-bit libaom packet containing four hidden reference pictures and one displayed picture, followed by a show-existing header. The original source was decoded locally using FFmpeg; the test inserts generated Dolby RPU metadata and checks exact per-display side data, byte preservation and reorder handling in the pinned parser. Temporal-layer and ambiguous multi-display fixtures are also included. The pinned parser test, linked Android builds and physical devices remain to be verified in CI and on hardware.
+The new AV1 regression fixtures include a real 10-bit libaom packet containing four hidden reference pictures and one displayed picture, followed by a show-existing header. The original source was decoded locally using FFmpeg; the test inserts generated Dolby RPU metadata and checks exact per-display side data, byte preservation and reorder handling in the pinned parser. Temporal-layer and ambiguous multi-display fixtures are also included. Acceptance evidence consists of the pinned parser test, linked Android builds and physical hardware results; this entry records source changes rather than those results.
 
 ### Additional acceptance criteria
 
-`TEST_MEDIACODEC_DOVI_SPLIT=1` enables the physical separate-track case with `dovi-p7-fel-split.mp4`, requiring independently verified P7 stream grouping and EL-only RPU, plus both native RPU-transfer and resident EL-acquisition evidence. Host regression coverage includes hidden-picture RPUs, timed aggregates, spatial output selection, duplicate/ambiguous geometry and optional per-track RPU association. These additions require successful CI and physical device validation; no successful hardware or linked build result is implied. Direct MediaCodec AHB BWDIF remains disabled because neither coded field flags nor a surface timestamp certify the actual woven field layout.
+`TEST_MEDIACODEC_DOVI_SPLIT=1` enables the physical separate-track case with `dovi-p7-fel-split.mp4`, requiring independently verified P7 stream grouping and EL-only RPU, plus both native RPU-transfer and resident EL-acquisition evidence. Host regression coverage includes hidden-picture RPUs, timed aggregates, spatial output selection, duplicate/ambiguous geometry and optional per-track RPU association. Acceptance criteria for these additions include successful CI and hardware results; source coverage alone does not establish either. Direct MediaCodec AHB BWDIF remains disabled because neither coded field flags nor a surface timestamp certify the actual woven field layout.
 
 
 ### Woven-field verification and FEL residual bounds

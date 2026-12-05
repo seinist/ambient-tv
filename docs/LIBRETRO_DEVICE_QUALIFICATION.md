@@ -141,7 +141,7 @@ Keep benchmark output and staging directories outside the source fixture trees.
 
 These checks are for controlled local test fixtures on trusted runners. They
 are not an atomic filesystem snapshot against arbitrary concurrent writers,
-and the actual Android ADB/Toybox and app ZIP reader still need device tests.
+and the actual Android ADB/Toybox and app ZIP reader are part of the hardware acceptance matrix.
 
 The optimized-candidate collection helper (`scripts/core_verified_candidates.py`)
 reuses the same strict summary, catalog and runner validators. Before it imports

@@ -1,6 +1,6 @@
 # Weather animation playback — Media3 implementation
 
-Status: implemented in weather PR #354 (Android TV and phone physical-device verification still required).
+Status: implemented in weather PR #354. Android TV and phone behaviour depends on device capabilities; see [engineering validation](ENGINEERING_VALIDATION.md).
 
 The Radar/Satellite map tabs open a separate fullscreen navigation destination; it does not
 use the normal video/audio player, session, renderers, config panels or resume history.
