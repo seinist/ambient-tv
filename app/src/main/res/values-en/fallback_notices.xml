@@ -6,6 +6,8 @@
     <string name="fallback_audio_ac3">Audio is sent as multichannel PCM instead.</string>
     <string name="fallback_audio_stereo_title">Audio switched to stereo</string>
     <string name="fallback_audio_stereo">Multichannel output could not open – playing in stereo.</string>
+    <string name="fallback_audio_unavailable_title">Audio output unavailable</string>
+    <string name="fallback_audio_unavailable">No audio output could be opened – playing without sound. Choose an audio track to try again.</string>
     <string name="fallback_audio_channels_title">Channel count adjusted</string>
     <string name="fallback_audio_channels">The forced channel count is not possible here – following the device.</string>
     <string name="fallback_video_route_title">Picture route changed</string>

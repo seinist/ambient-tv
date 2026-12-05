@@ -993,7 +993,7 @@ internal class MpvPlaybackEngine(
         val codec = audioSession.sourceCodec
         val key = com.ambient.tv.ui.player.normalizeSourceCodec(codec) ?: return
         if (!mpvBitstreamCodec(codec) || key in audioSession.codecRejects.current().rejected) return
-        if (!com.ambient.tv.ui.player.AudioOutputFailureMemory.failed(audioSession.effectiveRoute, codec)) return
+        if (!com.ambient.tv.ui.player.AudioOutputFailureMemory.failed(context, audioSession.effectiveRoute, codec)) return
         audioAoInitRetried = true
         audioSession.codecRejects.reject(codec)
         com.ambient.tv.ui.player.logAudioRouteLine("MPV: $key bitstream failed on this output recently; planning PCM")
@@ -2788,6 +2788,9 @@ internal class MpvPlaybackEngine(
         // never re-plan against the outgoing track or a fixed timer.
         audioAoInitRetried = false
         audioDroppedSinceNs = 0L
+        // A track chosen after the output was given up is a request to try audio again.
+        audioOutputAbandoned = false
+        audioOutputMissingSinceMs = 0L
         audioReplanPending = true
     }
     fun selectSubtitle(id: Int?) {
@@ -2957,9 +2960,11 @@ internal class MpvPlaybackEngine(
         bitstreamStartWatch.arm(android.os.SystemClock.elapsedRealtime())
         bitstreamSeekSinceMs = 0L
         bitstreamBlockedProbeAtMs = 0L
+        val (iecRate, iecMask) = mpvIec61937Layout(audioSession.sourceCodec)
+        val iecDirect = com.ambient.tv.ui.player.AudioPassthroughPolicy.iec61937DirectSupport(iecRate, iecMask)
         com.ambient.tv.ui.player.logAudioRouteLine(
             "MPV bitstream start watch armed mode=${plan.mode} codec=${audioSession.sourceCodec ?: "?"} " +
-                "timeout_ms=$MPV_BITSTREAM_START_TIMEOUT_MS")
+                "timeout_ms=$MPV_BITSTREAM_START_TIMEOUT_MS iec61937Direct=${iecDirect ?: "?"}@${iecRate}Hz")
         com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("file-loaded", 0L, ::getPropertyString))
     }
 
@@ -3015,6 +3020,55 @@ internal class MpvPlaybackEngine(
                 recoverAudioOutputFailure("bitstream start timeout", positionMs())
             }
         }
+    }
+
+    private var audioOutputMissingSinceMs = 0L
+    /** Stereo PCM failed too: this playback runs without audio until a track is chosen again. */
+    private var audioOutputAbandoned = false
+
+    /**
+     * Any open, reopen or track switch whose selected audio track never gets an output: mpv has
+     * read what it needs (demuxer idle, no cache wait) and should be playing, but no AO is open,
+     * so its clock and a pending seek never move and the player looks hung. Unlike the bitstream
+     * start watch this also covers PCM and the time after the start. After
+     * [MPV_AUDIO_OUTPUT_MISSING_MS] of continuous evidence it re-plans like a failed AO init
+     * (bitstream → PCM → stereo); when stereo PCM has failed as well, playback continues
+     * without audio instead of hanging.
+     */
+    private fun checkMissingAudioOutput() {
+        val candidate = !audioOutputAbandoned && fileReady && !ended && desiredPlayWhenReady &&
+            !bitstreamStartWatch.armed && !hdrSceneHold.active && dvPrimeTarget == null &&
+            (audioOnly || attached) && !com.ambient.tv.ui.player.PlaybackOutputTransition.active()
+        // Cheapest read first: normally an output is open and nothing else is queried.
+        val missing = candidate && mpvAudioOutputMissing(
+            currentAo = getPropertyString("current-ao"),
+            currentAudioId = { getPropertyString("current-tracks/audio/id") },
+            audioPts = { getPropertyString("audio-pts") },
+            paused = { getPropertyString("pause") == "yes" },
+            waitingForCache = { getPropertyString("paused-for-cache") == "yes" },
+            demuxerIdle = { getPropertyString("demuxer-cache-idle") == "yes" },
+        )
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!missing) {
+            audioOutputMissingSinceMs = 0L
+            return
+        }
+        if (audioOutputMissingSinceMs == 0L) audioOutputMissingSinceMs = now
+        val waited = now - audioOutputMissingSinceMs
+        if (waited < MPV_AUDIO_OUTPUT_MISSING_MS) return
+        audioOutputMissingSinceMs = 0L
+        com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("no-output", waited, ::getPropertyString))
+        com.ambient.tv.diagnostics.DiagnosticLog.error("playback",
+            "MPV audio output did not open within ${waited / 1000} s " +
+                "(codec=${audioSession.sourceCodec ?: "?"}, mode=${audioSession.outputPlan().mode}, stereo=${audioSession.forceStereoPcm})")
+        if (!audioSession.forceStereoPcm) {
+            recoverAudioOutputFailure("no audio output", positionMs())
+            return
+        }
+        audioOutputAbandoned = true
+        com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output unavailable even as stereo PCM; continuing without audio")
+        setProperty("aid", "no")
+        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_UNAVAILABLE, url)
     }
 
     private var outputRateLoggedAtMs = 0L
@@ -3094,6 +3148,7 @@ internal class MpvPlaybackEngine(
         syncSdrSurface()
         checkExpectedPicture()
         checkBitstreamStart()
+        checkMissingAudioOutput()
         logOutputRate()
         if (!vulkanOutputReported && acceleration.vulkan && attached && fileReady &&
             getPropertyString("current-vo") == "gpu-next" && outputPixelFormat() != null) {
@@ -3446,7 +3501,7 @@ internal class MpvPlaybackEngine(
         } else if (!audioAoInitRetried && mpvBitstreamCodec(codec)) {
             audioAoInitRetried = true
             audioSession.codecRejects.reject(codec)
-            com.ambient.tv.ui.player.AudioOutputFailureMemory.record(audioSession.effectiveRoute, codec)
+            com.ambient.tv.ui.player.AudioOutputFailureMemory.record(context, audioSession.effectiveRoute, codec)
             com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output failed ($cause); " +
                 "no bitstream for $codec in this playback, re-planning")
             com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, url)
@@ -4271,8 +4326,40 @@ internal fun mpvAudioOutputDropped(selectedAid: String?, currentAudioId: String?
     hasVideoTracks && hasAudioTracks && selectedAid != null && selectedAid != "no" && selectedAid != "false" &&
         currentAudioId.isNullOrBlank()
 
+/** Continuous time a selected audio track may stay without an output while mpv has its data. */
+internal const val MPV_AUDIO_OUTPUT_MISSING_MS = 5_000L
+
+/**
+ * mpv should be producing audio but has no output: a track is active, no audio has been played
+ * since it was (re)initialised, mpv is not paused and not waiting for its cache, and the demuxer
+ * has stopped reading because it has what it needs. A healthy open has its AO before the first
+ * FILE_LOADED poll; track switches reopen it within a second. An audio track that has ended
+ * keeps its last audio-pts, so it never counts. Lazy reads keep the normal case (an open AO)
+ * to one property read.
+ */
+internal fun mpvAudioOutputMissing(
+    currentAo: String?,
+    currentAudioId: () -> String?,
+    audioPts: () -> String?,
+    paused: () -> Boolean,
+    waitingForCache: () -> Boolean,
+    demuxerIdle: () -> Boolean,
+): Boolean = currentAo.isNullOrBlank() && !currentAudioId().isNullOrBlank() && audioPts().isNullOrBlank() &&
+    !paused() && !waitingForCache() && demuxerIdle()
+
 /** Sustained time without audio output before [mpvAudioOutputDropped] counts (track switches are shorter). */
 internal const val MPV_AUDIO_DROP_CONFIRM_NS = 1_500_000_000L
+
+/**
+ * Rate and channel mask of the IEC61937 stream mpv's AudioTrack opens for [codec]
+ * (mpv-audiotrack-passthrough.patch): TrueHD and DTS-HD MA as 8 x 192 kHz HBR, E-AC-3 and
+ * DTS-HD at 192 kHz stereo, AC-3 and DTS at 48 kHz stereo.
+ */
+internal fun mpvIec61937Layout(codec: String?): Pair<Int, Int> = when (codec?.lowercase()) {
+    "truehd", "mlp" -> 192_000 to android.media.AudioFormat.CHANNEL_OUT_7POINT1_SURROUND
+    "eac3", "dtshd", "dts-hd" -> 192_000 to android.media.AudioFormat.CHANNEL_OUT_STEREO
+    else -> 48_000 to android.media.AudioFormat.CHANNEL_OUT_STEREO
+}
 
 /** Codecs MPV may send as bitstream (passthrough, DTS core, local AC3 plan). */
 internal fun mpvBitstreamCodec(codec: String?): Boolean =

@@ -23,7 +23,8 @@ data class DecoderCapability(
  * Facts about this device that do not change while it runs: the GPU APIs, hardware decoders,
  * display and CPU architecture. The audio output is deliberately not part of it: what a
  * soundbar or receiver accepts changes when it is switched on, so audio stays a live check
- * per playback ([com.ambient.tv.ui.player.AudioOutputFailureMemory]).
+ * per playback, plus failures remembered per output signature
+ * ([com.ambient.tv.ui.player.AudioOutputFailureMemory]).
  */
 data class DeviceCapabilityProfile(
     val fingerprint: String,

@@ -66,6 +66,30 @@ object AudioPassthroughPolicy {
         }
     }
 
+    /**
+     * Android's answer whether an IEC61937 stream (what mpv and VLC send for a bitstream) can
+     * play directly at [sampleRate] with [channelMask]. Media3 sends the native encoding instead,
+     * so a route can pass E-AC-3 for Media3 and still reject mpv's IEC61937. Diagnostic only:
+     * null below API 29 or when Android cannot answer.
+     */
+    fun iec61937DirectSupport(sampleRate: Int, channelMask: Int): Boolean? {
+        if (android.os.Build.VERSION.SDK_INT < 29) return null
+        return runCatching {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                .build()
+            val format = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_IEC61937)
+                .setSampleRate(sampleRate)
+                .setChannelMask(channelMask)
+                .build()
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                AudioManager.getDirectPlaybackSupport(format, attrs) != AudioManager.DIRECT_PLAYBACK_NOT_SUPPORTED
+            } else @Suppress("DEPRECATION") AudioTrack.isDirectPlaybackSupported(format, attrs)
+        }.getOrNull()
+    }
+
     private fun routeSupportsDirectEncoding(context: Context, encoding: Int): AudioPassthroughDecision {
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)

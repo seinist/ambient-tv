@@ -6,6 +6,8 @@
     <string name="fallback_audio_ac3">Ton wird stattdessen als Mehrkanal-PCM ausgegeben.</string>
     <string name="fallback_audio_stereo_title">Ton auf Stereo umgestellt</string>
     <string name="fallback_audio_stereo">Mehrkanalton ließ sich nicht öffnen – Ausgabe in Stereo.</string>
+    <string name="fallback_audio_unavailable_title">Keine Tonausgabe</string>
+    <string name="fallback_audio_unavailable">Es ließ sich keine Tonausgabe öffnen – Wiedergabe ohne Ton. Eine Tonspur wählen, um es erneut zu versuchen.</string>
     <string name="fallback_audio_channels_title">Kanalzahl angepasst</string>
     <string name="fallback_audio_channels">Erzwungene Kanalzahl geht hier nicht – folgt dem Gerät.</string>
     <string name="fallback_video_route_title">Bildweg umgestellt</string>
