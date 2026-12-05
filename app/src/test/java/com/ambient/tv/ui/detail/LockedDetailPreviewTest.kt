@@ -97,6 +97,33 @@ class LockedDetailPreviewTest {
         back.assertIsFocused()
     }
 
+    @Test fun networkReturnFallsBackToRetryWhenWakeActionDisappears() {
+        val canWake = mutableStateOf(true)
+        NetworkOverview.publish(ConnectivityOverview(NetworkStatus(NetworkTransport.WIFI, internet = true)))
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalHandheldUi provides false,
+                LocalClockSettings provides ClockSettings(display = ClockSettings.DISPLAY_OFF),
+                LocalConnectionStatusUi provides ConnectionStatusUiState(),
+            ) {
+                AmbientTvTheme {
+                    LockedDetailPreview(item(), checking = false, removed = false, canWake = canWake.value,
+                        onRetry = {}, onBack = {}, onOpenSettings = {}, onPlayWhenReady = {})
+                }
+            }
+        }
+        rule.waitForIdle()
+        val wake = rule.onNode(hasText(rule.activity.getString(R.string.offline_wake)) and hasClickAction())
+        wake.performSemanticsAction(SemanticsActions.RequestFocus)
+        wake.assertIsFocused()
+        val network = rule.onNodeWithTag("network-status-icon")
+        network.performSemanticsAction(SemanticsActions.RequestFocus)
+        network.assertIsFocused()
+        rule.runOnIdle { canWake.value = false }
+        network.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        rule.onNode(hasText(rule.activity.getString(R.string.offline_detail_retry)) and hasClickAction()).assertIsFocused()
+    }
+
     @Test fun cachedMetadataIsReadableButNoPlaybackPeopleOrCollectionActionsExist() {
         val checking = mutableStateOf(false)
         var retries = 0

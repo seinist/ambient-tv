@@ -51,7 +51,7 @@ class CompactPlaybackFooterTest {
     private var chosen by mutableStateOf("advanced")
     private var backCount = 0
 
-    private fun mount(value: String = "Erweitert", rows: Int = 1) {
+    private fun mount(value: String = "Erweitert", rows: Int = 1, simpleRows: Int = rows) {
         rule.setContent {
             // The compact selector is used by player-owned settings panels. Model that
             // actual host here; the standalone drawer entrance/exit is covered separately.
@@ -75,7 +75,7 @@ class CompactPlaybackFooterTest {
                             )
                         },
                     ) {
-                        repeat(rows) { index ->
+                        repeat(if (chosen == "simple") simpleRows else rows) { index ->
                             TvActionButton("Video $index", onClick = {}, modifier = Modifier.fillMaxWidth()
                                 .height(60.dp).testTag("setting:$index"))
                         }
@@ -106,6 +106,8 @@ class CompactPlaybackFooterTest {
         level().assertIsFocused()
         press(AndroidKeyEvent.KEYCODE_DPAD_LEFT)
         level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT, repeat = 1)
+        level().assertIsFocused()
         press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
         back().assertIsFocused()
         press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
@@ -128,6 +130,7 @@ class CompactPlaybackFooterTest {
         press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
         scrollbar.assertIsFocused()
         press(AndroidKeyEvent.KEYCODE_DPAD_LEFT)
+        setting(0).assertIsFocused()
         // The last row is composed in the regular scroll column; requesting its focus
         // brings it into view without changing the panel's footer state.
         setting(23).performSemanticsAction(SemanticsActions.RequestFocus)
@@ -140,6 +143,24 @@ class CompactPlaybackFooterTest {
         level().assertIsFocused()
         press(AndroidKeyEvent.KEYCODE_DPAD_UP)
         setting(23).assertIsFocused()
+    }
+
+    @Test fun shrinkingSettingsLevelRetainsFooterAndReturnsToAnExistingRow() {
+        mount(rows = 24, simpleRows = 1)
+        setting(23).performSemanticsAction(SemanticsActions.RequestFocus)
+        setting(23).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_CENTER)
+        rule.onNodeWithText("Einfach").performClick()
+        rule.mainClock.advanceTimeBy(400L)
+        rule.waitForIdle()
+        rule.runOnIdle { assertEquals("simple", chosen) }
+        rule.onNodeWithContentDescription("Einstellungsumfang: Einfach", useUnmergedTree = true).assertIsFocused()
+        setting(23).assertDoesNotExist()
+        rule.onNodeWithContentDescription(rule.activity.getString(R.string.common_scrollbar)).assertDoesNotExist()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(0).assertIsFocused()
     }
 
     @Test fun levelAndBackFitBesideEachOtherWithNoPanelGrowth() {
