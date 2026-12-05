@@ -922,25 +922,14 @@ fun CrossfadeBackdropImage(
     }
 }
 
-/** Neutral SDR loading plate, deliberately independent of focus, accent and UI HDR gain.
- * Keep every frame opaque: animating layer opacity would expose the surface behind the art.
- */
-internal fun artworkLoadingColor(pulse: Float = SkeletonPulseCurve.REST_ALPHA): Color {
-    val progress = pulse.coerceIn(0f, 1f)
-    val level = (16f + 12f * progress) / 255f
-    return Color(red = level, green = level, blue = level)
-}
-
 @Composable
 internal fun PulsingArtworkPlaceholder(animatePulse: Boolean = true) {
-    // Deferred requests and Sparsam stay static and never acquire the shared pulse clock.
+    // Match the grid skeleton curve; deferred requests and Sparsam remain static.
     val animate = animatePulse && !LocalPerformanceProfile.current.reducedEffects
     val pulse = if (animate) rememberSharedPulse(SharedArtworkPulse) else null
     Box(
         Modifier.fillMaxSize()
-            // Isolate draw invalidations from the cached parent list; no per-frame composition.
-            .graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha }
-            .drawBehind { drawRect(artworkLoadingColor(pulse?.value ?: SkeletonPulseCurve.REST_ALPHA)) },
+            .artworkSkeletonPlate { pulse?.value ?: SkeletonPulseCurve.REST_ALPHA },
     )
 }
 
