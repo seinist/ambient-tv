@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">Reanudar en %1$s</string>
+    <string name="settings_accent_pair_hint">Cada preajuste combina un color principal y uno de reproducción; Personalizado permite elegir ambos.</string>
+    <string name="settings_primary_accent">Color principal</string>
+    <string name="settings_playback_accent">Color de reproducción</string>
+    <string name="settings_primary_accent_hint">Se usa para acciones, opciones seleccionadas e identidad de la aplicación.</string>
+    <string name="settings_playback_accent_hint">Se usa para el estado y progreso de reproducción. Cambiar el color principal conserva esta elección.</string>
+    <string name="settings_choose_primary_accent">Elegir color principal</string>
+    <string name="settings_choose_playback_accent">Elegir color de reproducción</string>
+    <string name="settings_artwork_playback_accent_hint">Los colores de las imágenes se limitan al título. En otras pantallas, las acciones usan dorado y la reproducción azul.</string>
+    <string name="settings_accent_single_hint">Un color para acciones, selección, estado y progreso de reproducción.</string>
+    <string name="settings_dual_accent">Color de reproducción independiente</string>
+    <string name="settings_dual_accent_hint">Usar un segundo color para el estado y progreso de reproducción. Desactivado: todo usa el color principal.</string>
+    <string name="settings_accent_style">Estilo de acento</string>
+    <string name="settings_accent_style_satin">Satinado</string>
+    <string name="settings_accent_style_glass">Vidrio</string>
+    <string name="settings_accent_style_glow">Resplandor</string>
+    <string name="settings_accent_style_pearl">Perla</string>
+    <string name="settings_accent_style_ceramic">Cerámica</string>
+    <string name="settings_accent_style_chrome">Metal</string>
+    <string name="settings_accent_style_facet">Facetado</string>
+    <string name="settings_accent_style_light">Plano</string>
+    <string name="settings_accent_style_smoke">Vidrio ahumado</string>
+    <string name="settings_accent_style_lacquer">Lacado</string>
+    <string name="settings_accent_style_guilloche">Guilloché</string>
+    <string name="settings_accent_style_velvet">Terciopelo</string>
+    <string name="settings_accent_style_filigree">Filigrana</string>
+    <string name="settings_accent_style_anodized">Anodizado</string>
+</resources>

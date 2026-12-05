@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">%1$s konumundan sürdür</string>
+    <string name="settings_accent_pair_hint">Her hazır ayar ana renk ile oynatma rengini eşleştirir; Özel seçeneği ikisini de seçmenizi sağlar.</string>
+    <string name="settings_primary_accent">Ana renk</string>
+    <string name="settings_playback_accent">Oynatma rengi</string>
+    <string name="settings_primary_accent_hint">İşlemler, seçili seçenekler ve uygulama kimliği için kullanılır.</string>
+    <string name="settings_playback_accent_hint">Oynatma durumu ve ilerleme için kullanılır. Ana rengi değiştirmek bu seçimi korur.</string>
+    <string name="settings_choose_primary_accent">Ana rengi seç</string>
+    <string name="settings_choose_playback_accent">Oynatma rengini seç</string>
+    <string name="settings_artwork_playback_accent_hint">Görsel renk tonları yalnızca ilgili içerikte geçerlidir. Diğer yerlerde işlemler altın, oynatma mavi renktedir.</string>
+    <string name="settings_accent_single_hint">İşlemler, seçim, oynatma durumu ve ilerleme için tek renk.</string>
+    <string name="settings_dual_accent">Ayrı oynatma rengi</string>
+    <string name="settings_dual_accent_hint">Oynatma durumu ve ilerleme için ikinci renk kullanın. Kapalı: her şey ana rengi kullanır.</string>
+    <string name="settings_accent_style">Vurgu stili</string>
+    <string name="settings_accent_style_satin">Saten</string>
+    <string name="settings_accent_style_glass">Cam</string>
+    <string name="settings_accent_style_glow">Parıltı</string>
+    <string name="settings_accent_style_pearl">İnci</string>
+    <string name="settings_accent_style_ceramic">Seramik</string>
+    <string name="settings_accent_style_chrome">Metal</string>
+    <string name="settings_accent_style_facet">Fasetli</string>
+    <string name="settings_accent_style_light">Düz</string>
+    <string name="settings_accent_style_smoke">Füme cam</string>
+    <string name="settings_accent_style_lacquer">Lake</string>
+    <string name="settings_accent_style_guilloche">Giyoş</string>
+    <string name="settings_accent_style_velvet">Kadife</string>
+    <string name="settings_accent_style_filigree">Telkari</string>
+    <string name="settings_accent_style_anodized">Anodize</string>
+</resources>

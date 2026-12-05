@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">Συνέχιση στο %1$s</string>
+    <string name="settings_accent_pair_hint">Κάθε προεπιλογή συνδυάζει κύριο χρώμα και χρώμα αναπαραγωγής· η Προσαρμογή επιτρέπει να επιλέξεις και τα δύο.</string>
+    <string name="settings_primary_accent">Κύριο χρώμα</string>
+    <string name="settings_playback_accent">Χρώμα αναπαραγωγής</string>
+    <string name="settings_primary_accent_hint">Χρησιμοποιείται για ενέργειες, επιλεγμένες επιλογές και την ταυτότητα της εφαρμογής.</string>
+    <string name="settings_playback_accent_hint">Χρησιμοποιείται για την κατάσταση και την πρόοδο αναπαραγωγής. Η αλλαγή του κύριου χρώματος διατηρεί αυτή την επιλογή.</string>
+    <string name="settings_choose_primary_accent">Επιλογή κύριου χρώματος</string>
+    <string name="settings_choose_playback_accent">Επιλογή χρώματος αναπαραγωγής</string>
+    <string name="settings_artwork_playback_accent_hint">Οι αποχρώσεις των εικόνων περιορίζονται στον τίτλο. Αλλού οι ενέργειες χρησιμοποιούν χρυσό και η αναπαραγωγή μπλε.</string>
+    <string name="settings_accent_single_hint">Ένα χρώμα για ενέργειες, επιλογή, κατάσταση και πρόοδο αναπαραγωγής.</string>
+    <string name="settings_dual_accent">Ξεχωριστό χρώμα αναπαραγωγής</string>
+    <string name="settings_dual_accent_hint">Χρήση δεύτερου χρώματος για την κατάσταση και την πρόοδο αναπαραγωγής. Ανενεργό: όλα χρησιμοποιούν το κύριο χρώμα.</string>
+    <string name="settings_accent_style">Στυλ τονισμού</string>
+    <string name="settings_accent_style_satin">Σατέν</string>
+    <string name="settings_accent_style_glass">Γυαλί</string>
+    <string name="settings_accent_style_glow">Λάμψη</string>
+    <string name="settings_accent_style_pearl">Πέρλα</string>
+    <string name="settings_accent_style_ceramic">Κεραμικό</string>
+    <string name="settings_accent_style_chrome">Μέταλλο</string>
+    <string name="settings_accent_style_facet">Έδρες</string>
+    <string name="settings_accent_style_light">Επίπεδο</string>
+    <string name="settings_accent_style_smoke">Φιμέ γυαλί</string>
+    <string name="settings_accent_style_lacquer">Λάκα</string>
+    <string name="settings_accent_style_guilloche">Γκιγιοσέ</string>
+    <string name="settings_accent_style_velvet">Βελούδο</string>
+    <string name="settings_accent_style_filigree">Φιλιγκράν</string>
+    <string name="settings_accent_style_anodized">Ανοδιωμένο</string>
+</resources>
