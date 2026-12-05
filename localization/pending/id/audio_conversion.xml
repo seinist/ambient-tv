@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">Konversi audio</string>
+    <string name="audio_conversion_local">Secara lokal di perangkat ini</string>
+    <string name="audio_conversion_server">Oleh server media</string>
+    <string name="audio_badge_dts_core">Inti DTS</string>
+    <string name="audio_badge_server">Server</string>
+    <string name="audio_route_confirmed">Keluaran mengonfirmasi: %1$s</string>
+    <string name="audio_route_unconfirmed">Belum dikonfirmasi: %1$s</string>
+    <string name="audio_route_none">Keluaran ini tidak menerima format langsung apa pun. Suara dikonversi.</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">Αυτή η μετατροπή απαιτεί MPV. Εδώ επίλεξε μόνο PCM ή τον διακομιστή πολυμέσων.</string>
+    <string name="audio_vlc_pcm_limit_fallback">Το VLC δεν μπορεί να περιορίσει αυτή την έξοδο σε 5.1. Το στερεοφωνικό διατηρεί τον περιορισμό.</string>
+    <string name="audio_pcm_channels">Κανάλια PCM</string>
+    <string name="audio_pcm_channels_hint">Μόνο για μετατραπέντα ήχο, όχι για άμεση έξοδο.</string>
+    <string name="audio_channel_mix">Μίξη καναλιών / υπομίξη</string>
+    <string name="audio_ac3_no_route">Μη διαθέσιμο. Η έξοδος πρέπει να υποστηρίζει τη μορφή.</string>
+    <string name="audio_ac3_no_passthrough">Απαιτείται άμεση έξοδος. Ρύθμισε την έξοδο ήχου σε Αυτόματη.</string>
+    <string name="audio_ac3_multichannel_pcm">Ο πολυκάναλος ήχος παραμένει αμετάβλητος. Η μετατροπή εφαρμόζεται στον στερεοφωνικό ήχο.</string>
+    <string name="audio_ac3_no_encoder">Η μετακωδικοποίηση AC3 δεν είναι διαθέσιμη με τα εγκατεστημένα προγράμματα αναπαραγωγής.</string>
+</resources>

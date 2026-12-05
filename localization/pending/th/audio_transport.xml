@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">การแปลงนี้ต้องใช้ MPV ให้เลือกเฉพาะ PCM หรือเซิร์ฟเวอร์สื่อที่นี่</string>
+    <string name="audio_vlc_pcm_limit_fallback">VLC ไม่สามารถจำกัดเอาต์พุตนี้ไว้ที่ 5.1 ได้ สเตอริโอจะรักษาขีดจำกัดไว้</string>
+    <string name="audio_pcm_channels">ช่องสัญญาณ PCM</string>
+    <string name="audio_pcm_channels_hint">สำหรับเสียงที่แปลงแล้วเท่านั้น ไม่ใช่เอาต์พุตโดยตรง</string>
+    <string name="audio_channel_mix">การผสมช่องสัญญาณ / ดาวน์มิกซ์</string>
+    <string name="audio_ac3_no_route">ไม่พร้อมใช้งาน เอาต์พุตต้องรองรับรูปแบบนี้</string>
+    <string name="audio_ac3_no_passthrough">ต้องใช้เอาต์พุตโดยตรง ตั้งค่าเอาต์พุตเสียงเป็นอัตโนมัติ</string>
+    <string name="audio_ac3_multichannel_pcm">เสียงหลายช่องสัญญาณจะคงเดิม การแปลงใช้กับสเตอริโอ</string>
+    <string name="audio_ac3_no_encoder">เครื่องเล่นที่ติดตั้งไม่รองรับการแปลงรหัส AC3</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">يتطلب هذا التحويل MPV. اختر هنا PCM فقط أو خادم الوسائط.</string>
+    <string name="audio_vlc_pcm_limit_fallback">لا يستطيع VLC تقييد هذا المخرج إلى 5.1. يحافظ الاستريو على الحد.</string>
+    <string name="audio_pcm_channels">قنوات PCM</string>
+    <string name="audio_pcm_channels_hint">للصوت المحوّل فقط، وليس للإخراج المباشر.</string>
+    <string name="audio_channel_mix">مزج القنوات / تقليل عدد القنوات</string>
+    <string name="audio_ac3_no_route">غير متاح. يجب أن يدعم المخرج التنسيق.</string>
+    <string name="audio_ac3_no_passthrough">يتطلب إخراجًا مباشرًا. اضبط إخراج الصوت على تلقائي.</string>
+    <string name="audio_ac3_multichannel_pcm">يبقى الصوت متعدد القنوات دون تغيير. يُطبق التحويل على الاستريو.</string>
+    <string name="audio_ac3_no_encoder">تحويل الترميز إلى AC3 غير متاح مع المشغلات المثبتة.</string>
+</resources>

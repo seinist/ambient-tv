@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">Saída direta (passthrough)</string>
+    <string name="audio_profile_hdmi">HDMI (TV ou receiver)</string>
+    <string name="audio_profile_reason_hdmi">O áudio sai deste dispositivo por HDMI. O Android não distingue uma TV de um receiver conectado, portanto o perfil HDMI se aplica a ambos. Os formatos e canais sempre dependem do dispositivo conectado.</string>
+    <string name="audio_profile_reason_arc">O áudio vai para uma soundbar ou receiver por HDMI ARC ou eARC. Os formatos e canais dependem desse dispositivo.</string>
+    <string name="audio_profile_reason_speaker">O áudio é reproduzido pelos alto-falantes da TV.</string>
+    <string name="audio_profile_reason_personal">O áudio vai para fones de ouvido ou Bluetooth.</string>
+    <string name="audio_profile_reason_mixed">O perfil de TV se aplica. Os formatos e canais dependem da saída atual.</string>
+    <string name="audio_unsupported">Áudio incompatível</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">Servidor de mídia</string>
+    <string name="audio_unsupported_hint">Para o som que a saída não consegue reproduzir diretamente.</string>
+</resources>

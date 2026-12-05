@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">Passthrough</string>
+    <string name="audio_profile_hdmi">HDMI (TV atau receiver)</string>
+    <string name="audio_profile_reason_hdmi">Audio keluar dari perangkat ini melalui HDMI. Android tidak dapat membedakan TV dan receiver yang terhubung, sehingga profil HDMI berlaku untuk keduanya. Format dan saluran selalu bergantung pada perangkat yang terhubung.</string>
+    <string name="audio_profile_reason_arc">Audio diteruskan ke soundbar atau receiver melalui HDMI ARC atau eARC. Format dan saluran bergantung pada perangkat tersebut.</string>
+    <string name="audio_profile_reason_speaker">Audio diputar melalui pengeras suara TV.</string>
+    <string name="audio_profile_reason_personal">Audio diteruskan ke headphone atau Bluetooth.</string>
+    <string name="audio_profile_reason_mixed">Profil TV berlaku. Format dan saluran bergantung pada keluaran saat ini.</string>
+    <string name="audio_unsupported">Audio tidak didukung</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">Server media</string>
+    <string name="audio_unsupported_hint">Untuk suara yang tidak dapat diputar langsung oleh keluaran.</string>
+</resources>

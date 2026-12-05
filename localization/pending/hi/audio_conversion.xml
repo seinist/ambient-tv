@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">ऑडियो रूपांतरण</string>
+    <string name="audio_conversion_local">इस डिवाइस पर स्थानीय रूप से</string>
+    <string name="audio_conversion_server">मीडिया सर्वर द्वारा</string>
+    <string name="audio_badge_dts_core">DTS कोर</string>
+    <string name="audio_badge_server">सर्वर</string>
+    <string name="audio_route_confirmed">आउटपुट पुष्टि करता है: %1$s</string>
+    <string name="audio_route_unconfirmed">पुष्टि नहीं हुई: %1$s</string>
+    <string name="audio_route_none">यह आउटपुट कोई डायरेक्ट फ़ॉर्मैट स्वीकार नहीं करता। ध्वनि बदली जाती है।</string>
+</resources>

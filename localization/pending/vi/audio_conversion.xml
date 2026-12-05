@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">Chuyển đổi âm thanh</string>
+    <string name="audio_conversion_local">Cục bộ trên thiết bị này</string>
+    <string name="audio_conversion_server">Do máy chủ đa phương tiện thực hiện</string>
+    <string name="audio_badge_dts_core">Lõi DTS</string>
+    <string name="audio_badge_server">Máy chủ</string>
+    <string name="audio_route_confirmed">Đầu ra xác nhận: %1$s</string>
+    <string name="audio_route_unconfirmed">Chưa xác nhận: %1$s</string>
+    <string name="audio_route_none">Đầu ra này không chấp nhận định dạng trực tiếp nào. Âm thanh được chuyển đổi.</string>
+</resources>

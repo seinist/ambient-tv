@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">पासथ्रू</string>
+    <string name="audio_profile_hdmi">HDMI (टीवी या रिसीवर)</string>
+    <string name="audio_profile_reason_hdmi">ऑडियो इस डिवाइस से HDMI के माध्यम से जाता है। Android नहीं पहचान सकता कि टीवी जुड़ा है या रिसीवर, इसलिए HDMI प्रोफ़ाइल दोनों पर लागू होती है। फ़ॉर्मैट और चैनल हमेशा जुड़े डिवाइस पर निर्भर हैं।</string>
+    <string name="audio_profile_reason_arc">ऑडियो HDMI ARC या eARC से साउंडबार या रिसीवर तक जाता है। फ़ॉर्मैट और चैनल उस डिवाइस पर निर्भर हैं।</string>
+    <string name="audio_profile_reason_speaker">ऑडियो टीवी के स्पीकर से बजता है।</string>
+    <string name="audio_profile_reason_personal">ऑडियो हेडफ़ोन या Bluetooth से जाता है।</string>
+    <string name="audio_profile_reason_mixed">टीवी प्रोफ़ाइल लागू होती है। फ़ॉर्मैट और चैनल मौजूदा आउटपुट पर निर्भर हैं।</string>
+    <string name="audio_unsupported">असमर्थित ऑडियो</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">मीडिया सर्वर</string>
+    <string name="audio_unsupported_hint">उस ध्वनि के लिए जिसे आउटपुट सीधे नहीं चला सकता।</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">Hangkonverzió</string>
+    <string name="audio_conversion_local">Helyben ezen az eszközön</string>
+    <string name="audio_conversion_server">A médiaszerveren</string>
+    <string name="audio_badge_dts_core">DTS-mag</string>
+    <string name="audio_badge_server">Kiszolgáló</string>
+    <string name="audio_route_confirmed">A kimenet megerősítette: %1$s</string>
+    <string name="audio_route_unconfirmed">Nincs megerősítve: %1$s</string>
+    <string name="audio_route_none">Ez a kimenet nem fogad közvetlenül egyetlen formátumot sem. A hang konvertálásra kerül.</string>
+</resources>
