@@ -1,7 +1,7 @@
 # Cold start optimization and startup orchestration
 
-Status: implementation plan; source audit only. Baseline: [78ac733](https://github.com/seinist/ambient-tv/commit/78ac73398caccd8c38773552b4529b577b3fc19f), 2026-12-05.
-Scope: Android TV, handheld, Android Auto and headless/service/provider entry points; full and modular packages, all shipped architectures and configured systems. Optimize app process cold launch, not Android device boot. No production changes or device benchmark results in this planning commit.
+Status: implementation and qualification in progress. Baseline: [78ac733](https://github.com/seinist/ambient-tv/commit/78ac73398caccd8c38773552b4529b577b3fc19f), 2026-12-05.
+Scope: Android TV, handheld, Android Auto and headless/service/provider entry points; full and modular packages, all shipped architectures and configured systems. Optimize app process cold launch, not Android device boot. The findings below describe the initial planning commit. Section 6 records candidate implementation and evidence.
 
 ## 1. Objective and non-negotiable invariants
 
@@ -119,3 +119,22 @@ Primary success: demonstrated improvement in median/p95 time to useful interacti
 - Coordinator: shared contracts, current-main overlap check, logical integration, per-feature audits, final deep audit and full validation. These are work partitions, not claims that agents were launched.
 
 Deliverables: production changes and tests in subsequent commits, reproducible benchmark tooling, before/after evidence, regression matrix, final audit report. Do not merge this planning-only draft as an implemented optimization. No runtime code changed in initial commit.
+
+
+## 6. Candidate implementation and integration audit
+
+| Work package | Candidate behavior | Remaining acceptance work |
+|---|---|---|
+| WP0 | Fixed-name app, activity, secure store, cache, connection, Home and playback trace milestones. Launcher readiness uses the active destination after the intro and window-focus gates, and Android reports the next eligible draw. The paired ADB command records process-cold TTID and optional Perfetto traces. | Paired production-device TTFD, rendered input response, first media/game, CPU, I/O, PSS and jank. Deep-link and headless routes need dedicated timing evidence. |
+| WP1 | Storage resolves before providers and Hilt can open stores. Unchanged internal starts skip preference writes. An external marker still records last use. Migration stages database and journal/WAL files and keeps the original through the preference commit. | External drive switch, adopt, unplug/replug and interrupted migration on real devices, including filesystems with different SQLite behavior. |
+| WP2 | Plex, Jellyfin and Emby start authorized connection work during local hydration. Source errors wait for the local fallback. Home reads previews and uses full sections only for libraries missing the relevant preview. Direct details restore only the owning provider. Partial display aliases yield to fresh data and the full restore retains canonical metadata order. | Selective reads for the remaining detail and library keys, idle completion of deferred records, and contention testing on populated caches with multiple active providers. |
+| WP3 | Home reveal uses publication events and monotonic deadlines with the existing quiet window and caps. The start scene has a versioned identity and layout scope. Older unscoped scenes and sources without a verified scope use the regular artwork path. Sidebar keeps local topology and reads optional services when enabled. | Compact ordered topology across all sources and end-to-end Home/sidebar focus and visibility review, including mixed profiles, offline rows and configuration changes. |
+| WP4 | The owning UI holds optional browse work through the first shell frame. Automatic updates start after that frame and explicit checks retain their existing entry point. Moonlight reuses recent background proof within its renewal interval and keeps a separate request for an explicit playback proof. | Admission policy and measurement for the remaining maintenance jobs, including hardware capability probing and interruption-sensitive work. |
+| WP5 | The artwork graph resolves on demand. A WireGuard route reads the singleton secure store when it needs key material. Home and the sidebar use demand-based providers. Spotify shell and Companion observers can track the existing repository without constructing it for a disabled feature. | Runtime evidence for security-store recovery, module variants, enabled receivers, Spotify takeover and Android Auto. |
+| WP6 | The redirecting Activity forwards the original intent after `super.onCreate`. Input setup, focus/session ownership, watchers, companion presentation and teardown belong to the owning Activity. | Real handheld routing, rotation, notification, share, launcher/search and PiP scenarios. |
+| WP7 | The isolated `profileCapture` APK supports shell profiling. The packaging check inspects both compiled ART assets. | Measured profile generation and None versus Partial comparison on representative devices, plus full and modular release qualification. |
+| WP8 | Reviewed cache identity and cancellation, storage/DI ordering, activity ownership, the initial input window, and the foreground/background split through the existing call sites. | Full CI and the paired device acceptance matrix in section 4. PR readiness remains gated on that evidence. |
+
+The storage tests exercise default internal storage, sidecar migration and failure recovery. The selective-cache tests seed the production SQLite schema to cover exact-key batching, multipart records, retention, tombstones, provider identity, legacy fallback and fresh writes during restoration. Home deadline tests use a virtual clock. Playback and renderer selection still use their existing authorization and capability paths.
+
+Use `python3 scripts/benchmark_ui_matrix.py cold-start --help` for the process-cold run options and `python3 scripts/baseline_profile.py --verify-apk APK` for packaged profile evidence. The ADB command records APK digests, device ABI and build fingerprint, compile filter, run order, failed starts and median/p95. Its TTID evidence has release qualification set to false. The paired performance acceptance decision also needs the other metrics in section 4.

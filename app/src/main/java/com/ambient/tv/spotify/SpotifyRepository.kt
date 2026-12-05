@@ -37,6 +37,16 @@ import kotlinx.coroutines.withTimeoutOrNull
  * know that the current engine is backed by librespot/Rusty.
  */
 @Singleton
+class SpotifyRuntime @Inject constructor() {
+    private val current = MutableStateFlow<SpotifyRepository?>(null)
+    val repository = current.asStateFlow()
+
+    internal fun register(repository: SpotifyRepository) {
+        current.value = repository
+    }
+}
+
+@Singleton
 class SpotifyRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val prefs: AppPreferences,
@@ -44,6 +54,7 @@ class SpotifyRepository @Inject constructor(
     private val api: SpotifyWebApi,
     private val auth: SpotifyAuthManager,
     private val playbackAvailability: com.ambient.tv.data.browse.PlaybackAvailability,
+    runtime: SpotifyRuntime,
     private val browseReconnects: javax.inject.Provider<com.ambient.tv.data.browse.BrowseReconnects>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -601,6 +612,10 @@ class SpotifyRepository @Inject constructor(
         stop()
         // The receiver's stored sign-in belongs to this account: a new account picks it anew.
         java.io.File(context.filesDir, "spotify-credentials").deleteRecursively()
+    }
+
+    init {
+        runtime.register(this)
     }
 
     private companion object {

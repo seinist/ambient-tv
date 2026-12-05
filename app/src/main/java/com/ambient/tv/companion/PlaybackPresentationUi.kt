@@ -20,6 +20,7 @@ import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.domain.model.MediaItem
 import com.ambient.tv.spotify.SpotifyRepository
+import com.ambient.tv.spotify.SpotifyPlaybackState
 import com.ambient.tv.ui.common.artworkAccentSurface
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
@@ -33,9 +34,9 @@ internal val LocalOpenActivePlayback = compositionLocalOf<(PlaybackIndicator) ->
 /** Tile consumers observe identity/phase only, never the once-per-second playhead. */
 @Composable
 internal fun PlaybackPresentationProvider(manager: CompanionManager, mapper: CompanionMediaMapper,
-    spotify: SpotifyRepository, onOpenLocal: (String) -> Unit, content: @Composable () -> Unit) {
+    spotify: SpotifyRepository?, onOpenLocal: (String) -> Unit, content: @Composable () -> Unit) {
     val session by BackgroundPlaybackSession.snapshot.collectAsState()
-    val music by spotify.playback.collectAsState()
+    val music = spotify?.playback?.collectAsState()?.value ?: remember { SpotifyPlaybackState() }
     val companion by manager.state.collectAsState()
     val handheld = LocalHandheldUi.current
     val localName = stringResource(if (handheld) R.string.companion_this_phone else R.string.playback_this_tv)
