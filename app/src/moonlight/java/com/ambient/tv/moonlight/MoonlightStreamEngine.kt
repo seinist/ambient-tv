@@ -117,7 +117,7 @@ class MoonlightStreamEngine @Inject constructor(
               displayRefreshHz: Float? = null, displayHdr10: Boolean? = null,
               resumeOnly: Boolean = false, excludedVideoFormats: Int = 0,
               safeDecoder: Boolean = false): Boolean {
-        if (!surface.isValid || appId <= 0 || !prefs.moonlightEnabled) {
+        if (!MoonlightFeature.nativeAvailable || !surface.isValid || appId <= 0 || !prefs.moonlightEnabled) {
             com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream start rejected: surfaceValid=${surface.isValid} app=$appId enabled=${prefs.moonlightEnabled}")
             return false
         }

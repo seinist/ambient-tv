@@ -75,6 +75,14 @@ class MoonlightSettingsViewModel @Inject constructor(
     private var scanJob: Job? = null
     private var pairJob: Job? = null
 
+    init {
+        viewModelScope.launch {
+            com.ambient.tv.modules.SystemModuleAvailability.states.collect {
+                mutable.update { it.copy(nativeAvailable = transport.available) }
+            }
+        }
+    }
+
     fun updateProfile(next: MoonlightStreamProfile) {
         try {
             val profile = next.validated()

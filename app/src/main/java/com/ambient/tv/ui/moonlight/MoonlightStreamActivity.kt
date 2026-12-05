@@ -181,7 +181,7 @@ class MoonlightStreamActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val hostId = intent.getStringExtra(EXTRA_HOST_ID)?.takeIf { it.length in 1..64 }
         val appId = intent.getIntExtra(EXTRA_APP_ID, -1)
-        if (!BuildConfig.MOONLIGHT_NATIVE || hostId == null || appId <= 0) {
+        if (!com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable || hostId == null || appId <= 0) {
             finish()
             return
         }
