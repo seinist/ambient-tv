@@ -758,6 +758,27 @@ private fun MoonlightStreamContent(
                         else -> R.string.moonlight_stream_connecting
                     }),
                 )
+                if (status.phase == MoonlightStreamPhase.STREAMING && !startFailed) {
+                    com.ambient.tv.ui.player.PlayerTechBadgeRow {
+                        val detailed by engine.status.collectAsState()
+                        if (detailed.owner === owner && detailed.generation == status.generation &&
+                            detailed.phase == MoonlightStreamPhase.STREAMING) {
+                            val metrics = detailed.metrics
+                            val video = metrics.video
+                            com.ambient.tv.ui.common.MetaBadge(systemName(MediaSystem.MOONLIGHT), emphasized = true)
+                            video.mime.takeIf { it.isNotBlank() }?.let {
+                                com.ambient.tv.ui.common.MetaBadge(com.ambient.tv.ui.player.playerCodecLabel(it))
+                            }
+                            if (video.width > 0 && video.height > 0) com.ambient.tv.ui.common.MetaBadge("${video.width}×${video.height}")
+                            val rate = when {
+                                metrics.presentedFpsKnown -> com.ambient.tv.ui.player.osdFpsLabel(metrics.presentedFps)
+                                metrics.outputFpsKnown -> com.ambient.tv.ui.player.osdFpsLabel(metrics.outputFps, estimated = true)
+                                else -> null
+                            }
+                            rate?.let { com.ambient.tv.ui.common.MetaBadge(it) }
+                        }
+                    }
+                }
                 // As in the regular video/game OSD: primary action at left, options at right.
                 DeviceActionRow(
                     modifier = Modifier.fillMaxWidth(),
