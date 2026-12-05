@@ -34,8 +34,7 @@
     <string name="settings_section_general_connection">Account &amp; connection</string>
     <string name="settings_section_general_trailer_behavior">Playback &amp; language</string>
     <string name="settings_section_general_sound_general">General</string>
-    <string name="settings_section_general_sound_event">Event &amp; preset</string>
-    <string name="settings_section_general_sound_preview">Preview</string>
+    <string name="settings_section_general_sound_event">Fine-tune per event</string>
     <string name="settings_section_general_transfer">Import &amp; export</string>
     <string name="settings_section_general_renderer">Player &amp; profiles</string>
     <string name="settings_section_general_display">Display &amp; refresh rate</string>

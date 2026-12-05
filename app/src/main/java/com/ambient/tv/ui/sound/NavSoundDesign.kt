@@ -109,6 +109,8 @@ data class NavSoundDesign(
         const val DAMPING_WARMTH = -1
         val VOICES = listOf("sine", "bell", "pad", "pluck", "felt", "marimba", "tick", "fm")
 
+        /** The pack a new or reset bank uses. */
+        const val DEFAULT_PRESET = "warm"
         val presetNames get() = PRESETS.keys.toList()
 
         /**
@@ -117,7 +119,7 @@ data class NavSoundDesign(
          * error falls by a soft second.
          */
         fun preset(name: String, event: UiSound): NavSoundDesign {
-            val (base, rules) = PRESETS[name] ?: PRESETS.getValue("warm")
+            val (base, rules) = PRESETS[name] ?: PRESETS.getValue(DEFAULT_PRESET)
             return when (event) {
                 UiSound.FOCUS -> base.copy(lengthMs = min(base.lengthMs, rules.focusMs), attackMs = min(base.attackMs, 8),
                     releaseMs = min(base.releaseMs, rules.focusMs), volume = rules.focusVolume, interval = 0)
@@ -204,7 +206,7 @@ internal data class SecondNote(val semitones: Int, val delayMs: Int, val level: 
 @Serializable
 data class NavSoundBank(val version: Int = 1, val sounds: Map<String, NavSoundDesign> = emptyMap(),
     val format: String = "ambient-navigation-sounds") {
-    fun design(kind: UiSound) = (sounds[kind.name] ?: NavSoundDesign.preset("warm", kind)).normalized()
+    fun design(kind: UiSound) = (sounds[kind.name] ?: NavSoundDesign.preset(NavSoundDesign.DEFAULT_PRESET, kind)).normalized()
     fun with(kind: UiSound, design: NavSoundDesign) = copy(sounds = sounds + (kind.name to design.normalized()))
     fun encode(): String = codec.encodeToString(copy(version = 1, sounds = UiSound.entries.associate { it.name to design(it) }))
     companion object {
