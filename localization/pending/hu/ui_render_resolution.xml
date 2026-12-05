@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">Felület felbontása</string>
+    <string name="settings_ui_render_resolution_system">Rendszer alapértelmezése</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">Képernyőfelbontás</string>
+    <string name="settings_ui_render_resolution_system_hint">A rendszer által biztosított felületfelbontást használja.</string>
+    <string name="settings_ui_render_resolution_1080_hint">1080p-re korlátozza a felületet.</string>
+    <string name="settings_ui_render_resolution_panel_hint">A képernyő felbontásában jeleníti meg a felületet.</string>
+    <string name="settings_ui_render_resolution_restart">Az alkalmazás következő indításától érvényes.</string>
+    <string name="settings_ui_render_resolution_hdr_hint">A felület HDR-megjelenítéséhez rendszerfelbontás szükséges.</string>
+    <string name="settings_ui_render_resolution_unavailable">A külön felületfelbontáshoz Android 12 vagy újabb verzió szükséges.</string>
+</resources>

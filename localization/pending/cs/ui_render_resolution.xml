@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">Rozlišení rozhraní</string>
+    <string name="settings_ui_render_resolution_system">Výchozí systémové</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">Rozlišení obrazovky</string>
+    <string name="settings_ui_render_resolution_system_hint">Používá rozlišení rozhraní poskytované systémem.</string>
+    <string name="settings_ui_render_resolution_1080_hint">Omezuje rozhraní na 1080p.</string>
+    <string name="settings_ui_render_resolution_panel_hint">Zobrazuje rozhraní v rozlišení obrazovky.</string>
+    <string name="settings_ui_render_resolution_restart">Platí od příštího spuštění aplikace.</string>
+    <string name="settings_ui_render_resolution_hdr_hint">HDR rozhraní vyžaduje systémové rozlišení.</string>
+    <string name="settings_ui_render_resolution_unavailable">Samostatné rozlišení rozhraní vyžaduje Android 12 nebo novější.</string>
+</resources>

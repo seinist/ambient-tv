@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">Arayüz çözünürlüğü</string>
+    <string name="settings_ui_render_resolution_system">Sistem varsayılanı</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">Ekran çözünürlüğü</string>
+    <string name="settings_ui_render_resolution_system_hint">Sistemin sağladığı arayüz çözünürlüğünü kullanır.</string>
+    <string name="settings_ui_render_resolution_1080_hint">Arayüzü 1080p ile sınırlar.</string>
+    <string name="settings_ui_render_resolution_panel_hint">Arayüzü ekran çözünürlüğünde gösterir.</string>
+    <string name="settings_ui_render_resolution_restart">Sonraki uygulama başlangıcından itibaren geçerlidir.</string>
+    <string name="settings_ui_render_resolution_hdr_hint">Arayüz HDR’si sistem çözünürlüğünü gerektirir.</string>
+    <string name="settings_ui_render_resolution_unavailable">Ayrı arayüz çözünürlüğü Android 12 veya üzerini gerektirir.</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">Rádio</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">Hudební knihovny</string>
+    <string name="car_audio_favorites">Oblíbené</string>
+    <string name="car_audio_recent">Nedávno přehrané</string>
+    <string name="car_audio_popular">Populární</string>
+    <string name="car_audio_home">Domů</string>
+    <string name="car_audio_liked">Oblíbené skladby</string>
+    <string name="car_audio_playlists">Playlisty</string>
+    <string name="car_audio_albums">Alba</string>
+    <string name="car_audio_artists">Interpreti</string>
+    <string name="car_audio_storage">DLNA a soubory</string>
+    <string name="car_audio_more">Více…</string>
+    <string name="car_audio_all">Všechny stanice</string>
+    <string name="car_audio_genres">Žánry</string>
+    <string name="car_audio_countries">Země</string>
+    <string name="car_audio_languages">Jazyky</string>
+    <string name="car_audio_iptv_radio">IPTV rádio</string>
+    <string name="car_audio_tvh_radio">TVHeadend rádio</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">Zvuk</string>
+    <string name="car_audio_telegram_channels">Kanály</string>
+</resources>

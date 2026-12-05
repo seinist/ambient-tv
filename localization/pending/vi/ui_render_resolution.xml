@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">Độ phân giải giao diện</string>
+    <string name="settings_ui_render_resolution_system">Mặc định hệ thống</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">Độ phân giải màn hình</string>
+    <string name="settings_ui_render_resolution_system_hint">Dùng độ phân giải giao diện do hệ thống cung cấp.</string>
+    <string name="settings_ui_render_resolution_1080_hint">Giới hạn giao diện ở 1080p.</string>
+    <string name="settings_ui_render_resolution_panel_hint">Hiển thị giao diện ở độ phân giải màn hình.</string>
+    <string name="settings_ui_render_resolution_restart">Áp dụng từ lần khởi động ứng dụng tiếp theo.</string>
+    <string name="settings_ui_render_resolution_hdr_hint">HDR giao diện yêu cầu độ phân giải hệ thống.</string>
+    <string name="settings_ui_render_resolution_unavailable">Độ phân giải giao diện riêng yêu cầu Android 12 trở lên.</string>
+</resources>

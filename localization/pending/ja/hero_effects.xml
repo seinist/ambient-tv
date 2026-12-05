@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">オーロラ</string>
+    <string name="settings_home_hero_cinema">シネマライト</string>
+    <string name="settings_home_hero_prism">プリズム</string>
+    <string name="settings_home_hero_dusk">夕暮れ</string>
+    <string name="settings_home_hero_ember">残り火</string>
+    <string name="settings_home_hero_tide">潮の満ち引き</string>
+    <string name="settings_home_hero_focus">フォーカス</string>
+    <string name="settings_home_hero_moon">月明かり</string>
+    <string name="settings_home_hero_mist">霧</string>
+    <string name="settings_home_hero_candle">ろうそくの光</string>
+    <string name="settings_home_hero_stardust">星くず</string>
+    <string name="settings_home_hero_projector">プロジェクター</string>
+    <string name="settings_home_hero_breath">色の呼吸</string>
+</resources>

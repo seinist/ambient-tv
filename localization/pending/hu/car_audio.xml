@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">Rádió</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">Zenei médiatárak</string>
+    <string name="car_audio_favorites">Kedvencek</string>
+    <string name="car_audio_recent">Legutóbb lejátszott</string>
+    <string name="car_audio_popular">Népszerű</string>
+    <string name="car_audio_home">Kezdőlap</string>
+    <string name="car_audio_liked">Kedvelt dalok</string>
+    <string name="car_audio_playlists">Lejátszási listák</string>
+    <string name="car_audio_albums">Albumok</string>
+    <string name="car_audio_artists">Előadók</string>
+    <string name="car_audio_storage">DLNA és fájlok</string>
+    <string name="car_audio_more">Továbbiak…</string>
+    <string name="car_audio_all">Minden állomás</string>
+    <string name="car_audio_genres">Műfajok</string>
+    <string name="car_audio_countries">Országok</string>
+    <string name="car_audio_languages">Nyelvek</string>
+    <string name="car_audio_iptv_radio">IPTV-rádió</string>
+    <string name="car_audio_tvh_radio">TVHeadend-rádió</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">Hang</string>
+    <string name="car_audio_telegram_channels">Csatornák</string>
+</resources>

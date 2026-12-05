@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">Aurora</string>
+    <string name="settings_home_hero_cinema">Cahaya bioskop</string>
+    <string name="settings_home_hero_prism">Prisma</string>
+    <string name="settings_home_hero_dusk">Senja</string>
+    <string name="settings_home_hero_ember">Bara</string>
+    <string name="settings_home_hero_tide">Pasang surut</string>
+    <string name="settings_home_hero_focus">Fokus</string>
+    <string name="settings_home_hero_moon">Cahaya bulan</string>
+    <string name="settings_home_hero_mist">Kabut</string>
+    <string name="settings_home_hero_candle">Cahaya lilin</string>
+    <string name="settings_home_hero_stardust">Debu bintang</string>
+    <string name="settings_home_hero_projector">Proyektor</string>
+    <string name="settings_home_hero_breath">Denyut warna</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">廣播</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">音樂庫</string>
+    <string name="car_audio_favorites">收藏</string>
+    <string name="car_audio_recent">近期播放</string>
+    <string name="car_audio_popular">熱門</string>
+    <string name="car_audio_home">首頁</string>
+    <string name="car_audio_liked">喜歡的歌曲</string>
+    <string name="car_audio_playlists">播放清單</string>
+    <string name="car_audio_albums">專輯</string>
+    <string name="car_audio_artists">演出者</string>
+    <string name="car_audio_storage">DLNA 與檔案</string>
+    <string name="car_audio_more">更多…</string>
+    <string name="car_audio_all">所有電台</string>
+    <string name="car_audio_genres">類型</string>
+    <string name="car_audio_countries">國家/地區</string>
+    <string name="car_audio_languages">語言</string>
+    <string name="car_audio_iptv_radio">IPTV 廣播</string>
+    <string name="car_audio_tvh_radio">TVHeadend 廣播</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">音訊</string>
+    <string name="car_audio_telegram_channels">頻道</string>
+</resources>

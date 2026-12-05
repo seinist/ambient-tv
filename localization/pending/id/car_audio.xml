@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">Radio</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">Pustaka musik</string>
+    <string name="car_audio_favorites">Favorit</string>
+    <string name="car_audio_recent">Baru diputar</string>
+    <string name="car_audio_popular">Populer</string>
+    <string name="car_audio_home">Beranda</string>
+    <string name="car_audio_liked">Lagu yang disukai</string>
+    <string name="car_audio_playlists">Daftar putar</string>
+    <string name="car_audio_albums">Album</string>
+    <string name="car_audio_artists">Artis</string>
+    <string name="car_audio_storage">DLNA dan berkas</string>
+    <string name="car_audio_more">Lainnya…</string>
+    <string name="car_audio_all">Semua stasiun</string>
+    <string name="car_audio_genres">Genre</string>
+    <string name="car_audio_countries">Negara</string>
+    <string name="car_audio_languages">Bahasa</string>
+    <string name="car_audio_iptv_radio">Radio IPTV</string>
+    <string name="car_audio_tvh_radio">Radio TVHeadend</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">Audio</string>
+    <string name="car_audio_telegram_channels">Saluran</string>
+</resources>

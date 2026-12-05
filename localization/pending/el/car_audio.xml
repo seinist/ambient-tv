@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">Ραδιόφωνο</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">Μουσικές βιβλιοθήκες</string>
+    <string name="car_audio_favorites">Αγαπημένα</string>
+    <string name="car_audio_recent">Πρόσφατες αναπαραγωγές</string>
+    <string name="car_audio_popular">Δημοφιλή</string>
+    <string name="car_audio_home">Αρχική</string>
+    <string name="car_audio_liked">Τραγούδια που σου αρέσουν</string>
+    <string name="car_audio_playlists">Λίστες αναπαραγωγής</string>
+    <string name="car_audio_albums">Άλμπουμ</string>
+    <string name="car_audio_artists">Καλλιτέχνες</string>
+    <string name="car_audio_storage">DLNA και αρχεία</string>
+    <string name="car_audio_more">Περισσότερα…</string>
+    <string name="car_audio_all">Όλοι οι σταθμοί</string>
+    <string name="car_audio_genres">Είδη</string>
+    <string name="car_audio_countries">Χώρες</string>
+    <string name="car_audio_languages">Γλώσσες</string>
+    <string name="car_audio_iptv_radio">Ραδιόφωνο IPTV</string>
+    <string name="car_audio_tvh_radio">Ραδιόφωνο TVHeadend</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">Ήχος</string>
+    <string name="car_audio_telegram_channels">Κανάλια</string>
+</resources>
