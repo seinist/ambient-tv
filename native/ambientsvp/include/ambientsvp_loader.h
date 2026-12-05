@@ -24,6 +24,7 @@ typedef struct {
     int (*prepare_poll)(AmbientSvpPrepare *, AmbientSvp **);
     int (*prepare_start_warm)(const AmbientSvpConfig *, AmbientSvpPrepare **);
     int (*prepare_step)(AmbientSvpPrepare *, int64_t, void *, AmbientSvpFill, AmbientSvp **);
+    void (*prepare_discontinuity)(AmbientSvpPrepare *);
     void (*prepare_cancel)(AmbientSvpPrepare *);
 } SvpApi;
 static inline int svp_load(SvpApi *api) {
@@ -55,7 +56,9 @@ static inline int svp_load(SvpApi *api) {
     api->prepare_cancel = dlsym(api->lib, "ambient_svp_prepare_cancel");
     api->prepare_start_warm = dlsym(api->lib, "ambient_svp_prepare_start_warm");
     api->prepare_step = dlsym(api->lib, "ambient_svp_prepare_step");
-    if (!api->prepare_start_warm || !api->prepare_step || !api->prepare_cancel) {
+    api->prepare_discontinuity = dlsym(api->lib, "ambient_svp_prepare_discontinuity");
+    if (!api->prepare_start_warm || !api->prepare_step || !api->prepare_cancel ||
+        !api->prepare_start || !api->prepare_poll) {
         api->prepare_start_warm = NULL;
         api->prepare_step = NULL;
     }
