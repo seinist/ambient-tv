@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">Op je server</string>
+    <string name="trailers_play">Trailer</string>
+    <string name="trailers_cinema">Nu in de bioscoop</string>
+    <string name="trailers_upcoming">Binnenkort</string>
+    <string name="trailers_movies">Populaire films</string>
+    <string name="trailers_series">Populaire series</string>
+    <string name="trailers_empty">Geen afspeelbare trailers gevonden.</string>
+    <string name="trailers_failed">Trailers konden niet worden geladen. Probeer opnieuw.</string>
+    <string name="trailers_unconfigured">Voeg je eigen TMDB-API-sleutel toe om trailers te bekijken.</string>
+    <string name="trailers_setup_hint">Met je eigen TMDB-sleutel.</string>
+    <string name="trailers_api_key">TMDB-sleutel of leestoken</string>
+    <string name="trailers_key_help">Maak een sleutel aan op themoviedb.org/settings/api en plak deze hier; aanmelden bij deze app is niet nodig.</string>
+    <string name="trailers_connect">Controleren en opslaan</string>
+    <string name="trailers_disconnect">API-sleutel verwijderen</string>
+    <string name="trailers_connected">TMDB-toegang ingesteld</string>
+    <string name="trailers_key_invalid">TMDB heeft deze sleutel geweigerd. Controleer de sleutel en probeer opnieuw.</string>
+    <string name="trailers_settings">Trailerinstellingen</string>
+    <string name="trailers_enable">Trailers inschakelen</string>
+    <string name="trailers_language">Voorkeurstaal voor trailers</string>
+    <string name="trailers_auto">Apparaattaal</string>
+    <string name="trailers_retry">Opnieuw proberen</string>
+    <string name="trailers_back">Terug</string>
+    <string name="trailers_partial_failure">Trailers voor sommige titels konden niet worden gecontroleerd. De beschikbare resultaten worden getoond.</string>
+    <string name="trailers_empty_filtered">Geen titels komen overeen met het gekozen trailerfilter.</string>
+    <string name="trailers_empty_title">TMDB heeft geen afspeelbare YouTube-trailer voor deze titel.</string>
+    <string name="trailers_rate_limited">TMDB beperkt momenteel het aantal verzoeken.</string>
+    <string name="trailers_retry_seconds">Probeer over %1$d s opnieuw.</string>
+    <string name="trailers_not_found">TMDB heeft deze titel niet meer.</string>
+    <string name="trailers_service_unavailable">TMDB is tijdelijk niet beschikbaar.</string>
+    <string name="trailers_view_landscape">Liggend</string>
+    <string name="trailers_view_poster">Posters</string>
+    <string name="trailers_view_list">Lijst</string>
+    <string name="trailers_sort_default">TMDB-volgorde</string>
+    <string name="trailers_sort_date">Releasedatum</string>
+    <string name="trailers_filter_official">Alleen officieel</string>
+    <string name="trailers_filter_trailers">Alleen trailers</string>
+    <string name="trailers_filter_teasers">Alleen teasers</string>
+</resources>

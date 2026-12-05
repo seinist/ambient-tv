@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">Pe serverul tău</string>
+    <string name="trailers_play">Trailer</string>
+    <string name="trailers_cinema">Acum la cinema</string>
+    <string name="trailers_upcoming">În curând</string>
+    <string name="trailers_movies">Filme populare</string>
+    <string name="trailers_series">Seriale populare</string>
+    <string name="trailers_empty">Nu s-au găsit trailere care pot fi redate.</string>
+    <string name="trailers_failed">Trailerele nu au putut fi încărcate. Încearcă din nou.</string>
+    <string name="trailers_unconfigured">Adaugă propria cheie API TMDB pentru a viziona trailere.</string>
+    <string name="trailers_setup_hint">Cu propria cheie TMDB.</string>
+    <string name="trailers_api_key">Cheie sau token de citire TMDB</string>
+    <string name="trailers_key_help">Creează o cheie la themoviedb.org/settings/api și lipește-o aici; nu trebuie să te autentifici în această aplicație.</string>
+    <string name="trailers_connect">Verifică și salvează</string>
+    <string name="trailers_disconnect">Elimină cheia API</string>
+    <string name="trailers_connected">Acces TMDB configurat</string>
+    <string name="trailers_key_invalid">TMDB a respins această cheie. Verific-o și încearcă din nou.</string>
+    <string name="trailers_settings">Setări trailere</string>
+    <string name="trailers_enable">Activează trailerele</string>
+    <string name="trailers_language">Limba preferată a trailerelor</string>
+    <string name="trailers_auto">Limba dispozitivului</string>
+    <string name="trailers_retry">Încearcă din nou</string>
+    <string name="trailers_back">Înapoi</string>
+    <string name="trailers_partial_failure">Nu s-au putut verifica trailerele unor titluri. Sunt afișate rezultatele disponibile.</string>
+    <string name="trailers_empty_filtered">Niciun titlu nu corespunde filtrului selectat.</string>
+    <string name="trailers_empty_title">TMDB nu are un trailer YouTube redabil pentru acest titlu.</string>
+    <string name="trailers_rate_limited">TMDB limitează momentan solicitările.</string>
+    <string name="trailers_retry_seconds">Încearcă din nou peste %1$d s.</string>
+    <string name="trailers_not_found">TMDB nu mai are acest titlu.</string>
+    <string name="trailers_service_unavailable">TMDB este temporar indisponibil.</string>
+    <string name="trailers_view_landscape">Orizontal</string>
+    <string name="trailers_view_poster">Afișe</string>
+    <string name="trailers_view_list">Listă</string>
+    <string name="trailers_sort_default">Ordine TMDB</string>
+    <string name="trailers_sort_date">Data lansării</string>
+    <string name="trailers_filter_official">Doar oficiale</string>
+    <string name="trailers_filter_trailers">Doar trailere</string>
+    <string name="trailers_filter_teasers">Doar teasere</string>
+</resources>

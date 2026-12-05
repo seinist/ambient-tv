@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">내 서버에 있음</string>
+    <string name="trailers_play">예고편</string>
+    <string name="trailers_cinema">현재 상영 중</string>
+    <string name="trailers_upcoming">개봉 예정</string>
+    <string name="trailers_movies">인기 영화</string>
+    <string name="trailers_series">인기 시리즈</string>
+    <string name="trailers_empty">재생 가능한 예고편이 없습니다.</string>
+    <string name="trailers_failed">예고편을 불러올 수 없습니다. 다시 시도하세요.</string>
+    <string name="trailers_unconfigured">예고편을 보려면 자신의 TMDB API 키를 추가하세요.</string>
+    <string name="trailers_setup_hint">자신의 TMDB 키를 사용합니다.</string>
+    <string name="trailers_api_key">TMDB 키 또는 읽기 토큰</string>
+    <string name="trailers_key_help">themoviedb.org/settings/api에서 키를 만들고 여기에 붙여넣으세요. 이 앱에 로그인할 필요는 없습니다.</string>
+    <string name="trailers_connect">확인 및 저장</string>
+    <string name="trailers_disconnect">API 키 제거</string>
+    <string name="trailers_connected">TMDB 접근 설정 완료</string>
+    <string name="trailers_key_invalid">TMDB가 이 키를 거부했습니다. 키를 확인하고 다시 시도하세요.</string>
+    <string name="trailers_settings">예고편 설정</string>
+    <string name="trailers_enable">예고편 활성화</string>
+    <string name="trailers_language">선호하는 예고편 언어</string>
+    <string name="trailers_auto">기기 언어</string>
+    <string name="trailers_retry">다시 시도</string>
+    <string name="trailers_back">뒤로</string>
+    <string name="trailers_partial_failure">일부 콘텐츠의 예고편을 확인할 수 없습니다. 사용 가능한 결과가 표시됩니다.</string>
+    <string name="trailers_empty_filtered">선택한 예고편 필터와 일치하는 콘텐츠가 없습니다.</string>
+    <string name="trailers_empty_title">TMDB에 이 콘텐츠의 재생 가능한 YouTube 예고편이 없습니다.</string>
+    <string name="trailers_rate_limited">현재 TMDB가 요청을 제한하고 있습니다.</string>
+    <string name="trailers_retry_seconds">%1$d초 후 다시 시도하세요.</string>
+    <string name="trailers_not_found">TMDB에 이 콘텐츠가 더 이상 없습니다.</string>
+    <string name="trailers_service_unavailable">TMDB를 일시적으로 사용할 수 없습니다.</string>
+    <string name="trailers_view_landscape">가로형</string>
+    <string name="trailers_view_poster">포스터</string>
+    <string name="trailers_view_list">목록</string>
+    <string name="trailers_sort_default">TMDB 순서</string>
+    <string name="trailers_sort_date">출시일</string>
+    <string name="trailers_filter_official">공식만</string>
+    <string name="trailers_filter_trailers">예고편만</string>
+    <string name="trailers_filter_teasers">티저만</string>
+</resources>

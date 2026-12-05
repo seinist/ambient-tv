@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">Στον διακομιστή σου</string>
+    <string name="trailers_play">Τρέιλερ</string>
+    <string name="trailers_cinema">Τώρα στους κινηματογράφους</string>
+    <string name="trailers_upcoming">Προσεχώς</string>
+    <string name="trailers_movies">Δημοφιλείς ταινίες</string>
+    <string name="trailers_series">Δημοφιλείς σειρές</string>
+    <string name="trailers_empty">Δεν βρέθηκαν τρέιλερ με δυνατότητα αναπαραγωγής.</string>
+    <string name="trailers_failed">Δεν ήταν δυνατή η φόρτωση των τρέιλερ. Δοκίμασε ξανά.</string>
+    <string name="trailers_unconfigured">Πρόσθεσε το δικό σου κλειδί API TMDB για να παρακολουθήσεις τρέιλερ.</string>
+    <string name="trailers_setup_hint">Με το δικό σου κλειδί TMDB.</string>
+    <string name="trailers_api_key">Κλειδί ή διακριτικό ανάγνωσης TMDB</string>
+    <string name="trailers_key_help">Δημιούργησε κλειδί στο themoviedb.org/settings/api και επικόλλησέ το εδώ· δεν απαιτείται σύνδεση σε αυτή την εφαρμογή.</string>
+    <string name="trailers_connect">Έλεγχος και αποθήκευση</string>
+    <string name="trailers_disconnect">Αφαίρεση κλειδιού API</string>
+    <string name="trailers_connected">Η πρόσβαση στο TMDB ρυθμίστηκε</string>
+    <string name="trailers_key_invalid">Το TMDB απέρριψε αυτό το κλειδί. Έλεγξέ το και δοκίμασε ξανά.</string>
+    <string name="trailers_settings">Ρυθμίσεις τρέιλερ</string>
+    <string name="trailers_enable">Ενεργοποίηση τρέιλερ</string>
+    <string name="trailers_language">Προτιμώμενη γλώσσα τρέιλερ</string>
+    <string name="trailers_auto">Γλώσσα συσκευής</string>
+    <string name="trailers_retry">Δοκιμή ξανά</string>
+    <string name="trailers_back">Πίσω</string>
+    <string name="trailers_partial_failure">Δεν ήταν δυνατός ο έλεγχος των τρέιλερ ορισμένων τίτλων. Εμφανίζονται τα διαθέσιμα αποτελέσματα.</string>
+    <string name="trailers_empty_filtered">Κανένας τίτλος δεν ταιριάζει στο επιλεγμένο φίλτρο.</string>
+    <string name="trailers_empty_title">Το TMDB δεν διαθέτει τρέιλερ YouTube με δυνατότητα αναπαραγωγής για αυτόν τον τίτλο.</string>
+    <string name="trailers_rate_limited">Το TMDB περιορίζει προσωρινά τα αιτήματα.</string>
+    <string name="trailers_retry_seconds">Δοκίμασε ξανά σε %1$d δευτ.</string>
+    <string name="trailers_not_found">Ο τίτλος δεν υπάρχει πλέον στο TMDB.</string>
+    <string name="trailers_service_unavailable">Το TMDB δεν είναι προσωρινά διαθέσιμο.</string>
+    <string name="trailers_view_landscape">Οριζόντια</string>
+    <string name="trailers_view_poster">Αφίσες</string>
+    <string name="trailers_view_list">Λίστα</string>
+    <string name="trailers_sort_default">Σειρά TMDB</string>
+    <string name="trailers_sort_date">Ημερομηνία κυκλοφορίας</string>
+    <string name="trailers_filter_official">Μόνο επίσημα</string>
+    <string name="trailers_filter_trailers">Μόνο τρέιλερ</string>
+    <string name="trailers_filter_teasers">Μόνο teaser</string>
+</resources>

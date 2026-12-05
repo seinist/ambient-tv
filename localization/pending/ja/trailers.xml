@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">サーバー上</string>
+    <string name="trailers_play">予告編</string>
+    <string name="trailers_cinema">公開中</string>
+    <string name="trailers_upcoming">近日公開</string>
+    <string name="trailers_movies">人気の映画</string>
+    <string name="trailers_series">人気のシリーズ</string>
+    <string name="trailers_empty">再生可能な予告編が見つかりませんでした。</string>
+    <string name="trailers_failed">予告編を読み込めませんでした。再試行してください。</string>
+    <string name="trailers_unconfigured">予告編を視聴するには、ご自身の TMDB API キーを追加してください。</string>
+    <string name="trailers_setup_hint">ご自身の TMDB キーを使用します。</string>
+    <string name="trailers_api_key">TMDB キーまたは読み取りトークン</string>
+    <string name="trailers_key_help">themoviedb.org/settings/api でキーを作成してここに貼り付けてください。このアプリへのログインは不要です。</string>
+    <string name="trailers_connect">確認して保存</string>
+    <string name="trailers_disconnect">API キーを削除</string>
+    <string name="trailers_connected">TMDB アクセス設定済み</string>
+    <string name="trailers_key_invalid">TMDB がこのキーを拒否しました。キーを確認して再試行してください。</string>
+    <string name="trailers_settings">予告編の設定</string>
+    <string name="trailers_enable">予告編を有効にする</string>
+    <string name="trailers_language">予告編の優先言語</string>
+    <string name="trailers_auto">端末の言語</string>
+    <string name="trailers_retry">再試行</string>
+    <string name="trailers_back">戻る</string>
+    <string name="trailers_partial_failure">一部の作品の予告編を確認できませんでした。利用可能な結果を表示しています。</string>
+    <string name="trailers_empty_filtered">選択した予告編フィルターに一致する作品がありません。</string>
+    <string name="trailers_empty_title">この作品には TMDB で再生可能な YouTube 予告編がありません。</string>
+    <string name="trailers_rate_limited">TMDB は現在リクエスト数を制限しています。</string>
+    <string name="trailers_retry_seconds">%1$d 秒後に再試行してください。</string>
+    <string name="trailers_not_found">この作品は TMDB に存在しません。</string>
+    <string name="trailers_service_unavailable">TMDB は一時的に利用できません。</string>
+    <string name="trailers_view_landscape">横長</string>
+    <string name="trailers_view_poster">ポスター</string>
+    <string name="trailers_view_list">リスト</string>
+    <string name="trailers_sort_default">TMDB の順序</string>
+    <string name="trailers_sort_date">公開日</string>
+    <string name="trailers_filter_official">公式のみ</string>
+    <string name="trailers_filter_trailers">予告編のみ</string>
+    <string name="trailers_filter_teasers">ティーザーのみ</string>
+</resources>
