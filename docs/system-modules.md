@@ -28,7 +28,7 @@ transport described below are present in `com.ambient.tv.modules` together with
 their unit tests. **Nothing in the app calls them yet.** No engine is loaded from
 a module, the APK still contains every engine (Full), and there is no Modular
 build. The complete draft with the runtime, the engine migrations and the
-packaging pipeline is PR #532; each later stage needs its own device validation.
+packaging pipeline is PR #532; see [engineering validation](ENGINEERING_VALIDATION.md) for stage-specific acceptance criteria.
 
 ## Signed catalog v1 (initial implementation)
 
