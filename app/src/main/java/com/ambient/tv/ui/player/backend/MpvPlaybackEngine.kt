@@ -1820,6 +1820,8 @@ internal class MpvPlaybackEngine(
             var baseline = 0L
             var costBaseline = 0L
             var generation = renderMeasurementGeneration
+            var svpReadyPending = svpAtStart
+            var svpHintVerdicts = 0
             val continuity = MpvDropCounterContinuity()
             while (true) {
                 delay(1_000)
@@ -1899,8 +1901,9 @@ internal class MpvPlaybackEngine(
                 val starting = svpNow && (passthrough == "5" ||
                     getPropertyString("vf-metadata/plex-svp/backend") == "off" &&
                     (passthrough == null || passthrough == "0"))
-                val warmupPassed = svpAtStart && svpWarmupCheck == warmupCheck && svpWarmingUp
-                if (!starting && svpWarmupCheck == warmupCheck) svpWarmingUp = false
+                val warmupPassed = svpReadyPending && svpWarmupCheck == warmupCheck
+                // A slow or unavailable setup must not leave a permanent overlay.
+                if (svpWarmupCheck == warmupCheck && (!starting || ++svpHintVerdicts >= 2)) svpWarmingUp = false
                 // Do not promote the quality probe during a source-only sample.
                 // FEL scheduling is kept on its existing watchdog contract.
                 val felScheduled = svpNow && (getPropertyString("vf-metadata/plex-svp/fel-scheduled-frames")?.toLongOrNull() ?: 0L) > 0L
@@ -1911,7 +1914,10 @@ internal class MpvPlaybackEngine(
                     return@launch
                 }
                 // Only an engine-confirmed start may display the ready message.
-                if (warmupPassed && settled) svpReadyCount++
+                if (warmupPassed && settled) {
+                    svpReadyPending = false
+                    svpReadyCount++
+                }
                 steadySeconds = warmup
                 baseline = dropped
                 costBaseline = nativeCost
