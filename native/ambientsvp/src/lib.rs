@@ -263,6 +263,10 @@ pub struct AmbientSvp {
 
 impl AmbientSvp {
     pub fn new(c: Config) -> Result<Self, String> {
+        Self::new_inner(c, false)
+    }
+
+    fn new_inner(c: Config, background: bool) -> Result<Self, String> {
         if c.abi != AMBIENTSVP_ABI
             || c.width < 32
             || c.height < 32
@@ -299,6 +303,14 @@ impl AmbientSvp {
             .thread_name(|index| format!("svp-worker-{index}"))
             .build()
             .map_err(|e| e.to_string())?;
+        // The persistent analysis pool must retain its normal priority.
+        // Lower only the disposable preparation thread, after spawning it.
+        #[cfg(target_os = "android")]
+        if background {
+            unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 5); }
+        }
+        #[cfg(not(target_os = "android"))]
+        let _ = background;
         // Start automatic mode conservatively. No architecture-wide AVX/NEON requirement.
         let preset = if c.preset == 0 || c.preset == ADAPTIVE_PRESET { 1 } else { c.preset };
         let pel = if c.pel != 0 { c.pel } else if preset == 3 { 2 } else { 1 };
@@ -432,6 +444,23 @@ impl AmbientSvp {
             if let Output::Gpu(job) = fixture.smoother.prepare_gpu(output) {
                 if gpu.warm_pipelines(&job).is_err() { break; }
             }
+        }
+    }
+
+    // Allocate and touch a small number of full-size input buffers while
+    // originals are still passing through. No fake frames, timestamps,
+    // motion vectors or lifetime counters enter the production history.
+    #[cfg(any(test, target_os = "android"))]
+    fn prewarm_input_storage(&mut self) {
+        const STARTUP_BYTES: usize = 16 * 1024 * 1024;
+        let len = self.frame_len();
+        let count = (STARTUP_BYTES / len).min(3);
+        for _ in 0..count {
+            let mut frame = Vec::new();
+            if frame.try_reserve_exact(len).is_err() { break; }
+            if frame.capacity() > STARTUP_BYTES.saturating_sub(self.recycled_frames.bytes) { break; }
+            frame.resize(len,128);
+            self.recycle_frame(frame);
         }
     }
 
@@ -1108,7 +1137,8 @@ mod async_prepare {
         std::thread::Builder::new().name("svp-prepare".into()).spawn(move || {
             let _slot = slot;
             let result = catch_unwind(AssertUnwindSafe(|| {
-                let mut engine = AmbientSvp::new(config).ok()?;
+                let mut engine = AmbientSvp::new_inner(config, true).ok()?;
+                engine.prewarm_input_storage();
                 #[cfg(feature = "vulkan")]
                 engine.warm_initial_pipelines();
                 Some(engine)
@@ -1138,6 +1168,10 @@ mod async_prepare {
         let engine = prepared.0.recv_timeout(std::time::Duration::from_secs(10)).unwrap().unwrap();
         assert_eq!(engine.stats().input_frames,0);
         assert_eq!(engine.stats().backend,1);
+        assert_eq!(engine.stats().output_frames,0);
+        assert_eq!(engine.recycled_frames.frames.len(),3);
+        assert!(engine.recycled_frames.bytes <= 16*1024*1024);
+        assert!(engine.frames.is_empty() && engine.previous.is_none() && engine.origin.is_none());
     }
 }
 
