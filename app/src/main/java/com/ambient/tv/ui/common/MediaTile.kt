@@ -622,7 +622,7 @@ fun SkeletonTile(
     if (shimmer && !LocalPerformanceProfile.current.reducedEffects) {
         ShimmeringSkeletonTile(modifier, style, showDescription, fillCell)
     } else {
-        SkeletonTileContent(modifier, style, showDescription, fillCell) { 0.45f }
+        SkeletonTileContent(modifier, style, showDescription, fillCell) { SkeletonPulseCurve.REST_ALPHA }
     }
 }
 
@@ -662,12 +662,7 @@ private fun SkeletonTileContent(
     }
     Column(
         modifier = (if (fillCell) modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
-        else modifier.wrapContentWidth(Alignment.Start).padding(horizontal = 8.dp, vertical = 8.dp).width(tileWidth))
-            .graphicsLayer {
-                // Animate only this placeholder, not every loaded card or its parent row.
-                this.alpha = alpha()
-                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-            },
+        else modifier.wrapContentWidth(Alignment.Start).padding(horizontal = 8.dp, vertical = 8.dp).width(tileWidth)),
         verticalArrangement = Arrangement.spacedBy(7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -675,7 +670,7 @@ private fun SkeletonTileContent(
             Modifier
                 .then(if (fillCell) Modifier.fillMaxWidth() else Modifier.width(tileWidth))
                 .aspectRatio(tileAspect)
-                .clip(tileShape).drawBehind { drawRect(fill) },
+                .clip(tileShape).artworkSkeletonPlate(alpha),
         )
         // Placeholders match the loaded tile, which has no captions under a hero.
         val captions = !LocalHeroRowTiles.current
@@ -683,13 +678,23 @@ private fun SkeletonTileContent(
             Modifier
                 .fillMaxWidth(0.82f)
                 .height(13.dp)
-                .clip(textShape).drawBehind { drawRect(fill, alpha = 0.88f) },
+                .clip(textShape)
+                .graphicsLayer {
+                    this.alpha = alpha()
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                }
+                .drawBehind { drawRect(fill, alpha = 0.88f) },
         )
         if (captions && showDescription) Box(
             Modifier
                 .fillMaxWidth(0.52f)
                 .height(10.dp)
-                .clip(textShape).drawBehind { drawRect(fill, alpha = 0.72f) },
+                .clip(textShape)
+                .graphicsLayer {
+                    this.alpha = alpha()
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                }
+                .drawBehind { drawRect(fill, alpha = 0.72f) },
         )
     }
 }
