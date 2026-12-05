@@ -1080,17 +1080,19 @@ mod async_prepare {
     use std::sync::{atomic::{AtomicBool, Ordering}, mpsc};
     static BUSY: AtomicBool = AtomicBool::new(false);
     pub struct Prepare(pub mpsc::Receiver<Option<AmbientSvp>>);
-    struct Slot;
+    pub(crate) struct Slot;
     impl Drop for Slot {
         fn drop(&mut self) { BUSY.store(false, Ordering::Release); }
     }
+    impl Slot {
+        pub(crate) fn acquire() -> Option<Self> {
+            BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).ok().map(|_| Self)
+        }
+    }
 
     pub fn start(config: Config) -> Result<Option<Prepare>, ()> {
-        if BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
-            return Ok(None);
-        }
+        let Some(slot) = Slot::acquire() else { return Ok(None); };
         let (send, receive) = mpsc::sync_channel(0);
-        let slot = Slot;
         // The closure owns Slot even on spawn failure, so capacity is restored.
         std::thread::Builder::new().name("svp-prepare".into()).spawn(move || {
             let _slot = slot;
