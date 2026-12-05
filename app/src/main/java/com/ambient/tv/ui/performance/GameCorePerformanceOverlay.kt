@@ -148,7 +148,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(
     var historyVersion by remember(history) { mutableIntStateOf(0) }
     var autoVisible by remember(sessionKey) { mutableStateOf(false) }
     val collectDetailedTiming by rememberUpdatedState(diagnosticsRequested && (selection.shows("low") || selection.shows("p99")))
-    val interval by rememberUpdatedState(minOf(if (rateBadgeRequested) 1000L else Long.MAX_VALUE, if (mode == 1) minOf(1000L, prefs.statisticsCardInterval("game")) else prefs.statisticsCardInterval("game"),
+    val interval by rememberUpdatedState(if (!diagnosticsRequested) 1000L else minOf(if (mode == 1) minOf(1000L, prefs.statisticsCardInterval("game")) else prefs.statisticsCardInterval("game"),
         if (transportRequested && prefs.statisticsGraphMode("transport", 0) != 0) prefs.statisticsCardInterval("transport", 1000L) else Long.MAX_VALUE))
     LaunchedEffect(sessionKey, running, drawerOpen, diagnosticsRequested, rateBadgeRequested) {
         // Game playback is paused by its settings menu. Keep the last valid measurement
