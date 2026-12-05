@@ -667,6 +667,41 @@ struct PairResources{
     device:ash::Device,pool:vk::DescriptorPool,field:vk::Buffer,
     memory:vk::DeviceMemory,sets:Vec<vk::DescriptorSet>,queries:vk::QueryPool,
 }
+impl PairResources {
+    fn new(c:&Core)->Result<Self>{
+        let mut resources=Self{device:c.device.clone(),pool:vk::DescriptorPool::null(),
+            field:vk::Buffer::null(),memory:vk::DeviceMemory::null(),sets:Vec::new(),queries:vk::QueryPool::null()};
+        // Optional diagnostics: a pool that cannot be created disables timing for this pair.
+        if c.timestamps.is_some(){
+            resources.queries=unsafe{c.device.create_query_pool(&vk::QueryPoolCreateInfo::default()
+                .query_type(vk::QueryType::TIMESTAMP).query_count(TIMESTAMP_QUERIES),None)}.unwrap_or(vk::QueryPool::null());
+        }
+        let d=&c.device;
+        unsafe{
+            resources.field=d.create_buffer(&vk::BufferCreateInfo::default().size(c.field_size)
+                .usage(vk::BufferUsageFlags::STORAGE_BUFFER|vk::BufferUsageFlags::TRANSFER_SRC|vk::BufferUsageFlags::TRANSFER_DST).sharing_mode(vk::SharingMode::EXCLUSIVE),None).map_err(err)?;
+            let req=d.get_buffer_memory_requirements(resources.field);
+            let memory_type=c.memory.required(req.memory_type_bits,vk::MemoryPropertyFlags::DEVICE_LOCAL)
+                .ok_or("no device-local motion field memory")?;
+            resources.memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
+                .memory_type_index(memory_type),None).map_err(err)?;
+            d.bind_buffer_memory(resources.field,resources.memory,0).map_err(err)?;
+            let extra=u32::from(c.quality.is_some());
+            let pool_sizes=[
+                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(2+6*MAX_PHASES as u32+6*extra),
+                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1+MAX_PHASES as u32+extra),
+                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_IMAGE).descriptor_count(MAX_PHASES as u32*raw_planes(c.mode) as u32),
+            ];
+            resources.pool=d.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1+MAX_PHASES as u32+extra)
+                .pool_sizes(&pool_sizes),None).map_err(err)?;
+            let mut layouts=[c.synthesis.set;MAX_PHASES+2];layouts[0]=c.motion.set;
+            if let Some((q,_,_))=&c.quality{layouts[MAX_PHASES+1]=q.set;}
+            resources.sets=d.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(resources.pool)
+                .set_layouts(&layouts[..MAX_PHASES+1+extra as usize])).map_err(err)?;
+        }
+        Ok(resources)
+    }
+}
 impl Drop for PairResources{
     fn drop(&mut self){unsafe{
         self.device.destroy_query_pool(self.queries,None);
@@ -896,35 +931,12 @@ impl VulkanPair{
             p.queries=std::mem::replace(&mut cached.queries,vk::QueryPool::null());
             return Ok(p);
         }
-        // Optional diagnostics: a pool that cannot be created disables timing for this pair.
-        if p.core.timestamps.is_some(){
-            p.queries=unsafe{p.core.device.create_query_pool(&vk::QueryPoolCreateInfo::default()
-                .query_type(vk::QueryType::TIMESTAMP).query_count(TIMESTAMP_QUERIES),None)}.unwrap_or(vk::QueryPool::null());
-        }
-        let c=&p.core;
-        let d=&c.device;
-        unsafe{
-            p.field=d.create_buffer(&vk::BufferCreateInfo::default().size(c.field_size)
-                .usage(vk::BufferUsageFlags::STORAGE_BUFFER|vk::BufferUsageFlags::TRANSFER_SRC|vk::BufferUsageFlags::TRANSFER_DST).sharing_mode(vk::SharingMode::EXCLUSIVE),None).map_err(err)?;
-            let req=d.get_buffer_memory_requirements(p.field);
-            let memory_type=c.memory.required(req.memory_type_bits,vk::MemoryPropertyFlags::DEVICE_LOCAL)
-                .ok_or("no device-local motion field memory")?;
-            p.memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
-                .memory_type_index(memory_type),None).map_err(err)?;
-            d.bind_buffer_memory(p.field,p.memory,0).map_err(err)?;
-            let extra=u32::from(c.quality.is_some());
-            let pool_sizes=[
-                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(2+6*MAX_PHASES as u32+6*extra),
-                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1+MAX_PHASES as u32+extra),
-                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_IMAGE).descriptor_count(MAX_PHASES as u32*raw_planes(c.mode) as u32),
-            ];
-            p.pool=d.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1+MAX_PHASES as u32+extra)
-                .pool_sizes(&pool_sizes),None).map_err(err)?;
-            let mut layouts=[c.synthesis.set;MAX_PHASES+2];layouts[0]=c.motion.set;
-            if let Some((q,_,_))=&c.quality{layouts[MAX_PHASES+1]=q.set;}
-            p.sets=d.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(p.pool)
-                .set_layouts(&layouts[..MAX_PHASES+1+extra as usize])).map_err(err)?;
-        }
+        let mut resources=PairResources::new(&p.core)?;
+        p.pool=std::mem::replace(&mut resources.pool,vk::DescriptorPool::null());
+        p.field=std::mem::replace(&mut resources.field,vk::Buffer::null());
+        p.memory=std::mem::replace(&mut resources.memory,vk::DeviceMemory::null());
+        p.sets=std::mem::take(&mut resources.sets);
+        p.queries=std::mem::replace(&mut resources.queries,vk::QueryPool::null());
         Ok(p)
     }
     // Called only after successful fence retirement or explicit cancellation
@@ -1356,6 +1368,47 @@ pub unsafe extern "C" fn ambient_svp_vk_create_quality(instance:vk::Instance,phy
         }
         p
     })).unwrap_or(ptr::null_mut())
+}
+/// Optional startup allocation. No images, commands or queues are submitted.
+/// Only an idle engine may be prepared; callers serialize with all other use.
+/// Flags: 1 = precompile HDR statistics, 2 = prepare held command storage.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_vk_prewarm(s:*const VulkanResident,family:u32,flags:u32)->i32{
+    if s.is_null()||flags&!3!=0{return -1;}
+    catch_unwind(AssertUnwindSafe(||{
+        let core=unsafe{&(*s).0};
+        if core.lost.load(Ordering::Acquire)||core.in_flight.load(Ordering::Acquire)!=0||
+            core.aux_in_flight.load(Ordering::Acquire)!=0{return -1;}
+        // Bound speculative storage to one batch (three for extended analysis).
+        // Avoid allocating several maximum-size fields on low-memory devices.
+        let desired=if core.algorithm.load(Ordering::Acquire)==23{3}else{1};
+        let count=desired.min((8*1024*1024/core.field_size.max(1)).max(1) as usize);
+        let mut idle=core.idle.lock().unwrap_or_else(|e|e.into_inner());
+        while idle.len()<count{
+            let Ok(resources)=PairResources::new(core)else{break;};
+            idle.push(resources);
+        }
+        let pairs_ready=!idle.is_empty();
+        drop(idle);
+        let mut ok=pairs_ready;
+        if flags&2!=0{
+            match HeldCommands::acquire(core,family){
+                Ok(commands)=>commands.recycle(core),
+                Err(_)=>ok=false,
+            }
+        }
+        if flags&1!=0&&core.stats_supported{
+            let mut slot=core.stats.lock().unwrap_or_else(|e|e.into_inner());
+            if slot.is_none(){
+                match StatsPipelines::new(core){
+                    Ok(pipelines)=>*slot=Some(Arc::new(pipelines)),
+                    Err(_)=>ok=false,
+                }
+            }
+        }
+        // Best effort: partial allocations are valid reusable resources.
+        if ok{0}else{-1}
+    })).unwrap_or(-1)
 }
 // Null entries are padding, or views not reached before a driver failure.
 // Cleanup stays explicit: submitted views must survive until fence retirement.
@@ -2912,6 +2965,15 @@ mod gpu_tests{
             let engine=ambient_svp_vk_create(instance.handle(),physical,d.handle(),
                 Some(entry.static_fn().get_instance_proc_addr),w,h);
             assert!(!engine.is_null(),"native resident initialization failed");
+            assert_eq!(ambient_svp_vk_prewarm(std::ptr::null(),family,0),-1);
+            assert_eq!(ambient_svp_vk_prewarm(engine,family,4),-1);
+            assert_eq!(ambient_svp_vk_prewarm(engine,family,2),0);
+            let warm_field={let idle=(&*engine).0.idle.lock().unwrap();assert_eq!(idle.len(),1);idle[0].field};
+            let warm_command={let idle=(&*engine).0.held_idle.lock().unwrap();assert_eq!(idle.len(),1);idle[0].cmd};
+            assert_eq!(ambient_svp_vk_prewarm(engine,family,2),0);
+            assert_eq!((&*engine).0.idle.lock().unwrap()[0].field,warm_field);
+            assert_eq!((&*engine).0.held_idle.lock().unwrap()[0].cmd,warm_command);
+            assert!((&*engine).0.stats.lock().unwrap().is_none());
             let pool=d.create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(family)
                 .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER),None).unwrap();
             let cmd=d.allocate_command_buffers(&vk::CommandBufferAllocateInfo::default().command_pool(pool)
@@ -2960,6 +3022,8 @@ mod gpu_tests{
             let b=VulkanPicture{y:images[1].view,u:images[3].view,v:images[4].view,nv12:0,chroma_location:2};
             let pair=ambient_svp_vk_begin(engine,cmd,&a,&b);
             assert!(!pair.is_null());
+            assert_eq!((*pair).field,warm_field);
+            assert_eq!(ambient_svp_vk_prewarm(engine,family,2),-1);
             assert_eq!(ambient_svp_vk_release(pair),-1);
             assert_eq!(ambient_svp_vk_render(pair,0.5,3,a.y),-1);
             assert_eq!(ambient_svp_vk_render(pair,f32::NAN,3,images[5].view),-1);
@@ -3116,6 +3180,13 @@ mod gpu_tests{
                     Some(entry.static_fn().get_instance_proc_addr),w,h,mode,&tune)}else{ambient_svp_vk_create_format(instance.handle(),physical,d.handle(),
                     Some(entry.static_fn().get_instance_proc_addr),w,h,mode)};
                 assert!(!engine.is_null(),"high depth resident mode {mode}");
+                // The same real HDR output tests below now consume the
+                // precompiled statistics pipelines on the prepared path.
+                assert_eq!(ambient_svp_vk_prewarm(engine,family,1),0);
+                let warm_stats=(&*engine).0.stats.lock().unwrap().as_ref().unwrap().clone();
+                assert_eq!(ambient_svp_vk_prewarm(engine,family,1),0);
+                assert!(Arc::ptr_eq(&warm_stats,(&*engine).0.stats.lock().unwrap().as_ref().unwrap()));
+                drop(warm_stats);
                 let input_format=if mode==3{vk::Format::R16G16B16A16_SFLOAT}else{vk::Format::R16_UNORM};
                 let high=[
                     image(&d,&props,w,h,input_format,src),

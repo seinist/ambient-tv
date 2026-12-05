@@ -288,6 +288,30 @@ insert("video/out/vulkan/context.c",
        "            .shaderStorageImageExtendedFormats = true, // SVP optional raw YUV storage\n#endif",
        "SVP optional raw YUV storage")
 
+# The FFmpeg frames ref does not own libplacebo's VkDevice. Register the
+# actual renderer and retire its asynchronous setup before freeing the GPU.
+insert("video/out/vulkan/context.c",
+       '#include "context.h"',
+       '#include "context.h"\n#include <libavutil/version.h>\n'
+       '#if LIBAVUTIL_VERSION_MAJOR == 61\n'
+       'void mp_ambient_svp_vk_owner_register(VkDevice device);\n'
+       'void mp_ambient_svp_vk_owner_retire(VkDevice device);\n#endif',
+       "void mp_ambient_svp_vk_owner_register(")
+insert("video/out/vulkan/context.c",
+       "    vk->gpu = vk->vulkan->gpu;",
+       "    // SVP preparation owner registration\n"
+       "#if LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "    mp_ambient_svp_vk_owner_register(vk->vulkan->device);\n#endif\n"
+       "    vk->gpu = vk->vulkan->gpu;",
+       "SVP preparation owner registration")
+insert("video/out/vulkan/context.c",
+       "    if (ctx->ra) {\n        pl_gpu_finish(vk->gpu);",
+       "    // SVP preparation owner retirement before any renderer destruction\n"
+       "#if LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "    if (vk->vulkan) mp_ambient_svp_vk_owner_retire(vk->vulkan->device);\n#endif\n"
+       "    if (ctx->ra) {\n        pl_gpu_finish(vk->gpu);",
+       "SVP preparation owner retirement")
+
 # Observe the real video queue independently of the audio/playback clock.
 insert("player/command.c",
        "static int mp_property_avsync(void *ctx, struct m_property *prop,",

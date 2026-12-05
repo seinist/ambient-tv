@@ -60,6 +60,7 @@ internal object SvpNative {
     external fun enabled(): Boolean
     external fun interpolatedFrames(): Long
     private external fun settledCount(): Long
+    private external fun hostTargetOutputs(): Long
     external fun gpuFrames(): Long
     private external fun residentOutputs(): Long
     private external fun hdrResidentOutputs(): Long
@@ -74,6 +75,9 @@ internal object SvpNative {
     /** Process-wide synthesized frames, or null while the library is not loaded. */
     @Synchronized
     fun interpolatedFramesOrNull(): Long? = if (loaded) runCatching { interpolatedFrames() }.getOrNull() else null
+
+    /** Process-wide target-cadence outputs; static source copies count, bypass does not. */
+    @Synchronized fun hostTargetOutputsOrNull(): Long? = if (loaded) runCatching { hostTargetOutputs() }.getOrNull() else null
 
     /** Process-wide count of SVP engines that settled; null without the library or on older builds. */
     fun settledCountOrNull(): Long? = if (loaded) runCatching { settledCount() }.getOrNull() else null

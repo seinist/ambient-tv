@@ -131,7 +131,12 @@ static void Flush(filter_t *f) {
     // measured source rate and warm Vulkan pipelines: rebuilding either on
     // every flush creates a latency -> flush -> pipeline compilation loop.
     // Overload/error is sticky for this filter instance, including seeks.
-    if (!s->api.enabled() || s->bypass) svp_cancel_preparation(&s->api, &s->preparation);
+    if (!s->api.enabled() || s->bypass)
+        svp_cancel_preparation(&s->api, &s->preparation);
+    else if (s->preparation && s->api.prepare_start_warm) {
+        if (s->api.prepare_discontinuity) s->api.prepare_discontinuity(s->preparation);
+        else svp_cancel_preparation(&s->api, &s->preparation);
+    }
     if (s->engine) {
         AmbientSvpStats stats = {0};
         if (s->api.stats(s->engine, &stats) || stats.bypass_reason == 1 || stats.bypass_reason == 3)
@@ -232,7 +237,9 @@ static picture_t *Filter(filter_t *f, picture_t *pic) {
                 s->config.source_num, s->config.source_den, s->config.target_num, s->config.target_den);
             return pic;
         }
-        int prepared = svp_prepare_engine(&s->api, &s->config, &s->preparation, &s->engine);
+        SvpFillContext warm = {pic, s->config.width, s->config.height, false};
+        int prepared = svp_prepare_engine(&s->api, &s->config, &s->preparation, &s->engine,
+            US_FROM_VLC_TICK(pic->date), &warm, FillInput);
         if (prepared == 0) return pic;
         if (!s->engine) { s->bypass = true; msg_Warn(f, "SVP unavailable; passing through"); return pic; }
         msg_Info(f, "Open-SVPFlow %ux%u %u/%u -> %u/%u", s->config.width, s->config.height,

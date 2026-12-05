@@ -37,6 +37,7 @@ struct priv {
     unsigned output_pool_count;
 #if SVP_MPV_RESIDENT
     struct svp_vk_mpv *vk;
+    struct svp_vk_prepare *vk_preparation;
     struct svp_fel_schedule fel;
     bool vk_disabled;
 #endif
@@ -66,6 +67,7 @@ static void reset(struct mp_filter *f) {
     struct priv *p = f->priv;
     p->settle_base = svp_generated_frames(p);
 #if SVP_MPV_RESIDENT
+    svp_vk_cancel_prepare(&p->vk_preparation);
     svp_vk_reset_history(p->vk);
     svp_fel_reset(&p->fel);
 #endif
@@ -89,8 +91,23 @@ static void seek_reset(struct mp_filter *f) {
     svp_fel_reset(&p->fel);
     p->vk_disabled = false;
 #endif
+    // Setup owns no decoder pictures. A seek invalidates copied CPU
+    // history, not compatible shader/device resources. The next picture
+    // still checks geometry and device identity before claiming the job.
+    bool preparing = p->preparation != NULL;
+#if SVP_MPV_RESIDENT
+    preparing = preparing || p->vk_preparation != NULL;
+#endif
     AmbientSvpStats stats = {0};
-    if (p->engine && !p->bypass && p->api.enabled()
+    if (preparing && !p->engine && !p->bypass && p->api.lib && p->api.enabled()) {
+        if (p->preparation && p->api.prepare_start_warm) {
+            if (p->api.prepare_discontinuity) p->api.prepare_discontinuity(p->preparation);
+            else svp_cancel_preparation(&p->api, &p->preparation);
+        }
+        mp_image_unrefp(&p->reference);
+        p->eof = false;
+        p->passthrough = PASS_STARTING;
+    } else if (p->engine && !p->bypass && p->api.enabled()
         && !p->api.stats(p->engine, &stats) && !stats.bypass_reason
         && !p->api.reset(p->engine)) {
         mp_image_unrefp(&p->reference);
@@ -310,7 +327,12 @@ static void process(struct mp_filter *f) {
         p->eof = true; mp_filter_internal_mark_progress(f); return;
     }
     if (frame.type != MP_FRAME_VIDEO) {
-        if (frame.type == MP_FRAME_EOF) svp_cancel_preparation(&p->api, &p->preparation);
+        if (frame.type == MP_FRAME_EOF) {
+            svp_cancel_preparation(&p->api, &p->preparation);
+#if SVP_MPV_RESIDENT
+            svp_vk_cancel_prepare(&p->vk_preparation);
+#endif
+        }
         mp_pin_in_write(f->ppins[1], frame); return;
     }
     struct mp_image *img = frame.data;
@@ -318,6 +340,7 @@ static void process(struct mp_filter *f) {
     if(p->opts->hwresident&&!p->bypass&&p->api.lib&&p->api.enabled()&&
         svp_fel_eligible(img)&&!(p->vk&&p->vk->previous)){
         if(p->engine || p->preparation)reset(f);
+        svp_vk_cancel_prepare(&p->vk_preparation);
         AmbientSvpQuality quality={.preset=p->opts->preset,.block=p->opts->block,.overlap=p->opts->overlap,
             .pel=p->opts->pel,.search=p->opts->search,.artifacts=p->opts->artifacts,.scene=p->opts->scene,
             .algorithm=p->opts->algo};
@@ -357,7 +380,18 @@ static void process(struct mp_filter *f) {
             AmbientSvpQuality quality={.preset=p->opts->preset,.block=p->opts->block,.overlap=p->opts->overlap,
                 .pel=p->opts->pel,.search=p->opts->search,.artifacts=p->opts->artifacts,.scene=p->opts->scene,
                 .algorithm=p->opts->algo};
-            p->vk=svp_vk_new_admitted(p->api.lib,img,resident_mode,p->opts->source,p->opts->fps,&quality);
+            // The explicit HDR analysis pass must capture every source frame.
+            // Ordinary playback can keep presenting originals while setup runs.
+            if(p->opts->hdr_pass) {
+                p->vk=svp_vk_new_admitted(p->api.lib,img,resident_mode,p->opts->source,p->opts->fps,&quality);
+            } else {
+                int prepared=svp_vk_prepare_admitted(&p->vk_preparation,&p->vk,p->api.lib,img,
+                    resident_mode,p->opts->source,p->opts->fps,&quality);
+                if(prepared==0){
+                    p->passthrough=PASS_STARTING;
+                    mp_pin_in_write(f->ppins[1],frame);return;
+                }
+            }
             if(p->vk&&p->opts->hdr_pass&&!svp_vk_scene_open(p->vk,p->api.lib,img,&quality,p->opts->hdr_pass,
                 p->opts->hdr_plan,p->opts->hdr_cache,p->opts->hdr_key)){
                 svp_vk_scene_signal_abort(p->opts->hdr_cache);
@@ -376,6 +410,7 @@ static void process(struct mp_filter *f) {
         p->vk_disabled = true;
         MP_WARN(f, "SVP native Vulkan path unavailable; using existing transfer/passthrough\n");
     }
+    svp_vk_cancel_prepare(&p->vk_preparation);
     if (p->vk && p->vk->previous) {
         // Preserve the last source frame at a transition/failure. Put the
         // new frame back so the existing path can handle it next time.
@@ -422,7 +457,8 @@ static void process(struct mp_filter *f) {
         AmbientSvpConfig cfg = {AMBIENTSVP_ABI, img->w, img->h, src.num, src.den, dst.num, dst.den,
             p->opts->preset, p->opts->backend, p->opts->threads, p->opts->artifacts, p->opts->scene, p->opts->algo, p->opts->block, p->opts->overlap, p->opts->pel, p->opts->search};
         p->width = img->w; p->height = img->h; p->bytes = (size_t)img->w * img->h * 3 / 2;
-        int prepared = svp_prepare_engine(&p->api, &cfg, &p->preparation, &p->engine);
+        int prepared = svp_prepare_engine(&p->api, &cfg, &p->preparation, &p->engine,
+            llround(img->pts * 1000000.0), img, fill_input);
         if (prepared == 0) {
             p->passthrough = PASS_STARTING;
             mp_pin_in_write(f->ppins[1], frame); return;
@@ -445,7 +481,13 @@ static void process(struct mp_filter *f) {
         r = p->api.push(p->engine, p->buffer, p->bytes, pts);
     }
     if (r == -3) {
-        reset(f); svp_retry_gap(&p->retry); p->passthrough = PASS_TIMING;
+        // A PTS gap invalidates history, not compatible shader/device resources.
+        AmbientSvpStats stats = {0};
+        if (!p->api.stats(p->engine,&stats) && !stats.bypass_reason && !p->api.reset(p->engine)) {
+            mp_image_unrefp(&p->reference);
+            p->eof = false;
+        } else reset(f);
+        svp_retry_gap(&p->retry); p->passthrough = PASS_TIMING;
         MP_WARN(f, "SVP timing gap #%d; passing through for %d frames, then retrying\n", p->retry.gaps, p->retry.cooldown);
         mp_pin_in_write(f->ppins[1], frame); return;
     }
@@ -455,6 +497,7 @@ static void process(struct mp_filter *f) {
         mp_pin_in_write(f->ppins[1], frame); return;
     }
     svp_retry_frame_ok(&p->retry);
+    p->passthrough = PASS_NONE;
     mp_image_unrefp(&p->reference); p->reference = img;
     mp_filter_internal_mark_progress(f);
 }

@@ -608,6 +608,7 @@ static inline bool ambient_svp_hdr_render_pair(pl_gpu gpu,pl_log log,
     if(s->has_metadata)s->metadata=a->hdrplus;
     int w=a->texture->params.w,h=a->texture->params.h;
     bool scene=pair->scene!=NULL,repeat_group=pair->a_id==pair->b_id;
+    s->quality.exact_scene=scene;
     if(!ambient_svp_hdr_scene_open(gpu,s,pair,w,h,a->has_hdrplus?a->hdrplus.version:2)||s->quality.capture_failed)goto original;
     s->quality.capture_end=scene&&s->scene_dynamic&&s->scene->mode==1?pair->scene_pair_end:0;
     // Even a group with one phase-zero output must inspect the next
