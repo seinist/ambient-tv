@@ -245,6 +245,7 @@ pub struct AmbientSvp {
     last_output: Option<i64>,
     window_cost_us: u64,
     window_inputs: u32,
+    window_output_base: u64,
     slow_windows: u32,
     slow_inputs: u32,
     /// Temporal history is filled and a full source-second after the first ran on budget
@@ -385,6 +386,7 @@ impl AmbientSvp {
             last_output: None,
             window_cost_us: 0,
             window_inputs: 0,
+            window_output_base: 0,
             slow_windows: 0,
             slow_inputs: 0,
             settled: false,
@@ -490,6 +492,9 @@ impl AmbientSvp {
         self.eof = false;
         // The history is empty again; the warm budget below keeps re-settling short.
         self.settled = false;
+        // Readiness must be established by this timeline's output, not by
+        // historical novel pictures or by frames queued before a seek.
+        self.window_output_base = self.stats.output_frames;
         // A vout flush is a timeline reset, not a new performance session.
         // Retain lifetime counters, the cost budget and any safety bypass so
         // repeated late-frame flushes cannot defeat overload protection.
@@ -713,9 +718,13 @@ impl AmbientSvp {
             } else {
                 self.slow_windows = 0;
             }
-            // Not the setup window: a later full second on budget that already interpolated.
+            // A static scene may legitimately produce no novel pixels. Require
+            // actual target-cadence output in this window, not lifetime novelty.
+            // Lookahead costs up to a few source ticks; a full later window
+            // must still have delivered more output ticks than source inputs.
+            let cadence = self.stats.output_frames.saturating_sub(self.window_output_base);
             if self.slow_windows == 0 && self.stats.input_frames >= (self.window_inputs * 2) as u64
-                && self.stats.interpolated_frames > 0
+                && cadence > u64::from(self.window_inputs)
             {
                 if !self.settled { SETTLED.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
                 self.settled = true;
@@ -725,6 +734,7 @@ impl AmbientSvp {
             let window_cost = self.window_cost_us;
             self.window_inputs = 0;
             self.window_cost_us = 0;
+            self.window_output_base = self.stats.output_frames;
             if let Some(age) = self.recovery_probation.as_mut() {
                 *age += 1;
                 if *age >= ADAPTIVE_RECOVERY_PROBATION { self.recovery_probation = None; }
@@ -2023,6 +2033,32 @@ mod settled_tests {
         let mut raw = vec![128u8; (w * h * 3 / 2) as usize];
         for y in 0..h { for x in 0..w { raw[(y * w + x) as usize] = (((x + n * 2) * 7 + y * 3) % 251) as u8; } }
         raw
+    }
+
+    #[test]
+    fn static_source_settles_without_claiming_novel_pixels() {
+        let c = Config {
+            abi: AMBIENTSVP_ABI, width: 96, height: 66,
+            source_num: 24, source_den: 1, target_num: 48, target_den: 1,
+            preset: 1, backend: 1, threads: 1, artifacts: 0, scene: 0,
+            algo: 13, block: 16, overlap: 1, pel: 1, search: 1,
+        };
+        let mut engine = AmbientSvp::new(c).unwrap();
+        let source = vec![128u8; engine.frame_len()];
+        let mut out = vec![0; engine.frame_len()];
+        for n in 0..96i64 {
+            engine.push(&source,n*1_000_000/24).unwrap();
+            while engine.receive(&mut out,false).unwrap().is_some() {}
+        }
+        assert_eq!(engine.stats().interpolated_frames,0);
+        assert!(engine.settled());
+        engine.reset().unwrap();
+        assert!(!engine.settled());
+        for n in 0..30i64 {
+            engine.push(&source,n*1_000_000/24).unwrap();
+            while engine.receive(&mut out,false).unwrap().is_some() {}
+        }
+        assert!(engine.settled());
     }
 
     #[test]
