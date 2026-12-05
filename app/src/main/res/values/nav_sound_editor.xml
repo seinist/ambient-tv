@@ -25,8 +25,13 @@
     <string name="nav_editor_feedback">Echo feedback</string>
     <string name="nav_editor_volume">Event volume</string>
     <string name="nav_editor_reset">Reset this event</string>
-    <string name="nav_editor_apply_all">Apply preset to all events</string>
-    <string name="nav_editor_reset_all">Reset all events</string>
+    <string name="nav_editor_packs">Sound pack</string>
+    <string name="nav_editor_packs_hint">Resting on a pack plays a sample. OK applies it to every event.</string>
+    <string name="nav_editor_packs_custom">Custom sound. A pack replaces your changes; Undo brings them back.</string>
+    <string name="nav_editor_pack_default">%1$s (default)</string>
+    <string name="nav_editor_undo">Undo</string>
+    <string name="nav_editor_fine_tune">Fine-tune</string>
+    <string name="nav_editor_fine_tune_hint">Adjust single events: preset, on/off and every parameter.</string>
     <string name="nav_editor_attack_hint">The attack is longer than the tone, so it stays quiet. Shorten the attack or lengthen the tone.</string>
     <string name="nav_editor_export">Export</string>
     <string name="nav_editor_import">Import</string>
