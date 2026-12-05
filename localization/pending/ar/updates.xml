@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">تحديثات التطبيق</string>
+    <string name="update_automatic">التحقق من التحديثات عند بدء التطبيق</string>
+    <string name="update_automatic_hint">يتحقق مرة واحدة يوميًا على الأكثر. يعرض إشعارًا في الرئيسية عند توفر إصدار متوافق. التنزيل والتثبيت يدويان.</string>
+    <string name="update_available_notice">يتوفر Ambient TV %1$s. افتح التحديثات من الرئيسية أو الإعدادات ← حول.</string>
+    <string name="update_home">يتوفر Ambient TV %1$s · فتح التحديث</string>
+    <string name="update_installed">المثبّت: %1$s (%2$d)</string>
+    <string name="update_checking">جارٍ التحقق من التحديثات…</string>
+    <string name="update_current">لديك أحدث إصدار.</string>
+    <string name="update_details">المتوفر: %1$s · %2$s</string>
+    <string name="update_check">التحقق من التحديثات</string>
+    <string name="update_progress">جارٍ التنزيل: %1$d%%</string>
+    <string name="update_cancel">إلغاء التنزيل</string>
+    <string name="update_install">التثبيت الآن</string>
+    <string name="update_download">تنزيل</string>
+    <string name="update_skip">تخطي هذا الإصدار</string>
+    <string name="update_install_hint">يطلب Android تأكيد التثبيت. عند الحاجة، اسمح لـ Ambient TV بتثبيت تطبيقات غير معروفة ثم عد إلى هنا. ستُحفظ إعداداتك.</string>
+    <string name="update_manifest_missing">لا يتوفر ملف بيان التحديث في أحدث إصدار بعد.</string>
+    <string name="update_incompatible">هذا الإصدار غير متوافق مع هذا الجهاز أو نسخة التطبيق.</string>
+    <string name="update_rate_limited">يحد GitHub من الطلبات مؤقتًا. حاول مرة أخرى لاحقًا.</string>
+    <string name="update_no_space">لا توجد مساحة خالية كافية لهذا التحديث.</string>
+    <string name="update_invalid_apk">تعذر التحقق من بيانات التحديث أو ملف APK. تحقق مرة أخرى أو أعد التنزيل.</string>
+    <string name="update_network_error">تعذر جلب التحديث. تحقق من اتصالك وحاول مجددًا.</string>
+    <string name="update_signature_mismatch">يستخدم ملف APK هذا مفتاح توقيع مختلفًا ولا يمكنه تحديث التطبيق المثبّت.</string>
+    <string name="update_install_failed">تعذر فتح المثبّت أو لم يُمنح الإذن. اسمح بالتثبيت من Ambient TV وحاول مجددًا.</string>
+    <string name="update_channel">تحديثات التطبيق</string>
+    <string name="update_confirm_title">تحديث Ambient TV جاهز</string>
+    <string name="update_confirm_text">اختر لتأكيد التثبيت.</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">อัปเดตแอป</string>
+    <string name="update_automatic">ตรวจสอบการอัปเดตเมื่อเริ่มแอป</string>
+    <string name="update_automatic_hint">ตรวจสอบไม่เกินวันละครั้ง แจ้งเตือนที่หน้าหลักเมื่อมีรุ่นที่เข้ากันได้ การดาวน์โหลดและติดตั้งต้องทำด้วยตนเอง</string>
+    <string name="update_available_notice">Ambient TV %1$s พร้อมใช้งาน เปิดการอัปเดตที่หน้าหลักหรือการตั้งค่า → เกี่ยวกับ</string>
+    <string name="update_home">Ambient TV %1$s พร้อมใช้งาน · เปิดการอัปเดต</string>
+    <string name="update_installed">ติดตั้งแล้ว: %1$s (%2$d)</string>
+    <string name="update_checking">กำลังตรวจสอบการอัปเดต…</string>
+    <string name="update_current">คุณกำลังใช้เวอร์ชันล่าสุด</string>
+    <string name="update_details">พร้อมใช้งาน: %1$s · %2$s</string>
+    <string name="update_check">ตรวจสอบการอัปเดต</string>
+    <string name="update_progress">กำลังดาวน์โหลด: %1$d%%</string>
+    <string name="update_cancel">ยกเลิกการดาวน์โหลด</string>
+    <string name="update_install">ติดตั้งตอนนี้</string>
+    <string name="update_download">ดาวน์โหลด</string>
+    <string name="update_skip">ข้ามเวอร์ชันนี้</string>
+    <string name="update_install_hint">Android จะขอให้ยืนยันการติดตั้ง หากจำเป็น ให้อนุญาต Ambient TV ติดตั้งแอปที่ไม่รู้จักแล้วกลับมาที่นี่ การตั้งค่าของคุณจะยังคงอยู่</string>
+    <string name="update_manifest_missing">รุ่นล่าสุดยังไม่มีไฟล์ข้อมูลการอัปเดต</string>
+    <string name="update_incompatible">รุ่นนี้ไม่เข้ากันกับอุปกรณ์หรือรูปแบบแอปนี้</string>
+    <string name="update_rate_limited">GitHub กำลังจำกัดคำขอชั่วคราว โปรดลองอีกครั้งในภายหลัง</string>
+    <string name="update_no_space">พื้นที่ว่างไม่เพียงพอสำหรับการอัปเดตนี้</string>
+    <string name="update_invalid_apk">ไม่สามารถตรวจสอบข้อมูลการอัปเดตหรือ APK ได้ โปรดตรวจสอบอีกครั้งหรือดาวน์โหลดใหม่</string>
+    <string name="update_network_error">ไม่สามารถดึงข้อมูลการอัปเดตได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
+    <string name="update_signature_mismatch">APK นี้ใช้คีย์ลงนามที่แตกต่างกันและไม่สามารถอัปเดตแอปที่ติดตั้งอยู่ได้</string>
+    <string name="update_install_failed">ไม่สามารถเปิดตัวติดตั้งหรือไม่ได้รับอนุญาต ให้อนุญาตการติดตั้งจาก Ambient TV แล้วลองอีกครั้ง</string>
+    <string name="update_channel">อัปเดตแอป</string>
+    <string name="update_confirm_title">การอัปเดต Ambient TV พร้อมแล้ว</string>
+    <string name="update_confirm_text">เลือกเพื่อยืนยันการติดตั้ง</string>
+</resources>
