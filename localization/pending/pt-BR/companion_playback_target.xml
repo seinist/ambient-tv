@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">Onde você deseja reproduzir?</string>
+    <string name="companion_play_on">Reproduzir em %1$s · Conectado</string>
+    <string name="companion_reconnect_play">%1$s · Reconectar e reproduzir</string>
+    <string name="companion_starting_on">Iniciando reprodução em %1$s…</string>
+    <string name="companion_playing_on">Reproduzindo em %1$s</string>
+    <string name="companion_start_failed">A TV não conseguiu iniciar a reprodução. Verifique a conexão e se esta fonte está configurada na TV. Tente novamente ou reproduza neste telefone.</string>
+    <string name="companion_target_start_timeout">A TV não confirmou a reprodução. Verifique se há um diálogo de confirmação ou erro de reprodução na TV antes de tentar novamente.</string>
+    <string name="companion_source_phone_only">Este conteúdo só está disponível neste telefone.</string>
+    <string name="companion_paired">%1$s · Pareado</string>
+    <string name="companion_mute">Silenciar</string>
+    <string name="companion_unmute">Restaurar volume</string>
+    <string name="companion_target_source_missing">Esta fonte de mídia não está disponível na TV. Configure-a lá ou reproduza neste telefone.</string>
+    <string name="companion_choose_device">Escolher dispositivo de reprodução</string>
+    <string name="companion_play_here">Reproduzir neste telefone</string>
+</resources>

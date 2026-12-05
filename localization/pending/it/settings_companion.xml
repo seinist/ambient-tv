@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Associa dispositivi, controlla la TV, trasferisci account e impostazioni e configura le connessioni.</string>
+    <string name="settings_companion_devices">Dispositivi e telecomando</string>
+    <string name="settings_companion_receiver">Consenti connessioni su questa TV</string>
+    <string name="settings_companion_receiver_hint">I dispositivi associati possono connettersi mentre Ambient TV è aperta.</string>
+    <string name="settings_companion_transfer">Trasferisci account e impostazioni</string>
+    <string name="settings_companion_transfer_hint">Invia account, impostazioni o suoni del menu; il dispositivo ricevente conferma l’importazione.</string>
+    <string name="settings_companion_network">Disponibilità e rete</string>
+    <string name="settings_companion_select_device">Connessione dispositivo: seleziona un dispositivo associato. Applica qui le modifiche con «Salva connessione».</string>
+</resources>

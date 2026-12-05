@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Párosíts eszközöket, vezéreld a tévét, vigyél át fiókokat és beállításokat, és állítsd be a kapcsolatokat.</string>
+    <string name="settings_companion_devices">Eszközök és távirányítás</string>
+    <string name="settings_companion_receiver">Kapcsolatok engedélyezése ezen a tévén</string>
+    <string name="settings_companion_receiver_hint">A párosított eszközök csatlakozhatnak, amíg az Ambient TV meg van nyitva.</string>
+    <string name="settings_companion_transfer">Fiókok és beállítások átvitele</string>
+    <string name="settings_companion_transfer_hint">Küldj fiókokat, beállításokat vagy menühangokat; a fogadó eszköz megerősíti az importálást.</string>
+    <string name="settings_companion_network">Elérhetőség és hálózat</string>
+    <string name="settings_companion_select_device">Eszközkapcsolat: válassz párosított eszközt. A módosításokat itt a „Kapcsolat mentése” gombbal alkalmazhatod.</string>
+</resources>

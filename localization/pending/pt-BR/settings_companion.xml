@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Pareie dispositivos, controle sua TV, transfira contas e configurações e configure conexões.</string>
+    <string name="settings_companion_devices">Dispositivos e controle remoto</string>
+    <string name="settings_companion_receiver">Permitir conexões nesta TV</string>
+    <string name="settings_companion_receiver_hint">Dispositivos pareados podem se conectar enquanto o Ambient TV estiver aberto.</string>
+    <string name="settings_companion_transfer">Transferir contas e configurações</string>
+    <string name="settings_companion_transfer_hint">Envie contas, configurações ou sons do menu; o dispositivo receptor confirma a importação.</string>
+    <string name="settings_companion_network">Disponibilidade e rede</string>
+    <string name="settings_companion_select_device">Conexão do dispositivo: selecione um dispositivo pareado. Aplique as alterações aqui com “Salvar conexão”.</string>
+</resources>

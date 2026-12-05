@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Trasferisci dati</string>
+    <string name="sync_no_devices">Nessun dispositivo associato. Associa prima i due dispositivi.</string>
+    <string name="sync_accounts">Solo account e fonti</string>
+    <string name="sync_all">Impostazioni + account e fonti</string>
+    <string name="sync_sounds">Solo suoni del menu</string>
+    <string name="sync_select_all">Tutto tranne WireGuard</string>
+    <string name="sync_select_none">Deseleziona tutto</string>
+    <string name="sync_save_first">Salva prima le impostazioni in sospeso. Viene trasferita la configurazione salvata.</string>
+    <string name="sync_waiting">In attesa di conferma sul dispositivo ricevente.</string>
+    <string name="sync_profiles_omitted">I profili immagine di titoli e serie erano troppo grandi per il trasferimento e sono rimasti su questo dispositivo; il ricevente conserva i propri.</string>
+    <string name="sync_another">Altro trasferimento</string>
+</resources>

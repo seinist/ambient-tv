@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">传输数据</string>
+    <string name="sync_no_devices">尚无已配对设备。请先配对两台设备。</string>
+    <string name="sync_accounts">仅账户和来源</string>
+    <string name="sync_all">设置 + 账户和来源</string>
+    <string name="sync_sounds">仅菜单音效</string>
+    <string name="sync_select_all">除 WireGuard 外全部</string>
+    <string name="sync_select_none">取消全选</string>
+    <string name="sync_save_first">请先保存待处理的设置。传输的是已保存的配置。</string>
+    <string name="sync_waiting">正在等待接收设备确认。</string>
+    <string name="sync_profiles_omitted">标题和剧集的画面配置文件过大，无法传输，已保留在此设备；接收设备保留自己的配置文件。</string>
+    <string name="sync_another">再次传输</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">Kde chcete přehrávat?</string>
+    <string name="companion_play_on">Přehrát na %1$s · Připojeno</string>
+    <string name="companion_reconnect_play">%1$s · Znovu připojit a přehrát</string>
+    <string name="companion_starting_on">Spouštění přehrávání na %1$s…</string>
+    <string name="companion_playing_on">Přehrávání na %1$s</string>
+    <string name="companion_start_failed">Televizoru se nepodařilo zahájit přehrávání. Zkontrolujte připojení a nastavení tohoto zdroje v televizoru. Zkuste to znovu nebo přehrávejte na tomto telefonu.</string>
+    <string name="companion_target_start_timeout">Televizor nepotvrdil přehrávání. Před dalším pokusem zkontrolujte, zda na televizoru není potvrzovací dialog nebo chyba přehrávání.</string>
+    <string name="companion_source_phone_only">Tento obsah je dostupný pouze na tomto telefonu.</string>
+    <string name="companion_paired">%1$s · Spárováno</string>
+    <string name="companion_mute">Ztlumit</string>
+    <string name="companion_unmute">Obnovit hlasitost</string>
+    <string name="companion_target_source_missing">Tento zdroj médií není na televizoru dostupný. Nastavte jej tam nebo přehrávejte na tomto telefonu.</string>
+    <string name="companion_choose_device">Vybrat zařízení pro přehrávání</string>
+    <string name="companion_play_here">Přehrát na tomto telefonu</string>
+</resources>

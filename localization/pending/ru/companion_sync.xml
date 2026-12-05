@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Перенос данных</string>
+    <string name="sync_no_devices">Сопряжённых устройств пока нет. Сначала выполните сопряжение двух устройств.</string>
+    <string name="sync_accounts">Только учётные записи и источники</string>
+    <string name="sync_all">Настройки + учётные записи и источники</string>
+    <string name="sync_sounds">Только звуки меню</string>
+    <string name="sync_select_all">Всё, кроме WireGuard</string>
+    <string name="sync_select_none">Снять все отметки</string>
+    <string name="sync_save_first">Сначала сохраните несохранённые настройки. Передаётся сохранённая конфигурация.</string>
+    <string name="sync_waiting">Ожидание подтверждения на принимающем устройстве.</string>
+    <string name="sync_profiles_omitted">Профили изображения фильмов и сериалов слишком велики для переноса и остались на этом устройстве; принимающее устройство сохраняет собственные.</string>
+    <string name="sync_another">Другой перенос</string>
+</resources>

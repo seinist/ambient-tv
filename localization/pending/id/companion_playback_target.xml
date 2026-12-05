@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">Di mana Anda ingin memutar?</string>
+    <string name="companion_play_on">Putar di %1$s · Terhubung</string>
+    <string name="companion_reconnect_play">%1$s · Hubungkan kembali dan putar</string>
+    <string name="companion_starting_on">Memulai pemutaran di %1$s…</string>
+    <string name="companion_playing_on">Memutar di %1$s</string>
+    <string name="companion_start_failed">TV tidak dapat memulai pemutaran. Periksa koneksi dan apakah sumber ini telah dikonfigurasi di TV. Coba lagi atau putar di ponsel ini.</string>
+    <string name="companion_target_start_timeout">TV belum mengonfirmasi pemutaran. Periksa dialog konfirmasi atau kesalahan pemutaran pada TV sebelum mencoba lagi.</string>
+    <string name="companion_source_phone_only">Konten ini hanya tersedia di ponsel ini.</string>
+    <string name="companion_paired">%1$s · Dipasangkan</string>
+    <string name="companion_mute">Bisukan</string>
+    <string name="companion_unmute">Pulihkan volume</string>
+    <string name="companion_target_source_missing">Sumber media ini tidak tersedia di TV. Siapkan sumber tersebut di TV atau putar di ponsel ini.</string>
+    <string name="companion_choose_device">Pilih perangkat pemutaran</string>
+    <string name="companion_play_here">Putar di ponsel ini</string>
+</resources>
