@@ -6,6 +6,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LanguagePreferencesTest {
+    @Test fun uiLanguagesAreIndependentOfMetadataAndPlayback() {
+        assertTrue(LanguagePreferences.UI_LANGUAGE_TAGS.containsAll(listOf("de", "en")))
+        assertEquals(LanguagePreferences.UI_LANGUAGE_TAGS.size, LanguagePreferences.UI_LANGUAGE_TAGS.distinct().size)
+        assertEquals(LanguagePreferences.UI_LANGUAGE_TAGS.toSet() + LanguagePreferences.AUTO, LanguagePreferences.SETTINGS_LANGUAGE_KEYS)
+        assertEquals(listOf("de", "en"), LanguagePreferences.METADATA_LANGUAGE_TAGS)
+        assertEquals("Deutsch", LanguagePreferences.uiLanguageLabel("de"))
+        assertEquals("English", LanguagePreferences.uiLanguageLabel("en"))
+        assertTrue(LanguagePreferences.uiLanguageLabel("pt-BR").contains("Brasil"))
+        assertEquals("fr", LanguagePreferences.resolvePlayback("fr", "de", "en-US"))
+    }
+
     @Test fun playbackAutoFollowsUiAndExplicitPreferenceWins() {
         assertEquals("de", LanguagePreferences.resolvePlayback("auto", "de", "en-US"))
         assertEquals("de", LanguagePreferences.resolvePlayback("ger", "en", "en-US"))

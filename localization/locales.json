@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "locales": [
+    {
+      "tag": "de",
+      "name": "Deutsch",
+      "qualifier": "values-de",
+      "wave": 0,
+      "enabled": true
+    },
+    {
+      "tag": "en",
+      "name": "English",
+      "qualifier": "values-en",
+      "wave": 0,
+      "enabled": true
+    },
+    {
+      "tag": "es",
+      "name": "Español",
+      "qualifier": "values-es",
+      "wave": 1,
+      "enabled": false
+    },
+    {
+      "tag": "fr",
+      "name": "Français",
+      "qualifier": "values-fr",
+      "wave": 1,
+      "enabled": false
+    },
+    {
+      "tag": "pt-BR",
+      "name": "Português (Brasil)",
+      "qualifier": "values-pt-rBR",
+      "wave": 1,
+      "enabled": false
+    },
+    {
+      "tag": "it",
+      "name": "Italiano",
+      "qualifier": "values-it",
+      "wave": 1,
+      "enabled": false
+    },
+    {
+      "tag": "pl",
+      "name": "Polski",
+      "qualifier": "values-pl",
+      "wave": 1,
+      "enabled": false
+    },
+    {
+      "tag": "nl",
+      "name": "Nederlands",
+      "qualifier": "values-nl",
+      "wave": 1,
+      "enabled": false
+    },
+    {
+      "tag": "ru",
+      "name": "Русский",
+      "qualifier": "values-ru",
+      "wave": 1,
+      "enabled": false
+    },
+    {
+      "tag": "uk",
+      "name": "Українська",
+      "qualifier": "values-uk",
+      "wave": 1,
+      "enabled": false
+    },
+    {
+      "tag": "tr",
+      "name": "Türkçe",
+      "qualifier": "values-tr",
+      "wave": 1,
+      "enabled": false
+    },
+    {
+      "tag": "zh-Hans",
+      "name": "简体中文",
+      "qualifier": "values-b+zh+Hans",
+      "wave": 2,
+      "enabled": false
+    },
+    {
+      "tag": "zh-Hant",
+      "name": "繁體中文",
+      "qualifier": "values-b+zh+Hant",
+      "wave": 2,
+      "enabled": false
+    },
+    {
+      "tag": "ja",
+      "name": "日本語",
+      "qualifier": "values-ja",
+      "wave": 2,
+      "enabled": false
+    },
+    {
+      "tag": "ko",
+      "name": "한국어",
+      "qualifier": "values-ko",
+      "wave": 2,
+      "enabled": false
+    },
+    {
+      "tag": "ar",
+      "name": "العربية",
+      "qualifier": "values-ar",
+      "wave": 2,
+      "enabled": false
+    },
+    {
+      "tag": "hi",
+      "name": "हिन्दी",
+      "qualifier": "values-hi",
+      "wave": 2,
+      "enabled": false
+    },
+    {
+      "tag": "id",
+      "name": "Bahasa Indonesia",
+      "qualifier": "values-in",
+      "wave": 2,
+      "enabled": false
+    },
+    {
+      "tag": "pt-PT",
+      "name": "Português (Portugal)",
+      "qualifier": "values-pt-rPT",
+      "wave": 2,
+      "enabled": false
+    },
+    {
+      "tag": "cs",
+      "name": "Čeština",
+      "qualifier": "values-cs",
+      "wave": 3,
+      "enabled": false
+    },
+    {
+      "tag": "ro",
+      "name": "Română",
+      "qualifier": "values-ro",
+      "wave": 3,
+      "enabled": false
+    },
+    {
+      "tag": "hu",
+      "name": "Magyar",
+      "qualifier": "values-hu",
+      "wave": 3,
+      "enabled": false
+    },
+    {
+      "tag": "el",
+      "name": "Ελληνικά",
+      "qualifier": "values-el",
+      "wave": 3,
+      "enabled": false
+    },
+    {
+      "tag": "vi",
+      "name": "Tiếng Việt",
+      "qualifier": "values-vi",
+      "wave": 3,
+      "enabled": false
+    },
+    {
+      "tag": "th",
+      "name": "ไทย",
+      "qualifier": "values-th",
+      "wave": 3,
+      "enabled": false
+    }
+  ]
+}
