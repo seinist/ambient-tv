@@ -55,7 +55,8 @@ class CompactPlaybackFooterTest {
     private var chosen by mutableStateOf("advanced")
     private var backCount = 0
 
-    private fun mount(value: String = "Erweitert", rows: Int = 1, simpleRows: Int = rows, extraOptions: Int = 0) {
+    private fun mount(value: String = "Erweitert", rows: Int = 1, simpleRows: Int = rows,
+                      extraOptions: Int = 0, scrollable: Boolean = true) {
         rule.setContent {
             // The compact selector is used by player-owned settings panels. Model that
             // actual host here; the standalone drawer entrance/exit is covered separately.
@@ -67,6 +68,7 @@ class CompactPlaybackFooterTest {
                     RightSidePanel(
                         title = "Wiedergabe",
                         onBack = { backCount++ },
+                        scrollable = scrollable,
                         footerStart = {
                             PlayerDropUpSelector(
                                 label = "Einstellungsumfang",
@@ -123,6 +125,44 @@ class CompactPlaybackFooterTest {
         setting(0).assertIsFocused()
         press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
         level().assertIsFocused()
+    }
+
+    @Test fun emptyBodyStartsOnTheSafeLeadingActionRatherThanBack() {
+        mount(rows = 0)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        back().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_LEFT)
+        level().assertIsFocused()
+        rule.runOnIdle { assertEquals(0, backCount) }
+    }
+
+    @Test fun nonScrollablePanelUsesTheSameFooterContract() {
+        mount(scrollable = false)
+        setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(0).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        level().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(0).assertIsFocused()
+    }
+
+    @Test fun newerHorizontalInputCancelsPendingDownBoundaryMove() {
+        mount()
+        setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.runOnUiThread {
+            // The body checks its vertical boundary after a frame. A later Left in
+            // that same frame must supersede Down, rather than move to the footer.
+            listOf(AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_DPAD_LEFT).forEach { code ->
+                rule.activity.dispatchKeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, code))
+                rule.activity.dispatchKeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_UP, code))
+            }
+        }
+        rule.waitForIdle()
+        setting(0).assertIsFocused()
     }
 
     @Test fun overflowScrollbarDoesNotSkipTheLeadingFooterAction() {
