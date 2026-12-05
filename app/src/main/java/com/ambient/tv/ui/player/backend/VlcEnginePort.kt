@@ -95,6 +95,8 @@ internal interface VlcTracksPort {
     val currentVideoTrack: VlcVideoTrack?
     val currentAudioTrack: VlcAudioTrack?
     fun rebind(player: VlcPlayerPort)
+    fun snapshotIds(): Map<String, Int>
+    fun restoreIds(snapshot: Map<String, Int>)
     fun mediaTracks(type: Int): List<VlcTrack>
     fun getAudioTracks(): Array<VlcTrack>
     fun getVideoTracks(): Array<VlcTrack>

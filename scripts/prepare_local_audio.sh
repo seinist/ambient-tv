@@ -52,7 +52,7 @@ ready() {
 if ready "$@"; then exit 0; fi
 if (( check_only )); then exit 1; fi
 echo 'Missing or outdated local audio dependencies; downloading/building the MPV/FFmpeg runtime.'
-bash "$root/scripts/build_mpv_android.sh"
+MPV_ANDROID_ABIS="$*" bash "$root/scripts/build_mpv_android.sh"
 if ! ready "$@"; then
   echo 'MPV build finished without the required local audio headers/libraries.' >&2
   exit 1

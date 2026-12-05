@@ -39,7 +39,7 @@ SMARTTUBE_REQUIRED = (
 
 VLC_PREFIX = "org/videolan/libvlc/"
 VLC_CLASSES = tuple("com/ambient/tv/ui/player/backend/" + name for name in (
-    "VlcModuleAdapter", "VlcNativeEngine", "VlcTrackAccess",
+    "VlcModuleAdapter", "VlcNativeEngine", "VlcTrackAccess", "VlcOpaqueTrackIds",
 ))
 VLC_REQUIRED = tuple(name + ".class" for name in VLC_CLASSES) + tuple(
     VLC_PREFIX + name + ".class" for name in (
