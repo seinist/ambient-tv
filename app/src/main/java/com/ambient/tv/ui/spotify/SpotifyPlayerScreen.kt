@@ -284,6 +284,10 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 PlayerTechBadgeRow {
                     MetaBadge(com.ambient.tv.ui.common.systemName(com.ambient.tv.ui.common.MediaSystem.SPOTIFY), emphasized = true)
                     MetaBadge("NATIVE")
+                    if (state.connected && track != null) {
+                        val quality = com.ambient.tv.ui.player.videoImagePreferences(androidx.compose.ui.platform.LocalContext.current).spotifyBitrateKbps
+                        com.ambient.tv.ui.player.formatNerdBitrate(quality.toLong() * 1000L)?.let { MetaBadge("≈$it") }
+                    }
                     if (state.connected) MetaBadge(state.deviceName)
                 }
                 PlayerControlBar(
