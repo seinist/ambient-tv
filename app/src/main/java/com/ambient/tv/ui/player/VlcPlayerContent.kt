@@ -372,7 +372,8 @@ internal fun VlcPlayerContent(
                         hdrLabel = formatHdrMetadata(state.videoDynamicRange, state.videoProfile),
                         hasVideo = snapshot.hasVideo,
                     )
-                    formatNerdFps(snapshot.runtimeStats?.videoFps)?.let { MetaBadge(it) }
+                    PlaybackRateBadge(hasVideo = snapshot.hasVideo && !audioOnlyContent, nominalFps = snapshot.runtimeStats?.videoFps,
+                        audioFallbackBits = snapshot.runtimeStats?.audioBitrateBitsPerSecond, handle = controller)
                     SvpBadge(snapshot.svpState)
                     (snapshot.runtimeStats?.videoCodec ?: state.videoCodec)?.let { MetaBadge(playerCodecLabel(it)) }
                     (snapshot.runtimeStats?.audioCodec ?: state.audioCodec)?.let { MetaBadge(playerCodecLabel(it)) }
