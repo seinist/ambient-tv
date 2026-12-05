@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">Alleen PCM</string>
+    <string name="player_local_audio_failed">Audio kan niet lokaal worden afgespeeld met de beschikbare spelers en deze video-indeling. Probeer een ander audiospoor of wijzig de audio-uitvoer. Er is geen servertranscodering aangevraagd.</string>
+    <string name="player_video_compatibility_failed">De video kon niet lokaal worden afgespeeld en de compatibele serverstream is mislukt of niet beschikbaar.</string>
+    <string name="notice_audio_ac3_conversion">De mediaserver converteert het geselecteerde audiospoor naar AC3; video kan zonder hercodering worden gekopieerd.</string>
+    <string name="notice_audio_local_ac3_conversion">Audio wordt op dit apparaat naar AC3 geconverteerd voor de huidige uitvoer.</string>
+    <string name="notice_audio_aac_conversion">AC3 is niet beschikbaar of mislukt. Een compatibele AAC-audiostream wordt geprobeerd.</string>
+    <string name="notice_audio_conversion_failed">Audioconversie mislukt. Probeer een ander audiospoor of probeer opnieuw; AAC wordt aangeboden indien beschikbaar.</string>
+    <string name="player_audio_ac3_failed">AC3-audio kon niet worden afgespeeld. Probeer AAC of selecteer een ander audiospoor.</string>
+    <string name="player_audio_conversion_failed">De compatibele audiostream kon niet worden gemaakt. Probeer een ander audiospoor of probeer opnieuw.</string>
+    <string name="player_try_aac">Probeer AAC</string>
+</resources>

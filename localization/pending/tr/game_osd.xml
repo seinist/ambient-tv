@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">Oyunu bitir</string>
+    <string name="game_rewind">Geri sar</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f sn</string>
+    <string name="game_rewind_hold">Geri sarmak için basılı tut</string>
+    <string name="game_rewind_timeline_live">Şimdi</string>
+    <string name="game_rewind_timeline_back">%1$.1f sn önce</string>
+    <string name="game_reset_failed">Oyun yeniden başlatılamadı</string>
+    <string name="game_netplay_synchronizing">Oyun durumu eşitleniyor…</string>
+</resources>

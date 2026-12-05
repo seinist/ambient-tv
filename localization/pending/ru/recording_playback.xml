@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">Воспроизведение записи</string>
+    <string name="live_recording_playback_failed">Запись продолжается. Воспроизведение во время записи недоступно. Требуются MPEG-TS и разрешение на воспроизведение записей.</string>
+    <string name="live_recording_seek_failed">Не удалось перемотать запись.</string>
+    <string name="tvh_recording_started">Запись началась</string>
+</resources>

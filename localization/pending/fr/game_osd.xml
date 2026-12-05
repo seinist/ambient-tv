@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">Quitter le jeu</string>
+    <string name="game_rewind">Rembobiner</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f s</string>
+    <string name="game_rewind_hold">Maintenir pour rembobiner</string>
+    <string name="game_rewind_timeline_live">Maintenant</string>
+    <string name="game_rewind_timeline_back">Il y a %1$.1f s</string>
+    <string name="game_reset_failed">Impossible de redémarrer le jeu</string>
+    <string name="game_netplay_synchronizing">Synchronisation de l’état du jeu…</string>
+</resources>

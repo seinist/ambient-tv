@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">Bu kanal için hatırlandı.</string>
+    <string name="channel_renderer_default">Genel varsayılan: %1$s</string>
+    <string name="channel_renderer_saved">Bu kanal için kaydedildi: %1$s</string>
+    <string name="channel_renderer_live_preset">Canlı TV ön ayarı: %1$s</string>
+    <string name="channel_renderer_video_preset">Video genişliğine göre genel ön ayar: %1$s</string>
+    <string name="channel_renderer_manual">Elle seçim: %1$s</string>
+    <string name="channel_renderer_recovery">Oynatma hatasından sonra yedek seçenek: %1$s</string>
+    <string name="channel_renderer_dv">Dolby Vision koruması: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV kullanılamıyor. Etkin işleyici: %1$s</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">Завершить игру</string>
+    <string name="game_rewind">Перемотка назад</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f с</string>
+    <string name="game_rewind_hold">Удерживайте для перемотки назад</string>
+    <string name="game_rewind_timeline_live">Сейчас</string>
+    <string name="game_rewind_timeline_back">%1$.1f с назад</string>
+    <string name="game_reset_failed">Не удалось перезапустить игру</string>
+    <string name="game_netplay_synchronizing">Синхронизация состояния игры…</string>
+</resources>

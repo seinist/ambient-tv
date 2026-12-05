@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">Yalnızca PCM</string>
+    <string name="player_local_audio_failed">Kullanılabilir oynatıcılar ve bu video biçimiyle ses yerel olarak oynatılamıyor. Başka bir ses parçası deneyin veya ses çıkışını değiştirin. Sunucudan kod dönüştürme istenmedi.</string>
+    <string name="player_video_compatibility_failed">Video yerel olarak oynatılamadı ve sunucunun uyumlu akışı başarısız oldu veya kullanılamıyor.</string>
+    <string name="notice_audio_ac3_conversion">Medya sunucusu seçilen ses parçasını AC3 biçimine dönüştürüyor; video yeniden kodlanmadan kopyalanabilir.</string>
+    <string name="notice_audio_local_ac3_conversion">Mevcut çıkış için ses bu cihazda AC3 biçimine dönüştürülüyor.</string>
+    <string name="notice_audio_aac_conversion">AC3 kullanılamıyor veya başarısız oldu. Uyumlu bir AAC ses akışı deneniyor.</string>
+    <string name="notice_audio_conversion_failed">Ses dönüştürme başarısız. Başka bir ses parçası deneyin veya tekrar deneyin; kullanılabiliyorsa AAC sunulur.</string>
+    <string name="player_audio_ac3_failed">AC3 sesi oynatılamadı. AAC deneyin veya başka bir ses parçası seçin.</string>
+    <string name="player_audio_conversion_failed">Uyumlu ses akışı oluşturulamadı. Başka bir ses parçası deneyin veya tekrar deneyin.</string>
+    <string name="player_try_aac">AAC dene</string>
+</resources>

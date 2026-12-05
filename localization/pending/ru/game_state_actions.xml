@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">Загрузить</string>
+    <string name="game_state_rename">Переименовать</string>
+    <string name="game_state_name">Имя</string>
+    <string name="game_state_delete_title">Удалить «%1$s»?</string>
+    <string name="game_state_working">Обновление сохранения состояния…</string>
+    <string name="game_state_kind_manual">Ручное</string>
+</resources>
