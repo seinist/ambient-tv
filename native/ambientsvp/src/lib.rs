@@ -1284,6 +1284,24 @@ mod async_prepare {
         assert_eq!(engine.recycled_frames.frames.len(),3);
         assert!(engine.recycled_frames.bytes <= 16*1024*1024);
         assert!(engine.frames.is_empty() && engine.previous.is_none() && engine.origin.is_none());
+        let mut live = loop {
+            if let Some(job)=start_warm(c).unwrap(){break job;}
+            assert!(Instant::now()<deadline,"legacy worker did not retire");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+        let mut n=0i64;
+        let mut copied=0;
+        let deadline=Instant::now()+std::time::Duration::from_secs(10);
+        let prepared=loop {
+            assert!(Instant::now()<deadline,"warm worker did not hand off");
+            let pts=n*1_000_000/24;
+            if let Some(engine)=live.step(pts,|dst|{dst.fill(128);copied+=1;true}).unwrap(){break engine;}
+            n+=1;
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        assert!((1..=6).contains(&copied));
+        assert_eq!(prepared.stats().output_frames,0);
+        assert_eq!(prepared.stats().input_frames,0);
     }
 }
 
@@ -2214,6 +2232,55 @@ mod settled_tests {
         let mut raw = vec![128u8; (w * h * 3 / 2) as usize];
         for y in 0..h { for x in 0..w { raw[(y * w + x) as usize] = (((x + n * 2) * 7 + y * 3) % 251) as u8; } }
         raw
+    }
+
+    #[test]
+    fn primed_handoff_never_replays_source_timestamps() {
+        for (target,algo) in [(48,13),(60,13),(60,23)] {
+            let c = Config {
+                abi: AMBIENTSVP_ABI, width: 96, height: 66,
+                source_num: 24, source_den: 1, target_num: target, target_den: 1,
+                preset: 1, backend: 1, threads: 1, artifacts: 0, scene: 0,
+                algo, block: 16, overlap: 1, pel: 1, search: 1,
+            };
+            let mut engine = AmbientSvp::new(c).unwrap();
+            let origin = 9_000_000;
+            let source_pts = |n: u32| origin + i64::from(n)*1_000_000/24;
+            for n in 0..3 {
+                engine.prime_source(&moving(&c,n),source_pts(n)).unwrap();
+            }
+            assert_eq!(engine.stats().output_frames,0);
+            let floor = source_pts(2);
+            engine.claim_primed(Some(floor),source_pts(3)).unwrap();
+            assert_eq!(engine.input,3);
+            assert_eq!(engine.stats().input_frames,0);
+            assert_eq!(engine.stats().output_frames,0);
+            let mut out = vec![0;engine.frame_len()];
+            let mut last = floor;
+            let mut emitted = 0;
+            for n in 3..20 {
+                engine.push(&moving(&c,n),source_pts(n)).unwrap();
+                while let Some(pts)=engine.receive(&mut out,false).unwrap() {
+                    assert!(pts>last,"duplicate or backwards output {pts} <= {last}");
+                    if emitted==0 {
+                        let first_tick=(1..20i64).map(|k|origin+k*1_000_000/i64::from(target))
+                            .find(|pts|*pts>floor).unwrap();
+                        assert_eq!(pts,first_tick);
+                    }
+                    last=pts;emitted+=1;
+                }
+            }
+            assert!(emitted>10);
+            // A missed source while the worker was busy must not replay old
+            // history, even if the current timestamp itself looks valid.
+            let mut stale=AmbientSvp::new(c).unwrap();
+            for n in 0..3 {stale.prime_source(&moving(&c,n),source_pts(n)).unwrap();}
+            stale.claim_primed(Some(source_pts(3)),source_pts(4)).unwrap();
+            assert_eq!(stale.input,0);
+            assert!(stale.frames.is_empty());
+            stale.push(&moving(&c,4),source_pts(4)).unwrap();
+            assert_eq!(stale.receive(&mut out,false).unwrap(),Some(source_pts(4)));
+        }
     }
 
     #[test]
