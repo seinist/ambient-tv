@@ -32,12 +32,13 @@ internal interface RetroCorePort {
     fun setNativeVulkanIntegerScalingAuto(enabled: Boolean): Unit
     fun setNativeVulkanIntegerScaling(enabled: Boolean): Unit
     fun setNativeVulkanFullscreenActive(active: Boolean): Unit
-    fun setNativeSdrVulkanSurface(surface: Surface?): Unit
+    fun setNativeSdrVulkanSurface(surface: Surface?): Boolean
     fun setHdrDisplayInfo(peak: Float, average: Float, minimum: Float, eotfs: Int): Unit
     fun probeVulkanSurfaceFormats(surface: Surface): Int
     fun setNativeVulkanCoreSourceTransfer(transfer: Int): Unit
     fun setNativeVulkanOutputTransfer(transfer: Int): Unit
-    fun setNativeVulkanShaderPreset(preset: String): Unit
+    fun setNativeVulkanShaderPreset(preset: String): Boolean
+    fun setSoftwareVulkanNormalizerPreset(preset: String): Boolean
     fun computeRomHash(path: String, console: Int): String?
     fun clearAchievements(): Unit
     fun initAchievements(achievements: List<RetroAchievementDefinition>, console: Int)

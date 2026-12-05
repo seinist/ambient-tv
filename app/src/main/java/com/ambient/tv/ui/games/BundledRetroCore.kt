@@ -37,12 +37,13 @@ internal object BundledRetroCore : RetroFrontendPort {
     override fun setNativeVulkanIntegerScalingAuto(enabled: Boolean): Unit { LibretroDroid.setNativeVulkanIntegerScalingAuto(enabled) }
     override fun setNativeVulkanIntegerScaling(enabled: Boolean): Unit { LibretroDroid.setNativeVulkanIntegerScaling(enabled) }
     override fun setNativeVulkanFullscreenActive(active: Boolean): Unit { LibretroDroid.setNativeVulkanFullscreenActive(active) }
-    override fun setNativeSdrVulkanSurface(surface: Surface?): Unit { LibretroDroid.setNativeSdrVulkanSurface(surface) }
+    override fun setNativeSdrVulkanSurface(surface: Surface?): Boolean = LibretroDroid.setNativeSdrVulkanSurface(surface)
     override fun setHdrDisplayInfo(peak: Float, average: Float, minimum: Float, eotfs: Int): Unit { LibretroDroid.setHdrDisplayInfo(peak, average, minimum, eotfs) }
     override fun probeVulkanSurfaceFormats(surface: Surface): Int = LibretroDroid.probeVulkanSurfaceFormats(surface)
     override fun setNativeVulkanCoreSourceTransfer(transfer: Int): Unit { LibretroDroid.setNativeVulkanCoreSourceTransfer(transfer) }
     override fun setNativeVulkanOutputTransfer(transfer: Int): Unit { LibretroDroid.setNativeVulkanOutputTransfer(transfer) }
-    override fun setNativeVulkanShaderPreset(preset: String): Unit { LibretroDroid.setNativeVulkanShaderPreset(preset) }
+    override fun setNativeVulkanShaderPreset(preset: String): Boolean = LibretroDroid.setNativeVulkanShaderPreset(preset)
+    override fun setSoftwareVulkanNormalizerPreset(preset: String): Boolean = LibretroDroid.setSoftwareVulkanNormalizerPreset(preset)
     override fun computeRomHash(path: String, console: Int): String? = LibretroDroid.computeRomHash(path, console)
     override fun clearAchievements(): Unit { LibretroDroid.clearAchievements() }
     override fun initAchievements(achievements: List<RetroAchievementDefinition>, console: Int) {

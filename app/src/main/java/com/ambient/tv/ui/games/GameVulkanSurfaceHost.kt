@@ -13,8 +13,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ambient.tv.ui.player.backend.SURFACE_DETACH_WAIT_MS
 import com.ambient.tv.util.runBestEffort
-import com.swordfish.libretrodroid.GLRetroView
-import com.swordfish.libretrodroid.LibretroDroid
 import timber.log.Timber
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -28,11 +26,11 @@ import java.util.concurrent.TimeUnit
  * The media-overlay layer stays below the window's Compose OSD, never on top
  * of the entire window. Its Z order is chosen before window attachment.
  *
- * All native Vulkan calls are serialized through GLRetroView.queueEvent.
+ * All native Vulkan calls are serialized through RetroViewPort.queueEvent.
  */
 internal class GameVulkanSurfaceHost(
     context: Context,
-    private val retro: GLRetroView,
+    private val retro: RetroViewPort,
     private val outputTransfer: GameVulkanTransferMode,
     private val vulkanCore: Boolean,
     private val onFormats: (GameVulkanSurfaceFormats) -> Unit,
@@ -82,7 +80,7 @@ internal class GameVulkanSurfaceHost(
         if (fullscreenGateFailures.blocked() && evidenceKey() != null)
             return GameVulkanSdrStatus(9)
         val status = presentationEvidence.read(::evidenceKey) {
-            LibretroDroid.getNativeSdrVulkanStatus()
+            RetroCoreRuntime.core.getNativeSdrVulkanStatus()
         }
         // A queue rejection on the UI thread or a driver exception on
         // the GL thread may arrive while native status is being read.
@@ -113,16 +111,16 @@ internal class GameVulkanSurfaceHost(
         isFocusable = false
         isFocusableInTouchMode = false
         isClickable = false
-        // Above GLRetroView's Surface, but below the Activity/Compose window.
+        // Above RetroViewPort's Surface, but below the Activity/Compose window.
         // setZOrderOnTop(true) would hide OSD, so never use it here.
         setZOrderMediaOverlay(true)
         holder.setFixedSize(16, 16)
     }
 
     init {
-        // The regular view hierarchy keeps touch with the fullscreen GLRetroView.
+        // The regular view hierarchy keeps touch with the fullscreen RetroViewPort.
         addView(probeSurface, LayoutParams(1, 1, Gravity.BOTTOM or Gravity.END))
-        addView(retro, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(retro.surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         probeSurface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 if (disposed) return
@@ -187,7 +185,7 @@ internal class GameVulkanSurfaceHost(
      * The surface that currently shows the game, as Compose state: handheld ambient fill must
      * follow a switch to native Vulkan WSI, where GLES may skip drawing its own surface.
      */
-    private var presentation by mutableStateOf<SurfaceView>(retro)
+    private var presentation by mutableStateOf<SurfaceView>(retro.surface)
 
     /** Sample the actual presentation for handheld ambient fill, including native Vulkan WSI. */
     fun presentationSurface(): SurfaceView = presentation
@@ -257,8 +255,8 @@ internal class GameVulkanSurfaceHost(
         if (canProbe) runBestEffort {
             retro.queueEvent {
                 if (!disposed) {
-                    LibretroDroid.setNativeVulkanIntegerScalingAuto(nativeIntegerScalingAuto)
-                    LibretroDroid.setNativeVulkanIntegerScaling(nativeIntegerScaling)
+                    RetroCoreRuntime.core.setNativeVulkanIntegerScalingAuto(nativeIntegerScalingAuto)
+                    RetroCoreRuntime.core.setNativeVulkanIntegerScaling(nativeIntegerScaling)
                 }
             }
         }
@@ -355,7 +353,7 @@ internal class GameVulkanSurfaceHost(
             // without any Android Surface callback. Start one bounded recovery
             // window, not a new timeout on every unsuccessful status poll.
             if (lostPresentation) refreshSurfaceWatchdog()
-            presentation = if (frameConfirmed && fullscreenSurfaceReady) probeSurface else retro
+            presentation = if (frameConfirmed && fullscreenSurfaceReady) probeSurface else retro.surface
         } else if (fullscreenRequested && frameConfirmed) {
             promoteToFullscreen()
         }
@@ -372,10 +370,10 @@ internal class GameVulkanSurfaceHost(
         surfaceMatchesMode = false
         generation++
         fullscreenVisible = true
-        presentation = retro // ambient fill follows confirmed output, not layout intent
+        presentation = retro.surface // ambient fill follows confirmed output, not layout intent
         refreshSurfaceWatchdog()
         // Trigger a real Surface resize and Vulkan swapchain recreation.
-        // Compose overlays remain visible; GLRetroView still receives input.
+        // Compose overlays remain visible; RetroViewPort still receives input.
         probeSurface.holder.setSizeFromLayout()
         probeSurface.layoutParams = LayoutParams(
             LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
@@ -414,7 +412,7 @@ internal class GameVulkanSurfaceHost(
         if (!fullscreenVisible) return
         surfaceMatchesMode = false
         fullscreenVisible = false
-        presentation = retro
+        presentation = retro.surface
         generation++
         surfaceWatchdog.advance()
         probeSurface.holder.setFixedSize(16, 16)
@@ -428,8 +426,8 @@ internal class GameVulkanSurfaceHost(
         // the prior bookkeeping was false.
         nativeAttached = true
         val retired = surfaceWork.retireAttachment(
-            disableFullscreen = { LibretroDroid.setNativeVulkanFullscreenActive(false) },
-            detach = { LibretroDroid.setNativeSdrVulkanSurface(null) },
+            disableFullscreen = { RetroCoreRuntime.core.setNativeVulkanFullscreenActive(false) },
+            detach = { RetroCoreRuntime.core.setNativeSdrVulkanSurface(null) },
         )
         nativeAttached = !retired
         if (!retired) Timber.w("Native Vulkan window retirement was rejected")
@@ -470,7 +468,7 @@ internal class GameVulkanSurfaceHost(
             val applied = presentationEvidence.applyFullscreenGate(
                 current = ::evidenceKey,
                 apply = {
-                    LibretroDroid.setNativeVulkanFullscreenActive(
+                    RetroCoreRuntime.core.setNativeVulkanFullscreenActive(
                         ticket.enable && !disposed && ticket.generation == generation && nativeSdrDiagnostic &&
                             fullscreenRequested && fullscreenVisible && fullscreenSurfaceReady &&
                             confirmed(readNativeStatus()),
@@ -538,37 +536,37 @@ internal class GameVulkanSurfaceHost(
                     val eotfs = if (caps.hdr10 || caps.hlg || caps.hdr10Plus || caps.dolbyVision) {
                         1 or (if (caps.hdr10) 2 else 0) or (if (caps.hlg) 4 else 0)
                     } else 0
-                    LibretroDroid.setHdrDisplayInfo(
+                    RetroCoreRuntime.core.setHdrDisplayInfo(
                         caps.peakNits ?: 0f,
                         caps.averageNits ?: 0f,
                         caps.minimumNits ?: 0f,
                         eotfs,
                     )
                     surfaceWork.rememberFormats(revision, caps,
-                        LibretroDroid.probeVulkanSurfaceFormats(surface), window)
+                        RetroCoreRuntime.core.probeVulkanSurfaceFormats(surface), window)
                 }.getOrDefault(0)
                 if (nativeSdrDiagnostic && surfaceMatchesMode && current()) {
                     val accepted = runCatching {
                         val attach = surfaceWork.needsAttachment(revision, diagnostic, window) ||
-                            LibretroDroid.getNativeSdrVulkanStatus() and 1 == 0
+                            RetroCoreRuntime.core.getNativeSdrVulkanStatus() and 1 == 0
                         if (attach) {
                             presentationEvidence.revokeAccepted()
-                            LibretroDroid.setNativeVulkanFullscreenActive(false)
+                            RetroCoreRuntime.core.setNativeVulkanFullscreenActive(false)
                         }
                         // The setters retain native compatibility/retirement checks. A
                         // shader, scaling or metadata change is not itself a new window.
                         GameVulkanTransferGate.probeCoreSourceTransfer(vulkanCore, confirmedCoreTransfer)
-                            ?.let(LibretroDroid::setNativeVulkanCoreSourceTransfer)
-                        LibretroDroid.setNativeVulkanIntegerScalingAuto(nativeIntegerScalingAuto)
-                        LibretroDroid.setNativeVulkanIntegerScaling(nativeIntegerScaling)
-                        LibretroDroid.setNativeVulkanOutputTransfer(outputTransfer.nativeCode)
-                        if (!LibretroDroid.setSoftwareVulkanNormalizerPreset(normalizerPath) ||
-                            !LibretroDroid.setNativeVulkanShaderPreset(shaderPath) || !current()) {
+                            ?.let(RetroCoreRuntime.core::setNativeVulkanCoreSourceTransfer)
+                        RetroCoreRuntime.core.setNativeVulkanIntegerScalingAuto(nativeIntegerScalingAuto)
+                        RetroCoreRuntime.core.setNativeVulkanIntegerScaling(nativeIntegerScaling)
+                        RetroCoreRuntime.core.setNativeVulkanOutputTransfer(outputTransfer.nativeCode)
+                        if (!RetroCoreRuntime.core.setSoftwareVulkanNormalizerPreset(normalizerPath) ||
+                            !RetroCoreRuntime.core.setNativeVulkanShaderPreset(shaderPath) || !current()) {
                             false
                         } else if (attach) {
                             // A failed replacement can retain the old window.
                             nativeAttached = true
-                            val attached = LibretroDroid.setNativeSdrVulkanSurface(surface)
+                            val attached = RetroCoreRuntime.core.setNativeSdrVulkanSurface(surface)
                             if (attached) surfaceWork.attached(revision, diagnostic, window)
                             else surfaceWork.detached()
                             attached

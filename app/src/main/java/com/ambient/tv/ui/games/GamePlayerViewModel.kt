@@ -60,7 +60,7 @@ class GameSession(
     val autoState: ByteArray?,
     /** Initial signed shader is verified during the existing IO preparation, not Compose. */
     val initialPackSelection: String? = null,
-    val initialPackConfig: com.swordfish.libretrodroid.ShaderConfig.Custom? = null,
+    val initialPackConfig: com.ambient.tv.games.RetroShaderConfig.Custom? = null,
     val coreSource: GameCoreSource = GameCoreSource.AUTO,
     val initialPackDigest: String? = null,
 )
@@ -389,6 +389,10 @@ class GamePlayerViewModel @Inject constructor(
     }
 
     private suspend fun start(originalGame: PreparedGame, chosen: GameCore, core: File, source: GameCoreSource) {
+        if (!withContext(Dispatchers.IO) { LibretroFrontendAvailability.probe() }) {
+            publishLaunchState(GameUiState.Failed(GameFailure.START))
+            return
+        }
         val game = originalGame.copy(experimentalProfile = source.experimentalProfile)
         try {
             withContext(Dispatchers.IO) {
