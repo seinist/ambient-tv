@@ -100,7 +100,11 @@ internal class NextUpCountdownClock(
             return displayedMs
         }
         val stepMs = ((frameNanos - previous) / 1_000_000.0).coerceIn(0.0, MAX_STEP_MS)
-        val rate = (1.0 + error / CATCH_UP_MS).coerceIn(MIN_RATE, MAX_RATE)
+        // Past the extrapolation limit the transport counts as stopped: the bar only settles onto
+        // the last sample (never past it). Before that it runs in real time, corrected by the error.
+        val transportRunning = (maxOf(previous, sampleAtNanos) - sampleAtNanos) / 1_000_000.0 < maxExtrapolationMs
+        val rate = if (transportRunning) (1.0 + error / CATCH_UP_MS).coerceIn(MIN_RATE, MAX_RATE)
+        else (error / CATCH_UP_MS).coerceIn(0.0, MAX_RATE)
         displayedMs = (displayedMs - stepMs * rate).coerceAtLeast(0.0)
         return displayedMs
     }
