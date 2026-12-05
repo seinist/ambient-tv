@@ -1892,17 +1892,26 @@ internal class MpvPlaybackEngine(
                     return@launch
                 }
                 if (!reachedVerdict) continue
+                // A smooth source-only sample during async setup cannot qualify
+                // SVP or its quality probe. Keep the watchdog running separately.
+                val settled = svpNow && getPropertyString("vf-metadata/plex-svp/settled") == "1"
+                val passthrough = if (svpNow) getPropertyString("vf-metadata/plex-svp/passthrough") else null
+                val starting = svpNow && (passthrough == "5" ||
+                    getPropertyString("vf-metadata/plex-svp/backend") == "off" &&
+                    (passthrough == null || passthrough == "0"))
                 val warmupPassed = svpAtStart && svpWarmupCheck == warmupCheck && svpWarmingUp
-                if (svpWarmupCheck == warmupCheck) svpWarmingUp = false
-                // Content complexity and thermal pressure can change after the initial sample.
-                if (qualityProbePending()) {
+                if (!starting && svpWarmupCheck == warmupCheck) svpWarmingUp = false
+                // Do not promote the quality probe during a source-only sample.
+                // FEL scheduling is kept on its existing watchdog contract.
+                val felScheduled = svpNow && (getPropertyString("vf-metadata/plex-svp/fel-scheduled-frames")?.toLongOrNull() ?: 0L) > 0L
+                if (qualityProbePending() && !starting && (settled || felScheduled)) {
                     if (svpQualityProbeFailed) return@launch
                     svpQualityCleared = true
                     updateImageOptions(imageOptions)
                     return@launch
                 }
-                // Confirmed once per start-up; a probe that hands over to quality confirms after quality.
-                if (warmupPassed) svpReadyCount++
+                // Only an engine-confirmed start may display the ready message.
+                if (warmupPassed && settled) svpReadyCount++
                 steadySeconds = warmup
                 baseline = dropped
                 costBaseline = nativeCost
