@@ -586,10 +586,13 @@ impl Stream{
             ambient_svp_vk_create_quality(owner.instance.handle(),owner.physical,owner.d().handle(),get,width,height,format,&q)
         }else{ambient_svp_vk_create_format(owner.instance.handle(),owner.physical,owner.d().handle(),get,width,height,format)}};
         if resident.is_null(){unsafe{ambient_svp_ahb_importer_destroy(importer)};return Err("resident device rejected geometry".into());}
+        // Preallocate private motion fields while the decoder displays originals.
+        unsafe{ambient_svp_vk_prewarm(resident,owner.family,0);}
+        let first_commands=BatchCommands::new(owner.clone()).ok();
         // Preflight real compositor-format output before consuming frames.
         let mut s=Self{owner,importer,resident,width,height,mode,previous:ptr::null_mut(),older:ptr::null_mut(),
             lookahead:ptr::null_mut(),extended,retired:Vec::new(),
-            batches:Vec::with_capacity(MAX_BATCHES),idle_commands:Vec::with_capacity(MAX_BATCHES),preflight:None,
+            batches:Vec::with_capacity(MAX_BATCHES),idle_commands:first_commands.into_iter().collect(),preflight:None,
             output_pool:Arc::new(Mutex::new(OutputPool::default())),output_bytes_hint:0};
         match DisplayImage::new(s.owner.clone(),width,height,None,mode!=0,vk::Semaphore::null()){
             Ok(img)=>{
@@ -736,6 +739,7 @@ pub unsafe extern "C" fn ambient_svp_android_stream_prepare_start(width:u32,heig
     let (send,receive)=std::sync::mpsc::sync_channel(0);
     if std::thread::Builder::new().name("svp-android-prepare".into()).spawn(move||{
         let _slot=slot;
+        unsafe{libc::setpriority(libc::PRIO_PROCESS,0,5);}
         let stream=unsafe{ambient_svp_android_stream_create_quality(width,height,mode,&quality)};
         if send.send(stream as usize).is_err()&&!stream.is_null(){
             // Cancellation never waits for GPU setup or destroys it on playback.
