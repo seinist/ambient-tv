@@ -51,6 +51,12 @@ Current features in the compendium:
 - [Statistics integration audit](audits/2026-11-29-stats-osd-audit.md)
 - [Video GPU transport](mpv-frame-transport.md)
 
+## Installation and public launch
+
+- [Install Ambient TV](INSTALLATION.md) — APKs, TV installation and updates.
+- [FOSS distribution](FOSS_DISTRIBUTION.md) — independent channels and licensing.
+- [Press kit](PRESS_KIT.md) and [launch plan](PUBLIC_LAUNCH.md).
+
 ## Engineering reference
 
 - [Engineering validation and compatibility evidence](ENGINEERING_VALIDATION.md): acceptance procedures, release gates and historical audit records.

@@ -17,7 +17,8 @@ const T = {
     install_h: "Loslegen",
     install_intro: "Lade die offizielle APK von GitHub herunter. Wähle die von deinem Android-Gerät unterstützte Architektur, kein separates Core- oder Shader-Archiv.",
     apk_button: "App-Release öffnen",
-    release_fallback: "Bekanntes App-Release: v1.0.0-beta (Vorabversion). Hinweise zu verfügbaren Funktionen stehen im Release.",
+    release_fallback: "Vorabversion als Ersatzlink: v1.0.0-beta. Das finale Release erscheint hier nach Veröffentlichung. Release-Hinweise beachten.",
+    feature_boundary: "Die Funktionen beschreiben den aktuellen Projektstand. Welche Funktionen deine APK enthält, steht in den Release-Hinweisen.",
     all_releases: "Alle Releases",
     install_guide: "Installation und Updates",
     step1: "Passende APK herunterladen (ARM64, ARMv7, x86 oder x86_64).",
@@ -284,7 +285,7 @@ function renderRelease() {
   const r = selectedAppRelease;
   const status = document.getElementById("release-status");
   status.textContent = (lang === "de" ? "App-Release: " : "App release: ") + r.tag_name +
-    (r.preview ? (lang === "de" ? " (Vorabversion)" : " (preview)") : "") +
+    (r.preview ? (lang === "de" ? " (Vorabversion – finales Release folgt)" : " (preview – final release to follow)") : "") +
     (lang === "de" ? " · Hinweise im Release beachten." : " · Read the release notes.");
   document.querySelector("[data-apk-release]").href = r.html_url;
   const list = document.getElementById("apk-assets");

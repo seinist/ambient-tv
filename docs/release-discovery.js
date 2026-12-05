@@ -17,17 +17,32 @@
   }
   async function findAppRelease(fetcher) {
     let preview = null;
+    let listPreview = false;
+    const apiUrl = "https://api.github.com/repos/" + repo + "/releases";
+    const options = { headers: { Accept: "application/vnd.github+json" }, credentials: "omit" };
+    // The publisher marks the app release as latest. Still check asset/type and fall back
+    // to the chronological list if a core, shader or preview occupies that endpoint.
+    try {
+      const latest = await fetcher(apiUrl + "/latest", options);
+      if (latest.ok) {
+        const candidate = normalize(await latest.json());
+        if (candidate && !candidate.preview) return candidate;
+        if (candidate) preview = candidate;
+      }
+    } catch (_) { /* list and static fallback remain available */ }
     for (let page = 1; page <= 10; page++) {
-      const response = await fetcher("https://api.github.com/repos/" + repo + "/releases?per_page=30&page=" + page,
-        { headers: { Accept: "application/vnd.github+json" }, credentials: "omit" });
+      let response;
+      try { response = await fetcher(apiUrl + "?per_page=30&page=" + page, options); }
+      catch (_) { return preview; }
       if (!response.ok) return preview;
-      const releases = await response.json();
+      let releases;
+      try { releases = await response.json(); } catch (_) { return preview; }
       if (!Array.isArray(releases)) return preview;
       for (const release of releases) {
         const candidate = normalize(release);
         if (!candidate) continue;
         if (!candidate.preview) return candidate;
-        if (!preview) preview = candidate;
+        if (!listPreview) { preview = candidate; listPreview = true; }
       }
       if (releases.length < 30) break;
     }

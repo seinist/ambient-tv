@@ -27,7 +27,7 @@ In Obtainium `https://github.com/seinist/ambient-tv` hinzufügen, automatische A
 ^ambient-tv-(arm64|armv7|x86_64|x86|universal)-.*\.apk$
 ```
 
-Falls ein Release-Titelfilter angeboten wird, für künftige reguläre Releases `^Ambient TV [0-9]` verwenden und die Vorschau kontrollieren; ältere Titel können abweichen. Nur App-Releases mit passenden APKs wählen. Wenn die automatische Erkennung scheitert, Installationsseite oder manuelle Release-Auswahl nutzen. [Obtainium-Quellenoptionen](https://wiki.obtainium.imranr.dev/de/sources/).
+Falls ein Release-Titelfilter angeboten wird, für künftige reguläre Releases `^Ambient TV [0-9]` verwenden und die Vorschau kontrollieren; ältere Titel können abweichen. Nur App-Releases mit passenden APKs wählen. Wenn die automatische Erkennung scheitert, Installationsseite oder manuelle Release-Auswahl nutzen. [Obtainium-Quellenoptionen](https://wiki.obtainium.imranr.dev/sources/).
 
 Android verlangt dieselbe kompatible Signatur für ein Update. Eine bestehende Installation nicht deinstallieren, nur um einen Signaturkonflikt zu umgehen. Einstellungen vorher sichern. [Technische Update-Dokumentation](app-updates.md).
 
