@@ -2983,11 +2983,17 @@ internal class MpvPlaybackEngine(
         // watch for a bounded time; cache waits are still reported by paused-for-cache.
         val seeking = getPropertyString("seeking") == "yes"
         if (!seeking) bitstreamSeekSinceMs = 0L else if (bitstreamSeekSinceMs == 0L) bitstreamSeekSinceMs = now
-        val seekBlocks = seeking && now - bitstreamSeekSinceMs < MPV_BITSTREAM_SEEK_BLOCK_MS
+        val waitingForCache = getPropertyString("paused-for-cache") == "yes"
+        // Everything needed is read (demuxer idle, no cache wait) and still no audio output is
+        // open: the seek is not waiting for data but for an output that will not come. Such a
+        // seek does not pause the watch, and the stall is detected after a short continuous time.
+        val outputStalled = !waitingForCache && getPropertyString("demuxer-cache-idle") == "yes" &&
+            getPropertyString("current-ao").isNullOrBlank()
+        val seekBlocks = seeking && !outputStalled && now - bitstreamSeekSinceMs < MPV_BITSTREAM_SEEK_BLOCK_MS
         val blocked = !desiredPlayWhenReady || hdrSceneHold.active || dvPrimeTarget != null ||
             (!audioOnly && !attached) ||
             com.ambient.tv.ui.player.PlaybackOutputTransition.active() ||
-            getPropertyString("paused-for-cache") == "yes" || seekBlocks
+            waitingForCache || seekBlocks
         if (blocked && now - bitstreamBlockedProbeAtMs >= MPV_BITSTREAM_START_PROBE_MS * 2) {
             bitstreamBlockedProbeAtMs = now
             com.ambient.tv.ui.player.logAudioRouteLine(
@@ -2996,7 +3002,7 @@ internal class MpvPlaybackEngine(
                     "seekingFor_ms=${if (seeking) now - bitstreamSeekSinceMs else 0} " +
                     mpvStartProbeLine("blocked", bitstreamStartWatch.waitedMs, ::getPropertyString))
         }
-        when (bitstreamStartWatch.observe(now, blocked)) {
+        when (bitstreamStartWatch.observe(now, blocked, outputStalled)) {
             MpvBitstreamStartWatch.Action.NONE -> Unit
             MpvBitstreamStartWatch.Action.PROBE ->
                 com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("waiting", bitstreamStartWatch.waitedMs, ::getPropertyString))
@@ -3004,7 +3010,7 @@ internal class MpvPlaybackEngine(
                 val line = mpvStartProbeLine("stalled", bitstreamStartWatch.waitedMs, ::getPropertyString)
                 com.ambient.tv.ui.player.logAudioRouteLine(line)
                 com.ambient.tv.diagnostics.DiagnosticLog.error("playback",
-                    "MPV bitstream audio did not start within ${MPV_BITSTREAM_START_TIMEOUT_MS / 1000} s " +
+                    "MPV bitstream audio did not start within ${bitstreamStartWatch.waitedMs / 1000} s " +
                         "(codec=${audioSession.sourceCodec ?: "?"}, mode=${audioSession.outputPlan().mode}); reopening with PCM")
                 recoverAudioOutputFailure("bitstream start timeout", positionMs())
             }

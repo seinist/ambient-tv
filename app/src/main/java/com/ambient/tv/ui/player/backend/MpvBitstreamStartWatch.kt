@@ -6,6 +6,12 @@ internal const val MPV_BITSTREAM_START_TIMEOUT_MS = 10_000L
 /** Longest time a pending (resume) seek may pause the bitstream start watch. */
 internal const val MPV_BITSTREAM_SEEK_BLOCK_MS = 15_000L
 
+/**
+ * Unblocked time with clear evidence of a dead output (all data read, no audio output opened)
+ * after which the start counts as stalled without waiting for the full [MPV_BITSTREAM_START_TIMEOUT_MS].
+ */
+internal const val MPV_BITSTREAM_OUTPUT_STALL_MS = 5_000L
+
 /** How often a stalled-looking bitstream start writes a diagnostic snapshot. */
 internal const val MPV_BITSTREAM_START_PROBE_MS = 2_000L
 
@@ -21,6 +27,7 @@ internal const val MPV_BITSTREAM_START_PROBE_MS = 2_000L
 internal class MpvBitstreamStartWatch(
     private val timeoutMs: Long = MPV_BITSTREAM_START_TIMEOUT_MS,
     private val probeEveryMs: Long = MPV_BITSTREAM_START_PROBE_MS,
+    private val outputStallMs: Long = MPV_BITSTREAM_OUTPUT_STALL_MS,
 ) {
     enum class Action { NONE, PROBE, EXPIRED }
 
@@ -29,12 +36,16 @@ internal class MpvBitstreamStartWatch(
     /** Counted (unblocked) waiting time since [arm]. */
     var waitedMs = 0L
         private set
+    /** Continuous unblocked time with [observe]'s `outputStalled` evidence. */
+    var stalledMs = 0L
+        private set
     private var lastObservedAt = 0L
     private var nextProbeAtWaited = 0L
 
     fun arm(nowMs: Long) {
         armed = true
         waitedMs = 0L
+        stalledMs = 0L
         lastObservedAt = nowMs
         nextProbeAtWaited = probeEveryMs
     }
@@ -46,13 +57,22 @@ internal class MpvBitstreamStartWatch(
         return waitedMs
     }
 
-    fun observe(nowMs: Long, blocked: Boolean): Action {
+    /**
+     * [outputStalled]: mpv has read all it needs (demuxer idle, not waiting for the cache) but has
+     * not opened an audio output. Then no network or decoder delay explains the wait, and a
+     * shorter continuous [outputStallMs] is enough.
+     */
+    fun observe(nowMs: Long, blocked: Boolean, outputStalled: Boolean = false): Action {
         if (!armed) return Action.NONE
         val step = (nowMs - lastObservedAt).coerceAtLeast(0L)
         lastObservedAt = nowMs
-        if (blocked) return Action.NONE
+        if (blocked) {
+            stalledMs = 0L
+            return Action.NONE
+        }
         waitedMs += step
-        if (waitedMs >= timeoutMs) {
+        stalledMs = if (outputStalled) stalledMs + step else 0L
+        if (waitedMs >= timeoutMs || stalledMs >= outputStallMs) {
             armed = false
             return Action.EXPIRED
         }
