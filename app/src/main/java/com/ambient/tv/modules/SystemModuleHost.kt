@@ -80,9 +80,10 @@ internal object SystemModuleHost {
             hostInterface = MOONLIGHT_INTERFACE,
         ))
         // The Vulkan Slang runtime: one library the game renderer opens by name. Presets stay in the APK.
+        // Its C++ parts (SPIRV-Cross, glslang) use the APK's libc++_shared, pinned by hash.
         if (BuildConfig.LIBRASHADER_NATIVE) put(SystemModule.SHADERS, SystemModuleRuntime.Contract(
             nativeRoots = setOf("liblibrashader_capi.so"),
-            hostLibraries = emptySet(),
+            hostLibraries = setOf("libc++_shared.so"),
             bundledOverrides = setOf("liblibrashader_capi.so"),
             hostInterface = SHADERS_INTERFACE,
         ))
@@ -142,6 +143,8 @@ internal object SystemModuleHost {
             nativeRoots = setOf("libj2v8.so"),
             hostLibraries = emptySet(),
             bundledOverrides = setOf("libj2v8.so"),
+            // Upstream J2V8 names itself per ABI; nothing links against it.
+            sonameAliases = mapOf("libj2v8.so" to "libj2v8-android-{abi}.so"),
             hostInterface = SMARTTUBE_INTERFACE,
         ))
         // Telegram's MTProto core. The binding code and JNA's own library stay in the APK.

@@ -10,6 +10,10 @@ release uses (package_system_modules.py), then:
   Modular APK with exactly that hash, or comes from another external engine's package with it;
 - an engine that stays embedded is in the Modular APK byte for byte;
 - every other library is in both APKs byte for byte, and the Modular APK has no library of its own.
+- every library a package carries passes the ELF rules the app applies before loading it
+  (SystemModuleBinary, SystemModuleMaterializer): matching machine, no interpreter, no executable
+  stack, no writable+executable or unaligned segments, no RPATH/RUNPATH or text relocations, and a
+  SONAME equal to the file name or the contract's alias.
 
 The pinned hashes are what the app compares on the device before it loads a package, so a
 mismatch here means the packages of a release could never load in its Modular APKs.
@@ -17,6 +21,8 @@ mismatch here means the packages of a release could never load in its Modular AP
 import argparse
 import hashlib
 from pathlib import Path
+import re
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -34,6 +40,63 @@ def libraries(apk):
             if len(parts) == 3 and parts[0] == "lib" and parts[2].endswith(".so"):
                 found.setdefault(parts[1], {})[parts[2]] = hashlib.sha256(archive.read(name)).hexdigest()
     return found
+
+
+# SystemModuleHost contracts: library -> SONAME it may carry instead of its own name.
+SONAME_ALIASES = {"libj2v8.so": "libj2v8-android-{abi}.so"}
+MACHINES = {"arm64-v8a": ("ELF64", "AArch64"), "armeabi-v7a": ("ELF32", "ARM"),
+            "x86": ("ELF32", "Intel 80386"), "x86_64": ("ELF64", "Advanced Micro Devices X86-64")}
+
+
+def readelf(data, *flags):
+    with tempfile.NamedTemporaryFile() as f:
+        f.write(data)
+        f.flush()
+        return subprocess.check_output(["readelf", "-W", *flags, f.name], text=True)
+
+
+def elf_findings(data, name, abi):
+    """(problems, notes) for one package library, with the app's load-time rules.
+
+    The app requires LOAD alignment of at least the device's page size; 64-bit devices may use
+    16 KiB pages, so a 64-bit library below 16 KiB is noted: it loads on 4 KiB-page devices only,
+    exactly like an embedded copy of it.
+    """
+    problems, notes = [], []
+    header = readelf(data, "-h")
+    elf_class, machine = MACHINES[abi]
+    if f"Class:                             {elf_class}" not in header or f"Machine:                           {machine}" not in header \
+            or "DYN (Shared object file)" not in header:
+        problems.append("not a shared object for this ABI")
+    segments = readelf(data, "-l")
+    if re.search(r"^\s*INTERP\s", segments, re.M):
+        problems.append("ELF interpreter")
+    stack = re.search(r"^\s*GNU_STACK\s.*\s(R?W?E)\s+0x[0-9a-f]+$", segments, re.M)
+    if stack and "E" in stack.group(1):
+        problems.append("executable stack")
+    loads = re.findall(r"^\s*LOAD\s+(?:0x[0-9a-f]+\s+){5}(R?\s?W?\s?E?)\s+(0x[0-9a-f]+)$", segments, re.M)
+    if not loads:
+        problems.append("no LOAD segment")
+    for flags, align in loads:
+        alignment = int(align, 16)
+        if "W" in flags and "E" in flags:
+            problems.append("writable and executable segment")
+        if alignment < 4096 or alignment & (alignment - 1):
+            problems.append(f"LOAD alignment {align}")
+        elif alignment < 16384 and elf_class == "ELF64":
+            notes.append(f"LOAD alignment {align}: loads on 4 KiB-page devices only")
+    dynamic = readelf(data, "-d")
+    for tag in ("RPATH", "RUNPATH", "TEXTREL"):
+        if re.search(rf"\({tag}\)", dynamic):
+            problems.append(tag)
+    flags = re.search(r"\(FLAGS\)\s+(.*)$", dynamic, re.M)
+    if flags and "TEXTREL" in flags.group(1):
+        problems.append("TEXTREL flag")
+    sonames = re.findall(r"\(SONAME\).*?\[(.*?)\]", dynamic)
+    allowed = {name, SONAME_ALIASES.get(name, name).replace("{abi}", abi)}
+    if len(sonames) > 1 or (sonames and sonames[0] not in allowed):
+        problems.append(f"SONAME {sonames}")
+    return sorted(set(problems)), sorted(set(notes))
 
 
 def asset_names(apk, folder):
@@ -71,6 +134,10 @@ def check(full_apk, modular_apk, external):
             for entry in entries:
                 with zipfile.ZipFile(out / entry["asset"]) as archive:
                     libs = {name[4:] for name in archive.namelist() if name.startswith("lib/")}
+                    for name in sorted(libs):
+                        bad, notes = elf_findings(archive.read("lib/" + name), name, entry["abi"])
+                        problems.extend(f"{module}/{entry['abi']}/{name}: {line}" for line in bad)
+                        summary.extend(f"note: {module}/{entry['abi']}/{name}: {line}" for line in notes)
                 cut[module][entry["abi"]] = (entry, libs)
         for module, per_abi in cut.items():
             where = "external" if module in external else "embedded"

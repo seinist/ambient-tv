@@ -1,4 +1,6 @@
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -34,8 +36,9 @@ class CheckModularBuildTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, \
                 mock.patch.object(packages, "native_dependencies", side_effect=lambda data, name: set(NEEDED.get(name, ()))):
             root = Path(root)
-            return check.check(apk(root / "full.apk", full, full_assets),
-                               apk(root / "modular.apk", modular, modular_assets), external)
+            with mock.patch.object(check, "elf_findings", return_value=([], [])):
+                return check.check(apk(root / "full.apk", full, full_assets),
+                                   apk(root / "modular.apk", modular, modular_assets), external)
 
     def modular(self, **changes):
         libs = {k: v for k, v in FULL.items() if k not in
@@ -84,6 +87,45 @@ class CheckModularBuildTest(unittest.TestCase):
     def test_unknown_external_engine_fails(self):
         problems, _ = self.run_check(FULL, self.modular(), {"libretrodroid", "projectm", "nonsense"})
         self.assertTrue(any("unknown engines: nonsense" in p for p in problems), problems)
+
+
+
+@unittest.skipUnless(shutil.which("gcc") and shutil.which("readelf") and subprocess.run(
+    ["gcc", "-dumpmachine"], capture_output=True, text=True).stdout.startswith("x86_64"), "needs an x86_64 gcc")
+class ElfRulesTest(unittest.TestCase):
+    """The app's load-time ELF rules, on libraries built here for x86_64."""
+
+    def library(self, *flags, soname="libt.so"):
+        with tempfile.TemporaryDirectory() as root:
+            source, out = Path(root) / "t.c", Path(root) / "t.so"
+            source.write_text("int f(void) { return 1; }\n")
+            subprocess.run(["gcc", "-shared", "-fPIC", "-o", str(out), str(source),
+                            f"-Wl,-soname,{soname}", *flags], check=True)
+            return out.read_bytes()
+
+    def test_clean_library_passes(self):
+        problems, notes = check.elf_findings(self.library("-Wl,-z,max-page-size=16384"), "libt.so", "x86_64")
+        self.assertEqual((problems, notes), ([], []))
+
+    def test_4k_alignment_is_noted_on_64_bit(self):
+        problems, notes = check.elf_findings(self.library("-Wl,-z,max-page-size=4096"), "libt.so", "x86_64")
+        self.assertEqual(problems, [])
+        self.assertTrue(any("4 KiB-page devices only" in n for n in notes), notes)
+
+    def test_violations_are_reported(self):
+        def problems(data, name="libt.so", abi="x86_64"):
+            return check.elf_findings(data, name, abi)[0]
+        self.assertIn("executable stack", problems(self.library("-Wl,-z,execstack")))
+        self.assertIn("RUNPATH", problems(self.library("-Wl,-rpath,/data/x", "-Wl,--enable-new-dtags")))
+        self.assertIn("RPATH", problems(self.library("-Wl,-rpath,/data/x", "-Wl,--disable-new-dtags")))
+        self.assertTrue(any(p.startswith("SONAME") for p in problems(self.library(), "libother.so")))
+        self.assertIn("not a shared object for this ABI", problems(self.library(), abi="arm64-v8a"))
+
+    def test_j2v8_alias_soname_is_allowed(self):
+        data = self.library(soname="libj2v8-android-x86_64.so")
+        self.assertFalse(any(p.startswith("SONAME") for p in check.elf_findings(data, "libj2v8.so", "x86_64")[0]))
+        data = self.library(soname="libj2v8-android-x86.so")
+        self.assertTrue(any(p.startswith("SONAME") for p in check.elf_findings(data, "libj2v8.so", "x86_64")[0]))
 
 
 if __name__ == "__main__":

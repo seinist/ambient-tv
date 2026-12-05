@@ -106,6 +106,10 @@ class SystemModuleRuntimeTest {
         reject { SystemModuleBinary.elf(f, "x86_64", 4096) }
         f.writeBytes(elf(alignment = 4096))
         reject { SystemModuleBinary.elf(f, "arm64-v8a", 16384) }
+        // A 4 KiB-page device needs no more than its embedded copy of the library would.
+        SystemModuleBinary.elf(f, "arm64-v8a", 4096)
+        f.writeBytes(elf(alignment = 2048))
+        reject { SystemModuleBinary.elf(f, "arm64-v8a", 4096) }
         f.writeBytes(elf().copyOf(100))
         reject { SystemModuleBinary.elf(f, "arm64-v8a", 4096) }
         reject { SystemModuleMaterializer.validateNativeDependencies(
@@ -136,6 +140,15 @@ class SystemModuleRuntimeTest {
         SystemModuleMaterializer.verifyFiles(prepared)
         File(prepared.directory, "lib/libunexpected.so").writeBytes(byteArrayOf(0))
         reject { SystemModuleMaterializer.verifyFiles(prepared) }
+    }
+
+    @Test fun sonameMustMatchTheFileUnlessTheContractNamesAnAlias() {
+        // elf() names itself libgood.so.
+        val pkg = packageFile(files = mapOf("lib/libj2v8.so" to elf()))
+        reject { SystemModuleMaterializer.prepare(pkg, folder.newFolder(), 4096) }
+        reject { SystemModuleMaterializer.prepare(pkg, folder.newFolder(), 4096, sonameAliases = mapOf("libj2v8.so" to "libother.so")) }
+        val prepared = SystemModuleMaterializer.prepare(pkg, folder.newFolder(), 4096, sonameAliases = mapOf("libj2v8.so" to "libgood.so"))
+        assertEquals(setOf("libj2v8.so"), prepared.native.keys)
     }
 
     @Test fun badExecutableNeverReturnsPreparedTree() {

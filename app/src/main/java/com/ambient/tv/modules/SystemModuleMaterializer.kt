@@ -34,7 +34,13 @@ internal object SystemModuleMaterializer {
         }
     }
 
-    fun prepare(pkg: SystemModuleStore.Package, root: File, pageSize: Long, hostLibraries: Set<String> = emptySet()): Materialized {
+    fun prepare(
+        pkg: SystemModuleStore.Package,
+        root: File,
+        pageSize: Long,
+        hostLibraries: Set<String> = emptySet(),
+        sonameAliases: Map<String, String> = emptyMap(),
+    ): Materialized {
         SystemModuleArchive.verify(pkg.archive, pkg.build)
         if (!root.mkdirs() && !Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS))
             throw IOException("Cannot create private materialization root")
@@ -97,7 +103,7 @@ internal object SystemModuleMaterializer {
                             if (parts.size != 2 || !target.name.endsWith(".so"))
                                 throw SystemModuleTrustException("Invalid native file")
                             val info = SystemModuleBinary.elf(target, pkg.build.abi, pageSize)
-                            if (info.soname != null && info.soname != target.name)
+                            if (info.soname != null && info.soname != target.name && info.soname != sonameAliases[target.name])
                                 throw SystemModuleTrustException("ELF SONAME does not match package file")
                             native[target.name] = info
                         }

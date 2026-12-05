@@ -50,7 +50,9 @@ internal object SystemModuleBinary {
         if (entry != (if (wide) 56 else 32) || count !in 1..1024 || ph < header)
             reject("Invalid ELF program header table")
         bounds(ph, entry.toLong() * count)
-        val requiredAlignment = maxOf(16384L, pageSize)
+        // What this device's linker needs: 16 KiB on 16 KiB-page devices, 4 KiB elsewhere. An
+        // embedded copy of the same library has exactly the same requirement.
+        val requiredAlignment = maxOf(4096L, pageSize)
         if (requiredAlignment and (requiredAlignment - 1) != 0L) reject("Invalid device page size")
         data class Segment(val offset: Long, val address: Long, val size: Long)
         val loads = mutableListOf<Segment>()

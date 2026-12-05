@@ -318,7 +318,11 @@ Engine: `libj2v8.so`, the JavaScript runtime SmartTube needs to open any stream
 SmartTube's own code stays in the APK. `scripts/patch_smarttube_compat.py`
 adds the loader hook to J2V8's `LibraryLoader` (verified against the pinned
 SharedModules revision); Gradle detects it (`J2V8_HOST_LOADER`) and only then
-lets a Modular build leave the library out.
+lets a Modular build leave the library out. Upstream J2V8 names itself
+`libj2v8-android-<abi>.so`; the contract allows exactly that SONAME for
+`libj2v8.so` (nothing links against it), every other package library must carry
+its own file name. Upstream's x86_64 build is 4 KiB aligned: on x86_64 it loads
+on 4 KiB-page devices only, as the embedded copy does.
 
 `YouTubeEngineModule.present` is false only where the build expects the engine
 as a download and none is installed; every other build answers true, including
@@ -491,7 +495,7 @@ release's own packaging code it cuts every engine the Full APK contains into a p
 checks (`scripts/check_modular_build.py`): an external engine leaves no library or data in the
 Modular APK; every library a package pins by hash is in the Modular APK with exactly that hash
 (or in another external package); embedded engines and all other libraries are identical in
-both APKs. It runs when build files, native sources, the packaging scripts or the module code
+both APKs; every package library passes the app's ELF load rules. It runs when build files, native sources, the packaging scripts or the module code
 change. MPV, FFmpeg, VLC, Moonlight and the Spotify receiver are not built there.
 
 `.github/workflows/modular-distribution.yml` is the complete test run for PR #686: the whole
@@ -522,7 +526,8 @@ What holds:
   re-verifies the archive afterwards, and re-hashes every file and the exact
   directory tree (no links, no extra paths) right before loading.
 - ELF checks: matching machine and class, no interpreter, no executable stack,
-  no writable+executable or unaligned segments (16 KiB), no RPATH/RUNPATH or
+  no writable+executable segments, LOAD alignment of at least the device's page
+  size (what an embedded copy needs as well), no RPATH/RUNPATH or
   text relocations, dependency names bounded and validated. A package may only
   link against its own libraries, the public NDK libraries and APK libraries
   pinned by hash; it cannot replace an APK library unless the contract names it.
@@ -547,6 +552,17 @@ Findings and how they were handled:
   this can stall the UI for a moment. The `modules` log now records the time and
   the thread of every package load; a device log decides whether a background
   warm-up is needed.
+
+Found by the complete Modular test run (`modular-distribution.yml`), all fixed:
+- `build.sh` still expected SmartTube patchset `live-v115` after the J2V8 commit
+  raised it to `live-v116`: every release build stopped.
+- The Telegram engine loader did not compile (only built with `MONOGRAM_NATIVE=1`).
+- The Slang runtime links the APK's `libc++_shared.so`; neither the packaging
+  script nor the app's contract allowed it.
+- The app refused J2V8's per-ABI SONAME and required 16 KiB alignment even on
+  4 KiB-page devices, so the YouTube engine package would never have loaded
+  outside arm64. The CI check now applies the app's ELF rules to every package
+  library, so such a package fails in CI instead of on a device.
 
 ## Diagnostics
 

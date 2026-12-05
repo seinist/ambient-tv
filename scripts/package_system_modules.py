@@ -40,7 +40,7 @@ OPTIONAL_ROOTS = {
 HOST_LIBRARIES = {
     "spotify": {"libc++_shared.so"},
     "moonlight": set(),
-    "shaders": set(),
+    "shaders": {"libc++_shared.so"},
     # FFmpeg stays in the APK (local audio uses it too); the package pins these by hash.
     # Allowed, not required: whichever of these the build produced as shared libraries.
     "mpv": {"libc++_shared.so", "libavcodec.so", "libavdevice.so", "libavfilter.so", "libavformat.so",

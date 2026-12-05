@@ -49,6 +49,9 @@ internal class SystemModuleRuntime(
         val dexOptionalNativeRoots: Set<String> = emptySet(),
         val dexAlternative: Contract? = null,
         val requireSoname: Boolean = false,
+        // Library file -> the SONAME it may carry instead of its file name ({abi} = package ABI),
+        // for upstream binaries with a fixed per-ABI SONAME that nothing links against.
+        val sonameAliases: Map<String, String> = emptyMap(),
         // Module-to-module dependencies require an explicit reviewed host contract.
         val allowedModuleDependencies: Set<SystemModule> = emptySet(),
     )
@@ -117,7 +120,8 @@ internal class SystemModuleRuntime(
                     val contract = contractFor(id, pkg.build)
                     if (!contract.hostLibraries.containsAll(pkg.build.hostNativeSha256.keys))
                         throw SystemModuleTrustException("Unapproved host native dependency")
-                    val files = SystemModuleMaterializer.prepare(pkg, root, pageSize, pkg.build.hostNativeSha256.keys)
+                    val files = SystemModuleMaterializer.prepare(pkg, root, pageSize, pkg.build.hostNativeSha256.keys,
+                        sonameAliases(contract, pkg.build.abi))
                     prepared[id] = files
                     validateContract(contract, files)
                     // DEX adapters use a separate linker namespace. All
@@ -219,13 +223,17 @@ internal class SystemModuleRuntime(
     private fun providers(contract: Contract, build: SystemModuleBuild): List<SystemModule> =
         providedNames(contract, build).mapNotNull { provider(contract, it) }.distinct().sortedBy { it.id }
 
+    private fun sonameAliases(contract: Contract, abi: String): Map<String, String> =
+        contract.sonameAliases.mapValues { (_, soname) -> soname.replace("{abi}", abi) }
+
     /** Validate without initializing classes or invoking the linker. */
     fun validateCandidate(module: SystemModule, pkg: SystemModuleStore.Package) {
         val contract = contractFor(module, pkg.build)
         if (pkg.build.module != module.id || !dependenciesAllowed(contract, pkg.build) ||
             !contract.hostLibraries.containsAll(pkg.build.hostNativeSha256.keys))
             throw SystemModuleTrustException("Unapproved module or host native dependency")
-        val prepared = SystemModuleMaterializer.prepare(pkg, root, pageSize, pkg.build.hostNativeSha256.keys)
+        val prepared = SystemModuleMaterializer.prepare(pkg, root, pageSize, pkg.build.hostNativeSha256.keys,
+            sonameAliases(contract, pkg.build.abi))
         try {
             validateContract(contract, prepared)
             SystemModuleMaterializer.verifyFiles(prepared)
