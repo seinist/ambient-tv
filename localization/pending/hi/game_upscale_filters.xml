@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_scalefx">ScaleFX</string>
+    <string name="game_shader_scalefx_hint">पिक्सेल आर्ट में वक्र और तिरछी रेखाएँ मुलायम करता है; अधिक प्रदर्शन चाहिए</string>
+    <string name="game_shader_sabr">SABR v3</string>
+    <string name="game_shader_sabr_hint">पिक्सेल आर्ट के विवरण बनाए रखते हुए तिरछे किनारे मुलायम करता है</string>
+    <string name="game_shader_xbr_lv2">xBR Level 2</string>
+    <string name="game_shader_xbr_lv2_hint">2D गेम में कोने और तिरछी रेखाएँ मुलायम करता है</string>
+    <string name="game_shader_xbrz">xBRZ Freescale</string>
+    <string name="game_shader_xbrz_hint">किसी भी चित्र आकार में बारीक किनारों को मुलायम करना</string>
+    <string name="game_shader_2xsal">2xSaL</string>
+    <string name="game_shader_2xsal_hint">मिश्रित पिक्सेल किनारों के साथ क्लासिक मुलायम स्केलिंग</string>
+    <string name="game_shader_super_2xsai">Super 2xSaI</string>
+    <string name="game_shader_super_2xsai_hint">स्प्राइट और टेक्सचर वाले बैकग्राउंड के लिए क्लासिक स्मूदिंग</string>
+    <string name="game_shader_super_eagle">SuperEagle</string>
+    <string name="game_shader_super_eagle_hint">अधिक मुलायम 2D चित्र के लिए गोल पिक्सेल किनारे</string>
+    <string name="game_shader_scalehq2x">ScaleHQ 2x</string>
+    <string name="game_shader_scalehq2x_hint">स्पष्ट आउटलाइन बनाए रखते हुए छोटे पिक्सेल पैटर्न मुलायम करता है</string>
+</resources>

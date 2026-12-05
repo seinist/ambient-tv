@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">Desconhecido</string>
+    <string name="game_audio_format_metric">Formato de áudio do jogo</string>
+    <string name="game_audio_queue_metric">Buffer de áudio do jogo</string>
+    <string name="game_audio_drops_metric">Perdas de quadros de áudio do jogo</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d canais</string>
+    <string name="game_audio_device_line">Dispositivo %1$s · rajada %2$s · callback %3$s quadros</string>
+    <string name="game_audio_queue_line">Fila do aplicativo: %1$.1f ms (%2$d/%3$d quadros)</string>
+    <string name="game_audio_sink_buffer_line">Tamanho do buffer de saída: %1$.1f ms (não é o atraso de saída)</string>
+    <string name="game_audio_drops_line">Ausentes %1$d · descartados %2$d quadros PCM · xruns %3$s</string>
+    <string name="game_audio_timing_metric">Temporização de áudio do jogo</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">Atraso de saída estimado %1$s · razão de reamostragem %2$s</string>
+    <string name="game_audio_callback_line">Callback p95 %1$s · p99 %2$s (%3$d amostras)</string>
+</resources>

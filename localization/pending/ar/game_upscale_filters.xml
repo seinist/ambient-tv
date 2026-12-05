@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_scalefx">ScaleFX</string>
+    <string name="game_shader_scalefx_hint">ينعّم المنحنيات والخطوط القطرية في فن البكسل؛ يتطلب أداءً أعلى</string>
+    <string name="game_shader_sabr">SABR v3</string>
+    <string name="game_shader_sabr_hint">ينعّم الحواف القطرية مع الحفاظ على تفاصيل فن البكسل</string>
+    <string name="game_shader_xbr_lv2">xBR Level 2</string>
+    <string name="game_shader_xbr_lv2_hint">ينعّم الزوايا والخطوط القطرية في ألعاب 2D</string>
+    <string name="game_shader_xbrz">xBRZ Freescale</string>
+    <string name="game_shader_xbrz_hint">تنعيم دقيق للحواف بأي حجم للصورة</string>
+    <string name="game_shader_2xsal">2xSaL</string>
+    <string name="game_shader_2xsal_hint">تحجيم ناعم تقليدي مع مزج حواف البكسل</string>
+    <string name="game_shader_super_2xsai">Super 2xSaI</string>
+    <string name="game_shader_super_2xsai_hint">تنعيم تقليدي للرسوم المتحركة ثنائية الأبعاد والخلفيات ذات النسيج</string>
+    <string name="game_shader_super_eagle">SuperEagle</string>
+    <string name="game_shader_super_eagle_hint">حواف بكسل مستديرة لصورة 2D أكثر نعومة</string>
+    <string name="game_shader_scalehq2x">ScaleHQ 2x</string>
+    <string name="game_shader_scalehq2x_hint">ينعّم أنماط البكسل الصغيرة مع الحفاظ على حدود واضحة</string>
+</resources>
