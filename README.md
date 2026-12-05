@@ -2,7 +2,7 @@
 
 <img src="branding/png/wordmark/ambient-tv-wordmark-readme.png" alt="Ambient TV" width="420">
 
-**Android TV & phone client for local media — Plex, Jellyfin, Emby, TVHeadend, SmartTube, Radio, DLNA, files/NAS and photos in one app, played through MPV, VLC or Media3, plus retro games through libretro from your own folders or a RomM server. Optional Monogram (Telegram media) integration.**
+**Android TV & phone client for local media — Plex, Jellyfin, Emby, TVHeadend, SmartTube, Radio, DLNA, files/NAS and photos in one app, played through MPV, VLC or Media3, plus retro games through libretro from your own folders or a RomM server. Monogram brings Telegram media.**
 
 [![Android 10+](https://img.shields.io/badge/Android-API%2029%2B-3DDC84?logo=android&logoColor=white)](#requirements)
 [![Android TV](https://img.shields.io/badge/Android%20TV-ready-3DDC84?logo=androidtv&logoColor=white)](#features)
@@ -19,7 +19,7 @@
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/seinist)
 [![License: CC0](https://img.shields.io/badge/License-CC0%201.0-lightgrey)](LICENSE)
 
-[Screenshots](#screenshots) · [Features](#features) · [Why?](#why) · [Support](#support) · [Disclaimer](#disclaimer) · [Build](#build) · [Docs](#documentation) · [Deutsch](README.de.md)
+[Screenshots](#screenshots) · [Features](#features) · [Why?](#why) · [Support](#support) · [Disclaimer](#disclaimer) · [Build](#build) · [Docs](#documentation) · [Thanks](#thanks) · [Deutsch](README.de.md)
 
 </div>
 
@@ -62,119 +62,126 @@ Ambient TV is built in spare time, out of love for a good couch evening. If it m
 
 ## Features
 
-<table>
-<tr>
-<td width="50%" valign="top">
+**At a glance**
 
-### 📚 Sources
-- **Plex · Jellyfin · Emby** — libraries, Home rows, search, theme music
-- **TVHeadend** — live TV, EPG, recordings, timers; edit (padding, priority) and delete recordings and timers, artwork from the guide, TMDb or the channel logo
-- **IPTV** – M3U playlists with an XMLTV programme guide
-- **SmartTube** — YouTube feeds, **SponsorBlock**, sign-in by QR code
-- **Radio (Radio Browser)** — internet stations by genre, country and language; favorites, recent stations and global search, without a user account
-- **Monogram (Telegram)** — channel media, full post text and previews, YouTube links, six configurable Home rows (including Photos), QR/phone/2FA sign-in; Media3/VLC/MPV playback (GPL-3.0-only)
-- **Trailers** (TMDB) · **DLNA servers** · **Photos**
-- **Files** — local/USB, **SMB 1/2/3**, **NFSv3/v4**, **WebDAV** (HTTP/HTTPS), **SFTP** (password or SSH key)
-- **Music in Files/NAS** — track tags, album ordering and folder artwork
+- 📺 **One app for everything** — Plex, Jellyfin, Emby, TVHeadend live TV, IPTV, YouTube (SmartTube), radio, Telegram media (Monogram), DLNA, files/NAS, photos and music
+- ▶️ **Three players in one** — MPV, VLC and Media3 behind the same remote, OSD and settings; choose per source or per title
+- 🎨 **Real picture processing** — GPU upscalers, scalers, deband/sharpen/denoise, deinterlacing, HDR tone mapping, SDR → HDR10 and motion smoothing (SVP)
+- 🔊 **Sound up to TrueHD/DTS-HD** — passthrough, AC-3 encoding, multichannel PCM and a fallback chain that always ends in working audio
+- 🎮 **Games** — libretro player with 41 systems and 60 cores, game library from your folders or RomM, shaders, save states, rewind and RetroAchievements
+- 🖥️ **PC game streaming** — Moonlight/Sunshine built in, with controller, keyboard and touch-as-mouse
+- 🌐 **Home network aware** — Wake-on-LAN per server, built-in WireGuard, network icon and panel with the state of every server
+- 📱 **TV and phone in one APK** — D-pad UI on the TV, touch UI on phones, phone as remote or gamepad, Android Auto audio
 
-</td>
-<td width="50%" valign="top">
+<details>
+<summary><b>📚 Sources</b></summary>
 
-### ▶️ Playback
-- **Media3, VLC and MPV** in one shared player
-- **Live TV timeshift** — pause, seek and back to live; EPG reminders and optional TVHeadend direct recording
-- **Teletext** (including subtitles) and experimental **HbbTV / red button**, when supported by the channel
-- **Subtitles** — sidecar files for Files/NAS and DLNA, online search via OpenSubtitles.com (own API key), **automatic sync** to the server's subtitle, your own **look** for text subtitles (ASS/SSA keep their style)
-- **Player tools** — A-B repeat, frame step, **bookmarks**, screenshots
-- **Music** — **gapless** playback (Media3), **lyrics** (Plex, Jellyfin, optional LRCLIB)
-- **Mini-player** & background playback; Back leads back to the running player
-- **Next Up** with an optional minimalist card; Kodi-style **watched and resume thresholds**
-- Picture settings **remembered per title**
-- **Display-mode matching**, optional **SDR → HDR10** (Android 14+)
-- **Deinterlacing** — BWDIF, YADIF, NNEDI, IVTC, …
-- **Motion smoothing (SVP)**, experimental
+- **Plex · Jellyfin · Emby** — libraries, Home rows, search, theme music, Android TV system and voice search
+- **TVHeadend** — live TV, EPG, recordings and timers (edit padding and priority, delete), artwork from the guide, TMDb or the channel logo
+- **IPTV** — M3U playlists with an XMLTV guide
+- **SmartTube (YouTube)** — feeds, SponsorBlock, QR sign-in, extended frame-rate and quality selection
+- **Monogram (Telegram media)** — channel media, full post text, YouTube links, six Home rows including Photos, QR/phone/2FA sign-in
+- **Radio** — internet stations by genre, country and language, favorites and recent stations, no account needed
+- **Trailers** (TMDb) · **DLNA servers** · **Photos**
+- **Files** — local/USB, SMB 1/2/3, NFSv3/v4, WebDAV, SFTP (password or SSH key); music with tags, album order and folder artwork
 
-</td>
-</tr>
-<tr>
-<td valign="top">
+</details>
 
-### 🎨 Picture
-- MPV **scalers** + GPU shader **upscalers**: NNEDI3, RAVU, FSRCNNX, ArtCNN, Anime4K, NVIDIA NIS, AMD FSR
-- **Debanding, sharpening, denoise**, HDR tone mapping
-- **Media3 GPU filters** — MPV's kernels (EWA Lanczos, Robidoux, Splines, …), RAVU, NVIDIA NIS, FSR, CAS/Adaptive Sharpen, deband, denoise, film grain, rendered at 4K on 4K panels
-- Image options for **VLC**
-- **Eight accent styles**, optional subtle animations in Maximum UI performance mode and separate TV interface resolution (system, 1080p or display resolution)
-- **Optional view transitions**: Off (default), Soft fade, fade + micro-slide, or cinematic single-layer blend. File backups and Companion TV sync preserve the choice; low UI performance disables effects.
+<details>
+<summary><b>▶️ Playback</b></summary>
 
-</td>
-<td valign="top">
+- **MPV, VLC and Media3** in one shared player; picture settings remembered per title
+- **Live TV timeshift** — pause, seek, back to live; EPG reminders and TVHeadend direct recording
+- **Teletext** (with subtitles) and **HbbTV / red button** where the channel offers it
+- **Subtitles** — sidecar files, OpenSubtitles.com search (own API key), automatic sync, your own look for text subtitles
+- **Player tools** — A-B repeat, frame step, bookmarks, screenshots, sleep timer, scheduled playback
+- **Next Up** with a compact card, Kodi-style watched and resume thresholds, smooth seek bar
+- **OSD** — statistics cards and graphs (FPS, drops, decoder, transport, hardware), minimal layout without title and artwork
+- **Music** — gapless playback, lyrics (Plex, Jellyfin, LRCLIB), visualizer and projectM
+- **Mini-player and background playback**; Back returns to the running player
+- **Clear notices** whenever a setting falls back to a working route
 
-### 🔊 Sound
+</details>
+
+<details>
+<summary><b>🎨 Picture</b></summary>
+
+- **MPV scalers and GPU shader upscalers** — NNEDI3, RAVU, FSRCNNX, ArtCNN, Anime4K, NVIDIA NIS, AMD FSR
+- **Debanding, sharpening, denoise, film grain**, HDR tone mapping
+- **Media3 GPU filters** with MPV's kernels (EWA Lanczos, Robidoux, Splines, …), rendered at 4K on 4K panels
+- **Deinterlacing** — BWDIF (also on Vulkan), YADIF, NNEDI, IVTC, …
+- **Motion smoothing (SVP)** for MPV and VLC, GPU-resident, with a selectable processing resolution
+- **HDR10, HDR10+ and Dolby Vision** paths where the device supports them; **SDR → HDR10** on Android 14+
+- **Display-mode matching** for frame rate and resolution
+- **Vulkan output and zero-copy frame transport** where the device allows it
+
+</details>
+
+<details>
+<summary><b>🔊 Sound</b></summary>
+
 - **Audio profiles** per output (TV / HDMI-AVR / headphones)
-- **Passthrough** — AC3, E-AC3, DTS, DTS-HD, TrueHD
-- **Upmix, night mode, dialogue boost**, normalization, 10-band EQ
-- **Night mode by the clock** — every player switches it on in a time window
-- Visualizer / **projectM**
+- **Passthrough** — AC-3, E-AC-3, DTS, DTS-HD, TrueHD; **AC-3 encoding** for outputs that only take stereo PCM
+- **Fallback chain** — passthrough → AC-3 encode or PCM → stereo → server conversion or another player; failures are remembered per output
+- **Upmix, night mode** (also by the clock), **dialogue boost**, normalization, 10-band EQ
 
-</td>
-</tr>
-<tr>
-<td valign="top">
+</details>
 
-### 🌐 Network
-- **Wake-on-LAN** for servers, NAS sources and DLNA servers, grouped by computer
-- Built-in **WireGuard**, switchable per system
-- Compact **startup status** for VPN, Wake-on-LAN and server connections, with per-device cancel/retry actions and expandable diagnostics on TV and phones
-- Startup intros finish within **five seconds**; pending connections continue in the app without repeating each completed step
-- **DLNA renderer** — receive from BubbleUPnP, VLC, …
+<details>
+<summary><b>🎮 Games & streaming</b></summary>
 
-</td>
-<td valign="top">
-
-### 📱 Devices & extras
-- **TV (D-pad / sidebar)** and **phone (touch)** UI in one APK
-- **Android Auto audio browser** — Radio, IPTV/TVHeadend radio channels, Plex/Jellyfin/Emby music, DLNA and local/NAS audio
-- **Android TV system and voice search** finds titles from Plex, Jellyfin and Emby
-- **Offline servers** stay in the menu with a quiet status and their saved content; Retry reconnects and wakes only a machine that is really down, and offline servers are not polled
-- **Phone ↔ TV pairing** — remote, send playback, transfer accounts
-- **Clock** in page headers, on Home and in the player (format, date, look)
-- **Weather** with saved locations, hourly/daily forecasts and manually chosen radar/satellite maps; optional menu, header and screensaver display
-- **Light moods** above Home, **filter bar** above libraries, guide, trailers and YouTube
-- **Performance modes** Auto / Balanced / Low, screensaver, home-screen channels
-- **Log viewer** on TV and phones (search, filters, ZIP export)
-- **Settings backup** (schema 84; API credentials only with encrypted, password-protected export) · DE/EN UI
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 🎮 Games
-- **libretro game player** with 41 registered systems and 60 catalog cores — NES to PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn and the Commodore family; cores load on demand (own signed builds or the libretro build server), several per system, previous core restorable; availability depends on validated builds and supported ABIs
-- **Game library** from local, USB and NAS folders: own Games menu, consoles, favorites, recently played, A–Z and Home rows; metadata and artwork (Libretro, optional ScreenScraper/TheGamesDB)
-- **RomM** as its own system — library, firmware, saves, states, memory cards and favorites managed by the server, sign-in by code, playable offline from the last copy
+- **libretro game player** — 41 systems, 60 catalog cores from NES to PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn and the Commodore family; several cores per system, three signed core profiles (Default, Optimized, A57)
+- **Game library** from local, USB and NAS folders — consoles, favorites, recently played, A–Z, Home rows, metadata and artwork; large disc images stream directly from the NAS
+- **RomM** as its own system — library, firmware, saves, states and favorites from the server, playable offline
 - **Save states like chapters**, rewind, fast forward, cheats, RetroAchievements, LAN play with a second Ambient TV
-- **Picture** — filters (scaling, CRT, handheld, analog signal), optional signed shader packs, whole-number scaling, Vulkan presentation where supported, SDR games as HDR10 on compatible devices; native Vulkan rendering and zero-copy are core- and device-dependent
-- Supported large disc images can be read **directly from the NAS** via seekable VFS; cores or sources requiring local content use a local-copy fallback
+- **Picture** — filters (CRT, handheld, analog signal), RetroArch and Slang shader packs, integer scaling, Vulkan presentation, SDR games as HDR10
+- **Moonlight / Sunshine** — PC search and pairing, library cards per host, phone portrait mode, touch as mouse or trackpad, clear start errors
 
-</td>
-<td valign="top">
+</details>
 
-### 🕹️ Controls
+<details>
+<summary><b>🕹️ Controls</b></summary>
+
 - **Menu, playback and game controls** — own actions per key, pressed or held, for remote, keyboard and controller, chosen on a picture of the device
 - **Game controllers** operate the whole app; Xbox, PlayStation and Nintendo models are recognised
-- **Game layouts** per console, emulator and game, each console with its own controller picture; assign all buttons in order
+- **Game layouts** per console, emulator and game
 - **Touch controls** on phones and the paired **phone as a gamepad** for the TV
 
-</td>
-</tr>
-</table>
+</details>
 
-**Spotify status:** Spotify is currently **disabled** in regular builds. Spotify no longer supplies usable audio keys to the app's librespot-based playback backend, so playback currently does not work. The nonworking integration is hidden rather than advertised as an available source.
+<details>
+<summary><b>🌐 Network</b></summary>
 
-**More playback and gaming features:** configurable statistics cards and graphs, extended SmartTube frame-rate/quality selection, scheduled playback for supported media and games, three selectable public signed core profiles (Default, Optimized, A57 where available), incremental NAS ROM scanning, optional RetroArch shader packs, direct Vulkan frame transport, and conditional HDR/FP16 processing. [Feature details and compatibility](docs/DOCUMENTATION.md#16-current-playback-and-gaming-features). Moonlight and modular APK downloads remain in separate development PRs.
+- **Wake-on-LAN** per server (machine): one wake shared by all its services, rule "at app start", "when I open something on it" or "by hand", wait time per server; Plex, Jellyfin, Emby, TVHeadend, NAS and DLNA
+- **Network icon** next to clock and weather, with a **network panel** showing network, VPN, every server and the internet, each with the matching action
+- **Built-in WireGuard**, switchable per server
+- **Offline servers** keep their saved rows; Retry wakes only a machine that is really down
+- **DLNA renderer** — receive from BubbleUPnP, VLC, …
+
+</details>
+
+<details>
+<summary><b>📱 Interface & devices</b></summary>
+
+- **TV (D-pad / sidebar)** and **phone (touch)** UI in one APK; phone video with finger zoom and pan
+- **Phone ↔ TV pairing** — remote, send playback, transfer accounts and settings
+- **Android Auto audio browser** — radio, IPTV/TVHeadend radio, Plex/Jellyfin/Emby music, DLNA, local/NAS audio
+- **Look** — 14 accent materials with selectable light gestures, light moods above Home, view transitions, TV interface resolution
+- **Clock and weather** in headers, on Home and in the player; weather with forecasts and radar/satellite maps, also as screensaver
+- **Menu sounds** with sound packs, test sequence and a full sound editor
+- **Storage location** — caches, databases and the game library on a USB drive or SD card
+- **Performance modes** Auto / Balanced / Low, screensaver, home-screen channels
+- **Log viewer** (search, filters, ZIP export), settings backup with encrypted credentials, German and English UI
+
+</details>
+
+**Spotify:** currently disabled in regular builds. Spotify no longer supplies usable audio keys to the librespot-based backend, so it is hidden rather than advertised.
+
 📖 Every setting and player option: **[feature compendium](docs/DOCUMENTATION.md)** · [Deutsch](docs/DOCUMENTATION.de.md) · [Docs index](docs/README.md)
+
+## Built for the best experience
+
+Ambient TV is not a thin wrapper around stock libraries. The app itself, the bundled engines and libraries, the shaders and the game cores have been heavily optimized to get the best possible user experience out of every device: patched builds of mpv, FFmpeg, VLC and LibretroDroid, zero-copy frame transport and Vulkan paths, GPU-resident motion smoothing, ARM-tuned core profiles, fast startup and fallbacks that keep playback running when a device cannot do something.
 
 ## Requirements
 
@@ -183,7 +190,7 @@ Ambient TV is built in spare time, out of love for a good couch evening. If it m
 | **Devices** | Android TV / Google TV, phones and tablets with **Android API 29+** |
 | **ABIs** | arm64-v8a · armeabi-v7a · x86 · x86_64 |
 | **Device-dependent** | Vulkan output/decoding, SDR → HDR (Android 14+, HDR10 display), passthrough formats, SVP, Vulkan for GPU game cores |
-| **Network** | LAN to media servers / NAS / RomM; internet for Plex Link, SmartTube, trailers, opt-in Monogram and loading game cores |
+| **Network** | LAN to media servers / NAS / RomM; internet for Plex Link, SmartTube, trailers, Monogram and loading game cores |
 | **Build** | **JDK 17**, Android SDK/NDK (`ANDROID_NDK_HOME` or `ANDROID_NDK_ROOT`); optional keystore |
 
 ## Build
@@ -237,7 +244,7 @@ Artifacts land under `dist/` (e.g. `ambient-tv-arm64-<version>.apk`, `ambient-tv
 
 Gradle only (no native preflight): `./gradlew :app:assembleDebug` — prefer `./build.sh` for product-like builds. `SKIP_MPV_NATIVE=1` skips the native MPV build (quick builds/CI), e.g. `SKIP_MPV_NATIVE=1 ./gradlew :app:assembleDebug :app:testDebugUnitTest`.
 
-Optional game metadata keys and provider setup: [docs/game-metadata.md](docs/game-metadata.md).
+Game metadata keys and provider setup: [docs/game-metadata.md](docs/game-metadata.md).
 
 Details & env vars: [docs/DOCUMENTATION.md §14](docs/DOCUMENTATION.md#14-development-and-build) · [EXTERNAL_LIBRARIES.md](EXTERNAL_LIBRARIES.md)
 
@@ -275,7 +282,7 @@ Without either, debug builds work and release APKs stay unsigned. `./build.sh ge
 
 </details>
 
-### Monogram setup (optional Telegram media integration)
+### Monogram setup (Telegram media)
 
 > **Unofficial client, uses the Telegram API.** Monogram in Ambient TV is not an app made by Telegram.
 
@@ -325,6 +332,10 @@ Ambient TV is built by one enthusiast for everyone who wants more from their med
 | [docs/README.md](docs/README.md) | Docs index (EN) |
 | [docs/RETRO_GAME_LIBRARY.md](docs/RETRO_GAME_LIBRARY.md) · [docs/game-player-osd.md](docs/game-player-osd.md) · [docs/game-metadata.md](docs/game-metadata.md) | EN – games: library, game player, metadata |
 | [EXTERNAL_LIBRARIES.md](EXTERNAL_LIBRARIES.md) | EN – engine pins |
+
+## Thanks
+
+Ambient TV stands on the shoulders of many open-source projects. A big thank-you to all the developers of the players, engines, libraries, shaders and emulator cores that make this app possible, and to everyone who shares their work freely. Their licenses are listed under **About** in the app and in `third_party_licenses/`.
 
 ## License
 
