@@ -227,14 +227,16 @@ static void *svp_placebo_prepare_worker(void *arg)
     atomic_store_explicit(&j->done,true,memory_order_release);
     return NULL;
 }
-static inline void svp_placebo_prepare_finish(struct svp_placebo_quality *s,bool claim)
+static inline bool svp_placebo_prepare_finish(struct svp_placebo_quality *s,bool claim)
 {
     struct svp_placebo_prepare *j=s->preparation;
-    if(!j)return;
-    pthread_join(j->thread,NULL);
+    if(!j)return true;
+    // Do not free a job or its borrowed device if thread retirement failed.
+    if(pthread_join(j->thread,NULL))return false;
     if(claim)s->engine=j->result;
     else if(j->result)s->destroy(j->result);
     s->preparation=NULL;free(j);
+    return true;
 }
 // 1 ready, 0 keep rendering originals, -1 failed for this key.
 static inline int svp_placebo_prepare_engine(struct svp_placebo_quality *s,pl_vulkan vk,
@@ -243,7 +245,7 @@ static inline int svp_placebo_prepare_engine(struct svp_placebo_quality *s,pl_vu
     bool same=s->w==w&&s->h==h&&!memcmp(&s->options,options,sizeof(*options));
     if(s->preparation){
         if(!exact&&!atomic_load_explicit(&s->preparation->done,memory_order_acquire))return 0;
-        svp_placebo_prepare_finish(s,same);
+        if(!svp_placebo_prepare_finish(s,same))return -1;
         if(same){
             s->prepare_failed=!s->engine;
             return s->engine?1:-1;
@@ -368,7 +370,7 @@ static inline void svp_placebo_quality_source_changed(pl_gpu gpu,struct svp_plac
 static inline bool svp_placebo_quality_destroy(pl_gpu gpu,struct svp_placebo_quality *s)
 {
     #ifdef __ANDROID__
-    svp_placebo_prepare_finish(s,false);
+    if(!svp_placebo_prepare_finish(s,false))return false;
     #endif
     for(unsigned i=0;i<s->pending_count;i++)s->pending[i].stats_token=0;
     if(!svp_placebo_quality_try_retire_texture(gpu,s,NULL))return false;
