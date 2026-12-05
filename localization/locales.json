@@ -65,13 +65,6 @@
       "enabled": false
     },
     {
-      "tag": "uk",
-      "name": "Українська",
-      "qualifier": "values-uk",
-      "wave": 1,
-      "enabled": false
-    },
-    {
       "tag": "tr",
       "name": "Türkçe",
       "qualifier": "values-tr",

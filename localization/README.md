@@ -1,12 +1,12 @@
 # International localization
 
-Target: 25 UI locale variants for the Android TV launch, as tracked in #767. The language priorities are a product decision, not a country-level Android TV market share measurement.
+Target: 24 UI locale variants for the Android TV launch, as tracked in #767. The language priorities are a product decision, not a country-level Android TV market share measurement.
 
 Only English and German are enabled until the full resource catalogue, source strings and device presentation for additional locales are ready. Work in `pending/<tag>/` is genuine translated content, **not shipped Android resources**. Do not copy English fallback text merely to increase coverage.
 
 ## Current work
 
-All 23 proposed new locales contain 56 translated navigation/home/search/player/language texts, the 27 entries in the app-update module and all 72 general/system settings section headings: 155 entries per locale, 3,565 total. The initial CI inventory found 5,512 translatable resource keys per locale (including modules), so 5,357 remain per new locale at that baseline. These are drafts awaiting full resource coverage and linguistic review, not completed translations. The coverage report is recalculated from the current source, not a fixed count.
+All 22 proposed new locales contain 56 translated navigation/home/search/player/language texts, the 27 entries in the app-update module and all 72 general/system settings section headings: 155 entries per locale, 3,410 total. The initial CI inventory found 5,512 translatable resource keys per locale (including modules), so 5,357 remain per new locale at that baseline. These are drafts awaiting full resource coverage and linguistic review, not completed translations. The coverage report is recalculated from the current source, not a fixed count.
 
 ## Workflow
 
