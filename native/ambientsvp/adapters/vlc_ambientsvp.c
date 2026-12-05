@@ -131,8 +131,12 @@ static void Flush(filter_t *f) {
     // measured source rate and warm Vulkan pipelines: rebuilding either on
     // every flush creates a latency -> flush -> pipeline compilation loop.
     // Overload/error is sticky for this filter instance, including seeks.
-    if (!s->api.enabled() || s->bypass || s->api.prepare_start_warm)
+    if (!s->api.enabled() || s->bypass)
         svp_cancel_preparation(&s->api, &s->preparation);
+    else if (s->preparation && s->api.prepare_start_warm) {
+        if (s->api.prepare_discontinuity) s->api.prepare_discontinuity(s->preparation);
+        else svp_cancel_preparation(&s->api, &s->preparation);
+    }
     if (s->engine) {
         AmbientSvpStats stats = {0};
         if (s->api.stats(s->engine, &stats) || stats.bypass_reason == 1 || stats.bypass_reason == 3)
