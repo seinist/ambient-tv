@@ -6,6 +6,9 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.AndroidUiDispatcher
@@ -169,4 +172,17 @@ internal fun skeletonLayerAlpha(pulse: Float?): Float = (pulse ?: SkeletonPulseC
 internal fun Modifier.skeletonPulseAlpha(pulse: State<Float>?): Modifier = graphicsLayer {
     alpha = skeletonLayerAlpha(pulse?.value)
     compositingStrategy = CompositingStrategy.ModulateAlpha
+}
+
+/** Match a raised skeleton surface pulsing over the dark page, without exposing its actual parent. */
+internal fun artworkLoadingColor(background: Color, raised: Color, pulse: Float = SkeletonPulseCurve.REST_ALPHA): Color =
+    raised.copy(alpha = skeletonLayerAlpha(pulse)).compositeOver(background.copy(alpha = 1f))
+
+/** Shared opaque artwork face for both grid skeletons and individual pending images. */
+@Composable
+internal fun Modifier.artworkSkeletonPlate(alpha: () -> Float): Modifier {
+    val (background, raised) = com.ambient.tv.ui.theme.sdrArtworkSkeletonColors()
+    return this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha }
+        .drawBehind { drawRect(artworkLoadingColor(background, raised, alpha())) }
 }
