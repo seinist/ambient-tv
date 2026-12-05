@@ -25,8 +25,13 @@
     <string name="nav_editor_feedback">Echowiederholung</string>
     <string name="nav_editor_volume">Ereignislautstärke</string>
     <string name="nav_editor_reset">Dieses Ereignis zurücksetzen</string>
-    <string name="nav_editor_apply_all">Vorlage auf alle Ereignisse anwenden</string>
-    <string name="nav_editor_reset_all">Alle Ereignisse zurücksetzen</string>
+    <string name="nav_editor_packs">Klangpaket</string>
+    <string name="nav_editor_packs_hint">Verweilen auf einem Paket spielt eine Hörprobe. OK übernimmt es für alle Ereignisse.</string>
+    <string name="nav_editor_packs_custom">Eigener Klang. Ein Paket ersetzt deine Änderungen, „Rückgängig“ holt sie zurück.</string>
+    <string name="nav_editor_pack_default">%1$s (Standard)</string>
+    <string name="nav_editor_undo">Rückgängig</string>
+    <string name="nav_editor_fine_tune">Feinabstimmung</string>
+    <string name="nav_editor_fine_tune_hint">Einzelne Ereignisse anpassen: Vorlage, An/Aus und alle Regler.</string>
     <string name="nav_editor_attack_hint">Der Anschlag ist länger als der Ton, deshalb bleibt er leise. Anschlag verkürzen oder Ton verlängern.</string>
     <string name="nav_editor_export">Exportieren</string>
     <string name="nav_editor_import">Importieren</string>

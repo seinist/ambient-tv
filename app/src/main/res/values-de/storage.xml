@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Speicherort</string>
+    <string name="settings_page_storage_hint">Caches, Datenbanken und Spiele-Bibliothek auf ein externes Laufwerk legen</string>
+    <string name="settings_storage_intro">Große, wiederherstellbare Daten können auf ein externes Laufwerk (USB-Stick, USB-Platte, SD-Karte), falls der interne Speicher knapp wird. Intern bleiben Einstellungen, Anmeldungen, Spielstände und der Wiedergabe-Fortschritt.</string>
+    <string name="settings_storage_location">Laufwerk</string>
+    <string name="settings_storage_no_drive">Kein externes Laufwerk angeschlossen. Stecke einen USB-Stick oder eine SD-Karte an und öffne diese Seite erneut.</string>
+    <string name="settings_storage_internal">Interner Speicher (%1$s frei)</string>
+    <string name="settings_storage_internal_short">interner Speicher</string>
+    <string name="settings_storage_drive">%1$s (%2$s frei)</string>
+    <string name="settings_storage_drive_generic">Externes Laufwerk</string>
+    <string name="settings_storage_groups">Was ausgelagert wird</string>
+    <string name="settings_storage_groups_hint">Die Spiele-Bibliothek enthält die gescrapten Metadaten. Liegt sie auf dem Laufwerk, müssen Spiele nach einer Neuinstallation nicht neu eingelesen und gescrapt werden.</string>
+    <string name="settings_storage_group_caches">Caches und Datenbanken (Bilder, Programmführer, Browse-Cache, Audio-Tags, IPTV)</string>
+    <string name="settings_storage_group_games">Spiele-Bibliothek und ROM-Cache</string>
+    <string name="settings_storage_app_folder_hint">Ohne die Berechtigung „Zugriff auf alle Dateien“ liegen die Daten im App-Ordner des Laufwerks und werden beim Deinstallieren gelöscht. Mit der Berechtigung liegen sie im Ordner „AmbientTV“ und bleiben erhalten.</string>
+    <string name="settings_storage_existing">Daten auf dem Laufwerk</string>
+    <string name="settings_storage_existing_hint">Auf dem Laufwerk liegen schon Ambient-TV-Daten (zuletzt %1$s).</string>
+    <string name="settings_storage_existing_use">Vorhandene Daten verwenden</string>
+    <string name="settings_storage_existing_replace">Mit den aktuellen Daten überschreiben</string>
+    <string name="settings_storage_current">Aktuell: %1$s, belegt %2$s</string>
+    <string name="settings_storage_missing">Das gewählte Laufwerk fehlt. Ambient TV läuft gerade aus dem internen Speicher; die Daten auf dem Laufwerk bleiben unangetastet.</string>
+    <string name="settings_storage_apply">Übernehmen und neu starten</string>
+    <string name="settings_storage_restart_hint">Ambient TV startet neu und verschiebt die Daten vor dem ersten Zugriff.</string>
+    <string name="storage_drive_removed">Das Laufwerk mit den Daten von Ambient TV wurde entfernt. Stecke es wieder an; bis dahin lassen sich manche Inhalte nicht laden.</string>
+</resources>

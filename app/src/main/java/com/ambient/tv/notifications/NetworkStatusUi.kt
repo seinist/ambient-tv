@@ -1,5 +1,6 @@
 package com.ambient.tv.notifications
 
+import com.ambient.tv.ui.common.downIntoBrowseContent
 import androidx.compose.foundation.background
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -77,6 +78,7 @@ import com.ambient.tv.ui.common.SystemLogo
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.systemName
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.util.runBestEffort
 
 /** The shell's connection status state; the header icon opens its network panel. */
 val LocalConnectionStatusUi = staticCompositionLocalOf<ConnectionStatusUiState?> { null }
@@ -223,7 +225,7 @@ fun NetworkStatusIcon(
         val focused by interactions.collectIsFocusedAsState()
         val pressed by interactions.collectIsPressedAsState()
         val open = com.ambient.tv.ui.sound.rememberUiSoundAction(enabled = true) {
-            statusUi.openDetails { runCatching { focus.requestFocus() } }
+            statusUi.openDetails { runBestEffort { focus.requestFocus() } }
         }
         val uiSounds = com.ambient.tv.ui.sound.LocalUiSoundPlayer.current
         Box(
@@ -236,6 +238,8 @@ fun NetworkStatusIcon(
                     else -> Color.Transparent
                 }, CircleShape)
                 .focusRequester(focus)
+                // Up from the first row lands here; Down must lead back into the rows.
+                .then(if (upTargetForRows) Modifier.downIntoBrowseContent() else Modifier)
                 .onFocusChanged { if (it.isFocused) uiSounds?.playFocus() }
                 .clickable(interactionSource = interactions, indication = null, onClick = open)
                 .testTag("network-status-icon")

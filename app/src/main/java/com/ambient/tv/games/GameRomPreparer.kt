@@ -64,7 +64,7 @@ class GameRomPreparer @Inject constructor(
     private val cacheMutex = Mutex()
     private val cacheReservations = GameCacheReservations()
     private val cache: File get() = checkedGameCacheDirectory(
-        checkedGameCacheDirectory(context.cacheDir.canonicalFile, "games"), "roms")
+        checkedGameCacheDirectory(com.ambient.tv.data.local.AppStorage.gameCacheParent(context).canonicalFile, "games"), "roms")
     private fun gameFolder(key: String): File = checkedGameCacheDirectory(cache, key)
 
     suspend fun prepare(fileId: String, onProgress: (Float?) -> Unit, forceCache: Boolean = false, systemOverride: String? = null, coreOverride: String? = null): PreparedGame {
@@ -499,7 +499,7 @@ class GameRomPreparer @Inject constructor(
     private fun cacheWriteBudget(keep: File, maximum: Long, required: Long, checkActive: () -> Unit): Long {
         return gameCacheWriteBudget(cache, keep, maximum, required, cacheReservations.protectedKeys(),
             reserveBytes = CACHE_RESERVE_BYTES,
-            availableBytes = { StatFs(context.cacheDir.absolutePath).availableBytes },
+            availableBytes = { StatFs(cache.absolutePath).availableBytes },
             checkActive = checkActive)
     }
 

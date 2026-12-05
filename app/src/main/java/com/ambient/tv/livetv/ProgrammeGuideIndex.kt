@@ -63,7 +63,7 @@ class ProgrammeGuideIndex internal constructor(
     private val mergeLock = Mutex()
     private val importing = mutableMapOf<String, Int>()
     private val epochs = mutableMapOf<String, Long>()
-    private val database = object : SQLiteOpenHelper(context, DATABASE_NAME, null, 2) {
+    private val database = object : SQLiteOpenHelper(context, com.ambient.tv.data.local.AppStorage.database(context, DATABASE_NAME), null, 2) {
         override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true) }
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("""CREATE TABLE guide_versions (
@@ -97,7 +97,7 @@ class ProgrammeGuideIndex internal constructor(
                 PRIMARY KEY(owner,generation,from_epoch,to_epoch),
                 FOREIGN KEY(owner,generation) REFERENCES guide_versions(owner,generation) ON DELETE CASCADE)""")
         }
-    }.apply { setWriteAheadLoggingEnabled(true) }
+    }.apply { setWriteAheadLoggingEnabled(com.ambient.tv.data.local.AppStorage.writeAheadLogging(context, DATABASE_NAME)) }
 
     suspend fun metadata(owner: String, scope: String): ProgrammeGuideMetadata? = withContext(Dispatchers.IO) {
         lock.withLock { active(database.readableDatabase, owner, scope)?.second }

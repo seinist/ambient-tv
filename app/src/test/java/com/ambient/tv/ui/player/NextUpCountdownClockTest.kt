@@ -91,4 +91,21 @@ class NextUpCountdownClockTest {
         assertEquals(0.0, shown.last(), 0.0)
         assertTrue(shown.all { it >= 0.0 })
     }
+
+    @Test fun aStalledSampleHoldsTheBarAfterTheExtrapolationLimit() {
+        // Seek bar use: remaining time of a 20 s video, samples stop changing (paused, no signal).
+        val clock = NextUpCountdownClock(10_000, snapMs = 1_500.0, maxExtrapolationMs = 1_500.0)
+        val (shown, _) = clock.run(0L, 600)            // 10 s of frames, no new sample
+        assertEquals(10_000.0 - 1_500.0, shown.last(), 20.0)
+        assertTrue(shown.zipWithNext().all { (a, b) -> b <= a })
+    }
+
+    @Test fun theSeekBarSnapsOnARealJump() {
+        val clock = NextUpCountdownClock(10_000, snapMs = 1_500.0, maxExtrapolationMs = 1_500.0)
+        val (_, time) = clock.run(0L, 10)
+        clock.sample(3_000)                              // 7 s forward seek
+        clock.frame(time)
+        clock.frame(time + frameNanos)
+        assertEquals(3_000.0, clock.displayedMs, 40.0)
+    }
 }

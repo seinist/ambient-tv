@@ -1301,7 +1301,7 @@ class VlcPlaybackController(
             when (vlcAudioDeviceFallback(device, audioSession.options.localFallback != "off")) {
                 VlcAudioDeviceFallback.PCM -> {
                     audioSession.encodedOutputRejected = true
-                    com.ambient.tv.ui.player.AudioOutputFailureMemory.record(audioSession.effectiveRoute, audioSession.sourceCodec)
+                    com.ambient.tv.ui.player.AudioOutputFailureMemory.record(context, audioSession.effectiveRoute, audioSession.sourceCodec)
                     com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, url)
                 }
                 VlcAudioDeviceFallback.STEREO -> {

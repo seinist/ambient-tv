@@ -44,6 +44,10 @@ class CoreUpdateTest(unittest.TestCase):
 
     def test_native_build_failure_blocks_pin_write(self):
         original = self.cores.read_bytes()
+        retained = next(core for core in json.loads(original)["cores"] if core["core"] == "sameboy")
+
+        def heads(repo, ref="HEAD"):
+            return retained["commit"] if repo == retained["repo"] else self.new_head(repo, ref)
 
         def fail_build(root, catalog, selected):
             self.assertEqual(root, self.root)
@@ -52,17 +56,18 @@ class CoreUpdateTest(unittest.TestCase):
             self.assertEqual(core["commit"], NEW)
             raise ValueError("missing compiled acceleration evidence: gpu_acceleration")
 
-        self.assertEqual(self.run_updater("--apply", self.new_head, selected="pcsx_rearmed",
+        self.assertEqual(self.run_updater("--apply", heads, selected="pcsx_rearmed,sameboy",
                                           build_validation=fail_build), 1)
         self.assertEqual(self.cores.read_bytes(), original)
 
-    def test_native_build_checks_retained_pin(self):
+    def test_unchanged_pin_runs_source_audit_without_native_build(self):
         original = self.cores.read_bytes()
         core = next(core for core in json.loads(original)["cores"] if core["core"] == "pcsx_rearmed")
         validate = mock.Mock()
         self.assertEqual(self.run_updater("--apply", lambda repo, ref: core["commit"],
                                           selected="pcsx_rearmed", build_validation=validate), 0)
-        validate.assert_called_once_with(self.root, json.loads(original), {"pcsx_rearmed"})
+        validate.assert_not_called()
+        self.assertIn("Pinned Libretro core source audit:", self.output.getvalue())
         self.assertEqual(self.cores.read_bytes(), original)
 
     @staticmethod
@@ -188,9 +193,12 @@ class CoreUpdateTest(unittest.TestCase):
         self.assertEqual(self.run_updater("--check", engine_only, selected="melondsds", pair_preflight=pair), 0)
         pair.assert_called_once_with(ds, ds["commit"], NEW)
         self.assertEqual(json.loads(self.cores.read_text()), original)
-        self.assertEqual(self.run_updater("--apply", engine_only, selected="melondsds"), 0)
+        validate = mock.Mock()
+        self.assertEqual(self.run_updater("--apply", engine_only, selected="melondsds",
+                                          build_validation=validate), 0)
         expected = json.loads(json.dumps(original))
         next(c for c in expected["cores"] if c["core"] == "melondsds")["melonds_engine"]["commit"] = NEW
+        validate.assert_called_once_with(self.root, expected, {"melondsds"})
         self.assertEqual(json.loads(self.cores.read_text()), expected)
         self.cores.write_text(json.dumps(original))
 

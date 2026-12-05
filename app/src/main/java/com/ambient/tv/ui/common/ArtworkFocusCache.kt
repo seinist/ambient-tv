@@ -55,8 +55,12 @@ internal class ArtworkFocusCache(
     name: String = "artwork_analysis.db",
     private val maxEntries: Int = 2000,
     private val now: () -> Long = System::currentTimeMillis,
-) : SQLiteOpenHelper(context.applicationContext, name, null, 1) {
-    init { require(maxEntries > 0) }
+) : SQLiteOpenHelper(context.applicationContext, com.ambient.tv.data.local.AppStorage.database(context, name), null, 1) {
+    init {
+        require(maxEntries > 0)
+        // External drives (FAT/exFAT) have no shared-memory WAL; keep the default internally.
+        if (!com.ambient.tv.data.local.AppStorage.writeAheadLogging(context, name)) setWriteAheadLoggingEnabled(false)
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE artwork_focus (

@@ -56,6 +56,32 @@ class MpvBitstreamStartWatchTest {
         assertEquals(Action.EXPIRED, watch.observe(11_000, blocked = false))
     }
 
+    @Test fun aClearOutputStallExpiresBeforeTheFullTimeout() {
+        val watch = MpvBitstreamStartWatch(timeoutMs = 10_000, probeEveryMs = 60_000, outputStallMs = 5_000)
+        watch.arm(0)
+        // Philips TA1, E-AC-3 over HDMI-ARC: all data read, no audio output ever opens.
+        assertEquals(Action.NONE, watch.observe(2_000, blocked = false, outputStalled = true))
+        assertEquals(Action.NONE, watch.observe(4_000, blocked = false, outputStalled = true))
+        assertEquals(Action.EXPIRED, watch.observe(5_000, blocked = false, outputStalled = true))
+        assertEquals(5_000L, watch.waitedMs)
+    }
+
+    @Test fun stallEvidenceMustBeContinuousAndUnblocked() {
+        val watch = MpvBitstreamStartWatch(timeoutMs = 10_000, probeEveryMs = 60_000, outputStallMs = 5_000)
+        watch.arm(0)
+        assertEquals(Action.NONE, watch.observe(4_000, blocked = false, outputStalled = true))
+        // Data arrives again (demuxer reading): the short path starts over.
+        assertEquals(Action.NONE, watch.observe(4_500, blocked = false, outputStalled = false))
+        assertEquals(0L, watch.stalledMs)
+        assertEquals(Action.NONE, watch.observe(8_000, blocked = false, outputStalled = true))
+        // A display switch blocks the watch and also restarts the stall evidence.
+        assertEquals(Action.NONE, watch.observe(20_000, blocked = true, outputStalled = true))
+        assertEquals(0L, watch.stalledMs)
+        assertEquals(Action.NONE, watch.observe(21_000, blocked = false, outputStalled = true))
+        // The full timeout still applies to all counted time.
+        assertEquals(Action.EXPIRED, watch.observe(22_500, blocked = false, outputStalled = false))
+    }
+
     @Test fun probeLineNamesEveryPropertyAndMarksMissingValues() {
         val line = mpvStartProbeLine("stalled", 10_000) { name ->
             when (name) {

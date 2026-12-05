@@ -1655,6 +1655,7 @@ fun SettingsScreen(
                             item { Text(stringResource(R.string.settings_import_draft_hint), style = MaterialTheme.typography.bodySmall) }
                         }
 
+                        SettingsCategory.STORAGE -> storageSettingsItems()
                         SettingsCategory.DIAGNOSTICS -> {
                             item { SettingsSubheader(stringResource(R.string.diagnostics_log_title)) }
                             item {
