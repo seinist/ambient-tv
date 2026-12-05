@@ -58,7 +58,7 @@ def check(full_apk, modular_apk, external):
         for module, roots in packages.NATIVE_ROOTS.items():
             abis = tuple(abi for abi in packages.ABIS if roots[0] in full.get(abi, {}))
             if not abis:
-                summary.append(f"{module}: not in this build")
+                summary.append(f"{module}: {'external' if module in external else 'embedded'}, not in this build")
                 continue
             out = Path(root) / module
             out.mkdir()
@@ -101,8 +101,6 @@ def check(full_apk, modular_apk, external):
                 if module not in external and len(asset_names(modular_apk, folder)) != len(asset_names(full_apk, folder)):
                     problems.append(f"{module}: embedded, but {folder} differs in the Modular APK")
             summary.append(f"{module}: {where}, {', '.join(sorted(per_abi))}")
-        for module in sorted(set(external) & set(packages.NATIVE_ROOTS) - set(cut)):
-            summary.append(f"{module}: external, not in this build")
         packaged = {(abi, name) for module, per_abi in cut.items() if module in external
                     for abi, (_, libs) in per_abi.items() for name in libs}
         for abi in sorted(set(full) | set(modular)):
