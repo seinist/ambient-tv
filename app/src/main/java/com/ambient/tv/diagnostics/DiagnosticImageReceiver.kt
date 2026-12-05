@@ -9,6 +9,7 @@ import com.ambient.tv.BuildConfig
 import com.ambient.tv.data.local.MpvImageOptions
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
 import com.ambient.tv.ui.player.backend.MpvPlaybackController
+import com.ambient.tv.util.runBestEffort
 import timber.log.Timber
 
 /**
@@ -138,7 +139,7 @@ internal object DiagnosticImageReceiver {
                 }
                 Thread.sleep(10)
             }
-            runCatching { out.writeText(frames.toString()) }
+            runBestEffort { out.writeText(frames.toString()) }
             Timber.i("DIAG main sample: busy %d/%d -> %s", busy, samples, out)
             counts.entries.sortedByDescending { it.value }.take(80).forEach { (frame, n) ->
                 Timber.i("DIAG main sample %4d %s", n, frame)

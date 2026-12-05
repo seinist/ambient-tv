@@ -78,6 +78,7 @@ import com.ambient.tv.ui.common.SystemLogo
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.systemName
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.util.runBestEffort
 
 /** The shell's connection status state; the header icon opens its network panel. */
 val LocalConnectionStatusUi = staticCompositionLocalOf<ConnectionStatusUiState?> { null }
@@ -224,7 +225,7 @@ fun NetworkStatusIcon(
         val focused by interactions.collectIsFocusedAsState()
         val pressed by interactions.collectIsPressedAsState()
         val open = com.ambient.tv.ui.sound.rememberUiSoundAction(enabled = true) {
-            statusUi.openDetails { runCatching { focus.requestFocus() } }
+            statusUi.openDetails { runBestEffort { focus.requestFocus() } }
         }
         val uiSounds = com.ambient.tv.ui.sound.LocalUiSoundPlayer.current
         Box(

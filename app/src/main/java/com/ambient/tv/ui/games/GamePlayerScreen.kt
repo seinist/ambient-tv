@@ -1980,7 +1980,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if (menuOpen && gamePanels.panel == null) {
             // One frame for the re-enabled button to rejoin focus traversal.
             kotlinx.coroutines.yield()
-            runCatching { playRequester.requestFocus() }
+            runBestEffort { playRequester.requestFocus() }
         }
     }
     // Back while playing (a device whose Back does not play) opens the menu; in the menu it continues.
