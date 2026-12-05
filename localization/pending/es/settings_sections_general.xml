@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general_design">Diseño y colores</string>
+    <string name="settings_section_general_display_size">Tamaño y bordes de pantalla</string>
+    <string name="settings_section_general_app_start">Inicio de la aplicación</string>
+    <string name="settings_section_general_performance">Rendimiento</string>
+    <string name="settings_section_general_artwork">Imágenes e iluminación</string>
+    <string name="settings_section_general_background_video">Vídeo de fondo</string>
+    <string name="settings_section_general_activation">Cuándo iniciar</string>
+    <string name="settings_section_general_motif_quality">Escena y calidad</string>
+    <string name="settings_section_general_clock_date">Reloj y fecha</string>
+    <string name="settings_section_general_brightness">Brillo</string>
+    <string name="settings_section_general_clock_display">Visualización y formato</string>
+    <string name="settings_section_general_playback">Durante la reproducción</string>
+    <string name="settings_section_general_subtitle_selection">Selección automática</string>
+    <string name="settings_section_general_subtitle_languages">Idiomas</string>
+    <string name="settings_section_general_subtitle_look">Apariencia</string>
+    <string name="settings_section_general_subtitle_online">Subtítulos en línea</string>
+    <string name="settings_section_general_skipping">Omisión</string>
+    <string name="settings_section_general_next_title">Siguiente título</string>
+    <string name="settings_section_general_autoplay">Reproducción automática</string>
+    <string name="settings_section_general_sleep">Suspensión y apagado</string>
+    <string name="settings_section_general_slideshow">Presentación de fotos</string>
+    <string name="settings_section_general_photo_order">Selección y orden</string>
+    <string name="settings_section_general_overlays">Información en pantalla</string>
+    <string name="settings_section_general_presets">Preajustes y transiciones</string>
+    <string name="settings_section_general_quality_output">Calidad y salida</string>
+    <string name="settings_section_general_home_sources">Contenido y fuentes</string>
+    <string name="settings_section_general_history">Historial</string>
+    <string name="settings_section_general_export">Exportar ajustes</string>
+    <string name="settings_section_general_restore">Restaurar ajustes</string>
+    <string name="settings_section_general_app_updates">Aplicación y actualizaciones</string>
+    <string name="settings_section_general_notifications_display">Visualización de notificaciones</string>
+    <string name="settings_section_general_connection">Cuenta y conexión</string>
+    <string name="settings_section_general_trailer_behavior">Reproducción e idioma</string>
+    <string name="settings_section_general_sound_general">General</string>
+    <string name="settings_section_general_sound_event">Ajuste por evento</string>
+    <string name="settings_section_general_transfer">Importación y exportación</string>
+    <string name="settings_section_general_renderer">Reproductor y perfiles</string>
+    <string name="settings_section_general_display">Pantalla y frecuencia de actualización</string>
+    <string name="settings_section_general_audio_language">Idioma del audio</string>
+    <string name="settings_section_general_preset_filter">Selección de preajuste</string>
+</resources>
