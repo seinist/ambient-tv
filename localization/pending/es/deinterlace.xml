@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">Carga muy alta y orden de campos fijo. Suele ser demasiado lento para TV en directo.</string>
+    <string name="deint_group_auto">Automático · carga variable</string>
+    <string name="deint_group_light">Carga baja · imagen más sencilla</string>
+    <string name="deint_group_balanced">Equilibrado · carga moderada</string>
+    <string name="deint_group_double">Movimiento más fluido · doble frecuencia de fotogramas</string>
+    <string name="deint_group_expert">Métodos especiales · lee las notas</string>
+    <string name="deint_group_film">Cine · solo películas</string>
+    <string name="deint_hint_auto">El reproductor elige el método. No se garantiza el desentrelazado por hardware.</string>
+    <string name="deint_hint_discard">Muy ligero. Se descarta un campo, por lo que disminuye el detalle vertical.</string>
+    <string name="deint_hint_mean">Muy ligero. Se promedian las líneas de los campos, por lo que disminuye el detalle vertical.</string>
+    <string name="deint_hint_blend">Ligero. Los objetos en movimiento pueden presentar bordes dobles.</string>
+    <string name="deint_hint_bob">Movimiento fluido. Las líneas finas pueden parpadear.</string>
+    <string name="deint_hint_balanced">Carga moderada, imagen estable.</string>
+    <string name="deint_hint_double">Mayor carga y fluidez, útil para deportes.</string>
+    <string name="deint_hint_w3fdif">Carga moderada. La variante de doble frecuencia es más fluida y exigente.</string>
+    <string name="deint_hint_estdif">Carga alta. Pruébalo en tu dispositivo.</string>
+    <string name="deint_hint_nnedi">Carga muy alta. Suele ser demasiado lento para TV HD en directo.</string>
+    <string name="deint_hint_kernel">Orden de campos fijo. Si el movimiento da tirones, elige otro método.</string>
+    <string name="deint_hint_phosphor">Puede dejar estelas de movimiento.</string>
+    <string name="deint_hint_ivtc">Solo películas con pulldown 3:2, no TV en directo normal.</string>
+    <string name="deint_hint_x">Carga baja a moderada. Algunas imágenes pueden usar otro método.</string>
+    <string name="deint_low_override">El modo de bajo consumo usa %1$s. Tu elección sigue guardada.</string>
+    <string name="deint_failure">No se pudo aplicar ese método. Prueba Automático u otro.</string>
+</resources>

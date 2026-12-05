@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">Charge très élevée et ordre des trames fixe. Souvent trop lent pour la TV en direct.</string>
+    <string name="deint_group_auto">Automatique · charge variable</string>
+    <string name="deint_group_light">Charge faible · image plus simple</string>
+    <string name="deint_group_balanced">Équilibré · charge modérée</string>
+    <string name="deint_group_double">Mouvements plus fluides · fréquence d’images doublée</string>
+    <string name="deint_group_expert">Méthodes spéciales · lire les notes</string>
+    <string name="deint_group_film">Film · cinéma uniquement</string>
+    <string name="deint_hint_auto">Le lecteur choisit la méthode. Le désentrelacement matériel n’est pas garanti.</string>
+    <string name="deint_hint_discard">Très léger. Une trame est supprimée, ce qui réduit les détails verticaux.</string>
+    <string name="deint_hint_mean">Très léger. Les lignes des trames sont moyennées, ce qui réduit les détails verticaux.</string>
+    <string name="deint_hint_blend">Léger. Les objets en mouvement peuvent présenter des contours doubles.</string>
+    <string name="deint_hint_bob">Mouvements fluides. Les lignes fines peuvent scintiller.</string>
+    <string name="deint_hint_balanced">Charge modérée, image stable.</string>
+    <string name="deint_hint_double">Plus exigeant et plus fluide, utile pour le sport.</string>
+    <string name="deint_hint_w3fdif">Charge modérée. La variante à fréquence doublée est plus fluide et exigeante.</string>
+    <string name="deint_hint_estdif">Charge élevée. Essayez sur votre appareil.</string>
+    <string name="deint_hint_nnedi">Charge très élevée. Souvent trop lent pour la TV HD en direct.</string>
+    <string name="deint_hint_kernel">Ordre des trames fixe. Si les mouvements saccadent, choisissez une autre méthode.</string>
+    <string name="deint_hint_phosphor">Peut laisser des traînées de mouvement.</string>
+    <string name="deint_hint_ivtc">Films avec pulldown 3:2 uniquement, pas la TV en direct ordinaire.</string>
+    <string name="deint_hint_x">Charge faible à modérée. Certaines images peuvent utiliser une autre méthode.</string>
+    <string name="deint_low_override">Le mode basse consommation utilise %1$s. Votre choix reste enregistré.</string>
+    <string name="deint_failure">Cette méthode n’a pas pu être appliquée. Essayez Automatique ou une autre méthode.</string>
+</resources>

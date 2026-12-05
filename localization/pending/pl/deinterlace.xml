@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">Bardzo duże obciążenie i stała kolejność półobrazów. Często zbyt wolne dla telewizji na żywo.</string>
+    <string name="deint_group_auto">Automatycznie · zmienne obciążenie</string>
+    <string name="deint_group_light">Małe obciążenie · prostszy obraz</string>
+    <string name="deint_group_balanced">Zrównoważone · umiarkowane obciążenie</string>
+    <string name="deint_group_double">Płynniejszy ruch · podwójna liczba klatek</string>
+    <string name="deint_group_expert">Metody specjalne · przeczytaj uwagi</string>
+    <string name="deint_group_film">Film · tylko kino</string>
+    <string name="deint_hint_auto">Odtwarzacz wybiera metodę. Sprzętowe usuwanie przeplotu nie jest gwarantowane.</string>
+    <string name="deint_hint_discard">Bardzo lekkie. Jeden półobraz jest odrzucany, co zmniejsza szczegółowość pionową.</string>
+    <string name="deint_hint_mean">Bardzo lekkie. Linie półobrazów są uśredniane, co zmniejsza szczegółowość pionową.</string>
+    <string name="deint_hint_blend">Lekkie. Poruszające się obiekty mogą mieć podwójne krawędzie.</string>
+    <string name="deint_hint_bob">Płynny ruch. Cienkie linie mogą migotać.</string>
+    <string name="deint_hint_balanced">Umiarkowane obciążenie, stabilny obraz.</string>
+    <string name="deint_hint_double">Większe obciążenie i płynność, przydatne w sporcie.</string>
+    <string name="deint_hint_w3fdif">Umiarkowane obciążenie. Wariant o podwójnej częstotliwości jest płynniejszy i bardziej wymagający.</string>
+    <string name="deint_hint_estdif">Duże obciążenie. Wypróbuj na swoim urządzeniu.</string>
+    <string name="deint_hint_nnedi">Bardzo duże obciążenie. Często zbyt wolne dla telewizji HD na żywo.</string>
+    <string name="deint_hint_kernel">Stała kolejność półobrazów. Jeśli ruch jest szarpany, wybierz inną metodę.</string>
+    <string name="deint_hint_phosphor">Może pozostawiać smugi ruchu.</string>
+    <string name="deint_hint_ivtc">Tylko filmy z pulldown 3:2, nie zwykła telewizja na żywo.</string>
+    <string name="deint_hint_x">Małe lub umiarkowane obciążenie. Niektóre obrazy mogą używać innej metody.</string>
+    <string name="deint_low_override">Tryb oszczędzania energii używa %1$s. Twój wybór pozostaje zapisany.</string>
+    <string name="deint_failure">Nie udało się zastosować metody. Wypróbuj Automatycznie lub inną metodę.</string>
+</resources>

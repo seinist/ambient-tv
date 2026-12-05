@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">Beban sangat tinggi dan urutan field tetap. Sering terlalu lambat untuk TV langsung.</string>
+    <string name="deint_group_auto">Otomatis · beban bervariasi</string>
+    <string name="deint_group_light">Beban rendah · gambar lebih sederhana</string>
+    <string name="deint_group_balanced">Seimbang · beban sedang</string>
+    <string name="deint_group_double">Gerakan lebih halus · laju frame ganda</string>
+    <string name="deint_group_expert">Metode khusus · baca catatan</string>
+    <string name="deint_group_film">Film · hanya sinema</string>
+    <string name="deint_hint_auto">Pemutar memilih metode. Deinterlacing perangkat keras tidak dijamin.</string>
+    <string name="deint_hint_discard">Sangat ringan. Satu field dibuang sehingga detail vertikal berkurang.</string>
+    <string name="deint_hint_mean">Sangat ringan. Garis field dirata-ratakan sehingga detail vertikal berkurang.</string>
+    <string name="deint_hint_blend">Ringan. Objek bergerak dapat menampilkan tepi ganda.</string>
+    <string name="deint_hint_bob">Gerakan halus. Garis tipis dapat berkedip.</string>
+    <string name="deint_hint_balanced">Beban sedang, gambar stabil.</string>
+    <string name="deint_hint_double">Lebih berat dan halus, berguna untuk olahraga.</string>
+    <string name="deint_hint_w3fdif">Beban sedang. Varian laju ganda lebih halus dan berat.</string>
+    <string name="deint_hint_estdif">Beban tinggi. Coba pada perangkat Anda.</string>
+    <string name="deint_hint_nnedi">Beban sangat tinggi. Sering terlalu lambat untuk TV langsung HD.</string>
+    <string name="deint_hint_kernel">Urutan field tetap. Jika gerakan tersendat, pilih metode lain.</string>
+    <string name="deint_hint_phosphor">Dapat meninggalkan jejak gerakan.</string>
+    <string name="deint_hint_ivtc">Hanya film dengan pulldown 3:2, bukan TV langsung biasa.</string>
+    <string name="deint_hint_x">Beban ringan hingga sedang. Sebagian gambar dapat menggunakan metode lain.</string>
+    <string name="deint_low_override">Mode daya rendah menggunakan %1$s. Pilihan Anda tetap tersimpan.</string>
+    <string name="deint_failure">Metode tersebut tidak dapat diterapkan. Coba Otomatis atau metode lain.</string>
+</resources>
