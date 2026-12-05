@@ -2056,6 +2056,16 @@ fun Modifier.tvModalFocus(
             // target (and back). Only an external focus departure cancels an ongoing wrap.
             if (!it.hasFocus && !changingFocus) wrapJob?.cancel()
         }
+        .onPreviewKeyEvent { event ->
+            // A pending boundary move must not run after the user chose another direction,
+            // activated a row, or opened a child popup. Observe even keys consumed by children.
+            if ((rightBoundaryAction != null || downBoundaryAction != null) &&
+                event.type == KeyEventType.KeyDown &&
+                event.key != Key.DirectionUp && event.key != Key.DirectionDown) {
+                wrapJob?.cancel()
+            }
+            false
+        }
         .onKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
             if (wrapping && (event.key == Key.DirectionUp || event.key == Key.DirectionDown)) return@onKeyEvent true

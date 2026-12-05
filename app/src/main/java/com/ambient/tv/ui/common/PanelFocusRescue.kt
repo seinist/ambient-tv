@@ -89,3 +89,26 @@ internal fun panelRescueShouldStart(retainFocus: Boolean, handheld: Boolean, had
     pendingHandBack: Boolean = false): Boolean =
     retainFocus && !handheld && hadPanelFocus && windowFocused && !dialogOwnsFocus &&
         (!panelHasFocus || pausedTarget != null || pendingHandBack)
+
+/** Capture the actual leaf when leaving a focus region, not during asynchronous scroll callbacks.
+ * A changed viewport invalidates both leaf and group restoration. Identity handles reordered
+ * focus-loss notifications and disposed lazy nodes without retaining a catalog of controls.
+ */
+internal class PanelReturnOrigin<T : Any> {
+    private var focused: T? = null
+    private var origin: T? = null
+    private var viewport: Long? = null
+
+    fun focused(target: T) { focused = target }
+    fun blurred(target: T) { if (focused === target) focused = null }
+    fun detached(target: T) {
+        blurred(target)
+        if (origin === target) origin = null
+    }
+    fun capture(viewport: Long) {
+        origin = focused
+        this.viewport = viewport
+    }
+    fun matches(viewport: Long): Boolean = this.viewport == viewport
+    fun target(viewport: Long): T? = origin.takeIf { matches(viewport) }
+}
