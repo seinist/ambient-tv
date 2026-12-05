@@ -108,6 +108,20 @@ jobs:
       - name: Compile and exercise native local audio JNI
         run: bash scripts/check_local_audio_host.sh
 
+  script-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Script checks
+        run: |
+          bash -n build.sh
+          python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+          python3 -m unittest discover -s scripts -p 'test_instrument_libretro_trace.py'
+          python3 -m unittest discover -s scripts -p 'test_libretro_perf_tools.py'
+          python3 scripts/import_game_system_icons.py --check
+          python3 scripts/import_input_controller_artwork.py --check
+
   # Run independently: a policy failure must not hide JVM failures.
   unit-tests:
     runs-on: ubuntu-latest
@@ -143,15 +157,6 @@ jobs:
           fi
 
       - uses: gradle/actions/setup-gradle@v4
-
-      - name: Script checks
-        run: |
-          bash -n build.sh
-          python3 -m unittest discover -s scripts/tests -p 'test_*.py'
-          python3 -m unittest discover -s scripts -p 'test_instrument_libretro_trace.py'
-          python3 -m unittest discover -s scripts -p 'test_libretro_perf_tools.py'
-          python3 scripts/import_game_system_icons.py --check
-          python3 scripts/import_input_controller_artwork.py --check
 
       - name: Detect core audit source changes
         id: core-audit-changes
@@ -264,6 +269,19 @@ jobs:
               | sed 's/%/%25/g; s/^/::error title=gradle::/'
             exit 1
           fi
+
+      - name: Compile isolated Libretro DEX and verify stripped host class boundary
+        env:
+          LIBRETRO_DEX_MODULE: '1'
+          SKIP_MPV_NATIVE: '1'
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" --channel=3 'build-tools;37.0.0'
+          ./gradlew :app:exportLibretroAdapterDex -PAPK_ABI=arm64 -PMODULE_PACKAGING=full
+          test -s app/build/outputs/system-modules/libretrodroid-dex/classes.dex
+          test -s app/build/outputs/system-modules/libretrodroid-dex/host-binding.sha256
+          ./gradlew :app:stripReleaseSmartTubeClasses -PAPK_ABI=arm64 -PMODULE_PACKAGING=modular-preview
 
       - name: Compile isolated non-debuggable core audit variant
         if: steps.core-audit-changes.outputs.changed == 'true'
