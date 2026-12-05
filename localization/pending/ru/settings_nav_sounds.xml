@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Звуки меню</string>
+    <string name="settings_nav_sounds_page_hint">Звуки меню, громкость и редактор звуков</string>
+    <string name="settings_nav_sounds_draft_hint">Изменения сохраняются вместе с настройками. Предпрослушивание работает даже при отключённых звуках меню.</string>
+</resources>

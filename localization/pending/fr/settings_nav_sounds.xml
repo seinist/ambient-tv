@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Sons du menu</string>
+    <string name="settings_nav_sounds_page_hint">Sons du menu, volume et éditeur de sons</string>
+    <string name="settings_nav_sounds_draft_hint">Les modifications sont enregistrées avec vos paramètres. L’aperçu fonctionne même si les sons du menu sont désactivés.</string>
+</resources>

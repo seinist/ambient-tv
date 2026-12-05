@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wg_internet_required">इंटरनेट उपलब्ध नहीं है – WireGuard कनेक्शन शुरू नहीं किया गया</string>
+</resources>

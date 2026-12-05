@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">Odtwarzacz nie odpowiada</string>
+    <string name="mpv_unresponsive_body">Przetwarzanie wideo trwa dłużej niż oczekiwano. Możesz poczekać lub zakończyć odtwarzanie. Odtwarzacz zwolni zasoby, gdy znów zacznie odpowiadać.</string>
+    <string name="mpv_unresponsive_wait">Czekaj</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">メニュー効果音</string>
+    <string name="settings_nav_sounds_page_hint">メニュー効果音、音量、サウンドエディター</string>
+    <string name="settings_nav_sounds_draft_hint">変更は設定と一緒に保存されます。メニュー効果音がオフでもプレビューできます。</string>
+</resources>

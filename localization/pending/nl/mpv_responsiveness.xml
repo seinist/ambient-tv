@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">Speler reageert niet</string>
+    <string name="mpv_unresponsive_body">Videoverwerking duurt langer dan verwacht. Je kunt wachten of het afspelen sluiten. De speler geeft zijn bronnen vrij zodra hij weer reageert.</string>
+    <string name="mpv_unresponsive_wait">Wachten</string>
+</resources>

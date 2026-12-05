@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">เครื่องเล่นไม่ตอบสนอง</string>
+    <string name="mpv_unresponsive_body">การประมวลผลวิดีโอใช้เวลานานกว่าที่คาดไว้ คุณสามารถรอหรือปิดการเล่นได้ เครื่องเล่นจะคืนทรัพยากรเมื่อกลับมาตอบสนอง</string>
+    <string name="mpv_unresponsive_wait">รอ</string>
+</resources>

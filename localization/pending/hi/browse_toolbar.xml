@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_filter_options_hint">क्रम और फ़िल्टर समायोजित करें।</string>
+    <string name="guide_count_filtered">%2$d में से %1$d चैनल</string>
+</resources>

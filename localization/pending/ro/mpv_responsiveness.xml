@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">Playerul nu răspunde</string>
+    <string name="mpv_unresponsive_body">Procesarea video durează mai mult decât era de așteptat. Poți aștepta sau închide redarea. Playerul va elibera resursele când va răspunde din nou.</string>
+    <string name="mpv_unresponsive_wait">Așteaptă</string>
+</resources>

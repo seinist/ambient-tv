@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">Nguồn không khả dụng · đang hiển thị nội dung đã lưu</string>
+    <string name="browse_playback_unavailable">Nguồn này không khả dụng. Không thể bắt đầu phát.</string>
+    <string name="browse_item_removed">Mục này không còn khả dụng.</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">A forrás nem érhető el · mentett tartalom megjelenítése</string>
+    <string name="browse_playback_unavailable">Ez a forrás nem érhető el. A lejátszás nem indítható el.</string>
+    <string name="browse_item_removed">Ez az elem már nem érhető el.</string>
+</resources>

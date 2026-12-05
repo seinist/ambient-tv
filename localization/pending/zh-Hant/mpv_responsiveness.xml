@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">播放器沒有回應</string>
+    <string name="mpv_unresponsive_body">影片處理時間超出預期。你可以等待或關閉播放。播放器恢復回應後將釋放資源。</string>
+    <string name="mpv_unresponsive_wait">等待</string>
+</resources>

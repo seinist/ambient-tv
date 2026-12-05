@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">المصدر غير متاح · عرض المحتوى المحفوظ</string>
+    <string name="browse_playback_unavailable">هذا المصدر غير متاح. لا يمكن بدء التشغيل.</string>
+    <string name="browse_item_removed">لم يعد هذا العنصر متاحًا.</string>
+</resources>

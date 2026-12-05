@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_artwork_cache_retry">이미지를 저장하지 못했습니다. 나중에 다시 새로고침하세요.</string>
+</resources>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_artwork_cache_retry">無法儲存圖片。請稍後重新整理。</string>
+</resources>

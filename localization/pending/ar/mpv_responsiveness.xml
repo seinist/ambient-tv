@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">المشغل لا يستجيب</string>
+    <string name="mpv_unresponsive_body">تستغرق معالجة الفيديو وقتًا أطول من المتوقع. يمكنك الانتظار أو إغلاق التشغيل. سيحرر المشغل موارده عندما يستجيب مجددًا.</string>
+    <string name="mpv_unresponsive_wait">انتظار</string>
+</resources>
