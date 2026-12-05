@@ -19,7 +19,7 @@
     <string name="guide_with_epg">Μόνο με δεδομένα προγράμματος</string>
     <string name="guide_no_matches">Κανένα κανάλι δεν ταιριάζει με αυτά τα φίλτρα</string>
     <string name="guide_count">%1$d κανάλια</string>
-    <string name="guide_az">Α–Ω</string>
+    <string name="guide_az">A–Z</string>
     <string name="guide_no_programme">Δεν υπάρχουν δεδομένα προγράμματος</string>
     <string name="guide_options_filtered">%1$s (%2$d)</string>
 </resources>

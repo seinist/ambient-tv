@@ -4,7 +4,7 @@
     <string name="game_audio_format_metric">تنسيق صوت اللعبة</string>
     <string name="game_audio_queue_metric">التخزين المؤقت لصوت اللعبة</string>
     <string name="game_audio_drops_metric">فقد إطارات صوت اللعبة</string>
-    <string name="game_audio_format_line">%1$s · %2$d ← %3$d هرتز · %4$d قناة</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d هرتز · %4$d قناة</string>
     <string name="game_audio_device_line">الجهاز %1$s · دفعة %2$s · استدعاء %3$s إطار</string>
     <string name="game_audio_queue_line">طابور التطبيق: %1$.1f مللي ثانية (%2$d/%3$d إطار)</string>
     <string name="game_audio_sink_buffer_line">حجم مخزن الإخراج: %1$.1f مللي ثانية (ليس تأخير الإخراج)</string>

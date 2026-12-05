@@ -19,7 +19,7 @@
     <string name="guide_with_epg">فقط القنوات التي تتوفر لها بيانات البرامج</string>
     <string name="guide_no_matches">لا توجد قنوات تطابق عوامل التصفية هذه</string>
     <string name="guide_count">عدد القنوات: %1$d</string>
-    <string name="guide_az">أ–ي</string>
+    <string name="guide_az">A–Z</string>
     <string name="guide_no_programme">لا توجد بيانات برامج</string>
     <string name="guide_options_filtered">%1$s (%2$d)</string>
 </resources>

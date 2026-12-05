@@ -9,7 +9,7 @@
     <string name="guide_radio">廣播</string>
     <string name="guide_unknown">未知</string>
     <string name="guide_access">接收方式</string>
-    <string name="guide_fta">免費無線或衛星廣播（FTA）</string>
+    <string name="guide_fta">免費未加密廣播（FTA）</string>
     <string name="guide_encrypted">加密</string>
     <string name="guide_group">頻道群組</string>
     <string name="guide_category">類別</string>
