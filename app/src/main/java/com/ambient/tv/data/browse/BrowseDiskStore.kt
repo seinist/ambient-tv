@@ -20,12 +20,12 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
         Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); work.run() }, "browse-disk")
     }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    private val database = object : SQLiteOpenHelper(context, "browse-display-v1.db", null, 1) {
+    private val database = object : SQLiteOpenHelper(context, com.ambient.tv.data.local.AppStorage.database(context, "browse-display-v1.db"), null, 1) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE entries (scope TEXT NOT NULL, key TEXT NOT NULL, part INTEGER NOT NULL, payload TEXT NOT NULL, bytes INTEGER NOT NULL, stamp INTEGER NOT NULL, PRIMARY KEY(scope,key,part))")
         }
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-    }
+    }.apply { if (!com.ambient.tv.data.local.AppStorage.writeAheadLogging(context, "browse-display-v1.db")) setWriteAheadLoggingEnabled(false) }
     private data class Pending(val scope: String, val key: String, val valid: () -> Boolean, val encode: () -> String)
     private val pending = linkedMapOf<Pair<String, String>, Pending>()
     private val signal = Channel<Unit>(Channel.CONFLATED)

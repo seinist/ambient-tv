@@ -149,14 +149,14 @@ private val engineDatSystems = setOf("doom", "quake", "quake2")
 private fun datTitleTable(systemId: String): String =
     if (systemId in engineDatSystems) "game_dat_engine_names" else "game_dat_entries"
 
-private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, "game_library.db", null, 11) {
+private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, com.ambient.tv.data.local.AppStorage.database(context, "game_library.db"), null, 11) {
     private fun createEngineNames(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE IF NOT EXISTS game_dat_engine_names (
             system_id TEXT NOT NULL, crc32 TEXT NOT NULL, title TEXT NOT NULL, search_title TEXT NOT NULL,
             PRIMARY KEY(system_id,crc32,title))""")
         db.execSQL("CREATE INDEX IF NOT EXISTS game_dat_engine_search ON game_dat_engine_names(system_id,search_title)")
     }
-    init { setWriteAheadLoggingEnabled(true) }
+    init { setWriteAheadLoggingEnabled(com.ambient.tv.data.local.AppStorage.writeAheadLogging(context, "game_library.db")) }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE game_entries (
             folder_id TEXT NOT NULL, file_id TEXT NOT NULL, source_id TEXT NOT NULL,
