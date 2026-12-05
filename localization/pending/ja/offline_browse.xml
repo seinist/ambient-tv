@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">再生や録画の利用には再接続してください。</string>
+    <string name="offline_browse_no_cache_title">まだコンテンツが読み込まれていません</string>
+    <string name="offline_browse_no_cache_body">コンテンツを読み込むには再接続してください。</string>
+    <string name="offline_browse_section_unavailable">現在コンテンツを利用できません</string>
+    <string name="offline_browse_section_unavailable_body">このセクションを読み込むには再接続してください。</string>
+    <string name="offline_browse_programme_unavailable">番組情報を利用できません</string>
+    <string name="offline_browse_search_unavailable">一部のソースを検索できませんでした</string>
+    <string name="offline_browse_actions_unavailable">変更するには再接続してください。</string>
+    <string name="offline_browse_action_unconfirmed">変更を確認できませんでした。更新してから再試行してください。</string>
+</resources>

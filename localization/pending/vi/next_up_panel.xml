@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">Tiếp theo</string>
+    <string name="next_up_panel_autoplay">Tự động phát</string>
+    <string name="next_up_panel_on">Bật</string>
+    <string name="next_up_panel_off">Tắt</string>
+    <string name="next_up_panel_dialog">Hiển thị hộp thoại</string>
+    <string name="next_up_panel_style">Bố cục</string>
+    <string name="next_up_panel_style_classic">Cổ điển</string>
+    <string name="next_up_panel_style_minimal">Tối giản</string>
+</resources>

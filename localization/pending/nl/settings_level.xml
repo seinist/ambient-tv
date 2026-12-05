@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">Getoonde instellingen</string>
+    <string name="settings_level_simple">Eenvoudig</string>
+    <string name="settings_level_advanced">Geavanceerd</string>
+    <string name="settings_level_expert">Expert</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">Подключитесь снова для воспроизведения и доступа к записям.</string>
+    <string name="offline_browse_no_cache_title">Контент ещё не загружен</string>
+    <string name="offline_browse_no_cache_body">Подключитесь снова, чтобы загрузить контент.</string>
+    <string name="offline_browse_section_unavailable">Контент временно недоступен</string>
+    <string name="offline_browse_section_unavailable_body">Подключитесь снова, чтобы загрузить этот раздел.</string>
+    <string name="offline_browse_programme_unavailable">Информация о программе недоступна</string>
+    <string name="offline_browse_search_unavailable">Не удалось выполнить поиск в некоторых источниках</string>
+    <string name="offline_browse_actions_unavailable">Подключитесь снова, чтобы внести изменения.</string>
+    <string name="offline_browse_action_unconfirmed">Изменение не подтверждено. Обновите данные перед повторной попыткой.</string>
+</resources>

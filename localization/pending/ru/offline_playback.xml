@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">Проверка подключения</string>
+    <string name="offline_playback_checking_message">Подготовка воспроизведения…</string>
+    <string name="offline_playback_locked">Источник недоступен</string>
+    <string name="offline_playback_auth">Войдите в %1$s снова.</string>
+    <string name="offline_playback_login">Войти</string>
+    <string name="offline_playback_unavailable">%1$s временно недоступен.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">Bağlantı kontrol ediliyor</string>
+    <string name="offline_playback_checking_message">Oynatma hazırlanıyor…</string>
+    <string name="offline_playback_locked">Kaynak kullanılamıyor</string>
+    <string name="offline_playback_auth">%1$s hesabında yeniden oturum açın.</string>
+    <string name="offline_playback_login">Oturum aç</string>
+    <string name="offline_playback_unavailable">%1$s şu anda kullanılamıyor.</string>
+</resources>

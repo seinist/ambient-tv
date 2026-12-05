@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_waiting_for_vpn">VPN を待機中</string>
+    <string name="notice_waiting_for_network">ネットワークを待機中</string>
+    <string name="notice_wake_cancelled">起動の試行をキャンセルしました</string>
+    <string name="notice_vpn_failed_reason">VPN 接続に失敗しました：%1$s</string>
+</resources>

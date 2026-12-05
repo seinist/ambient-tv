@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">Riconnettiti per la riproduzione e le registrazioni.</string>
+    <string name="offline_browse_no_cache_title">Nessun contenuto ancora caricato</string>
+    <string name="offline_browse_no_cache_body">Riconnettiti per caricare i contenuti.</string>
+    <string name="offline_browse_section_unavailable">Contenuto al momento non disponibile</string>
+    <string name="offline_browse_section_unavailable_body">Riconnettiti per caricare questa sezione.</string>
+    <string name="offline_browse_programme_unavailable">Informazioni sul programma non disponibili</string>
+    <string name="offline_browse_search_unavailable">Impossibile cercare in alcune fonti</string>
+    <string name="offline_browse_actions_unavailable">Riconnettiti per apportare modifiche.</string>
+    <string name="offline_browse_action_unconfirmed">Modifica non confermata. Aggiorna prima di riprovare.</string>
+</resources>

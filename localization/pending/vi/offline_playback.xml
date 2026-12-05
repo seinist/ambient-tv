@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">Đang kiểm tra kết nối</string>
+    <string name="offline_playback_checking_message">Đang chuẩn bị phát…</string>
+    <string name="offline_playback_locked">Nguồn không khả dụng</string>
+    <string name="offline_playback_auth">Đăng nhập lại vào %1$s.</string>
+    <string name="offline_playback_login">Đăng nhập</string>
+    <string name="offline_playback_unavailable">%1$s hiện không khả dụng.</string>
+</resources>

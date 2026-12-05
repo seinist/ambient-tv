@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">需要連線</string>
+    <string name="offline_detail_connection_description">請重新連線以播放和檢視詳細資料。</string>
+    <string name="offline_detail_retry">重試</string>
+    <string name="offline_detail_checking">正在檢查連線…</string>
+    <string name="offline_detail_waking">正在喚醒…</string>
+    <string name="offline_detail_wake_description">伺服器處於休眠狀態。請喚醒伺服器以播放內容和檢視更多詳細資料。</string>
+</resources>

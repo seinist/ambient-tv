@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">आगे</string>
+    <string name="next_up_panel_autoplay">ऑटोप्ले</string>
+    <string name="next_up_panel_on">चालू</string>
+    <string name="next_up_panel_off">बंद</string>
+    <string name="next_up_panel_dialog">डायलॉग दिखाएँ</string>
+    <string name="next_up_panel_style">लेआउट</string>
+    <string name="next_up_panel_style_classic">क्लासिक</string>
+    <string name="next_up_panel_style_minimal">न्यूनतम</string>
+</resources>

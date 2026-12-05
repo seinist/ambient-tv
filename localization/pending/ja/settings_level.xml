@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">表示する設定</string>
+    <string name="settings_level_simple">基本</string>
+    <string name="settings_level_advanced">詳細</string>
+    <string name="settings_level_expert">エキスパート</string>
+</resources>

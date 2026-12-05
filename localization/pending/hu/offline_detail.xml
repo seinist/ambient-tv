@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">Kapcsolat szükséges</string>
+    <string name="offline_detail_connection_description">Csatlakozz újra a lejátszáshoz és a további részletekhez.</string>
+    <string name="offline_detail_retry">Próbáld újra</string>
+    <string name="offline_detail_checking">Kapcsolat ellenőrzése…</string>
+    <string name="offline_detail_waking">Ébresztés…</string>
+    <string name="offline_detail_wake_description">A kiszolgáló alvó állapotban van. Ébreszd fel a lejátszáshoz és a további részletekhez.</string>
+</resources>

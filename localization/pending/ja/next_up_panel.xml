@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">次のコンテンツ</string>
+    <string name="next_up_panel_autoplay">自動再生</string>
+    <string name="next_up_panel_on">オン</string>
+    <string name="next_up_panel_off">オフ</string>
+    <string name="next_up_panel_dialog">ダイアログを表示</string>
+    <string name="next_up_panel_style">レイアウト</string>
+    <string name="next_up_panel_style_classic">クラシック</string>
+    <string name="next_up_panel_style_minimal">ミニマル</string>
+</resources>

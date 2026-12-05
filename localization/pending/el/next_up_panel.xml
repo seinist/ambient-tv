@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">Ακολουθεί</string>
+    <string name="next_up_panel_autoplay">Αυτόματη αναπαραγωγή</string>
+    <string name="next_up_panel_on">Ενεργή</string>
+    <string name="next_up_panel_off">Ανενεργή</string>
+    <string name="next_up_panel_dialog">Εμφάνιση διαλόγου</string>
+    <string name="next_up_panel_style">Διάταξη</string>
+    <string name="next_up_panel_style_classic">Κλασική</string>
+    <string name="next_up_panel_style_minimal">Μινιμαλιστική</string>
+</resources>

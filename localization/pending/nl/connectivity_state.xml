@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_waiting_for_vpn">Wachten op VPN</string>
+    <string name="notice_waiting_for_network">Wachten op netwerk</string>
+    <string name="notice_wake_cancelled">Wekpoging geannuleerd</string>
+    <string name="notice_vpn_failed_reason">VPN-verbinding mislukt: %1$s</string>
+</resources>

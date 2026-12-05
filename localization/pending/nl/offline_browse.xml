@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">Maak opnieuw verbinding voor afspelen en opnamen.</string>
+    <string name="offline_browse_no_cache_title">Nog geen inhoud geladen</string>
+    <string name="offline_browse_no_cache_body">Maak opnieuw verbinding om inhoud te laden.</string>
+    <string name="offline_browse_section_unavailable">Inhoud momenteel niet beschikbaar</string>
+    <string name="offline_browse_section_unavailable_body">Maak opnieuw verbinding om deze sectie te laden.</string>
+    <string name="offline_browse_programme_unavailable">Programma-informatie niet beschikbaar</string>
+    <string name="offline_browse_search_unavailable">Sommige bronnen konden niet worden doorzocht</string>
+    <string name="offline_browse_actions_unavailable">Maak opnieuw verbinding om wijzigingen aan te brengen.</string>
+    <string name="offline_browse_action_unconfirmed">Wijziging niet bevestigd. Vernieuw voordat je het opnieuw probeert.</string>
+</resources>

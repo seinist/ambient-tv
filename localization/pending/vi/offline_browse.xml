@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">Kết nối lại để phát và truy cập bản ghi.</string>
+    <string name="offline_browse_no_cache_title">Chưa tải nội dung nào</string>
+    <string name="offline_browse_no_cache_body">Kết nối lại để tải nội dung.</string>
+    <string name="offline_browse_section_unavailable">Nội dung hiện không khả dụng</string>
+    <string name="offline_browse_section_unavailable_body">Kết nối lại để tải mục này.</string>
+    <string name="offline_browse_programme_unavailable">Thông tin chương trình không khả dụng</string>
+    <string name="offline_browse_search_unavailable">Không thể tìm kiếm một số nguồn</string>
+    <string name="offline_browse_actions_unavailable">Kết nối lại để thực hiện thay đổi.</string>
+    <string name="offline_browse_action_unconfirmed">Thay đổi chưa được xác nhận. Hãy làm mới trước khi thử lại.</string>
+</resources>

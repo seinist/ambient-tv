@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_waiting_for_vpn">กำลังรอ VPN</string>
+    <string name="notice_waiting_for_network">กำลังรอเครือข่าย</string>
+    <string name="notice_wake_cancelled">ยกเลิกการพยายามปลุกเครื่องแล้ว</string>
+    <string name="notice_vpn_failed_reason">การเชื่อมต่อ VPN ล้มเหลว: %1$s</string>
+</resources>

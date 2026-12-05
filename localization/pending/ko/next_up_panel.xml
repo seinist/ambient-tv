@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">다음 콘텐츠</string>
+    <string name="next_up_panel_autoplay">자동 재생</string>
+    <string name="next_up_panel_on">켜기</string>
+    <string name="next_up_panel_off">끄기</string>
+    <string name="next_up_panel_dialog">대화 상자 표시</string>
+    <string name="next_up_panel_style">레이아웃</string>
+    <string name="next_up_panel_style_classic">클래식</string>
+    <string name="next_up_panel_style_minimal">미니멀</string>
+</resources>

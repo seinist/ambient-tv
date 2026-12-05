@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">接続が必要です</string>
+    <string name="offline_detail_connection_description">再生や詳細の確認には再接続してください。</string>
+    <string name="offline_detail_retry">再試行</string>
+    <string name="offline_detail_checking">接続を確認中…</string>
+    <string name="offline_detail_waking">起動中…</string>
+    <string name="offline_detail_wake_description">サーバーはスリープ中です。再生や詳細の確認にはサーバーを起動してください。</string>
+</resources>
