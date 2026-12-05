@@ -1042,6 +1042,8 @@ internal data class TelegramOsd(
                             onInteraction = osd::interact,
                             onTogglePlayback = onToggle,
                             onPlay = { if (!playing) BackgroundPlaybackSession.userPlay() },
+                            // The smooth fill stops with playback only if it knows about the pause.
+                            paused = !playing,
                             modifier = Modifier.focusRequester(seekFocus),
                         )
                     }
