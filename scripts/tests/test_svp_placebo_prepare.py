@@ -25,6 +25,7 @@ typedef const struct {
     VkPhysicalDevice phys_device;
     VkDevice device;
     PFN_vkGetInstanceProcAddr get_proc_addr;
+    struct {uint32_t index;} queue_compute;
 } *pl_vulkan;
 struct svp_placebo_quality {
     struct svp_placebo_prepare *preparation;
@@ -35,8 +36,13 @@ struct svp_placebo_quality {
     AmbientSvpVk *(*create)(VkInstance,VkPhysicalDevice,VkDevice,PFN_vkGetInstanceProcAddr,
         uint32_t,uint32_t,uint32_t,const AmbientSvpQuality *);
     void (*destroy)(AmbientSvpVk *);
+    int (*prewarm)(const AmbientSvpVk *,uint32_t,uint32_t);
 };
-static atomic_uint builds, destroys;
+static atomic_uint builds, destroys, warmed;
+static int prewarm(const AmbientSvpVk *e,uint32_t family,uint32_t flags){
+    assert(e&&family==7&&(flags==2||flags==3));
+    atomic_fetch_or(&warmed,flags);return 0;
+}
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t changed=PTHREAD_COND_INITIALIZER;
 static bool allowed, fail_build;
@@ -75,38 +81,39 @@ static void *retire(void *arg){
     atomic_store(&retired,true);return NULL;
 }
 int main(void){
-    struct svp_placebo_quality a={.create=create,.destroy=destroy};
-    struct svp_placebo_quality b={.create=create,.destroy=destroy};
+    struct svp_placebo_quality a={.create=create,.destroy=destroy,.prewarm=prewarm};
+    struct svp_placebo_quality b={.create=create,.destroy=destroy,.prewarm=prewarm};
     const AmbientSvpQuality light={1}, quality={3};
-    const typeof(*((pl_vulkan)0)) vk={1,2,3,NULL};
-    assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false)==0);
+    const typeof(*((pl_vulkan)0)) vk={1,2,3,NULL,{7}};
+    assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false,false)==0);
     wait_build(1);
-    assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false)==0&&!a.engine);
-    assert(svp_placebo_prepare_engine(&a,&vk,128,64,&quality,false)==0&&!a.engine);
-    assert(svp_placebo_prepare_engine(&b,&vk,64,64,&light,false)==0&&!b.preparation);
+    assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false,false)==0&&!a.engine);
+    assert(svp_placebo_prepare_engine(&a,&vk,128,64,&quality,false,true)==0&&!a.engine);
+    assert(svp_placebo_prepare_engine(&b,&vk,64,64,&light,false,false)==0&&!b.preparation);
     release_build(false);wait_done(&a);
     // A changed key discards the old empty engine, never publishes it.
-    assert(svp_placebo_prepare_engine(&a,&vk,128,64,&quality,false)==0);
+    assert(svp_placebo_prepare_engine(&a,&vk,128,64,&quality,false,true)==0);
     wait_done(&a);
-    assert(svp_placebo_prepare_engine(&a,&vk,128,64,&quality,false)==1);
+    assert(svp_placebo_prepare_engine(&a,&vk,128,64,&quality,false,true)==1);
     assert(a.engine&&a.engine->preset==3&&a.engine->w==128);
+    assert(atomic_load(&warmed)==3);
     assert(atomic_load(&destroys)==1);
     destroy(a.engine);a.engine=NULL;
     // Compilation failure is latched for the exact key, not retried per frame.
     release_build(true);
-    assert(svp_placebo_prepare_engine(&b,&vk,64,64,&light,false)==0);
+    assert(svp_placebo_prepare_engine(&b,&vk,64,64,&light,false,false)==0);
     wait_done(&b);
-    assert(svp_placebo_prepare_engine(&b,&vk,64,64,&light,false)==-1);
+    assert(svp_placebo_prepare_engine(&b,&vk,64,64,&light,false,false)==-1);
     unsigned n=atomic_load(&builds);
-    assert(svp_placebo_prepare_engine(&b,&vk,64,64,&light,false)==-1);
+    assert(svp_placebo_prepare_engine(&b,&vk,64,64,&light,false,false)==-1);
     assert(atomic_load(&builds)==n);
     // An explicit scene analysis must not skip source frames.
     release_build(false);
-    assert(svp_placebo_prepare_engine(&b,&vk,64,64,&light,true)==1);
+    assert(svp_placebo_prepare_engine(&b,&vk,64,64,&light,true,true)==1);
     destroy(b.engine);b.engine=NULL;
     // Owner retirement waits for the worker and destroys its unclaimed result.
     pthread_mutex_lock(&lock);allowed=false;pthread_mutex_unlock(&lock);
-    assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false)==0);
+    assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false,false)==0);
     wait_build(n+2);
     pthread_t owner;assert(!pthread_create(&owner,NULL,retire,&a));
     assert(!atomic_load(&retired));
