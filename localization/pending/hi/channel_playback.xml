@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">इस चैनल के लिए याद रखा गया।</string>
+    <string name="channel_renderer_default">सामान्य डिफ़ॉल्ट: %1$s</string>
+    <string name="channel_renderer_saved">इस चैनल के लिए सहेजा गया: %1$s</string>
+    <string name="channel_renderer_live_preset">लाइव टीवी प्रीसेट: %1$s</string>
+    <string name="channel_renderer_video_preset">वीडियो चौड़ाई का सामान्य प्रीसेट: %1$s</string>
+    <string name="channel_renderer_manual">मैन्युअल चयन: %1$s</string>
+    <string name="channel_renderer_recovery">प्लेबैक त्रुटि के बाद वैकल्पिक विकल्प: %1$s</string>
+    <string name="channel_renderer_dv">Dolby Vision सुरक्षा: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV उपलब्ध नहीं है। सक्रिय रेंडरर: %1$s</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_this_tv">यह टीवी</string>
+    <string name="playback_status_playing">चल रहा है</string>
+    <string name="playback_status_paused">पॉज़ किया गया</string>
+    <string name="playback_status_loading">लोड हो रहा है…</string>
+    <string name="playback_status_error">प्लेबैक त्रुटि</string>
+    <string name="playback_status_idle">कुछ भी नहीं चल रहा है</string>
+    <string name="playback_status_on_device">%1$s · %2$s</string>
+    <string name="playback_open">प्लेबैक खोलें</string>
+</resources>

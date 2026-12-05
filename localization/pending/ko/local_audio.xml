@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">PCM만</string>
+    <string name="player_local_audio_failed">사용 가능한 플레이어와 이 동영상 형식으로는 기기에서 오디오를 재생할 수 없습니다. 다른 오디오 트랙을 시도하거나 오디오 출력을 변경하세요. 서버 트랜스코딩은 요청하지 않았습니다.</string>
+    <string name="player_video_compatibility_failed">기기에서 동영상을 재생할 수 없었으며 서버의 호환 스트림이 실패했거나 사용할 수 없습니다.</string>
+    <string name="notice_audio_ac3_conversion">미디어 서버가 선택한 오디오 트랙을 AC3로 변환합니다. 동영상은 재인코딩 없이 복사할 수 있습니다.</string>
+    <string name="notice_audio_local_ac3_conversion">현재 출력에 맞춰 이 기기에서 오디오를 AC3로 변환하는 중입니다.</string>
+    <string name="notice_audio_aac_conversion">AC3를 사용할 수 없거나 실패했습니다. 호환 AAC 오디오 스트림을 시도합니다.</string>
+    <string name="notice_audio_conversion_failed">오디오 변환에 실패했습니다. 다른 오디오 트랙을 시도하거나 다시 시도하세요. 사용 가능하면 AAC가 제공됩니다.</string>
+    <string name="player_audio_ac3_failed">AC3 오디오를 재생할 수 없습니다. AAC를 시도하거나 다른 오디오 트랙을 선택하세요.</string>
+    <string name="player_audio_conversion_failed">호환 오디오 스트림을 만들 수 없습니다. 다른 오디오 트랙을 시도하거나 다시 시도하세요.</string>
+    <string name="player_try_aac">AAC 시도</string>
+</resources>

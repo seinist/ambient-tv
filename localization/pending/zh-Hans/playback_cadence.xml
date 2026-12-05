@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_cadence">显示帧节奏</string>
+    <string name="player_cadence_double">双倍帧率</string>
+    <string name="player_cadence_pulldown">3:2 下拉转换</string>
+</resources>

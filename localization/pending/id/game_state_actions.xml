@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">Muat</string>
+    <string name="game_state_rename">Ganti nama</string>
+    <string name="game_state_name">Nama</string>
+    <string name="game_state_delete_title">Hapus “%1$s”?</string>
+    <string name="game_state_working">Memperbarui status simpan…</string>
+    <string name="game_state_kind_manual">Manual</string>
+</resources>

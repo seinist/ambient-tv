@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">이 채널에 대해 기억되었습니다.</string>
+    <string name="channel_renderer_default">전역 기본값: %1$s</string>
+    <string name="channel_renderer_saved">이 채널에 대해 저장됨: %1$s</string>
+    <string name="channel_renderer_live_preset">실시간 TV 사전 설정: %1$s</string>
+    <string name="channel_renderer_video_preset">일반 동영상 너비별 사전 설정: %1$s</string>
+    <string name="channel_renderer_manual">수동 선택: %1$s</string>
+    <string name="channel_renderer_recovery">재생 오류 후 대체 설정: %1$s</string>
+    <string name="channel_renderer_dv">Dolby Vision 보호: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV를 사용할 수 없습니다. 활성 렌더러: %1$s</string>
+</resources>

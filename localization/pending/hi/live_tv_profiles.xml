@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">लाइव टीवी · चौड़ाई के अनुसार ऑडियो और वीडियो</string>
+    <string name="live_profiles_hint">स्रोत की चौड़ाई के अनुसार लाइव चैनलों के लिए अलग डिफ़ॉल्ट; अगली बार चैनल शुरू होने पर लागू होते हैं।</string>
+    <string name="live_profiles_resolution">स्रोत की चौड़ाई · कोई भी ऊँचाई</string>
+    <string name="live_profiles_section">सेटिंग्स</string>
+    <string name="live_profiles_edit_renderer">संपादित की जाने वाली रेंडरर सेटिंग्स</string>
+    <string name="live_profiles_inherited">लाइव टीवी प्रीसेट नहीं है: इस चौड़ाई का सामान्य प्रीसेट इस्तेमाल होगा, अन्यथा सामान्य डिफ़ॉल्ट।</string>
+    <string name="live_profiles_active">इस चौड़ाई के लिए अलग लाइव टीवी प्रीसेट सहेजा गया है।</string>
+    <string name="live_profiles_reset">इस चौड़ाई का सामान्य प्रीसेट इस्तेमाल करें</string>
+</resources>

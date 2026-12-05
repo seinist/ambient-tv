@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">載入</string>
+    <string name="game_state_rename">重新命名</string>
+    <string name="game_state_name">名稱</string>
+    <string name="game_state_delete_title">刪除「%1$s」？</string>
+    <string name="game_state_working">正在更新存檔狀態…</string>
+    <string name="game_state_kind_manual">手動</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">PCM فقط</string>
+    <string name="player_local_audio_failed">لا يمكن تشغيل الصوت محليًا بالمشغلات المتاحة وتنسيق الفيديو هذا. جرّب مسار صوت آخر أو غيّر إخراج الصوت. لم يُطلب تحويل الترميز على الخادم.</string>
+    <string name="player_video_compatibility_failed">تعذر تشغيل الفيديو محليًا وفشل التدفق المتوافق من الخادم أو أنه غير متاح.</string>
+    <string name="notice_audio_ac3_conversion">يحوّل خادم الوسائط مسار الصوت المحدد إلى AC3؛ يظل نسخ الفيديو دون إعادة الترميز ممكنًا.</string>
+    <string name="notice_audio_local_ac3_conversion">جارٍ تحويل الصوت إلى AC3 على هذا الجهاز للإخراج الحالي.</string>
+    <string name="notice_audio_aac_conversion">AC3 غير متاح أو فشل. جارٍ تجربة تدفق صوت AAC متوافق.</string>
+    <string name="notice_audio_conversion_failed">فشل تحويل الصوت. جرّب مسارًا آخر أو حاول مجددًا؛ يُعرض AAC عند توفره.</string>
+    <string name="player_audio_ac3_failed">تعذر تشغيل صوت AC3. جرّب AAC أو اختر مسار صوت آخر.</string>
+    <string name="player_audio_conversion_failed">تعذر إنشاء تدفق الصوت المتوافق. جرّب مسارًا آخر أو حاول مجددًا.</string>
+    <string name="player_try_aac">جرّب AAC</string>
+</resources>
