@@ -12,6 +12,8 @@ tree and newest tree of the other mode are protected even if they exceed the
 target. Disk usage is estimated using allocated blocks (reflinks can affect
 the actual free space). Monogram's independently versioned ABI AAR cache uses the same retention
 policy and its existing separate lock (two keys, separate soft 5 GiB target).
+An already-installed, verified Monogram AAR is reused without creating new
+cache entries or measuring unrelated build trees.
 The default aggregate target across managed VLC trees, Monogram AAR entries,
 the local shared download pool and the default local ccache is 50 GiB.
 Each cleanup measures the other scope under a nonblocking lock and uses the

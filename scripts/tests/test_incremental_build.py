@@ -153,6 +153,25 @@ java() { :; }
             with zipfile.ZipFile(self.root / "app/libs/monogram-mtproto.aar") as archive:
                 self.assertEqual({name.split("/")[1] for name in archive.namelist()
                                   if name.startswith("jni/")}, set(requested.split()))
+        # Installed AAR reuse must not recreate a removed cache or scan/prune
+        # unrelated entries. A later real cache operation still enforces retention.
+        saved = self.root / "saved-cache"
+        cache.rename(saved)
+        result = run(arm)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(cache.exists())
+        saved.rename(cache)
+        stale = [cache.parent / (c * 64) for c in ("a", "b")]
+        for entry in stale:
+            entry.mkdir()
+        result = run(arm)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(all(entry.exists() for entry in stale))
+        result = run(all_abis)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertLessEqual(len(list(cache.parent.iterdir())), 2)
+        # Reinstall arm so the corrupted x86 cache is not masked by the active AAR.
+        self.assertEqual(run(arm).returncode, 0)
         # Corrupt cached x86 AAR: refuse it rather than silently ship bad bytes.
         (cache / "x86.aar").write_bytes(b"corrupted")
         self.assertNotEqual(run(all_abis).returncode, 0)

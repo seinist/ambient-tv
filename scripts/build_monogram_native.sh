@@ -103,16 +103,19 @@ mkdir -p "$root/.native" "$(dirname "$output")"
 [[ ! -L "$root/.native/monogram-aar-cache.lock" ]] || { echo "Invalid Monogram cache lock" >&2; exit 1; }
 exec 9>>"$root/.native/monogram-aar-cache.lock"
 flock 9
-mkdir -p "$cache_dir"
+mark_monogram_cache_used() {
+    [[ -z "${CI:-}" && "${AMBIENT_NATIVE_CACHE_AUTO:-1}" == 1 &&
+       -d "$cache_dir" && ! -L "$cache_dir" && ! -L "$cache_dir/.ambient-cache-last-used" ]] || return 0
+    touch "$cache_dir/.ambient-cache-last-used" || echo "Warning: cache timestamp not updated" >&2
+}
 manage_monogram_cache() {
     [[ -z "${CI:-}" && "${AMBIENT_NATIVE_CACHE_AUTO:-1}" == 1 &&
        ! -L "$cache_dir" && ! -L "$cache_dir/.ambient-cache-last-used" ]] || return 0
-    touch "$cache_dir/.ambient-cache-last-used" || echo "Warning: cache timestamp not updated" >&2
+    mark_monogram_cache_used
     python3 "$root/scripts/native_cache.py" prune --scope monogram --root "$root/.native" \
         --active "$cache_dir" --lock-fd 9 ||
         echo "Warning: Monogram cache maintenance skipped" >&2
 }
-manage_monogram_cache
 
 if [[ "${REBUILD_MONOGRAM:-0}" != "1" && -s "$output" && -f "$stamp" ]] &&
     grep -Fx "version=$version" "$stamp" >/dev/null &&
@@ -124,9 +127,14 @@ if [[ "${REBUILD_MONOGRAM:-0}" != "1" && -s "$output" && -f "$stamp" ]] &&
     grep -Fx "cache_key=$cache_key" "$stamp" >/dev/null &&
     grep -Fx "merge=$merge_digest" "$stamp" >/dev/null &&
     grep -Fx "aar_sha256=$(sha256sum "$output" | cut -d' ' -f1)" "$stamp" >/dev/null; then
+    # Already-installed AAR reuse cannot grow the native cache. Avoid both
+    # creating an empty entry after cleanup and scanning unrelated VLC trees.
+    mark_monogram_cache_used
     echo "Reusing pinned Monogram MTProto-only AAR ($requested)"
     exit 0
 fi
+mkdir -p "$cache_dir"
+manage_monogram_cache
 
 cached_abi_ready() {
     local abi="$1"
