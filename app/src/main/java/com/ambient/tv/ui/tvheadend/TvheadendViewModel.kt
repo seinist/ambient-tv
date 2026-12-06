@@ -409,6 +409,9 @@ class TvheadendViewModel @Inject constructor(
             // "served cache" flag from Home or an earlier read made the status flip back and forth.
             val cacheMarker = requestedRepository.cacheFallbackMarker
             val homeNowRevision = browseState.homeNowRevision
+            // Page previews are never an authoritative or persisted snapshot. If pagination
+            // fails, retire the preview rather than passing it to the normal fallback merge.
+            var provisionalEvents: List<LiveTvProgramme>? = null
             suspendResult {
                 var prefetch = requestedRepository.prefetchDashboard(forceRead)
                 val caps = prefetch.capabilities
@@ -442,10 +445,24 @@ class TvheadendViewModel @Inject constructor(
                                     savedView = state.savedView || requestedRepository.servedCacheSince(cacheMarker))
                             }
                         },
+                        onEventPreview = if (_uiState.value.dashboard?.events.isNullOrEmpty()) { events ->
+                            currentCoroutineContext().ensureActive()
+                            check(stillCurrent()) { "Live TV source configuration changed" }
+                            val state = _uiState.value
+                            if (state.dashboard?.events.isNullOrEmpty() && events.isNotEmpty()) {
+                                provisionalEvents = events
+                                val dashboard = state.dashboard ?: LiveTvDashboard(
+                                    LiveTvServerInfo(requestedRepository.source.name, null, null),
+                                    emptyList(), emptyList(), emptyList(), emptyList())
+                                _uiState.update { it.copy(dashboard = dashboard.copy(events = events),
+                                    savedView = true, guideReadComplete = false, guidePreview = false) }
+                            }
+                        } else null,
                         onEvents = { events ->
                             currentCoroutineContext().ensureActive()
                             check(stillCurrent()) { "Live TV source configuration changed" }
                             // An empty grid can complete before the final metadata callback.
+                            provisionalEvents = null
                             val oldEvents = _uiState.value.dashboard?.events.orEmpty()
                             val published = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                                 oldEvents.takeIf { it == events } ?: events
@@ -478,7 +495,9 @@ class TvheadendViewModel @Inject constructor(
             }.also { currentCoroutineContext().ensureActive() }.fold(
                 onSuccess = { fresh ->
                     if (!stillCurrent()) { load(force = false); return@launch }
-                    val old = _uiState.value.dashboard
+                    val old = _uiState.value.dashboard?.let { snapshot ->
+                        if (snapshot.events === provisionalEvents) snapshot.copy(events = emptyList()) else snapshot
+                    }
                     val merge = LiveTvDashboardMergePolicy(fresh.warnings)
                     val merged = if (fresh.warnings.isEmpty() || old == null) fresh else fresh.copy(
                         events = merge.merge(LiveTvDashboardPart.EPG, fresh.events, old.events),
@@ -557,7 +576,13 @@ class TvheadendViewModel @Inject constructor(
                     refreshNeedsRetry = liveTvRefreshRetryable(error)
                     val offline = offlineNow()
                     _uiState.update { it.copy(offline = offline, canWake = offline && canWake(),
-                        savedView = true, loading = false, refreshing = false, initialDashboardSettled = true, guideReadComplete = true, guidePreview = false, error = result) }
+                        savedView = true, loading = false, refreshing = false, initialDashboardSettled = true, guideReadComplete = true, guidePreview = false,
+                        dashboard = it.dashboard?.let { snapshot ->
+                            if (snapshot.events === provisionalEvents) snapshot.copy(events = emptyList()) else snapshot
+                        },
+                        selectedEvent = it.selectedEvent?.takeUnless { selected ->
+                            it.dashboard?.events === provisionalEvents && provisionalEvents?.any { event -> event.eventId == selected.eventId } == true
+                        }, error = result) }
                 },
             )
         }

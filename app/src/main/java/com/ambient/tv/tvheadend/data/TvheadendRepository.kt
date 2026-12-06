@@ -218,6 +218,7 @@ class TvheadendRepository @Inject constructor(
         onBrowseChannels: (suspend (List<TvhChannel>) -> Unit)? = null,
         onBrowseEvents: (suspend (List<TvhEpgEvent>) -> Unit)? = null,
         onChannelPreview: (suspend (List<TvhChannel>) -> Unit)? = null,
+        onEventPreview: (suspend (List<TvhEpgEvent>) -> Unit)? = null,
     ): TvhDashboard = coroutineScope {
         val warnings = java.util.concurrent.ConcurrentLinkedQueue<String>()
         suspend fun <T> optional(label: String, block: suspend () -> List<T>): List<T> = suspendResult { block() }.getOrElse {
@@ -227,15 +228,30 @@ class TvheadendRepository @Inject constructor(
         // A preview is private to this dashboard, not a reusable channel cache entry.
         val grid = kotlinx.coroutines.CompletableDeferred<List<TvhChannel>>()
         val channels = async {
-            (preparedChannels ?: loadChannels(force, onChannelPreview?.let {
-                { preview -> grid.complete(preview); Unit }
-            })).also { grid.complete(it) }
+            try {
+                (preparedChannels ?: loadChannels(force, onChannelPreview?.let {
+                    { preview -> grid.complete(preview); Unit }
+                })).also { grid.complete(it) }
+            } catch (error: Throwable) {
+                // A cancelled async child alone need not cancel its parent.
+                grid.completeExceptionally(error)
+                throw error
+            }
         }
-        val events = async { optional("EPG") {
-            epgEvents(windowHours = 12, force = force, onStoredFallback = {
-                warnings.add("EPG: stored fallback")
-            })
-        } }
+        val programmePreview = kotlinx.coroutines.CompletableDeferred<List<TvhEpgEvent>?>()
+        val events = async {
+            try {
+                optional("EPG") {
+                    epgEvents(windowHours = 12, force = force, onStoredFallback = {
+                        warnings.add("EPG: stored fallback")
+                    }, onFirstPage = onEventPreview?.let {
+                        { page -> programmePreview.complete(page); Unit }
+                    })
+                }
+            } finally {
+                programmePreview.complete(null)
+            }
+        }
         val upcoming = async { optional("Timers") { upcomingRecordings(force) } }
         val recordings = async { optional("Recordings") { finishedRecordings(force) } }
         val failed = async { optional("Failed recordings") { failedRecordings(force) } }
@@ -246,6 +262,9 @@ class TvheadendRepository @Inject constructor(
         // Optional logo/tag/service enrichment must not hold up the programme preview.
         val channelPublication = async {
             channels.await().also { onBrowseChannels?.invoke(it) }
+        }
+        if (onEventPreview != null) programmePreview.await()?.takeIf { it.isNotEmpty() }?.let {
+            onEventPreview(it)
         }
         val loadedEvents = events.await()
         // A failed optional EPG request is not an authoritative empty guide.
@@ -591,6 +610,7 @@ class TvheadendRepository @Inject constructor(
         force: Boolean = false,
         channelId: String? = null,
         onStoredFallback: (() -> Unit)? = null,
+        onFirstPage: ((List<TvhEpgEvent>) -> Unit)? = null,
     ): List<TvhEpgEvent> {
         val stop = startEpochSeconds + windowHours.coerceIn(1, 72) * 3600L
         val from = Math.floorDiv(startEpochSeconds, 1800L) * 1800L
@@ -608,7 +628,7 @@ class TvheadendRepository @Inject constructor(
             stale = { storedScope -> indexedEpg(storedScope, from, to, channelId) },
             onStoredFallback = onStoredFallback,
         ) {
-            syncGuideWindow(scope, from, to, channelId, wake = true, force = force)
+            syncGuideWindow(scope, from, to, channelId, wake = true, force = force, onFirstPage = onFirstPage)
         }.filter { it.stopEpochSeconds >= startEpochSeconds && it.startEpochSeconds <= stop }
     }
 
@@ -666,7 +686,8 @@ class TvheadendRepository @Inject constructor(
 
     private suspend fun syncGuideWindow(scope: String, from: Long, to: Long, channelId: String?,
         wake: Boolean, force: Boolean = false, maxAgeMs: Long = 15 * 60_000L,
-        expectedGameEpoch: Long = BrowseWorkBudget.gameEpoch()): List<TvhEpgEvent> = guideFetchMutex.withLock {
+        expectedGameEpoch: Long = BrowseWorkBudget.gameEpoch(),
+        onFirstPage: ((List<TvhEpgEvent>) -> Unit)? = null): List<TvhEpgEvent> = guideFetchMutex.withLock {
         val epoch = guideEpoch.get()
         val gameEpoch = expectedGameEpoch
         fun valid() = epoch == guideEpoch.get() && currentGuideScope(scope)
@@ -675,7 +696,17 @@ class TvheadendRepository @Inject constructor(
         if (!force && freshGuideWindow(scope, from, to, maxAgeMs)) {
             indexedEpg(scope, from, to, channelId)?.let { if (canPersist()) return@withLock it }
         }
-        val rows = loadTvhEpgPages(from, to, channelId) { params ->
+        val rows = loadTvhEpgPages(from, to, channelId, onFirstPage = onFirstPage?.let { publish ->
+            { page ->
+                currentCoroutineContext().ensureActive()
+                check(canPersist()) { "TVHeadend source changed or idle work interrupted" }
+                val now = System.currentTimeMillis() / 1000L
+                val preview = page.map { mapEvent(it) ?: error("Invalid TVHeadend programme") }
+                    .filter { it.stopEpochSeconds > now && it.stopEpochSeconds > it.startEpochSeconds &&
+                        (channelId == null || it.channelUuid == channelId) }
+                publish(preview)
+            }
+        }) { params ->
             currentCoroutineContext().ensureActive()
             check(canPersist()) { "TVHeadend source changed or idle work interrupted" }
             getJson("api/epg/events/grid", params, wake = wake, expectedGameEpoch = gameEpoch)

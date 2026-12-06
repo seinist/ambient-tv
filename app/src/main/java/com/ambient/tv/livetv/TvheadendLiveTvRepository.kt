@@ -101,6 +101,7 @@ class TvheadendLiveTvRepository(
         onChannels: (suspend (List<LiveTvChannel>) -> Unit)? = null,
         onEvents: (suspend (List<LiveTvProgramme>) -> Unit)? = null,
         onChannelPreview: (suspend (List<LiveTvChannel>) -> Unit)? = null,
+        onEventPreview: (suspend (List<LiveTvProgramme>) -> Unit)? = null,
     ): LiveTvDashboard {
         checkSource()
         fun channelsForSource(channels: List<LiveTvChannel>) =
@@ -111,6 +112,12 @@ class TvheadendLiveTvRepository(
         return delegate.dashboard(force, prefetch?.channels, infoPrepared = prefetch != null,
             onBrowseChannels = onChannels?.let { publish -> { channels -> checkSource(); publish(channelsForSource(channels)) } },
             onChannelPreview = onChannelPreview?.let { publish -> { channels -> checkSource(); publish(channelsForSource(channels)) } },
+            onEventPreview = onEventPreview?.let { publish -> { events ->
+                checkSource()
+                val mapped = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { eventsForSource(events) }
+                checkSource()
+                publish(mapped)
+            } },
             onBrowseEvents = onEvents?.let { publish -> { events ->
                 checkSource()
                 val mapped = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { eventsForSource(events) }
