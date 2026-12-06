@@ -739,7 +739,7 @@ class SmartTubeEngine @Inject constructor(
     ): YouTubePlayback = withContext(Dispatchers.IO) {
         // Format lookup and manifest construction are independent of local SQL priming.
         val serviceStarted = System.nanoTime()
-        val media = service("getMediaItemService")
+        val media = service("getMediaItemService", started)
         com.ambient.tv.ui.player.logPlaybackStartup("youtube", "service_ready", started,
             "stage_ms=${(System.nanoTime() - serviceStarted) / 1_000_000}")
         val candidate = loadPlayableFormatInfo(media, videoId, isTrailer, started, forceRefresh = forceRefresh)
@@ -1636,11 +1636,15 @@ class SmartTubeEngine @Inject constructor(
         return YouTubeLoungeBridge.service()
     }
 
-    private fun manager(): Any {
+    private fun manager(launchStarted: Long = 0L): Any {
         if (initialized) return rawManager()
+        val queuedAt = System.nanoTime()
         synchronized(initLock) {
-            if (initialized) return rawManager()
             val started = System.nanoTime()
+            val trace = launchStarted.takeIf { it != 0L } ?: started
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "manager_slot", trace,
+                "stage_ms=${(started - queuedAt) / 1_000_000} reused=$initialized")
+            if (initialized) return rawManager()
 
             applyMetadataLanguage()
             val manager = rawManager()
@@ -1651,10 +1655,19 @@ class SmartTubeEngine @Inject constructor(
                 ?: throw IllegalStateException("SmartTube sign-in service unavailable")
             manager.call("getContentService")
                 ?: throw IllegalStateException("SmartTube content service unavailable")
+            val restoreStarted = System.nanoTime()
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "manager_services", trace,
+                "stage_ms=${(restoreStarted - started) / 1_000_000}")
             awaitStoredAccountRestore(signIn)
+            val authStarted = System.nanoTime()
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "account_restore", trace,
+                "stage_ms=${(authStarted - restoreStarted) / 1_000_000}")
             signIn.call("checkAuth")
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "auth_ready", trace,
+                "stage_ms=${(System.nanoTime() - authStarted) / 1_000_000}")
             initialized = true
-            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "engine_init", started)
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "engine_init", trace,
+                "stage_ms=${(System.nanoTime() - started) / 1_000_000}")
             return manager
         }
     }
@@ -1690,7 +1703,7 @@ class SmartTubeEngine @Inject constructor(
         Timber.w("SmartTube persisted account state was not restored within 1 second")
     }
 
-    private fun service(method: String): Any = manager().call(method)
+    private fun service(method: String, launchStarted: Long = 0L): Any = manager(launchStarted).call(method)
         ?: throw IllegalStateException("SmartTube engine service $method unavailable")
 
     private fun rxProxy(interfaceName: String, callback: (Array<out Any?>?) -> Unit): Any {
