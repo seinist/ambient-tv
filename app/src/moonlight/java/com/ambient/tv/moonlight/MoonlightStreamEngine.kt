@@ -107,6 +107,7 @@ class MoonlightStreamEngine @Inject constructor(
     private val revision = AtomicLong(0)
     private val mutable = MutableStateFlow(MoonlightStreamStatus())
     val status: StateFlow<MoonlightStreamStatus> = mutable.asStateFlow()
+    private val ownerBusy = MutableStateFlow(false)
     private val mutableRumble = MutableSharedFlow<MoonlightRumble>(extraBufferCapacity = 16)
     val rumbleEvents = mutableRumble.asSharedFlow()
 
@@ -146,6 +147,7 @@ class MoonlightStreamEngine @Inject constructor(
                     com.ambient.tv.data.browse.BrowseSessionKind.MOONLIGHT,
                 )).also {
                 active = it
+                ownerBusy.value = true
                 mutable.value = MoonlightStreamStatus(MoonlightStreamPhase.CONNECTING, owner = owner, generation = it.generation)
                 invalidateLocalMotionLocked()
             }
@@ -271,6 +273,9 @@ class MoonlightStreamEngine @Inject constructor(
 
     /** Failed sessions can still own native teardown even after their public phase changes. */
     fun isBusy(): Boolean = synchronized(lock) { active != null }
+
+    /** Public FAILED is not a native-idle signal; only confirmed teardown clears ownerBusy. */
+    suspend fun awaitIdle(timeoutMs: Long): Boolean = awaitMoonlightOwnerIdle(ownerBusy, timeoutMs)
 
     fun generation(owner: Any): Long? = synchronized(lock) { active?.takeIf { it.owner === owner }?.generation }
     fun stop(owner: Any, generation: Long? = null) {
@@ -1213,6 +1218,7 @@ class MoonlightStreamEngine @Inject constructor(
                 phase = if (mutable.value.phase == MoonlightStreamPhase.FAILED)
                     MoonlightStreamPhase.FAILED else MoonlightStreamPhase.ENDED,
             )
+            ownerBusy.value = false
         }
     }
 }

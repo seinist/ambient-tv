@@ -11,7 +11,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import android.view.Surface
 import android.view.InputDevice
 import kotlin.math.roundToInt
@@ -360,10 +359,7 @@ class MoonlightStreamActivity : ComponentActivity() {
         displayReady = false
         displayPreparation = lifecycleScope.launch {
             // Avoid an HDMI mode switch while a previous decoder still owns its surface.
-            val stopped = withTimeoutOrNull(20_000L) {
-                while (engine.isBusy()) delay(50)
-                true
-            } ?: false
+            val stopped = engine.awaitIdle(20_000L)
             if (!stopped) {
                 displayResult = displaySession.snapshot(unavailable = true)
                 displayReady = true
@@ -396,10 +392,7 @@ class MoonlightStreamActivity : ComponentActivity() {
     private fun restoreDisplayWhenIdle() {
         displayRestore?.cancel()
         displayRestore = lifecycleScope.launch {
-            val idle = withTimeoutOrNull(20_000L) {
-                while (engine.isBusy()) delay(50L)
-                true
-            } ?: false
+            val idle = engine.awaitIdle(20_000L)
             if (idle) displaySession.restore()
             else timber.log.Timber.w("Moonlight: decoder teardown still busy; not requesting a competing display mode")
         }
@@ -591,10 +584,7 @@ private fun MoonlightStreamContent(
         val target = binding ?: return@LaunchedEffect
         if (!displayReady || !target.surface.isValid) return@LaunchedEffect
         // A resize/return from background can follow asynchronous teardown of the old stream.
-        val idle = withTimeoutOrNull(5_000L) {
-            while (engine.isBusy()) delay(50L)
-            true
-        } ?: false
+        val idle = engine.awaitIdle(5_000L)
         if (!target.surface.isValid) return@LaunchedEffect
         if (!idle) {
             startFailed = true

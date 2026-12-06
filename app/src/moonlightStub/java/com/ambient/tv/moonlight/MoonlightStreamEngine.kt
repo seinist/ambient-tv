@@ -24,6 +24,7 @@ class MoonlightStreamEngine @Inject constructor() {
               resumeOnly: Boolean = false, excludedVideoFormats: Int = 0,
               safeDecoder: Boolean = false): Boolean = false
     fun isBusy(): Boolean = false
+    suspend fun awaitIdle(timeoutMs: Long): Boolean = true
     fun generation(owner: Any): Long? = null
     fun stop(owner: Any, generation: Long? = null) = Unit
     fun owns(owner: Any): Boolean = false
