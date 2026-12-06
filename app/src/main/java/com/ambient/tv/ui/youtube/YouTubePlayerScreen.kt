@@ -810,9 +810,9 @@ private fun YouTubeMedia3Playback(
     val startupAudioLanguage = remember(playback.adaptiveFormats, sponsorPrefs.playbackAudioLanguage) {
         com.ambient.tv.youtube.youtubeStartupAudioLanguage(playback.adaptiveFormats, sponsorPrefs.playbackAudioLanguage)
     }
-    val player = remember(playback.videoId, playback.uri, playback.headers, startPositionMs, audioPassthroughEnabled, streamTuning, refreshGeneration, startupAudioLanguage) {
+    val player = remember(playback.videoId, playback.uri, playback.headers, startPositionMs, audioPassthroughEnabled, streamTuning, refreshGeneration, startupAudioLanguage, playback.accountStateVersion) {
         BackgroundPlaybackSession.acquire(context, metadata, "media3",
-            listOf(playback.uri, playback.headers, startPositionMs, audioPassthroughEnabled, streamTuning, refreshGeneration)) {
+            listOf(playback.uri, playback.headers, startPositionMs, audioPassthroughEnabled, streamTuning, refreshGeneration, playback.accountStateVersion)) {
             val appContext = context.applicationContext
             // In the release gate like every player: after MPV/VLC, YouTube opens its stream only
             // once the previous player closed ("Vorheriger Player wird beendet…" on their side).
