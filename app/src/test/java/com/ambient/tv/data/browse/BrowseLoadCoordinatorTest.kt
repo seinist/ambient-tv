@@ -250,6 +250,40 @@ class BrowseLoadCoordinatorTest {
         org.junit.Assert.assertNotEquals(caller, worker)
     }
 
+    @Test fun departedVisibleConsumerDoesNotLendPriorityToBackgroundWork() = runBlocking {
+        val idle = MutableStateFlow(false)
+        val scheduler = BrowseLoadScheduler(
+            maxConcurrent = 1,
+            idle = { idle.value },
+            awaitBackgroundAdmission = { priority ->
+                combine(idle, priority) { ready, demand -> ready || demand != BrowseLoadPriority.BACKGROUND }
+                    .first { it }
+            },
+        )
+        val occupied = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val blocker = async(start = CoroutineStart.UNDISPATCHED) {
+            scheduler.load("blocker", BrowseLoadPriority.VISIBLE) { occupied.complete(Unit); release.await() }
+        }
+        occupied.await()
+        val background = async(start = CoroutineStart.UNDISPATCHED) {
+            scheduler.load("shared", BrowseLoadPriority.BACKGROUND) { "background" }
+        }
+        val visible = async(start = CoroutineStart.UNDISPATCHED) {
+            scheduler.load<String>("shared", BrowseLoadPriority.VISIBLE) { error("duplicate") }
+        }
+        visible.cancelAndJoin()
+        release.complete(Unit)
+        blocker.await()
+        assertEquals("new foreground", withTimeout(2_000) {
+            scheduler.load("new", BrowseLoadPriority.VISIBLE) { "new foreground" }
+        })
+        org.junit.Assert.assertFalse(background.isCompleted)
+        idle.value = true
+        assertEquals("background", withTimeout(2_000) { background.await() })
+        assertEquals(0, scheduler.inFlightCount)
+    }
+
     @Test fun lastConsumerCancelsUnusedWork() = runBlocking {
         val scheduler = BrowseLoadScheduler()
         val started = CompletableDeferred<Unit>()
