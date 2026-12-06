@@ -140,7 +140,7 @@ class SmartTubeEngine @Inject constructor(
      * Called only by a requested SmartTube surface (including cached Home cards).
      * No speculative video request, decoder instance or signed URL is created.
      */
-    private fun requestLocalPlaybackWarmup() {
+    private fun requestLocalPlaybackWarmup(isTrailer: Boolean = false) {
         if (!available) return
         if (localPlaybackWarmupRequested.compareAndSet(false, true)) {
             backgroundScope.launch {
@@ -148,9 +148,9 @@ class SmartTubeEngine @Inject constructor(
                     val started = System.nanoTime()
                     val native = kotlinx.coroutines.coroutineScope {
                         val codecs = async { YouTubeDeviceVideo.warmup() }
-                        val default = com.ambient.tv.ui.player.sourceAutoDefaultRenderer("youtube", appPreferences.playbackBackendKey)
+                        val default = com.ambient.tv.ui.player.sourceAutoDefaultRenderer("youtube", appPreferences.playbackBackendKey, isTrailer)
                         val renderer = com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(
-                            if (default == "auto") "mpv" else default)
+                            if (default == "auto" && !isTrailer) "mpv" else default)
                         warmSelectedTransport(renderer, 0L)
                         codecs.await()
                         renderer != com.ambient.tv.ui.player.backend.PlaybackBackend.MEDIA3
@@ -193,8 +193,13 @@ class SmartTubeEngine @Inject constructor(
      * One speculative local candidate at a time; a real playback never acquires this slot.
      */
     internal suspend fun prepareLocalPlaybackCandidate(videoId: String, isLive: Boolean = false, isTrailer: Boolean = false) {
-        if (!available || videoId.isBlank() || youtubeChannelIdOf(videoId) != null) return
+        if (!available || !appPreferences.youtubeEnabled || videoId.isBlank() || youtubeChannelIdOf(videoId) != null) return
+        if (onlineServices.state.value.internetUnavailable) return
         withContext(Dispatchers.IO) {
+            // Avoid optional resource initialization on memory-constrained sticks.
+            val activity = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            if (activity?.isLowRamDevice == true) return@withContext
+            if (onlineServices.state.value.internetUnavailable) return@withContext
             if (!localCandidateSlot.tryLock()) return@withContext
             try {
                 ensureActive()
@@ -801,7 +806,8 @@ class SmartTubeEngine @Inject constructor(
         videoId: String, isTrailer: Boolean = false, started: Long = System.nanoTime(), forceRefresh: Boolean = false,
     ): YouTubePlayback {
         // Direct launches (including linked-device commands) may never visit a browse screen.
-        requestLocalPlaybackWarmup()
+        requestLocalPlaybackWarmup(isTrailer)
+        if (forceRefresh) playbackMetadata.invalidate(videoId)
         val cached = playbackMetadata.get(videoId)
         return prepareYouTubePlayback(cached,
             loadMetadata = { com.ambient.tv.util.suspendResult { metadata(videoId) }.getOrNull() },
