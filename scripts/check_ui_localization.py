@@ -16,6 +16,10 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 RES = Path("app/src/main/res")
 REGISTRY = Path("app/src/main/java/com/ambient/tv/data/local/LanguagePreferences.kt")
+MANIFEST = Path("app/src/main/AndroidManifest.xml")
+# Languages written right to left; enabling one requires mirrored layouts (android:supportsRtl).
+RTL_LANGUAGES = {"ar", "fa", "he", "ur", "ps", "sd", "ug", "yi"}
+BARE_APOSTROPHE = re.compile(r"(?<!\\)'")
 CATALOG = Path("localization/locales.json")
 EXISTING = {"de", "en"}
 RESOURCE_TYPES = {"string", "plurals", "string-array"}
@@ -105,10 +109,23 @@ def markup(node: ET.Element) -> Counter:
     )
 
 
+def android_escaping(value: str) -> list[str]:
+    """AAPT2 rejects bare apostrophes and treats a leading @ or ? as a resource reference."""
+    errors = []
+    stripped = value.strip()
+    quoted = len(stripped) >= 2 and stripped[0] == '"' and stripped[-1] == '"'
+    if BARE_APOSTROPHE.search(value) and not quoted:
+        errors.append("unescaped apostrophe (use \u2019 or \\')")
+    if stripped[:1] in {"@", "?"}:
+        errors.append("leading @ or ? must be escaped")
+    return errors
+
+
 def compare_text(source: ET.Element, translated: ET.Element, formatted: bool = True) -> list[str]:
     errors = []
     if not text(translated):
         errors.append("empty value")
+    errors.extend(android_escaping("".join(translated.itertext())))
     if formats(source, formatted) != formats(translated, formatted):
         errors.append("format arguments differ")
     if markup(source) != markup(translated):
@@ -193,6 +210,12 @@ def audit(root: Path, missing_tag: str | None = None) -> tuple[list[dict], list[
     active = [row["tag"] for row in locales if row["enabled"]]
     if not EXISTING <= set(active):
         errors.append("existing German and English locales must remain enabled")
+    rtl = [tag for tag in active if tag.split("-")[0] in RTL_LANGUAGES]
+    manifest = root / MANIFEST
+    manifest_text = manifest.read_text(encoding="utf-8") if manifest.exists() else ""
+    if rtl and not re.search(r'android:supportsRtl\s*=\s*"true"', manifest_text):
+        errors.append("right-to-left locale enabled (" + ", ".join(rtl) + ") without android:supportsRtl=\"true\"; "
+                      "enable it together with a mirrored-layout review")
     if registry_tags(root / REGISTRY) != active:
         errors.append("UI_LANGUAGE_TAGS differs from enabled locales.json order")
     if missing_tag is not None and missing_tag not in tags:

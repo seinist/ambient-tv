@@ -56,6 +56,16 @@ class FormatTests(unittest.TestCase):
         self.assertFalse(check.localizable(node('<string name="a">@string/brand</string>')))
         self.assertTrue(check.localizable(node('<string name="a">Home</string>')))
 
+    def test_android_escaping(self):
+        src = node('<string name="a">Do not stop</string>')
+        self.assertIn("unescaped apostrophe (use \u2019 or \\')", check.validate_entry(
+            src, node("<string name=\"a\">N'arrêtez pas</string>"), "fr"))
+        self.assertEqual([], check.validate_entry(src, node("<string name=\"a\">N\\'arrêtez pas</string>"), "fr"))
+        self.assertEqual([], check.validate_entry(src, node('<string name="a">N’arrêtez pas</string>'), "fr"))
+        self.assertEqual([], check.validate_entry(src, node("<string name=\"a\">\"N'arrêtez pas\"</string>"), "fr"))
+        self.assertIn("leading @ or ? must be escaped", check.validate_entry(
+            src, node('<string name="a">@home</string>'), "fr"))
+
     def test_qualifiers(self):
         self.assertEqual("values-in", check.qualifier("id"))
         self.assertEqual("values-pt-rBR", check.qualifier("pt-BR"))
@@ -126,6 +136,16 @@ class GateTests(unittest.TestCase):
         errors = check.audit(self.root)[1]
         self.assertTrue(any("unknown" in e for e in errors))
         self.assertTrue(any("format arguments differ" in e for e in errors))
+
+    def test_right_to_left_locale_requires_rtl_layouts(self):
+        self.rows.append({"tag": "ar", "qualifier": check.qualifier("ar"), "enabled": True,
+                          "reviewed_unchanged": ["string/b", "string/c"]})
+        self.registry()
+        self.write(check.RES / "values-ar/core.xml",
+                   '<resources><string name="a">مرحبا %1$s</string><string name="b">Home</string><string name="c">Play</string></resources>')
+        self.assertTrue(any("supportsRtl" in e for e in check.audit(self.root)[1]))
+        self.write(check.MANIFEST, '<manifest><application android:supportsRtl="true" /></manifest>')
+        self.assertFalse(any("supportsRtl" in e for e in check.audit(self.root)[1]))
 
     def test_duplicate_keys_rejected(self):
         self.write("localization/pending/fr/duplicate.xml",

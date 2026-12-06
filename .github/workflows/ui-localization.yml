@@ -4,6 +4,7 @@ on:
     paths:
       - 'app/src/main/res/values*/**'
       - 'app/src/main/java/com/ambient/tv/data/local/LanguagePreferences.kt'
+      - 'app/src/main/AndroidManifest.xml'
       - 'localization/**'
       - 'scripts/check_ui_localization.py'
       - 'scripts/tests/test_ui_localization.py'
@@ -13,6 +14,7 @@ on:
     paths:
       - 'app/src/main/res/values*/**'
       - 'app/src/main/java/com/ambient/tv/data/local/LanguagePreferences.kt'
+      - 'app/src/main/AndroidManifest.xml'
       - 'localization/**'
       - 'scripts/check_ui_localization.py'
       - 'scripts/tests/test_ui_localization.py'
