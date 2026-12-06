@@ -263,17 +263,20 @@ fun YouTubePlayerScreen(
                 isLive = playback.isLive, isTrailer = isTrailer)
             fun preferredRenderer(metadata: PlaybackMetadata): String =
                 com.ambient.tv.ui.player.preferredYouTubePlaybackRenderer(context, prefs.playbackBackendKey, metadata)
-            var rendererKey by remember(route) { mutableStateOf(
-                BackgroundPlaybackSession.snapshot.value.takeIf { it.metadata?.route == route }?.backend
+            val matchingSession = BackgroundPlaybackSession.snapshot.value.takeIf {
+                it.metadata?.route == route &&
+                    com.ambient.tv.ui.player.youtubePlaybackAccountEpoch(it.metadata) == playback.accountStateVersion
+            }
+            var rendererKey by remember(route, playback.accountStateVersion) { mutableStateOf(
+                matchingSession?.backend
                     ?: playback.initialRendererPlan?.takeIf {
                         it.validFor(prefs.rendererPolicyVersion(), profileMetadata.sourceWidth)
                     }?.rendererKey
                     ?: preferredRenderer(profileMetadata)) }
-            var runtimeDimensions by remember(route) { mutableStateOf<Pair<Int, Int>?>(null) }
-            var rendererPinned by remember(route) { mutableStateOf(
-                BackgroundPlaybackSession.snapshot.value.metadata?.route == route) }
-            var runtimeProfileResolved by remember(route) { mutableStateOf(false) }
-            var resumePosition by remember(playback.videoId) { mutableLongStateOf(if (playback.isLive) 0L else playback.resumeMs) }
+            var runtimeDimensions by remember(route, playback.accountStateVersion) { mutableStateOf<Pair<Int, Int>?>(null) }
+            var rendererPinned by remember(route, playback.accountStateVersion) { mutableStateOf(matchingSession != null) }
+            var runtimeProfileResolved by remember(route, playback.accountStateVersion) { mutableStateOf(false) }
+            var resumePosition by remember(playback.videoId, playback.accountStateVersion) { mutableLongStateOf(if (playback.isLive) 0L else playback.resumeMs) }
             // Even a reused session, a renderer handoff or a late metadata update must not
             // reapply an old absolute clock to a sliding YouTube live window.
             val effectiveResumePosition = if (playback.isLive) 0L else resumePosition
@@ -433,9 +436,9 @@ fun YouTubePlayerScreen(
             // them into the player and applies the subtitle mode, language and fallback settings.
             // Media3 reads the same captions from the MPD and needs no copies.
             val captionsNeeded = PlaybackBackendResolver.resolve(rendererKey) != PlaybackBackend.MEDIA3 && playback.captions.isNotEmpty()
-            var captionFiles by remember(playback.videoId) { mutableStateOf(emptyMap<String, String>()) }
-            var captionFilesDone by remember(playback.videoId) { mutableStateOf(false) }
-            LaunchedEffect(playback.videoId, captionsNeeded) {
+            var captionFiles by remember(playback.videoId, playback.accountStateVersion) { mutableStateOf(emptyMap<String, String>()) }
+            var captionFilesDone by remember(playback.videoId, playback.accountStateVersion) { mutableStateOf(false) }
+            LaunchedEffect(playback.videoId, playback.accountStateVersion, captionsNeeded) {
                 if (!captionsNeeded || captionFilesDone) return@LaunchedEffect
                 // Tracks appear as they finish (in load order), not only after the last download.
                 com.ambient.tv.youtube.YouTubeCaptionFiles.prepare(context, playback.videoId, playback.captions, playback.headers) {
