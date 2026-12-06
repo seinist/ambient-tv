@@ -69,7 +69,7 @@ class HeaderNetworkIconAlignmentTest {
             rule.waitForIdle()
             val chip = bounds(chipTag)
             val icon = bounds("network-status-icon")
-            assertEquals("$what ($placement): network icon must share the chips' centre line",
+            assertEquals("$what ($placement): network icon must share the chips' centre line chip=$chip icon=$icon",
                 chip.center.y, icon.center.y, 1.01f)
         }
     }
