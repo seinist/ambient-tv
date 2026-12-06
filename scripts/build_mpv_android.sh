@@ -278,9 +278,9 @@ for arch in $MPV_ANDROID_ABIS; do
     x86_64) install_arch x86_64 x86_64 x86_64-linux-android ;;
   esac
 done
-if [[ "$MPV_ANDROID_ABIS" == "arm64 armv7l x86 x86_64" ]]; then
-  printf 'mpv_android_ref=%s\nffmpeg_ref=%s\nffmpeg_commit=%s\n' "$MPV_ANDROID_REF" "$FFMPEG_REF" "$FFMPEG_COMMIT" > "$ROOT_DIR/app/src/main/jniLibs/.mpv-version"
-fi
+# Each ABI's .mpv-runtime receipt pins the FFmpeg commit, so stale ABIs left from an
+# earlier, wider build are still rejected; partial (e.g. arm-only) builds may update this.
+printf 'mpv_android_ref=%s\nffmpeg_ref=%s\nffmpeg_commit=%s\n' "$MPV_ANDROID_REF" "$FFMPEG_REF" "$FFMPEG_COMMIT" > "$ROOT_DIR/app/src/main/jniLibs/.mpv-version"
 
 # Rendering and decoding support must survive the next normal native rebuild.
 if [[ "${MPV_ENABLE_VULKAN:-1}" == 1 ]]; then

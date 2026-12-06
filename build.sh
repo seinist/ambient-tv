@@ -1229,6 +1229,9 @@ build_release() {
     if [[ "$abi_mode" == arm-only ]]; then
         variants=(ARM64 ARMV7)
         release_abis=(arm64-v8a armeabi-v7a)
+        # Native runtimes (MPV/FFmpeg, SVP, LibVLC) read SUPPORTED_ABIS; build only what ships.
+        local -a SUPPORTED_ABIS=(arm64-v8a armeabi-v7a)
+        local -x MPV_ANDROID_ABIS="arm64 armv7l" SVP_ABIS="arm64-v8a armeabi-v7a"
     fi
     # Full release APKs ship Monogram. Debug and single-ABI release stay opt-in.
     if [[ -z "${MONOGRAM_NATIVE+x}" ]]; then

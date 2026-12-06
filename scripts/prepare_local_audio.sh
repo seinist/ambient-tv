@@ -52,6 +52,11 @@ ready() {
 if ready "$@"; then exit 0; fi
 if (( check_only )); then exit 1; fi
 echo 'Missing or outdated local audio dependencies; downloading/building the MPV/FFmpeg runtime.'
+if [[ -z "${MPV_ANDROID_ABIS:-}" && $# -gt 0 ]]; then
+  # Build only the requested ABIs (MPV naming: arm64, armv7l, x86, x86_64).
+  MPV_ANDROID_ABIS="$(for abi in "$@"; do case "$abi" in arm64-v8a) echo arm64;; armeabi-v7a) echo armv7l;; *) echo "$abi";; esac; done | sort -u | tr '\n' ' ')"
+  export MPV_ANDROID_ABIS="${MPV_ANDROID_ABIS% }"
+fi
 bash "$root/scripts/build_mpv_android.sh"
 if ! ready "$@"; then
   echo 'MPV build finished without the required local audio headers/libraries.' >&2
