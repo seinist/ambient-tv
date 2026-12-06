@@ -74,19 +74,24 @@ internal object GameLibraryQueryIndex {
         return mask.takeIf { candidates <= cap }
     }
 
-    /** At most one small transaction; callers yield admission/ownership between batches. */
-    fun backfillSearchMasks(db: SQLiteDatabase, batchSize: Int = 128): Int {
+    /** At most one small transaction; -1 means admission revoked, with no partial publication. */
+    fun backfillSearchMasks(db: SQLiteDatabase, batchSize: Int = 128, admitted: () -> Boolean = { true }): Int {
         require(batchSize in 1..128)
-        if (Thread.interrupted()) throw InterruptedException()
+        fun checkpoint(): Boolean {
+            if (Thread.interrupted()) throw InterruptedException()
+            return admitted()
+        }
+        if (!checkpoint()) return -1
         if (!db.rawQuery("SELECT 1 FROM game_query WHERE search_mask_low IS NULL LIMIT 1", null)
                 .use { it.moveToFirst() }) return 0
+        if (!checkpoint()) return -1
         db.beginTransaction()
         try {
             val rows = db.rawQuery("""SELECT rowid,search_auto,search_internal,search_filename,search_filename_raw
                 FROM game_query WHERE search_mask_low IS NULL LIMIT $batchSize""", null).use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) {
-                        if (Thread.interrupted()) throw InterruptedException()
+                        if (!checkpoint()) return -1
                         add(cursor.getLong(0) to GameSearchMask.fromKeys(
                             cursor.getString(1), cursor.getString(2), cursor.getString(3), cursor.getString(4),
                         ))
@@ -95,14 +100,14 @@ internal object GameLibraryQueryIndex {
             }
             db.compileStatement("UPDATE game_query SET search_mask_low=?,search_mask_high=? WHERE rowid=?").use { update ->
                 for ((id, mask) in rows) {
-                    if (Thread.interrupted()) throw InterruptedException()
+                    if (!checkpoint()) return -1
                     update.bindLong(1, mask.low)
                     update.bindLong(2, mask.high)
                     update.bindLong(3, id)
                     update.executeUpdateDelete()
                 }
             }
-            if (Thread.interrupted()) throw InterruptedException()
+            if (!checkpoint()) return -1
             db.setTransactionSuccessful()
             return rows.size
         } finally { db.endTransaction() }

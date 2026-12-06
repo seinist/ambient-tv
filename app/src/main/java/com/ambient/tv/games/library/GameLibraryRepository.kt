@@ -894,7 +894,8 @@ class GameLibraryRepository @Inject constructor(
                 queryLock.lockInterruptibly()
                 try {
                     if (!com.ambient.tv.data.browse.BrowseWorkBudget.idle()) -1
-                    else GameLibraryQueryIndex.backfillSearchMasks(db.writableDatabase)
+                    else GameLibraryQueryIndex.backfillSearchMasks(db.writableDatabase,
+                        admitted = com.ambient.tv.data.browse.BrowseWorkBudget::idle)
                 } finally { queryLock.unlock() }
             }
             if (updated in 0..127) break

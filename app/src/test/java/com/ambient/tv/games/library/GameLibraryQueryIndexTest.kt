@@ -103,6 +103,24 @@ class GameLibraryQueryIndexTest {
         } finally { legacy.close() }
     }
 
+    @Test fun searchMaskAdmissionRevocationRollsBackPartialBatch() {
+        repeat(12) { n -> insert(game(n.toString(), "Mario $n")) }
+        db.execSQL("UPDATE game_query SET search_mask_low=NULL,search_mask_high=NULL")
+        fun pending() = db.rawQuery("SELECT COUNT(*) FROM game_query WHERE search_mask_low IS NULL", null)
+            .use { it.moveToFirst(); it.getInt(0) }
+        // Two checks before transaction + twelve while reading + checks during updates.
+        // Revoke after some updates, and again just before commit.
+        for (allowedChecks in listOf(0, 1, 3, 17, 26)) {
+            var checks = 0
+            assertEquals(-1, GameLibraryQueryIndex.backfillSearchMasks(db) { checks++ < allowedChecks })
+            assertEquals(12, pending())
+            val query = GameLibraryQuery(search = "mario 3")
+            assertEquals(names(query), names(query, mask = GameSearchMask.forSearch(gameSearchKey(query.search))))
+        }
+        assertEquals(12, GameLibraryQueryIndex.backfillSearchMasks(db))
+        assertEquals(0, pending())
+    }
+
     @Test fun folderCountPlansPreserveOverlapMembershipAndMissingArtworkSemantics() {
         db.execSQL("CREATE TABLE game_artwork(file_id TEXT NOT NULL,kind TEXT NOT NULL,PRIMARY KEY(file_id,kind))")
         repeat(30) { n ->
