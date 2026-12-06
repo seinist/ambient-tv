@@ -5,6 +5,9 @@ import com.ambient.tv.notifications.*
 import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.suspendResult
 import com.ambient.tv.data.browse.BrowseWorkBudget
+import com.ambient.tv.data.browse.awaitOptionalBrowseWindow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import com.ambient.tv.livetv.LiveTvHbbtvApp
 import com.ambient.tv.connectivity.HostHealth
 import kotlinx.coroutines.currentCoroutineContext
@@ -425,19 +428,25 @@ class TvheadendRepository @Inject constructor(
             fun stillCurrent() = synchronized(hbbtvLock) {
                 validHbbtv(state) && state.directory?.servicesByChannel == topology
             }
+            fun sourceAvailable() = availability.hasNetwork() && hosts.health("tvheadend") != HostHealth.OFFLINE
+            val sourceChanges = combine(
+                availability.changes, hbbtvChanges, preferences.changes().onStart { emit(Unit) },
+            ) { _, _, _ -> Unit }
             var probeEpoch: Long? = null
             fun canProbe() = owner?.isActive == true && stillCurrent() &&
                 (probeEpoch?.let(BrowseWorkBudget::idleSince) ?: BrowseWorkBudget.idle()) &&
-                availability.hasNetwork() && hosts.health("tvheadend") != HostHealth.OFFLINE
+                sourceAvailable()
             try {
-                // Bounded idle wait, not a browse permit. No queue can keep a player waiting.
-                val until = android.os.SystemClock.elapsedRealtime() + 30_000L
-                while (stillCurrent() && !canProbe() && android.os.SystemClock.elapsedRealtime() < until) delay(250)
+                // Bounded idle wait, not a browse permit. Wake on source or admission changes.
+                if (!awaitOptionalBrowseWindow(
+                        sourceChanges, ::stillCurrent, ::sourceAvailable, BrowseWorkBudget::idle,
+                        { BrowseWorkBudget.awaitIdleOr() }, 30_000L,
+                    )) return@launch
                 val epoch = BrowseWorkBudget.gameEpoch()
                 probeEpoch = epoch
                 if (http && canProbe()) {
                     synchronized(hbbtvLock) { state.lastHttpAttempt = android.os.SystemClock.elapsedRealtime() }
-                    val result = optionalHbbtvServiceMetadata(topology.values.flatten().toHashSet(), epoch, ::canProbe)
+                    val result = optionalHbbtvServiceMetadata(topology.values.flatten().toHashSet(), epoch, sourceChanges, ::canProbe)
                     synchronized(hbbtvLock) {
                         if (result != null && canProbe()) state.directory?.let {
                             publishHbbtv(state, it.withHttp(result, System.currentTimeMillis()))
@@ -446,7 +455,7 @@ class TvheadendRepository @Inject constructor(
                 }
                 if (htsp && canProbe()) {
                     synchronized(hbbtvLock) { state.lastHtspAttempt = android.os.SystemClock.elapsedRealtime() }
-                    val result = optionalHtspHbbtvMetadata(epoch, ::canProbe)
+                    val result = optionalHtspHbbtvMetadata(epoch, sourceChanges, ::canProbe)
                     synchronized(hbbtvLock) {
                         if (result != null && canProbe()) state.directory?.let {
                             publishHbbtv(state, it.withHtsp(result, System.currentTimeMillis()))
@@ -455,7 +464,7 @@ class TvheadendRepository @Inject constructor(
                 }
             } finally {
                 synchronized(hbbtvLock) {
-                    if (hbbtvState === state) { state.job = null; hbbtvChanged() }
+                    if (hbbtvState === state && state.job === owner) { state.job = null; hbbtvChanged() }
                 }
             }
         }
@@ -487,7 +496,7 @@ class TvheadendRepository @Inject constructor(
             .callTimeout(4, TimeUnit.SECONDS).build()
     }
 
-    private suspend fun optionalHbbtvServiceMetadata(serviceIds: Set<String>, epoch: Long, shouldContinue: () -> Boolean): Map<String, List<LiveTvHbbtvApp>>? =
+    private suspend fun optionalHbbtvServiceMetadata(serviceIds: Set<String>, epoch: Long, sourceChanges: kotlinx.coroutines.flow.Flow<Unit>, shouldContinue: () -> Boolean): Map<String, List<LiveTvHbbtvApp>>? =
         withContext(Dispatchers.IO) {
             suspendResult {
                 ensureConfiguredAndAllowed()
@@ -496,7 +505,7 @@ class TvheadendRepository @Inject constructor(
                     .url(buildUrl("api/raw/export", mapOf("class" to "mpegts_service"))).get().build()
                 check(shouldContinue()) { "HbbTV source changed" }
                 val call = hbbtvHttpClient.newCall(request)
-                BrowseWorkBudget.interruptOnGameStart(call::cancel, epoch) {
+                BrowseWorkBudget.interruptOnIdleLoss(call::cancel, epoch, sourceChanges, shouldContinue) {
                     call.execute().use { response ->
                         check(response.isSuccessful) { "TVHeadend raw metadata HTTP ${response.code}" }
                         val raw = json.parseToJsonElement(response.body.string()) as? JsonArray
@@ -517,7 +526,7 @@ class TvheadendRepository @Inject constructor(
             }.onFailure { Timber.d(it, "TVHeadend HbbTV raw export unavailable") }.getOrNull()
         }
 
-    private suspend fun optionalHtspHbbtvMetadata(epoch: Long, shouldContinue: () -> Boolean): Map<String, List<LiveTvHbbtvApp>>? =
+    private suspend fun optionalHtspHbbtvMetadata(epoch: Long, sourceChanges: kotlinx.coroutines.flow.Flow<Unit>, shouldContinue: () -> Boolean): Map<String, List<LiveTvHbbtvApp>>? =
         withContext(Dispatchers.IO) {
             suspendResult {
                 ensureConfiguredAndAllowed()
@@ -530,7 +539,7 @@ class TvheadendRepository @Inject constructor(
                 Socket().use { socket ->
                     // The watcher owns cancellation of this exact probe, including a
                     // blocked connect/read/write. The ordinary HTSP path remains unchanged.
-                    BrowseWorkBudget.interruptOnGameStart({ runBestEffort { socket.close() } }, epoch) {
+                    BrowseWorkBudget.interruptOnIdleLoss({ runBestEffort { socket.close() } }, epoch, sourceChanges, shouldContinue) {
                         TvheadendHtspHbbtv.discover(socket, host, port, username,
                             password, shouldContinue = shouldContinue)
                             .mapValues { (_, apps) ->
@@ -1165,7 +1174,7 @@ class TvheadendRepository @Inject constructor(
                 return decoded
             }
             if (speculative) {
-                BrowseWorkBudget.interruptOnGameStart(call::cancel, expectedGameEpoch) {
+                BrowseWorkBudget.interruptOnIdleLoss(call::cancel, expectedGameEpoch) {
                     call.execute().use { decode(it) }
                 }
             } else call.execute().use { decode(it) }

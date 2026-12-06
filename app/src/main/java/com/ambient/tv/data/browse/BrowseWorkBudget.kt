@@ -120,6 +120,31 @@ object BrowseWorkBudget {
         }
     }
 
+    /** Cancel the exact speculative network call on demand, pressure, playback or game entry. */
+    internal suspend fun <T> interruptOnIdleLoss(
+        cancel: () -> Unit,
+        epoch: Long = gameEpoch(),
+        sourceChanges: Flow<Unit> = flowOf(Unit),
+        sourceCurrent: () -> Boolean = { true },
+        block: suspend () -> T,
+    ): T {
+        val revision = quietWindow.revisions.value
+        val routing = com.ambient.tv.ui.gamepad.GameInputRouting
+        val changes = combine(
+            quietWindow.revisions,
+            routing.gameStartEpoch,
+            com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot
+                .map { it.active }.distinctUntilChanged(),
+            sourceChanges,
+        ) { _, _, _, _ -> Unit }
+        return interruptOptionalBrowseWork(
+            changes,
+            current = { quietWindow.revisions.value == revision && idleSince(epoch) && sourceCurrent() },
+            cancel = cancel,
+            block = block,
+        )
+    }
+
     private fun idleExceptNavigation(): Boolean = foreground &&
         foregroundRequests.get() == 0 && !musicPlaying &&
         !com.ambient.tv.ui.gamepad.GameInputRouting.active &&
