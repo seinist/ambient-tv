@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.outlined.Bedtime as BedtimeOutlined
@@ -867,7 +869,8 @@ fun PlayerIconButton(
     // Next/previous (and channel zap) are disabled for a moment while the next item loads.
     // The remote stays on the pressed button meanwhile, also when the OSD rebuilds for the
     // new item, so it can be pressed again. Once focus has moved on, it is skipped as before.
-    val skipAction = osd == com.ambient.tv.ui.player.OsdButton.NEXT || osd == com.ambient.tv.ui.player.OsdButton.ZAP
+    val skipAction = osd == com.ambient.tv.ui.player.OsdButton.NEXT || osd == com.ambient.tv.ui.player.OsdButton.ZAP ||
+        icon == Icons.Filled.SkipNext || icon == Icons.Filled.SkipPrevious
     val holdSkipFocus = skipAction && !enabled && barInteractive &&
         (focused || controlFocus?.isLastButton(controlKey) == true)
     val acceptsFocus = barInteractive && (enabled || focusWhenDisabled || holdSkipFocus)
