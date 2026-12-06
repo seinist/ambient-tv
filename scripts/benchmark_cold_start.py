@@ -15,6 +15,7 @@ from pathlib import Path
 
 LAUNCH_TIMEOUT_SECONDS = 60
 TRACE_START_MARGIN_SECONDS = 15
+LEGACY_TRACE_ARM_SECONDS = 3
 
 
 def run(*args, timeout=60):
@@ -62,9 +63,15 @@ def distribution(values):
 @contextmanager
 def perfetto_trace(adb, package, output, duration):
     remote = f"/data/misc/perfetto-traces/ambient-startup-{uuid.uuid4().hex}.pftrace"
-    pid = adb("shell", "perfetto", "--background-wait", "--time", f"{duration}s",
-              "--buffer", "32mb", "--app", package, "--out", remote,
-              "am", "wm", "gfx", "view", "input", "sched/sched_switch", timeout=40)
+    config = ("--time", f"{duration}s", "--buffer", "32mb", "--app", package, "--out", remote,
+              "am", "wm", "gfx", "view", "input", "sched/sched_switch")
+    try:
+        pid = adb("shell", "perfetto", "--background-wait", *config, timeout=40)
+    except subprocess.CalledProcessError:
+        # Android 12 and older lack --background-wait. --background returns before the data
+        # sources are armed, so wait out their startup before the timed launch.
+        pid = adb("shell", "perfetto", "--background", *config, timeout=40)
+        time.sleep(LEGACY_TRACE_ARM_SECONDS)
     if not pid.isdecimal() or int(pid) <= 1:
         raise ValueError("Perfetto did not return a session PID")
     started = time.monotonic()

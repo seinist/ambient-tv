@@ -71,6 +71,24 @@ class ColdStartEvidenceTest(unittest.TestCase):
             result = json.loads((output / "result.json").read_text())
             self.assertEqual(result["ttid"]["candidate"], {"median_ms": 412, "p95_ms": 412})
 
+    def test_android_11_trace_falls_back_to_background_and_waits_for_arming(self):
+        commands, sleeps = [], []
+
+        def adb(*command, timeout=60):
+            commands.append(command)
+            if "--background-wait" in command:
+                raise benchmark_cold_start.subprocess.CalledProcessError(1, command)
+            if "--background" in command:
+                return "7876"
+            return ""
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "trace.pftrace"
+            output.write_bytes(b"trace")
+            with patch.object(benchmark_cold_start.time, "sleep", sleeps.append):
+                with benchmark_cold_start.perfetto_trace(adb, "com.ambient.tv.profilecapture", output, 82):
+                    self.assertEqual(sleeps, [benchmark_cold_start.LEGACY_TRACE_ARM_SECONDS])
+        self.assertIn(("shell", "kill", "-TERM", "7876"), commands)
 
 class SilentInstallTest(unittest.TestCase):
     def test_empty_install_output_is_a_recorded_failure(self):
