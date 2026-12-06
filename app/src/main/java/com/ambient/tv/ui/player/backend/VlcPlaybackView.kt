@@ -68,6 +68,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.lifecycle.repeatOnLifecycle
 
 /** Stable playback time after a stream retry before another open/network error may retry again. */
 private const val STREAM_RETRY_RESET_MS = 30_000L
@@ -866,10 +870,12 @@ class VlcPlaybackController(
     private val surfaceCallback = object : IVLCVout.Callback {
         override fun onSurfacesCreated(vout: IVLCVout) {
             if (released || vout !== player.vlcVout) return
+            invalidateGeometry(reset = true)
             attachedView?.let(::restoreVideoTrackWhenSurfaceIsReady)
         }
         override fun onSurfacesDestroyed(vout: IVLCVout) {
             if (released || vout !== player.vlcVout) return
+            invalidateGeometry(reset = true)
             invalidateVulkanProbe()
             attachedView?.let { view -> videoRestoreTask?.let(view::removeCallbacks) }
             videoRestoreTask = null
@@ -966,12 +972,23 @@ class VlcPlaybackController(
     private val mutableVideoPresentation = MutableStateFlow(VideoPresentation())
     val videoPresentation = mutableVideoPresentation.asStateFlow()
 
+    private val mutableGeometrySignal = MutableStateFlow(VlcGeometrySignal())
+    internal val geometrySignal = mutableGeometrySignal.asStateFlow()
+    private fun invalidateGeometry(reset: Boolean = false, closed: Boolean = false) {
+        mutableGeometrySignal.update { it.next(reset, closed) }
+    }
+    // Bindings differ across VLC versions; missing format events are covered by the timed fallback.
+    private val geometryEvents = listOf("Vout", "ESDeleted", "ESSelected", "ESUpdated").mapNotNull { name ->
+        runCatching { MediaPlayer.Event::class.java.getField(name).getInt(null) }.getOrNull()
+    }.toSet()
+
     private var startupOpenedAt = 0L
     private var startupPlayingReported = false
 
     private var appliedAudioDevice: String? = null
 
     private fun configurePlayer() {
+        invalidateGeometry(reset = true)
         audioSelectionIntent.remember(pendingAudioTrackId, pendingImageTrackSelection?.first)
         cancelAudioTrackCheck()
         appliedAudioDevice = null
@@ -988,6 +1005,10 @@ class VlcPlaybackController(
         val eventPlayer = player
         player.setEventListener { event ->
             if (nativeCommandsBlocked() || player !== eventPlayer) return@setEventListener
+            if (event.type == MediaPlayer.Event.Opening || event.type == MediaPlayer.Event.Playing ||
+                event.type == MediaPlayer.Event.ESAdded || event.type in geometryEvents) {
+                invalidateGeometry(reset = event.type == MediaPlayer.Event.Opening)
+            }
             frameDropSamples.onEvent(event.type,
                 if (event.type == MediaPlayer.Event.Buffering) event.buffering else 100f)
             if (event.type == esSelectedEvent && nativeMediaOpened && !openingOrRestarting) {
@@ -1599,6 +1620,7 @@ class VlcPlaybackController(
             cancelHdrScenePass()
         }
         frameDropSamples.prepare()
+        invalidateGeometry(reset = true)
         if (previousReleaseOutcome == null && previousAudioRelease.isDone) {
             // Nothing to wait for: open in this call, not one main-thread round trip later.
             previousReleaseOutcome = previousReleaseOutcome(true, previousAudioRelease.failed, 0L, blocked = previousAudioRelease.blocked)
@@ -2341,6 +2363,7 @@ class VlcPlaybackController(
             pendingRestorePositionMs = positionMs.coerceAtLeast(0L)
             return
         }
+        invalidateGeometry(reset = true)
         if (imageOptions.svp.hdrTwoPass) hdrSceneAttempted = true
         if (deferHdrTransition("seek") { seekTo(pendingRestorePositionMs ?: positionMs) }) {
             pendingRestorePositionMs = positionMs.coerceAtLeast(0L)
@@ -2581,6 +2604,7 @@ class VlcPlaybackController(
         if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePass()
         userVideoDisabled = id < 0
         trackAccess.setVideoTrack(id)
+        invalidateGeometry(reset = true)
     }
 
     fun currentAudioTrackId(): Int = if (nativeCommandsBlocked())
@@ -2973,6 +2997,7 @@ class VlcPlaybackController(
         // Never acquire its synchronized Java monitor while release is running.
         if (ownedRebuild == null) cleanup { detachVideoOutput() }
         released = true
+        invalidateGeometry(reset = true, closed = true)
         pendingAttachView = null
         cleanup { audioSession.release() }
         cleanup { hdrOutput.release() }
@@ -3171,39 +3196,36 @@ fun VlcVideoSurface(
     var sourceAspectRatio by remember(controller, sourceAspectRatioHint) { mutableStateOf(sourceAspectRatioHint) }
     var surfaceView by remember(controller) { mutableStateOf<SurfaceView?>(null) }
     val appVisible by com.ambient.tv.ui.player.rememberAppVisible()
-    LaunchedEffect(controller) {
-        var pendingAspect: Float? = null
-        var pendingCount = 0
-        while (true) {
-            val candidate = controller.videoAspectRatio()?.takeIf { it.isFinite() && it in 0.25f..4f }
-            if (candidate != null) {
-                val current = sourceAspectRatio
-                if (current == null) {
-                    sourceAspectRatio = candidate
-                } else if (kotlin.math.abs(candidate - current) / current > 0.01f) {
-                    // libVLC/MediaCodec can report transitional track geometry around flushes and
-                    // format changes. Require a changed aspect to remain stable before relayout.
-                    val pending = pendingAspect
-                    if (pending != null && kotlin.math.abs(candidate - pending) / candidate < 0.01f) {
-                        pendingCount++
-                    } else {
-                        pendingAspect = candidate
-                        pendingCount = 1
-                    }
-                    if (pendingCount >= 3) {
-                        sourceAspectRatio = candidate
-                        pendingAspect = null
-                        pendingCount = 0
-                    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(controller, lifecycle, sourceAspectRatioHint, appVisible) {
+        if (!appVisible) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val debounce = VlcAspectDebounce()
+            var generation = Long.MIN_VALUE
+            while (true) {
+                val signal = controller.geometrySignal.value
+                if (signal.closed) break
+                if (generation != signal.generation) {
+                    debounce.reset()
+                    generation = signal.generation
+                }
+                val sampledAt = android.os.SystemClock.elapsedRealtime()
+                debounce.observe(controller.videoAspectRatio(), sourceAspectRatio)?.let { sourceAspectRatio = it }
+                // During discovery or a transition keep the original sampling cadence. Events
+                // wake the stable fallback promptly, but never compress the three-sample debounce.
+                if (debounce.pollIntervalMs == VlcAspectDebounce.FAST_MS) {
+                    delay(VlcAspectDebounce.FAST_MS)
                 } else {
-                    pendingAspect = null
-                    pendingCount = 0
+                    withTimeoutOrNull(debounce.pollIntervalMs) {
+                        controller.geometrySignal.first { it != signal }
+                    }
+                    val remaining = VlcAspectDebounce.FAST_MS -
+                        (android.os.SystemClock.elapsedRealtime() - sampledAt)
+                    if (remaining > 0) delay(remaining)
                 }
             }
-            delay(com.ambient.tv.ui.player.playbackPollInterval(250, appVisible))
         }
     }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentSurfaceView by rememberUpdatedState(surfaceView)
     DisposableEffect(controller, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
