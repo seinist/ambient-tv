@@ -38,8 +38,12 @@ internal fun TvheadendUiState.programmeLoading(): Boolean =
     !guideReadComplete && (loading || refreshing || !initialDashboardSettled)
 
 /** A failed EPG endpoint is unknown data, even when channel access is healthy. */
-internal fun TvheadendUiState.programmeUnavailable(): Boolean = connectionRequired ||
-    (!guidePreview && dashboard?.warnings?.any { it.substringBefore(':') == "EPG" } == true)
+internal fun TvheadendUiState.programmeUnavailable(): Boolean = offline || serviceUnconfirmed ||
+    (!guidePreview && (savedView || dashboard?.warnings?.any { it.substringBefore(':') == "EPG" } == true))
+
+/** Revalidating a saved snapshot does not itself mean the machine or service is offline. */
+internal fun TvheadendUiState.showSavedSourceStatus(): Boolean =
+    offline || serviceUnconfirmed || (savedView && !loading && !refreshing && !waking)
 
 /** Read-only schedule selection uses the wall clock, not the freshness/access state. */
 internal fun browseProgrammePair(events: List<LiveTvProgramme>, now: Long): Pair<LiveTvProgramme?, LiveTvProgramme?> {

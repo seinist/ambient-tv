@@ -113,8 +113,8 @@ internal fun LiveTvChannelBrowser(
     programmeLoading: Boolean = refreshing,
     programmeUnavailable: Boolean = savedView,
 ) {
-    val now = listing.now
-    val timelineOrigin = remember(now) { guideTimelineOrigin(now) }
+    val now = listing.displayNow
+    val timelineOrigin = remember(listing.now) { guideTimelineOrigin(listing.now) }
     val eventsByChannel = listing.eventsByChannel
     val visibleChannels = listing.visibleChannels
     val tags = listing.tags

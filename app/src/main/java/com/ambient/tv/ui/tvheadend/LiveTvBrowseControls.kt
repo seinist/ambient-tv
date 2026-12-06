@@ -122,6 +122,8 @@ internal data class LiveTvChannelListing(
     val tags: List<String> = emptyList(),
     val hasHbbtvCategory: Boolean = false,
     val building: Boolean = false,
+    /** Live title/badge clock; timeline geometry and focus IDs retain the prepared snapshot. */
+    val displayNow: Long = now,
 )
 
 /** Pure worker function; expensive EPG normalization and focus-index building happen together. */
@@ -217,5 +219,5 @@ internal fun rememberLiveTvChannelListing(
         answer.options == options && answer.now == now
     // A retained projection may be hours old when a view reopens. Select live titles
     // using the current clock immediately, even while the worker rebuilds focus slots.
-    return if (enabled && !upToDate) current.copy(now = now, building = true) else current
+    return if (enabled && !upToDate) current.copy(displayNow = now, building = true) else current
 }

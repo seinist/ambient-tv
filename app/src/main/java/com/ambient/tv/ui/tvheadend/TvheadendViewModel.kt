@@ -548,7 +548,7 @@ class TvheadendViewModel @Inject constructor(
     }
 
     fun schedule(event: TvhEpgEvent, series: Boolean = false) {
-        if (_uiState.value.programmeUnavailable() || !_uiState.value.capabilities.manageTimers ||
+        if (connectionRequiredNow() || _uiState.value.programmeUnavailable() || !_uiState.value.capabilities.manageTimers ||
             (series && !_uiState.value.capabilities.seriesTimers)) return
         val now = System.currentTimeMillis() / 1000
         val message = when {

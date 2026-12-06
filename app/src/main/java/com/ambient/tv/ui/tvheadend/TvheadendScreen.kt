@@ -312,7 +312,7 @@ fun TvheadendScreen(
         ) {
         // Saved programme data: "TVHeadend · Offline" beside the header actions, Reload reconnects.
         val liveOfflineStatus = com.ambient.tv.ui.home.offlineSourcesStatus(
-            if (state.connectionRequired && state.dashboard != null) listOf(state.source.name) else emptyList(),
+            if (state.showSavedSourceStatus() && state.dashboard != null) listOf(state.source.name) else emptyList(),
         )
         androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalPageOfflineStatus provides liveOfflineStatus) {
             TvheadendHeader(
@@ -492,8 +492,8 @@ fun TvheadendScreen(
             timer = timer,
             art = art,
             imageHeaders = viewModel.imageHeaders,
-            canRecord = state.capabilities.manageTimers && !state.programmeUnavailable(),
-            canRecordSeries = state.capabilities.seriesTimers && !state.programmeUnavailable(),
+            canRecord = state.capabilities.manageTimers && !state.connectionRequired && !state.programmeUnavailable(),
+            canRecordSeries = state.capabilities.seriesTimers && !state.connectionRequired && !state.programmeUnavailable(),
             canWatch = !state.connectionRequired && channel != null && event.isLive(System.currentTimeMillis() / 1000L),
             connectionRequired = state.connectionRequired, retrying = state.waking || state.refreshing,
             onRetry = viewModel::retryConnection,
