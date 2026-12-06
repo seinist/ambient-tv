@@ -4,6 +4,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeout
@@ -47,6 +51,34 @@ class CarSpotifySelectionTest {
             assertTrue(other.isActive)
             other.cancel()
         }
+    }
+
+    @Test fun readyCallbackCannotConfirmAnAlreadyCancelledCaller() = runBlocking {
+        val operation = Job()
+        val result = CompletableDeferred(true)
+        var published = false
+        var cancelled = false
+        val caller = launch(start = CoroutineStart.UNDISPATCHED) {
+            currentCoroutineContext().cancel()
+            try {
+                published = awaitCarSpotifyStart(operation, result)
+            } catch (_: CancellationException) {
+                cancelled = true
+            }
+        }
+        caller.join()
+        assertFalse(published)
+        assertTrue(cancelled)
+        assertTrue(operation.isCancelled)
+    }
+
+    @Test fun unexpectedOperationFailureIsNotLostWithoutCallback() = runBlocking {
+        val operation = Job()
+        val result = CompletableDeferred<Boolean>()
+        val expected = IllegalStateException("test failure")
+        operation.completeExceptionally(expected)
+        val actual = runCatching { awaitCarSpotifyStart(operation, result) }.exceptionOrNull()
+        org.junit.Assert.assertSame(expected, actual)
     }
 
     @Test fun reportedSuccessAndFailureRemainAuthoritative() = runBlocking {

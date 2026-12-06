@@ -3,6 +3,8 @@ package com.ambient.tv.ui.player
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * A Spotify start from Android Auto completes asynchronously. Only its still-current
@@ -54,7 +56,11 @@ internal suspend fun awaitCarSpotifyStart(operation: Job, result: CompletableDef
         if (cause == null) result.complete(false) else result.completeExceptionally(cause)
     }
     try {
-        return result.await()
+        // Deferred.await's already-completed fast path need not suspend/check cancellation.
+        currentCoroutineContext().ensureActive()
+        val success = result.await()
+        currentCoroutineContext().ensureActive()
+        return success
     } catch (cancelled: CancellationException) {
         operation.cancel()
         throw cancelled
