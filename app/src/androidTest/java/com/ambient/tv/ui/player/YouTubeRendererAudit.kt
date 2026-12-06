@@ -40,10 +40,18 @@ internal class YouTubeRendererAudit(private val instrumentation: Instrumentation
         val context = instrumentation.targetContext
         check(context.packageName.endsWith(".renderaudit"))
         val backend = args.getString("backends") ?: "media3"
+        val startupVisualAudit = args.getString("startupVisualAudit") == "true"
+        val startupOnly = args.getString("startupOnly") == "true"
+        val mpvOutput = args.getString("mpvOutput") ?: "auto"
+        check(!startupOnly || startupVisualAudit) { "startupOnly requires startupVisualAudit" }
+        check(mpvOutput in setOf("auto", "direct", "gpu", "vulkan"))
+        check(backend == "mpv" || mpvOutput == "auto")
+        if (startupVisualAudit) verifyYouTubeStartupMotionEvidenceContracts()
         val prefs = videoImagePreferences(context)
         main {
             BackgroundPlaybackSession.stop()
             prefs.titleVideoSettings = emptyMap()
+            if (startupVisualAudit) prefs.resolutionVideoProfiles = emptyMap()
             prefs.playbackBackendKey = backend
             prefs.youtubeMaxVideoHeight = args.getString("height")?.toIntOrNull() ?: 1080
             prefs.youtubeAutoplayNextEnabled = false
@@ -51,7 +59,7 @@ internal class YouTubeRendererAudit(private val instrumentation: Instrumentation
             prefs.media3ImageOptions = Media3ImageOptions()
             prefs.vlcImageOptions = VlcImageOptions()
             prefs.mpvImageOptions = MpvImageOptions(scaler = "bilinear", chromaScaler = "bilinear", downscaler = "bilinear", deband = "off", sigmoid = false)
-            prefs.mpvVideoOutputModeKey = "auto"
+            prefs.mpvVideoOutputModeKey = mpvOutput
             prefs.mpvVideoDecoderKey = "auto"
             prefs.vlcVideoOutputModeKey = "auto"
             performanceProfile(context)
@@ -100,6 +108,67 @@ internal class YouTubeRendererAudit(private val instrumentation: Instrumentation
                         }
                     }
                 }
+            }
+            if (startupVisualAudit) {
+                val evidence = awaitYouTubeStartupSurfaceMotion {
+                    val state = model.uiState.value
+                    state.error?.let { error("YouTube startup: $it") }
+                    val session = BackgroundPlaybackSession.snapshot.value
+                    session.status.error?.let { error("Playback startup: $it") }
+                    val playback = state.playback ?: return@awaitYouTubeStartupSurfaceMotion null
+                    val metadata = session.metadata ?: return@awaitYouTubeStartupSurfaceMotion null
+                    val handle = BackgroundPlaybackSession.activeHandle() ?: return@awaitYouTubeStartupSurfaceMotion null
+                    val view = AmbientVideoBackdrop.surface ?: return@awaitYouTubeStartupSurfaceMotion null
+                    val surface = view.holder.surface
+                    if (state.loading || session.replacingSource || session.backend != backend ||
+                        !session.playing || session.status.ended || !metadata.hasVideo ||
+                        metadata.source != "youtube" || metadata.mediaId != playback.videoId ||
+                        playback.startupStartedNs == 0L || !BackgroundPlaybackSession.owns(handle) ||
+                        !view.isAttachedToWindow || !view.isShown || view.rootView !== activity.window.decorView ||
+                        view.width <= 0 || view.height <= 0 || !surface.isValid || VideoFrameHold.frame != null) {
+                        return@awaitYouTubeStartupSurfaceMotion null
+                    }
+                    val output = when (handle) {
+                        is MpvPlaybackController -> {
+                            if (handle.startupTraceNs != playback.startupStartedNs || handle.audioOnly)
+                                return@awaitYouTubeStartupSurfaceMotion null
+                            handle.configuredVideoOutput() ?: return@awaitYouTubeStartupSurfaceMotion null
+                        }
+                        is VlcPlaybackController -> {
+                            if (handle.startupTraceNs != playback.startupStartedNs || handle.audioOnly)
+                                return@awaitYouTubeStartupSurfaceMotion null
+                            "vlc"
+                        }
+                        is Media3PlaybackHandle -> "media3"
+                        else -> return@awaitYouTubeStartupSurfaceMotion null
+                    }
+                    YouTubeStartupSurfaceTarget(handle, session.generation, view, surface,
+                        playback.startupStartedNs, output)
+                }
+                check(evidence.upperBoundMs >= 0)
+                val expectedOutput = when (mpvOutput) {
+                    "direct" -> "mediacodec_embed"
+                    "gpu" -> "gpu"
+                    "vulkan" -> "gpu-next / Vulkan"
+                    else -> null
+                }
+                check(expectedOutput == null || evidence.target.output == expectedOutput) {
+                    "Requested MPV $mpvOutput but observed ${evidence.target.output}"
+                }
+                // Validate composed screen motion as well, separately from the video buffer timing.
+                // This may complete later; never retroactively label the buffer timestamp as a display fence.
+                assertPlaybackVideoMoves(instrumentation, "$backend YouTube startup visual")
+                main {
+                    check(BackgroundPlaybackSession.owns(evidence.target.handle) &&
+                        BackgroundPlaybackSession.snapshot.value.generation == evidence.target.generation &&
+                        model.uiState.value.playback?.startupStartedNs == evidence.target.traceStartedNs) {
+                        "Startup owner changed before the composed-screen check"
+                    }
+                }
+                log("YOUTUBE_STARTUP_SURFACE_MOTION trace_ns=${evidence.target.traceStartedNs} " +
+                    "elapsed_upper_bound_ms=${evidence.upperBoundMs} backend=$backend " +
+                    "output=${evidence.target.output.replace(' ', '_')} composed_motion_verified=true")
+                if (startupOnly) return
             }
             await("requested renderer starts", 75_000) {
                 val s = BackgroundPlaybackSession.snapshot.value

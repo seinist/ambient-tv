@@ -176,6 +176,7 @@ internal class MpvPlaybackEngine(
     /** Shared with the controller so the UI thread can read it without the owner thread. */
     private val preparationState: com.ambient.tv.ui.player.PlaybackPreparationState =
         com.ambient.tv.ui.player.PlaybackPreparationState(),
+    private val startupTraceNs: Long = 0L,
 ) : PlaybackHandle, VideoPresentationTarget, com.ambient.tv.ui.player.SubtitleDelayTarget {
     init { check(android.os.Looper.myLooper() === workerHandler.looper) }
 
@@ -865,6 +866,8 @@ internal class MpvPlaybackEngine(
         ownerStep?.mark("initialize:mpv_initialize")
         val init = MpvNativeBridge.nativeInitialize(handle)
         check(init >= 0) { "mpv_initialize() failed: $init" }
+        com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "native_initialized", startupTraceNs,
+            "stage_ms=${(System.nanoTime() - startupConstructionAt) / 1_000_000}")
         if (audioOnly) {
             // Music must open even when no video plane is composed (background/visualizer).
             setProperty("vid", "no")
@@ -1060,6 +1063,8 @@ internal class MpvPlaybackEngine(
             setProperty("force-window", "yes")
             startupOpenedAt = System.nanoTime()
             startupRestartAt = startupOpenedAt
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "native_load_requested", startupTraceNs,
+                "native_open_ns=$startupOpenedAt reopen=$reopenGeneration")
             com.ambient.tv.ui.player.logPlaybackStartup("mpv", "initial_load_requested", startupConstructionAt,
                 "cache=$networkCacheEnabled readahead_s=${if (networkCacheEnabled) 20 else 0}")
             val requestedResume = deferredSeek.takeOpenPosition()
@@ -3605,6 +3610,10 @@ internal class MpvPlaybackEngine(
                     // A reload/reopen drops sub-add tracks; allow them to be added again.
                     externalSubtitleRequests.clear()
                     com.ambient.tv.ui.player.logPlaybackStartup("mpv", "file_loaded_event", startupOpenedAt)
+                    if (startupOpenedAt != 0L) {
+                        com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "native_file_loaded", startupTraceNs,
+                            "native_open_ns=$startupOpenedAt stage_ms=${(System.nanoTime() - startupOpenedAt) / 1_000_000} reopen=$reopenGeneration")
+                    }
                     startupOpenedAt = 0L
                     invalidateTracks()
                     sdrToHdr.reset()
@@ -3657,6 +3666,9 @@ internal class MpvPlaybackEngine(
                     // decoder/cache startup from the earlier FILE_LOADED event.
                     if (fileReady && startupRestartAt != 0L) {
                         com.ambient.tv.ui.player.logPlaybackStartup("mpv", "playback_restart_event", startupRestartAt)
+                        // Decoder/cache readiness only; not a Surface presentation callback.
+                        com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "native_playback_restart", startupTraceNs,
+                            "native_open_ns=$startupRestartAt stage_ms=${(System.nanoTime() - startupRestartAt) / 1_000_000} reopen=$reopenGeneration")
                         startupRestartAt = 0L
                     }
                 }
@@ -3784,6 +3796,8 @@ internal class MpvPlaybackEngine(
         ownerStep?.reopening("reopen:loadfile")
         startupOpenedAt = System.nanoTime()
         startupRestartAt = startupOpenedAt
+        com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "native_load_requested", startupTraceNs,
+            "native_open_ns=$startupOpenedAt reopen=$reopenGeneration")
         if (liveStream) command("loadfile", liveUrlOverride ?: playbackUrlForOpen(), "replace")
         else command("loadfile", playbackUrlForOpen(), "replace", "-1", "start=${com.ambient.tv.ui.player.rendererReopenPositionMs(false, resumePositionMs) / 1000.0}")
         awaitingPlaybackStart = true

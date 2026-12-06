@@ -491,6 +491,11 @@ class SmartTubeDeprecationPatchesTest(unittest.TestCase):
             self.assertIn("syncWithRetrofit(account, generation);", path.read_text())
             self.assertNotIn("Account selectedAccount = getSelectedAccount();", path.read_text())
         self.assertIn("authKey(getSelectedAccount())", paths[1].read_text())
+        sign_in = paths[1].read_text()
+        self.assertIn("ensureInitialAccountRestore();", sign_in)
+        self.assertIn("public synchronized void ensureInitialAccountRestore()", sign_in)
+        self.assertIn("if (!mInitialAccountRestoreDone) reloadStoredAccounts();", sign_in)
+        self.assertIn("mAccountManager.init();\n        mInitialAccountRestoreDone = true;", sign_in)
         self.assertIn("if (account != getSelectedAccount())", paths[2].read_text())
         for path in paths:
             raw = path.read_bytes()

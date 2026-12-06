@@ -917,6 +917,8 @@ private fun YouTubeSearchRow(youtubeItems: List<YouTubeItem>, onClick: (String) 
         LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
             items(youtubeItems, key = { it.videoId }) { item ->
                 var focused by remember(item.videoId) { mutableStateOf(false) }
+                com.ambient.tv.ui.youtube.YouTubeLocalPreparation(item.videoId,
+                    focused && !item.isChannel && !item.isUpcoming, item.isLive)
                 val cardShape = RoundedCornerShape(10.dp)
                 Surface(onClick = { onClick(item.videoId) }, colors = transparentSurfaceColors(), scale = noSurfaceScale(), shape = ClickableSurfaceDefaults.shape(shape = cardShape), modifier = initialFocusModifier((requestInitialFocus && item == youtubeItems.firstOrNull()) || initialKey == "search:youtube:${item.videoId}").width(250.dp).rowColumnFocusTarget(rowFocus, rowKey, "search:youtube:${item.videoId}").browseFocusTarget("search:youtube:${item.videoId}").mediaFocusMotion(focused).activateOnTvKey { onClick(item.videoId) }.onFocusChanged {
                     focused = it.isFocused

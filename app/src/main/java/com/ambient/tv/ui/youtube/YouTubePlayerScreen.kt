@@ -204,6 +204,14 @@ fun YouTubePlayerScreen(
             Triple(prefs.smartTubeNextUp, prefs.youtubeAutoplayNextEnabled, prefs.youtubeNextUpStillWatching)
         }.distinctUntilChanged()
     }.collectAsState(initial = Triple(prefs.smartTubeNextUp, prefs.youtubeAutoplayNextEnabled, prefs.youtubeNextUpStillWatching))
+    val successor = state.nextVideo
+    YouTubeLocalPreparation(
+        videoId = successor?.videoId,
+        eligible = !isTrailer && !state.loading && state.playback?.isLive == false &&
+            nextUpPreferences.first.enabled && nextUpPreferences.second &&
+            successor != null && !successor.isChannel && !successor.isUpcoming,
+        isLive = successor?.isLive == true,
+    )
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
     val channelOsd = state.channel?.takeIf { !isTrailer && onOpenChannel != null }?.let { channel ->
         YouTubeChannelOsd(
@@ -255,14 +263,20 @@ fun YouTubePlayerScreen(
                 isLive = playback.isLive, isTrailer = isTrailer)
             fun preferredRenderer(metadata: PlaybackMetadata): String =
                 com.ambient.tv.ui.player.preferredYouTubePlaybackRenderer(context, prefs.playbackBackendKey, metadata)
-            var rendererKey by remember(route) { mutableStateOf(
-                BackgroundPlaybackSession.snapshot.value.takeIf { it.metadata?.route == route }?.backend
+            val matchingSession = BackgroundPlaybackSession.snapshot.value.takeIf {
+                it.metadata?.route == route &&
+                    com.ambient.tv.ui.player.youtubePlaybackAccountEpoch(it.metadata) == playback.accountStateVersion
+            }
+            var rendererKey by remember(route, playback.accountStateVersion) { mutableStateOf(
+                matchingSession?.backend
+                    ?: playback.initialRendererPlan?.takeIf {
+                        it.validFor(prefs.rendererPolicyVersion(), profileMetadata.sourceWidth)
+                    }?.rendererKey
                     ?: preferredRenderer(profileMetadata)) }
-            var runtimeDimensions by remember(route) { mutableStateOf<Pair<Int, Int>?>(null) }
-            var rendererPinned by remember(route) { mutableStateOf(
-                BackgroundPlaybackSession.snapshot.value.metadata?.route == route) }
-            var runtimeProfileResolved by remember(route) { mutableStateOf(false) }
-            var resumePosition by remember(playback.videoId) { mutableLongStateOf(if (playback.isLive) 0L else playback.resumeMs) }
+            var runtimeDimensions by remember(route, playback.accountStateVersion) { mutableStateOf<Pair<Int, Int>?>(null) }
+            var rendererPinned by remember(route, playback.accountStateVersion) { mutableStateOf(matchingSession != null) }
+            var runtimeProfileResolved by remember(route, playback.accountStateVersion) { mutableStateOf(false) }
+            var resumePosition by remember(playback.videoId, playback.accountStateVersion) { mutableLongStateOf(if (playback.isLive) 0L else playback.resumeMs) }
             // Even a reused session, a renderer handoff or a late metadata update must not
             // reapply an old absolute clock to a sliding YouTube live window.
             val effectiveResumePosition = if (playback.isLive) 0L else resumePosition
@@ -339,6 +353,8 @@ fun YouTubePlayerScreen(
                 if (!com.ambient.tv.ui.player.currentPlayerRendererAvailability(profileMetadata).canSelect(effective)) return
                 BackgroundPlaybackSession.cancelResumeRewind()
                 val change = PlaybackBackendResolver.resolve(rendererKey) != PlaybackBackendResolver.resolve(effective)
+                if (change) com.ambient.tv.ui.player.logPlaybackStartup("youtube", "renderer_switch", playback.startupStartedNs,
+                    "from=${PlaybackBackendResolver.resolve(rendererKey).key} to=${PlaybackBackendResolver.resolve(effective).key}")
                 if (change) allowLateResume = false
                 if (change) resumePosition = com.ambient.tv.ui.player.rendererReopenPositionMs(playback.isLive,
                     com.ambient.tv.ui.player.rendererSwitchPositionMs(BackgroundPlaybackSession.currentStatus()?.positionMs, positionMs,
@@ -354,7 +370,9 @@ fun YouTubePlayerScreen(
                     runtimeDimensions = width to height
                     if (!runtimeProfileResolved) {
                         runtimeProfileResolved = true
-                        if (!rendererPinned) {
+                        // A known initial width already applied its profile before acquiring the decoder.
+                        // Only unknown/different resolution classes need a second profile lookup.
+                        if (!rendererPinned && youtubeNeedsRuntimeRendererProfile(profileMetadata.sourceWidth, width, isTrailer)) {
                             val selected = preferredRenderer(profileMetadata.copy(sourceWidth = width, sourceHeight = height))
                             if (PlaybackBackendResolver.resolve(selected) != PlaybackBackendResolver.resolve(rendererKey)) {
                                 switchRenderer(selected, BackgroundPlaybackSession.currentStatus()?.positionMs ?: resumePosition, false)
@@ -418,9 +436,9 @@ fun YouTubePlayerScreen(
             // them into the player and applies the subtitle mode, language and fallback settings.
             // Media3 reads the same captions from the MPD and needs no copies.
             val captionsNeeded = PlaybackBackendResolver.resolve(rendererKey) != PlaybackBackend.MEDIA3 && playback.captions.isNotEmpty()
-            var captionFiles by remember(playback.videoId) { mutableStateOf(emptyMap<String, String>()) }
-            var captionFilesDone by remember(playback.videoId) { mutableStateOf(false) }
-            LaunchedEffect(playback.videoId, captionsNeeded) {
+            var captionFiles by remember(playback.videoId, playback.accountStateVersion) { mutableStateOf(emptyMap<String, String>()) }
+            var captionFilesDone by remember(playback.videoId, playback.accountStateVersion) { mutableStateOf(false) }
+            LaunchedEffect(playback.videoId, playback.accountStateVersion, captionsNeeded) {
                 if (!captionsNeeded || captionFilesDone) return@LaunchedEffect
                 // Tracks appear as they finish (in load order), not only after the last download.
                 com.ambient.tv.youtube.YouTubeCaptionFiles.prepare(context, playback.videoId, playback.captions, playback.headers) {
@@ -481,7 +499,7 @@ fun YouTubePlayerScreen(
                 PlaybackBackend.VLC -> {
                     // googlevideo through the loopback relay (OkHttp, like Media3); see ChunkedStreamRelay.
                     val vlcSource = remember(externalPlayback) {
-                        com.ambient.tv.youtube.youtubeVlcSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId) }
+                        com.ambient.tv.youtube.youtubeVlcSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId, playback.startupStartedNs, playback.accountStateVersion) }
                     }
                     if (vlcSource != null) {
                         YouTubeVlcPlayback(
@@ -503,7 +521,7 @@ fun YouTubePlayerScreen(
                 }
                 PlaybackBackend.MPV -> {
                     val mpvSource = remember(externalPlayback) {
-                        com.ambient.tv.youtube.youtubeMpvSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId) }
+                        com.ambient.tv.youtube.youtubeMpvSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId, playback.startupStartedNs, playback.accountStateVersion) }
                     }
                     if (mpvSource != null) {
                         YouTubeMpvPlayback(
@@ -795,9 +813,9 @@ private fun YouTubeMedia3Playback(
     val startupAudioLanguage = remember(playback.adaptiveFormats, sponsorPrefs.playbackAudioLanguage) {
         com.ambient.tv.youtube.youtubeStartupAudioLanguage(playback.adaptiveFormats, sponsorPrefs.playbackAudioLanguage)
     }
-    val player = remember(playback.videoId, playback.uri, playback.headers, startPositionMs, audioPassthroughEnabled, streamTuning, refreshGeneration, startupAudioLanguage) {
+    val player = remember(playback.videoId, playback.uri, playback.headers, startPositionMs, audioPassthroughEnabled, streamTuning, refreshGeneration, startupAudioLanguage, playback.accountStateVersion) {
         BackgroundPlaybackSession.acquire(context, metadata, "media3",
-            listOf(playback.uri, playback.headers, startPositionMs, audioPassthroughEnabled, streamTuning, refreshGeneration)) {
+            listOf(playback.uri, playback.headers, startPositionMs, audioPassthroughEnabled, streamTuning, refreshGeneration, playback.accountStateVersion)) {
             val appContext = context.applicationContext
             // In the release gate like every player: after MPV/VLC, YouTube opens its stream only
             // once the previous player closed ("Vorheriger Player wird beendet…" on their side).
@@ -826,7 +844,7 @@ private fun YouTubeMedia3Playback(
                 streamUrlRenewer = { expired ->
                     val host = android.net.Uri.parse(expired).host.orEmpty()
                     if (host == "googlevideo.com" || host.endsWith(".googlevideo.com"))
-                        com.ambient.tv.youtube.YouTubeStreamRelay.renewer?.invoke(playback.videoId, expired)
+                        com.ambient.tv.youtube.YouTubeStreamRelay.renewer?.invoke(playback.videoId, expired, playback.accountStateVersion)
                     else null
                 },
             ).apply {
@@ -1399,6 +1417,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
         networkCache = true,
         audioSlaveUrl = audioUri,
         refreshToken = refreshGeneration,
+        startupTraceNs = playback.startupStartedNs,
     )
     if (controller == null) { LaunchedEffect(Unit) { onRenderer("media3", startPositionMs, false) }; return }
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
@@ -1409,22 +1428,16 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
     val panelOpen = panelNavigation.panel != UnifiedPlayerPanel.NONE
     val snapshot = rememberVlcPlaybackSnapshot(controller, controller.audioSession.performanceHint || controller.audioSession.showFpsOverlay)
     var playbackStarted by remember(controller) { mutableStateOf(false) }
-    LaunchedEffect(snapshot.isPlaying) {
-        if (snapshot.isPlaying && !playbackStarted) {
+    LaunchedEffect(controller, snapshot.isPlaying, playback.startupStartedNs) {
+        if (snapshot.isPlaying && !playbackStarted && controller.startupTraceNs == playback.startupStartedNs) {
             playbackStarted = true
-            com.ambient.tv.ui.player.logPlaybackStartup("youtube-vlc", "playing_observed", playback.startupStartedNs)
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube-vlc", "playing_observed", controller.startupTraceNs)
         }
     }
-    // Diagnostic-only polling; a Playing event alone does not prove a picture was displayed.
+    // Bounded diagnostic-only sampling, owned by the controller's original launch.
     LaunchedEffect(controller, playback.startupStartedNs) {
-        if (playback.startupStartedNs == 0L || (!com.ambient.tv.BuildConfig.DEBUG &&
-                !com.ambient.tv.diagnostics.DiagnosticLog.enabled)) return@LaunchedEffect
         repeat(200) {
-            if (!BackgroundPlaybackSession.owns(controller)) return@LaunchedEffect
-            if ((controller.runtimeStats()?.displayedPictures ?: 0) > 0) {
-                com.ambient.tv.ui.player.logPlaybackStartup("youtube-vlc", "first_picture_observed", playback.startupStartedNs)
-                return@LaunchedEffect
-            }
+            if (controller.observeStartupPicture(playback.startupStartedNs)) return@LaunchedEffect
             kotlinx.coroutines.delay(100)
         }
     }
@@ -1436,7 +1449,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
         if (!BackgroundPlaybackSession.owns(controller)) return@LaunchedEffect
         if (playback.isLive && onLiveSourceError()) return@LaunchedEffect
         val httpStatus = youtubeRejectedStreamHttpStatus(message)
-            ?: com.ambient.tv.youtube.YouTubeStreamRelay.takeTerminalHttpError(playback.videoId)
+            ?: com.ambient.tv.youtube.YouTubeStreamRelay.takeTerminalHttpError(playback.videoId, playback.accountStateVersion)
         if (httpStatus != null) {
             if (onStreamHttpError(httpStatus)) return@LaunchedEffect
             BackgroundPlaybackSession.stop()
@@ -1785,17 +1798,22 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
     // Only the first source of this video waits for that; a refreshed live URL opens directly,
     // so a recovery never tears the running controller down for a manifest round trip.
     val firstLiveUri = remember(playback.videoId) { playback.uri.takeIf { playback.isLive } }
+    val firstLiveGeneration = remember(playback.videoId) { refreshGeneration }
+    val resolveFirstLive = playback.isLive && com.ambient.tv.youtube.shouldResolveYouTubeLiveVariant(
+        firstLiveUri, playback.uri, firstLiveGeneration, refreshGeneration,
+    )
     var liveVariant by remember(playback.videoId) { mutableStateOf<String?>(null) }
-    if (firstLiveUri != null) LaunchedEffect(firstLiveUri) {
+    if (firstLiveUri != null && resolveFirstLive) LaunchedEffect(playback.videoId, firstLiveUri, firstLiveGeneration) {
+        val started = System.nanoTime()
         liveVariant = com.ambient.tv.youtube.resolveYouTubeLiveMpvUrl(firstLiveUri, playback.headers, preferences.youtubeMaxVideoHeight)
             .also { chosen ->
+                com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "hls_variant_ready", playback.startupStartedNs,
+                    "stage_ms=${(System.nanoTime() - started) / 1_000_000} single_variant=${chosen != firstLiveUri}")
                 if (chosen != firstLiveUri) com.ambient.tv.diagnostics.DiagnosticLog.info("playback", "YouTube live MPV: single HLS variant selected")
             }
-        // Diagnostics only, after the player already has its URL: how far back the playlist reaches.
-        liveVariant?.let { com.ambient.tv.youtube.logYouTubeLiveWindow(it, playback.headers) }
     }
     val openUri = when {
-        firstLiveUri == null || playback.uri != firstLiveUri -> playback.uri
+        !resolveFirstLive -> playback.uri
         else -> liveVariant ?: run {
             Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                 PlayerBufferingSpinner(visible = true)
@@ -1809,6 +1827,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
         videoOutputMode = preferences.mpvVideoOutputModeKey,
         networkCache = true,
         refreshToken = refreshGeneration,
+        startupTraceNs = playback.startupStartedNs,
     )
     if (controller == null) { LaunchedEffect(Unit) { onRenderer("media3", startPositionMs, false) }; return }
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
@@ -1819,10 +1838,20 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
     val panelOpen = panelNavigation.panel != UnifiedPlayerPanel.NONE
     val snapshot = rememberMpvPlaybackSnapshot(controller, controller.audioSession.performanceHint || controller.audioSession.showFpsOverlay)
     var playbackStarted by remember(controller) { mutableStateOf(false) }
-    LaunchedEffect(snapshot.isPlaying) {
-        if (snapshot.isPlaying && !playbackStarted) {
+    LaunchedEffect(controller, snapshot.isPlaying, playback.startupStartedNs) {
+        // An existing background controller is not a new native startup. Never attach
+        // its playing state to the trace of a later selection or a retained item.
+        if (snapshot.isPlaying && !playbackStarted && controller.startupTraceNs == playback.startupStartedNs) {
             playbackStarted = true
-            com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "playing_observed", playback.startupStartedNs)
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "playing_observed", controller.startupTraceNs)
+        }
+    }
+    // The optional DVR-window probe must not compete with the player's first CDN request.
+    // Wait for playback readiness, and run at most once for this controller's selected URL.
+    LaunchedEffect(controller, openUri, playbackStarted) {
+        if (playback.isLive && playbackStarted && com.ambient.tv.diagnostics.DiagnosticLog.verbose &&
+            BackgroundPlaybackSession.owns(controller)) {
+            com.ambient.tv.youtube.logYouTubeLiveWindow(openUri, playback.headers)
         }
     }
     // mpv reports no duration for many live HLS playlists although it can seek inside them.
@@ -1836,7 +1865,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
         if (!BackgroundPlaybackSession.owns(controller)) return@LaunchedEffect
         if (playback.isLive && onLiveSourceError()) return@LaunchedEffect
         val httpStatus = youtubeRejectedStreamHttpStatus(message)
-            ?: com.ambient.tv.youtube.YouTubeStreamRelay.takeTerminalHttpError(playback.videoId)
+            ?: com.ambient.tv.youtube.YouTubeStreamRelay.takeTerminalHttpError(playback.videoId, playback.accountStateVersion)
         if (httpStatus != null) {
             if (onStreamHttpError(httpStatus)) return@LaunchedEffect
             BackgroundPlaybackSession.stop()
@@ -2674,4 +2703,11 @@ private fun YouTubeStreamTuningControls(
         tuning.bufferKey,
     ) { key -> if (key != tuning.bufferKey) onChange(tuning.copy(bufferKey = key)) }
     Text(stringResource(R.string.player_youtube_stream_hint), style = MaterialTheme.typography.bodySmall)
+}
+
+/** A matching initial width has already applied the same source-local renderer policy. */
+internal fun youtubeNeedsRuntimeRendererProfile(initialWidth: Int?, actualWidth: Int, isTrailer: Boolean): Boolean {
+    if (isTrailer) return false
+    val actual = com.ambient.tv.data.local.VideoResolutionClass.key(actualWidth) ?: return false
+    return com.ambient.tv.data.local.VideoResolutionClass.key(initialWidth) != actual
 }

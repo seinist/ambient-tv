@@ -254,7 +254,9 @@ object BackgroundPlaybackSession {
             audioRedirects.once(streamKey)
     }
     private var subtitlePolicy = SubtitleSessionPolicy()
-    private var subtitleReplacementIdentity: Triple<String, String, String>? = null
+    private data class SubtitleReplacementIdentity(val route: String, val source: String, val mediaId: String, val accountEpoch: Long?)
+    private fun PlaybackMetadata.subtitleIdentity() = SubtitleReplacementIdentity(route, source, mediaId, youtubePlaybackAccountEpoch(this))
+    private var subtitleReplacementIdentity: SubtitleReplacementIdentity? = null
     private var subtitlePreferences: com.ambient.tv.data.local.AppPreferences? = null
     private var lastSubtitleCheck = 0L
     private val otherLiveSync = LiveSyncWatch()
@@ -425,11 +427,8 @@ object BackgroundPlaybackSession {
         DisplayPlaybackStartup.clearFor(previous)
         DisplaySwitchPlayIntent.cancel(previous)
         val replacementPlayIntent = current.wantsToPlay.takeIf { current.replacingSource }
-        val samePlayback = previous != null && current.metadata?.let { previousMetadata ->
-            previousMetadata.route == metadata.route &&
-                previousMetadata.source == metadata.source &&
-                previousMetadata.mediaId == metadata.mediaId
-        } == true
+        val previousMetadata = current.metadata
+        val samePlayback = previous != null && previousMetadata != null && sameVideoSettingsPlayback(previousMetadata, metadata)
         appContext = context.applicationContext
         if (previous != null) runBestEffort {
             TitleVideoSettingsStore.capture(context, current.metadata, previous, videoSettingsOverride)
@@ -459,9 +458,9 @@ object BackgroundPlaybackSession {
         // must release their video output before their engine is destroyed, otherwise the old
         // renderer can crash while its Surface is still owned by the persistent mini-player host.
         subtitlePreferences = videoImagePreferences(context)
-        val incomingSubtitleIdentity = Triple(metadata.route, metadata.source, metadata.mediaId)
+        val incomingSubtitleIdentity = metadata.subtitleIdentity()
         val sameLogicalReplacement = current.replacingSource && subtitleReplacementIdentity == incomingSubtitleIdentity
-        if (samePlayback) subtitlePolicy.replaceRenderer(previous, current.metadata.subtitleTracks)
+        if (samePlayback && previousMetadata != null) subtitlePolicy.replaceRenderer(previous, previousMetadata.subtitleTracks)
         else if (!sameLogicalReplacement) subtitlePolicy = SubtitleSessionPolicy()
         subtitleReplacementIdentity = null
         lastSubtitleCheck = 0L
@@ -514,14 +513,14 @@ object BackgroundPlaybackSession {
         created.applySubtitle(null)
         identity = key
         (created as? VideoPresentationTarget)?.applyVideoPresentation(mutableVideoPresentation.value)
-        if (samePlayback && previousStatus != null) {
+        if (samePlayback && previousStatus != null && previousMetadata != null) {
             // During a renderer hand-off the outgoing decoder may already report zero while the
             // newly created one carries the requested resume time. Preserve that request.
             val previousPositionMs = rendererSwitchPositionMs(previousStatus.positionMs, created.status().positionMs, previousZeroReady)
             created.restoreAfterRendererSwitch(
-                positionMs = ((if (current.metadata.timelineSeekToken != metadata.timelineSeekToken)
+                positionMs = ((if (previousMetadata.timelineSeekToken != metadata.timelineSeekToken)
                     metadata.timelineSeekMs ?: previousPositionMs
-                else previousPositionMs + current.metadata.timelineOffsetMs) - metadata.timelineOffsetMs).coerceAtLeast(0L),
+                else previousPositionMs + previousMetadata.timelineOffsetMs) - metadata.timelineOffsetMs).coerceAtLeast(0L),
                 playWhenReady = previousPlayIntent,
                 isLive = metadata.isLive,
             )
@@ -629,7 +628,7 @@ object BackgroundPlaybackSession {
         val status = previous?.status() ?: current.status
         val playIntent = playWhenReadyOverride ?: previous?.let { automaticHold || it.requestedPlayIntent() } ?: if (current.active) current.wantsToPlay else true
         if (previous != null) {
-            subtitleReplacementIdentity = current.metadata?.let { Triple(it.route, it.source, it.mediaId) }
+            subtitleReplacementIdentity = current.metadata?.subtitleIdentity()
             subtitlePolicy.replaceRenderer(previous, current.metadata?.subtitleTracks.orEmpty())
         }
         appContext?.let { context ->
