@@ -66,6 +66,8 @@ class SmartTubeEngine @Inject constructor(
     @Volatile private var initializedManager: Any? = null
     private val initLock = Any()
     private val playbackMetadata = YouTubePlaybackMetadataCache()
+    private var accountStateVersion = 0L // guarded by playbackFormatInfos
+    private var accountTransitions = 0 // guarded by playbackFormatInfos
     /**
      * Format infos of recently resolved streams, for history reports. MediaServiceCore caches
      * only the last loaded video; a report for any other video (the final position of the
@@ -300,20 +302,44 @@ class SmartTubeEngine @Inject constructor(
 
     /** Invalidate account-owned transient data at both sides of an identity transition. */
     private fun invalidateAccountPlaybackState() {
+        synchronized(playbackFormatInfos) {
+            accountStateVersion++
+            playbackFormatInfos.clear()
+        }
         playbackMetadata.clear()
-        synchronized(playbackFormatInfos) { playbackFormatInfos.clear() }
         synchronized(clickTrackingParams) { clickTrackingParams.clear() }
         clearRowContinuations()
         subscriptionOverrides.value = emptyMap()
         likeOverrides.clear()
     }
 
+    private fun beginAccountTransition() {
+        synchronized(playbackFormatInfos) { accountTransitions++ }
+        invalidateAccountPlaybackState()
+    }
+
+    private fun endAccountTransition() {
+        invalidateAccountPlaybackState()
+        synchronized(playbackFormatInfos) { accountTransitions-- }
+    }
+
+    private fun captureAccountState(): Long = synchronized(playbackFormatInfos) {
+        check(accountTransitions == 0) { context.getString(com.ambient.tv.R.string.youtube_stream_failed) }
+        accountStateVersion
+    }
+
+    private fun checkAccountState(expected: Long) = synchronized(playbackFormatInfos) {
+        check(accountTransitions == 0 && accountStateVersion == expected) {
+            context.getString(com.ambient.tv.R.string.youtube_stream_failed)
+        }
+    }
+
     suspend fun signOut() = io {
         clearAccountAttention()
-        invalidateAccountPlaybackState()
-        runBestEffort { signInDisposable?.call("dispose") }
-        signInDisposable = null
+        beginAccountTransition()
         try {
+            runBestEffort { signInDisposable?.call("dispose") }
+            signInDisposable = null
             val signIn = service("getSignInService")
             val accounts = ((signIn.call("getAccounts") as? Iterable<*>)?.filterNotNull()?.toList()).orEmpty()
                 .ifEmpty { listOfNotNull(signIn.call("getSelectedAccount")) }
@@ -329,7 +355,7 @@ class SmartTubeEngine @Inject constructor(
             check(signIn.callBool("isSigned") != true) { "SmartTube account is still signed in" }
         } finally {
             // Requests begun while the account was being removed must not be cached.
-            invalidateAccountPlaybackState()
+            endAccountTransition()
         }
     }
     /** Backup boundary for SmartTube's own persisted accounts. The opaque spec carries the
@@ -363,12 +389,12 @@ class SmartTubeEngine @Inject constructor(
         synchronized(initLock) {
             check(prefs.invokeCompatible("setMediaServiceAccountData", merged).invoked) { "SmartTube account storage unavailable" }
             val manager = initializedManager ?: return
-            invalidateAccountPlaybackState()
+            beginAccountTransition()
             try {
                 val signIn = checkNotNull(manager.call("getSignInService"))
                 check(signIn.invokeCompatible("reloadStoredAccounts").invoked) { "SmartTube account reload unavailable" }
             } finally {
-                invalidateAccountPlaybackState()
+                endAccountTransition()
             }
         }
     }
@@ -827,25 +853,29 @@ class SmartTubeEngine @Inject constructor(
     ): YouTubePlayback {
         // Direct launches (including linked-device commands) may never visit a browse screen.
         requestLocalPlaybackWarmup(isTrailer)
+        val accountVersion = captureAccountState()
         if (forceRefresh) playbackMetadata.invalidate(videoId)
         val cached = playbackMetadata.get(videoId)
         return prepareYouTubePlayback(cached,
             loadMetadata = { com.ambient.tv.util.suspendResult { metadata(videoId) }.getOrNull() },
-            loadStream = { resolvePlaybackStream(videoId, isTrailer, started, forceRefresh) },
+            loadStream = { resolvePlaybackStream(videoId, isTrailer, started, forceRefresh, accountVersion) },
         ).also {
+            checkAccountState(accountVersion)
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "prepared", started, "cached_metadata=${cached != null}")
         }
     }
 
     private suspend fun resolvePlaybackStream(
-        videoId: String, isTrailer: Boolean, started: Long, forceRefresh: Boolean,
+        videoId: String, isTrailer: Boolean, started: Long, forceRefresh: Boolean, accountVersion: Long,
     ): YouTubePlayback = withContext(Dispatchers.IO) {
         // Format lookup and manifest construction are independent of local SQL priming.
         val serviceStarted = System.nanoTime()
         val media = service("getMediaItemService", started)
         com.ambient.tv.ui.player.logPlaybackStartup("youtube", "service_ready", started,
             "stage_ms=${(System.nanoTime() - serviceStarted) / 1_000_000}")
+        checkAccountState(accountVersion)
         val candidate = loadPlayableFormatInfo(media, videoId, isTrailer, started, forceRefresh = forceRefresh)
+        checkAccountState(accountVersion)
         val info = candidate.info
         if (info.callBool("isLiveOffline") == true) {
             throw YouTubeLiveOfflineException(YouTubeLiveEvent(
@@ -930,7 +960,10 @@ class SmartTubeEngine @Inject constructor(
             // consume a source or resume point before this barrier completes.
             val progressStarted = System.nanoTime()
             youtubeAfterProgressReady(YouTubeLocalProgress::awaitReady) {
-                synchronized(playbackFormatInfos) { playbackFormatInfos[videoId] = info }
+                synchronized(playbackFormatInfos) {
+                    checkAccountState(accountVersion)
+                    playbackFormatInfos[videoId] = info
+                }
                 // Active broadcasts have a sliding clock, not a saved VOD resume position.
                 if (isLive) YouTubeLocalProgress.discardLive(videoId)
                 com.ambient.tv.ui.player.logPlaybackStartup("youtube", "progress_ready", started,
@@ -941,10 +974,12 @@ class SmartTubeEngine @Inject constructor(
 
     /** A fresh URL for the stream [expiredUrl] belonged to (same format and audio track). */
     suspend fun renewStreamUrl(videoId: String, expiredUrl: String): String? = io {
+        val accountVersion = captureAccountState()
         val media = service("getMediaItemService")
         val candidate = com.ambient.tv.util.suspendResult {
             loadPlayableFormatInfo(media, videoId, expiredUrl = expiredUrl)
         }.getOrNull() ?: return@io null
+        checkAccountState(accountVersion)
         youtubeRenewedUrl(expiredUrl, candidate.renewalUrls)?.takeIf { it != expiredUrl }.also { renewed ->
             com.ambient.tv.diagnostics.DiagnosticLog.log(
                 com.ambient.tv.diagnostics.DiagnosticLevel.INFO, "youtube-relay",
