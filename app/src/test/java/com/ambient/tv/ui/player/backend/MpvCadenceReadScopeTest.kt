@@ -51,6 +51,31 @@ class MpvCadenceReadScopeTest {
         scope.sample { assertEquals(5.0, scope.source()!!, 0.0) }
     }
 
+    @Test fun nestedReadCannotRepopulateAnInvalidatedPass() {
+        var allowed = true
+        var svpReads = 0
+        lateinit var scope: MpvCadenceReadScope<String>
+        scope = MpvCadenceReadScope(
+            { 24.0 }, { 24.0 }, { 60.0 },
+            {
+                svpReads++
+                if (svpReads == 1) {
+                    allowed = false
+                    scope.source()
+                    allowed = true
+                }
+                "svp-$svpReads"
+            },
+            { allowed },
+        )
+        scope.sample {
+            assertEquals("svp-1", scope.svp())
+            assertEquals("svp-2", scope.svp())
+            assertEquals("svp-2", scope.svp())
+        }
+        assertEquals(2, svpReads)
+    }
+
     @Test fun nullAndUnusedDemandAreNotQueriedTwiceOrSpeculatively() {
         var sourceReads = 0
         val scope = MpvCadenceReadScope<String>({ sourceReads++; null },

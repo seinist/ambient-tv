@@ -186,7 +186,7 @@ internal class MpvPlaybackEngine(
         readFiltered = ::readVideoFps,
         readDisplay = ::readDisplayFps,
         readSvp = ::readSvpState,
-        canShare = { !nativeCommandsBlocked() },
+        canShare = { !nativeCommandsBlocked() && !filterRetirementFailed && !retiringNative },
     )
 
     internal fun <T> sampleTelemetry(block: () -> T): T {

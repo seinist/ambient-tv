@@ -15,11 +15,13 @@ internal class MpvCadenceReadScope<S>(
     private class Cell<T>(private val read: () -> T) {
         private class Sample<T>(val value: T)
         private var sampled: Sample<T>? = null
-        fun get(share: Boolean): T {
-            if (!share) return read()
+        fun get(token: () -> Long?): T {
+            val before = token() ?: return read()
             val old = sampled
             if (old != null) return old.value
-            return read().also { sampled = Sample(it) }
+            // A nested SVP read can observe ownership loss and clear the whole pass.
+            // Do not repopulate it with a result that crossed that invalidation.
+            return read().also { if (token() == before) sampled = Sample(it) }
         }
         fun clear() { sampled = null }
     }
@@ -29,25 +31,28 @@ internal class MpvCadenceReadScope<S>(
     private val display = Cell(readDisplay)
     private val svp = Cell(readSvp)
     private var active = false
+    private var revision = 0L
+    private val currentToken = ::shareToken
 
     private fun clear() {
+        revision++
         source.clear()
         filtered.clear()
         display.clear()
         svp.clear()
     }
 
-    private fun share(): Boolean {
-        if (!active) return false
-        if (canShare()) return true
+    private fun shareToken(): Long? {
+        if (!active) return null
+        if (canShare()) return revision
         clear()
-        return false
+        return null
     }
 
-    fun source(): Double? = source.get(share())
-    fun filtered(): Double = filtered.get(share())
-    fun display(): Double? = display.get(share())
-    fun svp(): S? = svp.get(share())
+    fun source(): Double? = source.get(currentToken)
+    fun filtered(): Double = filtered.get(currentToken)
+    fun display(): Double? = display.get(currentToken)
+    fun svp(): S? = svp.get(currentToken)
 
     fun <T> sample(block: () -> T): T {
         check(!active) { "Nested MPV telemetry pass" }
