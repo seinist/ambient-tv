@@ -75,4 +75,26 @@ class MoonlightMotionTimersTest {
         runCurrent()
         assertEquals(1, elapsed.size)
     }
+
+    @Test fun delayedDispatchCannotEnterReplacementSessionMailbox() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val oldTimers = MoonlightMotionTimers()
+        val oldMailbox = MoonlightInputMailbox()
+        val replacement = MoonlightInputMailbox()
+        var elapsed: Job? = null
+        oldTimers.startIfAbsent(gyro, this, dispatcher, 10) { elapsed = it }
+        advanceTimeBy(10)
+        runCurrent()
+        val callback = checkNotNull(elapsed)
+        assertTrue(oldTimers.isCurrent(gyro, callback))
+        // Retire after the timer's first identity check but before its offer.
+        oldTimers.clear()
+        oldMailbox.close()
+        assertEquals(MoonlightInputMailbox.Offer.CLOSED, oldMailbox.offer(null) {
+            error("retired callback executed")
+        })
+        assertFalse(oldTimers.consume(gyro, callback))
+        assertEquals(0, replacement.depth())
+        assertNull(replacement.take())
+    }
 }
