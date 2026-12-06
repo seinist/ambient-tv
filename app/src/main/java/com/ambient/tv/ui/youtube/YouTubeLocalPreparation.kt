@@ -13,6 +13,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
@@ -34,11 +36,22 @@ internal fun YouTubeLocalPreparation(
     val context = LocalContext.current.applicationContext
     LaunchedEffect(owner, context, videoId, isLive) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            delay(400L)
-            suspendResult {
-                EntryPointAccessors.fromApplication(context, YouTubeLocalPreparationEntryPoint::class.java)
-                    .engine().prepareLocalPlaybackCandidate(videoId, isLive)
+            youtubePrepareAfterDwell {
+                suspendResult {
+                    EntryPointAccessors.fromApplication(context, YouTubeLocalPreparationEntryPoint::class.java)
+                        .engine().prepareLocalPlaybackCandidate(videoId, isLive)
+                }
             }
         }
     }
+}
+
+/** A cancelled focus/lifecycle must not start even local preparation after the dwell. */
+internal suspend fun youtubePrepareAfterDwell(
+    wait: suspend () -> Unit = { delay(400L) },
+    prepare: suspend () -> Unit,
+) {
+    wait()
+    currentCoroutineContext().ensureActive()
+    prepare()
 }
