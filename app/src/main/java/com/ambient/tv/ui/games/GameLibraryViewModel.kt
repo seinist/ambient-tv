@@ -46,7 +46,7 @@ import kotlinx.coroutines.ensureActive
 enum class GameLibraryScanPhase { FILES, NAME_DATABASES, MATCHING_NAMES, ARTWORK_PACKS, METADATA }
 
 data class GameLibraryUiState(
-    val games: List<GameLibraryBrowseCard> = emptyList(),
+    val games: List<LibraryGame> = emptyList(),
     val systems: List<String> = emptyList(),
     val folders: List<GameLibraryFolder> = emptyList(),
     val sources: List<FileSource> = emptyList(),
@@ -82,7 +82,11 @@ data class GameLibraryUiState(
     /** Names in each system's catalog, for the name database page. */
     val nameCatalogs: Map<String, Int> = emptyMap(),
     val nameCatalogsReady: Boolean = false,
-)
+    /** Local browse projection; RoMM retains its complete LibraryGame records. */
+    val localBrowseCards: List<GameLibraryBrowseCard>? = null,
+) {
+    val presentationGames: List<GameBrowseItem> get() = localBrowseCards ?: games
+}
 
 /** Folder operations belong to the library, not to whichever settings or browse route
  * happens to be visible. Leaving the settings page must not cancel an ongoing scan. */
@@ -198,7 +202,7 @@ class GameLibraryViewModel @Inject constructor(
                     var published = false
                     mutable.update {
                         published = it.error == null || (previousReadError != null && it.error == previousReadError)
-                        it.copy(games = emptyList(), section = request.read.query.section, query = request.read.query.search, ready = true,
+                        it.copy(localBrowseCards = emptyList(), section = request.read.query.section, query = request.read.query.search, ready = true,
                             error = if (published) message else it.error)
                     }
                     libraryReadError = message.takeIf { published }
@@ -224,12 +228,12 @@ class GameLibraryViewModel @Inject constructor(
         // Preserve the order of already visible IDs during enrichment. Names and
         // covers update in place; the final catalog refresh restores the selected sort.
         val displayGames = if (work.progress.value.scanning && sameSelection)
-            retainGameBrowseOrder(mutable.value.games, games) else games
+            retainGameBrowseOrder(mutable.value.localBrowseCards.orEmpty(), games) else games
         loadedGames = request.read to games
         loadedSystems = systemsRevision to systems
         val previousReadError = libraryReadError
         mutable.update { it.copy(
-            games = displayGames, section = request.read.query.section, query = request.read.query.search,
+            localBrowseCards = displayGames, section = request.read.query.section, query = request.read.query.search,
             systems = systems, folders = library.folders(), sources = files.sources(),
             view = request.view, gridColumns = request.gridColumns, listRows = request.listRows,
             titleStyle = request.read.titleStyle, sortKey = request.read.query.sort,
@@ -298,11 +302,13 @@ class GameLibraryViewModel @Inject constructor(
     internal suspend fun resolveBrowseGame(fileId: String): LibraryGame? {
         return try {
             library.browseGame(fileId).also { game ->
+                currentCoroutineContext().ensureActive()
                 if (game == null) showError(IllegalStateException("Game no longer in library"), R.string.game_error_library)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
             showError(error, R.string.game_error_library)
             null
         }

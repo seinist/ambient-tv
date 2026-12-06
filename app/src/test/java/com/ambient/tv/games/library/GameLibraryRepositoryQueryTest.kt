@@ -2288,8 +2288,8 @@ class GameLibraryRepositoryQueryTest {
             val first = model().also { firstOwner.put("games", it); it.section("snes") }
             priority.update(firstCard, "one", visible = true, focused = true)
             val displayed = withTimeout(10_000) { first.state.first { state ->
-                state.games.singleOrNull()?.coverPath?.let { File(it).isFile } == true
-            } }.games.single()
+                state.localBrowseCards.orEmpty().singleOrNull()?.coverPath?.let { File(it).isFile } == true
+            } }.localBrowseCards.orEmpty().single()
             val previousPath = displayed.coverPath!!
             assertEquals("Known game", displayed.title)
             assertEquals(listOf(reference), requests.toList())
@@ -2301,8 +2301,8 @@ class GameLibraryRepositoryQueryTest {
             priority.update(secondCard, "one", visible = true, focused = true)
             val second = model().also { secondOwner.put("games", it); it.section("snes") }
             val restored = withTimeout(10_000) { second.state.first { state ->
-                state.games.singleOrNull()?.coverPath?.let { it != previousPath && File(it).isFile } == true
-            } }.games.single()
+                state.localBrowseCards.orEmpty().singleOrNull()?.coverPath?.let { it != previousPath && File(it).isFile } == true
+            } }.localBrowseCards.orEmpty().single()
             assertEquals(listOf(reference, reference), requests.toList())
             assertEquals("Known game", restored.title)
             assertEquals(stored, library.metadata("one"))
@@ -2398,7 +2398,7 @@ class GameLibraryRepositoryQueryTest {
 
             model.favorite(library.game("01-valid")!!)
             val reloaded = withTimeout(10_000) { model.state.first { state ->
-                state.games.any { it.fileId == "01-valid" && it.favorite }
+                state.localBrowseCards.orEmpty().any { it.fileId == "01-valid" && it.favorite }
             } }
             assertEquals(warning, reloaded.error)
 
@@ -2428,7 +2428,7 @@ class GameLibraryRepositoryQueryTest {
             model.section("snes")
             val loaded = withTimeout(10_000) { model.state.first { it.ready } }
             assertNull(loaded.error)
-            assertEquals(listOf("one"), loaded.games.map { it.fileId })
+            assertEquals(listOf("one"), loaded.localBrowseCards.orEmpty().map { it.fileId })
             val reads = library.readQueryCount
             assertEquals(1L, reads)
 
@@ -2442,7 +2442,7 @@ class GameLibraryRepositoryQueryTest {
             assertEquals(reads, library.readQueryCount)
 
             model.query("missing")
-            val searched = withTimeout(10_000) { model.state.first { it.query == "missing" && it.games.isEmpty() } }
+            val searched = withTimeout(10_000) { model.state.first { it.query == "missing" && it.localBrowseCards.orEmpty().isEmpty() } }
             assertNull(searched.error)
             assertEquals(reads + 1, library.readQueryCount)
         } finally {

@@ -205,7 +205,7 @@ fun GameLibraryScreen(
     val sourcesById = remember(state.sources) { state.sources.associateBy { it.id } }
     // The repository returns just this section/search in final order, off the UI thread.
     val sectionReady = state.section == selectedSection && state.ready
-    val games = state.games.takeIf { sectionReady }.orEmpty()
+    val games = state.localBrowseCards.takeIf { sectionReady }.orEmpty()
     // Only the explicit activation hydrates a full ROM record. A changed selection or
     // disposed route must never open the result of an obsolete asynchronous lookup.
     val activationIdentity = listOf(selectedSection, searchText, state.query, state.titleStyle, state.sortKey, state.sortDescending)
@@ -218,7 +218,9 @@ fun GameLibraryScreen(
             if (latestActivationIdentity == accepted) callback(game)
         }
     }
-    LaunchedEffect(activationIdentity) { openGameJob?.cancel() }
+    DisposableEffect(activationIdentity) {
+        onDispose { openGameJob?.cancel() }
+    }
     val focusSection = selectedSection
     val gamePositions = remember(games) { gameBrowsePositionIndex(games) { it.fileId } }
     fun rememberFocus(id: String?) {
