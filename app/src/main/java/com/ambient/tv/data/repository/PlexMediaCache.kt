@@ -113,7 +113,7 @@ open class PlexMediaCache @Inject constructor() {
     suspend fun <T> withGeneration(block: suspend CoroutineScope.() -> Result<T>): Result<T> {
         val foreground = kotlinx.coroutines.currentCoroutineContext()[com.ambient.tv.data.browse.SpeculativeRequest.Key] == null && requestGeneration.get() == null
         if (foreground) {
-            com.ambient.tv.data.browse.BrowseWorkBudget.foregroundRequests.incrementAndGet()
+            com.ambient.tv.data.browse.BrowseWorkBudget.beginForegroundRequest()
             com.ambient.tv.data.browse.BrowseWorkBudget.speculativeJob?.cancel()
         }
         try {
@@ -128,7 +128,7 @@ open class PlexMediaCache @Inject constructor() {
                 }
             }
         } finally {
-            if (foreground) com.ambient.tv.data.browse.BrowseWorkBudget.foregroundRequests.decrementAndGet()
+            if (foreground) com.ambient.tv.data.browse.BrowseWorkBudget.endForegroundRequest()
         }
     }
 

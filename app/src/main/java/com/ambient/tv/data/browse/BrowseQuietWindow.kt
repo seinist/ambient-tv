@@ -1,7 +1,13 @@
 package com.ambient.tv.data.browse
 
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -9,6 +15,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal class BrowseQuietWindow(private val nowMs: () -> Long) {
     val scrolling = AtomicInteger()
     private val changes = MutableStateFlow(0L)
+    val revisions: StateFlow<Long> get() = changes
     @Volatile private var lastInputMs = 0L
 
     @Synchronized fun interact() {
@@ -16,8 +23,44 @@ internal class BrowseQuietWindow(private val nowMs: () -> Long) {
         changes.value += 1
     }
 
+    /** Signal a non-input state transition without extending the navigation quiet window. */
+    @Synchronized fun signal() {
+        changes.value += 1
+    }
+
     fun recentlyInteracting(quietMs: Long): Boolean =
         scrolling.get() > 0 || nowMs() - lastInputMs < quietMs
+
+    private fun quietDelayMs(quietMs: Long): Long? =
+        if (scrolling.get() > 0) null else (quietMs - (nowMs() - lastInputMs)).coerceAtLeast(0L)
+
+    /**
+     * Wait for optional-work admission. Only subscribe while someone is waiting; a new
+     * activity/priority/owner event cancels the outstanding quiet deadline immediately.
+     * Consumers must recheck their authority before starting work after a suspension.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun awaitAdmission(
+        quietMs: Long,
+        externalChanges: Flow<Boolean>,
+        override: Flow<Boolean>,
+        ready: () -> Boolean,
+        unrestricted: () -> Boolean = { false },
+    ) {
+        require(quietMs >= 0L)
+        combine(revisions, externalChanges, override) { _, _, bypass -> bypass }
+            .transformLatest { bypass ->
+                if (bypass || unrestricted()) {
+                    emit(Unit)
+                } else if (ready()) {
+                    val remaining = quietDelayMs(quietMs)
+                    if (remaining != null) {
+                        if (remaining > 0L) delay(remaining)
+                        if (ready() && !recentlyInteracting(quietMs)) emit(Unit)
+                    }
+                }
+            }.first()
+    }
 
     /** The maximum wait is per pending publication, not restarted by continued input. */
     suspend fun await(quietMs: Long, maxWaitMs: Long) {

@@ -8,6 +8,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -62,8 +65,15 @@ class BrowseLoadCoordinatorTest {
     }
 
     @Test fun aVisibleConsumerPromotesIdleWaitingBackgroundWork() = runBlocking {
-        var idle = false
-        val scheduler = BrowseLoadScheduler(maxConcurrent = 1) { idle }
+        val idle = MutableStateFlow(false)
+        val scheduler = BrowseLoadScheduler(
+            maxConcurrent = 1,
+            idle = { idle.value },
+            awaitBackgroundAdmission = { priority ->
+                combine(idle, priority) { ready, demand -> ready || demand != BrowseLoadPriority.BACKGROUND }
+                    .first { it }
+            },
+        )
         val background = async(start = CoroutineStart.UNDISPATCHED) {
             scheduler.load("same-key", BrowseLoadPriority.BACKGROUND) { "promoted" }
         }
@@ -73,6 +83,67 @@ class BrowseLoadCoordinatorTest {
         assertEquals("promoted", withTimeout(2_000) { visible.await() })
         assertEquals("promoted", withTimeout(2_000) { background.await() })
         assertEquals(0, scheduler.inFlightCount)
+    }
+
+    @Test fun promotedQueuedHomeUsesReservedVisibleSlotWithoutWaitingForRelease() = runBlocking {
+        val scheduler = BrowseLoadScheduler(maxConcurrent = 2)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val active = async(start = CoroutineStart.UNDISPATCHED) {
+            scheduler.load("active-home", BrowseLoadPriority.HOME) {
+                started.complete(Unit)
+                release.await()
+            }
+        }
+        started.await()
+        val queued = async(start = CoroutineStart.UNDISPATCHED) {
+            scheduler.load("queued-home", BrowseLoadPriority.HOME) { "promoted" }
+        }
+        val visible = async(start = CoroutineStart.UNDISPATCHED) {
+            scheduler.load<String>("queued-home", BrowseLoadPriority.VISIBLE) { error("duplicate") }
+        }
+        try {
+            assertEquals("promoted", withTimeout(2_000) { visible.await() })
+            assertEquals("promoted", withTimeout(2_000) { queued.await() })
+            org.junit.Assert.assertFalse(active.isCompleted)
+        } finally {
+            release.complete(Unit)
+            active.await()
+        }
+    }
+
+    @Test fun backgroundResumesOnIdleEventAndRechecksAdmissionAfterQueueing() = runBlocking {
+        val idle = MutableStateFlow(true)
+        val scheduler = BrowseLoadScheduler(
+            maxConcurrent = 1,
+            idle = { idle.value },
+            awaitBackgroundAdmission = { priority ->
+                combine(idle, priority) { ready, demand -> ready || demand != BrowseLoadPriority.BACKGROUND }
+                    .first { it }
+            },
+        )
+        val occupied = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val active = async(start = CoroutineStart.UNDISPATCHED) {
+            scheduler.load("active", BrowseLoadPriority.VISIBLE) {
+                occupied.complete(Unit)
+                release.await()
+            }
+        }
+        occupied.await()
+        val background = async(start = CoroutineStart.UNDISPATCHED) {
+            scheduler.load("background", BrowseLoadPriority.BACKGROUND) { "done" }
+        }
+        idle.value = false
+        release.complete(Unit)
+        active.await()
+        val visible = async(start = CoroutineStart.UNDISPATCHED) {
+            scheduler.load("visible", BrowseLoadPriority.VISIBLE) { "ready" }
+        }
+        assertEquals("ready", withTimeout(2_000) { visible.await() })
+        org.junit.Assert.assertFalse(background.isCompleted)
+        idle.value = true
+        assertEquals("done", withTimeout(2_000) { background.await() })
     }
 
     @Test fun coldStartHomeRequestsCannotOccupyTheLastVisibleSlot() = runBlocking {
@@ -99,7 +170,11 @@ class BrowseLoadCoordinatorTest {
     }
 
     @Test fun idleWaitingBackgroundNeverOccupiesTheVisiblePermit() = runBlocking {
-        val scheduler = BrowseLoadScheduler(maxConcurrent = 1) { false }
+        val scheduler = BrowseLoadScheduler(
+            maxConcurrent = 1,
+            idle = { false },
+            awaitBackgroundAdmission = { priority -> priority.first { it != BrowseLoadPriority.BACKGROUND } },
+        )
         val background = async(start = CoroutineStart.UNDISPATCHED) {
             scheduler.load("background-only", BrowseLoadPriority.BACKGROUND) {
                 error("Idle-waiting work should never run")

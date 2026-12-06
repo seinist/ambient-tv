@@ -4,19 +4,48 @@ import android.os.SystemClock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 /** Input cancels speculative work immediately. No decoder or UI object belongs in this budget. */
 object BrowseWorkBudget {
-    @Volatile var foreground = false
     private val quietWindow = BrowseQuietWindow(SystemClock::elapsedRealtime)
+    @Volatile var foreground = false
+        set(value) {
+            if (field == value) return
+            field = value
+            quietWindow.signal()
+        }
     @Volatile var speculativeJob: Job? = null
     @Volatile var musicPlaying = false
+        set(value) {
+            if (field == value) return
+            field = value
+            quietWindow.signal()
+        }
     val scrolling = quietWindow.scrolling
-    val foregroundRequests = java.util.concurrent.atomic.AtomicInteger()
+    private val foregroundRequests = java.util.concurrent.atomic.AtomicInteger()
+
+    fun beginForegroundRequest() {
+        foregroundRequests.incrementAndGet()
+        quietWindow.signal()
+    }
+
+    fun endForegroundRequest() {
+        foregroundRequests.decrementAndGet()
+        quietWindow.signal()
+    }
+
+    fun onGameOwnershipChanged() = quietWindow.signal()
+
     fun interact() {
         quietWindow.interact()
         speculativeJob?.cancel()
@@ -67,10 +96,37 @@ object BrowseWorkBudget {
         }
     }
 
-    fun idle(): Boolean = foreground && !recentlyInteracting(1_500L) &&
+    private fun idleExceptNavigation(): Boolean = foreground &&
         foregroundRequests.get() == 0 && !musicPlaying &&
         !com.ambient.tv.ui.gamepad.GameInputRouting.active &&
         !com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active
+
+    fun idle(): Boolean = idleExceptNavigation() && !recentlyInteracting(1_500L)
+
+    /** Optional work waits on ownership changes, input deadlines, or an explicit promotion. */
+    internal suspend fun awaitIdleOr(
+        override: Flow<Boolean> = flowOf(false),
+        allowWhenBackground: Boolean = false,
+    ) {
+        if (idle() || (allowWhenBackground && !foreground)) return
+        quietWindow.awaitAdmission(
+            quietMs = 1_500L,
+            externalChanges = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot
+                .map { it.active }.distinctUntilChanged(),
+            override = override,
+            ready = ::idleExceptNavigation,
+            unrestricted = { allowWhenBackground && !foreground },
+        )
+    }
+
+    /** Preserve the disk debounce, but wake immediately on a flush or Activity stop. */
+    internal suspend fun awaitForegroundWriteDebounce(flushing: Flow<Boolean>) {
+        if (!foreground) return
+        withTimeoutOrNull(1_500L) {
+            combine(quietWindow.revisions, flushing) { _, flush -> flush || !foreground }
+                .first { it }
+        }
+    }
 }
 
 object SpeculativeRequest : AbstractCoroutineContextElement(Key) {

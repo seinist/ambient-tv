@@ -23,7 +23,8 @@ class MetadataPrefetcher @Inject constructor(private val repository: MediaReposi
         scope.launch {
             for (ignored in signal) {
                 while (true) {
-                    while (!BrowseWorkBudget.idle()) delay(500)
+                    if (synchronized(pending) { pending.isEmpty() }) break
+                    BrowseWorkBudget.awaitIdleOr()
                     val next = synchronized(pending) {
                         pending.entries.firstOrNull()?.let { it.key to pending.remove(it.key)!! }
                     } ?: break

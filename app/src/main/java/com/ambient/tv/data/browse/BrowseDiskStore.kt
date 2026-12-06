@@ -12,6 +12,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Bounded, disposable display data. Neither credentials nor playback sources belong here. */
 @Singleton
@@ -30,7 +31,7 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
     private val pending = linkedMapOf<Pair<String, String>, Pending>()
     private val signal = Channel<Unit>(Channel.CONFLATED)
     /** Set by [flush]: write queued snapshots now instead of waiting for an idle foreground. */
-    @Volatile private var flushing = false
+    private val flushing = MutableStateFlow(false)
 
     init {
         scope.launch {
@@ -38,17 +39,14 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                 // Debounce foreground writes so UI/rendering stay responsive. If the app
                 // backgrounds during the debounce, flush queued Home snapshots promptly
                 // before Android has a chance to reclaim this process.
-                var waitedMs = 0L
-                while (!flushing && BrowseWorkBudget.foreground && waitedMs < 1_500L) {
-                    delay(250)
-                    waitedMs += 250
-                }
-                while (!flushing && BrowseWorkBudget.foreground && !BrowseWorkBudget.idle()) delay(500)
+                if (synchronized(pending) { pending.isEmpty() }) continue
+                BrowseWorkBudget.awaitForegroundWriteDebounce(flushing)
+                BrowseWorkBudget.awaitIdleOr(flushing, allowWhenBackground = true)
                 while (true) {
                     val next = synchronized(pending) {
                         pending.entries.firstOrNull()?.let { pending.remove(it.key) }
                     }
-                    if (next == null) { flushing = false; break }
+                    if (next == null) { flushing.value = false; break }
                     if (!next.valid()) continue
                     try {
                         checkBrowseWriteBudget()
@@ -80,7 +78,7 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                         prune()
                     } catch (_: BrowseWritePaused) {
                         // Back in the foreground: the normal idle wait applies again.
-                        flushing = false
+                        flushing.value = false
                         // Rollback has already restored the old entry. Never overwrite a newer queued snapshot.
                         synchronized(pending) {
                             if (pending.size < 256) pending.putIfAbsent(next.scope to next.key, next)
@@ -92,7 +90,7 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                     }
                     // Yield between entries; encoding and SQLite never execute on the main thread.
                     delay(25)
-                    if (!flushing && BrowseWorkBudget.foreground && !BrowseWorkBudget.idle()) {
+                    if (!flushing.value && BrowseWorkBudget.foreground && !BrowseWorkBudget.idle()) {
                         signal.trySend(Unit)
                         break
                     }
@@ -115,7 +113,7 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
      */
     fun flush() {
         if (synchronized(pending) { pending.isEmpty() }) return
-        flushing = true
+        flushing.value = true
         signal.trySend(Unit)
     }
 
