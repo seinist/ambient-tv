@@ -239,7 +239,15 @@ bool RewindBuffer::push(const uint8_t* data, size_t size, uint64_t frameSpan) {
         return true;
     }
 
-    const size_t compressedSize = size == latestSize ? encodedSize(data, size) : latestSize;
+    // A completely unchanged snapshot still represents a new instant. Reuse
+    // the anchor and emit the same single zero-run header without walking the
+    // state word by word twice or copying identical bytes back into the anchor.
+    // Mixed and size-changing snapshots keep the original codec and raw fallback.
+    const bool identical = size == latestSize && std::memcmp(latest.get(), data, size) == 0;
+    const uint64_t unchangedHeader = identical
+        ? static_cast<uint64_t>(size / WORD_BYTES + (size % WORD_BYTES != 0)) << 1 : 0;
+    const size_t compressedSize = identical ? std::min(size, varintSize(unchangedHeader))
+        : size == latestSize ? encodedSize(data, size) : latestSize;
     const bool raw = compressedSize >= latestSize;
     const size_t length = raw ? latestSize : compressedSize;
     while (recordCount != 0 &&
@@ -252,11 +260,12 @@ bool RewindBuffer::push(const uint8_t* data, size_t size, uint64_t frameSpan) {
     if (index >= recordCapacity) index -= recordCapacity;
     records[index] = Record{writeOffset, length, latestSize, frameSpan, raw};
     if (raw) writeBytes(latest.get(), latestSize);
+    else if (identical) writeVarint(unchangedHeader);
     else encode(data, size);
     usedBytes += length;
     historyFrames += frameSpan;
     ++recordCount;
-    std::memcpy(latest.get(), data, size);
+    if (!identical) std::memcpy(latest.get(), data, size);
     latestSize = size;
     return true;
 }
