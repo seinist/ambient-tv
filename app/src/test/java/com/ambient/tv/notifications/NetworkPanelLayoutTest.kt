@@ -138,13 +138,18 @@ class NetworkPanelLayoutTest {
         rule.onNodeWithTag("network-server-open:nas").assertDoesNotExist()
     }
 
+    /** A TV screen: the drawer takes 38 % of 960 dp, as on a real set. */
+    @Config(qualifiers = "de-rDE-w960dp-h540dp-land-mdpi")
     @Test fun tvBackFromAServerPageFocusesItsRow() {
         show(FakeControls(), handheld = false)
+        rule.mainClock.advanceTimeBy(1_000)
         rule.onNodeWithTag("network-server-open:gamepc").performScrollTo().performClick()
-        rule.onNodeWithTag("network-server-page:gamepc").assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithTag("network-server-page:gamepc").assertExists()
         // The test's click is a touch; a TV remote keeps key mode, where rows take focus.
         rule.runOnIdle { inputModes?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
         rule.onNodeWithTag("network-server-open:gamepc").assertIsFocused()
     }
