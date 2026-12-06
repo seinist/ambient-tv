@@ -117,6 +117,30 @@ public final class LocalAudioWorkerCheck {
         System.out.println("PASS: fixed direct output pool, backpressure, reuse and held-buffer ownership");
     }
 
+    private static void idleOutputPolling(Format format) throws Exception {
+        LocalAudioDecoder decoder=new LocalAudioDecoder("eac3",format,2,false);
+        try {
+            // No packet has been queued: repeated empty polls must not notify
+            // the sleeping worker. ThreadInfo counts actual Object.wait entries.
+            java.lang.management.ThreadMXBean threads=java.lang.management.ManagementFactory.getThreadMXBean();
+            java.lang.reflect.Field field=LocalAudioDecoder.class.getDeclaredField("worker");
+            field.setAccessible(true);
+            Thread worker=(Thread)field.get(decoder);
+            long deadline=System.nanoTime()+2000000000L;
+            while(worker.getState()!=Thread.State.WAITING && System.nanoTime()<deadline) Thread.sleep(1);
+            if(worker.getState()!=Thread.State.WAITING) throw new AssertionError("Worker never became idle");
+            long before=threads.getThreadInfo(worker.getId()).getWaitedCount();
+            for(int i=0;i<64;i++) {
+                if(decoder.dequeueOutputBuffer()!=null) throw new AssertionError("Unexpected idle output");
+                Thread.sleep(2);
+            }
+            long after=threads.getThreadInfo(worker.getId()).getWaitedCount();
+            // Allow incidental JVM spurious wakeups, but not poll-driven churn.
+            if(after-before>4) throw new AssertionError("Empty polls woke local decoder: "+(after-before));
+        } finally { decoder.release(); }
+        System.out.println("PASS: empty output polling leaves idle decoder asleep");
+    }
+
     private static void workerCapacity(Format format) throws Exception {
         LocalAudioDecoder[] decoders=new LocalAudioDecoder[4];
         try {
@@ -141,6 +165,7 @@ public final class LocalAudioWorkerCheck {
         byte[] input=Files.readAllBytes(Paths.get(args[0]));
         Format format=new Format.Builder().setSampleMimeType("audio/eac3").setChannelCount(6).setSampleRate(48000).build();
         workerCapacity(format);
+        idleOutputPolling(format);
         pcmSeekSuffix(input,format);
         pooledOutputOwnership(input,format);
         LocalAudioDecoder decoder=new LocalAudioDecoder("eac3",format,6,true);
