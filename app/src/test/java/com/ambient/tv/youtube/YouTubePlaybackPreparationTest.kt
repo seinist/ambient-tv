@@ -19,6 +19,54 @@ class YouTubePlaybackPreparationTest {
     private fun stream(live: Boolean = false) = YouTubePlayback("video", "SmartTube", uri = "https://fixture.invalid/video.mpd", isLive = live)
     private fun metadata(id: String = "video") = YouTubeMetadata(id, "Title", durationMs = 120_000, percentWatched = 25)
 
+    @Test fun networkPreparationCanFinishWhileProgressStoreIsSuspended() = runBlocking {
+        val networkReady = CompletableDeferred<Unit>()
+        val sqlReady = CompletableDeferred<Unit>()
+        val published = CompletableDeferred<YouTubePlayback>()
+        val id = "prepare-suspended-sql-resume"
+        val loader = launch {
+            val result = prepareYouTubePlayback(null, { null }, {
+                val resolved = stream().copy(videoId = id, durationMs = 120_000)
+                networkReady.complete(Unit)
+                youtubeAfterProgressReady({ sqlReady.await() }) { resolved }
+            })
+            published.complete(result)
+        }
+        try {
+            withTimeout(2000) { networkReady.await() }
+            assertFalse(published.isCompleted)
+            YouTubeLocalProgress.observeRemote(id, 40)
+            sqlReady.complete(Unit)
+            assertEquals(48_000L, withTimeout(2000) { published.await() }.resumeMs)
+        } finally {
+            loader.cancel()
+            loader.join()
+        }
+    }
+
+    @Test fun cancelledOrFailedProgressBarrierDoesNotCommitLiveState() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        var committed = false
+        val loader = launch {
+            youtubeAfterProgressReady({ entered.complete(Unit); awaitCancellation() }) {
+                committed = true
+            }
+        }
+        withTimeout(2000) { entered.await() }
+        loader.cancel()
+        loader.join()
+        assertFalse(committed)
+        try {
+            youtubeAfterProgressReady({ throw IllegalStateException("SQL failed") }) {
+                committed = true
+            }
+            fail("Expected readiness failure")
+        } catch (error: IllegalStateException) {
+            assertEquals("SQL failed", error.message)
+        }
+        assertFalse(committed)
+    }
+
     @Test fun cachedDetailStartsWithoutAnotherMetadataRequestAndRetainsResume() = runBlocking {
         val result = prepareYouTubePlayback(metadata(), { error("Duplicate metadata request") }, { stream() })
         assertEquals("Title", result.title); assertEquals(30_000L, result.resumeMs)
