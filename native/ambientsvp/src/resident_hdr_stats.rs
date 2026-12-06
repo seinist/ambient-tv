@@ -326,6 +326,8 @@ pub(super) struct StatsJob{
     // CPU-only scratch follows the fence-retired statistics job. It is never
     // used as a Vulkan resource or shared with another in-flight job.
     config_scratch:Vec<u32>,
+    #[cfg(test)]
+    pub(super) descriptor_write_count:usize,
 }
 impl Drop for StatsJob{
     fn drop(&mut self){unsafe{self.device.destroy_descriptor_pool(self.pool,None);}}
@@ -393,7 +395,9 @@ impl StatsJob{
             Self{device:core.device.clone(),pool:vk::DescriptorPool::null(),hist,summary,scene_hist,windows:windows.to_vec(),
                 pipelines,set:vk::DescriptorSet::null(),tracking:tracking.is_some(),affine:tracking.is_some_and(|t|t.2),
                 scanlines:has_spans&&!static_spans,width:core.width,height:core.height,step:core.tuning.map_or(16,super::ResidentTuning::step),dispatch_tracking,
-                config_scratch:Vec::new()}
+                config_scratch:Vec::new(),
+                #[cfg(test)]
+                descriptor_write_count:0}
         };
         let config=reset_config_scratch(&mut s.config_scratch,STRIDE*windows.len()+span_words);
         for (i,w) in windows.iter().enumerate(){
@@ -425,7 +429,8 @@ impl StatsJob{
             let sizes=[
                 vk::DescriptorPoolSize::default().ty(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(1),
                 vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(4)];
-            if s.pool==vk::DescriptorPool::null(){
+            let fresh=s.pool==vk::DescriptorPool::null();
+            if fresh{
                 s.pool=s.device.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes),None).map_err(err)?;
                 s.set=s.device.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(s.pool)
                     .set_layouts(&[s.pipelines.collect.set])).map_err(err)?[0];
@@ -435,13 +440,20 @@ impl StatsJob{
             let o=[vk::DescriptorBufferInfo::default().buffer(s.summary.buffer).range(s.summary.size)];
             let motion=[vk::DescriptorBufferInfo::default().buffer(field).range(core.field_size)];
             let lut=[vk::DescriptorBufferInfo::default().buffer(s.pipelines.pq.buffer).range(s.pipelines.pq.size)];
-            s.device.update_descriptor_sets(&[
+            // A recycled job keeps its own descriptor set, histogram, summary and
+            // the same Arc-owned PQ table. Only the borrowed output and motion
+            // resources may have changed. Rewrite those unconditionally.
+            let writes=[
                 vk::WriteDescriptorSet::default().dst_set(s.set).dst_binding(0).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&image),
+                vk::WriteDescriptorSet::default().dst_set(s.set).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&motion),
                 vk::WriteDescriptorSet::default().dst_set(s.set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&h),
                 vk::WriteDescriptorSet::default().dst_set(s.set).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&o),
-                vk::WriteDescriptorSet::default().dst_set(s.set).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&motion),
                 vk::WriteDescriptorSet::default().dst_set(s.set).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&lut),
-            ],&[]);
+            ];
+            let count=if fresh{writes.len()}else{2};
+            s.device.update_descriptor_sets(&writes[..count],&[]);
+            #[cfg(test)]
+            {s.descriptor_write_count=count;}
         }
         Ok(s)
     }

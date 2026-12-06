@@ -3420,7 +3420,11 @@ mod gpu_tests{
                     Some(entry.static_fn().get_instance_proc_addr),pw,ph,3);
                 assert!(!engine.is_null());
                 let input=image(&d,&props,pw,ph,vk::Format::R16G16B16A16_SFLOAT,src);
-                let output=image(&d,&props,pw,ph,vk::Format::R16G16B16A16_SFLOAT,out);
+                // The recycled statistics descriptor must follow the actual new
+                // output view, not the previous pair's now unrelated image.
+                let outputs=[
+                    image(&d,&props,pw,ph,vk::Format::R16G16B16A16_SFLOAT,out),
+                    image(&d,&props,pw,ph,vk::Format::R16G16B16A16_SFLOAT,out)];
                 let picture=rgb(input.view);
                 let size=u64::from(pw)*u64::from(ph)*8;
                 assert!(size<=readback_capacity);
@@ -3428,7 +3432,7 @@ mod gpu_tests{
                     .aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1))
                     .image_extent(vk::Extent3D{width:pw,height:ph,depth:1})];
                 let window=HdrWindow{rect:[0,0,pw,ph],count:3,percentages:[1,50,99,0,0,0,0,0,0,0,0,0,0,0,0]};
-                for cycle in 0..2 {
+                for (cycle,output) in outputs.iter().enumerate() {
                     let mapped=d.map_memory(readback_memory,0,size,vk::MemoryMapFlags::empty()).unwrap();
                     let pixels=std::slice::from_raw_parts_mut(mapped.cast::<u16>(),(size/2) as usize);
                     for y in 0..ph{for x in 0..pw{
@@ -3448,9 +3452,9 @@ mod gpu_tests{
                     transition(&d,cmd,input.image,vk::ImageLayout::TRANSFER_DST_OPTIMAL,vk::ImageLayout::GENERAL,
                         vk::AccessFlags::TRANSFER_WRITE,vk::AccessFlags::SHADER_READ,
                         vk::PipelineStageFlags::TRANSFER,vk::PipelineStageFlags::COMPUTE_SHADER);
-                    transition(&d,cmd,output.image,if cycle==0{vk::ImageLayout::UNDEFINED}else{vk::ImageLayout::GENERAL},
-                        vk::ImageLayout::GENERAL,if cycle==0{vk::AccessFlags::empty()}else{vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE},
-                        vk::AccessFlags::SHADER_WRITE,if cycle==0{vk::PipelineStageFlags::TOP_OF_PIPE}else{vk::PipelineStageFlags::COMPUTE_SHADER},
+                    transition(&d,cmd,output.image,vk::ImageLayout::UNDEFINED,
+                        vk::ImageLayout::GENERAL,vk::AccessFlags::empty(),
+                        vk::AccessFlags::SHADER_WRITE,vk::PipelineStageFlags::TOP_OF_PIPE,
                         vk::PipelineStageFlags::COMPUTE_SHADER);
                     let pair=ambient_svp_vk_begin(engine,cmd,&picture,&picture);
                     assert!(!pair.is_null());
@@ -3460,7 +3464,9 @@ mod gpu_tests{
                     d.queue_submit(queue,&[vk::SubmitInfo::default().command_buffers(&[cmd])],fence).unwrap();
                     assert_eq!(ambient_svp_vk_seal(pair,fence),0);
                     d.wait_for_fences(&[fence],true,fixture_wait).unwrap();
-                    let f=(&*pair).hdr_jobs[0].as_ref().unwrap().scene_frame().unwrap();
+                    let stats=(&*pair).hdr_jobs[0].as_ref().unwrap();
+                    assert_eq!(stats.descriptor_write_count,if cycle==0{5}else{2});
+                    let f=stats.scene_frame().unwrap();
                     let bright=if cycle==0{23*ph}else{0};
                     assert_eq!(f.bins[100000],bright);
                     assert_eq!(f.bins[0],pw*ph-bright);
@@ -3474,7 +3480,7 @@ mod gpu_tests{
                     assert_eq!((&*engine).0.stats_idle.lock().unwrap().len(),1);
                 }
                 ambient_svp_vk_destroy(engine);
-                for img in [input,output]{d.destroy_image_view(img.view,None);d.destroy_image(img.image,None);d.free_memory(img.memory,None);}
+                for img in std::iter::once(input).chain(outputs){d.destroy_image_view(img.view,None);d.destroy_image(img.image,None);d.free_memory(img.memory,None);}
             }
             // Raw YUV transport for a downstream Dolby Vision reshaper:
             // verify exact endpoint packing and a fractional chroma/luma
