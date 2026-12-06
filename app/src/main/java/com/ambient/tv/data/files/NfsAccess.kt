@@ -50,6 +50,11 @@ class NfsAccess(private val rpcBindPort: Int = 111) {
         private val session = Session(config)
         @Volatile private var closed = false
 
+        fun list(relative: String, limit: Int, accept: (FileEntry) -> Boolean): FileListing {
+            if (closed) throw IOException("Scan session closed")
+            return listOnSession(session, config, relative, limit, accept)
+        }
+
         fun open(relative: String): SeekableMedia {
             if (closed) throw IOException("Scan session closed")
             val handle = session.lookup(relative)
@@ -97,6 +102,11 @@ class NfsAccess(private val rpcBindPort: Int = 111) {
 
     fun list(source: FileSource, relative: String, limit: Int, accept: (FileEntry) -> Boolean = FileEntry::playable): FileListing =
         if (source.nfsVersion == 4) v4.list(source, relative, limit, accept) else Session(source.validated()).use { session ->
+        listOnSession(session, source, relative, limit, accept)
+    }
+
+    private fun listOnSession(session: Session, source: FileSource, relative: String, limit: Int,
+                              accept: (FileEntry) -> Boolean): FileListing {
         val handle = session.lookup(relative); val entries = mutableListOf<FileEntry>()
         var cookie = 0L; var verifier = ByteArray(8); var eof = false; var pages = 0; var plus = true
         while (!eof) {
@@ -118,14 +128,15 @@ class NfsAccess(private val rpcBindPort: Int = 111) {
                 if (attr.type !in setOf(1, 2)) continue
                 val entry = FileEntry(source.id, child, name, attr.type == 2, attr.size, attr.modified, FilePaths.mime(name))
                 if (!entry.directory && !accept(entry)) continue
-                if (entries.size >= limit) return@use FileListing(entries, true)
+                if (entries.size >= limit) return FileListing(entries, true)
                 entries += entry
             }
             eof = reply.int() != 0
             if (!eof && cookie == previousCookie) throw IOException("Directory did not advance")
         }
-        FileListing(entries, false)
+        return FileListing(entries, false)
     }
+
     fun stat(source: FileSource, path: String): FileEntry = if (source.nfsVersion == 4) v4.stat(source, path) else Session(source.validated()).use { session ->
         val attr = session.attributes(session.lookup(path))
         require(attr.type == 1 || attr.type == 2)

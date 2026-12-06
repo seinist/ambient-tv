@@ -56,7 +56,7 @@ class FileAccess @Inject constructor(
     private val sftp = SftpAccess()
 
     /**
-     * The caller prepares the source once, then owns an independent SMB2/3 or NFSv3 lease.
+     * The caller prepares the source once, then owns an independent SMB2/3 or NFSv3/v4 lease.
      * Other protocols preserve the existing Files transport and security checks.
      */
     fun gameScanSession(source: FileSource): GameScanFileSession {
@@ -85,7 +85,9 @@ class FileAccess @Inject constructor(
                 store.withCurrentSource(source) { Unit }
                 val result = when {
                     smbLease != null -> observedIO(source) { smbLease.list(path, limit, accept) }
-                    else -> this@FileAccess.list(source, path, limit, accept)
+                    nfsLease != null -> observedIO(source) { nfsLease.list(path, limit, accept) }
+                    nfs4Lease != null -> observedIO(source) { nfs4Lease.list(path, limit, accept) }
+                    else -> return this@FileAccess.list(source, path, limit, accept)
                 }
                 return result.copy(entries = result.entries.sortedWith(
                     compareBy<FileEntry> { !it.directory }
