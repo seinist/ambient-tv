@@ -60,19 +60,19 @@ internal inline fun backdropArtworkNetworkState(
 /** A revision of another post does not invalidate this tile's composition. */
 @Composable
 internal fun rememberMonogramArtworkKey(model: String?): String? {
+    // Other providers have no Monogram revision to observe.
+    if (model == null) return null
     val context = LocalContext.current
-    val repository = remember(context, model != null) {
-        if (model != null) (context.applicationContext as? AmbientTvApplication)?.telegramRepository?.get() else null
-    }
+    val repository = remember(context) {
+        (context.applicationContext as? AmbientTvApplication)?.telegramRepository?.get()
+    } ?: return null
     val state = remember(model, repository) {
-        mutableStateOf(model?.let { repository?.artworkCacheKey(it) })
+        mutableStateOf(repository.artworkCacheKey(model))
     }
     LaunchedEffect(model, repository) {
-        if (model != null && repository != null) {
-            repository.artworkRevision.collect {
-                val key = repository.artworkCacheKey(model)
-                if (state.value != key) state.value = key
-            }
+        repository.artworkRevision.collect {
+            val key = repository.artworkCacheKey(model)
+            if (state.value != key) state.value = key
         }
     }
     return state.value

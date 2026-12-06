@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.common
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
 import com.ambient.tv.ui.theme.SelectionIndicator
 import com.ambient.tv.network.artworkRefreshRevision
 import com.ambient.tv.network.artworkNetworkAccess
@@ -466,7 +468,12 @@ internal fun rememberArtworkAddress(
 ): com.ambient.tv.network.MediaArtworkAddress? {
     val url = model as? String ?: return null
     if (refresh == null) return null
-    val address = remember(url, headers, refresh) { mutableStateOf(refresh.address(url, headers)) }
+    val address = remember(url, headers, refresh) {
+        val initial = refresh.address(url, headers)
+        // Source settings can change an HTTP address's account identity, but
+        // cannot turn a local file/content/Monogram model into an HTTP URL.
+        if (initial == null && url.toHttpUrlOrNull() == null) null else mutableStateOf(initial)
+    } ?: return null
     LaunchedEffect(url, headers, refresh) {
         // StateFlow replays the current version, including changes between the initial
         // lookup and collector start. The resolver itself verifies the source version.
