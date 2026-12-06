@@ -8,6 +8,10 @@ import androidx.lifecycle.viewModelScope
 import com.ambient.tv.spotify.*
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,54 +48,132 @@ class SpotifyDetailViewModel @Inject constructor(saved: SavedStateHandle, privat
     private val _state = MutableStateFlow(SpotifyDetailUiState())
     val state: StateFlow<SpotifyDetailUiState> = _state.asStateFlow()
     private var loadJob: kotlinx.coroutines.Job? = null
-    fun retryOffline() { if (_state.value.offline && availability.hasNetwork() && loadJob?.isActive != true) load() }
-    fun load() {
+    private var loadGeneration = 0L
+    private var displayedAccount = repo.authState.value.accountGeneration
+    private var requested = false
+
+    private fun scopeIdentity() = scopes.forProvider("spotify")
+    private fun retireAccountIfChanged(account: Long): Boolean {
+        if (displayedAccount == account) return false
+        displayedAccount = account
+        ++loadGeneration
         loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-        _state.value = _state.value.copy(loading = _state.value.title.isBlank(), error = null)
-        val identity = scopes.forProvider("spotify")
-        val namespace = snapshots.namespace("spotify", identity)
-        val key = "detail:$type:$id"
-        if (_state.value.title.isBlank()) snapshots.read<SpotifyDetailUiState>(namespace, key)?.let {
-            if (scopes.forProvider("spotify") == identity) _state.value = it.copy(offline = !availability.hasNetwork())
-        }
-        suspendResult {
-            when (type) {
-                "album" -> repo.album(id).let { SpotifyDetailUiState(false, it.name, it.artists.joinToString(", ") { a -> a.name }, it.images.firstOrNull()?.url, it.tracks, releaseDate = it.releaseDate) }
-                "playlist" -> repo.playlist(id).let { SpotifyDetailUiState(false, it.name, it.ownerName, it.images.firstOrNull()?.url, it.tracks, description = it.description?.let(::plainPlaylistDescription)) }
-                "artist" -> repo.artist(id).let { detail -> SpotifyDetailUiState(false, detail.artist.name, null, detail.artist.images.firstOrNull()?.url, tracks = detail.topTracks, albums = detail.albums) }
-                else -> SpotifyDetailUiState(false, com.ambient.tv.ui.common.MediaSystem.SPOTIFY.customName ?: context.getString(com.ambient.tv.R.string.spotify_title), error = context.getString(com.ambient.tv.R.string.spotify_detail_type_unsupported))
+        _state.value = SpotifyDetailUiState(loading = false)
+        return true
+    }
+
+    private fun publish(owner: SpotifyBrowseOwner, generation: Long, block: () -> Unit): Boolean =
+        generation == loadGeneration && repo.publishBrowseOwner(owner, ::scopeIdentity, block)
+
+    init {
+        viewModelScope.launch {
+            repo.authState.collect {
+                val auth = repo.authState.value
+                val retired = retireAccountIfChanged(auth.accountGeneration)
+                if (!auth.authorized) {
+                    ++loadGeneration
+                    loadJob?.cancel()
+                    _state.value = SpotifyDetailUiState(loading = false,
+                        error = context.getString(com.ambient.tv.R.string.spotify_error_not_authorized))
+                } else if (retired && requested) load()
             }
-        }.onSuccess {
-            if (scopes.forProvider("spotify") == identity) {
-                // Keep a wide backdrop found earlier while the new one is looked up.
-                val loaded = it.copy(backdropUrl = it.backdropUrl ?: _state.value.backdropUrl)
-                snapshots.write("spotify", namespace, key, loaded)
-                _state.value = loaded
-                if (type == "artist" && loaded.backdropUrl == null) {
-                    artistBackdrops.find(loaded.title)?.let { wide ->
-                        val withBackdrop = _state.value.copy(backdropUrl = wide)
-                        _state.value = withBackdrop
-                        snapshots.write("spotify", namespace, key, withBackdrop)
+        }
+    }
+
+    fun retryOffline() { if (_state.value.offline && availability.hasNetwork() && loadJob?.isActive != true) load() }
+    fun load() = load(retryScopeChange = true)
+
+    private fun load(retryScopeChange: Boolean) {
+        requested = true
+        val owner = repo.captureBrowseOwner(::scopeIdentity)
+        retireAccountIfChanged(owner.accountGeneration)
+        val generation = ++loadGeneration
+        loadJob?.cancel()
+        _state.value = _state.value.copy(loading = _state.value.title.isBlank(), error = null)
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                if (!owner.authorized) {
+                    if (generation == loadGeneration) _state.value = SpotifyDetailUiState(loading = false,
+                        error = context.getString(com.ambient.tv.R.string.spotify_error_not_authorized))
+                    return@launch
+                }
+                var namespace: String? = null
+                if (!publish(owner, generation) { namespace = snapshots.namespace("spotify", owner.scope) }) return@launch
+                val cache = checkNotNull(namespace)
+                val key = "detail:$type:$id"
+                if (_state.value.title.isBlank()) snapshots.read<SpotifyDetailUiState>(cache, key)?.let { cached ->
+                    currentCoroutineContext().ensureActive()
+                    publish(owner, generation) { _state.value = cached.copy(offline = !availability.hasNetwork()) }
+                }
+                currentCoroutineContext().ensureActive()
+                if (!publish(owner, generation) {}) return@launch
+                val result = suspendResult {
+                    repo.requireBrowseOwner(owner, ::scopeIdentity)
+                    when (type) {
+                        "album" -> repo.album(id, owner).let { SpotifyDetailUiState(false, it.name, it.artists.joinToString(", ") { a -> a.name }, it.images.firstOrNull()?.url, it.tracks, releaseDate = it.releaseDate) }
+                        "playlist" -> repo.playlist(id, owner).let { SpotifyDetailUiState(false, it.name, it.ownerName, it.images.firstOrNull()?.url, it.tracks, description = it.description?.let(::plainPlaylistDescription)) }
+                        "artist" -> repo.artist(id, owner).let { detail -> SpotifyDetailUiState(false, detail.artist.name, null, detail.artist.images.firstOrNull()?.url, tracks = detail.topTracks, albums = detail.albums) }
+                        else -> SpotifyDetailUiState(false, com.ambient.tv.ui.common.MediaSystem.SPOTIFY.customName ?: context.getString(com.ambient.tv.R.string.spotify_title), error = context.getString(com.ambient.tv.R.string.spotify_detail_type_unsupported))
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                result.onSuccess { detail ->
+                    var published: SpotifyDetailUiState? = null
+                    if (!publish(owner, generation) {
+                        val loaded = detail.copy(backdropUrl = detail.backdropUrl ?: _state.value.backdropUrl)
+                        snapshots.write("spotify", cache, key, loaded)
+                        _state.value = loaded
+                        published = loaded
+                    }) return@launch
+                    val loaded = checkNotNull(published)
+                    if (type == "artist" && loaded.backdropUrl == null) {
+                        artistBackdrops.find(loaded.title)?.let { wide ->
+                            currentCoroutineContext().ensureActive()
+                            publish(owner, generation) {
+                                val withBackdrop = loaded.copy(backdropUrl = wide)
+                                _state.value = withBackdrop
+                                snapshots.write("spotify", cache, key, withBackdrop)
+                            }
+                        }
+                    }
+                }.onFailure { error ->
+                    publish(owner, generation) {
+                        _state.value = _state.value.copy(loading = false, offline = true,
+                            error = error.message.takeIf { _state.value.title.isBlank() })
+                    }
+                }
+            } finally {
+                if (generation == loadGeneration) {
+                    _state.value = _state.value.copy(loading = false)
+                    val current = repo.captureBrowseOwner(::scopeIdentity)
+                    if (currentCoroutineContext().isActive && retryScopeChange && owner.authorized && current.authorized &&
+                        current.accountGeneration == owner.accountGeneration &&
+                        current.requestGeneration == owner.requestGeneration && current.scope != owner.scope) {
+                        load(retryScopeChange = false)
                     }
                 }
             }
-        }.onFailure {
-            _state.value = _state.value.copy(loading = false, offline = true, error = it.message.takeIf { _state.value.title.isBlank() })
         }
-        }
+        loadJob = job
+        job.start()
     }
     fun playContext(onLocalStarted: () -> Unit = {}) {
+        val owner = repo.captureBrowseOwner(::scopeIdentity)
+        if (!owner.authorized || owner.accountGeneration != displayedAccount || state.value.title.isBlank()) return
         companion.requestPlayback(com.ambient.tv.companion.CompanionMedia("spotify:$type", id), state.value.title) {
+            if (!repo.publishBrowseOwner(owner, ::scopeIdentity) {}) return@requestPlayback
             repo.playUri("spotify:$type:$id")
             onLocalStarted()
         }
     }
     fun playTrack(track: SpotifyTrack, onLocalStarted: () -> Unit = {}) {
+        val owner = repo.captureBrowseOwner(::scopeIdentity)
+        if (!owner.authorized || owner.accountGeneration != displayedAccount || track !in state.value.tracks) return
         val media = if (type == "artist" || companion.state.value.enqueueSelection)
             com.ambient.tv.companion.CompanionMedia("spotify:track", track.id)
         else com.ambient.tv.companion.CompanionMedia("spotify:$type", id, offsetId = track.id)
         companion.requestPlayback(media, track.name) {
+            if (!repo.publishBrowseOwner(owner, ::scopeIdentity) {}) return@requestPlayback
             if (type == "artist") repo.playUri(track.uri)
             else repo.playUri("spotify:$type:$id", offsetUri = track.uri)
             onLocalStarted()

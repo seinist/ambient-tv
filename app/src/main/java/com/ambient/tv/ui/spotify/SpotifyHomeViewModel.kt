@@ -11,6 +11,8 @@ import com.ambient.tv.spotify.SpotifyBrowseItem
 import com.ambient.tv.spotify.SpotifyBrowseOwner
 import com.ambient.tv.spotify.SpotifyRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -141,7 +143,7 @@ class SpotifyHomeViewModel @Inject constructor(
         val generation = ++loadGeneration
         loadJob?.cancel()
         beginLoad(query, sectionKey)
-        loadJob = viewModelScope.launch {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val section = sectionKey != "home" && sectionKey != "search"
                 val cacheKey = if (section) "section:$sectionKey" else if (query.isBlank()) "home" else "search:$query"
@@ -198,7 +200,7 @@ class SpotifyHomeViewModel @Inject constructor(
                     // Profile arrival or refresh-token rotation can change the persistent namespace
                     // without changing the account. Retry at most once using the new identity.
                     val current = repo.captureBrowseOwner(::scopeIdentity)
-                    if (retryScopeChange && owner.authorized && current.authorized &&
+                    if (currentCoroutineContext().isActive && retryScopeChange && owner.authorized && current.authorized &&
                         current.accountGeneration == owner.accountGeneration &&
                         current.requestGeneration == owner.requestGeneration && current.scope != owner.scope) {
                         load(query, sectionKey, manual, retryScopeChange = false)
@@ -206,6 +208,8 @@ class SpotifyHomeViewModel @Inject constructor(
                 }
             }
         }
+        loadJob = job
+        job.start()
     }
 
     private fun beginLoad(query: String, sectionKey: String) {
