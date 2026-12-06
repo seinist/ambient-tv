@@ -196,13 +196,12 @@ class YouTubePlayerViewModel @Inject constructor(@dagger.hilt.android.qualifiers
                     val result = loadMutex.withLock {
                         com.ambient.tv.ui.player.logPlaybackStartup("youtube", "load_slot", launchStarted,
                             "stage_ms=${(System.nanoTime() - queuedAt) / 1_000_000}")
-                        suspendResult { cached ?: engine.playback(videoId, isTrailer, launchStarted, forceRefresh = fresh) }
+                        val reusable = cached?.takeIf { engine.isPlaybackAccountCurrent(it.accountStateVersion) }
+                        reusedSession = reusable != null
+                        suspendResult { reusable ?: engine.playback(videoId, isTrailer, launchStarted, forceRefresh = fresh) }
                     }
                     ready = result.getOrNull()
-                    if (ready != null) {
-                        reusedSession = cached != null
-                        break
-                    }
+                    if (ready != null) break
                     val error = result.exceptionOrNull()
                     if (error is com.ambient.tv.youtube.YouTubeLiveOfflineException) {
                         _uiState.update { it.copy(loading = false, liveEvent = error.event, error = null) }
@@ -224,6 +223,13 @@ class YouTubePlayerViewModel @Inject constructor(@dagger.hilt.android.qualifiers
                 val playback = checkNotNull(ready).copy(startupStartedNs = if (reusedSession) 0L else launchStarted)
                 if (videoId != this@YouTubePlayerViewModel.videoId) return@launch
                 if (requestToken != null && !BackgroundPlaybackSession.isSourceReplacement(requestToken)) return@launch
+                if (!engine.isPlaybackAccountCurrent(playback.accountStateVersion)) {
+                    reportResolution("superseded")
+                    val message = context.getString(com.ambient.tv.R.string.youtube_stream_failed)
+                    failYouTubeSourceTransition(requestToken, message)
+                    _uiState.update { it.copy(loading = false, waitingForLive = false, error = message) }
+                    return@launch
+                }
                 val revisitingVideo = playbackNavigation.startsAtBeginning(videoId)
                 if (!playbackNavigation.loaded(YouTubeItem(
                     videoId = playback.videoId, title = playback.title, author = playback.author,
