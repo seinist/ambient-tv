@@ -310,8 +310,6 @@ class HomeViewModel @Inject constructor(
     private var moonlightRowsJob: Job? = null
     private var moonlightPrefetchJob: Job? = null
     private var moonlightRowsGeneration = 0
-    /** Independent of row refreshes, so publishing migrated covers cannot cancel its own work. */
-    private var gameGeometryJob: Job? = null
     private var gameRowsGeneration = 0
     /** The actual stations behind each displayed Radio Browser Home row. */
     private val radioSourceRows = java.util.concurrent.ConcurrentHashMap<String, List<RadioStation>>()
@@ -2331,14 +2329,6 @@ class HomeViewModel @Inject constructor(
         if (definitions.isEmpty() || !gameLibrary.hasConfiguredFolders()) {
             clearRows()
             return
-        }
-        if (gameGeometryJob == null) {
-            gameGeometryJob = viewModelScope.launch {
-                try {
-                    gameLibrary.backfillCoverGeometry()
-                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                catch (error: Exception) { timber.log.Timber.w(error, "Game Home cover migration unavailable") }
-            }
         }
         gameRowsJob = viewModelScope.launch {
             val rows = try {

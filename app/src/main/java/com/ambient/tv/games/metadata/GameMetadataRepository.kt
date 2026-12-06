@@ -7,6 +7,8 @@ import android.net.Uri
 import com.ambient.tv.games.library.GameLibraryRepository
 import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.data.local.RegularPrefs
+import com.ambient.tv.data.browse.BrowseWorkBudget
+import com.ambient.tv.data.browse.OptionalBrowseRevoked
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -61,6 +63,7 @@ class GameMetadataRepository @Inject constructor(
     private val incoming get() = File(context.cacheDir, "game_metadata_fetch")
     private val maintenanceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val reconcileRequests = Channel<Unit>(Channel.CONFLATED)
+    private val geometryRequests = Channel<Unit>(Channel.CONFLATED)
     private val coverRecoveryStarted = java.util.concurrent.atomic.AtomicBoolean()
     private val landscapeRecoveryStarted = java.util.concurrent.atomic.AtomicBoolean()
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -75,11 +78,32 @@ class GameMetadataRepository @Inject constructor(
             reconcileRequests.receiveAsFlow().collect {
                 try {
                     library.reconcile()
-                    library.backfillCoverGeometry()
                     reconcilePreviews()
+                    geometryRequests.trySend(Unit)
                 }
                 catch (error: java.util.concurrent.CancellationException) { throw error }
                 catch (error: Exception) { timber.log.Timber.w(error, "Game metadata cleanup deferred") }
+            }
+        }
+        // Migration is a disposable presentation optimisation, not a prerequisite for
+        // source reconciliation or the first game card. Keep one independent worker.
+        maintenanceScope.launch {
+            for (ignored in geometryRequests) {
+                while (true) {
+                    BrowseWorkBudget.awaitIdleOr()
+                    try {
+                        BrowseWorkBudget.runWhileIdle { library.backfillCoverGeometry() }
+                        break
+                    } catch (_: OptionalBrowseRevoked) {
+                        currentCoroutineContext().ensureActive()
+                        // Committed batches are retained; resume the remaining rows.
+                    } catch (cancelled: java.util.concurrent.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        timber.log.Timber.w(error, "Game cover geometry migration deferred")
+                        break
+                    }
+                }
             }
         }
         reconcileRequests.trySend(Unit)
@@ -171,6 +195,7 @@ class GameMetadataRepository @Inject constructor(
     internal suspend fun closeForTests() {
         preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         reconcileRequests.close()
+        geometryRequests.close()
         maintenanceScope.coroutineContext.job.cancelAndJoin()
     }
 
