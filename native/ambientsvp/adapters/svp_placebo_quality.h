@@ -216,6 +216,7 @@ struct svp_placebo_prepare {
     AmbientSvpVk *result;
     AmbientSvpVk *(*create)(VkInstance,VkPhysicalDevice,VkDevice,PFN_vkGetInstanceProcAddr,
         uint32_t,uint32_t,uint32_t,const AmbientSvpQuality *);
+    void (*destroy)(AmbientSvpVk *);
 };
 static atomic_bool svp_placebo_prepare_busy=ATOMIC_VAR_INIT(false);
 static void *svp_placebo_prepare_worker(void *arg)
@@ -229,6 +230,11 @@ static void *svp_placebo_prepare_worker(void *arg)
         j->result=j->create(j->instance,j->physical,j->device,j->get_proc,j->w,j->h,3,&j->options);
     if(j->result&&j->prewarm&&!atomic_load_explicit(&j->cancelled,memory_order_acquire))
         (void)j->prewarm(j->result,j->family,j->flags);
+    // No images were submitted and no owner can claim before done. Retire
+    // cancelled resources on this worker, not on the next playback frame.
+    if(j->result&&atomic_load_explicit(&j->cancelled,memory_order_acquire)){
+        j->destroy(j->result);j->result=NULL;
+    }
     // Finished jobs may remain cached until the next eligible frame. Do
     // not let an idle renderer monopolize preparation for another player.
     atomic_store_explicit(&svp_placebo_prepare_busy,false,memory_order_release);
@@ -277,7 +283,7 @@ static inline int svp_placebo_prepare_engine(struct svp_placebo_quality *s,pl_vu
     struct svp_placebo_prepare *j=calloc(1,sizeof(*j));
     if(!j)goto fail;
     j->instance=vk->instance;j->physical=vk->phys_device;j->device=vk->device;j->get_proc=vk->get_proc_addr;
-    j->w=w;j->h=h;j->options=*options;j->create=s->create;
+    j->w=w;j->h=h;j->options=*options;j->create=s->create;j->destroy=s->destroy;
     j->prewarm=s->prewarm;j->family=vk->queue_compute.index;j->flags=2u|(metadata?1u:0u);
     atomic_init(&j->done,false);
     atomic_init(&j->cancelled,false);

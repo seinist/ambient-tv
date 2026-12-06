@@ -92,7 +92,8 @@ int main(void){
     assert(svp_placebo_prepare_engine(&b,&vk,64,64,&light,false,false)==0&&!b.preparation);
     assert(atomic_load(&a.preparation->cancelled));
     release_build(false);wait_done(&a);
-    assert(atomic_load(&warm_calls)==0);
+    assert(atomic_load(&warm_calls)==0&&atomic_load(&destroys)==1);
+    assert(!a.preparation->result);
     // A changed key discards the old empty engine, never publishes it.
     assert(svp_placebo_prepare_engine(&a,&vk,128,64,&quality,false,true)==0);
     wait_done(&a);
@@ -133,7 +134,8 @@ int main(void){
     assert(svp_placebo_prepare_engine(&a,&vk,128,64,&quality,false,true)==0);
     assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false,false)==0);
     release_build(false);wait_done(&a);
-    assert(atomic_load(&warm_calls)==1);
+    assert(atomic_load(&warm_calls)==1&&atomic_load(&destroys)==5);
+    assert(!a.preparation->result);
     assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false,false)==0);
     wait_done(&a);
     assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false,false)==1);
