@@ -41,6 +41,34 @@ class YouTubeLiveHlsVariantTest {
         assertNull(selectYouTubeLiveHlsVariant("not a playlist", base, 0))
     }
 
+    @Test fun playlistReadIsBoundedForKnownAndUnknownContentLengths() {
+        fun response(bytes: ByteArray, declaredLength: Long): okhttp3.Response {
+            val body = object : okhttp3.ResponseBody() {
+                private val buffer = okio.Buffer().write(bytes)
+                override fun contentType(): okhttp3.MediaType? = null
+                override fun contentLength(): Long = declaredLength
+                override fun source(): okio.BufferedSource = buffer
+            }
+            return okhttp3.Response.Builder()
+                .request(okhttp3.Request.Builder().url(base).build())
+                .protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body).build()
+        }
+        val payload = "#EXTM3U".toByteArray()
+        response(payload, payload.size.toLong()).use {
+            assertEquals("#EXTM3U", boundedYouTubePlaylist(it, payload.size))
+        }
+        response(payload, payload.size.toLong()).use {
+            assertNull(boundedYouTubePlaylist(it, payload.size - 1))
+        }
+        response(payload, -1L).use {
+            assertEquals("#EXTM3U", boundedYouTubePlaylist(it, payload.size))
+        }
+        response(payload, -1L).use {
+            assertNull(boundedYouTubePlaylist(it, payload.size - 1))
+        }
+    }
+
     @Test fun describesTheWindowOfALiveMediaPlaylist() {
         val playlist = """
             #EXTM3U

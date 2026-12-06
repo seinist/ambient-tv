@@ -146,7 +146,8 @@ internal fun Modifier.appBackgroundDrawing(
 fun PageUtilityBar(
     onBack: () -> Unit,
     onSettings: () -> Unit,
-    onDown: (() -> Unit)? = null,
+    /** True when focus moved or an explicit asynchronous content-entry request was accepted. */
+    onDown: (() -> Boolean)? = null,
     requestInitialFocus: Boolean = false,
     leftNavigatesBack: Boolean = true,
     modifier: Modifier = Modifier,
@@ -226,11 +227,14 @@ fun Modifier.leftKeyAction(action: () -> Unit): Modifier = onPreviewKeyEvent { e
     }
 }
 
-private fun Modifier.downAction(onDown: (() -> Unit)?): Modifier =
+private fun Modifier.downAction(onDown: (() -> Boolean)?): Modifier =
     if (onDown == null) this else onPreviewKeyEvent { event ->
-        if (event.key != Key.DirectionDown) false else {
-            if (event.type == KeyEventType.KeyDown) onDown()
-            true
+        if (event.key != Key.DirectionDown) false else when (event.type) {
+            // A disappearing action must not trap the remote in the utility bar. Let Compose
+            // search for another visible focus target if the explicit request could not move.
+            KeyEventType.KeyDown -> onDown()
+            KeyEventType.KeyUp -> true
+            else -> false
         }
     }
 

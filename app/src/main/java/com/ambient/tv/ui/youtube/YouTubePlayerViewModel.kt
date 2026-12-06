@@ -167,132 +167,175 @@ class YouTubePlayerViewModel @Inject constructor(@dagger.hilt.android.qualifiers
         // only a genuinely new resolution clears a terminal HTTP status from that stream.
         com.ambient.tv.youtube.YouTubeStreamRelay.clearTerminalHttpError(videoId)
         loadJob = viewModelScope.launch {
-            var fresh = refresh
-            var ready: YouTubePlayback? = null
-            var reusedSession = false
-            while (ready == null) {
-                _uiState.update { it.copy(loading = true, error = null) }
-                val cached = if (fresh || isTrailer) null else BackgroundPlaybackSession.cached(Destinations.youtubePlayer(videoId)) as? YouTubePlayback
-                if (cached == null && !playbackAvailability.network()) {
-                    failYouTubeSourceTransition(requestToken, "Source unavailable")
-                    _uiState.update { it.copy(loading = false, waitingForLive = false, error = context.getString(com.ambient.tv.R.string.browse_playback_unavailable)) }
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "source_requested", launchStarted,
+                "refresh=$refresh trailer=$isTrailer")
+            var resolutionReported = false
+            fun reportResolution(outcome: String) {
+                if (resolutionReported) return
+                resolutionReported = true
+                com.ambient.tv.ui.player.logPlaybackStartup("youtube", "source_resolution_outcome", launchStarted,
+                    "outcome=$outcome")
+            }
+            try {
+                var fresh = refresh
+                var ready: YouTubePlayback? = null
+                var reusedSession = false
+                while (ready == null) {
+                    _uiState.update { it.copy(loading = true, error = null) }
+                    val cached = if (fresh || isTrailer) null else
+                        (BackgroundPlaybackSession.cached(Destinations.youtubePlayer(videoId)) as? YouTubePlayback)
+                            ?.takeIf { engine.isPlaybackAccountCurrent(it.accountStateVersion) }
+                    if (cached == null && !playbackAvailability.network()) {
+                        reportResolution("offline")
+                        failYouTubeSourceTransition(requestToken, "Source unavailable")
+                        _uiState.update { it.copy(loading = false, waitingForLive = false, error = context.getString(com.ambient.tv.R.string.browse_playback_unavailable)) }
+                        return@launch
+                    }
+                    // Keep even rapid retries serialized until cancelled blocking calls finish.
+                    val queuedAt = System.nanoTime()
+                    val result = loadMutex.withLock {
+                        com.ambient.tv.ui.player.logPlaybackStartup("youtube", "load_slot", launchStarted,
+                            "stage_ms=${(System.nanoTime() - queuedAt) / 1_000_000}")
+                        val reusable = cached?.takeIf { engine.isPlaybackAccountCurrent(it.accountStateVersion) }
+                        reusedSession = reusable != null
+                        suspendResult { reusable ?: engine.playback(videoId, isTrailer, launchStarted, forceRefresh = fresh) }
+                    }
+                    ready = result.getOrNull()
+                    if (ready != null) break
+                    val error = result.exceptionOrNull()
+                    if (error is com.ambient.tv.youtube.YouTubeLiveOfflineException) {
+                        _uiState.update { it.copy(loading = false, liveEvent = error.event, error = null) }
+                        if (!_uiState.value.waitingForLive || !foreground) {
+                            reportResolution("live_waiting")
+                            return@launch
+                        }
+                        kotlinx.coroutines.delay(30_000)
+                        fresh = true
+                    } else {
+                        reportResolution("failed")
+                        availability.notifyBlocked()
+                        failYouTubeSourceTransition(requestToken, error?.message ?: "YouTube playback failed")
+                        _uiState.update { it.copy(loading = false, waitingForLive = false,
+                            error = error?.message ?: "YouTube playback failed") }
+                        return@launch
+                    }
+                }
+                val playback = checkNotNull(ready).copy(startupStartedNs = if (reusedSession) 0L else launchStarted)
+                if (videoId != this@YouTubePlayerViewModel.videoId) return@launch
+                if (requestToken != null && !BackgroundPlaybackSession.isSourceReplacement(requestToken)) return@launch
+                if (!engine.isPlaybackAccountCurrent(playback.accountStateVersion)) {
+                    reportResolution("superseded")
+                    val message = context.getString(com.ambient.tv.R.string.youtube_stream_failed)
+                    failYouTubeSourceTransition(requestToken, message)
+                    _uiState.update { it.copy(loading = false, waitingForLive = false, error = message) }
                     return@launch
                 }
-                // Keep even rapid retries serialized until cancelled blocking calls finish.
-                val result = loadMutex.withLock {
-                    suspendResult { cached ?: engine.playback(videoId, isTrailer, launchStarted, forceRefresh = fresh) }
+                val revisitingVideo = playbackNavigation.startsAtBeginning(videoId)
+                if (!playbackNavigation.loaded(YouTubeItem(
+                    videoId = playback.videoId, title = playback.title, author = playback.author,
+                    imageUrl = playback.imageUrl, backgroundUrl = playback.backgroundUrl,
+                    durationMs = playback.durationMs, isLive = playback.isLive,
+                ))) return@launch
+                if (!isTrailer && programmeReminderStore.find("youtube:$videoId") != null) programmeReminderStore.remove("youtube:$videoId")
+                trailerLifetime?.loaded(playback.videoId)
+                val chapterStart = YouTubeStartRequest.take(videoId)
+                val rewindSeconds = savedResumeRequest.takeSeconds(preferences.resumeRewindSeconds,
+                    eligible = !isTrailer && chapterStart == null && !reusedSession && !playback.isLive)
+                val fromBrowse = playbackNavigation.fromBrowse(videoId)
+                // Source adjacency is authoritative, including PREVIOUS entries that have never
+                // been played in this player. History is only used for a standalone player.
+                val previousId = playbackNavigation.previousVideoId(videoId)
+                val nextInSource = playbackNavigation.nextVideo(videoId)
+                val requestedPlayback = when {
+                    isTrailer -> playback.copy(resumeMs = 0, resumeResolved = true, resumeRewindSeconds = 0)
+                    revisitingVideo -> playback.copy(resumeMs = 0, resumeResolved = true, resumeRewindSeconds = 0)
+                    chapterStart != null && !playback.isLive -> playback.copy(resumeMs = chapterStart, resumeResolved = true, resumeRewindSeconds = 0)
+                    reusedSession -> playback.copy(resumeResolved = true, resumeRewindSeconds = 0)
+                    else -> com.ambient.tv.youtube.prepareYouTubeSavedResume(playback, rewindSeconds)
                 }
-                ready = result.getOrNull()
-                if (ready != null) {
-                    reusedSession = cached != null
-                    break
-                }
-                val error = result.exceptionOrNull()
-                if (error is com.ambient.tv.youtube.YouTubeLiveOfflineException) {
-                    _uiState.update { it.copy(loading = false, liveEvent = error.event, error = null) }
-                    if (!_uiState.value.waitingForLive || !foreground) return@launch
-                    kotlinx.coroutines.delay(30_000)
-                    fresh = true
-                } else {
-                    availability.notifyBlocked()
-                    failYouTubeSourceTransition(requestToken, error?.message ?: "YouTube playback failed")
-                    _uiState.update { it.copy(loading = false, waitingForLive = false,
-                        error = error?.message ?: "YouTube playback failed") }
-                    return@launch
-                }
-            }
-            val playback = checkNotNull(ready).copy(startupStartedNs = if (reusedSession) 0L else launchStarted)
-            if (videoId != this@YouTubePlayerViewModel.videoId) return@launch
-            if (requestToken != null && !BackgroundPlaybackSession.isSourceReplacement(requestToken)) return@launch
-            val revisitingVideo = playbackNavigation.startsAtBeginning(videoId)
-            if (!playbackNavigation.loaded(YouTubeItem(
-                videoId = playback.videoId, title = playback.title, author = playback.author,
-                imageUrl = playback.imageUrl, backgroundUrl = playback.backgroundUrl,
-                durationMs = playback.durationMs, isLive = playback.isLive,
-            ))) return@launch
-            if (!isTrailer && programmeReminderStore.find("youtube:$videoId") != null) programmeReminderStore.remove("youtube:$videoId")
-            trailerLifetime?.loaded(playback.videoId)
-            val chapterStart = YouTubeStartRequest.take(videoId)
-            val rewindSeconds = savedResumeRequest.takeSeconds(preferences.resumeRewindSeconds,
-                eligible = !isTrailer && chapterStart == null && !reusedSession && !playback.isLive)
-            val fromBrowse = playbackNavigation.fromBrowse(videoId)
-            // Source adjacency is authoritative, including PREVIOUS entries that have never
-            // been played in this player. History is only used for a standalone player.
-            val previousId = playbackNavigation.previousVideoId(videoId)
-            val nextInSource = playbackNavigation.nextVideo(videoId)
-            val requestedPlayback = when {
-                isTrailer -> playback.copy(resumeMs = 0, resumeResolved = true, resumeRewindSeconds = 0)
-                revisitingVideo -> playback.copy(resumeMs = 0, resumeResolved = true, resumeRewindSeconds = 0)
-                chapterStart != null && !playback.isLive -> playback.copy(resumeMs = chapterStart, resumeResolved = true, resumeRewindSeconds = 0)
-                reusedSession -> playback.copy(resumeResolved = true, resumeRewindSeconds = 0)
-                else -> com.ambient.tv.youtube.prepareYouTubeSavedResume(playback, rewindSeconds)
-            }
-            _uiState.value = YouTubePlayerState(
-                loading = false,
-                playback = com.ambient.tv.youtube.youtubeAtLiveEdge(requestedPlayback),
-                nextVideo = nextInSource,
-                previousVideoId = previousId,
-                successorsLoading = !isTrailer && fromBrowse && nextInSource == null,
-                liveRefreshGeneration = refreshGeneration,
-            )
-            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "source_published", launchStarted,
-                "reused=$reusedSession trailer=$isTrailer")
-            // Next Up uses only the originating feed/row, including continuation pages.
-            // Never substitute Home or account recommendations at the end of the source.
-            if (fromBrowse && nextInSource == null) {
-                launch {
-                    var next: YouTubeItem? = null
-                    // Retry transient failures without changing the originating feed or row.
-                    for (attempt in 0..2) {
-                        if (_uiState.value.playback?.videoId != videoId) break
-                        try {
-                            next = browseContext.next(requireNotNull(browseSession), videoId)
-                            break
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            Timber.w(error, "SmartTube next page failed for the originating browse row (attempt %d)", attempt + 1)
-                            if (attempt < 2) kotlinx.coroutines.delay(750L * (attempt + 1))
+                _uiState.value = YouTubePlayerState(
+                    loading = false,
+                    playback = com.ambient.tv.youtube.youtubeAtLiveEdge(requestedPlayback),
+                    nextVideo = nextInSource,
+                    previousVideoId = previousId,
+                    successorsLoading = !isTrailer && fromBrowse && nextInSource == null,
+                    liveRefreshGeneration = refreshGeneration,
+                )
+                com.ambient.tv.ui.player.logPlaybackStartup("youtube", "source_published", launchStarted,
+                    "reused=$reusedSession trailer=$isTrailer")
+                reportResolution(if (reusedSession) "reused" else "published")
+                // Next Up uses only the originating feed/row, including continuation pages.
+                // Never substitute Home or account recommendations at the end of the source.
+                if (fromBrowse && nextInSource == null) {
+                    launch {
+                        var next: YouTubeItem? = null
+                        // Retry transient failures without changing the originating feed or row.
+                        for (attempt in 0..2) {
+                            if (_uiState.value.playback?.videoId != videoId) break
+                            try {
+                                next = browseContext.next(requireNotNull(browseSession), videoId)
+                                break
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                Timber.w(error, "SmartTube next page failed for the originating browse row (attempt %d)", attempt + 1)
+                                if (attempt < 2) kotlinx.coroutines.delay(750L * (attempt + 1))
+                            }
+                        }
+                        _uiState.update { state ->
+                            if (state.playback?.videoId == videoId) state.copy(
+                                nextVideo = next,
+                                successorsLoading = false,
+                            ) else state
                         }
                     }
-                    _uiState.update { state ->
-                        if (state.playback?.videoId == videoId) state.copy(
-                            nextVideo = next,
-                            successorsLoading = false,
-                        ) else state
+                }
+                if (!isTrailer) {
+                    // SponsorBlock is optional; a slow/unavailable service must never hold the decoder.
+                    launch {
+                        val segments = suspendResult { engine.playbackSponsorSegments(videoId) }.getOrDefault(emptyList())
+                        _uiState.update { current ->
+                            if (current.playback?.videoId == videoId) current.copy(playback = current.playback.copy(sponsorSegments = segments)) else current
+                        }
                     }
                 }
+                // A trailer's stream may be ready before its title/details. Apply late metadata
+                // too, while keeping its zero resume position and omitting account controls.
+                updateYouTubePlayerMetadata(
+                    videoId = videoId,
+                    isTrailer = isTrailer,
+                    state = _uiState,
+                    accountCurrent = { engine.isPlaybackAccountCurrent(playback.accountStateVersion) },
+                    loadMetadata = { engine.metadata(videoId) },
+                    loadChannel = { detail ->
+                        val channel = engine.channelOf(detail)
+                        val signedIn = channel != null && suspendResult { engine.isSignedIn() }.getOrDefault(false)
+                        channel?.let { if (signedIn) it else it.copy(subscribed = null) }
+                    },
+                )
+            } catch (cancelled: CancellationException) {
+                reportResolution("cancelled")
+                throw cancelled
+            } catch (error: Throwable) {
+                reportResolution("failed")
+                throw error
+            } finally {
+                // Superseded navigation or an invalid replacement token is not a decoder failure.
+                reportResolution("superseded")
             }
-            if (!isTrailer) {
-                // SponsorBlock is optional; a slow/unavailable service must never hold the decoder.
-                launch {
-                    val segments = suspendResult { engine.playbackSponsorSegments(videoId) }.getOrDefault(emptyList())
-                    _uiState.update { current ->
-                        if (current.playback?.videoId == videoId) current.copy(playback = current.playback.copy(sponsorSegments = segments)) else current
-                    }
-                }
-            }
-            // A trailer's stream may be ready before its title/details. Apply late metadata
-            // too, while keeping its zero resume position and omitting account controls.
-            updateYouTubePlayerMetadata(
-                videoId = videoId,
-                isTrailer = isTrailer,
-                state = _uiState,
-                loadMetadata = { engine.metadata(videoId) },
-                loadChannel = { detail ->
-                    val channel = engine.channelOf(detail)
-                    val signedIn = channel != null && suspendResult { engine.isSignedIn() }.getOrDefault(false)
-                    channel?.let { if (signedIn) it else it.copy(subscribed = null) }
-                },
-            )
         }
     }
     fun toggleSubscription() {
+        val accountVersion = _uiState.value.playback?.accountStateVersion
+        if (!engine.isPlaybackAccountCurrent(accountVersion)) return
         val channel = _uiState.value.channel?.takeIf { it.subscribed != null } ?: return
         viewModelScope.launch {
+            if (!engine.isPlaybackAccountCurrent(accountVersion)) return@launch
             engine.toggleSubscription(channel) { subscribed ->
                 _uiState.update { current ->
-                    if (current.channel?.channelId == channel.channelId) current.copy(channel = current.channel.copy(subscribed = subscribed)) else current
+                    if (engine.isPlaybackAccountCurrent(accountVersion) &&
+                        current.playback?.accountStateVersion == accountVersion &&
+                        current.channel?.channelId == channel.channelId) current.copy(channel = current.channel.copy(subscribed = subscribed)) else current
                 }
             }
         }

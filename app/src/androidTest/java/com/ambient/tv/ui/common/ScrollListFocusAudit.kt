@@ -99,6 +99,7 @@ internal class ScrollListFocusAudit(private val instrumentation: Instrumentation
             auditScrollbarEntry(activity, grid = true)
             auditScrollbarEntry(activity, composed = true)
             auditPlayerPanelScrollbar(activity)
+            auditMultiActionPlayerFooter(activity)
             auditScrollbar(activity)
             auditGridScrollbar(activity)
             auditLazyList(activity, settings = true)
@@ -245,6 +246,54 @@ internal class ScrollListFocusAudit(private val instrumentation: Instrumentation
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         main { check(backCalls == 1) { "Right from Video/Audio scrollbar did not reach bottom Back" } }
         log("PASS player Video/Audio panel scrollbar: Left returns to settings; Right activates bottom Back")
+    }
+
+    private fun auditMultiActionPlayerFooter(activity: UiCatalogActivity) {
+        val first = FocusRequester()
+        val last = FocusRequester()
+        var scopeCalls = 0
+        var backCalls = 0
+        main {
+            focused = null
+            activity.setContent {
+                CompositionLocalProvider(LocalHandheldUi provides false,
+                    com.ambient.tv.ui.player.LocalPlayerPanelMotion provides
+                        com.ambient.tv.ui.player.PlayerPanelMotionState(active = true)) {
+                    AmbientTvTheme {
+                        UnifiedPlayerSidePanel(title = "Playback settings", onBack = { backCalls++ },
+                            footerStart = { TvActionButton("Scope", { scopeCalls++ }, mark("scope")) }) {
+                            repeat(40) { index ->
+                                TvActionButton("Setting $index", {}, mark("footer:$index")
+                                    .then(when (index) {
+                                        0 -> Modifier.focusRequester(first)
+                                        39 -> Modifier.focusRequester(last)
+                                        else -> Modifier
+                                    }).fillMaxWidth().height(60.dp), fillWidth = true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Thread.sleep(700)
+        requestFocus(first)
+        awaitFocus("footer:0")
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(KeyEvent.KEYCODE_DPAD_LEFT, "footer:0")
+        requestFocus(last)
+        awaitFocus("footer:39")
+        key(KeyEvent.KEYCODE_DPAD_DOWN, "scope")
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(KeyEvent.KEYCODE_DPAD_LEFT, "scope")
+        key(KeyEvent.KEYCODE_DPAD_UP, "footer:39")
+        key(KeyEvent.KEYCODE_DPAD_DOWN, "scope")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        main { check(scopeCalls == 1 && backCalls == 0) { "Scope activation escaped the footer" } }
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        main { check(backCalls == 1) { "Right from Scope did not reach Back" } }
+        log("PASS multi-action playback footer: no scrollbar detour; direct horizontal and vertical routes")
     }
 
     private fun auditScrollbar(activity: UiCatalogActivity) {

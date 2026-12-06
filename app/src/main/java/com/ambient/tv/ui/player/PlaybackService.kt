@@ -457,7 +457,8 @@ class PlaybackService : MediaLibraryService() {
                         completedByNavigation = state.completedByNavigation,
                     )?.let { progress ->
                         youtube.updateHistory(metadata.mediaId, progress.positionMs, duration, progress.completed,
-                            flush = stopped || !state.playing)
+                            flush = stopped || !state.playing,
+                            accountVersion = (metadata.resumeState as? YouTubePlayback)?.accountStateVersion)
                     }
                 }
                 // Telegram keeps its resume point on the device and needs only the final position;
