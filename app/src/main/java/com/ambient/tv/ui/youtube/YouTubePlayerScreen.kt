@@ -496,7 +496,7 @@ fun YouTubePlayerScreen(
                 PlaybackBackend.VLC -> {
                     // googlevideo through the loopback relay (OkHttp, like Media3); see ChunkedStreamRelay.
                     val vlcSource = remember(externalPlayback) {
-                        com.ambient.tv.youtube.youtubeVlcSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId, playback.startupStartedNs) }
+                        com.ambient.tv.youtube.youtubeVlcSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId, playback.startupStartedNs, playback.accountStateVersion) }
                     }
                     if (vlcSource != null) {
                         YouTubeVlcPlayback(
@@ -518,7 +518,7 @@ fun YouTubePlayerScreen(
                 }
                 PlaybackBackend.MPV -> {
                     val mpvSource = remember(externalPlayback) {
-                        com.ambient.tv.youtube.youtubeMpvSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId, playback.startupStartedNs) }
+                        com.ambient.tv.youtube.youtubeMpvSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId, playback.startupStartedNs, playback.accountStateVersion) }
                     }
                     if (mpvSource != null) {
                         YouTubeMpvPlayback(
@@ -841,7 +841,7 @@ private fun YouTubeMedia3Playback(
                 streamUrlRenewer = { expired ->
                     val host = android.net.Uri.parse(expired).host.orEmpty()
                     if (host == "googlevideo.com" || host.endsWith(".googlevideo.com"))
-                        com.ambient.tv.youtube.YouTubeStreamRelay.renewer?.invoke(playback.videoId, expired)
+                        com.ambient.tv.youtube.YouTubeStreamRelay.renewer?.invoke(playback.videoId, expired, playback.accountStateVersion)
                     else null
                 },
             ).apply {
@@ -1446,7 +1446,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
         if (!BackgroundPlaybackSession.owns(controller)) return@LaunchedEffect
         if (playback.isLive && onLiveSourceError()) return@LaunchedEffect
         val httpStatus = youtubeRejectedStreamHttpStatus(message)
-            ?: com.ambient.tv.youtube.YouTubeStreamRelay.takeTerminalHttpError(playback.videoId)
+            ?: com.ambient.tv.youtube.YouTubeStreamRelay.takeTerminalHttpError(playback.videoId, playback.accountStateVersion)
         if (httpStatus != null) {
             if (onStreamHttpError(httpStatus)) return@LaunchedEffect
             BackgroundPlaybackSession.stop()
@@ -1862,7 +1862,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
         if (!BackgroundPlaybackSession.owns(controller)) return@LaunchedEffect
         if (playback.isLive && onLiveSourceError()) return@LaunchedEffect
         val httpStatus = youtubeRejectedStreamHttpStatus(message)
-            ?: com.ambient.tv.youtube.YouTubeStreamRelay.takeTerminalHttpError(playback.videoId)
+            ?: com.ambient.tv.youtube.YouTubeStreamRelay.takeTerminalHttpError(playback.videoId, playback.accountStateVersion)
         if (httpStatus != null) {
             if (onStreamHttpError(httpStatus)) return@LaunchedEffect
             BackgroundPlaybackSession.stop()
