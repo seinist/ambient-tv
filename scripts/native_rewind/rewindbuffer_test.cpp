@@ -567,6 +567,7 @@ static void nonDestructivePeekAndIncrementalSeek() {
 // including the raw fallback for one-byte states and partial-word boundaries.
 static void identicalCaptureEncodingBoundaries() {
     const size_t lengths[] = {1, 2, 7, 8, 9, 503, 504, 505, 511, 512, 513,
+                              4095, 4096, 4097, 8191, 8192, 8193,
                               65527, 65528, 65529, 65535, 65536, 65537};
     for (size_t length : lengths) {
         constexpr size_t budget = 2 * MiB;
@@ -601,12 +602,38 @@ static void identicalCaptureEncodingBoundaries() {
     }
 }
 
+// Compare mixed prefixes around the block boundary, including partial final
+// words, and ensure the first changed word is never skipped by the fast path.
+static void unchangedPrefixBlockBoundaries() {
+    const size_t length = 12293;
+    const size_t offsets[] = {0, 7, 8, 4095, 4096, 4097, 8191, 8192, 8193, length - 1};
+    const Bytes original = randomState(length, 630);
+    Bytes output(length);
+    for (size_t offset : offsets) {
+        RewindBuffer buffer(8, length, MiB, 0);
+        Bytes changed = original;
+        changed[offset] ^= 0x40;
+        changed.back() ^= 0x81;
+        CHECK(push(buffer, original));
+        CHECK(push(buffer, changed, 2));
+        CHECK(push(buffer, changed, 3));
+        size_t size = output.size();
+        CHECK(buffer.peek(2, output.data(), &size));
+        CHECK(size == length && output == original);
+        CHECK(buffer.getHistoryFrames() == 5);
+        popEquals(buffer, changed, output);
+        popEquals(buffer, changed, output);
+        popEquals(buffer, original, output);
+    }
+}
+
 int main() {
     const struct { const char* name; void (*test)(); } tests[] = {
         {"empty and invalid operations", emptyAndInvalidOperations},
         {"constructor and budget boundaries", constructorAndBudgetBoundaries},
         {"short, odd and identical states", everyShortSizeAndIdenticalStates},
         {"identical capture encoding boundaries", identicalCaptureEncodingBoundaries},
+        {"unchanged prefix block boundaries", unchangedPrefixBlockBoundaries},
         {"frame spans and time eviction", exactFrameSpansAndTimeEviction},
         {"raw fallback, ring wrap and eviction", rawFallbackRingWrapAndEviction},
         {"rewind, branch and clear", rewindThenBranchAndClear},
