@@ -330,7 +330,9 @@ class TvheadendRepository @Inject constructor(
         val requestedScope = currentCacheScope()
         val accessScope = diskScope()
         val epoch = guideEpoch.get()
-        fun currentOwner() = currentGuideScope(accessScope) &&
+        // Full channel reads also serve settings/probe callers. Keep their existing
+        // endpoint requirement, rather than imposing the guide's enabled-state policy.
+        fun currentOwner() = preferences.hasTvheadendEndpoint && accessScope == diskScope() &&
             requestedScope == currentCacheScope() && epoch == guideEpoch.get()
         fun checkOwner() = check(currentOwner()) { "TVHeadend configuration changed" }
         fun matches(owner: ChannelGridOwner) = owner.scope == accessScope &&
@@ -356,13 +358,19 @@ class TvheadendRepository @Inject constructor(
             ) { generation -> coroutineScope {
                 val owner = ChannelGridOwner(accessScope, generation, epoch)
                 val channelRows = entries(getJson("api/channel/grid", mapOf("limit" to "9999")))
+                // Retain the first row for duplicate IDs, as distinctBy did before.
+                // Reuse the sorted grid and resolved fallback icons for final metadata.
+                val firstRows = linkedMapOf<String, JsonObject>()
+                val mapping = linkedMapOf<String, List<String>>()
                 val preview = channelRows.mapNotNull { obj ->
-                        val uuid = obj.string("uuid") ?: return@mapNotNull null
-                        if (obj.boolean("enabled") == false) return@mapNotNull null
-                        val name = obj.string("name") ?: uuid
-                        TvhChannel(uuid = uuid, name = name, number = obj.numberAsInt("number"),
-                            iconUrl = resolveChannelIconUrl(obj, emptyMap(), uuid, name))
-                    }.distinctBy { it.uuid }.sortedWith(compareBy<TvhChannel> { it.number ?: Int.MAX_VALUE }.thenBy { it.name.lowercase() })
+                    val uuid = obj.string("uuid") ?: return@mapNotNull null
+                    if (obj.boolean("enabled") == false) return@mapNotNull null
+                    mapping[uuid] = obj.arrayStrings("services").distinct().sorted()
+                    if (firstRows.putIfAbsent(uuid, obj) != null) return@mapNotNull null
+                    val name = obj.string("name") ?: uuid
+                    TvhChannel(uuid = uuid, name = name, number = obj.numberAsInt("number"),
+                        iconUrl = resolveChannelIconUrl(obj, emptyMap(), uuid, name))
+                }.sortedWith(compareBy<TvhChannel> { it.number ?: Int.MAX_VALUE }.thenBy { it.name.lowercase() })
                 currentCoroutineContext().ensureActive()
                 check(matches(owner)) { "TVHeadend configuration changed" }
                 val ticket = channelGridPreview.publish(owner, preview)
@@ -377,17 +385,11 @@ class TvheadendRepository @Inject constructor(
                         .getOrDefault(emptyMap())
                     val names = tagNames.await()
                     val serviceRows = services.await()
-                    val mapping = linkedMapOf<String, List<String>>()
-                    val channels = channelRows.mapNotNull { obj ->
-                        val uuid = obj.string("uuid") ?: return@mapNotNull null
-                        if (obj.boolean("enabled") == false) return@mapNotNull null
-                        val name = obj.string("name") ?: uuid
-                        val metadata = tvhChannelMetadata(obj, names, serviceRows)
-                        mapping[uuid] = obj.arrayStrings("services").distinct().sorted()
-                        TvhChannel(uuid = uuid, name = name, number = obj.numberAsInt("number"),
-                            iconUrl = resolveChannelIconUrl(obj, logoMap, uuid, name),
+                    val channels = preview.map { channel ->
+                        val metadata = tvhChannelMetadata(firstRows.getValue(channel.uuid), names, serviceRows)
+                        channel.copy(iconUrl = logoMap[channel.uuid] ?: logoMap[channel.name] ?: channel.iconUrl,
                             tags = metadata.tags, kind = metadata.kind, access = metadata.access)
-                    }.distinctBy { it.uuid }.sortedWith(compareBy<TvhChannel> { it.number ?: Int.MAX_VALUE }.thenBy { it.name.lowercase() })
+                    }
                     topology = mapping
                     channels
                 } finally {
@@ -1525,6 +1527,7 @@ class TvheadendRepository @Inject constructor(
                 cacheGeneration
             }
             suspend fun ensureCurrentScope() = cacheMutex.withLock {
+                validateAdmission?.invoke()
                 check(preferences.hasTvheadendEndpoint && scope == currentCacheScope() && generation == cacheGeneration) {
                     "TVHeadend configuration changed; please retry"
                 }
@@ -1558,6 +1561,7 @@ class TvheadendRepository @Inject constructor(
             }
             currentCoroutineContext().ensureActive()
             cacheMutex.withLock {
+                validateAdmission?.invoke()
                 check(scope == currentCacheScope() && generation == cacheGeneration) { "TVHeadend configuration changed; please retry" }
                 cache[key] = CacheValue(System.currentTimeMillis(), value)
                 // EPG keys include a moving time window; bound them for long-running TV sessions.
