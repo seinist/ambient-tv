@@ -1657,13 +1657,42 @@ class AppPreferences @Inject constructor(
         } ?: emptyMap()
         set(value) { titlePrefs.edit { putString("video_scope_choices_v1", json.encodeToString(value)) } }
 
+    /** Only renderer selection inputs, not unrelated settings/progress writes.
+     * Raw snapshots are private and never leave preferences or appear in playback diagnostics.
+     * Comparing the values also catches imports/resets that bypass individual setters.
+     */
+    private data class RendererPolicyInputs(
+        val backend: String,
+        val title: String?,
+        val scoped: String?,
+        val resolution: String?,
+    )
+    private var rendererPolicyInputs: RendererPolicyInputs? = null
+    private var rendererPolicyRevision = 0L
+
+    @Synchronized
+    internal fun rendererPolicyVersion(): Long {
+        val inputs = RendererPolicyInputs(playbackBackendKey,
+            titlePrefs.getString("title_video_settings_v1", null),
+            titlePrefs.getString("scoped_video_settings_v1", null),
+            prefs.getString("resolution_video_profiles_width_v2", null)
+                ?: prefs.getString("resolution_video_profiles_v1", null))
+        if (inputs != rendererPolicyInputs) {
+            rendererPolicyInputs = inputs
+            rendererPolicyRevision++
+        }
+        return rendererPolicyRevision
+    }
+
     /** Width presets use a new storage key; preserve v1 so collapsed height variants can be recovered. */
     var resolutionVideoProfiles: Map<String, ResolutionVideoProfile>
         get() {
             val current = prefs.getString("resolution_video_profiles_width_v2", null)
             val raw = current ?: prefs.getString("resolution_video_profiles_v1", null) ?: return emptyMap()
             val profiles = runCatching {
-                VideoResolutionClass.migrateProfiles(json.decodeFromString<Map<String, ResolutionVideoProfile>>(raw))
+                decodeCached("resolution_video_profiles_width_v2", raw) {
+                    VideoResolutionClass.migrateProfiles(json.decodeFromString<Map<String, ResolutionVideoProfile>>(it))
+                }
             }.getOrNull() ?: return emptyMap()
             if (current == null) prefs.edit { putString("resolution_video_profiles_width_v2", json.encodeToString(profiles)) }
             return profiles
