@@ -3,6 +3,8 @@ package com.ambient.tv.data.local
 import com.ambient.tv.games.library.GameLibraryViewModes
 import android.content.SharedPreferences
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import androidx.core.content.edit
 import com.ambient.tv.domain.model.ServerProfile
 import com.ambient.tv.domain.model.JellyfinServerProfile
@@ -554,6 +556,9 @@ class AppPreferences @Inject constructor(
 
     /** Device-local identity binding; deliberately absent from portable settings backups. */
     internal val rommIdentityLock = Any()
+    internal val rommIdentityRevision = MutableStateFlow(0L)
+
+    internal fun notifyRommIdentityChanged() { rommIdentityRevision.update { it + 1L } }
 
     internal fun initializeRommLegacyNamespaceOwner(candidate: () -> String): String = synchronized(rommIdentityLock) {
         val key = "romm_legacy_namespace_owner_v2"

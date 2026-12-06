@@ -2,7 +2,6 @@ package com.ambient.tv.romm
 
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.data.local.TokenStore
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.Credentials
@@ -110,9 +109,20 @@ class RommAccountStore @Inject constructor(
     private val preferences: AppPreferences,
     private val tokens: TokenStore,
 ) {
-    private val revision = MutableStateFlow(0L)
-    /** Changes whenever the server, the sign-in or the switch changes. */
-    val changes: StateFlow<Long> = revision.asStateFlow()
+    /** Shared with backup restoration; also retires requests when it changes the account. */
+    val changes: StateFlow<Long> = preferences.rommIdentityRevision.asStateFlow()
+
+    internal fun captureOwner(): RommCatalogOwner<RommAccount>? =
+        captureRommCatalogOwner({ changes.value }, ::account) { it.serverKey }
+
+    internal fun isCurrent(owner: RommCatalogOwner<RommAccount>): Boolean =
+        owner.isCurrent({ changes.value }, ::account)
+
+    @Synchronized
+    internal fun publishIfCurrent(owner: RommCatalogOwner<RommAccount>, block: () -> Unit): Boolean =
+        synchronized(preferences.rommIdentityLock) {
+            if (!isCurrent(owner)) false else { block(); true }
+        }
 
     /** The signed-in server, or null while RomM is off, has no address or no sign-in. */
     @Synchronized
@@ -130,7 +140,9 @@ class RommAccountStore @Inject constructor(
             "basic" -> tokens.rommPassword?.let { password -> RommAuth.Basic(username, password) }
             else -> null
         } ?: return@synchronized null
-        RommAccount(url, auth, username, initializeRommLegacyNamespace(preferences, tokens))
+        val legacyOwner = try { initializeRommLegacyNamespace(preferences, tokens) }
+        catch (_: java.io.IOException) { return@synchronized null }
+        RommAccount(url, auth, username, legacyOwner)
     }
 
     val enabled: Boolean get() = preferences.rommEnabled
@@ -142,7 +154,7 @@ class RommAccountStore @Inject constructor(
     @Synchronized
     fun setEnabled(value: Boolean) {
         synchronized(preferences.rommIdentityLock) { preferences.rommEnabled = value }
-        revision.value++
+        preferences.notifyRommIdentityChanged()
     }
 
     /** Stores a verified sign-in. */
@@ -170,7 +182,7 @@ class RommAccountStore @Inject constructor(
             }
             preferences.rommEnabled = true
         }
-        revision.value++
+        preferences.notifyRommIdentityChanged()
     }
 
     @Synchronized
@@ -181,6 +193,6 @@ class RommAccountStore @Inject constructor(
             tokens.rommToken = null
             tokens.rommPassword = null
         }
-        revision.value++
+        preferences.notifyRommIdentityChanged()
     }
 }

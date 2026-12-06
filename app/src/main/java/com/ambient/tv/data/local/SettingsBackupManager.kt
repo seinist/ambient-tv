@@ -1340,22 +1340,23 @@ class SettingsBackupManager @Inject constructor(
         extras?.connections?.networkIconMode?.let { preferences.networkIconMode = it }
         extras?.connections?.wolRetryCounts?.let { preferences.wolRetryCounts = it }
         extras?.connections?.let { connections ->
-            synchronized(preferences.rommIdentityLock) {
+            val rommIdentityChanged = synchronized(preferences.rommIdentityLock) {
                 if (connections.rommServerUrl != null || connections.rommUsername != null) {
                     com.ambient.tv.romm.initializeRommLegacyNamespace(preferences, tokenStore)
                 }
-                connections.rommServerUrl?.let { url ->
-                    // A sign-in belongs to its server: another address needs this device to sign in again.
-                    if (!com.ambient.tv.romm.RommKeys.sameAddress(url, preferences.rommServerUrl)) preferences.rommAuthMode = ""
-                    preferences.rommServerUrl = url
-                }
-                connections.rommUsername?.let { name ->
-                    // The server may treat differently spelled account names as distinct identities.
-                    if (name.trim() != preferences.rommUsername) preferences.rommAuthMode = ""
-                    preferences.rommUsername = name
-                }
+                val endpointChanged = connections.rommServerUrl?.let {
+                    !com.ambient.tv.romm.RommKeys.sameAddress(it, preferences.rommServerUrl)
+                } == true
+                val accountChanged = connections.rommUsername?.let { it.trim() != preferences.rommUsername } == true
+                val enabledChanged = connections.rommEnabled?.let { it != preferences.rommEnabled } == true
+                // Clear the credential's admission before replacing either identity field.
+                if (endpointChanged || accountChanged) preferences.rommAuthMode = ""
+                connections.rommServerUrl?.let { preferences.rommServerUrl = it }
+                connections.rommUsername?.let { preferences.rommUsername = it }
                 connections.rommEnabled?.let { preferences.rommEnabled = it }
+                endpointChanged || accountChanged || enabledChanged
             }
+            if (rommIdentityChanged) preferences.notifyRommIdentityChanged()
             connections.moonlightHosts?.let { profiles ->
                 val restored = profiles.map { it.validated() }.distinctBy { it.host to it.port }.take(16)
                 val old = preferences.moonlightHosts.associateBy { it.id }

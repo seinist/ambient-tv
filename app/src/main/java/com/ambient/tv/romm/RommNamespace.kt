@@ -24,7 +24,14 @@ internal object RommNamespace {
         return if (exact == legacyOwner) legacy(endpoint, username) else exact
     }
 
-    private fun hash(algorithm: String, value: String): String =
-        MessageDigest.getInstance(algorithm).digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+    private fun hash(algorithm: String, value: String): String {
+        val bytes = MessageDigest.getInstance(algorithm).digest(value.toByteArray(Charsets.UTF_8))
+        val hex = "0123456789abcdef"
+        return buildString(bytes.size * 2) {
+            for (byte in bytes) {
+                val n = byte.toInt() and 255
+                append(hex[n ushr 4]); append(hex[n and 15])
+            }
+        }
+    }
 }

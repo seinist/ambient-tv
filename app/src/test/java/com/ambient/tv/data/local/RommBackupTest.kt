@@ -96,6 +96,27 @@ class RommBackupTest {
         assertEquals(legacy, accounts.account()!!.serverKey)
     }
 
+    @Test fun restoreRetiresTheLiveAccountOwnerButEquivalentAddressDoesNot() {
+        val target = AppPreferences(memoryPreferences()).apply {
+            rommEnabled = true; rommServerUrl = "https://nas/RomM"; rommUsername = "Player"; rommAuthMode = "token"
+        }
+        val tokens = TokenStore(memoryPreferences(), target).apply { rommToken = "old" }
+        val accounts = RommAccountStore(target, tokens)
+        val owner = checkNotNull(accounts.captureOwner())
+        fun restore(url: String) {
+            val source = AppPreferences(memoryPreferences()).apply {
+                rommEnabled = true; rommServerUrl = url; rommUsername = "Player"
+            }
+            manager(target, tokens).importJson(manager(source).exportJson())
+        }
+        restore("https://NAS:443/RomM/")
+        assertTrue(accounts.isCurrent(owner))
+        restore("https://nas/romm")
+        assertFalse(accounts.isCurrent(owner))
+        assertTrue(accounts.changes.value > owner.revision)
+        assertFalse(accounts.publishIfCurrent(owner) { error("retired owner published") })
+    }
+
     @Test fun newDeviceNeverAdoptsAnUnboundLegacyNamespace() {
         val target = AppPreferences(memoryPreferences())
         val accounts = RommAccountStore(target, TokenStore(memoryPreferences(), target))
