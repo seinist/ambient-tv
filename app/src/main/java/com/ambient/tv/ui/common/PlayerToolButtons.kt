@@ -47,7 +47,6 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -63,6 +62,7 @@ import com.ambient.tv.ui.player.LyricsSettings
 import com.ambient.tv.ui.player.OsdButton
 import com.ambient.tv.ui.player.PlaybackBookmarks
 import com.ambient.tv.ui.player.PlayerToolsWork
+import com.ambient.tv.ui.player.rememberPlaybackToolMetadata
 import com.ambient.tv.ui.player.saveVideoScreenshot
 import com.ambient.tv.ui.player.stepFrame
 import com.ambient.tv.ui.player.videoImagePreferences
@@ -127,7 +127,7 @@ internal val OsdButton.icon: ImageVector get() = when (this) {
 fun PlayerToolButtons() {
     val context = LocalContext.current
     val handle = BackgroundPlaybackSession.activeHandle() ?: return
-    val metadata = BackgroundPlaybackSession.snapshot.collectAsState().value.metadata
+    val metadata = rememberPlaybackToolMetadata()
     val live = metadata?.isLive == true
     val video = metadata?.hasVideo == true
     val navigation = LocalPlayerPanelNavigation.current
