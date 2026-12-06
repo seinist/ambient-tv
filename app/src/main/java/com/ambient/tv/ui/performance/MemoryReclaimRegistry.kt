@@ -9,7 +9,7 @@ internal enum class ReclaimPressure(val holdMs: Long) {
 
     companion object {
         fun fromTrim(level: Int): ReclaimPressure = when (level) {
-            10 -> LOW
+            10, 40 -> LOW // BACKGROUND is still delivered on Android 14+.
             15, 60, 80 -> CRITICAL
             else -> NONE
         }
@@ -30,8 +30,14 @@ internal enum class ReclaimPressure(val holdMs: Long) {
  * No worker, timer, forced GC, or initialization of unused caches.
  */
 internal class MemoryReclaimRegistry(private val nowMs: () -> Long) {
-    private data class State(val pressure: ReclaimPressure, val untilMs: Long)
-    @Volatile private var state = State(ReclaimPressure.NONE, 0)
+    private data class State(val lowUntilMs: Long? = null, val criticalUntilMs: Long? = null) {
+        fun current(now: Long): ReclaimPressure = when {
+            criticalUntilMs != null && now < criticalUntilMs -> ReclaimPressure.CRITICAL
+            lowUntilMs != null && now < lowUntilMs -> ReclaimPressure.LOW
+            else -> ReclaimPressure.NONE
+        }
+    }
+    @Volatile private var state = State()
     private val lock = Any()
     private val owners = ArrayList<Entry<*>>()
 
@@ -44,8 +50,8 @@ internal class MemoryReclaimRegistry(private val nowMs: () -> Long) {
 
     fun current(): ReclaimPressure {
         val snapshot = state
-        return if (snapshot.pressure != ReclaimPressure.NONE && nowMs() < snapshot.untilMs)
-            snapshot.pressure else ReclaimPressure.NONE
+        if (snapshot.lowUntilMs == null && snapshot.criticalUntilMs == null) return ReclaimPressure.NONE
+        return snapshot.current(nowMs())
     }
 
     fun <T : Any> register(owner: T, reclaim: (T, ReclaimPressure) -> Unit) {
@@ -63,9 +69,15 @@ internal class MemoryReclaimRegistry(private val nowMs: () -> Long) {
         synchronized(lock) {
             val now = nowMs()
             val old = state
-            val previous = if (now < old.untilMs) old.pressure else ReclaimPressure.NONE
-            admitted = maxOf(previous, next)
-            state = State(admitted, maxOf(if (previous == ReclaimPressure.NONE) 0 else old.untilMs, now + next.holdMs))
+            val previous = old.current(now)
+            // Weaker events must not prolong the critical retention limit.
+            val updated = when (next) {
+                ReclaimPressure.LOW -> old.copy(lowUntilMs = maxOf(old.lowUntilMs ?: Long.MIN_VALUE, now + next.holdMs))
+                ReclaimPressure.CRITICAL -> old.copy(criticalUntilMs = maxOf(old.criticalUntilMs ?: Long.MIN_VALUE, now + next.holdMs))
+                ReclaimPressure.NONE -> return
+            }
+            state = updated
+            admitted = updated.current(now)
             if (admitted == previous) return
             owners.removeAll { it.reference.get() == null }
             callbacks = owners.toList()

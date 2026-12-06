@@ -48,4 +48,26 @@ class GameLibraryBrowseWindowTest {
         assertTrue(entry(1).matches(card(1).copy(coverPath = "new")))
         assertFalse(entry(1).matches(newer))
     }
+    @Test fun memoryPressureRetiresOnlyInactiveCardsAndBoundsLateResults() {
+        var clock = 0L
+        val memory = com.ambient.tv.ui.performance.MemoryReclaimRegistry { clock }
+        val window = GameLibraryBrowseWindow((0 until 96).map(::card), memory = memory)
+        val visible = window.acquire("0")
+        val duplicate = window.acquire("0")
+        memory.onTrim(10)
+        assertEquals(49, window.retainedCount)
+        memory.onTrim(80)
+        assertEquals(1, window.retainedCount)
+        assertNotNull(window.current("0"))
+        window.install((1 until 100).map(::card))
+        assertEquals(1, window.retainedCount)
+        visible.close()
+        assertNotNull(window.current("0"))
+        duplicate.close()
+        assertEquals(0, window.retainedCount)
+        clock = 30_000
+        window.install((1 until 200).map(::card))
+        assertEquals(96, window.retainedCount)
+    }
+
 }
