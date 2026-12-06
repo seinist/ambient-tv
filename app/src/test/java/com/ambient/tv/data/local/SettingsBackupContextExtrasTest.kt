@@ -20,7 +20,7 @@ class SettingsBackupContextExtrasTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
     @Before fun clearContextStores() {
-        for (name in listOf("live_tv_reminders", "app_updates", "projectm_visualizer", "ambient_settings")) {
+        for (name in listOf("live_tv_reminders", "app_updates", "projectm_visualizer")) {
             context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         }
     }
@@ -100,19 +100,21 @@ class SettingsBackupContextExtrasTest {
         LiveTvReminderScheduler.setAutoSwitch(context, true, youtube = true)
         LiveTvReminderScheduler.setLeadMinutes(context, 7, youtube = true)
         com.ambient.tv.livetv.LiveTvReminderStore.restoreHomeVisible(context, false)
-        com.ambient.tv.ui.player.PlaybackBookmarks.add(context, "plex:42", 61_000L)
-        val raw = manager().exportJson()
+        val sender = AppPreferences(memoryPreferences())
+        sender.playbackBookmarksJson = """[{"key":"plex:42","positionsMs":[61000]}]"""
+        val raw = SettingsBackupManager(sender, TokenStore(memoryPreferences(), sender), null, context = context).exportJson()
 
         LiveTvReminderScheduler.setAutoSwitch(context, false, youtube = true)
         LiveTvReminderScheduler.setLeadMinutes(context, 0, youtube = true)
         com.ambient.tv.livetv.LiveTvReminderStore.restoreHomeVisible(context, true)
-        com.ambient.tv.ui.player.PlaybackBookmarks.clear(context, "plex:42")
-        manager().importJson(raw)
+        val receiver = AppPreferences(memoryPreferences())
+        SettingsBackupManager(receiver, TokenStore(memoryPreferences(), receiver), null, context = context).importJson(raw)
 
         assertTrue(LiveTvReminderScheduler.autoSwitch(context, youtube = true))
         assertEquals(7, LiveTvReminderScheduler.leadMinutes(context, youtube = true))
         assertFalse(com.ambient.tv.livetv.LiveTvReminderStore.homeVisible(context))
-        assertEquals(listOf(61_000L), com.ambient.tv.ui.player.PlaybackBookmarks.list(context, "plex:42"))
+        assertTrue(receiver.playbackBookmarksJson.orEmpty().contains("plex:42"))
+        assertTrue(receiver.playbackBookmarksJson.orEmpty().contains("61000"))
     }
 
     @Test fun fanartKeyTravelsOnlyWithCredentials() {

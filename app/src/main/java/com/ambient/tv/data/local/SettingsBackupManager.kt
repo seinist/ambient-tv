@@ -686,7 +686,7 @@ class SettingsBackupManager @Inject constructor(
                     youtubeReminderAutoSwitch = context?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.autoSwitch(it, youtube = true) },
                     youtubeReminderLeadMinutes = context?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.leadMinutes(it, youtube = true) },
                     liveTvRemindersOnHome = context?.let { com.ambient.tv.livetv.LiveTvReminderStore.homeVisible(it) },
-                    playbackBookmarks = context?.let { com.ambient.tv.ui.player.PlaybackBookmarks.exportJson(it) },
+                    playbackBookmarks = runCatching { com.ambient.tv.ui.player.PlaybackBookmarks.backupJson(preferences.playbackBookmarksJson) }.getOrNull(),
                     autoUpdateCheck = context?.let { com.ambient.tv.update.AppUpdater.automaticUpdatesEnabled(it) },
                     projectmFavorites = context?.let { com.ambient.tv.ui.common.projectm.ProjectMFavorites(it).all().toSortedSet() },
                     keyBindings = preferences.keyBindings,
@@ -1337,9 +1337,14 @@ class SettingsBackupManager @Inject constructor(
                 settings.youtubeReminderAutoSwitch?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.setAutoSwitch(appContext, it, youtube = true) }
                 settings.youtubeReminderLeadMinutes?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.setLeadMinutes(appContext, it, youtube = true) }
                 settings.liveTvRemindersOnHome?.let { com.ambient.tv.livetv.LiveTvReminderStore.restoreHomeVisible(appContext, it) }
-                settings.playbackBookmarks?.let { raw -> runCatching { com.ambient.tv.ui.player.PlaybackBookmarks.restoreJson(appContext, raw) } }
                 settings.autoUpdateCheck?.let { com.ambient.tv.update.AppUpdater.restoreAutomaticUpdates(appContext, it) }
                 settings.projectmFavorites?.let { com.ambient.tv.ui.common.projectm.ProjectMFavorites(appContext).replace(it) }
+            }
+        }
+        extras?.portable?.playbackBookmarks?.let { raw ->
+            runCatching { com.ambient.tv.ui.player.PlaybackBookmarks.backupJson(raw) }.getOrNull()?.let {
+                preferences.playbackBookmarksJson = it
+                com.ambient.tv.ui.player.PlaybackBookmarks.markChanged()
             }
         }
         extras?.device?.let { settings ->
