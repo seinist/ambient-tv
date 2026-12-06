@@ -322,7 +322,9 @@ class GameLibraryRepository @Inject constructor(
         sourceScopes = prefs.getString("file_playback_scopes", "{}").orEmpty(),
     )
 
-    fun folders(): List<GameLibraryFolder> = preferences.gameLibraryFolders.filter {
+    fun folders(): List<GameLibraryFolder> = validFolders(preferences.gameLibraryFolders)
+
+    private fun validFolders(folders: List<GameLibraryFolder>): List<GameLibraryFolder> = folders.filter {
         it.sourceId.isNotBlank() && (it.systemId == "auto" || GameSystems.byId(it.systemId) != null)
     }.distinctBy { it.id }.take(200)
 
@@ -761,11 +763,13 @@ class GameLibraryRepository @Inject constructor(
     ): GameLibraryBrowseSnapshot = cancellableCatalogQuery { signal ->
         queryLock.withCatalogReadLock {
             signal.throwIfCanceled()
-            ensureQueryIndex(signal)
+            val configuration = ensureQueryIndex(signal)
             signal.throwIfCanceled()
             val readable = db.readableDatabase
             val style = titleStyle()
-            val revision = revisionSnapshot()
+            // The SQL projection belongs to the reconciled inputs, not preferences
+            // that may have changed while SQLite was working.
+            val revision = configuration.revision.copy(catalog = catalogRevision.get())
             val large = query.limit == null && readable.rawQuery(
                 "SELECT 1 FROM game_query LIMIT 1 OFFSET $GAME_BROWSE_COMPACT_LIMIT", null, signal,
             ).use { it.moveToFirst() }
@@ -797,7 +801,8 @@ class GameLibraryRepository @Inject constructor(
         require(ids.size <= GAME_BROWSE_QUERY_BATCH)
         if (ids.isEmpty()) return@cancellableCatalogQuery emptyList()
         queryLock.withCatalogReadLock {
-            if (revisionSnapshot() != revision || titleStyle() != style) return@withCatalogReadLock null
+            if (queryConfiguration?.revision != revision.browseConfiguration() ||
+                revisionSnapshot() != revision || titleStyle() != style) return@withCatalogReadLock null
             signal.throwIfCanceled()
             // The snapshot already reconciled the index. Do not repair/rebuild it for an
             // obsolete viewport request. Config changes invalidate its revision above.
@@ -1459,95 +1464,115 @@ class GameLibraryRepository @Inject constructor(
 
     /** Read configuration only once per actual preference change, not per search keystroke. */
     private data class QueryConfiguration(
-        val folderJson: String,
-        val overrideJson: String,
+        val revision: GameLibraryRevision,
         val sourceIds: Set<String>,
-        val sourceScopes: String,
+        val scopeValues: Map<String, String>,
         val folders: Map<String, GameLibraryFolder>,
         val overrides: Map<Pair<String, String>, GamePortableState>,
         val signature: String,
-    )
+    ) {
+        val folderJson get() = revision.folders
+        val overrideJson get() = revision.overrides
+        val sourceScopes get() = revision.sourceScopes
+    }
 
     private fun currentQueryConfiguration(): QueryConfiguration {
-        val folderJson = prefs.getString("game_library_folders", "[]").orEmpty()
-        val overrideJson = prefs.getString("game_library_overrides", "[]").orEmpty()
-        val sourceIds = files.sources().mapTo(hashSetOf()) { it.id }
-        val sourceScopes = prefs.getString("file_playback_scopes", "{}").orEmpty()
-        queryConfiguration?.takeIf {
-            it.folderJson == folderJson && it.overrideJson == overrideJson && it.sourceIds == sourceIds &&
-                it.sourceScopes == sourceScopes
-        }?.let { return it }
+        // Cheap unchanged path: no preference-map allocation or repeated JSON parsing.
+        val observed = revisionSnapshot().browseConfiguration()
+        queryConfiguration?.takeIf { it.revision == observed }?.let { return it }
+        // Backup/source replacement holds this lock across the related preference writes.
+        // Capture the raw strings together, then decode exactly those strings off that lock.
+        val revision = synchronized(preferences.fileSourceLock) { gameCatalogPreferenceRevision(prefs.all) }
+        queryConfiguration?.takeIf { it.revision == revision }?.let { return it }
+        val sourceIds = preferences.decodeFileSources(revision.sources).mapTo(hashSetOf()) { it.id }
         val signature = gameQueryDigest(listOf(GameLibraryQueryIndex.POLICY_VERSION.toString(),
-            folderJson, overrideJson, sourceScopes) + sourceIds.sorted())
-        return QueryConfiguration(folderJson, overrideJson, sourceIds, sourceScopes,
-            folders().filter { it.sourceId in sourceIds }.associateBy { it.id },
-            preferences.gameLibraryOverrides.associateBy { it.sourceId to it.path }, signature)
+            revision.folders, revision.overrides, revision.sourceScopes) + sourceIds.sorted())
+        return QueryConfiguration(revision, sourceIds, preferences.decodeFilePlaybackScopes(revision.sourceScopes),
+            validFolders(preferences.decodeGameLibraryFolders(revision.folders))
+                .filter { it.sourceId in sourceIds }.associateBy { it.id },
+            preferences.decodeGameLibraryOverrides(revision.overrides).associateBy { it.sourceId to it.path },
+            signature)
     }
 
     /** A backup/import rebuilds local display data once; scans and single-ROM edits update only affected files. */
     private fun ensureQueryIndex(signal: CancellationSignal? = null): QueryConfiguration {
-        signal?.throwIfCanceled()
-        var configuration = currentQueryConfiguration()
-        val previous = queryConfiguration
-        if (configuration === previous && artworkReconciled) return configuration
-        val writable = db.writableDatabase
-        if (configuration !== previous && GameLibraryQueryIndex.signature(writable, signal = signal) != configuration.signature) {
-            var abandoned = emptySet<String>()
-            var removedChoices = emptySet<Pair<String, String>>()
+        while (true) {
             signal?.throwIfCanceled()
-            writable.beginTransaction()
-            try {
-                removedChoices = pruneRemovedAssignments(writable, configuration, signal)
-                restorePortableMetadata(writable, configuration, previous, signal)
+            val configuration = currentQueryConfiguration()
+            val previous = queryConfiguration
+            if (configuration === previous && artworkReconciled) return configuration
+            val writable = db.writableDatabase
+            if (configuration !== previous && GameLibraryQueryIndex.signature(writable, signal = signal) != configuration.signature) {
+                var abandoned = emptySet<String>()
+                var removedChoices = emptySet<Pair<String, String>>()
                 signal?.throwIfCanceled()
-                if (previous != null && previous.folderJson == configuration.folderJson &&
-                    previous.sourceIds == configuration.sourceIds && previous.sourceScopes == configuration.sourceScopes) {
-                    val changedPaths = (previous.overrides.keys + configuration.overrides.keys).filter {
-                        previous.overrides[it] != configuration.overrides[it]
-                    }
-                    val ids = linkedSetOf<String>()
-                    changedPaths.forEach { (source, path) ->
+                val nested = writable.inTransaction()
+                var accepted = false
+                writable.beginTransaction()
+                try {
+                    removedChoices = pruneRemovedAssignments(writable, configuration, signal)
+                    restorePortableMetadata(writable, configuration, previous, signal)
+                    signal?.throwIfCanceled()
+                    if (previous != null && previous.folderJson == configuration.folderJson &&
+                        previous.sourceIds == configuration.sourceIds && previous.sourceScopes == configuration.sourceScopes) {
+                        val changedPaths = (previous.overrides.keys + configuration.overrides.keys).filter {
+                            previous.overrides[it] != configuration.overrides[it]
+                        }
+                        val ids = linkedSetOf<String>()
+                        changedPaths.forEach { (source, path) ->
+                            signal?.throwIfCanceled()
+                            writable.rawQuery("SELECT file_id FROM game_entries WHERE source_id=? AND path=?",
+                                arrayOf(source, path), signal).use { rows ->
+                                while (rows.moveToNext()) { signal?.throwIfCanceled(); ids += rows.getString(0) }
+                            }
+                        }
+                        refreshQueryFiles(ids, configuration, signal = signal)
+                    } else {
+                        reconcileVerifiedMetadataTitles(writable, configuration, signal)
                         signal?.throwIfCanceled()
-                        writable.rawQuery("SELECT file_id FROM game_entries WHERE source_id=? AND path=?",
-                            arrayOf(source, path), signal).use { rows ->
-                            while (rows.moveToNext()) { signal?.throwIfCanceled(); ids += rows.getString(0) }
+                        writable.delete("game_query", null, null)
+                        forEachIndexedGame(configuration, signal = signal) { game ->
+                            signal?.throwIfCanceled()
+                            putQueryGame(writable, game, configuration, checkExisting = false)
                         }
                     }
-                    refreshQueryFiles(ids, configuration, signal = signal)
-                } else {
-                    reconcileVerifiedMetadataTitles(writable, configuration, signal)
+                    abandoned = pruneOrphanedMetadata(writable, signal)
                     signal?.throwIfCanceled()
-                    writable.delete("game_query", null, null)
-                    forEachIndexedGame(configuration, signal = signal) { game ->
+                    GameLibraryQueryIndex.signature(writable, configuration.signature)
+                    // Reject a retired import/configuration before marking this transaction
+                    // successful. The database signature is always the exact input signature.
+                    synchronized(preferences.fileSourceLock) {
                         signal?.throwIfCanceled()
-                        putQueryGame(writable, game, configuration, checkExisting = false)
+                        if (revisionSnapshot().browseConfiguration() == configuration.revision) {
+                            writable.setTransactionSuccessful()
+                            accepted = true
+                        }
                     }
+                } finally { writable.endTransaction() }
+                if (!accepted) {
+                    // A failed nested transaction also rolls back its caller: do not retry it here.
+                    if (nested) throw IOException("Game library configuration changed")
+                    continue
                 }
-                abandoned = pruneOrphanedMetadata(writable, signal)
-                signal?.throwIfCanceled()
-                GameLibraryQueryIndex.signature(writable, configuration.signature)
-                signal?.throwIfCanceled()
-                writable.setTransactionSuccessful()
-            } finally { writable.endTransaction() }
-            // After a successful commit finish the associated non-SQL work even if
-            // the initiating browse retired. Never partially publish a repair.
-            // Files are removed only after the catalog transaction succeeds. A crash between
-            // these steps leaves a harmless orphan, collected during the next reconciliation.
-            abandoned.forEach(artworkFiles::remove)
-            if (purgePortableChoices(removedChoices)) {
-                configuration = currentQueryConfiguration()
-                GameLibraryQueryIndex.signature(writable, configuration.signature)
+                // Record the exact committed inputs before any preference cleanup. A later
+                // configuration must go through its own SQL reconciliation, never just be stamped.
+                queryConfiguration = configuration
+                if (previous != null) catalogRevision.incrementAndGet()
+                // Files are removed only after the catalog transaction succeeds. A crash between
+                // these steps leaves a harmless orphan, collected during the next reconciliation.
+                abandoned.forEach(artworkFiles::remove)
+                if (purgePortableChoices(removedChoices, configuration.revision)) continue
             }
+            queryConfiguration = configuration
+            if (!artworkReconciled) {
+                val retained = writable.rawQuery("SELECT path FROM game_artwork", null).use { rows -> buildSet {
+                    while (rows.moveToNext()) add(rows.getString(0))
+                } }
+                artworkFiles.reconcile(retained)
+                artworkReconciled = true
+            }
+            return configuration
         }
-        queryConfiguration = configuration
-        if (!artworkReconciled) {
-            val retained = writable.rawQuery("SELECT path FROM game_artwork", null).use { rows -> buildSet {
-                while (rows.moveToNext()) add(rows.getString(0))
-            } }
-            artworkFiles.reconcile(retained)
-            artworkReconciled = true
-        }
-        return configuration
     }
 
     /** Reconcile folder/source removal from Settings, backups and Companion without any NAS IO. */
@@ -1559,7 +1584,7 @@ class GameLibraryRepository @Inject constructor(
                 signal?.throwIfCanceled()
                 put(rows.getString(0), Triple(rows.getString(1), rows.getString(2), rows.getString(3)))
             } } }
-        val currentScopes = preferences.filePlaybackScopes
+        val currentScopes = configuration.scopeValues
         val changedFolders = configuration.folders.filter { (id, folder) ->
             storedScopes[id]?.let { it != Triple(folder.sourceId, folder.path, currentScopes[folder.sourceId].orEmpty()) } == true
         }.keys
@@ -1605,18 +1630,23 @@ class GameLibraryRepository @Inject constructor(
         } }
     }
 
-    private fun purgePortableChoices(candidates: Set<Pair<String, String>>): Boolean {
+    private fun purgePortableChoices(candidates: Set<Pair<String, String>>,
+                                     expected: GameLibraryRevision? = null): Boolean {
         if (candidates.isEmpty()) return false
         val removed = candidates.filterTo(hashSetOf()) { (source, path) ->
             !db.readableDatabase.rawQuery("""SELECT 1 FROM game_entries g JOIN game_query q ON q.file_id=g.file_id
                 WHERE g.source_id=? AND g.path=? LIMIT 1""", arrayOf(source, path)).use { it.moveToFirst() }
         }
         if (removed.isEmpty()) return false
-        val old = preferences.gameLibraryOverrides
-        val next = old.filterNot { (it.sourceId to it.path) in removed }
-        if (next == old) return false
-        preferences.gameLibraryOverrides = next
-        return true
+        return synchronized(preferences.fileSourceLock) {
+            if (expected != null && revisionSnapshot().browseConfiguration() != expected)
+                return@synchronized false
+            val old = preferences.gameLibraryOverrides
+            val next = old.filterNot { (it.sourceId to it.path) in removed }
+            if (next == old) return@synchronized false
+            preferences.gameLibraryOverrides = next
+            true
+        }
     }
 
     private fun restorePortableMetadata(writable: SQLiteDatabase, configuration: QueryConfiguration,

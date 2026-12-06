@@ -142,6 +142,35 @@ class GameLibraryRepositoryQueryTest {
                 if (favorite) 1 else 0, played, manual, verified, 2, 7, "12345678", 1))
     }
 
+    @Test fun configurationRetiredDuringIndexCaptureIsNotStampedOrPublished() = runBlocking {
+        seed("one")
+        val original = GamePortableState("nas", "Games/SNES/one.sfc", title = "Before", favorite = false)
+        val replacement = original.copy(title = "After", favorite = true)
+        preferences.gameLibraryOverrides = listOf(original)
+        var retire = true
+        val racingPrefs = object : android.content.SharedPreferences by prefs {
+            override fun getAll(): MutableMap<String, *> {
+                val captured = prefs.all.toMutableMap()
+                if (retire) {
+                    retire = false
+                    preferences.gameLibraryOverrides = listOf(replacement)
+                }
+                return captured
+            }
+        }
+        val library = GameLibraryRepository(context, racingPrefs, files, preferences, access, wake)
+        val snapshot = library.browseSnapshot(GameLibraryQuery())
+        assertFalse(retire)
+        val card = snapshot.cards!!.single()
+        assertEquals("After", card.title)
+        assertTrue(card.favorite)
+        assertEquals(library.revisionSnapshot(), snapshot.revision)
+        val signature = gameQueryDigest(listOf(GameLibraryQueryIndex.POLICY_VERSION.toString(),
+            snapshot.revision.folders, snapshot.revision.overrides, snapshot.revision.sourceScopes, "nas"))
+        raw().use { assertEquals(signature, GameLibraryQueryIndex.signature(it)) }
+        assertEquals(card, library.browseWindowCards(listOf(card.fileId), snapshot.revision, snapshot.titleStyle)!!.single())
+    }
+
     @Test fun versionTwelveAddsMissingLookupIndexesWithoutRebuildingTheProjection() =
         verifyVersionTwelveLookupMigration(alreadyIndexed = false)
 

@@ -5,6 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GameLibraryQueryTest {
+    @Test fun preferenceRevisionKeepsOnlyTheExactCapturedConfiguration() {
+        val values = mutableMapOf<String, Any>("game_library_folders" to "folders A",
+            "game_library_overrides" to "overrides A", "file_sources" to "sources A",
+            "file_playback_scopes" to "scopes A", "unrelated" to 4)
+        val captured = gameCatalogPreferenceRevision(values)
+        values["game_library_overrides"] = "overrides B"
+        values["file_playback_scopes"] = "scopes B"
+        assertEquals(GameLibraryRevision(0, "folders A", "overrides A", "sources A", "scopes A"), captured)
+        assertNotEquals(captured, gameCatalogPreferenceRevision(values))
+        assertEquals(GameLibraryRevision(0, "[]", "[]", "[]", "{}"), gameCatalogPreferenceRevision(emptyMap<String, Any>()))
+    }
+
     @Test fun searchFoldingMatchesLiteralIgnoreCaseWithoutAsciiOrWildcardRegressions() {
         val titles = listOf("Ärger", "İSTANBUL", "dotless ı", "ΟΣ ος", "Straße", "100%_done's",
             "\uD801\uDC00\uD801\uDC28", "two words", "A\u0000B")

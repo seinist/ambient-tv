@@ -11,7 +11,8 @@ import android.os.CancellationSignal
  */
 internal object GameLibraryQueryIndex {
     // Bump when title/search/system-label/eligibility rules change, so old projections rebuild without a NAS scan.
-    const val POLICY_VERSION = 12
+    // Repair old projections whose signature could have been stamped from a later configuration.
+    const val POLICY_VERSION = 13
 
     fun create(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE game_query (

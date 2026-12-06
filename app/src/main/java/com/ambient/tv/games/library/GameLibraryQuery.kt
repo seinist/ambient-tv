@@ -24,6 +24,15 @@ internal data class GameLibraryRevision(
     val sourceScopes: String = "",
 )
 
+/** Decode the configuration from one preference-map snapshot, not four independent generations. */
+internal fun gameCatalogPreferenceRevision(values: Map<String, *>): GameLibraryRevision = GameLibraryRevision(
+    catalog = 0L,
+    folders = values["game_library_folders"] as? String ?: "[]",
+    overrides = values["game_library_overrides"] as? String ?: "[]",
+    sources = values["file_sources"] as? String ?: "[]",
+    sourceScopes = values["file_playback_scopes"] as? String ?: "{}",
+)
+
 /** Same-selection scan progress may conflate; persisted configuration must not. */
 internal fun GameLibraryRevision.browseConfiguration(): GameLibraryRevision = copy(catalog = 0L)
 
@@ -175,7 +184,7 @@ internal fun gameLibrarySql(
     val columns = when (projection) {
         GameLibraryProjection.FULL -> """g.folder_id,g.file_id,g.source_id,g.path,g.filename,g.system_id,
             q.title_$style,g.internal_title,g.file_size,g.modified,q.favorite,q.last_played,
-            q.custom_title,q.verified_title,q.metadata_title,q.metadata_year,q.cover_path,q.backdrop_path,
+            q.custom_title,g.verified_title,q.metadata_title,q.metadata_year,q.cover_path,q.backdrop_path,
             q.cover_width,q.cover_height,q.metadata_region,q.metadata_platform,g.dat_version"""
         GameLibraryProjection.BROWSE -> """q.file_id,q.system_id,q.title_$style,g.filename,
             q.favorite,q.metadata_year,q.cover_path,q.backdrop_path,q.cover_width,q.cover_height,

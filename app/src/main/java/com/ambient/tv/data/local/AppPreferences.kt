@@ -197,11 +197,12 @@ class AppPreferences @Inject constructor(
 
     /** Device-local incarnations of file sources; never part of settings backup/TV sync. */
     internal val filePlaybackScopes: Map<String, String>
-        get() = runCatching {
-            decodeCached("file_playback_scopes", prefs.getString("file_playback_scopes", "{}") ?: "{}") {
-                json.decodeFromString<Map<String, String>>(it)
-            }
-        }.getOrDefault(emptyMap())
+        get() = runCatching { decodeFilePlaybackScopes(prefs.getString("file_playback_scopes", "{}") ?: "{}") }
+            .getOrDefault(emptyMap())
+
+    internal fun decodeFilePlaybackScopes(raw: String): Map<String, String> = runCatching {
+        decodeCached("file_playback_scopes", raw) { json.decodeFromString<Map<String, String>>(it) }
+    }.getOrDefault(emptyMap())
 
     /** Seed old installations without treating their existing sources as newly imported ones. */
     internal fun ensureFilePlaybackScopes(): Map<String, String> = synchronized(fileSourceLock) {
@@ -262,34 +263,46 @@ class AppPreferences @Inject constructor(
             }
         }
 
+    /** Decode exactly the captured raw catalog inputs, including during a concurrent import. */
+    internal fun decodeGameLibraryOverrides(raw: String): List<com.ambient.tv.games.library.GamePortableState> =
+        runCatching { json.decodeFromString<List<com.ambient.tv.games.library.GamePortableState>>(raw) }
+            .getOrDefault(emptyList()).distinctBy { it.sourceId to it.path }.takeLast(5000)
+            .map { it.copy(metadata = it.metadata?.bounded()) }
+
     /** Portable user changes; scanner metadata and ROM payloads remain on each device. */
     var gameLibraryOverrides: List<com.ambient.tv.games.library.GamePortableState>
-        get() = runCatching {
-            json.decodeFromString<List<com.ambient.tv.games.library.GamePortableState>>(
-                prefs.getString("game_library_overrides", "[]") ?: "[]")
-        }.getOrDefault(emptyList()).distinctBy { it.sourceId to it.path }.takeLast(5000)
-            .map { it.copy(metadata = it.metadata?.bounded()) }
-        set(value) = prefs.edit {
-            putString("game_library_overrides", json.encodeToString(
-                value.distinctBy { it.sourceId to it.path }.takeLast(5000)
-                    .map { it.copy(metadata = it.metadata?.bounded()) }))
+        get() = runCatching { decodeGameLibraryOverrides(prefs.getString("game_library_overrides", "[]") ?: "[]") }
+            .getOrDefault(emptyList())
+        set(value) = synchronized(fileSourceLock) {
+            prefs.edit {
+                putString("game_library_overrides", json.encodeToString(
+                    value.distinctBy { it.sourceId to it.path }.takeLast(5000)
+                        .map { it.copy(metadata = it.metadata?.bounded()) }))
+            }
         }
+
+    internal fun decodeGameLibraryFolders(raw: String): List<com.ambient.tv.games.library.GameLibraryFolder> =
+        runCatching { json.decodeFromString<List<com.ambient.tv.games.library.GameLibraryFolder>>(raw) }
+            .getOrDefault(emptyList()).take(200)
 
     /** Game collections refer to existing FileSource IDs: never duplicate NAS logins/WOL. */
     var gameLibraryFolders: List<com.ambient.tv.games.library.GameLibraryFolder>
-        get() = runCatching {
-            json.decodeFromString<List<com.ambient.tv.games.library.GameLibraryFolder>>(
-                prefs.getString("game_library_folders", "[]") ?: "[]")
-        }.getOrDefault(emptyList()).take(200)
-        set(value) = prefs.edit { putString("game_library_folders", json.encodeToString(value.take(200))) }
+        get() = runCatching { decodeGameLibraryFolders(prefs.getString("game_library_folders", "[]") ?: "[]") }
+            .getOrDefault(emptyList())
+        set(value) = synchronized(fileSourceLock) {
+            prefs.edit { putString("game_library_folders", json.encodeToString(value.take(200))) }
+        }
+
+    internal fun decodeFileSources(raw: String): List<com.ambient.tv.data.files.FileSource> = runCatching {
+        decodeCached("file_sources", raw) {
+            java.util.Collections.unmodifiableList(json.decodeFromString<List<com.ambient.tv.data.files.FileSource>>(it)
+                .mapNotNull { source -> runCatching { source.validated() }.getOrNull() }.distinctBy { source -> source.id }.take(50))
+        }
+    }.getOrDefault(emptyList())
 
     var fileSources: List<com.ambient.tv.data.files.FileSource>
-        get() = runCatching {
-            decodeCached("file_sources", prefs.getString("file_sources", "[]")!!) {
-                java.util.Collections.unmodifiableList(json.decodeFromString<List<com.ambient.tv.data.files.FileSource>>(it)
-                    .mapNotNull { source -> runCatching { source.validated() }.getOrNull() }.distinctBy { source -> source.id }.take(50))
-            }
-        }.getOrDefault(emptyList())
+        get() = runCatching { decodeFileSources(prefs.getString("file_sources", "[]") ?: "[]") }
+            .getOrDefault(emptyList())
         set(value) = synchronized(fileSourceLock) {
             val next = value.map { it.validated() }.distinctBy { it.id }.take(50)
             val previous = fileSources.associateBy { it.id }
