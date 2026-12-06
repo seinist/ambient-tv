@@ -155,6 +155,12 @@ class RommAccountStore @Inject constructor(
     /** Like [account], but also while the system is switched off (the settings page tests it). */
     @Synchronized
     fun configuredAccount(): RommAccount? = synchronized(preferences.rommIdentityLock) {
+        // An unsigned-in device has no legacy identity to bind on an account read.
+        // Sign-in and restore still initialize the marker before replacing settings.
+        when (preferences.rommAuthMode) {
+            "token", "basic" -> Unit
+            else -> return@synchronized null
+        }
         // The one-time migration can retire credentials and correct the stored endpoint.
         // Read admission and identity only after it commits.
         val legacyOwner = try { initializeRommLegacyNamespace(preferences, tokens) }

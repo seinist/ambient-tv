@@ -168,6 +168,14 @@ class RommBackupTest {
         assertEquals(RommKeys.serverKey(actualBase, "Player"), freshAccounts.account()!!.serverKey)
     }
 
+    @Test fun unsignedDeviceDoesNotPersistLegacyMarkerOnAccountRead() {
+        val storage = memoryPreferences()
+        val target = AppPreferences(storage)
+        val accounts = RommAccountStore(target, TokenStore(memoryPreferences(), target))
+        assertEquals(null, accounts.configuredAccount())
+        assertFalse(storage.contains("romm_legacy_namespace_owner_v2"))
+    }
+
     @Test fun newDeviceNeverAdoptsAnUnboundLegacyNamespace() {
         val target = AppPreferences(memoryPreferences())
         val accounts = RommAccountStore(target, TokenStore(memoryPreferences(), target))
