@@ -292,7 +292,8 @@ class GameLibraryViewModel @Inject constructor(
                     window.install(cards)
                 }
             } catch (cancelled: CancellationException) {
-                throw cancelled
+                currentCoroutineContext().ensureActive()
+                timber.log.Timber.w(cancelled, "Game browse window interrupted")
             } catch (error: Exception) {
                 timber.log.Timber.w(error, "Game browse window unavailable")
             }

@@ -238,7 +238,7 @@ class GameLibraryRepositoryQueryTest {
                     database.execSQL("""INSERT INTO game_entries(folder_id,file_id,source_id,path,filename,system_id,
                         internal_title,file_size,modified,favorite,last_played,manual_title,verified_title,probe_version,
                         dat_version,archive_crc,dat_checked) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                        arrayOf<Any?>(child.id, id, "nas", "Games/SNES/$filename/$id.sfc", filename, "snes",
+                        arrayOf<Any?>(child.id, id, "nas", "Games/SNES/$id/$filename", filename, "snes",
                             "Name ${n % 37}", 100, 123, if (n % 3 == 0) 1 else 0, (n % 7).toLong(),
                             null, null, 2, 7, "12345678", 1))
                 }
@@ -267,8 +267,10 @@ class GameLibraryRepositoryQueryTest {
                 assertEquals(full.filter { it.fileId in ids }.toSet(), window.toSet())
             }
         }
-        val smallSelection = library.browseSnapshot(GameLibraryQuery(search = "Name 1"))
+        val smallSelection = library.browseSnapshot(GameLibraryQuery(search = "Game 36"))
         assertTrue(smallSelection.entries.isNotEmpty())
+        assertNotNull(smallSelection.cards)
+        assertNull(smallSelection.index)
         val old = library.browseSnapshot(GameLibraryQuery())
         library.setFavorite("rom-0001", true)
         assertNull(library.browseWindowCards(listOf("rom-0001"), old.revision, old.titleStyle))
