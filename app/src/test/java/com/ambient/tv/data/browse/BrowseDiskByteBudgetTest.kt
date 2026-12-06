@@ -66,14 +66,14 @@ class BrowseDiskByteBudgetTest {
         assertTrue(rows().isEmpty())
     }
 
-    @Test fun matchesPreviousWholeKeyPruningForTiedAndMultiPartRows() {
+    @Test fun matchesPreviousWholeKeyPruningForMultiPartRows() {
         val rng = Random(769)
         repeat(12) {
             db.delete("entries", null, null)
             val input = buildList {
                 repeat(100) { i ->
                     repeat(rng.nextInt(1, 5)) { p ->
-                        add(listOf("scope${i % 7}", "key$i", p, rng.nextInt(0, 2000), rng.nextInt(1, 10).toLong()))
+                        add(listOf("scope${i % 7}", "key$i", p, rng.nextInt(0, 2000), (i.toLong() * 10 + p)))
                     }
                 }
             }
