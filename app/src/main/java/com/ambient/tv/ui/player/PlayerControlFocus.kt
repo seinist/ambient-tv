@@ -26,6 +26,8 @@ internal class PlayerControlFocus {
 
     fun buttonTarget(fallback: FocusRequester): FocusRequester =
         controls[lastButtonKey]?.requester ?: controls["play-pause"]?.requester ?: fallback
+    /** [key] was the last action-bar button the viewer used (not the seek bar or compact row). */
+    fun isLastButton(key: String): Boolean = lastButtonKey == key
     fun playbackFallback(): FocusRequester? = controls["play-pause"]?.requester ?: controls.values.firstOrNull()?.requester
     fun seekTarget(): FocusRequester? = controls["seek-bar"]?.requester
     fun compactTarget(): FocusRequester? = seekTarget() ?: controls["compact-info"]?.requester

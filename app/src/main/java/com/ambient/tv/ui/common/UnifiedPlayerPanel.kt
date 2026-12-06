@@ -851,7 +851,6 @@ fun PlayerIconButton(
     }
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val barInteractive = LocalPlayerBarInteractive.current
-    val acceptsFocus = barInteractive && (enabled || focusWhenDisabled)
     var focused by remember { mutableStateOf(false) }
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
@@ -865,7 +864,14 @@ fun PlayerIconButton(
     val controlKey = if (primary) "play-pause" else label
     val controlRequester = remember { FocusRequester() }
     val controlOwner = remember { Any() }
-    val focusableAction = enabled || focusWhenDisabled
+    // Next/previous (and channel zap) are disabled for a moment while the next item loads.
+    // The remote stays on the pressed button meanwhile, also when the OSD rebuilds for the
+    // new item, so it can be pressed again. Once focus has moved on, it is skipped as before.
+    val skipAction = osd == com.ambient.tv.ui.player.OsdButton.NEXT || osd == com.ambient.tv.ui.player.OsdButton.ZAP
+    val holdSkipFocus = skipAction && !enabled && barInteractive &&
+        (focused || controlFocus?.isLastButton(controlKey) == true)
+    val acceptsFocus = barInteractive && (enabled || focusWhenDisabled || holdSkipFocus)
+    val focusableAction = enabled || focusWhenDisabled || holdSkipFocus
     androidx.compose.runtime.DisposableEffect(controlFocus, controlKey, focusableAction) {
         if (focusableAction) controlFocus?.register(controlKey, controlRequester, controlOwner)
         onDispose { if (focusableAction) controlFocus?.unregister(controlKey, controlOwner) }
