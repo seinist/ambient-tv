@@ -6,7 +6,9 @@ import okhttp3.Call
 import okhttp3.Connection
 import okhttp3.EventListener
 import okhttp3.Handshake
+import okhttp3.Protocol
 import okhttp3.Response
+import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -80,32 +82,65 @@ private class RelayStartupEventListener(private val trace: RelayStartupRequestTr
     private var connectStarted = 0L
     private var tlsStarted = 0L
     private var headersStarted = 0L
-    private var attemptedConnection = false
+    private var acquiredStarted = 0L
+    private var callStarted = 0L
+    private var freshConnection = false
 
     private fun report(stage: String, started: Long, facts: String = "") {
         if (started == 0L) return
-        com.ambient.tv.ui.player.logPlaybackStartup("youtube-relay", stage, trace.launchStartedNs,
-            "connection_ns=${trace.openedAtNs} head=${trace.headOnly} stage_ms=${(System.nanoTime() - started) / 1_000_000} $facts")
+        // A logging failure must never propagate into OkHttp.
+        runCatching { com.ambient.tv.ui.player.logPlaybackStartup("youtube-relay", stage, trace.launchStartedNs,
+            "connection_ns=${trace.openedAtNs} head=${trace.headOnly} attempt=${trace.attempt} " +
+                "offset=${trace.rangeStart} stage_ms=${(System.nanoTime() - started) / 1_000_000} $facts") }
     }
 
+    override fun callStart(call: Call) {
+        callStarted = System.nanoTime()
+        acquiredStarted = callStarted
+    }
     override fun dnsStart(call: Call, domainName: String) { dnsStarted = System.nanoTime() }
     override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) {
         report("cdn_dns", dnsStarted)
+        dnsStarted = 0L
     }
     override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
-        attemptedConnection = true
         connectStarted = System.nanoTime()
     }
     override fun secureConnectStart(call: Call) { tlsStarted = System.nanoTime() }
-    override fun secureConnectEnd(call: Call, handshake: Handshake?) { report("cdn_tls", tlsStarted) }
-    override fun connectionAcquired(call: Call, connection: Connection) {
-        report("cdn_connection", if (attemptedConnection) connectStarted else trace.openedAtNs,
-            "reused=${!attemptedConnection}")
-        attemptedConnection = false
+    override fun secureConnectEnd(call: Call, handshake: Handshake?) {
+        report("cdn_tls", tlsStarted)
+        tlsStarted = 0L
+    }
+    override fun connectEnd(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy, protocol: Protocol?) {
+        // Connect includes TLS; don't label a pooled acquisition as a TCP handshake.
+        report("cdn_connect", connectStarted, "failed=false")
         connectStarted = 0L
+        tlsStarted = 0L
+        freshConnection = true
+    }
+    override fun connectFailed(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy,
+        protocol: Protocol?, ioe: IOException) {
+        report("cdn_connect", connectStarted, "failed=true")
+        report("cdn_tls", tlsStarted, "failed=true")
+        connectStarted = 0L
+        tlsStarted = 0L
+        freshConnection = false
+    }
+    override fun connectionAcquired(call: Call, connection: Connection) {
+        report("cdn_connection", acquiredStarted, "reused=${!freshConnection}")
+        freshConnection = false
+    }
+    override fun connectionReleased(call: Call, connection: Connection) {
+        acquiredStarted = System.nanoTime()
     }
     override fun requestHeadersEnd(call: Call, request: okhttp3.Request) { headersStarted = System.nanoTime() }
     override fun responseHeadersEnd(call: Call, response: Response) {
+        // This is time through complete response headers, not exact first-byte time.
         report("cdn_response_headers", headersStarted, "status=${response.code}")
+        headersStarted = 0L
+    }
+    override fun callFailed(call: Call, ioe: IOException) {
+        // No exception text: it can contain signed URLs or host information.
+        report("cdn_call_failed", callStarted, "cancelled=${call.isCanceled()}")
     }
 }

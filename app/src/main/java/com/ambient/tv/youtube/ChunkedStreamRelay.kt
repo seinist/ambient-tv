@@ -31,7 +31,13 @@ data class RelayTransferTiming(
     val launchStartedNs: Long = 0L,
 )
 
-internal data class RelayStartupRequestTrace(val launchStartedNs: Long, val openedAtNs: Long, val headOnly: Boolean)
+internal data class RelayStartupRequestTrace(
+    val launchStartedNs: Long,
+    val openedAtNs: Long,
+    val headOnly: Boolean,
+    val attempt: Int = 1,
+    val rangeStart: Long = 0L,
+)
 
 /** A relay URL is reusable. Never attribute a shared URL to the wrong launch. */
 internal class RelayLaunchAssociation(initial: Long) {
@@ -354,8 +360,11 @@ class ChunkedStreamRelay(
         private fun upstreamRequest(current: String, from: Long, to: Long): Request {
             upstreamRequests++
             return Request.Builder().url(current).tag(String::class.java, current).apply {
-                if (launchStartedNs != 0L && upstreamRequests == 1) {
-                    tag(RelayStartupRequestTrace::class.java, RelayStartupRequestTrace(launchStartedNs, openedAt, headOnly))
+                // Include bounded startup retries (e.g. expired signed URL), but not
+                // subsequent ranges or prefetch after the response has been opened.
+                if (launchStartedNs != 0L && !answered) {
+                    tag(RelayStartupRequestTrace::class.java,
+                        RelayStartupRequestTrace(launchStartedNs, openedAt, headOnly, upstreamRequests, from))
                 }
                 entry.headers.forEach { (name, value) -> header(name, value) }
                 header("Accept-Encoding", "identity")
