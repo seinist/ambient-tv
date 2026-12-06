@@ -413,30 +413,48 @@ class SpotifyRepository @Inject constructor(
         }
     }
 
-    fun play() {
-        clearCommandFeedback()
-        val handoff = beginExplicitSpotifyPlayback()
-        beginPlaybackStartAttempt()
+    fun play() { playForGeneration(auth.authorizationGeneration) }
+
+    /** A controller's resume intent must not adopt a newer account after a receiver wait. */
+    internal fun playForGeneration(generation: Long) {
         scope.launch {
+            val handoff = auth.withPlaybackGeneration(generation) {
+                clearCommandFeedback()
+                beginExplicitSpotifyPlayback()
+            }
+            beginPlaybackStartAttempt()
             try {
-                if (!start()) {
-                    failExplicitSpotifyPlayback(handoff, receiverStartFailure())
+                if (!auth.withPlaybackGeneration(generation) { start() }) {
+                    auth.withPlaybackGeneration(generation) { failExplicitSpotifyPlayback(handoff, receiverStartFailure()) }
                     return@launch
                 }
-                signInReceiver()?.let { reason ->
-                    failExplicitSpotifyPlayback(handoff, reason)
+                val signInFailure = signInReceiver()
+                if (signInFailure != null) {
+                    auth.withPlaybackGeneration(generation) { failExplicitSpotifyPlayback(handoff, signInFailure) }
                     return@launch
                 }
-                if (!ensureSpotifyPlaybackService()) {
-                    rollbackExplicitSpotifyPlayback(handoff)
-                    return@launch
+                val admitted = auth.withPlaybackGeneration(generation) {
+                    when {
+                        !ensureSpotifyPlaybackService() -> {
+                            rollbackExplicitSpotifyPlayback(handoff)
+                            false
+                        }
+                        !engine.play() -> {
+                            failExplicitSpotifyPlayback(handoff, R.string.spotify_play_failed)
+                            false
+                        }
+                        else -> true
+                    }
                 }
-                if (!engine.play()) {
-                    failExplicitSpotifyPlayback(handoff, R.string.spotify_play_failed)
-                    return@launch
+                if (!admitted) return@launch
+                val started = awaitSpotifyPlaybackStarted()
+                auth.withPlaybackGeneration(generation) {
+                    if (started) commitExplicitSpotifyPlayback(handoff)
+                    else failExplicitSpotifyPlayback(handoff, R.string.spotify_play_failed)
                 }
-                if (awaitSpotifyPlaybackStarted()) commitExplicitSpotifyPlayback(handoff)
-                else failExplicitSpotifyPlayback(handoff, R.string.spotify_play_failed)
+            } catch (cancelled: CancellationException) {
+                if (playbackStartsInFlight.get() == 1) rollbackExplicitSpotifyPlayback(handoff)
+                throw cancelled
             } finally {
                 endPlaybackStartAttempt()
             }
@@ -537,9 +555,9 @@ class SpotifyRepository @Inject constructor(
         }
     }
 
-    private fun webCommand(key: String, message: Int, action: suspend (Long) -> Unit) = scope.launch {
-        val generation = auth.authorizationGeneration
-        clearCommandFeedback()
+    private fun webCommand(key: String, message: Int, generation: Long = auth.authorizationGeneration,
+                           action: suspend (Long) -> Unit) = scope.launch {
+        auth.withPlaybackGeneration(generation) { clearCommandFeedback() }
         val ticket = feedback.begin("spotify:$key")
         try {
             val result = suspendResult { action(generation) }
@@ -560,7 +578,10 @@ class SpotifyRepository @Inject constructor(
         }
     }
 
-    fun seek(ms: Long) = webCommand("seek", R.string.spotify_seek_failed) { generation ->
+    fun seek(ms: Long) = seekForGeneration(ms, auth.authorizationGeneration)
+
+    internal fun seekForGeneration(ms: Long, ownerGeneration: Long) =
+        webCommand("seek", R.string.spotify_seek_failed, ownerGeneration) { generation ->
         spotifyWrite(generation = generation, publish = { webPlayback.update { it.copy(positionMs = ms.coerceAtLeast(0)) } }) {
             token, owner -> api.seek(token, ms, requirePlaybackDevice(token, owner))
         }

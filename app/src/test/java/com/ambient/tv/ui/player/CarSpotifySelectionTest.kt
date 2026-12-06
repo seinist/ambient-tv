@@ -94,9 +94,9 @@ class CarSpotifySelectionTest {
 
     @Test fun restoreBeforeCancelPreventsReentrantWaiterFromConsumingRollback() = runBlocking {
         val selection = CarSpotifySelection()
-        val previous = selection.begin()
+        val previous = selection.begin(0L)
         selection.confirm(previous)
-        val start = selection.begin()
+        val start = selection.begin(0L)
         val operation = Job()
         var waiterRestored = false
         val waiter = launch(Dispatchers.Unconfined) {
@@ -136,7 +136,7 @@ class CarSpotifySelectionTest {
         for (explicit in listOf(false, true)) {
             for (currentOwner in listOf(false, true)) {
                 val selection = CarSpotifySelection()
-                val request = selection.begin()
+                val request = selection.begin(0L)
                 val operation = Job()
                 var commands = 0
                 fun rollbackAndClean() {
@@ -166,9 +166,43 @@ class CarSpotifySelectionTest {
         }
     }
 
+    @Test fun confirmedOwnerCannotControlReplacementAccountAndSameAccountFailureRestoresIt() {
+        val selection = CarSpotifySelection()
+        val first = selection.begin(10L)
+        selection.confirm(first)
+        assertTrue(selection.ownsAccount(10L, true))
+        assertFalse(selection.ownsAccount(11L, true))
+        assertFalse(selection.ownsAccount(10L, false))
+        val retry = selection.begin(10L)
+        assertTrue(retry.previousActive)
+        assertTrue(selection.rollbackFailed(retry))
+        assertTrue(selection.ownsAccount(10L, true))
+        val replacement = selection.begin(11L)
+        assertFalse(replacement.previousActive)
+        assertFalse(selection.ownsAccount(10L, true))
+        assertTrue(selection.rollbackFailed(replacement))
+        assertFalse(selection.active)
+    }
+
+    @Test fun retiredAccountLateCallbacksCannotReviveConfirmedOwner() {
+        val selection = CarSpotifySelection()
+        val first = selection.begin(10L)
+        selection.confirm(first)
+        val pending = selection.begin(10L)
+        selection.clear()
+        val replacement = selection.begin(11L)
+        assertFalse(selection.rollbackFailed(pending))
+        selection.confirm(pending)
+        assertTrue(selection.ownsAccount(11L, true))
+        assertFalse(selection.ownsAccount(10L, true))
+        assertFalse(replacement.previousActive)
+        assertTrue(selection.rollbackFailed(replacement))
+        assertFalse(selection.active)
+    }
+
     @Test fun failedFirstStartRestoresBackgroundPlaybackOwner() {
         val selection = CarSpotifySelection()
-        val request = selection.begin()
+        val request = selection.begin(0L)
         assertTrue(selection.active)
         assertTrue(selection.rollbackFailed(request))
         assertFalse(selection.active)
@@ -177,18 +211,18 @@ class CarSpotifySelectionTest {
 
     @Test fun failedTrackChangeKeepsPreviouslyConfirmedSpotifySession() {
         val selection = CarSpotifySelection()
-        val first = selection.begin()
+        val first = selection.begin(0L)
         selection.confirm(first)
-        val nextTrack = selection.begin()
+        val nextTrack = selection.begin(0L)
         assertTrue(selection.rollbackFailed(nextTrack))
         assertTrue(selection.active)
     }
 
     @Test fun newerSelectionAndStopInvalidateLateFailureAndSuccessCallbacks() {
         val selection = CarSpotifySelection()
-        val first = selection.begin()
+        val first = selection.begin(0L)
         selection.clear()
-        val second = selection.begin()
+        val second = selection.begin(0L)
         assertFalse(selection.rollbackFailed(first))
         selection.confirm(second)
         assertTrue(selection.active)
@@ -200,8 +234,8 @@ class CarSpotifySelectionTest {
 
     @Test fun overlappingUnconfirmedStartsCannotRestorePhantomSpotifyPlayback() {
         val selection = CarSpotifySelection()
-        val firstPending = selection.begin()
-        val secondPending = selection.begin()
+        val firstPending = selection.begin(0L)
+        val secondPending = selection.begin(0L)
         assertTrue(selection.rollbackFailed(secondPending))
         assertFalse(selection.active)
         selection.confirm(firstPending)

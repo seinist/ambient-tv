@@ -300,6 +300,10 @@ class SpotifyAuthManager @Inject constructor(
         inSession(generation) { Unit }
     }
 
+    /** Fence immediate playback side effects against authorization replacement. */
+    internal fun <T> withPlaybackGeneration(generation: Long, block: () -> T): T =
+        inSession(generation) { block() }
+
     internal fun requireCurrent(access: SpotifyAccessLease) = requireGeneration(access.generation)
 
     /** Serialize immediate repository state publication with logout and account replacement. */
