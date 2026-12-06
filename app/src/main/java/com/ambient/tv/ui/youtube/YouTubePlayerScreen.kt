@@ -339,6 +339,8 @@ fun YouTubePlayerScreen(
                 if (!com.ambient.tv.ui.player.currentPlayerRendererAvailability(profileMetadata).canSelect(effective)) return
                 BackgroundPlaybackSession.cancelResumeRewind()
                 val change = PlaybackBackendResolver.resolve(rendererKey) != PlaybackBackendResolver.resolve(effective)
+                if (change) com.ambient.tv.ui.player.logPlaybackStartup("youtube", "renderer_switch", playback.startupStartedNs,
+                    "from=${PlaybackBackendResolver.resolve(rendererKey).key} to=${PlaybackBackendResolver.resolve(effective).key}")
                 if (change) allowLateResume = false
                 if (change) resumePosition = com.ambient.tv.ui.player.rendererReopenPositionMs(playback.isLive,
                     com.ambient.tv.ui.player.rendererSwitchPositionMs(BackgroundPlaybackSession.currentStatus()?.positionMs, positionMs,
@@ -481,7 +483,7 @@ fun YouTubePlayerScreen(
                 PlaybackBackend.VLC -> {
                     // googlevideo through the loopback relay (OkHttp, like Media3); see ChunkedStreamRelay.
                     val vlcSource = remember(externalPlayback) {
-                        com.ambient.tv.youtube.youtubeVlcSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId) }
+                        com.ambient.tv.youtube.youtubeVlcSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId, playback.startupStartedNs) }
                     }
                     if (vlcSource != null) {
                         YouTubeVlcPlayback(
@@ -503,7 +505,7 @@ fun YouTubePlayerScreen(
                 }
                 PlaybackBackend.MPV -> {
                     val mpvSource = remember(externalPlayback) {
-                        com.ambient.tv.youtube.youtubeMpvSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId) }
+                        com.ambient.tv.youtube.youtubeMpvSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId, playback.startupStartedNs) }
                     }
                     if (mpvSource != null) {
                         YouTubeMpvPlayback(
