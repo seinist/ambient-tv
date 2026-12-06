@@ -563,11 +563,50 @@ static void nonDestructivePeekAndIncrementalSeek() {
     CHECK(!peek(buffer, 0, output.data(), &size));
 }
 
+// The single unchanged run must retain its exact legacy header length,
+// including the raw fallback for one-byte states and partial-word boundaries.
+static void identicalCaptureEncodingBoundaries() {
+    const size_t lengths[] = {1, 2, 7, 8, 9, 503, 504, 505, 511, 512, 513,
+                              65527, 65528, 65529, 65535, 65536, 65537};
+    for (size_t length : lengths) {
+        constexpr size_t budget = 2 * MiB;
+        RewindBuffer buffer(8, length, budget, 12);
+        Bytes state = randomState(length, 769);
+        Bytes output(length);
+        uint64_t header = static_cast<uint64_t>(length / 8 + (length % 8 != 0)) * 2;
+        size_t headerBytes = 1;
+        while (header >= 128) { ++headerBytes; header >>= 7; }
+        const size_t recordBytes = std::min(length, headerBytes);
+        CHECK(push(buffer, state));
+        for (size_t frame = 1; frame <= 50; ++frame) {
+            CHECK(push(buffer, state, 3));
+            const size_t records = std::min<size_t>(frame, 4);
+            CHECK(buffer.getValidCount() == records + 1);
+            CHECK(buffer.getStoredBytes() == records * recordBytes);
+            CHECK(buffer.getHistoryFrames() == records * 3);
+            size_t size = output.size();
+            CHECK(buffer.peek(records, output.data(), &size));
+            CHECK(size == length && output == state);
+            CHECK(buffer.recordFrames(records - 1) == 3);
+        }
+        // A late difference must not be encoded as an unchanged run.
+        Bytes changed = state;
+        changed.back() ^= 0x80;
+        CHECK(push(buffer, changed, 1));
+        CHECK(push(buffer, changed, 2));
+        popEquals(buffer, changed, output);
+        popEquals(buffer, changed, output);
+        popEquals(buffer, state, output);
+        checkMetrics(buffer, budget);
+    }
+}
+
 int main() {
     const struct { const char* name; void (*test)(); } tests[] = {
         {"empty and invalid operations", emptyAndInvalidOperations},
         {"constructor and budget boundaries", constructorAndBudgetBoundaries},
         {"short, odd and identical states", everyShortSizeAndIdenticalStates},
+        {"identical capture encoding boundaries", identicalCaptureEncodingBoundaries},
         {"frame spans and time eviction", exactFrameSpansAndTimeEviction},
         {"raw fallback, ring wrap and eviction", rawFallbackRingWrapAndEviction},
         {"rewind, branch and clear", rewindThenBranchAndClear},
