@@ -1,5 +1,6 @@
 package com.ambient.tv.spotify
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -34,15 +35,18 @@ internal suspend fun <T> spotifyRequest(
             currentCoroutineContext().ensureActive()
             requireCurrent(access)
             return result
-        } catch (error: SpotifyApiException) {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
             requireCurrent(access)
+            if (error !is SpotifyApiException) throw error
             when {
                 error.statusCode == 401 && !refreshed -> {
                     val replacement = refresh(access)
                     // Even a broken implementation of refresh must not cross accounts.
                     if (replacement.generation != initial.generation)
-                        throw kotlinx.coroutines.CancellationException("Spotify authorization changed")
+                        throw CancellationException("Spotify authorization changed")
                     access = replacement
                     refreshed = true
                 }

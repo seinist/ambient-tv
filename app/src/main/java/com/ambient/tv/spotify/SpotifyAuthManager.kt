@@ -254,15 +254,6 @@ class SpotifyAuthManager @Inject constructor(
                 val authorizationCode = code?.takeIf(String::isNotBlank)
                     ?: error(appContext.getString(com.ambient.tv.R.string.spotify_auth_code_missing))
                 generation = exchangeCode(authorizationCode, verifier, clientId, redirectUri, generation)
-                inSession(generation) {
-                    tokenStore.spotifyPkceVerifier = null
-                    tokenStore.spotifyPkceState = null
-                    tokenStore.spotifyPkceClientId = null
-                    tokenStore.spotifyWebClientId = clientId
-                    // Whichever path finished (WebView or phone), the other one is now obsolete.
-                    closeQrServer()
-                    _state.value = loadState()
-                }
             }
             // A temporary profile endpoint failure must not discard a completed authorization.
             suspendResult { refreshProfile(generation) }
@@ -378,9 +369,16 @@ class SpotifyAuthManager @Inject constructor(
             currentCoroutineContext().ensureActive()
             inSession(generation) {
                 storeTokenResponse(raw, keepExistingRefresh = false)
+                tokenStore.spotifyPkceVerifier = null
+                tokenStore.spotifyPkceState = null
+                tokenStore.spotifyPkceClientId = null
+                tokenStore.spotifyWebClientId = clientId
                 // A request started while the login UI was open may still own the
-                // previous account. Retire that generation atomically with the exchange.
-                ++sessionGeneration
+                // previous account. Retire it together with the complete PKCE exchange.
+                val authorizedGeneration = ++sessionGeneration
+                closeQrServer()
+                _state.value = loadState()
+                authorizedGeneration
             }
         }
     }
