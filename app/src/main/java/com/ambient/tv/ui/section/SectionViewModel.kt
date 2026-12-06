@@ -198,7 +198,7 @@ class SectionViewModel @Inject constructor(
         }
         _refreshing.value = true
         loadJob = viewModelScope.launch {
-            mediaRepository.restoreCache()
+            mediaRepository.restoreCacheFor(sectionKey)
             if (generation != loadGeneration || !scopeCurrent(requestScope)) return@launch
             if (force) {
                 collectionJob?.cancel()

@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import java.util.concurrent.atomic.AtomicBoolean
 
+internal const val MOONLIGHT_PROBE_INTERVAL_MS = 45_000L
+
 /** Only configured, pinned peers are prefetched. No wake or untrusted discovery. */
 @Singleton
 class MoonlightBrowsePreloader @Inject constructor(
@@ -60,7 +62,7 @@ class MoonlightBrowsePreloader @Inject constructor(
                             }
                         }
                     }
-                    kotlinx.coroutines.delay(45_000L)
+                    kotlinx.coroutines.delay(MOONLIGHT_PROBE_INTERVAL_MS)
                 }
             }
         }

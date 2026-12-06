@@ -77,4 +77,74 @@ class AppStorageTest {
         AppStorage.init(context)
         assertFalse(AppStorage.restartPending(context))
     }
+
+    @Test fun unchangedInternalStartLeavesStoragePreferencesUntouched() {
+        val prefs = context.getSharedPreferences("app_storage", android.content.Context.MODE_PRIVATE)
+        val before = prefs.all
+        AppStorage.init(context)
+        assertEquals(before, prefs.all)
+    }
+
+    @Test fun migrationCopiesTheDatabaseAndWalBeforePublishingTheNewRoot() {
+        val target = context.filesDir.resolve("external-test").apply { mkdirs() }
+        val source = context.getDatabasePath("game_library.db")
+        source.parentFile?.mkdirs()
+        source.writeText("database")
+        File(source.path + "-wal").writeText("write-ahead log")
+        AppStorage.choose(context, AppStorage.Choice("test-drive", setOf(StorageGroup.GAMES)))
+        AppStorage.init(context) { _, _ -> target }
+
+        assertEquals(target, AppStorage.activeRoot)
+        val moved = File(AppStorage.database(context, "game_library.db"))
+        assertEquals("database", moved.readText())
+        assertEquals("write-ahead log", File(moved.path + "-wal").readText())
+        assertFalse(source.exists())
+        assertFalse(AppStorage.writeAheadLogging(context, "game_library.db"))
+    }
+
+    @Test fun failedCopyPreservesTheOriginalAndKeepsTheSwitchPending() {
+        val target = context.filesDir.resolve("external-test").apply { mkdirs() }
+        target.resolve("databases").writeText("unwritable parent")
+        val source = context.getDatabasePath("game_library.db")
+        source.parentFile?.mkdirs()
+        source.writeText("database")
+        AppStorage.choose(context, AppStorage.Choice("test-drive", setOf(StorageGroup.GAMES)))
+        AppStorage.init(context) { _, _ -> target }
+
+        assertEquals("database", source.readText())
+        assertEquals(AppStorage.INTERNAL, AppStorage.activeLocation)
+        assertTrue(AppStorage.restartPending(context))
+    }
+
+    @Test fun aReadOnlySourceDriveCanStillBeLeft() {
+        val drive = context.filesDir.resolve("read-only-drive").apply { mkdirs() }
+        val database = drive.resolve("databases/game_library.db").apply { parentFile?.mkdirs(); writeText("database") }
+        context.getSharedPreferences("app_storage", android.content.Context.MODE_PRIVATE).edit()
+            .putString("active_root", drive.absolutePath)
+            .putStringSet("active_groups", setOf(StorageGroup.GAMES.key))
+            .commit()
+        AppStorage.choose(context, AppStorage.Choice(AppStorage.INTERNAL, emptySet()))
+        listOf(drive, database.parentFile!!).forEach { it.setWritable(false) }
+        try {
+            AppStorage.init(context) { _, _ -> null }
+        } finally {
+            listOf(drive, database.parentFile!!).forEach { it.setWritable(true) }
+        }
+
+        assertFalse(AppStorage.externalMissing)
+        assertEquals(AppStorage.INTERNAL, AppStorage.activeLocation)
+        assertEquals("game_library.db", AppStorage.database(context, "game_library.db"))
+        assertEquals("database", context.getDatabasePath("game_library.db").readText())
+        assertFalse(AppStorage.restartPending(context))
+    }
+
+    @Test fun startupOutcomeIsReportedOnceForTheLaterLogTree() {
+        AppStorage.choose(context, AppStorage.Choice("missing-drive", setOf(StorageGroup.GAMES)))
+        AppStorage.init(context) { _, _ -> null }
+
+        val notes = AppStorage.drainStartupNotes()
+        assertEquals(listOf(android.util.Log.WARN), notes.map { it.first })
+        assertTrue(notes.single().second.contains("not mounted"))
+        assertTrue(AppStorage.drainStartupNotes().isEmpty())
+    }
 }

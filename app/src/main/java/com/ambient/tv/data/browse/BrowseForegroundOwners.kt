@@ -1,6 +1,8 @@
 package com.ambient.tv.data.browse
 
 import java.io.Closeable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 
 /**
  * Each STARTED browse Activity owns a distinct lease. No Activity instance is retained,
@@ -22,4 +24,17 @@ internal class BrowseForegroundOwners(private val onActive: (Boolean) -> Unit) {
             }
         }
     }
+}
+
+/** A process's first-frame hold follows the owning launcher leases, not redirects. */
+internal class BrowseStartupUiAdmission {
+    private val firstUiFrame = MutableStateFlow(false)
+    @Volatile private var owned = false
+    val pending: Boolean get() = owned && !firstUiFrame.value
+
+    fun onActive(active: Boolean) { owned = active }
+
+    fun onFirstUiFrame(): Boolean = firstUiFrame.compareAndSet(false, true)
+
+    suspend fun awaitFirstUiFrame() { firstUiFrame.first { it } }
 }

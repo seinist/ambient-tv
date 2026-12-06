@@ -57,12 +57,22 @@ class MoonlightCatalogRepository @Inject constructor(
         if (!transport.available || !current()) throw SecurityException("Moonlight host changed")
         if (!forceCatalog && !renewProof && store.isCatalogFresh(host.id) && store.isRecentlyOnline(host.id))
             store.catalog(host.id)?.let { if (it.peerIdentity == identity && current()) return it }
-        // Forced and ordinary requests have different guarantees. Ordinary
-        // flights can share one freshness decision made after admission.
-        val result = browse.request("moonlight", moonlightCatalogFlightKey(host, identity, forceCatalog), priority) {
+        val strictProof = renewProof && priority != BrowseLoadPriority.BACKGROUND
+        // Requests with different guarantees must not share a flight. Re-evaluate freshness
+        // under the host lock to reuse another caller's completed proof safely.
+        val result = browse.request("moonlight", moonlightCatalogFlightKey(host, identity, forceCatalog, renewProof, strictProof), priority) {
             hostLocks[(host.id.hashCode() and Int.MAX_VALUE) % hostLocks.size].withLock {
             slots.withPermit {
                 if (!current()) throw SecurityException("Moonlight host changed")
+                // A request admitted while another was running can reuse that request's proof.
+                // Forced catalog refresh still wins, and trust is checked under the host lock.
+                val stamped = store.proofStamp(host.id)
+                val preloaderHasRecentProof = priority == BrowseLoadPriority.BACKGROUND &&
+                    moonlightBackgroundProofReusable(stamped, android.os.SystemClock.elapsedRealtime())
+                if (!forceCatalog && store.isCatalogFresh(host.id) && store.isRecentlyOnline(host.id) &&
+                    (!renewProof || preloaderHasRecentProof)) {
+                    store.catalog(host.id)?.takeIf { it.peerIdentity == identity && current() }?.let { return@withPermit it }
+                }
                 val token = store.beginRequest(host.id, expectedIdentity = identity)
                     ?: throw SecurityException("Moonlight host changed or not paired")
                 if (token.identity != identity || !current()) throw SecurityException("Moonlight host changed")
@@ -103,3 +113,16 @@ class MoonlightCatalogRepository @Inject constructor(
         return result
     }
 }
+
+/**
+ * Reuse only a proof young enough to survive the next round and probe. A proof that
+ * arrived during a long queue wait is not necessarily still young at admission.
+ */
+internal fun moonlightBackgroundProofReusable(stamped: Long?, now: Long): Boolean {
+    if (stamped == null || stamped < 0 || now < stamped) return false
+    val age = now - stamped
+    return age in 0 until MOONLIGHT_PROBE_TTL_MS - MOONLIGHT_PROBE_INTERVAL_MS - MOONLIGHT_PROBE_RENEW_MARGIN_MS
+}
+
+/** Covers the preloader round itself, the next probe's round trip and scheduling delay. */
+internal const val MOONLIGHT_PROBE_RENEW_MARGIN_MS = 10_000L

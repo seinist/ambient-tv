@@ -2,6 +2,8 @@ package com.ambient.tv.ui.home
 
 import com.ambient.tv.data.browse.BrowseDiskStore
 import com.ambient.tv.data.browse.BrowseScopes
+import com.ambient.tv.data.browse.BrowseScopeInputs
+import com.ambient.tv.data.browse.browseScopeHash
 import com.ambient.tv.data.browse.displayArtworkUrl
 import com.ambient.tv.data.browse.displayOnly
 import com.ambient.tv.data.browse.encodeBrowseJson
@@ -53,6 +55,9 @@ internal data class HomeStartScene(
     }
 }
 
+@Serializable
+internal data class ScopedHomeStartScene(val scene: HomeStartScene, val scope: String)
+
 /**
  * Radio Browser and TMDB Home feeds do not use a persistent media-server catalogue.
  * Keep their last successfully fetched display rows so a cold start never needs an API
@@ -78,20 +83,35 @@ class HomeRowSnapshots @Inject constructor(
 
     suspend fun read(system: String, allowedIds: Set<String>): List<ContentRowData> {
         if (allowedIds.isEmpty()) return emptyList()
-        return disk.read(namespace(system)).filterKeys { it in allowedIds }.values.mapNotNull { raw ->
+        val scope = namespace(system)
+        val rows = disk.readKeys(scope, allowedIds).values.mapNotNull { raw ->
             runCatching { json.decodeFromString<HomeRowDisplaySnapshot>(raw).asRow() }.getOrNull()
         }
+        return if (namespace(system) == scope) rows else emptyList()
     }
 
-    internal suspend fun readStartScene(): HomeStartScene? =
-        disk.read(START_SCENE_SCOPE, START_SCENE_KEY)[START_SCENE_KEY]?.let { raw ->
-            runCatching { json.decodeFromString<HomeStartScene>(raw) }.getOrNull()
-        }?.takeIf { it.artworkUrl != null }
+    internal fun mediaIdentities(): Map<String, String> = buildMap {
+        if (preferences.isConfigured) put("plex", scopes.forProvider("plex"))
+        if (preferences.isJellyfinConfigured) put("jellyfin", scopes.forProvider("jellyfin"))
+        if (preferences.isEmbyConfigured) put("emby", scopes.forProvider("emby"))
+    }
 
-    internal fun saveStartScene(scene: HomeStartScene) {
+    internal fun startSceneScope(identity: String, locale: String): String {
+        val layout = listOf(identity, preferences.homeRows, preferences.plexHiddenSectionKeys.sorted(),
+            preferences.jellyfinHiddenSectionKeys.sorted(), preferences.embyHiddenSectionKeys.sorted(),
+            preferences.trailerLanguage, preferences.allContinueSystems.sorted()).joinToString("\u0000")
+        return browseScopeHash("home-scene", BrowseScopeInputs.Other(layout), locale)
+    }
+
+    internal suspend fun readStartScene(): ScopedHomeStartScene? =
+        disk.read(START_SCENE_SCOPE, START_SCENE_KEY)[START_SCENE_KEY]?.let { raw ->
+            runCatching { json.decodeFromString<ScopedHomeStartScene>(raw) }.getOrNull()
+        }?.takeIf { it.scene.artworkUrl != null }
+
+    internal fun saveStartScene(scene: HomeStartScene, scope: String) {
         disk.put(START_SCENE_SCOPE, START_SCENE_KEY, { true }) {
             val artwork = displayArtworkUrl(scene.artworkUrl)
-            encodeBrowseJson(json, scene.copy(artworkUrl = artwork))
+            encodeBrowseJson(json, ScopedHomeStartScene(scene.copy(artworkUrl = artwork), scope))
         }
     }
 
@@ -108,7 +128,7 @@ class HomeRowSnapshots @Inject constructor(
     }
 
     private companion object {
-        const val START_SCENE_SCOPE = "home-start-scene-v1"
+        const val START_SCENE_SCOPE = "home-start-scene-v2"
         const val START_SCENE_KEY = "hero"
     }
 }

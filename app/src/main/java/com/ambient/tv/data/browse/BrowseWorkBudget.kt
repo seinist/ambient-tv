@@ -31,7 +31,21 @@ object BrowseWorkBudget {
             field = value
             quietWindow.signal()
         }
-    private val foregroundOwners = BrowseForegroundOwners { foreground = it }
+    private val startupUi = BrowseStartupUiAdmission()
+    private val foregroundOwners = BrowseForegroundOwners { active ->
+        startupUi.onActive(active)
+        foreground = active
+        quietWindow.signal()
+    }
+
+    /** Release the cold-start hold and wake event-driven idle admission. */
+    fun onFirstUiFrame() {
+        if (startupUi.onFirstUiFrame()) quietWindow.signal()
+    }
+
+    suspend fun awaitFirstUiFrame() {
+        startupUi.awaitFirstUiFrame()
+    }
 
     /** A retiring Activity must never clear another Activity's foreground admission. */
     internal fun enterForeground(): java.io.Closeable = foregroundOwners.acquire()
@@ -174,7 +188,7 @@ object BrowseWorkBudget {
         !com.ambient.tv.ui.gamepad.GameInputRouting.active && !sessions.active &&
         !com.ambient.tv.ui.player.BackgroundPlaybackSession.browseActivity.value.busy
 
-    private fun idleExceptNavigation(): Boolean = foreground &&
+    private fun idleExceptNavigation(): Boolean = foreground && !startupUi.pending &&
         foregroundRequests.get() == 0 && sessionOwnersClear()
 
     /** Explicit durable scans retain their primary worker even under pressure or playback.

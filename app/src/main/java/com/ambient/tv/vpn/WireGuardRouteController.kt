@@ -30,9 +30,17 @@ import kotlinx.coroutines.sync.withLock
 class WireGuardRouteController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: AppPreferences,
-    private val tokenStore: TokenStore,
+    private val tokens: javax.inject.Provider<TokenStore>,
     private val companionConnections: com.ambient.tv.companion.CompanionConnectionStore,
 ) {
+    internal constructor(
+        context: Context,
+        preferences: AppPreferences,
+        tokenStore: TokenStore,
+        companionConnections: com.ambient.tv.companion.CompanionConnectionStore,
+    ) : this(context, preferences, javax.inject.Provider { tokenStore }, companionConnections)
+
+    private val tokenStore get() = tokens.get()
     private val gate = Mutex()
 
     /** Tunnel state changes in the diagnostic log; which hosts it carries, never keys or endpoints. */

@@ -8,8 +8,17 @@ private fun moonlightHostFlightKey(host: MoonlightHost, identity: String): Strin
     }
 }
 
-internal fun moonlightCatalogFlightKey(host: MoonlightHost, identity: String, force: Boolean): String =
-    "catalog:$force:" + moonlightHostFlightKey(host, identity)
+internal fun moonlightCatalogFlightKey(
+    host: MoonlightHost, identity: String, force: Boolean, renew: Boolean = false, strict: Boolean = false,
+): String {
+    val guarantee = when {
+        force -> "catalog"
+        strict -> "strict-proof"
+        renew -> "renew-proof"
+        else -> "ordinary"
+    }
+    return "catalog:$guarantee:" + moonlightHostFlightKey(host, identity)
+}
 
 internal fun moonlightArtworkFlightKey(host: MoonlightHost, identity: String, appId: Int): String =
     "art:$appId:" + moonlightHostFlightKey(host, identity)

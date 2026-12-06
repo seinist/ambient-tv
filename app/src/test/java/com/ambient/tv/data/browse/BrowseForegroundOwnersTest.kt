@@ -4,6 +4,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BrowseForegroundOwnersTest {
+    @Test fun firstFrameHoldFollowsOverlappingOwners() {
+        val startup = BrowseStartupUiAdmission()
+        val owners = BrowseForegroundOwners(startup::onActive)
+        assertFalse(startup.pending)
+        val old = owners.acquire()
+        val replacement = owners.acquire()
+        assertTrue(startup.pending)
+        old.close()
+        assertTrue(startup.pending)
+        replacement.close()
+        assertFalse(startup.pending)
+        val resumed = owners.acquire()
+        assertTrue(startup.pending)
+        assertTrue(startup.onFirstUiFrame())
+        assertFalse(startup.pending)
+        assertFalse(startup.onFirstUiFrame())
+        resumed.close()
+        owners.acquire().close()
+        assertFalse(startup.pending)
+    }
+
     @Test fun oldActivityStopDoesNotReleaseReplacement() {
         val transitions = mutableListOf<Boolean>()
         val owners = BrowseForegroundOwners { transitions += it }

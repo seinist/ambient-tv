@@ -13,6 +13,15 @@ class MoonlightCatalogFlightTest {
             moonlightCatalogFlightKey(host.copy(), "peer", true))
     }
 
+    @Test fun distinctProofGuaranteesCannotJoinWeakerFlights() {
+        val ordinary = moonlightCatalogFlightKey(host, "peer", false)
+        val renew = moonlightCatalogFlightKey(host, "peer", false, renew = true)
+        val strict = moonlightCatalogFlightKey(host, "peer", false, renew = true, strict = true)
+        val force = moonlightCatalogFlightKey(host, "peer", true)
+        assertEquals(4, setOf(ordinary, renew, strict, force).size)
+        assertEquals(force, moonlightCatalogFlightKey(host, "peer", true, renew = true, strict = true))
+    }
+
     @Test fun bothResourcesAreBoundToEveryCapturedHostFieldAndPeer() {
         for (replacement in listOf(host.copy(id = "other"), host.copy(host = "2001:db8::2"),
             host.copy(port = 47990), host.copy(name = "PC:new"), host.copy(macAddress = "01:02:03:04:05:06"))) {

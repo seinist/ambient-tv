@@ -38,6 +38,7 @@ import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -119,10 +120,11 @@ data class CompanionState(
 /** Authenticated companion; optional TV receiver service owns idle availability. */
 @Singleton
 class CompanionManager @Inject constructor(@ApplicationContext private val context: Context,
-    private val spotify: com.ambient.tv.spotify.SpotifyRepository?,
+    private val spotifyRuntime: com.ambient.tv.spotify.SpotifyRuntime?,
     private val mapper: CompanionMediaMapper?,
     private val connectionTransport: CompanionConnectionTransport? = null,
 ) {
+    private val spotify get() = spotifyRuntime?.repository?.value
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val playbackArtwork = CompanionPlaybackArtwork(context, scope)
     private val prefs = context.getSharedPreferences("companion_devices_v1", Context.MODE_PRIVATE)
@@ -349,7 +351,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                     if (!request.admit {
                             if (playbackRequest.value?.identity === request.identity) {
                                 BackgroundPlaybackSession.pause()
-                                if (spotify?.playback?.value?.playing == true) spotify.pause()
+                                spotify?.takeIf { it.playback.value.playing }?.pause()
                             }
                         }) { retireSelection(); return@withTimeout }
                     if (playbackRequest.value?.identity !== request.identity) return@withTimeout
@@ -547,7 +549,16 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
 
     init {
         scope.launch { state.collect { refreshSessionWatches() } }
-        spotify?.let { repo -> scope.launch(Dispatchers.Main) { repo.playback.collect { if (television && !foreground && !receiverActive()) { stopReceiver(); playbackArtwork.clear() } } } }
+        scope.launch(Dispatchers.Main) {
+            spotifyRuntime?.repository?.collectLatest { repository ->
+                repository?.playback?.collect {
+                    if (television && !foreground && !receiverActive()) {
+                        stopReceiver()
+                        playbackArtwork.clear()
+                    }
+                }
+            }
+        }
         scope.launch(Dispatchers.Main) {
             BackgroundPlaybackSession.snapshot.collect { snapshot ->
                 updateReplacementTimeout(snapshot)

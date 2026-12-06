@@ -315,7 +315,7 @@ class DetailViewModel @Inject constructor(
         refreshThemeMusic()
         loadJob = viewModelScope.launch {
             try {
-                mediaRepository.restoreCache()
+                mediaRepository.restoreCacheFor(ratingKey)
                 currentCoroutineContext().ensureActive()
                 if (requestIdentity != playbackAvailability.mediaIdentity(ratingKey)) return@launch
                 if (_uiState.value !is DetailUiState.Loaded) cachedItem?.let { item ->
