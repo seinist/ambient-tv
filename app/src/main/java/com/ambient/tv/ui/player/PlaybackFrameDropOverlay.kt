@@ -287,18 +287,10 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
         val peakForScale = if (prefs.statisticsGraphAutoScale(graphCard.key)) peak else maxOf(peak, 100.0)
         (kotlin.math.ceil(maxOf(peakForScale, minimum) / 10.0) * 10.0).coerceAtLeast(10.0)
     } else performanceGraphCeiling(peak, utilization, prefs.statisticsGraphAutoScale(graphCard.key))
-    val graphNow = remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     val hasSamples = remember(points) { points.any { it.percent != null } }
-    // No lifecycle subscription/frame clock for static graphs or compact text-only cards.
-    if (smoothScroll && hasSamples) {
-        val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-        val lifecycleState by lifecycle.currentStateFlow.collectAsState()
-        LaunchedEffect(lifecycle, lifecycleState) {
-            if (lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) while (isActive) {
-                withFrameNanos { graphNow.longValue = android.os.SystemClock.elapsedRealtime() }
-            }
-        }
-    }
+    // All eligible graphs share one draw-time frame timestamp. Static/compact graphs
+    // have no clock lease, and a paused consumer keeps its own last timestamp.
+    val graphNow = rememberStatisticsGraphFrameTime(smoothScroll && hasSamples)
     val density = LocalDensity.current
     val dashed = remember(density) { with(density) { PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())) } }
     val colors = remember(points, utilization, milliseconds, targetMs, numericUnit) {
