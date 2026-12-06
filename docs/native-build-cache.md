@@ -1,0 +1,46 @@
+# Native build cache maintenance
+
+The VLC build uses source and toolchain fingerprints to isolate incompatible
+native worktrees. Repeated local builds (including agent builds) used to leave
+every full tree behind. Do not remove the fingerprints.
+
+On Linux, ordinary local VLC builds now serialize cloning, compilation, AAR
+packaging and publication through .native/vlc-build.lock. Before and after a
+build, managed hash-named VLC trees are pruned by last use. The defaults retain
+at most two trees per VLC mode, with a soft combined 50 GiB target. The current
+tree and newest tree of the other mode are protected even if they exceed the
+target. Disk usage is estimated using allocated blocks (reflinks can affect
+the actual free space). Other native working directories are reported but not
+deleted. CI and explicit VLC_BUILD_ROOT builds do not auto-prune.
+
+Commands (no Android SDK required):
+
+- ./build.sh cache-status
+- ./build.sh clean-native --dry-run
+- ./build.sh clean-native
+- ./build.sh clean-native --all --dry-run
+- ./build.sh clean-native --all
+
+The last command removes every managed hash-named VLC build tree, not installed
+AARs, fixed-path source roots or MPV headers. Rebuilding an evicted identity
+requires downloading/building it again. Stop builds using older revisions,
+external tools or readers of these directories before enabling the policy;
+they do not participate in the new lock. Do not keep hand-edited source in a
+managed cache directory; use an explicit non-managed VLC_BUILD_ROOT instead.
+Do not remove the lock file or the entire .native directory during builds.
+
+Environment:
+
+- AMBIENT_NATIVE_CACHE_KEEP=2: max trees per mode (positive integer).
+- AMBIENT_NATIVE_CACHE_MAX_GIB=50: soft size target for managed VLC trees.
+- AMBIENT_NATIVE_CACHE_AUTO=0: disable automatic pruning and default ccache.
+- AMBIENT_VLC_CCACHE_ROOT: optional explicit shared compiler cache location.
+  If unset, local default-root builds use .native/vlc-ccache when ccache is
+  installed. Set to an empty string to disable. The existing wrapper applies
+  content-based compiler checks and AMBIENT_VLC_CCACHE_MAXSIZE (750M by default)
+  per component.
+
+The download/source trees remain isolated; compiler objects are shared only
+through ccache's compatibility checks. Do not share unverified unpacked contrib
+trees or binaries. MPV, projectM and other fixed worktrees may contain headers
+required by later stages and are not covered by this retention policy.

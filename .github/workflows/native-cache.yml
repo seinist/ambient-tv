@@ -1,0 +1,29 @@
+name: Native cache contracts
+on:
+  pull_request:
+    paths:
+      - 'scripts/native_cache.py'
+      - 'scripts/tests/test_native_cache.py'
+      - 'scripts/build_vlc_vulkan.sh'
+      - 'build.sh'
+      - '.github/workflows/native-cache.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/native_cache.py'
+      - 'scripts/tests/test_native_cache.py'
+      - 'scripts/build_vlc_vulkan.sh'
+      - 'build.sh'
+      - '.github/workflows/native-cache.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: bash -n build.sh scripts/build_vlc_vulkan.sh
+      - run: python3 -m unittest discover -s scripts/tests -p test_native_cache.py -v
+      - run: |
+          bash build.sh cache-status
+          bash build.sh clean-native --dry-run

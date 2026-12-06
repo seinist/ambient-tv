@@ -1463,6 +1463,7 @@ Android: debug, release, release-arm, arm64, armv7, x86, x86_64, all, clean, gen
 Deploy: arm64-adb, armv7-adb, x86-adb, x86_64-adb [adb-ip[:port]]
 Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
+Cache: cache-status, clean-native [--dry-run] [--all] (managed VLC trees)
 Maven: deps-check [key], deps-update [key], build-deps [key]
        check-deps / update-deps remain legacy aliases
        build-deps validates changes and restores the previous catalog on failure.
@@ -1497,6 +1498,19 @@ case "$MODE" in
     -h|--help|help)
         print_usage
         exit 0
+        ;;
+    cache-status|clean-native)
+        command -v python3 >/dev/null 2>&1 || fail "python3 is required"
+        shift
+        if [[ "$MODE" == cache-status ]]; then
+            [[ $# -eq 0 ]] || fail "Usage: $0 cache-status"
+            exec python3 "$ROOT_DIR/scripts/native_cache.py" status --root "$ROOT_DIR/.native"
+        fi
+        for arg in "$@"; do
+            [[ "$arg" == --dry-run || "$arg" == --all ]] ||
+                fail "Usage: $0 clean-native [--dry-run] [--all]"
+        done
+        exec python3 "$ROOT_DIR/scripts/native_cache.py" prune --root "$ROOT_DIR/.native" "$@"
         ;;
     cores|cores-key|cores-release|cores-status|cores-rename-releases)
         run_cores_command "$@"

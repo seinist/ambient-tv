@@ -66,6 +66,12 @@ if [[ "${1:-}" == "--toolchain-hash" ]]; then
 fi
 SOURCE_HASH="$(VLC_EXPERIMENTAL_AHB="$EXPERIMENTAL_AHB" bash "$0" --hash)"
 TOOLCHAIN_HASH="$(VLC_EXPERIMENTAL_AHB="$EXPERIMENTAL_AHB" bash "$0" --toolchain-hash)"
+# The output AAR is shared by all VLC build identities, so serialize the
+# full build, including explicit VLC_BUILD_ROOT and CI packaging.
+mkdir -p "$ROOT/.native"
+[[ ! -L "$ROOT/.native/vlc-build.lock" ]] || { echo "Invalid VLC cache lock" >&2; exit 1; }
+exec {VLC_CACHE_LOCK_FD}>>"$ROOT/.native/vlc-build.lock"
+flock -x "$VLC_CACHE_LOCK_FD"
 # A native-link receipt is opt-in and is never an AAR success marker.
 if [[ -n "${VLC_NATIVE_LINK_RECEIPT:-}" ]]; then
     [[ "$EXPERIMENTAL_AHB" == 1 ]] || { echo "Native-link receipt requires experimental build" >&2; exit 1; }
@@ -91,8 +97,30 @@ if [[ -f "$JNI/.ambient-toolchain-hash" && "$(<"$JNI/.ambient-toolchain-hash")" 
     echo "VLC build root contains a different toolchain; use a fresh VLC_BUILD_ROOT" >&2
     exit 1
 fi
+# CI may consume native trees after this script returns. Explicit custom
+# roots are caller-owned, and are never automatically pruned.
+manage_native_cache() {
+    [[ -z "${CI:-}" && -z "${VLC_BUILD_ROOT:-}" && "${AMBIENT_NATIVE_CACHE_AUTO:-1}" == 1 ]] || return 0
+    [[ ! -L "$JNI" ]] || return 0
+    python3 "$ROOT/scripts/native_cache.py" prune --root "$ROOT/.native" \
+        --active "$JNI" --lock-fd "$VLC_CACHE_LOCK_FD" ||
+        echo "Warning: native cache maintenance skipped" >&2
+}
+mark_native_cache_used() {
+    if [[ -z "${VLC_BUILD_ROOT:-}" && -d "$JNI" && ! -L "$JNI" && ! -L "$JNI/.ambient-cache-last-used" ]]; then
+        touch "$JNI/.ambient-cache-last-used"
+    fi
+}
+mark_native_cache_used
+manage_native_cache
 export ANDROID_NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$HOME/Android/Sdk/ndk/30.0.16248370}}"
 export MAKEFLAGS="-j${NATIVE_JOBS:-8}"
+# Reuse compiler objects between source-keyed local trees. The existing
+# wrapper validates the compiler and inputs and bounds each component.
+if [[ -z "${CI:-}" && -z "${VLC_BUILD_ROOT:-}" && ! -v AMBIENT_VLC_CCACHE_ROOT &&
+      "${AMBIENT_NATIVE_CACHE_AUTO:-1}" == 1 ]] && command -v ccache >/dev/null; then
+    export AMBIENT_VLC_CCACHE_ROOT="$ROOT/.native/vlc-ccache"
+fi
 if [[ -n "${AMBIENT_VLC_CCACHE_ROOT:-}" ]]; then
     command -v ccache >/dev/null
     export AMBIENT_VLC_CCACHE_ROOT="$(mkdir -p "$AMBIENT_VLC_CCACHE_ROOT"; cd "$AMBIENT_VLC_CCACHE_ROOT"; pwd)"
@@ -335,3 +363,6 @@ if [[ "$INSTALL_APP" == 1 ]]; then
 else
     echo "Built isolated experimental AHB AAR; app/libs unchanged"
 fi
+
+mark_native_cache_used
+manage_native_cache

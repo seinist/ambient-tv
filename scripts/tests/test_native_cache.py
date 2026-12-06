@@ -1,0 +1,93 @@
+import fcntl
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import native_cache as cache
+
+
+class NativeCacheTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve() / ".native"
+        self.root.mkdir()
+
+    def tree(self, n, experimental=True):
+        p = self.root / ("libvlcjni" + ("-ahb-experimental" if experimental else "")
+                         + f"-{n:016x}-{'a' * 16}")
+        p.mkdir()
+        (p / "payload").write_text("data")
+        stamp = p / cache.STAMP
+        stamp.touch()
+        os.utime(stamp, (n + 1, n + 1))
+        return p
+
+    def cli(self, *args, pass_fds=()):
+        return subprocess.run([sys.executable, cache.__file__, *args, "--root",
+                               str(self.root)], capture_output=True, text=True,
+                              pass_fds=pass_fds)
+
+    def test_retention_and_dry_run(self):
+        old, middle, newest = [self.tree(i) for i in range(3)]
+        other = self.tree(3, False)
+        unknown = self.root / "mpv-android"
+        unknown.mkdir()
+        self.assertEqual(self.cli("prune", "--dry-run").returncode, 0)
+        self.assertTrue(old.exists())
+        self.assertEqual(self.cli("prune").returncode, 0)
+        self.assertFalse(old.exists())
+        for p in (middle, newest, other, unknown):
+            self.assertTrue(p.exists())
+
+    def test_active_reservation_and_budget(self):
+        old, middle, newest = [self.tree(i) for i in range(3)]
+        entries = [cache.Entry(p, "experimental", i, 25 * cache.GIB)
+                   for i, p in enumerate((old, middle, newest))]
+        self.assertEqual({e.path for e in cache.plan(entries, old, 2, 25 * cache.GIB)},
+                         {middle, newest})
+        future = self.root / ("libvlcjni-ahb-experimental-" + "f"*16 + "-" + "a"*16)
+        self.assertEqual({e.path for e in cache.plan(entries, future, 2, 50 * cache.GIB)},
+                         {old, middle})
+
+    def test_lock_and_inherited_lock(self):
+        tree = self.tree(1)
+        with (self.root / cache.LOCK).open("a+b") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertNotEqual(self.cli("prune", "--all").returncode, 0)
+            self.assertTrue(tree.exists())
+            fd = lock.fileno()
+            result = self.cli("prune", "--active", str(tree), "--lock-fd",
+                              str(fd), pass_fds=(fd,))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotEqual(self.cli("prune", "--all").returncode, 0)
+        self.assertEqual(self.cli("prune", "--all").returncode, 0)
+        self.assertFalse(tree.exists())
+
+    def test_symlink_and_unmanaged_survive_purge(self):
+        outside = Path(self.temp.name) / "outside"
+        outside.mkdir()
+        (outside / "keep").touch()
+        link = self.root / ("libvlcjni-" + "f"*16 + "-" + "b"*16)
+        link.symlink_to(outside, target_is_directory=True)
+        fixed = self.root / "libvlcjni-ahb-experimental"
+        fixed.mkdir()
+        victim = self.tree(1)
+        self.assertEqual(self.cli("prune", "--all").returncode, 0)
+        self.assertFalse(victim.exists())
+        self.assertTrue(link.is_symlink())
+        self.assertTrue((outside / "keep").exists())
+        self.assertTrue(fixed.exists())
+
+    def test_invalid_policy(self):
+        p = self.tree(1)
+        self.assertNotEqual(self.cli("prune", "--all", "--keep", "0").returncode, 0)
+        self.assertTrue(p.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
