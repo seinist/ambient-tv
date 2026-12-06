@@ -505,8 +505,10 @@ class PlaybackService : MediaLibraryService() {
         pendingSpotifyStart = null
         // The repository launches Spotify work in its own scope. Cancel it and restore the
         // owner synchronously: coroutine cancellation can unwind after the next Pause/Stop.
-        spotifyStart?.operation?.cancel()
+        // Restore ownership first: cancelling the operation can complete the callback bridge
+        // synchronously and resume its waiter before this method returns.
         val restoredOwner = spotifyStart?.takeIf { carSpotifySelection.rollbackFailed(it.request) }
+        spotifyStart?.operation?.cancel()
         if (restoredOwner != null) {
             // An accepted Connect command can outlive its HTTP coroutine. Silence that receiver
             // as well; a stale request must never stop a newer confirmed Spotify selection.
@@ -834,10 +836,11 @@ class PlaybackService : MediaLibraryService() {
                 pendingSpotifyStart = pending
                 try {
                     val success = awaitCarSpotifyStart(operation, completed)
-                    carCatalog.requireSpotifySelection(selection)
-                    if (version != carSelectionVersion) throw CancellationException("Playback selection replaced")
-                    check(success) { "Spotify playback could not start" }
-                    carSpotifySelection.confirm(start)
+                    carCatalog.requireSpotifySelection(selection) {
+                        if (version != carSelectionVersion) throw CancellationException("Playback selection replaced")
+                        check(success) { "Spotify playback could not start" }
+                        carSpotifySelection.confirm(start)
+                    }
                 } catch (error: Exception) {
                     if (carSpotifySelection.rollbackFailed(start)) {
                         if (!carCatalog.isCurrentSpotifySelection(selection)) carSpotifySelection.clear()

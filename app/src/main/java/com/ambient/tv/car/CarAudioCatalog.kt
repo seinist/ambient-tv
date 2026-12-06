@@ -97,8 +97,8 @@ internal class CarAudioCatalog @Inject constructor(
 
     fun isCurrentSpotifySelection(selection: CarAudioSelection.Spotify): Boolean = spotifyCurrent(selection.owner)
 
-    fun requireSpotifySelection(selection: CarAudioSelection.Spotify) {
-        if (!isCurrentSpotifySelection(selection)) throw CancellationException("Spotify car selection owner changed")
+    fun requireSpotifySelection(selection: CarAudioSelection.Spotify, publish: () -> Unit = {}) {
+        if (!spotifyCurrent(selection.owner, publish)) throw CancellationException("Spotify car selection owner changed")
     }
 
     fun invalidate(parentId: String) {
