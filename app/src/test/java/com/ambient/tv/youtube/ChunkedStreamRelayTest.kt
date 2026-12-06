@@ -396,4 +396,49 @@ class ChunkedStreamRelayTest {
         assertEquals(0L to (Long.MAX_VALUE - 1), ChunkedStreamRelay.parseRange("bytes=0-${Long.MAX_VALUE}"))
         assertEquals(Long.MAX_VALUE - 1, boundedRangeEnd(Long.MAX_VALUE - 10, 4_000, null))
     }
+
+    @Test fun `redirected expired url renews original signed url and preserves byte range`() {
+        val redirects = java.util.concurrent.atomic.AtomicInteger()
+        upstream.createContext("/redirect-expired") { exchange ->
+            redirects.incrementAndGet()
+            exchange.responseHeaders.add("Location", "/expired")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        val original = source.replace("/videoplayback", "/redirect-expired")
+        val renewed = Collections.synchronizedList(mutableListOf<String>())
+        val url = relay.register(original, mapOf("X-Test" to "redirected")) { failed ->
+            renewed += failed
+            source
+        }
+        get(url, "bytes=100-199").use { response ->
+            assertEquals(206, response.code)
+            assertArrayEquals(payload.copyOfRange(100, 200), response.body.bytes())
+        }
+        assertEquals(1, redirects.get())
+        assertEquals(listOf(original), renewed.toList())
+        assertEquals(listOf("bytes=100-199"), seenRanges.toList())
+        assertEquals(listOf("redirected"), seenHeaders.toList())
+    }
+
+    @Test fun `concurrent streams preserve independent frozen header policies`() {
+        val audio = payload.copyOfRange(0, 100)
+        val video = payload.copyOfRange(100, 200)
+        val headers = mutableMapOf("X-Test" to "audio", "X-Policy" to "original")
+        val first = relay.register(source, headers)
+        headers["X-Test"] = "video"
+        val second = relay.register(source, headers)
+        headers["X-Test"] = "unexpected"
+        assertTrue(first != second)
+        assertEquals(first, relay.register(source, mapOf("X-Test" to "audio", "X-Policy" to "original")))
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val a = executor.submit(Callable { get(first, "bytes=0-99").use { it.body.bytes() } })
+            val v = executor.submit(Callable { get(second, "bytes=100-199").use { it.body.bytes() } })
+            assertArrayEquals(audio, a.get(5, TimeUnit.SECONDS))
+            assertArrayEquals(video, v.get(5, TimeUnit.SECONDS))
+            assertEquals(listOf("audio", "video"), seenHeaders.toList().sortedBy { it ?: "" })
+            assertEquals(listOf("bytes=0-99", "bytes=100-199"), seenRanges.toList().sortedBy { it ?: "" })
+        } finally { executor.shutdownNow() }
+    }
 }

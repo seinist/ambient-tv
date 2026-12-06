@@ -126,7 +126,9 @@ class ChunkedStreamRelay(
         refresh: ((String) -> String?)? = null,
     ): String {
         val server = listener?.takeUnless { it.isClosed } ?: start()
-        val key = Key(url, headers)
+        // Freeze the caller's header policy: mutable maps must not change a
+        // registered stream or invalidate its hash-map identity.
+        val key = Key(url, headers.toMap())
         val token = tokens[key] ?: (UUID.randomUUID().toString().replace("-", "") +
             UUID.randomUUID().toString().replace("-", "")).also { token ->
             tokens[key] = token
