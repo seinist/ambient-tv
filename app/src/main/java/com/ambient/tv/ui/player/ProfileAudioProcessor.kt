@@ -113,7 +113,8 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
                     partialFrame.clear()
                 }
                 // Copy only whole frames; retain the tail without allocating a slice.
-                val bytes = output.remaining()
+                // BaseAudioProcessor may reuse a larger-capacity output buffer.
+                val bytes = frames * frameBytes - output.position()
                 if (bytes > 0) {
                     val limit = input.limit()
                     input.limit(input.position() + bytes)
