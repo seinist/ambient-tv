@@ -22,6 +22,9 @@ typedef struct {
     int (*enabled)(void);
     int (*prepare_start)(const AmbientSvpConfig *, AmbientSvpPrepare **);
     int (*prepare_poll)(AmbientSvpPrepare *, AmbientSvp **);
+    int (*prepare_start_warm)(const AmbientSvpConfig *, AmbientSvpPrepare **);
+    int (*prepare_step)(AmbientSvpPrepare *, int64_t, void *, AmbientSvpFill, AmbientSvp **);
+    void (*prepare_discontinuity)(AmbientSvpPrepare *);
     void (*prepare_cancel)(AmbientSvpPrepare *);
 } SvpApi;
 static inline int svp_load(SvpApi *api) {
@@ -51,6 +54,14 @@ static inline int svp_load(SvpApi *api) {
     api->prepare_start = dlsym(api->lib, "ambient_svp_prepare_start");
     api->prepare_poll = dlsym(api->lib, "ambient_svp_prepare_poll");
     api->prepare_cancel = dlsym(api->lib, "ambient_svp_prepare_cancel");
+    api->prepare_start_warm = dlsym(api->lib, "ambient_svp_prepare_start_warm");
+    api->prepare_step = dlsym(api->lib, "ambient_svp_prepare_step");
+    api->prepare_discontinuity = dlsym(api->lib, "ambient_svp_prepare_discontinuity");
+    if (!api->prepare_start_warm || !api->prepare_step || !api->prepare_cancel ||
+        !api->prepare_start || !api->prepare_poll) {
+        api->prepare_start_warm = NULL;
+        api->prepare_step = NULL;
+    }
     if (!api->prepare_start || !api->prepare_poll || !api->prepare_cancel) {
         api->prepare_start = NULL;
         api->prepare_poll = NULL;
@@ -66,8 +77,17 @@ static inline void svp_cancel_preparation(SvpApi *api, AmbientSvpPrepare **job) 
 }
 /* 1 ready, 0 pending, -1 error. Older engines retain synchronous creation. */
 static inline int svp_prepare_engine(SvpApi *api, const AmbientSvpConfig *cfg,
-        AmbientSvpPrepare **job, AmbientSvp **engine) {
-    if (!api->prepare_start || cfg->backend == 1) {
+        AmbientSvpPrepare **job, AmbientSvp **engine, int64_t pts, void *context, AmbientSvpFill fill) {
+    if (api->prepare_start_warm && api->prepare_step && fill) {
+        if (!*job) {
+            int rc = api->prepare_start_warm(cfg, job);
+            if (rc <= 0) return rc;
+        }
+        int rc = api->prepare_step(*job, pts, context, fill, engine);
+        if (rc != 0) svp_cancel_preparation(api, job);
+        return rc;
+    }
+    if (!api->prepare_start) {
         *engine = api->create(cfg);
         return *engine ? 1 : -1;
     }

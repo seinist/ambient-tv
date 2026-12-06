@@ -242,6 +242,8 @@ Local `build.sh` APK builds reserve one build number per invocation and update `
 
 Artifacts land under `dist/` (e.g. `ambient-tv-arm64-<version>.apk`, `ambient-tv-x86_64-<version>.apk`). Pre-release suffixes such as `beta`, `alpha` or `rc` keep the suffix and insert the build number before it (`ambient-tv-arm64-1.0.270-beta.apk`).
 
+Local native cache maintenance: `./build.sh cache-status` lists usage; `./build.sh clean-native --dry-run` previews safe eviction. See [native build cache maintenance](docs/native-build-cache.md) for retention, shared downloads and lock behavior.
+
 Gradle only (no native preflight): `./gradlew :app:assembleDebug` — prefer `./build.sh` for product-like builds. `SKIP_MPV_NATIVE=1` skips the native MPV build (quick builds/CI), e.g. `SKIP_MPV_NATIVE=1 ./gradlew :app:assembleDebug :app:testDebugUnitTest`.
 
 Game metadata keys and provider setup: [docs/game-metadata.md](docs/game-metadata.md).

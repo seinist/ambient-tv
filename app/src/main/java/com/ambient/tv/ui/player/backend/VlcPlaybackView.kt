@@ -434,6 +434,7 @@ class VlcPlaybackController(
     /** libVLC exposes no filter metadata: the shared native counter shows whether frames are synthesized. */
     private var svpFramesSeen = -1L
     private var svpFramesChangedAt = 0L
+    private var svpHasProgress = false
     private fun currentSourceFps(): Double? = runCatching { trackAccess.currentVideoTrack }.getOrNull()
         ?.takeIf { it.frameRateDen > 0 && it.frameRateNum > 0 }?.let { it.frameRateNum.toDouble() / it.frameRateDen }
     private var configuredSvpMode = vlcOptionsForNativeHdr(
@@ -451,6 +452,7 @@ class VlcPlaybackController(
     private var configuredDeinterlaceFilter = if (preserveHdrSource) "auto" else effectiveDeinterlaceFilter(deinterlaceFilter, reducedVideoEffects(context))
     private var residentLastOutput: Long? = null
     private var residentLastProgressMs = 0L
+    private var residentHasProgress = false
     private fun residentOutputCount(): Long? = if (combinedResidentRoute()) SvpNative.hdrResidentOutputsOrNull() else SvpNative.residentOutputsOrNull()
     private fun wantsResident(options: VlcImageOptions, deint: String): Boolean =
         !residentRejected && !audioOnly && residentTransportAvailable() && (!preserveHdrSource || hdrResidentAvailable()) && deint == "off" &&
@@ -687,81 +689,7 @@ class VlcPlaybackController(
         dvPrimeTask = null
         dvPrimeWaiting = false
         dvPrimeActive = false
-        svpPreparing = false
         if (!nativeCommandsBlocked()) restorePausedSeekVolume()
-    }
-
-    /**
-     * SVP pre-roll on the priming path: SVP runs covered and muted from the start position until
-     * it settled (or a deadline), then the regular seek returns there and restores the volume.
-     */
-    var svpPreparing by mutableStateOf(false)
-        private set
-    private var svpPrimeStartTask: Runnable? = null
-
-    private fun cancelSvpPrimeStart() {
-        svpPrimeStartTask?.let(pendingSeekHandler::removeCallbacks)
-        svpPrimeStartTask = null
-    }
-
-    /** Starts the SVP pre-roll once playback really runs from a confirmed position. */
-    private fun scheduleSvpPrime() {
-        cancelSvpPrimeStart()
-        val deadline = android.os.SystemClock.elapsedRealtime() + 15_000L
-        val task = object : Runnable {
-            override fun run() {
-                if (svpPrimeStartTask !== this) return
-                if (released || configuredSvpMode == "off" || dvPrimeActive || audioOnly || userVideoDisabled ||
-                    android.os.SystemClock.elapsedRealtime() >= deadline) {
-                    svpPrimeStartTask = null
-                    return
-                }
-                if (frameDropSampleReady()) {
-                    svpPrimeStartTask = null
-                    beginSvpPrime(confirmedPlaybackTimeMs().coerceAtLeast(0L))
-                    return
-                }
-                pendingSeekHandler.postDelayed(this, 50L)
-            }
-        }
-        svpPrimeStartTask = task
-        pendingSeekHandler.postDelayed(task, 50L)
-    }
-
-    private fun beginSvpPrime(target: Long) {
-        dvPrimeTask?.let(pendingSeekHandler::removeCallbacks)
-        dvPrimeWaiting = true
-        dvPrimeActive = true
-        svpPreparing = true
-        // The reported position stays at the start; a seek meanwhile only moves this target.
-        pendingRestorePositionMs = target
-        if (pausedSeekVolume == null) pausedSeekVolume = player.volume.takeIf { it >= 0 } ?: 100
-        player.setVolume(0)
-        val settledBase = SvpNative.settledCountOrNull()
-        val residentBase = if (configuredResident) residentOutputCount() else null
-        val residentNeeded = ((configuredSvpRate ?: 0.0) * 2.0).toLong()
-        val started = android.os.SystemClock.elapsedRealtime()
-        com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "VLC SVP pre-roll from $target resident=$configuredResident")
-        val task = object : Runnable {
-            override fun run() {
-                if (nativeCommandsBlocked() || !dvPrimeWaiting) return
-                val settled = settledBase != null && (SvpNative.settledCountOrNull() ?: settledBase) > settledBase ||
-                    residentBase != null && residentNeeded > 0 &&
-                        (residentOutputCount() ?: residentBase) - residentBase >= residentNeeded
-                val timedOut = android.os.SystemClock.elapsedRealtime() - started >= 8_000L
-                if (settled || timedOut || configuredSvpMode == "off") {
-                    dvPrimeWaiting = false
-                    dvPrimeTask = null
-                    com.ambient.tv.diagnostics.DiagnosticLog.info("svp", "VLC SVP pre-roll done settled=$settled after ${android.os.SystemClock.elapsedRealtime() - started} ms; seek target=$pendingRestorePositionMs")
-                    // The regular seek confirms the clock, ends priming and restores the volume.
-                    pendingRestorePositionMs?.let(::seekTo) ?: finishDvPrime()
-                    return
-                }
-                pendingSeekHandler.postDelayed(this, 200L)
-            }
-        }
-        dvPrimeTask = task
-        pendingSeekHandler.postDelayed(task, 200L)
     }
 
     private fun beginDvPrime() {
@@ -1939,6 +1867,10 @@ class VlcPlaybackController(
             .filterNot { com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT && it == ":mediacodec-svp-vulkan" }.forEach(media::addOption)
         residentLastOutput = if (configuredResident) residentOutputCount() else null
         residentLastProgressMs = 0L
+        residentHasProgress = false
+        svpFramesSeen = (if (configuredResident) residentOutputCount() else SvpNative.hostTargetOutputsOrNull() ?: SvpNative.interpolatedFramesOrNull()) ?: -1L
+        svpFramesChangedAt = 0L
+        svpHasProgress = false
         if (audioVisualizationEnabled && !bitstreamPermitted) {
             // VLC's visual module performs a real FFT over decoded audio and renders it through
             // the same vout surface. This is preferable to synthesizing movement in Compose.
@@ -1975,10 +1907,8 @@ class VlcPlaybackController(
         player.media = media
         media.release()
         prepared = true
-        cancelSvpPrimeStart()
         if (dvResumeWorkaround && (pendingRestorePositionMs ?: 0) > 0) beginDvPrime()
-        // A (re)opened SVP chain starts cold: warm it up covered, then return to the start.
-        else if (configuredSvpMode != "off" && !liveStream && !audioOnly && !userVideoDisabled) scheduleSvpPrime()
+        // SVP setup continues with source frames; no additional mute or rewind.
         applyAudioLiveOptions()
         renderSurfaceSize?.let { (width, height) -> reportWindowSize(width, height) }
         vulkanOutputWatch.reset()
@@ -2357,16 +2287,18 @@ class VlcPlaybackController(
             val outputReady = audioOnly || attachedView?.holder?.surface?.isValid == true
             val effective = effectiveImage()
             val effectiveMode = effective.svpMode
-            if (configuredResident && outputReady && player.isPlaying && !openingOrRestarting &&
+            if (configuredResident && outputReady && frameDropSampleReady() &&
                 !com.ambient.tv.ui.player.PlaybackOutputTransition.active()) {
                 val now = android.os.SystemClock.elapsedRealtime()
                 // Count actual renderer output on the HDR display route.
                 // Old native libraries retain the playback-clock fallback.
                 val frames = residentOutputCount()
                 if (residentLastProgressMs == 0L || frames != residentLastOutput) {
+                    val previous = residentLastOutput
+                    if (frames != null && previous != null && frames > previous) residentHasProgress = true
                     residentLastOutput = frames
                     residentLastProgressMs = now
-                } else if (now - residentLastProgressMs > VLC_SVP_STALL_MS) {
+                } else if (now - residentLastProgressMs > if (residentHasProgress || hdrSceneSession != null) VLC_SVP_STALL_MS else VLC_SVP_STARTUP_MS) {
                     // Unsupported codec/profile, rejected external format or native backpressure.
                     // Retry the existing copy-back filter, not the experimental Surface again.
                     Timber.w("VLC resident SVP produced no output; reopening on standard transport")
@@ -2517,7 +2449,6 @@ class VlcPlaybackController(
         if (!desiredPlayWhenReady) player.pause()
         restorePausedSeekVolume()
         dvPrimeActive = false
-        svpPreparing = false
         Timber.i("AV-AUDIT VLC seek clock confirmed at %d", lastPlaybackTimeMs)
     }
 
@@ -2932,16 +2863,21 @@ class VlcPlaybackController(
     fun svpStatus(): String? = formatSvpStatus(svpState())
 
     private fun vlcSvpRuntimeReason(): SvpInactiveReason? {
-        val frames = (if (configuredResident) SvpNative.residentOutputsOrNull() else SvpNative.interpolatedFramesOrNull())
+        val frames = (if (configuredResident) residentOutputCount() else SvpNative.hostTargetOutputsOrNull() ?: SvpNative.interpolatedFramesOrNull())
             ?: return SvpInactiveReason.PASSTHROUGH
         val now = android.os.SystemClock.elapsedRealtime()
         val playing = !released && runCatching { player.isPlaying }.getOrDefault(false)
-        if (frames != svpFramesSeen || !playing || svpFramesSeen < 0) {
+        if (frames != svpFramesSeen || !playing || svpFramesSeen < 0 || svpFramesChangedAt == 0L) {
+            if (svpFramesSeen >= 0 && frames > svpFramesSeen) svpHasProgress = true
             svpFramesSeen = frames
             svpFramesChangedAt = now
-            return null
         }
-        return if (now - svpFramesChangedAt > VLC_SVP_STALL_MS) SvpInactiveReason.PASSTHROUGH else null
+        val timeout = if (svpHasProgress) VLC_SVP_STALL_MS else VLC_SVP_STARTUP_MS
+        return when {
+            now - svpFramesChangedAt > timeout -> SvpInactiveReason.PASSTHROUGH
+            !svpHasProgress -> SvpInactiveReason.STARTING
+            else -> null
+        }
     }
 
     // Compose polling can outlive session release until its disposal is applied.
@@ -3022,10 +2958,8 @@ class VlcPlaybackController(
         com.ambient.tv.diagnostics.CrashBreadcrumbs.add("vlc", "release vulkan=$vulkanOutput")
         pendingSeekTask?.let(pendingSeekHandler::removeCallbacks)
         pendingSeekTask = null
-        cancelSvpPrimeStart()
         dvPrimeTask?.let(pendingSeekHandler::removeCallbacks)
         dvPrimeTask = null
-        svpPreparing = false
         renderCheckTask?.let(renderCheckHandler::removeCallbacks)
         renderCheckTask = null
         val audioRelease = nativeAudioReleases.beginRelease()
@@ -3397,6 +3331,8 @@ internal fun vlcSvpAllowed(context: Context): Boolean = com.ambient.tv.BuildConf
 
 /** Without a new synthesized frame for this long while playing, VLC reports passthrough. */
 private const val VLC_SVP_STALL_MS = 4_000L
+// Cold shader setup may take longer than the steady-state stall watchdog.
+private const val VLC_SVP_STARTUP_MS = 12_000L
 
 /**
  * VLC: known facts that rule SVP out (film-only limit, resolution limit, source >= target).

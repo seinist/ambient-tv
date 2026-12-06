@@ -86,10 +86,38 @@ java() { :; }
         self.assertEqual(lib.read_bytes(), b"debug symbols")
 
 
+    def test_native_cache_commands_do_not_need_sdk(self):
+        (self.root / "scripts").mkdir()
+        shutil.copyfile(ROOT / "build.sh", self.root / "build.sh")
+        shutil.copyfile(ROOT / "scripts/native_cache.py", self.root / "scripts/native_cache.py")
+        native = self.root / ".native"
+        vlc = native / ("libvlcjni-ahb-experimental-" + "a"*16 + "-" + "b"*16)
+        mono = native / "monogram-aar-cache" / ("c"*64)
+        mpv = native / "mpv-android"
+        for path in (vlc, mono, mpv):
+            path.mkdir(parents=True)
+            (path / "payload").touch()
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith(("ANDROID_", "AMBIENT_NATIVE_", "AMBIENT_MONOGRAM_"))}
+        def command(*args):
+            result = subprocess.run(["bash", str(self.root / "build.sh"), *args],
+                                    env=env, capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout
+        status = command("cache-status")
+        self.assertIn("Managed VLC trees: 1", status)
+        self.assertIn("Managed Monogram AAR caches: 1", status)
+        self.assertIn("Aggregate managed cache:", status)
+        command("clean-native", "--all", "--dry-run")
+        self.assertTrue(vlc.exists() and mono.exists())
+        command("clean-native", "--all")
+        self.assertFalse(vlc.exists() or mono.exists())
+        self.assertTrue((mpv / "payload").exists())
+
     def test_monogram_reuses_native_abis_when_release_mode_changes(self):
         for directory in ("scripts", "gradle", "fakebin", "sdk"):
             (self.root / directory).mkdir(exist_ok=True)
-        for name in ("build_monogram_native.sh", "merge_monogram_aars.py", "patch_monogram_leave.py"):
+        for name in ("build_monogram_native.sh", "merge_monogram_aars.py", "patch_monogram_leave.py", "native_cache.py"):
             shutil.copyfile(ROOT / "scripts" / name, self.root / "scripts" / name)
         (self.root / "gradle/external-versions.properties").write_text(
             "MONOGRAM_VERSION=v1.2.3\nMONOGRAM_REF=" + "a" * 40 +
@@ -100,7 +128,7 @@ java() { :; }
             stub.write_text("#!/bin/bash\n" + ("exit 99\n" if command == "git" else "echo fake-toolchain\n"))
             stub.chmod(0o755)
         env = {k: v for k, v in os.environ.items()
-               if not k.startswith(("MONOGRAM_", "REBUILD_MONOGRAM", "CARGO_", "RUST", "ANDROID_"))}
+               if not k.startswith(("MONOGRAM_", "REBUILD_MONOGRAM", "CARGO_", "RUST", "ANDROID_", "AMBIENT_NATIVE_", "AMBIENT_MONOGRAM_")) and k != "CI"}
         env.update(PATH=str(self.root / "fakebin") + ":" + os.environ["PATH"],
                    ANDROID_SDK_ROOT=str(self.root / "sdk"))
         def run(abis, **extra):
@@ -125,6 +153,25 @@ java() { :; }
             with zipfile.ZipFile(self.root / "app/libs/monogram-mtproto.aar") as archive:
                 self.assertEqual({name.split("/")[1] for name in archive.namelist()
                                   if name.startswith("jni/")}, set(requested.split()))
+        # Installed AAR reuse must not recreate a removed cache or scan/prune
+        # unrelated entries. A later real cache operation still enforces retention.
+        saved = self.root / "saved-cache"
+        cache.rename(saved)
+        result = run(arm)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(cache.exists())
+        saved.rename(cache)
+        stale = [cache.parent / (c * 64) for c in ("a", "b")]
+        for entry in stale:
+            entry.mkdir()
+        result = run(arm)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(all(entry.exists() for entry in stale))
+        result = run(all_abis)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertLessEqual(len(list(cache.parent.iterdir())), 2)
+        # Reinstall arm so the corrupted x86 cache is not masked by the active AAR.
+        self.assertEqual(run(arm).returncode, 0)
         # Corrupt cached x86 AAR: refuse it rather than silently ship bad bytes.
         (cache / "x86.aar").write_bytes(b"corrupted")
         self.assertNotEqual(run(all_abis).returncode, 0)

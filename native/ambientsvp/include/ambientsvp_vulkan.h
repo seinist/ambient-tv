@@ -82,6 +82,10 @@ AmbientSvpVk *ambient_svp_vk_create_weighted(VkInstance,VkPhysicalDevice,VkDevic
  * pair's actual fence retires. Caller retains all four image views.
  * Failure before recording permits ordinary begin (23 -> 21). */
 int ambient_svp_vk_set_synthesis(const AmbientSvpVk *,uint32_t algorithm);
+/* Optional idle-engine preparation; no source pictures or queue submission.
+ * flags 1: HDR statistics pipelines, 2: held command/fence storage.
+ * Best effort; -1 may leave valid partial resources cached. Serialize all use. */
+int ambient_svp_vk_prewarm(const AmbientSvpVk *,uint32_t queue_family,uint32_t flags);
 AmbientSvpVkPair *ambient_svp_vk_begin_extended(const AmbientSvpVk *,VkCommandBuffer,
     const AmbientSvpVkPicture *previous,const AmbientSvpVkPicture *a,
     const AmbientSvpVkPicture *b,const AmbientSvpVkPicture *next);
