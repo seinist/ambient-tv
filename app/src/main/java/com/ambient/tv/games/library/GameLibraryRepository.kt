@@ -36,6 +36,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -259,7 +261,9 @@ class GameLibraryRepository @Inject constructor(
      * deferred probes) do not count, so a user edit only waits for those. */
     internal val activeFolderScans = java.util.concurrent.atomic.AtomicInteger()
     private val coverGeometryLock = kotlinx.coroutines.sync.Mutex()
-    private val queryLock = Any()
+    // Mutations retain their existing reentrant, non-interruptible ownership. An obsolete
+    // browse read can leave the wait queue without acquiring the catalog lock.
+    private val queryLock = ReentrantLock()
     private val queryExecutions = java.util.concurrent.atomic.AtomicLong()
     private var queryConfiguration: QueryConfiguration? = null
     private var artworkReconciled = false
@@ -275,9 +279,9 @@ class GameLibraryRepository @Inject constructor(
     }
 
     /** Folder enrichment can write many records without reloading every visible row per ROM. */
-    fun beginMetadataBatch() = synchronized(queryLock) { metadataBatchDepth += 1 }
+    fun beginMetadataBatch() = queryLock.withLock catalog@ { metadataBatchDepth += 1 }
 
-    fun flushMetadataBatch() = synchronized(queryLock) {
+    fun flushMetadataBatch() = queryLock.withLock catalog@ {
         if (metadataChangePending || artworkTrimPending) {
             if (artworkTrimPending) {
                 trimArtwork()
@@ -288,7 +292,7 @@ class GameLibraryRepository @Inject constructor(
         }
     }
 
-    fun endMetadataBatch() = synchronized(queryLock) {
+    fun endMetadataBatch() = queryLock.withLock catalog@ {
         check(metadataBatchDepth > 0) { "Metadata batch was not started" }
         metadataBatchDepth -= 1
         if (metadataBatchDepth == 0) flushMetadataBatch()
@@ -333,11 +337,11 @@ class GameLibraryRepository @Inject constructor(
     }
 
     /** Preserve assignment ID and portable user choices; invalidate the previous system identity. */
-    fun changeFolderSystem(id: String, systemId: String): GameLibraryFolder = synchronized(queryLock) {
+    fun changeFolderSystem(id: String, systemId: String): GameLibraryFolder = queryLock.withLock catalog@ {
         require(systemId == "auto" || GameSystems.byId(systemId) != null) { "Unknown game system" }
         val present = folders()
         val before = present.firstOrNull { it.id == id } ?: throw IOException("Folder was removed")
-        if (before.systemId == systemId) return@synchronized before
+        if (before.systemId == systemId) return@catalog before
         require(present.none { it.id != id && it.sourceId == before.sourceId &&
             it.path == before.path && it.systemId == systemId }) { "This folder is already assigned" }
         ensureQueryIndex()
@@ -354,11 +358,11 @@ class GameLibraryRepository @Inject constructor(
 
     /** Restrict per-ROM choices to compatible raw files in auto folders. Ambiguous archives
      * need inner-file validation; their assignment remains available in folder management. */
-    fun gameSystemChoices(fileId: String): List<com.ambient.tv.games.GameSystem> = synchronized(queryLock) {
+    fun gameSystemChoices(fileId: String): List<com.ambient.tv.games.GameSystem> = queryLock.withLock catalog@ {
         val configuration = ensureQueryIndex()
-        val game = game(fileId) ?: return@synchronized emptyList()
+        val game = game(fileId) ?: return@catalog emptyList()
         if (GameSystems.extension(game.filename) in GameSystems.archiveExtensions ||
-            GameSystems.requiresHeaderProbe(game.filename)) return@synchronized emptyList()
+            GameSystems.requiresHeaderProbe(game.filename)) return@catalog emptyList()
         val onlyAuto = db.readableDatabase.rawQuery("SELECT folder_id FROM game_entries WHERE file_id=?",
             arrayOf(fileId)).use { rows ->
             var allowed = true
@@ -367,7 +371,7 @@ class GameLibraryRepository @Inject constructor(
             }
             allowed
         }
-        if (!onlyAuto) return@synchronized emptyList()
+        if (!onlyAuto) return@catalog emptyList()
         GameSystems.alphabetical.filter { GameSystems.acceptsFile(it, game.filename) }
     }
 
@@ -380,13 +384,13 @@ class GameLibraryRepository @Inject constructor(
 
     private suspend fun changeGameSystemLocked(fileId: String, targetId: String?): Boolean = scanLock.withLock {
         withContext(Dispatchers.IO) {
-            synchronized(queryLock) {
-                val current = game(fileId) ?: return@synchronized false
+            queryLock.withLock catalog@ {
+                val current = game(fileId) ?: return@catalog false
                 val choices = gameSystemChoices(fileId)
                 if (choices.isEmpty() || (targetId != null && choices.none { it.id == targetId }))
-                    return@synchronized false
+                    return@catalog false
                 val detected = GameSystems.forAssignedFile(current.filename, targetId,
-                    GameSystems.forSourceFile(current.filename, current.path)) ?: return@synchronized false
+                    GameSystems.forSourceFile(current.filename, current.path)) ?: return@catalog false
                 val configuration = ensureQueryIndex()
                 val writable = db.writableDatabase
                 val systemChanged = current.systemId != detected.id
@@ -435,7 +439,7 @@ class GameLibraryRepository @Inject constructor(
         changed()
     }
 
-    fun removeFolder(id: String) = synchronized(queryLock) {
+    fun removeFolder(id: String) = queryLock.withLock catalog@ {
         val current = folders()
         val removed = current.firstOrNull { it.id == id }
         val remaining = current.filterNot { it.id == id }
@@ -595,7 +599,7 @@ class GameLibraryRepository @Inject constructor(
         // DAT parsing and SQLite writes are blocking. Interrupt the import worker on
         // cancellation so its transaction rolls back instead of publishing a partial job.
         kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
-            synchronized(queryLock) {
+            queryLock.withLock catalog@ {
                 if (Thread.currentThread().isInterrupted) throw InterruptedException()
                 val configuration = ensureQueryIndex()
                 val writable = db.writableDatabase
@@ -712,7 +716,7 @@ class GameLibraryRepository @Inject constructor(
     }
 
     /** Query the offline display index; no file open, listing or Wake-on-LAN is involved. */
-    fun games(query: GameLibraryQuery = GameLibraryQuery()): List<LibraryGame> = synchronized(queryLock) {
+    fun games(query: GameLibraryQuery = GameLibraryQuery()): List<LibraryGame> = queryLock.withCatalogReadLock {
         ensureQueryIndex()
         val sql = gameLibrarySql(query, titleStyle())
         queryExecutions.incrementAndGet()
@@ -741,7 +745,7 @@ class GameLibraryRepository @Inject constructor(
     fun game(fileId: String): LibraryGame? = games(GameLibraryQuery(fileId = fileId, limit = 1)).firstOrNull()
 
     /** IO-only hook for Settings/Companion source changes while the library screen is closed. */
-    fun reconcile() = synchronized(queryLock) { ensureQueryIndex(); Unit }
+    fun reconcile() = queryLock.withLock catalog@ { ensureQueryIndex(); Unit }
 
     /**
      * One-time migration of cached cover headers and metadata projections. The caller may be
@@ -776,7 +780,7 @@ class GameLibraryRepository @Inject constructor(
                     // once in small batches instead of deserializing full descriptions in browse.
                     while (true) {
                         task.ensureActive()
-                        val batch = synchronized(queryLock) {
+                        val batch = queryLock.withLock catalog@ {
                             ensureQueryIndex()
                             db.readableDatabase.rawQuery(
                                 "SELECT file_id,payload FROM game_metadata WHERE region IS NULL LIMIT 32", null,
@@ -787,7 +791,7 @@ class GameLibraryRepository @Inject constructor(
                         if (batch.isEmpty()) break
                         val projected = batch.map { (id, payload) -> Triple(id, payload, GameMetadataStorage.decode(payload)) }
                         task.ensureActive()
-                        synchronized(queryLock) {
+                        queryLock.withLock catalog@ {
                             val configuration = ensureQueryIndex()
                             val writable = db.writableDatabase
                             val changedIds = linkedSetOf<String>()
@@ -815,7 +819,7 @@ class GameLibraryRepository @Inject constructor(
                     }
                     while (true) {
                         task.ensureActive()
-                        val batch = synchronized(queryLock) {
+                        val batch = queryLock.withLock catalog@ {
                             ensureQueryIndex()
                             db.readableDatabase.rawQuery("""SELECT file_id,path FROM game_artwork
                                 WHERE kind='cover' AND geometry_checked=0 LIMIT 32""", null).use { rows -> buildList {
@@ -829,7 +833,7 @@ class GameLibraryRepository @Inject constructor(
                             Triple(id, path, bounds?.takeIf { GameArtworkFiles.validDimensions(it.first, it.second) })
                         }
                         task.ensureActive()
-                        synchronized(queryLock) {
+                        queryLock.withLock catalog@ {
                             val configuration = ensureQueryIndex()
                             val writable = db.writableDatabase
                             val changedIds = linkedSetOf<String>()
@@ -862,32 +866,32 @@ class GameLibraryRepository @Inject constructor(
                     updated
                 } finally {
                     // No suspension: committed batches remain visible after cancellation or failure.
-                    synchronized(queryLock) { publishPending(force = true) }
+                    queryLock.withLock catalog@ { publishPending(force = true) }
                 }
             }
         }
 
     /** Stable pages for enrichment; a 100,000-ROM folder does not become one in-memory job. */
     fun folderGames(folderId: String, afterFileId: String? = null, limit: Int = 128, systemId: String? = null): List<LibraryGame> =
-        synchronized(queryLock) {
-            val folder = folders().firstOrNull { it.id == folderId } ?: return@synchronized emptyList()
+        queryLock.withLock catalog@ {
+            val folder = folders().firstOrNull { it.id == folderId } ?: return@catalog emptyList()
             games(GameLibraryQuery(section = systemId ?: if (folder.systemId == "auto") "all" else folder.systemId,
                 folderId = folderId, afterFileId = afterFileId, limit = limit.coerceIn(1, 512)))
         }
 
     /** Promote one visible game without reading a catalog page or touching its ROM source. */
     fun folderGame(folderId: String, fileId: String, afterFileId: String? = null, systemId: String? = null): LibraryGame? =
-        synchronized(queryLock) {
-            val folder = folders().firstOrNull { it.id == folderId } ?: return@synchronized null
+        queryLock.withLock catalog@ {
+            val folder = folders().firstOrNull { it.id == folderId } ?: return@catalog null
             // Membership comes from game_entries, not the winning display row's folderId:
             // parent and child folder assignments can legitimately share the same ROM.
             games(GameLibraryQuery(section = systemId ?: if (folder.systemId == "auto") "all" else folder.systemId,
                 folderId = folderId, fileId = fileId, afterFileId = afterFileId, limit = 1)).firstOrNull()
         }
 
-    fun folderGameCount(folderId: String, systemId: String? = null): Int = synchronized(queryLock) {
+    fun folderGameCount(folderId: String, systemId: String? = null): Int = queryLock.withLock catalog@ {
         ensureQueryIndex()
-        val folder = folders().firstOrNull { it.id == folderId } ?: return@synchronized 0
+        val folder = folders().firstOrNull { it.id == folderId } ?: return@catalog 0
         val wanted = systemId ?: folder.systemId.takeUnless { it == "auto" }
         val system = if (wanted == null) "" else " AND q.system_id=?"
         val args = if (wanted == null) arrayOf(folderId) else arrayOf(folderId, wanted)
@@ -900,9 +904,9 @@ class GameLibraryRepository @Inject constructor(
     /** A large already-enriched library must not download its whole ZIP again on every scan.
      * Count missing indexed image kinds without decoding images or traversing the ROM source. */
     internal fun folderMissingArtworkCount(folderId: String, systemId: String,
-        backdrops: Boolean, titleScreens: Boolean): Int = synchronized(queryLock) {
-        val folder = ensureQueryIndex().folders[folderId] ?: return@synchronized 0
-        if (folder.systemId != "auto" && folder.systemId != systemId) return@synchronized 0
+        backdrops: Boolean, titleScreens: Boolean): Int = queryLock.withLock catalog@ {
+        val folder = ensureQueryIndex().folders[folderId] ?: return@catalog 0
+        if (folder.systemId != "auto" && folder.systemId != systemId) return@catalog 0
         val missing = buildList {
             add("q.cover_path IS NULL")
             if (backdrops) add("NOT EXISTS(SELECT 1 FROM game_artwork a WHERE a.file_id=q.file_id AND a.kind='backdrop')")
@@ -923,8 +927,8 @@ class GameLibraryRepository @Inject constructor(
     fun folderGameByUniqueFilename(folderId: String, filename: String): LibraryGame? =
         folderGameLookup(folderId, "g.filename", filename)
 
-    private fun folderGameLookup(folderId: String, column: String, value: String): LibraryGame? = synchronized(queryLock) {
-        val folder = ensureQueryIndex().folders[folderId] ?: return@synchronized null
+    private fun folderGameLookup(folderId: String, column: String, value: String): LibraryGame? = queryLock.withLock catalog@ {
+        val folder = ensureQueryIndex().folders[folderId] ?: return@catalog null
         val system = if (folder.systemId == "auto") "" else " AND q.system_id=? AND g.system_id=?"
         val args = mutableListOf(folderId, folder.sourceId, value)
         if (folder.systemId != "auto") { args += folder.systemId; args += folder.systemId }
@@ -932,24 +936,24 @@ class GameLibraryRepository @Inject constructor(
             JOIN game_query q ON q.file_id=g.file_id
             WHERE g.folder_id=? AND g.source_id=? AND $column=?$system LIMIT 2""", args.toTypedArray()).use {
             if (!it.moveToFirst()) null else it.getString(0).takeUnless { _ -> it.moveToNext() }
-        } ?: return@synchronized null
+        } ?: return@catalog null
         game(id)
     }
 
-    fun metadata(fileId: String): GameMetadata? = synchronized(queryLock) {
+    fun metadata(fileId: String): GameMetadata? = queryLock.withLock catalog@ {
         ensureQueryIndex()
         GameMetadataStorage.read(db.readableDatabase, fileId)
     }
 
     /** Obtain on IO before starting a provider request. It reads existing catalog data only. */
     fun metadataTicket(fileId: String, originFolderId: String? = null,
-                       originToken: String? = null): GameMetadataTicket? = synchronized(queryLock) {
+                       originToken: String? = null): GameMetadataTicket? = queryLock.withLock catalog@ {
         ensureQueryIndex()
-        val game = game(fileId) ?: return@synchronized null
-        val folder = folders().firstOrNull { it.id == (originFolderId ?: game.folderId) } ?: return@synchronized null
+        val game = game(fileId) ?: return@catalog null
+        val folder = folders().firstOrNull { it.id == (originFolderId ?: game.folderId) } ?: return@catalog null
         if (originFolderId != null && (folderFingerprint(folder) != originToken ||
             !db.readableDatabase.rawQuery("SELECT 1 FROM game_entries WHERE folder_id=? AND file_id=?",
-                arrayOf(folder.id, fileId)).use { it.moveToFirst() })) return@synchronized null
+                arrayOf(folder.id, fileId)).use { it.moveToFirst() })) return@catalog null
         val fingerprint = metadataFileFingerprint(game)
         val writable = db.writableDatabase
         val previous = writable.rawQuery("SELECT fingerprint,epoch FROM game_metadata_guards WHERE file_id=?",
@@ -964,15 +968,15 @@ class GameLibraryRepository @Inject constructor(
     }
 
     /** Capture before sidecar/source IO; a removal/re-add cannot adopt the old in-flight read. */
-    internal fun folderToken(folderId: String): String? = synchronized(queryLock) {
+    internal fun folderToken(folderId: String): String? = queryLock.withLock catalog@ {
         ensureQueryIndex().folders[folderId]?.let(::folderFingerprint)
     }
 
     /** Durable scan checkpoints also depend on the physical source root and scope.
      * Store only the digest, not paths or connection details, in the work queue. */
-    internal fun scanCheckpoint(folderId: String): String? = synchronized(queryLock) {
-        val folder = folders().firstOrNull { it.id == folderId } ?: return@synchronized null
-        val source = files.sources().firstOrNull { it.id == folder.sourceId } ?: return@synchronized null
+    internal fun scanCheckpoint(folderId: String): String? = queryLock.withLock catalog@ {
+        val folder = folders().firstOrNull { it.id == folderId } ?: return@catalog null
+        val source = files.sources().firstOrNull { it.id == folder.sourceId } ?: return@catalog null
         gameQueryDigest(listOf(folderFingerprint(folder), source.kind, source.treeUri,
             source.host.lowercase(java.util.Locale.ROOT), source.port.toString(), source.share,
             source.rootPath, source.secure.toString(), source.serverKey))
@@ -1005,9 +1009,9 @@ class GameLibraryRepository @Inject constructor(
         metadata: GameMetadata,
         lockedFields: Set<String> = metadata.lockedFields,
         manual: Boolean = false,
-    ): Boolean = synchronized(queryLock) {
+    ): Boolean = queryLock.withLock catalog@ {
         ensureQueryIndex()
-        if (!accepts(ticket)) return@synchronized false
+        if (!accepts(ticket)) return@catalog false
         val writable = db.writableDatabase
         val previous = GameMetadataStorage.read(writable, ticket.fileId)
         val merged = GameMetadataStorage.merge(previous,
@@ -1016,9 +1020,9 @@ class GameLibraryRepository @Inject constructor(
     }
 
     /** Merge curated local fields with the latest provider identity and locks under the catalog lock. */
-    internal fun saveLocalMetadata(ticket: GameMetadataTicket, imported: GameMetadata): Boolean = synchronized(queryLock) {
+    internal fun saveLocalMetadata(ticket: GameMetadataTicket, imported: GameMetadata): Boolean = queryLock.withLock catalog@ {
         ensureQueryIndex()
-        if (!accepts(ticket)) return@synchronized false
+        if (!accepts(ticket)) return@catalog false
         val writable = db.writableDatabase
         val previous = GameMetadataStorage.read(writable, ticket.fileId)
         val merged = com.ambient.tv.games.metadata.mergeLocalFields(previous, imported)
@@ -1055,17 +1059,17 @@ class GameLibraryRepository @Inject constructor(
      * Repair only proven, unlocked aliases, preserving the cached image and manual choices.
      * No ROM access, decoder or network request is needed.
      */
-    internal fun repairLegacyGameCover(fileId: String) = synchronized(queryLock) {
+    internal fun repairLegacyGameCover(fileId: String) = queryLock.withLock catalog@ {
         ensureQueryIndex()
         val writable = db.writableDatabase
-        val old = GameMetadataStorage.read(writable, fileId) ?: return@synchronized
-        if ("cover" in old.lockedFields || artworkPinned(fileId, GameArtworkKind.COVER)) return@synchronized
-        val cover = old.coverUrl ?: return@synchronized
-        if ((old.artworkProviders["cover"] ?: old.provider) != GameMetadataProviderIds.LIBRETRO) return@synchronized
+        val old = GameMetadataStorage.read(writable, fileId) ?: return@catalog
+        if ("cover" in old.lockedFields || artworkPinned(fileId, GameArtworkKind.COVER)) return@catalog
+        val cover = old.coverUrl ?: return@catalog
+        if ((old.artworkProviders["cover"] ?: old.provider) != GameMetadataProviderIds.LIBRETRO) return@catalog
         val kind = when {
             cover.contains("/Named_Snaps/") && cover == old.backdropUrl -> GameArtworkKind.BACKDROP
             cover.contains("/Named_Titles/") && cover == old.titleScreenUrl -> GameArtworkKind.TITLE
-            else -> return@synchronized
+            else -> return@catalog
         }
         val realCover = cover.replace(if (kind == GameArtworkKind.BACKDROP) "/Named_Snaps/" else "/Named_Titles/", "/Named_Boxarts/")
         val oldPath = artworkPath(fileId, GameArtworkKind.COVER)
@@ -1086,13 +1090,13 @@ class GameLibraryRepository @Inject constructor(
         metadataChanged()
     }
 
-    fun artworkPath(fileId: String, kind: GameArtworkKind): String? = synchronized(queryLock) {
+    fun artworkPath(fileId: String, kind: GameArtworkKind): String? = queryLock.withLock catalog@ {
         ensureQueryIndex()
         db.readableDatabase.rawQuery("SELECT path FROM game_artwork WHERE file_id=? AND kind=?",
             arrayOf(fileId, kind.key)).use { if (it.moveToFirst()) it.getString(0) else null }
     }
 
-    fun artworkPinned(fileId: String, kind: GameArtworkKind): Boolean = synchronized(queryLock) {
+    fun artworkPinned(fileId: String, kind: GameArtworkKind): Boolean = queryLock.withLock catalog@ {
         ensureQueryIndex()
         db.readableDatabase.rawQuery("SELECT pinned FROM game_artwork WHERE file_id=? AND kind=?",
             arrayOf(fileId, kind.key)).use { it.moveToFirst() && it.getInt(0) == 1 }
@@ -1109,18 +1113,18 @@ class GameLibraryRepository @Inject constructor(
         commitArtwork(ticket, kind, staged, true, fallbackTitle)
 
     private fun commitArtwork(ticket: GameMetadataTicket, kind: GameArtworkKind, staged: GameArtworkFile?,
-                              pinned: Boolean, localTitle: String?): Boolean = synchronized(queryLock) {
+                              pinned: Boolean, localTitle: String?): Boolean = queryLock.withLock catalog@ {
         ensureQueryIndex()
         if (!accepts(ticket) || ((!pinned || localTitle != null) && artworkPinned(ticket.fileId, kind))) {
             staged?.let(artworkFiles::discard)
-            return@synchronized false
+            return@catalog false
         }
         val writable = db.writableDatabase
         val localMetadata = localTitle?.let { title ->
             val current = GameMetadataStorage.read(writable, ticket.fileId) ?: GameMetadata(title = title)
             if (gameArtworkLock(kind) in current.lockedFields) {
                 staged?.let(artworkFiles::discard)
-                return@synchronized false
+                return@catalog false
             }
             current.withArtwork(kind, null, null, null).copy(
                 lockedFields = current.lockedFields + gameArtworkLock(kind),
@@ -1155,7 +1159,7 @@ class GameLibraryRepository @Inject constructor(
     }
 
     fun lookupStatus(fileId: String, provider: String, fingerprint: String,
-                     now: Long = System.currentTimeMillis()): String? = synchronized(queryLock) {
+                     now: Long = System.currentTimeMillis()): String? = queryLock.withLock catalog@ {
         ensureQueryIndex()
         db.readableDatabase.rawQuery("""SELECT status FROM game_metadata_checks
             WHERE file_id=? AND provider=? AND fingerprint=? AND expires_at>?""",
@@ -1163,11 +1167,11 @@ class GameLibraryRepository @Inject constructor(
     }
 
     fun saveLookupStatus(ticket: GameMetadataTicket, provider: String, fingerprint: String,
-                         status: String, expiresAt: Long): Boolean = synchronized(queryLock) {
+                         status: String, expiresAt: Long): Boolean = queryLock.withLock catalog@ {
         require(provider.length in 1..64 && fingerprint.length in 1..256)
         require(status in setOf("found", "not_found", "ambiguous"))
         ensureQueryIndex()
-        if (!accepts(ticket)) return@synchronized false
+        if (!accepts(ticket)) return@catalog false
         val writable = db.writableDatabase
         writable.beginTransaction()
         try {
@@ -1189,7 +1193,7 @@ class GameLibraryRepository @Inject constructor(
     data class MediaStorage(val metadata: Int, val artwork: Int, val artworkBytes: Long, val removableArtworkBytes: Long)
 
     suspend fun mediaStorage(): MediaStorage = withContext(Dispatchers.IO) {
-        synchronized(queryLock) {
+        queryLock.withLock catalog@ {
             val readable = db.readableDatabase
             val metadata = readable.rawQuery("SELECT COUNT(*) FROM game_metadata", null)
                 .use { it.moveToFirst(); it.getInt(0) }
@@ -1203,7 +1207,7 @@ class GameLibraryRepository @Inject constructor(
      * Invalidate outstanding tickets before the transaction commits so a late download cannot
      * recreate an image from the old operation. Normal browsing may fetch it again later. */
     suspend fun clearDownloadedArtwork(): Int = withContext(Dispatchers.IO) {
-        synchronized(queryLock) {
+        queryLock.withLock catalog@ {
             val configuration = ensureQueryIndex()
             val writable = db.writableDatabase
             val removed = writable.rawQuery("SELECT file_id,path FROM game_artwork WHERE pinned=0", null)
@@ -1229,7 +1233,7 @@ class GameLibraryRepository @Inject constructor(
     /** Only discard automatically obtained online text. Preserve local information, portable
      * edits, explicitly matched games, protected fields, and all artwork. */
     suspend fun resetAutomaticMetadata(): Int = withContext(Dispatchers.IO) {
-        synchronized(queryLock) {
+        queryLock.withLock catalog@ {
             val configuration = ensureQueryIndex()
             val writable = db.writableDatabase
             val protected = preferences.gameLibraryOverrides.filter { it.metadata != null }
@@ -1263,7 +1267,7 @@ class GameLibraryRepository @Inject constructor(
     }
 
     /** Applies a changed disk budget on IO even if the library is not currently scraping. */
-    internal fun applyArtworkBudget() = synchronized(queryLock) {
+    internal fun applyArtworkBudget() = queryLock.withLock catalog@ {
         ensureQueryIndex()
         if (trimArtwork()) metadataChanged()
     }
@@ -1624,9 +1628,9 @@ class GameLibraryRepository @Inject constructor(
             arrayOf<Any>(System.currentTimeMillis(), fileId))
     }
 
-    private fun editGame(fileId: String, edit: (SQLiteDatabase) -> Unit) = synchronized(queryLock) {
+    private fun editGame(fileId: String, edit: (SQLiteDatabase) -> Unit) = queryLock.withLock catalog@ {
         ensureQueryIndex()
-        val effective = game(fileId) ?: return@synchronized
+        val effective = game(fileId) ?: return@catalog
         val writable = db.writableDatabase
         var committed = false
         writable.beginTransaction()
@@ -1729,7 +1733,7 @@ class GameLibraryRepository @Inject constructor(
         return withContext(Dispatchers.IO) {
             val folder = folders().firstOrNull { it.id == folderId } ?: return@withContext 0
             if (systemId != null && folder.systemId != "auto" && folder.systemId != systemId) return@withContext 0
-            val folderRevision = synchronized(queryLock) { folderFingerprint(folder) }
+            val folderRevision = queryLock.withLock catalog@ { folderFingerprint(folder) }
             val assigned = GameSystems.byId(folder.systemId)
             val previous = existing(folder.id)
             fun scanManualSystems(configuration: QueryConfiguration): Map<String, String> =
@@ -1739,7 +1743,7 @@ class GameLibraryRepository @Inject constructor(
                         state.systemId?.let(GameSystems::byId)?.let { put(key.second, it.id) }
                     }
                 }
-            val initialConfiguration = synchronized(queryLock) { currentQueryConfiguration() }
+            val initialConfiguration = queryLock.withLock catalog@ { currentQueryConfiguration() }
             val manualSystems = scanManualSystems(initialConfiguration)
             val systemSnapshot = GameScanSystemSnapshot(initialConfiguration.overrideJson, manualSystems)
             // Only system assignments affect classification/grouping. Metadata-only edits
@@ -1774,7 +1778,7 @@ class GameLibraryRepository @Inject constructor(
             val published = hashSetOf<String>()
             var pendingPreviewChange = false
             var lastPreviewPulse = 0L
-            fun flushPreview(force: Boolean = false) = synchronized(queryLock) {
+            fun flushPreview(force: Boolean = false) = queryLock.withLock catalog@ {
                 val now = System.nanoTime()
                 if (pendingPreviewChange && (force || lastPreviewPulse == 0L ||
                         now - lastPreviewPulse >= 250_000_000L)) {
@@ -1788,7 +1792,7 @@ class GameLibraryRepository @Inject constructor(
             val earlyArtworkAllowed = java.util.concurrent.atomic.AtomicBoolean(false)
             // New files may be published before the complete snapshot. Existing files are
             // never removed or overwritten until successful validation of the whole scan.
-            fun publishAdditions(batch: List<IndexedGame>) = synchronized(queryLock) {
+            fun publishAdditions(batch: List<IndexedGame>) = queryLock.withLock catalog@ {
                 scanContext.ensureActive()
                 val configuration = ensureQueryIndex()
                 if (configuration.folders[folder.id] != folder || folderFingerprint(folder) != folderRevision ||
@@ -2109,12 +2113,12 @@ class GameLibraryRepository @Inject constructor(
             val changedSystems = hashSetOf<Pair<String, String>>()
             var abandoned = emptySet<String>()
             var removedChoices = emptySet<Pair<String, String>>()
-            val accepted = synchronized(queryLock) {
+            val accepted = queryLock.withLock catalog@ {
                 val configuration = ensureQueryIndex()
                 // Scanning can outlive removal, source edits or a backup restore. Its old
                 // snapshot must never recreate the removed folder's rows or metadata.
                 if (configuration.folders[folder.id] != folder || folderFingerprint(folder) != folderRevision ||
-                    !sameManualSystems(configuration) || files.sources().none { it.sameLocation(source) && it.id == source.id }) return@synchronized false
+                    !sameManualSystems(configuration) || files.sources().none { it.sameLocation(source) && it.id == source.id }) return@catalog false
                 val writable = db.writableDatabase
                 writable.beginTransaction()
                 try {
@@ -2226,7 +2230,7 @@ class GameLibraryRepository @Inject constructor(
         val customTitle: String?, val verifiedTitle: String?,
         val probeVersion: Int, val datVersion: Long, val archiveCrc: String?, val datCrc: String?)
 
-    private fun existing(folderId: String): Map<String, LibraryGame> = synchronized(queryLock) {
+    private fun existing(folderId: String): Map<String, LibraryGame> = queryLock.withLock catalog@ {
         val configuration = currentQueryConfiguration()
         buildMap {
             forEachIndexedGame(configuration, "folder_id=?", arrayOf(folderId), deduplicate = false, includeIncompatible = true) {
@@ -2277,7 +2281,7 @@ class GameLibraryRepository @Inject constructor(
                 current.systemId != game.systemId || current.size != game.size ||
                 current.modified != game.modified || current.verifiedTitle != null) return@withContext false
             val deferred = deferredProbeVersion(current.systemId)
-            val pending = synchronized(queryLock) {
+            val pending = queryLock.withLock catalog@ {
                 db.readableDatabase.rawQuery("SELECT 1 FROM game_entries WHERE folder_id=? AND file_id=? AND probe_version=?",
                     arrayOf(current.folderId, current.fileId, deferred.toString())).use { it.moveToFirst() }
             }
@@ -2310,10 +2314,10 @@ class GameLibraryRepository @Inject constructor(
                 return@withContext false
             }
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            synchronized(queryLock) {
+            queryLock.withLock catalog@ {
                 val configuration = ensureQueryIndex()
                 if (!accepts(ticket) || files.sources().none { it.id == source.id && it.sameLocation(source) })
-                    return@synchronized false
+                    return@catalog false
                 val (title, checksums) = result
                 val verified = checksums.crc32?.let { datNameFromCrc(current.systemId, it) }
                     ?: checksums.datCrc32?.let { datNameFromCrc(current.systemId, it) }
