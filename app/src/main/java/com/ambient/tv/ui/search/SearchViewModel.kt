@@ -284,8 +284,8 @@ class SearchViewModel @Inject constructor(
                 searchContext.ensureActive()
                 val key = host.id + ":" + app.id
                 val artwork = moonlightStore.artworkInfo(host.id, app.id)
-                com.ambient.tv.ui.moonlight.MoonlightBrowseGame(host, app, key in favorites,
-                    recent[key] ?: Int.MAX_VALUE).copy(
+                com.ambient.tv.ui.moonlight.MoonlightBrowseGame(
+                    host, app, key in favorites, recent[key] ?: Int.MAX_VALUE,
                     artworkPath = artwork?.file?.absolutePath, artworkRatio = artwork?.aspectRatio ?: 2f / 3f,
                 )
             }
