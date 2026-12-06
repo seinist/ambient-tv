@@ -179,6 +179,23 @@ class SessionPlaybackPlayerTest {
         player.release()
     }
 
+    @Test fun stopReachesServiceBeforeCancellingItsPendingSelectionFuture() {
+        val actions = RecordingActions()
+        val player = SessionPlaybackPlayer(Looper.getMainLooper(), actions)
+        player.update(playing("old"))
+        player.setMediaItem(item("selected"))
+        player.play()
+        val operation = actions.requests.single().future
+        operation.addListener({ actions.events += "future-cancelled" }, java.util.concurrent.Executor(Runnable::run))
+
+        player.stop()
+
+        assertEquals(listOf("select:selected", "stop", "future-cancelled"), actions.events)
+        assertTrue(operation.isCancelled)
+        assertFalse(player.isSelecting)
+        player.release()
+    }
+
     @Test fun newerSelectionCancelsOldRequestAndReceivesOnlyItsOwnPlay() {
         val actions = RecordingActions()
         val player = SessionPlaybackPlayer(Looper.getMainLooper(), actions)
