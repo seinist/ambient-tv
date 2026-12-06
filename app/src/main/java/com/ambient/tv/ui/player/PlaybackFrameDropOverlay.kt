@@ -70,6 +70,8 @@ internal class SharedFrameDropSource {
     private var owner = java.lang.ref.WeakReference<PlaybackHandle>(null)
     private var sample: FrameDropReading? = null
     private var sampledAt = Long.MIN_VALUE
+    private var sessionGeneration = Long.MIN_VALUE
+    private val audio = PlaybackAudioSampleCache()
     var overlayVisible by mutableStateOf(false)
     var overlayBottomPx by mutableIntStateOf(0)
     var overlayBounds by mutableStateOf<IntRect?>(null)
@@ -77,18 +79,54 @@ internal class SharedFrameDropSource {
     fun read(handle: PlaybackHandle?): FrameDropReading {
         val now = android.os.SystemClock.elapsedRealtime()
         val cached = sample
-        val generation = when (handle) {
-            is Media3PlaybackHandle -> handle.frameDropSampleGeneration()
-            is VlcPlaybackController -> handle.frameDropSampleGeneration()
-            else -> handle?.reopenGeneration()
+        val session = BackgroundPlaybackSession.snapshot.value.generation
+        val generation = handle?.let(::diagnosticsGeneration)
+        if (handle != null && owner.get() === handle && sessionGeneration == session &&
+            cached != null && cached.generation == generation && now - sampledAt in 0L until 500L) return cached
+        val fresh = readFrameDrops(handle)
+        if (session != BackgroundPlaybackSession.snapshot.value.generation ||
+            generation != handle?.let(::diagnosticsGeneration)) {
+            sample = null
+            return FrameDropReading()
         }
-        if (handle != null && owner.get() === handle && cached != null && cached.generation == generation &&
-            now - sampledAt in 0L until 500L) return cached
-        return readFrameDrops(handle).also {
-            owner = java.lang.ref.WeakReference<PlaybackHandle>(handle)
-            sample = it
-            sampledAt = now
+        owner = java.lang.ref.WeakReference<PlaybackHandle>(handle)
+        sessionGeneration = session
+        sample = fresh
+        sampledAt = now
+        return fresh
+    }
+
+    private fun diagnosticsGeneration(handle: PlaybackHandle): Int = when (handle) {
+        is Media3PlaybackHandle -> handle.frameDropSampleGeneration()
+        is VlcPlaybackController -> handle.frameDropSampleGeneration()
+        else -> handle.reopenGeneration()
+    }
+
+    /** The codec badge and Hardware card reuse only the fields they actually requested. */
+    fun readAudio(handle: PlaybackHandle, codec: Boolean, bitrate: Boolean): PlaybackAudioSample {
+        val session = BackgroundPlaybackSession.snapshot.value.generation
+        val generation = diagnosticsGeneration(handle)
+        val result = audio.read(handle, session, generation, android.os.SystemClock.elapsedRealtime(), codec, bitrate) { needCodec, needBitrate ->
+            when (handle) {
+                is Media3PlaybackHandle -> handle.player.audioFormat.let { format ->
+                    PlaybackAudioSample(if (needCodec) format?.sampleMimeType else null,
+                        if (needBitrate) format?.bitrate?.toLong()?.takeIf { it > 0L } else null)
+                }
+                is MpvPlaybackController -> PlaybackAudioSample(
+                    if (needCodec) handle.audioCodec() else null,
+                    if (needBitrate) handle.audioBitrateBitsPerSecond() else null)
+                is VlcPlaybackController -> handle.performanceStats(audioCodec = needCodec, audioBitrate = needBitrate).let {
+                    PlaybackAudioSample(it?.audioCodec, it?.audioBitrateBitsPerSecond)
+                }
+                else -> PlaybackAudioSample()
+            }
         }
+        if (session != BackgroundPlaybackSession.snapshot.value.generation ||
+            generation != diagnosticsGeneration(handle)) {
+            audio.clear()
+            return PlaybackAudioSample()
+        }
+        return result
     }
 }
 
@@ -129,7 +167,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     val handle = BackgroundPlaybackSession.activeHandle()
     val session = playbackProfileAudio(handle)
     val visibility = remember { MutableTransitionState(false) }
-    val supported = playback.hasVideo && session?.audioOnly != true &&
+    val supported = playback.canSample && playback.hasVideo && session?.audioOnly != true &&
         (handle is MpvPlaybackController || handle is VlcPlaybackController || handle is Media3PlaybackHandle)
     // The host also exists without a playback session. Do not initialize diagnostics (or
     // resolve application preferences) in that case; retain only an already-running fade.
@@ -147,13 +185,14 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
         frameSource.overlayVisible = true
         onDispose { frameSource.overlayVisible = false; frameSource.overlayBottomPx = 0; frameSource.overlayBounds = null }
     }
-    var targetFps by remember(handle) { mutableStateOf<Double?>(null) }
-    var lastReading by remember(handle) { mutableStateOf<FrameDropReading?>(null) }
-    var smoothed by remember(handle) { mutableStateOf<FrameDropSample?>(null) }
+    var targetFps by remember(handle, playback.generation) { mutableStateOf<Double?>(null) }
+    var lastReading by remember(handle, playback.generation) { mutableStateOf<FrameDropReading?>(null) }
+    var smoothed by remember(handle, playback.generation) { mutableStateOf<FrameDropSample?>(null) }
     val interval = prefs.statisticsCardInterval("drops", 1000L)
-    val history = remember(handle, frameSource, interval) { FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, interval) }
+    val history = remember(handle, playback.generation, frameSource, interval) { FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, interval) }
     var historyVersion by remember(history) { mutableIntStateOf(0) }
-    LaunchedEffect(history) {
+    LaunchedEffect(history, visibility.targetState) {
+        if (!visibility.targetState) return@LaunchedEffect
         smoothed = null
         while (isActive) {
             val current = frameSource.read(handle)

@@ -386,7 +386,10 @@ internal fun BoxScope.PerformanceOsd(
     val interval = minOf(prefs.statisticsCardInterval("hardware"),
         if (coreVisible && prefs.statisticsGraphMode("cores", 0) != 0) prefs.statisticsCardInterval("cores", 1000L) else Long.MAX_VALUE,
         if (threadVisible && prefs.statisticsGraphMode("threads", 0) != 0) prefs.statisticsCardInterval("threads", 1000L) else Long.MAX_VALUE)
-    val media = rememberMediaPerformance(handle, level, hasVideo, interval)
+    val showMediaFps = hasVideo && session?.showFpsOverlay != true && session?.performanceHint != true
+    val mediaDemand = mediaPerformanceDemand(level, hasVideo, showMediaFps, selection::shows)
+    val media = rememberMediaPerformance(handle, level, hasVideo,
+        prefs.statisticsCardInterval("hardware"), mediaDemand, playback?.generation)
     val demand = remember(hardwareVisible, selection, collectGraphs, coreVisible, threadVisible) {
         hardwareSamplingDemand(hardwareVisible, selection::shows, collectGraphs, coreVisible, threadVisible)
     }
@@ -447,7 +450,7 @@ internal fun BoxScope.PerformanceOsd(
         if (selection.shows("appRam")) PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
         if (externalContent != null && !streaming) externalContent(level)
         else MediaPerformanceLines(media, level,
-            showFps = hasVideo && session?.showFpsOverlay != true && session?.performanceHint != true,
+            showFps = showMediaFps,
             hasVideo = hasVideo, visible = selection::shows)
         if (level >= 1) {
             if (selection.shows("systemCpu")) current.counters.systemCpu?.let { PerformanceLine(stringResource(R.string.performance_osd_system_cpu), percent(it)) }

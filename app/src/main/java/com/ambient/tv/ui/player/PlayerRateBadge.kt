@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.MetaBadge
-import com.ambient.tv.ui.player.backend.MpvPlaybackController
 import com.ambient.tv.ui.player.backend.VlcPlaybackController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -57,12 +56,7 @@ internal fun PlaybackRateBadge(
                 frame = smoothFrameDrop(frame, frameDropWindow(previous, current))
                 previous = current
             } else {
-                bitrate = when (handle) {
-                    is Media3PlaybackHandle -> handle.player.audioFormat?.bitrate?.toLong()
-                    is MpvPlaybackController -> handle.audioBitrateBitsPerSecond()
-                    is VlcPlaybackController -> handle.runtimeStats(includeCounters = false)?.audioBitrateBitsPerSecond
-                    else -> null
-                }?.takeIf { it > 0L }
+                bitrate = source.readAudio(handle, codec = false, bitrate = true).bitrate
             }
             delay(1000L)
         }

@@ -24,6 +24,8 @@ internal data class FrameDropReading(
     val realtimeMs: Long = 0,
     val speed: Double = 1.0,
     val generation: Int = 0,
+    /** Raw source cadence, separate from the applied output target (VLC). */
+    val sourceFps: Double? = null,
 ) {
     val targetFps: Double?
         get() = fps?.takeIf { it.isFinite() && it > 0 && speed.isFinite() && speed > 0 }

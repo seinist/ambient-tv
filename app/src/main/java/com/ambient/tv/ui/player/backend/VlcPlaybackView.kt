@@ -2316,6 +2316,7 @@ class VlcPlaybackController(
                 playing = status.playing && !status.ended && status.error == null && frameDropSampleReady(),
                 fps = targetVideoFps(sourceFps),
                 speed = currentSpeed().toDouble(),
+                sourceFps = sourceFps,
             ) else com.ambient.tv.ui.player.FrameDropReading()
             if (epoch.matches(counterEpoch())) sampled else com.ambient.tv.ui.player.FrameDropReading()
         }
@@ -3000,6 +3001,26 @@ class VlcPlaybackController(
             "native_open_ns=$openedAt displayed=$displayed")
         return true
     }
+
+    /** Lightweight optional telemetry. Keep the full Nerd Stats contract separate, and
+     * never read video tracks or full transport counters for an audio bitrate badge. */
+    internal fun performanceStats(
+        sourceFps: Boolean = false,
+        audioCodec: Boolean = false,
+        audioBitrate: Boolean = false,
+        lostAudio: Boolean = false,
+    ): VlcRuntimeStats? = runCatching {
+        readVlcCounterInEpoch(::counterEpoch) {
+            val video = if (sourceFps) trackAccess.currentVideoTrack else null
+            val audio = if (audioCodec || audioBitrate) trackAccess.currentAudioTrack else null
+            VlcRuntimeStats(
+                videoFps = if (sourceFps) VlcMediaCounterReader.videoFps(video) else null,
+                audioCodec = if (audioCodec && audio != null) vlcTrackCodec(audio) else null,
+                audioBitrateBitsPerSecond = if (audioBitrate) audio?.bitrate?.toLong()?.takeIf { it > 0L } else null,
+                lostAudioBuffers = if (lostAudio) readRuntimeCounters { VlcMediaCounterReader.int(it, "lostAbuffers") } else null,
+            )
+        }
+    }.getOrNull()
 
     fun runtimeStats(includeCounters: Boolean = true): VlcRuntimeStats? = runtimeStats(includeCounters, null)
 
