@@ -41,8 +41,8 @@ internal fun SleepTimerControls(config: SleepTimerConfig, isLive: Boolean, chang
     val durations = sleepDurations(config.kind)
     if (durations.isNotEmpty()) PlayerDropUpSelector(
         label = stringResource(R.string.player_sleep_after_time),
-        value = "${config.minutes} min",
-        options = durations.map { it.toString() to "$it min" },
+        value = stringResource(R.string.settings_sleep_minutes, config.minutes),
+        options = durations.map { it.toString() to stringResource(R.string.settings_sleep_minutes, it) },
         selectedKey = config.minutes.toString(),
         onSelected = { change(sleepConfig(config.kind, it.toInt(), android.os.SystemClock.elapsedRealtime())) },
     )

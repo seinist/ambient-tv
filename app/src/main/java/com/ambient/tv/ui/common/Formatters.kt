@@ -1,16 +1,45 @@
 package com.ambient.tv.ui.common
 
-fun formatDuration(durationMs: Long?): String? {
+import java.util.Locale
+
+/**
+ * Compact media duration. English and German keep the established `1h 5min` / `45min` / `30s`
+ * form; every other UI language gets the platform's narrow localized units (e.g. `1 ч 5 мин`,
+ * `1時間5分`). Falls back to the established form where the platform formatter is unavailable.
+ */
+fun formatDuration(durationMs: Long?, locale: Locale = Locale.getDefault()): String? {
     if (durationMs == null || durationMs <= 0) return null
-    if (durationMs < 60_000) return "${(durationMs / 1000).coerceAtLeast(1)}s"
+    val seconds = (durationMs / 1000).coerceAtLeast(1)
     val totalMinutes = durationMs / 60_000
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
+    if (locale.language !in LEGACY_DURATION_LANGUAGES) {
+        localizedDuration(locale, durationMs < 60_000, seconds, hours, minutes)?.let { return it }
+    }
+    if (durationMs < 60_000) return "${seconds}s"
     return when {
         hours > 0 -> "${hours}h ${minutes}min"
         else -> "${minutes}min"
     }
 }
+
+private val LEGACY_DURATION_LANGUAGES = setOf("en", "de")
+
+@Volatile private var durationFormatter: Pair<Locale, android.icu.text.MeasureFormat>? = null
+
+private fun localizedDuration(locale: Locale, underMinute: Boolean, seconds: Long, hours: Long, minutes: Long): String? =
+    runCatching {
+        val format = durationFormatter?.takeIf { it.first == locale }?.second
+            ?: android.icu.text.MeasureFormat.getInstance(locale, android.icu.text.MeasureFormat.FormatWidth.NARROW)
+                .also { durationFormatter = locale to it }
+        fun measure(value: Long, unit: android.icu.util.MeasureUnit) = android.icu.util.Measure(value, unit)
+        when {
+            underMinute -> format.formatMeasures(measure(seconds, android.icu.util.MeasureUnit.SECOND))
+            hours > 0 -> format.formatMeasures(
+                measure(hours, android.icu.util.MeasureUnit.HOUR), measure(minutes, android.icu.util.MeasureUnit.MINUTE))
+            else -> format.formatMeasures(measure(minutes, android.icu.util.MeasureUnit.MINUTE))
+        }
+    }.getOrNull()?.takeIf { it.isNotBlank() }
 
 /**
  * Playback clock for the UI: `h:mm:ss` from one hour on, `m:ss` below; negative counts as zero.

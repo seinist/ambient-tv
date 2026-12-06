@@ -2,6 +2,7 @@ package com.ambient.tv.ui.weather
 
 import androidx.annotation.StringRes
 import com.ambient.tv.R
+import com.ambient.tv.util.localizedDatePattern
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -63,7 +64,8 @@ internal fun weatherDayName(
     when (date) {
         localToday -> today
         localToday.plusDays(1) -> tomorrow
-        else -> date.format(DateTimeFormatter.ofPattern(if (locale.language == "de") "EEE, d.M." else "EEE, MMM d", locale))
+        else -> date.format(DateTimeFormatter.ofPattern(localizedDatePattern(locale, "EEEMMMd",
+            if (locale.language == "de") "EEE, d.M." else "EEE, MMM d"), locale))
     }
 }.getOrDefault(isoDate)
 

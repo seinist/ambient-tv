@@ -63,6 +63,7 @@ import com.ambient.tv.branding.BrandMark
 import com.ambient.tv.domain.model.MediaItem
 import com.ambient.tv.data.radio.RadioStation
 import com.ambient.tv.ui.radio.radioStationSubtitle
+import com.ambient.tv.util.localizedDatePattern
 import com.ambient.tv.youtube.YouTubeItem
 import com.ambient.tv.spotify.SpotifyBrowseItem
 import com.ambient.tv.ui.moonlight.MoonlightBrowseGame
@@ -1696,7 +1697,8 @@ private fun initialFocusModifier(requestInitialFocus: Boolean): Modifier {
     return if (requestInitialFocus) Modifier.focusRequester(requester) else Modifier
 }
 
-private val searchDateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE dd.MM. HH:mm")
-    .withZone(ZoneId.systemDefault())
-
-private fun formatSearchDateTime(epochSeconds: Long): String = searchDateTimeFormatter.format(Instant.ofEpochSecond(epochSeconds))
+private fun formatSearchDateTime(epochSeconds: Long): String {
+    val locale = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT)
+    return DateTimeFormatter.ofPattern(localizedDatePattern(locale, "EEEddMMHHmm", "EEE dd.MM. HH:mm"), locale)
+        .withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(epochSeconds))
+}
