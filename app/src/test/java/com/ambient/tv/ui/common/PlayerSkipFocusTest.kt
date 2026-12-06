@@ -97,7 +97,8 @@ class PlayerSkipFocusTest {
         rule.onNodeWithTag("next").assertIsNotFocused()
         rule.runOnIdle { fixture.nextEnabled = false }
         rule.waitForIdle()
-        rule.onNodeWithTag("next").assertIsNotFocused().assertIsNotEnabled()
         rule.onNodeWithTag("play").assertIsFocused()
+        rule.onNodeWithTag("next").assertIsNotEnabled()
+        rule.onNodeWithTag("next").assertIsNotFocused()
     }
 }
