@@ -171,6 +171,79 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(card, library.browseWindowCards(listOf(card.fileId), snapshot.revision, snapshot.titleStyle)!!.single())
     }
 
+    @Test fun nestedOverrideProjectionIsNotCachedAcrossOuterRollback() {
+        seed("one")
+        val library = repository()
+        val before = library.game("one")!!
+        // Use the repository's own SQLite connection so Android nests the transaction
+        // on this thread, exactly as editGame and persistGameMetadata do.
+        val helper = library.javaClass.getDeclaredField("db").apply { isAccessible = true }
+            .get(library) as android.database.sqlite.SQLiteOpenHelper
+        val writable = helper.writableDatabase
+        val originalSignature = GameLibraryQueryIndex.signature(writable)
+        val incoming = GamePortableState("nas", "Games/SNES/one.sfc", title = "Imported", favorite = true)
+        writable.beginTransaction()
+        try {
+            preferences.gameLibraryOverrides = listOf(incoming)
+            assertEquals("Imported", library.game("one")!!.title)
+            assertNotEquals(originalSignature, GameLibraryQueryIndex.signature(writable))
+            // Deliberately omit setTransactionSuccessful: the inner repair is provisional.
+        } finally { writable.endTransaction() }
+        assertEquals(originalSignature, GameLibraryQueryIndex.signature(writable))
+        assertFalse(before.favorite)
+        // The preferences survived the aborted SQL write. The next read must repair the
+        // projection, not reuse an in-memory marker from the rolled-back inner transaction.
+        assertEquals("Imported", library.game("one")!!.title)
+        assertTrue(library.game("one")!!.favorite)
+        assertNotEquals(originalSignature, GameLibraryQueryIndex.signature(writable))
+    }
+
+    @Test fun nestedCommitCannotReuseThePreviousConfigurationAfterPreferenceReversal() {
+        seed("one")
+        val library = repository()
+        val before = library.game("one")!!
+        val helper = library.javaClass.getDeclaredField("db").apply { isAccessible = true }
+            .get(library) as android.database.sqlite.SQLiteOpenHelper
+        val writable = helper.writableDatabase
+        writable.beginTransaction()
+        try {
+            preferences.gameLibraryOverrides = listOf(GamePortableState("nas", "Games/SNES/one.sfc",
+                title = "Provisional", favorite = true))
+            assertEquals("Provisional", library.game("one")!!.title)
+            preferences.gameLibraryOverrides = emptyList()
+            writable.setTransactionSuccessful()
+        } finally { writable.endTransaction() }
+        val restored = library.game("one")!!
+        assertEquals(before.title, restored.title)
+        assertEquals(before.favorite, restored.favorite)
+    }
+
+    @Test fun structuralRepairCannotDeleteArtworkInsideAnUncommittedOuterWrite() {
+        seed("one")
+        val library = repository()
+        assertTrue(library.setArtwork(library.metadataTicket("one")!!, GameArtworkKind.COVER,
+            library.artworkFiles.stage(imageBytes().inputStream()), pinned = true))
+        val cover = File(library.artworkPath("one", GameArtworkKind.COVER)!!)
+        val helper = library.javaClass.getDeclaredField("db").apply { isAccessible = true }
+            .get(library) as android.database.sqlite.SQLiteOpenHelper
+        val writable = helper.writableDatabase
+        writable.beginTransaction()
+        try {
+            preferences.gameLibraryFolders = emptyList()
+            assertThrows(java.io.IOException::class.java) { library.reconcile() }
+            assertTrue(cover.exists())
+        } finally { writable.endTransaction() }
+        preferences.gameLibraryFolders = listOf(root, child)
+        assertNotNull(library.game("one"))
+        assertTrue(cover.exists())
+        assertEquals(cover.absolutePath, library.artworkPath("one", GameArtworkKind.COVER))
+        // At the actual top-level removal, ordinary cleanup still releases the copy.
+        preferences.gameLibraryFolders = emptyList()
+        library.reconcile()
+        assertNull(library.game("one"))
+        assertFalse(cover.exists())
+    }
+
     @Test fun versionTwelveAddsMissingLookupIndexesWithoutRebuildingTheProjection() =
         verifyVersionTwelveLookupMigration(alreadyIndexed = false)
 

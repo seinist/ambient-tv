@@ -1502,21 +1502,29 @@ class GameLibraryRepository @Inject constructor(
             val previous = queryConfiguration
             if (configuration === previous && artworkReconciled) return configuration
             val writable = db.writableDatabase
+            val nested = writable.inTransaction()
             if (configuration !== previous && GameLibraryQueryIndex.signature(writable, signal = signal) != configuration.signature) {
+                val incrementalFrom = previous?.takeIf {
+                    it.folderJson == configuration.folderJson && it.sourceIds == configuration.sourceIds &&
+                        it.sourceScopes == configuration.sourceScopes
+                }
+                // A manual edit can refresh its portable overrides inside its enclosing
+                // write. Structural repairs require their own top-level transaction:
+                // otherwise file deletion and preference cleanup could outlive a rollback.
+                if (nested && incrementalFrom == null)
+                    throw IOException("Game library configuration changed during catalog write")
                 var abandoned = emptySet<String>()
                 var removedChoices = emptySet<Pair<String, String>>()
                 signal?.throwIfCanceled()
-                val nested = writable.inTransaction()
                 var accepted = false
                 writable.beginTransaction()
                 try {
-                    removedChoices = pruneRemovedAssignments(writable, configuration, signal)
+                    if (!nested) removedChoices = pruneRemovedAssignments(writable, configuration, signal)
                     restorePortableMetadata(writable, configuration, previous, signal)
                     signal?.throwIfCanceled()
-                    if (previous != null && previous.folderJson == configuration.folderJson &&
-                        previous.sourceIds == configuration.sourceIds && previous.sourceScopes == configuration.sourceScopes) {
-                        val changedPaths = (previous.overrides.keys + configuration.overrides.keys).filter {
-                            previous.overrides[it] != configuration.overrides[it]
+                    if (incrementalFrom != null) {
+                        val changedPaths = (incrementalFrom.overrides.keys + configuration.overrides.keys).filter {
+                            incrementalFrom.overrides[it] != configuration.overrides[it]
                         }
                         val ids = linkedSetOf<String>()
                         changedPaths.forEach { (source, path) ->
@@ -1554,6 +1562,15 @@ class GameLibraryRepository @Inject constructor(
                     if (nested) throw IOException("Game library configuration changed")
                     continue
                 }
+                if (nested) {
+                    // Android only commits the outermost transaction. An inner success is
+                    // provisional; do not cache it or perform irreversible filesystem work.
+                    // Invalidate even the old cached inputs: the outer writer might commit
+                    // these new rows while preferences return to their previous revision.
+                    queryConfiguration = null
+                    if (abandoned.isNotEmpty()) artworkReconciled = false
+                    return configuration
+                }
                 // Record the exact committed inputs before any preference cleanup. A later
                 // configuration must go through its own SQL reconciliation, never just be stamped.
                 queryConfiguration = configuration
@@ -1562,6 +1579,12 @@ class GameLibraryRepository @Inject constructor(
                 // these steps leaves a harmless orphan, collected during the next reconciliation.
                 abandoned.forEach(artworkFiles::remove)
                 if (purgePortableChoices(removedChoices, configuration.revision)) continue
+            }
+            if (nested) {
+                // A matching signature can itself belong to the enclosing uncommitted
+                // write. Reconciliation of physical artwork always waits for top-level IO.
+                if (configuration !== previous) queryConfiguration = null
+                return configuration
             }
             queryConfiguration = configuration
             if (!artworkReconciled) {
