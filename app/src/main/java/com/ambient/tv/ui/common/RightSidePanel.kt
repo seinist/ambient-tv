@@ -621,6 +621,19 @@ private fun RightSidePanelChrome(
         else dismiss(onBack, backWithinPanel)
     }
 
+    // The overlay remains the single Android BackHandler owner. Forward its Back to the
+    // inner panel's actual onBack (which may restore a header button or return to a parent).
+    // Outside taps still use their explicitly supplied action. This also holds on phones:
+    // there Back of a sub-level returns to its parent instead of closing the whole drawer.
+    val updatedPanelBack = rememberUpdatedState<() -> Unit>({ dismissBack() })
+    if (standalone && inheritedMotion != null) {
+        androidx.compose.runtime.SideEffect {
+            inheritedMotion.panelBack = { updatedPanelBack.value() }
+        }
+        androidx.compose.runtime.DisposableEffect(inheritedMotion) {
+            onDispose { inheritedMotion.panelBack = null }
+        }
+    }
     if (onOutsideTap != null && com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
         // The outside area and inner column must share the same animation/dismiss gate.
         androidx.compose.runtime.CompositionLocalProvider(LocalStandaloneRightPanelMotion provides standaloneMotion) {
@@ -640,18 +653,6 @@ private fun RightSidePanelChrome(
             }
         }
         return
-    }
-    // The overlay remains the single Android BackHandler owner. Forward its Back to the
-    // inner panel's actual onBack (which may restore a header button or return to a parent).
-    // Outside taps still use their explicitly supplied action.
-    val updatedPanelBack = rememberUpdatedState<() -> Unit>({ dismissBack() })
-    if (standalone && inheritedMotion != null) {
-        androidx.compose.runtime.SideEffect {
-            inheritedMotion.panelBack = { updatedPanelBack.value() }
-        }
-        androidx.compose.runtime.DisposableEffect(inheritedMotion) {
-            onDispose { inheritedMotion.panelBack = null }
-        }
     }
     // Without a wrapper (player chrome or standalone column) the panel owns Back itself.
     androidx.activity.compose.BackHandler(
@@ -1030,6 +1031,10 @@ fun RightPanelChoice(
     /** Decorative status icon; its meaning belongs in the row text. */
     trailingIcon: ImageVector? = null,
     enabled: Boolean = true,
+    /** Replaces [icon] with a live status (a spinner while busy, a coloured mark). */
+    leading: (@Composable () -> Unit)? = null,
+    /** Extra lines under the subtitle, such as a reason in the problem colour. */
+    details: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val uiSounds = LocalUiSoundPlayer.current
     val activate = com.ambient.tv.ui.sound.rememberUiSoundAction(enabled = enabled, onClick = onClick)
@@ -1049,7 +1054,8 @@ fun RightPanelChoice(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        icon?.let {
+        if (leading != null) leading()
+        else icon?.let {
             Icon(it, contentDescription = null, tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -1057,6 +1063,7 @@ fun RightPanelChoice(
             subtitle?.takeIf { it.isNotBlank() }?.let {
                 MarqueeTitle(it, focused, color = MaterialTheme.colorScheme.onSurfaceVariant, style = LocalTextStyle.current.copy(fontSize = 13.sp))
             }
+            details?.invoke(this)
         }
         val endIcon = trailingIcon ?: Icons.Filled.Check.takeIf { selected }
         if (endIcon != null) {

@@ -2,9 +2,7 @@
 <resources>
     <string name="network_panel_title">Netzwerk</string>
     <string name="network_icon_description">Netzwerkstatus</string>
-    <string name="network_section_connection">Verbindung</string>
     <string name="network_section_servers">Server</string>
-    <string name="network_section_internet">Internet-Dienste</string>
     <string name="network_transport_ethernet">Ethernet</string>
     <string name="network_transport_wifi">WLAN</string>
     <string name="network_transport_cellular">Mobile Daten</string>
@@ -38,7 +36,6 @@
     <string name="network_action_check">Erneut prüfen</string>
     <string name="network_action_check_all">Alle prüfen</string>
     <string name="network_action_server_settings">Server-Einstellungen</string>
-    <string name="network_action_settings">Netzwerk-Einstellungen</string>
     <string name="network_history">Verlauf</string>
     <string name="network_detail_address">Adresse: %1$s</string>
     <string name="network_detail_mac">MAC: %1$s</string>
@@ -84,4 +81,13 @@
     <string name="settings_clock_network_place">Position</string>
     <string name="settings_clock_network_before">Links neben der Uhr</string>
     <string name="settings_clock_network_after">Rechts neben der Uhr</string>
+    <string name="network_chip_internet">Internet</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_action_sign_in">Anmelden</string>
+    <string name="network_action_check_short">Prüfen</string>
+    <string name="network_action_cancel">Abbrechen</string>
+    <string name="network_action_settings_short">Einstellungen</string>
+    <string name="network_section_events">Letzte Ereignisse</string>
+    <string name="network_server_events_empty">Keine Ereignisse zu diesem Server in dieser Sitzung.</string>
+    <string name="network_section_details">Details</string>
 </resources>
