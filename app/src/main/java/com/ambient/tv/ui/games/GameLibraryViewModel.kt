@@ -775,7 +775,10 @@ class GameLibraryViewModel @Inject constructor(
     }
 
     private fun browseAt(source: FileSource, path: String, wakeFirst: Boolean = false) {
-        pickerRequests.replace(onFinished = { mutable.update { it.copy(browsing = false) } }) { owns ->
+        pickerRequests.replace(
+            onFinished = { mutable.update { it.copy(browsing = false) } },
+            coalesceKey = if (wakeFirst) source to path else null,
+        ) { owns ->
             mutable.update { it.copy(browsing = true, error = null) }
             var waking = wakeFirst
             try {

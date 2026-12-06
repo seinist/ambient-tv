@@ -66,4 +66,30 @@ class GameFolderPickerRequestsTest {
         requests.cancel()
         assertEquals(1, newFinished)
     }
+
+    @Test fun duplicateManualWakeKeepsOriginalOwnerUntilCompletion() = runTest {
+        val requests = GameFolderPickerRequests(this)
+        val ready = CompletableDeferred<Unit>()
+        var starts = 0
+        var finishes = 0
+        requests.replace({ finishes++ }, "source/path") { owns ->
+            starts++
+            ready.await()
+            assertTrue(owns())
+        }
+        runCurrent()
+        repeat(5) {
+            requests.replace({ fail("Duplicate finished") }, "source/path") { fail("Duplicate started") }
+        }
+        runCurrent()
+        assertEquals(1, starts)
+        assertEquals(0, finishes)
+        ready.complete(Unit)
+        runCurrent()
+        assertEquals(1, finishes)
+        requests.replace({ finishes++ }, "source/path") { starts++ }
+        runCurrent()
+        assertEquals(2, starts)
+        assertEquals(2, finishes)
+    }
 }

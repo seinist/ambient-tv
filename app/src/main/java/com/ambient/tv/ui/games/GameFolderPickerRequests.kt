@@ -9,9 +9,12 @@ import kotlinx.coroutines.launch
 internal class GameFolderPickerRequests(private val scope: CoroutineScope) {
     private var owner: Any? = null
     private var active: Job? = null
+    private var coalescingKey: Any? = null
 
-    fun replace(onFinished: () -> Unit, action: suspend (() -> Boolean) -> Unit) {
+    fun replace(onFinished: () -> Unit, coalesceKey: Any? = null, action: suspend (() -> Boolean) -> Unit) {
+        if (coalesceKey != null && coalesceKey == coalescingKey) return
         val next = Any()
+        coalescingKey = coalesceKey
         owner = next // Retire the previous owner before its cancellation cleanup can run.
         active?.cancel()
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -20,6 +23,7 @@ internal class GameFolderPickerRequests(private val scope: CoroutineScope) {
             } finally {
                 if (owner === next) {
                     owner = null
+                    coalescingKey = null
                     active = null
                     onFinished()
                 }
@@ -31,6 +35,7 @@ internal class GameFolderPickerRequests(private val scope: CoroutineScope) {
 
     fun cancel() {
         owner = null
+        coalescingKey = null
         val previous = active
         active = null
         previous?.cancel()
