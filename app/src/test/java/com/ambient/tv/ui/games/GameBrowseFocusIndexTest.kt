@@ -50,4 +50,44 @@ class GameBrowseFocusIndexTest {
         org.junit.Assert.assertTrue(cancelled)
     }
 
+
+    @Test fun retainedOrderMatchesLegacyIncludingDuplicateAndRemovedIds() {
+        val rng = kotlin.random.Random(769)
+        fun item(id: Int, title: String) = com.ambient.tv.games.library.GameLibraryBrowseIndexEntry(
+            id.toString(), "snes", title, "$id.sfc", false, null, null, 1.4f,
+        )
+        repeat(500) {
+            val previous = List(rng.nextInt(100)) { item(rng.nextInt(70), "old") }
+            val current = List(rng.nextInt(100)) { item(rng.nextInt(70), "new$it") }
+            val remaining = current.associateByTo(LinkedHashMap()) { it.fileId }
+            val expected = if (previous.isEmpty()) current else buildList {
+                previous.forEach { remaining.remove(it.fileId)?.let(::add) }
+                addAll(remaining.values)
+            }
+            assertEquals(expected, retainGameBrowseOrder(previous, current))
+        }
+    }
+
+    @Test fun retainedOrderChecksCancellationDuringAllThreePasses() {
+        val current = List(1024) { n -> com.ambient.tv.games.library.GameLibraryBrowseIndexEntry(
+            n.toString(), "snes", "Title", "$n.sfc", false, null, null, 1.4f,
+        ) }
+        val previous = current.take(512).reversed()
+        val expected = previous + current.drop(512)
+        val count = java.util.concurrent.atomic.AtomicInteger()
+        assertEquals(expected, retainGameBrowseOrder(previous, current) { count.incrementAndGet() })
+        org.junit.Assert.assertTrue(count.get() >= 9)
+        for (limit in 1..count.get()) {
+            var checks = 0
+            try {
+                retainGameBrowseOrder(previous, current) {
+                    if (++checks == limit) throw kotlinx.coroutines.CancellationException("obsolete")
+                }
+                org.junit.Assert.fail("Expected cancellation at checkpoint $limit")
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                assertEquals(limit, checks)
+            }
+        }
+        org.junit.Assert.assertSame(current, retainGameBrowseOrder(emptyList(), current))
+    }
 }

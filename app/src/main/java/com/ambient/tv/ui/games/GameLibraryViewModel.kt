@@ -97,12 +97,28 @@ data class GameLibraryUiState(
 
 /** Folder operations belong to the library, not to whichever settings or browse route
  * happens to be visible. Leaving the settings page must not cancel an ongoing scan. */
-internal fun <T : GameBrowseItem> retainGameBrowseOrder(previous: List<GameBrowseItem>, current: List<T>): List<T> {
+internal fun <T : GameBrowseItem> retainGameBrowseOrder(
+    previous: List<GameBrowseItem>,
+    current: List<T>,
+    checkpoint: () -> Unit = {},
+): List<T> {
+    checkpoint()
     if (previous.isEmpty()) return current
-    val remaining = current.associateByTo(LinkedHashMap()) { it.fileId }
+    val remaining = LinkedHashMap<String, T>()
+    current.forEachIndexed { index, item ->
+        if (index and 255 == 0) checkpoint()
+        remaining[item.fileId] = item
+    }
     return buildList(current.size) {
-        previous.forEach { remaining.remove(it.fileId)?.let(::add) }
-        addAll(remaining.values)
+        previous.forEachIndexed { index, item ->
+            if (index and 255 == 0) checkpoint()
+            remaining.remove(item.fileId)?.let(::add)
+        }
+        remaining.values.forEachIndexed { index, item ->
+            if (index and 255 == 0) checkpoint()
+            add(item)
+        }
+        checkpoint()
     }
 }
 
@@ -253,8 +269,8 @@ class GameLibraryViewModel @Inject constructor(
                 checkNotNull(mutable.value.localBrowseNavigation))
         } else withContext(Dispatchers.Default) {
             val context = currentCoroutineContext()
-            val cards = snapshot.cards?.let { if (retainOrder) retainGameBrowseOrder(previous, it) else it }
-            val index = snapshot.index?.let { if (retainOrder) retainGameBrowseOrder(previous, it) else it }
+            val cards = snapshot.cards?.let { if (retainOrder) retainGameBrowseOrder(previous, it) { context.ensureActive() } else it }
+            val index = snapshot.index?.let { if (retainOrder) retainGameBrowseOrder(previous, it) { context.ensureActive() } else it }
             Triple(cards, index, gameBrowseNavigationIndex(index ?: cards.orEmpty(), request.read.query.section) {
                 context.ensureActive()
             })
@@ -271,8 +287,9 @@ class GameLibraryViewModel @Inject constructor(
             mutable.value.localBrowseWindow?.retire()
             browseWindowJob = window?.let { loadBrowseWindows(it, snapshot.revision, snapshot.titleStyle) }
         }
-        // The window owns the seed now; retaining it again would defeat LRU retirement.
-        loadedGames = request.read to snapshot.copy(initialCards = emptyList())
+        // Retain the published order, not a second full SQL-order list during scans.
+        // The window exclusively owns the seed and subsequent hydrated cards.
+        loadedGames = request.read to snapshot.copy(cards = displayCards, index = displayIndex, initialCards = emptyList())
         loadedSystems = systemsRevision to systems
         val previousReadError = libraryReadError
         mutable.update { it.copy(
