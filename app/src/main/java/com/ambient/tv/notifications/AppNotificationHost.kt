@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -39,7 +38,6 @@ import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.ui.common.MediaSystem
-import com.ambient.tv.ui.home.UnreachableServerViewModel
 import com.ambient.tv.ui.common.SystemLogo
 import com.ambient.tv.ui.common.systemName
 import com.ambient.tv.ui.mobile.LocalHandheldUi
@@ -60,9 +58,6 @@ fun AppNotificationHost(
     hidden: Boolean = false,
     playback: Boolean = false,
     statusUiState: ConnectionStatusUiState = remember { ConnectionStatusUiState() },
-    onCancelConnection: ((AppNotice) -> Unit)? = null,
-    onRetryConnection: ((AppNotice) -> Unit)? = null,
-    canRetryConnection: ((AppNotice) -> Boolean)? = null,
     onOpenVpnSettings: (() -> Unit)? = null,
     onOpenSystemSettings: ((String) -> Unit)? = null,
     /** Opens the server (Wake-on-LAN) settings, focused on a service key; blank = the page itself. */
@@ -166,12 +161,6 @@ fun AppNotificationHost(
         }
         if (errorSounds.size > 32) errorSounds.removeAll { it.first != status.sessionId }
     }
-    val needsActions = showStatus || showDetails
-    val wakeVm: UnreachableServerViewModel? = if (needsActions &&
-        (onCancelConnection == null || onRetryConnection == null || canRetryConnection == null)) hiltViewModel() else null
-    val cancel: (AppNotice) -> Unit = onCancelConnection ?: { wakeVm?.cancelConnection(it) }
-    val retry: (AppNotice) -> Unit = onRetryConnection ?: { wakeVm?.retryConnection(it) }
-    val retryable: (AppNotice) -> Boolean = canRetryConnection ?: { wakeVm?.canRetryConnection(it) == true }
     Box(Modifier.fillMaxSize()
         .then(if (handheld) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
         .padding(horizontal = if (handheld) 16.dp else 40.dp, vertical = if (handheld) 12.dp else 32.dp)) {
@@ -196,7 +185,7 @@ fun AppNotificationHost(
         }
     }
     if (showDetails) NetworkPanel(
-        status, reduced, statusUiState::closeDetails, cancel, retry, retryable,
+        status, reduced, statusUiState::closeDetails,
         onOpenVpnSettings?.let { open -> { statusUiState.closeDetails(); open() } },
         onOpenSystemSettings?.let { open -> { system: String -> statusUiState.closeDetails(); open(system) } },
         onOpenServerSettings?.let { open -> { system: String -> statusUiState.closeDetails(); open(system) } },

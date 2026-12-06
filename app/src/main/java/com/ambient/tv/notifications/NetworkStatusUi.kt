@@ -363,9 +363,6 @@ internal fun NetworkPanel(
     history: ConnectivitySnapshot,
     reduced: Boolean,
     onClose: () -> Unit,
-    onCancel: (AppNotice) -> Unit,
-    onRetry: (AppNotice) -> Unit,
-    canRetry: (AppNotice) -> Boolean,
     onOpenVpnSettings: (() -> Unit)? = null,
     onOpenSystemSettings: ((String) -> Unit)? = null,
     onOpenServerSettings: ((String) -> Unit)? = null,
@@ -557,10 +554,16 @@ private fun VpnActions(overview: ConnectivityOverview, controls: NetworkPanelCon
     }
 }
 
-/** Services that state their own reason (a rejected sign-in, an error), as "Moonlight: …". */
+/**
+ * Services that state their own reason (a rejected sign-in, an error), as "Moonlight: …". A
+ * server in Problem names its reason even when it has only one service: "Problem" alone says
+ * nothing about what to fix.
+ */
 @Composable
 private fun serviceProblems(server: ServerStatus): List<String> =
-    server.services.filter { it.loginRejected || (it.problem != null && it.phase != server.phase) }.map { service ->
+    server.services.filter {
+        it.loginRejected || (it.problem != null && (it.phase != server.phase || server.phase == ServerPhase.PROBLEM))
+    }.map { service ->
         val name = MediaSystem.fromKey(service.system.substringBefore(':'))?.let { systemName(it) } ?: service.system
         stringResource(R.string.network_service_state, name,
             if (service.loginRejected) stringResource(R.string.network_service_login_rejected) else service.problem.orEmpty())
@@ -660,11 +663,13 @@ private fun NetworkServerPage(
             serviceProblems(server).forEach { ProblemLine(it) }
         }
     }
-    // The row's action first, then what only this page offers.
+    // The row's action first, then what only this page offers. Sign-in has one button per
+    // service below; a server with both a rejected sign-in and another failure can still be checked.
     val rowAction = serverRowAction(server, onOpenSystemSettings != null)
-    rowAction?.takeIf { it != ServerRowAction.SIGN_IN }?.let {
-        ServerActionButton(it, server, controls, onOpenSystemSettings, fillWidth = true)
-    }
+    val pageAction = if (rowAction == ServerRowAction.SIGN_IN) {
+        ServerRowAction.CHECK.takeIf { server.services.any { it.phase == ServerPhase.PROBLEM && !it.loginRejected } }
+    } else rowAction
+    pageAction?.let { ServerActionButton(it, server, controls, onOpenSystemSettings, fillWidth = true) }
     if (onOpenSystemSettings != null) server.loginSystems.forEach { system ->
         val name = MediaSystem.fromKey(system)?.let { systemName(it) } ?: system
         TvActionButton(stringResource(R.string.start_status_login_settings, name), { onOpenSystemSettings(system) },

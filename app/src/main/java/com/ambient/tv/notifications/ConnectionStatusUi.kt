@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import com.ambient.tv.ui.theme.appControlSurface
+import com.ambient.tv.ui.common.panelContentReturn
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -186,6 +187,7 @@ internal fun ConnectionStatusDetailRow(
     var rowFocused by remember { mutableStateOf(false) }
     val rowShape = androidx.compose.foundation.shape.RoundedCornerShape(com.ambient.tv.ui.theme.LocalUiTokens.current.controlRadius)
     val readOnlyFocus = if (!readOnly) Modifier else Modifier
+        .panelContentReturn()
         .onFocusChanged { rowFocused = it.isFocused }
         .appControlSurface(rowFocused, false, shape = rowShape)
         .focusable()
