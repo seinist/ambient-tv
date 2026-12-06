@@ -1795,8 +1795,12 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
     // Only the first source of this video waits for that; a refreshed live URL opens directly,
     // so a recovery never tears the running controller down for a manifest round trip.
     val firstLiveUri = remember(playback.videoId) { playback.uri.takeIf { playback.isLive } }
+    val firstLiveGeneration = remember(playback.videoId) { refreshGeneration }
+    val resolveFirstLive = playback.isLive && com.ambient.tv.youtube.shouldResolveYouTubeLiveVariant(
+        firstLiveUri, playback.uri, firstLiveGeneration, refreshGeneration,
+    )
     var liveVariant by remember(playback.videoId) { mutableStateOf<String?>(null) }
-    if (firstLiveUri != null) LaunchedEffect(firstLiveUri) {
+    if (firstLiveUri != null && resolveFirstLive) LaunchedEffect(firstLiveUri, firstLiveGeneration) {
         val started = System.nanoTime()
         liveVariant = com.ambient.tv.youtube.resolveYouTubeLiveMpvUrl(firstLiveUri, playback.headers, preferences.youtubeMaxVideoHeight)
             .also { chosen ->
@@ -1806,7 +1810,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
             }
     }
     val openUri = when {
-        firstLiveUri == null || playback.uri != firstLiveUri -> playback.uri
+        !resolveFirstLive -> playback.uri
         else -> liveVariant ?: run {
             Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                 PlayerBufferingSpinner(visible = true)
