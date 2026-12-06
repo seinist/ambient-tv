@@ -38,6 +38,7 @@ internal class MoonlightTouchMouse(
     var scale = 1f
 
     private var primary = -1
+    private var gestureRevision = 0L
     private var downX = 0f
     private var downY = 0f
     private var lastX = 0f
@@ -64,6 +65,7 @@ internal class MoonlightTouchMouse(
     private var lastTapY = 0f
 
     fun down(id: Int, x: Float, y: Float, time: Long, width: Int, height: Int) {
+        if (leftHeld) release()
         reset(keepTap = true)
         fingers[id] = x to y
         primary = id
@@ -73,8 +75,9 @@ internal class MoonlightTouchMouse(
             // Tap-and-a-half: the second touch holds the button for a drag or a double click.
             press()
         }
+        val revision = gestureRevision
         cancelLongPress = schedule(LONG_PRESS_MS) {
-            if (primary == id && !moved && !twoFinger && !finished && fingers.size == 1) {
+            if (revision == gestureRevision && primary == id && !moved && !twoFinger && !finished && fingers.size == 1) {
                 longPressed = true
                 if (leftHeld) release()
                 click(BUTTON_RIGHT)
@@ -132,7 +135,7 @@ internal class MoonlightTouchMouse(
     }
 
     fun pointerUp(id: Int, time: Long) {
-        fingers.remove(id)
+        if (primary < 0 || fingers.remove(id) == null) return
         if (twoFinger && !finished) {
             if (!twoFingerMoved && time - twoFingerStart <= TAP_MS * 2) click(BUTTON_RIGHT)
             finished = true
@@ -145,7 +148,8 @@ internal class MoonlightTouchMouse(
     }
 
     fun up(id: Int, time: Long) {
-        fingers.remove(id)
+        // Focus/surface loss may cancel a gesture before Android delivers UP.
+        if (primary < 0 || fingers.remove(id) == null) return
         val tap = !finished && !twoFinger && !moved && !longPressed && time - downTime <= TAP_MS
         stopLongPress()
         when {
@@ -195,6 +199,7 @@ internal class MoonlightTouchMouse(
     }
 
     private fun reset(keepTap: Boolean) {
+        gestureRevision++
         stopLongPress()
         fingers.clear()
         primary = -1
