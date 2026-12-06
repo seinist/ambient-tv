@@ -370,7 +370,19 @@ class ChunkedStreamRelayTest {
             exchange.responseBody.use { it.write(payload, 0, 200) }
         }
         val url = relay.register(source.replace("/videoplayback", "/overlong-body"), emptyMap())
-        get(url, "bytes=0-99").use { assertArrayEquals(payload.copyOfRange(0, 100), it.body.bytes()) }
+        // HTTP clients stop reading at Content-Length; inspect the full wire response.
+        val uri = java.net.URI(url)
+        java.net.Socket(uri.host, uri.port).use { socket ->
+            socket.soTimeout = 5_000
+            socket.getOutputStream().apply {
+                write("GET ${uri.rawPath} HTTP/1.1\r\nHost: ${uri.host}\r\nRange: bytes=0-99\r\nConnection: close\r\n\r\n".toByteArray())
+                flush()
+            }
+            val raw = socket.getInputStream().readBytes()
+            val separator = raw.toString(Charsets.ISO_8859_1).indexOf("\r\n\r\n")
+            assertTrue(separator >= 0)
+            assertArrayEquals(payload.copyOfRange(0, 100), raw.copyOfRange(separator + 4, raw.size))
+        }
     }
 
     @Test fun `content range parsing rejects invalid bounds and overflow`() {
@@ -381,6 +393,7 @@ class ChunkedStreamRelayTest {
         assertNull(RelayContentRange.parse("bytes 0-99/nope"))
         assertNull(RelayContentRange.parse("bytes 0-${Long.MAX_VALUE}/*"))
         assertNull(ChunkedStreamRelay.parseRange("bytes=${Long.MAX_VALUE}-"))
+        assertEquals(0L to (Long.MAX_VALUE - 1), ChunkedStreamRelay.parseRange("bytes=0-${Long.MAX_VALUE}"))
         assertEquals(Long.MAX_VALUE - 1, boundedRangeEnd(Long.MAX_VALUE - 10, 4_000, null))
     }
 }

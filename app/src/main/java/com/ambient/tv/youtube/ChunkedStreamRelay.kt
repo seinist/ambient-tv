@@ -231,7 +231,7 @@ class ChunkedStreamRelay(
                         retryDelayMs = 0L
                     }
                     val last = end
-                    if (last != null && position > last) break
+                    if (position == Long.MAX_VALUE || (last != null && position > last)) break
                     val size = if (answered) chunkBytes else firstChunkBytes
                     val chunkEnd = boundedRangeEnd(position, size, last)
                     val response = try {
@@ -533,7 +533,8 @@ class ChunkedStreamRelay(
             val endText = spec.substringAfter('-', "").trim()
             val end = if (endText.isEmpty()) null else endText.toLongOrNull() ?: return null
             if (start < 0 || start == Long.MAX_VALUE || (end != null && end < start)) return null
-            return start to end
+            // The final representable byte index is MAX_VALUE - 1.
+            return start to end?.coerceAtMost(Long.MAX_VALUE - 1)
         }
     }
 }
