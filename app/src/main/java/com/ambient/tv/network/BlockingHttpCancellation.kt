@@ -1,4 +1,4 @@
-package com.ambient.tv.romm
+package com.ambient.tv.network
 
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
  * reading the response body. Unconfined cancellation can interrupt that call even
  * when its IO worker is blocked in a socket read. No requests are replayed.
  */
-internal suspend fun <T> withRommCallCancellation(
+internal suspend fun <T> withBlockingHttpCancellation(
     cancelCall: () -> Unit,
     block: suspend () -> T,
 ): T = coroutineScope {

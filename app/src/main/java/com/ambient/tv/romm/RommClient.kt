@@ -1,6 +1,7 @@
 package com.ambient.tv.romm
 
 import com.ambient.tv.connectivity.HostConnectivity
+import com.ambient.tv.network.withBlockingHttpCancellation
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.di.SharedOkHttp
 import kotlinx.coroutines.Dispatchers
@@ -454,7 +455,7 @@ class RommClient @Inject constructor(
 
     /** Keep cancellation attached until the response body has been consumed and closed. */
     private suspend fun <T> okhttp3.Call.useCancellableResponse(block: suspend (Response) -> T): T =
-        withRommCallCancellation(::cancel) { execute().use { block(it) } }
+        withBlockingHttpCancellation(::cancel) { execute().use { block(it) } }
 
     private fun check(response: Response, auth: RommAuth?) {
         if (response.isSuccessful) return

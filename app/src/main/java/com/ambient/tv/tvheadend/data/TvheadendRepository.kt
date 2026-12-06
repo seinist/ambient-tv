@@ -17,6 +17,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.data.local.TokenStore
 import com.ambient.tv.network.LocalNetworkPolicy
+import com.ambient.tv.network.withBlockingHttpCancellation
 import com.ambient.tv.network.NetworkEndpoint
 import com.ambient.tv.tvheadend.domain.TvhAutoRec
 import com.ambient.tv.tvheadend.domain.TvhChannel
@@ -478,8 +479,11 @@ class TvheadendRepository @Inject constructor(
                 ensureConfiguredAndAllowed()
                 // A denied admin-only metadata request must not invalidate a working TV login.
                 val request = Request.Builder().url(buildUrl(path, mapOf("limit" to "9999"))).get().build()
-                client.newBuilder().callTimeout(4, TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) emptyList() else entries(json.parseToJsonElement(response.body.string().orEmpty()))
+                val call = client.newBuilder().callTimeout(4, TimeUnit.SECONDS).build().newCall(request)
+                withBlockingHttpCancellation(call::cancel) {
+                    call.execute().use { response ->
+                        if (!response.isSuccessful) emptyList() else entries(json.parseToJsonElement(response.body.string().orEmpty()))
+                    }
                 }
             }.getOrDefault(emptyList())
         }
@@ -948,9 +952,12 @@ class TvheadendRepository @Inject constructor(
         ensureAwakeIfNeeded()
         val url = buildUrl("playlist/ticket/channels", emptyMap())
         val request = Request.Builder().url(url).get().build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("TVHeadend logo playlist HTTP ${response.code}")
-            parseChannelLogoPlaylist(response.body.string().orEmpty(), url)
+        val call = client.newCall(request)
+        withBlockingHttpCancellation(call::cancel) {
+            call.execute().use { response ->
+                if (!response.isSuccessful) error("TVHeadend logo playlist HTTP ${response.code}")
+                parseChannelLogoPlaylist(response.body.string().orEmpty(), url)
+            }
         }
     }
 
@@ -1128,9 +1135,15 @@ class TvheadendRepository @Inject constructor(
     private suspend fun getJson(path: String, params: Map<String, String> = emptyMap(), wake: Boolean = true,
         expectedGameEpoch: Long = BrowseWorkBudget.gameEpoch()): JsonElement {
         val accessScope = browseScopes.forProvider("tvheadend")
+        suspend fun requireCurrentAccess() {
+            currentCoroutineContext().ensureActive()
+            if (!preferences.hasTvheadendEndpoint || accessScope != browseScopes.forProvider("tvheadend"))
+                throw kotlinx.coroutines.CancellationException("TVHeadend configuration changed")
+        }
         ensureConfiguredAndAllowed()
         if (wake) ensureAwakeIfNeeded()
         return try { withContext(Dispatchers.IO) {
+            requireCurrentAccess()
             val url = buildUrl(path, params)
             val request = Request.Builder().url(url).get().build()
             val speculative = !wake && path == "api/epg/events/grid"
@@ -1140,6 +1153,7 @@ class TvheadendRepository @Inject constructor(
                     .callTimeout(5, TimeUnit.SECONDS).build() else client
             val call = requestClient.newCall(request)
             suspend fun decode(response: okhttp3.Response): JsonElement {
+                requireCurrentAccess()
                 if (speculative) check(BrowseWorkBudget.idleSince(expectedGameEpoch)) { "Idle guide work interrupted" }
                 if (!response.isSuccessful) {
                     timber.log.Timber.w("TVHeadend API %s returned HTTP %d", path, response.code)
@@ -1150,7 +1164,9 @@ class TvheadendRepository @Inject constructor(
                     if ((response.code == 401 || response.code == 403) && path == TvheadendLoginRejection.PROBE_PATH) {
                         val now = System.currentTimeMillis()
                         val lastWake = maxOf(com.ambient.tv.wol.WolManager.lastWakeBurstAtMs, lastUnreachableAtMs)
-                        if (loginRejection.on401(path, explicit = false, portReachable = isTvheadendReachable(), lastWakeAtMs = lastWake, nowMs = now)) {
+                        val reachable = isTvheadendReachable()
+                        requireCurrentAccess()
+                        if (loginRejection.on401(path, explicit = false, portReachable = reachable, lastWakeAtMs = lastWake, nowMs = now)) {
                             timber.log.Timber.w("TVHeadend login rejected after repeated HTTP 401")
                             preferences.tvheadendLoginState = com.ambient.tv.data.local.TvheadendLoginState.REJECTED
                         }
@@ -1167,8 +1183,10 @@ class TvheadendRepository @Inject constructor(
                     lastReachableAtMs = System.currentTimeMillis()
                 }
                 val body = response.body.string().orEmpty()
+                requireCurrentAccess()
                 if (speculative) check(BrowseWorkBudget.idleSince(expectedGameEpoch)) { "Idle guide work interrupted" }
                 val decoded = if (body.isBlank()) JsonObject(emptyMap()) else json.parseToJsonElement(body)
+                requireCurrentAccess()
                 if (speculative) check(BrowseWorkBudget.idleSince(expectedGameEpoch)) { "Idle guide work interrupted" }
                 return decoded
             }
@@ -1176,7 +1194,7 @@ class TvheadendRepository @Inject constructor(
                 BrowseWorkBudget.interruptOnIdleLoss(call::cancel, expectedGameEpoch) {
                     call.execute().use { decode(it) }
                 }
-            } else call.execute().use { decode(it) }
+            } else withBlockingHttpCancellation(call::cancel) { call.execute().use { decode(it) } }
         } } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (error: Exception) {
             // An optional/admin-only API error must not revoke working channel access: a recording

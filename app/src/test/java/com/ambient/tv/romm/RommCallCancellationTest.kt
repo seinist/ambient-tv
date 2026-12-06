@@ -1,5 +1,6 @@
 package com.ambient.tv.romm
 
+import com.ambient.tv.network.withBlockingHttpCancellation
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -19,7 +20,7 @@ class RommCallCancellationTest {
             val released = CountDownLatch(1)
             val cancels = AtomicInteger()
             val call = async<Unit>(Dispatchers.IO) {
-                withRommCallCancellation({
+                withBlockingHttpCancellation({
                     cancels.incrementAndGet()
                     released.countDown()
                 }) {
@@ -49,10 +50,10 @@ class RommCallCancellationTest {
     @Test fun normalAndFailedCallsRetireWatcherWithoutCancelingTransport() = runBlocking {
         val cancels = AtomicInteger()
         repeat(100) {
-            assertEquals(7, withRommCallCancellation({ cancels.incrementAndGet() }) { 7 })
+            assertEquals(7, withBlockingHttpCancellation({ cancels.incrementAndGet() }) { 7 })
             val error = IOException("Real failure")
             assertSame(error, runCatching {
-                withRommCallCancellation({ cancels.incrementAndGet() }) { throw error }
+                withBlockingHttpCancellation({ cancels.incrementAndGet() }) { throw error }
             }.exceptionOrNull())
         }
         assertEquals(0, cancels.get())
