@@ -24,6 +24,9 @@ internal data class GameLibraryRevision(
     val sourceScopes: String = "",
 )
 
+/** Same-selection scan progress may conflate; persisted configuration must not. */
+internal fun GameLibraryRevision.browseConfiguration(): GameLibraryRevision = copy(catalog = 0L)
+
 internal data class GameLibrarySql(val sql: String, val args: Array<String>)
 
 internal enum class GameLibraryProjection { FULL, BROWSE, INDEX }

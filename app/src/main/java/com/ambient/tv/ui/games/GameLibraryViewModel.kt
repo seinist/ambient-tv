@@ -14,6 +14,7 @@ import com.ambient.tv.data.files.FileStore
 import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.library.GameLibraryFolder
 import com.ambient.tv.games.library.GameLibraryQuery
+import com.ambient.tv.games.library.browseConfiguration
 import com.ambient.tv.games.library.GameLibraryRepository
 import com.ambient.tv.games.library.collectCatalogSelections
 import com.ambient.tv.data.local.AppPreferences
@@ -164,7 +165,9 @@ class GameLibraryViewModel @Inject constructor(
         val query: GameLibraryQuery,
         val titleStyle: String,
         val refreshRevision: Long,
-    )
+    ) {
+        val configuration = revision.browseConfiguration()
+    }
     private data class LibraryRequest(
         val read: ReadRequest,
         val view: String,
@@ -213,15 +216,14 @@ class GameLibraryViewModel @Inject constructor(
                         it.copy(sort = library.sortKey(), descending = library.sortDescending()), library.titleStyle(), refresh),
                     library.viewStyle(it.section), library.gridColumns(it.section), library.listRows(),
                 ) }
-            }.collectCatalogSelections({ it.read.query to it.read.titleStyle }) { request ->
+            }.collectCatalogSelections({ Triple(it.read.query, it.read.titleStyle, it.read.configuration) }) { request ->
                 try { reload(request) }
                 catch (error: Exception) {
                     // Only this model's own cancellation ends the collector. Any other
                     // CancellationException is a failed read: ending here would leave the page
                     // on "Loading" without chips until a new screen is created.
                     if (error is CancellationException) currentCoroutineContext().ensureActive()
-                    if (selection.value?.copy(sort = library.sortKey(), descending = library.sortDescending()) != request.read.query ||
-                        library.titleStyle() != request.read.titleStyle) return@collectCatalogSelections
+                    if (!isCurrentRequest(request.read)) return@collectCatalogSelections
                     val message = gameOperationError(context, error, R.string.game_error_library)
                     val previousReadError = libraryReadError
                     var published = false
@@ -241,19 +243,32 @@ class GameLibraryViewModel @Inject constructor(
         }
     }
 
+    /** Configuration changes invalidate an in-flight read even for the same query.
+     * Do not compare catalog sequence here: valid scans intentionally conflate revisions.
+     */
+    private fun isCurrentRequest(read: ReadRequest): Boolean =
+        selection.value?.copy(sort = library.sortKey(), descending = library.sortDescending()) == read.query &&
+            library.titleStyle() == read.titleStyle &&
+            library.revisionSnapshot().browseConfiguration() == read.configuration
+
     private suspend fun reload(request: LibraryRequest) {
+        if (!isCurrentRequest(request.read)) return
         val cached = loadedGames?.takeIf { it.first == request.read }?.second
         val snapshot = cached ?: library.browseSnapshot(
             request.read.query, mutable.value.localBrowseWindow?.activeIds().orEmpty(),
         )
+        // The repository may have reconciled configuration while the read was suspended.
+        // Never label that snapshot as a request for a different configuration.
+        currentCoroutineContext().ensureActive()
+        if (!isCurrentRequest(request.read) || snapshot.revision.browseConfiguration() != request.read.configuration ||
+            snapshot.titleStyle != request.read.titleStyle) return
         val systemsRevision = request.read.revision.copy(overrides = "")
         val systems = loadedSystems?.takeIf { it.first == systemsRevision }?.second
             ?: library.browseSystemIds()
         // Conflate same-selection artwork revisions; obsolete section/search/sort reads are cancelled.
         // Never publish data for a category/search/sort that is no longer selected.
         currentCoroutineContext().ensureActive()
-        val current = selection.value?.copy(sort = library.sortKey(), descending = library.sortDescending())
-        if (current != request.read.query || library.titleStyle() != request.read.titleStyle) return
+        if (!isCurrentRequest(request.read)) return
         val sameSelection = loadedGames?.first?.let {
             it.query == request.read.query && it.titleStyle == request.read.titleStyle
         } == true
@@ -276,8 +291,7 @@ class GameLibraryViewModel @Inject constructor(
             })
         }
         currentCoroutineContext().ensureActive()
-        if (selection.value?.copy(sort = library.sortKey(), descending = library.sortDescending()) != request.read.query ||
-            library.titleStyle() != request.read.titleStyle) return
+        if (!isCurrentRequest(request.read)) return
         val (displayCards, displayIndex, navigation) = prepared
         val window = if (snapshot.index == null) null else if (cached != null) {
             checkNotNull(mutable.value.localBrowseWindow)
@@ -332,6 +346,8 @@ class GameLibraryViewModel @Inject constructor(
                     if (missing.isEmpty()) continue
                     val cards = library.browseWindowCards(missing, revision, style) ?: break
                     currentCoroutineContext().ensureActive()
+                    if (library.titleStyle() != style ||
+                        library.revisionSnapshot().browseConfiguration() != revision.browseConfiguration()) break
                     window.install(cards)
                 }
             } catch (cancelled: CancellationException) {

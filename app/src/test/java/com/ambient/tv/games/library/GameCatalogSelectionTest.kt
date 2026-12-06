@@ -60,4 +60,39 @@ class GameCatalogSelectionTest {
         assertEquals(listOf(Request("games", 0), Request("games", 100)), completed)
         collector.cancelAndJoin()
     }
+
+    @Test fun persistedConfigurationChangesCancelEvenWhenQueryIsUnchanged() = runTest {
+        val base = GameLibraryRevision(0, "folders", "overrides", "sources", "scopes")
+        val configs = listOf(base.copy(folders = "new folders"), base.copy(overrides = "new overrides"),
+            base.copy(sources = "new sources"), base.copy(sourceScopes = "new scopes"))
+        for (next in configs) {
+            val requests = MutableStateFlow<GameLibraryRevision?>(base)
+            val entered = mutableListOf<GameLibraryRevision>()
+            val cancelled = mutableListOf<GameLibraryRevision>()
+            val collector = launch {
+                requests.collectCatalogSelections({ it.browseConfiguration() }) { request ->
+                    entered += request
+                    try { awaitCancellation() } finally { cancelled += request }
+                }
+            }
+            runCurrent()
+            for (revision in 1L..10L) {
+                requests.value = base.copy(catalog = revision)
+                runCurrent()
+            }
+            assertEquals(listOf(base), entered)
+            requests.value = next.copy(catalog = 11)
+            runCurrent()
+            assertEquals(listOf(base, next.copy(catalog = 11)), entered)
+            assertEquals(listOf(base), cancelled)
+            collector.cancelAndJoin()
+        }
+    }
+
+    @Test fun browseConfigurationRetainsAllPersistedFieldsButNotScanSequence() {
+        val base = GameLibraryRevision(1, "folders", "overrides", "sources", "scopes")
+        assertEquals(base.copy(catalog = 0), base.browseConfiguration())
+        assertEquals(base.browseConfiguration(), base.copy(catalog = Long.MAX_VALUE).browseConfiguration())
+        assertNotEquals(base.browseConfiguration(), base.copy(sourceScopes = "replacement").browseConfiguration())
+    }
 }
