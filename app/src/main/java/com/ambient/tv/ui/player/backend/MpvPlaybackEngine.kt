@@ -637,14 +637,6 @@ internal class MpvPlaybackEngine(
         private set
     var renderOverloaded by mutableStateOf(false)
         private set
-    /** SVP has just started and its settling window has not passed its first check yet. */
-    var svpWarmingUp by mutableStateOf(false)
-        private set
-    /** Counts SVP start-ups that passed their first check; the player briefly confirms each one. */
-    var svpReadyCount by mutableStateOf(0)
-        private set
-    /** Identifies the render check that owns [svpWarmingUp]; a replaced check must not clear its successor's. */
-    private var svpWarmupCheck = 0L
     /**
      * "Keep watching anyway" holds for exactly these settings: the render-check signature that
      * overloaded. Any filter change produces a new signature and checking resumes.
@@ -1804,7 +1796,6 @@ internal class MpvPlaybackEngine(
         renderCheckSignature = signature
         renderCheckJob?.cancel()
         renderCheckJob = null
-        svpWarmingUp = false
         if (signature == null || signature == overloadSuspendedSignature) return
         val svpAtStart = "plex-svp" in activeCpuImageFilters
         // SVP preparation must not mute, cover or seek the current playback.
@@ -1817,20 +1808,16 @@ internal class MpvPlaybackEngine(
         val warmup = if (svpAtStart) MPV_SVP_WARMUP_SECONDS else mpvRenderWarmupSeconds(fastSample)
         val sampleSeconds = mpvRenderSampleSeconds(fastSample, videoImagePreferences(context).frameDropTestSeconds)
         val verdictSecond = warmup + sampleSeconds.toInt()
-        // Once SVP settled in this process (disk/pipeline caches warm), later starts, episodes
-        // and preset swaps warm up quietly in the background: no hint, no "ready" message.
-        // The watchdog keeps the same SVP grace either way.
-        val quietWarmup = svpAtStart && SvpSessionMemory.settledOnce
-        svpWarmingUp = svpAtStart && !quietWarmup
-        val warmupCheck = ++svpWarmupCheck
+        // SVP warms up silently in the background (no hint). The watchdog does not count drops
+        // until the engine reports itself settled (after start and after each seek), at most
+        // MPV_SVP_SETTLE_MAX_SECONDS of playback; a native bypass is still acted on at once.
         renderCheckJob = imageScope.launch {
-            try {
             var steadySeconds = 0
             var baseline = 0L
             var costBaseline = 0L
             var generation = renderMeasurementGeneration
-            var svpReadyPending = svpAtStart
-            var svpHintVerdicts = 0
+            var svpSettledSeen = false
+            var svpUnsettledSeconds = 0
             val continuity = MpvDropCounterContinuity()
             while (true) {
                 delay(1_000)
@@ -1838,6 +1825,9 @@ internal class MpvPlaybackEngine(
                     generation = renderMeasurementGeneration
                     steadySeconds = 0
                     continuity.reset()
+                    // A seek or output change restarts SVP's history: wait for it to settle again.
+                    svpSettledSeen = false
+                    svpUnsettledSeconds = 0
                 }
                 val svpNow = "plex-svp" in activeCpuImageFilters
                 val fps = if (svpNow) svpOutputFps(displayFps() ?: svpDisplayFps(context), imageOptions.svp) else pipelineFps()
@@ -1846,6 +1836,15 @@ internal class MpvPlaybackEngine(
                     steadySeconds = 0
                     continuity.reset()
                     continue
+                }
+                if (svpNow && !svpSettledSeen) {
+                    if (getPropertyString("vf-metadata/plex-svp/settled") == "1") svpSettledSeen = true
+                    else if (++svpUnsettledSeconds < MPV_SVP_SETTLE_MAX_SECONDS) {
+                        // Still starting: start-up stutter is not an overload.
+                        steadySeconds = 0
+                        continuity.reset()
+                        continue
+                    }
                 }
                 renderSampleReader.read(if (svpNow) MPV_SAMPLE_DROPS_SVP else MPV_SAMPLE_DROPS)
                 val dropped = renderSampleReader.dropped
@@ -1910,9 +1909,6 @@ internal class MpvPlaybackEngine(
                 val starting = svpNow && (passthrough == "5" ||
                     getPropertyString("vf-metadata/plex-svp/backend") == "off" &&
                     (passthrough == null || passthrough == "0"))
-                val warmupPassed = svpReadyPending && svpWarmupCheck == warmupCheck
-                // A slow or unavailable setup must not leave a permanent overlay.
-                if (svpWarmupCheck == warmupCheck && (!starting || ++svpHintVerdicts >= 2)) svpWarmingUp = false
                 // Do not promote the quality probe during a source-only sample.
                 // FEL scheduling is kept on its existing watchdog contract.
                 val felScheduled = svpNow && (getPropertyString("vf-metadata/plex-svp/fel-scheduled-frames")?.toLongOrNull() ?: 0L) > 0L
@@ -1923,19 +1919,9 @@ internal class MpvPlaybackEngine(
                     updateImageOptions(imageOptions)
                     return@launch
                 }
-                // Only an engine-confirmed start may display the ready message.
-                if (warmupPassed && settled) {
-                    svpReadyPending = false
-                    SvpSessionMemory.settledOnce = true
-                    if (!quietWarmup) svpReadyCount++
-                }
                 steadySeconds = warmup
                 baseline = dropped
                 costBaseline = nativeCost
-            }
-            } finally {
-                // Overload or the end of this check ends the start-up hint, unless a newer check owns it.
-                if (svpWarmupCheck == warmupCheck) svpWarmingUp = false
             }
         }
     }

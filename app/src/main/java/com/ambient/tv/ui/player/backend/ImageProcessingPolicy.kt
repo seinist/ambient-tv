@@ -222,6 +222,13 @@ internal fun mpvRenderWarmupSeconds(fastSample: Boolean): Int = if (fastSample) 
  */
 internal const val MPV_SVP_WARMUP_SECONDS = 4
 
+/**
+ * Longest playback time the render watchdog waits for plex-svp to report "settled" after a start
+ * or seek. Until then start-up stutter is not counted; an engine that never settles (older
+ * engine, permanent passthrough, real overload) is watched normally afterwards.
+ */
+internal const val MPV_SVP_SETTLE_MAX_SECONDS = 12
+
 internal fun mpvRenderSampleSeconds(fastSample: Boolean, configuredSeconds: Int = 0): Double =
     if (configuredSeconds in 2..60) configuredSeconds.toDouble() else if (fastSample) 2.0 else 6.0
 

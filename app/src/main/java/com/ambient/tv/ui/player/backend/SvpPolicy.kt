@@ -278,9 +278,6 @@ internal fun mpvSvpHeldFilter(held: String?, fresh: String?, inputsTransient: Bo
 internal object SvpSessionMemory {
     private val qualityPassed = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
 
-    /** An engine-confirmed settled start happened in this process: later starts warm up quietly. */
-    @Volatile var settledOnce = false
-
     fun qualityKey(frameTransport: String, options: SvpOptions, sourceFps: Double?, targetFps: Double?,
                    width: Int?, height: Int?): String? {
         val source = sourceFps?.takeIf { it.isFinite() && it > 0.0 } ?: return null
@@ -301,5 +298,5 @@ internal object SvpSessionMemory {
     }
     fun forgetQuality(key: String?) { if (key != null) qualityPassed.remove(key) }
 
-    internal fun resetForTest() { qualityPassed.clear(); settledOnce = false }
+    internal fun resetForTest() { qualityPassed.clear() }
 }
