@@ -16,7 +16,7 @@ class TvheadendGuideFetchGateTest {
             val entered = CompletableDeferred<Unit>()
             val retired = CompletableDeferred<Unit>()
             val idle = async {
-                gate.idle {
+                gate.idle<Int> {
                     entered.complete(Unit)
                     try { awaitCancellation() } finally { retired.complete(Unit) }
                 }
@@ -47,7 +47,7 @@ class TvheadendGuideFetchGateTest {
         withTimeout(5_000) {
             val gate = TvheadendGuideFetchGate()
             val entered = CompletableDeferred<Unit>()
-            val idle = async { gate.idle { entered.complete(Unit); awaitCancellation() } }
+            val idle = async { gate.idle<Int> { entered.complete(Unit); awaitCancellation() } }
             entered.await()
             idle.cancelAndJoin()
             assertTrue(idle.isCancelled)
