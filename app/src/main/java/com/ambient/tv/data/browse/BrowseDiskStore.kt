@@ -30,6 +30,7 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
     private data class Pending(val scope: String, val key: String, val valid: () -> Boolean, val encode: () -> String)
     private val pending = linkedMapOf<Pair<String, String>, Pending>()
     private val signal = Channel<Unit>(Channel.CONFLATED)
+    private val maintenance = BrowseDiskMaintenance()
     /** Set by [flush]: write queued snapshots now instead of waiting for an idle foreground. */
     private val flushing = MutableStateFlow(false)
 
@@ -39,10 +40,27 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                 // Debounce foreground writes so UI/rendering stay responsive. If the app
                 // backgrounds during the debounce, flush queued Home snapshots promptly
                 // before Android has a chance to reclaim this process.
-                if (synchronized(pending) { pending.isEmpty() }) continue
+                if (synchronized(pending) { pending.isEmpty() && !maintenance.pending }) continue
                 BrowseWorkBudget.awaitForegroundWriteDebounce(flushing)
                 BrowseWorkBudget.awaitIdleOr(flushing, allowWhenBackground = true)
                 while (true) {
+                    // A committed snapshot is already durable. If pruning is revoked,
+                    // retry maintenance alone, never re-encode or re-stamp that snapshot.
+                    try {
+                        maintenance.runIfPending(::prune)
+                    } catch (_: BrowseWritePaused) {
+                        synchronized(pending) {
+                            if (BrowseWorkBudget.foreground) flushing.value = false
+                        }
+                        signal.trySend(Unit)
+                        break
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // A persistent cache failure must not spin. A later write
+                        // schedules another attempt, as with the previous policy.
+                        maintenance.discardFailedAttempt()
+                    }
                     val next = synchronized(pending) {
                         pending.entries.firstOrNull()?.let { pending.remove(it.key) }
                             ?: run { flushing.value = false; null }
@@ -76,7 +94,7 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                             checkBrowseWriteBudget()
                             db.setTransactionSuccessful()
                         } finally { db.endTransaction() }
-                        prune()
+                        maintenance.onCommit()
                     } catch (_: BrowseWritePaused) {
                         // Back in the foreground: the normal idle wait applies again.
                         // Rollback has already restored the old entry. Never overwrite a newer queued snapshot.
@@ -86,6 +104,8 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                         }
                         signal.trySend(Unit)
                         break
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (_: Exception) {
                         // A disposable cache failure must not break foreground loading.
                     }
@@ -114,7 +134,7 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
      */
     fun flush() {
         synchronized(pending) {
-            if (pending.isEmpty()) return
+            if (pending.isEmpty() && !maintenance.pending) return
             flushing.value = true
         }
         signal.trySend(Unit)
@@ -142,6 +162,7 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
         db.delete("entries", "stamp<?", arrayOf((System.currentTimeMillis() - RETENTION_MS).toString()))
         // Single-item records (one per title ever opened or registered) are only an offline
         // fallback. Keep the most recent ones so they cannot crowd out list snapshots.
+        checkBrowseWriteBudget()
         db.execSQL(
             "DELETE FROM entries WHERE key LIKE 'item:%' AND (scope,key) NOT IN " +
                 "(SELECT scope,key FROM entries WHERE key LIKE 'item:%' GROUP BY scope,key ORDER BY MAX(stamp) DESC LIMIT $MAX_ITEM_RECORDS)",
