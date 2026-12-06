@@ -7,9 +7,27 @@ import android.hardware.SensorManager
 import android.os.Build
 import android.view.InputDevice
 import com.ambient.tv.util.runBestEffort
+import kotlinx.coroutines.delay
 
 internal fun moonlightAccelerationFromG(value: Float): Float = value * 9.80665f
 internal fun moonlightGyroDegrees(value: Float): Float = Math.toDegrees(value.toDouble()).toFloat()
+
+/**
+ * Run once per ownership/device/request event. Retry only when an explicitly
+ * requested physical sensor could not be registered (vendor availability can lag
+ * hotplug); otherwise suspend at the caller's event collector with no timer.
+ */
+internal suspend fun reconcileMoonlightMotion(
+    allowed: () -> Boolean,
+    refresh: () -> Boolean,
+    stop: () -> Unit,
+) {
+    while (allowed()) {
+        if (!refresh()) return
+        delay(250)
+    }
+    stop()
+}
 
 /** Main-thread, host-requested sensor subscriptions; never use the phone sensor in place of
  * a physical gamepad. Android 12's input-device sensor implementation is excluded conservatively. */
@@ -23,8 +41,9 @@ internal class MoonlightPhysicalMotion(
     private data class Subscription(val manager: SensorManager, val listener: SensorEventListener)
     private val subscriptions = mutableMapOf<Key, Subscription>()
 
-    fun refresh() {
-        if (Build.VERSION.SDK_INT < 33) return
+    /** True only when a positive host demand remains unfulfilled. */
+    fun refresh(): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return false
         val desired = buildSet {
             for (port in 0..3) {
                 val device = deviceForPort(port) ?: continue
@@ -60,6 +79,7 @@ internal class MoonlightPhysicalMotion(
             if (runCatching { manager.registerListener(listener, sensor, 1_000_000 / key.rate) }.getOrDefault(false))
                 subscriptions[key] = Subscription(manager, listener)
         }
+        return desired.any { it !in subscriptions }
     }
 
     private fun remove(key: Key) {
