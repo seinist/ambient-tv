@@ -36,7 +36,7 @@ internal inline fun <T> gameBrowseFocusedItem(
 }
 
 /** Precomputed on the catalog worker, not during the first large Compose layout. */
-data class GameBrowseNavigationIndex internal constructor(
+class GameBrowseNavigationIndex internal constructor(
     val ids: List<String>,
     val positions: Map<String, Int>,
     val alphabet: Map<Char, Int>,

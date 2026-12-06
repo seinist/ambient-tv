@@ -222,7 +222,7 @@ fun GameLibraryScreen(
     }
     val focusSection = selectedSection
     val navigationIndex = state.localBrowseNavigation.takeIf { sectionReady }
-    val gamePositions = remember(games, navigationIndex) { navigationIndex?.positions ?: gameBrowsePositionIndex(games) { it.fileId } }
+    val gamePositions = navigationIndex?.positions ?: remember(games) { gameBrowsePositionIndex(games) { it.fileId } }
     fun rememberFocus(id: String?) {
         if (focusSection != selectedSection || id == null) return
         val index = gamePositions[id] ?: return
@@ -503,7 +503,7 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
     DisposableEffect(games, view, section, handheld) {
         onDispose { alphabetJumpJob?.cancel() }
     }
-    val gameIds = remember(games, navigationIndex) { navigationIndex?.ids ?: games.map { it.fileId } }
+    val gameIds = navigationIndex?.ids ?: remember(games) { games.map { it.fileId } }
     val landscape = gameLandscapeView(view)
     val wall = gameWallView(view)
     val cinematic = gameCinematicView(view)
@@ -523,10 +523,8 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
         if (cinematic || rows) groupedKeys else listOf(null to gameIds)
     }
     com.ambient.tv.ui.common.BrowseFocusRefreshRecovery(refreshRows)
-    val alphabetPositions = remember(games, section, view, sortKey, navigationIndex) {
-        if (section == "recent" || rows || cinematic || sortKey != "name") emptyMap()
-        else navigationIndex?.alphabet ?: gameBrowseAlphabetIndex(games) { gameIndexLetter(it.title) }
-    }
+    val alphabetPositions = if (section == "recent" || rows || cinematic || sortKey != "name") emptyMap()
+        else navigationIndex?.alphabet ?: remember(games) { gameBrowseAlphabetIndex(games) { gameIndexLetter(it.title) } }
     val alphabet = remember(alphabetPositions) { alphabetPositions.keys.toList() }
     // Screen callers already own the ID index. Preserve first-match behavior for
     // unexpected duplicate IDs and callers without an index.
