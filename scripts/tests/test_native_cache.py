@@ -1,4 +1,5 @@
 import fcntl
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -8,6 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import native_cache as cache
+import vlc_download_cache as downloads
 
 
 class NativeCacheTest(unittest.TestCase):
@@ -110,6 +112,58 @@ if python3 "$2" prune --root "$1" --all; then exit 1; fi
         p = self.tree(1)
         self.assertNotEqual(self.cli("prune", "--all", "--keep", "0").returncode, 0)
         self.assertTrue(p.exists())
+
+
+class VerifiedDownloadsTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.recipes = root / "src"
+        self.package = self.recipes / "foo"
+        self.package.mkdir(parents=True)
+        self.tarballs = root / "tarballs"
+        self.tarballs.mkdir()
+        self.pool = root / "downloads"
+        self.name = "foo.tar.xz"
+        self.data = b"pinned archive"
+        self.digest = hashlib.sha512(self.data).hexdigest()
+        (self.package / "SHA512SUMS").write_text(f"{self.digest}  {self.name}\n")
+
+    def test_share_only_verified_archives(self):
+        src = self.tarballs / self.name
+        src.write_bytes(self.data)
+        (self.tarballs / "unknown.tar.xz").write_bytes(b"unknown")
+        downloads.transfer("publish", self.recipes, self.tarballs, self.pool, 100)
+        self.assertEqual(list(self.pool.iterdir()), [self.pool / self.digest])
+        src.unlink()
+        downloads.transfer("seed", self.recipes, self.tarballs, self.pool, 100)
+        self.assertEqual(src.read_bytes(), self.data)
+        src.write_bytes(b"locally modified")
+        self.assertEqual((self.pool / self.digest).read_bytes(), self.data)
+
+    def test_corruption_and_existing_archive(self):
+        src = self.tarballs / self.name
+        src.write_bytes(b"bad")
+        downloads.transfer("publish", self.recipes, self.tarballs, self.pool, 100)
+        self.assertFalse((self.pool / self.digest).exists())
+        (self.pool / self.digest).write_bytes(b"bad cache")
+        downloads.transfer("seed", self.recipes, self.tarballs, self.pool, 100)
+        self.assertEqual(src.read_bytes(), b"bad")
+        src.unlink()
+        downloads.transfer("seed", self.recipes, self.tarballs, self.pool, 100)
+        self.assertFalse(src.exists())
+        self.assertFalse((self.pool / self.digest).exists())
+
+    def test_budget_and_unsafe_names(self):
+        src = self.tarballs / self.name
+        src.write_bytes(self.data)
+        (self.package / "SHA512SUMS").write_text(
+            f"{self.digest}  {self.name}\n{self.digest}  ../escape\n")
+        downloads.transfer("publish", self.recipes, self.tarballs, self.pool, 1)
+        self.assertEqual(list(self.pool.iterdir()), [])
+        self.assertEqual(downloads.expected_archives(self.recipes),
+                         {self.name: self.digest})
 
 
 if __name__ == "__main__":

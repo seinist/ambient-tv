@@ -44,7 +44,15 @@ Environment:
   content-based compiler checks and AMBIENT_VLC_CCACHE_MAXSIZE (750M by default)
   per component.
 
-The download/source trees remain isolated; compiler objects are shared only
-through ccache's compatibility checks. Do not share unverified unpacked contrib
-trees or binaries. MPV, projectM and other fixed worktrees may contain headers
-required by later stages and are not covered by this retention policy.
+The pinned VLC contrib build checks source archives against its SHA512SUMS
+manifests. Local default-root builds now share a content-addressed archive
+pool in .native/vlc-downloads, with a default 5 GiB logical-size limit.
+Only unambiguous archive basenames and bytes that match the staged pinned
+SHA-512 digest are published or seeded. Existing local files are never
+overwritten, no build tree shares writable archive files, and upstream
+verification still runs. Git-derived archives with only a githash sidecar,
+unverified downloads and unpacked/compiled dependencies are not shared.
+AMBIENT_NATIVE_DOWNLOAD_CACHE=0 disables this pool;
+AMBIENT_NATIVE_DOWNLOAD_MAX_GIB=5 changes its separate limit.
+MPV, projectM and other fixed worktrees may contain headers required by
+later stages and are not covered by this retention policy.

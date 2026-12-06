@@ -117,6 +117,13 @@ mark_native_cache_used() {
         touch "$JNI/.ambient-cache-last-used"
     fi
 }
+manage_download_cache() {
+    [[ -z "${CI:-}" && -z "${VLC_BUILD_ROOT:-}" && "${AMBIENT_NATIVE_CACHE_AUTO:-1}" == 1 &&
+       "${AMBIENT_NATIVE_DOWNLOAD_CACHE:-1}" == 1 && ! -L "$JNI" ]] || return 0
+    python3 "$ROOT/scripts/vlc_download_cache.py" "$1" --root "$ROOT/.native" \
+        --active "$JNI" --lock-fd "$VLC_CACHE_LOCK_FD" ||
+        echo "Warning: verified VLC download cache skipped" >&2
+}
 mark_native_cache_used
 manage_native_cache
 export ANDROID_NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$HOME/Android/Sdk/ndk/30.0.16248370}}"
@@ -283,6 +290,8 @@ PY
     printf '%s\n' "$SOURCE_HASH" > "$JNI/.ambient-source-hash"
     printf '%s\n' "$TOOLCHAIN_HASH" > "$JNI/.ambient-toolchain-hash"
 fi
+# Seed only after staging the exact pinned contrib checksum manifests.
+manage_download_cache seed
 export EXTRA_PARAMS="--enable-vulkan --enable-libplacebo"
 export PATH="$JNI/vlc/extras/tools/build/bin:$PATH"
 # Some distributions install gettext without autopoint. Only its generated shell
@@ -370,5 +379,6 @@ else
     echo "Built isolated experimental AHB AAR; app/libs unchanged"
 fi
 
+manage_download_cache publish
 mark_native_cache_used
 manage_native_cache
