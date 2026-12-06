@@ -103,9 +103,11 @@ internal class RelayStartupEventListener(
     private fun report(stage: String, started: Long, facts: String = "") {
         if (started == 0L) return
         // A logging failure must never propagate into OkHttp.
-        runCatching { emit(stage,
-            "connection_ns=${trace.openedAtNs} head=${trace.headOnly} attempt=${trace.attempt} " +
-                "offset=${trace.rangeStart} stage_ms=${(now() - started) / 1_000_000} $facts") }
+        try {
+            emit(stage,
+                "connection_ns=${trace.openedAtNs} head=${trace.headOnly} attempt=${trace.attempt} " +
+                    "offset=${trace.rangeStart} stage_ms=${(now() - started) / 1_000_000} $facts")
+        } catch (_: Throwable) {}
     }
 
     override fun callStart(call: Call) {

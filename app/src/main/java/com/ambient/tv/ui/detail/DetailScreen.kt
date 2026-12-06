@@ -477,7 +477,7 @@ internal fun LockedDetailPreview(
                                     onCancelPlayWhenReady, icon = Icons.Filled.Close,
                                     modifier = Modifier.browseFocusTarget("detail:retry").then(actionFocus(focus)))
                                 else TvActionButton(stringResource(R.string.detail_play_when_ready),
-                                    { onPlayWhenReady?.invoke() }, icon = Icons.Filled.PlayArrow,
+                                    onPlayWhenReady, icon = Icons.Filled.PlayArrow,
                                     modifier = Modifier.browseFocusTarget("detail:retry").then(actionFocus(focus)))
                             }
                             TvActionButton(

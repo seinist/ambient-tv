@@ -65,5 +65,7 @@ internal class RelayPrefetchResult<T : Closeable> {
         discard?.let(::close)
     }
 
-    private fun close(response: T) { runCatching { response.close() } }
+    private fun close(response: T) {
+        try { response.close() } catch (_: Exception) {}
+    }
 }
