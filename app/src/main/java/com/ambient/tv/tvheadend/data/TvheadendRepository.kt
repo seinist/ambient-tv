@@ -597,11 +597,12 @@ class TvheadendRepository @Inject constructor(
     }
 
     /** Read rows and their freshness proof under the same EPG publication mutex. */
-    internal suspend fun cachedBrowseGuide(start: Long, hours: Int, now: Long): Pair<List<TvhEpgEvent>?, Boolean> =
+    internal suspend fun cachedBrowseGuide(start: Long, hours: Int, now: Long, channelId: String? = null): Pair<List<TvhEpgEvent>?, Boolean> =
         epgPersistMutex.withLock {
             val scope = diskScope()
-            val events = indexedEpgLocked(scope, start, start + hours * 3600L)
-            val fresh = events != null && freshGuideWindow(scope, now, now + 1, 15 * 60_000L)
+            val events = indexedEpgLocked(scope, start, start + hours * 3600L, channelId)
+            val fresh = events != null && now in start until (start + hours * 3600L) &&
+                freshGuideWindow(scope, now, now + 1, 15 * 60_000L)
             if (currentGuideScope(scope)) events to fresh else null to false
         }
 
@@ -611,12 +612,13 @@ class TvheadendRepository @Inject constructor(
     suspend fun cachedChannelGuideEvents(channelId: String, start: Long, hours: Int): List<TvhEpgEvent>? {
         val scope = diskScope()
         val now = System.currentTimeMillis() / 1000L
-        val guide = indexedEpg(scope, start, start + hours * 3600L, channelId)
+        val (guide, completeCurrentWindow) = cachedBrowseGuide(start, hours, now, channelId)
         if (!currentGuideScope(scope)) return null
-        if (guide.orEmpty().any { it.isLive(now) }) return guide
+        if (completeCurrentWindow || guide.orEmpty().any { it.isLive(now) }) return guide
         // Home may have loaded mode=now before the rolling guide has caught up.
-        val current = diskCache.read(scope, TvheadendDiskCache.NOW, EVENT_LIST)
-            ?.firstOrNull { it.channelUuid == channelId && it.isLive(now) }
+        val current = if (now in start until (start + hours * 3600L))
+            cachedNowEvents().firstOrNull { it.channelUuid == channelId && it.isLive(now) }
+        else null
         if (!currentGuideScope(scope)) return null
         return if (current == null) guide else (listOf(current) + guide.orEmpty()).distinctBy { it.eventId }
     }

@@ -424,7 +424,8 @@ class TvheadendViewModel @Inject constructor(
                                 val dashboard = old?.copy(channels = old.channels.takeIf { it == channels } ?: channels)
                                     ?: LiveTvDashboard(LiveTvServerInfo(requestedRepository.source.name, null, null),
                                         channels, emptyList(), emptyList(), emptyList())
-                                state.copy(loading = false, refreshing = true, dashboard = dashboard)
+                                state.copy(loading = false, refreshing = true, dashboard = dashboard,
+                                    savedView = state.savedView || requestedRepository.servedCacheSince(cacheMarker))
                             }
                         },
                         onEvents = { events ->
@@ -442,7 +443,8 @@ class TvheadendViewModel @Inject constructor(
                                     selectedEvent = state.selectedEvent?.let { selected ->
                                         published.firstOrNull { it.eventId == selected.eventId && it.channelUuid == selected.channelUuid }
                                     },
-                                    guideReadComplete = true, guidePreview = true)
+                                    guideReadComplete = true, guidePreview = true,
+                                    savedView = state.savedView || requestedRepository.servedCacheSince(cacheMarker))
                             }
                         })
                 } else {
@@ -495,7 +497,8 @@ class TvheadendViewModel @Inject constructor(
                         snapshots.write(owner, namespace, "updated_at", checkNotNull(updatedAt))
                         snapshots.write(owner, namespace, "capabilities", _uiState.value.capabilities)
                     }
-                    browseState.update(dashboard, _uiState.value.capabilities, savedView = servedCache)
+                    browseState.update(dashboard, _uiState.value.capabilities, savedView = servedCache,
+                        completeGuide = isTvheadend && !servedCache && fresh.warnings.none { it.substringBefore(':') == "EPG" })
                     val result = feedback.complete(ticket, OperationFeedback(
                         "refresh:${repository.source.id}", "dashboard",
                         if (dashboard.warnings.isEmpty()) R.string.notice_refresh_done else R.string.feedback_live_partial,
@@ -542,7 +545,8 @@ class TvheadendViewModel @Inject constructor(
     }
 
     fun schedule(event: TvhEpgEvent, series: Boolean = false) {
-        if (!_uiState.value.capabilities.manageTimers || (series && !_uiState.value.capabilities.seriesTimers)) return
+        if (_uiState.value.programmeUnavailable() || !_uiState.value.capabilities.manageTimers ||
+            (series && !_uiState.value.capabilities.seriesTimers)) return
         val now = System.currentTimeMillis() / 1000
         val message = when {
             series -> R.string.tvh_series_timer_created

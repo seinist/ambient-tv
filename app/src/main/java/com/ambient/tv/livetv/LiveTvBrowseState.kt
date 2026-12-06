@@ -40,10 +40,15 @@ class LiveTvBrowseState(private val now: () -> Long = { System.nanoTime() / 1_00
 
     fun needsRefresh(): Boolean = loadedAt?.let { now() - it >= 45_000 } ?: true
 
-    fun update(dashboard: LiveTvDashboard, capabilities: LiveTvCapabilities, savedView: Boolean = false) {
+    fun update(dashboard: LiveTvDashboard, capabilities: LiveTvCapabilities, savedView: Boolean = false,
+        completeGuide: Boolean = false) {
         this.dashboard = dashboard
         this.capabilities = capabilities
-        if (!savedView && dashboard.warnings.isEmpty() && dashboard.events.isNotEmpty()) {
+        if (!savedView && completeGuide) {
+            // TVHeadend's complete all-channel window supersedes even Home entries for
+            // channels with a confirmed empty EPG. Other providers may have partial coverage.
+            homeNowEvents = emptyMap()
+        } else if (!savedView && dashboard.warnings.isEmpty() && dashboard.events.isNotEmpty()) {
             // Only replace Home evidence for channels actually covered by this dashboard.
             val covered = dashboard.events.asSequence().map { it.channelUuid }.toHashSet()
             homeNowEvents = homeNowEvents.filterKeys { it !in covered }

@@ -347,7 +347,8 @@ internal fun LiveTvChannelBrowser(
                             // Stored programme schedules remain useful offline or during
                             // revalidation. Playback/mutation authority is a separate concern.
                             val (current, next) = browseProgrammePair(rowEvents, now)
-                            val recording = !savedView && current?.let { event -> findProgrammeRecording(event, upcoming) != null } == true
+                            val programmeUnconfirmed = savedView || programmeUnavailable
+                            val recording = !programmeUnconfirmed && current?.let { event -> findProgrammeRecording(event, upcoming) != null } == true
                             // Only laid-out rows trigger TMDB work. Art updates never change row keys or size.
                             LaunchedEffect(current?.eventId, current?.title) {
                                 current?.let { onArtworkNeeded(it.title, this) }
@@ -359,7 +360,7 @@ internal fun LiveTvChannelBrowser(
                                     if (showAlphabet) alphabetTarget.value = channel.uuid
                                     contentFocused(channel.uuid, null)
                                 },
-                                art = currentArt, savedView = savedView, programmeLoading = programmeLoading || listing.building,
+                                art = currentArt, savedView = programmeUnconfirmed, programmeLoading = programmeLoading || listing.building,
                                 programmeUnavailable = programmeUnavailable,
                                 modifier = Modifier.focusRequester(channelRequester)
                                     .then(if (channel.uuid == focusTarget.contentId) Modifier.focusRequester(firstContentFocusRequester) else Modifier))
@@ -452,7 +453,7 @@ internal fun LiveTvChannelBrowser(
                                             artworkUpdates = artworkUpdates,
                                             gapBeforeSeconds = timeline.gapBeforeSeconds(index),
                                             visibleSeconds = timeline.visibleSeconds(index),
-                                            savedView = savedView, programmeLoading = programmeLoading,
+                                            savedView = savedView || programmeUnavailable, programmeLoading = programmeLoading,
                                             programmeUnavailable = programmeUnavailable,
                                             onArtworkNeeded = { onArtworkNeeded(event.title, it) },
                                             modifier = (if (channel.uuid == focusTarget.rowId && "event:${event.eventId}" == focusTarget.contentId)
