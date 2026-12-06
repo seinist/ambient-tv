@@ -153,14 +153,6 @@ private fun datTitleTable(systemId: String): String =
     if (systemId in engineDatSystems) "game_dat_engine_names" else "game_dat_entries"
 
 private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, com.ambient.tv.data.local.AppStorage.database(context, "game_library.db"), null, 13) {
-    private fun createEntryLookupIndexes(db: SQLiteDatabase) {
-        // The primary key is folder-first: a single ROM can belong to several folders.
-        // Keep these lookups non-unique and retain source-prefix lookup support.
-        db.execSQL("CREATE INDEX IF NOT EXISTS game_entries_file ON game_entries(file_id)")
-        db.execSQL("CREATE INDEX IF NOT EXISTS game_entries_source_path ON game_entries(source_id,path)")
-        db.execSQL("DROP INDEX IF EXISTS game_entries_source")
-    }
-
     private fun createEngineNames(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE IF NOT EXISTS game_dat_engine_names (
             system_id TEXT NOT NULL, crc32 TEXT NOT NULL, title TEXT NOT NULL, search_title TEXT NOT NULL,
@@ -180,7 +172,6 @@ private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, com.ambi
             archive_crc TEXT, dat_crc TEXT,
             PRIMARY KEY(folder_id, file_id))""")
         db.execSQL("CREATE INDEX game_entries_system ON game_entries(system_id)")
-        createEntryLookupIndexes(db)
         db.execSQL("""CREATE TABLE game_dat_entries (
             system_id TEXT NOT NULL, crc32 TEXT NOT NULL, title TEXT NOT NULL, search_title TEXT NOT NULL,
             PRIMARY KEY(system_id, crc32))""")
@@ -250,8 +241,9 @@ private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, com.ambi
         }
         // v4 and older create the current projection directly above.
         if (oldVersion in 5..11) GameLibraryQueryIndex.addSearchMasks(db)
-        // v12 already has the current display projection; only add membership indexes.
-        if (oldVersion < 13) createEntryLookupIndexes(db)
+        // v4 and older create the projection and membership indexes together above.
+        // Existing projections may predate the lookup indexes even when their schema is current.
+        if (oldVersion in 5..12) GameLibraryQueryIndex.createEntryLookupIndexes(db)
     }
 }
 

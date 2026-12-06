@@ -33,8 +33,15 @@ internal object GameLibraryQueryIndex {
         db.execSQL("CREATE INDEX game_query_favorite_auto ON game_query(sort_auto,file_id) WHERE favorite=1")
         db.execSQL("CREATE INDEX game_query_recent ON game_query(last_played DESC,folder_depth DESC,file_id)")
         db.execSQL("CREATE TABLE game_query_metadata (id INTEGER NOT NULL PRIMARY KEY CHECK(id=1),signature TEXT NOT NULL)")
+        createEntryLookupIndexes(db)
+    }
+
+    fun createEntryLookupIndexes(db: SQLiteDatabase) {
+        // The primary key is folder-first: a single ROM can belong to several folders.
+        // Keep these lookups non-unique and retain source-prefix lookup support.
         db.execSQL("CREATE INDEX IF NOT EXISTS game_entries_file ON game_entries(file_id)")
         db.execSQL("CREATE INDEX IF NOT EXISTS game_entries_source_path ON game_entries(source_id,path)")
+        db.execSQL("DROP INDEX IF EXISTS game_entries_source")
     }
 
     /** Existing projections remain usable; NULL signatures always pass exact verification. */

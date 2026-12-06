@@ -142,15 +142,23 @@ class GameLibraryRepositoryQueryTest {
                 if (favorite) 1 else 0, played, manual, verified, 2, 7, "12345678", 1))
     }
 
-    @Test fun versionTwelveAddsLookupIndexesWithoutRebuildingTheProjection() {
+    @Test fun versionTwelveAddsMissingLookupIndexesWithoutRebuildingTheProjection() =
+        verifyVersionTwelveLookupMigration(alreadyIndexed = false)
+
+    @Test fun versionTwelveRetiresRedundantSourceIndexWithoutRebuildingTheProjection() =
+        verifyVersionTwelveLookupMigration(alreadyIndexed = true)
+
+    private fun verifyVersionTwelveLookupMigration(alreadyIndexed: Boolean) {
         seed("shared", folder = "root", favorite = true)
         seed("shared", folder = "snes", favorite = true)
         seed("second")
         val before = repository().games()
         val signature = raw().use { db ->
             val saved = GameLibraryQueryIndex.signature(db)
-            db.execSQL("DROP INDEX game_entries_file")
-            db.execSQL("DROP INDEX game_entries_source_path")
+            if (!alreadyIndexed) {
+                db.execSQL("DROP INDEX game_entries_file")
+                db.execSQL("DROP INDEX game_entries_source_path")
+            }
             db.execSQL("CREATE INDEX game_entries_source ON game_entries(source_id)")
             db.version = 12
             saved
