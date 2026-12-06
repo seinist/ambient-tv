@@ -2494,18 +2494,16 @@ class HomeViewModel @Inject constructor(
                         it.contentKey in setOf(HomeRowDefinition.RADIO_FAVORITES, HomeRowDefinition.RADIO_RECENT)
                     }.map { definition -> async {
                         val result = suspendResult {
-                            loadCoordinator.request("radio", "home:${definition.contentKey}:force=$forceRefresh", BrowseLoadPriority.HOME) {
                             when {
                                 definition.contentKey in setOf("home", HomeRowDefinition.RADIO_POPULAR) ->
-                                    radioRepository.popular(HOME_ROW_LIMIT, forceRefresh)
+                                    radioRepository.popular(HOME_ROW_LIMIT, forceRefresh, BrowseLoadPriority.HOME)
                                 definition.contentKey.startsWith("${HomeRowDefinition.RADIO_GENRE}:") ->
-                                    radioRepository.search(tag = definition.contentKey.substringAfter(':'), limit = HOME_ROW_LIMIT, forceRefresh = forceRefresh).items
+                                    radioRepository.search(tag = definition.contentKey.substringAfter(':'), limit = HOME_ROW_LIMIT, forceRefresh = forceRefresh, priority = BrowseLoadPriority.HOME).items
                                 definition.contentKey.startsWith("${HomeRowDefinition.RADIO_COUNTRY}:") ->
-                                    radioRepository.search(countryCode = definition.contentKey.substringAfter(':'), limit = HOME_ROW_LIMIT, forceRefresh = forceRefresh).items
+                                    radioRepository.search(countryCode = definition.contentKey.substringAfter(':'), limit = HOME_ROW_LIMIT, forceRefresh = forceRefresh, priority = BrowseLoadPriority.HOME).items
                                 definition.contentKey.startsWith("${HomeRowDefinition.RADIO_LANGUAGE}:") ->
-                                    radioRepository.search(language = definition.contentKey.substringAfter(':'), limit = HOME_ROW_LIMIT, forceRefresh = forceRefresh).items
+                                    radioRepository.search(language = definition.contentKey.substringAfter(':'), limit = HOME_ROW_LIMIT, forceRefresh = forceRefresh, priority = BrowseLoadPriority.HOME).items
                                 else -> emptyList()
-                            }
                             }
                         }
                         if (result.isFailure) null

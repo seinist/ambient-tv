@@ -4,6 +4,9 @@ import com.ambient.tv.data.browse.BrowseDiskStore
 import com.ambient.tv.data.browse.BrowseScopes
 import com.ambient.tv.data.browse.displayArtworkUrl
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -79,8 +82,7 @@ class RadioCatalogCache @Inject constructor(
 
     private fun namespace(): String = "radio-catalog-v1:${scopes.forProvider("radio")}"
 
-    private suspend fun record(key: String): RadioCatalogRecord? {
-        val scope = namespace()
+    private suspend fun record(scope: String, key: String): RadioCatalogRecord? {
         val memoryKey = "$scope/$key"
         synchronized(memory) { memory[memoryKey] }?.let { return it }
         val raw = disk.read(scope, key)[key] ?: return null
@@ -97,34 +99,52 @@ class RadioCatalogCache @Inject constructor(
         }
     }
 
-    suspend fun stations(key: String, ttlMs: Long): RadioCacheHit<RadioSearchPage>? {
-        val entry = record(key)?.takeIf { it.kind == "stations" } ?: return null
-        return RadioCacheHit(
-            RadioSearchPage(entry.stations, entry.offset, entry.limit, entry.hasMore),
-            radioCatalogFresh(entry.fetchedAtMs, ttlMs, System.currentTimeMillis()),
-        )
+    /** Capture the cache namespace before any suspended disk or network operation. */
+    internal fun capture(): Access = Access(namespace())
+
+    internal inner class Access(val scope: String) {
+        fun requireCurrent() {
+            if (namespace() != scope) throw CancellationException("Radio catalog scope changed")
+        }
+
+        suspend fun stations(key: String, ttlMs: Long): RadioCacheHit<RadioSearchPage>? {
+            requireCurrent()
+            val entry = record(scope, key)?.takeIf { it.kind == "stations" }
+            currentCoroutineContext().ensureActive()
+            requireCurrent()
+            return entry?.let {
+                RadioCacheHit(RadioSearchPage(it.stations, it.offset, it.limit, it.hasMore),
+                    radioCatalogFresh(it.fetchedAtMs, ttlMs, System.currentTimeMillis()))
+            }
+        }
+
+        suspend fun facets(key: String, ttlMs: Long): RadioCacheHit<List<RadioFacet>>? {
+            requireCurrent()
+            val entry = record(scope, key)?.takeIf { it.kind == "facets" }
+            currentCoroutineContext().ensureActive()
+            requireCurrent()
+            return entry?.let { RadioCacheHit(it.facets, radioCatalogFresh(it.fetchedAtMs, ttlMs, System.currentTimeMillis())) }
+        }
+
+        suspend fun saveStations(key: String, page: RadioSearchPage) {
+            currentCoroutineContext().ensureActive()
+            requireCurrent()
+            save(scope, key, RadioCatalogRecord(
+                fetchedAtMs = System.currentTimeMillis(), kind = "stations",
+                stations = page.items, offset = page.offset, limit = page.limit, hasMore = page.hasMore,
+            ))
+        }
+
+        suspend fun saveFacets(key: String, facets: List<RadioFacet>) {
+            currentCoroutineContext().ensureActive()
+            requireCurrent()
+            save(scope, key, RadioCatalogRecord(
+                fetchedAtMs = System.currentTimeMillis(), kind = "facets", facets = facets,
+            ))
+        }
     }
 
-    suspend fun facets(key: String, ttlMs: Long): RadioCacheHit<List<RadioFacet>>? {
-        val entry = record(key)?.takeIf { it.kind == "facets" } ?: return null
-        return RadioCacheHit(entry.facets, radioCatalogFresh(entry.fetchedAtMs, ttlMs, System.currentTimeMillis()))
-    }
-
-    fun saveStations(key: String, page: RadioSearchPage) {
-        save(key, RadioCatalogRecord(
-            fetchedAtMs = System.currentTimeMillis(), kind = "stations",
-            stations = page.items, offset = page.offset, limit = page.limit, hasMore = page.hasMore,
-        ))
-    }
-
-    fun saveFacets(key: String, facets: List<RadioFacet>) {
-        save(key, RadioCatalogRecord(
-            fetchedAtMs = System.currentTimeMillis(), kind = "facets", facets = facets,
-        ))
-    }
-
-    private fun save(key: String, record: RadioCatalogRecord) {
-        val scope = namespace()
+    private fun save(scope: String, key: String, record: RadioCatalogRecord) {
         synchronized(memory) { memory["$scope/$key"] = record }
         // Never serialize stream URLs (or arbitrary remote homepages) to the shared display cache.
         disk.put(scope, key, { namespace() == scope }) {
