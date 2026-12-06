@@ -101,6 +101,16 @@ data class YouTubeAdaptiveFormat(
     val frameRate: Double = fps.toDouble(),
 )
 
+/** Initial backend chosen while scoring the winning format. Not a manual renderer override. */
+data class YouTubeInitialRendererPlan(
+    val rendererKey: String,
+    val policyVersion: Long,
+    val sourceWidth: Int?,
+) {
+    internal fun validFor(version: Long, width: Int?): Boolean =
+        policyVersion > 0L && policyVersion == version && sourceWidth == width
+}
+
 data class YouTubePlayback(
     val videoId: String,
     val title: String,
@@ -140,6 +150,7 @@ data class YouTubePlayback(
     val publishedAtMs: Long? = null,
     /** Monotonic launch time for diagnostics; zero for a reused background session. */
     val startupStartedNs: Long = 0L,
+    val initialRendererPlan: YouTubeInitialRendererPlan? = null,
 )
 
 /**
