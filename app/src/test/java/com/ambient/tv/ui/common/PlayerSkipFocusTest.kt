@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
 import com.ambient.tv.ui.player.LocalPlayerControlFocus
 import com.ambient.tv.ui.player.OsdButton
@@ -98,7 +99,7 @@ class PlayerSkipFocusTest {
         rule.runOnIdle { fixture.nextEnabled = false }
         rule.waitForIdle()
         rule.onNodeWithTag("play").assertIsFocused()
-        rule.onNodeWithTag("next").assertIsNotEnabled()
-        rule.onNodeWithTag("next").assertIsNotFocused()
+        // A strictly disabled action has no focus target at all (no Focused property).
+        rule.onNodeWithTag("next").assertIsNotEnabled().assert(!isFocused())
     }
 }
