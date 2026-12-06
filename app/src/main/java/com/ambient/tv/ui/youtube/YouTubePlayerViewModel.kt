@@ -182,7 +182,9 @@ class YouTubePlayerViewModel @Inject constructor(@dagger.hilt.android.qualifiers
                 var reusedSession = false
                 while (ready == null) {
                     _uiState.update { it.copy(loading = true, error = null) }
-                    val cached = if (fresh || isTrailer) null else BackgroundPlaybackSession.cached(Destinations.youtubePlayer(videoId)) as? YouTubePlayback
+                    val cached = if (fresh || isTrailer) null else
+                        (BackgroundPlaybackSession.cached(Destinations.youtubePlayer(videoId)) as? YouTubePlayback)
+                            ?.takeIf { engine.isPlaybackAccountCurrent(it.accountStateVersion) }
                     if (cached == null && !playbackAvailability.network()) {
                         reportResolution("offline")
                         failYouTubeSourceTransition(requestToken, "Source unavailable")
