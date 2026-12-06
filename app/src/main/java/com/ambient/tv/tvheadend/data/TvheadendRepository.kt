@@ -7,7 +7,6 @@ import com.ambient.tv.util.suspendResult
 import com.ambient.tv.data.browse.BrowseWorkBudget
 import com.ambient.tv.data.browse.awaitOptionalBrowseWindow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.onStart
 import com.ambient.tv.livetv.LiveTvHbbtvApp
 import com.ambient.tv.connectivity.HostHealth
 import kotlinx.coroutines.currentCoroutineContext
@@ -430,7 +429,7 @@ class TvheadendRepository @Inject constructor(
             }
             fun sourceAvailable() = availability.hasNetwork() && hosts.health("tvheadend") != HostHealth.OFFLINE
             val sourceChanges = combine(
-                availability.changes, hbbtvChanges, preferences.changes().onStart { emit(Unit) },
+                availability.changes, hbbtvChanges, preferences.tvheadendConfigurationChanges(),
             ) { _, _, _ -> Unit }
             var probeEpoch: Long? = null
             fun canProbe() = owner?.isActive == true && stillCurrent() &&

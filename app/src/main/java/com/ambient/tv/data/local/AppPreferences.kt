@@ -1222,7 +1222,9 @@ class AppPreferences @Inject constructor(
         kotlinx.coroutines.flow.callbackFlow {
             val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
                 when (key) {
-                    null, KEY_TVH_ENABLED, KEY_TVH_HOST, KEY_TVH_LOGIN_STATE, KEY_TVH_LOGIN_VERIFIED -> trySend(Unit)
+                    null, KEY_TVH_ENABLED, KEY_TVH_HOST, KEY_TVH_LOGIN_STATE, KEY_TVH_LOGIN_VERIFIED,
+                    KEY_TVH_PORT, KEY_TVH_HTSP_PORT, KEY_TVH_HTTPS, KEY_TVH_USERNAME,
+                    KEY_METADATA_LANGUAGE -> trySend(Unit)
                     else -> Unit
                 }
             }
