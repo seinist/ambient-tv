@@ -10,6 +10,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlaybackDiagnosticsScopeTest {
+    @Test fun combinedSampleRejectsRetirementAndReopenDuringRead() {
+        var current = true
+        var generation = 1
+        var reads = 0
+        fun sample(read: () -> String) =
+            readOwnedPlaybackSample({ current }, { generation }) { reads++; read() }
+        assertEquals("valid", sample { "valid" })
+        current = false
+        assertNull(sample { error("retired renderer read") })
+        assertEquals(1, reads)
+        current = true
+        assertNull(sample { current = false; "stale" })
+        current = true
+        assertNull(sample { generation++; "mixed generation" })
+        assertEquals("new", sample { "new" })
+        assertEquals(4, reads)
+    }
+
     @Test fun optionalSamplingRequiresSameActiveSessionAndExactRenderer() {
         val scope = PlaybackDiagnosticsScope(1L, active = true, replacingSource = false, hasVideo = true)
         val renderer = String(charArrayOf('r'))

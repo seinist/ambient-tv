@@ -31,3 +31,17 @@ internal fun Flow<BackgroundPlaybackSession.Snapshot>.diagnosticsScopes(): Flow<
 /** The consumer uses the session identity it captured, not whatever renderer is now active. */
 internal fun PlaybackDiagnosticsScope.isCurrentRenderer(handle: PlaybackHandle?): Boolean =
     ownsRenderer(BackgroundPlaybackSession.snapshot.value.diagnosticsScope(), handle, BackgroundPlaybackSession.activeHandle())
+
+/** A single optional read may combine several native fields. Do not publish a
+ * mixture of fields from a renderer that retired or reopened during that read. */
+internal inline fun <T> readOwnedPlaybackSample(
+    current: () -> Boolean,
+    rendererGeneration: () -> Int,
+    read: () -> T,
+): T? {
+    if (!current()) return null
+    val generation = rendererGeneration()
+    if (!current()) return null
+    val sample = read()
+    return sample.takeIf { current() && generation == rendererGeneration() && current() }
+}

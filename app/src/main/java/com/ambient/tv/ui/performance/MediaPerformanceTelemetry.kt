@@ -38,72 +38,80 @@ internal fun rememberMediaPerformance(
     hasVideo: Boolean,
     interval: Long,
     demand: MediaPerformanceDemand = mediaPerformanceDemand(level, hasVideo, true) { true },
-    sessionGeneration: Long? = null,
+    session: PlaybackDiagnosticsScope?,
 ): MediaPerformanceReading? {
-    if (handle == null || !demand.hasMetrics) return null
+    if (handle == null || session == null || !session.canSample || !demand.hasMetrics) return null
     val frameSource = rememberSharedFrameDropSource()
     val media3 = handle as? Media3PlaybackHandle
     // Event-only consumers do not start the full Nerd Stats polling loop.
     val stats = if (media3 != null && demand.media3Events) rememberMedia3NerdStats(media3.player, false) else null
     val currentStats by rememberUpdatedState(stats)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var reading by remember(handle, demand, sessionGeneration, hasVideo) { mutableStateOf<MediaPerformanceReading?>(null) }
-    LaunchedEffect(handle, demand, sessionGeneration, hasVideo, interval, frameSource, lifecycle) {
+    var reading by remember(handle, demand, session, hasVideo) { mutableStateOf<MediaPerformanceReading?>(null) }
+    LaunchedEffect(handle, demand, session, hasVideo, interval, frameSource, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             reading = null
+            val resumedAt = android.os.SystemClock.elapsedRealtime()
             var previous: FrameDropReading? = null
             try {
-                while (isActive) {
+                while (isActive && session.isCurrentRenderer(handle)) {
                     reading = runCatching {
-                        val current = if (demand.frameCounters) frameSource.read(handle) else null
-                        // Only the opt-in display accepts the configured longer sample interval.
-                        val frame = if (demand.frameWindow) current?.let {
-                            frameDropWindow(previous, it, maxElapsedMs = interval + 750L)
-                        } else null
-                        previous = current
-                        val audio = if (demand.shows("audioCodec") || demand.shows("audioBitrate"))
-                            frameSource.readAudio(handle, demand.shows("audioCodec"), demand.shows("audioBitrate"))
-                        else null
-                        when (handle) {
-                            is Media3PlaybackHandle -> {
-                                val s = currentStats
-                                MediaPerformanceReading(frame = frame,
-                                    decoder = if (demand.shows("decoder")) {
-                                        if (hasVideo) s?.videoDecoderName ?: s?.audioDecoderName else s?.audioDecoderName
-                                    } else null,
-                                    sourceFps = if (demand.shows("source")) handle.player.videoFormat?.frameRate?.toDouble()?.takeIf { it > 0 } else null,
-                                    bufferMs = if (demand.shows("buffer")) handle.player.totalBufferedDuration.takeIf { it >= 0L } else null,
-                                    bandwidthEstimate = s?.bandwidthEstimateBitsPerSecond.takeIf { demand.shows("bandwidth") },
+                        readOwnedPlaybackSample({ session.isCurrentRenderer(handle) }, handle::reopenGeneration) {
+                            val current = if (demand.frameCounters) frameSource.read(handle)
+                                .takeIf { it.realtimeMs >= resumedAt } else null
+                            // Only the opt-in display accepts the configured longer sample interval.
+                            val frame = if (demand.frameWindow) current?.let {
+                                frameDropWindow(previous, it, maxElapsedMs = interval + 750L)
+                            } else null
+                            previous = current
+                            val audio = if (demand.shows("audioCodec") || demand.shows("audioBitrate"))
+                                frameSource.readAudio(handle, demand.shows("audioCodec"), demand.shows("audioBitrate"))
+                            else null
+                            when (handle) {
+                                is Media3PlaybackHandle -> {
+                                    val s = currentStats
+                                    MediaPerformanceReading(frame = frame,
+                                        decoder = if (demand.shows("decoder")) {
+                                            if (hasVideo) s?.videoDecoderName ?: s?.audioDecoderName else s?.audioDecoderName
+                                        } else null,
+                                        sourceFps = if (demand.shows("source")) handle.player.videoFormat?.frameRate?.toDouble()?.takeIf { it > 0 } else null,
+                                        bufferMs = if (demand.shows("buffer")) handle.player.totalBufferedDuration.takeIf { it >= 0L } else null,
+                                        bandwidthEstimate = s?.bandwidthEstimateBitsPerSecond.takeIf { demand.shows("bandwidth") },
+                                        dropped = current?.dropped.takeIf { demand.shows("dropped") },
+                                        audioUnderruns = s?.audioUnderruns?.toLong().takeIf { demand.shows("underruns") },
+                                        averageProcessingOffsetUs = if (demand.shows("processing"))
+                                            handle.readUiVideoCounters()?.counters?.averageProcessingOffsetUs else null,
+                                        audioCodec = audio?.codec, audioBitrate = audio?.bitrate)
+                                }
+                                is MpvPlaybackController -> MediaPerformanceReading(frame = frame,
+                                    decoder = if (hasVideo && demand.shows("decoder")) handle.decoder() else null,
+                                    sourceFps = if (demand.shows("source")) handle.containerFps() else null,
+                                    bufferMs = if (demand.shows("buffer")) handle.cacheDurationSeconds()?.takeIf { it.isFinite() && it >= 0 }?.let { (it * 1000).toLong() } else null,
+                                    cacheBytesPerSecond = if (demand.shows("cache")) handle.cacheSpeedBytesPerSecond() else null,
                                     dropped = current?.dropped.takeIf { demand.shows("dropped") },
-                                    audioUnderruns = s?.audioUnderruns?.toLong().takeIf { demand.shows("underruns") },
-                                    averageProcessingOffsetUs = if (demand.shows("processing"))
-                                        handle.readUiVideoCounters()?.counters?.averageProcessingOffsetUs else null,
+                                    avSyncSeconds = if (demand.shows("avSync")) handle.avSyncSeconds() else null,
                                     audioCodec = audio?.codec, audioBitrate = audio?.bitrate)
+                                is VlcPlaybackController -> {
+                                    val needSource = demand.shows("source") && current == null
+                                    val needLostAudio = demand.shows("lostAudio")
+                                    val s = if (needSource || needLostAudio)
+                                        handle.performanceStats(sourceFps = needSource, lostAudio = needLostAudio) else null
+                                    MediaPerformanceReading(frame = frame,
+                                        sourceFps = if (demand.shows("source")) {
+                                            if (current != null) current.sourceFps else s?.videoFps
+                                        } else null,
+                                        dropped = current?.dropped.takeIf { demand.shows("dropped") },
+                                        lostAudioBuffers = s?.lostAudioBuffers?.toLong(),
+                                        audioCodec = audio?.codec, audioBitrate = audio?.bitrate)
+                                }
+                                else -> null
                             }
-                            is MpvPlaybackController -> MediaPerformanceReading(frame = frame,
-                                decoder = if (hasVideo && demand.shows("decoder")) handle.decoder() else null,
-                                sourceFps = if (demand.shows("source")) handle.containerFps() else null,
-                                bufferMs = if (demand.shows("buffer")) handle.cacheDurationSeconds()?.takeIf { it.isFinite() && it >= 0 }?.let { (it * 1000).toLong() } else null,
-                                cacheBytesPerSecond = if (demand.shows("cache")) handle.cacheSpeedBytesPerSecond() else null,
-                                dropped = current?.dropped.takeIf { demand.shows("dropped") },
-                                avSyncSeconds = if (demand.shows("avSync")) handle.avSyncSeconds() else null,
-                                audioCodec = audio?.codec, audioBitrate = audio?.bitrate)
-                            is VlcPlaybackController -> {
-                                val needSource = demand.shows("source") && current == null
-                                val needLostAudio = demand.shows("lostAudio")
-                                val s = if (needSource || needLostAudio)
-                                    handle.performanceStats(sourceFps = needSource, lostAudio = needLostAudio) else null
-                                MediaPerformanceReading(frame = frame,
-                                    sourceFps = if (demand.shows("source")) {
-                                        if (current != null) current.sourceFps else s?.videoFps
-                                    } else null,
-                                    dropped = current?.dropped.takeIf { demand.shows("dropped") },
-                                    lostAudioBuffers = s?.lostAudioBuffers?.toLong(),
-                                    audioCodec = audio?.codec, audioBitrate = audio?.bitrate)
-                            }
-                            else -> null
                         }
-                    }.getOrNull()
+                    }.getOrElse { error ->
+                        if (error is kotlinx.coroutines.CancellationException) throw error
+                        null
+                    }
+                    if (!session.isCurrentRenderer(handle)) break
                     if (reading == null) previous = null
                     delay(interval)
                 }

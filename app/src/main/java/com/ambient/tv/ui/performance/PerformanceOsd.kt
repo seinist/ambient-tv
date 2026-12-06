@@ -389,7 +389,7 @@ internal fun BoxScope.PerformanceOsd(
     val showMediaFps = hasVideo && session?.showFpsOverlay != true && session?.performanceHint != true
     val mediaDemand = mediaPerformanceDemand(level, hasVideo, showMediaFps, selection::shows)
     val media = rememberMediaPerformance(handle, level, hasVideo,
-        prefs.statisticsCardInterval("hardware"), mediaDemand, playback?.generation)
+        prefs.statisticsCardInterval("hardware"), mediaDemand, playback)
     val demand = remember(hardwareVisible, selection, collectGraphs, coreVisible, threadVisible) {
         hardwareSamplingDemand(hardwareVisible, selection::shows, collectGraphs, coreVisible, threadVisible)
     }
