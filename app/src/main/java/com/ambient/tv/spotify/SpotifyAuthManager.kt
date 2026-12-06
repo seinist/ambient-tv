@@ -69,6 +69,7 @@ class SpotifyAuthManager @Inject constructor(
     private val tokenMutex = Mutex()
     private val sessionLock = Any()
     @Volatile private var sessionGeneration = 0L
+    private var accessRevision = 0L // guarded by sessionLock
 
     private inline fun <T> inSession(expected: Long, block: () -> T): T = synchronized(sessionLock) {
         if (expected != sessionGeneration) throw CancellationException("Spotify authorization changed")
@@ -235,7 +236,7 @@ class SpotifyAuthManager @Inject constructor(
         code: String?,
         oauthError: String?,
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        val generation = sessionGeneration
+        var generation = sessionGeneration
         suspendResult {
             require(redirectMatches) { appContext.getString(com.ambient.tv.R.string.spotify_auth_state_mismatch) }
             tokenMutex.withLock {
@@ -252,7 +253,7 @@ class SpotifyAuthManager @Inject constructor(
                 }
                 val authorizationCode = code?.takeIf(String::isNotBlank)
                     ?: error(appContext.getString(com.ambient.tv.R.string.spotify_auth_code_missing))
-                exchangeCode(authorizationCode, verifier, clientId, redirectUri, generation)
+                generation = exchangeCode(authorizationCode, verifier, clientId, redirectUri, generation)
                 inSession(generation) {
                     tokenStore.spotifyPkceVerifier = null
                     tokenStore.spotifyPkceState = null
@@ -264,7 +265,7 @@ class SpotifyAuthManager @Inject constructor(
                 }
             }
             // A temporary profile endpoint failure must not discard a completed authorization.
-            suspendResult { refreshProfile() }
+            suspendResult { refreshProfile(generation) }
             Unit
         }.onFailure {
             inSession(generation) {
@@ -273,41 +274,61 @@ class SpotifyAuthManager @Inject constructor(
         }
     }
 
-    suspend fun validAccessToken(): String = withContext(Dispatchers.IO) {
-        tokenMutex.withLock {
-            val generation = sessionGeneration
-            val current = inSession(generation) { tokenStore.spotifyWebAccessToken }
-            if (!current.isNullOrBlank() && System.currentTimeMillis() + 60_000L < tokenStore.spotifyWebAccessTokenExpiresAtMs) return@withLock current
-            val refresh = inSession(generation) { tokenStore.spotifyWebRefreshToken }
-                ?: error(appContext.getString(com.ambient.tv.R.string.spotify_auth_not_signed_in))
-            refreshToken(refresh, generation)
-            inSession(generation) { tokenStore.spotifyWebAccessToken }
-                ?: error(appContext.getString(com.ambient.tv.R.string.spotify_auth_refresh_failed))
+    private fun accessLease(generation: Long): SpotifyAccessLease? =
+        tokenStore.spotifyWebAccessToken?.takeIf(String::isNotBlank)?.let {
+            SpotifyAccessLease(generation, accessRevision, it)
         }
+
+    internal fun requireCurrent(access: SpotifyAccessLease) {
+        inSession(access.generation) { Unit }
     }
 
-    suspend fun forceRefreshAccessToken(): String = withContext(Dispatchers.IO) {
-        tokenMutex.withLock {
-            val generation = sessionGeneration
-            val refresh = inSession(generation) { tokenStore.spotifyWebRefreshToken }
-                ?: error(appContext.getString(com.ambient.tv.R.string.spotify_auth_not_signed_in))
-            // A server-side 401 can precede the locally calculated expiry. Force a real refresh.
-            inSession(generation) { tokenStore.spotifyWebAccessTokenExpiresAtMs = 0L }
-            refreshToken(refresh, generation)
-            inSession(generation) { tokenStore.spotifyWebAccessToken }
-                ?: error(appContext.getString(com.ambient.tv.R.string.spotify_auth_refresh_failed))
+    internal suspend fun validAccessToken(generation: Long = sessionGeneration): SpotifyAccessLease =
+        withContext(Dispatchers.IO) {
+            tokenMutex.withLock {
+                val current = inSession(generation) {
+                    accessLease(generation)?.takeIf {
+                        System.currentTimeMillis() + 60_000L < tokenStore.spotifyWebAccessTokenExpiresAtMs
+                    }
+                }
+                if (current != null) return@withLock current
+                val refresh = inSession(generation) { tokenStore.spotifyWebRefreshToken }
+                    ?: error(appContext.getString(com.ambient.tv.R.string.spotify_auth_not_signed_in))
+                refreshToken(refresh, generation)
+                inSession(generation) { accessLease(generation) }
+                    ?: error(appContext.getString(com.ambient.tv.R.string.spotify_auth_refresh_failed))
+            }
         }
-    }
 
-    suspend fun refreshProfile(): SpotifyAccount = withContext(Dispatchers.IO) {
-        val generation = sessionGeneration
-        var token = validAccessToken()
-        val profile = try {
-            webApi.profile(token)
-        } catch (error: SpotifyApiException) {
-            if (error.statusCode != 401) throw error
-            token = forceRefreshAccessToken()
-            webApi.profile(token)
+    internal suspend fun refreshAfterUnauthorized(rejected: SpotifyAccessLease): SpotifyAccessLease =
+        withContext(Dispatchers.IO) {
+            tokenMutex.withLock {
+                val generation = rejected.generation
+                val replacement = inSession(generation) {
+                    accessLease(generation)?.takeIf {
+                        spotifyAccessReusableAfter401(rejected, it,
+                            tokenStore.spotifyWebAccessTokenExpiresAtMs, System.currentTimeMillis())
+                    }
+                }
+                if (replacement != null) return@withLock replacement
+                val refresh = inSession(generation) {
+                    val value = tokenStore.spotifyWebRefreshToken
+                        ?: error(appContext.getString(com.ambient.tv.R.string.spotify_auth_not_signed_in))
+                    tokenStore.spotifyWebAccessTokenExpiresAtMs = 0L
+                    value
+                }
+                refreshToken(refresh, generation)
+                inSession(generation) { accessLease(generation) }
+                    ?: error(appContext.getString(com.ambient.tv.R.string.spotify_auth_refresh_failed))
+            }
+        }
+
+    suspend fun refreshProfile(): SpotifyAccount = refreshProfile(sessionGeneration)
+
+    private suspend fun refreshProfile(generation: Long): SpotifyAccount = withContext(Dispatchers.IO) {
+        val access = validAccessToken(generation)
+        val profile = spotifyRequest(access, allowRateRetry = false, ::requireCurrent, ::refreshAfterUnauthorized) {
+            webApi.profile(it)
         }
         currentCoroutineContext().ensureActive()
         inSession(generation) {
@@ -338,7 +359,7 @@ class SpotifyAuthManager @Inject constructor(
         _state.value = SpotifyAuthState()
     }
 
-    private suspend fun exchangeCode(code: String, verifier: String, clientId: String, redirectUri: String, generation: Long) {
+    private suspend fun exchangeCode(code: String, verifier: String, clientId: String, redirectUri: String, generation: Long): Long {
         val body = FormBody.Builder()
             .add("client_id", clientId)
             .add("grant_type", "authorization_code")
@@ -347,7 +368,7 @@ class SpotifyAuthManager @Inject constructor(
             .add("code_verifier", verifier)
             .build()
         val request = Request.Builder().url("https://accounts.spotify.com/api/token").post(body).build()
-        client.newCall(request).execute().use { response ->
+        return client.newCall(request).execute().use { response ->
             val raw = response.body.string().orEmpty()
             if (!response.isSuccessful) error(appContext.getString(
                 com.ambient.tv.R.string.spotify_auth_exchange_failed,
@@ -355,7 +376,12 @@ class SpotifyAuthManager @Inject constructor(
                 oauthErrorDescription(raw),
             ))
             currentCoroutineContext().ensureActive()
-            inSession(generation) { storeTokenResponse(raw, keepExistingRefresh = false) }
+            inSession(generation) {
+                storeTokenResponse(raw, keepExistingRefresh = false)
+                // A request started while the login UI was open may still own the
+                // previous account. Retire that generation atomically with the exchange.
+                ++sessionGeneration
+            }
         }
     }
 
@@ -393,6 +419,7 @@ class SpotifyAuthManager @Inject constructor(
         else if (!keepExistingRefresh) tokenStore.spotifyWebRefreshToken = null
         tokenStore.spotifyWebAccessTokenExpiresAtMs = System.currentTimeMillis() + expires * 1000L
         tokenStore.spotifyWebScopes = scopes
+        accessRevision++
     }
 
     private fun oauthErrorCode(raw: String): String? = runCatching {

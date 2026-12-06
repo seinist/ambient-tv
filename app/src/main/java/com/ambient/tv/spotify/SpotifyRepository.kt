@@ -522,40 +522,13 @@ class SpotifyRepository @Inject constructor(
 
     fun setAudioReactiveVisualsEnabled(enabled: Boolean): Boolean = engine.setPcmTapEnabled(enabled)
 
-    private suspend fun <T> spotifyWrite(block: suspend (String) -> T): T {
-        var token = auth.validAccessToken()
-        return try {
-            block(token)
-        } catch (error: SpotifyApiException) {
-            if (error.statusCode != 401) throw error
-            token = auth.forceRefreshAccessToken()
-            block(token)
-        }
-    }
+    private suspend fun <T> spotifyWrite(block: suspend (String) -> T): T =
+        spotifyRequest(auth.validAccessToken(), allowRateRetry = false,
+            auth::requireCurrent, auth::refreshAfterUnauthorized, block = block)
 
-    private suspend fun <T> spotifyRead(block: suspend (String) -> T): T {
-        var token = auth.validAccessToken()
-        var refreshed = false
-        var rateRetried = false
-        while (true) {
-            try {
-                return block(token)
-            } catch (error: SpotifyApiException) {
-                when {
-                    error.statusCode == 401 && !refreshed -> {
-                        token = auth.forceRefreshAccessToken()
-                        refreshed = true
-                    }
-                    error.statusCode == 429 && !rateRetried -> {
-                        val waitMs = ((error.retryAfterSeconds ?: 1L).coerceIn(1L, 10L) * 1000L)
-                        delay(waitMs)
-                        rateRetried = true
-                    }
-                    else -> throw error
-                }
-            }
-        }
-    }
+    private suspend fun <T> spotifyRead(block: suspend (String) -> T): T =
+        spotifyRequest(auth.validAccessToken(), allowRateRetry = true,
+            auth::requireCurrent, auth::refreshAfterUnauthorized, block = block)
 
     fun refreshPlaybackState() {
         scope.launch {

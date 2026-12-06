@@ -1,0 +1,57 @@
+package com.ambient.tv.spotify
+
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+
+/** Deliberately not a data class: access tokens must never appear in generated toString output. */
+internal class SpotifyAccessLease(val generation: Long, val revision: Long, val token: String)
+
+internal fun spotifyAccessReusableAfter401(
+    rejected: SpotifyAccessLease, current: SpotifyAccessLease, expiresAtMs: Long, nowMs: Long,
+): Boolean = current.generation == rejected.generation &&
+    current.revision != rejected.revision && expiresAtMs - nowMs > 60_000L
+
+/** Retain the original account across all attempts. Only the established 401 and read-only
+ * 429 recovery policies are permitted; cancellation/other transport errors are never retried.
+ */
+internal suspend fun <T> spotifyRequest(
+    initial: SpotifyAccessLease,
+    allowRateRetry: Boolean,
+    requireCurrent: (SpotifyAccessLease) -> Unit,
+    refresh: suspend (SpotifyAccessLease) -> SpotifyAccessLease,
+    wait: suspend (Long) -> Unit = { delay(it) },
+    block: suspend (String) -> T,
+): T {
+    var access = initial
+    var refreshed = false
+    var rateRetried = false
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        requireCurrent(access)
+        try {
+            val result = block(access.token)
+            currentCoroutineContext().ensureActive()
+            requireCurrent(access)
+            return result
+        } catch (error: SpotifyApiException) {
+            currentCoroutineContext().ensureActive()
+            requireCurrent(access)
+            when {
+                error.statusCode == 401 && !refreshed -> {
+                    val replacement = refresh(access)
+                    // Even a broken implementation of refresh must not cross accounts.
+                    if (replacement.generation != initial.generation)
+                        throw kotlinx.coroutines.CancellationException("Spotify authorization changed")
+                    access = replacement
+                    refreshed = true
+                }
+                error.statusCode == 429 && allowRateRetry && !rateRetried -> {
+                    rateRetried = true
+                    wait((error.retryAfterSeconds ?: 1L).coerceIn(1L, 10L) * 1000L)
+                }
+                else -> throw error
+            }
+        }
+    }
+}
