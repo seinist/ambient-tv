@@ -17,3 +17,10 @@ internal fun rememberPlaybackUiGeneration(): Long {
     val generations = remember(source) { source.playbackUiGenerations() }
     return generations.collectAsState(initial = source.value.generation).value
 }
+
+@Composable
+internal fun rememberPlaybackToolOwner(): PlaybackToolOwner {
+    val source = BackgroundPlaybackSession.snapshot
+    val owners = remember(source) { source.playbackToolOwners() }
+    return owners.collectAsState(initial = source.value.playbackToolOwner()).value
+}
