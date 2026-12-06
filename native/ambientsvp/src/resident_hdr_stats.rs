@@ -208,16 +208,24 @@ fn fill_ellipse_spans(rect:[u32;4],center:[u32;2],axes:[u32;3],height:u32,spans:
         spans[2*y as usize+1]=hi;
     }
 }
-// The active histogram vectors are allocated before the Vulkan mapping.
+// Reserve the final histogram storage before mapping. Do not initialize
+// 400004 bytes per window only to overwrite every word immediately.
 fn scene_histogram_storage(count:usize)->[Vec<u32>;MAX_WINDOWS]{
-    std::array::from_fn(|i|if i<count{vec![0;BINS as usize]}else{Vec::new()})
+    std::array::from_fn(|i|if i<count{Vec::with_capacity(BINS as usize)}else{Vec::new()})
 }
-// Caller guarantees that mapped points to BINS*windows.len() readable u32s
-// and that each destination has BINS entries. The GPU fence has retired.
-unsafe fn copy_scene_histograms(mapped:*const u32,windows:&mut[Vec<u32>]){
-    for (i,bins) in windows.iter_mut().enumerate(){
-        unsafe{std::ptr::copy_nonoverlapping(mapped.add(i*BINS as usize),bins.as_mut_ptr(),BINS as usize);}
+// The caller has retired the GPU fence and scoped the coherent mapping.
+// Validate all capacities and lengths first: extend_from_slice can neither
+// allocate nor read beyond the mapping, and initializes every returned word.
+fn copy_scene_histograms(mapped:&[u32],windows:&mut[Vec<u32>])->Result<()>{
+    let words=BINS as usize;
+    if !(1..=MAX_WINDOWS).contains(&windows.len())||mapped.len()!=words*windows.len()||
+        windows.iter().any(|b|!b.is_empty()||b.capacity()<words){
+        return Err("invalid scene histogram storage".into());
     }
+    for (bins,source) in windows.iter_mut().zip(mapped.chunks_exact(words)){
+        bins.extend_from_slice(source);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -227,7 +235,11 @@ fn scene_histograms_copy_directly_into_independent_window_storage(){
         let source:Vec<u32>=(0..BINS as usize*count).map(|i|i as u32).collect();
         let mut bins=scene_histogram_storage(count);
         let pointers:[*const u32;MAX_WINDOWS]=std::array::from_fn(|i|bins[i].as_ptr());
-        unsafe{copy_scene_histograms(source.as_ptr(),&mut bins[..count]);}
+        assert!(bins.iter().all(Vec::is_empty));
+        assert!(copy_scene_histograms(&source[..source.len()-1],&mut bins[..count]).is_err());
+        assert!(bins.iter().all(Vec::is_empty));
+        copy_scene_histograms(&source,&mut bins[..count]).unwrap();
+        assert!(copy_scene_histograms(&source,&mut bins[..count]).is_err());
         for (i,bin) in bins.iter_mut().enumerate(){
             if i>=count{assert!(bin.is_empty());continue;}
             let owned=std::mem::take(bin);
@@ -236,6 +248,11 @@ fn scene_histograms_copy_directly_into_independent_window_storage(){
             assert!(bin.is_empty());
         }
     }
+    let source=vec![7;BINS as usize*2];
+    let mut invalid=[Vec::with_capacity(BINS as usize),Vec::new()];
+    assert!(copy_scene_histograms(&source,&mut invalid).is_err());
+    assert!(invalid.iter().all(Vec::is_empty));
+    assert!(copy_scene_histograms(&[],&mut []).is_err());
 }
 
 // Keep the exact revision-2 serialized word order and FNV-1a hash.
@@ -617,11 +634,9 @@ impl StatsJob{
         // cloning its individual slices. No allocation while memory is mapped.
         let mut bins=scene_histogram_storage(count);
         let mut output=Vec::with_capacity(count);
-        unsafe{
-            let mapped=hist.map()?;
-            copy_scene_histograms(mapped,&mut bins[..count]);
-            self.device.unmap_memory(hist.memory);
-        }
+        // The guard unmaps even on a validation error. No initialization,
+        // allocation or intermediate staging vector while the memory is mapped.
+        unsafe{hist.with_read_words(|mapped|copy_scene_histograms(mapped,&mut bins[..count]))?;}
         for (i,w) in self.windows.iter().enumerate(){
         let row=&rows[i*STRIDE..(i+1)*STRIDE];
         let bins=std::mem::take(&mut bins[i]);
