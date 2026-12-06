@@ -100,8 +100,7 @@ internal fun SessionFormatBadges(format: SessionFormat) {
         hdrLabel = format.hdrLabel,
         hasVideo = format.hasVideo,
     )
-    PlaybackRateBadge(hasVideo = format.hasVideo, nominalFps = format.fps)
-    SvpBadge(format.svp)
+    PlaybackRateBadge(hasVideo = format.hasVideo, nominalFps = format.fps, svp = format.svp)
     format.videoCodec?.takeIf(String::isNotBlank)?.let { MetaBadge(playerCodecLabel(it)) }
     format.audioCodec?.takeIf(String::isNotBlank)?.let { codec ->
         MetaBadge(listOfNotNull(playerCodecLabel(codec), format.audioChannels?.let(::audioChannelLabel))
