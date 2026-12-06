@@ -108,6 +108,14 @@ internal class MoonlightAvQueuePolicy {
     }
 }
 
+/** Advice belongs to the audio clock epoch which supplied the evidence.
+ * A late telemetry result after a flush, recovery or discontinuity is inert. */
+internal data class MoonlightAudioQueueAdvice(val generation: Long = -1L, val reductionMs: Int = 0) {
+    fun applied(currentGeneration: Long, nativeQueuedMs: Int): Int =
+        if (generation >= 0L && generation == currentGeneration && nativeQueuedMs >= 0)
+            reductionMs.coerceIn(0, 20) else 0
+}
+
 /** Validate sample counts before advancing queue ownership or channel position. */
 internal fun moonlightValidPcmWrite(written: Int, requested: Int, channels: Int): Boolean =
     channels > 0 && written in 0..requested && written % channels == 0

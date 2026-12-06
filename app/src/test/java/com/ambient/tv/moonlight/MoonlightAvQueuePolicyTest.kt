@@ -128,6 +128,20 @@ class MoonlightAvQueuePolicyTest {
         }
     }
 
+    @Test fun lateAdviceCannotReduceReplacementAudioQueue() {
+        val previous = MoonlightAudioQueueAdvice(1L, 15)
+        assertEquals(15, previous.applied(1L, 10))
+        // The worker may publish this old immutable recommendation after the
+        // PCM owner resets its queue. Admission uses the owner's live generation.
+        assertEquals(0, previous.applied(2L, 10))
+        assertEquals(0, previous.applied(1L, -1))
+        assertEquals(0, MoonlightAudioQueueAdvice().applied(2L, 10))
+        val current = MoonlightAudioQueueAdvice(2L, 5)
+        assertEquals(5, current.applied(2L, 0))
+        assertEquals(20, MoonlightAudioQueueAdvice(2L, Int.MAX_VALUE).applied(2L, 0))
+        assertEquals(0, MoonlightAudioQueueAdvice(2L, -5).applied(2L, 0))
+    }
+
     @Test fun packetBoundsAndBudgetAfterTailWrite() {
         assertTrue(moonlightValidPcmPacket(960, 480, 2))
         assertTrue(moonlightValidPcmPacket(480, 480, 2))

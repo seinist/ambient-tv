@@ -1099,7 +1099,7 @@ class MoonlightStreamEngine @Inject constructor(
                         break
                     }
                     val queueBalance = avPolicy.sample(now, audio, video, pendingVideo)
-                    session.audio?.setQueueReduction(queueBalance.reductionMs)
+                    session.audio?.setQueueReduction(queueBalance.reductionMs, audio.audioGeneration)
                     // Capture diagnostic counters once outside the session lock.
                     val inputOldest = session.inputLatency.sample()
                     val inputLatest = session.inputLatestLatency.snapshot()
