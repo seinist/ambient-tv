@@ -17,8 +17,11 @@ LINE = re.compile(r"^(?:(?:\d\d-\d\d\s+\S+\s+(?P<pid>\d+)\s+\d+\s+[VDIWEF]\s+)"
                   r"open=(?P<open>-?\d+) elapsed_ms=(?P<elapsed>\d+)(?:\s+(?P<facts>.*))?$")
 MOTION = re.compile(r"\bYOUTUBE_STARTUP_SURFACE_MOTION trace_ns=(-?\d+) "
                     r"elapsed_upper_bound_ms=(\d+) backend=(media3|mpv|vlc) "
-                    r"output=[^\s]+ composed_motion_verified=true\s*$", re.I)
+                    r"output=(media3|vlc|mediacodec_embed|gpu|gpu-next_/_Vulkan|gpu-next_/_OpenGL) "
+                    r"composed_motion_verified=true\s*$")
 BACKENDS = ("media3", "mpv", "vlc")
+OUTPUTS = {"media3": {"media3"}, "vlc": {"vlc"},
+           "mpv": {"mediacodec_embed", "gpu", "gpu-next_/_Vulkan", "gpu-next_/_OpenGL"}}
 PHASES = frozenset(("transport_warmup", "service_ready", "manager_slot", "manager_services",
                     "account_restore", "auth_ready", "engine_init", "format_slot",
                     "format_response", "dash_manifest", "progress_ready", "native_initialized",
@@ -44,15 +47,15 @@ def summarize(lines):
     launches = set()
     reused = set()
     traces = defaultdict(list)
-    motion = defaultdict(list)
+    motion = defaultdict(set)
     seen = set()
     for line in lines:
         line = line.rstrip()
         match = LINE.fullmatch(line)
         if not match:
             sample = MOTION.search(line)
-            if sample and int(sample[1]) != 0:
-                motion[int(sample[1])].append((sample[3].lower(), int(sample[2])))
+            if sample and int(sample[1]) != 0 and sample[4] in OUTPUTS[sample[3]]:
+                motion[int(sample[1])].add((sample[3], sample[4], int(sample[2])))
             continue
         pid = (match["pid"] or match["brief_pid"] or "").strip()
         trace = (pid, int(match["open"]))
@@ -83,6 +86,8 @@ def summarize(lines):
     phases = defaultdict(list)
     outcomes = Counter()
     reuse = Counter()
+    ambiguous_motion = sum(1 for launch, observations in motion.items()
+                           if owners[launch] > 1 or (owners[launch] == 1 and len(observations) > 1))
     for trace in eligible:
         first = {}
         for renderer, stage, elapsed, facts in traces[trace]:
@@ -95,19 +100,21 @@ def summarize(lines):
                 flag = facts.get("reused_inferred")
                 if flag in ("true", "false"):
                     reuse[flag] += 1
-        if owners[trace[1]] == 1:
-            for backend, elapsed in motion[trace[1]]:
-                label = backend + "_sampled_motion_upper_bound"
-                first[label] = min(first.get(label, elapsed), elapsed)
+        has_motion = False
+        observations = motion[trace[1]]
+        if owners[trace[1]] == 1 and len(observations) == 1:
+            backend, output, elapsed = next(iter(observations))
+            first[backend + "_sampled_motion_upper_bound/" + output] = elapsed
+            has_motion = True
         for label, elapsed in first.items():
             evidence[label].append(elapsed)
-        if any(label in first for label in ("media3_frame_callback", "vlc_picture_observed",
-                                             *(b + "_sampled_motion_upper_bound" for b in BACKENDS))):
+        if has_motion or any(label in first for label in ("media3_frame_callback", "vlc_picture_observed")):
             outcomes["with_picture_evidence"] += 1
         else:
             outcomes["without_picture_evidence"] += 1
     return {"published_nonreused_launches": len(eligible),
             "excluded_reused_launches": len(reused),
+            "ambiguous_visual_launches": ambiguous_motion,
             "outcomes": dict(outcomes),
             "evidence_by_kind": {k: stats(v) for k, v in sorted(evidence.items())},
             "phase_events": {k: stats(v) for k, v in sorted(phases.items())},
@@ -115,6 +122,7 @@ def summarize(lines):
             "notes": ["Only source_published launches are counted; failures before publication are not measured.",
                       "Missing picture evidence is not proof of failure; MPV readiness is not presentation.",
                       "Picture callbacks and sampled motion are different metrics; never pool them.",
+                      "Sampled motion is grouped by observed output; conflicting observations are excluded.",
                       "Phase percentiles are per event, not per launch; overlapping phases are not additive.",
                       "Reuse is inferred; response_headers measures complete headers, not exact TTFB."]}
 

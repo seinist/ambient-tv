@@ -42,13 +42,13 @@ The time origin is the ViewModel's monotonic launch trace (not the initial D-pad
 Capture the opt-in `playback-startup` logs using `adb logcat -v threadtime -s playback-startup` during the test, and retain the instrument result. Use one non-overlapping combined capture per device boot/test run, not overlapping logcat dumps of the same launches. Record failures/timeouts separately; a missing metric is not a zero and the script's sample count is not a success rate.
 
 ```sh
-python3 scripts/youtube_startup_report.py baseline/run-*.log
-python3 scripts/youtube_startup_report.py candidate/run-*.log
-python3 -m unittest discover -s scripts/tests -p test_youtube_startup_report.py
+python3 scripts/analyze_youtube_startup.py baseline/combined.log
+python3 scripts/analyze_youtube_startup.py candidate/combined.log
+python3 -m unittest discover -s scripts -p test_analyze_youtube_startup.py
 ```
 
-The report groups surface motion by backend/output, deduplicates repeated launch-stage observations within a capture, rejects contradictory visual observations and keeps decoder/counter/callback/visual metrics separate. It prints only metric, count, median, nearest-rank p95 and the number of ambiguous visual launches, never raw log messages, signed URLs or video identifiers. Compare at least 20 paired runs where feasible, and also record errors, early stalls, quality, bytes/requests and resource/UI impact. No performance gain has been measured by the implementation of this tool.
+Use the shared startup analyzer (one device boot and comparable scenario per combined capture). It correlates published non-reused launches, groups surface motion by backend/output, deduplicates observations, rejects contradictory visual observations and keeps decoder/counter/callback/visual metrics separate. Its JSON reports counts, nearest-rank p50/p95, phase durations, inferred relay reuse, missing evidence and ambiguous visual launches, never raw log messages, signed URLs or video identifiers. Compare at least 20 paired runs where feasible, and also record errors, early stalls, quality, bytes/requests and resource/UI impact. No performance gain has been measured by the implementation of this tool.
 
 ## Validation status
 
-The deterministic motion-evidence checks are run before any visual-audit network playback. Local Kotlin/JVM smoke: 12 checks passed. The Python report and tests were executed locally against byte-identical committed sources: five tests passed. Android instrumentation, physical first-picture timing, cross-renderer device runs and the full Android CI are not claimed complete.
+The deterministic motion-evidence checks are run before any visual-audit network playback. Local Kotlin/JVM smoke: 12 checks passed. The initial standalone Python report passed five local tests against byte-identical committed sources; it was then consolidated into the shared analyzer to avoid duplicate tools. See the consolidated analyzer's validation in the PR. Android instrumentation, physical first-picture timing, cross-renderer device runs and the full Android CI are not claimed complete.
