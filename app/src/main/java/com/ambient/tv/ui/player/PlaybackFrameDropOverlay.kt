@@ -48,6 +48,7 @@ import java.util.Locale
 internal fun readFrameDrops(handle: PlaybackHandle?): FrameDropReading {
     // VLC shares the watchdog's counter snapshot and avoids full audio/network metadata reads.
     if (handle is VlcPlaybackController) return handle.sampleFrameDropReading()
+    if (handle is Media3PlaybackHandle) return handle.sampleUiFrameDrops()
     val status = handle?.status() ?: return FrameDropReading()
     val playing = status.playing && !status.ended && status.error == null
     val reading = when (handle) {
@@ -59,22 +60,9 @@ internal fun readFrameDrops(handle: PlaybackHandle?): FrameDropReading {
             estimated = true,
             speed = handle.currentSpeed().toDouble(),
         )
-        is Media3PlaybackHandle -> handle.player.videoDecoderCounters?.let {
-            it.ensureUpdated()
-            FrameDropReading(
-                dropped = it.droppedBufferCount.toLong(), rendered = it.renderedOutputBufferCount.toLong(),
-                positionMs = status.positionMs, playing = playing,
-                fps = handle.player.videoFormat?.frameRate?.toDouble(),
-                speed = handle.player.playbackParameters.speed.toDouble(),
-            )
-        } ?: FrameDropReading()
         else -> FrameDropReading()
     }
-    val generation = when (handle) {
-        is Media3PlaybackHandle -> handle.frameDropSampleGeneration()
-        else -> handle.reopenGeneration()
-    }
-    return reading.copy(realtimeMs = android.os.SystemClock.elapsedRealtime(), generation = generation)
+    return reading.copy(realtimeMs = android.os.SystemClock.elapsedRealtime(), generation = handle.reopenGeneration())
 }
 
 /** Shared short-lived reading on the player looper, scoped to the player chrome. */

@@ -115,23 +115,21 @@ fun rememberMedia3NerdStats(player: ExoPlayer, enabled: Boolean): Media3NerdStat
                 continue
             }
             shared.lastPollMs = now
-            val videoCounters = player.videoDecoderCounters
+            val handle = Media3PlaybackHandle.forPlayer(player)
+            val videoCounters = if (handle != null) handle.readUiVideoCounters()?.counters
+                else player.videoDecoderCounters?.let(::captureMedia3UiVideoCounters)
             val audioCounters = player.audioDecoderCounters
-            videoCounters?.ensureUpdated()
             audioCounters?.ensureUpdated()
             val surface = player.surfaceSize
             shared.stats = shared.stats.copy(
                 bufferDurationMs = player.totalBufferedDuration.takeIf { it >= 0L },
-                renderedVideoFrames = videoCounters?.renderedOutputBufferCount,
-                droppedVideoFrames = videoCounters?.droppedBufferCount,
-                skippedVideoFrames = videoCounters?.skippedOutputBufferCount,
-                maxConsecutiveDroppedFrames = videoCounters?.maxConsecutiveDroppedBufferCount,
+                renderedVideoFrames = videoCounters?.rendered,
+                droppedVideoFrames = videoCounters?.dropped,
+                skippedVideoFrames = videoCounters?.skipped,
+                maxConsecutiveDroppedFrames = videoCounters?.maxConsecutiveDropped,
                 videoDecoderInitCount = videoCounters?.decoderInitCount,
                 audioDecoderInitCount = audioCounters?.decoderInitCount,
-                averageVideoProcessingOffsetUs = videoCounters?.let { counters ->
-                    val count = counters.videoFrameProcessingOffsetCount
-                    if (count > 0) counters.totalVideoFrameProcessingOffsetUs / count else null
-                },
+                averageVideoProcessingOffsetUs = videoCounters?.averageProcessingOffsetUs,
                 surfaceSize = if (surface.width > 0 && surface.height > 0) "${surface.width}×${surface.height}" else null,
             )
             delay(750)
