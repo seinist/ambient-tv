@@ -132,6 +132,40 @@ class CarSpotifySelectionTest {
         }
     }
 
+    @Test fun directFutureCancellationAndExplicitCancellationCannotBothCleanUpAStart() = runBlocking {
+        for (explicit in listOf(false, true)) {
+            for (currentOwner in listOf(false, true)) {
+                val selection = CarSpotifySelection()
+                val request = selection.begin()
+                val operation = Job()
+                var commands = 0
+                fun rollbackAndClean() {
+                    if (selection.rollbackFailed(request)) {
+                        cleanupPendingCarSpotify(stopRequested = false, previouslyConfirmed = request.previousActive,
+                            withCurrentOwner = { action -> if (currentOwner) { action(); true } else false },
+                            stop = { commands++ }, pause = { commands++ })
+                    }
+                }
+                val waiter = launch(Dispatchers.Unconfined) {
+                    try {
+                        awaitCarSpotifyStart(operation, CompletableDeferred())
+                    } catch (_: CancellationException) {
+                        rollbackAndClean()
+                    }
+                }
+                if (explicit) {
+                    rollbackAndClean()
+                    operation.cancel()
+                } else waiter.cancel()
+                waiter.join()
+                org.junit.Assert.assertEquals(if (currentOwner) 1 else 0, commands)
+                assertFalse(selection.active)
+                assertTrue(operation.isCancelled)
+                assertFalse(selection.rollbackFailed(request))
+            }
+        }
+    }
+
     @Test fun failedFirstStartRestoresBackgroundPlaybackOwner() {
         val selection = CarSpotifySelection()
         val request = selection.begin()
