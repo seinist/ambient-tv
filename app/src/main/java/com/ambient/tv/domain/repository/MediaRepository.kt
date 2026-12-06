@@ -20,6 +20,7 @@ import com.ambient.tv.domain.model.ThemeMusic
  */
 interface MediaRepository {
     suspend fun restoreCache() = Unit
+    suspend fun restoreLibraryHeaders() = restoreCache()
     suspend fun restoreHomeCache(previewLimit: Int) = restoreCache()
     suspend fun restoreCacheFor(ratingKey: String) = restoreCache()
     fun refreshCaches() = invalidateCaches()

@@ -58,6 +58,10 @@ open class PlexMediaCache @Inject constructor() {
 
     suspend fun restore() = withContext(Dispatchers.IO) { restoreInternal() }
 
+    suspend fun restoreLibraryHeaders() = withContext(Dispatchers.IO) {
+        restoreInternal(keys = setOf("libraries"))
+    }
+
     suspend fun restoreHome(previewLimit: Int) = withContext(Dispatchers.IO) {
         restoreInternal(previewLimit = previewLimit)
     }

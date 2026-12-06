@@ -13,6 +13,10 @@ from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 
+LAUNCH_TIMEOUT_SECONDS = 60
+TRACE_START_MARGIN_SECONDS = 15
+
+
 def run(*args, timeout=60):
     return subprocess.run(args, text=True, capture_output=True, check=True, timeout=timeout).stdout
 
@@ -117,6 +121,7 @@ def capture(args):
         "compile_filter": "verify", "rounds": args.rounds, "seed": args.seed,
         "settle_seconds": args.settle_seconds, "metric": "adb am start -W TotalTime (TTID)",
         "perfetto": args.perfetto,
+        "trace_tail_seconds": args.trace_tail_seconds if args.perfetto else 0,
     }
     (args.output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
 
@@ -140,12 +145,16 @@ def capture(args):
                     adb("shell", "am", "force-stop", package)
                     time.sleep(args.settle_seconds)
                     trace = args.output / f"{index:03d}-{arm}.pftrace"
-                    trace_context = perfetto_trace(adb, package, trace, duration=75) if args.perfetto else nullcontext()
+                    duration = LAUNCH_TIMEOUT_SECONDS + TRACE_START_MARGIN_SECONDS + args.trace_tail_seconds
+                    trace_context = perfetto_trace(adb, package, trace, duration=duration) if args.perfetto else nullcontext()
                     with trace_context:
-                        sample["launch"] = adb(*launch_args)
+                        sample["launch"] = adb(*launch_args, timeout=LAUNCH_TIMEOUT_SECONDS)
+                        launch_ttid = ttid(sample["launch"], expected_activity)
+                        if args.perfetto and args.trace_tail_seconds:
+                            time.sleep(args.trace_tail_seconds)
                     if args.perfetto:
                         sample["perfetto"] = trace.name
-                    sample["ttid_ms"] = ttid(sample["launch"], expected_activity)
+                    sample["ttid_ms"] = launch_ttid
                 except (OSError, ValueError, subprocess.SubprocessError) as error:
                     sample["error"] = str(error)
                 samples.append(sample)
@@ -179,10 +188,14 @@ def main():
     parser.add_argument("--settle-seconds", type=float, default=30)
     parser.add_argument("--seed", type=int, default=772)
     parser.add_argument("--perfetto", action="store_true", help="Save a bounded Perfetto trace for each sample")
+    parser.add_argument("--trace-tail-seconds", type=int, default=15, metavar="0–60",
+                        help="Keep Perfetto recording after the first frame (default: 15 seconds)")
     parser.add_argument("--replace-on-dedicated-device", action="store_true")
     args = parser.parse_args()
     if args.rounds < 2 or not math.isfinite(args.settle_seconds) or args.settle_seconds < 0:
         parser.error("Use at least two pairs and a nonnegative finite cooldown")
+    if not 0 <= args.trace_tail_seconds <= 60:
+        parser.error("Use a Perfetto trace tail between 0 and 60 seconds")
     try:
         return capture(args)
     except (OSError, ValueError, subprocess.SubprocessError) as error:

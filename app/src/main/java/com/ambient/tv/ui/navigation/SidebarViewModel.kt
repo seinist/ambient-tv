@@ -437,7 +437,7 @@ class SidebarViewModel @Inject constructor(
         menuJob = viewModelScope.launch {
             when (system) {
                 "plex" -> if (appPreferences.isConfigured) {
-                    mediaRepository.restoreCache()
+                    mediaRepository.restoreLibraryHeaders()
                     val sections = loadCoordinator.librarySections("plex", BrowseLoadPriority.VISIBLE) {
                         mediaRepository.getLibrarySections()
                     }.getOrElse { mediaRepository.cachedLibrarySections().orEmpty() }
@@ -554,7 +554,11 @@ class SidebarViewModel @Inject constructor(
         unreachableServers.refresh()
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
-            mediaRepository.restoreCache()
+            kotlinx.coroutines.coroutineScope {
+                launch { mediaRepository.restoreLibraryHeaders() }
+                launch { jellyfinRepository.restoreLibraryHeaders() }
+                launch { embyRepository.restoreLibraryHeaders() }
+            }
             _uiState.update { it.copy(
                 sections = mediaRepository.cachedLibrarySections().orEmpty().filterNot { section -> section.key in appPreferences.plexHiddenSectionKeys },
                 jellyfinSections = jellyfinRepository.cachedLibrarySections().orEmpty().filterNot { section -> section.key in appPreferences.jellyfinHiddenSectionKeys },

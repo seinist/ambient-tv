@@ -46,6 +46,7 @@ class RoutingMediaRepository @Inject constructor(
         Unit
     }
     // Like getLibrarySections/getOnDeck, the unqualified Home route belongs to Plex.
+    override suspend fun restoreLibraryHeaders() = plex.restoreLibraryHeaders()
     override suspend fun restoreHomeCache(previewLimit: Int) = plex.restoreHomeCache(previewLimit)
     override suspend fun restoreCacheFor(ratingKey: String) = forId(ratingKey).restoreCache()
 

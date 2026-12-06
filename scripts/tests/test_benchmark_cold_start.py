@@ -1,9 +1,14 @@
+import json
 import sys
+import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
+import benchmark_cold_start
 from benchmark_cold_start import distribution, ttid
 
 
@@ -30,3 +35,38 @@ class ColdStartEvidenceTest(unittest.TestCase):
 
     def test_nearest_rank_p95_and_sample_median(self):
         self.assertEqual(distribution(list(range(1, 21))), {"median_ms": 10.5, "p95_ms": 19})
+
+    def test_trace_stays_open_after_the_timed_first_frame(self):
+        events = []
+
+        def run(*command, timeout=60):
+            if command[:3] == ("aapt", "dump", "badging"):
+                return "package: name='com.ambient.tv.profilecapture' versionCode='1' versionName='1'"
+            if command[3:6] == ("shell", "am", "start"):
+                events.append("launch")
+                return LAUNCH
+            return "Success"
+
+        @contextmanager
+        def trace(_adb, _package, _output, duration):
+            self.assertGreaterEqual(duration, 67)
+            events.append("trace started")
+            yield
+            events.append("trace finished")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            baseline, candidate, output = root / "baseline.apk", root / "candidate.apk", root / "capture"
+            baseline.write_bytes(b"baseline")
+            candidate.write_bytes(b"candidate")
+            args = ["benchmark_cold_start.py", "--serial", "test", "--activity", ACTIVITY, "--fixture", "test",
+                    "--baseline-apk", str(baseline), "--candidate-apk", str(candidate), "--output", str(output),
+                    "--rounds", "2", "--settle-seconds", "0", "--perfetto", "--trace-tail-seconds", "7"]
+            with (patch.object(sys, "argv", args), patch.object(benchmark_cold_start, "run", run),
+                  patch.object(benchmark_cold_start, "perfetto_trace", trace),
+                  patch.object(benchmark_cold_start.time, "sleep", events.append)):
+                self.assertEqual(benchmark_cold_start.main(), 0)
+            self.assertEqual(events, [0, "trace started", "launch", 7, "trace finished"] * 4)
+            self.assertEqual(json.loads((output / "metadata.json").read_text())["trace_tail_seconds"], 7)
+            result = json.loads((output / "result.json").read_text())
+            self.assertEqual(result["ttid"]["candidate"], {"median_ms": 412, "p95_ms": 412})

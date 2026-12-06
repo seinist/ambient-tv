@@ -55,6 +55,14 @@ class BrowseDiskSelectiveRestoreTest {
         var active = "a"
         val cache = PlexMediaCache()
         cache.configurePersistence(disk) { active }
+
+        cache.restoreLibraryHeaders()
+        assertEquals(sections, cache.librarySections())
+        assertNull(cache.onDeck())
+        assertNull(cache.sectionPreview("small|addedAt:desc|12", Long.MAX_VALUE))
+        assertNull(cache.sectionItems("legacy"))
+        assertNull(cache.children("series", Long.MAX_VALUE))
+
         cache.restoreHome(previewLimit = 12)
 
         assertEquals("preview", cache.sectionPreview("small|addedAt:desc|12", Long.MAX_VALUE)?.single()?.ratingKey)

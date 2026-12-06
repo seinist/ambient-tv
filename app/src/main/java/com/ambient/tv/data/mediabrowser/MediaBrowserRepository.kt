@@ -53,6 +53,7 @@ abstract class MediaBrowserRepository(
 
     init { cache.configurePersistence(disk) { scopes.forProvider(provider) } }
     override suspend fun restoreCache() = cache.restore()
+    override suspend fun restoreLibraryHeaders() = cache.restoreLibraryHeaders()
     override suspend fun restoreHomeCache(previewLimit: Int) = cache.restoreHome(previewLimit)
     override fun refreshCaches() { cache.expire(); collectionMemberships.invalidate() }
     override fun cachedSectionPreview(sectionKey: String, sort: String, limit: Int) = cache.sectionPreview("$sectionKey|$sort|$limit", Long.MAX_VALUE)
