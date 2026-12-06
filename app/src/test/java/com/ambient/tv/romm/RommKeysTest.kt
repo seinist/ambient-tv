@@ -24,6 +24,8 @@ class RommKeysTest {
         assertFalse(RommKeys.sameAddress("http://nas:8080", "http://nas:8081"))
         assertFalse(RommKeys.sameAddress("http://nas", "https://nas"))
         assertFalse(RommKeys.sameAddress("http://nas/romm", "http://nas/"))
+        assertFalse(RommKeys.sameAddress("https://nas/RomM", "https://nas/romm"))
+        assertTrue(RommKeys.sameAddress("https://NAS:443/RomM/api", "https://nas/RomM/"))
         assertFalse(RommKeys.sameAddress("http://other", ""))
     }
 

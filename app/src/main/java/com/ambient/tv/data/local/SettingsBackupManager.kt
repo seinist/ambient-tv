@@ -1347,7 +1347,8 @@ class SettingsBackupManager @Inject constructor(
             }
             connections.rommUsername?.let { name ->
                 // ... and to its account: another user's name would file this account's data under theirs.
-                if (!name.equals(preferences.rommUsername, ignoreCase = true)) preferences.rommAuthMode = ""
+                // Do not retain a credential for a differently spelled account. The server may treat case as identity.
+                if (name != preferences.rommUsername) preferences.rommAuthMode = ""
                 preferences.rommUsername = name
             }
             connections.rommEnabled?.let { preferences.rommEnabled = it }

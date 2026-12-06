@@ -65,7 +65,8 @@ object RommKeys {
     fun sameAddress(a: String, b: String): Boolean {
         val first = normalizeUrl(a) ?: return a.trim() == b.trim()
         val second = normalizeUrl(b) ?: return false
-        return first.toString().trimEnd('/').equals(second.toString().trimEnd('/'), ignoreCase = true)
+        // HttpUrl canonicalizes scheme, host and default port; the endpoint path is case-sensitive.
+        return first == second
     }
 
     /**
