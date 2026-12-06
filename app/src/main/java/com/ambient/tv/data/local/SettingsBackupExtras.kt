@@ -67,6 +67,13 @@ data class PortableSettingsExtras(
     /** Null from old/partial backups keeps the receiver's mouse pointer timeout. */
     val mousePointerHideSeconds: Int? = null,
     val liveTvReminderAutoSwitch: Boolean? = null,
+    /** YouTube live reminders have their own switch and lead time. Null keeps the receiver's. */
+    val youtubeReminderAutoSwitch: Boolean? = null,
+    val youtubeReminderLeadMinutes: Int? = null,
+    /** Reminders row on Home. Null keeps the receiver's. */
+    val liveTvRemindersOnHome: Boolean? = null,
+    /** Jump marks per title (same title keys as the title video settings), as stored JSON. */
+    val playbackBookmarks: String? = null,
     val autoUpdateCheck: Boolean? = null,
     val projectmFavorites: Set<String>? = null,
     /** Remote/keyboard key bindings (action key -> "keyCode:long"). */
@@ -126,4 +133,6 @@ data class ConnectionSettingsExtras(
 @Serializable
 data class CredentialSettingsExtras(
     val gameMetadata: com.ambient.tv.games.metadata.GameMetadataCredentials? = null,
+    /** The user's own fanart.tv key (artwork); never a built-in key. */
+    val fanartApiKey: String? = null,
 )

@@ -84,13 +84,14 @@ internal object CompanionBackupPolicy {
             "nextUpMinimalEnabled", "playerOsdHeaderVisible", "youtubeNextUpStillWatching", "nextUpConfirmationTimeoutSeconds", "accentGestureKey", "smartTubeNextUp", "monogramNextUp",
             "liveTvReminderAutoSwitch", "autoUpdateCheck", "projectmFavorites", "keyBindings", "gamepadSettings", "retroInputSettings", "gameSettings", "gameLibraryOptions", "gameLibraryOverrides", "gameLibraryFolders",
             "viewTransitionStyleKey", "mousePointerHideSeconds",
+            "youtubeReminderAutoSwitch", "youtubeReminderLeadMinutes", "liveTvRemindersOnHome", "playbackBookmarks",
             "gameMetadataOptions", "moonlightStreamProfile", "moonlightLibraryView",
             "moonlightGridColumns", "moonlightListRows", "moonlightSortKey", "moonlightSortDescending",
         ),
         "device" to setOf("imageCacheMb", "cardImages1080", "vlcExperimentalFeaturesEnabled", "vlcHdrGpuEnabled", "projectmHdrVivid"),
         "connections" to setOf("tvheadendHtspPort", "rommEnabled", "rommServerUrl", "rommUsername",
             "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles", "serverNames", "networkIconMode", "wolRetryCounts"),
-        "credentials" to setOf("gameMetadata"),
+        "credentials" to setOf("gameMetadata", "fanartApiKey"),
     )
     /**
      * Classified extras the companion does not transfer: RomM pairs every device on its own (QR
@@ -543,6 +544,14 @@ internal object CompanionBackupPolicy {
             result["extras"] = JsonObject(extras + ("credentials" to JsonObject(
                 credentialGroup + ("gameMetadata" to json.encodeToJsonElement(merged))
             )))
+        }
+        // The user's own fanart.tv key, like the TMDB key: only with credentials.
+        source.extras?.credentials?.fanartApiKey?.takeIf { it.isNotBlank() }?.let { key ->
+            if (overwrite || target.extras?.credentials?.fanartApiKey.isNullOrBlank()) {
+                val extras = (result["extras"] as? JsonObject).orEmpty()
+                val credentialGroup = (extras["credentials"] as? JsonObject).orEmpty()
+                result["extras"] = JsonObject(extras + ("credentials" to JsonObject(credentialGroup + ("fanartApiKey" to JsonPrimitive(key)))))
+            }
         }
         // OpenSubtitles: key and account travel together.
         if (incoming.optional("openSubtitlesApiKey") != null && (overwrite || current.optional("openSubtitlesApiKey") == null)) {

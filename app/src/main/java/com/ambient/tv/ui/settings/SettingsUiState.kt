@@ -734,6 +734,8 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
     tvheadendUsername = if (draft.tvheadendUsername != baseline.tvheadendUsername) draft.tvheadendUsername else stored.tvheadendUsername,
     tvheadendPassword = if (draft.tvheadendPassword != baseline.tvheadendPassword) draft.tvheadendPassword else stored.tvheadendPassword,
     tvheadendStreamProfile = if (draft.tvheadendStreamProfile != baseline.tvheadendStreamProfile) draft.tvheadendStreamProfile else stored.tvheadendStreamProfile,
+    tvheadendShowOnHome = if (draft.tvheadendShowOnHome != baseline.tvheadendShowOnHome) draft.tvheadendShowOnHome else stored.tvheadendShowOnHome,
+    fanartApiKey = if (draft.fanartApiKey != baseline.fanartApiKey) draft.fanartApiKey else stored.fanartApiKey,
     tvheadendDeinterlaceModeKey = if (draft.tvheadendDeinterlaceModeKey != baseline.tvheadendDeinterlaceModeKey) draft.tvheadendDeinterlaceModeKey else stored.tvheadendDeinterlaceModeKey,
     tvheadendDeinterlaceFilterKey = if (draft.tvheadendDeinterlaceFilterKey != baseline.tvheadendDeinterlaceFilterKey) draft.tvheadendDeinterlaceFilterKey else stored.tvheadendDeinterlaceFilterKey,
     tvheadendMpvDeinterlaceFilterKey = if (draft.tvheadendMpvDeinterlaceFilterKey != baseline.tvheadendMpvDeinterlaceFilterKey) draft.tvheadendMpvDeinterlaceFilterKey else stored.tvheadendMpvDeinterlaceFilterKey,

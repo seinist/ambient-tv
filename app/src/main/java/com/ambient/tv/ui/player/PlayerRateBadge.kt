@@ -8,11 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
-import com.ambient.tv.R
 import com.ambient.tv.ui.common.MetaBadge
-import com.ambient.tv.ui.player.backend.VlcPlaybackController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.lifecycle.Lifecycle
@@ -33,22 +29,55 @@ internal fun osdNominalFps(values: List<String>): Double? = values.asSequence()
         ?.substringBeforeLast(' ')?.toDoubleOrNull() }
     .firstOrNull { it.isFinite() && it > 0.0 }
 
-/** Sample only while this OSD badge is composed. Share renderer reads with the stats overlays. */
+/** Common video rates; a measured rate this close to one of them is that rate. */
+private val STANDARD_VIDEO_RATES = doubleArrayOf(23.976, 24.0, 25.0, 29.97, 30.0, 47.952, 48.0, 50.0, 59.94, 60.0, 100.0, 119.88, 120.0)
+
+/** The nearest standard rate within 1.5 %, else null (a measurement that fits no format). */
+internal fun standardVideoRate(measured: Double?): Double? {
+    val fps = measured?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+    return STANDARD_VIDEO_RATES.minByOrNull { kotlin.math.abs(it - fps) }
+        ?.takeIf { kotlin.math.abs(it - fps) <= it * 0.015 }
+}
+
+/**
+ * The video's own frame rate as OSD text, written like the SVP chip ("23.976 fps", "25 fps"):
+ * the nominal rate from the stream, else a measured rate snapped to the standard one.
+ */
+internal fun osdVideoRateLabel(nominalFps: Double?, measuredFps: Double? = null): String? {
+    val rate = nominalFps?.takeIf { it.isFinite() && it > 0.0 } ?: standardVideoRate(measuredFps) ?: return null
+    return com.ambient.tv.ui.player.backend.svpRate(rate) + " fps"
+}
+
+/**
+ * Frame-rate chip of the codec bar. Video shows its own rate (steady, not the live measurement).
+ * While SVP interpolates, the SVP chip takes this slot ("SVP 23.976 → 60"). Audio shows its bitrate.
+ */
 @Composable
 internal fun PlaybackRateBadge(
     hasVideo: Boolean,
     nominalFps: Double? = null,
     audioFallbackBits: Long? = null,
     handle: PlaybackHandle? = BackgroundPlaybackSession.activeHandle(),
+    svp: com.ambient.tv.ui.player.backend.SvpState? = null,
+    /** Precomputed SVP chip text for chromes that receive a label (TVHeadend). */
+    svpLabel: String? = null,
 ) {
+    val svpText = svpLabel ?: com.ambient.tv.ui.player.backend.svpBadgeLabel(svp,
+        compact = com.ambient.tv.ui.mobile.LocalHandheldUi.current)
+    if (hasVideo && svpText != null) {
+        MetaBadge(svpText, emphasized = true)
+        return
+    }
+    val nominal = nominalFps?.takeIf { it.isFinite() && it > 0.0 }
+    // Only measure when the stream does not state its rate (or for the audio bitrate).
+    val measure = !hasVideo || nominal == null
     val source = rememberSharedFrameDropSource()
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     val session = rememberPlaybackDiagnosticsScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var frame by remember(handle, hasVideo, session) { mutableStateOf<FrameDropSample?>(null) }
-    var bitrate by remember(handle, hasVideo, session) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(handle, hasVideo, source, session, lifecycle) {
-        if (handle == null || !session.canSample) return@LaunchedEffect
+    var frame by remember(handle, hasVideo, session, measure) { mutableStateOf<FrameDropSample?>(null) }
+    var bitrate by remember(handle, hasVideo, session, measure) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(handle, hasVideo, source, session, lifecycle, measure) {
+        if (handle == null || !session.canSample || !measure) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             frame = null
             bitrate = null
@@ -77,12 +106,7 @@ internal fun PlaybackRateBadge(
             }
         }
     }
-    val label = if (hasVideo) {
-        val sample = frame
-        if (sample != null) osdFpsLabel(sample.actualFps, sample.estimated || handle is VlcPlaybackController, locale)
-        else nominalFps?.takeIf { it.isFinite() && it > 0.0 }?.let {
-            stringResource(R.string.performance_media_source_fps) + ": " + formatFrameOutputFps(it, locale)
-        }
-    } else formatNerdBitrate(bitrate) ?: formatNerdBitrate(audioFallbackBits)?.let { "≈$it" }
+    val label = if (hasVideo) osdVideoRateLabel(nominal, frame?.actualFps)
+    else formatNerdBitrate(bitrate) ?: formatNerdBitrate(audioFallbackBits)?.let { "≈$it" }
     label?.let { MetaBadge(it) }
 }

@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.outlined.Bedtime as BedtimeOutlined
@@ -851,7 +853,6 @@ fun PlayerIconButton(
     }
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val barInteractive = LocalPlayerBarInteractive.current
-    val acceptsFocus = barInteractive && (enabled || focusWhenDisabled)
     var focused by remember { mutableStateOf(false) }
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
@@ -865,7 +866,15 @@ fun PlayerIconButton(
     val controlKey = if (primary) "play-pause" else label
     val controlRequester = remember { FocusRequester() }
     val controlOwner = remember { Any() }
-    val focusableAction = enabled || focusWhenDisabled
+    // Next/previous (and channel zap) are disabled for a moment while the next item loads.
+    // The remote stays on the pressed button meanwhile, also when the OSD rebuilds for the
+    // new item, so it can be pressed again. Once focus has moved on, it is skipped as before.
+    val skipAction = osd == com.ambient.tv.ui.player.OsdButton.NEXT || osd == com.ambient.tv.ui.player.OsdButton.ZAP ||
+        icon == Icons.Filled.SkipNext || icon == Icons.Filled.SkipPrevious
+    val holdSkipFocus = skipAction && !enabled && barInteractive &&
+        (focused || controlFocus?.isLastButton(controlKey) == true)
+    val acceptsFocus = barInteractive && (enabled || focusWhenDisabled || holdSkipFocus)
+    val focusableAction = enabled || focusWhenDisabled || holdSkipFocus
     androidx.compose.runtime.DisposableEffect(controlFocus, controlKey, focusableAction) {
         if (focusableAction) controlFocus?.register(controlKey, controlRequester, controlOwner)
         onDispose { if (focusableAction) controlFocus?.unregister(controlKey, controlOwner) }
@@ -908,9 +917,9 @@ fun PlayerIconButton(
                 else Modifier.then(if (enabled || focusWhenDisabled) Modifier.activateOnTvKey(onClick = click) else Modifier)
                     .clickable(interactionSource = interactions, indication = null,
                         enabled = acceptsFocus, role = Role.Button, onClick = click))
-            // A disabled action that only stays focusable (focusWhenDisabled) is still disabled
+            // A disabled action that only stays focusable (focusWhenDisabled, held skip) is still disabled
             // for accessibility and tests; its click does nothing.
-            .then(if (!enabled && focusWhenDisabled) Modifier.semantics { disabled() } else Modifier),
+            .then(if (!enabled && (focusWhenDisabled || holdSkipFocus)) Modifier.semantics { disabled() } else Modifier),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

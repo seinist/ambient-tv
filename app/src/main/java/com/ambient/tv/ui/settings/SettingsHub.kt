@@ -175,6 +175,11 @@ internal fun SettingsHub(
     val companionVm: com.ambient.tv.companion.CompanionViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
     SideEffect { companionVm.manager.settingsDirty = dirty; companionVm.manager.saveSettingsBeforeTransfer = onSave }
     DisposableEffect(companionVm) { onDispose { companionVm.manager.settingsDirty = false; companionVm.manager.saveSettingsBeforeTransfer = null } }
+    // A Companion transfer (or its recovery) applied while Settings is open: show the imported
+    // values and never save this screen's older ones over them.
+    val settingsRevision = companionVm.manager.state.collectAsState().value.settingsRevision
+    val openedAtRevision = remember { settingsRevision }
+    LaunchedEffect(settingsRevision) { if (settingsRevision != openedAtRevision) viewModel.reloadAfterExternalImport() }
     val areaFocus = remember { SettingsArea.entries.associateWith { FocusRequester() } }
     val levelContext = androidx.compose.ui.platform.LocalContext.current
     val levelPreferences = remember(levelContext) { com.ambient.tv.ui.player.videoImagePreferences(levelContext) }

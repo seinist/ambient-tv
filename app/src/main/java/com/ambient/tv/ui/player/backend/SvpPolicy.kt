@@ -225,3 +225,78 @@ internal fun mpvSvpInterpolationIntended(
     !decided || waitingForDisplayRate -> true
     else -> inChain && runtimeReason != SvpInactiveReason.FORMAT && runtimeReason != SvpInactiveReason.OVERLOAD
 }
+
+/** Rates closer than this (relative) are the same cadence; mpv and Android report e.g. 59.94 vs 59.94006. */
+internal const val SVP_RATE_HOLD_TOLERANCE = 0.0005
+
+private fun svpFilterParams(filter: String): Map<String, String>? {
+    val body = filter.removePrefix("ambientsvp=").takeIf { it != filter } ?: return null
+    return body.split(':').associate { part ->
+        val i = part.indexOf('=')
+        if (i < 0) part to "" else part.substring(0, i) to part.substring(i + 1)
+    }
+}
+
+/**
+ * Which plex-svp filter to keep in the chain. Replacing the filter destroys its engine, so the
+ * next frames run without interpolation until a new one has warmed up: visible as a stutter.
+ *
+ * [held] stays attached while the plan only *looks* different because its inputs are briefly
+ * unknown ([inputsTransient]: seeking, no video params/geometry/rate yet), or because the same
+ * source or display rate was read through another path with a rounding difference. A real
+ * change (preset, options, other cadence, HDR detected, SVP turned off) uses [fresh].
+ */
+internal fun mpvSvpHeldFilter(held: String?, fresh: String?, inputsTransient: Boolean): String? {
+    if (held == null || fresh == held) return fresh
+    if (fresh == null) return if (inputsTransient) held else null
+    val a = svpFilterParams(held) ?: return fresh
+    val b = svpFilterParams(fresh) ?: return fresh
+    for (key in a.keys + b.keys) {
+        val x = a[key]
+        val y = b[key]
+        if (x == y) continue
+        when (key) {
+            "source", "fps" -> {
+                val xd = x?.toDoubleOrNull() ?: return fresh
+                val yd = y?.toDoubleOrNull() ?: return fresh
+                if (kotlin.math.abs(xd - yd) > maxOf(xd, yd) * SVP_RATE_HOLD_TOLERANCE) return fresh
+            }
+            // Resident admission without known geometry is provisional; keep the running transport.
+            "hwresident" -> if (!inputsTransient) return fresh
+            else -> return fresh
+        }
+    }
+    return held
+}
+
+/**
+ * Process-wide SVP knowledge that outlives one player: the next episode, a NextUp start or
+ * "next" builds a new MPV instance. A quality preset that already held for the same cadence,
+ * size and probe options starts directly at quality instead of light-then-swap (each swap
+ * rebuilds the filter and warms up again). Overload handling still applies and forgets it.
+ */
+internal object SvpSessionMemory {
+    private val qualityPassed = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
+    fun qualityKey(frameTransport: String, options: SvpOptions, sourceFps: Double?, targetFps: Double?,
+                   width: Int?, height: Int?): String? {
+        val source = sourceFps?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+        val target = targetFps?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+        val w = width?.takeIf { it > 0 } ?: return null
+        val h = height?.takeIf { it > 0 } ?: return null
+        return "$frameTransport|${svpProbeOptions(options)}|${"%.2f".format(java.util.Locale.ROOT, source)}" +
+            "|${"%.2f".format(java.util.Locale.ROOT, target)}|${w}x$h"
+    }
+
+    fun qualityHeld(key: String?): Boolean = key != null && key in qualityPassed
+    fun rememberQuality(key: String?) {
+        if (key == null) return
+        synchronized(qualityPassed) {
+            if (qualityPassed.size >= 32) qualityPassed.remove(qualityPassed.first())
+            qualityPassed.add(key)
+        }
+    }
+    fun forgetQuality(key: String?) { if (key != null) qualityPassed.remove(key) }
+
+    internal fun resetForTest() { qualityPassed.clear() }
+}

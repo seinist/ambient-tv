@@ -477,7 +477,7 @@ object BackgroundPlaybackSession {
         subtitlePreferences = videoImagePreferences(context)
         val incomingSubtitleIdentity = metadata.subtitleIdentity()
         val sameLogicalReplacement = current.replacingSource && subtitleReplacementIdentity == incomingSubtitleIdentity
-        if (samePlayback && previousMetadata != null) subtitlePolicy.replaceRenderer(previous, previousMetadata.subtitleTracks)
+        if (samePlayback) subtitlePolicy.replaceRenderer(previous, previousMetadata.subtitleTracks)
         else if (!sameLogicalReplacement) subtitlePolicy = SubtitleSessionPolicy()
         subtitleReplacementIdentity = null
         lastSubtitleCheck = 0L
@@ -530,7 +530,7 @@ object BackgroundPlaybackSession {
         created.applySubtitle(null)
         identity = key
         (created as? VideoPresentationTarget)?.applyVideoPresentation(mutableVideoPresentation.value)
-        if (samePlayback && previousStatus != null && previousMetadata != null) {
+        if (samePlayback && previousStatus != null) {
             // During a renderer hand-off the outgoing decoder may already report zero while the
             // newly created one carries the requested resume time. Preserve that request.
             val previousPositionMs = rendererSwitchPositionMs(previousStatus.positionMs, created.status().positionMs, previousZeroReady)
