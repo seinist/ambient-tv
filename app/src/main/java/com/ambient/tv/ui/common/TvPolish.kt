@@ -1108,13 +1108,14 @@ fun StatePanel(
     centered: Boolean = false,
     phase: com.ambient.tv.notifications.FeedbackPhase? = null,
     actionLoading: Boolean = false,
+    actionModifier: Modifier = Modifier,
 ) {
     // Callers often hand in fillMaxSize/fillMaxWidth for placement; the panel itself only takes
     // the width its text needs and wraps long text at a readable line length.
     Box(modifier, contentAlignment = Alignment.Center) {
         FeedbackContent(
             title = title, body = body, phase = phase, modifier = Modifier.widthIn(max = if (centered) 520.dp else 620.dp), layout = FeedbackLayout.PAGE,
-            actionLabel = actionLabel, onAction = onAction,
+            actionLabel = actionLabel, onAction = onAction, actionModifier = actionModifier,
             secondaryActionLabel = secondaryActionLabel, onSecondaryAction = onSecondaryAction,
             requestActionFocus = onAction != null && actionLabel != null,
             icon = icon, centered = centered, actionLoading = actionLoading,
@@ -1851,7 +1852,7 @@ fun TvActionButton(
         // Surface itself clips its slot. Matching its interaction shape to the frame avoids
         // truncating anti-aliased border pixels at the rounded corners.
         shape = ClickableSurfaceDefaults.shape(shape = buttonShape),
-        modifier = modifier
+        modifier = modifier.panelContentReturn()
             .dialogButtonFocus(visuallyEnabled || focused)
             .sizeIn(minHeight = 48.dp * uiScale)
             .padding(2.dp)
@@ -1931,6 +1932,11 @@ fun TvActionButton(
  *    press wraps, so holding Down does not circle through a short list endlessly.
  * 4. [footerFocus]: D-pad Right with nothing further right jumps to the footer's last button
  *    (Back/Close/Cancel). The footer group should cancel Right exits so the walk stops there.
+ *    [rightBoundaryAction] opts a host into contained horizontal navigation and explicit
+ *    right-edge routing, bypassing the legacy right-to-last-action shortcut.
+ *    [downBoundaryAction] handles a fresh press at the bottom instead of wrapping.
+ *    A fully composed body with wrapping disabled transfers synchronously; lazy callers
+ *    can still retry after layout. Descendant key handlers keep priority.
  * Uses [onKeyEvent], so children that handle Up/Down/Right themselves (open selectors, text
  * fields, steppers) keep priority.
  *
@@ -1952,6 +1958,8 @@ fun Modifier.tvModalFocus(
     allowUpExit: Boolean = false,
     wrapVerticalFocus: Boolean = true,
     wrapOnRepeat: Boolean = true,
+    rightBoundaryAction: (() -> Boolean)? = null,
+    downBoundaryAction: (() -> Boolean)? = null,
 ): Modifier = composed {
     val focusManager = LocalFocusManager.current
     val linearVertical = LocalLinearSettingsFocus.current && !com.ambient.tv.ui.mobile.LocalHandheldUi.current
@@ -2050,9 +2058,29 @@ fun Modifier.tvModalFocus(
             // target (and back). Only an external focus departure cancels an ongoing wrap.
             if (!it.hasFocus && !changingFocus) wrapJob?.cancel()
         }
+        .onPreviewKeyEvent { event ->
+            // A pending boundary move must not run after the user chose another direction,
+            // activated a row, or opened a child popup. Observe even keys consumed by children.
+            if ((rightBoundaryAction != null || downBoundaryAction != null) &&
+                event.type == KeyEventType.KeyDown &&
+                event.key != Key.DirectionUp && event.key != Key.DirectionDown) {
+                wrapJob?.cancel()
+            }
+            false
+        }
         .onKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
             if (wrapping && (event.key == Key.DirectionUp || event.key == Key.DirectionDown)) return@onKeyEvent true
+            if (rightBoundaryAction != null &&
+                (event.key == Key.DirectionRight || event.key == Key.DirectionLeft)) {
+                wrapJob?.cancel()
+                // An explicit panel body owns both lateral edges. Left must not escape
+                // diagonally into the footer or behind the drawer.
+                val right = event.key == Key.DirectionRight
+                if (moveInside(if (right) FocusDirection.Right else FocusDirection.Left) ||
+                    (right && event.nativeKeyEvent.repeatCount == 0 && rightBoundaryAction())) uiSounds?.playFocus()
+                return@onKeyEvent true
+            }
             if (event.key == Key.DirectionRight && footerFocus != null) {
                 if (focusManager.moveFocus(FocusDirection.Right)) {
                     uiSounds?.playFocus()
@@ -2083,7 +2111,16 @@ fun Modifier.tvModalFocus(
                 uiSounds?.playFocus()
                 return@onKeyEvent true
             }
-            val held = !wrapOnRepeat && event.nativeKeyEvent.repeatCount > 0
+            val freshPress = event.nativeKeyEvent.repeatCount == 0
+            // Explicit body-to-footer routing is used by fully composed panel bodies,
+            // not lazy lists. The failed contained search above is already definitive.
+            // Transfer in this key-down, so a following key is handled by the actual
+            // new owner even when Android dispatches both before the next frame.
+            if (downBoundaryAction != null && scrollPastEmptyEdge == null && !wrapVerticalFocus) {
+                if (direction == FocusDirection.Down && freshPress && downBoundaryAction()) uiSounds?.playFocus()
+                return@onKeyEvent true
+            }
+            val held = !wrapOnRepeat && !freshPress
             wrapping = true
             wrapJob = scope.launch {
                 try {
@@ -2104,6 +2141,10 @@ fun Modifier.tvModalFocus(
                             uiSounds?.playFocus()
                             return@launch
                         }
+                    }
+                    if (direction == FocusDirection.Down && downBoundaryAction != null) {
+                        if (freshPress && downBoundaryAction()) uiSounds?.playFocus()
+                        return@launch
                     }
                     if (allowUpExit && direction == FocusDirection.Up && focusUpExit()) return@launch
                     if (!wrapVerticalFocus || held) return@launch

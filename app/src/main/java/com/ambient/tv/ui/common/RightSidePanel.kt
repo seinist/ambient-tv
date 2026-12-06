@@ -61,7 +61,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -228,36 +227,67 @@ fun Modifier.dispatchBackOnRelease(): Modifier = composed {
 /** Scrollbar of the enclosing [RightSidePanel] while its body overflows; null otherwise. */
 internal val LocalRightPanelScrollbarFocus = androidx.compose.runtime.staticCompositionLocalOf<FocusRequester?> { null }
 
-/** The control that Left from the panel scrollbar returns to, see [rightPanelScrollbarReturn]. */
-internal class RightPanelReturnFocus {
-    var target by mutableStateOf<FocusRequester?>(null)
-    var memberFocused = false
+/** Return ownership belongs to one panel body and its actual Android focus window. */
+internal class RightPanelReturnFocus(val view: android.view.View, private val viewport: () -> Long) {
+    private val origin = PanelReturnOrigin<FocusRequester>()
+    private var groupSaved = false
+    fun focused(target: FocusRequester) = origin.focused(target)
+    fun blurred(target: FocusRequester) = origin.blurred(target)
+    fun detached(target: FocusRequester) = origin.detached(target)
+
+    fun capture(group: FocusRequester) {
+        origin.capture(viewport())
+        groupSaved = runCatching { group.saveFocusedChild() }.getOrDefault(false)
+    }
+
+    fun restore(group: FocusRequester): Boolean {
+        val current = viewport()
+        if (!origin.matches(current)) return false
+        if (origin.target(current)?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true) return true
+        return groupSaved && runCatching { group.restoreFocusedChild() }.getOrDefault(false)
+    }
 }
 
 internal val LocalRightPanelReturnFocus = androidx.compose.runtime.staticCompositionLocalOf<RightPanelReturnFocus?> { null }
+
+/** A pinned leading footer action requires its own entry route, not a shortcut to Back. */
+private val LocalPanelLeadingFooter = staticCompositionLocalOf<(() -> Boolean)?> { null }
+
+/** A scroll gesture changes the return viewport: never resurrect a pinned/offscreen lazy row. */
+private fun returnFromPanelScrollbar(holder: RightPanelReturnFocus, group: FocusRequester, unchanged: Boolean): Boolean {
+    if (unchanged && holder.restore(group)) return true
+    return runCatching { group.requestFocus(androidx.compose.ui.focus.FocusDirection.Left) }.getOrDefault(false)
+}
 
 /**
  * Left from the scrollbar would otherwise re-enter the body by geometry and pick whatever lies
  * level with the bar. A control marked with this is restored exactly when it was the last focus.
  */
-fun Modifier.rightPanelScrollbarReturn(): Modifier = composed {
-    val holder = LocalRightPanelReturnFocus.current ?: return@composed Modifier
-    val requester = remember { FocusRequester() }
-    androidx.compose.runtime.DisposableEffect(holder, requester) {
-        onDispose {
-            // Lazy panel rows can leave composition while the scrollbar owns focus.
-            // Never hand Left back to a requester whose node has been detached.
-            if (holder.target === requester) {
-                holder.target = null
-                holder.memberFocused = false
-            }
+private object PanelReturnRegistration : Modifier.Element
+
+fun Modifier.rightPanelScrollbarReturn(): Modifier {
+    // Some composite rows already register an explicit rightmost leaf. Automatic registration
+    // in the common controls must not install a competing requester on that same leaf.
+    if (any { it === PanelReturnRegistration }) return this
+    return then(PanelReturnRegistration).composed {
+        val holder = LocalRightPanelReturnFocus.current ?: return@composed Modifier
+        // Dialogs/popups may inherit the local but own a separate focus window.
+        if (holder.view !== androidx.compose.ui.platform.LocalView.current) return@composed Modifier
+        val requester = remember(holder) { FocusRequester() }
+        androidx.compose.runtime.DisposableEffect(holder, requester) {
+            onDispose { holder.detached(requester) }
+        }
+        Modifier.focusRequester(requester).onFocusChanged {
+            if (it.isFocused) holder.focused(requester) else holder.blurred(requester)
         }
     }
-    focusRequester(requester).onFocusChanged {
-        if (it.isFocused) { holder.memberFocused = true; holder.target = requester }
-        else if (holder.target === requester) holder.memberFocused = false
-    }
 }
+
+/** Common panel controls register their actual leaf, not a geometric approximation. */
+@Composable
+internal fun Modifier.panelContentReturn(): Modifier =
+    if (LocalRightPanelReturnFocus.current != null && !com.ambient.tv.ui.mobile.LocalHandheldUi.current)
+        rightPanelScrollbarReturn() else this
 
 /**
  * Window rows (top, bottom, in px) of the handheld page area: below the status bar, above the
@@ -361,13 +391,9 @@ fun RightSidePanel(
     val scrollState = rememberScrollState()
     val scrollbarContentFocus = remember { FocusRequester() }
     val scrollbarFocus = remember { FocusRequester() }
-    val returnFocus = remember { RightPanelReturnFocus() }
-    // Paging with the scrollbar moves away from the remembered control; Left then enters the
-    // body by position again, so the scrollbar keeps its purpose.
-    LaunchedEffect(scrollState) {
-        androidx.compose.runtime.snapshotFlow { scrollState.value }.collect {
-            if (!returnFocus.memberFocused) returnFocus.target = null
-        }
+    val view = androidx.compose.ui.platform.LocalView.current
+    val returnFocus = remember(view, scrollState) {
+        RightPanelReturnFocus(view) { packScrollGeometry(scrollState.value, scrollState.maxValue) }
     }
     val overflow = scrollable && scrollState.maxValue > 0
     RightSidePanelChrome(
@@ -380,7 +406,9 @@ fun RightSidePanel(
         requestHeaderFocus = requestHeaderFocus,
         scrollToTop = if (scrollable) ({ scrollState.scrollTo(0) }) else null,
         scrollbar = if (overflow) {
-            { OverlayScrollbar(scrollState, Modifier.fillMaxHeight().focusRequester(scrollbarFocus), contentFocus = returnFocus.target ?: scrollbarContentFocus) }
+            { OverlayScrollbar(scrollState, Modifier.fillMaxHeight().focusRequester(scrollbarFocus),
+                contentFocus = scrollbarContentFocus, allowRightExit = footerStart == null,
+                restoreContent = { unchanged -> returnFromPanelScrollbar(returnFocus, scrollbarContentFocus, unchanged) }) }
         } else null,
         canScrollBackward = scrollable && scrollState.canScrollBackward,
         canScrollForward = scrollable && scrollState.canScrollForward,
@@ -388,19 +416,40 @@ fun RightSidePanel(
         onOutsideTap = onOutsideTap,
         retainFocus = retainFocus,
         focusRescue = focusRescue,
+        bodyContentFocus = scrollbarContentFocus,
+        bodyReturnFocus = { returnFocus.restore(scrollbarContentFocus) },
         footerStart = footerStart,
         backWithinPanel = backWithinPanel,
     ) {
+        val enterFooter = LocalPanelLeadingFooter.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
-                .focusRequester(scrollbarContentFocus).focusGroup()
-                // Any unmarked control taking focus ends the marked one's claim on the return.
-                .onFocusEvent { if (it.hasFocus && !returnFocus.memberFocused) returnFocus.target = null }
+                .focusRequester(scrollbarContentFocus)
+                .focusProperties { onExit = { returnFocus.capture(scrollbarContentFocus) } }
+                .focusGroup()
                 .padding(end = if (overflow) 16.dp else 0.dp)
                 .padding(vertical = 12.dp)
-                .then(if (scrollable) Modifier.wrapVerticalScrollFocus(scrollState, focusActionsOnRight = true).verticalScroll(scrollState) else Modifier)
+                .then(when {
+                    scrollable -> Modifier.wrapVerticalScrollFocus(
+                        scrollState, focusActionsOnRight = enterFooter == null,
+                        wrapOnRepeat = enterFooter == null,
+                        wrapVerticalFocus = enterFooter == null,
+                        rightBoundaryAction = enterFooter?.let { enter ->
+                            { (overflow && runCatching { scrollbarFocus.requestFocus() }.getOrDefault(false)) || enter() }
+                        },
+                        downBoundaryAction = enterFooter,
+                    )
+                    // A non-scrollable panel has no attached ScrollState. Do not scroll its
+                    // unmeasured maxValue when moving up from its first item.
+                    enterFooter != null -> Modifier.tvModalFocus(
+                        initialFocus = false, wrapOnRepeat = false, wrapVerticalFocus = false,
+                        rightBoundaryAction = enterFooter, downBoundaryAction = enterFooter,
+                    )
+                    else -> Modifier
+                })
+                .then(if (scrollable) Modifier.verticalScroll(scrollState) else Modifier)
                 .padding(horizontal = 6.dp),
             verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.itemGap),
         ) {
@@ -428,13 +477,11 @@ fun RightSideLazyPanel(
     val scrollbarContentFocus = remember { FocusRequester() }
     val overflow = listState.canScrollForward || listState.canScrollBackward
     val scrollbarFocus = remember { FocusRequester() }
-    val returnFocus = remember { RightPanelReturnFocus() }
-    LaunchedEffect(listState) {
-        androidx.compose.runtime.snapshotFlow {
-            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
-        }.collect {
-            // Paging must return to the new viewport, not scroll back to the old row.
-            if (!returnFocus.memberFocused) returnFocus.target = null
+    val view = androidx.compose.ui.platform.LocalView.current
+    val returnFocus = remember(view, listState) {
+        RightPanelReturnFocus(view) {
+            (listState.firstVisibleItemIndex.toLong() shl 32) or
+                (listState.firstVisibleItemScrollOffset.toLong() and 0xffffffffL)
         }
     }
     RightSidePanelChrome(
@@ -448,7 +495,9 @@ fun RightSideLazyPanel(
         scrollToTop = { listState.scrollToItem(0) },
         scrollToEnd = { listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) },
         scrollbar = if (overflow) {
-            { OverlayLazyScrollbar(listState, Modifier.fillMaxHeight().focusRequester(scrollbarFocus), contentFocus = returnFocus.target ?: scrollbarContentFocus) }
+            { OverlayLazyScrollbar(listState, Modifier.fillMaxHeight().focusRequester(scrollbarFocus),
+                contentFocus = scrollbarContentFocus,
+                restoreContent = { unchanged -> returnFromPanelScrollbar(returnFocus, scrollbarContentFocus, unchanged) }) }
         } else null,
         canScrollBackward = listState.canScrollBackward,
         canScrollForward = listState.canScrollForward,
@@ -457,6 +506,8 @@ fun RightSideLazyPanel(
         retainFocus = true,
         bodyOwnsNavigation = !com.ambient.tv.ui.mobile.LocalHandheldUi.current,
         footerReturnFocus = scrollbarFocus.takeIf { overflow },
+        bodyContentFocus = scrollbarContentFocus,
+        bodyReturnFocus = { returnFocus.restore(scrollbarContentFocus) },
     ) {
         // Rows mark their rightmost control with LocalRightPanelScrollbarFocus so Right reaches the bar.
         androidx.compose.runtime.CompositionLocalProvider(
@@ -471,8 +522,9 @@ fun RightSideLazyPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight()
-                    .focusRequester(scrollbarContentFocus).focusGroup()
-                    .onFocusEvent { if (it.hasFocus && !returnFocus.memberFocused) returnFocus.target = null }
+                    .focusRequester(scrollbarContentFocus)
+                    .focusProperties { onExit = { returnFocus.capture(scrollbarContentFocus) } }
+                    .focusGroup()
                     .padding(end = if (overflow) 16.dp else 0.dp)
                     .padding(vertical = 12.dp),
                 contentPadding = PaddingValues(horizontal = 6.dp),
@@ -503,6 +555,8 @@ private fun RightSidePanelChrome(
     focusRescue: PanelFocusRescue? = null,
     bodyOwnsNavigation: Boolean = false,
     footerReturnFocus: FocusRequester? = null,
+    bodyContentFocus: FocusRequester? = null,
+    bodyReturnFocus: (() -> Boolean)? = null,
     footerStart: (@Composable () -> Unit)? = null,
     backWithinPanel: Boolean = false,
     body: @Composable () -> Unit,
@@ -580,7 +634,8 @@ private fun RightSidePanelChrome(
                 RightSidePanelChrome(title, onBack, Modifier, subtitle, width, closeInsteadOfBack, requestHeaderFocus,
                     scrollToTop, scrollToEnd, scrollbar, canScrollBackward, canScrollForward, header, onOutsideTap = null,
                     retainFocus = retainFocus, focusRescue = focusRescue, bodyOwnsNavigation = bodyOwnsNavigation,
-                    footerReturnFocus = footerReturnFocus, footerStart = footerStart,
+                    footerReturnFocus = footerReturnFocus, bodyContentFocus = bodyContentFocus,
+                    bodyReturnFocus = bodyReturnFocus, footerStart = footerStart,
                     backWithinPanel = backWithinPanel, body = body)
             }
         }
@@ -605,6 +660,24 @@ private fun RightSidePanelChrome(
     val footerFocus = remember { FocusRequester() }
     val footerStartFocus = remember { FocusRequester() }
     val bodyFocus = remember { FocusRequester() }
+    val enterLeadingFooter = remember(footerStartFocus, footerFocus) {
+        {
+            runCatching { footerStartFocus.requestFocus() }.getOrDefault(false) ||
+                runCatching { footerFocus.requestFocus() }.getOrDefault(false)
+        }
+    }
+    fun returnToContent(): Boolean {
+        if (bodyReturnFocus?.invoke() == true) return true
+        val target = bodyContentFocus ?: bodyFocus
+        return runCatching {
+            // A body with viewport-aware memory has already tried its saved child.
+            // Do not restore it a second time after the viewport was invalidated.
+            (bodyReturnFocus == null && target.restoreFocusedChild()) ||
+                target.requestFocus(androidx.compose.ui.focus.FocusDirection.Enter)
+        }.getOrDefault(false)
+    }
+    fun focusFallbackFooter(): Boolean = if (footerStart != null) enterLeadingFooter()
+        else runCatching { footerFocus.requestFocus() }.getOrDefault(false)
     var footerWrapJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var panelHasFocus by remember { mutableStateOf(false) }
     // The drawer's own focus group holding focus (no row inside it) is not a usable selection:
@@ -660,14 +733,16 @@ private fun RightSidePanelChrome(
                         // still needs an actual focusable row, not just the drawer's focus
                         // group. Focusing only panelFocus left the D-pad with no selection.
                         if (!bodyHasFocus && !focusFirstRow() && !panelHasFocus)
-                            runBestEffort { footerFocus.requestFocus() }
+                            focusFallbackFooter()
                         return@retryFocusFor true
                     }
                     if (!panelHasFocus && !parked) parked = parkOnFirstRow()
                     false
                 }
                 if (!placed && !panelHasFocus && windowInfo.isWindowFocused) {
-                    if (!parkOnFirstRow()) runBestEffort { panelFocus.requestFocus() }
+                    if (!parkOnFirstRow() && !(footerStart != null && focusFallbackFooter())) {
+                        runBestEffort { panelFocus.requestFocus() }
+                    }
                 }
             } finally {
                 // Let the stand-in's focus event (possibly delivered a frame later) pass first.
@@ -681,7 +756,7 @@ private fun RightSidePanelChrome(
         // Let a pending rescue place its remembered row first; then fall back to a real row.
         androidx.compose.runtime.withFrameNanos { }
         androidx.compose.runtime.withFrameNanos { }
-        if (drawerSelfFocused && !focusFirstRow()) runBestEffort { footerFocus.requestFocus() }
+        if (drawerSelfFocused && !focusFirstRow()) focusFallbackFooter()
     }
     if (requestHeaderFocus && panelInteractive) {
         LaunchedEffect(requestHeaderFocus, panelInteractive) {
@@ -702,8 +777,8 @@ private fun RightSidePanelChrome(
                 !panelInteractive || bodyHasFocus || rescue.userMoved || focusFirstRow()
             }
             if (!focused && !bodyHasFocus && !rescue.userMoved &&
-                (footerAllowed || focusRescue?.target?.invoke() == null)) {
-                runBestEffort { footerFocus.requestFocus() }
+                (footerStart != null || footerAllowed || focusRescue?.target?.invoke() == null)) {
+                focusFallbackFooter()
             }
         }
     }
@@ -713,6 +788,18 @@ private fun RightSidePanelChrome(
     val panelShape = if (handheld) RoundedCornerShape(topStart = tokens.panelRadius, bottomStart = tokens.panelRadius,
         topEnd = tokens.panelRadius, bottomEnd = tokens.panelRadius)
     else RoundedCornerShape(topStart = tokens.panelRadius, bottomStart = tokens.panelRadius)
+    // A nested drawer owns its own focus regions even when it shares the parent's View.
+    // Do not let its header/footer register as controls in an enclosing panel or browse page.
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalRightPanelReturnFocus provides null,
+        LocalRightPanelScrollbarFocus provides null,
+        LocalPanelLeadingFooter provides null,
+        LocalScrollListActionFocus provides null,
+        LocalScrollListActions provides null,
+        LocalBrowseRightIndexFocus provides null,
+        LocalLazyScrollbarRightTarget provides null,
+        LocalDialogButtonFocus provides null,
+    ) {
     Column(
         modifier = modifier
             .fillWindowHeight(handheldGap = 12.dp)
@@ -769,7 +856,7 @@ private fun RightSidePanelChrome(
             // A lazy body already owns its parking target and wrap coroutine. A second
             // modal handler can move/restore focus while that body recycles its old row.
             // The Chrome's focusFirstRow effect still handles initial focus for both.
-            .then(if (bodyOwnsNavigation) Modifier else Modifier.tvModalFocus(
+            .then(if (bodyOwnsNavigation || (footerStart != null && !handheld)) Modifier else Modifier.tvModalFocus(
                 initialFocus = false, scrollToTop = scrollToTop,
                 footerFocus = footerFocus, scrollToEnd = scrollToEnd))
             // Handheld edge-to-edge: keep header and footer clear of the status and navigation bars.
@@ -815,7 +902,8 @@ private fun RightSidePanelChrome(
         ) {
             // Nested lazy lists route their right-edge shortcut to this panel's own footer.
             androidx.compose.runtime.CompositionLocalProvider(
-                LocalScrollListActionFocus provides footerFocus,
+                LocalScrollListActionFocus provides if (footerStart != null && !handheld) footerStartFocus else footerFocus,
+                LocalPanelLeadingFooter provides if (footerStart != null && !handheld) enterLeadingFooter else null,
                 LocalSettingsPresentation provides SettingsPresentation.Panel,
             ) { body() }
             OverlayEdgeFades(canScrollBackward, canScrollForward)
@@ -846,25 +934,28 @@ private fun RightSidePanelChrome(
                 Box(
                     Modifier.weight(1f)
                         .focusRequester(footerStartFocus)
-                        .onPreviewKeyEvent { event ->
+                        // The selector owns its open popup; only unhandled keys navigate the
+                        // closed footer. Keep each direction local to its actual neighbor.
+                        .onKeyEvent { event ->
+                            if (handheld && event.key == Key.DirectionLeft) {
+                                if (event.type == KeyEventType.KeyDown) returnToContent()
+                                return@onKeyEvent true
+                            }
+                            if (handheld && (event.key == Key.DirectionUp || event.key == Key.DirectionDown)) {
+                                return@onKeyEvent false
+                            }
                             when (event.key) {
-                                Key.DirectionRight -> {
-                                    if (event.type == KeyEventType.KeyDown) runBestEffort { footerFocus.requestFocus() }
-                                    true
-                                }
-                                Key.DirectionLeft -> {
-                                    if (event.type == KeyEventType.KeyDown) {
-                                        // A second Left returns to the last scrolled setting.
-                                        val returned = footerReturnFocus?.let {
-                                            runCatching { it.requestFocus() }.getOrDefault(false)
-                                        } == true
-                                        if (!returned && !bodyFocus.restoreFocusedChild()) bodyFocus.requestFocus()
+                                Key.DirectionRight, Key.DirectionUp -> {
+                                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                                        if (event.key == Key.DirectionRight) runBestEffort { footerFocus.requestFocus() }
+                                        else returnToContent()
                                     }
                                     true
                                 }
+                                Key.DirectionLeft, Key.DirectionDown -> true
                                 else -> false
                             }
-                        },
+                        }.focusGroup(),
                 ) { footerStart() }
             }
             TvActionButton(
@@ -873,6 +964,26 @@ private fun RightSidePanelChrome(
                 modifier = Modifier.focusRequester(footerFocus)
                     .onFocusChanged { if (!it.isFocused) footerWrapJob?.cancel() }
                     .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key != Key.DirectionDown) footerWrapJob?.cancel()
+                        if (footerStart != null && !handheld) {
+                            when (event.key) {
+                                Key.DirectionUp, Key.DirectionLeft -> {
+                                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                                        if (event.key == Key.DirectionUp) returnToContent()
+                                        else if (!runCatching { footerStartFocus.requestFocus() }.getOrDefault(false)) returnToContent()
+                                    }
+                                    return@onPreviewKeyEvent true
+                                }
+                                Key.DirectionRight, Key.DirectionDown -> return@onPreviewKeyEvent true
+                            }
+                        }
+                        // A single-action footer still supports its established lateral
+                        // scrollbar shortcut, but Up goes directly to real content too.
+                        if (!handheld && (event.key == Key.DirectionUp || event.key == Key.DirectionRight)) {
+                            if (event.key == Key.DirectionUp && event.type == KeyEventType.KeyDown &&
+                                event.nativeKeyEvent.repeatCount == 0) returnToContent()
+                            return@onPreviewKeyEvent true
+                        }
                         if (bodyOwnsNavigation && event.key == Key.DirectionDown) {
                             // The lazy body owns vertical wrapping; the footer is outside
                             // that group. Keep its existing Down-to-first-row shortcut.
@@ -886,23 +997,20 @@ private fun RightSidePanelChrome(
                         }
                         if (event.key != Key.DirectionLeft) return@onPreviewKeyEvent false
                         if (event.type == KeyEventType.KeyDown) {
-                            // With two footer controls, Left moves from Back to the selector;
-                            // another Left from the selector returns to the scrolled body.
+                            // Keep the existing handheld leading action and single-action
+                            // lazy list shortcuts reversible.
                             val leadingFocused = footerStart != null &&
                                 runCatching { footerStartFocus.requestFocus() }.getOrDefault(false)
-                            if (!leadingFocused) {
-                                // Keep the lazy panel's list -> scrollbar -> footer route reversible.
-                                // Its nested focus groups cannot reliably restore the bar implicitly.
-                                val returned = footerReturnFocus?.let {
-                                    runCatching { it.requestFocus() }.getOrDefault(false)
-                                } == true
-                                if (!returned && !bodyFocus.restoreFocusedChild()) bodyFocus.requestFocus()
-                            }
+                            val returned = leadingFocused || footerReturnFocus?.let {
+                                runCatching { it.requestFocus() }.getOrDefault(false)
+                            } == true
+                            if (!returned && !bodyFocus.restoreFocusedChild()) bodyFocus.requestFocus()
                         }
                         true
                     },
             )
         }
+    }
     }
 }
 
@@ -928,7 +1036,7 @@ fun RightPanelChoice(
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(LocalUiTokens.current.controlRadius)
     Row(
-        modifier = modifier
+        modifier = modifier.panelContentReturn()
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) uiSounds?.playFocus() }
             .menuFocusMotion(focused, focusedScale = 1.006f)
             .then(if (LocalPlayerChromeState.current != null) Modifier.appOsdControlSurface(
@@ -1014,7 +1122,7 @@ fun RightPanelInfoRow(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused) 1f else 0.78f),
-        modifier = modifier
+        modifier = modifier.panelContentReturn()
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .then(if (LocalPlayerChromeState.current != null) Modifier.appOsdControlSurface(

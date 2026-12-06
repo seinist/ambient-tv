@@ -153,7 +153,7 @@ fun PlayerValueSlider(
     val dragThresholdPx = with(density) { 18.dp.toPx() }
 
     Column(
-        modifier = modifier
+        modifier = modifier.panelContentReturn()
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
             .menuFocusMotion(focused, focusedScale = 1.006f)
@@ -266,7 +266,7 @@ fun PlayerValueSlider(
     val steps = if (step > 0f) ((rangeEnd - rangeStart) / step).roundToInt().coerceAtLeast(0) else 0
 
     Column(
-        modifier = modifier
+        modifier = modifier.panelContentReturn()
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
             .menuFocusMotion(focused, focusedScale = 1.006f)
