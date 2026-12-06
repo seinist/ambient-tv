@@ -269,7 +269,9 @@ class GameLibraryRepository @Inject constructor(
     // browse read can leave the wait queue without acquiring the catalog lock.
     private val queryLock = GameCatalogMeasuredLock(
         enabled = { com.ambient.tv.diagnostics.DiagnosticLog.verbose },
-        emit = { com.ambient.tv.diagnostics.DiagnosticLog.info("game-catalog-lock", it.logFields()) },
+        emit = { com.ambient.tv.diagnostics.DiagnosticLog.log(
+            com.ambient.tv.diagnostics.DiagnosticLevel.INFO, "game-catalog-lock", it.logFields(), deduplicate = false,
+        ) },
     )
     private val queryExecutions = java.util.concurrent.atomic.AtomicLong()
     private var queryConfiguration: QueryConfiguration? = null

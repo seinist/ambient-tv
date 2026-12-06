@@ -14,6 +14,7 @@ internal class GameCatalogMeasuredLock(
     private val nowNanos: () -> Long = System::nanoTime,
     private val reportEvery: Int = 64,
     private val reportAfterNanos: Long = 5_000_000_000L,
+    private val minReportIntervalNanos: Long = 1_000_000_000L,
 ) : ReentrantLock() {
     private val serialized = Timing()
     private val interruptible = Timing()
@@ -24,7 +25,7 @@ internal class GameCatalogMeasuredLock(
     private var waitNanos = 0L
 
     init {
-        require(reportEvery > 0 && reportAfterNanos > 0)
+        require(reportEvery > 0 && reportAfterNanos > 0 && minReportIntervalNanos in 0..reportAfterNanos)
     }
 
     override fun lock() {
@@ -60,7 +61,7 @@ internal class GameCatalogMeasuredLock(
         cancellable = interruptible
         acquiredAt = nowNanos()
         waitNanos = (acquiredAt - before).coerceAtLeast(0L)
-        if (serialized.count == 0 && this.interruptible.count == 0) intervalStarted = before
+        if (serialized.count == 0 && this.interruptible.count == 0) intervalStarted = acquiredAt
     }
 
     override fun unlock() {
@@ -73,8 +74,9 @@ internal class GameCatalogMeasuredLock(
             val end = nowNanos()
             val timing = if (cancellable) interruptible else serialized
             timing.add(waitNanos, (end - acquiredAt).coerceAtLeast(0L))
-            if (serialized.count + interruptible.count >= reportEvery ||
-                end - intervalStarted >= reportAfterNanos) {
+            val interval = end - intervalStarted
+            if ((serialized.count + interruptible.count >= reportEvery && interval >= minReportIntervalNanos) ||
+                interval >= reportAfterNanos) {
                 report = GameCatalogLockReport(serialized.snapshot(), interruptible.snapshot())
                 reset()
             }

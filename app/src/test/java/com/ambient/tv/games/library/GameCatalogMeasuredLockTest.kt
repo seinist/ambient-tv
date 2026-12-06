@@ -13,7 +13,7 @@ class GameCatalogMeasuredLockTest {
         var now = 0L
         var clockCalls = 0
         val reports = mutableListOf<GameCatalogLockReport>()
-        val lock = GameCatalogMeasuredLock({ enabled }, reports::add, { clockCalls++; now }, reportEvery = 2)
+        val lock = GameCatalogMeasuredLock({ enabled }, reports::add, { clockCalls++; now }, reportEvery = 2, minReportIntervalNanos = 0)
         repeat(100) { lock.withLock { lock.withCatalogReadLock { now++ } } }
         assertEquals(0, clockCalls)
         assertTrue(reports.isEmpty())
@@ -37,7 +37,7 @@ class GameCatalogMeasuredLockTest {
         lock = GameCatalogMeasuredLock({ true }, {
             assertFalse(lock.isHeldByCurrentThread)
             reports += it
-        }, { clock.get() }, reportEvery = 2)
+        }, { clock.get() }, reportEvery = 2, minReportIntervalNanos = 0)
         lock.lock()
         val reader = Thread {
             started.countDown()
@@ -59,6 +59,19 @@ class GameCatalogMeasuredLockTest {
         assertEquals(1, reports.single().interruptible.waitOver16ms)
     }
 
+    @Test fun frequentAcquisitionsAggregateWithoutLogFloodAndLowRateReportsAreEventDriven() {
+        var clock = 0L
+        val reports = mutableListOf<GameCatalogLockReport>()
+        val lock = GameCatalogMeasuredLock({ true }, { reports.add(it) }, { clock },
+            reportEvery = 2, reportAfterNanos = 5_000, minReportIntervalNanos = 1_000)
+        repeat(1_000) { lock.withLock { clock++ } }
+        assertEquals(1, reports.size)
+        assertEquals(1_000, reports.single().serialized.count)
+        lock.withCatalogReadLock { clock += 5_000 }
+        assertEquals(2, reports.size)
+        assertEquals(1, reports.last().interruptible.count)
+    }
+
     @Test fun disabledIntervalClearsPartialReportAndCallbackFailureDoesNotLeakOwnership() {
         var enabled = true
         var clock = 0L
@@ -66,7 +79,7 @@ class GameCatalogMeasuredLockTest {
         val lock = GameCatalogMeasuredLock({ enabled }, {
             reports += it
             error("diagnostic writer failed")
-        }, { clock }, reportEvery = 2)
+        }, { clock }, reportEvery = 2, minReportIntervalNanos = 0)
         lock.withLock { clock++ }
         enabled = false
         lock.withLock { clock++ }
