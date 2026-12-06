@@ -8,7 +8,18 @@ internal class BrowseDiskMaintenance {
     @Volatile var pending: Boolean = false
         private set
 
+    private var opened = false
+
+    /** First successful read in this process may discover a previous incomplete prune. */
+    fun onFirstRead(): Boolean {
+        if (opened) return false
+        opened = true
+        pending = true
+        return true
+    }
+
     fun onCommit() {
+        opened = true
         pending = true
     }
 

@@ -51,6 +51,19 @@ class BrowseDiskByteBudgetTest {
         assertEquals(listOf("b:same:0", "b:same:1"), rows())
     }
 
+    @Test fun newProcessFirstReadCanRepairPreviouslyCommittedOverBudgetRows() {
+        repeat(4) { insert("account", "key$it", 0, 100, it.toLong()) }
+        val oldProcess = BrowseDiskMaintenance()
+        oldProcess.onCommit()
+        // The committed rows survive loss of the in-memory maintenance state.
+        val newProcess = BrowseDiskMaintenance()
+        assertTrue(newProcess.onFirstRead())
+        assertEquals(4, rows().size)
+        newProcess.runIfPending { pruneBrowseDiskByteBudget(db, 200L) {} }
+        assertEquals(listOf("account:key2:0", "account:key3:0"), rows())
+        assertFalse(newProcess.onFirstRead())
+    }
+
     @Test fun revokedAdmissionRollsBackCurrentBatch() {
         repeat(3) { insert("account", "key$it", 0, 100, it.toLong()) }
         val original = rows()

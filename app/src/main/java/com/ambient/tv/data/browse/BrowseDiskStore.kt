@@ -147,7 +147,12 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                 (listOf(scope, (System.currentTimeMillis() - RETENTION_MS).toString()) + listOfNotNull(key)).toTypedArray(), null, null, "stamp DESC, key, part ASC").use { cursor ->
                 while (cursor.moveToNext()) parts.getOrPut(cursor.getString(0)) { StringBuilder() }.append(cursor.getString(1))
             }
-            parts.mapValues { it.value.toString() }
+            parts.mapValues { it.value.toString() }.also {
+                // A previous process may have died after committing but before pruning.
+                // Repair on idle after the first actual read, never open the DB eagerly
+                // or hold up a successful cached response with maintenance.
+                if (maintenance.onFirstRead()) signal.trySend(Unit)
+            }
         }.getOrDefault(emptyMap())
     }
 

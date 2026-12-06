@@ -28,6 +28,38 @@ class BrowseDiskMaintenanceTest {
         assertEquals(4, attempts)
     }
 
+    @Test fun firstActualReadSchedulesRepairOnceWithoutAnotherWrite() {
+        val work = BrowseDiskMaintenance()
+        assertFalse(work.pending)
+        assertTrue(work.onFirstRead())
+        assertTrue(work.pending)
+        assertFalse(work.onFirstRead())
+        var attempts = 0
+        work.runIfPending { attempts++ }
+        assertFalse(work.pending)
+        repeat(100) { assertFalse(work.onFirstRead()) }
+        assertEquals(1, attempts)
+        assertFalse(work.pending)
+
+        val nextProcess = BrowseDiskMaintenance()
+        assertTrue(nextProcess.onFirstRead())
+        nextProcess.discardFailedAttempt()
+        assertFalse(nextProcess.onFirstRead())
+        assertFalse(nextProcess.pending)
+        nextProcess.onCommit()
+        assertTrue(nextProcess.pending)
+        assertFalse(nextProcess.onFirstRead())
+    }
+
+    @Test fun firstWriteAlreadySchedulesTheInitialRepair() {
+        val work = BrowseDiskMaintenance()
+        work.onCommit()
+        assertFalse(work.onFirstRead())
+        work.runIfPending {}
+        assertFalse(work.onFirstRead())
+        assertFalse(work.pending)
+    }
+
     @Test fun commitsCoalesceAndPersistentErrorCanBeRetired() {
         val work = BrowseDiskMaintenance()
         repeat(100) { work.onCommit() }
