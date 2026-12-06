@@ -61,6 +61,11 @@ internal class MemoryReclaimRegistry(private val nowMs: () -> Long) {
         }
     }
 
+    fun unregister(owner: Any) = synchronized(lock) {
+        owners.removeAll { it.reference.get().let { target -> target == null || target === owner } }
+        Unit
+    }
+
     fun onTrim(level: Int) {
         val next = ReclaimPressure.fromTrim(level)
         if (next == ReclaimPressure.NONE) return

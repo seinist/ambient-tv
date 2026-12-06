@@ -11,6 +11,7 @@ internal class Media3ShaderResourceCache<K : Any, V : Any>(
     memory: MemoryReclaimRegistry = ProcessMemoryReclaim.registry,
 ) {
     private val generation = AtomicReference(ConcurrentHashMap<K, V>())
+    private val loadLock = Any()
 
     init {
         memory.register(this) { owner, pressure ->
@@ -22,8 +23,10 @@ internal class Media3ShaderResourceCache<K : Any, V : Any>(
         // Current upload callers hold their immutable CPU data. A pressure callback
         // detaches the cache generation without waiting for parsing or GPU upload.
         // An in-flight load can only fill its own retired map.
-        val values = generation.get()
-        return values[key] ?: synchronized(values) {
+        return generation.get()[key] ?: synchronized(loadLock) {
+            // Preserve the original single parser/upload-data producer even across
+            // pressure generations. Trim itself never waits for this monitor.
+            val values = generation.get()
             values[key] ?: load()?.also { values[key] = it }
         }
     }

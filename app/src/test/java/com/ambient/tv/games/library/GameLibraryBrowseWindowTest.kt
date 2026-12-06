@@ -70,4 +70,20 @@ class GameLibraryBrowseWindowTest {
         assertEquals(96, window.retainedCount)
     }
 
+    @Test fun retiredSnapshotDropsInactiveCardsAndRejectsLateUnownedResults() {
+        val memory = com.ambient.tv.ui.performance.MemoryReclaimRegistry { 0L }
+        val window = GameLibraryBrowseWindow((0 until 96).map(::card), memory = memory)
+        val active = window.acquire("4")
+        window.retire()
+        window.retire()
+        assertEquals(1, window.retainedCount)
+        window.install(listOf(card(4), card(200)))
+        assertNotNull(window.current("4"))
+        assertNull(window.current("200"))
+        active.close()
+        assertEquals(0, window.retainedCount)
+        memory.onTrim(80)
+        assertEquals(0, window.retainedCount)
+    }
+
 }

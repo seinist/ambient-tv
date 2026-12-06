@@ -211,6 +211,7 @@ class GameLibraryViewModel @Inject constructor(
                     var published = false
                     browseWindowJob?.cancel()
                     browseWindowJob = null
+                    mutable.value.localBrowseWindow?.retire()
                     loadedGames = null
                     mutable.update {
                         published = it.error == null || (previousReadError != null && it.error == previousReadError)
@@ -267,6 +268,7 @@ class GameLibraryViewModel @Inject constructor(
         } else GameLibraryBrowseWindow(snapshot.initialCards)
         if (cached == null) {
             browseWindowJob?.cancel()
+            mutable.value.localBrowseWindow?.retire()
             browseWindowJob = window?.let { loadBrowseWindows(it, snapshot.revision, snapshot.titleStyle) }
         }
         // The window owns the seed now; retaining it again would defeat LRU retirement.
@@ -291,6 +293,12 @@ class GameLibraryViewModel @Inject constructor(
                 catch (error: Exception) { timber.log.Timber.w(error, "Game search index maintenance unavailable") }
             }
         }
+    }
+
+    override fun onCleared() {
+        browseWindowJob?.cancel()
+        mutable.value.localBrowseWindow?.retire()
+        super.onCleared()
     }
 
     private fun loadBrowseWindows(

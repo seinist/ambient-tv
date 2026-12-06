@@ -61,11 +61,13 @@ class Media3ShaderLutCacheTest {
                 }
             }
             assertTrue(entered.await(5, TimeUnit.SECONDS))
+            // Trim must complete even though parsing is blocked. Required parsing
+            // remains serialized to avoid two large simultaneous CPU allocations.
             registry.onTrim(80)
-            val fresh = Any()
-            assertSame(fresh, cache.getOrLoad("shader") { fresh })
             release.countDown()
             assertSame(old, load.get(5, TimeUnit.SECONDS))
+            val fresh = Any()
+            assertSame(fresh, cache.getOrLoad("shader") { fresh })
             assertSame(fresh, cache.getOrLoad("shader") { error("old generation republished") })
             registry.onTrim(80)
             assertSame(fresh, cache.getOrLoad("shader") { error("duplicate warning evicted active data") })

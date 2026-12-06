@@ -21,6 +21,7 @@ class GameLibraryBrowseWindow internal constructor(
     private val memory: MemoryReclaimRegistry = ProcessMemoryReclaim.registry,
 ) {
     private val lock = Any()
+    private var retired = false
     private val active = LinkedHashMap<String, Int>()
     private val cache = LinkedHashMap<String, GameLibraryBrowseCard>(16, .75f, true)
     private val mutableCards = MutableStateFlow<Map<String, GameLibraryBrowseCard>>(emptyMap())
@@ -66,24 +67,39 @@ class GameLibraryBrowseWindow internal constructor(
     }
 
     internal fun install(cards: List<GameLibraryBrowseCard>) = synchronized(lock) {
-        for (card in cards) cache[card.fileId] = card
-        pruneAndPublish()
+        var changed = false
+        for (card in cards) {
+            if (retired && card.fileId !in active) continue
+            if (cache.put(card.fileId, card) != card) changed = true
+        }
+        pruneAndPublish(changed)
+    }
+
+    /** Retire the exact snapshot, not any active composition's remaining lease. */
+    internal fun retire() {
+        synchronized(lock) {
+            retired = true
+            pruneAndPublish()
+        }
+        memory.unregister(this)
     }
 
     private fun reclaimInactive() = synchronized(lock) { pruneAndPublish() }
 
-    private fun pruneAndPublish() {
-        val limit = memory.current().inactiveLimit(inactiveLimit)
+    private fun pruneAndPublish(changed: Boolean = false) {
+        val limit = if (retired) 0 else memory.current().inactiveLimit(inactiveLimit)
+        var publish = changed
         var inactive = cache.keys.count { it !in active }
         val iterator = cache.entries.iterator()
         while (inactive > limit && iterator.hasNext()) {
             if (iterator.next().key !in active) {
                 iterator.remove()
                 inactive--
+                publish = true
             }
         }
         // LinkedHashMap's access order is private. Published immutable-by-contract copies
         // change only when actual card values/membership change.
-        mutableCards.value = HashMap(cache)
+        if (publish) mutableCards.value = HashMap(cache)
     }
 }
