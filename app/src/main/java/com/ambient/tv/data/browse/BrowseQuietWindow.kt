@@ -2,7 +2,9 @@ package com.ambient.tv.data.browse
 
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +67,8 @@ internal class BrowseQuietWindow(private val nowMs: () -> Long) {
     /** The maximum wait is per pending publication, not restarted by continued input. */
     suspend fun await(quietMs: Long, maxWaitMs: Long) {
         require(quietMs >= 0 && maxWaitMs > 0)
+        currentCoroutineContext().ensureActive()
+        if (!recentlyInteracting(quietMs)) return
         withTimeoutOrNull(maxWaitMs) {
             while (true) {
                 // Read the revision first so an interaction between the condition and

@@ -35,13 +35,11 @@ object BrowseWorkBudget {
     private val foregroundRequests = java.util.concurrent.atomic.AtomicInteger()
 
     fun beginForegroundRequest() {
-        foregroundRequests.incrementAndGet()
-        quietWindow.signal()
+        if (foregroundRequests.incrementAndGet() == 1) quietWindow.signal()
     }
 
     fun endForegroundRequest() {
-        foregroundRequests.decrementAndGet()
-        quietWindow.signal()
+        if (foregroundRequests.decrementAndGet() == 0) quietWindow.signal()
     }
 
     fun onGameOwnershipChanged() = quietWindow.signal()
@@ -101,7 +99,7 @@ object BrowseWorkBudget {
         !com.ambient.tv.ui.gamepad.GameInputRouting.active &&
         !com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active
 
-    fun idle(): Boolean = idleExceptNavigation() && !recentlyInteracting(1_500L)
+    fun idle(): Boolean = foreground && !recentlyInteracting(1_500L) && idleExceptNavigation()
 
     /** Optional work waits on ownership changes, input deadlines, or an explicit promotion. */
     internal suspend fun awaitIdleOr(

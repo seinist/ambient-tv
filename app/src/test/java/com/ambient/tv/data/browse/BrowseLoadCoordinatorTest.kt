@@ -85,6 +85,32 @@ class BrowseLoadCoordinatorTest {
         assertEquals(0, scheduler.inFlightCount)
     }
 
+    @Test fun reprioritizeGrantsAlreadyQueuedWorkWhenReservedSlotIsFree() = runBlocking {
+        val gate = BrowseLoadGate(limit = 2)
+        val active = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val first = async(start = CoroutineStart.UNDISPATCHED) {
+            gate.withPermit({ BrowseLoadPriority.HOME }) {
+                active.complete(Unit)
+                release.await()
+            }
+        }
+        active.await()
+        var priority = BrowseLoadPriority.HOME
+        val queued = async(start = CoroutineStart.UNDISPATCHED) {
+            gate.withPermit({ priority }) { "promoted" }
+        }
+        org.junit.Assert.assertFalse(queued.isCompleted)
+        priority = BrowseLoadPriority.VISIBLE
+        gate.reprioritize()
+        try {
+            assertEquals("promoted", withTimeout(2_000) { queued.await() })
+        } finally {
+            release.complete(Unit)
+            first.await()
+        }
+    }
+
     @Test fun promotedQueuedHomeUsesReservedVisibleSlotWithoutWaitingForRelease() = runBlocking {
         val scheduler = BrowseLoadScheduler(maxConcurrent = 2)
         val started = CompletableDeferred<Unit>()
@@ -114,9 +140,10 @@ class BrowseLoadCoordinatorTest {
 
     @Test fun backgroundResumesOnIdleEventAndRechecksAdmissionAfterQueueing() = runBlocking {
         val idle = MutableStateFlow(true)
+        val firstAdmissionChecked = CompletableDeferred<Unit>()
         val scheduler = BrowseLoadScheduler(
             maxConcurrent = 1,
-            idle = { idle.value },
+            idle = { idle.value.also { firstAdmissionChecked.complete(Unit) } },
             awaitBackgroundAdmission = { priority ->
                 combine(idle, priority) { ready, demand -> ready || demand != BrowseLoadPriority.BACKGROUND }
                     .first { it }
@@ -134,6 +161,7 @@ class BrowseLoadCoordinatorTest {
         val background = async(start = CoroutineStart.UNDISPATCHED) {
             scheduler.load("background", BrowseLoadPriority.BACKGROUND) { "done" }
         }
+        firstAdmissionChecked.await()
         idle.value = false
         release.complete(Unit)
         active.await()

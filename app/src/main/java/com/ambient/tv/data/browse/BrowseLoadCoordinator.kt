@@ -15,6 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -77,9 +78,18 @@ internal class BrowseLoadGate(private val limit: Int) {
 
     private fun grantAvailable() {
         while (active < limit && pending.isNotEmpty()) {
-            val next = pending.filter {
-                it.priority() == BrowseLoadPriority.VISIBLE || lowerPriorityActive < lowerPriorityLimit
-            }.minByOrNull { it.priority().ordinal } ?: break
+            var selected: Waiter? = null
+            var selectedPriority = BrowseLoadPriority.BACKGROUND
+            for (waiter in pending) {
+                val priority = waiter.priority()
+                if (priority != BrowseLoadPriority.VISIBLE && lowerPriorityActive >= lowerPriorityLimit) continue
+                if (selected == null || priority < selectedPriority) {
+                    selected = waiter
+                    selectedPriority = priority
+                    if (priority == BrowseLoadPriority.VISIBLE) break
+                }
+            }
+            val next = selected ?: break
             pending.remove(next)
             next.granted = true
             next.lowerPrioritySlot = next.priority() != BrowseLoadPriority.VISIBLE
@@ -101,7 +111,10 @@ internal class BrowseLoadGate(private val limit: Int) {
 internal class BrowseLoadScheduler(
     maxConcurrent: Int = 4,
     private val idle: () -> Boolean = { true },
-    private val awaitBackgroundAdmission: suspend (StateFlow<BrowseLoadPriority>) -> Unit = {},
+    private val awaitBackgroundAdmission: suspend (StateFlow<BrowseLoadPriority>) -> Unit = { priority ->
+        // Safe default for an injected idle predicate without an idle-event source.
+        priority.first { it != BrowseLoadPriority.BACKGROUND }
+    },
 ) {
     private class Shared(val key: String, initialPriority: BrowseLoadPriority) {
         val priority = MutableStateFlow(initialPriority)

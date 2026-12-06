@@ -45,8 +45,9 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                 while (true) {
                     val next = synchronized(pending) {
                         pending.entries.firstOrNull()?.let { pending.remove(it.key) }
+                            ?: run { flushing.value = false; null }
                     }
-                    if (next == null) { flushing.value = false; break }
+                    if (next == null) break
                     if (!next.valid()) continue
                     try {
                         checkBrowseWriteBudget()
@@ -78,9 +79,9 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                         prune()
                     } catch (_: BrowseWritePaused) {
                         // Back in the foreground: the normal idle wait applies again.
-                        flushing.value = false
                         // Rollback has already restored the old entry. Never overwrite a newer queued snapshot.
                         synchronized(pending) {
+                            if (BrowseWorkBudget.foreground) flushing.value = false
                             if (pending.size < 256) pending.putIfAbsent(next.scope to next.key, next)
                         }
                         signal.trySend(Unit)
@@ -112,8 +113,10 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
      * defers writes, and a process killed in the background would lose the newest display state.
      */
     fun flush() {
-        if (synchronized(pending) { pending.isEmpty() }) return
-        flushing.value = true
+        synchronized(pending) {
+            if (pending.isEmpty()) return
+            flushing.value = true
+        }
         signal.trySend(Unit)
     }
 

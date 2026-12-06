@@ -1,6 +1,8 @@
 package com.ambient.tv.data.browse
 
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -49,6 +51,49 @@ class BrowseQuietWindowTest {
         yield()
         cancelled.cancelAndJoin()
         assertFalse(published)
+    }
+
+    @Test fun admissionReactsToExternalOwnershipAndLocalTransitions() = runBlocking {
+        val budget = BrowseQuietWindow { 1_000L }
+        val externalBusy = MutableStateFlow(true)
+        val promoted = MutableStateFlow(false)
+        var localBusy = true
+        val entered = CompletableDeferred<Unit>()
+        val done = CompletableDeferred<Unit>()
+        val waiter = launch {
+            budget.awaitAdmission(0L, externalBusy, promoted, ready = {
+                entered.complete(Unit)
+                !localBusy && !externalBusy.value
+            })
+            done.complete(Unit)
+        }
+        withTimeout(2_000L) { entered.await() }
+        assertFalse(done.isCompleted)
+        externalBusy.value = false
+        yield()
+        assertFalse(done.isCompleted)
+        localBusy = false
+        budget.signal()
+        withTimeout(2_000L) { waiter.join() }
+        assertTrue(done.isCompleted)
+    }
+
+    @Test fun promotionInterruptsAnOtherwiseBlockedAdmission() = runBlocking {
+        val budget = BrowseQuietWindow { 1_000L }
+        val externalBusy = MutableStateFlow(true)
+        val promoted = MutableStateFlow(false)
+        val entered = CompletableDeferred<Unit>()
+        val waiter = launch {
+            budget.awaitAdmission(0L, externalBusy, promoted, ready = {
+                entered.complete(Unit)
+                false
+            })
+        }
+        withTimeout(2_000L) { entered.await() }
+        assertFalse(waiter.isCompleted)
+        promoted.value = true
+        withTimeout(2_000L) { waiter.join() }
+        assertTrue(waiter.isCompleted)
     }
 
     @Test fun sustainedScrollCannotStarvePublication() = runBlocking {
