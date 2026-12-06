@@ -83,7 +83,7 @@ class FileStore @Inject constructor(
         action()
     }
     internal fun playbackScope(source: FileSource): String? = synchronized(preferences.fileSourceLock) {
-        if (sources().none { it.id == source.id && it.sameLocation(source) }) null else preferences.filePlaybackScopes[source.id]
+        if (sources().none { it.id == source.id && it.sameAccessIdentity(source) }) null else preferences.filePlaybackScopes[source.id]
     }
     fun password(source: FileSource): String = withCurrentSource(source) { tokens.smbPasswordForSource(source.id).orEmpty() }
     fun sshKey(source: FileSource): String = withCurrentSource(source) { tokens.sshKeyForSource(source.id).orEmpty() }
@@ -144,7 +144,7 @@ class FileStore @Inject constructor(
     fun record(entry: FileEntry, position: Long? = null, duration: Long? = null, completed: Boolean? = null,
                expectedSource: FileSource? = null, expectedScope: String? = null) = synchronized(preferences.fileSourceLock) {
         val source = sources().firstOrNull { it.id == entry.sourceId } ?: return@synchronized
-        if (expectedSource != null && !source.sameLocation(expectedSource)) return@synchronized
+        if (expectedSource != null && !source.sameAccessIdentity(expectedSource)) return@synchronized
         reconcileSources()
         val scope = preferences.filePlaybackScopes[entry.sourceId] ?: return@synchronized
         if (expectedScope != null && expectedScope != scope) return@synchronized

@@ -831,10 +831,8 @@ class SettingsBackupManager @Inject constructor(
         val dlnaServers = backup.dlnaServers.map { it.validated() }.distinctBy { it.udn }.take(30)
         synchronized(preferences.fileSourceLock) {
             val previous = preferences.fileSources.associateBy { it.id }
-            fun sameAccount(source: com.ambient.tv.data.files.FileSource) = previous[source.id]?.let { old ->
-                old.kind == source.kind && old.host.equals(source.host, ignoreCase = true) &&
-                    old.port == source.port && old.share == source.share && old.username == source.username
-            } == true
+            fun sameAccount(source: com.ambient.tv.data.files.FileSource) =
+                previous[source.id]?.sameCredentialIdentity(source) == true
             // Keep a local password/key only for the very same share and account when the backup has none.
             val keptIds = fileSources.filter { source ->
                 source.usesPassword && backup.smbPasswords[source.id] == null && sameAccount(source)
@@ -842,8 +840,11 @@ class SettingsBackupManager @Inject constructor(
             val keptKeyIds = fileSources.filter { source ->
                 source.kind == com.ambient.tv.data.files.FileKinds.SFTP && backup.sshKeys[source.id] == null && sameAccount(source)
             }.map { it.id }.toSet()
-            previous.keys.filterNot { it in keptIds }.forEach { tokenStore.setSmbPassword(it, null) }
-            previous.keys.filterNot { it in keptKeyIds }.forEach { tokenStore.setSshKey(it, null) }
+            // New IDs can still have orphaned local secrets from an interrupted older import.
+            // Only a confirmed previous identity is eligible for implicit credential reuse.
+            val affectedIds = previous.keys + fileSources.map { it.id }
+            affectedIds.filterNot { it in keptIds }.forEach { tokenStore.setSmbPassword(it, null) }
+            affectedIds.filterNot { it in keptKeyIds }.forEach { tokenStore.setSshKey(it, null) }
             preferences.fileSources = fileSources
             // Restore the entire source-linked game graph inside the same source lock.
             // A concurrent source edit cannot redirect incoming paths to a different share

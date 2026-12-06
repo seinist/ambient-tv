@@ -188,6 +188,7 @@ internal object CompanionBackupPolicy {
                 // The same address/root is not the same authenticated transport if its
                 // scheme or pinned peer identity differs. Never inherit credentials across it.
                 if (p.text("kind") == "webdav") add("secure")
+                if (p.text("kind") == "smb") addAll(listOf("smbVersion", "encrypt"))
                 if (p.text("kind") in setOf("webdav", "sftp")) add("serverKey")
             }
             "dlnaServers" -> listOf("udn")

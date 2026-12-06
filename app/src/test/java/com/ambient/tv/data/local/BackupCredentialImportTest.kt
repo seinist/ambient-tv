@@ -50,6 +50,62 @@ class BackupCredentialImportTest {
         assertEquals("psk", tokens.wireGuardPresharedKey)
     }
 
+    @Test fun omittedFileCredentialsRequireSameAccessAndTransportIdentity() {
+        val smb = com.ambient.tv.data.files.FileSource(id = "nas", name = "NAS", kind = "smb",
+            host = "nas.local", share = "Games", username = "me", domain = "HOME", encrypt = true)
+        val webdav = smb.copy(kind = "webdav", port = 443, share = "/Games", secure = true,
+            serverKey = "SHA256:" + "a".repeat(43))
+        val sftp = webdav.copy(kind = "sftp", port = 22)
+        val changed = listOf(
+            smb to smb.copy(domain = "OTHER"),
+            smb to smb.copy(guest = true),
+            smb to smb.copy(rootPath = "Other"),
+            smb to smb.copy(encrypt = false),
+            smb to smb.copy(smbVersion = 1, encrypt = false),
+            webdav to webdav.copy(secure = false),
+            webdav to webdav.copy(serverKey = "SHA256:" + "b".repeat(43)),
+            sftp to sftp.copy(serverKey = "SHA256:" + "b".repeat(43)),
+        )
+        for ((old, next) in changed) {
+            val (prefs, tokens, importer) = store()
+            prefs.fileSources = listOf(old)
+            tokens.setSmbPassword(old.id, "local-secret")
+            if (old.kind == "sftp") tokens.setSshKey(old.id, "local-key")
+            val (source, _, exporter) = store()
+            source.fileSources = listOf(next)
+            importer.importJson(exporter.exportJson(includeCredentials = false))
+            assertEquals(next.validated(), prefs.fileSources.single())
+            assertNull("Password followed changed identity: ${next.kind}", tokens.smbPasswordForSource(old.id))
+            assertNull(tokens.sshKeyForSource(old.id))
+        }
+        // Display and WOL-only changes do not discard the receiver's working login.
+        for (old in listOf(smb, webdav, sftp)) {
+            val (prefs, tokens, importer) = store()
+            prefs.fileSources = listOf(old)
+            tokens.setSmbPassword(old.id, "local-secret")
+            if (old.kind == "sftp") tokens.setSshKey(old.id, "local-key")
+            val (source, _, exporter) = store()
+            source.fileSources = listOf(old.copy(name = "Renamed", wolWaitSeconds = 120))
+            importer.importJson(exporter.exportJson(includeCredentials = false))
+            assertEquals("local-secret", tokens.smbPasswordForSource(old.id))
+            if (old.kind == "sftp") assertEquals("local-key", tokens.sshKeyForSource(old.id))
+        }
+    }
+
+    @Test fun newFileSourceIdDoesNotAdoptAnOrphanedLocalSecret() {
+        val (prefs, tokens, importer) = store()
+        val source = com.ambient.tv.data.files.FileSource(id = "orphan", name = "New NAS", kind = "sftp",
+            host = "new.local", port = 22, username = "me")
+        tokens.setSmbPassword(source.id, "orphan-password")
+        tokens.setSshKey(source.id, "orphan-key")
+        val (sender, _, exporter) = store()
+        sender.fileSources = listOf(source)
+        importer.importJson(exporter.exportJson(includeCredentials = false))
+        assertEquals(listOf(source), prefs.fileSources)
+        assertNull(tokens.smbPasswordForSource(source.id))
+        assertNull(tokens.sshKeyForSource(source.id))
+    }
+
     @Test fun importWithCredentialsReplacesThem() {
         val (sourcePrefs, sourceTokens, exporter) = signedIn()
         sourceTokens.setTokenForServer(plex.id, "new-token")

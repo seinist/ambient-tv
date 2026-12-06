@@ -2051,6 +2051,25 @@ class GameLibraryRepositoryQueryTest {
         assertFalse(library.saveMetadata(changedRom, GameMetadata(title = "Wrong source")))
     }
 
+    @Test fun replacedSourceRetiresOldRowsButPreservesNewPortableChoicesBeforeScan() {
+        seed("one")
+        val library = repository()
+        val old = library.metadataTicket("one")!!
+        val source = preferences.fileSources.single()
+        preferences.fileSources = listOf(source.copy(username = "another-account"))
+        preferences.gameLibraryFolders = listOf(root, child)
+        val incoming = GamePortableState("nas", "Games/SNES/one.sfc",
+            title = "Restored title", favorite = true, lastPlayed = 123L,
+            metadata = GameMetadata(title = "Restored metadata"))
+        preferences.gameLibraryOverrides = listOf(incoming)
+        library.reconcile()
+        assertNull(library.game("one"))
+        assertFalse(library.saveMetadata(old, GameMetadata(title = "Retired account")))
+        assertEquals(listOf(incoming), preferences.gameLibraryOverrides)
+        assertTrue(repository().games().isEmpty())
+        assertEquals(listOf(incoming), preferences.gameLibraryOverrides)
+    }
+
     @Test fun pinsAreProtectedAndNegativeLookupsAreFingerprintAndExpiryScoped() {
         seed("one")
         val library = repository()

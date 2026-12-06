@@ -306,13 +306,13 @@ class AppPreferences @Inject constructor(
         set(value) = synchronized(fileSourceLock) {
             val next = value.map { it.validated() }.distinctBy { it.id }.take(50)
             val previous = fileSources.associateBy { it.id }
-            val reusable = next.filter { previous[it.id]?.sameLocation(it) == true }.map { it.id }.toSet()
+            val reusable = next.filter { previous[it.id]?.sameAccessIdentity(it) == true }.map { it.id }.toSet()
             val oldScopes = filePlaybackScopes
             val scopes = next.associate { source -> source.id to (
                 oldScopes[source.id]?.takeIf { source.id in reusable && it.isNotBlank() } ?: UUID.randomUUID().toString()
             ) }
-            // A source ID can survive an edit/import while its NAS/share/root changes. Never
-            // apply the old path's favorite or playback position to a different filesystem.
+            // A source ID can survive an edit/import while its root, principal or peer changes.
+            // Never apply old favorites, resume points or game state to a different access identity.
             val favorites = if (prefs.contains("file_favorites")) runCatching {
                 json.decodeFromString<List<com.ambient.tv.data.files.FileEntry>>(prefs.getString("file_favorites", "[]")!!)
             }.getOrNull()?.filter { it.sourceId in reusable }?.takeLast(300) else null

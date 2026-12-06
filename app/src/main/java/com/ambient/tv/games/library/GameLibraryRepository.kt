@@ -1599,7 +1599,15 @@ class GameLibraryRepository @Inject constructor(
                 // An observed removal retires old tickets even if the SQL repair rolls back.
                 // A later restore of the same folder ID must not revive those tickets.
                 folderEpochs[folderId] = (folderEpochs[folderId] ?: 0L) + 1L
-                removedChoices += existingChoices(writable, "folder_id=? AND source_id=?", arrayOf(folderId, sourceId), configuration, signal)
+                // An incoming backup may already carry portable choices for the replacement
+                // source incarnation. Evict old local rows, not choices still covered by
+                // a current assignment (which may not have been scanned on this device).
+                val remaining = configuration.folders.values.filter { it.sourceId == sourceId }
+                removedChoices += existingChoices(writable, "folder_id=? AND source_id=?",
+                    arrayOf(folderId, sourceId), configuration, signal).filterNot { (source, path) ->
+                    signal?.throwIfCanceled()
+                    remaining.any { folderContains(it, source, path) }
+                }
                 writable.delete("game_entries", "folder_id=? AND source_id=?", arrayOf(folderId, sourceId))
             }
         }
@@ -2023,7 +2031,7 @@ class GameLibraryRepository @Inject constructor(
                 scanContext.ensureActive()
                 val configuration = ensureQueryIndex()
                 if (configuration.folders[folder.id] != folder || folderFingerprint(folder) != folderRevision ||
-                    !sameManualSystems(configuration) || files.sources().none { it.sameLocation(source) && it.id == source.id })
+                    !sameManualSystems(configuration) || files.sources().none { it.sameAccessIdentity(source) && it.id == source.id })
                     throw kotlinx.coroutines.CancellationException("Game folder changed")
                 val writable = db.writableDatabase
                 val ids = ArrayList<String>(batch.size)
@@ -2345,7 +2353,7 @@ class GameLibraryRepository @Inject constructor(
                 // Scanning can outlive removal, source edits or a backup restore. Its old
                 // snapshot must never recreate the removed folder's rows or metadata.
                 if (configuration.folders[folder.id] != folder || folderFingerprint(folder) != folderRevision ||
-                    !sameManualSystems(configuration) || files.sources().none { it.sameLocation(source) && it.id == source.id }) return@catalog false
+                    !sameManualSystems(configuration) || files.sources().none { it.sameAccessIdentity(source) && it.id == source.id }) return@catalog false
                 val writable = db.writableDatabase
                 writable.beginTransaction()
                 try {
@@ -2544,7 +2552,7 @@ class GameLibraryRepository @Inject constructor(
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             queryLock.withLock catalog@ {
                 val configuration = ensureQueryIndex()
-                if (!accepts(ticket) || files.sources().none { it.id == source.id && it.sameLocation(source) })
+                if (!accepts(ticket) || files.sources().none { it.id == source.id && it.sameAccessIdentity(source) })
                     return@catalog false
                 val (title, checksums) = result
                 val verified = checksums.crc32?.let { datNameFromCrc(current.systemId, it) }
