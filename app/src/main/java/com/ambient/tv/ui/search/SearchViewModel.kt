@@ -215,24 +215,32 @@ class SearchViewModel @Inject constructor(
     private var youtubeProbe: Job? = null
     private var searchRevision = 0L
     private var spotifyResultAccount = spotifyRepository.authState.value.accountGeneration
-    private var spotifyRefreshJob: Job? = null
+    private var spotifySearchJob: Job? = null
 
     // This is an in-memory query, not a persistent display namespace. Normal token rotation
     // must not invalidate an otherwise current search result.
     private fun spotifySearchScope() = "global-search"
 
     private suspend fun loadSpotifyResults(query: String, revision: Long, owner: SpotifyBrowseOwner) {
-        spotifyRepository.requireBrowseOwner(owner, ::spotifySearchScope)
-        val result = suspendResult { spotifyRepository.search(query, owner).take(24) }
-        spotifyRepository.publishBrowseOwner(owner, ::spotifySearchScope) {
-            updateForQuery(query, revision) { state ->
-                spotifyResultAccount = owner.accountGeneration
-                result.fold(
-                    onSuccess = { state.copy(spotifyResults = it, spotifyState = SearchSourceState.READY) },
-                    onFailure = { state.copy(spotifyResults = emptyList(), spotifyState = SearchSourceState.ERROR) },
-                )
-            }
-        }
+        loadSpotifySearchForAccount(
+            initial = owner,
+            capture = { spotifyRepository.captureBrowseOwner(::spotifySearchScope) },
+            load = { request ->
+                spotifyRepository.requireBrowseOwner(request, ::spotifySearchScope)
+                spotifyRepository.search(query, request).take(24)
+            },
+            publish = { request, result ->
+                spotifyRepository.publishBrowseOwner(request, ::spotifySearchScope) {
+                    updateForQuery(query, revision) { state ->
+                        spotifyResultAccount = request.accountGeneration
+                        result.fold(
+                            onSuccess = { state.copy(spotifyResults = it, spotifyState = SearchSourceState.READY) },
+                            onFailure = { state.copy(spotifyResults = emptyList(), spotifyState = SearchSourceState.ERROR) },
+                        )
+                    }
+                }
+            },
+        )
     }
 
     init {
@@ -240,7 +248,7 @@ class SearchViewModel @Inject constructor(
             spotifyRepository.authState.collectLatest {
                 val auth = spotifyRepository.authState.value
                 if (auth.authorized && auth.accountGeneration == spotifyResultAccount) return@collectLatest
-                spotifyRefreshJob?.cancel()
+                spotifySearchJob?.cancel()
                 spotifyResultAccount = auth.accountGeneration
                 val state = _uiState.value
                 val shouldReload = auth.authorized && preferences.spotifyEnabled && spotifyRepository.nativeAvailable &&
@@ -250,7 +258,7 @@ class SearchViewModel @Inject constructor(
                 if (shouldReload) {
                     val owner = spotifyRepository.captureBrowseOwner(::spotifySearchScope)
                     val revision = searchRevision
-                    spotifyRefreshJob = viewModelScope.launch { loadSpotifyResults(state.query.trim(), revision, owner) }
+                    spotifySearchJob = viewModelScope.launch { loadSpotifyResults(state.query.trim(), revision, owner) }
                 }
             }
         }
@@ -338,6 +346,7 @@ class SearchViewModel @Inject constructor(
     private fun refreshSources(preserveResults: Boolean) {
         val currentIdentity = currentSourceIdentity()
         if (currentIdentity != resultSourceIdentity) {
+            spotifySearchJob?.cancel()
             searchJob?.cancel()
             searchRevision++
             resultSourceIdentity = currentIdentity
@@ -347,6 +356,7 @@ class SearchViewModel @Inject constructor(
         if (available != _uiState.value.availableSources) {
             val selected = reconcileSearchSources(_uiState.value.selectedSources, _uiState.value.availableSources, available)
             if (selected != _uiState.value.selectedSources) {
+                spotifySearchJob?.cancel()
                 searchJob?.cancel()
                 searchRevision++
             }
@@ -374,6 +384,7 @@ class SearchViewModel @Inject constructor(
 
     fun toggleSource(source: SearchSource) {
         if (source !in _uiState.value.availableSources) return
+        spotifySearchJob?.cancel()
         searchJob?.cancel()
         searchRevision++
         _uiState.update { state -> clearResults(state.copy(selectedSources =
@@ -382,6 +393,7 @@ class SearchViewModel @Inject constructor(
 
     fun selectAllSources() {
         if (_uiState.value.selectedSources == _uiState.value.availableSources) return
+        spotifySearchJob?.cancel()
         searchJob?.cancel()
         searchRevision++
         _uiState.update { state -> clearResults(state.copy(selectedSources = state.availableSources)) }
@@ -391,7 +403,7 @@ class SearchViewModel @Inject constructor(
     private var telegramAnsweredQuery: String? = null
 
     fun onQueryChanged(query: String) {
-        spotifyRefreshJob?.cancel()
+        spotifySearchJob?.cancel()
         searchJob?.cancel()
         searchRevision++
         _uiState.update { clearResults(it.copy(query = query)) }
@@ -433,7 +445,7 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun startSearch(preserveResults: Boolean) {
-        spotifyRefreshJob?.cancel()
+        spotifySearchJob?.cancel()
         refreshSources(preserveResults)
         val state = _uiState.value
         if (state.query.trim().length < MIN_QUERY_LENGTH || state.selectedSources.isEmpty()) return
@@ -643,7 +655,9 @@ class SearchViewModel @Inject constructor(
                     )
                 }
             }
-            if (spotifyOwner != null) launch { loadSpotifyResults(query, revision, spotifyOwner) }
+            if (spotifyOwner != null) {
+                spotifySearchJob = launch { loadSpotifyResults(query, revision, spotifyOwner) }
+            }
             if (radioEnabled) launch {
                 val result = suspendResult { radioRepository.search(query = query, limit = 24).items }
                 updateForQuery(query, revision) { state ->
