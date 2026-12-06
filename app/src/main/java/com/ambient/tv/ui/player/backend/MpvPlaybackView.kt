@@ -187,7 +187,8 @@ fun rememberMpvPlaybackController(
     } else mpvHdrGpuOutputMode(hdrGpu, settings.mpvOutput, hdrFailure)
     val hdrGpuPassthrough = hdrGpu.gpu
     val nativeHdr = !softwareDvAv1 && nativeHdrSurfacePreferred(declaredHdr, displayHdr) && !hdrGpuPassthrough
-    val key = listOf(url, startPositionMs, headers, audioPassthroughEnabled, outputMode, decoderMode, networkCache, nativeHdr, hdrGpuPassthrough, refreshToken)
+    val key = listOf(url, startPositionMs, headers, audioPassthroughEnabled, outputMode, decoderMode, networkCache, nativeHdr, hdrGpuPassthrough, refreshToken,
+        (metadata?.resumeState as? com.ambient.tv.youtube.YouTubePlayback)?.accountStateVersion)
     val controller = remember(metadata?.route, key) {
         runCatching {
             val previous = (BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController)
