@@ -22,6 +22,28 @@ class MoonlightCatalogFlightTest {
         assertEquals(force, moonlightCatalogFlightKey(host, "peer", true, renew = true, strict = true))
     }
 
+    @Test fun renderedSettingsHostCannotActOnReplacementOrDisabledHost() {
+        val lock = Any()
+        var configured = listOf(host.copy())
+        var enabled = true
+        var calls = 0
+        fun act() = withConfiguredMoonlightHost(lock, host, { configured }, { enabled }) {
+            assertTrue(Thread.holdsLock(lock))
+            ++calls
+        }
+        assertEquals(1, act())
+        configured = listOf(host.copy(host = "2001:db8::2"))
+        assertNull(act())
+        configured = listOf(host.copy(name = "Replacement"))
+        assertNull(act())
+        configured = emptyList()
+        assertNull(act())
+        configured = listOf(host)
+        enabled = false
+        assertNull(act())
+        assertEquals(1, calls)
+    }
+
     @Test fun pairingOwnerRejectsChangedProfileEpochAndRemovedHost() {
         val lock = Any()
         val owner = MoonlightPairingOwner(host, 7L)

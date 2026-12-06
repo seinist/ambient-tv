@@ -6,6 +6,17 @@ internal data class MoonlightBrowseOwner(val host: MoonlightHost, val identity: 
         host == currentHost && identity == currentIdentity
 }
 
+/** Settings callbacks carry the rendered profile, not a mutable host ID. */
+internal fun <T> withConfiguredMoonlightHost(
+    lock: Any,
+    host: MoonlightHost,
+    configured: () -> List<MoonlightHost>,
+    enabled: () -> Boolean,
+    action: () -> T,
+): T? = synchronized(lock) {
+    if (!enabled() || configured().none { it == host }) null else action()
+}
+
 /** The PIN belongs to the exact selected profile and its device-local trust epoch. */
 internal data class MoonlightPairingOwner(val host: MoonlightHost, val epoch: Long) {
     fun matches(currentHost: MoonlightHost?, currentEpoch: Long): Boolean =
