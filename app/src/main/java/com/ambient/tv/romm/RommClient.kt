@@ -119,7 +119,7 @@ class RommClient @Inject constructor(
     suspend fun pollDevicePairing(base: HttpUrl, deviceCode: String): RommDevicePoll = io {
         val payload = json.encodeToString(RommDeviceTokenRequest.serializer(), RommDeviceTokenRequest(deviceCode))
         val request = Request.Builder().url(api(base, "auth/device/token")).post(payload.toRequestBody(JSON)).build()
-        http.newCall(request).execute().use { response ->
+        http.newCall(request).useCancellableResponse { response ->
             val text = response.body.string()
             when {
                 response.isSuccessful -> RommDevicePoll.Approved(
@@ -302,7 +302,7 @@ class RommClient @Inject constructor(
         val context = currentCoroutineContext()
         val url = resolve(account.baseUrl, downloadPath) ?: throw IOException("Invalid asset path")
         context.ensureActive()
-        val bytes = http.newCall(get(url).withAuth(account.auth)).execute().use { response ->
+        val bytes = http.newCall(get(url).withAuth(account.auth)).useCancellableResponse { response ->
             check(response, account.auth)
             if (response.code != 200 || response.header("Content-Range") != null)
                 throw IOException("Partial asset response")
@@ -402,7 +402,7 @@ class RommClient @Inject constructor(
         }
     }
 
-    private fun collectionRoms(account: RommAccount, id: Long, romIds: Collection<Long>, adding: Boolean): RommCollection {
+    private suspend fun collectionRoms(account: RommAccount, id: Long, romIds: Collection<Long>, adding: Boolean): RommCollection {
         val payload = romIds.joinToString(",", "{\"rom_ids\":[", "]}").toRequestBody(JSON)
         val builder = Request.Builder().url(api(account.baseUrl, "collections/$id/roms"))
         val request = if (adding) builder.post(payload).build() else builder.delete(payload).build()
@@ -422,7 +422,7 @@ class RommClient @Inject constructor(
                                  expected: Long?, onProgress: (Float?) -> Unit) {
         target.parentFile?.mkdirs()
         try {
-            transfers.newCall(get(url).withAuth(account.auth)).execute().use { response ->
+            transfers.newCall(get(url).withAuth(account.auth)).useCancellableResponse { response ->
                 check(response, account.auth)
                 if (response.code == 202) throw IOException("RomM is still preparing this file")
                 val total = rommTransferLength(response.body.contentLength(), expected, maxBytes)
@@ -439,13 +439,17 @@ class RommClient @Inject constructor(
         }
     }
 
-    private fun execute(client: OkHttpClient, request: Request, auth: RommAuth?): String {
+    private suspend fun execute(client: OkHttpClient, request: Request, auth: RommAuth?): String {
         val call = client.newCall(if (auth != null) request.withAuth(auth) else request)
-        call.execute().use { response ->
+        return call.useCancellableResponse { response ->
             check(response, auth)
-            return response.body.string()
+            response.body.string()
         }
     }
+
+    /** Keep cancellation attached until the response body has been consumed and closed. */
+    private suspend fun <T> okhttp3.Call.useCancellableResponse(block: suspend (Response) -> T): T =
+        withRommCallCancellation(::cancel) { execute().use { block(it) } }
 
     private fun check(response: Response, auth: RommAuth?) {
         if (response.isSuccessful) return
