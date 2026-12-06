@@ -484,7 +484,7 @@ internal fun mpvUpscalerAfterHeavyFailure(
     saveImageDefaults: Boolean = false,
 ): MpvUpscalerBackoff? {
     val current = live.normalized()
-    if (!mpvHeavyLumaUpscaler(current.scaler)) return null
+    if (!mpvHeavyLumaUpscaler(current.scaler) && !current.scaler.startsWith("ewa_")) return null
     val nextLive = current.copy(scaler = MPV_UPSCALER_FALLBACK).normalized()
     val saved = stored.normalized()
     val persist = saveImageDefaults

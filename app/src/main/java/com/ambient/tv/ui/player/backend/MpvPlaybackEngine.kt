@@ -1811,7 +1811,8 @@ internal class MpvPlaybackEngine(
         val fastSample = svpAtStart || mpvFastRenderSample(
             deinterlaceEnabled = deinterlaceRequested,
             deinterlaceFilter = deinterlaceFilterKey,
-            heavyScalerLoaded = mpvHeavyScalerLoaded(effective.scaler, loadedShaderKeys),
+            // EWA kernels are built-in but as heavy as a shader upscaler: same short check.
+            heavyScalerLoaded = mpvHeavyScalerLoaded(effective.scaler, loadedShaderKeys) || effective.scaler.startsWith("ewa_"),
         )
         val warmup = if (svpAtStart) MPV_SVP_WARMUP_SECONDS else mpvRenderWarmupSeconds(fastSample)
         val sampleSeconds = mpvRenderSampleSeconds(fastSample, videoImagePreferences(context).frameDropTestSeconds)
@@ -2056,7 +2057,8 @@ internal class MpvPlaybackEngine(
             allowDeinterlacePersist = !reduced,
             liveImage = imageOptions,
             storedImage = preferences.mpvImageOptions,
-            heavyScalerLoaded = mpvHeavyScalerLoaded(effective.scaler, loadedShaderKeys),
+            // An overloaded EWA kernel steps to Lanczos like a heavy shader upscaler.
+            heavyScalerLoaded = mpvHeavyScalerLoaded(effective.scaler, loadedShaderKeys) || effective.scaler.startsWith("ewa_"),
             saveImageDefaults = saveImageDefaults && !reduced,
         )
     }
