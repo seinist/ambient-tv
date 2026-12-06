@@ -123,7 +123,7 @@ internal class YouTubeRendererAudit(private val instrumentation: Instrumentation
                     if (state.loading || session.replacingSource || session.backend != backend ||
                         !session.playing || session.status.ended || !metadata.hasVideo ||
                         metadata.source != "youtube" || metadata.mediaId != playback.videoId ||
-                        playback.startupStartedNs <= 0L || !BackgroundPlaybackSession.owns(handle) ||
+                        playback.startupStartedNs == 0L || !BackgroundPlaybackSession.owns(handle) ||
                         !view.isAttachedToWindow || !view.isShown || view.rootView !== activity.window.decorView ||
                         view.width <= 0 || view.height <= 0 || !surface.isValid || VideoFrameHold.frame != null) {
                         return@awaitYouTubeStartupSurfaceMotion null
