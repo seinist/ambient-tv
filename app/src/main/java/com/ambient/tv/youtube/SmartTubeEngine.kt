@@ -662,10 +662,12 @@ class SmartTubeEngine @Inject constructor(
     }
 
     suspend fun metadata(videoId: String, forceRefresh: Boolean = false): YouTubeMetadata {
-        YouTubeLocalProgress.awaitReady()
         if (forceRefresh) playbackMetadata.invalidate(videoId)
         val generation = playbackMetadata.generation
-        playbackMetadata.get(videoId)?.let { return it }
+        playbackMetadata.get(videoId)?.let {
+            YouTubeLocalProgress.awaitReady()
+            return it
+        }
         // A post-reconnect request must not join work started against the old connection/account.
         val requestKey = "$generation:$videoId"
         val gate = CompletableDeferred<Result<YouTubeMetadata>?>()
@@ -674,12 +676,18 @@ class SmartTubeEngine @Inject constructor(
         // failure, so start (or join) a fresh request instead of inheriting the cancellation.
         if (existing != null) return existing.await()?.getOrThrow() ?: metadata(videoId)
         return try {
-            val value = io {
-                playbackMetadata.get(videoId)?.let { return@io it }
+            val value = withContext(Dispatchers.IO) {
+                playbackMetadata.get(videoId)?.let {
+                    YouTubeLocalProgress.awaitReady()
+                    return@withContext it
+                }
                 val media = service("getMediaItemService")
                 val started = System.nanoTime()
                 val meta = media.call("getMetadata", videoId)
                     ?: throw IllegalStateException(context.getString(com.ambient.tv.R.string.youtube_metadata_failed))
+                // Mapping suggestions can update local watch progress; only the request is independent.
+                YouTubeLocalProgress.awaitReady()
+                ensureActive()
                 mapMetadata(meta, videoId).also {
                     playbackMetadata.put(it, generation)
                     com.ambient.tv.ui.player.logPlaybackStartup("youtube", "metadata_ready", started)
@@ -719,15 +727,7 @@ class SmartTubeEngine @Inject constructor(
         val cached = playbackMetadata.get(videoId)
         return prepareYouTubePlayback(cached,
             loadMetadata = { com.ambient.tv.util.suspendResult { metadata(videoId) }.getOrNull() },
-            loadStream = {
-                // Network resolution overlaps local SQL priming; resume is still canonical.
-                val stream = resolvePlaybackStream(videoId, isTrailer, started, forceRefresh)
-                val progressStarted = System.nanoTime()
-                YouTubeLocalProgress.awaitReady()
-                com.ambient.tv.ui.player.logPlaybackStartup("youtube", "progress_ready", started,
-                    "stage_ms=${(System.nanoTime() - progressStarted) / 1_000_000}")
-                stream
-            },
+            loadStream = { resolvePlaybackStream(videoId, isTrailer, started, forceRefresh) },
         ).also {
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "prepared", started, "cached_metadata=${cached != null}")
         }
@@ -735,14 +735,14 @@ class SmartTubeEngine @Inject constructor(
 
     private suspend fun resolvePlaybackStream(
         videoId: String, isTrailer: Boolean, started: Long, forceRefresh: Boolean,
-    ): YouTubePlayback = io {
+    ): YouTubePlayback = withContext(Dispatchers.IO) {
+        // Format lookup and manifest construction are independent of local SQL priming.
         val serviceStarted = System.nanoTime()
         val media = service("getMediaItemService")
         com.ambient.tv.ui.player.logPlaybackStartup("youtube", "service_ready", started,
             "stage_ms=${(System.nanoTime() - serviceStarted) / 1_000_000}")
         val candidate = loadPlayableFormatInfo(media, videoId, isTrailer, started, forceRefresh = forceRefresh)
         val info = candidate.info
-        synchronized(playbackFormatInfos) { playbackFormatInfos[videoId] = info }
         if (info.callBool("isLiveOffline") == true) {
             throw YouTubeLiveOfflineException(YouTubeLiveEvent(
                 info.callString("getTitle").orEmpty(),
@@ -758,9 +758,6 @@ class SmartTubeEngine @Inject constructor(
         val hls = candidate.hls
         val lengthSeconds = candidate.lengthSeconds
         val isLive = candidate.live
-        // Playback clocks of active broadcasts are sliding-window positions, never saved VOD
-        // resume points. Discard values written by earlier versions when live is identified.
-        if (isLive) YouTubeLocalProgress.discardLive(videoId)
         val formats = candidate.formats
         val direct = candidate.direct
         val vodPolicy = youtubeVodStreamPolicy(isEmulator = isProbablyEmulator())
@@ -823,6 +820,16 @@ class SmartTubeEngine @Inject constructor(
         ).also {
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "stream_ready", started,
                 "live=$isLive renderer=${renderer.key} kind=${mimeType ?: "direct"} mpd_deferred=$deferMpd adaptive_pair=${adaptivePair != null} progressive_fallback=${direct != null}")
+            // Commit local state only after priming and a cancellation check. The UI cannot
+            // consume a source or resume point before this barrier completes.
+            val progressStarted = System.nanoTime()
+            YouTubeLocalProgress.awaitReady()
+            ensureActive()
+            synchronized(playbackFormatInfos) { playbackFormatInfos[videoId] = info }
+            // Active broadcasts have a sliding clock, not a saved VOD resume position.
+            if (isLive) YouTubeLocalProgress.discardLive(videoId)
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "progress_ready", started,
+                "stage_ms=${(System.nanoTime() - progressStarted) / 1_000_000}")
         }
     }
 
