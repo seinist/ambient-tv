@@ -65,26 +65,26 @@ Status vocabulary: OPEN; IMPLEMENTED (commit and active path); HOST-TESTED; CI-V
 
 | Finding | Owner | Current disposition | Implementation / tests / measurements |
 |---|---|---|---|
-| F01 | P03 | PARTIAL — compact projection and explicit activation; HOST-TESTED query parity | 4255e713 + 66569acb + 77c541fb; bounded viewport/windowing OPEN |
+| F01 | P03 | IMPLEMENTED bounded artwork hydration and off-Main navigation; isolated HOST-TESTED; Android/device OPEN | 1977c7f3, 62958b60, c2e03fff, fc8dac97, c1acf117, 5bfd68e1; full identity index remains O(n) |
 | F02 | P03 | IMPLEMENTED selective substring candidate; isolated HOST-TESTED; Android/device OPEN | 1bbcaf87 + 57399283 |
-| F03 | P03 | PARTIAL — interruptible read ownership and obsolete query cancellation; isolated HOST-TESTED | 61bd91b7 + 969294f6; lock hold/contention and Android validation OPEN |
+| F03 | P03 | PARTIAL — cancellable reads, shorter membership queries, opt-in lock measurements; isolated HOST-TESTED | 61bd91b7, 969294f6, 57399283, e8a1992e, 140061c4, 30c7b1d1; actual Android scan/rebuild contention OPEN |
 | F04 | P01/P02 | IMPLEMENTED; isolated HOST-TESTED (agent report); CI/device OPEN | 7e42874e + 08db6b5f |
-| F05 | P07 | OPEN — source observation | Not started |
+| F05 | P07 | IMPLEMENTED; isolated HOST-TESTED and independent source review (agent reports); physical/CI OPEN | Agent 3 P07 report; Agent 2 independent review |
 | F06 | P06 | IMPLEMENTED; isolated HOST-TESTED (agent report); CI/device OPEN | 7fed7fe2 + bb067eae |
 | F07 | P07/P08 | IMPLEMENTED; HOST-TESTED (selection algorithm); device/CI OPEN | dea67812 + f8143978; see batch below |
-| F08 | P11 | OPEN — source observation | Not started |
-| F09 | P02/P06/P07 | PARTIAL — VLC track presence implemented; shared telemetry OPEN | 6a6f9bb3; see agent report |
+| F08 | P11 | PARTIAL — event-driven EPG and package admission implemented (agent report); startup/device OPEN | 7168025e, 286b00ba, 69f089fd; Agent 2 continuing |
+| F09 | P02/P06/P07 | PARTIAL — VLC/MPV/Media3 demanded counter sharing, Moonlight presentation and native timing caps implemented; CI/device OPEN | 6a6f9bb3, be99743e, 3c7d9ca9, dfb3889d, 2265555b; agent reports and reviews |
 
 | Package | Owner role | Initial status |
 |---|---|---|
 | P00 | coordinator/baseline | OPEN |
 | P01 | admission | OPEN |
 | P02 | UI/input | OPEN |
-| P03 | catalog | IN PROGRESS; F02 implemented, F01/F03 partial |
+| P03 | catalog | IN PROGRESS; F01/F02 implemented, F03 partial; independent/CI/device gates open |
 | P04 | local gaming | OPEN |
-| P05 | GPU ownership | OPEN |
-| P06 | video | OPEN |
-| P07 | Moonlight | OPEN |
+| P05 | GPU ownership | Agent 4 assigned slice externally blocked on qualification; broader P05/P10 gates OPEN |
+| P06 | video | Agent 4 assigned slice externally blocked on qualification; broader final gates OPEN |
+| P07 | Moonlight | Assigned source implementation externally blocked on qualification; agent 3 report and independent reviews recorded; shared/final gates OPEN |
 | P08 | network/providers | OPEN |
 | P09 | audio | OPEN |
 | P10 | memory/lifecycle | OPEN |
@@ -194,3 +194,19 @@ Agent-reported interim evidence (not independent coordinator test execution):
 - Host execution: exact Git blobs `c1caf0ec7c42ed6ae2bd9a9a758f68664eaa8796` (cache), `34c30277a7a7a8a3ebee264af77bbf2a75b55936` (index), `29ff3d23a982df52281fa34399abf20b17438ff7` (card) reconstructed, hash-verified and compiled with kotlinc + JVM coroutines; minimal domain/revision/artwork stubs. 185,002 assertions passed: 100,000 identities, 1,000 randomized initial-window selections, 30,000 randomized lease transitions, idempotent close, duplicate compositions, demand membership, LRU cap, pinned cards and revision identity. This is not Compose/device/Android SQL execution or measured peak memory.
 - Main integration [7c1f8c4e](https://github.com/seinist/ambient-tv/commit/7c1f8c4e) has parents 9d47783d and main 7ecd436f (#771). Exact recursive tree reconciliation of 51 main paths; 47 non-overlapping main changes copied by blob, four overlapping Kotlin files reconciled (18 hunks across AppPreferences, MPV controller, MPV engine and VLC view). VLC startup picture trace inserted ahead of runtimeStats without replacing the programme counter snapshot path. Non-force expected-head update; GitHub confirmed mergeable=true. Independent Agent 4 integration review requested. No PR merge performed.
 - Remaining: independent review of F01/F02, exact-head Android/CI and actual device validation of A–Z/focus, cover loading and first viewport, lock contention/hold-time, migration I/O and low-end memory. Full final CI and physical V02/V03/V04/V11/V14 remain open. No P03 or programme completion decision.
+
+
+### F03/P03 — folder membership query plans, lock measurement and off-Main navigation
+
+- [e8a1992e](https://github.com/seinist/ambient-tv/commit/e8a1992e): exact counts over unique folder membership (including overlapping assignments) and eligible display rows. Unfiltered counts use the existing membership PK first; filtered counts use at most two bounded 2,048-row covering-index probes to select membership-first for a small folder/popular system, otherwise retain original system-filtered EXISTS. No new schema or result limit. Missing cover/backdrop/title predicates retain semantics. Sidebar uses signal-aware browseSystemIds and rechecks caller activity before publishing. [140061c4](https://github.com/seinist/ambient-tv/commit/140061c4) also avoids re-enumerating configured source IDs for every folder.
+- Host SQLite 3.46.1: extracted committed gameFolderCountSql function compiled with kotlinc; 160 generated legacy/candidate SQL pairs verified against independently computed expected counts (100k display candidates, overlap, missing projections, absent/rare systems, literal injection-shaped folder ID, artwork kinds). Actual projection index shapes, reduced ancillary tables; warm synthetic fixture, not full Android schema/runtime. Seven alternating pairs (median ms, including bounded selection probes): 1k-member folder/all games 34.170→0.732; same folder/common system 12.768→1.680; missing artwork/common system 14.221→2.198; 100k-member folder/all games 46.121→25.445. Rare system falls back with probe overhead 0.005→0.034 ms; large filtered missing-artwork falls back 43.109→48.161 ms (includes host noise). No general non-regression claim.
+- Controlled host contention experiment, shared SQLite connection under an exclusive Python thread lock, 40 alternating pairs with a waiting mutation. Same 100k fixture, 1k-member folder/common system missing-artwork query. Query lock hold median/p95 14.717/17.069→1.990/2.778 ms; waiting mutation median/p95 14.800/17.407→2.062/2.842 ms. This measures a specific synthetic workload with actual threads/SQL, not Android queryLock, NAS or complete scan. Atomic final scan/rebuild transaction semantics retained; splitting publication without a validated coherent snapshot would be unsafe.
+- [140061c4](https://github.com/seinist/ambient-tv/commit/140061c4), [30c7b1d1](https://github.com/seinist/ambient-tv/commit/30c7b1d1): detailed diagnostic log tag `game-catalog-lock` observes successful outermost serialized/interruptible ownership, wait/hold totals/maxima and >=16ms counts. No clock sampling with detailed logs disabled; nested ownership counted once, cancelled queued reads never count as acquisitions. No periodic task, report at 64 operations and at least 1s or after 5s on next completed operation; callback outside lock, no user identifiers. Exact blobs `01a69d9ed52c5b9ccc398673631113d6da78845a`, `33af2e92509569e65c0509df91a0dd97ecf17ae2` verified and compiled with kotlinc -Werror. PASS 5,200 assertions/400 groups incl 200 genuinely queued contention and cancellation scenarios, disabled clocks, reentrancy, rate cap, failed diagnostic sink. Android production lock logs and actual scan/rebuild hold/peak heap still OPEN.
+- [c1acf117](https://github.com/seinist/ambient-tv/commit/c1acf117), [5bfd68e1](https://github.com/seinist/ambient-tv/commit/5bfd68e1): scan-order retention, ordered IDs, ID-position lookup, first-occurrence alphabet and primitive median cover ratio prepared on Dispatchers.Default, obsolete selection rechecked before publication; cached view changes reuse exact prepared index. Local Compose consumes prepared indices directly, remote callers retain fallback path; no structural equality of the prepared index on Main. Exact helper blob `021b2d1553bb6c5ab740181642f6e40be933f46f` and domain blob `01a30d81955485451d695954fff699c67c306551` verified, kotlinc -Werror + JVM PASS 5,071 assertions (duplicate IDs, Unicode initial buckets, special Float values, empty/100k inputs, cancellation checkpoint; cover fallback stub). Synthetic 100k aggregate preparation warmed median 21.893→11.634 ms, not UI/device measurement. Full identity index O(n), row-mode grouping and remaining Compose list comparisons not eliminated. Repository regression tests committed but not Android-executed.
+
+### P00/P12 agent evidence reconciliation (not coordinator-executed tests)
+
+- Agent 3: P07 assigned implementation dispositioned; BLOCKED_EXTERNAL at 5b0999b7 for Android/native/Sunshine/device measurements. Independent Agent 2 motion/input/presentation review no actionable findings. Agent 4 independent cross-review of audio focus/queue generation and owner-idle waits at 839150f7 found no actionable issue, executed 1,402 isolated assertions with exact focus/idle blobs. Agent 3 reports additional 8,100 host assertions for audio/idle. Preserve native leases and actual generation/renderer cleanup. No P07 hardware closure.
+- Agent 4: independent #771 main reconciliation reviewed; 511d14a0 fixed VLC startup displayed-picture read epoch/owner race (agent reports 768 isolated host assertions); assigned P05/P06 renderer/native slice BLOCKED_EXTERNAL at 839150f7. Earlier 20 implementation commits, native timing caps and resident/GPU optimizations require actual Rust/Android/Vulkan CI and V06/V07/V09/V12/V14 evidence. No speculative quality/synchronization reductions. Shared P10 memory interface remains OPEN.
+- Agent 2: P01/P11 continues, typed session/pressure admission, supplementary scan lane events, idle-gated geometry/package work and event-driven EPG slice; agent reports 9,000 assertions in last documented checkpoint. F01/F02 independent review still requested. #532 and #768 remain separate open integrations; no unauthorized merge.
+- Local coordinator environment rechecked: git ls-remote still DNS failure, kotlinc available, Gradle/adb/Android SDK/device not available. Mandatory CI and physical acceptance remain OPEN. P00/P12 and overall programme IN_PROGRESS.
