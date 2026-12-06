@@ -2,6 +2,9 @@ package com.ambient.tv.youtube
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.net.Proxy
+import java.io.IOException
+import okhttp3.Protocol
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.OkHttpClient
@@ -76,5 +79,39 @@ class RelayStartupTransportTest {
         assertEquals(0L, association.active(first + 3))
         association.note(first + 4)
         assertEquals(0L, association.active(first + 5))
+    }
+
+    @Test fun `overlapping connection attempts retain independent timings`() {
+        var clock = 1_000_000L
+        val events = mutableListOf<Pair<String, String>>()
+        val trace = RelayStartupRequestTrace(1L, 2L, false, 2, 100L)
+        val listener = RelayStartupEventListener(trace, now = { clock }) { stage, facts ->
+            events += stage to facts
+        }
+        val call = OkHttpClient().newCall(Request.Builder().url("http://127.0.0.1/").build())
+        val first = InetSocketAddress("127.0.0.1", 80)
+        val second = InetSocketAddress("127.0.0.2", 80)
+        listener.callStart(call)
+        listener.connectStart(call, first, Proxy.NO_PROXY)
+        clock = 11_000_000L
+        listener.connectStart(call, second, Proxy.NO_PROXY)
+        clock = 21_000_000L
+        listener.connectFailed(call, first, Proxy.NO_PROXY, null, IOException("secret-url"))
+        clock = 31_000_000L
+        listener.connectEnd(call, second, Proxy.NO_PROXY, Protocol.HTTP_1_1)
+        val connects = events.filter { it.first == "cdn_connect" }.map { it.second }
+        assertEquals(2, connects.size)
+        assertTrue(connects[0].contains("stage_ms=20 failed=true"))
+        assertTrue(connects[1].contains("stage_ms=20 failed=false"))
+        assertTrue(connects.all { it.contains("attempt=2 offset=100") })
+        assertTrue(connects.none { it.contains("secret-url") || it.contains("127.0.0.") })
+    }
+
+    @Test fun `failed event sink cannot escape a network callback`() {
+        val listener = RelayStartupEventListener(RelayStartupRequestTrace(1, 2, false),
+            now = { 1_000_000L }) { _, _ -> error("logging unavailable") }
+        val call = OkHttpClient().newCall(Request.Builder().url("http://127.0.0.1/").build())
+        listener.callStart(call)
+        listener.callFailed(call, IOException("not logged"))
     }
 }

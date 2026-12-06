@@ -1,5 +1,6 @@
 package com.ambient.tv.youtube
 
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Call
@@ -77,67 +78,84 @@ private fun startupDiagnosticsEnabled() =
     com.ambient.tv.BuildConfig.DEBUG || com.ambient.tv.diagnostics.DiagnosticLog.enabled
 
 /** Per actual range call, no host, address, headers, URL or certificate information is logged. */
-private class RelayStartupEventListener(private val trace: RelayStartupRequestTrace) : EventListener() {
+internal class RelayStartupEventListener(
+    private val trace: RelayStartupRequestTrace,
+    private val now: () -> Long = System::nanoTime,
+    private val emit: (String, String) -> Unit = { stage, facts ->
+        com.ambient.tv.ui.player.logPlaybackStartup("youtube-relay", stage, trace.launchStartedNs, facts)
+    },
+) : EventListener() {
+    // OkHttp fast fallback can overlap connection attempts on different threads.
+    // Addresses are used only as in-memory keys and never emitted.
+    private data class RouteKey(val address: InetSocketAddress, val proxy: Proxy)
+    private val connecting = ConcurrentHashMap<RouteKey, Long>()
+    private val tlsConnecting = ConcurrentHashMap<Thread, Long>()
+    private val connected = ConcurrentHashMap.newKeySet<RouteKey>()
     private var dnsStarted = 0L
-    private var connectStarted = 0L
-    private var tlsStarted = 0L
     private var headersStarted = 0L
-    private var acquiredStarted = 0L
-    private var callStarted = 0L
-    private var freshConnection = false
+    @Volatile private var acquiredStarted = 0L
+    @Volatile private var callStarted = 0L
 
     private fun report(stage: String, started: Long, facts: String = "") {
         if (started == 0L) return
         // A logging failure must never propagate into OkHttp.
-        runCatching { com.ambient.tv.ui.player.logPlaybackStartup("youtube-relay", stage, trace.launchStartedNs,
+        runCatching { emit(stage,
             "connection_ns=${trace.openedAtNs} head=${trace.headOnly} attempt=${trace.attempt} " +
-                "offset=${trace.rangeStart} stage_ms=${(System.nanoTime() - started) / 1_000_000} $facts") }
+                "offset=${trace.rangeStart} stage_ms=${(now() - started) / 1_000_000} $facts") }
     }
 
     override fun callStart(call: Call) {
-        callStarted = System.nanoTime()
+        callStarted = now()
         acquiredStarted = callStarted
     }
-    override fun dnsStart(call: Call, domainName: String) { dnsStarted = System.nanoTime() }
+    override fun dnsStart(call: Call, domainName: String) { dnsStarted = now() }
     override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) {
         report("cdn_dns", dnsStarted)
         dnsStarted = 0L
     }
     override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
-        connectStarted = System.nanoTime()
+        connecting[RouteKey(inetSocketAddress, proxy)] = now()
     }
-    override fun secureConnectStart(call: Call) { tlsStarted = System.nanoTime() }
+    override fun secureConnectStart(call: Call) {
+        tlsConnecting[Thread.currentThread()] = now()
+    }
     override fun secureConnectEnd(call: Call, handshake: Handshake?) {
-        report("cdn_tls", tlsStarted)
-        tlsStarted = 0L
+        report("cdn_tls", tlsConnecting.remove(Thread.currentThread()) ?: 0L)
     }
     override fun connectEnd(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy, protocol: Protocol?) {
         // Connect includes TLS; don't label a pooled acquisition as a TCP handshake.
-        report("cdn_connect", connectStarted, "failed=false")
-        connectStarted = 0L
-        tlsStarted = 0L
-        freshConnection = true
+        val key = RouteKey(inetSocketAddress, proxy)
+        report("cdn_connect", connecting.remove(key) ?: 0L, "failed=false")
+        tlsConnecting.remove(Thread.currentThread())
+        connected.add(key)
     }
     override fun connectFailed(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy,
         protocol: Protocol?, ioe: IOException) {
-        report("cdn_connect", connectStarted, "failed=true")
-        report("cdn_tls", tlsStarted, "failed=true")
-        connectStarted = 0L
-        tlsStarted = 0L
-        freshConnection = false
+        val key = RouteKey(inetSocketAddress, proxy)
+        report("cdn_connect", connecting.remove(key) ?: 0L, "failed=true")
+        report("cdn_tls", tlsConnecting.remove(Thread.currentThread()) ?: 0L, "failed=true")
     }
     override fun connectionAcquired(call: Call, connection: Connection) {
-        report("cdn_connection", acquiredStarted, "reused=${!freshConnection}")
-        freshConnection = false
+        val route = connection.route()
+        val newRoute = connected.remove(RouteKey(route.socketAddress, route.proxy))
+        // In a pool race this is evidence of a matching completed route, not a
+        // guarantee of the physical socket's identity.
+        report("cdn_connection", acquiredStarted, "reused_inferred=${!newRoute}")
     }
     override fun connectionReleased(call: Call, connection: Connection) {
-        acquiredStarted = System.nanoTime()
+        acquiredStarted = now()
     }
-    override fun requestHeadersEnd(call: Call, request: okhttp3.Request) { headersStarted = System.nanoTime() }
+    override fun requestHeadersEnd(call: Call, request: okhttp3.Request) { headersStarted = now() }
     override fun responseHeadersEnd(call: Call, response: Response) {
         // This is time through complete response headers, not exact first-byte time.
         report("cdn_response_headers", headersStarted, "status=${response.code}")
         headersStarted = 0L
+    }
+    override fun responseBodyEnd(call: Call, byteCount: Long) {
+        report("cdn_response_body", callStarted, "upstream_bytes=$byteCount")
+    }
+    override fun callEnd(call: Call) {
+        report("cdn_call_end", callStarted)
     }
     override fun callFailed(call: Call, ioe: IOException) {
         // No exception text: it can contain signed URLs or host information.
