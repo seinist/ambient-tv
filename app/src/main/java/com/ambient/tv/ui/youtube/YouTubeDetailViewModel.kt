@@ -85,6 +85,10 @@ class YouTubeDetailViewModel @Inject constructor(savedStateHandle: SavedStateHan
         if (availability.hasNetwork()) engine.requestPlaybackWarmup()
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            if (availability.hasNetwork()) launch {
+                // A detail page is intentional selection, but not permission to fetch video formats.
+                com.ambient.tv.util.suspendResult { engine.prepareLocalPlaybackCandidate(videoId) }
+            }
             _uiState.value = _uiState.value.copy(loading = _uiState.value.metadata == null, enriching = true, error = null)
             cache.restore()
             val revision = cache.revision()
