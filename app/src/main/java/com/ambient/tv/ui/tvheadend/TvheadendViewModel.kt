@@ -344,13 +344,34 @@ class TvheadendViewModel @Inject constructor(
                         guide = isTvheadend || cached.events.isNotEmpty(), recordings = isTvheadend || cached.recordings.isNotEmpty(),
                         timers = isTvheadend || cached.upcoming.isNotEmpty() || cached.autoRecs.isNotEmpty()),
                     lastUpdatedEpochMillis = savedAt, savedView = true, loading = false, refreshing = true) }
-                val start = System.currentTimeMillis() / 1000L - 3600L
-                val guide = suspendResult { requestedRepository.cachedGuideEvents(start, 12) }.getOrNull()
+                // The small Home NOW cache can provide current titles without waiting for
+                // the rolling EPG index/migration. This is display evidence only.
+                val cachedNow = (requestedRepository as? TvheadendLiveTvRepository)?.let {
+                    suspendResult { it.cachedNowEvents() }.getOrNull()
+                }.orEmpty()
                 currentCoroutineContext().ensureActive()
                 if (!stillCurrent()) { load(force = false); return@launch }
-                if (guide != null) _uiState.update { state ->
-                    state.copy(dashboard = state.dashboard?.let { it.copy(events = guide) },
-                        capabilities = state.capabilities.copy(guide = state.capabilities.guide || guide.isNotEmpty()))
+                val nowPreview = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    mergeCachedNowProgrammes(cached.events, cachedNow, System.currentTimeMillis() / 1000L)
+                }
+                currentCoroutineContext().ensureActive()
+                if (!stillCurrent()) { load(force = false); return@launch }
+                if (nowPreview !== cached.events) _uiState.update { state ->
+                    state.copy(dashboard = state.dashboard?.copy(events = nowPreview),
+                        capabilities = state.capabilities.copy(guide = true))
+                }
+                val start = System.currentTimeMillis() / 1000L - 3600L
+                val guide = suspendResult { requestedRepository.cachedGuideEvents(start, 12) }.getOrNull()
+                val restored = guide?.let { indexed ->
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        mergeCachedNowProgrammes(indexed, cachedNow, System.currentTimeMillis() / 1000L)
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                if (!stillCurrent()) { load(force = false); return@launch }
+                if (restored != null) _uiState.update { state ->
+                    state.copy(dashboard = state.dashboard?.let { it.copy(events = restored) },
+                        capabilities = state.capabilities.copy(guide = state.capabilities.guide || restored.isNotEmpty()))
                 }
                 // A different retained destination may already have completed a network refresh.
                 if (browseState.dashboard == null) _uiState.value.dashboard?.let {

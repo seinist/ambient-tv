@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.tvheadend
 
+import com.ambient.tv.livetv.LiveTvProgramme
+
 /**
  * A dashboard can be a cached or progressive CHANNELS-only snapshot. Empty EPG, DVR, timers and
  * HbbTV entries must not be presented as confirmed emptiness before this entry's read settles.
@@ -40,8 +42,17 @@ internal fun TvheadendUiState.programmeUnavailable(): Boolean = connectionRequir
     (!guidePreview && dashboard?.warnings?.any { it.substringBefore(':') == "EPG" } == true)
 
 /** Read-only schedule selection uses the wall clock, not the freshness/access state. */
-internal fun browseProgrammePair(events: List<com.ambient.tv.livetv.LiveTvProgramme>, now: Long): Pair<com.ambient.tv.livetv.LiveTvProgramme?, com.ambient.tv.livetv.LiveTvProgramme?> {
+internal fun browseProgrammePair(events: List<LiveTvProgramme>, now: Long): Pair<LiveTvProgramme?, LiveTvProgramme?> {
     val current = events.firstOrNull { it.isLive(now) }
     val next = events.firstOrNull { it.startEpochSeconds >= (current?.stopEpochSeconds ?: now) && it.stopEpochSeconds > it.startEpochSeconds }
     return current to next
+}
+
+/** Supplement a saved guide only; never override a known current programme or merge into a fresh response. */
+internal fun mergeCachedNowProgrammes(guide: List<LiveTvProgramme>, cachedNow: List<LiveTvProgramme>, now: Long): List<LiveTvProgramme> {
+    if (cachedNow.isEmpty()) return guide
+    val covered = guide.asSequence().filter { it.isLive(now) }.mapTo(hashSetOf()) { it.channelUuid }
+    val ids = guide.mapTo(hashSetOf()) { it.eventId }
+    val missing = cachedNow.filter { it.isLive(now) && it.channelUuid !in covered && ids.add(it.eventId) && covered.add(it.channelUuid) }
+    return if (missing.isEmpty()) guide else guide + missing
 }

@@ -74,6 +74,24 @@ class LiveTvInitialLoadPolicyTest {
         assertFalse(state.copy(refreshing = false, initialDashboardSettled = true).programmeLoading())
     }
 
+    @Test fun smallNowCacheOnlyFillsMissingCurrentProgrammesInSavedGuide() {
+        fun event(id: String, channelId: String, start: Long, stop: Long) =
+            com.ambient.tv.livetv.LiveTvProgramme(eventId = id, channelUuid = channelId, channelName = channelId,
+                title = id, startEpochSeconds = start, stopEpochSeconds = stop)
+        val current = event("current", "a", 100, 200)
+        val future = event("future", "b", 200, 300)
+        val alternate = event("alternate", "a", 100, 200)
+        val missing = event("missing", "b", 100, 200)
+        val expired = event("expired", "c", 50, 100)
+        val guide = listOf(current, future)
+        val now = listOf(alternate, missing, expired, missing)
+        val result = mergeCachedNowProgrammes(guide, now, 150)
+        assertTrue(result == listOf(current, future, missing))
+        assertSame(guide, mergeCachedNowProgrammes(guide, now, 200))
+        assertSame(guide, mergeCachedNowProgrammes(guide, emptyList(), 150))
+        assertSame(missing, browseProgrammePair(result.filter { it.channelUuid == "b" }.sortedBy { it.startEpochSeconds }, 150).first)
+    }
+
     @Test fun failedGuideDoesNotConfirmEmptyDataOnAHealthySource() {
         val settled = TvheadendUiState(dashboard = empty, savedView = false, initialDashboardSettled = true)
         assertFalse(settled.programmeUnavailable())

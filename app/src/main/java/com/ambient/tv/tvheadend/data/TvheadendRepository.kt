@@ -580,6 +580,15 @@ class TvheadendRepository @Inject constructor(
         }.filter { it.stopEpochSeconds >= startEpochSeconds && it.startEpochSeconds <= stop }
     }
 
+    /** Home's small mode=now snapshot is independent of the rolling SQLite guide. */
+    internal suspend fun cachedNowEvents(): List<TvhEpgEvent> {
+        val scope = diskScope()
+        val saved = diskCache.read(scope, TvheadendDiskCache.NOW, EVENT_LIST).orEmpty()
+        if (!currentGuideScope(scope)) return emptyList()
+        val now = System.currentTimeMillis() / 1000L
+        return saved.filter { it.isLive(now) }
+    }
+
     suspend fun cachedGuideEvents(start: Long, hours: Int): List<TvhEpgEvent>? =
         indexedEpg(diskScope(), start, start + hours * 3600L)
 

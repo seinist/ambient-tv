@@ -23,6 +23,12 @@ class TvheadendLiveTvRepository(
     override suspend fun cachedChannels(): List<LiveTvChannel>? {
         checkSource(); return delegate.cachedChannels()?.map { it.copy(sourceId = source.id) }
     }
+    internal suspend fun cachedNowEvents(): List<LiveTvProgramme> {
+        checkSource()
+        val events = delegate.cachedNowEvents()
+        checkSource()
+        return events.map { it.copy(sourceId = source.id) }
+    }
     override suspend fun cachedGuideEvents(start: Long, hours: Int): List<LiveTvProgramme>? {
         checkSource(); return delegate.cachedGuideEvents(start, hours)?.map { it.copy(sourceId = source.id) }
     }
