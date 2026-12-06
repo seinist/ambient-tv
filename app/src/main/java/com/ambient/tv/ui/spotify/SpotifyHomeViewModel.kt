@@ -224,8 +224,8 @@ class SpotifyHomeViewModel @Inject constructor(
         if (owner.accountGeneration != displayedAccount || !owner.authorized || item !in state.value.items) return
         val parts = item.uri.split(':')
         val media = if (parts.size == 3) com.ambient.tv.companion.CompanionMedia("spotify:${parts[1]}", parts[2]) else null
-        companion.requestPlayback(media, item.title) {
-            if (!repo.publishBrowseOwner(owner, ::scopeIdentity) {}) return@requestPlayback
+        companion.requestOwnedPlayback(media, item.title, isCurrent = { repo.publishBrowseOwner(owner, ::scopeIdentity) {} }) {
+            if (!repo.publishBrowseOwner(owner, ::scopeIdentity) {}) return@requestOwnedPlayback
             if (item.type.name == "TRACK") {
                 val remaining = state.value.items.dropWhile { it.id != item.id }
                     .filter { it.type.name == "TRACK" }.map { it.uri }

@@ -158,8 +158,9 @@ class SpotifyDetailViewModel @Inject constructor(saved: SavedStateHandle, privat
     fun playContext(onLocalStarted: () -> Unit = {}) {
         val owner = repo.captureBrowseOwner(::scopeIdentity)
         if (!owner.authorized || owner.accountGeneration != displayedAccount || state.value.title.isBlank()) return
-        companion.requestPlayback(com.ambient.tv.companion.CompanionMedia("spotify:$type", id), state.value.title) {
-            if (!repo.publishBrowseOwner(owner, ::scopeIdentity) {}) return@requestPlayback
+        companion.requestOwnedPlayback(com.ambient.tv.companion.CompanionMedia("spotify:$type", id), state.value.title,
+            isCurrent = { repo.publishBrowseOwner(owner, ::scopeIdentity) {} }) {
+            if (!repo.publishBrowseOwner(owner, ::scopeIdentity) {}) return@requestOwnedPlayback
             repo.playUriForGeneration("spotify:$type:$id", generation = owner.requestGeneration)
             onLocalStarted()
         }
@@ -170,8 +171,8 @@ class SpotifyDetailViewModel @Inject constructor(saved: SavedStateHandle, privat
         val media = if (type == "artist" || companion.state.value.enqueueSelection)
             com.ambient.tv.companion.CompanionMedia("spotify:track", track.id)
         else com.ambient.tv.companion.CompanionMedia("spotify:$type", id, offsetId = track.id)
-        companion.requestPlayback(media, track.name) {
-            if (!repo.publishBrowseOwner(owner, ::scopeIdentity) {}) return@requestPlayback
+        companion.requestOwnedPlayback(media, track.name, isCurrent = { repo.publishBrowseOwner(owner, ::scopeIdentity) {} }) {
+            if (!repo.publishBrowseOwner(owner, ::scopeIdentity) {}) return@requestOwnedPlayback
             if (type == "artist") repo.playUriForGeneration(track.uri, generation = owner.requestGeneration)
             else repo.playUriForGeneration("spotify:$type:$id", offsetUri = track.uri, generation = owner.requestGeneration)
             onLocalStarted()

@@ -1548,16 +1548,18 @@ private fun AmbientTvApp(
         route: String,
         title: String = "",
         navigate: ((String) -> Unit)? = null,
+        selectionCurrent: () -> Boolean = { true },
         options: androidx.navigation.NavOptionsBuilder.() -> Unit = {},
     ) {
+        if (!selectionCurrent()) return
         val origin = navController.currentBackStackEntry?.id
         val identity = playbackAvailability.routeIdentity(route)
         val selectionIntent = browseSelectionIntents.capture()
         val localPlayback = {
-            if (browseSelectionIntents.current(selectionIntent) &&
+            if (selectionCurrent() && browseSelectionIntents.current(selectionIntent) &&
                 origin == navController.currentBackStackEntry?.id && identity == playbackAvailability.routeIdentity(route)) {
                 requestLocalPlayback(route, title) { requested ->
-                    if (browseSelectionIntents.current(selectionIntent)) {
+                    if (selectionCurrent() && browseSelectionIntents.current(selectionIntent)) {
                         if (navigate != null) navigate(requested) else navController.navigate(requested, options)
                     }
                 }
@@ -1569,9 +1571,10 @@ private fun AmbientTvApp(
         if (!handheld || route == Destinations.spotifyPlayer() || route.startsWith("game_player/")) {
             localPlayback()
         } else {
-            companionVm.manager.requestPlayback(
+            companionVm.manager.requestOwnedPlayback(
                 media = runCatching { companionVm.mapper.fromRoute(route) }.getOrNull(),
                 title = title,
+                isCurrent = selectionCurrent,
                 playLocally = localPlayback,
             )
         }
@@ -3406,7 +3409,26 @@ private fun AmbientTvApp(
                             SearchScreen(
                                 onItemClick = { ratingKey -> handleMediaSelection(ratingKey) },
                                 onYouTubeClick = { videoId -> handleYouTubeSelection(videoId) },
-                                onSpotifyClick = { item -> if (item.type.name == "TRACK") playOnSelectedTarget(Destinations.spotifyPlayer(item.uri)) else navController.navigate(Destinations.spotifyDetail(item.type.name.lowercase(), item.id)) },
+                                onSpotifyClick = { item, generation ->
+                                    val current = {
+                                        val owner = spotifyRepository.captureBrowseOwner { "global-search" }
+                                        owner.authorized && owner.requestGeneration == generation &&
+                                            appPreferences.spotifyEnabled && spotifyRepository.nativeAvailable
+                                    }
+                                    if (current()) {
+                                        if (item.type.name == "TRACK") {
+                                            playOnSelectedTarget(Destinations.spotifyPlayer(item.uri), title = item.title,
+                                                selectionCurrent = current, navigate = {
+                                                    // Dispatch the original selection, not a URI restored by a
+                                                    // later ViewModel under whatever account is now signed in.
+                                                    if (current()) {
+                                                        navController.navigate(Destinations.spotifyPlayer())
+                                                        spotifyRepository.playUriForGeneration(item.uri, generation = generation)
+                                                    }
+                                                })
+                                        } else navController.navigate(Destinations.spotifyDetail(item.type.name.lowercase(), item.id))
+                                    }
+                                },
                                 onMoonlightClick = ::selectMoonlight,
                                 onMoonlightDetails = ::moonlightDetails,
                                 onTvheadendChannelClick = { channel -> playOnSelectedTarget(Destinations.tvhPlayer("channel", channel.uuid, channel.sourceId)) },

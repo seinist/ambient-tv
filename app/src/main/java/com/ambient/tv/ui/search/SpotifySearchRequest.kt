@@ -41,3 +41,15 @@ internal suspend fun <T> loadSpotifySearchForAccount(
         request = current
     }
 }
+
+/** A queued tile callback must match the result snapshot, not only the current login. */
+internal fun spotifySearchSelectionAllowed(
+    owner: SpotifyBrowseOwner,
+    displayedAccount: Long?,
+    resultAccount: Long?,
+    displayedRevision: Long,
+    resultRevision: Long,
+    present: Boolean,
+): Boolean = owner.authorized && displayedAccount != null &&
+    displayedAccount == owner.accountGeneration && resultAccount == displayedAccount &&
+    displayedRevision == resultRevision && present

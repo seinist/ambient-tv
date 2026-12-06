@@ -18,6 +18,7 @@ internal data class CompanionPlaybackRequest(
     val starting: Boolean = false,
     val device: String = "",
     val error: Int? = null,
+    val isCurrent: () -> Boolean = { true },
 )
 
 internal fun companionStartConfirmed(request: CompanionMedia, frame: CompanionFrame, requestId: String = ""): Boolean {

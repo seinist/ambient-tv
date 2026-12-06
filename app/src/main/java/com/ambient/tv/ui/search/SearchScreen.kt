@@ -134,7 +134,7 @@ private val LocalSearchInitialResultKey = androidx.compose.runtime.staticComposi
 fun SearchScreen(
     onItemClick: (String) -> Unit,
     onYouTubeClick: (String) -> Unit,
-    onSpotifyClick: (SpotifyBrowseItem) -> Unit,
+    onSpotifyClick: (SpotifyBrowseItem, Long) -> Unit,
     onMoonlightClick: (String, Int) -> Unit = { _, _ -> },
     onMoonlightDetails: (String, Int) -> Unit = onMoonlightClick,
     onTvheadendChannelClick: (TvhChannel) -> Unit,
@@ -155,6 +155,10 @@ fun SearchScreen(
     }
     val preparedReturn = remember(storedState, playbackReturn) { prepareSearchPlaybackReturn(storedState, playbackReturn) }
     val uiState = preparedReturn?.state ?: storedState
+    // Bind each tile callback to the account that supplied that composition's results.
+    val guardedSpotifyClick: (SpotifyBrowseItem) -> Unit = { item ->
+        viewModel.selectSpotifyResult(item, uiState.spotifyResultAccountGeneration, uiState.resultResetRevision, onSpotifyClick)
+    }
     val filterFocusState = rememberFilterFocusState(viewModel)
     // Capture once for this content identity. Ordinary focus only updates session memory.
     val resultFocus = remember(viewModel, uiState.query, uiState.selectedSources, uiState.viewMode,
@@ -318,7 +322,7 @@ fun SearchScreen(
                                 resultFocus,
                                 onItemClick,
                                 onYouTubeClick,
-                                onSpotifyClick,
+                                guardedSpotifyClick,
                                 onMoonlightClick,
                                 onMoonlightDetails,
                                 { station -> viewModel.playRadio(station, onRadioStarted) },
@@ -331,7 +335,7 @@ fun SearchScreen(
                                 resultFocus,
                                 onItemClick,
                                 onYouTubeClick,
-                                onSpotifyClick,
+                                guardedSpotifyClick,
                                 onMoonlightClick,
                                 onMoonlightDetails,
                                 { station -> viewModel.playRadio(station, onRadioStarted) },

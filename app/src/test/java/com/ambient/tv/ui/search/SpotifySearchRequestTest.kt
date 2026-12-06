@@ -81,4 +81,12 @@ class SpotifySearchRequestTest {
         assertEquals(1, calls)
         assertEquals(0, publications)
     }
+    @Test fun delayedTileCannotAdoptReplacementAccountOrQuery() {
+        assertTrue(spotifySearchSelectionAllowed(initial, 1, 1, 10, 10, true))
+        assertFalse(spotifySearchSelectionAllowed(initial.copy(accountGeneration = 2), 1, 2, 10, 10, true))
+        assertFalse(spotifySearchSelectionAllowed(initial, 1, 1, 10, 11, true))
+        assertFalse(spotifySearchSelectionAllowed(initial, 1, null, 10, 10, true))
+        assertFalse(spotifySearchSelectionAllowed(initial.copy(authorized = false), 1, 1, 10, 10, true))
+        assertFalse(spotifySearchSelectionAllowed(initial, 1, 1, 10, 10, false))
+    }
 }
