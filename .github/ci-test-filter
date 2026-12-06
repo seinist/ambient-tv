@@ -1,3 +1,0 @@
-# Temporary CI narrowing for PR 773; remove before final full validation.
-com.ambient.tv.ui.detail.LockedDetailPreviewTest
-com.ambient.tv.ui.common.CompactPlaybackFooterTest
