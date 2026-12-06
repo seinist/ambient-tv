@@ -5,6 +5,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -153,10 +154,29 @@ object BrowseWorkBudget {
     internal suspend fun <T> runWhileIdle(block: suspend () -> T): T =
         runOptionalBrowseTask({ cancel, work -> interruptOnIdleLoss(cancel, block = work) }, block)
 
-    private fun idleExceptNavigation(): Boolean = foreground &&
-        foregroundRequests.get() == 0 && !musicPlaying &&
+    private fun sessionOwnersClear(): Boolean = !musicPlaying &&
         !com.ambient.tv.ui.gamepad.GameInputRouting.active && !sessions.active &&
         !com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active
+
+    private fun idleExceptNavigation(): Boolean = foreground &&
+        foregroundRequests.get() == 0 && sessionOwnersClear()
+
+    /** Explicit durable scans retain their primary worker even under pressure or playback.
+     * Only supplementary workers wait; existing transfers finish before reducing concurrency. */
+    internal fun additionalScanLanesAllowed(): Boolean = sessionOwnersClear() && pressure.delayMs() == 0L
+
+    internal suspend fun awaitAdditionalScanLane(exhausted: StateFlow<Boolean>) {
+        if (exhausted.value || additionalScanLanesAllowed()) return
+        quietWindow.awaitAdmission(
+            quietMs = 0L,
+            externalChanges = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot
+                .map { it.active }.distinctUntilChanged(),
+            override = exhausted,
+            ready = ::sessionOwnersClear,
+            additionalDelayMs = pressure::delayMs,
+            respectNavigation = false,
+        )
+    }
 
     fun idle(): Boolean = foreground && !recentlyInteracting(1_500L) &&
         idleExceptNavigation() && pressure.delayMs() == 0L

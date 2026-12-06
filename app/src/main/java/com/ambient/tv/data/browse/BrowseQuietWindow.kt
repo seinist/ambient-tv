@@ -49,6 +49,7 @@ internal class BrowseQuietWindow(private val nowMs: () -> Long) {
         ready: () -> Boolean,
         unrestricted: () -> Boolean = { false },
         additionalDelayMs: () -> Long? = { 0L },
+        respectNavigation: Boolean = true,
     ) {
         require(quietMs >= 0L)
         combine(revisions, externalChanges, override) { _, _, bypass -> bypass }
@@ -57,7 +58,7 @@ internal class BrowseQuietWindow(private val nowMs: () -> Long) {
                     emit(Unit)
                 } else {
                     while (ready()) {
-                        val quietRemaining = quietDelayMs(quietMs) ?: break
+                        val quietRemaining = if (respectNavigation) quietDelayMs(quietMs) ?: break else 0L
                         val additionalRemaining = additionalDelayMs() ?: break
                         val remaining = maxOf(quietRemaining, additionalRemaining)
                         if (remaining <= 0L) {

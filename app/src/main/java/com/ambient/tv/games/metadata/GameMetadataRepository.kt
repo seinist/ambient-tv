@@ -29,6 +29,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.merge
@@ -732,31 +733,36 @@ class GameMetadataRepository @Inject constructor(
                         // Only the public Libretro image endpoint gets additional workers.
                         // Authenticated API requests retain their separate serial limits.
                         val batchLock = Mutex()
-                        val exhausted = java.util.concurrent.atomic.AtomicBoolean()
+                        val exhausted = MutableStateFlow(false)
                         val lowRam = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
                         val workerCap = if (lowRam) 2 else if (Runtime.getRuntime().availableProcessors() <= 4) 4 else 6
                         val parallelism = if (options.provider == GameMetadataProviderIds.LIBRETRO)
                             maxParallelism.coerceIn(1, workerCap) else 1
                         suspend fun worker(lane: Int) {
                             while (true) {
-                                // Keep one guaranteed-progress lane during active playback;
-                                // additional public download workers pause between requests.
-                                while (lane > 0 && !exhausted.get() && (com.ambient.tv.ui.gamepad.GameInputRouting.active ||
-                                    com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active)) {
-                                    kotlinx.coroutines.delay(750)
-                                }
+                                // Durable explicit work always retains lane 0. Additional
+                                // workers wait on session/pressure or exhaustion events.
+                                if (lane > 0) BrowseWorkBudget.awaitAdditionalScanLane(exhausted)
                                 val workerContext = currentCoroutineContext()
                                 workerContext.ensureActive()
                                 if (automatic && !settings.options().automatic || !settings.options().enabled) {
-                                    exhausted.set(true)
+                                    exhausted.value = true
                                     break
                                 }
+                                var retryAdmission = false
                                 val game = batchLock.withLock {
-                                    if (exhausted.get()) null
-                                    else (if (library.folders().none { it.id == folderId }) null
-                                        else queue.next { workerContext.ensureActive() })
-                                        .also { if (it == null) exhausted.set(true) }
-                                } ?: break
+                                    if (exhausted.value) null
+                                    else if (lane > 0 && !BrowseWorkBudget.additionalScanLanesAllowed()) {
+                                        retryAdmission = true
+                                        null
+                                    } else {
+                                        (if (library.folders().none { it.id == folderId }) null
+                                            else queue.next { workerContext.ensureActive() })
+                                            .also { if (it == null) exhausted.value = true }
+                                    }
+                                }
+                                if (retryAdmission) continue
+                                if (game == null) break
                                 currentCoroutineContext().ensureActive()
                                 val failure = try {
                                     refresh(game, allowRomFallback = true)
