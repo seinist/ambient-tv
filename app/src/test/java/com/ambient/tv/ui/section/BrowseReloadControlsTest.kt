@@ -128,9 +128,11 @@ class BrowseReloadControlsTest {
             }
         }
         rule.waitForIdle()
-        // Reopening a view with its cached content must leave Reload's icon at rest.
+        // Automatic entry/cache refresh must be visible and reject duplicate activation.
         rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
-            useUnmergedTree = true).assertCountEquals(0)
+            useUnmergedTree = true).assertCountEquals(1)
+        action(R.string.action_reload).activateOnRemote()
+        rule.runOnIdle { assertEquals(0, refreshes) }
         rule.runOnIdle { refreshing = false }
         rule.waitForIdle()
         val reload = action(R.string.action_reload)
