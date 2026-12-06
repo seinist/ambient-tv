@@ -19,6 +19,10 @@ import com.ambient.tv.games.library.collectCatalogSelections
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.games.library.GameLibraryBrowseCard
+import com.ambient.tv.games.library.GameLibraryBrowseIndexEntry
+import com.ambient.tv.games.library.GameLibraryBrowseSnapshot
+import com.ambient.tv.games.library.GameLibraryBrowseWindow
+import com.ambient.tv.games.library.GAME_BROWSE_QUERY_BATCH
 import com.ambient.tv.domain.model.GameBrowseItem
 import com.ambient.tv.games.metadata.GameMetadataRepository
 import com.ambient.tv.ui.files.FilesViewModel
@@ -83,13 +87,16 @@ data class GameLibraryUiState(
     val nameCatalogsReady: Boolean = false,
     /** Local browse projection; RoMM retains its complete LibraryGame records. */
     val localBrowseCards: List<GameLibraryBrowseCard>? = null,
+    val localBrowseIndex: List<GameLibraryBrowseIndexEntry>? = null,
+    val localBrowseWindow: GameLibraryBrowseWindow? = null,
 ) {
-    val presentationGames: List<GameBrowseItem> get() = localBrowseCards ?: games
+    val localPresentationGames: List<GameBrowseItem> get() = localBrowseIndex ?: localBrowseCards.orEmpty()
+    val presentationGames: List<GameBrowseItem> get() = localBrowseIndex ?: localBrowseCards ?: games
 }
 
 /** Folder operations belong to the library, not to whichever settings or browse route
  * happens to be visible. Leaving the settings page must not cancel an ongoing scan. */
-internal fun <T : GameBrowseItem> retainGameBrowseOrder(previous: List<T>, current: List<T>): List<T> {
+internal fun <T : GameBrowseItem> retainGameBrowseOrder(previous: List<GameBrowseItem>, current: List<T>): List<T> {
     if (previous.isEmpty()) return current
     val remaining = current.associateByTo(LinkedHashMap()) { it.fileId }
     return buildList(current.size) {
@@ -147,7 +154,8 @@ class GameLibraryViewModel @Inject constructor(
         val gridColumns: Int,
         val listRows: Int,
     )
-    private var loadedGames: Pair<ReadRequest, List<GameLibraryBrowseCard>>? = null
+    private var loadedGames: Pair<ReadRequest, GameLibraryBrowseSnapshot>? = null
+    private var browseWindowJob: Job? = null
     private var searchMaskBackfill: Job? = null
     private var loadedSystems: Pair<com.ambient.tv.games.library.GameLibraryRevision, List<String>>? = null
 
@@ -200,9 +208,13 @@ class GameLibraryViewModel @Inject constructor(
                     val message = gameOperationError(context, error, R.string.game_error_library)
                     val previousReadError = libraryReadError
                     var published = false
+                    browseWindowJob?.cancel()
+                    browseWindowJob = null
+                    loadedGames = null
                     mutable.update {
                         published = it.error == null || (previousReadError != null && it.error == previousReadError)
-                        it.copy(localBrowseCards = emptyList(), section = request.read.query.section, query = request.read.query.search, ready = true,
+                        it.copy(localBrowseCards = emptyList(), localBrowseIndex = null, localBrowseWindow = null,
+                            section = request.read.query.section, query = request.read.query.search, ready = true,
                             error = if (published) message else it.error)
                     }
                     libraryReadError = message.takeIf { published }
@@ -212,8 +224,10 @@ class GameLibraryViewModel @Inject constructor(
     }
 
     private suspend fun reload(request: LibraryRequest) {
-        val games = loadedGames?.takeIf { it.first == request.read }?.second
-            ?: library.browseCards(request.read.query)
+        val cached = loadedGames?.takeIf { it.first == request.read }?.second
+        val snapshot = cached ?: library.browseSnapshot(
+            request.read.query, mutable.value.localBrowseWindow?.activeIds().orEmpty(),
+        )
         val systemsRevision = request.read.revision.copy(overrides = "")
         val systems = loadedSystems?.takeIf { it.first == systemsRevision }?.second
             ?: library.browseSystemIds()
@@ -227,13 +241,24 @@ class GameLibraryViewModel @Inject constructor(
         } == true
         // Preserve the order of already visible IDs during enrichment. Names and
         // covers update in place; the final catalog refresh restores the selected sort.
-        val displayGames = if (work.progress.value.scanning && sameSelection)
-            retainGameBrowseOrder(mutable.value.localBrowseCards.orEmpty(), games) else games
-        loadedGames = request.read to games
+        val retainOrder = work.progress.value.scanning && sameSelection
+        val previous = mutable.value.localPresentationGames
+        val displayCards = snapshot.cards?.let { if (retainOrder) retainGameBrowseOrder(previous, it) else it }
+        val displayIndex = snapshot.index?.let { if (retainOrder) retainGameBrowseOrder(previous, it) else it }
+        val window = if (snapshot.index == null) null else if (cached != null) {
+            checkNotNull(mutable.value.localBrowseWindow)
+        } else GameLibraryBrowseWindow(snapshot.initialCards)
+        if (cached == null) {
+            browseWindowJob?.cancel()
+            browseWindowJob = window?.let { loadBrowseWindows(it, snapshot.revision, snapshot.titleStyle) }
+        }
+        // The window owns the seed now; retaining it again would defeat LRU retirement.
+        loadedGames = request.read to snapshot.copy(initialCards = emptyList())
         loadedSystems = systemsRevision to systems
         val previousReadError = libraryReadError
         mutable.update { it.copy(
-            localBrowseCards = displayGames, section = request.read.query.section, query = request.read.query.search,
+            localBrowseCards = displayCards, localBrowseIndex = displayIndex, localBrowseWindow = window,
+            section = request.read.query.section, query = request.read.query.search,
             systems = systems, folders = library.folders(), sources = files.sources(),
             view = request.view, gridColumns = request.gridColumns, listRows = request.listRows,
             titleStyle = request.read.titleStyle, sortKey = request.read.query.sort,
@@ -241,11 +266,35 @@ class GameLibraryViewModel @Inject constructor(
             error = it.error.takeUnless { error -> previousReadError != null && error == previousReadError },
         ) }
         libraryReadError = null
-        if (request.read.query.limit == null && games.isNotEmpty() && searchMaskBackfill == null) {
+        if (request.read.query.limit == null && snapshot.entries.isNotEmpty() && searchMaskBackfill == null) {
             searchMaskBackfill = viewModelScope.launch {
                 try { library.backfillSearchMasks() }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) { timber.log.Timber.w(error, "Game search index maintenance unavailable") }
+            }
+        }
+    }
+
+    private fun loadBrowseWindows(
+        window: GameLibraryBrowseWindow,
+        revision: com.ambient.tv.games.library.GameLibraryRevision,
+        style: String,
+    ): Job = viewModelScope.launch {
+        // StateFlow conflates demand changes. Finish one bounded batch; subsequent batches
+        // recheck live leases. Replacing the whole snapshot cancels this owner immediately.
+        window.demands.collect { requested ->
+            try {
+                for (batch in requested.chunked(GAME_BROWSE_QUERY_BATCH)) {
+                    val missing = window.missing(batch)
+                    if (missing.isEmpty()) continue
+                    val cards = library.browseWindowCards(missing, revision, style) ?: break
+                    currentCoroutineContext().ensureActive()
+                    window.install(cards)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                timber.log.Timber.w(error, "Game browse window unavailable")
             }
         }
     }

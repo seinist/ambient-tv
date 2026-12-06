@@ -49,7 +49,6 @@ import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.metadata.GameNameDatabases
 import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.games.library.LocalGameBrowseItem
-import com.ambient.tv.games.library.GameLibraryBrowseCard
 import com.ambient.tv.domain.model.GameBrowseItem
 import com.ambient.tv.games.library.backdropModel
 import com.ambient.tv.games.library.GameCoverFormats
@@ -205,12 +204,12 @@ fun GameLibraryScreen(
     val sourcesById = remember(state.sources) { state.sources.associateBy { it.id } }
     // The repository returns just this section/search in final order, off the UI thread.
     val sectionReady = state.section == selectedSection && state.ready
-    val games = state.localBrowseCards.takeIf { sectionReady }.orEmpty()
+    val games = state.localPresentationGames.takeIf { sectionReady }.orEmpty()
     // Only the explicit activation hydrates a full ROM record. A changed selection or
     // disposed route must never open the result of an obsolete asynchronous lookup.
     val activationIdentity = listOf(selectedSection, searchText, state.query, state.titleStyle, state.sortKey, state.sortDescending)
     val latestActivationIdentity by rememberUpdatedState(activationIdentity)
-    fun activateGame(card: GameLibraryBrowseCard, callback: (LibraryGame) -> Unit) {
+    fun activateGame(card: GameBrowseItem, callback: (LibraryGame) -> Unit) {
         openGameJob?.cancel()
         val accepted = activationIdentity
         openGameJob = scope.launch {
@@ -334,15 +333,17 @@ fun GameLibraryScreen(
                     else stringResource(R.string.game_library_no_results),
                     style = MaterialTheme.typography.bodyMedium)
             } else {
-                GameLibraryGames(
-                    games = games, view = state.view, section = state.section, sortKey = state.sortKey,
-                    gridColumns = state.gridColumns, listRows = state.listRows, controls = controls,
-                    focusedId = focusedId, onFocused = ::rememberFocus, itemRequests = itemRequests,
-                    gamePositions = gamePositions,
-                    listState = listState, gridState = gridState, rowsState = rowsState,
-                    onSelect = { rememberFocus(it.fileId); activateGame(it, onSelect) },
-                    onOpenDetails = { rememberFocus(it.fileId); activateGame(it, onOpenDetails) }, onFavorite = model::favorite,
-                )
+                CompositionLocalProvider(LocalGameLibraryBrowseWindow provides state.localBrowseWindow) {
+                    GameLibraryGames(
+                        games = games, view = state.view, section = state.section, sortKey = state.sortKey,
+                        gridColumns = state.gridColumns, listRows = state.listRows, controls = controls,
+                        focusedId = focusedId, onFocused = ::rememberFocus, itemRequests = itemRequests,
+                        gamePositions = gamePositions,
+                        listState = listState, gridState = gridState, rowsState = rowsState,
+                        onSelect = { rememberFocus(it.fileId); activateGame(it, onSelect) },
+                        onOpenDetails = { rememberFocus(it.fileId); activateGame(it, onOpenDetails) }, onFavorite = model::favorite,
+                    )
+                }
             }
         } else {
             val managerModifier = Modifier.weight(1f).fillMaxWidth()
@@ -1130,7 +1131,8 @@ internal fun GameTile(
     val activate = rememberUiSoundAction(onClick = onPlay)
     val showInfo = rememberUiSoundAction(onClick = onInfo)
     val uiSounds = LocalUiSoundPlayer.current
-    val artwork = gameArtworkPresentation(game)
+    val artworkGame = rememberWindowedGame(game)
+    val artwork = gameArtworkPresentation(artworkGame)
     val infoLabel = stringResource(R.string.game_detail_title)
     Box(modifier.fillMaxWidth()) {
         Surface(onClick = activate,
@@ -1161,7 +1163,7 @@ internal fun GameTile(
                         Modifier.size(size.width, size.height).clip(artworkShape)
                             .testTag("game-cover:${game.fileId}"),
                     ) {
-                        GameBrowseArtwork(game, landscape, Modifier.fillMaxSize(), focused, artwork)
+                        GameBrowseArtwork(artworkGame, landscape, Modifier.fillMaxSize(), focused, artwork)
                         // Status only, like Radio Browser's station cards: the list's heart, the
                         // detail page and Info/long press change it, never a button on the card.
                         if (game.favorite) com.ambient.tv.ui.common.ArtworkCornerIconBadge(
@@ -1203,7 +1205,8 @@ internal fun GameListEntry(
     val activate = rememberUiSoundAction(onClick = onPlay)
     val showInfo = rememberUiSoundAction(onClick = onInfo)
     val uiSounds = LocalUiSoundPlayer.current
-    val artwork = gameArtworkPresentation(game)
+    val artworkGame = rememberWindowedGame(game)
+    val artwork = gameArtworkPresentation(artworkGame)
     val infoLabel = stringResource(R.string.game_detail_title)
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1231,7 +1234,7 @@ internal fun GameListEntry(
                     contentAlignment = Alignment.Center) {
                     val ratio = if (landscape) GAME_LANDSCAPE_RATIO else artwork.aspectRatio
                     val frame = gameCoverFrameSize(width = coverHeight * (if (landscape) GAME_LANDSCAPE_RATIO else 1.8f), height = coverHeight, aspectRatio = ratio)
-                    GameBrowseArtwork(game, landscape,
+                    GameBrowseArtwork(artworkGame, landscape,
                         Modifier.size(frame.width, frame.height).clip(RoundedCornerShape(4.dp)), focused, artwork)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1296,9 +1299,10 @@ private fun GameBrowseArtwork(game: GameBrowseItem, landscape: Boolean, modifier
 
 @Composable
 private fun GameCinematicPreview(game: GameBrowseItem) {
+    val artworkGame = rememberWindowedGame(game)
     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        GameBrowseArtwork(game, true, Modifier.weight(1f).heightIn(max = 220.dp)
+        GameBrowseArtwork(artworkGame, true, Modifier.weight(1f).heightIn(max = 220.dp)
             .aspectRatio(GAME_LANDSCAPE_RATIO).clip(com.ambient.tv.ui.common.BrowseCardArtworkShape), false)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(game.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
