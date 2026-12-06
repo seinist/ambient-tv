@@ -45,7 +45,7 @@ internal class CanonicalResolutionFreshness(
             current[key] = nowMs()
             if (current.size > maxEntries) {
                 val iterator = current.entries.iterator()
-                iterator.next()
+                val _ = iterator.next()
                 iterator.remove()
             }
         }

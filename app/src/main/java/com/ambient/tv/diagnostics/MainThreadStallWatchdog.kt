@@ -38,11 +38,13 @@ object MainThreadStallWatchdog {
                     if (!worker.ownsCurrentThread()) return
                     val now = SystemClock.uptimeMillis()
                     when (val event = tracker.check(now)) {
-                        is StallTracker.Event.Stalled -> runCatching {
-                            val stack = Looper.getMainLooper().thread.stackTrace
-                                .take(40).joinToString("\n") { "    at $it" }
-                            worker.ifCurrent {
-                                DiagnosticLog.warn("main-stall", "Main thread blocked for ${event.blockedMs} ms\n$stack")
+                        is StallTracker.Event.Stalled -> {
+                            val _ = runCatching {
+                                val stack = Looper.getMainLooper().thread.stackTrace
+                                    .take(40).joinToString("\n") { "    at $it" }
+                                worker.ifCurrent {
+                                    DiagnosticLog.warn("main-stall", "Main thread blocked for ${event.blockedMs} ms\n$stack")
+                                }
                             }
                         }
                         is StallTracker.Event.Recovered -> worker.ifCurrent {

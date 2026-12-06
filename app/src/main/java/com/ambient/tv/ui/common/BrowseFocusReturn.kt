@@ -1053,7 +1053,9 @@ internal fun Modifier.downIntoBrowseContent(): Modifier {
     // the ordinary downward search.
     fun recover() {
         pendingDown = 0
-        if (!contentFocus.recoverContentEntry()) runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+        if (!contentFocus.recoverContentEntry()) {
+            val _ = runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+        }
     }
     LaunchedEffect(pendingDown, hasFocus) {
         if (pendingDown == 0 || !hasFocus) return@LaunchedEffect

@@ -13,7 +13,7 @@ private object StatisticsGraphClock {
     val ticker = StatisticsFrameTicker(
         CoroutineScope(AndroidUiDispatcher.Main),
         SystemClock::elapsedRealtime,
-        { withFrameNanos { Unit } },
+        { withFrameNanos { } },
         { time.longValue = it },
     )
 }

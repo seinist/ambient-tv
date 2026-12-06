@@ -232,7 +232,7 @@ class TvheadendRepository @Inject constructor(
         val channels = async {
             try {
                 (preparedChannels ?: loadChannels(force, onChannelPreview?.let {
-                    { preview -> grid.complete(preview); Unit }
+                    { preview -> val _ = grid.complete(preview) }
                 })).also { grid.complete(it) }
             } catch (error: Throwable) {
                 // A cancelled async child alone need not cancel its parent.
@@ -250,7 +250,7 @@ class TvheadendRepository @Inject constructor(
                     epgEvents(windowHours = 12, force = force, onStoredFallback = {
                         warnings.add("EPG: stored fallback")
                     }, onBrowsePreview = onEventPreview?.let {
-                        { preview -> programmePreviews.trySend(preview); Unit }
+                        { preview -> val _ = programmePreviews.trySend(preview) }
                     })
                 }
             } finally {

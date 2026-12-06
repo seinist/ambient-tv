@@ -89,7 +89,9 @@ internal class MemoryReclaimRegistry(private val nowMs: () -> Long) {
         }
         // Never invoke a cache while holding registry ownership. A retired owner may
         // disappear between snapshot and dispatch, which is intentionally harmless.
-        for (entry in callbacks) runCatching { entry.invoke(admitted) }
+        for (entry in callbacks) {
+            val _ = runCatching { entry.invoke(admitted) }
+        }
     }
 }
 

@@ -85,7 +85,7 @@ internal class GameCatalogMeasuredLock(
             super.unlock()
         }
         // Logging is optional and cannot change the completed catalog operation.
-        report?.let { runCatching { emit(it) } }
+        report?.let { val _ = runCatching { emit(it) } }
     }
 
     private fun reset() {

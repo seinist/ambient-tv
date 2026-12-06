@@ -22,7 +22,7 @@ internal fun <T> Sequence<T>.stableTopMatches(limit: Int, comparator: Comparator
     fun admit(index: Int, value: T) {
         if (heap.size < limit) {
             heap.add(IndexedValue(index, value))
-        } else if (comparator.compare(value, heap.peek().value) < 0) {
+        } else if (comparator.compare(value, heap.peek()!!.value) < 0) {
             // A later equal-key item cannot displace an earlier one.
             heap.remove()
             heap.add(IndexedValue(index, value))

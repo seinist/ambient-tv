@@ -92,7 +92,7 @@ internal object PlaybackProcessingGuard {
         val current = armed ?: return
         if (backend != null && current.backend != backend) return
         armed = null
-        runCatching { prefs(context).edit().clear().apply() }
+        val _ = runCatching { prefs(context).edit().clear().apply() }
     }
 
     /**
@@ -105,7 +105,7 @@ internal object PlaybackProcessingGuard {
         Timber.w("Processing guard: %s stalled with %s; reset=%s", backend, current.fields, reset.keys)
         announceReset(reset)
         armed = null
-        runCatching { prefs(context).edit().clear().commit() }
+        val _ = runCatching { prefs(context).edit().clear().commit() }
     }
 
     /**

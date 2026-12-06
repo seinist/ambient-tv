@@ -264,7 +264,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         if (television) { playLocally(); return }
         if (mutable.value.enqueueSelection) {
             // Manager lock first; provider admission only encloses a nonblocking queue operation.
-            synchronized(this) { admit { if (media != null) startMedia(media, title) else notice(R.string.companion_play_failed, error = true) } }
+            synchronized(this) { val _ = admit { if (media != null) startMedia(media, title) else notice(R.string.companion_play_failed, error = true) } }
             return
         }
         // Only ask for a target while a TV is actually connected; otherwise play here.

@@ -45,7 +45,7 @@ class GameLibraryBrowseWindow internal constructor(
         synchronized(lock) {
             val count = active[fileId] ?: 0
             active[fileId] = count + 1
-            cache[fileId] // Touch the LRU even if the existing card is already hydrated.
+            val _ = cache[fileId] // Touch the LRU even if the existing card is already hydrated.
             if (count == 0) mutableDemand.value = active.keys.toList()
         }
         val closed = AtomicBoolean()
