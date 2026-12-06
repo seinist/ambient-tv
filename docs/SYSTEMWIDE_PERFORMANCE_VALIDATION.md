@@ -106,3 +106,39 @@ For every batch append or link a record: package/finding IDs, owner/path claim, 
 - [ ] Owner authorized merge separately.
 
 Initial limitation: the December 5 audit was a targeted source review through GitHub, not an exhaustive checkout/build or physical benchmark. Existing baseline CI status is not a result of this new programme. No production changes or performance measurements are made by this documentation commit.
+
+
+## 7. P00/P12 coordinator baseline — 2026-12-06
+
+Audit pin remains `48cfa70097daaf3b6ba55d5d1b6918d82376f880`. Integration main snapshot `b4b85462f01332a56e511218f038b2d7fc364888` was merged into the programme branch at `7c415b65ea85bdc81125264bbfe36808a03b0fe0` using both parents and a non-force expected-head update. The two programme documents were the only branch changes; 33 main-side paths (SVP warm-up and native build cache) had no overlap. Rebaseline affected video/startup/build comparisons against the integration snapshot.
+
+### Ancestry and exact file equivalence at the audit pin
+
+GitHub compare plus recursive Git tree blob identity (not patch-level or active-path certification):
+
+| Prior PR | Merge/head ancestry | Changed paths identical / different / missing at audit pin |
+|---|---|---|
+| #583 | Merge commit ancestor; original head diverged | Detailed inherited-task exercise open |
+| #594 | Reported merged; reported merge commit diverged | 487 / 101 / 1 (589) |
+| #613 | Closed unmerged; head diverged | 261 / 43 / 0 (304) |
+| #642 | Closed unmerged; head diverged | 188 / 78 / 0 (266) |
+| #644 | Closed unmerged; head diverged | 74 / 33 / 0 (107) |
+| #494 | Merge commit ancestor; original head diverged | Detailed inherited-task exercise open |
+| #565 | Head and merge commit ancestors | Detailed inherited-task exercise open |
+| #574 | Reported merged; reported merge commit diverged | 35 / 31 / 0 (66) |
+| #766 | Merge commit identical to audit pin | Detailed inherited-task exercise open |
+
+#594's missing path is .github/workflows/core-pin-audit.yml; verify replacement policy/coverage. Differing files and inherited tasks remain open pending semantic comparison and active-path tests. Identical blobs establish source presence only. Do not replay old branches.
+
+### Concurrent integration boundaries
+
+- #771 YouTube startup: open; sampled head `be4c149c7bc951db809d893a5694bab317c33294`. Owns first-video preparation, SmartTube auth/format/relay and renderer startup traces. Overlap includes AppPreferences, VLC/MPV controllers, playback service, SearchScreen, MediaTile, build.sh. P06/P08/P11 must reconcile current heads; no duplicate YouTube warm-up path.
+- #532 modules: open; sampled head `6c72c8a4269325210cec60f041f88396f510f189`. Overlaps Application, SearchViewModel, app/build.gradle.kts, build.sh and pr-checks; preserve module runtime and Full/Modular packaging.
+- #768 localization: open; sampled head `9e668ba7514266cb445904b50ba3be30dd78b2d7`. Avoid parallel resource rewrites, preserve resource keys and draft locale coverage. #765 public launch also remains open.
+- Agent 1: P00/P12 ledger and integration; Agent 2: P01/F04 browse/home publication; Agent 3: P07/F05 Moonlight motion; Agent 4: P06/F06 VLC geometry. Exact claims and additional ownership in PR discussion. Remaining independent packages require assignment; shared interfaces follow the programme ownership map.
+
+### Baseline harness inventory and limits
+
+Audit-pin PR checks [run 47519927376](https://github.com/seinist/ambient-tv/actions/runs/47519927376) returned 13 successful jobs: local-audio-native, updater-policy, games-changes, unit-tests, core-policy, slang-preset-api, native-slang-runtime (four ABIs), native-vulkan-abis (armeabi-v7a, x86, x86_64). This is not a full native/distribution or final candidate matrix. Inspect workflow conditions and arm64 coverage independently. Existing tree contains scripts/capture_ui_performance_ab.py, scripts/benchmark_ui_matrix.py, scripts/test_ui_performance_device.sh, scripts/run_core_benchmark.py, scripts/validate_core_device_matrix.py, scripts/moonlight_device_validation.py, scripts/benchmark_svp_resident_android.sh, scripts/test_frame_transport_device.sh, scripts/test_game_audio.py and dedicated CI workflows for core qualification, Moonlight, SVP, VLC, MPV, SmartTube and native ABIs.
+
+Local attempt: `git ls-remote https://github.com/seinist/ambient-tv.git HEAD` failed with DNS resolution error; `command -v adb` and `command -v gradle` returned no executable; host `kotlinc` is available. Connector GitHub read/write works. Full local checkout, APK build, Android/physical runs, raw A/A calibration, installed artifact hashes and scenario margins remain OPEN/BLOCKED until accessible checkout/build and devices. No hardware gate passed. P00/P12 remain OPEN (partial baseline, not complete).
