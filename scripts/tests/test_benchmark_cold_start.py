@@ -70,3 +70,28 @@ class ColdStartEvidenceTest(unittest.TestCase):
             self.assertEqual(json.loads((output / "metadata.json").read_text())["trace_tail_seconds"], 7)
             result = json.loads((output / "result.json").read_text())
             self.assertEqual(result["ttid"]["candidate"], {"median_ms": 412, "p95_ms": 412})
+
+
+class SilentInstallTest(unittest.TestCase):
+    def test_empty_install_output_is_a_recorded_failure(self):
+        def run(*command, timeout=60):
+            if command[:3] == ("aapt", "dump", "badging"):
+                return "package: name='com.ambient.tv.profilecapture' versionCode='1' versionName='1'"
+            if command[3:5] == ("install", "-r"):
+                return ""
+            return "Success"
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            baseline, candidate, output = root / "baseline.apk", root / "candidate.apk", root / "capture"
+            baseline.write_bytes(b"baseline")
+            candidate.write_bytes(b"candidate")
+            args = ["benchmark_cold_start.py", "--serial", "test", "--activity", ACTIVITY, "--fixture", "test",
+                    "--baseline-apk", str(baseline), "--candidate-apk", str(candidate), "--output", str(output),
+                    "--rounds", "2", "--settle-seconds", "0"]
+            with patch.object(sys, "argv", args), patch.object(benchmark_cold_start, "run", run):
+                self.assertEqual(benchmark_cold_start.main(), 2)
+            samples = [json.loads(line) for line in (output / "samples.jsonl").read_text().splitlines()]
+            self.assertEqual(len(samples), 4)
+            self.assertTrue(all(sample["error"] == "APK install failed" for sample in samples))
+            self.assertEqual(json.loads((output / "result.json").read_text())["status"], "incomplete")

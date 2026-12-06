@@ -138,7 +138,7 @@ def capture(args):
                     with Path(apk).open("rb") as stream:
                         if hashlib.file_digest(stream, "sha256").hexdigest() != apks[arm]["sha256"]:
                             raise ValueError("APK changed during capture")
-                    if adb("install", "-r", apk, timeout=240).splitlines()[-1] != "Success":
+                    if adb("install", "-r", apk, timeout=240).splitlines()[-1:] != ["Success"]:
                         raise ValueError("APK install failed")
                     if adb("shell", "cmd", "package", "compile", "-f", "-m", "verify", package) != "Success":
                         raise ValueError("ART verify compilation failed")
