@@ -68,3 +68,42 @@ private val mediaPerformanceMetricIds = listOf(
 
 internal fun hardwareMediaMetricsRequested(hardwareVisible: Boolean, shows: (String) -> Boolean): Boolean =
     hardwareVisible && mediaPerformanceMetricIds.any(shows)
+
+/** Match the exact rendering contract of MediaPerformanceLines, including FPS suppression
+ * when the dedicated card owns it. CPU/core/thread graph cadence is independent. */
+internal data class MediaPerformanceDemand(val metrics: Set<String>) {
+    fun shows(id: String): Boolean = id in metrics
+    val hasMetrics: Boolean get() = metrics.isNotEmpty()
+    val frameCounters: Boolean get() = shows("output") || shows("target") || shows("dropped")
+    val frameWindow: Boolean get() = shows("output") || shows("target")
+    val media3Events: Boolean get() = shows("decoder") || shows("bandwidth") || shows("underruns")
+}
+
+internal fun mediaPerformanceDemand(
+    level: Int,
+    hasVideo: Boolean,
+    showFps: Boolean,
+    shows: (String) -> Boolean,
+): MediaPerformanceDemand = MediaPerformanceDemand(buildSet {
+    fun request(id: String, allowed: Boolean = true) {
+        if (allowed && shows(id)) add(id)
+    }
+    request("output", hasVideo && showFps)
+    request("target", hasVideo && showFps && level >= 1)
+    if (level >= 1) {
+        request("dropped", hasVideo)
+        request("buffer")
+        request("audioCodec", !hasVideo || level >= 2)
+        request("audioBitrate", !hasVideo || level >= 2)
+    }
+    if (level >= 2) {
+        request("decoder")
+        request("source", hasVideo)
+        request("bandwidth")
+        request("cache")
+        request("underruns")
+        request("lostAudio")
+        request("avSync", hasVideo)
+        request("processing", hasVideo)
+    }
+})

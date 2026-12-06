@@ -27,6 +27,16 @@ class RadioCatalogCacheTest {
         assertNotEquals(key(), key(country = "FR"))
     }
 
+    @Test fun exactFlightKeysDoNotFoldCaseOrAmbiguousDelimiters() {
+        fun key(query: String?, language: String? = null, tag: String? = null) =
+            radioSearchFlightKey(query, "DE", language, tag, 0, 48, "name", false)
+        assertEquals(key("Rock"), key("Rock"))
+        assertNotEquals(key("Rock"), key("rock"))
+        assertNotEquals(key(null), key(""))
+        assertNotEquals(key("Rock", "a\u0000b", "c"), key("Rock", "a", "b\u0000c"))
+        assertNotEquals(key("Rock", "a", null), key("Rock", null, "a"))
+    }
+
     @Test fun persistedCatalogRedactsPlaybackUrlsButRetainsDisplayData() {
         val station = RadioBrowserStationDto(
             stationUuid = "a-uuid", name = "Test Radio",

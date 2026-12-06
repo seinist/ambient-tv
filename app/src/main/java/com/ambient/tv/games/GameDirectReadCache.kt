@@ -11,12 +11,27 @@ internal class GameDirectReadCache(
     private val maxBlocks: Int = 4,
 ) {
     init { require(blockBytes in 4096..(1024 * 1024) && maxBlocks in 1..16) }
-    private class Key(val owner: Any, val offset: Long) {
-        override fun equals(other: Any?): Boolean = other is Key && owner === other.owner && offset == other.offset
-        override fun hashCode(): Int = 31 * System.identityHashCode(owner) + offset.hashCode()
+    private abstract class CacheKey {
+        abstract val owner: Any?
+        abstract val offset: Long
+        final override fun equals(other: Any?): Boolean = other is CacheKey && owner === other.owner && offset == other.offset
+        final override fun hashCode(): Int = 31 * System.identityHashCode(owner) + offset.hashCode()
+    }
+    private class Key(override val owner: Any, override val offset: Long) : CacheKey()
+    private class LookupKey : CacheKey() {
+        override var owner: Any? = null
+        override var offset: Long = 0
     }
     private class Block(val bytes: ByteArray, var length: Int = 0)
-    private val blocks = LinkedHashMap<Key, Block>(maxBlocks + 1, .75f, true)
+    private val blocks = LinkedHashMap<CacheKey, Block>(maxBlocks + 1, .75f, true)
+    // Used only under the read lock, never inserted into the map or passed to I/O.
+    private val lookup = LookupKey()
+
+    private fun cached(owner: Any, offset: Long): Block? {
+        lookup.owner = owner
+        lookup.offset = offset
+        return try { blocks[lookup] } finally { lookup.owner = null }
+    }
     // Free blocks have no owner and no readable bytes. Active + recycled never exceeds maxBlocks.
     private val recycled = ArrayDeque<Block>()
     private var scratch: ByteArray? = null
@@ -36,9 +51,8 @@ internal class GameDirectReadCache(
             checkInterrupted()
             val at = offset + done
             val start = at - at % blockBytes
-            val key = Key(owner, start)
-            val block = blocks[key] ?: try {
-                load(media, size, start).also { blocks[key] = it }
+            val block = cached(owner, start) ?: try {
+                load(media, size, start).also { blocks[Key(owner, start)] = it }
             } catch (error: Throwable) {
                 // A failed backend read can precede a reconnect. Never combine surviving
                 // cached blocks of this track with a later retry. Other tracks follow normal LRU eviction.

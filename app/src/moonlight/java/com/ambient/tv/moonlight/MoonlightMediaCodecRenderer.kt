@@ -299,7 +299,11 @@ class MoonlightMediaCodecRenderer(
             nativeDirectPictures.incrementAndGet()
             return true
         }
-        if (fallbackPicture.size < length) fallbackPicture = ByteArray(length)
+        if (fallbackPicture.size < length) {
+            // The JNI fallback overwrites exactly length bytes; old scratch
+            // contents are never needed. Grow lazily with the existing NAL cap.
+            fallbackPicture = ByteArray(moonlightPictureScratchCapacity(fallbackPicture.size, length, MAX_NAL_BYTES))
+        }
         if (!MoonBridge.copyActivePictureArray(fallbackPicture, length)) return false
         buffer.put(fallbackPicture, 0, length)
         nativeArrayFallbackPictures.incrementAndGet()
@@ -481,17 +485,20 @@ class MoonlightMediaCodecRenderer(
         val timing = color.presentation.snapshot()
         val signal = hdrSignal
         val transition = color.pending || (signal != null && signal != color.hdr)
+        val assembly = assemblyLatency.sample()
+        val release = releaseLatency.sample()
+        val presentation = presentationLatency.sample()
         return MoonlightVideoMetrics(
         currentMime, decoderName, decodedWidth, decodedHeight, decodedFps, color.hdr,
         received.get(), missing.get(), rendered.get(), dropped.get(), decodeMicros.get(),
         hostTenthsMs.get(), hostSamples.get(), presented.get(),
-        assemblyLatency.p95Ms(), releaseLatency.p95Ms(), presentationLatency.p95Ms(),
+        assembly.p95Ms, release.p95Ms, presentation.p95Ms,
         timing.delayUs.takeIf { !transition && timing.sampledAt != 0L }?.div(1000.0),
         timing.sampledAt.takeUnless { transition } ?: 0L,
         color.standard.takeUnless { transition }, color.transfer.takeUnless { transition },
         color.range.takeUnless { transition }, color.hdrStaticBytes.takeUnless { transition },
         signal, negotiatedHdr10, transition, color.generation,
-        assemblyLatency.snapshot(), releaseLatency.snapshot(), presentationLatency.snapshot(),
+        assembly.buckets, release.buckets, presentation.buckets,
         linearBlockCopyFreeCompatible = color.linearBlockCopyFreeCompatible.takeUnless { transition },
         compressedInputPath = color.inputPath.takeUnless { transition } ?: "unknown",
         nativeDirectPictures = nativeDirectPictures.get(),

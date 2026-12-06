@@ -294,7 +294,7 @@ class YouTubeViewModel @Inject constructor(
         focusLoadRowId = target
         focusLoadJob = viewModelScope.launch {
             delay(YouTubeRowPaging.FOCUS_SETTLE_MS)
-            while (BrowseWorkBudget.scrolling.get() > 0) delay(50)
+            BrowseWorkBudget.awaitScrollIdle()
             if (focusedRowId != target || target in rowLoadJobs) return@launch
             startRowContinuation(target, showPlaceholder = true)
         }
@@ -343,8 +343,9 @@ class YouTubeViewModel @Inject constructor(
             } ?: return@launch
             if (paging.token != token || displayedContentKey != session || pagingRevision != revision) return@launch
             // Append below the rows in one update once D-pad input has quietened.
-            while (BrowseWorkBudget.recentlyInteracting(160L)) delay(32L)
-            if (paging.token != token || displayedContentKey != session || page.rows.isEmpty()) return@launch
+            BrowseWorkBudget.awaitQuietWindow(quietMs = 160L, maxWaitMs = 1_000L)
+            if (paging.token != token || displayedContentKey != session || pagingRevision != revision ||
+                contentCache.revision() != revision || page.rows.isEmpty()) return@launch
             contentCache.appendSections(session, page.rows, revision)
             _uiState.value = _uiState.value.copy(rows = appendYouTubeSections(_uiState.value.rows, page.rows))
             Timber.tag("youtube-rows").d("Home sections appended: +%d rows (more=%s)", page.rows.size, page.hasMore)
@@ -354,16 +355,15 @@ class YouTubeViewModel @Inject constructor(
         }
     }
 
-    private suspend fun awaitQuietInput(maxWaitMs: Long = Long.MAX_VALUE) {
-        var waited = 0L
-        while (BrowseWorkBudget.recentlyInteracting() && waited < maxWaitMs) { delay(100); waited += 100 }
-    }
+    private suspend fun awaitQuietInput() =
+        BrowseWorkBudget.awaitQuietWindow(quietMs = 600L, maxWaitMs = Long.MAX_VALUE)
 
     private suspend fun continueRow(rowId: String, showPlaceholder: Boolean) {
         val session = paging.session ?: return
         val row = _uiState.value.rows.firstOrNull { it.id == rowId } ?: return
         if (!paging.begin(rowId, row.items.size)) return
         val token = paging.token
+        val revision = pagingRevision
         if (showPlaceholder) _uiState.value = _uiState.value.copy(loadingRows = _uiState.value.loadingRows + rowId)
         var finished = false
         try {
@@ -381,13 +381,14 @@ class YouTubeViewModel @Inject constructor(
             // Even a focused row can receive a large continuation while the user is rapidly
             // navigating across sections. Append as one update only after the input quiets.
             if (_uiState.value.rows.isNotEmpty()) {
-                while (BrowseWorkBudget.recentlyInteracting(160L)) delay(32L)
+                BrowseWorkBudget.awaitQuietWindow(quietMs = 160L, maxWaitMs = 1_000L)
             }
-            if (paging.token != token || displayedContentKey != session) return
+            if (paging.token != token || displayedContentKey != session || pagingRevision != revision ||
+                contentCache.revision() != revision) return
             val before = _uiState.value.rows.firstOrNull { it.id == rowId }?.items?.size ?: 0
             val pageItems = page?.items?.takeIf { it.isNotEmpty() }
             // The cache follows the newest feed; a pinned visit appends to the rows on screen.
-            val cachedRows = pageItems?.let { contentCache.appendItems(session, rowId, it, pagingRevision) }
+            val cachedRows = pageItems?.let { contentCache.appendItems(session, rowId, it, revision) }
             val rows = if (pageItems == null) _uiState.value.rows
                 else youtubeRowsAfterContinuation(_uiState.value.rows, cachedRows, rowId, pageItems, pinned(session))
             val after = rows.firstOrNull { it.id == rowId }?.items?.size ?: 0
@@ -406,7 +407,10 @@ class YouTubeViewModel @Inject constructor(
             Timber.tag("youtube-rows").w(error, "Row %s continuation failed; retry after %d ms", rowId, YouTubeRowPaging.RETRY_AFTER_MS)
         } finally {
             if (!finished) paging.abort(rowId, token)
-            if (rowId in _uiState.value.loadingRows) _uiState.value = _uiState.value.copy(loadingRows = _uiState.value.loadingRows - rowId)
+            // An obsolete continuation must not remove a replacement feed's placeholder.
+            if (paging.token == token && pagingRevision == revision && rowId in _uiState.value.loadingRows) {
+                _uiState.value = _uiState.value.copy(loadingRows = _uiState.value.loadingRows - rowId)
+            }
         }
     }
     private fun viewMode(feed: YouTubeFeed): YouTubeViewMode = preferences.sectionViewMode(stateKey(feed))
@@ -477,6 +481,11 @@ class YouTubeViewModel @Inject constructor(
     private val rowPublisher = DeferredBrowsePublisher(
         scope = viewModelScope,
         deferWhile = { _uiState.value.rows.isNotEmpty() && BrowseWorkBudget.recentlyInteracting(160L) },
+        awaitPublishWindow = {
+            if (_uiState.value.rows.isNotEmpty()) {
+                BrowseWorkBudget.awaitQuietWindow(quietMs = 160L, maxWaitMs = 1_000L)
+            }
+        },
         onPublish = ::applyRowPublication,
     )
 

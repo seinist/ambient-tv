@@ -131,9 +131,9 @@ class PlexRepository @Inject constructor(
             .flatMap { it.parts }.flatMap { it.streams }
             .firstOrNull { it.streamType == PLEX_LYRICS_STREAM && it.id != null }?.id
             ?: return@suspendResult null
-        val raw = runCatching { api.getStreamFile(streamId).use { it.string() } }.getOrNull()
+        val raw = suspendResult { api.getStreamFile(streamId).use { it.string() } }.getOrNull()
         raw?.let { com.ambient.tv.data.lyrics.parsePlexLyrics(it) }
-            ?: runCatching { api.getStreamFile(streamId, format = "xml").use { it.string() } }.getOrNull()
+            ?: suspendResult { api.getStreamFile(streamId, format = "xml").use { it.string() } }.getOrNull()
                 ?.let { com.ambient.tv.data.lyrics.parsePlexLyrics(it) }
     }
 

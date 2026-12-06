@@ -136,7 +136,9 @@ internal fun MoonlightPerformanceLines(
     video.releaseP95Ms?.let { metricLine("release", R.string.moonlight_perf_release, "$it ms") }
     video.presentationP95Ms?.let { metricLine("presentation", R.string.moonlight_perf_presentation, "$it ms") }
     sample.inputDispatchP95Ms?.let { metricLine("dispatch", R.string.moonlight_perf_dispatch, "$it ms") }
-    metricLine("videoQueue", R.string.moonlight_perf_video_queue, sample.pendingVideo.toString())
+    sample.pendingVideo.takeIf { it >= 0 }?.let {
+        metricLine("videoQueue", R.string.moonlight_perf_video_queue, it.toString())
+    }
     metricLine("inputQueue", R.string.moonlight_perf_input_queue, sample.pendingInputs.toString())
     audio.estimatedQueuedMs?.takeIf { it.isFinite() && it >= 0.0 }?.let {
         metricLine("audioQueue", R.string.moonlight_perf_audio_queue, ms(it))

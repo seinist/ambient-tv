@@ -1,6 +1,9 @@
 package com.ambient.tv.games
 
 import android.content.Context
+import com.ambient.tv.data.browse.BrowseWorkBudget
+import com.ambient.tv.data.browse.OptionalBrowseRevoked
+import kotlinx.coroutines.withTimeoutOrNull
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -67,8 +70,32 @@ class GamePackageUpdates @Inject constructor(
      * Publishes the last finding and repeats the check when it is due or [force]d. Returns the
      * finding when it differs from the one already reported, otherwise null.
      */
-    suspend fun check(force: Boolean = false, includeCores: Boolean = true, includeShaders: Boolean = true): GamePackageUpdateState? =
-        mutex.withLock {
+    suspend fun check(force: Boolean = false, includeCores: Boolean = true, includeShaders: Boolean = true): GamePackageUpdateState? {
+        // Explicit settings demand revokes an automatic check waiting on the same mutex.
+        BrowseWorkBudget.beginForegroundRequest()
+        try {
+            return checkInternal(force, includeCores, includeShaders, automatic = false)
+        } finally {
+            BrowseWorkBudget.endForegroundRequest()
+        }
+    }
+
+    /** Automatic startup check: no timer loop, no network while a session owns the budget. */
+    internal suspend fun checkWhenIdle(): GamePackageUpdateState? {
+        while (true) {
+            BrowseWorkBudget.awaitIdleOr()
+            try {
+                return checkInternal(false, true, true, automatic = true)
+            } catch (_: OptionalBrowseRevoked) {
+                currentCoroutineContext().ensureActive()
+                // The mutex was released. Re-admit after a new idle window.
+            }
+        }
+    }
+
+    private suspend fun checkInternal(
+        force: Boolean, includeCores: Boolean, includeShaders: Boolean, automatic: Boolean,
+    ): GamePackageUpdateState? = mutex.withLock {
             withContext(Dispatchers.IO) {
                 val known = prefs.getString(KEY_FINDING, "").orEmpty().split('|').filter { it.isNotEmpty() }
                 val previous = GamePackageUpdateState(prefs.getInt(KEY_CORES, 0), prefs.getBoolean(KEY_SHADERS, false),
@@ -76,8 +103,18 @@ class GamePackageUpdates @Inject constructor(
                 mutable.value = previous
                 val now = System.currentTimeMillis()
                 if (!force && !packageUpdateCheckDue(now, prefs.getLong(KEY_CHECKED_AT, 0L), INTERVAL_MS)) return@withContext null
-                val pendingCores = if (includeCores) attempt { pendingCores() } else null
-                val pendingShader = if (includeShaders) attempt { pendingShaderDigest() } else null
+                suspend fun readOffers(): Pair<List<String>?, String?> {
+                    val pendingCores = if (includeCores) attempt { pendingCores() } else null
+                    val pendingShader = if (includeShaders) attempt { pendingShaderDigest() } else null
+                    return pendingCores to pendingShader
+                }
+                // Do not publish a partial finding or advance the daily timestamp on revocation.
+                // Bound automatic history traversal; manual checks retain their original contract.
+                val offers = if (automatic) BrowseWorkBudget.runWhileIdle {
+                    withTimeoutOrNull(60_000L) { readOffers() }
+                } else readOffers()
+                val (pendingCores, pendingShader) = offers ?: return@withContext null
+                currentCoroutineContext().ensureActive()
                 val merged = mergePackageUpdateState(previous, pendingCores?.size, pendingShader?.let { it.isNotEmpty() })
                     ?: return@withContext null
                 val found = if (pendingCores == null) merged else merged.copy(coreIds = packageUpdateCoreIds(pendingCores))

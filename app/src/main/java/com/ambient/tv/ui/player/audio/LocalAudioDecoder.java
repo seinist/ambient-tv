@@ -79,7 +79,12 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
         dequeued=null; pending.add(input); notifyAll();
     }
     @Override public synchronized SimpleDecoderOutputBuffer dequeueOutputBuffer() throws DecoderException {
-        check(); SimpleDecoderOutputBuffer output=ready.poll(); notifyAll(); return output;
+        check();
+        SimpleDecoderOutputBuffer output=ready.poll();
+        // Empty renderer polls change no worker wait predicate. Wake only when
+        // a ready-queue slot was freed; recycling separately signals pool space.
+        if(output!=null) notifyAll();
+        return output;
     }
     @Override public synchronized void flush() {
         if(released) return;

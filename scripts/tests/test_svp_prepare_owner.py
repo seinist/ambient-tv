@@ -23,22 +23,32 @@ struct svp_vk_mpv { int unused; };
 static pthread_mutex_t test_lock=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t test_changed=PTHREAD_COND_INITIALIZER;
 static bool allow_build;
-static atomic_int builds, destroyed, refs_released, retired;
+static atomic_int builds, prewarms, destroyed, refs_released, retired;
 static void av_buffer_unref(AVBufferRef **p) {
     if (*p) {free(*p);*p=NULL;atomic_fetch_add(&refs_released,1);}
 }
 static int dlclose(void *p){(void)p;return 0;}
+static bool svp_vk_destroy_state(struct svp_vk_mpv *s);
 static struct svp_vk_mpv *svp_vk_new_context(void *lib,AVBufferRef *ref,int w,int h,int mode,
-    double source,double target,const AmbientSvpQuality *q,bool metadata,bool background)
+    double source,double target,const AmbientSvpQuality *q,bool metadata,bool background,
+    bool (*cancelled)(void *),void *cancel_data)
 {
     (void)lib;(void)w;(void)h;(void)mode;(void)source;(void)target;(void)q;(void)metadata;(void)background;
     assert(ref);
+    if(cancelled&&cancelled(cancel_data))return NULL;
     pthread_mutex_lock(&test_lock);
     atomic_fetch_add(&builds,1);
     pthread_cond_broadcast(&test_changed);
     while(!allow_build)pthread_cond_wait(&test_changed,&test_lock);
     pthread_mutex_unlock(&test_lock);
-    return calloc(1,sizeof(struct svp_vk_mpv));
+    struct svp_vk_mpv *s=calloc(1,sizeof(*s));
+    assert(s);
+    // Simulate cancellation immediately after a noninterruptible driver build.
+    if(cancelled&&cancelled(cancel_data)){
+        svp_vk_destroy_state(s);return NULL;
+    }
+    atomic_fetch_add(&prewarms,1);
+    return s;
 }
 static bool svp_vk_destroy_state(struct svp_vk_mpv *s){
     assert(s);atomic_fetch_add(&destroyed,1);free(s);return true;
@@ -46,7 +56,7 @@ static bool svp_vk_destroy_state(struct svp_vk_mpv *s){
 """
 
 MAIN = r"""
-static struct svp_vk_prepare *make_job(VkDevice device, pthread_t *worker)
+static struct svp_vk_prepare *make_job(VkDevice device, pthread_t *worker,bool cancelled_before_start)
 {
     struct svp_vk_prepare *j=calloc(1,sizeof(*j));
     assert(j);
@@ -55,6 +65,7 @@ static struct svp_vk_prepare *make_job(VkDevice device, pthread_t *worker)
     atomic_init(&j->refs,2);
     j->hwctx=calloc(1,sizeof(*j->hwctx));assert(j->hwctx);
     j->device=device;
+    j->cancelled=cancelled_before_start;
     pthread_mutex_lock(&svp_vk_owner_lock);
     assert(!svp_vk_active);
     svp_vk_active=j;
@@ -75,7 +86,7 @@ int main(void)
 {
     mp_ambient_svp_vk_owner_register(17);
     pthread_t worker,owner;
-    struct svp_vk_prepare *job=make_job(17,&worker);
+    struct svp_vk_prepare *job=make_job(17,&worker,false);
     pthread_mutex_lock(&test_lock);
     while(!atomic_load(&builds))pthread_cond_wait(&test_changed,&test_lock);
     pthread_mutex_unlock(&test_lock);
@@ -94,10 +105,11 @@ int main(void)
     assert(!pthread_join(worker,NULL));
     assert(!pthread_join(owner,NULL));
     assert(atomic_load(&retired)&&atomic_load(&destroyed)==1&&atomic_load(&refs_released)==1);
+    assert(atomic_load(&prewarms)==0);
     assert(svp_vk_poll_prepare(&job,&out)==-1&&!job&&!out);
     // A replacement renderer may reuse the same numeric VkDevice.
     mp_ambient_svp_vk_owner_register(17);
-    job=make_job(17,&worker);
+    job=make_job(17,&worker,false);
     int rc;
     do {rc=svp_vk_poll_prepare(&job,&out);} while(!rc);
     assert(rc==1&&!job&&out);
@@ -105,7 +117,16 @@ int main(void)
     assert(atomic_load(&destroyed)==1&&atomic_load(&refs_released)==2);
     svp_vk_destroy_state(out);
     mp_ambient_svp_vk_owner_retire(17);
-    assert(atomic_load(&destroyed)==2);
+    assert(atomic_load(&destroyed)==2&&atomic_load(&prewarms)==1);
+    // If retirement wins before the worker starts, not even a driver build is attempted.
+    mp_ambient_svp_vk_owner_register(17);
+    job=make_job(17,&worker,true);
+    assert(!pthread_join(worker,NULL));
+    assert(atomic_load(&builds)==2&&atomic_load(&prewarms)==1);
+    assert(atomic_load(&refs_released)==3&&atomic_load(&destroyed)==2);
+    out=NULL;
+    assert(svp_vk_poll_prepare(&job,&out)==-1&&!job&&!out);
+    mp_ambient_svp_vk_owner_retire(17);
     return 0;
 }
 """

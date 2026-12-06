@@ -4,47 +4,112 @@ import android.os.SystemClock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 /** Input cancels speculative work immediately. No decoder or UI object belongs in this budget. */
 object BrowseWorkBudget {
+    private val quietWindow = BrowseQuietWindow(SystemClock::elapsedRealtime)
+    private val pressure = BrowsePressurePolicy(SystemClock::elapsedRealtime)
+    private val sessions = BrowseSessionLeases { quietWindow.signal() }
+
+    /** Ownership persists through native teardown, not merely a visible player phase. */
+    internal fun enterSession(kind: BrowseSessionKind): java.io.Closeable = sessions.acquire(kind)
     @Volatile var foreground = false
-    private val firstUiFrame = MutableStateFlow(false)
-    @Volatile private var startupUiPending = false
-
-    /** Only the owning launcher Activity participates in the startup hold. */
-    fun beginStartupUi() {
-        startupUiPending = !firstUiFrame.value
+        set(value) {
+            if (field == value) return
+            field = value
+            quietWindow.signal()
+        }
+    private val startupUi = BrowseStartupUiAdmission()
+    private val foregroundOwners = BrowseForegroundOwners { active ->
+        startupUi.onActive(active)
+        foreground = active
+        quietWindow.signal()
     }
 
-    fun endStartupUi() {
-        startupUiPending = false
-    }
-
+    /** Release the cold-start hold and wake event-driven idle admission. */
     fun onFirstUiFrame() {
-        firstUiFrame.value = true
-        startupUiPending = false
+        if (startupUi.onFirstUiFrame()) quietWindow.signal()
     }
 
     suspend fun awaitFirstUiFrame() {
-        firstUiFrame.first { it }
+        startupUi.awaitFirstUiFrame()
     }
 
-    @Volatile private var lastInputMs = 0L
+    /** A retiring Activity must never clear another Activity's foreground admission. */
+    internal fun enterForeground(): java.io.Closeable = foregroundOwners.acquire()
+
     @Volatile var speculativeJob: Job? = null
     @Volatile var musicPlaying = false
-    val scrolling = java.util.concurrent.atomic.AtomicInteger()
-    val foregroundRequests = java.util.concurrent.atomic.AtomicInteger()
+        set(value) {
+            if (field == value) return
+            field = value
+            quietWindow.signal()
+        }
+    val scrolling = quietWindow.scrolling
+    private val foregroundRequests = java.util.concurrent.atomic.AtomicInteger()
+
+    fun beginForegroundRequest() {
+        if (foregroundRequests.incrementAndGet() == 1) {
+            quietWindow.signal()
+            speculativeJob?.cancel()
+        }
+    }
+
+    fun endForegroundRequest() {
+        if (foregroundRequests.decrementAndGet() == 0) quietWindow.signal()
+    }
+
+    fun onGameOwnershipChanged() = quietWindow.signal()
+
+    /** Pressure affects speculative browse work, not visible requests or media deadlines. */
+    fun onThermalStatus(status: Int) {
+        if (pressure.thermalStatus(status)) {
+            quietWindow.signal()
+            if (pressure.delayMs() != 0L) speculativeJob?.cancel()
+        }
+    }
+
+    fun onMemoryTrim(level: Int) {
+        if (pressure.memoryTrim(level)) {
+            quietWindow.signal()
+            speculativeJob?.cancel()
+        }
+    }
+
     fun interact() {
-        lastInputMs = SystemClock.elapsedRealtime()
+        quietWindow.interact()
         speculativeJob?.cancel()
     }
+
+    fun beginScroll() {
+        scrolling.incrementAndGet()
+        interact()
+    }
+
+    fun endScroll() {
+        scrolling.decrementAndGet()
+        interact()
+    }
+
     fun recentlyInteracting(quietMs: Long = 600L): Boolean =
-        scrolling.get() > 0 || SystemClock.elapsedRealtime() - lastInputMs < quietMs
+        quietWindow.recentlyInteracting(quietMs)
+
+    suspend fun awaitScrollIdle() = quietWindow.awaitScrollIdle()
+
+    suspend fun awaitQuietWindow(quietMs: Long, maxWaitMs: Long) =
+        quietWindow.await(quietMs, maxWaitMs)
 
     // Capture before starting optional work and carry through network, parsing and storage.
     // A game that started and ended between two checks still invalidates the old work.
@@ -75,10 +140,102 @@ object BrowseWorkBudget {
         }
     }
 
-    fun idle(): Boolean = foreground && !startupUiPending && !recentlyInteracting(1_500L) &&
-        foregroundRequests.get() == 0 && !musicPlaying &&
-        !com.ambient.tv.ui.gamepad.GameInputRouting.active &&
-        !com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active
+    /** Cancel the exact speculative network call on demand, pressure, playback or game entry. */
+    internal suspend fun <T> interruptOnIdleLoss(
+        cancel: () -> Unit,
+        epoch: Long = gameEpoch(),
+        sourceChanges: Flow<Unit> = flowOf(Unit),
+        sourceCurrent: () -> Boolean = { true },
+        block: suspend () -> T,
+    ): T {
+        val revision = quietWindow.revisions.value
+        val routing = com.ambient.tv.ui.gamepad.GameInputRouting
+        val playback = com.ambient.tv.ui.player.BackgroundPlaybackSession.browseActivity
+        val playbackRevision = playback.value.revision
+        val changes = combine(
+            quietWindow.revisions,
+            routing.gameStartEpoch,
+            playback,
+            sourceChanges,
+        ) { _, _, _, _ -> Unit }
+        return interruptOptionalBrowseWork(
+            changes,
+            current = { quietWindow.revisions.value == revision &&
+                playback.value.revision == playbackRevision && idleSince(epoch) && sourceCurrent() },
+            cancel = cancel,
+            block = block,
+        )
+    }
+
+    /** For cancellable suspend-only maintenance, never cancel a foreground caller. */
+    internal suspend fun <T> runWhileIdle(block: suspend () -> T): T =
+        runOptionalBrowseTask({ cancel, work -> interruptOnIdleLoss(cancel, block = work) }, block)
+
+    /** Retry only revoked optional reads; normal transport failures keep the caller's policy.
+     * Callers own their lifecycle and a shared flight retains any other visible consumers. */
+    internal suspend fun <T> awaitIdleThenRun(block: suspend () -> T): T {
+        while (true) {
+            awaitIdleOr()
+            try {
+                return runWhileIdle(block)
+            } catch (_: OptionalBrowseRevoked) {
+                currentCoroutineContext().ensureActive()
+            }
+        }
+    }
+
+    private fun sessionOwnersClear(): Boolean = !musicPlaying &&
+        !com.ambient.tv.ui.gamepad.GameInputRouting.active && !sessions.active &&
+        !com.ambient.tv.ui.player.BackgroundPlaybackSession.browseActivity.value.busy
+
+    private fun idleExceptNavigation(): Boolean = foreground && !startupUi.pending &&
+        foregroundRequests.get() == 0 && sessionOwnersClear()
+
+    /** Explicit durable scans retain their primary worker even under pressure or playback.
+     * Only supplementary workers wait; existing transfers finish before reducing concurrency. */
+    internal fun additionalScanLanesAllowed(): Boolean = sessionOwnersClear() && pressure.delayMs() == 0L
+
+    internal suspend fun awaitAdditionalScanLane(exhausted: StateFlow<Boolean>) {
+        if (exhausted.value || additionalScanLanesAllowed()) return
+        quietWindow.awaitAdmission(
+            quietMs = 0L,
+            externalChanges = com.ambient.tv.ui.player.BackgroundPlaybackSession.browseActivity
+                .map { it.busy },
+            override = exhausted,
+            ready = ::sessionOwnersClear,
+            additionalDelayMs = pressure::delayMs,
+            respectNavigation = false,
+        )
+    }
+
+    fun idle(): Boolean = foreground && !recentlyInteracting(1_500L) &&
+        idleExceptNavigation() && pressure.delayMs() == 0L
+
+    /** Optional work waits on ownership changes, input deadlines, or an explicit promotion. */
+    internal suspend fun awaitIdleOr(
+        override: Flow<Boolean> = flowOf(false),
+        allowWhenBackground: Boolean = false,
+    ) {
+        if (idle() || (allowWhenBackground && !foreground)) return
+        quietWindow.awaitAdmission(
+            quietMs = 1_500L,
+            externalChanges = com.ambient.tv.ui.player.BackgroundPlaybackSession.browseActivity
+                .map { it.busy },
+            override = override,
+            ready = ::idleExceptNavigation,
+            unrestricted = { allowWhenBackground && !foreground },
+            additionalDelayMs = pressure::delayMs,
+        )
+    }
+
+    /** Preserve the disk debounce, but wake immediately on a flush or Activity stop. */
+    internal suspend fun awaitForegroundWriteDebounce(flushing: Flow<Boolean>) {
+        if (!foreground) return
+        withTimeoutOrNull(1_500L) {
+            combine(quietWindow.revisions, flushing) { _, flush -> flush || !foreground }
+                .first { it }
+        }
+    }
 }
 
 object SpeculativeRequest : AbstractCoroutineContextElement(Key) {

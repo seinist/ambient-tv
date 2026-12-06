@@ -16,6 +16,14 @@ data class MoonlightVerifiedPeer(val serverId: String, val certificate: X509Cert
 
 enum class MoonlightTrustResult { NOT_PAIRED, MATCHED, IDENTITY_CHANGED }
 
+/** One coherent device-local pin snapshot; never serialized or exported. */
+internal data class MoonlightPinnedPeer(
+    val serverId: String,
+    val identity: String,
+    val certificate: X509Certificate,
+    val httpsPort: Int,
+)
+
 /**
  * Encrypted, device-local host certificate pins. Never store this data in AppPreferences,
  * JSON backup, Companion sync or log messages. The first unauthenticated /serverinfo is
@@ -45,6 +53,15 @@ class MoonlightHostTrust @Inject constructor(@EncryptedPrefs private val prefs: 
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
         identityMemo[hostId] = lookup to identity
         return identity
+    }
+
+    /** Pairing/clear take this same lock. Do not mix a retired identity with a replacement pin. */
+    @Synchronized internal fun pinnedPeer(hostId: String, expectedIdentity: String? = null): MoonlightPinnedPeer? {
+        val currentIdentity = identity(hostId) ?: return null
+        if (expectedIdentity != null && currentIdentity != expectedIdentity) return null
+        val serverId = trustedServerId(hostId) ?: return null
+        val certificate = pinnedCertificate(hostId) ?: return null
+        return MoonlightPinnedPeer(serverId, currentIdentity, certificate, httpsPort(hostId))
     }
 
     fun check(hostId: String, candidate: MoonlightVerifiedPeer): MoonlightTrustResult {

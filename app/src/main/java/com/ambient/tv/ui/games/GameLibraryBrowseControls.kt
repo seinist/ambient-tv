@@ -113,7 +113,7 @@ internal fun GameLibraryHeader(
     title: String? = null,
     /** Provider identity for a server library, including its platform sections. */
     system: MediaSystem? = null,
-    itemCount: Int = state.games.size,
+    itemCount: Int = state.presentationGames.size,
     onSettings: (() -> Unit)? = null,
 ) {
     PageHeader(focusChain = controls.focusChain, actions = {
@@ -127,7 +127,7 @@ internal fun GameLibraryHeader(
                 iconOnly = true, selected = searchShown, onClick = onSearch)
             TvChip(text = stringResource(R.string.action_reload), icon = Icons.Filled.Refresh,
                 modifier = Modifier.focusRequester(controls.refreshFocus),
-                iconOnly = true, loading = state.busy, loadingOnlyAfterClick = true, onClick = onRefresh)
+                iconOnly = true, loading = state.busy, onClick = onRefresh)
             ViewOptionsChip(0, modifier = Modifier.focusRequester(controls.optionsFocus),
                 onClick = controls::openOptions)
             if (onSettings != null) TvChip(text = stringResource(R.string.moonlight_open_settings),
@@ -230,7 +230,9 @@ internal fun GameLibraryViewOptionsPanel(
     CompositionLocalProvider(LocalFilterFocusState provides controls.filterFocus) {
     RightPanelOverlay(onOutsideTap = controls::closeOptions) {
         Box(Modifier.align(Alignment.TopEnd)) {
-            val ratio = remember(state.games, state.section) { gameLibraryCoverPreviewRatio(state.games, state.section) }
+            val ratio = state.localBrowseNavigation?.previewRatio ?: remember(state.presentationGames, state.section) {
+                gameLibraryCoverPreviewRatio(state.presentationGames, state.section)
+            }
             ViewOptionsPanel(
                 views = listOf(
                     ViewOption("grid", stringResource(R.string.game_view_cover), ViewPreview.POSTER, ratio),

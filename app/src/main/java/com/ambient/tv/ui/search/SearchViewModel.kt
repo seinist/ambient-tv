@@ -15,6 +15,7 @@ import com.ambient.tv.data.emby.EmbyRepository
 import com.ambient.tv.youtube.SmartTubeEngine
 import com.ambient.tv.youtube.YouTubeItem
 import com.ambient.tv.spotify.SpotifyBrowseItem
+import com.ambient.tv.spotify.SpotifyBrowseOwner
 import com.ambient.tv.spotify.SpotifyRepository
 import com.ambient.tv.tvheadend.data.TvheadendRepository
 import com.ambient.tv.tvheadend.domain.TvhSearchResults
@@ -24,6 +25,7 @@ import com.ambient.tv.data.telegram.toMediaItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -125,6 +127,8 @@ data class SearchUiState(
     /** Repeating the same external/recent query still starts a fresh content-focus request. */
     val resultResetRevision: Long = 0,
     val playbackReturnRevision: Long = 0,
+    /** Account that supplied the displayed Spotify results, not the current login. */
+    val spotifyResultAccountGeneration: Long? = null,
 ) {
     val resultCount: Int get() = results.size + jellyfinResults.size + embyResults.size + rommResults.size + moonlightResults.size + trailerResults.size + telegramResults.size + youtubeResults.size + spotifyResults.size + radioResults.size + tvheadendResults.size
     val hasResults: Boolean get() = resultCount > 0
@@ -212,6 +216,68 @@ class SearchViewModel @Inject constructor(
     private var searchJob: Job? = null
     private var youtubeProbe: Job? = null
     private var searchRevision = 0L
+    private var spotifyResultAccount = spotifyRepository.authState.value.accountGeneration
+    private var spotifySearchJob: Job? = null
+
+    // This is an in-memory query, not a persistent display namespace. Normal token rotation
+    // must not invalidate an otherwise current search result.
+    private fun spotifySearchScope() = "global-search"
+
+    private suspend fun loadSpotifyResults(query: String, revision: Long, owner: SpotifyBrowseOwner) {
+        loadSpotifySearchForAccount(
+            initial = owner,
+            capture = { spotifyRepository.captureBrowseOwner(::spotifySearchScope) },
+            load = { request ->
+                spotifyRepository.requireBrowseOwner(request, ::spotifySearchScope)
+                spotifyRepository.search(query, request).take(24)
+            },
+            settleRetired = { original ->
+                spotifyRepository.publishBrowseFailureForAccount(original, ::spotifySearchScope) {
+                    updateForQuery(query, revision) { state ->
+                        spotifyResultAccount = original.accountGeneration
+                        state.copy(spotifyResults = emptyList(), spotifyState = SearchSourceState.ERROR,
+                            spotifyResultAccountGeneration = null)
+                    }
+                }
+            },
+            publish = { request, result ->
+                spotifyRepository.publishBrowseOwner(request, ::spotifySearchScope) {
+                    updateForQuery(query, revision) { state ->
+                        spotifyResultAccount = request.accountGeneration
+                        result.fold(
+                            onSuccess = { state.copy(spotifyResults = it, spotifyState = SearchSourceState.READY,
+                                spotifyResultAccountGeneration = request.accountGeneration) },
+                            onFailure = { state.copy(spotifyResults = emptyList(), spotifyState = SearchSourceState.ERROR,
+                                spotifyResultAccountGeneration = null) },
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    init {
+        viewModelScope.launch {
+            spotifyRepository.authState.collectLatest {
+                val auth = spotifyRepository.authState.value
+                if (auth.authorized && auth.accountGeneration == spotifyResultAccount) return@collectLatest
+                spotifySearchJob?.cancel()
+                spotifyResultAccount = auth.accountGeneration
+                val state = _uiState.value
+                val shouldReload = auth.authorized && preferences.spotifyEnabled && spotifyRepository.nativeAvailable &&
+                    state.hasSearched && SearchSource.SPOTIFY in state.selectedSources
+                _uiState.update { it.copy(spotifyResults = emptyList(), spotifyResultAccountGeneration = null, spotifyState =
+                    if (shouldReload) SearchSourceState.LOADING else SearchSourceState.DISABLED) }
+                if (shouldReload) {
+                    val owner = spotifyRepository.captureBrowseOwner(::spotifySearchScope)
+                    val revision = searchRevision
+                    val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { loadSpotifyResults(state.query.trim(), revision, owner) }
+                    spotifySearchJob = job
+                    job.start()
+                }
+            }
+        }
+    }
     private var resultSourceIdentity = currentSourceIdentity()
     private fun currentSourceIdentity(): List<String> = listOf("plex", "jellyfin", "emby").map(browseScopes::forProvider) +
         liveTvRegistry.configured().map { liveTvRegistry.displayCacheIdentity(it).orEmpty() } +
@@ -270,17 +336,23 @@ class SearchViewModel @Inject constructor(
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val favorites = moonlightStore.favorites()
             val recent = moonlightStore.recent().withIndex().associate { it.value to it.index }
-            preferences.moonlightHosts.flatMap { host ->
-                moonlightStore.catalog(host.id)?.apps.orEmpty()
-                    .filter { it.title.contains(query, ignoreCase = true) }
-                    .map { app ->
-                        val key = host.id + ":" + app.id
-                        com.ambient.tv.ui.moonlight.MoonlightBrowseGame(host, app, key in favorites,
-                            recent[key] ?: Int.MAX_VALUE)
+            val searchContext = coroutineContext
+            preferences.moonlightHosts.asSequence().flatMap { host ->
+                searchContext.ensureActive()
+                moonlightStore.catalog(host.id)?.apps.orEmpty().asSequence()
+                    .filter { app ->
+                        searchContext.ensureActive()
+                        app.title.contains(query, ignoreCase = true)
                     }
-            }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.app.title }).take(60).map { game ->
-                val artwork = moonlightStore.artworkInfo(game.host.id, game.app.id)
-                game.copy(artworkPath = artwork?.file?.absolutePath, artworkRatio = artwork?.aspectRatio ?: 2f / 3f)
+                    .map { app -> host to app }
+            }.stableTopMatches(60, compareBy(String.CASE_INSENSITIVE_ORDER) { it.second.title }).map { (host, app) ->
+                searchContext.ensureActive()
+                val key = host.id + ":" + app.id
+                val artwork = moonlightStore.artworkInfo(host.id, app.id)
+                com.ambient.tv.ui.moonlight.MoonlightBrowseGame(
+                    host, app, key in favorites, recent[key] ?: Int.MAX_VALUE,
+                    artworkPath = artwork?.file?.absolutePath, artworkRatio = artwork?.aspectRatio ?: 2f / 3f,
+                )
             }
         }
 
@@ -289,6 +361,7 @@ class SearchViewModel @Inject constructor(
     private fun refreshSources(preserveResults: Boolean) {
         val currentIdentity = currentSourceIdentity()
         if (currentIdentity != resultSourceIdentity) {
+            spotifySearchJob?.cancel()
             searchJob?.cancel()
             searchRevision++
             resultSourceIdentity = currentIdentity
@@ -298,6 +371,7 @@ class SearchViewModel @Inject constructor(
         if (available != _uiState.value.availableSources) {
             val selected = reconcileSearchSources(_uiState.value.selectedSources, _uiState.value.availableSources, available)
             if (selected != _uiState.value.selectedSources) {
+                spotifySearchJob?.cancel()
                 searchJob?.cancel()
                 searchRevision++
             }
@@ -325,6 +399,7 @@ class SearchViewModel @Inject constructor(
 
     fun toggleSource(source: SearchSource) {
         if (source !in _uiState.value.availableSources) return
+        spotifySearchJob?.cancel()
         searchJob?.cancel()
         searchRevision++
         _uiState.update { state -> clearResults(state.copy(selectedSources =
@@ -333,6 +408,7 @@ class SearchViewModel @Inject constructor(
 
     fun selectAllSources() {
         if (_uiState.value.selectedSources == _uiState.value.availableSources) return
+        spotifySearchJob?.cancel()
         searchJob?.cancel()
         searchRevision++
         _uiState.update { state -> clearResults(state.copy(selectedSources = state.availableSources)) }
@@ -342,6 +418,7 @@ class SearchViewModel @Inject constructor(
     private var telegramAnsweredQuery: String? = null
 
     fun onQueryChanged(query: String) {
+        spotifySearchJob?.cancel()
         searchJob?.cancel()
         searchRevision++
         _uiState.update { clearResults(it.copy(query = query)) }
@@ -354,6 +431,7 @@ class SearchViewModel @Inject constructor(
             results = emptyList(), jellyfinResults = emptyList(), embyResults = emptyList(),
             trailerResults = emptyList(), rommResults = emptyList(), moonlightResults = emptyList(),
             telegramResults = emptyList(), youtubeResults = emptyList(), spotifyResults = emptyList(), radioResults = emptyList(),
+            spotifyResultAccountGeneration = null,
             tvheadendResults = TvhSearchResults(), hasSearched = false,
             plexState = SearchSourceState.IDLE, jellyfinState = SearchSourceState.IDLE,
             embyState = SearchSourceState.IDLE, trailerState = SearchSourceState.IDLE,
@@ -383,6 +461,7 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun startSearch(preserveResults: Boolean) {
+        spotifySearchJob?.cancel()
         refreshSources(preserveResults)
         val state = _uiState.value
         if (state.query.trim().length < MIN_QUERY_LENGTH || state.selectedSources.isEmpty()) return
@@ -413,6 +492,16 @@ class SearchViewModel @Inject constructor(
 
     internal fun resultFocusRequest(): SearchFocusRequest = resultFocus.request()
 
+    internal fun selectSpotifyResult(item: SpotifyBrowseItem, displayedAccount: Long?, displayedRevision: Long,
+        onSelected: (SpotifyBrowseItem, Long) -> Unit) {
+        val owner = spotifyRepository.captureBrowseOwner(::spotifySearchScope)
+        val state = _uiState.value
+        if (!preferences.spotifyEnabled || !spotifyRepository.nativeAvailable ||
+            !spotifySearchSelectionAllowed(owner, displayedAccount, state.spotifyResultAccountGeneration,
+                displayedRevision, state.resultResetRevision, state.hasSearched && item in state.spotifyResults)) return
+        if (spotifyRepository.publishBrowseOwner(owner, ::spotifySearchScope) {}) onSelected(item, owner.requestGeneration)
+    }
+
     private suspend fun performSearch(rawQuery: String, selected: Set<SearchSource>, revision: Long, preserveResults: Boolean) {
         val query = rawQuery.trim()
         if (query.length < MIN_QUERY_LENGTH) return
@@ -430,6 +519,9 @@ class SearchViewModel @Inject constructor(
             _uiState.value.telegramState == SearchSourceState.READY
         val youtubeEnabled = SearchSource.YOUTUBE in enabled
         val spotifyEnabled = SearchSource.SPOTIFY in enabled
+        val spotifyOwner = if (spotifyEnabled) spotifyRepository.captureBrowseOwner(::spotifySearchScope) else null
+        val retainSpotify = spotifyOwner != null && spotifyOwner.accountGeneration == _uiState.value.spotifyResultAccountGeneration
+        if (spotifyOwner != null) spotifyResultAccount = spotifyOwner.accountGeneration
         val radioEnabled = SearchSource.RADIO in enabled
         val tvRepositories = liveTvRegistry.configured().filter { repo ->
             liveTvSearchSource(repo.source.system)?.let { it in enabled } == true
@@ -449,7 +541,8 @@ class SearchViewModel @Inject constructor(
                 telegramResults = if (preserveResults && telegramEnabled) it.telegramResults else emptyList(),
                 telegramRetryAfterSeconds = null,
                 youtubeResults = if (preserveResults && youtubeEnabled) it.youtubeResults else emptyList(),
-                spotifyResults = if (preserveResults && spotifyEnabled) it.spotifyResults else emptyList(),
+                spotifyResults = if (preserveResults && retainSpotify) it.spotifyResults else emptyList(),
+                spotifyResultAccountGeneration = if (preserveResults && retainSpotify) it.spotifyResultAccountGeneration else null,
                 radioResults = if (preserveResults && radioEnabled) it.radioResults else emptyList(),
                 tvheadendResults = if (preserveResults && tvheadendEnabled) it.tvheadendResults else TvhSearchResults(),
                 hasSearched = true,
@@ -589,14 +682,10 @@ class SearchViewModel @Inject constructor(
                     )
                 }
             }
-            if (spotifyEnabled) launch {
-                val result = suspendResult { spotifyRepository.search(query).take(24) }
-                updateForQuery(query, revision) { state ->
-                    result.fold(
-                        onSuccess = { state.copy(spotifyResults = it, spotifyState = SearchSourceState.READY) },
-                        onFailure = { state.copy(spotifyState = SearchSourceState.ERROR) },
-                    )
-                }
+            if (spotifyOwner != null && spotifyOwner.accountGeneration == spotifyResultAccount) {
+                val job = launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { loadSpotifyResults(query, revision, spotifyOwner) }
+                spotifySearchJob = job
+                job.start()
             }
             if (radioEnabled) launch {
                 val result = suspendResult { radioRepository.search(query = query, limit = 24).items }

@@ -97,12 +97,41 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
         val output = replaceOutputBuffer(frames * outputAudioFormat.channelCount * 2)
         val options = session.pcmOptionsForAudioThread()
         dsp?.configure(options)
-        if (channelMode == "auto" && channels == outputAudioFormat.channelCount &&
-            partialFrame.position() == 0 && input.remaining() % frameBytes == 0 &&
-            !options.eqEnabled && options.dialogue == 0 && !options.night && !options.normalize) {
-            output.put(input)
-            output.flip()
-            return
+        val identityLayout = channels == outputAudioFormat.channelCount &&
+            (channelMode == "auto" || channelMode == "5.1" || channelMode == "7.1")
+        if (identityLayout && !options.eqEnabled && options.dialogue == 0 && !options.night && !options.normalize) {
+            // Preserve the existing aligned auto byte-copy contract. Other identity
+            // cases may copy only when the scalar short read/write has the same order.
+            val alignedAuto = channelMode == "auto" && partialFrame.position() == 0 &&
+                input.remaining() % frameBytes == 0
+            if (alignedAuto) {
+                output.put(input)
+                output.flip()
+                return
+            }
+            if (input.order() == output.order() &&
+                    (partialFrame.position() == 0 || partialFrame.order() == output.order())) {
+                if (frames > 0 && partialFrame.position() != 0) {
+                    while (partialFrame.hasRemaining()) partialFrame.put(input.get())
+                    partialFrame.flip()
+                    output.put(partialFrame)
+                    partialFrame.clear()
+                }
+                // Copy only whole frames; retain the tail without allocating a slice.
+                // BaseAudioProcessor may reuse a larger-capacity output buffer.
+                val bytes = frames * frameBytes - output.position()
+                if (bytes > 0 && bytes == input.remaining()) {
+                    output.put(input)
+                } else if (bytes > 0) {
+                    val limit = input.limit()
+                    input.limit(input.position() + bytes)
+                    try { output.put(input) } finally { input.limit(limit) }
+                }
+                if (partialFrame.position() == 0) partialFrame.order(input.order())
+                while (input.hasRemaining()) partialFrame.put(input.get())
+                output.flip()
+                return
+            }
         }
         repeat(frames) {
             val source = if (partialFrame.position() != 0) {

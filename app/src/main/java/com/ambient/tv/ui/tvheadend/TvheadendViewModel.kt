@@ -64,6 +64,12 @@ data class TvheadendUiState(
     val error: OperationFeedback? = null,
     /** Cached or channels-only snapshots do not prove the initial optional sections are empty. */
     val initialDashboardSettled: Boolean = false,
+    /** A successful EPG read can settle before the other dashboard endpoints. */
+    val guideReadComplete: Boolean = false,
+    /** Browse-only EPG preview; does not grant recording or playback authority. */
+    val guidePreview: Boolean = false,
+    /** Uncommitted first-page titles are private to the active read and never cache evidence. */
+    val epgPagePreview: Boolean = false,
     val playbackReturnRevision: Long = 0L,
     val hbbtvPending: Boolean = false,
     /** The last read was skipped: the server is only reachable in the home network. */
@@ -290,7 +296,7 @@ class TvheadendViewModel @Inject constructor(
             feedback.cancel("recording")
             refreshJob?.cancel()
             hbbtvObserver?.cancel()
-            _uiState.update { it.copy(configured = false, hbbtvPending = false, dashboard = null, selectedEvent = null,
+            _uiState.update { it.copy(configured = false, hbbtvPending = false, dashboard = null, selectedEvent = null, epgPagePreview = false,
                 selectedRecording = null, editing = null, actionInProgress = false, waking = false, loading = false, refreshing = false) }
             return
         }
@@ -308,13 +314,19 @@ class TvheadendViewModel @Inject constructor(
         val request = refreshPolicy.request(force, announceSuccess, _uiState.value.actionInProgress) ?: return
         refreshJob?.cancel()
         val ticket = feedback.begin("dashboard")
-        _uiState.update { it.copy(loading = it.dashboard == null, refreshing = it.dashboard != null, error = null) }
+        _uiState.update { previous ->
+            val state = previous.withoutEpgPagePreview()
+            state.copy(loading = state.dashboard == null, refreshing = state.dashboard != null, error = null,
+                guideReadComplete = false, guidePreview = false)
+        }
         refreshJob = viewModelScope.launch {
             val requestedRepository = repository
-            fun stillCurrent(): Boolean = repository === requestedRepository && registry.displayCacheIdentity(requestedRepository) != null
-            val owner = "livetv:${requestedRepository.source.id}"
-            val namespace = liveTvDisplayNamespace(snapshots, requestedRepository, registry)
+            val requestedIdentity = registry.displayCacheIdentity(requestedRepository)
                 ?: run { load(force = false); return@launch }
+            fun stillCurrent(): Boolean = repository === requestedRepository &&
+                registry.displayCacheIdentity(requestedRepository) == requestedIdentity
+            val owner = "livetv:${requestedRepository.source.id}"
+            val namespace = snapshots.namespace(owner, requestedIdentity)
             if (_uiState.value.dashboard == null) {
             (requestedRepository as? TvheadendLiveTvRepository)?.let { suspendResult { it.restoreCachedHbbtv() } }
             val savedAt = snapshots.read<Long>(namespace, "updated_at")
@@ -325,22 +337,54 @@ class TvheadendViewModel @Inject constructor(
                     LiveTvDashboard(LiveTvServerInfo(requestedRepository.source.name, null, null),
                         channels, emptyList(), emptyList(), emptyList())
                 }
-            val savedDashboard = rawDashboard?.let { dashboard ->
-                val start = System.currentTimeMillis() / 1000L - 3600L
-                val guide = suspendResult { requestedRepository.cachedGuideEvents(start, 12) }.getOrNull()
-                val channels = (requestedRepository as? TvheadendLiveTvRepository)?.enrichHbbtvChannels(dashboard.channels)
-                    ?: dashboard.channels
-                dashboard.copy(events = guide ?: dashboard.events, channels = channels)
-            }
-            savedDashboard?.let { cached ->
+            rawDashboard?.let { raw ->
                 if (!stillCurrent()) { load(force = false); return@launch }
+                currentCoroutineContext().ensureActive()
+                val channels = (requestedRepository as? TvheadendLiveTvRepository)?.enrichHbbtvChannels(raw.channels)
+                    ?: raw.channels
+                val cached = raw.copy(channels = channels)
+                // Publish the saved channel list before a potentially large SQLite EPG read.
                 if (_uiState.value.dashboard == null) _uiState.update { it.copy(dashboard = cached, offline = offlineNow(), canWake = offlineNow() && canWake(),
                     capabilities = savedCapabilities ?: it.capabilities.copy(available = true,
                         guide = isTvheadend || cached.events.isNotEmpty(), recordings = isTvheadend || cached.recordings.isNotEmpty(),
                         timers = isTvheadend || cached.upcoming.isNotEmpty() || cached.autoRecs.isNotEmpty()),
                     lastUpdatedEpochMillis = savedAt, savedView = true, loading = false, refreshing = true) }
+                // The small Home NOW cache can provide current titles without waiting for
+                // the rolling EPG index/migration. This is display evidence only.
+                val cachedNow = (requestedRepository as? TvheadendLiveTvRepository)?.let {
+                    suspendResult { it.cachedNowEvents() }.getOrNull()
+                }.orEmpty()
+                currentCoroutineContext().ensureActive()
+                if (!stillCurrent()) { load(force = false); return@launch }
+                val nowPreview = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    mergeCachedNowProgrammes(cached.events, cachedNow, System.currentTimeMillis() / 1000L)
+                }
+                currentCoroutineContext().ensureActive()
+                if (!stillCurrent()) { load(force = false); return@launch }
+                if (nowPreview !== cached.events) _uiState.update { state ->
+                    state.copy(dashboard = state.dashboard?.copy(events = nowPreview),
+                        capabilities = state.capabilities.copy(guide = true))
+                }
+                val guideNow = System.currentTimeMillis() / 1000L
+                val start = guideNow - 3600L
+                val (guide, completeCurrentWindow) = if (requestedRepository is TvheadendLiveTvRepository)
+                    suspendResult { requestedRepository.cachedBrowseGuide(start, 12, guideNow) }.getOrDefault(null to false)
+                else suspendResult { requestedRepository.cachedGuideEvents(start, 12) }.getOrNull() to false
+                val restored = guide?.let { indexed ->
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        restoreCachedProgrammes(indexed, cachedNow, guideNow, completeCurrentWindow)
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                if (!stillCurrent()) { load(force = false); return@launch }
+                if (restored != null) _uiState.update { state ->
+                    state.copy(dashboard = state.dashboard?.let { it.copy(events = restored) },
+                        capabilities = state.capabilities.copy(guide = state.capabilities.guide || restored.isNotEmpty()))
+                }
                 // A different retained destination may already have completed a network refresh.
-                if (browseState.dashboard == null) browseState.update(cached, _uiState.value.capabilities, savedView = true)
+                if (browseState.dashboard == null) _uiState.value.dashboard?.let {
+                    browseState.update(it, _uiState.value.capabilities, savedView = true)
+                }
             }
             }
             if (!stillCurrent()) { load(force = false); return@launch }
@@ -360,7 +404,7 @@ class TvheadendViewModel @Inject constructor(
                 refreshNeedsRetry = true
                 val offline = offlineNow()
                 _uiState.update { it.copy(offline = offline, canWake = offline && canWake(),
-                    savedView = true, loading = false, refreshing = false, initialDashboardSettled = true,
+                    savedView = true, loading = false, refreshing = false, initialDashboardSettled = true, guideReadComplete = true, guidePreview = false,
                     homeOnly = true, error = result) }
                 return@launch
             }
@@ -369,12 +413,75 @@ class TvheadendViewModel @Inject constructor(
             // Only this load's own reads decide whether the view shows stored data. A global
             // "served cache" flag from Home or an earlier read made the status flip back and forth.
             val cacheMarker = requestedRepository.cacheFallbackMarker
+            val homeNowRevision = browseState.homeNowRevision
             suspendResult {
                 var prefetch = requestedRepository.prefetchDashboard(forceRead)
                 val caps = prefetch.capabilities
                 currentCoroutineContext().ensureActive()
                 check(stillCurrent()) { "Live TV source configuration changed" }
                 _uiState.update { it.copy(capabilities = caps) }
+                if (requestedRepository is TvheadendLiveTvRepository && caps.available) {
+                    requestedRepository.dashboardProgressively(forceRead, prefetch,
+                        onChannelPreview = { channels ->
+                            currentCoroutineContext().ensureActive()
+                            check(stillCurrent()) { "Live TV source configuration changed" }
+                            // Do not replace already visible, fully classified channels with
+                            // unclassified grid rows (filters, tags, HbbTV and artwork).
+                            if (_uiState.value.dashboard?.channels.isNullOrEmpty() && channels.isNotEmpty())
+                                _uiState.update { state ->
+                                    val dashboard = state.dashboard?.copy(channels = channels)
+                                        ?: LiveTvDashboard(LiveTvServerInfo(requestedRepository.source.name, null, null),
+                                            channels, emptyList(), emptyList(), emptyList())
+                                    state.copy(loading = false, refreshing = true, dashboard = dashboard, savedView = true)
+                                }
+                        },
+                        onChannels = { channels ->
+                            currentCoroutineContext().ensureActive()
+                            check(stillCurrent()) { "Live TV source configuration changed" }
+                            _uiState.update { state ->
+                                val old = state.dashboard
+                                val dashboard = old?.copy(channels = old.channels.takeIf { it == channels } ?: channels)
+                                    ?: LiveTvDashboard(LiveTvServerInfo(requestedRepository.source.name, null, null),
+                                        channels, emptyList(), emptyList(), emptyList())
+                                state.copy(loading = false, refreshing = true, dashboard = dashboard,
+                                    savedView = state.savedView || requestedRepository.servedCacheSince(cacheMarker))
+                            }
+                        },
+                        onEventPreview = if (_uiState.value.canStartEpgPagePreview()) { events ->
+                            currentCoroutineContext().ensureActive()
+                            check(stillCurrent()) { "Live TV source configuration changed" }
+                            val state = _uiState.value
+                            if ((state.epgPagePreview || state.canStartEpgPagePreview()) && events.isNotEmpty()) {
+                                val dashboard = state.dashboard ?: LiveTvDashboard(
+                                    LiveTvServerInfo(requestedRepository.source.name, null, null),
+                                    emptyList(), emptyList(), emptyList(), emptyList())
+                                _uiState.update { it.copy(dashboard = dashboard.copy(events = events),
+                                    savedView = true, guideReadComplete = false, guidePreview = false, epgPagePreview = true) }
+                            }
+                        } else null,
+                        onEvents = { events ->
+                            currentCoroutineContext().ensureActive()
+                            check(stillCurrent()) { "Live TV source configuration changed" }
+                            // An empty grid can complete before the final metadata callback.
+                            val oldEvents = _uiState.value.dashboard?.events.orEmpty()
+                            val published = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                oldEvents.takeIf { it == events } ?: events
+                            }
+                            currentCoroutineContext().ensureActive()
+                            check(stillCurrent()) { "Live TV source configuration changed" }
+                            _uiState.update { state ->
+                                val old = state.dashboard ?: LiveTvDashboard(
+                                    LiveTvServerInfo(requestedRepository.source.name, null, null),
+                                    emptyList(), emptyList(), emptyList(), emptyList())
+                                state.copy(dashboard = old.copy(events = published),
+                                    selectedEvent = state.selectedEvent?.let { selected ->
+                                        published.firstOrNull { it.eventId == selected.eventId && it.channelUuid == selected.channelUuid }
+                                    },
+                                    guideReadComplete = true, guidePreview = true, epgPagePreview = false,
+                                    savedView = state.savedView || requestedRepository.servedCacheSince(cacheMarker))
+                            }
+                        })
+                } else {
                 if (caps.available && _uiState.value.dashboard == null) {
                     val channels = prefetch.channels ?: requestedRepository.channels(forceRead)
                     prefetch = prefetch.copy(channels = channels)
@@ -384,10 +491,11 @@ class TvheadendViewModel @Inject constructor(
                         LiveTvServerInfo(repository.source.name, null, null), channels, emptyList(), emptyList(), emptyList())) }
                 }
                 requestedRepository.dashboard(force = forceRead, prefetch = prefetch)
+                }
             }.also { currentCoroutineContext().ensureActive() }.fold(
                 onSuccess = { fresh ->
                     if (!stillCurrent()) { load(force = false); return@launch }
-                    val old = _uiState.value.dashboard
+                    val old = _uiState.value.withoutEpgPagePreview().dashboard
                     val merge = LiveTvDashboardMergePolicy(fresh.warnings)
                     val merged = if (fresh.warnings.isEmpty() || old == null) fresh else fresh.copy(
                         events = merge.merge(LiveTvDashboardPart.EPG, fresh.events, old.events),
@@ -397,15 +505,19 @@ class TvheadendViewModel @Inject constructor(
                         autoRecs = merge.merge(LiveTvDashboardPart.SERIES_TIMERS, fresh.autoRecs, old.autoRecs),
                     )
                     val compared = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val events = if (fresh.warnings.any { it == "EPG: stored fallback" } && old != null)
+                            mergeCachedNowProgrammes(merged.events, old.events, System.currentTimeMillis() / 1000L)
+                        else merged.events
                         merged.copy(channels = old?.channels?.takeIf { it == merged.channels } ?: merged.channels,
-                            events = old?.events?.takeIf { it == merged.events } ?: merged.events)
+                            events = old?.events?.takeIf { it == events } ?: events)
                     }
                     if (!stillCurrent()) { load(force = false); return@launch }
                     val hbbtv = requestedRepository as? TvheadendLiveTvRepository
                     val enriched = hbbtv?.enrichHbbtvChannels(compared.channels) ?: compared.channels
                     val dashboard = if (enriched === compared.channels) compared else compared.copy(channels = enriched)
                     val servedCache = requestedRepository.servedCacheSince(cacheMarker)
-                    if (!servedCache && fresh.events.isNotEmpty()) reminderStore.reconcileGuide(requestedRepository.source.id, fresh.events)
+                    if (!servedCache && fresh.events.isNotEmpty() && fresh.warnings.none { it.substringBefore(':') == "EPG" })
+                        reminderStore.reconcileGuide(requestedRepository.source.id, fresh.events)
                     if (forceRead && !servedCache && fresh.warnings.isEmpty())
                         availability.confirmBrowseRead(accessSource, accessGeneration)
                     val updatedAt = if (!servedCache) System.currentTimeMillis() else _uiState.value.lastUpdatedEpochMillis
@@ -419,7 +531,10 @@ class TvheadendViewModel @Inject constructor(
                         snapshots.write(owner, namespace, "updated_at", checkNotNull(updatedAt))
                         snapshots.write(owner, namespace, "capabilities", _uiState.value.capabilities)
                     }
-                    browseState.update(dashboard, _uiState.value.capabilities, savedView = servedCache)
+                    browseState.update(dashboard, _uiState.value.capabilities, savedView = servedCache,
+                        completeGuideHomeRevision = homeNowRevision.takeIf {
+                            isTvheadend && !servedCache && fresh.warnings.none { it.substringBefore(':') == "EPG" }
+                        })
                     val result = feedback.complete(ticket, OperationFeedback(
                         "refresh:${repository.source.id}", "dashboard",
                         if (dashboard.warnings.isEmpty()) R.string.notice_refresh_done else R.string.feedback_live_partial,
@@ -434,7 +549,7 @@ class TvheadendViewModel @Inject constructor(
                     val offline = offlineNow()
                     _uiState.update { it.copy(configured = true, offline = offline, canWake = offline && canWake(),
                         savedView = servedCache, lastUpdatedEpochMillis = updatedAt,
-                        loading = false, refreshing = false, initialDashboardSettled = true,
+                        loading = false, refreshing = false, initialDashboardSettled = true, guideReadComplete = true, guidePreview = false, epgPagePreview = false,
                         hbbtvPending = hbbtv?.hbbtvPending() == true,
                         dashboard = dashboard,
                         selectedEvent = it.selectedEvent?.let { selected ->
@@ -458,15 +573,17 @@ class TvheadendViewModel @Inject constructor(
                     refreshPolicy.completed(request)
                     refreshNeedsRetry = liveTvRefreshRetryable(error)
                     val offline = offlineNow()
-                    _uiState.update { it.copy(offline = offline, canWake = offline && canWake(),
-                        savedView = true, loading = false, refreshing = false, initialDashboardSettled = true, error = result) }
+                    _uiState.update { it.withoutEpgPagePreview().copy(offline = offline, canWake = offline && canWake(),
+                        savedView = true, loading = false, refreshing = false, initialDashboardSettled = true, guideReadComplete = true, guidePreview = false,
+                        error = result) }
                 },
             )
         }
     }
 
     fun schedule(event: TvhEpgEvent, series: Boolean = false) {
-        if (!_uiState.value.capabilities.manageTimers || (series && !_uiState.value.capabilities.seriesTimers)) return
+        if (connectionRequiredNow() || _uiState.value.programmeUnavailable() || !_uiState.value.capabilities.manageTimers ||
+            (series && !_uiState.value.capabilities.seriesTimers)) return
         val now = System.currentTimeMillis() / 1000
         val message = when {
             series -> R.string.tvh_series_timer_created
@@ -529,7 +646,8 @@ class TvheadendViewModel @Inject constructor(
         fun stillCurrent() = repository === requestedRepository &&
             registry.displayCacheIdentity(requestedRepository) == requestedIdentity
         // Commit busy synchronously, so repeated OK cannot send the mutation twice.
-        _uiState.update { it.copy(actionInProgress = true, actionFeedback = null, loading = false, refreshing = false) }
+        _uiState.update { it.copy(actionInProgress = true, actionFeedback = null, loading = false, refreshing = false,
+            guidePreview = false) }
         refreshJob?.cancel()
         feedback.cancel("dashboard")
         val ticket = feedback.begin("recording")

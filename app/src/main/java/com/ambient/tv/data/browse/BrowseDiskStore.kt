@@ -12,6 +12,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Bounded, disposable display data. Neither credentials nor playback sources belong here. */
 @Singleton
@@ -29,8 +30,9 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
     private data class Pending(val scope: String, val key: String, val valid: () -> Boolean, val encode: () -> String)
     private val pending = linkedMapOf<Pair<String, String>, Pending>()
     private val signal = Channel<Unit>(Channel.CONFLATED)
+    private val maintenance = BrowseDiskMaintenance()
     /** Set by [flush]: write queued snapshots now instead of waiting for an idle foreground. */
-    @Volatile private var flushing = false
+    private val flushing = MutableStateFlow(false)
 
     init {
         scope.launch {
@@ -38,17 +40,32 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                 // Debounce foreground writes so UI/rendering stay responsive. If the app
                 // backgrounds during the debounce, flush queued Home snapshots promptly
                 // before Android has a chance to reclaim this process.
-                var waitedMs = 0L
-                while (!flushing && BrowseWorkBudget.foreground && waitedMs < 1_500L) {
-                    delay(250)
-                    waitedMs += 250
-                }
-                while (!flushing && BrowseWorkBudget.foreground && !BrowseWorkBudget.idle()) delay(500)
+                if (synchronized(pending) { pending.isEmpty() && !maintenance.pending }) continue
+                BrowseWorkBudget.awaitForegroundWriteDebounce(flushing)
+                BrowseWorkBudget.awaitIdleOr(flushing, allowWhenBackground = true)
                 while (true) {
+                    // A committed snapshot is already durable. If pruning is revoked,
+                    // retry maintenance alone, never re-encode or re-stamp that snapshot.
+                    try {
+                        maintenance.runIfPending(::prune)
+                    } catch (_: BrowseWritePaused) {
+                        synchronized(pending) {
+                            if (BrowseWorkBudget.foreground) flushing.value = false
+                        }
+                        signal.trySend(Unit)
+                        break
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // A persistent cache failure must not spin. A later write
+                        // schedules another attempt, as with the previous policy.
+                        maintenance.discardFailedAttempt()
+                    }
                     val next = synchronized(pending) {
                         pending.entries.firstOrNull()?.let { pending.remove(it.key) }
+                            ?: run { flushing.value = false; null }
                     }
-                    if (next == null) { flushing = false; break }
+                    if (next == null) break
                     if (!next.valid()) continue
                     try {
                         checkBrowseWriteBudget()
@@ -77,22 +94,24 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                             checkBrowseWriteBudget()
                             db.setTransactionSuccessful()
                         } finally { db.endTransaction() }
-                        prune()
+                        maintenance.onCommit()
                     } catch (_: BrowseWritePaused) {
                         // Back in the foreground: the normal idle wait applies again.
-                        flushing = false
                         // Rollback has already restored the old entry. Never overwrite a newer queued snapshot.
                         synchronized(pending) {
+                            if (BrowseWorkBudget.foreground) flushing.value = false
                             if (pending.size < 256) pending.putIfAbsent(next.scope to next.key, next)
                         }
                         signal.trySend(Unit)
                         break
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (_: Exception) {
                         // A disposable cache failure must not break foreground loading.
                     }
                     // Yield between entries; encoding and SQLite never execute on the main thread.
                     delay(25)
-                    if (!flushing && BrowseWorkBudget.foreground && !BrowseWorkBudget.idle()) {
+                    if (!flushing.value && BrowseWorkBudget.foreground && !BrowseWorkBudget.idle()) {
                         signal.trySend(Unit)
                         break
                     }
@@ -114,8 +133,10 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
      * defers writes, and a process killed in the background would lose the newest display state.
      */
     fun flush() {
-        if (synchronized(pending) { pending.isEmpty() }) return
-        flushing = true
+        synchronized(pending) {
+            if (pending.isEmpty() && !maintenance.pending) return
+            flushing.value = true
+        }
         signal.trySend(Unit)
     }
 
@@ -167,7 +188,12 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                     }
                 }
             }
-            parts.mapValues { it.value.toString() }
+            parts.mapValues { it.value.toString() }.also {
+                // A previous process may have died after committing but before pruning.
+                // Repair on idle after the first actual read, never open the DB eagerly
+                // or hold up a successful cached response with maintenance.
+                if (maintenance.onFirstRead()) signal.trySend(Unit)
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -196,18 +222,63 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
         db.delete("entries", "stamp<?", arrayOf((System.currentTimeMillis() - RETENTION_MS).toString()))
         // Single-item records (one per title ever opened or registered) are only an offline
         // fallback. Keep the most recent ones so they cannot crowd out list snapshots.
+        checkBrowseWriteBudget()
         db.execSQL(
             "DELETE FROM entries WHERE key LIKE 'item:%' AND (scope,key) NOT IN " +
                 "(SELECT scope,key FROM entries WHERE key LIKE 'item:%' GROUP BY scope,key ORDER BY MAX(stamp) DESC LIMIT $MAX_ITEM_RECORDS)",
         )
-        fun bytes(): Long = db.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM entries", null).use { cursor -> cursor.moveToFirst(); cursor.getLong(0) }
-        while (bytes() > 64L * 1024 * 1024) {
-            checkBrowseWriteBudget()
-            db.execSQL("DELETE FROM entries WHERE (scope,key) IN (SELECT scope,key FROM entries GROUP BY scope,key ORDER BY MIN(stamp) ASC LIMIT 1)")
-        }
+        pruneBrowseDiskByteBudget(db, 64L * 1024 * 1024, ::checkBrowseWriteBudget)
     }
     private companion object {
         const val RETENTION_MS = 30L * 24 * 60 * 60 * 1000
         const val MAX_ITEM_RECORDS = 2_000
+    }
+}
+
+
+/** Evict complete oldest snapshots, not individual chunks. The disk owner is serialized;
+ * recheck the total inside each bounded transaction in case another connection wrote to it.
+ * A revoked write budget rolls back only the current batch, not earlier complete batches.
+ */
+internal fun pruneBrowseDiskByteBudget(db: SQLiteDatabase, maxBytes: Long, checkBudget: () -> Unit) {
+    require(maxBytes >= 0)
+    fun totalBytes(): Long = db.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM entries", null).use {
+        it.moveToFirst()
+        it.getLong(0)
+    }
+
+    checkBudget()
+    // Common case: no extra write transaction for a cache already within its budget.
+    var remaining = totalBytes() - maxBytes
+    while (remaining > 0) {
+        checkBudget()
+        db.beginTransaction()
+        try {
+            checkBudget()
+            remaining = totalBytes() - maxBytes
+            if (remaining > 0) {
+                val keys = ArrayList<Pair<String, String>>(64)
+                db.rawQuery(
+                    "SELECT scope,key,SUM(bytes) FROM entries GROUP BY scope,key " +
+                        "ORDER BY MIN(stamp) ASC,scope,key LIMIT 64", null,
+                ).use { cursor ->
+                    while (remaining > 0 && cursor.moveToNext()) {
+                        checkBudget()
+                        keys += cursor.getString(0) to cursor.getString(1)
+                        remaining -= cursor.getLong(2)
+                    }
+                }
+                check(keys.isNotEmpty()) { "Browse cache byte budget has no eviction candidates" }
+                // Close the grouping cursor before deleting rows from its source table.
+                for ((scope, key) in keys) {
+                    checkBudget()
+                    check(db.delete("entries", "scope=? AND key=?", arrayOf(scope, key)) > 0)
+                }
+            }
+            checkBudget()
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 }

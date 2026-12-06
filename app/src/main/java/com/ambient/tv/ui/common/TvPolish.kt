@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.common
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
 import com.ambient.tv.ui.theme.SelectionIndicator
 import com.ambient.tv.network.artworkRefreshRevision
 import com.ambient.tv.network.artworkNetworkAccess
@@ -468,7 +470,12 @@ internal fun rememberArtworkAddress(
 ): com.ambient.tv.network.MediaArtworkAddress? {
     val url = model as? String ?: return null
     if (refresh == null) return null
-    val address = remember(url, headers, refresh) { mutableStateOf(refresh.address(url, headers)) }
+    val address = remember(url, headers, refresh) {
+        val initial = refresh.address(url, headers)
+        // Source settings can change an HTTP address's account identity, but
+        // cannot turn a local file/content/Monogram model into an HTTP URL.
+        if (initial == null && url.toHttpUrlOrNull() == null) null else mutableStateOf(initial)
+    } ?: return null
     LaunchedEffect(url, headers, refresh) {
         // StateFlow replays the current version, including changes between the initial
         // lookup and collector start. The resolver itself verifies the source version.
@@ -1152,8 +1159,7 @@ private fun headerKeyAction(icon: ImageVector?): com.ambient.tv.ui.keyboard.KeyA
  * Compact control for tabs, filters and page-header actions (see [PageHeader]).
  *
  * [loading] marks the chip's own action as running: it keeps its look and focus, ignores clicks
- * and shows a spinner in the icon slot. [loadingOnlyAfterClick] leaves the Reload icon still
- * during automatic entry/cache loads, and shows progress only for a click initiated here.
+ * and shows a spinner in the icon slot, including automatic entry/cache refreshes.
  *
  * [iconOnly] is a handheld layout hint for page-header actions (sign in, search, view, and the
  * same kind of toolbar button on other screens). Phones drop the label and keep [text] as the
@@ -1170,20 +1176,9 @@ fun TvChip(
     iconOnly: Boolean = false,
     leadingContent: (@Composable () -> Unit)? = null,
     textMaxLines: Int = Int.MAX_VALUE,
-    /** For Reload, automatic entry/cache work must not animate the action icon. */
-    loadingOnlyAfterClick: Boolean = false,
     onClick: () -> Unit,
 ) {
-    var clickStartedLoad by remember { mutableStateOf(false) }
-    val showLoading = loading && (!loadingOnlyAfterClick || clickStartedLoad)
-    LaunchedEffect(loadingOnlyAfterClick, loading, clickStartedLoad) {
-        if (!loadingOnlyAfterClick) clickStartedLoad = false
-        else if (clickStartedLoad && !loading) {
-            // A no-op action cannot arm an unrelated background refresh later on.
-            androidx.compose.runtime.withFrameNanos { }
-            if (!loading) clickStartedLoad = false
-        }
-    }
+    val showLoading = loading
     val clickable = enabled && !loading
     // Selected can still point to the old category during an asynchronous refresh.
     // Retain the exact chip the user confirmed rather than restoring the first chip.
@@ -1197,7 +1192,6 @@ fun TvChip(
     } else modifier
     val uiSounds = LocalUiSoundPlayer.current
     val activate = rememberUiSoundAction(enabled = clickable) {
-        if (loadingOnlyAfterClick) clickStartedLoad = true
         onClick()
     }
     // A page header's Refresh/View/Search answers its key binding on every page alike.

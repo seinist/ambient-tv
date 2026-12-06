@@ -67,6 +67,24 @@ class MoonlightAvQueuePolicyTest {
         assertEquals(5, policy.sample(time, audio(time), video(time), 0).reductionMs)
     }
 
+    @Test fun unavailableVideoQueueCannotAuthorizeAudioReduction() {
+        val policy = MoonlightAvQueuePolicy()
+        for (i in 1L..3L) {
+            val now = i * 1_000_000_000L
+            val balance = policy.sample(now, audio(now), video(now), 0)
+            if (i == 3L) assertEquals(5, balance.reductionMs)
+        }
+        val unavailable = 4_000_000_000L
+        val reset = policy.sample(unavailable, audio(unavailable), video(unavailable), -1)
+        assertNull(reset.differenceMs)
+        assertEquals(0, reset.reductionMs)
+        for (i in 5L..7L) {
+            val now = i * 1_000_000_000L
+            val balance = policy.sample(now, audio(now), video(now), 0)
+            assertEquals(if (i == 7L) 5 else 0, balance.reductionMs)
+        }
+    }
+
     @Test fun noCorrectionForStaleUnreliableOrVideoBackloggedSamples() {
         val policy = MoonlightAvQueuePolicy()
         for (i in 1..10) {
@@ -108,6 +126,20 @@ class MoonlightAvQueuePolicyTest {
             val t = i * second
             assertEquals(0, policy.sample(t, audio(t, underruns = 1), video(t), 0).reductionMs)
         }
+    }
+
+    @Test fun lateAdviceCannotReduceReplacementAudioQueue() {
+        val previous = MoonlightAudioQueueAdvice(1L, 15)
+        assertEquals(15, previous.applied(1L, 10))
+        // The worker may publish this old immutable recommendation after the
+        // PCM owner resets its queue. Admission uses the owner's live generation.
+        assertEquals(0, previous.applied(2L, 10))
+        assertEquals(0, previous.applied(1L, -1))
+        assertEquals(0, MoonlightAudioQueueAdvice().applied(2L, 10))
+        val current = MoonlightAudioQueueAdvice(2L, 5)
+        assertEquals(5, current.applied(2L, 0))
+        assertEquals(20, MoonlightAudioQueueAdvice(2L, Int.MAX_VALUE).applied(2L, 0))
+        assertEquals(0, MoonlightAudioQueueAdvice(2L, -5).applied(2L, 0))
     }
 
     @Test fun packetBoundsAndBudgetAfterTailWrite() {

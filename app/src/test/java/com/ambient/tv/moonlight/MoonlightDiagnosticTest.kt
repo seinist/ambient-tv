@@ -41,6 +41,9 @@ class MoonlightDiagnosticTest {
     @Test fun snapshotReportsMissingRatherThanInventedMeasurements() {
         val report = moonlightDiagnosticReport(MoonlightStreamMetrics(), false, "")
         assertTrue(report.contains("presentation_p95_ms=null"))
+        assertTrue(report.contains("pending_video=null"))
+        val measuredZero = moonlightDiagnosticReport(MoonlightStreamMetrics(pendingVideoFrames = 0), false, "")
+        assertTrue(measuredZero.contains("pending_video=0 "))
         assertTrue(report.contains("decoder_hdr_evidence=unknown"))
         assertTrue(report.contains("not physical display"))
         assertTrue(report.contains("compressed_input_path=unknown"))

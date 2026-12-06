@@ -1,6 +1,20 @@
 package com.ambient.tv.games.library
 
+import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -28,5 +42,40 @@ internal suspend fun <T> interruptibleCatalogRead(block: () -> T): T {
     return runInterruptible(Dispatchers.IO) {
         Thread.interrupted()
         block()
+    }
+}
+
+/** A SQLite query must be cancellable before its first cursor row, not just during hydration. */
+internal suspend fun <T> cancellableCatalogQuery(block: (CancellationSignal) -> T): T = coroutineScope {
+    val signal = CancellationSignal()
+    val cancellation = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+        try {
+            awaitCancellation()
+        } finally {
+            signal.cancel()
+        }
+    }
+    try {
+        interruptibleCatalogRead { block(signal) }
+    } catch (error: OperationCanceledException) {
+        currentCoroutineContext().ensureActive()
+        throw error
+    } finally {
+        cancellation.cancel()
+    }
+}
+
+/**
+ * Cancel obsolete section/search/sort requests, but conflate revisions within a selection.
+ * Repeated metadata updates must not starve a valid read during a long scan.
+ */
+internal suspend fun <T : Any, K> Flow<T?>.collectCatalogSelections(
+    selectionKey: (T) -> K,
+    action: suspend (T) -> Unit,
+): Unit = coroutineScope {
+    val latest = this@collectCatalogSelections.stateIn(this, SharingStarted.Eagerly, null)
+    latest.filterNotNull().distinctUntilChangedBy(selectionKey).collectLatest { initial ->
+        val key = selectionKey(initial)
+        latest.filterNotNull().filter { selectionKey(it) == key }.collect { action(it) }
     }
 }

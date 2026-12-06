@@ -231,6 +231,38 @@ class ProfileAudioProcessorTest {
         }
     }
 
+    @Suppress("DEPRECATION")
+    @Test fun identityPcmRetainsEveryByteAcrossAllSplitOffsets() {
+        for ((channels, mode) in listOf(1 to "auto", 2 to "auto", 6 to "5.1", 6 to "7.1", 8 to "7.1")) {
+            val session = AudioSession(AppPreferences(memoryPreferences()), "media3", false)
+            session.route = AudioRouteCapabilities(pcmChannels = 8)
+            session.update(AudioOptions(output = "pcm", channels = mode))
+            val processor = ProfileAudioProcessor(session)
+            assertEquals(channels, processor.configure(AudioProcessor.AudioFormat(48000, channels, C.ENCODING_PCM_16BIT)).channelCount)
+            val bytes = ByteArray(channels * 2 * 11) { (it * 127 + 193).toByte() }
+            for (split in 1 until channels * 2 * 3) {
+                processor.flush()
+                val actual = mutableListOf<Byte>()
+                var offset = 0
+                while (offset < bytes.size) {
+                    val count = minOf(split, bytes.size - offset)
+                    val input = ByteBuffer.allocateDirect(count + 3).order(ByteOrder.nativeOrder())
+                    input.position(3)
+                    input.put(bytes, offset, count).flip()
+                    input.position(3)
+                    val limit = input.limit()
+                    processor.queueInput(input)
+                    assertEquals(limit, input.limit())
+                    assertEquals(limit, input.position())
+                    val output = processor.output
+                    while (output.hasRemaining()) actual.add(output.get())
+                    offset += count
+                }
+                assertArrayEquals("channels=$channels mode=$mode split=$split", bytes, actual.toByteArray())
+            }
+        }
+    }
+
     @Test fun stereoChannelModeKeepsStereoEvenWithUpmix() {
         val (channels, output) = process(shortArrayOf(1000, 0), 2, AudioOptions(output = "pcm", channels = "stereo", upmix = true))
         assertEquals(2, channels)

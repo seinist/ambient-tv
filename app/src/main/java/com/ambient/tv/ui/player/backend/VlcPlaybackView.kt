@@ -68,6 +68,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.lifecycle.repeatOnLifecycle
 
 /** Stable playback time after a stream retry before another open/network error may retry again. */
 private const val STREAM_RETRY_RESET_MS = 30_000L
@@ -867,10 +871,12 @@ class VlcPlaybackController(
     private val surfaceCallback = object : IVLCVout.Callback {
         override fun onSurfacesCreated(vout: IVLCVout) {
             if (released || vout !== player.vlcVout) return
+            invalidateGeometry(reset = true)
             attachedView?.let(::restoreVideoTrackWhenSurfaceIsReady)
         }
         override fun onSurfacesDestroyed(vout: IVLCVout) {
             if (released || vout !== player.vlcVout) return
+            invalidateGeometry(reset = true)
             invalidateVulkanProbe()
             attachedView?.let { view -> videoRestoreTask?.let(view::removeCallbacks) }
             videoRestoreTask = null
@@ -967,6 +973,16 @@ class VlcPlaybackController(
     private val mutableVideoPresentation = MutableStateFlow(VideoPresentation())
     val videoPresentation = mutableVideoPresentation.asStateFlow()
 
+    private val mutableGeometrySignal = MutableStateFlow(VlcGeometrySignal())
+    internal val geometrySignal = mutableGeometrySignal.asStateFlow()
+    private fun invalidateGeometry(reset: Boolean = false, closed: Boolean = false) {
+        mutableGeometrySignal.update { it.next(reset, closed) }
+    }
+    // Bindings differ across VLC versions; missing format events are covered by the timed fallback.
+    private val geometryEvents = listOf("Vout", "ESDeleted", "ESSelected", "ESUpdated").mapNotNull { name ->
+        runCatching { MediaPlayer.Event::class.java.getField(name).getInt(null) }.getOrNull()
+    }.toSet()
+
     private var startupOpenedAt = 0L
     private var startupPlayingReported = false
     private var startupPictureReported = false
@@ -974,6 +990,7 @@ class VlcPlaybackController(
     private var appliedAudioDevice: String? = null
 
     private fun configurePlayer() {
+        invalidateGeometry(reset = true)
         audioSelectionIntent.remember(pendingAudioTrackId, pendingImageTrackSelection?.first)
         cancelAudioTrackCheck()
         appliedAudioDevice = null
@@ -990,6 +1007,10 @@ class VlcPlaybackController(
         val eventPlayer = player
         player.setEventListener { event ->
             if (nativeCommandsBlocked() || player !== eventPlayer) return@setEventListener
+            if (event.type == MediaPlayer.Event.Opening || event.type == MediaPlayer.Event.Playing ||
+                event.type == MediaPlayer.Event.ESAdded || event.type in geometryEvents) {
+                invalidateGeometry(reset = event.type == MediaPlayer.Event.Opening)
+            }
             frameDropSamples.onEvent(event.type,
                 if (event.type == MediaPlayer.Event.Buffering) event.buffering else 100f)
             if (event.type == esSelectedEvent && nativeMediaOpened && !openingOrRestarting) {
@@ -1603,6 +1624,7 @@ class VlcPlaybackController(
             cancelHdrScenePass()
         }
         frameDropSamples.prepare()
+        invalidateGeometry(reset = true)
         if (previousReleaseOutcome == null && previousAudioRelease.isDone) {
             // Nothing to wait for: open in this call, not one main-thread round trip later.
             previousReleaseOutcome = previousReleaseOutcome(true, previousAudioRelease.failed, 0L, blocked = previousAudioRelease.blocked)
@@ -1983,9 +2005,8 @@ class VlcPlaybackController(
         return true
     }
 
-    fun checkVulkanOutput() {
-        if (!vulkanOutput || released || restartStopFailed || vulkanFallbackPosted ||
-            restartStop != null || dvRetirementPending) return
+    private fun checkVulkanOutput(batch: VlcCounterBatch? = null) {
+        if (!vulkanOutput || nativeCommandsBlocked()) return
         if (runCatching { VlcNativeRetirement.verify(player, libVlc) }.isFailure) {
             restartStopFailed = true
             errorMessage = context.getString(R.string.audio_output_release_failed)
@@ -2026,10 +2047,10 @@ class VlcPlaybackController(
         }
         vulkanOutputWatch.onPlaybackGeneration(frameDropSampleGeneration())
         if (!vulkanOutputWatch.shouldSample(now)) return
-        val counters = readRuntimeCounters {
-            VlcMediaCounterReader.int(it, "decodedVideo") to VlcMediaCounterReader.int(it, "displayedPictures")
-        }
-        when (vulkanOutputWatch.observe(now, counters?.first, counters?.second, continuous = ahbExperimentActive)) {
+        val epoch = counterEpoch() ?: return
+        val counters = readCounterSnapshot(VlcCounterDemand.VIDEO, batch)
+        if (!epoch.matches(counterEpoch())) return
+        when (vulkanOutputWatch.observe(now, counters?.decodedVideo, counters?.displayedPictures, continuous = ahbExperimentActive)) {
             VlcVulkanOutputVerdict.CONFIRMED -> VideoAccelerationRuntime.reportOutput("vlc", frames = true)
             VlcVulkanOutputVerdict.STALLED -> fallbackVulkan("no_video_frames")
             null -> Unit
@@ -2234,7 +2255,7 @@ class VlcPlaybackController(
         return true
     }
 
-    private fun checkExpectedPicture() {
+    private fun checkExpectedPicture(batch: VlcCounterBatch?) {
         if (!expectedLibraryVideo || userVideoDisabled || attachedView?.holder?.surface?.isValid != true ||
             !frameDropSampleReady() || !desiredPlayWhenReady || hdrSceneHold.active ||
             com.ambient.tv.ui.player.PlaybackOutputTransition.active()) {
@@ -2248,18 +2269,16 @@ class VlcPlaybackController(
         lastPictureCheckMs = now
         val generation = frameDropSampleGeneration()
         if (pictureCounterGeneration != generation) { lastPictureCounter = null; lastPictureCounters = null; pictureCounterGeneration = generation }
-        val counters = readRuntimeCounters {
-            VlcPictureCounters(
-                displayed = VlcMediaCounterReader.int(it, "displayedPictures"),
-                decodedVideo = VlcMediaCounterReader.int(it, "decodedVideo"),
-                decodedAudio = VlcMediaCounterReader.int(it, "decodedAudio"),
-                playedAudio = VlcMediaCounterReader.int(it, "playedAbuffers"),
-            )
+        val epoch = counterEpoch() ?: return
+        val counters = readCounterSnapshot(VlcCounterDemand.PICTURE, batch)?.let {
+            VlcPictureCounters(it.displayedPictures, it.decodedVideo, it.decodedAudio, it.playedAudioBuffers)
         }
         val frames = counters?.displayed
-        val missing = vlcPictureMissing(trackAccess.currentVideoTrack != null, counters, lastPictureCounters)
+        if (!epoch.matches(counterEpoch())) return
+        val hasVideoTrack = trackAccess.currentVideoTrack != null
+        val missing = vlcPictureMissing(hasVideoTrack, counters, lastPictureCounters)
         if (missing != false) Timber.w("VLC picture check missing=%s counters=%s previous=%s track=%s position=%d vulkan=%s",
-            missing, counters, lastPictureCounters, trackAccess.currentVideoTrack != null, confirmedPlaybackTimeMs(), vulkanOutput)
+            missing, counters, lastPictureCounters, hasVideoTrack, confirmedPlaybackTimeMs(), vulkanOutput)
         lastPictureCounter = frames
         lastPictureCounters = counters
         if (missingVideoProgress.observe(now, confirmedPlaybackTimeMs(), generation.toLong(), missing)) {
@@ -2271,7 +2290,52 @@ class VlcPlaybackController(
         }
     }
 
-    override fun status(): PlaybackStatus {
+    // A batch is local to one synchronous status/OSD tick; no counter cache survives a tick.
+    internal fun counterBatch(includeOverlay: Boolean): VlcCounterBatch? = when {
+        includeOverlay -> VlcCounterBatch(VlcCounterDemand.OVERLAY)
+        vulkanOutput && expectedLibraryVideo -> VlcCounterBatch(VlcCounterDemand.PICTURE)
+        else -> null
+    }
+
+    override fun status(): PlaybackStatus = statusWithCounters(counterBatch(false))
+
+    /** Rate badge and drop history need only frame counters and the source cadence. */
+    internal fun sampleFrameDropReading(): com.ambient.tv.ui.player.FrameDropReading {
+        val batch = VlcCounterBatch(VlcCounterDemand.DROPS)
+        val status = statusWithCounters(batch)
+        val epoch = counterEpoch()
+        val reading = if (epoch == null) com.ambient.tv.ui.player.FrameDropReading() else {
+            val counters = readCounterSnapshot(VlcCounterDemand.DROPS, batch)
+            val sourceFps = if (epoch.matches(counterEpoch()))
+                runCatching { VlcMediaCounterReader.videoFps(trackAccess.currentVideoTrack) }.getOrNull()
+                else null
+            val sampled = if (epoch.matches(counterEpoch())) com.ambient.tv.ui.player.FrameDropReading(
+                dropped = counters?.lostPictures?.toLong(),
+                rendered = counters?.renderedFramesForUi(),
+                positionMs = status.positionMs,
+                playing = status.playing && !status.ended && status.error == null && frameDropSampleReady(),
+                fps = targetVideoFps(sourceFps),
+                speed = currentSpeed().toDouble(),
+                sourceFps = sourceFps,
+            ) else com.ambient.tv.ui.player.FrameDropReading()
+            if (epoch.matches(counterEpoch())) sampled else com.ambient.tv.ui.player.FrameDropReading()
+        }
+        return reading.copy(
+            realtimeMs = android.os.SystemClock.elapsedRealtime(),
+            generation = frameDropSampleGeneration(),
+        )
+    }
+
+    internal fun snapshotStatus(batch: VlcCounterBatch?): PlaybackStatus {
+        var checked = false
+        val status = statusWithCounters(batch) { checked = true }
+        // Keep the former OSD fallback when status returned early, without a second check
+        // after the normal watchdog path. Native retirement is guarded in the watchdog itself.
+        if (!checked) checkVulkanOutput(batch)
+        return status
+    }
+
+    private fun statusWithCounters(batch: VlcCounterBatch?, watchdogChecked: (() -> Unit)? = null): PlaybackStatus {
         if (released) return PlaybackStatus()
         if (nativeAudioReleases.hasUncertainOwnership()) {
             errorMessage = context.getString(R.string.audio_output_release_failed)
@@ -2318,12 +2382,13 @@ class VlcPlaybackController(
                     svpTargetChanged(effectiveMode, configuredSvpRate, svpOutputFps(svpDisplayFps(context), imageOptions.svp))))
                 refreshEffectiveOverrides(player.isSeekable)
         }
-        checkVulkanOutput()
+        watchdogChecked?.invoke()
+        checkVulkanOutput(batch)
         // Effective-option refresh can itself initiate native stop before the
         // watchdog runs. Never read the old player after either transition.
         if (nativeCommandsBlocked())
             return PlaybackStatus(pendingRestorePositionMs ?: lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
-        checkExpectedPicture()
+        checkExpectedPicture(batch)
         if (nativeCommandsBlocked())
             return PlaybackStatus(pendingRestorePositionMs ?: lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
         return PlaybackStatus(confirmedPlaybackTimeMs().coerceAtLeast(0), player.length.coerceAtLeast(0), player.isPlaying && errorMessage == null && (!dvPrimeActive || desiredPlayWhenReady), ended, errorMessage)
@@ -2347,6 +2412,7 @@ class VlcPlaybackController(
             pendingRestorePositionMs = positionMs.coerceAtLeast(0L)
             return
         }
+        invalidateGeometry(reset = true)
         if (imageOptions.svp.hdrTwoPass) hdrSceneAttempted = true
         if (deferHdrTransition("seek") { seekTo(pendingRestorePositionMs ?: positionMs) }) {
             pendingRestorePositionMs = positionMs.coerceAtLeast(0L)
@@ -2575,6 +2641,11 @@ class VlcPlaybackController(
     fun subtitleTracks(): List<Pair<Int, String>> =
         if (nativeCommandsBlocked()) emptyList() else trackAccess.getSpuTracks().map { it.id to (it.name ?: context.getString(com.ambient.tv.R.string.vlc_subtitle_track_fallback, it.id)) }
 
+    internal fun sampleTrackPresence(previousVideo: Boolean, previousAudio: Boolean): VlcTrackPresence =
+        vlcTrackPresence(previousVideo, previousAudio, audioOnly, !nativeCommandsBlocked(),
+            videoCount = { trackAccess.getVideoTracks().size },
+            audioCount = { trackAccess.getAudioTracks().size })
+
     fun videoTracks(): List<Pair<Int, String>> = runCatching {
         if (nativeCommandsBlocked()) return@runCatching emptyList()
         // TrackDescription exposes public fields, not getId()/getName() methods.
@@ -2587,6 +2658,7 @@ class VlcPlaybackController(
         if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePass()
         userVideoDisabled = id < 0
         trackAccess.setVideoTrack(id)
+        invalidateGeometry(reset = true)
     }
 
     fun currentAudioTrackId(): Int = if (nativeCommandsBlocked())
@@ -2895,6 +2967,16 @@ class VlcPlaybackController(
         VlcMediaCounterReader.read(player, readStats)
     }.getOrNull()
 
+    private fun counterEpoch(): VlcCounterEpoch? =
+        if (runtimeStatsBlocked()) null else VlcCounterEpoch(player, frameDropSampleGeneration(), geometrySignal.value.generation)
+
+    private fun readCounterSnapshot(demand: VlcCounterDemand, batch: VlcCounterBatch?): VlcCounterSnapshot? {
+        fun load(fields: VlcCounterDemand): VlcCounterSnapshot? =
+            readRuntimeCounters { VlcCounterSnapshot.capture(it, fields) }
+        if (batch != null) return batch.read(demand, ::counterEpoch, android.os.SystemClock::elapsedRealtime, ::load)
+        return readVlcCounterInEpoch(::counterEpoch) { load(demand) }
+    }
+
     /**
      * Startup diagnostics only, main thread. Read just the displayed-picture counter;
      * decoded frames and Playing are not equivalent to a displayed picture.
@@ -2907,15 +2989,42 @@ class VlcPlaybackController(
         if (!prepared || !nativeMediaOpened || startupOpenedAt == 0L || openingOrRestarting ||
             userVideoDisabled || dvPrimeActive || hdrSceneHold.active ||
             frameDropSamples.buffering || attachedView?.holder?.surface?.isValid != true) return false
-        val displayed = readRuntimeCounters { VlcMediaCounterReader.int(it, "displayedPictures") }
-        if (displayed == null || displayed <= 0) return false
+        val openedAt = startupOpenedAt
+        val displayed = readVlcCounterInEpoch(::counterEpoch) {
+            readRuntimeCounters { VlcMediaCounterReader.int(it, "displayedPictures") }
+        }
+        // A replacement or reopened source must not publish the old picture as startup evidence.
+        if (!BackgroundPlaybackSession.owns(this)) return true
+        if (startupOpenedAt != openedAt || displayed == null || displayed <= 0) return false
         startupPictureReported = true
         com.ambient.tv.ui.player.logPlaybackStartup("youtube-vlc", "first_picture_observed", startupTraceNs,
-            "native_open_ns=$startupOpenedAt displayed=$displayed")
+            "native_open_ns=$openedAt displayed=$displayed")
         return true
     }
 
-    fun runtimeStats(includeCounters: Boolean = true): VlcRuntimeStats? = runCatching {
+    /** Lightweight optional telemetry. Keep the full Nerd Stats contract separate, and
+     * never read video tracks or full transport counters for an audio bitrate badge. */
+    internal fun performanceStats(
+        sourceFps: Boolean = false,
+        audioCodec: Boolean = false,
+        audioBitrate: Boolean = false,
+        lostAudio: Boolean = false,
+    ): VlcRuntimeStats? = runCatching {
+        readVlcCounterInEpoch(::counterEpoch) {
+            val video = if (sourceFps) trackAccess.currentVideoTrack else null
+            val audio = if (audioCodec || audioBitrate) trackAccess.currentAudioTrack else null
+            VlcRuntimeStats(
+                videoFps = if (sourceFps) VlcMediaCounterReader.videoFps(video) else null,
+                audioCodec = if (audioCodec && audio != null) vlcTrackCodec(audio) else null,
+                audioBitrateBitsPerSecond = if (audioBitrate) audio?.bitrate?.toLong()?.takeIf { it > 0L } else null,
+                lostAudioBuffers = if (lostAudio) readRuntimeCounters { VlcMediaCounterReader.int(it, "lostAbuffers") } else null,
+            )
+        }
+    }.getOrNull()
+
+    fun runtimeStats(includeCounters: Boolean = true): VlcRuntimeStats? = runtimeStats(includeCounters, null)
+
+    internal fun runtimeStats(includeCounters: Boolean, batch: VlcCounterBatch?): VlcRuntimeStats? = runCatching {
         // Compose polling can outlive session release until its disposal is applied.
         // LibVLC's Media.getStats JNI dereferences the native handle even after release.
         if (nativeCommandsBlocked()) return@runCatching null
@@ -2950,26 +3059,20 @@ class VlcPlaybackController(
             )
             hasAnyValue = hasAnyValue || result.audioCodec != null || result.audioChannels != null || result.audioSampleRate != null
         }
-        if (includeCounters) VlcMediaCounterReader.read(player) { statsObject ->
-            fun number(name: String): Number? = member(statsObject, name) as? Number
+        if (includeCounters) readCounterSnapshot(VlcCounterDemand.OVERLAY, batch)?.let { counters ->
             result = result.copy(
-                readBytes = number("readBytes")?.toLong(),
-                demuxReadBytes = number("demuxReadBytes")?.toLong(),
-                demuxCorrupted = number("demuxCorrupted")?.toInt(),
-                demuxDiscontinuity = number("demuxDiscontinuity")?.toInt(),
-                decodedVideo = number("decodedVideo")?.toInt(),
-                decodedAudio = number("decodedAudio")?.toInt(),
-                displayedPictures = number("displayedPictures")?.toInt(),
-                lostPictures = number("lostPictures")?.toInt(),
-                playedAudioBuffers = number("playedAbuffers")?.toInt(),
-                lostAudioBuffers = number("lostAbuffers")?.toInt(),
+                readBytes = counters.readBytes,
+                demuxReadBytes = counters.demuxReadBytes,
+                demuxCorrupted = counters.demuxCorrupted,
+                demuxDiscontinuity = counters.demuxDiscontinuity,
+                decodedVideo = counters.decodedVideo,
+                decodedAudio = counters.decodedAudio,
+                displayedPictures = counters.displayedPictures,
+                lostPictures = counters.lostPictures,
+                playedAudioBuffers = counters.playedAudioBuffers,
+                lostAudioBuffers = counters.lostAudioBuffers,
             )
-            hasAnyValue = hasAnyValue || listOf(
-                result.readBytes, result.demuxReadBytes, result.demuxCorrupted,
-                result.demuxDiscontinuity, result.decodedVideo, result.decodedAudio,
-                result.displayedPictures, result.lostPictures, result.playedAudioBuffers,
-                result.lostAudioBuffers,
-            ).any { it != null }
+            hasAnyValue = hasAnyValue || counters.hasAnyValue()
         }
 
         result.takeIf { hasAnyValue }
@@ -2999,6 +3102,7 @@ class VlcPlaybackController(
         // Never acquire its synchronized Java monitor while release is running.
         if (ownedRebuild == null) cleanup { detachVideoOutput() }
         released = true
+        invalidateGeometry(reset = true, closed = true)
         pendingAttachView = null
         cleanup { audioSession.release() }
         cleanup { hdrOutput.release() }
@@ -3198,40 +3302,44 @@ fun VlcVideoSurface(
     val presentation by controller.videoPresentation.collectAsState()
     var sourceAspectRatio by remember(controller, sourceAspectRatioHint) { mutableStateOf(sourceAspectRatioHint) }
     var surfaceView by remember(controller) { mutableStateOf<SurfaceView?>(null) }
-    val appVisible by com.ambient.tv.ui.player.rememberAppVisible()
-    LaunchedEffect(controller) {
-        var pendingAspect: Float? = null
-        var pendingCount = 0
-        while (true) {
-            val candidate = controller.videoAspectRatio()?.takeIf { it.isFinite() && it in 0.25f..4f }
-            if (candidate != null) {
-                val current = sourceAspectRatio
-                if (current == null) {
-                    sourceAspectRatio = candidate
-                } else if (kotlin.math.abs(candidate - current) / current > 0.01f) {
-                    // libVLC/MediaCodec can report transitional track geometry around flushes and
-                    // format changes. Require a changed aspect to remain stable before relayout.
-                    val pending = pendingAspect
-                    if (pending != null && kotlin.math.abs(candidate - pending) / candidate < 0.01f) {
-                        pendingCount++
-                    } else {
-                        pendingAspect = candidate
-                        pendingCount = 1
-                    }
-                    if (pendingCount >= 3) {
-                        sourceAspectRatio = candidate
-                        pendingAspect = null
-                        pendingCount = 0
-                    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(controller, lifecycle, sourceAspectRatioHint) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val debounce = VlcAspectDebounce()
+            var generation = Long.MIN_VALUE
+            while (true) {
+                val signal = controller.geometrySignal.value
+                if (signal.closed) break
+                if (generation != signal.generation) {
+                    debounce.reset()
+                    generation = signal.generation
+                }
+                val sampledAt = android.os.SystemClock.elapsedRealtime()
+                val candidate = controller.videoAspectRatio()
+                val afterSample = controller.geometrySignal.value
+                // A native event may arrive during the track query. A sample from a retired
+                // generation must not finish the pending debounce of the replacement output.
+                if (afterSample.closed) break
+                if (afterSample.acceptsSampleFrom(signal)) {
+                    debounce.observe(candidate, sourceAspectRatio)?.let { sourceAspectRatio = it }
                 } else {
-                    pendingAspect = null
-                    pendingCount = 0
+                    debounce.reset()
+                }
+                // During discovery or a transition keep the original sampling cadence. Events
+                // wake the stable fallback promptly, but never compress the three-sample debounce.
+                if (debounce.pollIntervalMs == VlcAspectDebounce.FAST_MS) {
+                    delay(VlcAspectDebounce.FAST_MS)
+                } else {
+                    withTimeoutOrNull(debounce.pollIntervalMs) {
+                        controller.geometrySignal.first { it != signal }
+                    }
+                    val remaining = VlcAspectDebounce.FAST_MS -
+                        (android.os.SystemClock.elapsedRealtime() - sampledAt)
+                    if (remaining > 0) delay(remaining)
                 }
             }
-            delay(com.ambient.tv.ui.player.playbackPollInterval(250, appVisible))
         }
     }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentSurfaceView by rememberUpdatedState(surfaceView)
     DisposableEffect(controller, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -3306,27 +3414,25 @@ internal fun rememberVlcPlaybackSnapshotState(
         var lastNerdPollMs = 0L
         val startedAtMs = android.os.SystemClock.elapsedRealtime()
         while (true) {
-            val status = controller.status()
             val now = android.os.SystemClock.elapsedRealtime()
             // Right after a renderer switch the stream is still being parsed: look again soon.
             val warmup = vlcStreamInfoWarmup(now - startedAtMs, snapshot.runtimeStats != null)
             // Stream properties also feed codec badges and the information panel.
             val pollStreamInfo = lastNerdPollMs == 0L || now - lastNerdPollMs >= vlcStreamInfoIntervalMs(warmup)
             val pollNerdStats = nerdStatsEnabled && pollStreamInfo
+            val batch = controller.counterBatch(pollNerdStats)
+            val status = controller.snapshotStatus(batch)
             val applied = if (pollNerdStats) controller.appliedVideoProcessing() else null
             val svp = if (pollStreamInfo) controller.svpState() else snapshot.svpState
+            val trackPresence = controller.sampleTrackPresence(snapshot.hasVideo, snapshot.hasAudio)
             snapshot = snapshot.copy(
                 isPlaying = status.playing,
                 wantsToPlay = controller.wantsToPlay(),
                 positionMs = status.positionMs,
                 durationMs = status.durationMs,
-                // Empty track lists while VLC opens the stream do not mean audio-only.
-                hasVideo = runCatching {
-                    com.ambient.tv.ui.player.playbackPanelHasVideo(controller.trackAccess.getVideoTracks().size,
-                        controller.trackAccess.getAudioTracks().size, controller.audioOnly)
-                }.getOrDefault(snapshot.hasVideo),
-                hasAudio = runCatching { !controller.trackAccess.getAudioTracks().isNullOrEmpty() }.getOrDefault(snapshot.hasAudio),
-                runtimeStats = if (pollStreamInfo) controller.runtimeStats(includeCounters = nerdStatsEnabled) else snapshot.runtimeStats,
+                hasVideo = trackPresence.hasVideo,
+                hasAudio = trackPresence.hasAudio,
+                runtimeStats = if (pollStreamInfo) controller.runtimeStats(nerdStatsEnabled, batch) else snapshot.runtimeStats,
                 svpState = svp,
                 svpStatus = if (pollStreamInfo) formatSvpStatus(svp) else snapshot.svpStatus,
                 videoOutput = controller.videoOutputDescription,
@@ -3337,7 +3443,6 @@ internal fun rememberVlcPlaybackSnapshotState(
                 appliedUpscaler = if (pollNerdStats) applied?.upscaler else snapshot.appliedUpscaler,
                 appliedFrameInterpolation = if (pollNerdStats) applied?.frameInterpolation else snapshot.appliedFrameInterpolation,
             )
-            controller.checkVulkanOutput()
             if (pollStreamInfo) lastNerdPollMs = now
             delay(com.ambient.tv.ui.player.playbackPollInterval(if (warmup) VLC_WARMUP_POLL_MS else 500L, appVisible))
         }

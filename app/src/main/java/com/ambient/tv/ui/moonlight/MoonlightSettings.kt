@@ -14,6 +14,8 @@ import com.ambient.tv.moonlight.MoonlightStreamProfile
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import com.ambient.tv.moonlight.MoonlightHost
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.ambient.tv.ui.common.AppDialog
@@ -46,7 +48,7 @@ fun MoonlightSettingsSection(
     fun back() { page = "root" }
     SideEffect { parentBack?.onBack = if (page == "root") null else { { back() } } }
     DisposableEffect(parentBack) { onDispose { parentBack?.onBack = null } }
-    var forgetHost by rememberSaveable { mutableStateOf<String?>(null) }
+    var forgetHost by remember { mutableStateOf<MoonlightHost?>(null) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     var hostname by rememberSaveable { mutableStateOf("") }
     var port by rememberSaveable { mutableStateOf("47989") }
@@ -68,7 +70,8 @@ fun MoonlightSettingsSection(
         }
         TvActionButton(stringResource(R.string.back), { back() })
         if (page == "quality" || page == "display") {
-            val selected = state.hosts.firstOrNull { it.id == profileHostId }?.id.orEmpty()
+            val selectedHost = state.hosts.firstOrNull { it.id == profileHostId }
+            val selected = selectedHost?.id.orEmpty()
             val options = listOf("" to stringResource(R.string.moonlight_profile_global)) +
                 state.hosts.map { it.id to it.name.ifBlank { it.host } }
             PlayerDropUpSelector(label = stringResource(R.string.moonlight_profile_scope),
@@ -77,11 +80,11 @@ fun MoonlightSettingsSection(
             val overridden = selected in state.hostProfiles
             if (selected.isNotEmpty()) TvSettingRow(
                 stringResource(R.string.moonlight_profile_override), stringResource(R.string.moonlight_profile_override_hint),
-                overridden, { enabled -> model.updateHostProfile(selected, if (enabled) state.streamProfile else null) })
+                overridden, { enabled -> selectedHost?.let { model.updateHostProfile(it, if (enabled) state.streamProfile else null) } })
             if (selected.isEmpty() || overridden) {
                 val profile = state.hostProfiles[selected] ?: state.streamProfile
                 val update: (MoonlightStreamProfile) -> Unit = {
-                    if (selected.isEmpty()) model.updateProfile(it) else model.updateHostProfile(selected, it)
+                    if (selectedHost == null) model.updateProfile(it) else model.updateHostProfile(selectedHost, it)
                 }
                 if (page == "quality") MoonlightStreamSettingsSection(profile, update, includeDisplay = false)
                 else MoonlightDisplaySettingsSection(profile, update)
@@ -121,22 +124,22 @@ fun MoonlightSettingsSection(
                         }
                     }
                     SettingsActionRow {
-                        TvActionButton(stringResource(R.string.moonlight_check), { model.checkHost(host.id) },
+                        TvActionButton(stringResource(R.string.moonlight_check), { model.checkHost(host) },
                             loading = state.checkingId == host.id,
-                            enabled = !state.pairingBusy && !state.resetBusy)
+                            enabled = state.checkingId == null && !state.pairingBusy && !state.resetBusy)
                         if (state.nativeAvailable) {
                             if (host.id !in state.pairedIds) {
-                                TvActionButton(stringResource(R.string.moonlight_pair), { model.startPairing(host.id) },
+                                TvActionButton(stringResource(R.string.moonlight_pair), { model.startPairing(host) },
                                     enabled = !state.pairingBusy, loading = state.pairingHostId == host.id)
                             } else {
-                                TvActionButton(stringResource(R.string.moonlight_fetch_apps), { model.loadApplications(host.id) },
+                                TvActionButton(stringResource(R.string.moonlight_fetch_apps), { model.loadApplications(host) },
                                     loading = state.loadingAppsId == host.id,
                                     enabled = state.loadingAppsId == null && !state.pairingBusy && !state.resetBusy)
-                                TvActionButton(stringResource(R.string.moonlight_forget_pairing), { forgetHost = host.id },
+                                TvActionButton(stringResource(R.string.moonlight_forget_pairing), { forgetHost = host },
                                     enabled = !state.pairingBusy && !state.resetBusy && state.loadingAppsId == null)
                             }
                         }
-                        TvActionButton(stringResource(R.string.moonlight_remove), { model.removeHost(host.id) },
+                        TvActionButton(stringResource(R.string.moonlight_remove), { model.removeHost(host) },
                             enabled = !state.pairingBusy && !state.resetBusy)
                     }
                 }
@@ -192,14 +195,14 @@ fun MoonlightSettingsSection(
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
     }
-    forgetHost?.let { id ->
+    forgetHost?.let { host ->
         AppDialog(onDismiss = { forgetHost = null },
             title = stringResource(R.string.moonlight_forget_pairing),
             hint = stringResource(R.string.moonlight_forget_hint),
             footer = {
                 TvActionButton(stringResource(R.string.files_cancel), { forgetHost = null })
                 TvActionButton(stringResource(R.string.moonlight_forget_pairing), {
-                    forgetHost = null; model.forgetPairing(id)
+                    forgetHost = null; model.forgetPairing(host)
                 })
             }, content = null)
     }

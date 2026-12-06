@@ -15,38 +15,47 @@ private const val MAIN_STALL_TICK_MS = 500L
  * ANR reports from the system often lack the app stack; this fills that gap.
  */
 object MainThreadStallWatchdog {
-    @Volatile private var started = false
-
-    fun start() {
-        if (started) return
-        started = true
+    private val worker = DiagnosticWatchdogWorker {
         val main = Handler(Looper.getMainLooper())
-        val thread = Thread({ watch(main) }, "main-stall-watchdog")
-        thread.isDaemon = true
-        thread.priority = Thread.MIN_PRIORITY
-        thread.start()
+        Thread({ watch(main) }, "main-stall-watchdog").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+        }
     }
+
+    /** The only output is the opt-in diagnostic file. Do not wake Main while it is off. */
+    internal fun refresh() = worker.refresh { DiagnosticLog.enabled }
 
     private fun watch(main: Handler) {
         val tracker = StallTracker(MAIN_STALL_REPORT_MS)
-        while (true) {
-            val sent = SystemClock.uptimeMillis()
-            tracker.pinged(sent)
-            main.post { tracker.answered(SystemClock.uptimeMillis()) }
-            do {
-                try { Thread.sleep(MAIN_STALL_TICK_MS) } catch (_: InterruptedException) { return }
-                val now = SystemClock.uptimeMillis()
-                when (val event = tracker.check(now)) {
-                    is StallTracker.Event.Stalled -> runCatching {
-                        val stack = Looper.getMainLooper().thread.stackTrace
-                            .take(40).joinToString("\n") { "    at $it" }
-                        DiagnosticLog.warn("main-stall", "Main thread blocked for ${event.blockedMs} ms\n$stack")
+        val ping = Runnable { tracker.answered(SystemClock.uptimeMillis()) }
+        try {
+            while (worker.ownsCurrentThread()) {
+                tracker.pinged(SystemClock.uptimeMillis())
+                if (!main.post(ping)) return
+                do {
+                    try { Thread.sleep(MAIN_STALL_TICK_MS) } catch (_: InterruptedException) { return }
+                    if (!worker.ownsCurrentThread()) return
+                    val now = SystemClock.uptimeMillis()
+                    when (val event = tracker.check(now)) {
+                        is StallTracker.Event.Stalled -> runCatching {
+                            val stack = Looper.getMainLooper().thread.stackTrace
+                                .take(40).joinToString("\n") { "    at $it" }
+                            worker.ifCurrent {
+                                DiagnosticLog.warn("main-stall", "Main thread blocked for ${event.blockedMs} ms\n$stack")
+                            }
+                        }
+                        is StallTracker.Event.Recovered -> worker.ifCurrent {
+                            DiagnosticLog.warn("main-stall", "Main thread free again after ${event.blockedMs} ms")
+                        }
+                        null -> Unit
                     }
-                    is StallTracker.Event.Recovered -> DiagnosticLog.warn("main-stall",
-                        "Main thread free again after ${event.blockedMs} ms")
-                    null -> Unit
-                }
-            } while (!tracker.idle)
+                } while (!tracker.idle && worker.ownsCurrentThread())
+            }
+        } finally {
+            // Each generation has its own Runnable. A retired worker cannot remove
+            // the next generation's ping or mark its tracker as answered.
+            main.removeCallbacks(ping)
         }
     }
 }

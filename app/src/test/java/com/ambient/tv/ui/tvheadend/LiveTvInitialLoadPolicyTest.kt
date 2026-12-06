@@ -40,6 +40,101 @@ class LiveTvInitialLoadPolicyTest {
         assertTrue(live.copy(tab = TvheadendTab.TIMERS).awaitingInitialContent())
     }
 
+    @Test fun guideProgressSettlesIndependentlyOfRecordingsAndTimers() {
+        val loading = TvheadendUiState(dashboard = empty.copy(channels = listOf(channel)), refreshing = true)
+        assertTrue(loading.programmeLoading())
+        val preview = loading.copy(guideReadComplete = true, guidePreview = true)
+        assertFalse(preview.programmeLoading())
+        assertTrue(preview.connectionRequired)
+        assertFalse(preview.programmeUnavailable())
+        assertFalse(preview.showSavedSourceStatus())
+        assertTrue(preview.copy(offline = true).programmeUnavailable())
+        assertTrue(preview.copy(offline = true).showSavedSourceStatus())
+        assertTrue(preview.copy(refreshing = false, initialDashboardSettled = true).showSavedSourceStatus())
+        assertTrue(preview.copy(tab = TvheadendTab.TIMERS).awaitingInitialContent())
+        assertTrue(preview.copy(guideReadComplete = false, guidePreview = false).programmeLoading())
+        assertFalse(preview.copy(refreshing = false, initialDashboardSettled = true).programmeLoading())
+    }
+
+    @Test fun cachedScheduleUsesCurrentTimeWithoutGrantingServerAccess() {
+        fun event(id: String, start: Long, stop: Long) = com.ambient.tv.livetv.LiveTvProgramme(
+            eventId = id, channelUuid = channel.uuid, channelName = channel.name,
+            title = id, startEpochSeconds = start, stopEpochSeconds = stop,
+        )
+        val old = event("old", 100, 200)
+        val current = event("current", 200, 300)
+        val next = event("next", 300, 400)
+        val events = listOf(old, current, next)
+        val state = TvheadendUiState(dashboard = empty.copy(channels = listOf(channel), events = events),
+            savedView = true, refreshing = true, offline = true)
+        assertSame(current, browseProgrammePair(events, 250).first)
+        assertSame(next, browseProgrammePair(events, 250).second)
+        assertSame(next, browseProgrammePair(events, 300).first)
+        assertTrue(browseProgrammePair(events, 400).first == null)
+        assertTrue(browseProgrammePair(events, 400).second == null)
+        assertTrue(browseProgrammePair(events, 99).first == null)
+        assertSame(old, browseProgrammePair(events, 99).second)
+        assertTrue(state.connectionRequired)
+        assertTrue(state.programmeLoading())
+        assertFalse(state.copy(refreshing = false, initialDashboardSettled = true).programmeLoading())
+    }
+
+    @Test fun smallNowCacheOnlyFillsMissingCurrentProgrammesInSavedGuide() {
+        fun event(id: String, channelId: String, start: Long, stop: Long) =
+            com.ambient.tv.livetv.LiveTvProgramme(eventId = id, channelUuid = channelId, channelName = channelId,
+                title = id, startEpochSeconds = start, stopEpochSeconds = stop)
+        val current = event("current", "a", 100, 200)
+        val future = event("future", "b", 200, 300)
+        val alternate = event("alternate", "a", 100, 200)
+        val missing = event("missing", "b", 100, 200)
+        val expired = event("expired", "c", 50, 100)
+        val guide = listOf(current, future)
+        val now = listOf(alternate, missing, expired, missing)
+        val result = mergeCachedNowProgrammes(guide, now, 150)
+        assertTrue(result == listOf(current, future, missing))
+        assertSame(guide, mergeCachedNowProgrammes(guide, now, 200))
+        assertSame(guide, mergeCachedNowProgrammes(guide, emptyList(), 150))
+        // A complete, recent guide can confirm that a channel has no current programme.
+        assertSame(guide, restoreCachedProgrammes(guide, now, 150, completeCurrentWindow = true))
+        assertTrue(restoreCachedProgrammes(emptyList(), now, 150, completeCurrentWindow = true).isEmpty())
+        assertTrue(restoreCachedProgrammes(guide, now, 150, completeCurrentWindow = false) == result)
+        assertSame(missing, browseProgrammePair(result.filter { it.channelUuid == "b" }.sortedBy { it.startEpochSeconds }, 150).first)
+    }
+
+    @Test fun pagePreviewIsPrivateToAnUnconfirmedEmptyGuide() {
+        val cached = TvheadendUiState(dashboard = empty.copy(channels = listOf(channel)), savedView = true)
+        val event = com.ambient.tv.livetv.LiveTvProgramme("event", channel.uuid, channel.name, "Programme",
+            startEpochSeconds = 100L, stopEpochSeconds = 200L)
+        assertTrue(cached.canStartEpgPagePreview())
+        assertFalse(cached.copy(savedView = false, initialDashboardSettled = true).canStartEpgPagePreview())
+        assertFalse(cached.copy(dashboard = cached.dashboard?.copy(events = listOf(event))).canStartEpgPagePreview())
+        val page = cached.copy(dashboard = cached.dashboard?.copy(events = listOf(event)),
+            selectedEvent = event, epgPagePreview = true, refreshing = true)
+        assertTrue(page.connectionRequired)
+        assertTrue(page.programmeLoading())
+        assertFalse(page.canStartEpgPagePreview())
+        val retired = page.withoutEpgPagePreview()
+        assertTrue(retired.dashboard?.events.isNullOrEmpty())
+        assertSame(page.dashboard?.channels, retired.dashboard?.channels)
+        assertTrue(retired.selectedEvent == null)
+        assertFalse(retired.epgPagePreview)
+        assertTrue(retired.canStartEpgPagePreview())
+        assertSame(retired, retired.withoutEpgPagePreview())
+        val confirmed = page.copy(epgPagePreview = false, guideReadComplete = true)
+        assertSame(confirmed, confirmed.withoutEpgPagePreview())
+    }
+
+    @Test fun failedGuideDoesNotConfirmEmptyDataOnAHealthySource() {
+        val settled = TvheadendUiState(dashboard = empty, savedView = false, initialDashboardSettled = true)
+        assertFalse(settled.programmeUnavailable())
+        val failed = settled.copy(dashboard = empty.copy(warnings = listOf("EPG: timeout")))
+        assertTrue(failed.programmeUnavailable())
+        assertFalse(failed.programmeLoading())
+        assertFalse(failed.copy(refreshing = true, guideReadComplete = true, guidePreview = true).programmeUnavailable())
+        assertFalse(settled.copy(dashboard = empty.copy(warnings = listOf("Recordings: timeout"))).programmeUnavailable())
+        assertTrue(settled.copy(offline = true).programmeUnavailable())
+    }
+
     @Test fun offlineEmptyTabsAreUnknownUntilAFreshReadConfirmsThem() {
         for (tab in TvheadendTab.entries) {
             val cached = TvheadendUiState(dashboard = empty, tab = tab, initialDashboardSettled = true, savedView = true)

@@ -49,4 +49,48 @@ class MoonlightFramePacerTest {
         repeat(5) { h.recordUs(16000) }
         assertEquals(1, h.p95Ms())
     }
+
+    @Test fun sampleKeepsRawBucketsAndPercentileTogetherAcrossUpdates() {
+        val h = MoonlightLatencyHistogram()
+        val empty = h.sample()
+        assertNull(empty.p95Ms)
+        assertEquals(0L, empty.buckets.sum())
+        repeat(19) { h.recordUs(1000) }
+        h.recordUs(16000)
+        val first = h.sample()
+        assertEquals(1, first.p95Ms)
+        assertEquals(20L, first.buckets.sum())
+        repeat(100) { h.recordUs(16000) }
+        val next = h.sample()
+        assertEquals(16, next.p95Ms)
+        assertEquals(120L, next.buckets.sum())
+        assertEquals(19L, first.buckets[0])
+        assertEquals(1, first.p95Ms)
+        assertEquals(20L, first.buckets.sum())
+    }
+
+    @Test fun sampledPercentileMatchesCapturedBucketsWhileRecording() {
+        val h = MoonlightLatencyHistogram()
+        val limits = intArrayOf(1, 2, 4, 8, 12, 16, 25, 33, 50, 75, 100, 250, 500, 1000, 2000, 5000, 10000)
+        val writer = Thread {
+            repeat(50_000) { h.recordUs(limits[it % limits.size] * 1000L) }
+        }
+        writer.start()
+        try {
+            repeat(1_000) {
+                val sample = h.sample()
+                val total = sample.buckets.sum()
+                val threshold = total - total / 20
+                var count = 0L
+                val expected = if (total == 0L) null else limits[sample.buckets.indexOfFirst {
+                    count += it
+                    count >= threshold
+                }]
+                assertEquals(expected, sample.p95Ms)
+            }
+        } finally {
+            writer.join()
+        }
+        assertEquals(50_000L, h.sample().buckets.sum())
+    }
 }

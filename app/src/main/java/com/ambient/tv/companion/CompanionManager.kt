@@ -255,10 +255,16 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
     private val connectionNotices = ConcurrentHashMap<String, Long>()
 
     /** Connection ownership is independent of the output chosen for an individual start. */
-    fun requestPlayback(media: CompanionMedia?, title: String = "", playLocally: () -> Unit) {
+    fun requestPlayback(media: CompanionMedia?, title: String = "", playLocally: () -> Unit) =
+        requestOwnedPlayback(media, title, { action -> action(); true }, playLocally)
+
+    /** The provider can retire a selection while a deferred target choice is open. */
+    internal fun requestOwnedPlayback(media: CompanionMedia?, title: String = "", admit: (() -> Unit) -> Boolean, playLocally: () -> Unit) {
+        if (!admit {}) return
         if (television) { playLocally(); return }
         if (mutable.value.enqueueSelection) {
-            if (media != null) startMedia(media, title) else notice(R.string.companion_play_failed, error = true)
+            // Manager lock first; provider admission only encloses a nonblocking queue operation.
+            synchronized(this) { admit { if (media != null) startMedia(media, title) else notice(R.string.companion_play_failed, error = true) } }
             return
         }
         // Only ask for a target while a TV is actually connected; otherwise play here.
@@ -267,7 +273,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         if (mutable.value.remotePanel) hideRemote()
         if (mutable.value.gamepadPanel) hideGamepad()
         mutable.update { it.copy(panel = false, nowPlayingPanel = false, settingsPanel = false) }
-        playbackRequest.value = CompanionPlaybackRequest(media, title, playLocally)
+        playbackRequest.value = CompanionPlaybackRequest(media, title, playLocally, admit = admit)
     }
 
     fun cancelPlaybackRequest() {
@@ -276,31 +282,59 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         playbackRequest.value = null
     }
 
+    /** Called on the UI owner when provider authorization changes. */
+    internal fun retirePlaybackRequestIfStale() {
+        val request = playbackRequest.value ?: return
+        if (!request.isCurrent() && playbackRequest.value?.identity === request.identity) cancelPlaybackRequest()
+    }
+
     internal fun playRequestLocally() {
         val request = playbackRequest.value ?: return
         if (request.starting) return
         cancelPlaybackRequest()
-        request.playLocally()
+        if (request.isCurrent()) request.playLocally()
     }
 
     internal fun playRequestOn(peer: CompanionPeer) {
         val request = playbackRequest.value ?: return
+        if (!request.isCurrent()) { cancelPlaybackRequest(); return }
         val media = request.media ?: return
         if (request.starting || mutable.value.paired.none { it.fingerprint == peer.fingerprint }) return
         if (!guardReachable(peer)) return
         playbackRequest.value = request.copy(starting = true, device = peer.name, error = null)
         playbackRequestJob = scope.launch(Dispatchers.Main) {
+            fun retireSelection() {
+                playbackRequest.update { if (it?.identity === request.identity) null else it }
+            }
+            fun currentSelection(): Boolean {
+                if (playbackRequest.value?.identity !== request.identity) return false
+                if (request.isCurrent()) return true
+                retireSelection()
+                return false
+            }
             try {
                 withTimeout(100_000) {
+                    if (!currentSelection()) return@withTimeout
                     if (!mutable.value.online || mutable.value.target?.fingerprint != peer.fingerprint) {
                         connect(mutable.value.devices.firstOrNull { it.fingerprint == peer.fingerprint } ?: peer)
                         state.first { it.target?.fingerprint == peer.fingerprint && it.online || !it.busy }
                         check(mutable.value.online && mutable.value.target?.fingerprint == peer.fingerprint)
                     }
+                    // Connecting can suspend for a long time; do not send a retired provider selection.
+                    if (!currentSelection()) return@withTimeout
                     val token = java.util.UUID.randomUUID().toString()
                     val ack = CompletableDeferred<CompanionFrame>()
                     playbackStartAck = token to ack
-                    check(send(CompanionFrame(type = "start", media = media, title = request.title.take(160), startRequestId = token)))
+                    var sent = false
+                    val admitted = synchronized(this@CompanionManager) {
+                        request.admit {
+                            if (playbackRequest.value?.identity === request.identity)
+                                sent = send(CompanionFrame(type = "start", media = media, title = request.title.take(160), startRequestId = token))
+                        }
+                    }
+                    if (!admitted) { retireSelection(); return@withTimeout }
+                    if (playbackRequest.value?.identity !== request.identity) return@withTimeout
+                    check(sent)
                     val response = ack.await()
                     if (response.error == "source_unavailable") throw CompanionSourceUnavailableException()
                     if (response.error == "launch_permission" || response.error == "launch_timeout") throw CompanionLaunchException(response.error)
@@ -312,22 +346,29 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                     }
                     check(confirmed.online && confirmed.target?.fingerprint == peer.fingerprint &&
                         confirmed.remote?.let { companionStartConfirmed(media, it, token) } == true)
-                    BackgroundPlaybackSession.pause()
-                    spotify?.takeIf { it.playback.value.playing }?.pause()
-                    playbackRequest.value = null
+                    // An already-sent remote start cannot be recalled; do not pause a new local account.
+                    if (!currentSelection()) return@withTimeout
+                    if (!request.admit {
+                            if (playbackRequest.value?.identity === request.identity) {
+                                BackgroundPlaybackSession.pause()
+                                spotify?.takeIf { it.playback.value.playing }?.pause()
+                            }
+                        }) { retireSelection(); return@withTimeout }
+                    if (playbackRequest.value?.identity !== request.identity) return@withTimeout
+                    retireSelection()
                     showNowPlaying()
                     notice(R.string.companion_playing_on, peer.name)
                 }
             } catch (_: TimeoutCancellationException) {
-                playbackRequest.value = request.copy(device = peer.name, error = R.string.companion_target_start_timeout)
+                if (currentSelection()) playbackRequest.value = request.copy(device = peer.name, error = R.string.companion_target_start_timeout)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: CompanionLaunchException) {
-                playbackRequest.value = request.copy(device = peer.name, error = if (failure.reason == "launch_permission") R.string.companion_launch_permission else R.string.companion_launch_timeout)
+                if (currentSelection()) playbackRequest.value = request.copy(device = peer.name, error = if (failure.reason == "launch_permission") R.string.companion_launch_permission else R.string.companion_launch_timeout)
             } catch (_: CompanionSourceUnavailableException) {
-                playbackRequest.value = request.copy(device = peer.name, error = R.string.companion_target_source_missing)
+                if (currentSelection()) playbackRequest.value = request.copy(device = peer.name, error = R.string.companion_target_source_missing)
             } catch (_: Exception) {
-                playbackRequest.value = request.copy(device = peer.name, error = R.string.companion_start_failed)
+                if (currentSelection()) playbackRequest.value = request.copy(device = peer.name, error = R.string.companion_start_failed)
             } finally {
                 if (playbackRequestJob === currentCoroutineContext()[Job]) playbackStartAck = null
             }

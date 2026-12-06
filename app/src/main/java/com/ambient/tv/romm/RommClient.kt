@@ -1,6 +1,7 @@
 package com.ambient.tv.romm
 
 import com.ambient.tv.connectivity.HostConnectivity
+import com.ambient.tv.network.withBlockingHttpCancellation
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.di.SharedOkHttp
 import kotlinx.coroutines.Dispatchers
@@ -119,7 +120,7 @@ class RommClient @Inject constructor(
     suspend fun pollDevicePairing(base: HttpUrl, deviceCode: String): RommDevicePoll = io {
         val payload = json.encodeToString(RommDeviceTokenRequest.serializer(), RommDeviceTokenRequest(deviceCode))
         val request = Request.Builder().url(api(base, "auth/device/token")).post(payload.toRequestBody(JSON)).build()
-        http.newCall(request).execute().use { response ->
+        http.newCall(request).useCancellableResponse { response ->
             val text = response.body.string()
             when {
                 response.isSuccessful -> RommDevicePoll.Approved(
@@ -162,11 +163,12 @@ class RommClient @Inject constructor(
         var offset = 0
         while (true) {
             currentCoroutineContext().ensureActive()
+            val limit = minOf(PAGE, MAX_ROMS - offset)
             val url = api(account.baseUrl, "roms").newBuilder()
                 // platform_ids is the RomM 4.4+ name; older versions read platform_id.
                 .addQueryParameter("platform_id", platformId.toString())
                 .addQueryParameter("platform_ids", platformId.toString())
-                .addQueryParameter("limit", PAGE.toString())
+                .addQueryParameter("limit", limit.toString())
                 .addQueryParameter("offset", offset.toString())
                 .addQueryParameter("order_by", "name")
                 .addQueryParameter("order_dir", "asc")
@@ -176,14 +178,18 @@ class RommClient @Inject constructor(
                 .addQueryParameter("with_provider_metadata", "false")
                 .build()
             val root = json.parseToJsonElement(execute(transfers, get(url), account.auth))
-            val page = items(root).mapNotNull { runCatching { json.decodeFromJsonElement(RommRom.serializer(), it) }.getOrNull() }
-                .filter { it.platformId == 0L || it.platformId == platformId }
-            result += page
+            val records = items(root)
             val total = (root as? JsonObject)?.get("total")?.jsonPrimitive?.contentOrNull?.toIntOrNull()
-            // RomM 3 answers with one unpaged list.
-            if (root is JsonArray || page.size < PAGE || (total != null && result.size >= total) ||
-                result.size >= MAX_ROMS) break
-            offset += PAGE
+            val plan = rommCatalogPagePlan(offset, limit, MAX_ROMS, records.size, total, root is JsonArray)
+            // Progress is based on server rows, not just decoded/matching games.
+            // Keep the existing display-only tolerance for individual malformed entries.
+            val context = currentCoroutineContext()
+            for (index in 0 until plan.count) {
+                context.ensureActive()
+                val rom = runCatching { json.decodeFromJsonElement(RommRom.serializer(), records[index]) }.getOrNull()
+                if (rom != null && (rom.platformId == 0L || rom.platformId == platformId)) result += rom
+            }
+            offset = plan.nextOffset ?: break
         }
         result
     }
@@ -302,7 +308,7 @@ class RommClient @Inject constructor(
         val context = currentCoroutineContext()
         val url = resolve(account.baseUrl, downloadPath) ?: throw IOException("Invalid asset path")
         context.ensureActive()
-        val bytes = http.newCall(get(url).withAuth(account.auth)).execute().use { response ->
+        val bytes = http.newCall(get(url).withAuth(account.auth)).useCancellableResponse { response ->
             check(response, account.auth)
             if (response.code != 200 || response.header("Content-Range") != null)
                 throw IOException("Partial asset response")
@@ -402,7 +408,7 @@ class RommClient @Inject constructor(
         }
     }
 
-    private fun collectionRoms(account: RommAccount, id: Long, romIds: Collection<Long>, adding: Boolean): RommCollection {
+    private suspend fun collectionRoms(account: RommAccount, id: Long, romIds: Collection<Long>, adding: Boolean): RommCollection {
         val payload = romIds.joinToString(",", "{\"rom_ids\":[", "]}").toRequestBody(JSON)
         val builder = Request.Builder().url(api(account.baseUrl, "collections/$id/roms"))
         val request = if (adding) builder.post(payload).build() else builder.delete(payload).build()
@@ -422,7 +428,7 @@ class RommClient @Inject constructor(
                                  expected: Long?, onProgress: (Float?) -> Unit) {
         target.parentFile?.mkdirs()
         try {
-            transfers.newCall(get(url).withAuth(account.auth)).execute().use { response ->
+            transfers.newCall(get(url).withAuth(account.auth)).useCancellableResponse { response ->
                 check(response, account.auth)
                 if (response.code == 202) throw IOException("RomM is still preparing this file")
                 val total = rommTransferLength(response.body.contentLength(), expected, maxBytes)
@@ -439,13 +445,20 @@ class RommClient @Inject constructor(
         }
     }
 
-    private fun execute(client: OkHttpClient, request: Request, auth: RommAuth?): String {
+    private suspend fun execute(client: OkHttpClient, request: Request, auth: RommAuth?): String {
         val call = client.newCall(if (auth != null) request.withAuth(auth) else request)
-        call.execute().use { response ->
+        return call.useCancellableResponse { response ->
             check(response, auth)
-            return response.body.string()
+            response.body.string()
         }
     }
+
+    /** Keep cancellation attached until the response body has been consumed and closed. */
+    private suspend fun <T> okhttp3.Call.useCancellableResponse(block: suspend (Response) -> T): T =
+        withBlockingHttpCancellation(::cancel) {
+            checkRommRequestCurrent()
+            execute().use { block(it) }.also { checkRommRequestCurrent() }
+        }
 
     private fun check(response: Response, auth: RommAuth?) {
         if (response.isSuccessful) return

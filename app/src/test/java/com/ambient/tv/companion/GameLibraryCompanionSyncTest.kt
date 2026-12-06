@@ -177,6 +177,21 @@ class GameLibraryCompanionSyncTest {
         assertEquals(null, prepared.extras?.portable?.gameLibraryOverrides)
     }
 
+    @Test fun differentSmbSecurityContractNeverInheritsReceiverCredentials() {
+        val receiver = videoSource.copy(smbVersion = 2, encrypt = true)
+        for (sender in listOf(receiver.copy(encrypt = false), receiver.copy(smbVersion = 1, encrypt = false))) {
+            val source = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 2,
+                fileSources = listOf(sender))
+            val target = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 1,
+                fileSources = listOf(receiver), smbPasswords = mapOf(receiver.id to "receiver-password"))
+            val merged = transfer(source, target)
+            assertEquals(receiver, merged.fileSources.single { it.id == receiver.id })
+            val newSource = merged.fileSources.single { it.id != receiver.id }
+            assertEquals(sender.copy(id = newSource.id), newSource)
+            assertEquals(mapOf(receiver.id to "receiver-password"), merged.smbPasswords)
+        }
+    }
+
     @Test fun differentWebDavTransportOrPinnedPeerNeverInheritsReceiverCredentials() {
         val webdav = FileSource(id = "same-nas", name = "NAS", kind = "webdav",
             host = "nas.home", port = 443, share = "/Games", secure = true)

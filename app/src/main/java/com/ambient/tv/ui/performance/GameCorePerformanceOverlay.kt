@@ -331,7 +331,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(
         if (showGraph) {
             val graphHeight = minOf(if (windowHeightDp < 540) 48.dp else 104.dp, prefs.statisticsGraphHeight("game").dp)
             for (graph in coreGraphs) key(graph) {
-                Box(Modifier.width(cardWidth)) {
+                com.ambient.tv.ui.player.StatisticsGraphPageBox(Modifier.width(cardWidth)) {
                     val series = remember(history, historyVersion, graph) {
                         history.points(if (graph == "deficit") GameCoreGraph.DEFICIT else GameCoreGraph.INTERVAL)
                     }
@@ -401,7 +401,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(
             if (pacingGraph) {
                 val graphHeight = minOf(if (windowHeightDp < 540) 48.dp else 104.dp, prefs.statisticsGraphHeight("pacing").dp)
                 for (graph in pacingGraphs) key(graph) {
-                    Box(Modifier.width(width)) {
+                    com.ambient.tv.ui.player.StatisticsGraphPageBox(Modifier.width(width)) {
                         val series = remember(history, historyVersion, graph) {
                             history.points(if (graph == "late") GameCoreGraph.PACING else GameCoreGraph.WSI)
                         }

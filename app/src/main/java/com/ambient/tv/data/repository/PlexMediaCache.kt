@@ -167,7 +167,7 @@ open class PlexMediaCache @Inject constructor() {
     suspend fun <T> withGeneration(cacheKeys: Set<String>? = null, block: suspend CoroutineScope.() -> Result<T>): Result<T> {
         val foreground = kotlinx.coroutines.currentCoroutineContext()[com.ambient.tv.data.browse.SpeculativeRequest.Key] == null && requestGeneration.get() == null
         if (foreground) {
-            com.ambient.tv.data.browse.BrowseWorkBudget.foregroundRequests.incrementAndGet()
+            com.ambient.tv.data.browse.BrowseWorkBudget.beginForegroundRequest()
             com.ambient.tv.data.browse.BrowseWorkBudget.speculativeJob?.cancel()
         }
         try {
@@ -185,7 +185,7 @@ open class PlexMediaCache @Inject constructor() {
                 }
             }
         } finally {
-            if (foreground) com.ambient.tv.data.browse.BrowseWorkBudget.foregroundRequests.decrementAndGet()
+            if (foreground) com.ambient.tv.data.browse.BrowseWorkBudget.endForegroundRequest()
         }
     }
 
@@ -216,7 +216,7 @@ open class PlexMediaCache @Inject constructor() {
     /** Keys registered since the last prune; they survive the next prune even when no list holds them yet. */
     private val registeredSincePrune = HashSet<String>()
     private var pruneThreshold = MAX_MERGED_KEYS
-    private val resolvedCanonicalKeys = ConcurrentHashMap<String, Long>()
+    private val resolvedCanonicalKeys = CanonicalResolutionFreshness()
 
     fun librarySections(): List<LibrarySection>? = run { syncScope(); librarySections?.value }
     fun freshLibrarySections(maxAgeMs: Long): List<LibrarySection>? = run { syncScope(); librarySections?.fresh(maxAgeMs) }
@@ -409,11 +409,11 @@ open class PlexMediaCache @Inject constructor() {
     fun mergedFor(ratingKey: String): MediaItem? = mergedByRatingKey[ratingKey]
     fun linkedKeys(ratingKey: String): List<String> = mergedByRatingKey[ratingKey]?.allRatingKeys ?: listOf(ratingKey)
     fun isCanonicalResolved(canonicalKey: String, maxAgeMs: Long): Boolean =
-        resolvedCanonicalKeys[canonicalKey]?.let { System.currentTimeMillis() - it <= maxAgeMs } == true
+        resolvedCanonicalKeys.isFresh(canonicalKey, maxAgeMs)
     @Synchronized
     fun markCanonicalResolved(canonicalKey: String) {
         checkRequestGeneration()
-        resolvedCanonicalKeys[canonicalKey] = System.currentTimeMillis()
+        resolvedCanonicalKeys.mark(canonicalKey)
     }
 
     @Synchronized

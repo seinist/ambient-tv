@@ -562,7 +562,7 @@ class SectionViewModel @Inject constructor(
             // recompute thousands of items and publish an entire tree between two key presses.
             // First usable content and explicit filter/view changes always remain immediate.
             if (background && _uiState.value is SectionUiState.Loaded) {
-                while (BrowseWorkBudget.recentlyInteracting(160L)) delay(32L)
+                BrowseWorkBudget.awaitQuietWindow(quietMs = 160L, maxWaitMs = 1_000L)
             }
             val loaded = buildLoaded()
             withContext(Dispatchers.Main.immediate) {

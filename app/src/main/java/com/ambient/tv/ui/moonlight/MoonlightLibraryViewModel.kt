@@ -338,8 +338,10 @@ class MoonlightLibraryViewModel @Inject constructor(
             try {
                 refreshArtworkDescriptor(game)
                 if (game.host.id !in mutable.value.onlineHosts) return@launch
-                catalogRepository.artwork(game.host, game.app.id,
-                    if (visible) BrowseLoadPriority.VISIBLE else BrowseLoadPriority.BACKGROUND)
+                if (visible) catalogRepository.artwork(game.host, game.app.id, BrowseLoadPriority.VISIBLE)
+                else com.ambient.tv.data.browse.BrowseWorkBudget.awaitIdleThenRun {
+                    catalogRepository.artwork(game.host, game.app.id, BrowseLoadPriority.BACKGROUND)
+                }
                 refreshArtworkDescriptor(game)
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { /* No cover is a valid Sunshine catalog case. */ }

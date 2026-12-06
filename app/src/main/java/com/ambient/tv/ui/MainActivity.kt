@@ -256,6 +256,7 @@ open class MainActivity : ComponentActivity() {
 
     private val browseUiOwner = Any()
     private var ownsBrowseUiSession = false
+    private var browseForegroundLease: java.io.Closeable? = null
 
     /** The Android system owns the floating window; the video decoder stays in the app shell. */
     internal var systemPipVisible by mutableStateOf(false)
@@ -398,8 +399,9 @@ open class MainActivity : ComponentActivity() {
         if (!ownsBrowseUiSession) return
         PointerVisibility.start(this, appPreferences.mousePointerHideSeconds)
         BackgroundPlaybackSession.retryBlockedPlaybackService(this)
-        com.ambient.tv.data.browse.BrowseWorkBudget.beginStartupUi()
-        com.ambient.tv.data.browse.BrowseWorkBudget.foreground = true
+        if (browseForegroundLease == null) {
+            browseForegroundLease = com.ambient.tv.data.browse.BrowseWorkBudget.enterForeground()
+        }
         if (com.ambient.tv.ui.mobile.isTelevision(this)) com.ambient.tv.companion.CompanionRemoteInput.register(
             window, inputRoot = { uiResolutionHost?.inputRoot },
         ) {
@@ -424,12 +426,7 @@ open class MainActivity : ComponentActivity() {
         // A stopped Activity outside PiP (or a dismissed PiP window) is real background again.
         if (!isInPictureInPictureMode || isFinishing) com.ambient.tv.ui.player.BackgroundPlaybackGuard.setPictureInPicture(false)
         stopDismissedPipIfFinishing()
-        com.ambient.tv.data.browse.BrowseWorkBudget.foreground = false
-        com.ambient.tv.data.browse.BrowseWorkBudget.endStartupUi()
-        com.ambient.tv.data.browse.BrowseWorkBudget.interact()
-        // Display snapshots (e.g. a deferred YouTube refresh) must reach disk before Android
-        // may reclaim the process, also while playback had kept the writer waiting.
-        browseDiskStore.get().flush()
+        releaseBrowseForeground()
         com.ambient.tv.companion.CompanionRemoteInput.unregister(window)
         if (this is com.ambient.tv.ui.mobile.HandheldActivity || com.ambient.tv.ui.mobile.isTelevision(this)) companionManager.foreground(false, com.ambient.tv.ui.mobile.isTelevision(this))
         SpotifyPlaybackTakeoverUiPresence.onActivityStopped()
@@ -444,7 +441,20 @@ open class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    private fun releaseBrowseForeground() {
+        val lease = browseForegroundLease ?: return
+        browseForegroundLease = null
+        lease.close()
+        if (!com.ambient.tv.data.browse.BrowseWorkBudget.foreground) {
+            com.ambient.tv.data.browse.BrowseWorkBudget.interact()
+            // The final browse Activity has stopped. Persist display snapshots before
+            // Android can reclaim the process, including writes deferred during playback.
+            browseDiskStore.get().flush()
+        }
+    }
+
     override fun onDestroy() {
+        releaseBrowseForeground()
         if (!ownsBrowseUiSession) {
             super.onDestroy()
             return
@@ -1624,16 +1634,19 @@ private fun AmbientTvApp(
         route: String,
         title: String = "",
         navigate: ((String) -> Unit)? = null,
+        selectionAdmission: (() -> Unit) -> Boolean = { action -> action(); true },
         options: androidx.navigation.NavOptionsBuilder.() -> Unit = {},
     ) {
+        fun selectionCurrent() = selectionAdmission {}
+        if (!selectionCurrent()) return
         val origin = navController.currentBackStackEntry?.id
         val identity = playbackAvailability.routeIdentity(route)
         val selectionIntent = browseSelectionIntents.capture()
         val localPlayback = {
-            if (browseSelectionIntents.current(selectionIntent) &&
+            if (selectionCurrent() && browseSelectionIntents.current(selectionIntent) &&
                 origin == navController.currentBackStackEntry?.id && identity == playbackAvailability.routeIdentity(route)) {
                 requestLocalPlayback(route, title) { requested ->
-                    if (browseSelectionIntents.current(selectionIntent)) {
+                    if (selectionCurrent() && browseSelectionIntents.current(selectionIntent)) {
                         if (navigate != null) navigate(requested) else navController.navigate(requested, options)
                     }
                 }
@@ -1645,15 +1658,20 @@ private fun AmbientTvApp(
         if (!handheld || route == Destinations.spotifyPlayer() || route.startsWith("game_player/")) {
             localPlayback()
         } else {
-            companionVm.manager.requestPlayback(
+            companionVm.manager.requestOwnedPlayback(
                 media = runCatching { companionVm.mapper.fromRoute(route) }.getOrNull(),
                 title = title,
+                admit = selectionAdmission,
                 playLocally = localPlayback,
             )
         }
     }
     DisposableEffect(companionVm.manager) {
         onDispose { companionVm.manager.cancelPlaybackRequest() }
+    }
+    LaunchedEffect(spotifyRepository, companionVm.manager) {
+        spotifyRepository?.authState?.collect { companionVm.manager.retirePlaybackRequestIfStale() }
+        companionVm.manager.retirePlaybackRequestIfStale()
     }
     val spotifyTakeover = spotifyRepository?.playbackTakeover?.collectAsState()?.value
     val mediaSelectionScope = rememberCoroutineScope()
@@ -3500,7 +3518,30 @@ private fun AmbientTvApp(
                             SearchScreen(
                                 onItemClick = { ratingKey -> handleMediaSelection(ratingKey) },
                                 onYouTubeClick = { videoId -> handleYouTubeSelection(videoId) },
-                                onSpotifyClick = { item -> if (item.type.name == "TRACK") playOnSelectedTarget(Destinations.spotifyPlayer(item.uri)) else navController.navigate(Destinations.spotifyDetail(item.type.name.lowercase(), item.id)) },
+                                onSpotifyClick = { item, generation ->
+                                    val repository = spotifyRepository
+                                    if (repository != null) {
+                                        val owner = repository.captureBrowseOwner { "global-search" }
+                                        val admit: (() -> Unit) -> Boolean = { action ->
+                                            owner.requestGeneration == generation && appPreferences.spotifyEnabled &&
+                                                repository.nativeAvailable &&
+                                                repository.publishBrowseOwner(owner, { "global-search" }, action)
+                                        }
+                                        if (admit {}) {
+                                            if (item.type.name == "TRACK") {
+                                                playOnSelectedTarget(Destinations.spotifyPlayer(item.uri), title = item.title,
+                                                    selectionAdmission = admit, navigate = {
+                                                        // Dispatch the original selection, not a URI restored by a
+                                                        // later ViewModel under whatever account is now signed in.
+                                                        if (admit {}) {
+                                                            navController.navigate(Destinations.spotifyPlayer())
+                                                            repository.playUriForGeneration(item.uri, generation = generation)
+                                                        }
+                                                    })
+                                            } else navController.navigate(Destinations.spotifyDetail(item.type.name.lowercase(), item.id))
+                                        }
+                                    }
+                                },
                                 onMoonlightClick = ::selectMoonlight,
                                 onMoonlightDetails = ::moonlightDetails,
                                 onTvheadendChannelClick = { channel -> playOnSelectedTarget(Destinations.tvhPlayer("channel", channel.uuid, channel.sourceId)) },

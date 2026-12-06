@@ -7,6 +7,8 @@ import android.net.Uri
 import com.ambient.tv.games.library.GameLibraryRepository
 import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.data.local.RegularPrefs
+import com.ambient.tv.data.browse.BrowseWorkBudget
+import com.ambient.tv.data.browse.OptionalBrowseRevoked
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -27,6 +29,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.merge
@@ -61,6 +64,7 @@ class GameMetadataRepository @Inject constructor(
     private val incoming get() = File(context.cacheDir, "game_metadata_fetch")
     private val maintenanceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val reconcileRequests = Channel<Unit>(Channel.CONFLATED)
+    private val geometryRequests = Channel<Unit>(Channel.CONFLATED)
     private val coverRecoveryStarted = java.util.concurrent.atomic.AtomicBoolean()
     private val landscapeRecoveryStarted = java.util.concurrent.atomic.AtomicBoolean()
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -75,11 +79,32 @@ class GameMetadataRepository @Inject constructor(
             reconcileRequests.receiveAsFlow().collect {
                 try {
                     library.reconcile()
-                    library.backfillCoverGeometry()
                     reconcilePreviews()
+                    geometryRequests.trySend(Unit)
                 }
                 catch (error: java.util.concurrent.CancellationException) { throw error }
                 catch (error: Exception) { timber.log.Timber.w(error, "Game metadata cleanup deferred") }
+            }
+        }
+        // Migration is a disposable presentation optimisation, not a prerequisite for
+        // source reconciliation or the first game card. Keep one independent worker.
+        maintenanceScope.launch {
+            for (ignored in geometryRequests) {
+                while (true) {
+                    BrowseWorkBudget.awaitIdleOr()
+                    try {
+                        BrowseWorkBudget.runWhileIdle { library.backfillCoverGeometry() }
+                        break
+                    } catch (_: OptionalBrowseRevoked) {
+                        currentCoroutineContext().ensureActive()
+                        // Committed batches are retained; resume the remaining rows.
+                    } catch (cancelled: java.util.concurrent.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        timber.log.Timber.w(error, "Game cover geometry migration deferred")
+                        break
+                    }
+                }
             }
         }
         reconcileRequests.trySend(Unit)
@@ -171,6 +196,7 @@ class GameMetadataRepository @Inject constructor(
     internal suspend fun closeForTests() {
         preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         reconcileRequests.close()
+        geometryRequests.close()
         maintenanceScope.coroutineContext.job.cancelAndJoin()
     }
 
@@ -707,31 +733,36 @@ class GameMetadataRepository @Inject constructor(
                         // Only the public Libretro image endpoint gets additional workers.
                         // Authenticated API requests retain their separate serial limits.
                         val batchLock = Mutex()
-                        val exhausted = java.util.concurrent.atomic.AtomicBoolean()
+                        val exhausted = MutableStateFlow(false)
                         val lowRam = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
                         val workerCap = if (lowRam) 2 else if (Runtime.getRuntime().availableProcessors() <= 4) 4 else 6
                         val parallelism = if (options.provider == GameMetadataProviderIds.LIBRETRO)
                             maxParallelism.coerceIn(1, workerCap) else 1
                         suspend fun worker(lane: Int) {
                             while (true) {
-                                // Keep one guaranteed-progress lane during active playback;
-                                // additional public download workers pause between requests.
-                                while (lane > 0 && !exhausted.get() && (com.ambient.tv.ui.gamepad.GameInputRouting.active ||
-                                    com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active)) {
-                                    kotlinx.coroutines.delay(750)
-                                }
+                                // Durable explicit work always retains lane 0. Additional
+                                // workers wait on session/pressure or exhaustion events.
+                                if (lane > 0) BrowseWorkBudget.awaitAdditionalScanLane(exhausted)
                                 val workerContext = currentCoroutineContext()
                                 workerContext.ensureActive()
                                 if (automatic && !settings.options().automatic || !settings.options().enabled) {
-                                    exhausted.set(true)
+                                    exhausted.value = true
                                     break
                                 }
+                                var retryAdmission = false
                                 val game = batchLock.withLock {
-                                    if (exhausted.get()) null
-                                    else (if (library.folders().none { it.id == folderId }) null
-                                        else queue.next { workerContext.ensureActive() })
-                                        .also { if (it == null) exhausted.set(true) }
-                                } ?: break
+                                    if (exhausted.value) null
+                                    else if (lane > 0 && !BrowseWorkBudget.additionalScanLanesAllowed()) {
+                                        retryAdmission = true
+                                        null
+                                    } else {
+                                        (if (library.folders().none { it.id == folderId }) null
+                                            else queue.next { workerContext.ensureActive() })
+                                            .also { if (it == null) exhausted.value = true }
+                                    }
+                                }
+                                if (retryAdmission) continue
+                                if (game == null) break
                                 currentCoroutineContext().ensureActive()
                                 val failure = try {
                                     refresh(game, allowRomFallback = true)

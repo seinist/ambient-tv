@@ -49,7 +49,7 @@ class RadioBrowserFailoverInterceptorTest {
         assertTrue(reports.state.value.reachable.isEmpty())
     }
 
-    @Test fun cancellationDuringDiscoveryStopsBeforeTheFirstMirror() {
+    @Test fun cancellationDuringFallbackDiscoveryStopsBeforeTheSecondMirror() {
         val discoveries = AtomicInteger()
         val attempts = AtomicInteger()
         lateinit var call: Call
@@ -59,16 +59,18 @@ class RadioBrowserFailoverInterceptorTest {
             emptyList()
         }
         val reports = reports()
-        val client = client(pool, reports) {
+        val body = TrackedBody()
+        val client = client(pool, reports) { chain ->
             attempts.incrementAndGet()
-            error("Cancelled discovery must not start a mirror request")
+            response(chain, 503, body)
         }
         call = client.newCall(request())
 
         assertTrue(runCatching { call.execute() }.exceptionOrNull() is IOException)
 
         assertEquals(1, discoveries.get())
-        assertEquals(0, attempts.get())
+        assertEquals(1, attempts.get())
+        assertEquals(1, body.closes.get())
         assertTrue(reports.state.value.failed.isEmpty())
         pool.hosts()
         assertEquals("Cancellation must not discard discovery", 1, discoveries.get())
@@ -345,6 +347,73 @@ class RadioBrowserFailoverInterceptorTest {
         } finally {
             release.countDown()
             worker.shutdownNow()
+        }
+    }
+
+    @Test fun successfulFirstMirrorAndPreferredMirrorNeverRequireDiscovery() {
+        val discoveries = AtomicInteger()
+        val hosts = mutableListOf<String>()
+        val pool = pool(discoveries)
+        val client = client(pool, reports()) { chain ->
+            hosts += chain.request().url.host
+            response(chain, 200, TrackedBody())
+        }
+        client.newCall(request()).execute().close()
+        assertEquals(listOf(RadioBrowserServerPool.DISCOVERY_HOST), hosts)
+        assertEquals(0, discoveries.get())
+        pool.markSuccessful(FALLBACK)
+        client.newCall(request()).execute().close()
+        assertEquals(listOf(RadioBrowserServerPool.DISCOVERY_HOST, FALLBACK), hosts)
+        assertEquals(0, discoveries.get())
+    }
+
+    @Test fun clickEndpointIsNeverReplayedAcrossMirrors() {
+        for (status in listOf(408, 429, 500, 503)) {
+            val attempts = AtomicInteger()
+            val discoveries = AtomicInteger()
+            val pool = pool(discoveries)
+            val reports = reports()
+            val client = client(pool, reports) { chain ->
+                attempts.incrementAndGet()
+                response(chain, status, TrackedBody())
+            }
+            val click = request().newBuilder()
+                .url("https://de1.api.radio-browser.info/json/url/station-id").build()
+            client.newCall(click).execute().use { assertEquals(status, it.code) }
+            assertEquals(1, attempts.get())
+            assertEquals(0, discoveries.get())
+            assertTrue(reports.state.value.failed.isEmpty())
+        }
+    }
+
+    @Test fun ambiguousClickIoFailureDoesNotReplayOrInvalidateTheWorkingMirror() {
+        val attempts = AtomicInteger()
+        val pool = pool()
+        pool.markSuccessful(FALLBACK)
+        val reports = reports()
+        reports.succeeded(reports.begin("radio"))
+        val failure = ConnectException("Click outcome unknown")
+        val client = client(pool, reports) {
+            attempts.incrementAndGet()
+            throw failure
+        }
+        val click = request().newBuilder()
+            .url("https://de1.api.radio-browser.info/json/url/station-id").build()
+        assertSame(failure, runCatching { client.newCall(click).execute() }.exceptionOrNull())
+        assertEquals(1, attempts.get())
+        assertEquals(FALLBACK, pool.hosts().first())
+        assertEquals(setOf("radio"), reports.state.value.reachable)
+    }
+
+    @Test fun onlyExplicitReadOnlyRoutesAllowReplay() {
+        val base = "https://de1.api.radio-browser.info/"
+        for (path in listOf("json/stations/search", "json/stations/topclick/10",
+            "json/stations/byuuid/abc", "json/countrycodes", "json/languages", "json/tags")) {
+            assertTrue(path, radioBrowserReplayable(Request.Builder().url(base + path).build()))
+        }
+        for (path in listOf("json/url/abc", "json/vote/abc", "json/stations/add",
+            "json/stations/search/extra", "json/unknown")) {
+            assertFalse(path, radioBrowserReplayable(Request.Builder().url(base + path).build()))
         }
     }
 

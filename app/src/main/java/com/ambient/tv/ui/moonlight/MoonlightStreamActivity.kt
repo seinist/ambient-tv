@@ -11,7 +11,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import android.view.Surface
 import android.view.InputDevice
 import kotlin.math.roundToInt
@@ -53,6 +52,9 @@ import com.ambient.tv.ui.display.RegisterNativeUiHdrOutput
 import com.ambient.tv.ui.display.rememberUiHdrState
 import com.ambient.tv.moonlight.moonlightHasPresentedHdr10
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.withFrameNanos
@@ -152,14 +154,38 @@ class MoonlightStreamActivity : ComponentActivity() {
         com.ambient.tv.moonlight.MoonlightPhysicalMotion(
             deviceForPort = input::deviceIdForPort,
             assignmentForPort = { input.capabilities(it).assignmentId },
-            requestedRate = { port, type, assignment -> engine.localMotionRate(streamOwner, port, type, assignment) },
-            send = { port, type, x, y, z, assignment -> engine.sendLocalMotion(streamOwner, port, type, x, y, z, assignment) },
+            generation = { engine.generation(streamOwner) },
+            requestedRate = { port, type, assignment, generation ->
+                engine.localMotionRate(streamOwner, port, type, assignment, generation)
+            },
+            send = { port, type, x, y, z, assignment, generation ->
+                engine.sendLocalMotion(streamOwner, port, type, x, y, z, assignment, generation)
+            },
         )
     }
+    // Main-thread invalidation for local lifecycle/device changes.
+    private val physicalMotionRevision = MutableStateFlow(0L)
+    private fun invalidatePhysicalMotion() { physicalMotionRevision.value++ }
+
     private val deviceListener = object : InputManager.InputDeviceListener {
-        override fun onInputDeviceAdded(deviceId: Int) { input.registerAttachedDevices(); input.republish() }
-        override fun onInputDeviceChanged(deviceId: Int) { physicalMotion.stop(); input.removeDevice(deviceId); input.registerAttachedDevices(); input.republish() }
-        override fun onInputDeviceRemoved(deviceId: Int) { physicalMotion.stop(); keyboard.removeDevice(deviceId); input.removeDevice(deviceId) }
+        override fun onInputDeviceAdded(deviceId: Int) {
+            input.registerAttachedDevices()
+            input.republish()
+            invalidatePhysicalMotion()
+        }
+        override fun onInputDeviceChanged(deviceId: Int) {
+            physicalMotion.stop()
+            input.removeDevice(deviceId)
+            input.registerAttachedDevices()
+            input.republish()
+            invalidatePhysicalMotion()
+        }
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            physicalMotion.stop()
+            keyboard.removeDevice(deviceId)
+            input.removeDevice(deviceId)
+            invalidatePhysicalMotion()
+        }
     }
     private val keyboard by lazy {
         MoonlightKeyboardRouter { virtualKey, pressed, modifiers ->
@@ -216,12 +242,14 @@ class MoonlightStreamActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
-                    while (true) {
-                        if (gameplayAllowed && hasWindowFocus() && engine.owns(streamOwner))
-                            physicalMotion.refresh()
-                        else physicalMotion.stop()
-                        delay(250)
-                    }
+                    combine(physicalMotionRevision, engine.localMotionRevision) { _, _ -> Unit }
+                        .collectLatest {
+                            com.ambient.tv.moonlight.reconcileMoonlightMotion(
+                                allowed = { gameplayAllowed && hasWindowFocus() && engine.owns(streamOwner) },
+                                refresh = physicalMotion::refresh,
+                                stop = physicalMotion::stop,
+                            )
+                        }
                 } finally { physicalMotion.stop() }
             }
         }
@@ -293,9 +321,10 @@ class MoonlightStreamActivity : ComponentActivity() {
                     if (!allowed && gameplayAllowed) { releaseRemoteInputs(); feedback.cancelAll() }
                     gameplayAllowed = allowed
                     engine.setLocalMotionEnabled(streamOwner, allowed)
-                    if (allowed) { input.refreshAssignments(); input.republish(); physicalMotion.refresh() }
+                    if (allowed) { input.refreshAssignments(); input.republish() }
                     else physicalMotion.stop()
                     companion.interaction(playing = allowed, menu = menu && hasWindowFocus())
+                    invalidatePhysicalMotion()
                 },
             )
             }
@@ -310,6 +339,7 @@ class MoonlightStreamActivity : ComponentActivity() {
         prepareDisplay()
         input.registerAttachedDevices()
         inputManager.registerInputDeviceListener(deviceListener, null)
+        invalidatePhysicalMotion()
         companion.attach(
             owner = streamOwner,
             title = getString(R.string.moonlight_title),
@@ -329,10 +359,7 @@ class MoonlightStreamActivity : ComponentActivity() {
         displayReady = false
         displayPreparation = lifecycleScope.launch {
             // Avoid an HDMI mode switch while a previous decoder still owns its surface.
-            val stopped = withTimeoutOrNull(20_000L) {
-                while (engine.isBusy()) delay(50)
-                true
-            } ?: false
+            val stopped = engine.awaitIdle(20_000L)
             if (!stopped) {
                 displayResult = displaySession.snapshot(unavailable = true)
                 displayReady = true
@@ -365,10 +392,7 @@ class MoonlightStreamActivity : ComponentActivity() {
     private fun restoreDisplayWhenIdle() {
         displayRestore?.cancel()
         displayRestore = lifecycleScope.launch {
-            val idle = withTimeoutOrNull(20_000L) {
-                while (engine.isBusy()) delay(50L)
-                true
-            } ?: false
+            val idle = engine.awaitIdle(20_000L)
             if (idle) displaySession.restore()
             else timber.log.Timber.w("Moonlight: decoder teardown still busy; not requesting a competing display mode")
         }
@@ -401,6 +425,7 @@ class MoonlightStreamActivity : ComponentActivity() {
     private fun releaseRemoteInputs() {
         engine.setLocalMotionEnabled(streamOwner, false)
         physicalMotion.stop()
+        invalidatePhysicalMotion()
         input.releaseAll()
         keyboard.releaseAll()
         pointer.release()
@@ -559,10 +584,7 @@ private fun MoonlightStreamContent(
         val target = binding ?: return@LaunchedEffect
         if (!displayReady || !target.surface.isValid) return@LaunchedEffect
         // A resize/return from background can follow asynchronous teardown of the old stream.
-        val idle = withTimeoutOrNull(5_000L) {
-            while (engine.isBusy()) delay(50L)
-            true
-        } ?: false
+        val idle = engine.awaitIdle(5_000L)
         if (!target.surface.isValid) return@LaunchedEffect
         if (!idle) {
             startFailed = true
@@ -712,12 +734,12 @@ private fun MoonlightStreamContent(
                     setOnCapturedPointerListener { v, event -> inputEnabled && v.hasWindowFocus() && engine.owns(owner) && pointer.mouse(v, event, captured = true) }
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) {
-                            binding = MoonlightSurfaceBinding(holder.surface)
+                            if (streamView === this@apply) binding = MoonlightSurfaceBinding(holder.surface)
                         }
                         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
                         override fun surfaceDestroyed(holder: SurfaceHolder) {
-                            pointer.release()
-                            binding = null
+                            pointer.release(this@apply)
+                            if (streamView === this@apply) binding = null
                         }
                     })
                 }

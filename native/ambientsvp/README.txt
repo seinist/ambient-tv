@@ -404,7 +404,14 @@ trust is the app UID sandbox; never use external/imported cache files.
 Missing JNI support, unsupported driver, or failed I/O simply leave the
 in-memory cache/normal pipeline compilation in use. Unit tests cover
 envelope corruption and private-file permissions/symlink rejection.
-Android-only JNI compilation is included in CI.
+Android-only JNI compilation is included in CI. The native Vulkan resident
+slot uses the same vendor/device/driver/UUID identity across source formats.
+Explicit idle HDR preparation can extend that slot with the six statistics
+pipelines; lazy frame-time statistics initialization does not read or write
+the disk cache. The existing per-slot payload limit and atomic replacement
+remain unchanged. Rejected/oversize data simply leaves normal compilation
+and the previous usable cache entry in place. These are cache reuse
+mechanisms, not measured startup speedups.
 
 The synthesis dispatch now overwrites every output word without a separate
 full-buffer clear. A/B tests retain the previous clear path and compare

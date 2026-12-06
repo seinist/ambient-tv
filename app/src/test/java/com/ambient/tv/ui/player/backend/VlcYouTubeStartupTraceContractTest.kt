@@ -35,6 +35,11 @@ class VlcYouTubeStartupTraceContractTest {
         }
         // Main may remove the specialized SVP flag; the shared priming gate is authoritative.
         assertFalse(guard.contains("svpPreparing"))
+        assertTrue(guard.contains("readVlcCounterInEpoch(::counterEpoch)"))
+        val publish = sample.indexOf("startupPictureReported = true")
+        val afterRead = sample.substring(read, publish)
+        assertTrue(afterRead.contains("startupOpenedAt != openedAt"))
+        assertTrue(afterRead.contains("!BackgroundPlaybackSession.owns(this)"))
         assertTrue(sample.contains("displayed == null || displayed <= 0"))
         assertTrue(sample.contains("startupPictureReported = true"))
         assertTrue(sample.contains("\"first_picture_observed\""))

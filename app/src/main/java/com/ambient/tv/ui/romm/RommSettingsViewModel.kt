@@ -181,8 +181,9 @@ class RommSettingsViewModel @Inject constructor(
     }
 
     fun signOut() {
-        accounts.configuredAccount()?.let { library.forget(it.serverKey) }
+        val retiredKey = accounts.configuredAccount()?.serverKey
         accounts.signOut()
+        retiredKey?.let(library::forget)
         mutable.update { it.copy(message = null, error = null) }
     }
 

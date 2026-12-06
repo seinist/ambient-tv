@@ -47,7 +47,7 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
         store.installChecked(ByteArrayInputStream(fetch(candidate.url, candidate.maxBytes)), expected)
     }
 
-    private fun candidate(): Candidate {
+    private suspend fun candidate(): Candidate {
         if (!available) throw IOException("Signed shader pack channel unavailable")
         val repo = BuildConfig.CORES_REPO
         val release = latestRelease(repo)
@@ -73,7 +73,7 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
         return Candidate(ReleaseInfo(version, archive.size, revision), archive.url, max)
     }
 
-    private fun latestRelease(repo: String): Release {
+    private suspend fun latestRelease(repo: String): Release {
         // Core and APK releases share this repository. Do not use the global latest endpoint.
         // Small pages bound the metadata of core releases with hundreds of assets.
         var latest: Release? = null
@@ -98,9 +98,9 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
      * The REST release list answers HTTP 415 to an octet-stream-only Accept header;
      * release asset downloads (github.com/.../releases/download) keep the binary type.
      */
-    private fun fetch(url: String, maxBytes: Int, accept: String = ASSET_ACCEPT): ByteArray {
+    private suspend fun fetch(url: String, maxBytes: Int, accept: String = ASSET_ACCEPT): ByteArray {
         val request = Request.Builder().url(url).header("Accept", accept).build()
-        http.newCall(request).execute().use { response ->
+        return awaitCoreHttpResponse(http.newCall(request)) { response, checkActive ->
             if (!response.isSuccessful) throw IOException("Shader download HTTP " + response.code)
             val body = response.body
             if (body.contentLength() > maxBytes) throw IOException("Shader download exceeds size limit")
@@ -108,13 +108,15 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
             body.byteStream().use { stream ->
                 val buffer = ByteArray(8192)
                 while (true) {
+                    checkActive()
                     val count = stream.read(buffer)
+                    checkActive()
                     if (count < 0) break
                     if (out.size() + count > maxBytes) throw IOException("Shader download exceeds size limit")
                     if (count > 0) out.write(buffer, 0, count)
                 }
             }
-            return out.toByteArray()
+            out.toByteArray()
         }
     }
 

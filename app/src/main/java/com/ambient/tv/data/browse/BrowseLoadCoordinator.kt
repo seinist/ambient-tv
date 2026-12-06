@@ -7,13 +7,17 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -25,14 +29,21 @@ import timber.log.Timber
  */
 enum class BrowseLoadPriority { VISIBLE, HOME, BACKGROUND }
 
-/** Cancellable, FIFO-within-priority permits. A queued visible request overtakes background work. */
-internal class BrowseLoadGate(private val limit: Int) {
+/** A Home refresh cannot starve under continuous visible requests. Background is still idle-only. */
+internal const val BROWSE_HOME_AGE_MS = 2_000L
+
+/** Cancellable FIFO-within-priority permits with age protection for eligible Home work. */
+internal class BrowseLoadGate(
+    private val limit: Int,
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+) {
     init { require(limit > 0) }
 
-    private class Waiter(val priority: () -> BrowseLoadPriority) {
+    private class Waiter(val priority: () -> BrowseLoadPriority, val enqueuedAt: Long) {
         val ready = CompletableDeferred<Unit>()
         var granted = false
-        var lowerPrioritySlot = false
+        var grantedPriority = BrowseLoadPriority.BACKGROUND
+        val lowerPrioritySlot: Boolean get() = grantedPriority != BrowseLoadPriority.VISIBLE
     }
     private val mutex = Mutex()
     private val pending = mutableListOf<Waiter>()
@@ -46,15 +57,19 @@ internal class BrowseLoadGate(private val limit: Int) {
     }
     private var lowerPriorityActive = 0
 
-    suspend fun <T> withPermit(priority: () -> BrowseLoadPriority, block: suspend () -> T): T {
-        val waiter = Waiter(priority)
+    suspend fun <T> withPermit(priority: () -> BrowseLoadPriority, block: suspend (BrowseLoadPriority) -> T): T {
+        currentCoroutineContext().ensureActive()
+        val waiter = Waiter(priority, nowMs())
         mutex.withLock {
             pending += waiter
             grantAvailable()
         }
         try {
             waiter.ready.await()
-            return block()
+            // An already-completed deferred does not necessarily suspend or check
+            // cancellation. A retired caller must release, not consume, its permit.
+            currentCoroutineContext().ensureActive()
+            return block(waiter.grantedPriority)
         } finally {
             // A cancelled request must not strand a permit, even if it was cancelled immediately
             // after being granted but before resuming its suspended caller.
@@ -70,14 +85,35 @@ internal class BrowseLoadGate(private val limit: Int) {
         }
     }
 
+    /** A coalesced request may become visible while queued behind lower-priority slots. */
+    suspend fun reprioritize() = mutex.withLock { grantAvailable() }
+
     private fun grantAvailable() {
         while (active < limit && pending.isNotEmpty()) {
-            val next = pending.filter {
-                it.priority() == BrowseLoadPriority.VISIBLE || lowerPriorityActive < lowerPriorityLimit
-            }.minByOrNull { it.priority().ordinal } ?: break
+            var selected: Waiter? = null
+            var selectedPriority = BrowseLoadPriority.BACKGROUND
+            val allowLowerPriority = lowerPriorityActive < lowerPriorityLimit
+            val now = if (allowLowerPriority) nowMs() else 0L
+            for (waiter in pending) {
+                val priority = waiter.priority()
+                if (priority != BrowseLoadPriority.VISIBLE && !allowLowerPriority) continue
+                // Aging applies at an eligible permit release, never to a reserved slot.
+                // Keep one pass and FIFO for equally aged Home requests; no wakeup timer.
+                if (priority == BrowseLoadPriority.HOME && now - waiter.enqueuedAt >= BROWSE_HOME_AGE_MS) {
+                    selected = waiter
+                    selectedPriority = priority
+                    break
+                }
+                if (selected == null || priority < selectedPriority) {
+                    selected = waiter
+                    selectedPriority = priority
+                    if (priority == BrowseLoadPriority.VISIBLE && !allowLowerPriority) break
+                }
+            }
+            val next = selected ?: break
             pending.remove(next)
             next.granted = true
-            next.lowerPrioritySlot = next.priority() != BrowseLoadPriority.VISIBLE
+            next.grantedPriority = selectedPriority
             active++
             if (next.lowerPrioritySlot) lowerPriorityActive++
             next.ready.complete(Unit)
@@ -96,11 +132,43 @@ internal class BrowseLoadGate(private val limit: Int) {
 internal class BrowseLoadScheduler(
     maxConcurrent: Int = 4,
     private val idle: () -> Boolean = { true },
+    private val awaitBackgroundAdmission: suspend (StateFlow<BrowseLoadPriority>) -> Unit = { priority ->
+        // Safe default for an injected idle predicate without an idle-event source.
+        priority.first { it != BrowseLoadPriority.BACKGROUND }
+    },
 ) {
-    private class Shared(val key: String, @Volatile var priority: BrowseLoadPriority) {
+    private class Shared(val key: String, initialPriority: BrowseLoadPriority) {
+        val priority = MutableStateFlow(initialPriority)
+        private val demand = IntArray(BrowseLoadPriority.entries.size)
         var consumers = 0
+            private set
         lateinit var job: Deferred<Any?>
+
+        // Call under the scheduler lock. A departed visible consumer no longer lends
+        // priority to queued speculative work. An already-running call is not restarted.
+        fun add(priority: BrowseLoadPriority): Boolean {
+            demand[priority.ordinal]++
+            consumers++
+            return updatePriority()
+        }
+
+        fun remove(priority: BrowseLoadPriority) {
+            check(demand[priority.ordinal] > 0)
+            demand[priority.ordinal]--
+            consumers--
+            updatePriority()
+        }
+
+        private fun updatePriority(): Boolean {
+            val next = BrowseLoadPriority.entries.firstOrNull { demand[it.ordinal] > 0 }
+                ?: BrowseLoadPriority.BACKGROUND
+            val promoted = next < priority.value
+            priority.value = next
+            return promoted
+        }
     }
+
+    private object RetryAdmission
 
     private val gate = BrowseLoadGate(maxConcurrent)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -115,35 +183,48 @@ internal class BrowseLoadScheduler(
         block: suspend () -> T,
     ): T {
         require(key.isNotBlank())
+        currentCoroutineContext().ensureActive()
         // Retain request-local context without inheriting the caller's Main dispatcher.
         // Provider work and large response parsing must not block Compose grid navigation.
         val callerContext = currentCoroutineContext().minusKey(Job)
+        var promoted = false
         val shared = synchronized(lock) {
             flights[key]?.also { current ->
-                current.consumers++
-                if (priority < current.priority) current.priority = priority
+                promoted = current.add(priority)
             } ?: Shared(key, priority).also { fresh ->
-                fresh.consumers = 1
-                fresh.job = scope.async(start = CoroutineStart.LAZY) {
-                    // Do not hold a scarce network permit while waiting for idle: otherwise four
-                    // background jobs can starve a visible screen indefinitely during scrolling.
-                    // A visible join promotes this request and makes the wait finish immediately.
-                    while (fresh.priority == BrowseLoadPriority.BACKGROUND && !idle()) delay(200)
-                    gate.withPermit({ fresh.priority }) {
-                        Timber.tag("browse-load").d("start priority=%s", fresh.priority)
-                        withContext(callerContext + Dispatchers.IO) { block() }
+                fresh.add(priority)
+                fresh.job = scope.async<Any?>(start = CoroutineStart.LAZY) {
+                    while (true) {
+                        // Do not occupy a network slot while waiting for optional-work admission.
+                        if (fresh.priority.value == BrowseLoadPriority.BACKGROUND && !idle()) {
+                            awaitBackgroundAdmission(fresh.priority)
+                        }
+                        val result = gate.withPermit({ fresh.priority.value }) { granted ->
+                            // A visible owner may leave after a reserved permit was granted.
+                            // Never spend a reserved visible slot on a demoted queued request.
+                            val demand = fresh.priority.value
+                            if ((granted == BrowseLoadPriority.VISIBLE && demand != BrowseLoadPriority.VISIBLE) ||
+                                (demand == BrowseLoadPriority.BACKGROUND && !idle())) {
+                                RetryAdmission
+                            } else {
+                                Timber.tag("browse-load").d("start priority=%s", demand)
+                                withContext(callerContext + Dispatchers.IO) { block() }
+                            }
+                        }
+                        if (result !== RetryAdmission) return@async result
                     }
                 }
                 flights[key] = fresh
             }
         }
-        shared.job.start()
         try {
+            if (promoted) gate.reprioritize()
+            shared.job.start()
             @Suppress("UNCHECKED_CAST")
             return shared.job.await() as T
         } finally {
             synchronized(lock) {
-                shared.consumers--
+                shared.remove(priority)
                 if (shared.consumers == 0) {
                     if (flights[key] === shared) flights.remove(key)
                     if (!shared.job.isCompleted) shared.job.cancel()
@@ -159,6 +240,9 @@ class BrowseLoadCoordinator @Inject constructor(private val scopes: BrowseScopes
     private val scheduler = BrowseLoadScheduler(
         maxConcurrent = 6,
         idle = BrowseWorkBudget::idle,
+        awaitBackgroundAdmission = { priority ->
+            BrowseWorkBudget.awaitIdleOr(priority.map { it != BrowseLoadPriority.BACKGROUND })
+        },
     )
 
     val activeRequests: Int get() = scheduler.inFlightCount
@@ -168,11 +252,14 @@ class BrowseLoadCoordinator @Inject constructor(private val scopes: BrowseScopes
         resource: String,
         priority: BrowseLoadPriority,
         block: suspend () -> T,
-    ): T = scheduler.load("${scopes.forProvider(provider)}:$resource", priority) {
+    ): T {
+        // Count demand per consumer, including visible joins of an existing background flight.
         val tracked = priority != BrowseLoadPriority.BACKGROUND
-        if (tracked) BrowseWorkBudget.foregroundRequests.incrementAndGet()
-        try { block() } finally {
-            if (tracked) BrowseWorkBudget.foregroundRequests.decrementAndGet()
+        if (tracked) BrowseWorkBudget.beginForegroundRequest()
+        try {
+            return scheduler.load("${scopes.forProvider(provider)}:$resource", priority, block)
+        } finally {
+            if (tracked) BrowseWorkBudget.endForegroundRequest()
         }
     }
 

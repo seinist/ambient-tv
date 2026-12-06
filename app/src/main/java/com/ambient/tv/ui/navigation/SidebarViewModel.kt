@@ -23,6 +23,7 @@ import com.ambient.tv.youtube.SmartTubeEngine
 import com.ambient.tv.util.suspendResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -333,20 +334,24 @@ class SidebarViewModel @Inject constructor(
     )
 
     /** Explicit assignments are available immediately; SQLite opens/migrations run on IO. */
-    private fun configuredGameSystemIds(): List<String> =
-        com.ambient.tv.games.GameSystems.sortIdsByName(gameLibrary.folders().filter { folder ->
-            fileStore.sources().any { it.id == folder.sourceId }
+    private fun configuredGameSystemIds(): List<String> {
+        val sources = fileStore.sources().mapTo(hashSetOf()) { it.id }
+        return com.ambient.tv.games.GameSystems.sortIdsByName(gameLibrary.folders().filter { folder ->
+            folder.sourceId in sources
         }.map { it.systemId }.filter { it != "auto" })
+    }
 
     private fun refreshGameSystems() {
         gameSystemsJob?.cancel()
         gameSystemsJob = viewModelScope.launch {
             val systems = try {
-                com.ambient.tv.games.library.interruptibleCatalogRead {
-                    com.ambient.tv.games.GameSystems.sortIdsByName(configuredGameSystemIds() + gameLibrary.systemIds())
-                }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (_: Exception) { configuredGameSystemIds() }
+                val indexed = gameLibrary.browseSystemIds()
+                com.ambient.tv.games.GameSystems.sortIdsByName(configuredGameSystemIds() + indexed)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                configuredGameSystemIds()
+            } catch (_: Exception) { configuredGameSystemIds() }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             _uiState.update { state -> state.copy(
                 networkFileSources = networkFileSourcesFromStore(),
                 gamesAvailable = gameLibrary.hasConfiguredFolders(),
