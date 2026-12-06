@@ -46,5 +46,8 @@ class VlcAspectDebounceTest {
         val reset = event.next(true)
         assertEquals(1L, reset.generation)
         assertTrue(reset.next(true, true).next(false).closed)
+        assertTrue(event.acceptsSampleFrom(initial))
+        assertFalse(reset.acceptsSampleFrom(event))
+        assertFalse(reset.next(false, true).acceptsSampleFrom(reset))
     }
 }

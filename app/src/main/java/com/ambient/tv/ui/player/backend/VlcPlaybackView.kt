@@ -3195,10 +3195,8 @@ fun VlcVideoSurface(
     val presentation by controller.videoPresentation.collectAsState()
     var sourceAspectRatio by remember(controller, sourceAspectRatioHint) { mutableStateOf(sourceAspectRatioHint) }
     var surfaceView by remember(controller) { mutableStateOf<SurfaceView?>(null) }
-    val appVisible by com.ambient.tv.ui.player.rememberAppVisible()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(controller, lifecycle, sourceAspectRatioHint, appVisible) {
-        if (!appVisible) return@LaunchedEffect
+    LaunchedEffect(controller, lifecycle, sourceAspectRatioHint) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val debounce = VlcAspectDebounce()
             var generation = Long.MIN_VALUE
@@ -3210,7 +3208,16 @@ fun VlcVideoSurface(
                     generation = signal.generation
                 }
                 val sampledAt = android.os.SystemClock.elapsedRealtime()
-                debounce.observe(controller.videoAspectRatio(), sourceAspectRatio)?.let { sourceAspectRatio = it }
+                val candidate = controller.videoAspectRatio()
+                val afterSample = controller.geometrySignal.value
+                // A native event may arrive during the track query. A sample from a retired
+                // generation must not finish the pending debounce of the replacement output.
+                if (afterSample.closed) break
+                if (afterSample.acceptsSampleFrom(signal)) {
+                    debounce.observe(candidate, sourceAspectRatio)?.let { sourceAspectRatio = it }
+                } else {
+                    debounce.reset()
+                }
                 // During discovery or a transition keep the original sampling cadence. Events
                 // wake the stable fallback promptly, but never compress the three-sample debounce.
                 if (debounce.pollIntervalMs == VlcAspectDebounce.FAST_MS) {

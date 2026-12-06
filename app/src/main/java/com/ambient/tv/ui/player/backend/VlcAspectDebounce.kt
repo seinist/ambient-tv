@@ -8,6 +8,9 @@ internal data class VlcGeometrySignal(
     val generation: Long = 0,
     val closed: Boolean = false,
 ) {
+    fun acceptsSampleFrom(before: VlcGeometrySignal): Boolean =
+        !closed && !before.closed && generation == before.generation
+
     fun next(reset: Boolean, close: Boolean = false) = copy(
         revision = revision + 1,
         generation = generation + if (reset) 1 else 0,
