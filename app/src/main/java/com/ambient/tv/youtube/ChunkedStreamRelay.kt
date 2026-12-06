@@ -74,7 +74,7 @@ class ChunkedStreamRelay(
     private val onUpstreamStatus: (Int) -> Unit = {},
     private val onTransferTiming: (RelayTransferTiming) -> Unit = {},
 ) {
-    private data class Key(val url: String, val headers: Map<String, String>)
+    private data class Key(val url: String, val headers: Map<String, String>, val renewalScope: Long?)
 
     /**
      * A registered stream. [url] starts as the registered URL and is replaced when [refresh]
@@ -114,7 +114,7 @@ class ChunkedStreamRelay(
     private var listener: ServerSocket? = null
 
     /**
-     * Relay URL for [url]; the same upstream URL and headers always map to the same relay URL.
+     * Relay URL for [url]; the same upstream URL, headers and renewal scope map to the same relay URL.
      * [refresh] (blocking, called on a relay thread) returns a fresh URL for the same stream when
      * upstream rejects the current one as expired (403/410).
      */
@@ -123,12 +123,13 @@ class ChunkedStreamRelay(
         url: String, headers: Map<String, String>,
         onTerminalHttpStatus: (Int) -> Unit = {},
         launchStartedNs: Long = 0L,
+        renewalScope: Long? = null,
         refresh: ((String) -> String?)? = null,
     ): String {
         val server = listener?.takeUnless { it.isClosed } ?: start()
         // Freeze the caller's header policy: mutable maps must not change a
         // registered stream or invalidate its hash-map identity.
-        val key = Key(url, headers.toMap())
+        val key = Key(url, headers.toMap(), renewalScope)
         val token = tokens[key] ?: (UUID.randomUUID().toString().replace("-", "") +
             UUID.randomUUID().toString().replace("-", "")).also { token ->
             tokens[key] = token
