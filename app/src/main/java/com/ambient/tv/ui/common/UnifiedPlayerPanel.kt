@@ -917,9 +917,9 @@ fun PlayerIconButton(
                 else Modifier.then(if (enabled || focusWhenDisabled) Modifier.activateOnTvKey(onClick = click) else Modifier)
                     .clickable(interactionSource = interactions, indication = null,
                         enabled = acceptsFocus, role = Role.Button, onClick = click))
-            // A disabled action that only stays focusable (focusWhenDisabled) is still disabled
+            // A disabled action that only stays focusable (focusWhenDisabled, held skip) is still disabled
             // for accessibility and tests; its click does nothing.
-            .then(if (!enabled && focusWhenDisabled) Modifier.semantics { disabled() } else Modifier),
+            .then(if (!enabled && (focusWhenDisabled || holdSkipFocus)) Modifier.semantics { disabled() } else Modifier),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

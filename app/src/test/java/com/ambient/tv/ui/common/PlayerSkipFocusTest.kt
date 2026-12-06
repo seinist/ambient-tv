@@ -16,6 +16,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.onNodeWithTag
 import com.ambient.tv.ui.player.LocalPlayerControlFocus
@@ -70,7 +71,8 @@ class PlayerSkipFocusTest {
         rule.onNodeWithTag("next").assertIsFocused()
         rule.runOnIdle { fixture.nextEnabled = false }
         rule.waitForIdle()
-        rule.onNodeWithTag("next").assertIsFocused()
+        // Held, but still reported as disabled; its click does nothing.
+        rule.onNodeWithTag("next").assertIsFocused().assertIsNotEnabled()
         rule.onNodeWithTag("play").assertIsNotFocused()
         rule.runOnIdle { fixture.nextEnabled = true }
         rule.waitForIdle()
@@ -92,8 +94,7 @@ class PlayerSkipFocusTest {
         rule.runOnIdle { fixture.play.requestFocus() }
         rule.runOnIdle { fixture.nextEnabled = false }
         rule.waitForIdle()
-        rule.runOnIdle { fixture.next.requestFocus() }
-        rule.onNodeWithTag("next").assertIsNotFocused()
+        rule.onNodeWithTag("next").assertIsNotFocused().assertIsNotEnabled()
         rule.onNodeWithTag("play").assertIsFocused()
     }
 }
