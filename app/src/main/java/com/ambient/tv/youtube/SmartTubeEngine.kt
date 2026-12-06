@@ -663,11 +663,12 @@ class SmartTubeEngine @Inject constructor(
 
     suspend fun metadata(videoId: String, forceRefresh: Boolean = false): YouTubeMetadata {
         if (forceRefresh) playbackMetadata.invalidate(videoId)
-        val generation = playbackMetadata.generation
-        playbackMetadata.get(videoId)?.let {
+        if (playbackMetadata.get(videoId) != null) {
             YouTubeLocalProgress.awaitReady()
-            return it
+            // Re-read after the barrier: reconnect/account changes can invalidate the cache.
+            playbackMetadata.get(videoId)?.let { return it }
         }
+        val generation = playbackMetadata.generation
         // A post-reconnect request must not join work started against the old connection/account.
         val requestKey = "$generation:$videoId"
         val gate = CompletableDeferred<Result<YouTubeMetadata>?>()
@@ -677,20 +678,20 @@ class SmartTubeEngine @Inject constructor(
         if (existing != null) return existing.await()?.getOrThrow() ?: metadata(videoId)
         return try {
             val value = withContext(Dispatchers.IO) {
-                playbackMetadata.get(videoId)?.let {
+                if (playbackMetadata.get(videoId) != null) {
                     YouTubeLocalProgress.awaitReady()
-                    return@withContext it
+                    playbackMetadata.get(videoId)?.let { return@withContext it }
                 }
                 val media = service("getMediaItemService")
                 val started = System.nanoTime()
                 val meta = media.call("getMetadata", videoId)
                     ?: throw IllegalStateException(context.getString(com.ambient.tv.R.string.youtube_metadata_failed))
                 // Mapping suggestions can update local watch progress; only the request is independent.
-                YouTubeLocalProgress.awaitReady()
-                ensureActive()
-                mapMetadata(meta, videoId).also {
-                    playbackMetadata.put(it, generation)
-                    com.ambient.tv.ui.player.logPlaybackStartup("youtube", "metadata_ready", started)
+                youtubeAfterProgressReady(YouTubeLocalProgress::awaitReady) {
+                    mapMetadata(meta, videoId).also {
+                        playbackMetadata.put(it, generation)
+                        com.ambient.tv.ui.player.logPlaybackStartup("youtube", "metadata_ready", started)
+                    }
                 }
             }
             gate.complete(Result.success(value))
@@ -823,13 +824,13 @@ class SmartTubeEngine @Inject constructor(
             // Commit local state only after priming and a cancellation check. The UI cannot
             // consume a source or resume point before this barrier completes.
             val progressStarted = System.nanoTime()
-            YouTubeLocalProgress.awaitReady()
-            ensureActive()
-            synchronized(playbackFormatInfos) { playbackFormatInfos[videoId] = info }
-            // Active broadcasts have a sliding clock, not a saved VOD resume position.
-            if (isLive) YouTubeLocalProgress.discardLive(videoId)
-            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "progress_ready", started,
-                "stage_ms=${(System.nanoTime() - progressStarted) / 1_000_000}")
+            youtubeAfterProgressReady(YouTubeLocalProgress::awaitReady) {
+                synchronized(playbackFormatInfos) { playbackFormatInfos[videoId] = info }
+                // Active broadcasts have a sliding clock, not a saved VOD resume position.
+                if (isLive) YouTubeLocalProgress.discardLive(videoId)
+                com.ambient.tv.ui.player.logPlaybackStartup("youtube", "progress_ready", started,
+                    "stage_ms=${(System.nanoTime() - progressStarted) / 1_000_000}")
+            }
         }
     }
 
@@ -1766,6 +1767,13 @@ class SmartTubeEngine @Inject constructor(
         YouTubeLocalProgress.awaitReady()
         block()
     }
+}
+
+/** Only the local-state commit waits for SQL. Do not publish a cancelled preparation. */
+internal suspend fun <T> youtubeAfterProgressReady(awaitReady: suspend () -> Unit, commit: () -> T): T {
+    awaitReady()
+    kotlin.coroutines.coroutineContext.ensureActive()
+    return commit()
 }
 
 private data class ReflectionNameKey(val name: String, val arity: Int)
