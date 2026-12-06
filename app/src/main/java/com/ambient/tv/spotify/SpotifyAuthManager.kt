@@ -399,8 +399,8 @@ class SpotifyAuthManager @Inject constructor(
         client.newCall(request).execute().use { response ->
             val raw = response.body.string().orEmpty()
             currentCoroutineContext().ensureActive()
-            if (!response.isSuccessful) {
-                if (spotifyRefreshFailureEndsSession(response.code, oauthErrorCode(raw))) inSession(generation) { logout() }
+            if (!response.isSuccessful) inSession(generation) {
+                if (spotifyRefreshFailureEndsSession(response.code, oauthErrorCode(raw))) logout()
                 error(appContext.getString(
                     com.ambient.tv.R.string.spotify_auth_token_refresh_failed,
                     response.code,

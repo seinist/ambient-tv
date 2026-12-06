@@ -4,6 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 /** Deliberately not a data class: access tokens must never appear in generated toString output. */
 internal class SpotifyAccessLease(val generation: Long, val revision: Long, val token: String)
@@ -12,6 +15,17 @@ internal fun spotifyAccessReusableAfter401(
     rejected: SpotifyAccessLease, current: SpotifyAccessLease, expiresAtMs: Long, nowMs: Long,
 ): Boolean = current.generation == rejected.generation &&
     current.revision != rejected.revision && expiresAtMs - nowMs > 60_000L
+
+/** Inherited by paginated requests and parallel children. */
+private class SpotifyRequestOwner(val check: () -> Unit) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<SpotifyRequestOwner>
+}
+
+internal suspend fun checkSpotifyRequestCurrent() {
+    val context = currentCoroutineContext()
+    context.ensureActive()
+    context[SpotifyRequestOwner]?.check?.invoke()
+}
 
 /** Retain the original account across all attempts. Only the established 401 and read-only
  * 429 recovery policies are permitted; cancellation/other transport errors are never retried.
@@ -31,8 +45,9 @@ internal suspend fun <T> spotifyRequest(
     while (true) {
         currentCoroutineContext().ensureActive()
         requireCurrent(access)
+        val attempt = access
         val result = try {
-            block(access.token)
+            withContext(SpotifyRequestOwner { requireCurrent(attempt) }) { block(attempt.token) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

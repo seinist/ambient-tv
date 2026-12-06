@@ -4,9 +4,11 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -189,5 +191,25 @@ class SpotifyRequestSessionTest {
                 assertEquals(1, attempts.get())
             }
         }
+    }
+
+    @Test fun inheritedOwnerStopsNextPageOrWriteAfterAccountReplacement() = runBlocking {
+        var generation = 1L
+        var exchanges = 0
+        val result = runCatching {
+            spotifyRequest(SpotifyAccessLease(1, 0, "old"), true, {
+                if (it.generation != generation) throw CancellationException("replaced")
+            }, { error("unexpected refresh") }) {
+                withContext(Dispatchers.IO) {
+                    checkSpotifyRequestCurrent()
+                    exchanges++
+                    generation++
+                    checkSpotifyRequestCurrent()
+                    exchanges++
+                }
+            }
+        }
+        assertTrue(result.exceptionOrNull() is CancellationException)
+        assertEquals(1, exchanges)
     }
 }
