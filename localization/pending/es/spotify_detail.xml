@@ -12,4 +12,8 @@
     <string name="diagnostics_share_stop">Dejar de compartir</string>
     <string name="diagnostics_share_ready">El registro se puede descargar en la red doméstica.</string>
     <string name="diagnostics_share_no_network">Sin red Wi-Fi/Ethernet: no se puede compartir el registro.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d canción</item>
+        <item quantity="other">%d canciones</item>
+    </plurals>
 </resources>

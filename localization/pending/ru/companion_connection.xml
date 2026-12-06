@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connection_address">IPv4-адрес телевизора в удалённой сети</string>
+    <string name="companion_connection_broadcast">Широковещательный IPv4-адрес (пусто: автоматически)</string>
+    <string name="companion_connection_detected_mac">Подставить сохранённый MAC-адрес</string>
+    <string name="companion_connection_failed">Не удалось применить настройки подключения или выполнить проверку для %1$s</string>
+    <string name="companion_connection_invalid">Проверьте частный IPv4-адрес, MAC-адрес и порты.</string>
+    <string name="companion_connection_mac">MAC-адрес (автоматически, если доступен)</string>
+    <string name="companion_connection_port">Порт телевизора (пусто: %1$d)</string>
+    <string name="companion_connection_save">Сохранить подключение</string>
+    <string name="companion_connection_saved">Настройки подключения для %1$s сохранены</string>
+    <string name="companion_connection_settings">Настройки подключения к телевизору</string>
+    <string name="companion_connection_test">Сохранить и проверить подключение</string>
+    <string name="companion_connection_test_wake">Сохранить и проверить пробуждение</string>
+    <string name="companion_connection_vpn">Подключение через WireGuard…</string>
+    <string name="companion_connection_vpn_hint">Подключение с этого телефона к телевизору в удалённой сети. Телевизору собственный VPN не нужен. Сначала выполните сопряжение локально.</string>
+    <string name="companion_connection_vpn_permission">Разрешить VPN-подключение</string>
+    <string name="companion_connection_vpn_toggle">Использовать встроенный WireGuard</string>
+    <string name="companion_connection_wake_hint">Только при явном запросе на подключение. Требуется поддержка со стороны устройства и сети; для пробуждения через VPN должна быть разрешена маршрутизация широковещательных пакетов.</string>
+    <string name="companion_connection_wake_port">UDP-порт WOL</string>
+    <string name="companion_connection_wake_toggle">При необходимости пробуждать через Wake-on-LAN</string>
+    <string name="companion_connection_waking">Пробуждение телевизора и ожидание приёмника…</string>
+    <string name="companion_launch_permission">Автоматический запуск приложения недоступен. Включите приём и разрешение «Поверх других приложений» в настройках телевизора.</string>
+    <string name="companion_launch_timeout">Приложение на телевизоре не подготовилось вовремя. Проверьте автоматический запуск в настройках телевизора.</string>
+    <string name="companion_receiver_background">Разрешить сопряжённым устройствам запускать это приложение на телевизоре</string>
+    <string name="companion_receiver_hint">Приёмник остаётся доступен в фоновом режиме и после перезапуска телевизора. Для открытия приложения требуется разрешение «Поверх других приложений».</string>
+    <string name="companion_receiver_ready">Готов к запросам на воспроизведение от сопряжённых устройств</string>
+    <string name="companion_wake_failed">Не удалось отправить пакет пробуждения на %1$s</string>
+    <string name="companion_wake_sent">Сигнал пробуждения отправлен на %1$s.</string>
+</resources>

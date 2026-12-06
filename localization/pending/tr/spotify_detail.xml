@@ -12,4 +12,8 @@
     <string name="diagnostics_share_stop">Paylaşımı durdur</string>
     <string name="diagnostics_share_ready">Günlük ev ağından indirilebilir.</string>
     <string name="diagnostics_share_no_network">Wi-Fi/Ethernet ağı yok: günlük paylaşılamaz.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d parça</item>
+        <item quantity="other">%d parça</item>
+    </plurals>
 </resources>

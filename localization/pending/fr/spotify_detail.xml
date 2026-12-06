@@ -12,4 +12,8 @@
     <string name="diagnostics_share_stop">Arrêter le partage</string>
     <string name="diagnostics_share_ready">Le journal peut être téléchargé sur le réseau domestique.</string>
     <string name="diagnostics_share_no_network">Pas de réseau Wi-Fi/Ethernet : le journal ne peut pas être partagé.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d titre</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
 </resources>

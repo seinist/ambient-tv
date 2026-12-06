@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hdr_conversion_experiment">Системное преобразование HDR (экспериментально)</string>
+    <string name="hdr_conversion_experiment_bypass">Обойти для этого воспроизведения</string>
+    <string name="hdr_conversion_experiment_failed">Не удалось переопределить системное преобразование HDR. См. диагностику HDR.</string>
+    <string name="hdr_conversion_experiment_hint">Запрашивать HDR для текущего воспроизведения. После закрытия воспроизведения исходная настройка восстанавливается.</string>
+    <string name="sdr_hdr_reason_android">Для преобразования SDR в HDR требуется Android 14 или новее.</string>
+    <string name="sdr_hdr_reason_auto">Для преобразования SDR в HDR требуется автоматический режим поверхности HDR.</string>
+    <string name="sdr_hdr_reason_brightness">SDR в HDR: сведения о яркости экрана отсутствуют или недостаточны.</string>
+    <string name="sdr_hdr_reason_budget">SDR в HDR: здесь OpenGL поддерживает не более 1080p при 60 fps.</string>
+    <string name="sdr_hdr_reason_display">SDR в HDR: поддержка HDR10 для текущего режима экрана не подтверждена.</string>
+    <string name="sdr_hdr_reason_filters">SDR в HDR: активная обработка или цветовые профили несовместимы с преобразованием.</string>
+    <string name="sdr_hdr_reason_output">SDR в HDR: для MPV требуется Vulkan, для VLC — вывод Android/OpenGL.</string>
+    <string name="sdr_hdr_reason_path">SDR в HDR: недоступно для этого источника или вывода либо отключено после ошибки.</string>
+    <string name="sdr_hdr_reason_reduced">Преобразование SDR в HDR недоступно, пока включены упрощённые видеоэффекты.</string>
+    <string name="sdr_hdr_reason_source">SDR в HDR: источник в HDR или не подтверждён как совместимый SDR.</string>
+    <string name="sdr_hdr_reason_swapchain">SDR в HDR: вывод Vulkan не поддерживает HDR10.</string>
+    <string name="sdr_hdr_reason_waiting">SDR в HDR: ожидание подключённого видеовывода и определения источника.</string>
+    <string name="sdr_hdr_reason_wide_color">SDR в HDR: экран не сообщает о расширенном цветовом охвате.</string>
+    <string name="sdr_to_hdr_restore_failed">Воспроизведение видео остановлено: не удалось восстановить исходный цветовой вывод.</string>
+    <string name="settings_projectm_resolution_sdr_hint">Чем выше, тем чётче, но тем больше нагрузка на GPU; в экономном режиме ограничено 720p.</string>
+    <string name="settings_sdr_to_hdr">SDR-видео в HDR</string>
+    <string name="settings_sdr_to_hdr_active">SDR в HDR: преобразование активно; фактический режим HDR экрана неизвестен</string>
+    <string name="settings_sdr_to_hdr_failed">SDR в HDR: отключено после ошибки</string>
+    <string name="settings_sdr_to_hdr_hint">Показывает подходящее SDR-видео ярче на телевизоре с HDR. До Full HD, не с Dolby Vision.</string>
+    <string name="settings_sdr_to_hdr_nits">Целевая яркость SDR→HDR</string>
+    <string name="settings_sdr_to_hdr_nits_hint">Автоматически или 300–600 нит. Яркость ограничивается телевизором.</string>
+    <string name="settings_sdr_to_hdr_off">SDR в HDR: выкл.</string>
+    <string name="settings_sdr_to_hdr_unavailable">SDR в HDR: недоступно для этого воспроизведения</string>
+    <string name="settings_sdr_to_hdr_waiting">SDR в HDR: подготовка</string>
+    <string name="settings_ui_hdr">HDR для интерфейса</string>
+    <string name="settings_ui_hdr_auto">Автоматически</string>
+    <string name="settings_ui_hdr_default">Интерфейс: SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">Интерфейс: SDR. HDR для интерфейса доступен только при значении «Разрешение интерфейса: По умолчанию в системе». Видеовывод от этого не зависит.</string>
+    <string name="settings_ui_hdr_failed">Интерфейс: HDR отключён после ошибки</string>
+    <string name="settings_ui_hdr_force">Всегда HDR</string>
+    <string name="settings_ui_hdr_hint">«Автоматически» подстраивает интерфейс под воспроизведение HDR. «Всегда HDR» использует HDR на поддерживаемых экранах; «Всегда SDR» отключает HDR для интерфейса.</string>
+    <string name="settings_ui_hdr_requested">Интерфейс: запрошен HDR</string>
+    <string name="settings_ui_hdr_requested_reported">Интерфейс: запрошен HDR · сообщённый запас яркости экрана %1$.2f× · усиление интерфейса %2$.2f× (HDMI не подтверждён)</string>
+    <string name="settings_ui_hdr_requested_unknown">Интерфейс: запрошен HDR · запас яркости экрана неизвестен</string>
+    <string name="settings_ui_hdr_sdr">Всегда SDR</string>
+</resources>

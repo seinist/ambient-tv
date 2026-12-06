@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_profile_actions">Oynatma ön ayarları</string>
+    <string name="playback_profile_auto_title">Bu video için hatırlanıyor.</string>
+    <string name="playback_profile_cascade_hint">Kayıtlı ayara sahip en üst düzey önceliklidir.</string>
+    <string name="playback_profile_failed">Ayarlar uygulanamadı veya kaydedilemedi</string>
+    <string name="playback_profile_global_plain">Oynatma ayarları</string>
+    <string name="playback_profile_includes">Ses, görüntü ve filtreler bu video için hatırlanır.</string>
+    <string name="playback_profile_load">Yükle</string>
+    <string name="playback_profile_loaded">Kayıtlı ses ve video ayarları yüklendi</string>
+    <string name="playback_profile_not_saved">Kaydedilmedi</string>
+    <string name="playback_profile_reset">Sıfırla</string>
+    <string name="playback_profile_resolution_unavailable">Çözünürlük profili kullanılamıyor: video genişliği bilinmiyor veya fragman</string>
+    <string name="playback_profile_save">Kaydet</string>
+    <string name="playback_profile_save_all">Tüm videolar için kaydet</string>
+    <string name="playback_profile_saved_all">Ses ve video ayarları tüm videolar için kaydedildi</string>
+    <string name="playback_profile_saved_resolution">Ses ve video ayarları bu video genişliği için kaydedildi</string>
+    <string name="playback_profile_section_cascade">Sıra</string>
+    <string name="playback_profile_section_live_width">Canlı TV · genişlik %1$s</string>
+    <string name="playback_profile_section_width">Genişlik %1$s</string>
+    <string name="playback_profile_section_width_unknown">Genişlik</string>
+    <string name="playback_profile_summary">Ses, video ve oynatıcı</string>
+    <string name="playback_profile_supplies">Etkin profil: %1$s</string>
+    <string name="playback_profile_title_unavailable">Yalnızca bu oynatma için geçerlidir.</string>
+    <string name="playback_profile_unavailable">Oynatma hazır olduğunda kullanılabilir</string>
+    <string name="playback_scope_channel">Bu kanal</string>
+    <string name="playback_scope_collection">“%1$s” koleksiyonu</string>
+    <string name="playback_scope_episode">Yalnızca bu bölüm</string>
+    <string name="playback_scope_movie">Yalnızca bu film</string>
+    <string name="playback_scope_remember_here">Burada hatırla</string>
+    <string name="playback_scope_remembering">Burada kaydedildi</string>
+    <string name="playback_scope_season">Bu sezonun tüm bölümleri</string>
+    <string name="playback_scope_series">Bu dizinin tüm bölümleri</string>
+    <string name="playback_scope_switched">Değişiklikleri şunun için hatırla: %1$s. %2$s</string>
+    <string name="playback_scope_switched_broad">Bu oturumda yapılan değişiklikler artık bu seçime de uygulanır.</string>
+    <string name="playback_scope_switched_title">Yeni değişiklikler yalnızca bu videoya uygulanır.</string>
+    <string name="playback_scope_title">Yalnızca bu video</string>
+</resources>

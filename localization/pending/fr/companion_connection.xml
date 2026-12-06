@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connection_address">Adresse IPv4 du téléviseur sur le réseau distant</string>
+    <string name="companion_connection_broadcast">Adresse IPv4 de diffusion (vide : automatique)</string>
+    <string name="companion_connection_detected_mac">Recharger l’adresse MAC enregistrée</string>
+    <string name="companion_connection_failed">Échec des paramètres de connexion ou du test pour %1$s</string>
+    <string name="companion_connection_invalid">Vérifiez l’adresse IPv4 privée, l’adresse MAC et les ports.</string>
+    <string name="companion_connection_mac">Adresse MAC (automatique si disponible)</string>
+    <string name="companion_connection_port">Port du téléviseur (vide : %1$d)</string>
+    <string name="companion_connection_save">Enregistrer la connexion</string>
+    <string name="companion_connection_saved">Paramètres de connexion enregistrés pour %1$s</string>
+    <string name="companion_connection_settings">Paramètres de connexion du téléviseur</string>
+    <string name="companion_connection_test">Enregistrer et tester la connexion</string>
+    <string name="companion_connection_test_wake">Enregistrer et tester le réveil</string>
+    <string name="companion_connection_vpn">Connexion via WireGuard…</string>
+    <string name="companion_connection_vpn_hint">Connectez ce téléphone au téléviseur sur le réseau distant. Le téléviseur n’a pas besoin de son propre VPN. Associez-les d’abord en local.</string>
+    <string name="companion_connection_vpn_permission">Autoriser la connexion VPN</string>
+    <string name="companion_connection_vpn_toggle">Utiliser le WireGuard intégré</string>
+    <string name="companion_connection_wake_hint">Uniquement lors d’une demande de connexion explicite. Nécessite la prise en charge par l’appareil et le réseau ; les diffusions routées doivent être autorisées pour le réveil via VPN.</string>
+    <string name="companion_connection_wake_port">Port UDP WOL</string>
+    <string name="companion_connection_wake_toggle">Réveiller par Wake-on-LAN si nécessaire</string>
+    <string name="companion_connection_waking">Réveil du téléviseur et attente du récepteur…</string>
+    <string name="companion_launch_permission">Le lancement automatique de l’application est indisponible. Activez le récepteur et l’autorisation de superposition aux autres applications dans les paramètres du téléviseur.</string>
+    <string name="companion_launch_timeout">L’application TV n’a pas été prête à temps. Vérifiez le lancement automatique dans les paramètres du téléviseur.</string>
+    <string name="companion_receiver_background">Autoriser les appareils associés à lancer cette application TV</string>
+    <string name="companion_receiver_hint">Garde le récepteur disponible en arrière-plan et après le redémarrage du téléviseur. L’ouverture de l’application nécessite l’autorisation de superposition aux autres applications.</string>
+    <string name="companion_receiver_ready">Prêt pour les demandes de lecture des appareils associés</string>
+    <string name="companion_wake_failed">Impossible d’envoyer le paquet de réveil à %1$s</string>
+    <string name="companion_wake_sent">Signal de réveil envoyé à %1$s.</string>
+</resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_profile_actions">Préréglages de lecture</string>
+    <string name="playback_profile_auto_title">Mémorisé pour cette vidéo.</string>
+    <string name="playback_profile_cascade_hint">Le niveau le plus élevé comportant un réglage enregistré est prioritaire.</string>
+    <string name="playback_profile_failed">Impossible d’appliquer ou d’enregistrer les paramètres</string>
+    <string name="playback_profile_global_plain">Paramètres de lecture</string>
+    <string name="playback_profile_includes">Le son, l’image et les filtres sont mémorisés pour cette vidéo.</string>
+    <string name="playback_profile_load">Charger</string>
+    <string name="playback_profile_loaded">Paramètres audio et vidéo enregistrés chargés</string>
+    <string name="playback_profile_not_saved">Non enregistré</string>
+    <string name="playback_profile_reset">Réinitialiser</string>
+    <string name="playback_profile_resolution_unavailable">Profil de résolution indisponible : largeur vidéo inconnue ou bande-annonce</string>
+    <string name="playback_profile_save">Enregistrer</string>
+    <string name="playback_profile_save_all">Enregistrer pour toutes les vidéos</string>
+    <string name="playback_profile_saved_all">Paramètres audio et vidéo enregistrés pour toutes les vidéos</string>
+    <string name="playback_profile_saved_resolution">Paramètres audio et vidéo enregistrés pour cette largeur de vidéo</string>
+    <string name="playback_profile_section_cascade">Ordre</string>
+    <string name="playback_profile_section_live_width">TV en direct · largeur %1$s</string>
+    <string name="playback_profile_section_width">Largeur %1$s</string>
+    <string name="playback_profile_section_width_unknown">Largeur</string>
+    <string name="playback_profile_summary">Audio, vidéo et lecteur</string>
+    <string name="playback_profile_supplies">Profil actif : %1$s</string>
+    <string name="playback_profile_title_unavailable">S’applique uniquement à cette lecture.</string>
+    <string name="playback_profile_unavailable">Disponible dès que la lecture est prête</string>
+    <string name="playback_scope_channel">Cette chaîne</string>
+    <string name="playback_scope_collection">Collection « %1$s »</string>
+    <string name="playback_scope_episode">Cet épisode uniquement</string>
+    <string name="playback_scope_movie">Ce film uniquement</string>
+    <string name="playback_scope_remember_here">Mémoriser ici</string>
+    <string name="playback_scope_remembering">Enregistré ici</string>
+    <string name="playback_scope_season">Tous les épisodes de cette saison</string>
+    <string name="playback_scope_series">Tous les épisodes de cette série</string>
+    <string name="playback_scope_switched">Mémoriser les modifications pour : %1$s. %2$s</string>
+    <string name="playback_scope_switched_broad">Les modifications apportées pendant cette session s’appliquent désormais aussi à cette sélection.</string>
+    <string name="playback_scope_switched_title">Les nouvelles modifications s’appliquent uniquement à cette vidéo.</string>
+    <string name="playback_scope_title">Cette vidéo uniquement</string>
+</resources>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_mpv_hdr_passthrough">HDR’de keskinleştirme, bantlaşma giderme ve bazı ölçekleyiciler uygulanır.</string>
+    <string name="player_output_hdr_direct">HDR doğrudan TV’ye gider. Filtreler kapalı.</string>
+    <string name="player_output_hdr_gpu_active">HDR görüntü işleme etkin. TV’nin HDR modunu kontrol edin.</string>
+    <string name="player_output_hdr_gpu_checking">TV henüz HDR moduna geçmedi.</string>
+    <string name="player_output_hdr_gpu_display_not_switched">HDR, GPU görüntü işlemesi olmadan iletiliyor.</string>
+    <string name="player_output_hdr_gpu_display_switched">GPU üzerinden HDR etkin.</string>
+    <string name="player_output_hdr_gpu_display_waiting">TV henüz HDR moduna geçmedi.</string>
+    <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision her zaman doğrudan TV’ye gider.</string>
+    <string name="player_output_hdr_gpu_no_effects">Uygun filtre yoksa HDR doğrudan TV’ye gider.</string>
+    <string name="player_output_hdr_gpu_not_confirmed">HDR, GPU görüntü işlemesi olmadan iletiliyor.</string>
+    <string name="player_output_hdr_gpu_not_hdr10">Bu video HDR10 değil ve normal şekilde oynatılır.</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">HDR, GPU görüntü işlemesi olmadan iletiliyor.</string>
+    <string name="player_output_hdr_gpu_output_direct">Doğrudan HDR çıkışı seçildi.</string>
+    <string name="player_output_hdr_gpu_overload">HDR, GPU görüntü işlemesi olmadan iletiliyor.</string>
+    <string name="player_output_hdr_gpu_reduced">Düşük performans modunda HDR doğrudan TV’ye gider.</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">HDR, GPU görüntü işlemesi olmadan iletiliyor.</string>
+    <string name="player_output_hdr_gpu_swapchain">HDR, GPU görüntü işlemesi olmadan iletiliyor.</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">HDR, GPU görüntü işlemesi olmadan iletiliyor.</string>
+    <string name="player_output_restart">Geçiş yapmak videoyu kısa süreliğine yeniden başlatır.</string>
+    <string name="player_output_restart_live">Geçiş yapmak kanalı kısa süreliğine yeniden başlatır.</string>
+    <string name="settings_mpv_hdr_gpu">GPU üzerinden HDR</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">Bir filtre seçildiğinde HDR GPU’da işlenir. Doğrudan çıkış HDR’yi görüntü filtreleri olmadan gönderir.</string>
+    <string name="settings_mpv_hdr_gpu_hint">Görüntü filtrelerinin etkin kalabilmesi için HDR’yi GPU’da işler. Kapalı: doğrudan HDR çıkışı.</string>
+    <string name="settings_mpv_zero_copy_locked">Zero-copy önceki bir oynatma oturumunda başarısız oldu ve etkilenen videolar için geçici olarak devre dışı bırakıldı.</string>
+    <string name="settings_mpv_zero_copy_reset">Kilidi kaldır</string>
+    <string name="settings_mpv_zero_copy_reset_done">Zero-copy bir sonraki oynatma oturumunda yeniden denenecek.</string>
+</resources>

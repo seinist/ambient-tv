@@ -12,4 +12,10 @@
     <string name="diagnostics_share_stop">Прекратить общий доступ</string>
     <string name="diagnostics_share_ready">Журнал можно скачать в домашней сети.</string>
     <string name="diagnostics_share_no_network">Нет сети Wi-Fi/Ethernet: общий доступ к журналу невозможен.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d трек</item>
+        <item quantity="few">%d трека</item>
+        <item quantity="many">%d треков</item>
+        <item quantity="other">%d трека</item>
+    </plurals>
 </resources>

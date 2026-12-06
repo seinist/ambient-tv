@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_mpv_hdr_passthrough">При HDR применяются повышение резкости, устранение бандинга и некоторые масштабировщики.</string>
+    <string name="player_output_hdr_direct">HDR передаётся на телевизор напрямую. Фильтры отключены.</string>
+    <string name="player_output_hdr_gpu_active">Обработка изображения HDR активна. Проверьте режим HDR на телевизоре.</string>
+    <string name="player_output_hdr_gpu_checking">Телевизор ещё не переключился в HDR.</string>
+    <string name="player_output_hdr_gpu_display_not_switched">HDR выводится без обработки изображения на GPU.</string>
+    <string name="player_output_hdr_gpu_display_switched">HDR через GPU активен.</string>
+    <string name="player_output_hdr_gpu_display_waiting">Телевизор ещё не переключился в HDR.</string>
+    <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision всегда передаётся на телевизор напрямую.</string>
+    <string name="player_output_hdr_gpu_no_effects">Без подходящих фильтров HDR передаётся на телевизор напрямую.</string>
+    <string name="player_output_hdr_gpu_not_confirmed">HDR выводится без обработки изображения на GPU.</string>
+    <string name="player_output_hdr_gpu_not_hdr10">Это видео не в формате HDR10 и воспроизводится обычным образом.</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">HDR выводится без обработки изображения на GPU.</string>
+    <string name="player_output_hdr_gpu_output_direct">Выбран прямой вывод HDR.</string>
+    <string name="player_output_hdr_gpu_overload">HDR выводится без обработки изображения на GPU.</string>
+    <string name="player_output_hdr_gpu_reduced">В экономном режиме HDR передаётся на телевизор напрямую.</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">HDR выводится без обработки изображения на GPU.</string>
+    <string name="player_output_hdr_gpu_swapchain">HDR выводится без обработки изображения на GPU.</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">HDR выводится без обработки изображения на GPU.</string>
+    <string name="player_output_restart">При переключении видео ненадолго перезапускается.</string>
+    <string name="player_output_restart_live">При переключении канал ненадолго перезапускается.</string>
+    <string name="settings_mpv_hdr_gpu">HDR через GPU</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">Если выбран фильтр, HDR обрабатывается на GPU. Прямой вывод передаёт HDR без фильтров изображения.</string>
+    <string name="settings_mpv_hdr_gpu_hint">Обрабатывает HDR на GPU, чтобы фильтры изображения оставались активными. Выкл.: прямой вывод HDR.</string>
+    <string name="settings_mpv_zero_copy_locked">Zero-copy дал сбой во время одного из предыдущих сеансов воспроизведения и временно отключён для затронутых видео.</string>
+    <string name="settings_mpv_zero_copy_reset">Снять блокировку</string>
+    <string name="settings_mpv_zero_copy_reset_done">Zero-copy будет снова опробован при следующем сеансе воспроизведения.</string>
+</resources>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_accent_gesture">Ruch światła</string>
+    <string name="settings_accent_gesture_breath">Oddech</string>
+    <string name="settings_accent_gesture_breath_hint">Krawędź i powierzchnia raz delikatnie oddychają.</string>
+    <string name="settings_accent_gesture_brushed">Pasmo szczotkowane</string>
+    <string name="settings_accent_gesture_brushed_hint">Miękkie pasmo przesuwa się w dół po cienkich liniach.</string>
+    <string name="settings_accent_gesture_engraving">Grawerowane światło</string>
+    <string name="settings_accent_gesture_engraving_hint">Przesuwające się światło odsłania delikatne grawerowane fale.</string>
+    <string name="settings_accent_gesture_flash">Błysk</string>
+    <string name="settings_accent_gesture_flash_hint">Szybki, wąski błysk.</string>
+    <string name="settings_accent_gesture_glint">Odblask krawędzi</string>
+    <string name="settings_accent_gesture_glint_hint">Odblask biegnie wzdłuż górnej krawędzi.</string>
+    <string name="settings_accent_gesture_gloss">Ślizg połysku</string>
+    <string name="settings_accent_gesture_gloss_hint">Wąska smuga sunie wzdłuż górnego odbicia.</string>
+    <string name="settings_accent_gesture_halo">Aureola</string>
+    <string name="settings_accent_gesture_halo_hint">Aureola wokół elementu delikatnie pulsuje.</string>
+    <string name="settings_accent_gesture_iridescence">Opalizacja</string>
+    <string name="settings_accent_gesture_iridescence_hint">Sąsiednie odcienie koloru akcentu wędrują wokół ramki.</string>
+    <string name="settings_accent_gesture_lamp">Odbicie lampy</string>
+    <string name="settings_accent_gesture_lamp_hint">Miękkie odbicie lampy wędruje wzdłuż górnej krawędzi.</string>
+    <string name="settings_accent_gesture_material">Zgodnie z materiałem</string>
+    <string name="settings_accent_gesture_material_hint">Każdy materiał ma własny ruch, tutaj: %1$s.</string>
+    <string name="settings_accent_gesture_nap">Muśnięcie aksamitu</string>
+    <string name="settings_accent_gesture_nap_hint">Najpierw cień, potem światło przesuwa się jak przy gładzeniu aksamitu.</string>
+    <string name="settings_accent_gesture_sheen">Połysk</string>
+    <string name="settings_accent_gesture_sheen_hint">Szeroki, łagodny połysk przesuwa się przez element.</string>
+    <string name="settings_accent_gesture_smoke">Zasłona dymu</string>
+    <string name="settings_accent_gesture_smoke_hint">Miękka zasłona bez krawędzi przepływa przez element.</string>
+    <string name="settings_accent_gesture_spark">Iskra na krawędzi</string>
+    <string name="settings_accent_gesture_spark_hint">Pojedyncza iskra raz obiega krawędź.</string>
+    <string name="settings_accent_gesture_sparkle">Migotanie</string>
+    <string name="settings_accent_gesture_sparkle_hint">Narożniki i płaszczyzny kolejno rozbłyskują.</string>
+    <string name="settings_accent_motion">Animacje akcentu</string>
+    <string name="settings_accent_motion_ambient">Nastrojowe</string>
+    <string name="settings_accent_motion_ambient_hint">Łagodne efekty materiału z dłuższymi przerwami na aktywnych elementach.</string>
+    <string name="settings_accent_motion_focus">Przy zaznaczeniu</string>
+    <string name="settings_accent_motion_focus_hint">Jeden subtelny efekt materiału przy zaznaczeniu i otwarciu paska odtwarzania.</string>
+    <string name="settings_accent_motion_off">Wyłączone</string>
+    <string name="settings_accent_motion_off_hint">Bez dodatkowych animacji materiału.</string>
+    <string name="settings_accent_motion_unavailable">Aktywne przy ustawieniu Interfejs → Maksymalna wydajność. Twój wybór zostaje zachowany.</string>
+</resources>

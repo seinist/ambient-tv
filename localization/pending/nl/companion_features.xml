@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_abort">Annuleren</string>
+    <string name="companion_accounts_only">Alleen accounts</string>
+    <string name="companion_accounts_settings">Accounts + instellingen</string>
+    <string name="companion_add_accounts">Accounts toevoegen</string>
+    <string name="companion_backup_applied">Instellingen toegepast: %1$s</string>
+    <string name="companion_backup_declined">Overdracht van instellingen geweigerd of verlopen: %1$s</string>
+    <string name="companion_backup_failed">Overdracht van instellingen mislukt. Controleer de back-up, de verbinding en opgeslagen wijzigingen.</string>
+    <string name="companion_backup_received">Instellingen ontvangen van %1$s – bevestiging op het ontvangende apparaat vereist</string>
+    <string name="companion_backup_restored">Lokale herstelkopie teruggezet.</string>
+    <string name="companion_backup_sent">Overgedragen naar %1$s – wacht op bevestiging op het ontvangende apparaat</string>
+    <string name="companion_backup_wait">Stop het afspelen en sla openstaande instellingen op voordat je importeert. Bevestig daarna opnieuw.</string>
+    <string name="companion_choose_backup">Back-upbestand kiezen</string>
+    <string name="companion_control_active">Afstandsbediening: %1$s</string>
+    <string name="companion_control_failed">Invoer niet beschikbaar. Controleer het actieve invoerveld op de tv, een openstaande bevestiging of een andere actieve bediening.</string>
+    <string name="companion_control_started">Afstandsbediening gestart: %1$s</string>
+    <string name="companion_control_stopped">Afstandsbediening beëindigd: %1$s</string>
+    <string name="companion_control_unavailable">Bediening niet toegestaan. Actieve afzender: %1$s</string>
+    <string name="companion_credentials_preserved">Zonder inloggegevens. Bestaande inloggegevens op het apparaat blijven behouden; voor nieuwe accounts moet je je mogelijk aanmelden.</string>
+    <string name="companion_credentials_received">Bevat goedgekeurde inloggegevens. Ontbrekende inloggegevens voor identieke accounts blijven op het ontvangende apparaat behouden.</string>
+    <string name="companion_current_settings">Momenteel opgeslagen instellingen</string>
+    <string name="companion_delete_character">Teken verwijderen</string>
+    <string name="companion_end_control">Bediening beëindigen</string>
+    <string name="companion_enter">Enter</string>
+    <string name="companion_import_cancelled">Geweigerd of verlopen. Er is niets geïmporteerd.</string>
+    <string name="companion_import_counts">%1$d mediaserveraccounts · %2$d netwerk-/DLNA-bronnen\nAanmeldingen voor Spotify en YouTube blijven lokaal op het apparaat.</string>
+    <string name="companion_import_done">Toegepast op het ontvangende apparaat.</string>
+    <string name="companion_import_safety">Andere accounts op dit apparaat blijven behouden. Stop eerst het afspelen en sla openstaande wijzigingen op. Bevestig op het ontvangende apparaat.</string>
+    <string name="companion_import_sender">Van %1$s</string>
+    <string name="companion_import_title">Instellingen ontvangen</string>
+    <string name="companion_include_credentials">Wachtwoorden en sleutels meesturen</string>
+    <string name="companion_include_hardware">Ook beeld-, audio- en apparaatinstellingen overschrijven</string>
+    <string name="companion_insert_text">Tekst invoegen</string>
+    <string name="companion_overwrite">Overschrijven</string>
+    <string name="companion_overwrite_accounts">Bestaande accounts overschrijven</string>
+    <string name="companion_overwrite_question">Bestaande instellingen overschrijven?</string>
+    <string name="companion_remote_control">Afstandsbediening</string>
+    <string name="companion_remote_target">Bedient: %1$s</string>
+    <string name="companion_restore_action">Herstellen</string>
+    <string name="companion_restore_backup">Vorige tv-instellingen herstellen</string>
+    <string name="companion_restore_hint">Herstelt instellingen en inloggegevens van vóór de laatste import op afstand. Huidige wijzigingen worden vervangen. Koppelingen blijven behouden.</string>
+    <string name="companion_selected_backup">Geselecteerd back-upbestand</string>
+    <string name="companion_take_control">Bediening aanvragen</string>
+    <string name="companion_transfer_running">Veilig overdragen…</string>
+    <string name="companion_type_text">Tekst voor het actieve invoerveld op de tv</string>
+</resources>

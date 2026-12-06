@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_abort">Anuluj</string>
+    <string name="companion_accounts_only">Tylko konta</string>
+    <string name="companion_accounts_settings">Konta + ustawienia</string>
+    <string name="companion_add_accounts">Dodaj konta</string>
+    <string name="companion_backup_applied">Zastosowano ustawienia: %1$s</string>
+    <string name="companion_backup_declined">Transfer ustawień odrzucony lub wygasł: %1$s</string>
+    <string name="companion_backup_failed">Transfer ustawień nie powiódł się. Sprawdź kopię zapasową, połączenie i zapisane zmiany.</string>
+    <string name="companion_backup_received">Odebrano ustawienia z %1$s – wymagane potwierdzenie na urządzeniu odbierającym</string>
+    <string name="companion_backup_restored">Przywrócono lokalną kopię odzyskiwania.</string>
+    <string name="companion_backup_sent">Przesłano do %1$s – oczekiwanie na potwierdzenie na urządzeniu odbierającym</string>
+    <string name="companion_backup_wait">Przed importem zatrzymaj odtwarzanie i zapisz oczekujące ustawienia. Następnie potwierdź ponownie.</string>
+    <string name="companion_choose_backup">Wybierz plik kopii zapasowej</string>
+    <string name="companion_control_active">Zdalne sterowanie: %1$s</string>
+    <string name="companion_control_failed">Wprowadzanie niedostępne. Sprawdź aktywne pole na telewizorze, oczekujące potwierdzenie lub inny aktywny kontroler.</string>
+    <string name="companion_control_started">Rozpoczęto zdalne sterowanie: %1$s</string>
+    <string name="companion_control_stopped">Zakończono zdalne sterowanie: %1$s</string>
+    <string name="companion_control_unavailable">Nie przyznano sterowania. Aktywny nadawca: %1$s</string>
+    <string name="companion_credentials_preserved">Bez danych logowania. Istniejące dane logowania na urządzeniu zostają zachowane; nowe konta mogą wymagać zalogowania.</string>
+    <string name="companion_credentials_received">Zawiera zatwierdzone dane logowania. Brakujące dane logowania dla identycznych kont zostają zachowane na urządzeniu odbierającym.</string>
+    <string name="companion_current_settings">Obecnie zapisane ustawienia</string>
+    <string name="companion_delete_character">Usuń znak</string>
+    <string name="companion_end_control">Zakończ sterowanie</string>
+    <string name="companion_enter">Zatwierdź</string>
+    <string name="companion_import_cancelled">Odrzucono lub wygasło. Niczego nie zaimportowano.</string>
+    <string name="companion_import_counts">Konta serwerów multimediów: %1$d · źródła sieciowe/DLNA: %2$d\nLogowania do Spotify i YouTube pozostają lokalne na urządzeniu.</string>
+    <string name="companion_import_done">Zastosowano na urządzeniu odbierającym.</string>
+    <string name="companion_import_safety">Inne konta na tym urządzeniu zostają zachowane. Najpierw zatrzymaj odtwarzanie i zapisz oczekujące zmiany. Potwierdź na urządzeniu odbierającym.</string>
+    <string name="companion_import_sender">Od %1$s</string>
+    <string name="companion_import_title">Odebrano ustawienia</string>
+    <string name="companion_include_credentials">Dołącz hasła i klucze</string>
+    <string name="companion_include_hardware">Nadpisz także ustawienia obrazu, dźwięku i urządzenia</string>
+    <string name="companion_insert_text">Wstaw tekst</string>
+    <string name="companion_overwrite">Nadpisz</string>
+    <string name="companion_overwrite_accounts">Nadpisz istniejące konta</string>
+    <string name="companion_overwrite_question">Nadpisać istniejące ustawienia?</string>
+    <string name="companion_remote_control">Pilot</string>
+    <string name="companion_remote_target">Sterowanie: %1$s</string>
+    <string name="companion_restore_action">Przywróć</string>
+    <string name="companion_restore_backup">Przywróć poprzednie ustawienia telewizora</string>
+    <string name="companion_restore_hint">Przywraca ustawienia i dane logowania sprzed ostatniego zdalnego importu. Bieżące zmiany zostaną zastąpione. Parowania zostają zachowane.</string>
+    <string name="companion_selected_backup">Wybrany plik kopii zapasowej</string>
+    <string name="companion_take_control">Poproś o sterowanie</string>
+    <string name="companion_transfer_running">Bezpieczne przesyłanie…</string>
+    <string name="companion_type_text">Tekst dla aktywnego pola na telewizorze</string>
+</resources>

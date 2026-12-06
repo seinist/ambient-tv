@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_mpv_hdr_passthrough">Bij HDR werken verscherping, debanding en enkele scalers.</string>
+    <string name="player_output_hdr_direct">HDR gaat rechtstreeks naar de tv. Filters staan uit.</string>
+    <string name="player_output_hdr_gpu_active">HDR-beeldverwerking actief. Controleer de HDR-modus van de tv.</string>
+    <string name="player_output_hdr_gpu_checking">De tv is nog niet overgeschakeld naar HDR.</string>
+    <string name="player_output_hdr_gpu_display_not_switched">HDR wordt uitgevoerd zonder GPU-beeldverwerking.</string>
+    <string name="player_output_hdr_gpu_display_switched">HDR via GPU is actief.</string>
+    <string name="player_output_hdr_gpu_display_waiting">De tv is nog niet overgeschakeld naar HDR.</string>
+    <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision gaat altijd rechtstreeks naar de tv.</string>
+    <string name="player_output_hdr_gpu_no_effects">Zonder passende filters gaat HDR rechtstreeks naar de tv.</string>
+    <string name="player_output_hdr_gpu_not_confirmed">HDR wordt uitgevoerd zonder GPU-beeldverwerking.</string>
+    <string name="player_output_hdr_gpu_not_hdr10">Deze video is geen HDR10 en wordt normaal afgespeeld.</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">HDR wordt uitgevoerd zonder GPU-beeldverwerking.</string>
+    <string name="player_output_hdr_gpu_output_direct">Directe HDR-uitvoer geselecteerd.</string>
+    <string name="player_output_hdr_gpu_overload">HDR wordt uitgevoerd zonder GPU-beeldverwerking.</string>
+    <string name="player_output_hdr_gpu_reduced">In de zuinige modus gaat HDR rechtstreeks naar de tv.</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">HDR wordt uitgevoerd zonder GPU-beeldverwerking.</string>
+    <string name="player_output_hdr_gpu_swapchain">HDR wordt uitgevoerd zonder GPU-beeldverwerking.</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">HDR wordt uitgevoerd zonder GPU-beeldverwerking.</string>
+    <string name="player_output_restart">Bij het wisselen start de video kort opnieuw.</string>
+    <string name="player_output_restart_live">Bij het wisselen start de zender kort opnieuw.</string>
+    <string name="settings_mpv_hdr_gpu">HDR via GPU</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">HDR wordt op de GPU verwerkt als er een filter is gekozen. Directe uitvoer stuurt HDR zonder beeldfilters.</string>
+    <string name="settings_mpv_hdr_gpu_hint">Verwerkt HDR op de GPU, zodat beeldfilters actief kunnen blijven. Uit: directe HDR-uitvoer.</string>
+    <string name="settings_mpv_zero_copy_locked">Zero-copy is tijdens een eerdere afspeelsessie mislukt en is tijdelijk uitgeschakeld voor de betreffende video’s.</string>
+    <string name="settings_mpv_zero_copy_reset">Vergrendeling opheffen</string>
+    <string name="settings_mpv_zero_copy_reset_done">Zero-copy wordt bij de volgende afspeelsessie opnieuw geprobeerd.</string>
+</resources>

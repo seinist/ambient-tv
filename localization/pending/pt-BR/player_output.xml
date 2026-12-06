@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_mpv_hdr_passthrough">Com HDR, a nitidez, a remoção de banding e alguns escalonadores são aplicados.</string>
+    <string name="player_output_hdr_direct">O HDR vai direto para a TV. Os filtros estão desativados.</string>
+    <string name="player_output_hdr_gpu_active">Processamento de imagem HDR ativo. Verifique o modo HDR da TV.</string>
+    <string name="player_output_hdr_gpu_checking">A TV ainda não mudou para HDR.</string>
+    <string name="player_output_hdr_gpu_display_not_switched">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_hdr_gpu_display_switched">HDR via GPU ativo.</string>
+    <string name="player_output_hdr_gpu_display_waiting">A TV ainda não mudou para HDR.</string>
+    <string name="player_output_hdr_gpu_dolby_vision">O Dolby Vision sempre vai direto para a TV.</string>
+    <string name="player_output_hdr_gpu_no_effects">Sem filtros adequados, o HDR vai direto para a TV.</string>
+    <string name="player_output_hdr_gpu_not_confirmed">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_hdr_gpu_not_hdr10">Este vídeo não é HDR10 e é reproduzido normalmente.</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_hdr_gpu_output_direct">Saída HDR direta selecionada.</string>
+    <string name="player_output_hdr_gpu_overload">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_hdr_gpu_reduced">No modo de baixo desempenho, o HDR vai direto para a TV.</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_hdr_gpu_swapchain">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_restart">A troca reinicia o vídeo brevemente.</string>
+    <string name="player_output_restart_live">A troca reinicia o canal brevemente.</string>
+    <string name="settings_mpv_hdr_gpu">HDR via GPU</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">O HDR é processado na GPU quando um filtro está selecionado. A saída direta envia o HDR sem filtros de imagem.</string>
+    <string name="settings_mpv_hdr_gpu_hint">Processa o HDR na GPU para que os filtros de imagem possam continuar ativos. Desativado: saída HDR direta.</string>
+    <string name="settings_mpv_zero_copy_locked">O Zero-Copy falhou em uma sessão de reprodução anterior e está temporariamente desativado para os vídeos afetados.</string>
+    <string name="settings_mpv_zero_copy_reset">Remover o bloqueio</string>
+    <string name="settings_mpv_zero_copy_reset_done">O Zero-Copy será tentado novamente na próxima sessão de reprodução.</string>
+</resources>

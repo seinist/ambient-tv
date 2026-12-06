@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connection_address">Uzak ağdaki TV’nin IPv4 adresi</string>
+    <string name="companion_connection_broadcast">Yayın IPv4 adresi (boş: otomatik)</string>
+    <string name="companion_connection_detected_mac">Kayıtlı MAC adresini yeniden yükle</string>
+    <string name="companion_connection_failed">%1$s için bağlantı ayarları veya test başarısız oldu</string>
+    <string name="companion_connection_invalid">Özel IPv4 adresini, MAC adresini ve bağlantı noktalarını kontrol edin.</string>
+    <string name="companion_connection_mac">MAC adresi (mümkün olduğunda otomatik)</string>
+    <string name="companion_connection_port">TV bağlantı noktası (boş: %1$d)</string>
+    <string name="companion_connection_save">Bağlantıyı kaydet</string>
+    <string name="companion_connection_saved">%1$s için bağlantı ayarları kaydedildi</string>
+    <string name="companion_connection_settings">TV bağlantı ayarları</string>
+    <string name="companion_connection_test">Kaydet ve bağlantıyı test et</string>
+    <string name="companion_connection_test_wake">Kaydet ve uyandırmayı test et</string>
+    <string name="companion_connection_vpn">WireGuard üzerinden bağlanılıyor…</string>
+    <string name="companion_connection_vpn_hint">Bu telefondan uzak ağdaki TV’ye bağlanın. TV’nin kendi VPN’ine ihtiyacı yoktur. Önce yerel olarak eşleştirin.</string>
+    <string name="companion_connection_vpn_permission">VPN bağlantısına izin ver</string>
+    <string name="companion_connection_vpn_toggle">Dahili WireGuard’ı kullan</string>
+    <string name="companion_connection_wake_hint">Yalnızca açık bir bağlantı isteğinde. Cihaz ve ağ desteği gerekir; VPN üzerinden uyandırma için yönlendirilmiş yayınlara izin verilmelidir.</string>
+    <string name="companion_connection_wake_port">WOL UDP bağlantı noktası</string>
+    <string name="companion_connection_wake_toggle">Gerekirse Wake-on-LAN ile uyandır</string>
+    <string name="companion_connection_waking">TV uyandırılıyor ve alıcı bekleniyor…</string>
+    <string name="companion_launch_permission">Otomatik uygulama başlatma kullanılamıyor. TV ayarlarında alıcıyı ve diğer uygulamaların üzerinde gösterme iznini etkinleştirin.</string>
+    <string name="companion_launch_timeout">TV uygulaması zamanında hazır olmadı. TV ayarlarında otomatik başlatmayı kontrol edin.</string>
+    <string name="companion_receiver_background">Eşleştirilmiş cihazların bu TV uygulamasını başlatmasına izin ver</string>
+    <string name="companion_receiver_hint">Alıcıyı arka planda ve TV yeniden başlatıldıktan sonra kullanılabilir tutar. Uygulamayı açmak için diğer uygulamaların üzerinde gösterme izni gerekir.</string>
+    <string name="companion_receiver_ready">Eşleştirilmiş cihazlardan gelen oynatma isteklerine hazır</string>
+    <string name="companion_wake_failed">Uyandırma paketi %1$s cihazına gönderilemedi</string>
+    <string name="companion_wake_sent">Uyandırma sinyali %1$s cihazına gönderildi.</string>
+</resources>

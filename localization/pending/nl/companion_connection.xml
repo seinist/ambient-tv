@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connection_address">IPv4-adres van de tv in het externe netwerk</string>
+    <string name="companion_connection_broadcast">IPv4-broadcastadres (leeg: automatisch)</string>
+    <string name="companion_connection_detected_mac">Opgeslagen MAC-adres opnieuw laden</string>
+    <string name="companion_connection_failed">Verbindingsinstellingen of test mislukt voor %1$s</string>
+    <string name="companion_connection_invalid">Controleer het privé-IPv4-adres, het MAC-adres en de poorten.</string>
+    <string name="companion_connection_mac">MAC-adres (automatisch indien beschikbaar)</string>
+    <string name="companion_connection_port">Tv-poort (leeg: %1$d)</string>
+    <string name="companion_connection_save">Verbinding opslaan</string>
+    <string name="companion_connection_saved">Verbindingsinstellingen opgeslagen voor %1$s</string>
+    <string name="companion_connection_settings">Verbindingsinstellingen tv</string>
+    <string name="companion_connection_test">Opslaan en verbinding testen</string>
+    <string name="companion_connection_test_wake">Opslaan en wekken testen</string>
+    <string name="companion_connection_vpn">Verbinden via WireGuard…</string>
+    <string name="companion_connection_vpn_hint">Maak vanaf deze telefoon verbinding met de tv in het externe netwerk. De tv heeft geen eigen VPN nodig. Koppel eerst lokaal.</string>
+    <string name="companion_connection_vpn_permission">VPN-verbinding toestaan</string>
+    <string name="companion_connection_vpn_toggle">Interne WireGuard gebruiken</string>
+    <string name="companion_connection_wake_hint">Alleen bij een expliciet verbindingsverzoek. Vereist ondersteuning door apparaat en netwerk; voor wekken via VPN moeten gerouteerde broadcasts zijn toegestaan.</string>
+    <string name="companion_connection_wake_port">WOL-UDP-poort</string>
+    <string name="companion_connection_wake_toggle">Indien nodig wekken met Wake-on-LAN</string>
+    <string name="companion_connection_waking">Tv wekken en wachten op de ontvanger…</string>
+    <string name="companion_launch_permission">Automatisch starten van de app is niet beschikbaar. Schakel de ontvanger en de machtiging ‘Weergeven over andere apps’ in via de tv-instellingen.</string>
+    <string name="companion_launch_timeout">De tv-app was niet op tijd gereed. Controleer automatisch starten in de tv-instellingen.</string>
+    <string name="companion_receiver_background">Gekoppelde apparaten deze tv-app laten starten</string>
+    <string name="companion_receiver_hint">Houd de ontvanger beschikbaar op de achtergrond en na het herstarten van de tv. Voor het openen van de app is de machtiging ‘Weergeven over andere apps’ vereist.</string>
+    <string name="companion_receiver_ready">Klaar voor afspeelverzoeken van gekoppelde apparaten</string>
+    <string name="companion_wake_failed">Kan geen wekpakket naar %1$s sturen</string>
+    <string name="companion_wake_sent">Weksignaal naar %1$s gestuurd.</string>
+</resources>

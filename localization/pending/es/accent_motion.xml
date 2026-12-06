@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_accent_gesture">Movimiento de luz</string>
+    <string name="settings_accent_gesture_breath">Respiración</string>
+    <string name="settings_accent_gesture_breath_hint">El borde y la superficie respiran una vez.</string>
+    <string name="settings_accent_gesture_brushed">Banda cepillada</string>
+    <string name="settings_accent_gesture_brushed_hint">Una banda suave desciende sobre finas líneas cepilladas.</string>
+    <string name="settings_accent_gesture_engraving">Luz grabada</string>
+    <string name="settings_accent_gesture_engraving_hint">Una luz pasajera revela finas ondas grabadas.</string>
+    <string name="settings_accent_gesture_flash">Destello</string>
+    <string name="settings_accent_gesture_flash_hint">Un destello rápido y estrecho.</string>
+    <string name="settings_accent_gesture_glint">Reflejo en el borde</string>
+    <string name="settings_accent_gesture_glint_hint">Un reflejo recorre el borde superior.</string>
+    <string name="settings_accent_gesture_gloss">Brillo deslizante</string>
+    <string name="settings_accent_gesture_gloss_hint">Una franja estrecha se desliza por el reflejo superior.</string>
+    <string name="settings_accent_gesture_halo">Halo</string>
+    <string name="settings_accent_gesture_halo_hint">Un halo alrededor del elemento late suavemente.</string>
+    <string name="settings_accent_gesture_iridescence">Iridiscencia</string>
+    <string name="settings_accent_gesture_iridescence_hint">Los tonos vecinos del color de acento recorren el borde.</string>
+    <string name="settings_accent_gesture_lamp">Reflejo de lámpara</string>
+    <string name="settings_accent_gesture_lamp_hint">Un suave reflejo de lámpara recorre la parte superior.</string>
+    <string name="settings_accent_gesture_material">Según el material</string>
+    <string name="settings_accent_gesture_material_hint">Cada material usa su propio movimiento; aquí: %1$s.</string>
+    <string name="settings_accent_gesture_nap">Trazo de terciopelo</string>
+    <string name="settings_accent_gesture_nap_hint">Primero sombra y luego luz lo recorren, como al cepillar terciopelo.</string>
+    <string name="settings_accent_gesture_sheen">Lustre</string>
+    <string name="settings_accent_gesture_sheen_hint">Un brillo amplio y suave lo atraviesa.</string>
+    <string name="settings_accent_gesture_smoke">Velo de humo</string>
+    <string name="settings_accent_gesture_smoke_hint">Un velo suave y sin bordes lo atraviesa.</string>
+    <string name="settings_accent_gesture_spark">Chispa en el borde</string>
+    <string name="settings_accent_gesture_spark_hint">Una sola chispa recorre el borde una vez.</string>
+    <string name="settings_accent_gesture_sparkle">Centelleo</string>
+    <string name="settings_accent_gesture_sparkle_hint">Las esquinas y las superficies centellean una tras otra.</string>
+    <string name="settings_accent_motion">Animaciones de acento</string>
+    <string name="settings_accent_motion_ambient">Ambiental</string>
+    <string name="settings_accent_motion_ambient_hint">Efectos de material suaves con pausas más largas en los elementos activos.</string>
+    <string name="settings_accent_motion_focus">Al enfocar</string>
+    <string name="settings_accent_motion_focus_hint">Un efecto de material sutil al enfocar y al abrir la barra de reproducción.</string>
+    <string name="settings_accent_motion_off">Desactivadas</string>
+    <string name="settings_accent_motion_off_hint">Sin animaciones de material adicionales.</string>
+    <string name="settings_accent_motion_unavailable">Activas con Interfaz → Rendimiento máximo. Se conserva tu elección.</string>
+</resources>

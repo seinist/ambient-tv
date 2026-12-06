@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_controls_combo">Knopcombinatie voor gamemenu</string>
+    <string name="game_controls_combo_hint">Druk tegelijk op de knoppen van dezelfde controller. Dit werkt ook als Android de Home-knop reserveert voor het startscherm.</string>
+    <string name="game_controls_combo_l1_r1">L1 + R1</string>
+    <string name="game_controls_combo_l1_r1_start">L1 + R1 + Start</string>
+    <string name="game_controls_combo_l3_r3">L3 + R3</string>
+    <string name="game_controls_combo_off">Uit</string>
+    <string name="game_controls_combo_start_select">Start + Select</string>
+    <string name="game_controls_companion_mapping_hint">Kies een gameknop of menuactie en tik dan op een knop in de afbeelding van de telefoon.</string>
+    <string name="game_controls_dpad_stick">D-pad bestuurt ook de linkerstick</string>
+    <string name="game_controls_dpad_stick_hint">Voor 3D-games met een afstandsbediening of toetsenbord, die geen stick hebben.</string>
+    <string name="game_controls_explanation">Meerdere apparaten kunnen dezelfde speler besturen.</string>
+    <string name="game_controls_fast_forward">Vooruitspoelen aan/uit</string>
+    <string name="game_controls_listening">Druk op een toets op dit apparaat…</string>
+    <string name="game_controls_menu">Gamemenu openen</string>
+    <string name="game_controls_menu_hold">Gamemenu openen (vasthouden)</string>
+    <string name="game_controls_no_devices">Geen controller, toetsenbord of afstandsbediening gevonden.</string>
+    <string name="game_controls_players">Spelers</string>
+    <string name="game_controls_port_auto">Automatisch</string>
+    <string name="game_controls_port_off">Niet toegewezen</string>
+    <string name="game_controls_port_player">Speler %1$d</string>
+    <string name="game_controls_rewind">Terugspoelen (vasthouden)</string>
+    <string name="retro_button_a">A (rechts)</string>
+    <string name="retro_button_b">B (onder)</string>
+    <string name="retro_button_down">D-pad omlaag</string>
+    <string name="retro_button_l">L</string>
+    <string name="retro_button_l2">L2</string>
+    <string name="retro_button_l3">L3 (linkerstick indrukken)</string>
+    <string name="retro_button_left">D-pad links</string>
+    <string name="retro_button_r">R</string>
+    <string name="retro_button_r2">R2</string>
+    <string name="retro_button_r3">R3 (rechterstick indrukken)</string>
+    <string name="retro_button_right">D-pad rechts</string>
+    <string name="retro_button_select">Select</string>
+    <string name="retro_button_start">Start</string>
+    <string name="retro_button_up">D-pad omhoog</string>
+    <string name="retro_button_x">X (boven)</string>
+    <string name="retro_button_y">Y (links)</string>
+    <string name="retro_kind_companion">Telefooncontroller</string>
+    <string name="retro_kind_gamepad">Controller</string>
+    <string name="retro_kind_keyboard">Toetsenbord</string>
+    <string name="retro_kind_remote">Afstandsbediening</string>
+</resources>

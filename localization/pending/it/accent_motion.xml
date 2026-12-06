@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_accent_gesture">Gesto di luce</string>
+    <string name="settings_accent_gesture_breath">Respiro</string>
+    <string name="settings_accent_gesture_breath_hint">Bordo e superficie respirano una volta.</string>
+    <string name="settings_accent_gesture_brushed">Banda spazzolata</string>
+    <string name="settings_accent_gesture_brushed_hint">Una banda morbida scende attraverso sottili linee spazzolate.</string>
+    <string name="settings_accent_gesture_engraving">Luce incisa</string>
+    <string name="settings_accent_gesture_engraving_hint">Una luce di passaggio rivela sottili onde incise.</string>
+    <string name="settings_accent_gesture_flash">Lampo</string>
+    <string name="settings_accent_gesture_flash_hint">Un lampo rapido e sottile.</string>
+    <string name="settings_accent_gesture_glint">Riflesso sul bordo</string>
+    <string name="settings_accent_gesture_glint_hint">Un riflesso scorre lungo il bordo superiore.</string>
+    <string name="settings_accent_gesture_gloss">Scia lucida</string>
+    <string name="settings_accent_gesture_gloss_hint">Una sottile striscia lucida scivola lungo il riflesso superiore.</string>
+    <string name="settings_accent_gesture_halo">Alone</string>
+    <string name="settings_accent_gesture_halo_hint">Un alone attorno all’elemento pulsa delicatamente.</string>
+    <string name="settings_accent_gesture_iridescence">Iridescenza</string>
+    <string name="settings_accent_gesture_iridescence_hint">Le tonalità vicine al colore principale scorrono lungo il bordo.</string>
+    <string name="settings_accent_gesture_lamp">Riflesso di lampada</string>
+    <string name="settings_accent_gesture_lamp_hint">Un morbido riflesso di lampada si sposta lungo la parte superiore.</string>
+    <string name="settings_accent_gesture_material">In base al materiale</string>
+    <string name="settings_accent_gesture_material_hint">Ogni materiale usa il proprio gesto, qui: %1$s.</string>
+    <string name="settings_accent_gesture_nap">Carezza di velluto</string>
+    <string name="settings_accent_gesture_nap_hint">Prima ombra, poi luce passano attraverso, come spazzolando il velluto.</string>
+    <string name="settings_accent_gesture_sheen">Lucentezza</string>
+    <string name="settings_accent_gesture_sheen_hint">Un luccichio ampio e delicato scivola attraverso.</string>
+    <string name="settings_accent_gesture_smoke">Velo di fumo</string>
+    <string name="settings_accent_gesture_smoke_hint">Un velo morbido e senza bordi fluttua attraverso.</string>
+    <string name="settings_accent_gesture_spark">Scintilla sul bordo</string>
+    <string name="settings_accent_gesture_spark_hint">Una singola scintilla percorre una volta il bordo.</string>
+    <string name="settings_accent_gesture_sparkle">Scintillio</string>
+    <string name="settings_accent_gesture_sparkle_hint">Angoli e superfici scintillano uno dopo l’altro.</string>
+    <string name="settings_accent_motion">Animazioni del colore principale</string>
+    <string name="settings_accent_motion_ambient">Ambientale</string>
+    <string name="settings_accent_motion_ambient_hint">Effetti materiale delicati con pause più lunghe sugli elementi attivi.</string>
+    <string name="settings_accent_motion_focus">Alla selezione</string>
+    <string name="settings_accent_motion_focus_hint">Un effetto materiale discreto alla selezione e all’apertura della barra di riproduzione.</string>
+    <string name="settings_accent_motion_off">Disattivate</string>
+    <string name="settings_accent_motion_off_hint">Nessuna animazione materiale aggiuntiva.</string>
+    <string name="settings_accent_motion_unavailable">Attive con Interfaccia → Prestazioni massime. La tua scelta viene mantenuta.</string>
+</resources>

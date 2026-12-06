@@ -12,4 +12,8 @@
     <string name="diagnostics_share_stop">Interrompi condivisione</string>
     <string name="diagnostics_share_ready">Il registro può essere scaricato sulla rete domestica.</string>
     <string name="diagnostics_share_no_network">Nessuna rete Wi-Fi/Ethernet: impossibile condividere il registro.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d brano</item>
+        <item quantity="other">%d brani</item>
+    </plurals>
 </resources>

@@ -12,4 +12,10 @@
     <string name="diagnostics_share_stop">Zakończ udostępnianie</string>
     <string name="diagnostics_share_ready">Dziennik można pobrać w sieci domowej.</string>
     <string name="diagnostics_share_no_network">Brak sieci Wi-Fi/Ethernet: nie można udostępnić dziennika.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d utwór</item>
+        <item quantity="few">%d utwory</item>
+        <item quantity="many">%d utworów</item>
+        <item quantity="other">%d utworu</item>
+    </plurals>
 </resources>

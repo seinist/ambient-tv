@@ -12,4 +12,8 @@
     <string name="diagnostics_share_stop">Delen stoppen</string>
     <string name="diagnostics_share_ready">Het log kan op het thuisnetwerk worden gedownload.</string>
     <string name="diagnostics_share_no_network">Geen Wi-Fi/Ethernet-netwerk: het log kan niet worden gedeeld.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d nummer</item>
+        <item quantity="other">%d nummers</item>
+    </plurals>
 </resources>
