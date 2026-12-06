@@ -249,7 +249,7 @@ open class MainActivity : ComponentActivity() {
     @Inject lateinit var recordingNotificationsLazy: dagger.Lazy<com.ambient.tv.notifications.RecordingNotifications>
     private val recordingNotifications get() = recordingNotificationsLazy.get()
     @Inject lateinit var companionManagerLazy: dagger.Lazy<com.ambient.tv.companion.CompanionManager>
-    private val companionManager get() = companionManagerLazy.get()
+    val companionManager get() = companionManagerLazy.get()
     @Inject lateinit var companionSettingsRefresh: dagger.Lazy<com.ambient.tv.companion.CompanionSettingsRefresh>
     private var companionIntentPending = true
     @Inject lateinit var uiSoundPlayer: com.ambient.tv.ui.sound.UiSoundPlayer

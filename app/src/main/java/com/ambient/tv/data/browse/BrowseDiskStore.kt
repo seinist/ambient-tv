@@ -176,6 +176,16 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
         this.scope.launch { runBestEffort { database.writableDatabase.delete("entries", "scope=?", arrayOf(scope)) } }
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun closeForTest() {
+        scope.coroutineContext[Job]?.cancelAndJoin()
+        try {
+            withContext(dispatcher) { database.close() }
+        } finally {
+            dispatcher.close()
+        }
+    }
+
     private fun prune() {
         checkBrowseWriteBudget()
         val db = database.writableDatabase

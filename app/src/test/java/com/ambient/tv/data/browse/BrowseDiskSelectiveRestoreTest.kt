@@ -8,6 +8,7 @@ import com.ambient.tv.domain.model.MediaItem
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -23,6 +24,10 @@ class BrowseDiskSelectiveRestoreTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val disk by lazy { BrowseDiskStore(context) }
     private val stamp = System.currentTimeMillis()
+
+    @After fun closeDisk() = runBlocking {
+        disk.closeForTest()
+    }
 
     @Test fun exactReadsPreservePartsTombstonesAndScope() = runBlocking {
         seed(
