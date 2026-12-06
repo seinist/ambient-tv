@@ -34,24 +34,27 @@ internal suspend fun reconcileMoonlightMotion(
 internal class MoonlightPhysicalMotion(
     private val deviceForPort: (Int) -> Int?,
     private val assignmentForPort: (Int) -> Long,
-    private val requestedRate: (Int, Byte, Long) -> Int,
-    private val send: (Int, Byte, Float, Float, Float, Long) -> Unit,
+    private val generation: () -> Long?,
+    private val requestedRate: (Int, Byte, Long, Long) -> Int,
+    private val send: (Int, Byte, Float, Float, Float, Long, Long) -> Unit,
 ) {
-    private data class Key(val port: Int, val device: Int, val assignment: Long, val type: Byte, val rate: Int)
+    private data class Key(val port: Int, val device: Int, val assignment: Long,
+                           val generation: Long, val type: Byte, val rate: Int)
     private data class Subscription(val manager: SensorManager, val listener: SensorEventListener)
     private val subscriptions = mutableMapOf<Key, Subscription>()
 
     /** True only when a positive host demand remains unfulfilled. */
     fun refresh(): Boolean {
         if (Build.VERSION.SDK_INT < 33) return false
+        val sessionGeneration = generation() ?: run { stop(); return false }
         val desired = buildSet {
             for (port in 0..3) {
                 val device = deviceForPort(port) ?: continue
                 val assignment = assignmentForPort(port)
                 if (assignment == 0L) continue
                 for (type in listOf(1.toByte(), 2.toByte())) {
-                    val rate = requestedRate(port, type, assignment).coerceIn(0, 120)
-                    if (rate > 0) add(Key(port, device, assignment, type, rate))
+                    val rate = requestedRate(port, type, assignment, sessionGeneration).coerceIn(0, 120)
+                    if (rate > 0) add(Key(port, device, assignment, sessionGeneration, type, rate))
                 }
             }
         }
@@ -68,12 +71,13 @@ internal class MoonlightPhysicalMotion(
                 override fun onSensorChanged(event: SensorEvent) {
                     if (subscriptions[key]?.listener !== this || deviceForPort(key.port) != key.device ||
                         assignmentForPort(key.port) != key.assignment ||
-                        requestedRate(key.port, key.type, key.assignment) <= 0 || event.values.size < 3) return
+                        requestedRate(key.port, key.type, key.assignment, key.generation) != key.rate ||
+                        event.values.size < 3) return
                     val x = event.values[0]; val y = event.values[1]; val z = event.values[2]
                     if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return
                     if (key.type == 2.toByte())
-                        send(key.port, key.type, moonlightGyroDegrees(x), moonlightGyroDegrees(y), moonlightGyroDegrees(z), key.assignment)
-                    else send(key.port, key.type, x, y, z, key.assignment)
+                        send(key.port, key.type, moonlightGyroDegrees(x), moonlightGyroDegrees(y), moonlightGyroDegrees(z), key.assignment, key.generation)
+                    else send(key.port, key.type, x, y, z, key.assignment, key.generation)
                 }
             }
             if (runCatching { manager.registerListener(listener, sensor, 1_000_000 / key.rate) }.getOrDefault(false))

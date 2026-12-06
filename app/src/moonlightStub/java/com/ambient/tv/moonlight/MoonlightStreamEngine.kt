@@ -35,8 +35,8 @@ class MoonlightStreamEngine @Inject constructor() {
         pressure: Float = 1f, source: Int = 0): Int = -5501
     fun sendMotion(owner: Any, port: Int, type: Byte, x: Float, y: Float, z: Float) = Unit
     fun setLocalMotionEnabled(owner: Any, enabled: Boolean) = Unit
-    fun localMotionRate(owner: Any, port: Int, type: Byte, assignment: Long): Int = 0
-    fun sendLocalMotion(owner: Any, port: Int, type: Byte, x: Float, y: Float, z: Float, assignment: Long) = Unit
+    fun localMotionRate(owner: Any, port: Int, type: Byte, assignment: Long, generation: Long): Int = 0
+    fun sendLocalMotion(owner: Any, port: Int, type: Byte, x: Float, y: Float, z: Float, assignment: Long, generation: Long) = Unit
     fun sendMouseMove(owner: Any, dx: Int, dy: Int) = Unit
     fun sendText(owner: Any, text: String) = Unit
     fun setClipboardReception(owner: Any, generation: Long, enabled: Boolean) = Unit

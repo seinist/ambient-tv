@@ -705,9 +705,9 @@ class MoonlightStreamEngine @Inject constructor(
         }
     }
 
-    fun localMotionRate(owner: Any, port: Int, type: Byte, assignment: Long): Int = synchronized(lock) {
+    fun localMotionRate(owner: Any, port: Int, type: Byte, assignment: Long, generation: Long): Int = synchronized(lock) {
         val caps = localCaps[port]
-        if (active?.let { it.owner === owner && it.started && !it.cancelled } != true ||
+        if (active?.let { it.owner === owner && it.generation == generation && it.started && !it.cancelled } != true ||
             !localMotionEnabled || caps?.assignmentId != assignment || assignment == 0L || port !in 0..3 || port in remoteControllerPorts ||
             localControllerMask and (1 shl port) == 0 ||
             (type == MoonBridge.LI_MOTION_TYPE_ACCEL && !caps.accelerometer) ||
@@ -715,9 +715,12 @@ class MoonlightStreamEngine @Inject constructor(
         else motionRequests[port to type]?.first ?: 0
     }
 
-    fun sendLocalMotion(owner: Any, port: Int, type: Byte, x: Float, y: Float, z: Float, assignment: Long) {
-        val epoch = synchronized(lock) { localMotionEpoch }
-        if (localMotionRate(owner, port, type, assignment) == 0) return
+    fun sendLocalMotion(owner: Any, port: Int, type: Byte, x: Float, y: Float, z: Float, assignment: Long, generation: Long) {
+        val epoch = synchronized(lock) {
+            if (localMotionRate(owner, port, type, assignment, generation) == 0) return
+            localMotionEpoch
+        }
+        // The epoch is checked again by the input mailbox before native delivery.
         sendMotionReport(owner, port, type, x, y, z, epoch, assignment)
     }
 

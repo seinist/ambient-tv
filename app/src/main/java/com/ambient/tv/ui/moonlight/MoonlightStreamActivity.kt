@@ -155,8 +155,13 @@ class MoonlightStreamActivity : ComponentActivity() {
         com.ambient.tv.moonlight.MoonlightPhysicalMotion(
             deviceForPort = input::deviceIdForPort,
             assignmentForPort = { input.capabilities(it).assignmentId },
-            requestedRate = { port, type, assignment -> engine.localMotionRate(streamOwner, port, type, assignment) },
-            send = { port, type, x, y, z, assignment -> engine.sendLocalMotion(streamOwner, port, type, x, y, z, assignment) },
+            generation = { engine.generation(streamOwner) },
+            requestedRate = { port, type, assignment, generation ->
+                engine.localMotionRate(streamOwner, port, type, assignment, generation)
+            },
+            send = { port, type, x, y, z, assignment, generation ->
+                engine.sendLocalMotion(streamOwner, port, type, x, y, z, assignment, generation)
+            },
         )
     }
     // Main-thread invalidation for local lifecycle/device changes.
