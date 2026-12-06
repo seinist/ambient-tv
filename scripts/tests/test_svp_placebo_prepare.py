@@ -38,10 +38,10 @@ struct svp_placebo_quality {
     void (*destroy)(AmbientSvpVk *);
     int (*prewarm)(const AmbientSvpVk *,uint32_t,uint32_t);
 };
-static atomic_uint builds, destroys, warmed;
+static atomic_uint builds, destroys, warmed, warm_calls;
 static int prewarm(const AmbientSvpVk *e,uint32_t family,uint32_t flags){
     assert(e&&family==7&&(flags==2||flags==3));
-    atomic_fetch_or(&warmed,flags);return 0;
+    atomic_fetch_or(&warmed,flags);atomic_fetch_add(&warm_calls,1);return 0;
 }
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t changed=PTHREAD_COND_INITIALIZER;
@@ -90,13 +90,15 @@ int main(void){
     assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false,false)==0&&!a.engine);
     assert(svp_placebo_prepare_engine(&a,&vk,128,64,&quality,false,true)==0&&!a.engine);
     assert(svp_placebo_prepare_engine(&b,&vk,64,64,&light,false,false)==0&&!b.preparation);
+    assert(atomic_load(&a.preparation->cancelled));
     release_build(false);wait_done(&a);
+    assert(atomic_load(&warm_calls)==0);
     // A changed key discards the old empty engine, never publishes it.
     assert(svp_placebo_prepare_engine(&a,&vk,128,64,&quality,false,true)==0);
     wait_done(&a);
     assert(svp_placebo_prepare_engine(&a,&vk,128,64,&quality,false,true)==1);
     assert(a.engine&&a.engine->preset==3&&a.engine->w==128);
-    assert(atomic_load(&warmed)==3);
+    assert(atomic_load(&warmed)==3&&atomic_load(&warm_calls)==1);
     assert(atomic_load(&destroys)==1);
     destroy(a.engine);a.engine=NULL;
     // Compilation failure is latched for the exact key, not retried per frame.
@@ -115,11 +117,30 @@ int main(void){
     pthread_mutex_lock(&lock);allowed=false;pthread_mutex_unlock(&lock);
     assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false,false)==0);
     wait_build(n+2);
+    struct svp_placebo_prepare *retiring=a.preparation;
     pthread_t owner;assert(!pthread_create(&owner,NULL,retire,&a));
+    while(!atomic_load_explicit(&retiring->cancelled,memory_order_acquire)){}
     assert(!atomic_load(&retired));
     release_build(false);assert(!pthread_join(owner,NULL));
     assert(atomic_load(&retired)&&!a.preparation&&!a.engine);
-    assert(atomic_load(&destroys)==4);
+    assert(atomic_load(&destroys)==4&&atomic_load(&warm_calls)==1);
+    // A→B→A while the first A's driver call is blocked: discard A rather
+    // than latching a cancellation as a failure or claiming the old result.
+    n=atomic_load(&builds);
+    pthread_mutex_lock(&lock);allowed=false;pthread_mutex_unlock(&lock);
+    assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false,false)==0);
+    wait_build(n+1);
+    assert(svp_placebo_prepare_engine(&a,&vk,128,64,&quality,false,true)==0);
+    assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false,false)==0);
+    release_build(false);wait_done(&a);
+    assert(atomic_load(&warm_calls)==1);
+    assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false,false)==0);
+    wait_done(&a);
+    assert(svp_placebo_prepare_engine(&a,&vk,64,64,&light,false,false)==1);
+    assert(a.engine&&a.engine->preset==1&&a.engine->w==64);
+    assert(atomic_load(&builds)==n+2&&atomic_load(&warm_calls)==2);
+    destroy(a.engine);a.engine=NULL;
+    assert(atomic_load(&destroys)==6);
     return 0;
 }
 """
