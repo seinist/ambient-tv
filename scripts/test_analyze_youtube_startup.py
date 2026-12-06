@@ -76,6 +76,35 @@ class StartupSummaryTest(unittest.TestCase):
             "mpv_sampled_motion_upper_bound/gpu-next_/_Vulkan": stats([900]),
         })
 
+    def test_source_resolution_counts_attempts_and_keeps_failures_separate(self):
+        rows = [event("youtube", "source_requested", trace, 0) for trace in range(1, 10)]
+        for trace, outcome in enumerate(("published", "reused", "failed", "cancelled",
+                                         "offline", "live_waiting", "superseded"), 1):
+            rows.append(event("youtube", "source_resolution_outcome", trace, 100,
+                              "outcome=" + outcome))
+        rows += [
+            event("youtube", "source_published", 1, 99),
+            event("youtube", "source_published", 2, 99, "reused=true"),
+            event("youtube", "source_resolution_outcome", 8, 100, "outcome=failed"),
+            event("youtube", "source_resolution_outcome", 8, 100, "outcome=published"),
+            event("youtube-media3", "first_frame_callback", 1, 300),
+            event("youtube", "source_resolution_outcome", 10, 100, "outcome=failed"),
+        ]
+        report = summarize(rows + rows)
+        self.assertEqual(report["source_requested_launches"], 9)
+        self.assertEqual(report["source_resolution_outcomes"], {
+            "published": 1, "reused": 1, "failed": 1, "cancelled": 1,
+            "offline": 1, "live_waiting": 1, "superseded": 1,
+            "ambiguous": 1, "unobserved": 1,
+        })
+        self.assertEqual(report["outcomes"], {"with_picture_evidence": 1})
+
+    def test_legacy_capture_does_not_invent_attempt_count(self):
+        report = summarize([event("youtube", "source_published", 1, 100)])
+        self.assertEqual(report["source_requested_launches"], 0)
+        self.assertEqual(report["source_resolution_outcomes"], {})
+        self.assertEqual(report["published_nonreused_launches"], 1)
+
     def test_nearest_rank_and_empty_input(self):
         self.assertEqual(stats([]), {"samples": 0})
         self.assertEqual(stats(range(1, 21)), {"samples": 20, "p50_ms": 10, "p95_ms": 19})
