@@ -1433,7 +1433,9 @@ def patch_format_client_restoration(msc: Path, check: bool) -> list[Path]:
             ("""                val formatInfo = firstPlayable(videoId, clickTrackingParams)
 
                 mIsUnplayable = formatInfo?.isUnplayable ?: true
+
                 setCachedFormatInfo(formatInfo, clickTrackingParams)
+
                 return formatInfo""",
              """                val formatInfo = firstPlayable(videoId, clickTrackingParams, generation)
 
