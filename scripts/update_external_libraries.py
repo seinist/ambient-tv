@@ -178,9 +178,15 @@ def mpv_latest() -> dict[str, str]:
 
 
 def ffmpeg_latest() -> dict[str, str]:
-    # Keep this known-good release fixed. Advancing release/9.0 changed playback
-    # timing on 32-bit Android TV, so ordinary library updates must not undo the pin.
-    ref = "n9.0.2"
+    """Newest FFmpeg release tag (nX.Y or nX.Y.Z); FFmpeg publishes tags, not GitHub releases."""
+    out = subprocess.run(
+        ["git", "ls-remote", "--tags", "--refs", "https://github.com/FFmpeg/FFmpeg.git", "refs/tags/n*"],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    tags = re.findall(r"refs/tags/(n\d+\.\d+(?:\.\d+)?)$", out, re.M)
+    if not tags:
+        raise RuntimeError("No FFmpeg release tags found")
+    ref = max(tags, key=lambda t: tuple(int(p) for p in (t[1:] + ".0").split(".")[:3]))
     return {"FFMPEG_REF": ref, "FFMPEG_COMMIT": resolve_tag_commit("FFmpeg/FFmpeg", ref)}
 
 
