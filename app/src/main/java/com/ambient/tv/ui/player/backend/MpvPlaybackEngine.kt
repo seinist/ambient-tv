@@ -1817,7 +1817,11 @@ internal class MpvPlaybackEngine(
         val warmup = if (svpAtStart) MPV_SVP_WARMUP_SECONDS else mpvRenderWarmupSeconds(fastSample)
         val sampleSeconds = mpvRenderSampleSeconds(fastSample, videoImagePreferences(context).frameDropTestSeconds)
         val verdictSecond = warmup + sampleSeconds.toInt()
-        svpWarmingUp = svpAtStart
+        // Once SVP settled in this process (disk/pipeline caches warm), later starts, episodes
+        // and preset swaps warm up quietly in the background: no hint, no "ready" message.
+        // The watchdog keeps the same SVP grace either way.
+        val quietWarmup = svpAtStart && SvpSessionMemory.settledOnce
+        svpWarmingUp = svpAtStart && !quietWarmup
         val warmupCheck = ++svpWarmupCheck
         renderCheckJob = imageScope.launch {
             try {
@@ -1915,13 +1919,15 @@ internal class MpvPlaybackEngine(
                 if (qualityProbePending() && !starting && (settled || felScheduled)) {
                     if (svpQualityProbeFailed) return@launch
                     svpQualityCleared = true
+                    SvpSessionMemory.rememberQuality(svpQualityMemoryKey(effective))
                     updateImageOptions(imageOptions)
                     return@launch
                 }
                 // Only an engine-confirmed start may display the ready message.
                 if (warmupPassed && settled) {
                     svpReadyPending = false
-                    svpReadyCount++
+                    SvpSessionMemory.settledOnce = true
+                    if (!quietWarmup) svpReadyCount++
                 }
                 steadySeconds = warmup
                 baseline = dropped
@@ -1998,6 +2004,8 @@ internal class MpvPlaybackEngine(
             survivedMode = MPV_SVP_PROBE_MODE,
             saveImageDefaults = saveImageDefaults,
         ) ?: return
+        SvpSessionMemory.forgetQuality(svpQualityMemoryKey(mpvSvpGpuBudget(effectiveMpvImageOptions(imageOptions,
+            reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)), svpHalfRoute)))
         svpQualityProbeFailed = true
         svpQualityCleared = false
         if (update.persisted) preferences.mpvImageOptions = update.stored
@@ -2100,6 +2108,16 @@ internal class MpvPlaybackEngine(
                 else if (deinterlaceAutomatic) "auto" else "yes")
         }
 
+        val svpBefore = activeCpuImageFilters["plex-svp"]
+        val svpAfter = desiredFilters["plex-svp"]
+        if (svpBefore != svpAfter) {
+            // A replaced plex-svp starts a new engine (warm-up); the log shows when and why.
+            Timber.i("%s MPV SVP filter %s seeking=%s", HDR_AUDIT_TAG, when {
+                svpBefore == null -> "add $svpAfter"
+                svpAfter == null -> "remove $svpBefore"
+                else -> "replace $svpBefore -> $svpAfter"
+            }, getPropertyString("seeking"))
+        }
         noteOutputTransition()
         // SVP is normally the last filter. Preserve an unchanged prefix when
         // toggling it so existing deinterlace/cleanup filters are not reopened.
@@ -2472,6 +2490,7 @@ internal class MpvPlaybackEngine(
      * matching then keeps the desktop rate and the filter is decided again once it applies.
      */
     private var svpWaitingForDisplayRate = false
+    private var lastSvpKeptLog: String? = null
 
     private fun desiredCopyBackImageFilters(o: MpvImageOptions, sdr: Boolean): Map<String, String> = buildMap {
         svpWaitingForDisplayRate = false
@@ -2480,6 +2499,36 @@ internal class MpvPlaybackEngine(
         putAll(mpvCpuImageFilters(o, sdr,
             hardwareDeblock = sdr && o.deblock != "off" && "deblock_${o.deblock}" in loadedShaderKeys,
             hardwareDenoise = sdr && o.denoise != "off" && "denoise_${o.denoise}" in loadedShaderKeys))
+        desiredSvpFilter(o, sdr)?.let { put("plex-svp", it) }
+    }
+
+    /**
+     * plex-svp for the current plan, kept stable across seeks: while its inputs are briefly
+     * unknown (seeking, video params or rates not read yet) the attached filter stays, so a
+     * seek only resets its history instead of rebuilding and re-warming the engine.
+     */
+    private fun desiredSvpFilter(o: MpvImageOptions, sdr: Boolean): String? {
+        val fresh = plannedSvpFilter(o, sdr)
+        val held = activeCpuImageFilters["plex-svp"] ?: return fresh
+        val stillWanted = fileReady && hdrSceneSession == null && !svpOverloaded && o.svpMode != "off" && svpAllowed(context)
+        val transient = stillWanted && (getPropertyString("seeking") == "yes" || currentMpvTransfer() == null ||
+            pipelineFps() == null || displayFps() == null || sourceDimensions() == null)
+        val chosen = if (stillWanted) mpvSvpHeldFilter(held, fresh, transient) else fresh
+        if (chosen == held && fresh != held) {
+            // The held filter still interpolates; a provisional "not needed" plan is not reported.
+            svpWaitingForDisplayRate = false
+            // Diagnostics: an exported log shows each avoided rebuild and why (once per plan).
+            val line = "transient=$transient planned=${fresh ?: "none"}"
+            if (line != lastSvpKeptLog) {
+                lastSvpKeptLog = line
+                Timber.i("%s MPV SVP filter kept %s", HDR_AUDIT_TAG, line)
+            }
+        } else lastSvpKeptLog = null
+        return chosen
+    }
+
+    private fun plannedSvpFilter(o: MpvImageOptions, sdr: Boolean): String? {
+        adoptRememberedSvpQuality(o)
         if (((sdr && declaredHdr == null && !dolbyVisionDetected) ||
                 ((hdrImageTransfer || declaredHdr != null || dolbyVisionDetected) && hdrResidentAllowed(o))) && !svpOverloaded && svpAllowed(context)) {
             // Quality waits on light. Sparsam already forced svpMode off above this call.
@@ -2489,15 +2538,29 @@ internal class MpvPlaybackEngine(
             val resident = acceleration.svpResident && !deinterlaceRequested && o.denoise == "off" && o.deblock == "off" &&
                 svpResidentRequested(tuning, size?.first, size?.second)
             // Unsupported HDR geometry must never select the old SDR CPU filter.
-            if ((!sdr || declaredHdr != null || dolbyVisionDetected) && !resident) return@buildMap
+            if ((!sdr || declaredHdr != null || dolbyVisionDetected) && !resident) return null
             val display = displayFps() ?: svpDisplayFps(context)
             svpWaitingForDisplayRate = mode != "off" &&
                 (svpDecision(pipelineFps(), display, tuning, size?.first, size?.second) as? SvpDecision.Skip)?.reason == SvpInactiveReason.NOT_NEEDED
-            mpvSvpFilter(mode, pipelineFps(), display, tuning, size?.first, size?.second,
-                hardwareResident = resident)?.let {
-                put("plex-svp", hdrSceneFilter(it))
-            }
+            return mpvSvpFilter(mode, pipelineFps(), display, tuning, size?.first, size?.second,
+                hardwareResident = resident)?.let { hdrSceneFilter(it) }
         }
+        return null
+    }
+
+    /** Key of a held quality preset for the current cadence and size (see [SvpSessionMemory]). */
+    private fun svpQualityMemoryKey(o: MpvImageOptions): String? {
+        val size = sourceDimensions()
+        return SvpSessionMemory.qualityKey(o.frameTransport, o.svp, pipelineFps(),
+            displayFps() ?: svpDisplayFps(context), size?.first, size?.second)
+    }
+
+    /** Quality held before for this cadence and size in this process: start there, no probe swap. */
+    private fun adoptRememberedSvpQuality(o: MpvImageOptions) {
+        if (o.svpMode != "quality" || svpQualityCleared || svpQualityProbeFailed) return
+        if (!SvpSessionMemory.qualityHeld(svpQualityMemoryKey(o))) return
+        svpQualityCleared = true
+        Timber.i("%s MPV SVP quality held earlier for this cadence; starting at quality", HDR_AUDIT_TAG)
     }
 
     private fun refreshImageSource() {
