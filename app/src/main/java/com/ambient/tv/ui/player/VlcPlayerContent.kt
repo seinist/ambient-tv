@@ -373,8 +373,7 @@ internal fun VlcPlayerContent(
                         hasVideo = snapshot.hasVideo,
                     )
                     PlaybackRateBadge(hasVideo = snapshot.hasVideo && !audioOnlyContent, nominalFps = snapshot.runtimeStats?.videoFps,
-                        audioFallbackBits = snapshot.runtimeStats?.audioBitrateBitsPerSecond, handle = controller)
-                    SvpBadge(snapshot.svpState)
+                        audioFallbackBits = snapshot.runtimeStats?.audioBitrateBitsPerSecond, handle = controller, svp = snapshot.svpState)
                     (snapshot.runtimeStats?.videoCodec ?: state.videoCodec)?.let { MetaBadge(playerCodecLabel(it)) }
                     (snapshot.runtimeStats?.audioCodec ?: state.audioCodec)?.let { MetaBadge(playerCodecLabel(it)) }
                     audioOutputBadge(controller.audioSession, state.serverAudioConversionCodec)?.let { MetaBadge(it) }
