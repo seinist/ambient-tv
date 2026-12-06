@@ -76,18 +76,22 @@ internal class BrowseQuietWindow(private val nowMs: () -> Long) {
         require(quietMs >= 0 && maxWaitMs > 0)
         currentCoroutineContext().ensureActive()
         if (!recentlyInteracting(quietMs)) return
-        withTimeoutOrNull(maxWaitMs) {
-            while (true) {
-                // Read the revision first so an interaction between the condition and
-                // subscription is observable even if the notification arrived early.
-                val revision = changes.value
-                if (scrolling.get() > 0) {
-                    changes.first { it != revision }
-                } else {
-                    val remaining = quietMs - (nowMs() - lastInputMs)
-                    if (remaining <= 0) return@withTimeoutOrNull
-                    withTimeoutOrNull(remaining) { changes.first { it != revision } }
-                }
+        // Optional prefill may wait indefinitely, but must not install a huge timer.
+        if (maxWaitMs == Long.MAX_VALUE) awaitQuiet(quietMs)
+        else withTimeoutOrNull(maxWaitMs) { awaitQuiet(quietMs) }
+    }
+
+    private suspend fun awaitQuiet(quietMs: Long) {
+        while (true) {
+            // Read the revision first so an interaction between the condition and
+            // subscription is observable even if the notification arrived early.
+            val revision = changes.value
+            if (scrolling.get() > 0) {
+                changes.first { it != revision }
+            } else {
+                val remaining = quietMs - (nowMs() - lastInputMs)
+                if (remaining <= 0) return
+                withTimeoutOrNull(remaining) { changes.first { it != revision } }
             }
         }
     }
