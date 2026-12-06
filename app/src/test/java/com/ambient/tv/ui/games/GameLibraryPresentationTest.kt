@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.ambient.tv.R
 import com.ambient.tv.data.local.ClockSettings
 import com.ambient.tv.games.library.LibraryGame
+import com.ambient.tv.games.library.GameLibraryBrowseCard
 import com.ambient.tv.ui.common.LocalClockSettings
 import com.ambient.tv.ui.common.FilterBarSetting
 import com.ambient.tv.ui.common.LocalFilterBarSetting
@@ -68,6 +69,21 @@ class GameLibraryPresentationTest {
         systemId = system, title = "Super Mario World", internalTitle = null,
         size = 123, modified = 1, favorite = false, lastPlayed = 0, metadataYear = 1990,
     )
+
+    @Test fun localBrowseProjectionDoesNotReplaceRommGameRecords() {
+        val remote = game("romm")
+        val local = GameLibraryBrowseCard(
+            fileId = "local", systemId = "snes", title = "Local", filename = "local.sfc",
+            favorite = false, metadataYear = null, coverPath = null, backdropPath = null,
+            metadataRegion = null, coverAspectRatio = 1.5f,
+        )
+        val remoteState = GameLibraryUiState(games = listOf(remote))
+        assertEquals(listOf(remote), remoteState.presentationGames)
+        val localState = GameLibraryUiState(localBrowseCards = listOf(local))
+        assertTrue(localState.games.isEmpty())
+        assertEquals(listOf(local), localState.presentationGames)
+        assertTrue(remoteState.copy(localBrowseCards = emptyList()).presentationGames.isEmpty())
+    }
 
     private class Actions {
         var selections = 0
