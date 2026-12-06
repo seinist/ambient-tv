@@ -74,6 +74,8 @@ class MoonlightStreamEngine @Inject constructor(
         var preparation: Job? = null,
         var audioFocus: AudioFocusRequest? = null,
         val audioFocusIntent: MoonlightAudioFocusIntent = MoonlightAudioFocusIntent(),
+        val audioFocusReconciler: MoonlightAudioFocusReconciler = MoonlightAudioFocusReconciler(),
+        var callbackWatchdog: Job? = null,
         var metricsJob: Job? = null,
         var trustJob: Job? = null,
         val inputMailbox: MoonlightInputMailbox = MoonlightInputMailbox(),
@@ -248,15 +250,7 @@ class MoonlightStreamEngine @Inject constructor(
                     com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: connecting videoFormat=$videoFormat")
                     connection.start(audio, video, callbacks(session))
                     // Also covers failures before connectionStarted can launch the normal telemetry job.
-                    scope.launch {
-                        while (isOwned(session)) {
-                            kotlinx.coroutines.delay(500)
-                            if (isOwned(session) && MoonBridge.consumeCallbackFailure()) {
-                                fail(session, "Moonlight native callback failed", retryable = true)
-                                break
-                            }
-                        }
-                    }
+                    startCallbackWatchdog(session)
                 }
             } catch (cancel: CancellationException) {
                 stopSession(session)
@@ -292,6 +286,9 @@ class MoonlightStreamEngine @Inject constructor(
             motionTimers.clear()
             invalidateLocalMotionLocked()
             session.audioFocusIntent.retire()
+            session.audioFocusReconciler.retire()
+            session.callbackWatchdog?.cancel()
+            session.callbackWatchdog = null
             session.clipboardConsent.request(false)
             session.inputMailbox.close()
             session.stopIssued = true
@@ -1007,6 +1004,28 @@ class MoonlightStreamEngine @Inject constructor(
         override fun setControllerLED(controllerNumber: Short, r: Byte, g: Byte, b: Byte) = Unit
     }
 
+    /** Keep the existing safety cadence even before connectionStarted, but bind
+     * the poller and its atomic native failure read to this exact generation. */
+    private fun startCallbackWatchdog(session: Active) {
+        synchronized(lock) {
+            if (active !== session || session.cancelled || session.callbackWatchdog != null) return
+            session.callbackWatchdog = scope.launch(Dispatchers.IO) {
+                while (isOwned(session)) {
+                    kotlinx.coroutines.delay(500)
+                    val failed = synchronized(lock) {
+                        if (active !== session || session.cancelled) return@launch
+                        // This JNI method is an atomic exchange, not a blocking device call.
+                        MoonBridge.consumeCallbackFailure()
+                    }
+                    if (failed) {
+                        fail(session, "Moonlight native callback failed", retryable = true)
+                        break
+                    }
+                }
+            }
+        }
+    }
+
     private fun startMetrics(session: Active) {
         synchronized(lock) {
             if (active !== session || session.cancelled || session.metricsJob != null) return
@@ -1138,8 +1157,9 @@ class MoonlightStreamEngine @Inject constructor(
      * workers cannot resurrect an older focus epoch.
      */
     private fun reconcileAudioFocusAsync(session: Active) {
-        scope.launch(Dispatchers.IO) {
-            synchronized(lock) { session.audio }?.applyFocusIntent()
+        session.audioFocusReconciler.request(scope, Dispatchers.IO) {
+            synchronized(lock) { session.audio.takeIf { active === session && !session.cancelled } }
+                ?.applyFocusIntent()
         }
     }
 
