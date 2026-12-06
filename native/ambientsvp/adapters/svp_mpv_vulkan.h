@@ -973,9 +973,11 @@ static bool svp_vk_sync_features(const AVVulkanDeviceContext *ctx)
 }
 /* The caller has just validated this source with svp_vk_eligible_mode.
  * Keep the admission result local to this synchronous processing step. */
-static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,int width,int height,int mode,double source,double target,const AmbientSvpQuality *quality,bool metadata,bool background)
+static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,int width,int height,int mode,double source,double target,const AmbientSvpQuality *quality,bool metadata,bool background,
+    bool (*cancelled)(void *),void *cancel_data)
 {
-    if (!library || !(source>0 && target>source && target/source<=SVP_VK_PHASES))
+    // Cooperative cancellation at setup boundaries, never inside a driver call.
+    if ((cancelled&&cancelled(cancel_data)) || !library || !(source>0 && target>source && target/source<=SVP_VK_PHASES))
         return NULL;
     struct svp_vk_mpv *s=calloc(1,sizeof(*s));
     if (!s) return NULL;
@@ -1043,6 +1045,7 @@ static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,in
         if (!s->render_raw) goto fail;
     }
     s->output_format=s->mode?VK_FORMAT_R16G16B16A16_SFLOAT:VK_FORMAT_R8G8B8A8_UNORM;
+    if(cancelled&&cancelled(cancel_data))goto fail;
     if(quality){
         AmbientSvpVk *(*create_quality)(VkInstance,VkPhysicalDevice,VkDevice,PFN_vkGetInstanceProcAddr,
             uint32_t,uint32_t,uint32_t,const AmbientSvpQuality *)=dlsym(library,"ambient_svp_vk_create_quality");
@@ -1054,9 +1057,10 @@ static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,in
         if (!s->create_format) goto fail;
         s->engine=s->create_format(s->vkdev->inst,s->vkdev->phys_dev,s->device,s->vkdev->get_proc_addr,s->width,s->height,s->mode);
     } else s->engine=s->create(s->vkdev->inst,s->vkdev->phys_dev,s->device,s->vkdev->get_proc_addr,s->width,s->height);
-    if (!s->engine) goto fail;
+    if (!s->engine || (cancelled&&cancelled(cancel_data))) goto fail;
     int (*prewarm)(const AmbientSvpVk *,uint32_t,uint32_t)=dlsym(library,"ambient_svp_vk_prewarm");
     if(background&&prewarm)(void)prewarm(s->engine,s->family,metadata?1:0);
+    if(cancelled&&cancelled(cancel_data))goto fail;
     if(quality){
         s->algorithm=quality->algorithm?quality->algorithm:quality->preset==3?23:13;
         s->begin_extended=dlsym(library,"ambient_svp_vk_begin_extended");
@@ -1072,13 +1076,14 @@ static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,in
     vfc->flags=AV_VK_FRAME_FLAG_DISABLE_MULTIPLANE;
     vfc->nb_layers=1;
     if (av_hwframe_ctx_init(s->output_hwframes)<0 || !vfc->lock_frame || !vfc->unlock_frame) goto fail;
+    if(cancelled&&cancelled(cancel_data))goto fail;
     if(background){
         struct svp_vk_job *j=calloc(1,sizeof(*j));
         if(j){
             if(svp_vk_job_prepare(s,j))s->idle_commands[s->idle_count++]=j;
             else svp_vk_job_free(s,j);
         }
-        if(s->device_lost)goto fail;
+        if(s->device_lost||(cancelled&&cancelled(cancel_data)))goto fail;
         // Only one speculative output allocation, and only up to 1080p.
         // Return the frame to FFmpeg's own pool; no decoded picture or
         // synthetic timestamp is retained in the filter history.
@@ -1091,15 +1096,17 @@ static struct svp_vk_mpv *svp_vk_new_context(void *library,AVBufferRef *hwctx,in
             }
         }
     }
+    if(cancelled&&cancelled(cancel_data))goto fail;
     return s;
 fail:
+    // No picture has been submitted; retire all partially created owners here.
     svp_vk_destroy_state(s);return NULL;
 }
 
 static struct svp_vk_mpv *svp_vk_new_admitted(void *library,struct mp_image *img,int mode,double source,double target,const AmbientSvpQuality *quality)
 {
     return svp_vk_new_context(library,img->hwctx,img->w,img->h,mode,source,target,quality,
-        mode>0&&mode<4&&svp_vk_hdr10plus(img)!=NULL,false);
+        mode>0&&mode<4&&svp_vk_hdr10plus(img)!=NULL,false,NULL,NULL);
 }
 
 struct svp_vk_prepare;
@@ -1176,12 +1183,22 @@ static void svp_vk_prepare_unref(struct svp_vk_prepare *j)
     if(j->module)dlclose(j->module);
     pthread_cond_destroy(&j->changed);pthread_mutex_destroy(&j->lock);free(j);
 }
+static bool svp_vk_preparation_cancelled(void *opaque)
+{
+    struct svp_vk_prepare *j=opaque;
+    pthread_mutex_lock(&j->lock);
+    bool cancelled=j->cancelled;
+    pthread_mutex_unlock(&j->lock);
+    return cancelled;
+}
 static void *svp_vk_prepare_worker(void *arg)
 {
     struct svp_vk_prepare *j=arg;
     (void)setpriority(PRIO_PROCESS,0,5);
-    struct svp_vk_mpv *result=svp_vk_new_context(j->lib,j->hwctx,j->width,j->height,
-        j->mode,j->source,j->target,&j->quality,j->metadata,true);
+    struct svp_vk_mpv *result=NULL;
+    if(!svp_vk_preparation_cancelled(j))
+        result=svp_vk_new_context(j->lib,j->hwctx,j->width,j->height,
+            j->mode,j->source,j->target,&j->quality,j->metadata,true,svp_vk_preparation_cancelled,j);
     pthread_mutex_lock(&j->lock);
     j->result=result;j->done=true;
     while(!j->cancelled)pthread_cond_wait(&j->changed,&j->lock);
