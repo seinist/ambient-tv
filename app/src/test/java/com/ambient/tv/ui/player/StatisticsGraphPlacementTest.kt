@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ambient.tv.ui.theme.AmbientTvTheme
@@ -55,24 +56,25 @@ class StatisticsGraphPlacementTest {
         rule.runOnIdle {
             assertFalse(first.placed.value)
             assertTrue(second.placed.value)
-            visible.value = false
         }
-        rule.mainClock.advanceTimeUntil(1_000) { !first.placed.value && !second.placed.value }
+        // The manual clock is needed only for the timed page transition. External
+        // snapshot writes also need Android/Compose idle processing, not just
+        // advanceTimeUntil's virtual frame loop on the UI thread.
+        rule.mainClock.autoAdvance = true
+        rule.runOnIdle { Snapshot.withMutableSnapshot { visible.value = false } }
         rule.waitForIdle()
         rule.runOnIdle {
             assertFalse(first.placed.value)
             assertFalse(second.placed.value)
             assertFalse(empty.placed.value)
-            visible.value = true
+            Snapshot.withMutableSnapshot { visible.value = true }
         }
-        rule.mainClock.advanceTimeUntil(1_000) { second.placed.value }
         rule.waitForIdle()
         rule.runOnIdle {
             assertFalse(first.placed.value)
             assertTrue(second.placed.value)
-            mounted.value = false
+            Snapshot.withMutableSnapshot { mounted.value = false }
         }
-        rule.mainClock.advanceTimeUntil(1_000) { !second.placed.value }
         rule.waitForIdle()
         rule.runOnIdle {
             assertFalse(first.placed.value)
