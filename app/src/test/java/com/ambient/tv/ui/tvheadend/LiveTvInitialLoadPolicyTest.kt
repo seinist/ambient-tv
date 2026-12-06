@@ -40,6 +40,28 @@ class LiveTvInitialLoadPolicyTest {
         assertTrue(live.copy(tab = TvheadendTab.TIMERS).awaitingInitialContent())
     }
 
+    @Test fun guideProgressSettlesIndependentlyOfRecordingsAndTimers() {
+        val loading = TvheadendUiState(dashboard = empty.copy(channels = listOf(channel)), refreshing = true)
+        assertTrue(loading.programmeLoading())
+        val preview = loading.copy(guideReadComplete = true, guidePreview = true)
+        assertFalse(preview.programmeLoading())
+        assertTrue(preview.connectionRequired)
+        assertTrue(preview.copy(tab = TvheadendTab.TIMERS).awaitingInitialContent())
+        assertTrue(preview.copy(guideReadComplete = false, guidePreview = false).programmeLoading())
+        assertFalse(preview.copy(refreshing = false, initialDashboardSettled = true).programmeLoading())
+    }
+
+    @Test fun failedGuideDoesNotConfirmEmptyDataOnAHealthySource() {
+        val settled = TvheadendUiState(dashboard = empty, savedView = false, initialDashboardSettled = true)
+        assertFalse(settled.programmeUnavailable())
+        val failed = settled.copy(dashboard = empty.copy(warnings = listOf("EPG: timeout")))
+        assertTrue(failed.programmeUnavailable())
+        assertFalse(failed.programmeLoading())
+        assertFalse(failed.copy(refreshing = true, guideReadComplete = true, guidePreview = true).programmeUnavailable())
+        assertFalse(settled.copy(dashboard = empty.copy(warnings = listOf("Recordings: timeout"))).programmeUnavailable())
+        assertTrue(settled.copy(offline = true).programmeUnavailable())
+    }
+
     @Test fun offlineEmptyTabsAreUnknownUntilAFreshReadConfirmsThem() {
         for (tab in TvheadendTab.entries) {
             val cached = TvheadendUiState(dashboard = empty, tab = tab, initialDashboardSettled = true, savedView = true)

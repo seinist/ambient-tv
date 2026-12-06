@@ -71,12 +71,14 @@ internal fun Guide(
     artworkUpdates: StateFlow<Map<String, String>>? = null,
     savedView: Boolean = false,
     programmeLoading: Boolean = refreshing,
+    programmeUnavailable: Boolean = savedView,
 ) = LiveTvChannelBrowser(browseState, channels, events, imageHeaders, onEvent,
     firstContentFocusRequester, focusTarget, onFocused, options, onOptions, onWatch, canWatch, controls,
     refreshing = refreshing, restoreFocus = restoreFocus, preparedPlaybackReturn = preparedPlaybackReturn,
     onFocusRestored = onFocusRestored,
     pageFocusChain = pageFocusChain, listing = listing, titleArt = titleArt, onArtworkNeeded = onArtworkNeeded,
-    artworkUpdates = artworkUpdates, savedView = savedView, programmeLoading = programmeLoading)
+    artworkUpdates = artworkUpdates, savedView = savedView, programmeLoading = programmeLoading,
+    programmeUnavailable = programmeUnavailable)
 
 /** The same filtered rows drive rendering, alphabet jumps and restored focus. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -109,6 +111,7 @@ internal fun LiveTvChannelBrowser(
     artworkUpdates: StateFlow<Map<String, String>>? = null,
     savedView: Boolean = false,
     programmeLoading: Boolean = refreshing,
+    programmeUnavailable: Boolean = savedView,
     guidePreview: Boolean = false,
 ) {
     val now = listing.now
@@ -360,6 +363,7 @@ internal fun LiveTvChannelBrowser(
                                     contentFocused(channel.uuid, null)
                                 },
                                 art = currentArt, savedView = savedView, programmeLoading = programmeLoading || listing.building,
+                                programmeUnavailable = programmeUnavailable,
                                 modifier = Modifier.focusRequester(channelRequester)
                                     .then(if (channel.uuid == focusTarget.contentId) Modifier.focusRequester(firstContentFocusRequester) else Modifier))
                         } else {
@@ -435,7 +439,7 @@ internal fun LiveTvChannelBrowser(
                                 }
                                 if (rowEvents.isEmpty() && (programmeLoading || listing.building)) Box(Modifier.padding(12.dp), contentAlignment = Alignment.Center) {
                                     androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
-                                } else if (rowEvents.isEmpty()) Text(stringResource(if (savedView) R.string.offline_browse_programme_unavailable else R.string.guide_no_programme), modifier = Modifier.padding(12.dp),
+                                } else if (rowEvents.isEmpty()) Text(stringResource(if (programmeUnavailable) R.string.offline_browse_programme_unavailable else R.string.guide_no_programme), modifier = Modifier.padding(12.dp),
                                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 else CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalScrollSpec) {
                                 LazyRow(state = rowState, modifier = Modifier.containRowFocusExit(),
@@ -452,6 +456,7 @@ internal fun LiveTvChannelBrowser(
                                             gapBeforeSeconds = timeline.gapBeforeSeconds(index),
                                             visibleSeconds = timeline.visibleSeconds(index),
                                             savedView = savedView, programmeLoading = programmeLoading,
+                                            programmeUnavailable = programmeUnavailable,
                                             onArtworkNeeded = { onArtworkNeeded(event.title, it) },
                                             modifier = (if (channel.uuid == focusTarget.rowId && "event:${event.eventId}" == focusTarget.contentId)
                                                 Modifier.focusRequester(firstContentFocusRequester) else Modifier)

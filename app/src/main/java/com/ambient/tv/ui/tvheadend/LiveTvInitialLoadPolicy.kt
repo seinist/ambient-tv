@@ -34,3 +34,7 @@ internal fun TvheadendUiState.afterUnconfirmedRecordingAction(feedback: com.ambi
 /** A full dashboard refresh can still be active after its EPG read has settled. */
 internal fun TvheadendUiState.programmeLoading(): Boolean =
     !guideReadComplete && (loading || refreshing || !initialDashboardSettled)
+
+/** A failed EPG endpoint is unknown data, even when channel access is healthy. */
+internal fun TvheadendUiState.programmeUnavailable(): Boolean = connectionRequired ||
+    (!guidePreview && dashboard?.warnings?.any { it.substringBefore(':') == "EPG" } == true)
