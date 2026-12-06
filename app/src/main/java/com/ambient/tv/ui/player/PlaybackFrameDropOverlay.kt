@@ -42,6 +42,10 @@ import com.ambient.tv.ui.player.backend.MpvPlaybackController
 import com.ambient.tv.ui.player.backend.VlcPlaybackController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.ambient.tv.ui.performance.isCurrentRenderer
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -191,16 +195,28 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     val interval = prefs.statisticsCardInterval("drops", 1000L)
     val history = remember(handle, playback.generation, frameSource, interval) { FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, interval) }
     var historyVersion by remember(history) { mutableIntStateOf(0) }
-    LaunchedEffect(history, visibility.targetState) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(history, visibility.targetState, playback, lifecycle) {
         if (!visibility.targetState) return@LaunchedEffect
-        smoothed = null
-        while (isActive) {
-            val current = frameSource.read(handle)
-            lastReading = current
-            smoothed = smoothFrameDrop(smoothed, history.record(current))
-            historyVersion++
-            targetFps = current.targetFps
-            delay(interval)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // Do not infer a rate across a hidden or background interval. Keep the graph's
+            // bounded historical samples, but start a new measurement window on resume.
+            history.breakWindow()
+            val resumedAt = android.os.SystemClock.elapsedRealtime()
+            smoothed = null
+            lastReading = null
+            targetFps = null
+            while (isActive && playback.isCurrentRenderer(handle)) {
+                val current = frameSource.read(handle)
+                if (!playback.isCurrentRenderer(handle)) break
+                if (current.realtimeMs >= resumedAt) {
+                    lastReading = current
+                    smoothed = smoothFrameDrop(smoothed, history.record(current))
+                    historyVersion++
+                    targetFps = current.targetFps
+                }
+                delay(interval)
+            }
         }
     }
     // Retain the same raw bounded history even with graphs off, so enabling a graph

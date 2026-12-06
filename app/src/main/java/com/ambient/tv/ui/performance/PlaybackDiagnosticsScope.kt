@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.performance
 
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
+import com.ambient.tv.ui.player.PlaybackHandle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -14,6 +15,10 @@ internal data class PlaybackDiagnosticsScope(
     val hasVideo: Boolean,
 ) {
     val canSample: Boolean get() = active && !replacingSource
+
+    /** Recheck immediately before a read and before publishing a potentially suspended read. */
+    fun ownsRenderer(current: PlaybackDiagnosticsScope, expectedHandle: Any?, currentHandle: Any?): Boolean =
+        canSample && this == current && expectedHandle != null && expectedHandle === currentHandle
 }
 
 internal fun BackgroundPlaybackSession.Snapshot.diagnosticsScope() = PlaybackDiagnosticsScope(
@@ -22,3 +27,7 @@ internal fun BackgroundPlaybackSession.Snapshot.diagnosticsScope() = PlaybackDia
 
 internal fun Flow<BackgroundPlaybackSession.Snapshot>.diagnosticsScopes(): Flow<PlaybackDiagnosticsScope> =
     map { it.diagnosticsScope() }.distinctUntilChanged()
+
+/** The consumer uses the session identity it captured, not whatever renderer is now active. */
+internal fun PlaybackDiagnosticsScope.isCurrentRenderer(handle: PlaybackHandle?): Boolean =
+    ownsRenderer(BackgroundPlaybackSession.snapshot.value.diagnosticsScope(), handle, BackgroundPlaybackSession.activeHandle())

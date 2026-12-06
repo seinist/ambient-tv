@@ -155,8 +155,14 @@ internal class FrameDropHistory(private val windowMs: Long = FRAME_DROP_HISTORY_
     val points: List<FrameDropHistoryPoint> get() = buffer.toList()
     val deficitPoints: List<FrameDropHistoryPoint> get() = deficitBuffer.toList()
 
+    /** Preserve old points, but never compare counters across an unobserved interval. */
+    fun breakWindow() { previous = null }
+
     fun record(current: FrameDropReading): FrameDropSample? {
-        if (previous?.let { current.realtimeMs <= it.realtimeMs } == true) {
+        val lastTimestamp = buffer.lastOrNull()?.realtimeMs
+        // A shared cached reading at resume must not erase the existing graph.
+        if (previous == null && current.realtimeMs == lastTimestamp) return null
+        if (lastTimestamp != null && current.realtimeMs <= lastTimestamp) {
             buffer.clear()
             deficitBuffer.clear()
             previous = null

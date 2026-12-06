@@ -10,6 +10,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlaybackDiagnosticsScopeTest {
+    @Test fun optionalSamplingRequiresSameActiveSessionAndExactRenderer() {
+        val scope = PlaybackDiagnosticsScope(1L, active = true, replacingSource = false, hasVideo = true)
+        val renderer = String(charArrayOf('r'))
+        val equalButDifferent = String(charArrayOf('r'))
+        assertTrue(scope.ownsRenderer(scope.copy(), renderer, renderer))
+        assertFalse(scope.ownsRenderer(scope, renderer, equalButDifferent))
+        assertFalse(scope.ownsRenderer(scope, null, null))
+        assertFalse(scope.ownsRenderer(scope.copy(generation = 2L), renderer, renderer))
+        assertFalse(scope.ownsRenderer(scope.copy(replacingSource = true), renderer, renderer))
+        assertFalse(scope.ownsRenderer(scope.copy(active = false), renderer, renderer))
+        assertFalse(scope.ownsRenderer(scope.copy(hasVideo = false), renderer, renderer))
+        val inactive = scope.copy(active = false)
+        assertFalse(inactive.ownsRenderer(inactive, renderer, renderer))
+    }
+
     @Test fun transportTicksDoNotInvalidateDiagnosticsButOwnershipChangesDo() = runBlocking {
         val video = PlaybackMetadata(route = "player", title = "title", source = "plex", mediaId = "1")
         val initial = Snapshot()
