@@ -65,9 +65,9 @@ Status vocabulary: OPEN; IMPLEMENTED (commit and active path); HOST-TESTED; CI-V
 
 | Finding | Owner | Current disposition | Implementation / tests / measurements |
 |---|---|---|---|
-| F01 | P03 | OPEN — source observation | Not started |
+| F01 | P03 | PARTIAL — compact projection and explicit activation; HOST-TESTED query parity | 4255e713 + 66569acb + 77c541fb; bounded viewport/windowing OPEN |
 | F02 | P03 | OPEN — source observation | Not started |
-| F03 | P03 | OPEN — source observation | Not started |
+| F03 | P03 | PARTIAL — interruptible read ownership and obsolete query cancellation; isolated HOST-TESTED | 61bd91b7 + 969294f6; lock hold/contention and Android validation OPEN |
 | F04 | P01/P02 | IMPLEMENTED; isolated HOST-TESTED (agent report); CI/device OPEN | 7e42874e + 08db6b5f |
 | F05 | P07 | OPEN — source observation | Not started |
 | F06 | P06 | IMPLEMENTED; isolated HOST-TESTED (agent report); CI/device OPEN | 7fed7fe2 + bb067eae |
@@ -80,7 +80,7 @@ Status vocabulary: OPEN; IMPLEMENTED (commit and active path); HOST-TESTED; CI-V
 | P00 | coordinator/baseline | OPEN |
 | P01 | admission | OPEN |
 | P02 | UI/input | OPEN |
-| P03 | catalog | OPEN |
+| P03 | catalog | IN PROGRESS; F01/F03 partial, F02 OPEN |
 | P04 | local gaming | OPEN |
 | P05 | GPU ownership | OPEN |
 | P06 | video | OPEN |
@@ -163,3 +163,14 @@ Agent-reported interim evidence (not independent coordinator test execution):
 - F06: 7fed7fe2 + bb067eae, lifecycle-scoped VLC geometry events with stable-format 500 ms fallback and three 250 ms change samples; generation guard, 54 isolated Kotlin assertions. Device recovery/latency remains open.
 - F09 VLC slice: 6a6f9bb3, one audio/native track read instead of two per snapshot, one video read, shared panel decision, no native reads when blocked; agent reports 768 isolated assertions. Shared renderer/watchdog/OSD telemetry audit remains open.
 - See [PR discussion](https://github.com/seinist/ambient-tv/pull/769) for claims, exact tests and evidence. These are not closure decisions.
+
+
+### P03 — Agent 1, cancellable catalog reads and compact local browse projection
+
+- Baseline integration snapshot `7c415b65`; implementation commits [61bd91b7](https://github.com/seinist/ambient-tv/commit/61bd91b7), [969294f6](https://github.com/seinist/ambient-tv/commit/969294f6), [4255e713](https://github.com/seinist/ambient-tv/commit/4255e713), [66569acb](https://github.com/seinist/ambient-tv/commit/66569acb), [77c541fb](https://github.com/seinist/ambient-tv/commit/77c541fb). Scope: GameCatalogLock/Reads, local repository/query/browse item, local ViewModel/screen, shared GameLibraryBrowseControls and corresponding tests. Shared RoMM controls are included only to preserve their original behavior.
+- F03: cancellable lock acquisition for reads, unchanged exclusive mutation ownership; obsolete section/search/sort requests cancel promptly rather than wait behind older queries. Same-selection scan/metadata revisions still conflate, preserving progress and focus. Android CancellationSignal is passed to the active SQLite read; stale interrupt retry remains supported. Standalone Kotlin/JVM lock harness: 2,800 checks, including 200 genuinely queued read cancellations. Coroutine harness: 1,101 checks, covering selection cancellation, revision conflation, simulated Android SQL cancellation/retry. Both rerun successfully. The Android signal was simulated; actual native SQLite cancellation and real contention/hold-time measurements are OPEN. Serialization itself has not been eliminated.
+- F01: local browse SQL projects 12 presentation columns instead of 23 full columns; explicit activation resolves the full current ROM record asynchronously. Local browse cards preserve filename, favorite, artwork and cover ratio, stable membership/order/ties, focus identity and lifecycle cancellation. All ordered compact rows are still materialized: bounded viewport/keyset hydration and A–Z/focus-safe windowing are OPEN. No claim of bounded total catalog memory.
+- Exact query blob `dde3c3d60ff4501b04553f916ec922970c3f7223` compiled with kotlinc and generated both SQL projections. Host SQLite differential fixture: 240 synthetic rows, overlapping memberships, Unicode and literal wildcard searches, sort/direction/limits; 4,320 query pairs returned identical ordered presentation tuples. Exploratory host SQLite + Python row-materialization median of five alternating pairs (full vs compact, milliseconds): 4,000 rows 15.2/9.8; 20,000 rows 112.9/72.5; 100,000 rows 733.1/510.1. These are isolated synthetic host diagnostics, not calibrated A/A, Android, Compose, memory or first-viewport measurements.
+- Integration self-audit identified shared GameLibraryUiState also serving RoMM. Corrected in 66569acb: retain complete RoMM games, separate nullable localBrowseCards and shared presentationGames, preserve header count/cover preview, cancel activation on disposal and recheck cancellation before surfacing errors. Added explicit separation regression test in 77c541fb. Android/Robolectric tests committed but not executed locally. No claim of complete cross-platform validation.
+- CI snapshot on intermediate exact SHA `7168025e9650d38cfe7a8f27528f6c1058e23a61`: [PR checks](https://github.com/seinist/ambient-tv/actions/runs/47615273909), 3 successful checks, 17 queued/in progress, full-distribution skipped across 21 checks. Subsequent commits invalidate an exact-final-SHA conclusion. Full final CI and device V03 remain OPEN. Local Git checkout DNS / SDK / Gradle / adb limitations unchanged. No merge or terminal package decision.
+- Remaining P03: F02 substring search/index candidate with exact Unicode/literal parity and measured cost; F01 bounded viewport hydration and focus/alphabet/scan behavior; F03 real contention/lock hold measurements and any justified ownership redesign; independent review, Android integration and physical V02/V03/V04/V11/V14 evidence.
