@@ -2969,7 +2969,7 @@ class VlcPlaybackController(
             !BackgroundPlaybackSession.owns(this) || released || audioOnly || ended || errorMessage != null ||
             (!com.ambient.tv.BuildConfig.DEBUG && !com.ambient.tv.diagnostics.DiagnosticLog.enabled)) return true
         if (!prepared || !nativeMediaOpened || startupOpenedAt == 0L || openingOrRestarting ||
-            userVideoDisabled || dvPrimeActive || svpPreparing || hdrSceneHold.active ||
+            userVideoDisabled || dvPrimeActive || hdrSceneHold.active ||
             frameDropSamples.buffering || attachedView?.holder?.surface?.isValid != true) return false
         val displayed = readRuntimeCounters { VlcMediaCounterReader.int(it, "displayedPictures") }
         if (displayed == null || displayed <= 0) return false
