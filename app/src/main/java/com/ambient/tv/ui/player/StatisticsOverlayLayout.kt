@@ -62,6 +62,42 @@ internal class StatisticsGraphPagePlacement : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any = this@StatisticsGraphPagePlacement
 }
 
+/** Layout owns membership/selected-page assignment; composition owns card visibility.
+ * A hidden/disposed card must retire graph animation eligibility even without remeasurement. */
+internal class StatisticsGraphPageAssignments(initiallyVisible: Boolean) {
+    private var visible = initiallyVisible
+    private var graphs = emptyList<StatisticsGraphPagePlacement?>()
+    private var selected = emptyList<Int>()
+
+    fun update(next: List<StatisticsGraphPagePlacement?>, active: List<Int>) {
+        for (old in graphs) {
+            if (old != null && old !in next) old.placed.value = false
+        }
+        graphs = next
+        selected = active
+        apply()
+    }
+
+    fun setVisible(value: Boolean) {
+        if (visible == value) return
+        visible = value
+        apply()
+    }
+
+    fun clear() {
+        for (graph in graphs) graph?.placed?.value = false
+        graphs = emptyList()
+        selected = emptyList()
+        visible = false
+    }
+
+    private fun apply() {
+        graphs.forEachIndexed { index, graph ->
+            graph?.placed?.value = visible && index in selected
+        }
+    }
+}
+
 internal val LocalStatisticsGraphPagePlacement = compositionLocalOf<StatisticsGraphPagePlacement?> { null }
 
 /** Width-constraining graph wrappers are the direct children of the paged layout.
@@ -420,6 +456,11 @@ internal fun StatisticsPagedColumn(
 ) {
     var count by remember { mutableIntStateOf(1) }
     var page by remember { mutableIntStateOf(0) }
+    val graphAssignments = remember { StatisticsGraphPageAssignments(visible) }
+    SideEffect { graphAssignments.setVisible(visible) }
+    DisposableEffect(graphAssignments) {
+        onDispose { graphAssignments.clear() }
+    }
     LaunchedEffect(count, visible) {
         if (count > 1 && visible) while (isActive) {
             delay(3000)
@@ -456,9 +497,7 @@ internal fun StatisticsPagedColumn(
         val selected = pages.getOrNull(page % newCount).orEmpty()
         // All pages must still be measured to retain the stable card geometry; only
         // graph roots on the selected page may hold a smooth-animation clock lease.
-        graphPlacements.forEachIndexed { index, graph ->
-            graph?.placed?.value = visible && index in selected
-        }
+        graphAssignments.update(graphPlacements, selected)
         val width = constraints.constrainWidth(maxOf(header?.width ?: 0, children.maxOfOrNull { it.width } ?: 0,
             if (newCount > 1) footer.width else 0))
         val height = constraints.constrainHeight(headerHeight + (if (children.isNotEmpty()) gap else 0) +

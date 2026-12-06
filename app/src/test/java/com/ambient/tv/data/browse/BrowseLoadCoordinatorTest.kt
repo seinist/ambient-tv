@@ -107,7 +107,7 @@ class BrowseLoadCoordinatorTest {
         } finally {
             release.complete(Unit)
         }
-        withTimeout(2_000) { owner.await(); home.await() }
+        assertEquals("home", withTimeout(2_000) { owner.await(); home.await() })
     }
 
     @Test fun aVisibleConsumerPromotesIdleWaitingBackgroundWork() = runBlocking {

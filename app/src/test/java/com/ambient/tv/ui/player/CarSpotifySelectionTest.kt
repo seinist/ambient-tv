@@ -79,7 +79,11 @@ class CarSpotifySelectionTest {
         val expected = IllegalStateException("test failure")
         operation.completeExceptionally(expected)
         val actual = runCatching { awaitCarSpotifyStart(operation, result) }.exceptionOrNull()
-        org.junit.Assert.assertSame(expected, actual)
+        assertTrue(actual is IllegalStateException)
+        org.junit.Assert.assertEquals(expected.message, actual?.message)
+        // The operation failure must survive coroutine stacktrace recovery, not
+        // necessarily preserve reference equality of the outer throwable.
+        assertTrue(actual === expected || actual?.cause === expected)
     }
 
     @Test fun reportedSuccessAndFailureRemainAuthoritative() = runBlocking {

@@ -74,7 +74,10 @@ class NfsScanCancellationTest {
                 }
                 fail("expected sibling failure")
             } catch (error: IllegalStateException) {
-                assertSame(failure, error)
+                // Coroutine debug stacktrace recovery may copy this exception, but
+                // the worker's original throwable must still be its cause.
+                assertEquals(failure.message, error.message)
+                assertTrue(error === failure || error.cause === failure)
             }
             withTimeout(4000) { server.await() }
         }

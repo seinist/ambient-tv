@@ -52,9 +52,14 @@ class RommCallCancellationTest {
         repeat(100) {
             assertEquals(7, withBlockingHttpCancellation({ cancels.incrementAndGet() }) { 7 })
             val error = IOException("Real failure")
-            assertSame(error, runCatching {
+            val actual = runCatching {
                 withBlockingHttpCancellation({ cancels.incrementAndGet() }) { throw error }
-            }.exceptionOrNull())
+            }.exceptionOrNull()
+            assertTrue(actual is IOException)
+            assertEquals(error.message, actual?.message)
+            // kotlinx.coroutines can recover the stacktrace across a dispatcher by
+            // copying the throwable, with the original instance as its cause.
+            assertTrue(actual === error || actual?.cause === error)
         }
         assertEquals(0, cancels.get())
     }

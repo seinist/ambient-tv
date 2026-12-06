@@ -27,10 +27,11 @@ class StatisticsGraphPlacementTest {
         lateinit var second: StatisticsGraphPagePlacement
         val empty = StatisticsGraphPagePlacement()
         val visible = mutableStateOf(true)
+        val mounted = mutableStateOf(true)
         rule.mainClock.autoAdvance = false
         rule.setContent {
             AmbientTvTheme {
-                StatisticsPagedColumn(Modifier.width(240.dp), maxHeight = 180.dp, visible = visible.value) {
+                if (mounted.value) StatisticsPagedColumn(Modifier.width(240.dp), maxHeight = 180.dp, visible = visible.value) {
                     Box(Modifier.size(40.dp))
                     Box(Modifier.size(160.dp, 100.dp).then(first))
                     StatisticsGraphPageBox(Modifier.width(160.dp)) {
@@ -56,12 +57,46 @@ class StatisticsGraphPlacementTest {
             assertTrue(second.placed.value)
             visible.value = false
         }
-        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeUntil(1_000) { !first.placed.value && !second.placed.value }
+        rule.waitForIdle()
+        rule.runOnIdle {
+            assertFalse(first.placed.value)
+            assertFalse(second.placed.value)
+            assertFalse(empty.placed.value)
+            visible.value = true
+        }
+        rule.mainClock.advanceTimeUntil(1_000) { second.placed.value }
+        rule.waitForIdle()
+        rule.runOnIdle {
+            assertFalse(first.placed.value)
+            assertTrue(second.placed.value)
+            mounted.value = false
+        }
+        rule.mainClock.advanceTimeUntil(1_000) { !second.placed.value }
         rule.waitForIdle()
         rule.runOnIdle {
             assertFalse(first.placed.value)
             assertFalse(second.placed.value)
             assertFalse(empty.placed.value)
         }
+    }
+
+    @Test fun graphAssignmentsRetireWithoutAnotherMeasurePass() {
+        val first = StatisticsGraphPagePlacement()
+        val second = StatisticsGraphPagePlacement()
+        val replacement = StatisticsGraphPagePlacement()
+        val assignments = StatisticsGraphPageAssignments(true)
+        assignments.update(listOf(first, second), listOf(1))
+        assertFalse(first.placed.value)
+        assertTrue(second.placed.value)
+        assignments.setVisible(false)
+        assertFalse(second.placed.value)
+        assignments.setVisible(true)
+        assertTrue(second.placed.value)
+        assignments.update(listOf(replacement), listOf(0))
+        assertFalse(second.placed.value)
+        assertTrue(replacement.placed.value)
+        assignments.clear()
+        assertFalse(replacement.placed.value)
     }
 }
