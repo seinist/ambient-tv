@@ -28,11 +28,17 @@ import timber.log.Timber
  */
 enum class BrowseLoadPriority { VISIBLE, HOME, BACKGROUND }
 
-/** Cancellable, FIFO-within-priority permits. A queued visible request overtakes background work. */
-internal class BrowseLoadGate(private val limit: Int) {
+/** A Home refresh cannot starve under continuous visible requests. Background is still idle-only. */
+internal const val BROWSE_HOME_AGE_MS = 2_000L
+
+/** Cancellable FIFO-within-priority permits with age protection for eligible Home work. */
+internal class BrowseLoadGate(
+    private val limit: Int,
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+) {
     init { require(limit > 0) }
 
-    private class Waiter(val priority: () -> BrowseLoadPriority) {
+    private class Waiter(val priority: () -> BrowseLoadPriority, val enqueuedAt: Long) {
         val ready = CompletableDeferred<Unit>()
         var granted = false
         var grantedPriority = BrowseLoadPriority.BACKGROUND
@@ -51,7 +57,7 @@ internal class BrowseLoadGate(private val limit: Int) {
     private var lowerPriorityActive = 0
 
     suspend fun <T> withPermit(priority: () -> BrowseLoadPriority, block: suspend (BrowseLoadPriority) -> T): T {
-        val waiter = Waiter(priority)
+        val waiter = Waiter(priority, nowMs())
         mutex.withLock {
             pending += waiter
             grantAvailable()
@@ -81,13 +87,22 @@ internal class BrowseLoadGate(private val limit: Int) {
         while (active < limit && pending.isNotEmpty()) {
             var selected: Waiter? = null
             var selectedPriority = BrowseLoadPriority.BACKGROUND
+            val allowLowerPriority = lowerPriorityActive < lowerPriorityLimit
+            val now = if (allowLowerPriority) nowMs() else 0L
             for (waiter in pending) {
                 val priority = waiter.priority()
-                if (priority != BrowseLoadPriority.VISIBLE && lowerPriorityActive >= lowerPriorityLimit) continue
+                if (priority != BrowseLoadPriority.VISIBLE && !allowLowerPriority) continue
+                // Aging applies at an eligible permit release, never to a reserved slot.
+                // Keep one pass and FIFO for equally aged Home requests; no wakeup timer.
+                if (priority == BrowseLoadPriority.HOME && now - waiter.enqueuedAt >= BROWSE_HOME_AGE_MS) {
+                    selected = waiter
+                    selectedPriority = priority
+                    break
+                }
                 if (selected == null || priority < selectedPriority) {
                     selected = waiter
                     selectedPriority = priority
-                    if (priority == BrowseLoadPriority.VISIBLE) break
+                    if (priority == BrowseLoadPriority.VISIBLE && !allowLowerPriority) break
                 }
             }
             val next = selected ?: break

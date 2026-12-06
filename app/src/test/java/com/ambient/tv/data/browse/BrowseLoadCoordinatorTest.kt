@@ -64,6 +64,52 @@ class BrowseLoadCoordinatorTest {
         assertEquals(listOf("visible", "background"), order)
     }
 
+    @Test fun agedHomeReceivesNextEligiblePermitDuringVisibleDemand() = runBlocking {
+        var clock = 0L
+        val gate = BrowseLoadGate(limit = 1, nowMs = { clock })
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val order = mutableListOf<String>()
+        val owner = async(start = CoroutineStart.UNDISPATCHED) {
+            gate.withPermit({ BrowseLoadPriority.VISIBLE }) { started.complete(Unit); release.await() }
+        }
+        started.await()
+        val home = async(start = CoroutineStart.UNDISPATCHED) {
+            gate.withPermit({ BrowseLoadPriority.HOME }) { order += "home" }
+        }
+        val visible = async(start = CoroutineStart.UNDISPATCHED) {
+            gate.withPermit({ BrowseLoadPriority.VISIBLE }) { order += "visible" }
+        }
+        clock = BROWSE_HOME_AGE_MS
+        release.complete(Unit)
+        withTimeout(2_000) { owner.await(); home.await(); visible.await() }
+        assertEquals(listOf("home", "visible"), order)
+    }
+
+    @Test fun agedHomeCannotConsumeReservedVisibleCapacity() = runBlocking {
+        var clock = 0L
+        val gate = BrowseLoadGate(limit = 2, nowMs = { clock })
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val owner = async(start = CoroutineStart.UNDISPATCHED) {
+            gate.withPermit({ BrowseLoadPriority.HOME }) { started.complete(Unit); release.await() }
+        }
+        started.await()
+        val home = async(start = CoroutineStart.UNDISPATCHED) {
+            gate.withPermit({ BrowseLoadPriority.HOME }) { "home" }
+        }
+        clock = BROWSE_HOME_AGE_MS
+        try {
+            assertEquals("visible", withTimeout(2_000) {
+                gate.withPermit({ BrowseLoadPriority.VISIBLE }) { "visible" }
+            })
+            org.junit.Assert.assertFalse(home.isCompleted)
+        } finally {
+            release.complete(Unit)
+        }
+        withTimeout(2_000) { owner.await(); home.await() }
+    }
+
     @Test fun aVisibleConsumerPromotesIdleWaitingBackgroundWork() = runBlocking {
         val idle = MutableStateFlow(false)
         val scheduler = BrowseLoadScheduler(

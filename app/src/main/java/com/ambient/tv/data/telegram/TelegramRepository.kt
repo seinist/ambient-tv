@@ -1017,12 +1017,16 @@ class TelegramRepository @Inject constructor(
                 launch {
                     for (index in lane until targets.size step lanes) {
                         val item = targets[index]
-                        prefetchPermits.withPermit {
-                            if (!sameAccount(selected, identity, generation)) return@launch
-                            // Join an existing visible request too: if the visible card is
-                            // disposed before the download finishes, the viewport still owns it.
-                            thumbnailFile(item.chatId, item.messageId, speculative = true, expectedGeneration = generation,
-                                target = if (item.messageId == 0) 320 else target)
+                        if (!sameAccount(selected, identity, generation)) return@launch
+                        com.ambient.tv.data.browse.BrowseWorkBudget.awaitIdleThenRun {
+                            prefetchPermits.withPermit {
+                                if (sameAccount(selected, identity, generation)) {
+                                    // Revocation drops only this optional waiter. A visible
+                                    // card sharing the native request keeps its ownership.
+                                    thumbnailFile(item.chatId, item.messageId, speculative = true, expectedGeneration = generation,
+                                        target = if (item.messageId == 0) 320 else target)
+                                }
+                            }
                         }
                     }
                 }
