@@ -2,6 +2,7 @@ package com.ambient.tv.games.library
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.CancellationSignal
@@ -83,7 +84,7 @@ data class LibraryGame(
     val folderId: String,
     val sourceId: String,
     val path: String,
-    val filename: String,
+    override val filename: String,
     override val systemId: String,
     override val title: String,
     val internalTitle: String?,
@@ -102,17 +103,17 @@ data class LibraryGame(
     val datChecked: Boolean = false,
     val metadataTitle: String? = null,
     override val metadataYear: Int? = null,
-    val coverPath: String? = null,
-    val backdropPath: String? = null,
+    override val coverPath: String? = null,
+    override val backdropPath: String? = null,
     /** Validated local image bounds; null for a missing/legacy image awaiting IO maintenance. */
     val coverWidth: Int? = null,
     val coverHeight: Int? = null,
-    val metadataRegion: String? = null,
+    override val metadataRegion: String? = null,
     /** Matched provider platform namespace, used only to disambiguate grouped systems. */
     val metadataPlatform: String? = null,
     /** Headerless catalog CRC, when it differs from the original ROM checksum. */
     val datCrc: String? = null,
-) : com.ambient.tv.domain.model.GameBrowseItem {
+) : LocalGameBrowseItem {
     override val coverAspectRatio: Float get() = GameCoverFormats.aspectRatio(systemId, filename, metadataRegion, coverWidth, coverHeight, metadataPlatform)
     override val coverModel: Any? get() = coverPath?.let(::gameArtworkModel)
 }
@@ -717,38 +718,67 @@ class GameLibraryRepository @Inject constructor(
     }
 
     /** Query the offline display index; no file open, listing or Wake-on-LAN is involved. */
-    fun games(query: GameLibraryQuery = GameLibraryQuery()): List<LibraryGame> = games(query, null)
+    fun games(query: GameLibraryQuery = GameLibraryQuery()): List<LibraryGame> =
+        readCatalog(query, null, GameLibraryProjection.FULL, ::readLibraryGame)
 
-    internal suspend fun browseGames(query: GameLibraryQuery): List<LibraryGame> =
-        cancellableCatalogQuery { signal -> games(query, signal) }
+    internal suspend fun browseGame(fileId: String): LibraryGame? =
+        cancellableCatalogQuery { signal ->
+            readCatalog(GameLibraryQuery(fileId = fileId, limit = 1), signal,
+                GameLibraryProjection.FULL, ::readLibraryGame).firstOrNull()
+        }
 
-    private fun games(query: GameLibraryQuery, signal: CancellationSignal?): List<LibraryGame> = queryLock.withCatalogReadLock {
+    internal suspend fun browseCards(query: GameLibraryQuery): List<GameLibraryBrowseCard> =
+        cancellableCatalogQuery { signal ->
+            readCatalog(query, signal, GameLibraryProjection.BROWSE, ::readBrowseCard)
+        }
+
+    private fun <T> readCatalog(
+        query: GameLibraryQuery, signal: CancellationSignal?, projection: GameLibraryProjection,
+        readRow: (Cursor) -> T,
+    ): List<T> = queryLock.withCatalogReadLock {
         signal?.throwIfCanceled()
         ensureQueryIndex()
         signal?.throwIfCanceled()
-        val sql = gameLibrarySql(query, titleStyle())
+        val sql = gameLibrarySql(query, titleStyle(), projection)
         queryExecutions.incrementAndGet()
         db.readableDatabase.rawQuery(sql.sql, sql.args, signal).use { rows ->
             buildList {
                 while (rows.moveToNext()) {
                     if (Thread.interrupted()) throw InterruptedException()
                     signal?.throwIfCanceled()
-                    add(LibraryGame(
-                        folderId = rows.getString(0), fileId = rows.getString(1),
-                        sourceId = rows.getString(2), path = rows.getString(3), filename = rows.getString(4),
-                        systemId = rows.getString(5), title = rows.getString(6), internalTitle = rows.getString(7),
-                        size = rows.getLong(8), modified = rows.getLong(9), favorite = rows.getInt(10) == 1,
-                        lastPlayed = rows.getLong(11), customTitle = rows.getString(12), verifiedTitle = rows.getString(13),
-                        metadataTitle = rows.getString(14), metadataYear = if (rows.isNull(15)) null else rows.getInt(15),
-                        coverPath = rows.getString(16), backdropPath = rows.getString(17),
-                        coverWidth = if (rows.isNull(18)) null else rows.getInt(18),
-                        coverHeight = if (rows.isNull(19)) null else rows.getInt(19),
-                        metadataRegion = rows.getString(20), metadataPlatform = rows.getString(21),
-                        datVersion = rows.getLong(22),
-                    ))
+                    add(readRow(rows))
                 }
             }
         }
+    }
+
+    private fun readLibraryGame(rows: Cursor) = LibraryGame(
+        folderId = rows.getString(0), fileId = rows.getString(1),
+        sourceId = rows.getString(2), path = rows.getString(3), filename = rows.getString(4),
+        systemId = rows.getString(5), title = rows.getString(6), internalTitle = rows.getString(7),
+        size = rows.getLong(8), modified = rows.getLong(9), favorite = rows.getInt(10) == 1,
+        lastPlayed = rows.getLong(11), customTitle = rows.getString(12), verifiedTitle = rows.getString(13),
+        metadataTitle = rows.getString(14), metadataYear = if (rows.isNull(15)) null else rows.getInt(15),
+        coverPath = rows.getString(16), backdropPath = rows.getString(17),
+        coverWidth = if (rows.isNull(18)) null else rows.getInt(18),
+        coverHeight = if (rows.isNull(19)) null else rows.getInt(19),
+        metadataRegion = rows.getString(20), metadataPlatform = rows.getString(21),
+        datVersion = rows.getLong(22),
+    )
+
+    private fun readBrowseCard(rows: Cursor): GameLibraryBrowseCard {
+        val system = rows.getString(1)
+        val filename = rows.getString(3)
+        val region = rows.getString(10)
+        val width = if (rows.isNull(8)) null else rows.getInt(8)
+        val height = if (rows.isNull(9)) null else rows.getInt(9)
+        return GameLibraryBrowseCard(
+            fileId = rows.getString(0), systemId = system, title = rows.getString(2),
+            filename = filename, favorite = rows.getInt(4) == 1,
+            metadataYear = if (rows.isNull(5)) null else rows.getInt(5),
+            coverPath = rows.getString(6), backdropPath = rows.getString(7), metadataRegion = region,
+            coverAspectRatio = GameCoverFormats.aspectRatio(system, filename, region, width, height, rows.getString(11)),
+        )
     }
 
     fun game(fileId: String): LibraryGame? = games(GameLibraryQuery(fileId = fileId, limit = 1)).firstOrNull()

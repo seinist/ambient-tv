@@ -19,6 +19,8 @@ import com.ambient.tv.games.library.interruptibleCatalogRead
 import com.ambient.tv.games.library.collectCatalogSelections
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.games.library.LibraryGame
+import com.ambient.tv.games.library.GameLibraryBrowseCard
+import com.ambient.tv.domain.model.GameBrowseItem
 import com.ambient.tv.games.metadata.GameMetadataRepository
 import com.ambient.tv.ui.files.FilesViewModel
 import com.ambient.tv.util.runBestEffort
@@ -44,7 +46,7 @@ import kotlinx.coroutines.ensureActive
 enum class GameLibraryScanPhase { FILES, NAME_DATABASES, MATCHING_NAMES, ARTWORK_PACKS, METADATA }
 
 data class GameLibraryUiState(
-    val games: List<LibraryGame> = emptyList(),
+    val games: List<GameLibraryBrowseCard> = emptyList(),
     val systems: List<String> = emptyList(),
     val folders: List<GameLibraryFolder> = emptyList(),
     val sources: List<FileSource> = emptyList(),
@@ -84,9 +86,9 @@ data class GameLibraryUiState(
 
 /** Folder operations belong to the library, not to whichever settings or browse route
  * happens to be visible. Leaving the settings page must not cancel an ongoing scan. */
-internal fun retainGameBrowseOrder(previous: List<LibraryGame>, current: List<LibraryGame>): List<LibraryGame> {
+internal fun <T : GameBrowseItem> retainGameBrowseOrder(previous: List<T>, current: List<T>): List<T> {
     if (previous.isEmpty()) return current
-    val remaining = current.associateByTo(LinkedHashMap(), LibraryGame::fileId)
+    val remaining = current.associateByTo(LinkedHashMap()) { it.fileId }
     return buildList(current.size) {
         previous.forEach { remaining.remove(it.fileId)?.let(::add) }
         addAll(remaining.values)
@@ -142,7 +144,7 @@ class GameLibraryViewModel @Inject constructor(
         val gridColumns: Int,
         val listRows: Int,
     )
-    private var loadedGames: Pair<ReadRequest, List<LibraryGame>>? = null
+    private var loadedGames: Pair<ReadRequest, List<GameLibraryBrowseCard>>? = null
     private var loadedSystems: Pair<com.ambient.tv.games.library.GameLibraryRevision, List<String>>? = null
 
     private fun applyScanProgress(forceFeedback: Boolean = false) {
@@ -207,7 +209,7 @@ class GameLibraryViewModel @Inject constructor(
 
     private suspend fun reload(request: LibraryRequest) {
         val games = loadedGames?.takeIf { it.first == request.read }?.second
-            ?: library.browseGames(request.read.query)
+            ?: library.browseCards(request.read.query)
         val systemsRevision = request.read.revision.copy(overrides = "")
         val systems = loadedSystems?.takeIf { it.first == systemsRevision }?.second
             ?: interruptibleCatalogRead { library.systemIds() }
@@ -290,7 +292,21 @@ class GameLibraryViewModel @Inject constructor(
             finally { finishNameDatabaseWork(refreshCatalogs = !catalogsCurrent) }
         }
     }
-    fun favorite(game: LibraryGame) = editCatalog { library.setFavorite(game.fileId, !game.favorite) }
+    fun favorite(game: GameBrowseItem) = editCatalog { library.setFavorite(game.fileId, !game.favorite) }
+
+    /** Resolve an explicitly activated card to the current complete offline ROM record. */
+    internal suspend fun resolveBrowseGame(fileId: String): LibraryGame? {
+        return try {
+            library.browseGame(fileId).also { game ->
+                if (game == null) showError(IllegalStateException("Game no longer in library"), R.string.game_error_library)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            showError(error, R.string.game_error_library)
+            null
+        }
+    }
 
     /** Only when selecting a game: probe a manually-wakeable NAS before opening Libretro. */
     fun requestPlay(game: LibraryGame, start: () -> Unit) {

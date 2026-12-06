@@ -228,6 +228,37 @@ class GameLibraryRepositoryQueryTest {
         }
     }
 
+    @Test fun compactBrowseCardsMatchFullRecordsForEveryOrderAndFilter() = runBlocking {
+        seed("a", filename = "Mario (Japan).sfc", title = "Same", favorite = true, played = 80, manual = "Älpha")
+        seed("b", filename = "Mario (USA).sfc", title = "Same", played = 80, manual = "älpha")
+        seed("c", filename = "100%_Zelda.sfc", title = "Other", favorite = true, played = 10)
+        seed("d", filename = "Tetris.sfc", title = "Σigma")
+        seed("d", folder = "root", filename = "Tetris.sfc", title = "Overlapping")
+        seed("e", folder = "root", system = "gba", filename = "Game.gba", title = "Game")
+        val library = repository()
+        for (style in listOf("auto", "internal", "filename")) {
+            library.setTitleStyle(style)
+            for (section in listOf("all", "favorites", "recent", "snes", "gba")) {
+                for (sort in listOf("name", "recent", "system")) for (descending in listOf(false, true)) {
+                    for (search in listOf("", "mario", "%_", "Ä", "σ", "no result")) {
+                        val query = GameLibraryQuery(section = section, sort = sort,
+                            descending = descending, search = search)
+                        val full = library.games(query)
+                        val cards = library.browseCards(query)
+                        assertEquals(full.map { it.fileId }, cards.map { it.fileId })
+                        assertEquals(full.map { game -> GameLibraryBrowseCard(
+                            game.fileId, game.systemId, game.title, game.filename, game.favorite,
+                            game.metadataYear, game.coverPath, game.backdropPath, game.metadataRegion,
+                            game.coverAspectRatio,
+                        ) }, cards)
+                    }
+                }
+            }
+        }
+        assertEquals(library.game("a"), library.browseGame("a"))
+        assertNull(library.browseGame("missing"))
+    }
+
     @Test fun migrationMakesExistingDatTitlesSearchableWithoutSourceAccess() {
         val library = repository()
         assertEquals(listOf("Verified DAT name"), library.searchDatTitles("snes", "verified_datname"))

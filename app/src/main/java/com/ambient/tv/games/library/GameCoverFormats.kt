@@ -180,7 +180,7 @@ object GameCoverFormats {
 }
 
 /** The background image for an image loader; see [LibraryGame.coverModel]. */
-val LibraryGame.backdropModel: Any? get() = backdropPath?.let(::gameArtworkModel)
+val LocalGameBrowseItem.backdropModel: Any? get() = backdropPath?.let(::gameArtworkModel)
 
 fun gameArtworkModel(path: String): Any =
     if (path.startsWith("https://") || path.startsWith("http://")) path else java.io.File(path)

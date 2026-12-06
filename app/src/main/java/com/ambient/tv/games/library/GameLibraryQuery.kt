@@ -26,6 +26,8 @@ internal data class GameLibraryRevision(
 
 internal data class GameLibrarySql(val sql: String, val args: Array<String>)
 
+internal enum class GameLibraryProjection { FULL, BROWSE }
+
 /**
  * Android SQLite's NOCASE only folds ASCII. Persist Java's single-code-point case fold instead,
  * including final sigma, dotless i and supplementary letters, for literal substring searches.
@@ -112,7 +114,11 @@ internal fun gameQueryDigest(values: Iterable<String>): String {
     }
 }
 
-internal fun gameLibrarySql(query: GameLibraryQuery, titleStyle: String): GameLibrarySql {
+internal fun gameLibrarySql(
+    query: GameLibraryQuery,
+    titleStyle: String,
+    projection: GameLibraryProjection = GameLibraryProjection.FULL,
+): GameLibrarySql {
     val style = when (titleStyle) { "internal", "filename" -> titleStyle; else -> "auto" }
     val predicates = mutableListOf<String>()
     val args = mutableListOf<String>()
@@ -146,12 +152,18 @@ internal fun gameLibrarySql(query: GameLibraryQuery, titleStyle: String): GameLi
     }
     val where = if (predicates.isEmpty()) "" else "WHERE " + predicates.joinToString(" AND ")
     val limit = query.limit?.let { " LIMIT ${it.coerceIn(0, 200_000)}" }.orEmpty()
-    // The index has exactly one eligible/deepest folder per file. Only matching display rows
-    // reach the cursor. DAT revision invalidates metadata misses; CRC/parser fields stay scan-only.
-    return GameLibrarySql("""SELECT g.folder_id,g.file_id,g.source_id,g.path,g.filename,g.system_id,
-        q.title_$style,g.internal_title,g.file_size,g.modified,q.favorite,q.last_played,
-        q.custom_title,g.verified_title,q.metadata_title,q.metadata_year,q.cover_path,q.backdrop_path,
-        q.cover_width,q.cover_height,q.metadata_region,q.metadata_platform,g.dat_version
+    // Both projections use exactly the same membership, ordering and tie-breaks.
+    // The browse index needs presentation only, not source paths, ROM or scan fields.
+    val columns = when (projection) {
+        GameLibraryProjection.FULL -> """g.folder_id,g.file_id,g.source_id,g.path,g.filename,g.system_id,
+            q.title_$style,g.internal_title,g.file_size,g.modified,q.favorite,q.last_played,
+            q.custom_title,q.verified_title,q.metadata_title,q.metadata_year,q.cover_path,q.backdrop_path,
+            q.cover_width,q.cover_height,q.metadata_region,q.metadata_platform,g.dat_version"""
+        GameLibraryProjection.BROWSE -> """q.file_id,q.system_id,q.title_$style,g.filename,
+            q.favorite,q.metadata_year,q.cover_path,q.backdrop_path,q.cover_width,q.cover_height,
+            q.metadata_region,q.metadata_platform"""
+    }
+    return GameLibrarySql("""SELECT $columns
         FROM game_query q JOIN game_entries g ON g.folder_id=q.folder_id AND g.file_id=q.file_id
         $where ORDER BY $order$limit""".trimIndent(), args.toTypedArray())
 }

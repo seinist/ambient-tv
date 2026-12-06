@@ -58,6 +58,24 @@ class GameLibraryQueryTest {
         assertTrue(gameLibrarySql(GameLibraryQuery(limit = -1), "auto").sql.endsWith(" LIMIT 0"))
     }
 
+    @Test fun browseProjectionRetainsExactlyTheFullQueryMembershipAndOrder() {
+        for (style in listOf("auto", "internal", "filename", "unknown")) {
+            for (section in listOf("all", "favorites", "recent", "snes")) {
+                for (sort in listOf("name", "system", "recent")) for (descending in listOf(false, true)) {
+                    val request = GameLibraryQuery(section = section, search = "A%_",
+                        sort = sort, descending = descending, limit = 23)
+                    val full = gameLibrarySql(request, style)
+                    val browse = gameLibrarySql(request, style, GameLibraryProjection.BROWSE)
+                    assertArrayEquals(full.args, browse.args)
+                    assertEquals(full.sql.substringAfter("FROM game_query"), browse.sql.substringAfter("FROM game_query"))
+                    assertFalse(browse.sql.contains("g.path"))
+                    assertFalse(browse.sql.contains("g.internal_title"))
+                    assertTrue(browse.sql.contains("q.cover_path"))
+                }
+            }
+        }
+    }
+
     @Test fun digestSeparatesFieldsAndDoesNotConfuseEmbeddedSeparators() {
         assertNotEquals(gameQueryDigest(listOf("a", "bc")), gameQueryDigest(listOf("ab", "c")))
         assertNotEquals(gameQueryDigest(listOf("a\u0000b", "c")), gameQueryDigest(listOf("a", "b\u0000c")))
