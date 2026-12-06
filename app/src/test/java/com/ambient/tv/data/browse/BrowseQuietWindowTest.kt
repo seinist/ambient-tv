@@ -124,6 +124,32 @@ class BrowseQuietWindowTest {
         assertFalse(published)
     }
 
+    @Test fun supplementaryScanAdmissionIgnoresNavigationButWakesOnExhaustion() = runBlocking {
+        val budget = BrowseQuietWindow { 1_000L }
+        budget.scrolling.incrementAndGet()
+        budget.interact()
+        val busy = MutableStateFlow(false)
+        val exhausted = MutableStateFlow(false)
+        withTimeout(2_000L) {
+            budget.awaitAdmission(0L, busy, exhausted, ready = { !busy.value },
+                respectNavigation = false)
+        }
+        assertTrue(budget.recentlyInteracting(0L))
+        busy.value = true
+        val entered = CompletableDeferred<Unit>()
+        val waiter = launch {
+            budget.awaitAdmission(0L, busy, exhausted, ready = {
+                entered.complete(Unit)
+                !busy.value
+            }, respectNavigation = false)
+        }
+        withTimeout(2_000L) { entered.await() }
+        assertFalse(waiter.isCompleted)
+        exhausted.value = true
+        withTimeout(2_000L) { waiter.join() }
+        assertTrue(busy.value)
+    }
+
     @Test fun sustainedScrollCannotStarvePublication() = runBlocking {
         val budget = BrowseQuietWindow { 1_000L }
         budget.scrolling.incrementAndGet()
