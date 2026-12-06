@@ -63,7 +63,7 @@ class SmartTubeEngine @Inject constructor(
     /** An intentionally signed-out guest has no stale account to recover. */
     fun hasSavedAccounts(): Boolean =
         !globalPreferences()?.callString("getMediaServiceAccountData").isNullOrBlank()
-    @Volatile private var initialized = false
+    @Volatile private var initializedManager: Any? = null
     private val initLock = Any()
     private val playbackMetadata = YouTubePlaybackMetadataCache()
     /**
@@ -311,7 +311,7 @@ class SmartTubeEngine @Inject constructor(
             .invoke(null, specs.toTypedArray<Any>())?.toString().orEmpty()
         if (merged == raw) return
         check(prefs.invokeCompatible("setMediaServiceAccountData", merged).invoked) { "SmartTube account storage unavailable" }
-        if (!initialized) return // The first manager() call restores the new list.
+        if (initializedManager == null) return // The first manager() call restores the new list.
         playbackMetadata.clear()
         clearRowContinuations()
         val signIn = service("getSignInService")
@@ -1676,14 +1676,14 @@ class SmartTubeEngine @Inject constructor(
     }
 
     private fun manager(launchStarted: Long = 0L): Any {
-        if (initialized) return rawManager()
+        initializedManager?.let { return it }
         val queuedAt = System.nanoTime()
         synchronized(initLock) {
             val started = System.nanoTime()
             val trace = launchStarted.takeIf { it != 0L } ?: started
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "manager_slot", trace,
-                "stage_ms=${(started - queuedAt) / 1_000_000} reused=$initialized")
-            if (initialized) return rawManager()
+                "stage_ms=${(started - queuedAt) / 1_000_000} reused=${initializedManager != null}")
+            initializedManager?.let { return it }
 
             // Cold initialization configures locale without invalidating the in-flight metadata generation.
             configureMetadataLanguage()
@@ -1695,6 +1695,9 @@ class SmartTubeEngine @Inject constructor(
                 ?: throw IllegalStateException("SmartTube sign-in service unavailable")
             manager.call("getContentService")
                 ?: throw IllegalStateException("SmartTube content service unavailable")
+            // Both playback and metadata may enter the unsynchronized upstream singleton concurrently.
+            manager.call("getMediaItemService")
+                ?: throw IllegalStateException("SmartTube media item service unavailable")
             val restoreStarted = System.nanoTime()
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "manager_services", trace,
                 "stage_ms=${(restoreStarted - started) / 1_000_000}")
@@ -1705,7 +1708,7 @@ class SmartTubeEngine @Inject constructor(
             signIn.call("checkAuth")
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "auth_ready", trace,
                 "stage_ms=${(System.nanoTime() - authStarted) / 1_000_000}")
-            initialized = true
+            initializedManager = manager
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "engine_init", trace,
                 "stage_ms=${(System.nanoTime() - started) / 1_000_000}")
             return manager
