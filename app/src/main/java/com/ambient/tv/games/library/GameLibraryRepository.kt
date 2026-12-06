@@ -1312,7 +1312,7 @@ class GameLibraryRepository @Inject constructor(
 
     private fun commitArtwork(ticket: GameMetadataTicket, kind: GameArtworkKind, staged: GameArtworkFile?,
                               pinned: Boolean, localTitle: String?): Boolean = queryLock.withLock catalog@ {
-        ensureQueryIndex()
+        val configuration = ensureQueryIndex()
         if (!accepts(ticket) || ((!pinned || localTitle != null) && artworkPinned(ticket.fileId, kind))) {
             staged?.let(artworkFiles::discard)
             return@catalog false
@@ -1341,10 +1341,15 @@ class GameLibraryRepository @Inject constructor(
                     arrayOf<Any>(ticket.fileId, kind.key, nextPath, staged!!.bytes,
                         if (pinned) 1 else 0, System.currentTimeMillis(), staged.width, staged.height))
                 localMetadata?.let { GameMetadataStorage.write(writable, ticket.fileId, it) }
-                refreshQueryFiles(listOf(ticket.fileId), ensureQueryIndex())
-                writable.setTransactionSuccessful()
-                committed = true
+                refreshQueryFiles(listOf(ticket.fileId), configuration)
+                // The source may have been replaced while validating or moving the image.
+                // Reject the old ticket's SQL publication; finally consumes the staged file.
+                if (withCurrentCatalogPreferences(configuration.revision) {
+                        writable.setTransactionSuccessful()
+                        true
+                    } != true) return@catalog false
             } finally { writable.endTransaction() }
+            committed = true
         } finally {
             staged?.let(artworkFiles::discard)
             if (!committed) nextPath?.let(artworkFiles::removePath)
@@ -1368,7 +1373,7 @@ class GameLibraryRepository @Inject constructor(
                          status: String, expiresAt: Long): Boolean = queryLock.withLock catalog@ {
         require(provider.length in 1..64 && fingerprint.length in 1..256)
         require(status in setOf("found", "not_found", "ambiguous"))
-        ensureQueryIndex()
+        val configuration = ensureQueryIndex()
         if (!accepts(ticket)) return@catalog false
         val writable = db.writableDatabase
         writable.beginTransaction()
@@ -1383,7 +1388,11 @@ class GameLibraryRepository @Inject constructor(
             writable.execSQL("""DELETE FROM game_metadata_checks WHERE file_id=? AND rowid NOT IN (
                 SELECT rowid FROM game_metadata_checks WHERE file_id=? ORDER BY expires_at DESC,rowid DESC LIMIT 32)""",
                 arrayOf(ticket.fileId, ticket.fileId))
-            writable.setTransactionSuccessful()
+            // A late miss must not suppress a lookup for a replacement source.
+            if (withCurrentCatalogPreferences(configuration.revision) {
+                    writable.setTransactionSuccessful()
+                    true
+                } != true) return@catalog false
         } finally { writable.endTransaction() }
         true
     }

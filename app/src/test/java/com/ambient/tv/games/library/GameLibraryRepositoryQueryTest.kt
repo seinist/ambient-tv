@@ -221,6 +221,52 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(listOf(incoming), preferences.gameLibraryOverrides)
     }
 
+    @Test fun retiredSourceCannotPublishArtworkOrLookupStatusDuringTransaction() {
+        for (artwork in listOf(true, false)) {
+            // Use a fresh catalog for each operation and the real staged-image path.
+            if (!artwork) prepareLegacyDatabaseAndConfiguredSources()
+            seed("one")
+            var retire = false
+            lateinit var writable: SQLiteDatabase
+            val racingPrefs = object : android.content.SharedPreferences by prefs {
+                override fun getString(key: String?, defValue: String?): String? {
+                    if (retire && key == "game_library_folders" && writable.inTransaction()) {
+                        retire = false
+                        preferences.fileSources = listOf(preferences.fileSources.single().copy(username = "replacement"))
+                        preferences.gameLibraryFolders = listOf(root, child)
+                    }
+                    return prefs.getString(key, defValue)
+                }
+            }
+            val library = GameLibraryRepository(context, racingPrefs, files, preferences, access, wake)
+            val ticket = library.metadataTicket("one")!!
+            val helper = library.javaClass.getDeclaredField("db").apply { isAccessible = true }
+                .get(library) as android.database.sqlite.SQLiteOpenHelper
+            writable = helper.writableDatabase
+            try {
+                retire = true
+                if (artwork) {
+                    val staged = library.artworkFiles.stage(imageBytes().inputStream())
+                    assertFalse(library.setArtwork(ticket, GameArtworkKind.COVER, staged))
+                    assertFalse(staged.file.exists())
+                    writable.rawQuery("SELECT COUNT(*) FROM game_artwork WHERE file_id='one'", null).use {
+                        assertTrue(it.moveToFirst())
+                        assertEquals(0, it.getInt(0))
+                    }
+                } else {
+                    assertFalse(library.saveLookupStatus(ticket, "libretro", "old-owner", "not_found", Long.MAX_VALUE))
+                    writable.rawQuery("SELECT COUNT(*) FROM game_metadata_checks WHERE file_id='one'", null).use {
+                        assertTrue(it.moveToFirst())
+                        assertEquals(0, it.getInt(0))
+                    }
+                }
+                assertFalse(retire)
+            } finally {
+                helper.close()
+            }
+        }
+    }
+
     @Test fun nestedOverrideProjectionIsNotCachedAcrossOuterRollback() {
         seed("one")
         val library = repository()
