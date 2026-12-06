@@ -4,13 +4,18 @@ package com.ambient.tv.romm
  * Older servers can omit numeric IDs (zero). A missing or differently cased name is
  * not evidence of ownership; a positive ID mismatch cannot be rescued by a name.
  */
-internal fun rommCollectionBelongsToUser(
+internal enum class RommCollectionOwnership { OWNED, FOREIGN, UNKNOWN }
+
+internal fun rommCollectionOwnership(
     authenticatedId: Long,
     authenticatedName: String,
     ownerId: Long,
     ownerName: String,
-): Boolean {
-    if (authenticatedId < 0L || ownerId < 0L) return false
-    if (authenticatedId > 0L && ownerId > 0L) return authenticatedId == ownerId
-    return authenticatedName.isNotBlank() && ownerName == authenticatedName
+): RommCollectionOwnership {
+    if (authenticatedId < 0L || ownerId < 0L) return RommCollectionOwnership.UNKNOWN
+    if (authenticatedId > 0L && ownerId > 0L) {
+        return if (authenticatedId == ownerId) RommCollectionOwnership.OWNED else RommCollectionOwnership.FOREIGN
+    }
+    if (authenticatedName.isBlank() || ownerName.isBlank()) return RommCollectionOwnership.UNKNOWN
+    return if (ownerName == authenticatedName) RommCollectionOwnership.OWNED else RommCollectionOwnership.FOREIGN
 }

@@ -303,12 +303,24 @@ class RommLibrary @Inject constructor(
         val removes = pending.filter { it.startsWith("-") }.mapNotNullTo(linkedSetOf()) { it.drop(1).toLongOrNull() }
         val me = client.me(account.baseUrl, account.auth)
         val authenticatedName = me.username.ifBlank { account.username }
-        val mine = client.collections(account).filter {
-            rommCollectionBelongsToUser(me.id, authenticatedName, it.userId, it.ownerUsername)
-        }
         // Servers without favorites flags keep the collection this device made under its name.
-        var collection = mine.firstOrNull { it.isFavorite }
-            ?: mine.firstOrNull { it.name == FAVORITES_NAME || it.name == FAVORITES_FALLBACK_NAME }
+        val candidates = client.collections(account).filter {
+            it.isFavorite || it.name == FAVORITES_NAME || it.name == FAVORITES_FALLBACK_NAME
+        }
+        var unknownOwner = false
+        val mine = candidates.filter {
+            when (rommCollectionOwnership(me.id, authenticatedName, it.userId, it.ownerUsername)) {
+                RommCollectionOwnership.OWNED -> true
+                RommCollectionOwnership.FOREIGN -> false
+                RommCollectionOwnership.UNKNOWN -> { unknownOwner = true; false }
+            }
+        }
+        var collection = mine.firstOrNull { it.isFavorite } ?: mine.firstOrNull()
+        if (collection == null && unknownOwner) {
+            // An unidentifiable existing favorites collection is not proof of an empty remote
+            // collection. Keep local favorites and pending edits, and do not create a duplicate.
+            throw java.io.IOException("RomM favorites collection ownership could not be verified")
+        }
         if (collection == null && adds.isNotEmpty()) {
             collection = try {
                 client.createFavorites(account, FAVORITES_NAME)

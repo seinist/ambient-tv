@@ -1,30 +1,38 @@
 package com.ambient.tv.romm
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class RommCollectionOwnerTest {
     @Test fun numericIdsAreAuthoritativeEvenWhenNamesDiffer() {
-        assertTrue(rommCollectionBelongsToUser(7, "Anna", 7, ""))
-        assertTrue(rommCollectionBelongsToUser(7, "Anna", 7, "anna"))
-        assertFalse(rommCollectionBelongsToUser(7, "Anna", 8, "Anna"))
+        assertEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(7, "Anna", 7, ""))
+        assertEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(7, "Anna", 7, "anna"))
+        assertNotEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(7, "Anna", 8, "Anna"))
     }
 
     @Test fun olderServersRequireExactNonblankOwnerName() {
-        assertTrue(rommCollectionBelongsToUser(7, "Anna", 0, "Anna"))
-        assertTrue(rommCollectionBelongsToUser(0, "Anna", 7, "Anna"))
-        assertTrue(rommCollectionBelongsToUser(0, "Anna", 0, "Anna"))
-        assertFalse(rommCollectionBelongsToUser(7, "Anna", 0, "anna"))
-        assertFalse(rommCollectionBelongsToUser(0, "Anna", 7, "anna"))
-        assertFalse(rommCollectionBelongsToUser(0, "", 0, ""))
-        assertFalse(rommCollectionBelongsToUser(7, "  ", 0, "  "))
-        assertFalse(rommCollectionBelongsToUser(0, "Anna", 0, "Anna "))
+        assertEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(7, "Anna", 0, "Anna"))
+        assertEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(0, "Anna", 7, "Anna"))
+        assertEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(0, "Anna", 0, "Anna"))
+        assertNotEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(7, "Anna", 0, "anna"))
+        assertNotEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(0, "Anna", 7, "anna"))
+        assertNotEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(0, "", 0, ""))
+        assertNotEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(7, "  ", 0, "  "))
+        assertNotEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(0, "Anna", 0, "Anna "))
+    }
+
+    @Test fun missingEvidenceIsDistinguishedFromVerifiedForeignOwnership() {
+        assertEquals(RommCollectionOwnership.UNKNOWN, rommCollectionOwnership(0, "", 0, ""))
+        assertEquals(RommCollectionOwnership.UNKNOWN, rommCollectionOwnership(1, "Anna", 0, ""))
+        assertEquals(RommCollectionOwnership.UNKNOWN, rommCollectionOwnership(-1, "Anna", 0, "Anna"))
+        assertEquals(RommCollectionOwnership.FOREIGN, rommCollectionOwnership(1, "Anna", 2, "Anna"))
+        assertEquals(RommCollectionOwnership.FOREIGN, rommCollectionOwnership(0, "Anna", 0, "anna"))
     }
 
     @Test fun malformedNegativeIdsCannotEstablishOwnership() {
-        assertFalse(rommCollectionBelongsToUser(-1, "Anna", -1, "Anna"))
-        assertFalse(rommCollectionBelongsToUser(-1, "Anna", 0, "Anna"))
-        assertFalse(rommCollectionBelongsToUser(0, "Anna", -1, "Anna"))
+        assertNotEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(-1, "Anna", -1, "Anna"))
+        assertNotEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(-1, "Anna", 0, "Anna"))
+        assertNotEquals(RommCollectionOwnership.OWNED, rommCollectionOwnership(0, "Anna", -1, "Anna"))
     }
 }
