@@ -89,6 +89,10 @@ class LiveTvInitialLoadPolicyTest {
         assertTrue(result == listOf(current, future, missing))
         assertSame(guide, mergeCachedNowProgrammes(guide, now, 200))
         assertSame(guide, mergeCachedNowProgrammes(guide, emptyList(), 150))
+        // A complete, recent guide can confirm that a channel has no current programme.
+        assertSame(guide, restoreCachedProgrammes(guide, now, 150, completeCurrentWindow = true))
+        assertTrue(restoreCachedProgrammes(emptyList(), now, 150, completeCurrentWindow = true).isEmpty())
+        assertTrue(restoreCachedProgrammes(guide, now, 150, completeCurrentWindow = false) == result)
         assertSame(missing, browseProgrammePair(result.filter { it.channelUuid == "b" }.sortedBy { it.startEpochSeconds }, 150).first)
     }
 

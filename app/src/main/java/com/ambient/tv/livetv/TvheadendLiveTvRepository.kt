@@ -29,11 +29,14 @@ class TvheadendLiveTvRepository(
         checkSource()
         return events.map { it.copy(sourceId = source.id) }
     }
-    internal suspend fun hasFreshCurrentGuide(now: Long): Boolean {
+    internal suspend fun cachedBrowseGuide(start: Long, hours: Int, now: Long): Pair<List<LiveTvProgramme>?, Boolean> {
         checkSource()
-        val fresh = delegate.hasFreshCurrentGuide(now)
+        val (events, fresh) = delegate.cachedBrowseGuide(start, hours, now)
+        val mapped = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            events?.map { it.copy(sourceId = source.id) }
+        }
         checkSource()
-        return fresh
+        return mapped to fresh
     }
     override suspend fun cachedGuideEvents(start: Long, hours: Int): List<LiveTvProgramme>? {
         checkSource(); return delegate.cachedGuideEvents(start, hours)?.map { it.copy(sourceId = source.id) }

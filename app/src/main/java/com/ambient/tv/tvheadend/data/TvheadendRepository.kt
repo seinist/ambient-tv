@@ -596,9 +596,14 @@ class TvheadendRepository @Inject constructor(
         saved.filter { it.isLive(now) }
     }
 
-    /** A recent complete index window is authoritative, including a confirmed empty result. */
-    internal suspend fun hasFreshCurrentGuide(now: Long): Boolean =
-        freshGuideWindow(diskScope(), now, now + 1, 15 * 60_000L)
+    /** Read rows and their freshness proof under the same EPG publication mutex. */
+    internal suspend fun cachedBrowseGuide(start: Long, hours: Int, now: Long): Pair<List<TvhEpgEvent>?, Boolean> =
+        epgPersistMutex.withLock {
+            val scope = diskScope()
+            val events = indexedEpgLocked(scope, start, start + hours * 3600L)
+            val fresh = events != null && freshGuideWindow(scope, now, now + 1, 15 * 60_000L)
+            if (currentGuideScope(scope)) events to fresh else null to false
+        }
 
     suspend fun cachedGuideEvents(start: Long, hours: Int): List<TvhEpgEvent>? =
         indexedEpg(diskScope(), start, start + hours * 3600L)
@@ -747,8 +752,15 @@ class TvheadendRepository @Inject constructor(
     private suspend fun indexedEpg(
         scope: String, from: Long, to: Long, channelId: String? = null, inclusiveBounds: Boolean = true,
     ): List<TvhEpgEvent>? = epgPersistMutex.withLock {
-        if (!currentGuideScope(scope)) return@withLock null
-        suspendResult {
+        indexedEpgLocked(scope, from, to, channelId, inclusiveBounds)
+    }
+
+    /** Caller holds epgPersistMutex. */
+    private suspend fun indexedEpgLocked(
+        scope: String, from: Long, to: Long, channelId: String? = null, inclusiveBounds: Boolean = true,
+    ): List<TvhEpgEvent>? {
+        if (!currentGuideScope(scope)) return null
+        return suspendResult {
             val existing = guideIndex.query(EPG_INDEX_OWNER, scope, from, to, channelId, inclusiveBounds)
             if (existing != null) existing else {
                 migrateGuideIfNeeded(scope)

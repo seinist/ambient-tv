@@ -360,12 +360,11 @@ class TvheadendViewModel @Inject constructor(
                     state.copy(dashboard = state.dashboard?.copy(events = nowPreview),
                         capabilities = state.capabilities.copy(guide = true))
                 }
-                val start = System.currentTimeMillis() / 1000L - 3600L
-                val guide = suspendResult { requestedRepository.cachedGuideEvents(start, 12) }.getOrNull()
                 val guideNow = System.currentTimeMillis() / 1000L
-                val completeCurrentWindow = guide != null && (requestedRepository as? TvheadendLiveTvRepository)?.let {
-                    suspendResult { it.hasFreshCurrentGuide(guideNow) }.getOrDefault(false)
-                } == true
+                val start = guideNow - 3600L
+                val (guide, completeCurrentWindow) = if (requestedRepository is TvheadendLiveTvRepository)
+                    suspendResult { requestedRepository.cachedBrowseGuide(start, 12, guideNow) }.getOrDefault(null to false)
+                else suspendResult { requestedRepository.cachedGuideEvents(start, 12) }.getOrNull() to false
                 val restored = guide?.let { indexed ->
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                         restoreCachedProgrammes(indexed, cachedNow, guideNow, completeCurrentWindow)

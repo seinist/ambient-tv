@@ -185,10 +185,12 @@ internal fun rememberLiveTvChannelListing(
     browseState: com.ambient.tv.livetv.LiveTvBrowseState? = null,
 ): LiveTvChannelListing {
     var now by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L * 60L) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(enabled) {
+        if (!enabled) return@LaunchedEffect
         while (true) {
-            delay(60_000)
-            now = System.currentTimeMillis() / 60_000L * 60L
+            val time = System.currentTimeMillis()
+            now = time / 60_000L * 60L
+            delay(60_000L - Math.floorMod(time, 60_000L))
         }
     }
     // Avoid deep equality comparisons of channel/EPG lists in both effects and snapshot writes.
@@ -213,5 +215,7 @@ internal fun rememberLiveTvChannelListing(
     val upToDate = answer != null &&
         answer.channels === channels && answer.events === events &&
         answer.options == options && answer.now == now
-    return if (enabled && !upToDate) current.copy(building = true) else current
+    // A retained projection may be hours old when a view reopens. Select live titles
+    // using the current clock immediately, even while the worker rebuilds focus slots.
+    return if (enabled && !upToDate) current.copy(now = now, building = true) else current
 }
