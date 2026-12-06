@@ -305,6 +305,7 @@ class YouTubePlayerViewModel @Inject constructor(@dagger.hilt.android.qualifiers
                     videoId = videoId,
                     isTrailer = isTrailer,
                     state = _uiState,
+                    accountCurrent = { engine.isPlaybackAccountCurrent(playback.accountStateVersion) },
                     loadMetadata = { engine.metadata(videoId) },
                     loadChannel = { detail ->
                         val channel = engine.channelOf(detail)
@@ -325,11 +326,16 @@ class YouTubePlayerViewModel @Inject constructor(@dagger.hilt.android.qualifiers
         }
     }
     fun toggleSubscription() {
+        val accountVersion = _uiState.value.playback?.accountStateVersion
+        if (!engine.isPlaybackAccountCurrent(accountVersion)) return
         val channel = _uiState.value.channel?.takeIf { it.subscribed != null } ?: return
         viewModelScope.launch {
+            if (!engine.isPlaybackAccountCurrent(accountVersion)) return@launch
             engine.toggleSubscription(channel) { subscribed ->
                 _uiState.update { current ->
-                    if (current.channel?.channelId == channel.channelId) current.copy(channel = current.channel.copy(subscribed = subscribed)) else current
+                    if (engine.isPlaybackAccountCurrent(accountVersion) &&
+                        current.playback?.accountStateVersion == accountVersion &&
+                        current.channel?.channelId == channel.channelId) current.copy(channel = current.channel.copy(subscribed = subscribed)) else current
                 }
             }
         }
