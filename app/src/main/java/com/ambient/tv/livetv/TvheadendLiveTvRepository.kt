@@ -116,11 +116,14 @@ class TvheadendLiveTvRepository(
                 checkSource()
                 val mapped = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { eventsForSource(events) }
                 checkSource()
+                rawPreviewEvents = events
+                previewEvents = mapped
                 publish(mapped)
             } },
             onBrowseEvents = onEvents?.let { publish -> { events ->
                 checkSource()
-                val mapped = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { eventsForSource(events) }
+                val mapped = previewEvents?.takeIf { rawPreviewEvents === events }
+                    ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { eventsForSource(events) }
                 checkSource()
                 rawPreviewEvents = events
                 previewEvents = mapped
