@@ -116,6 +116,7 @@ class SmartTubeEngine @Inject constructor(
     private val playbackWarmupRequested = java.util.concurrent.atomic.AtomicBoolean(false)
     private val localPlaybackWarmupRequested = java.util.concurrent.atomic.AtomicBoolean(false)
     private val transportWarmups = ConcurrentHashMap.newKeySet<String>()
+    private val localCandidateSlot = Mutex()
     private val backgroundScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     private val metadataInflight = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<Result<YouTubeMetadata>?>>()
     /** Subscription changes of this session; cached metadata still carries the state it was loaded with. */
@@ -147,11 +148,12 @@ class SmartTubeEngine @Inject constructor(
                     val started = System.nanoTime()
                     val native = kotlinx.coroutines.coroutineScope {
                         val codecs = async { YouTubeDeviceVideo.warmup() }
-                        val mpv = com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable
-                        val useRelay = appPreferences.playbackBackendKey == "vlc" || mpv
-                        if (useRelay) YouTubeStreamRelay.warmup()
+                        val default = com.ambient.tv.ui.player.sourceAutoDefaultRenderer("youtube", appPreferences.playbackBackendKey)
+                        val renderer = com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(
+                            if (default == "auto") "mpv" else default)
+                        warmSelectedTransport(renderer, 0L)
                         codecs.await()
-                        useRelay
+                        renderer != com.ambient.tv.ui.player.backend.PlaybackBackend.MEDIA3
                     }
                     com.ambient.tv.ui.player.logPlaybackStartup("youtube", "local_warmup", started, "native=$native")
                 }.onFailure {
@@ -185,8 +187,39 @@ class SmartTubeEngine @Inject constructor(
         }
     }
 
+    /**
+     * Local-only preparation for stable focus, an opened detail page or a known next item.
+     * No /player or watch-next requests, signed URL cache, account access or decoder allocation.
+     * One speculative local candidate at a time; a real playback never acquires this slot.
+     */
+    internal suspend fun prepareLocalPlaybackCandidate(videoId: String, isLive: Boolean = false, isTrailer: Boolean = false) {
+        if (!available || videoId.isBlank() || youtubeChannelIdOf(videoId) != null) return
+        withContext(Dispatchers.IO) {
+            if (!localCandidateSlot.tryLock()) return@withContext
+            try {
+                ensureActive()
+                val route = if (isTrailer) com.ambient.tv.ui.navigation.Destinations.trailerPlayer(videoId)
+                    else com.ambient.tv.ui.navigation.Destinations.youtubePlayer(videoId)
+                val metadata = com.ambient.tv.ui.player.PlaybackMetadata(route, "", source = "youtube",
+                    mediaId = videoId, isLive = isLive, isTrailer = isTrailer)
+                val renderer = com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(
+                    com.ambient.tv.ui.player.preferredYouTubePlaybackRenderer(context, appPreferences.playbackBackendKey, metadata))
+                ensureActive()
+                // Unknown width can change the eventual renderer. This is only a reusable warmup,
+                // never a persisted or authoritative renderer choice.
+                warmSelectedTransport(renderer, 0L)
+            } finally {
+                localCandidateSlot.unlock()
+            }
+        }
+    }
+
     /** Only reusable process resources; a selected source never causes an extra CDN request. */
     private fun requestSelectedTransportWarmup(renderer: com.ambient.tv.ui.player.backend.PlaybackBackend, trace: Long) {
+        backgroundScope.launch { warmSelectedTransport(renderer, trace) }
+    }
+
+    private fun warmSelectedTransport(renderer: com.ambient.tv.ui.player.backend.PlaybackBackend, trace: Long) {
         val media3 = renderer == com.ambient.tv.ui.player.backend.PlaybackBackend.MEDIA3
         val network = appPreferences.youtubeNetworkEngine.takeIf { it in com.ambient.tv.ui.player.MEDIA3_NETWORK_ENGINES }
             ?: com.ambient.tv.ui.player.MEDIA3_NETWORK_OKHTTP
@@ -194,20 +227,18 @@ class SmartTubeEngine @Inject constructor(
         if (media3 && network == com.ambient.tv.ui.player.MEDIA3_NETWORK_DEFAULT) return
         val key = if (media3) "media3:$network" else "native-relay"
         if (!transportWarmups.add(key)) return
-        backgroundScope.launch {
-            val started = System.nanoTime()
-            try {
-                if (media3) com.ambient.tv.ui.player.PlaybackEngineFactory.warmupYouTubeTransport(context, network)
-                else YouTubeStreamRelay.warmup()
-                com.ambient.tv.ui.player.logPlaybackStartup("youtube", "transport_warmup", trace,
-                    "renderer_selected=${renderer.key} stage_ms=${(System.nanoTime() - started) / 1_000_000}")
-            } catch (cancelled: CancellationException) {
-                transportWarmups.remove(key)
-                throw cancelled
-            } catch (error: Exception) {
-                transportWarmups.remove(key)
-                Timber.d(error, "SmartTube local transport warmup failed")
-            }
+        val started = System.nanoTime()
+        try {
+            if (media3) com.ambient.tv.ui.player.PlaybackEngineFactory.warmupYouTubeTransport(context, network)
+            else YouTubeStreamRelay.warmup()
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "transport_warmup", trace.takeIf { it != 0L } ?: started,
+                "renderer_selected=${renderer.key} stage_ms=${(System.nanoTime() - started) / 1_000_000}")
+        } catch (cancelled: CancellationException) {
+            transportWarmups.remove(key)
+            throw cancelled
+        } catch (error: Exception) {
+            transportWarmups.remove(key)
+            Timber.d(error, "SmartTube local transport warmup failed")
         }
     }
 
