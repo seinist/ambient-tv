@@ -16,6 +16,7 @@ import com.ambient.tv.games.library.GameLibraryFolder
 import com.ambient.tv.games.library.GameLibraryQuery
 import com.ambient.tv.games.library.GameLibraryRepository
 import com.ambient.tv.games.library.interruptibleCatalogRead
+import com.ambient.tv.games.library.collectCatalogSelections
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.games.metadata.GameMetadataRepository
@@ -32,9 +33,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -184,14 +182,15 @@ class GameLibraryViewModel @Inject constructor(
                         it.copy(sort = library.sortKey(), descending = library.sortDescending()), library.titleStyle(), refresh),
                     library.viewStyle(it.section), library.gridColumns(it.section), library.listRows(),
                 ) }
-            }.filterNotNull().distinctUntilChanged().conflate().collect { request ->
+            }.collectCatalogSelections({ it.read.query to it.read.titleStyle }) { request ->
                 try { reload(request) }
                 catch (error: Exception) {
                     // Only this model's own cancellation ends the collector. Any other
                     // CancellationException is a failed read: ending here would leave the page
                     // on "Loading" without chips until a new screen is created.
                     if (error is CancellationException) currentCoroutineContext().ensureActive()
-                    if (selection.value?.copy(sort = library.sortKey(), descending = library.sortDescending()) != request.read.query) return@collect
+                    if (selection.value?.copy(sort = library.sortKey(), descending = library.sortDescending()) != request.read.query ||
+                        library.titleStyle() != request.read.titleStyle) return@collectCatalogSelections
                     val message = gameOperationError(context, error, R.string.game_error_library)
                     val previousReadError = libraryReadError
                     var published = false
@@ -208,12 +207,13 @@ class GameLibraryViewModel @Inject constructor(
 
     private suspend fun reload(request: LibraryRequest) {
         val games = loadedGames?.takeIf { it.first == request.read }?.second
-            ?: interruptibleCatalogRead { library.games(request.read.query) }
+            ?: library.browseGames(request.read.query)
         val systemsRevision = request.read.revision.copy(overrides = "")
         val systems = loadedSystems?.takeIf { it.first == systemsRevision }?.second
             ?: interruptibleCatalogRead { library.systemIds() }
-        // Complete one query and conflate pending artwork revisions rather than cancelling
-        // every read. Never publish data for a category/search/sort that is no longer selected.
+        // Conflate same-selection artwork revisions; obsolete section/search/sort reads are cancelled.
+        // Never publish data for a category/search/sort that is no longer selected.
+        currentCoroutineContext().ensureActive()
         val current = selection.value?.copy(sort = library.sortKey(), descending = library.sortDescending())
         if (current != request.read.query || library.titleStyle() != request.read.titleStyle) return
         val sameSelection = loadedGames?.first?.let {

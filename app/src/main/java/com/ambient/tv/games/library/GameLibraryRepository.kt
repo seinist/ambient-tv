@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.os.CancellationSignal
 import com.ambient.tv.data.files.FileAccess
 import com.ambient.tv.data.files.GameScanFileSession
 import com.ambient.tv.data.files.FileEntry
@@ -716,14 +717,22 @@ class GameLibraryRepository @Inject constructor(
     }
 
     /** Query the offline display index; no file open, listing or Wake-on-LAN is involved. */
-    fun games(query: GameLibraryQuery = GameLibraryQuery()): List<LibraryGame> = queryLock.withCatalogReadLock {
+    fun games(query: GameLibraryQuery = GameLibraryQuery()): List<LibraryGame> = games(query, null)
+
+    internal suspend fun browseGames(query: GameLibraryQuery): List<LibraryGame> =
+        cancellableCatalogQuery { signal -> games(query, signal) }
+
+    private fun games(query: GameLibraryQuery, signal: CancellationSignal?): List<LibraryGame> = queryLock.withCatalogReadLock {
+        signal?.throwIfCanceled()
         ensureQueryIndex()
+        signal?.throwIfCanceled()
         val sql = gameLibrarySql(query, titleStyle())
         queryExecutions.incrementAndGet()
-        db.readableDatabase.rawQuery(sql.sql, sql.args).use { rows ->
+        db.readableDatabase.rawQuery(sql.sql, sql.args, signal).use { rows ->
             buildList {
                 while (rows.moveToNext()) {
                     if (Thread.interrupted()) throw InterruptedException()
+                    signal?.throwIfCanceled()
                     add(LibraryGame(
                         folderId = rows.getString(0), fileId = rows.getString(1),
                         sourceId = rows.getString(2), path = rows.getString(3), filename = rows.getString(4),
