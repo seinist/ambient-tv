@@ -142,6 +142,54 @@ class GameLibraryRepositoryQueryTest {
                 if (favorite) 1 else 0, played, manual, verified, 2, 7, "12345678", 1))
     }
 
+    @Test fun versionTwelveAddsLookupIndexesWithoutRebuildingTheProjection() {
+        seed("shared", folder = "root", favorite = true)
+        seed("shared", folder = "snes", favorite = true)
+        seed("second")
+        val before = repository().games()
+        val signature = raw().use { db ->
+            val saved = GameLibraryQueryIndex.signature(db)
+            db.execSQL("DROP INDEX game_entries_file")
+            db.execSQL("DROP INDEX game_entries_source_path")
+            db.execSQL("CREATE INDEX game_entries_source ON game_entries(source_id)")
+            db.version = 12
+            saved
+        }
+        val library = repository()
+        assertEquals(before, library.games())
+        raw().use { db ->
+            assertEquals(13, db.version)
+            assertEquals(signature, GameLibraryQueryIndex.signature(db))
+            val indexes = db.rawQuery("PRAGMA index_list(game_entries)", null).use { rows ->
+                buildSet { while (rows.moveToNext()) add(rows.getString(1)) }
+            }
+            assertTrue("game_entries_file" in indexes)
+            assertTrue("game_entries_source_path" in indexes)
+            assertFalse("game_entries_source" in indexes)
+            fun plan(sql: String, args: Array<String>) =
+                db.rawQuery("EXPLAIN QUERY PLAN $sql", args).use { rows ->
+                    buildList { while (rows.moveToNext()) add(rows.getString(3)) }.joinToString(" ")
+                }
+            assertTrue(plan("SELECT folder_id FROM game_entries WHERE file_id=?",
+                arrayOf("shared")).contains("game_entries_file"))
+            assertTrue(plan("SELECT DISTINCT file_id FROM game_entries WHERE source_id=? AND path=?",
+                arrayOf("nas", "Games/SNES/shared.sfc")).contains("game_entries_source_path"))
+            db.rawQuery("SELECT folder_id FROM game_entries WHERE file_id=? ORDER BY folder_id",
+                arrayOf("shared")).use { rows ->
+                val memberships = buildList { while (rows.moveToNext()) add(rows.getString(0)) }
+                assertEquals(listOf("root", "snes"), memberships)
+            }
+        }
+        library.setFavorite("shared", false)
+        raw().use { db ->
+            db.rawQuery("SELECT favorite FROM game_entries WHERE file_id=?",
+                arrayOf("shared")).use { rows ->
+                assertEquals(2, rows.count)
+                while (rows.moveToNext()) assertEquals(0, rows.getInt(0))
+            }
+        }
+    }
+
     @Test fun duplicateFolderShowsExistingAssignmentInsteadOfSuggestingRetry() {
         val library = repository()
         val error = runCatching { library.addFolder(files.sources().single(), root.path, root.systemId) }
@@ -218,7 +266,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(listOf("other"), library.games(GameLibraryQuery(section = "gba")).map { it.fileId })
         assertTrue(library.games(GameLibraryQuery(section = "favorites")).isEmpty())
         raw().use { db ->
-            assertEquals(12, db.version)
+            assertEquals(13, db.version)
             db.rawQuery("SELECT revision FROM game_dat_versions WHERE system_id='snes'", null).use {
                 assertTrue(it.moveToFirst()); assertEquals(7L, it.getLong(0))
             }
@@ -312,7 +360,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(listOf("Verified DAT name"), library.searchDatTitles("snes", "verified_datname"))
         assertTrue(library.searchDatTitles("gba", "verified").isEmpty())
         raw().use { db ->
-            assertEquals(12, db.version)
+            assertEquals(13, db.version)
             db.rawQuery("SELECT search_title FROM game_dat_entries", null).use { rows ->
                 assertTrue(rows.moveToFirst())
                 assertEquals("verifieddatname", rows.getString(0))
@@ -627,7 +675,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals("Super Mario World (USA)", oldLibrary.game("automatic")!!.verifiedTitle)
         assertEquals("INTERNAL NAME", oldLibrary.game("automatic")!!.title)
         raw().use { db ->
-            assertEquals(12, db.version)
+            assertEquals(13, db.version)
             // Reproduce the persisted display policy from the release before this repair.
             GameLibraryQueryIndex.signature(db, gameQueryDigest(listOf("3",
                 prefs.getString("game_library_folders", "[]").orEmpty(),
@@ -1511,7 +1559,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals("Online title", library.game("one")!!.title)
         assertEquals(1995, library.game("one")!!.metadataYear)
         assertEquals("Full description", library.metadata("one")!!.summary)
-        raw().use { assertEquals(11, it.version) }
+        raw().use { assertEquals(13, it.version) }
     }
 
     @Test fun metadataLocksAndCanonicalIdentitySurviveTitleAndFavoriteEdits() {
@@ -1618,7 +1666,7 @@ class GameLibraryRepositoryQueryTest {
         val revision = library.revisions.value
         assertEquals(0, library.backfillCoverGeometry { error("An already checked cover must not be reopened") })
         assertEquals(revision, library.revisions.value)
-        raw().use { assertEquals(11, it.version) }
+        raw().use { assertEquals(13, it.version) }
     }
 
     private fun pendingGeometry(fileId: String) = raw().use { db ->
