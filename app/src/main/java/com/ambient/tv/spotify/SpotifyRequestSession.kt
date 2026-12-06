@@ -31,12 +31,8 @@ internal suspend fun <T> spotifyRequest(
     while (true) {
         currentCoroutineContext().ensureActive()
         requireCurrent(access)
-        try {
-            val result = block(access.token)
-            currentCoroutineContext().ensureActive()
-            requireCurrent(access)
-            publish(access, result)
-            return result
+        val result = try {
+            block(access.token)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -59,6 +55,12 @@ internal suspend fun <T> spotifyRequest(
                 }
                 else -> throw error
             }
+            continue
         }
+        // Publication is not a transport attempt. An error here must never replay a write.
+        currentCoroutineContext().ensureActive()
+        requireCurrent(access)
+        publish(access, result)
+        return result
     }
 }

@@ -147,6 +147,23 @@ class SpotifyRequestSessionTest {
         assertEquals(listOf(1L to "answer"), published)
     }
 
+    @Test fun publicationFailureNeverReplaysCompletedTransport() = runBlocking {
+        var attempts = 0
+        var refreshes = 0
+        val error = runCatching {
+            spotifyRequest(SpotifyAccessLease(1, 0, "old"), true, {}, {
+                refreshes++
+                SpotifyAccessLease(1, 1, "new")
+            }, publish = { _, _ -> throw failure(401) }) {
+                attempts++
+                "answer"
+            }
+        }.exceptionOrNull()
+        assertTrue(error is SpotifyApiException)
+        assertEquals(1, attempts)
+        assertEquals(0, refreshes)
+    }
+
     @Test fun cancellationDuringBackoffOrRequestNeverContinues() = runBlocking {
         supervisorScope {
             for (inBackoff in listOf(true, false)) {
