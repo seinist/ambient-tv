@@ -110,6 +110,43 @@ class SpotifyRequestSessionTest {
         assertTrue(writeError is SpotifyApiException)
     }
 
+    @Test fun publicationRechecksAccountAfterTransportSuccess() = runBlocking {
+        var generation = 1L
+        var checks = 0
+        var publications = 0
+        var attempts = 0
+        val error = runCatching {
+            spotifyRequest(SpotifyAccessLease(1, 0, "old"), true, {
+                if (it.generation != generation) throw CancellationException("replaced")
+                if (++checks == 2) generation++
+            }, { error("must not refresh") }, publish = { lease, _ ->
+                if (lease.generation != generation) throw CancellationException("replaced")
+                publications++
+            }) {
+                attempts++
+                "old answer"
+            }
+        }.exceptionOrNull()
+        assertTrue(error is CancellationException)
+        assertEquals(0, publications)
+        assertEquals(1, attempts)
+    }
+
+    @Test fun publicationUsesRefreshedLeaseExactlyOnce() = runBlocking {
+        var calls = 0
+        val published = mutableListOf<Pair<Long, String>>()
+        val result = spotifyRequest(SpotifyAccessLease(1, 0, "old"), false, {},
+            { SpotifyAccessLease(1, 1, "new") },
+            publish = { lease, value -> published += lease.revision to value }) { token ->
+            calls++
+            if (token == "old") throw failure(401)
+            "answer"
+        }
+        assertEquals("answer", result)
+        assertEquals(2, calls)
+        assertEquals(listOf(1L to "answer"), published)
+    }
+
     @Test fun cancellationDuringBackoffOrRequestNeverContinues() = runBlocking {
         supervisorScope {
             for (inBackoff in listOf(true, false)) {

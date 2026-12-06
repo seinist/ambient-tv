@@ -22,6 +22,7 @@ internal suspend fun <T> spotifyRequest(
     requireCurrent: (SpotifyAccessLease) -> Unit,
     refresh: suspend (SpotifyAccessLease) -> SpotifyAccessLease,
     wait: (suspend (Long) -> Unit)? = null,
+    publish: (SpotifyAccessLease, T) -> Unit = { _, _ -> },
     block: suspend (String) -> T,
 ): T {
     var access = initial
@@ -34,6 +35,7 @@ internal suspend fun <T> spotifyRequest(
             val result = block(access.token)
             currentCoroutineContext().ensureActive()
             requireCurrent(access)
+            publish(access, result)
             return result
         } catch (cancelled: CancellationException) {
             throw cancelled

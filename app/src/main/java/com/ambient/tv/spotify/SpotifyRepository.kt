@@ -381,13 +381,14 @@ class SpotifyRepository @Inject constructor(
     fun refreshQueue() {
         scope.launch {
             val track = engine.state.value.current?.let { it.id to it.name }
-            suspendResult { spotifyRead { token -> api.queue(token) } }
-                .onSuccess { queue ->
+            suspendResult {
+                spotifyRead(publish = { queue ->
                     val latest = engine.state.value
                     if (latest.connected && track != null && latest.current?.let { it.id to it.name } == track) {
                         webPlayback.update { it.copy(queue = queue) }
                     }
-                }
+                }) { token -> api.queue(token) }
+            }
         }
     }
 
@@ -499,41 +500,51 @@ class SpotifyRepository @Inject constructor(
     }
 
     fun seek(ms: Long) = webCommand("seek", R.string.spotify_seek_failed) {
-        spotifyWrite { token -> api.seek(token, ms, requirePlaybackDevice(token)) }
-        webPlayback.update { it.copy(positionMs = ms.coerceAtLeast(0)) }
+        spotifyWrite(publish = { webPlayback.update { it.copy(positionMs = ms.coerceAtLeast(0)) } }) {
+            token -> api.seek(token, ms, requirePlaybackDevice(token))
+        }
     }
 
     fun setVolume(value: Int) = webCommand("volume", R.string.spotify_volume_failed) {
         val normalized = value.coerceIn(0, 100)
-        spotifyWrite { token -> api.volume(token, normalized, requirePlaybackDevice(token)) }
-        webPlayback.update { it.copy(volume = normalized) }
+        spotifyWrite(publish = { webPlayback.update { it.copy(volume = normalized) } }) {
+            token -> api.volume(token, normalized, requirePlaybackDevice(token))
+        }
     }
 
     fun setShuffle(enabled: Boolean) = webCommand("shuffle", R.string.spotify_shuffle_failed) {
-        spotifyWrite { token -> api.shuffle(token, enabled, requirePlaybackDevice(token)) }
-        webPlayback.update { it.copy(shuffle = enabled) }
+        spotifyWrite(publish = { webPlayback.update { it.copy(shuffle = enabled) } }) {
+            token -> api.shuffle(token, enabled, requirePlaybackDevice(token))
+        }
     }
 
     fun setRepeatMode(mode: Int) = webCommand("repeat", R.string.spotify_repeat_failed) {
         val normalized = mode.coerceIn(0, 2)
-        spotifyWrite { token -> api.repeat(token, normalized, requirePlaybackDevice(token)) }
-        webPlayback.update { it.copy(repeatMode = normalized) }
+        spotifyWrite(publish = { webPlayback.update { it.copy(repeatMode = normalized) } }) {
+            token -> api.repeat(token, normalized, requirePlaybackDevice(token))
+        }
     }
 
     fun setAudioReactiveVisualsEnabled(enabled: Boolean): Boolean = engine.setPcmTapEnabled(enabled)
 
-    private suspend fun <T> spotifyWrite(block: suspend (String) -> T): T =
-        spotifyRequest(auth.validAccessToken(), allowRateRetry = false,
-            auth::requireCurrent, auth::refreshAfterUnauthorized, block = block)
+    private suspend fun <T> spotifyWrite(
+        publish: (T) -> Unit = {},
+        block: suspend (String) -> T,
+    ): T = spotifyRequest(auth.validAccessToken(), allowRateRetry = false,
+        auth::requireCurrent, auth::refreshAfterUnauthorized,
+        publish = { access, result -> auth.publishCurrent(access, result, publish) }, block = block)
 
-    private suspend fun <T> spotifyRead(block: suspend (String) -> T): T =
-        spotifyRequest(auth.validAccessToken(), allowRateRetry = true,
-            auth::requireCurrent, auth::refreshAfterUnauthorized, block = block)
+    private suspend fun <T> spotifyRead(
+        publish: (T) -> Unit = {},
+        block: suspend (String) -> T,
+    ): T = spotifyRequest(auth.validAccessToken(), allowRateRetry = true,
+        auth::requireCurrent, auth::refreshAfterUnauthorized,
+        publish = { access, result -> auth.publishCurrent(access, result, publish) }, block = block)
 
     fun refreshPlaybackState() {
         scope.launch {
-            suspendResult { spotifyRead { token -> api.currentPlayback(token) } }
-                .onSuccess { remote ->
+            suspendResult {
+                spotifyRead(publish = { remote ->
                     if (remote != null) {
                         webPlayback.update { current ->
                             current.copy(
@@ -546,7 +557,8 @@ class SpotifyRepository @Inject constructor(
                             )
                         }
                     }
-                }
+                }) { token -> api.currentPlayback(token) }
+            }
         }
     }
 
@@ -558,7 +570,7 @@ class SpotifyRepository @Inject constructor(
         error(context.getString(R.string.spotify_device_not_visible, prefs.spotifyDeviceName))
     }
 
-    suspend fun home(): List<SpotifyBrowseItem> = spotifyRead(api::home)
+    suspend fun home(): List<SpotifyBrowseItem> = spotifyRead(block = api::home)
     suspend fun search(query: String): List<SpotifyBrowseItem> = spotifyRead { token -> api.search(token, query) }
     suspend fun librarySection(section: String): List<SpotifyBrowseItem> = spotifyRead { token -> api.librarySection(token, section) }
     suspend fun album(id: String): SpotifyAlbum = spotifyRead { token -> api.album(token, id) }

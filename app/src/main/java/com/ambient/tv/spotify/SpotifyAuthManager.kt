@@ -274,6 +274,11 @@ class SpotifyAuthManager @Inject constructor(
         inSession(access.generation) { Unit }
     }
 
+    /** Serialize immediate repository state publication with logout and account replacement. */
+    internal fun <T> publishCurrent(access: SpotifyAccessLease, value: T, publish: (T) -> Unit) {
+        inSession(access.generation) { publish(value) }
+    }
+
     internal suspend fun validAccessToken(generation: Long = sessionGeneration): SpotifyAccessLease =
         withContext(Dispatchers.IO) {
             tokenMutex.withLock {
@@ -393,6 +398,7 @@ class SpotifyAuthManager @Inject constructor(
         val request = Request.Builder().url("https://accounts.spotify.com/api/token").post(body).build()
         client.newCall(request).execute().use { response ->
             val raw = response.body.string().orEmpty()
+            currentCoroutineContext().ensureActive()
             if (!response.isSuccessful) {
                 if (spotifyRefreshFailureEndsSession(response.code, oauthErrorCode(raw))) inSession(generation) { logout() }
                 error(appContext.getString(
