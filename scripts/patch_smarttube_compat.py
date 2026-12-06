@@ -1275,8 +1275,12 @@ def patch_auth_header_snapshots(msc: Path, check: bool) -> list[Path]:
     }
 
     public synchronized void reloadStoredAccounts() {
+        boolean replacingAccountState = mInitialAccountRestoreDone;
         mAccountManager.init();
         mInitialAccountRestoreDone = true;
+        if (replacingAccountState) {
+            com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.resetClient();
+        }
     }
 
     public void checkAuth() {"""),
