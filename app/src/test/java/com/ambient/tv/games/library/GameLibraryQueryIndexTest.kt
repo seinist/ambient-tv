@@ -37,11 +37,37 @@ class GameLibraryQueryIndexTest {
         GameLibraryQueryIndex.put(db, game, game.systemId)
     }
 
-    private fun names(query: GameLibraryQuery, style: String = "auto"): List<String> {
-        val sql = gameLibrarySql(query, style)
+    private fun names(query: GameLibraryQuery, style: String = "auto", mask: GameSearchMask? = null): List<String> {
+        val sql = gameLibrarySql(query, style, searchMask = mask)
         return db.rawQuery(sql.sql, sql.args).use { rows -> buildList {
             while (rows.moveToNext()) add(rows.getString(6))
         } }
+    }
+
+    @Test fun searchMaskIsOnlyACandidateAndUnknownRowsRemainSearchable() {
+        val fixtures = listOf("100%_done's", "Mario World", "Mario elsewhere", "Ärger Mario",
+            "Σigma", "Hidden Europe", "𐐨abc", "ab", "x y z", "Mario%_Mario")
+        fixtures.forEachIndexed { index, title -> insert(game(index.toString(), title, favorite = index % 2 == 0, played = index.toLong())) }
+        db.execSQL("UPDATE game_query SET search_mask_low=NULL,search_mask_high=NULL WHERE file_id='1'")
+        val searches = fixtures + listOf("mario", "%_d", "Europe", "𐐨ab", "xyz", "rio", "a%_", "not present")
+        for (section in listOf("all", "favorites", "recent", "snes"))
+            for (style in listOf("auto", "internal", "filename"))
+                for (sort in listOf("name", "system", "recent"))
+                    for (descending in listOf(false, true)) for (search in searches) {
+                        val query = GameLibraryQuery(section = section, sort = sort, descending = descending, search = search)
+                        val mask = GameSearchMask.forSearch(gameSearchKey(search))
+                        assertEquals(names(query, style), names(query, style, mask))
+                    }
+        assertEquals(1, GameLibraryQueryIndex.backfillSearchMasks(db))
+        assertEquals(0, GameLibraryQueryIndex.backfillSearchMasks(db))
+        // Direct repair invalidates any stale signature, even if the old mask had no shared bits.
+        db.execSQL("UPDATE game_query SET search_auto='new needle' WHERE file_id='2'")
+        val query = GameLibraryQuery(search = "new needle")
+        assertEquals(names(query), names(query, mask = GameSearchMask.forSearch(gameSearchKey(query.search))))
+        assertEquals(1, GameLibraryQueryIndex.backfillSearchMasks(db))
+        assertEquals(names(query), names(query, mask = GameSearchMask.forSearch(gameSearchKey(query.search))))
+        db.delete("game_query", "file_id=?", arrayOf("2"))
+        assertTrue(names(query, mask = GameSearchMask.forSearch(gameSearchKey(query.search))).isEmpty())
     }
 
     @Test fun sqliteFilteringOrderingAndLimitMatchTheRequest() {

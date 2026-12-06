@@ -218,7 +218,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(listOf("other"), library.games(GameLibraryQuery(section = "gba")).map { it.fileId })
         assertTrue(library.games(GameLibraryQuery(section = "favorites")).isEmpty())
         raw().use { db ->
-            assertEquals(11, db.version)
+            assertEquals(12, db.version)
             db.rawQuery("SELECT revision FROM game_dat_versions WHERE system_id='snes'", null).use {
                 assertTrue(it.moveToFirst()); assertEquals(7L, it.getLong(0))
             }
@@ -264,7 +264,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(listOf("Verified DAT name"), library.searchDatTitles("snes", "verified_datname"))
         assertTrue(library.searchDatTitles("gba", "verified").isEmpty())
         raw().use { db ->
-            assertEquals(11, db.version)
+            assertEquals(12, db.version)
             db.rawQuery("SELECT search_title FROM game_dat_entries", null).use { rows ->
                 assertTrue(rows.moveToFirst())
                 assertEquals("verifieddatname", rows.getString(0))
@@ -579,7 +579,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals("Super Mario World (USA)", oldLibrary.game("automatic")!!.verifiedTitle)
         assertEquals("INTERNAL NAME", oldLibrary.game("automatic")!!.title)
         raw().use { db ->
-            assertEquals(11, db.version)
+            assertEquals(12, db.version)
             // Reproduce the persisted display policy from the release before this repair.
             GameLibraryQueryIndex.signature(db, gameQueryDigest(listOf("3",
                 prefs.getString("game_library_folders", "[]").orEmpty(),

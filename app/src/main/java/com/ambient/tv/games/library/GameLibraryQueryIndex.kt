@@ -2,6 +2,7 @@ package com.ambient.tv.games.library
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
+import android.os.CancellationSignal
 
 /**
  * Rebuildable display projection of the ROM index and portable choices. No ROM, credential or
@@ -22,7 +23,9 @@ internal object GameLibraryQueryIndex {
             search_auto TEXT NOT NULL,search_internal TEXT NOT NULL,search_filename TEXT NOT NULL,
             search_filename_raw TEXT NOT NULL,projection_stamp TEXT NOT NULL,
             metadata_title TEXT,metadata_year INTEGER,cover_path TEXT,backdrop_path TEXT,
-            cover_width INTEGER,cover_height INTEGER,metadata_region TEXT,metadata_platform TEXT)""")
+            cover_width INTEGER,cover_height INTEGER,metadata_region TEXT,metadata_platform TEXT,
+            search_mask_low INTEGER,search_mask_high INTEGER)""")
+        createSearchMaskIndex(db)
         // Most browsing uses automatic titles. Avoid nine copies of every title/file id in
         // secondary indexes; uncommon internal/filename sorting stays in SQLite.
         db.execSQL("CREATE INDEX game_query_title_auto ON game_query(sort_auto,file_id)")
@@ -32,6 +35,71 @@ internal object GameLibraryQueryIndex {
         db.execSQL("CREATE TABLE game_query_metadata (id INTEGER NOT NULL PRIMARY KEY CHECK(id=1),signature TEXT NOT NULL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS game_entries_file ON game_entries(file_id)")
         db.execSQL("CREATE INDEX IF NOT EXISTS game_entries_source_path ON game_entries(source_id,path)")
+    }
+
+    /** Existing projections remain usable; NULL signatures always pass exact verification. */
+    fun addSearchMasks(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE game_query ADD COLUMN search_mask_low INTEGER")
+        db.execSQL("ALTER TABLE game_query ADD COLUMN search_mask_high INTEGER")
+        createSearchMaskIndex(db)
+    }
+
+    private fun createSearchMaskIndex(db: SQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS ${GameSearchMask.INDEX} ON game_query(search_mask_low,search_mask_high)")
+        // All normal projection writes replace the whole row. A direct search-key UPDATE
+        // (repair or migration) must never leave a stale signature that excludes a match.
+        db.execSQL("""CREATE TRIGGER IF NOT EXISTS game_query_invalidate_search_mask
+            AFTER UPDATE OF search_auto,search_internal,search_filename,search_filename_raw ON game_query
+            BEGIN UPDATE game_query SET search_mask_low=NULL,search_mask_high=NULL WHERE rowid=NEW.rowid; END""")
+    }
+
+    /**
+     * The old order index remains preferable for small, bounded and selective-section reads.
+     * Probe the narrow covering index first and avoid a large temporary candidate set.
+     * All of this runs under the same catalog ownership as the subsequent exact query.
+     */
+    fun searchMask(db: SQLiteDatabase, query: GameLibraryQuery, signal: CancellationSignal?): GameSearchMask? {
+        if (query.section != "all" || query.limit != null || query.fileId != null ||
+            query.folderId != null || query.afterFileId != null || query.search.isBlank()) return null
+        val mask = GameSearchMask.forSearch(gameSearchKey(query.search)) ?: return null
+        val total = db.rawQuery("SELECT COUNT(*) FROM game_query", null, signal).use {
+            it.moveToFirst(); it.getLong(0)
+        }
+        val cap = gameSearchCandidateLimit(total)
+        if (cap == 0) return null
+        val candidates = db.rawQuery(
+            "SELECT COUNT(*) FROM (${GameSearchMask.CANDIDATES} LIMIT ${cap + 1})",
+            mask.arguments(), signal,
+        ).use { it.moveToFirst(); it.getInt(0) }
+        return mask.takeIf { candidates <= cap }
+    }
+
+    /** At most one small transaction; callers yield admission/ownership between batches. */
+    fun backfillSearchMasks(db: SQLiteDatabase, batchSize: Int = 128): Int {
+        require(batchSize in 1..128)
+        db.beginTransaction()
+        try {
+            val rows = db.rawQuery("""SELECT rowid,search_auto,search_internal,search_filename,search_filename_raw
+                FROM game_query WHERE search_mask_low IS NULL LIMIT $batchSize""", null).use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) {
+                        add(cursor.getLong(0) to GameSearchMask.fromKeys(
+                            cursor.getString(1), cursor.getString(2), cursor.getString(3), cursor.getString(4),
+                        ))
+                    }
+                }
+            }
+            db.compileStatement("UPDATE game_query SET search_mask_low=?,search_mask_high=? WHERE rowid=?").use { update ->
+                for ((id, mask) in rows) {
+                    update.bindLong(1, mask.low)
+                    update.bindLong(2, mask.high)
+                    update.bindLong(3, id)
+                    update.executeUpdateDelete()
+                }
+            }
+            db.setTransactionSuccessful()
+            return rows.size
+        } finally { db.endTransaction() }
     }
 
     fun addMetadataColumns(db: SQLiteDatabase) {
@@ -96,7 +164,7 @@ internal object GameLibraryQueryIndex {
             stampField(game.metadataRegion), stampField(game.metadataPlatform)) + sourceTitles.values + titles.values)
         if (checkExisting && db.rawQuery("SELECT projection_stamp FROM game_query WHERE file_id=?",
                 arrayOf(game.fileId)).use { it.moveToFirst() && it.getString(0) == stamp }) return
-        val values = ContentValues(27).apply {
+        val values = ContentValues(29).apply {
             put("file_id", game.fileId)
             put("folder_id", game.folderId)
             put("system_id", game.systemId)
@@ -123,6 +191,10 @@ internal object GameLibraryQueryIndex {
             if (game.coverHeight == null) putNull("cover_height") else put("cover_height", game.coverHeight)
             put("metadata_region", game.metadataRegion)
             put("metadata_platform", game.metadataPlatform)
+            val mask = GameSearchMask.fromKeys(getAsString("search_auto"), getAsString("search_internal"),
+                getAsString("search_filename"), getAsString("search_filename_raw"))
+            put("search_mask_low", mask.low)
+            put("search_mask_high", mask.high)
         }
         db.replaceOrThrow("game_query", null, values)
     }

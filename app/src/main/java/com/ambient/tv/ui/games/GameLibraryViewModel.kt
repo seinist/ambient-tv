@@ -149,6 +149,7 @@ class GameLibraryViewModel @Inject constructor(
         val listRows: Int,
     )
     private var loadedGames: Pair<ReadRequest, List<GameLibraryBrowseCard>>? = null
+    private var searchMaskBackfill: Job? = null
     private var loadedSystems: Pair<com.ambient.tv.games.library.GameLibraryRevision, List<String>>? = null
 
     private fun applyScanProgress(forceFeedback: Boolean = false) {
@@ -241,6 +242,13 @@ class GameLibraryViewModel @Inject constructor(
             error = it.error.takeUnless { error -> previousReadError != null && error == previousReadError },
         ) }
         libraryReadError = null
+        if (request.read.query.limit == null && games.isNotEmpty() && searchMaskBackfill == null) {
+            searchMaskBackfill = viewModelScope.launch {
+                try { library.backfillSearchMasks() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { timber.log.Timber.w(error, "Game search index maintenance unavailable") }
+            }
+        }
     }
 
     /** Management needs folder/source configuration, not every hydrated game or cover. */

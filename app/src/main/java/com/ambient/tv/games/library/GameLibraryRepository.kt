@@ -153,7 +153,7 @@ private val engineDatSystems = setOf("doom", "quake", "quake2")
 private fun datTitleTable(systemId: String): String =
     if (systemId in engineDatSystems) "game_dat_engine_names" else "game_dat_entries"
 
-private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, com.ambient.tv.data.local.AppStorage.database(context, "game_library.db"), null, 11) {
+private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, com.ambient.tv.data.local.AppStorage.database(context, "game_library.db"), null, 12) {
     private fun createEngineNames(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE IF NOT EXISTS game_dat_engine_names (
             system_id TEXT NOT NULL, crc32 TEXT NOT NULL, title TEXT NOT NULL, search_title TEXT NOT NULL,
@@ -241,6 +241,8 @@ private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, com.ambi
                 SELECT system_id,crc32,title,search_title FROM game_dat_entries
                 WHERE system_id IN ('doom','quake','quake2')""")
         }
+        // v4 and older create the current projection directly above.
+        if (oldVersion in 5..11) GameLibraryQueryIndex.addSearchMasks(db)
     }
 }
 
@@ -263,6 +265,7 @@ class GameLibraryRepository @Inject constructor(
      * deferred probes) do not count, so a user edit only waits for those. */
     internal val activeFolderScans = java.util.concurrent.atomic.AtomicInteger()
     private val coverGeometryLock = kotlinx.coroutines.sync.Mutex()
+    private val searchMaskBackfillLock = kotlinx.coroutines.sync.Mutex()
     // Mutations retain their existing reentrant, non-interruptible ownership. An obsolete
     // browse read can leave the wait queue without acquiring the catalog lock.
     private val queryLock = ReentrantLock()
@@ -739,9 +742,11 @@ class GameLibraryRepository @Inject constructor(
         signal?.throwIfCanceled()
         ensureQueryIndex()
         signal?.throwIfCanceled()
-        val sql = gameLibrarySql(query, titleStyle(), projection)
+        val readable = db.readableDatabase
+        val mask = GameLibraryQueryIndex.searchMask(readable, query, signal)
+        val sql = gameLibrarySql(query, titleStyle(), projection, mask)
         queryExecutions.incrementAndGet()
-        db.readableDatabase.rawQuery(sql.sql, sql.args, signal).use { rows ->
+        readable.rawQuery(sql.sql, sql.args, signal).use { rows ->
             buildList {
                 while (rows.moveToNext()) {
                     if (Thread.interrupted()) throw InterruptedException()
@@ -782,6 +787,32 @@ class GameLibraryRepository @Inject constructor(
     }
 
     fun game(fileId: String): LibraryGame? = games(GameLibraryQuery(fileId = fileId, limit = 1)).firstOrNull()
+
+    /**
+     * Migrate old search keys only after the first browse publication and optional idle
+     * admission. A partially migrated index is exact; NULL rows pass every candidate test.
+     * No catalog revision is published because neither membership nor display fields change.
+     */
+    internal suspend fun backfillSearchMasks() {
+        if (!searchMaskBackfillLock.tryLock()) return
+        try {
+            withContext(Dispatchers.IO) {
+                while (true) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    com.ambient.tv.data.browse.BrowseWorkBudget.awaitIdleOr()
+                    val updated = queryLock.withLock {
+                        if (!com.ambient.tv.data.browse.BrowseWorkBudget.idle()) -1
+                        else {
+                            ensureQueryIndex()
+                            GameLibraryQueryIndex.backfillSearchMasks(db.writableDatabase)
+                        }
+                    }
+                    if (updated in 0..127) break
+                    kotlinx.coroutines.yield()
+                }
+            }
+        } finally { searchMaskBackfillLock.unlock() }
+    }
 
     /** IO-only hook for Settings/Companion source changes while the library screen is closed. */
     fun reconcile() = queryLock.withLock catalog@ { ensureQueryIndex(); Unit }

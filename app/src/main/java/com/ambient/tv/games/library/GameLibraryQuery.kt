@@ -118,6 +118,7 @@ internal fun gameLibrarySql(
     query: GameLibraryQuery,
     titleStyle: String,
     projection: GameLibraryProjection = GameLibraryProjection.FULL,
+    searchMask: GameSearchMask? = null,
 ): GameLibrarySql {
     val style = when (titleStyle) { "internal", "filename" -> titleStyle; else -> "auto" }
     val predicates = mutableListOf<String>()
@@ -139,6 +140,10 @@ internal fun gameLibrarySql(
         val needle = gameSearchKey(query.search)
         args += needle
         args += needle
+        if (searchMask != null) {
+            predicates += "q.rowid IN (${GameSearchMask.CANDIDATES})"
+            args += searchMask.arguments()
+        }
     }
     val reversed = query.descending && query.section != "recent"
     val direction = if (reversed) "DESC" else "ASC"
