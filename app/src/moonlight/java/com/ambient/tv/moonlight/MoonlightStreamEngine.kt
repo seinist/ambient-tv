@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.collect
@@ -871,7 +872,7 @@ class MoonlightStreamEngine @Inject constructor(
             mutable.value = mutable.value.copy(clipboardReceiving = false)
             target to request
         }
-        enqueueInput(owner, "clipboard-reception") {
+        enqueueInput(session, "clipboard-reception") {
             if (clipboardSession(owner, generation) !== session ||
                 !session.clipboardConsent.isCurrent(request)) return@enqueueInput
             val accepted = runCatching { MoonBridge.setAmbientClipboardReception(enabled) }.getOrDefault(false)
@@ -888,6 +889,8 @@ class MoonlightStreamEngine @Inject constructor(
         val frame = MoonlightClipboardWire.encode(text, kotlin.random.Random.nextInt()) ?: return@withContext false
         try {
             synchronized(inputGate) {
+                // A panel may be revoked while this operation is waiting for the gate.
+                coroutineContext.ensureActive()
                 if (clipboardSession(owner, generation) == null) false
                 else runCatching { MoonBridge.sendAmbientClipboard(frame) == 0 }.getOrDefault(false)
             }
@@ -896,13 +899,19 @@ class MoonlightStreamEngine @Inject constructor(
 
     suspend fun takeClipboard(owner: Any, generation: Long): String? = withContext(Dispatchers.IO) {
         synchronized(inputGate) {
+            coroutineContext.ensureActive()
             val session = clipboardSession(owner, generation) ?: return@synchronized null
             val permit = session.clipboardConsent.receivePermit() ?: return@synchronized null
             if (!session.clipboardReceiving) return@synchronized null
             val frame = runCatching { MoonBridge.takeAmbientClipboard() }.getOrNull() ?: return@synchronized null
             try {
-                if (session.clipboardConsent.receivePermit() == permit && clipboardSession(owner, generation) === session)
-                    MoonlightClipboardWire.decode(frame) else null
+                coroutineContext.ensureActive()
+                if (session.clipboardConsent.receivePermit() !== permit || clipboardSession(owner, generation) !== session)
+                    return@synchronized null
+                val decoded = MoonlightClipboardWire.decode(frame)
+                coroutineContext.ensureActive()
+                decoded.takeIf { session.clipboardConsent.receivePermit() === permit &&
+                    clipboardSession(owner, generation) === session }
             } finally { frame.fill(0) }
         }
     }
