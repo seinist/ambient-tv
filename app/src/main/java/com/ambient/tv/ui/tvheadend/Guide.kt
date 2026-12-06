@@ -112,7 +112,6 @@ internal fun LiveTvChannelBrowser(
     savedView: Boolean = false,
     programmeLoading: Boolean = refreshing,
     programmeUnavailable: Boolean = savedView,
-    guidePreview: Boolean = false,
 ) {
     val now = listing.now
     val timelineOrigin = remember(now) { guideTimelineOrigin(now) }
@@ -345,11 +344,9 @@ internal fun LiveTvChannelBrowser(
                         }
                         val rowEvents = eventsByChannel[channel.uuid].orEmpty()
                         if (channelList) {
-                            // A completed EPG preview may supply titles before the dashboard's
-                            // access proof settles. It never grants a live badge or mutation rights.
-                            val showProgrammes = !savedView || guidePreview
-                            val current = rowEvents.firstOrNull { showProgrammes && it.isLive(now) }
-                            val next = rowEvents.firstOrNull { showProgrammes && it.startEpochSeconds >= now }
+                            // Stored programme schedules remain useful offline or during
+                            // revalidation. Playback/mutation authority is a separate concern.
+                            val (current, next) = browseProgrammePair(rowEvents, now)
                             val recording = !savedView && current?.let { event -> findProgrammeRecording(event, upcoming) != null } == true
                             // Only laid-out rows trigger TMDB work. Art updates never change row keys or size.
                             LaunchedEffect(current?.eventId, current?.title) {

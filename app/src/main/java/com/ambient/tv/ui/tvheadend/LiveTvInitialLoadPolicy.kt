@@ -38,3 +38,10 @@ internal fun TvheadendUiState.programmeLoading(): Boolean =
 /** A failed EPG endpoint is unknown data, even when channel access is healthy. */
 internal fun TvheadendUiState.programmeUnavailable(): Boolean = connectionRequired ||
     (!guidePreview && dashboard?.warnings?.any { it.substringBefore(':') == "EPG" } == true)
+
+/** Read-only schedule selection uses the wall clock, not the freshness/access state. */
+internal fun browseProgrammePair(events: List<com.ambient.tv.livetv.LiveTvProgramme>, now: Long): Pair<com.ambient.tv.livetv.LiveTvProgramme?, com.ambient.tv.livetv.LiveTvProgramme?> {
+    val current = events.firstOrNull { it.isLive(now) }
+    val next = events.firstOrNull { it.startEpochSeconds >= (current?.stopEpochSeconds ?: now) && it.stopEpochSeconds > it.startEpochSeconds }
+    return current to next
+}

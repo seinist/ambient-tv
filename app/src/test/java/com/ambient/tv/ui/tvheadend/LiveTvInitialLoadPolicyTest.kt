@@ -51,6 +51,29 @@ class LiveTvInitialLoadPolicyTest {
         assertFalse(preview.copy(refreshing = false, initialDashboardSettled = true).programmeLoading())
     }
 
+    @Test fun cachedScheduleUsesCurrentTimeWithoutGrantingServerAccess() {
+        fun event(id: String, start: Long, stop: Long) = com.ambient.tv.livetv.LiveTvProgramme(
+            eventId = id, channelUuid = channel.uuid, channelName = channel.name,
+            title = id, startEpochSeconds = start, stopEpochSeconds = stop,
+        )
+        val old = event("old", 100, 200)
+        val current = event("current", 200, 300)
+        val next = event("next", 300, 400)
+        val events = listOf(old, current, next)
+        val state = TvheadendUiState(dashboard = empty.copy(channels = listOf(channel), events = events),
+            savedView = true, refreshing = true, offline = true)
+        assertSame(current, browseProgrammePair(events, 250).first)
+        assertSame(next, browseProgrammePair(events, 250).second)
+        assertSame(next, browseProgrammePair(events, 300).first)
+        assertTrue(browseProgrammePair(events, 400).first == null)
+        assertTrue(browseProgrammePair(events, 400).second == null)
+        assertTrue(browseProgrammePair(events, 99).first == null)
+        assertSame(old, browseProgrammePair(events, 99).second)
+        assertTrue(state.connectionRequired)
+        assertTrue(state.programmeLoading())
+        assertFalse(state.copy(refreshing = false, initialDashboardSettled = true).programmeLoading())
+    }
+
     @Test fun failedGuideDoesNotConfirmEmptyDataOnAHealthySource() {
         val settled = TvheadendUiState(dashboard = empty, savedView = false, initialDashboardSettled = true)
         assertFalse(settled.programmeUnavailable())
