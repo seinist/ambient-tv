@@ -12,6 +12,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import okhttp3.Interceptor
 import com.ambient.tv.data.radio.radioBrowserCallFactory
+import com.ambient.tv.data.radio.RADIO_BROWSER_CALL_TIMEOUT_MS
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -52,6 +53,7 @@ object RadioBrowserModule {
             }
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(RADIO_BROWSER_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .build()
     }
 

@@ -1,5 +1,8 @@
 package com.ambient.tv.data.radio
 
+/** Same existing 25s foreground Radio load deadline, also enforced for direct consumers. */
+internal const val RADIO_BROWSER_CALL_TIMEOUT_MS = 25_000L
+
 /** Only explicitly known catalogue reads may be replayed. The click-counting GET and
  * unknown future routes are intentionally not included.
  */

@@ -49,7 +49,7 @@ class RadioBrowserFailoverInterceptorTest {
         assertTrue(reports.state.value.reachable.isEmpty())
     }
 
-    @Test fun cancellationDuringDiscoveryStopsBeforeTheFirstMirror() {
+    @Test fun cancellationDuringFallbackDiscoveryStopsBeforeTheSecondMirror() {
         val discoveries = AtomicInteger()
         val attempts = AtomicInteger()
         lateinit var call: Call
@@ -59,16 +59,18 @@ class RadioBrowserFailoverInterceptorTest {
             emptyList()
         }
         val reports = reports()
-        val client = client(pool, reports) {
+        val body = TrackedBody()
+        val client = client(pool, reports) { chain ->
             attempts.incrementAndGet()
-            error("Cancelled discovery must not start a mirror request")
+            response(chain, 503, body)
         }
         call = client.newCall(request())
 
         assertTrue(runCatching { call.execute() }.exceptionOrNull() is IOException)
 
         assertEquals(1, discoveries.get())
-        assertEquals(0, attempts.get())
+        assertEquals(1, attempts.get())
+        assertEquals(1, body.closes.get())
         assertTrue(reports.state.value.failed.isEmpty())
         pool.hosts()
         assertEquals("Cancellation must not discard discovery", 1, discoveries.get())
@@ -348,10 +350,28 @@ class RadioBrowserFailoverInterceptorTest {
         }
     }
 
+    @Test fun successfulFirstMirrorAndPreferredMirrorNeverRequireDiscovery() {
+        val discoveries = AtomicInteger()
+        val hosts = mutableListOf<String>()
+        val pool = pool(discoveries)
+        val client = client(pool, reports()) { chain ->
+            hosts += chain.request().url.host
+            response(chain, 200, TrackedBody())
+        }
+        client.newCall(request()).execute().close()
+        assertEquals(listOf(RadioBrowserServerPool.DISCOVERY_HOST), hosts)
+        assertEquals(0, discoveries.get())
+        pool.markSuccessful(FALLBACK)
+        client.newCall(request()).execute().close()
+        assertEquals(listOf(RadioBrowserServerPool.DISCOVERY_HOST, FALLBACK), hosts)
+        assertEquals(0, discoveries.get())
+    }
+
     @Test fun clickEndpointIsNeverReplayedAcrossMirrors() {
         for (status in listOf(408, 429, 500, 503)) {
             val attempts = AtomicInteger()
-            val pool = pool()
+            val discoveries = AtomicInteger()
+            val pool = pool(discoveries)
             val reports = reports()
             val client = client(pool, reports) { chain ->
                 attempts.incrementAndGet()
@@ -361,6 +381,7 @@ class RadioBrowserFailoverInterceptorTest {
                 .url("https://de1.api.radio-browser.info/json/url/station-id").build()
             client.newCall(click).execute().use { assertEquals(status, it.code) }
             assertEquals(1, attempts.get())
+            assertEquals(0, discoveries.get())
             assertTrue(reports.state.value.failed.isEmpty())
         }
     }

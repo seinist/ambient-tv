@@ -28,10 +28,25 @@ class RadioBrowserFailoverInterceptor internal constructor(
         // finishing an older sequence must never undo another request's successful reply.
         val report = reports.begin("radio")
         val poolGeneration = servers.successGeneration
-        val hosts = servers.hosts().let { if (replayable) it else it.take(1) }
-        var lastFailure: IOException? = null
-        hosts.forEachIndexed { index, host ->
+        var hosts = listOf(servers.preferredHost())
+        var expanded = false
+        fun expandAfterFailure() {
+            if (!replayable || expanded) return
             checkActive()
+            expanded = true
+            val first = hosts.single()
+            // The pool always retains two distinct base candidates (all.api and
+            // de1); even empty discovery supplies a different second attempt.
+            hosts = hosts + servers.hosts().filterNot { it == first }
+            checkActive()
+            check(hosts.size >= 2)
+        }
+
+        var lastFailure: IOException? = null
+        var index = 0
+        while (index < hosts.size) {
+            checkActive()
+            val host = hosts[index]
             val request = original.newBuilder()
                 .url(original.url.newBuilder().host(host).build())
                 .build()
@@ -53,24 +68,34 @@ class RadioBrowserFailoverInterceptor internal constructor(
                 if (!retryable || !replayable) {
                     return response
                 }
-                if (index == hosts.lastIndex) {
-                    // 429 is rate limiting, not proof that Radio Browser is offline.
-                    if (live && response.code != 429 && reports.unavailable(report)) {
-                        servers.clear(poolGeneration)
+                if (!expanded) {
+                    // Release the failed response and its connection before any
+                    // potentially slow DNS discovery. Cancellation during close
+                    // cannot start discovery or another network attempt.
+                    response.close()
+                    expandAfterFailure()
+                } else {
+                    if (index == hosts.lastIndex) {
+                        // 429 is rate limiting, not proof that Radio Browser is offline.
+                        if (live && response.code != 429 && reports.unavailable(report)) {
+                            servers.clear(poolGeneration)
+                        }
+                        return response
                     }
-                    return response
+                    response.close()
                 }
-                response.close()
             } catch (error: IOException) {
                 // Retrofit cancels OkHttp with an IOException when navigation supersedes a
                 // request. Do not try the other mirrors, report offline or discard discovery.
                 if (chain.call().isCanceled()) throw error
                 lastFailure = error
+                expandAfterFailure()
                 if (index == hosts.lastIndex) {
                     if (replayable && reports.failed(report, error)) servers.clear(poolGeneration)
                     throw error
                 }
             }
+            index++
         }
         checkActive()
         val error = lastFailure ?: IOException("No Radio Browser API mirror available")
