@@ -67,6 +67,24 @@ class MoonlightAvQueuePolicyTest {
         assertEquals(5, policy.sample(time, audio(time), video(time), 0).reductionMs)
     }
 
+    @Test fun unavailableVideoQueueCannotAuthorizeAudioReduction() {
+        val policy = MoonlightAvQueuePolicy()
+        for (i in 1L..3L) {
+            val now = i * 1_000_000_000L
+            val balance = policy.sample(now, audio(now), video(now), 0)
+            if (i == 3L) assertEquals(5, balance.reductionMs)
+        }
+        val unavailable = 4_000_000_000L
+        val reset = policy.sample(unavailable, audio(unavailable), video(unavailable), -1)
+        assertNull(reset.differenceMs)
+        assertEquals(0, reset.reductionMs)
+        for (i in 5L..7L) {
+            val now = i * 1_000_000_000L
+            val balance = policy.sample(now, audio(now), video(now), 0)
+            assertEquals(if (i == 7L) 5 else 0, balance.reductionMs)
+        }
+    }
+
     @Test fun noCorrectionForStaleUnreliableOrVideoBackloggedSamples() {
         val policy = MoonlightAvQueuePolicy()
         for (i in 1..10) {

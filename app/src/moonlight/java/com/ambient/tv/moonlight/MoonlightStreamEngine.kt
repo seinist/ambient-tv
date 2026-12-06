@@ -1008,7 +1008,10 @@ class MoonlightStreamEngine @Inject constructor(
                         if (isOwned(session)) runCatching { MoonBridge.getEstimatedRttInfo() }.getOrNull() else null
                     }
                     val pendingVideo = synchronized(inputGate) {
-                        if (isOwned(session)) runCatching { MoonBridge.getPendingVideoFrames() }.getOrDefault(0) else 0
+                        // Missing JNI evidence is not an empty queue. In particular,
+                        // do not authorize audio queue reduction against a fabricated zero.
+                        if (isOwned(session)) runCatching { MoonBridge.getPendingVideoFrames() }.getOrDefault(-1)
+                            .coerceAtLeast(-1) else -1
                     }
                     val intervalReceived = (video.received - lastReceived).coerceAtLeast(0L)
                     val intervalMissing = (video.missing - lastMissing).coerceAtLeast(0L)
@@ -1055,7 +1058,7 @@ class MoonlightStreamEngine @Inject constructor(
                             mutable.value = mutable.value.copy(metrics = MoonlightStreamMetrics(
                                 video, audio, rtt?.let { (it shr 32).toInt().takeIf { n -> n >= 0 } },
                                 rtt?.let { it.toInt().takeIf { n -> n >= 0 } }, health.outputFps ?: 0.0,
-                                health.callbackFps ?: 0.0, pendingVideo.coerceAtLeast(0), session.networkPoor,
+                                health.callbackFps ?: 0.0, pendingVideo, session.networkPoor,
                                 inputOldest.p95Ms, session.inputMailbox.depth(),
                                 queueBalance.differenceMs, queueBalance.reductionMs, sampledAtNanos = now,
                                 measurementId = session.measurementId, inputOldestHistogram = inputOldest.buckets,

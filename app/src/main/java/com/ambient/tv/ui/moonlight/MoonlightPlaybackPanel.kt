@@ -350,7 +350,8 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                             })))
                         if (metrics.presentedFpsKnown) RightPanelInfoRow(stringResource(R.string.moonlight_stats_presented, metrics.presentedFps))
                         RightPanelInfoRow(stringResource(R.string.moonlight_stats_drops, video.missing, video.dropped))
-                        RightPanelInfoRow(stringResource(R.string.moonlight_stats_video_queue, metrics.pendingVideoFrames))
+                        if (metrics.pendingVideoFrames >= 0)
+                            RightPanelInfoRow(stringResource(R.string.moonlight_stats_video_queue, metrics.pendingVideoFrames))
                         RightPanelInfoRow(stringResource(R.string.moonlight_stats_latency_p95,
                             video.assemblyP95Ms?.toString() ?: "–", video.releaseP95Ms?.toString() ?: "–",
                             video.presentationP95Ms?.toString() ?: "–"))
