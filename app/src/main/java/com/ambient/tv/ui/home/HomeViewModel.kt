@@ -764,7 +764,7 @@ class HomeViewModel @Inject constructor(
             youtubeAdoptFreshOrder = playbackReturn == null)
     }
 
-    private var explicitHomeReloadGeneration = -1L
+    private var explicitHomeReloadGeneration = -1
 
     private fun start(
         plexOnly: Boolean,
@@ -787,12 +787,12 @@ class HomeViewModel @Inject constructor(
         if (only != null && sameContext && !wants(
                 HomeRowDefinition.SYSTEM_PLEX, HomeRowDefinition.SYSTEM_JELLYFIN, HomeRowDefinition.SYSTEM_EMBY)) {
             startIndependentRows(refreshing, youtubeMode, youtubeAdoptFreshOrder, ::wants)
-            if (reloadTv && !plexOnly && !jellyfinOnly && !embyOnly) startTvPreview()
+            if (reloadTv && !plexOnly && !jellyfinOnly && !embyOnly) startTvPreview(youtubeMode == HomeYouTubeLoadMode.EXPLICIT)
             republishHomeVisibility()
             return
         }
         loadGeneration++
-        explicitHomeReloadGeneration = if (youtubeMode == HomeYouTubeLoadMode.EXPLICIT) loadGeneration else -1L
+        explicitHomeReloadGeneration = -1
         loadJob?.cancel()
         jellyfinCollectionJob?.cancel()
         jellyfinCollectionJob = null
@@ -845,14 +845,14 @@ class HomeViewModel @Inject constructor(
         if (_uiState.value is HomeUiState.Loaded) flushColdStartReveal()
         else if (!(coldStartReveal.active && sameContext)) beginColdStartReveal()
         startIndependentRows(refreshing, youtubeMode, youtubeAdoptFreshOrder, ::wants)
-        if (restartTv && !plexOnly && !jellyfinOnly && !embyOnly && liveTvRegistry.configured().isNotEmpty()) startTvPreview()
+        if (restartTv && !plexOnly && !jellyfinOnly && !embyOnly && liveTvRegistry.configured().isNotEmpty()) startTvPreview(youtubeMode == HomeYouTubeLoadMode.EXPLICIT)
         if ((jellyfinOnly || embyOnly) && !refreshing && _uiState.value !is HomeUiState.Loaded) {
             libraryLoading = true
             // Hydration and cached row construction run in launchLoad, off the UI thread.
         }
         if (jellyfinOnly) {
             if (!appPreferences.isJellyfinConfigured) { _uiState.value = HomeUiState.NotConfigured; return }
-            launchLoad {
+            launchLoad(explicitReload = youtubeMode == HomeYouTubeLoadMode.EXPLICIT) {
                 if (connections.ensure("jellyfin", com.ambient.tv.connectivity.ConnectReason.START)) loadJellyfinLibrary()
                 else { availability.unreachable("jellyfin"); failOrContinue(HomeUiState.Offline(activeServerName())) }
             }
@@ -860,7 +860,7 @@ class HomeViewModel @Inject constructor(
         }
         if (embyOnly) {
             if (!appPreferences.isEmbyConfigured) { _uiState.value = HomeUiState.NotConfigured; return }
-            launchLoad {
+            launchLoad(explicitReload = youtubeMode == HomeYouTubeLoadMode.EXPLICIT) {
                 if (connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.START)) loadEmbyLibrary()
                 else { availability.unreachable("emby"); failOrContinue(HomeUiState.Offline(activeServerName())) }
             }
@@ -891,7 +891,7 @@ class HomeViewModel @Inject constructor(
         if (_uiState.value !is HomeUiState.Loaded) _uiState.value = HomeUiState.LoadingLibrary
         // TVHeadend connects (and wakes) like the media servers; its rows load independently of this result.
         if (appPreferences.isTvheadendConfigured) viewModelScope.launch { connections.ensure("tvheadend", com.ambient.tv.connectivity.ConnectReason.START) }
-        launchLoad {
+        launchLoad(explicitReload = youtubeMode == HomeYouTubeLoadMode.EXPLICIT) {
             if (!appPreferences.isConfigured && !appPreferences.isJellyfinConfigured && appPreferences.isEmbyConfigured) {
                 if (connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.START)) loadEmbyLibrary()
                 else { availability.unreachable("emby"); failOrContinue(HomeUiState.Offline(activeServerName())) }
@@ -1025,8 +1025,12 @@ class HomeViewModel @Inject constructor(
     }
 
     /** Runs a library load; until it ends, an empty Home shows loading instead of "no libraries". */
-    private fun launchLoad(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
+    private fun launchLoad(
+        explicitReload: Boolean = false,
+        block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit,
+    ) {
         val generation = ++loadGeneration
+        explicitHomeReloadGeneration = if (explicitReload) generation else -1
         libraryLoading = true
         _refreshing.value = true
         loadJob = viewModelScope.launch {
@@ -1060,6 +1064,7 @@ class HomeViewModel @Inject constructor(
             job.invokeOnCompletion {
                 viewModelScope.launch {
                     if (generation != loadGeneration) return@launch
+                    explicitHomeReloadGeneration = -1
                     _refreshing.value = false
                     libraryLoading = false
                     flushRefreshHold()
@@ -1332,10 +1337,10 @@ class HomeViewModel @Inject constructor(
      * until the D-pad/scroll is quiet so they do not compete with an active LazyColumn glide.
      * An empty/cold Home must still display its first usable response immediately.
      */
-    private suspend fun awaitBackgroundHomePublishWindow() {
+    private suspend fun awaitBackgroundHomePublishWindow(explicitReload: Boolean = false) {
         if ((_uiState.value as? HomeUiState.Loaded)?.rowKeys?.isNotEmpty() != true) return
         // Explicit reload is user-visible demand, not speculative publication.
-        if (explicitHomeReloadGeneration == loadGeneration) return
+        if (explicitReload || explicitHomeReloadGeneration == loadGeneration) return
         com.ambient.tv.data.browse.BrowseWorkBudget.awaitQuietWindow(
             quietMs = 160L, maxWaitMs = 1_000L,
         )
@@ -1386,7 +1391,7 @@ class HomeViewModel @Inject constructor(
         // Conflate bursts of independent server replies. First results appear immediately,
         // while later replies share publications instead of rebuilding every row each time.
         // Producer and publisher stay on Main, so the row maps remain single-threaded.
-        val partialPublisher = HomePartialPublishQueue(this, awaitPublishWindow = ::awaitBackgroundHomePublishWindow) {
+        val partialPublisher = HomePartialPublishQueue(this, awaitPublishWindow = { awaitBackgroundHomePublishWindow() }) {
             publishPartial()
         }
         coroutineScope {
@@ -1790,14 +1795,14 @@ class HomeViewModel @Inject constructor(
     }
 
     /** Channel previews use saved metadata; only the central playback entry verifies a stream. */
-    private fun startTvPreview() {
+    private fun startTvPreview(explicitReload: Boolean = false) {
         val generation = ++tvPreviewGeneration
         tvPreviewJob?.cancel()
         tvPreviewComplete = false
         tvPreviewJob = viewModelScope.launch {
             try {
-                val preview = loadLiveTvPreview()
-                awaitBackgroundHomePublishWindow()
+                val preview = loadLiveTvPreview(explicitReload)
+                awaitBackgroundHomePublishWindow(explicitReload)
                 if (generation == tvPreviewGeneration) tvPreview = preview
             } finally {
                 if (generation == tvPreviewGeneration) {
@@ -1812,7 +1817,7 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private suspend fun loadLiveTvPreview(): HomeTvPreview = kotlinx.coroutines.coroutineScope {
+    private suspend fun loadLiveTvPreview(explicitReload: Boolean): HomeTvPreview = kotlinx.coroutines.coroutineScope {
         val repositories = liveTvRegistry.configured().filter {
             hasEnabledRow(it.source.system, "live") || hasEnabledRow(it.source.system, "recent_channels")
         }
@@ -1842,7 +1847,7 @@ class HomeViewModel @Inject constructor(
                 suspend fun publish(preview: HomeTvPreview) {
                     // Like media-provider rows, avoid changing the cyclic row order while
                     // the user is actively moving through the Home viewport.
-                    awaitBackgroundHomePublishWindow()
+                    awaitBackgroundHomePublishWindow(explicitReload)
                     if (liveTvRegistry.displayCacheIdentity(repo) == null) return
                     tvPreview = HomeTvPreview(
                         tvPreview.live.filterNot { it.channel.sourceId == repo.source.id } + preview.live,
