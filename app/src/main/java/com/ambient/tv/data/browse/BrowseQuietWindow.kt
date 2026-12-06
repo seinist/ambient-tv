@@ -64,6 +64,13 @@ internal class BrowseQuietWindow(private val nowMs: () -> Long) {
             }.first()
     }
 
+    /** Focus paging is cancelled on owner changes; wait only for the last scroll owner to leave. */
+    suspend fun awaitScrollIdle() {
+        currentCoroutineContext().ensureActive()
+        if (scrolling.get() == 0) return
+        revisions.first { scrolling.get() == 0 }
+    }
+
     /** The maximum wait is per pending publication, not restarted by continued input. */
     suspend fun await(quietMs: Long, maxWaitMs: Long) {
         require(quietMs >= 0 && maxWaitMs > 0)

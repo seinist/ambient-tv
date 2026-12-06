@@ -502,7 +502,7 @@ class RadioViewModel @Inject constructor(
         focusLoadStationId = stationId
         focusLoadJob = viewModelScope.launch {
             delay(RADIO_FOCUS_SETTLE_MS)
-            while (BrowseWorkBudget.scrolling.get() > 0) delay(50)
+            BrowseWorkBudget.awaitScrollIdle()
             val latest = _state.value
             val latestFocusedId = focusedStationId ?: return@launch
             val latestIndex = stationIndex.indexOf(latest.stations, latestFocusedId)

@@ -62,6 +62,8 @@ object BrowseWorkBudget {
     fun recentlyInteracting(quietMs: Long = 600L): Boolean =
         quietWindow.recentlyInteracting(quietMs)
 
+    suspend fun awaitScrollIdle() = quietWindow.awaitScrollIdle()
+
     suspend fun awaitQuietWindow(quietMs: Long, maxWaitMs: Long) =
         quietWindow.await(quietMs, maxWaitMs)
 

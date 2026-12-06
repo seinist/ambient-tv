@@ -294,7 +294,7 @@ class YouTubeViewModel @Inject constructor(
         focusLoadRowId = target
         focusLoadJob = viewModelScope.launch {
             delay(YouTubeRowPaging.FOCUS_SETTLE_MS)
-            while (BrowseWorkBudget.scrolling.get() > 0) delay(50)
+            BrowseWorkBudget.awaitScrollIdle()
             if (focusedRowId != target || target in rowLoadJobs) return@launch
             startRowContinuation(target, showPlaceholder = true)
         }

@@ -96,6 +96,34 @@ class BrowseQuietWindowTest {
         assertTrue(waiter.isCompleted)
     }
 
+    @Test fun scrollPagingAwaitsEveryOwnerAndCanBeCancelled() = runBlocking {
+        val budget = BrowseQuietWindow { 1_000L }
+        repeat(2) { budget.scrolling.incrementAndGet(); budget.interact() }
+        var published = false
+        val waiter = launch { budget.awaitScrollIdle(); published = true }
+        yield()
+        assertFalse(published)
+        budget.scrolling.decrementAndGet()
+        budget.interact()
+        yield()
+        assertFalse(published)
+        budget.scrolling.decrementAndGet()
+        budget.interact()
+        withTimeout(2_000L) { waiter.join() }
+        assertTrue(published)
+
+        budget.scrolling.incrementAndGet()
+        budget.interact()
+        published = false
+        val cancelled = launch { budget.awaitScrollIdle(); published = true }
+        yield()
+        cancelled.cancelAndJoin()
+        budget.scrolling.decrementAndGet()
+        budget.interact()
+        yield()
+        assertFalse(published)
+    }
+
     @Test fun sustainedScrollCannotStarvePublication() = runBlocking {
         val budget = BrowseQuietWindow { 1_000L }
         budget.scrolling.incrementAndGet()
