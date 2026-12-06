@@ -427,7 +427,8 @@ object BackgroundPlaybackSession {
         DisplayPlaybackStartup.clearFor(previous)
         DisplaySwitchPlayIntent.cancel(previous)
         val replacementPlayIntent = current.wantsToPlay.takeIf { current.replacingSource }
-        val samePlayback = previous != null && sameVideoSettingsPlayback(current.metadata, metadata)
+        val previousMetadata = current.metadata
+        val samePlayback = previous != null && previousMetadata != null && sameVideoSettingsPlayback(previousMetadata, metadata)
         appContext = context.applicationContext
         if (previous != null) runBestEffort {
             TitleVideoSettingsStore.capture(context, current.metadata, previous, videoSettingsOverride)
@@ -459,7 +460,7 @@ object BackgroundPlaybackSession {
         subtitlePreferences = videoImagePreferences(context)
         val incomingSubtitleIdentity = metadata.subtitleIdentity()
         val sameLogicalReplacement = current.replacingSource && subtitleReplacementIdentity == incomingSubtitleIdentity
-        if (samePlayback) subtitlePolicy.replaceRenderer(previous, current.metadata.subtitleTracks)
+        if (samePlayback && previousMetadata != null) subtitlePolicy.replaceRenderer(previous, previousMetadata.subtitleTracks)
         else if (!sameLogicalReplacement) subtitlePolicy = SubtitleSessionPolicy()
         subtitleReplacementIdentity = null
         lastSubtitleCheck = 0L
@@ -512,14 +513,14 @@ object BackgroundPlaybackSession {
         created.applySubtitle(null)
         identity = key
         (created as? VideoPresentationTarget)?.applyVideoPresentation(mutableVideoPresentation.value)
-        if (samePlayback && previousStatus != null) {
+        if (samePlayback && previousStatus != null && previousMetadata != null) {
             // During a renderer hand-off the outgoing decoder may already report zero while the
             // newly created one carries the requested resume time. Preserve that request.
             val previousPositionMs = rendererSwitchPositionMs(previousStatus.positionMs, created.status().positionMs, previousZeroReady)
             created.restoreAfterRendererSwitch(
-                positionMs = ((if (current.metadata.timelineSeekToken != metadata.timelineSeekToken)
+                positionMs = ((if (previousMetadata.timelineSeekToken != metadata.timelineSeekToken)
                     metadata.timelineSeekMs ?: previousPositionMs
-                else previousPositionMs + current.metadata.timelineOffsetMs) - metadata.timelineOffsetMs).coerceAtLeast(0L),
+                else previousPositionMs + previousMetadata.timelineOffsetMs) - metadata.timelineOffsetMs).coerceAtLeast(0L),
                 playWhenReady = previousPlayIntent,
                 isLive = metadata.isLive,
             )
