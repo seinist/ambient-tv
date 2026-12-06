@@ -322,6 +322,11 @@ class GameLibraryRepository @Inject constructor(
         sourceScopes = prefs.getString("file_playback_scopes", "{}").orEmpty(),
     )
 
+    private inline fun <T : Any> withCurrentCatalogPreferences(
+        expected: GameLibraryRevision, action: () -> T,
+    ): T? = withCurrentGameCatalogRevision(preferences.fileSourceLock, expected,
+        { revisionSnapshot().browseConfiguration() }, action)
+
     fun folders(): List<GameLibraryFolder> = validFolders(preferences.gameLibraryFolders)
 
     private fun validFolders(folders: List<GameLibraryFolder>): List<GameLibraryFolder> = folders.filter {
@@ -335,17 +340,20 @@ class GameLibraryRepository @Inject constructor(
     }
 
     fun addFolder(source: FileSource, path: String, systemId: String, recursive: Boolean = true): GameLibraryFolder {
-        require(files.sources().any { it == source }) { "Source changed" }
-        require(systemId == "auto" || GameSystems.byId(systemId) != null) { "Unknown game system" }
-        val checkedPath = if (source.kind == "local") path else FilePaths.relative(path)
-        require(checkedPath.length <= 4096)
-        val present = folders()
-        require(present.size < 200) { "Too many game folders" }
-        require(present.none { it.sourceId == source.id && it.path == checkedPath &&
-            it.systemId == systemId }) { "This folder is already assigned" }
-        val folder = GameLibraryFolder(sourceId = source.id, path = checkedPath,
-            systemId = systemId, recursive = recursive)
-        preferences.gameLibraryFolders = present + folder
+        val folder = synchronized(preferences.fileSourceLock) {
+            require(files.sources().any { it == source }) { "Source changed" }
+            require(systemId == "auto" || GameSystems.byId(systemId) != null) { "Unknown game system" }
+            val checkedPath = if (source.kind == "local") path else FilePaths.relative(path)
+            require(checkedPath.length <= 4096)
+            val present = folders()
+            require(present.size < 200) { "Too many game folders" }
+            require(present.none { it.sourceId == source.id && it.path == checkedPath &&
+                it.systemId == systemId }) { "This folder is already assigned" }
+            val folder = GameLibraryFolder(sourceId = source.id, path = checkedPath,
+                systemId = systemId, recursive = recursive)
+            preferences.gameLibraryFolders = present + folder
+            folder
+        }
         changed()
         return folder
     }
@@ -353,18 +361,21 @@ class GameLibraryRepository @Inject constructor(
     /** Preserve assignment ID and portable user choices; invalidate the previous system identity. */
     fun changeFolderSystem(id: String, systemId: String): GameLibraryFolder = queryLock.withLock catalog@ {
         require(systemId == "auto" || GameSystems.byId(systemId) != null) { "Unknown game system" }
-        val present = folders()
+        val configuration = ensureQueryIndex()
+        val present = validFolders(preferences.decodeGameLibraryFolders(configuration.folderJson))
         val before = present.firstOrNull { it.id == id } ?: throw IOException("Folder was removed")
         if (before.systemId == systemId) return@catalog before
         require(present.none { it.id != id && it.sourceId == before.sourceId &&
             it.path == before.path && it.systemId == systemId }) { "This folder is already assigned" }
-        ensureQueryIndex()
-        folderEpochs[id] = (folderEpochs[id] ?: 0L) + 1L
         val updated = before.copy(systemId = systemId)
-        // Auto detection must run again; preserve portable choices until a new
-        // system is actually confirmed.
-        db.writableDatabase.execSQL("UPDATE game_entries SET probe_version=0 WHERE folder_id=?", arrayOf(id))
-        preferences.gameLibraryFolders = present.map { if (it.id == id) updated else it }
+        if (withCurrentCatalogPreferences(configuration.revision) {
+                folderEpochs[id] = (folderEpochs[id] ?: 0L) + 1L
+                // Auto detection must run again; preserve portable choices until a new
+                // system is actually confirmed.
+                db.writableDatabase.execSQL("UPDATE game_entries SET probe_version=0 WHERE folder_id=?", arrayOf(id))
+                preferences.gameLibraryFolders = present.map { if (it.id == id) updated else it }
+                true
+            } != true) throw IOException("Game library configuration changed")
         ensureQueryIndex()
         changed()
         updated
@@ -399,13 +410,13 @@ class GameLibraryRepository @Inject constructor(
     private suspend fun changeGameSystemLocked(fileId: String, targetId: String?): Boolean = scanLock.withLock {
         withContext(Dispatchers.IO) {
             queryLock.withLock catalog@ {
+                val configuration = ensureQueryIndex()
                 val current = game(fileId) ?: return@catalog false
                 val choices = gameSystemChoices(fileId)
                 if (choices.isEmpty() || (targetId != null && choices.none { it.id == targetId }))
                     return@catalog false
                 val detected = GameSystems.forAssignedFile(current.filename, targetId,
                     GameSystems.forSourceFile(current.filename, current.path)) ?: return@catalog false
-                val configuration = ensureQueryIndex()
                 val writable = db.writableDatabase
                 val systemChanged = current.systemId != detected.id
                 val key = current.sourceId to current.path
@@ -415,6 +426,7 @@ class GameLibraryRepository @Inject constructor(
                 val choice = GamePortableState(current.sourceId, current.path, current.customTitle,
                     current.favorite, current.lastPlayed, retainedMetadata, targetId)
                 val discarded = mutableListOf<String>()
+                var ended = false
                 writable.beginTransaction()
                 try {
                     if (systemChanged) {
@@ -431,11 +443,18 @@ class GameLibraryRepository @Inject constructor(
                         writable.execSQL("UPDATE game_entries SET probe_version=0 WHERE file_id=?", arrayOf(fileId))
                     }
                     refreshQueryFiles(listOf(fileId), configuration)
-                    writable.setTransactionSuccessful()
-                } finally { writable.endTransaction() }
-                preferences.gameLibraryOverrides = (preferences.gameLibraryOverrides.filterNot {
-                    it.sourceId == key.first && it.path == key.second
-                } + choice).takeLast(5000)
+                    // Commit the bounded SQL edit and its portable choice before a
+                    // backup can replace the source. Never mutate the new graph.
+                    if (withCurrentCatalogPreferences(configuration.revision) {
+                            writable.setTransactionSuccessful()
+                            ended = true
+                            writable.endTransaction()
+                            preferences.gameLibraryOverrides = (preferences.gameLibraryOverrides.filterNot {
+                                it.sourceId == key.first && it.path == key.second
+                            } + choice).takeLast(5000)
+                            true
+                        } != true) return@catalog false
+                } finally { if (!ended) writable.endTransaction() }
                 discarded.forEach(artworkFiles::removePath)
                 changed()
                 true
@@ -444,32 +463,38 @@ class GameLibraryRepository @Inject constructor(
     }
 
     fun setAlsoShowInFiles(id: String, visible: Boolean) {
-        val existing = folders()
-        if (existing.none { it.id == id }) return
-        preferences.gameLibraryFolders = existing.map {
-            if (it.id == id) it.copy(alsoShowInFiles = visible) else it
+        synchronized(preferences.fileSourceLock) {
+            val existing = folders()
+            if (existing.none { it.id == id }) return
+            preferences.gameLibraryFolders = existing.map {
+                if (it.id == id) it.copy(alsoShowInFiles = visible) else it
+            }
+            if (visible) preferences.filesEnabled = true
         }
-        if (visible) preferences.filesEnabled = true
         changed()
     }
 
     fun removeFolder(id: String) = queryLock.withLock catalog@ {
-        val current = folders()
-        val removed = current.firstOrNull { it.id == id }
-        val remaining = current.filterNot { it.id == id }
-        // Imported explicit choices may exist before this device has scanned the ROM.
-        // Remove those too, while retaining choices still covered by another assignment.
-        val unindexedChoices = if (removed == null) emptySet() else preferences.gameLibraryOverrides
-            .filter { choice -> folderContains(removed, choice.sourceId, choice.path) &&
-                remaining.none { folderContains(it, choice.sourceId, choice.path) } }
-            .mapTo(hashSetOf()) { it.sourceId to it.path }
-        // Invalidate pending scans even if an import immediately restores the same folder ID.
-        folderEpochs[id] = (folderEpochs[id] ?: 0L) + 1L
-        preferences.gameLibraryFolders = remaining
-        // The configuration reconciliation removes catalog, metadata, checks and owned files
-        // together while preserving an overlapping folder's references.
+        val configuration = ensureQueryIndex()
+        val (unindexedChoices, expected) = withCurrentCatalogPreferences(configuration.revision) {
+            val current = folders()
+            val removed = current.firstOrNull { it.id == id }
+            val remaining = current.filterNot { it.id == id }
+            // Imported explicit choices may exist before this device has scanned the ROM.
+            // Retire only choices no longer covered by another assignment.
+            val candidates = if (removed == null) emptySet() else preferences.gameLibraryOverrides
+                .filter { choice -> folderContains(removed, choice.sourceId, choice.path) &&
+                    remaining.none { folderContains(it, choice.sourceId, choice.path) } }
+                .mapTo(hashSetOf()) { it.sourceId to it.path }
+            // Invalidate pending scans even if an import immediately restores the same folder ID.
+            folderEpochs[id] = (folderEpochs[id] ?: 0L) + 1L
+            preferences.gameLibraryFolders = remaining
+            candidates to revisionSnapshot().browseConfiguration()
+        } ?: throw IOException("Game library configuration changed")
+        // The current index still protects indexed/overlapping rows. Remove unindexed
+        // choices only for this exact preference write; reconciliation handles indexed rows.
+        purgePortableChoices(unindexedChoices, expected)
         ensureQueryIndex()
-        if (purgePortableChoices(unindexedChoices)) ensureQueryIndex()
         changed()
     }
 
@@ -1177,34 +1202,37 @@ class GameLibraryRepository @Inject constructor(
         lockedFields: Set<String> = metadata.lockedFields,
         manual: Boolean = false,
     ): Boolean = queryLock.withLock catalog@ {
-        ensureQueryIndex()
+        val configuration = ensureQueryIndex()
         if (!accepts(ticket)) return@catalog false
         val writable = db.writableDatabase
         val previous = GameMetadataStorage.read(writable, ticket.fileId)
         val merged = GameMetadataStorage.merge(previous,
             metadata.copy(lockedFields = lockedFields, updatedAt = System.currentTimeMillis()), manual)
-        persistGameMetadata(writable, ticket, previous, merged, manual)
+        persistGameMetadata(writable, ticket, previous, merged, manual, configuration)
     }
 
     /** Merge curated local fields with the latest provider identity and locks under the catalog lock. */
     internal fun saveLocalMetadata(ticket: GameMetadataTicket, imported: GameMetadata): Boolean = queryLock.withLock catalog@ {
-        ensureQueryIndex()
+        val configuration = ensureQueryIndex()
         if (!accepts(ticket)) return@catalog false
         val writable = db.writableDatabase
         val previous = GameMetadataStorage.read(writable, ticket.fileId)
         val merged = com.ambient.tv.games.metadata.mergeLocalFields(previous, imported)
-        persistGameMetadata(writable, ticket, previous, merged, manual = false)
+        persistGameMetadata(writable, ticket, previous, merged, manual = false, configuration = configuration)
     }
 
     private fun persistGameMetadata(
         writable: SQLiteDatabase, ticket: GameMetadataTicket, previous: GameMetadata?,
-        merged: GameMetadata, manual: Boolean,
+        merged: GameMetadata, manual: Boolean, configuration: QueryConfiguration,
     ): Boolean {
         // Sidecar rescans and a provider's unchanged response need neither a payload rewrite
         // nor a browse refresh. Explicit edits still synchronize portable choices and pins.
-        if (!manual && previous?.copy(updatedAt = merged.updatedAt) == merged) return true
+        if (!manual && previous?.copy(updatedAt = merged.updatedAt) == merged) {
+            return withCurrentCatalogPreferences(configuration.revision) { true } == true
+        }
         writable.beginTransaction()
         try {
+            var expected = configuration.revision
             GameMetadataStorage.write(writable, ticket.fileId, merged)
             if (manual) {
                 GameArtworkKind.entries.forEach { kind ->
@@ -1212,10 +1240,13 @@ class GameLibraryRepository @Inject constructor(
                     writable.execSQL("UPDATE game_artwork SET pinned=? WHERE file_id=? AND kind=?",
                         arrayOf<Any>(if (field in merged.lockedFields) 1 else 0, ticket.fileId, kind.key))
                 }
-                savePortableChoice(ticket.fileId, merged)
+                expected = savePortableChoice(ticket.fileId, expected, merged) ?: return false
             }
-            refreshQueryFiles(listOf(ticket.fileId), ensureQueryIndex())
-            writable.setTransactionSuccessful()
+            val refreshed = if (manual) ensureQueryIndex() else configuration
+            if (refreshed.revision != expected) return false
+            refreshQueryFiles(listOf(ticket.fileId), refreshed)
+            if (withCurrentCatalogPreferences(expected) { writable.setTransactionSuccessful(); true } != true)
+                return false
         } finally { writable.endTransaction() }
         if (manual) changed() else metadataChanged()
         return true
@@ -1887,7 +1918,7 @@ class GameLibraryRepository @Inject constructor(
     }
 
     private fun editGame(fileId: String, edit: (SQLiteDatabase) -> Unit) = queryLock.withLock catalog@ {
-        ensureQueryIndex()
+        val configuration = ensureQueryIndex()
         val effective = game(fileId) ?: return@catalog
         val writable = db.writableDatabase
         var committed = false
@@ -1901,9 +1932,14 @@ class GameLibraryRepository @Inject constructor(
                 arrayOf<Any?>(effective.customTitle, favorite, effective.lastPlayed, fileId,
                     effective.customTitle, favorite, effective.lastPlayed))
             edit(writable)
-            savePortableChoice(fileId)
-            refreshQueryFiles(listOf(fileId), ensureQueryIndex())
-            writable.setTransactionSuccessful()
+            val expected = savePortableChoice(fileId, configuration.revision)
+                ?: throw IOException("Game library configuration changed")
+            val refreshed = ensureQueryIndex()
+            if (refreshed.revision != expected)
+                throw IOException("Game library configuration changed")
+            refreshQueryFiles(listOf(fileId), refreshed)
+            if (withCurrentCatalogPreferences(expected) { writable.setTransactionSuccessful(); true } != true)
+                throw IOException("Game library configuration changed")
             committed = true
         } finally {
             writable.endTransaction()
@@ -1912,24 +1948,35 @@ class GameLibraryRepository @Inject constructor(
         changed()
     }
 
-    private fun savePortableChoice(fileId: String, metadata: GameMetadata? = null) {
-        db.readableDatabase.rawQuery(
-            "SELECT source_id,path,manual_title,favorite,last_played FROM game_entries WHERE file_id=? LIMIT 1",
-            arrayOf(fileId)
-        ).use { rows ->
-            if (!rows.moveToFirst()) return
+    private fun savePortableChoice(
+        fileId: String, expected: GameLibraryRevision, metadata: GameMetadata? = null,
+    ): GameLibraryRevision? = db.readableDatabase.rawQuery(
+        "SELECT source_id,path,manual_title,favorite,last_played FROM game_entries WHERE file_id=? LIMIT 1",
+        arrayOf(fileId)
+    ).use { rows ->
+        if (!rows.moveToFirst()) return@use null
+        // An import can replace both the source ID's owner and its portable choices.
+        // Compare and update under the same lock as the importer, not just its setter.
+        withCurrentCatalogPreferences(expected) {
             val existing = preferences.gameLibraryOverrides
             val before = existing.firstOrNull { it.sourceId == rows.getString(0) && it.path == rows.getString(1) }
+            val rawTitle = rows.getString(2)?.takeIf(String::isNotBlank)
+            val rawFavorite = rows.getInt(3) == 1
+            val rawPlayed = rows.getLong(4)
             val value = GamePortableState(
                 sourceId = rows.getString(0), path = rows.getString(1),
-                title = rows.getString(2)?.takeIf(String::isNotBlank),
-                favorite = rows.getInt(3) == 1, lastPlayed = rows.getLong(4),
+                // Metadata-only edits must preserve authoritative imported user fields.
+                // editGame has already copied effective fields to its raw rows before editing.
+                title = if (metadata != null) before?.title?.takeIf(String::isNotBlank) ?: rawTitle else rawTitle,
+                favorite = if (metadata != null) before?.favorite ?: rawFavorite else rawFavorite,
+                lastPlayed = if (metadata != null) maxOf(before?.lastPlayed ?: 0L, rawPlayed) else rawPlayed,
                 metadata = metadata ?: before?.metadata,
                 systemId = before?.systemId,
             )
             preferences.gameLibraryOverrides = (existing.filterNot {
                 it.sourceId == value.sourceId && it.path == value.path
             } + value).takeLast(5000)
+            revisionSnapshot().browseConfiguration()
         }
     }
 
@@ -2010,8 +2057,6 @@ class GameLibraryRepository @Inject constructor(
                 assigned != null || systemSnapshot.matches(configuration.overrideJson) {
                     scanManualSystems(configuration)
                 }
-            fun sameCurrentManualSystems(): Boolean =
-                assigned != null || sameManualSystems(currentQueryConfiguration())
             fun candidate(entry: FileEntry): Boolean {
                 if (entry.directory) return false
                 if (systemId != null && previous[entry.id]?.systemId?.let { it != systemId } == true) return false
@@ -2079,10 +2124,13 @@ class GameLibraryRepository @Inject constructor(
                     }
                     if (ids.isNotEmpty()) refreshQueryFiles(ids, configuration, updateVerifiedMetadata = true,
                         resolveCatalogNames = true)
-                    scanContext.ensureActive()
-                    if (!sameCurrentManualSystems())
-                        throw kotlinx.coroutines.CancellationException("Game system assignments changed")
-                    writable.setTransactionSuccessful()
+                    // The configuration used for row hydration must still own the write.
+                    // Even fixed-system scans can retire during a large SQLite batch.
+                    if (withCurrentCatalogPreferences(configuration.revision) {
+                            scanContext.ensureActive()
+                            writable.setTransactionSuccessful()
+                            true
+                        } != true) throw kotlinx.coroutines.CancellationException("Game folder changed")
                 } finally { writable.endTransaction() }
                 if (ids.isNotEmpty()) {
                     pendingPreviewChange = true
@@ -2423,23 +2471,29 @@ class GameLibraryRepository @Inject constructor(
                         folderArgs + generation.toString())
                     refreshQueryFiles(affected, configuration, updateVerifiedMetadata = true, resolveCatalogNames = true)
                     abandoned = pruneOrphanedMetadata(writable)
-                    scanContext.ensureActive()
-                    if (!sameCurrentManualSystems())
-                        throw kotlinx.coroutines.CancellationException("Game system assignments changed")
-                    writable.setTransactionSuccessful()
+                    // The configuration used for row hydration must still own the write.
+                    // Even fixed-system scans can retire during a large SQLite batch.
+                    if (withCurrentCatalogPreferences(configuration.revision) {
+                            scanContext.ensureActive()
+                            writable.setTransactionSuccessful()
+                            true
+                        } != true) throw kotlinx.coroutines.CancellationException("Game folder changed")
                 } finally {
                     writable.endTransaction()
                 }
                 abandoned.forEach(artworkFiles::remove)
                 discardedPaths.forEach(artworkFiles::removePath)
-                if (changedSystems.isNotEmpty()) {
-                    preferences.gameLibraryOverrides = preferences.gameLibraryOverrides.map { choice ->
-                        if ((choice.sourceId to choice.path) in changedSystems)
-                            choice.copy(metadata = choice.metadata?.withoutSystemIdentity())
-                        else choice
+                val cleanupRevision = withCurrentCatalogPreferences(configuration.revision) {
+                    if (changedSystems.isNotEmpty()) {
+                        preferences.gameLibraryOverrides = preferences.gameLibraryOverrides.map { choice ->
+                            if ((choice.sourceId to choice.path) in changedSystems)
+                                choice.copy(metadata = choice.metadata?.withoutSystemIdentity())
+                            else choice
+                        }
                     }
+                    revisionSnapshot().browseConfiguration()
                 }
-                if (purgePortableChoices(removedChoices)) {
+                if (cleanupRevision != null && purgePortableChoices(removedChoices, cleanupRevision)) {
                     queryConfiguration = null
                     ensureQueryIndex()
                 }

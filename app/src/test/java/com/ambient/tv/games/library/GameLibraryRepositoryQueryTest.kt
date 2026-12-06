@@ -171,6 +171,56 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(card, library.browseWindowCards(listOf(card.fileId), snapshot.revision, snapshot.titleStyle)!!.single())
     }
 
+    @Test fun manualMetadataEditPreservesImportedTitleFavoriteAndPlayTime() {
+        seed("one", favorite = false, played = 1L, manual = "Local title")
+        val incoming = GamePortableState("nas", "Games/SNES/one.sfc",
+            title = "Incoming", favorite = true, lastPlayed = 123L)
+        preferences.gameLibraryOverrides = listOf(incoming)
+        val library = repository()
+        val manual = GameMetadata(title = "Metadata edit", lockedFields = setOf("title"))
+        assertTrue(library.saveMetadata(library.metadataTicket("one")!!, manual, manual = true))
+        val saved = preferences.gameLibraryOverrides.single()
+        assertEquals(incoming, saved.copy(metadata = null))
+        assertEquals("Metadata edit", saved.metadata?.title)
+        val game = library.game("one")!!
+        assertEquals("Incoming", game.title)
+        assertTrue(game.favorite)
+        assertEquals(123L, game.lastPlayed)
+    }
+
+    @Test fun sourceRestoreDuringManualEditCannotOverwriteIncomingPortableChoices() {
+        seed("one")
+        val incoming = GamePortableState("nas", "Games/SNES/one.sfc",
+            title = "Incoming", favorite = false, lastPlayed = 123L,
+            metadata = GameMetadata(title = "Incoming metadata"))
+        var retire = false
+        lateinit var writable: SQLiteDatabase
+        val racingPrefs = object : android.content.SharedPreferences by prefs {
+            override fun getString(key: String?, defValue: String?): String? {
+                // At the write's revision check, simulate a restore that won admission
+                // immediately before this caller. The outer SQL edit is still provisional.
+                if (retire && key == "game_library_folders" && writable.inTransaction()) {
+                    retire = false
+                    preferences.fileSources = listOf(preferences.fileSources.single().copy(username = "replacement"))
+                    preferences.gameLibraryFolders = listOf(root, child)
+                    preferences.gameLibraryOverrides = listOf(incoming)
+                }
+                return prefs.getString(key, defValue)
+            }
+        }
+        val library = GameLibraryRepository(context, racingPrefs, files, preferences, access, wake)
+        assertFalse(library.game("one")!!.favorite)
+        val helper = library.javaClass.getDeclaredField("db").apply { isAccessible = true }
+            .get(library) as android.database.sqlite.SQLiteOpenHelper
+        writable = helper.writableDatabase
+        retire = true
+        assertThrows(java.io.IOException::class.java) { library.setFavorite("one", true) }
+        assertFalse(retire)
+        assertEquals(listOf(incoming), preferences.gameLibraryOverrides)
+        assertNull(library.game("one"))
+        assertEquals(listOf(incoming), preferences.gameLibraryOverrides)
+    }
+
     @Test fun nestedOverrideProjectionIsNotCachedAcrossOuterRollback() {
         seed("one")
         val library = repository()

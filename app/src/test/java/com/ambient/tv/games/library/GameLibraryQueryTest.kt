@@ -5,6 +5,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GameLibraryQueryTest {
+    @Test fun catalogPreferenceWriteRequiresExactCapturedRevisionAndLock() {
+        val lock = Any()
+        val captured = GameLibraryRevision(0, "folders", "old choices", "sources", "old scope")
+        var current = captured
+        var writes = 0
+        fun publish() = withCurrentGameCatalogRevision(lock, captured, { current }) {
+            assertTrue(Thread.holdsLock(lock))
+            ++writes
+        }
+        assertEquals(1, publish())
+        for (replacement in listOf(captured.copy(folders = "new folders"),
+            captured.copy(overrides = "new choices"), captured.copy(sources = "new sources"),
+            captured.copy(sourceScopes = "new scope"))) {
+            current = replacement
+            assertNull(publish())
+        }
+        assertEquals(1, writes)
+    }
+
     @Test fun preferenceRevisionKeepsOnlyTheExactCapturedConfiguration() {
         val values = mutableMapOf<String, Any>("game_library_folders" to "folders A",
             "game_library_overrides" to "overrides A", "file_sources" to "sources A",

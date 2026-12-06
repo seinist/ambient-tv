@@ -36,6 +36,17 @@ internal fun gameCatalogPreferenceRevision(values: Map<String, *>): GameLibraryR
 /** Same-selection scan progress may conflate; persisted configuration must not. */
 internal fun GameLibraryRevision.browseConfiguration(): GameLibraryRevision = copy(catalog = 0L)
 
+/** Source replacement and portable settings writes share this short admission boundary.
+ * Do not hold it across provider IO, catalog scans or an index rebuild. */
+internal inline fun <T : Any> withCurrentGameCatalogRevision(
+    lock: Any,
+    expected: GameLibraryRevision,
+    current: () -> GameLibraryRevision,
+    action: () -> T,
+): T? = synchronized(lock) {
+    if (current() != expected) null else action()
+}
+
 internal data class GameLibrarySql(val sql: String, val args: Array<String>)
 
 internal enum class GameLibraryProjection { FULL, BROWSE, INDEX }
