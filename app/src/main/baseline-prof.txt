@@ -55,6 +55,12 @@ HPLcom/ambient/tv/ui/settings/SettingsHubKt**;->**(**)**
 HPLcom/ambient/tv/ui/settings/SettingsViewModel**;->**(**)**
 HPLcom/ambient/tv/ui/games/GameLibraryScreenKt**;->**(**)**
 HPLcom/ambient/tv/ui/games/GameLibraryViewModel**;->**(**)**
+HPLcom/ambient/tv/ui/games/GameLibraryWindowHydrationKt;->rememberWindowedGame(**)**
+HPLcom/ambient/tv/ui/games/GamePlayerScreenKt;->GamePlayerScreen(**)**
+HPLcom/ambient/tv/ui/games/GamePlayerScreenKt;->GameContent(**)**
+HPLcom/ambient/tv/ui/moonlight/MoonlightLibraryScreenKt;->MoonlightLibraryScreen(**)**
+HPLcom/ambient/tv/ui/moonlight/MoonlightStreamActivity;->onCreate(**)**
+HPLcom/ambient/tv/ui/moonlight/MoonlightStreamActivityKt;->MoonlightStreamContent(**)**
 HPLcom/ambient/tv/ui/common/GameHomeCardKt**;->**(**)**
 HPLcom/ambient/tv/ui/common/MonogramMediaCardKt**;->**(**)**
 HPLcom/ambient/tv/ui/radio/RadioScreenKt**;->**(**)**
