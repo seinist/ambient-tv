@@ -48,17 +48,25 @@ internal class BrowseQuietWindow(private val nowMs: () -> Long) {
         override: Flow<Boolean>,
         ready: () -> Boolean,
         unrestricted: () -> Boolean = { false },
+        additionalDelayMs: () -> Long? = { 0L },
     ) {
         require(quietMs >= 0L)
         combine(revisions, externalChanges, override) { _, _, bypass -> bypass }
             .transformLatest { bypass ->
                 if (bypass || unrestricted()) {
                     emit(Unit)
-                } else if (ready()) {
-                    val remaining = quietDelayMs(quietMs)
-                    if (remaining != null) {
-                        if (remaining > 0L) delay(remaining)
-                        if (ready() && !recentlyInteracting(quietMs)) emit(Unit)
+                } else {
+                    while (ready()) {
+                        val quietRemaining = quietDelayMs(quietMs) ?: break
+                        val additionalRemaining = additionalDelayMs() ?: break
+                        val remaining = maxOf(quietRemaining, additionalRemaining)
+                        if (remaining <= 0L) {
+                            emit(Unit)
+                            break
+                        }
+                        delay(remaining)
+                        // Re-read both deadlines: a new pressure or input event may have
+                        // arrived just as the old timer completed.
                     }
                 }
             }.first()

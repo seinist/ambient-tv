@@ -18,6 +18,7 @@ import kotlin.coroutines.CoroutineContext
 /** Input cancels speculative work immediately. No decoder or UI object belongs in this budget. */
 object BrowseWorkBudget {
     private val quietWindow = BrowseQuietWindow(SystemClock::elapsedRealtime)
+    private val pressure = BrowsePressurePolicy(SystemClock::elapsedRealtime)
     @Volatile var foreground = false
         set(value) {
             if (field == value) return
@@ -35,7 +36,10 @@ object BrowseWorkBudget {
     private val foregroundRequests = java.util.concurrent.atomic.AtomicInteger()
 
     fun beginForegroundRequest() {
-        if (foregroundRequests.incrementAndGet() == 1) quietWindow.signal()
+        if (foregroundRequests.incrementAndGet() == 1) {
+            quietWindow.signal()
+            speculativeJob?.cancel()
+        }
     }
 
     fun endForegroundRequest() {
@@ -43,6 +47,21 @@ object BrowseWorkBudget {
     }
 
     fun onGameOwnershipChanged() = quietWindow.signal()
+
+    /** Pressure affects speculative browse work, not visible requests or media deadlines. */
+    fun onThermalStatus(status: Int) {
+        if (pressure.thermalStatus(status)) {
+            quietWindow.signal()
+            if (pressure.delayMs() != 0L) speculativeJob?.cancel()
+        }
+    }
+
+    fun onMemoryTrim(level: Int) {
+        if (pressure.memoryTrim(level)) {
+            quietWindow.signal()
+            speculativeJob?.cancel()
+        }
+    }
 
     fun interact() {
         quietWindow.interact()
@@ -101,7 +120,8 @@ object BrowseWorkBudget {
         !com.ambient.tv.ui.gamepad.GameInputRouting.active &&
         !com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active
 
-    fun idle(): Boolean = foreground && !recentlyInteracting(1_500L) && idleExceptNavigation()
+    fun idle(): Boolean = foreground && !recentlyInteracting(1_500L) &&
+        idleExceptNavigation() && pressure.delayMs() == 0L
 
     /** Optional work waits on ownership changes, input deadlines, or an explicit promotion. */
     internal suspend fun awaitIdleOr(
@@ -116,6 +136,7 @@ object BrowseWorkBudget {
             override = override,
             ready = ::idleExceptNavigation,
             unrestricted = { allowWhenBackground && !foreground },
+            additionalDelayMs = pressure::delayMs,
         )
     }
 

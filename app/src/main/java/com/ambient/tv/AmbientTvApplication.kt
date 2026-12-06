@@ -157,6 +157,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
     override fun onTrimMemory(level: Int) {
         // Set before super: Application.onTrimMemory dispatches to Coil's registered callback.
         lastTrimLevel = level
+        com.ambient.tv.data.browse.BrowseWorkBudget.onMemoryTrim(level)
         com.ambient.tv.diagnostics.SystemConditionLog.trimMemory(level)
         if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             Timber.i("Memory warning in foreground: level=%d, artwork cache %d/%d KiB", level,
@@ -207,6 +208,10 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         }
         // Optional file log for release builds; plants its own Timber tree (Settings → Diagnostics).
         com.ambient.tv.diagnostics.DiagnosticLog.init(this, preferences.diagnosticLogEnabled)
+        // One thermal listener feeds optional-work admission even with logging disabled.
+        com.ambient.tv.diagnostics.SystemConditionLog.start(
+            this, com.ambient.tv.data.browse.BrowseWorkBudget::onThermalStatus,
+        )
         // Main-thread hangs (e.g. while a game stops) are logged with the main thread's stack.
         com.ambient.tv.diagnostics.MainThreadStallWatchdog.start()
         // Device benchmarking from adb; registered only in LOGCAT_DIAGNOSTICS builds.

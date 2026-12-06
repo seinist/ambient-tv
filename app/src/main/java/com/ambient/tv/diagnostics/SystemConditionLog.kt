@@ -11,7 +11,8 @@ import java.util.concurrent.Executors
 
 /**
  * System conditions that explain stutter and process deaths: thermal throttling and memory
- * pressure. Only written while the diagnostic log is on; never changes app behaviour.
+ * pressure. The shared thermal event can also be delivered to an independent admission
+ * policy. Diagnostic output itself remains optional and does not control that policy.
  */
 internal object SystemConditionLog {
     // Memory queries are binder calls: keep them off the caller's (often main) thread.
@@ -20,13 +21,15 @@ internal object SystemConditionLog {
     }
     @Volatile private var appContext: Context? = null
 
-    fun start(context: Context) {
+    fun start(context: Context, onThermalStatus: (Int) -> Unit) {
         val app = context.applicationContext
         appContext = app
+        if (Build.VERSION.SDK_INT < 29) return
         runBestEffort {
             val power = app.getSystemService(PowerManager::class.java) ?: return@runBestEffort
             // Android reports the current status on registration, then every change.
             power.addThermalStatusListener(worker) { status ->
+                onThermalStatus(status)
                 if (!DiagnosticLog.enabled) return@addThermalStatusListener
                 val headroom = if (Build.VERSION.SDK_INT >= 30) runCatching { power.getThermalHeadroom(10) }.getOrNull() else null
                 DiagnosticLog.log(if (status >= PowerManager.THERMAL_STATUS_SEVERE) DiagnosticLevel.WARN else DiagnosticLevel.INFO,

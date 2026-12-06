@@ -62,7 +62,6 @@ object DiagnosticLog {
         setEnabled(enabled)
         CrashReports.init(app, ::deviceSummary)
         installCrashHandler()
-        SystemConditionLog.start(app)
     }
 
     fun setEnabled(value: Boolean) {
