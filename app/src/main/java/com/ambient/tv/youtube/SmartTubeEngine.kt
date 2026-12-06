@@ -139,7 +139,7 @@ class SmartTubeEngine @Inject constructor(
      * Called only by a requested SmartTube surface (including cached Home cards).
      * No speculative video request, decoder instance or signed URL is created.
      */
-    internal fun requestPlaybackWarmup() {
+    private fun requestLocalPlaybackWarmup() {
         if (!available) return
         if (localPlaybackWarmupRequested.compareAndSet(false, true)) {
             backgroundScope.launch {
@@ -160,6 +160,11 @@ class SmartTubeEngine @Inject constructor(
                 }
             }
         }
+    }
+
+    internal fun requestPlaybackWarmup() {
+        if (!available) return
+        requestLocalPlaybackWarmup()
         if (onlineServices.state.value.internetUnavailable ||
             !playbackWarmupRequested.compareAndSet(false, true)) return
         backgroundScope.launch {
@@ -183,7 +188,8 @@ class SmartTubeEngine @Inject constructor(
     /** Only reusable process resources; a selected source never causes an extra CDN request. */
     private fun requestSelectedTransportWarmup(renderer: com.ambient.tv.ui.player.backend.PlaybackBackend, trace: Long) {
         val media3 = renderer == com.ambient.tv.ui.player.backend.PlaybackBackend.MEDIA3
-        val network = appPreferences.youtubeNetworkEngine
+        val network = appPreferences.youtubeNetworkEngine.takeIf { it in com.ambient.tv.ui.player.MEDIA3_NETWORK_ENGINES }
+            ?: com.ambient.tv.ui.player.MEDIA3_NETWORK_OKHTTP
         // The default Android transport has no shared engine to initialize.
         if (media3 && network == com.ambient.tv.ui.player.MEDIA3_NETWORK_DEFAULT) return
         val key = if (media3) "media3:$network" else "native-relay"
@@ -752,7 +758,7 @@ class SmartTubeEngine @Inject constructor(
         videoId: String, isTrailer: Boolean = false, started: Long = System.nanoTime(), forceRefresh: Boolean = false,
     ): YouTubePlayback {
         // Direct launches (including linked-device commands) may never visit a browse screen.
-        requestPlaybackWarmup()
+        requestLocalPlaybackWarmup()
         val cached = playbackMetadata.get(videoId)
         return prepareYouTubePlayback(cached,
             loadMetadata = { com.ambient.tv.util.suspendResult { metadata(videoId) }.getOrNull() },
