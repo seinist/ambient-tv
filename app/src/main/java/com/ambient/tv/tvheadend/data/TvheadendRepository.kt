@@ -329,6 +329,7 @@ class TvheadendRepository @Inject constructor(
             persist = { scope, value -> diskCache.write(scope, TvheadendDiskCache.CHANNELS, CHANNEL_LIST, value) },
         ) { coroutineScope {
             val scope = currentCacheScope()
+            val accessScope = diskScope()
             val channelRows = entries(getJson("api/channel/grid", mapOf("limit" to "9999")))
             if (onGrid != null) {
                 val preview = channelRows.mapNotNull { obj ->
@@ -339,14 +340,14 @@ class TvheadendRepository @Inject constructor(
                         iconUrl = resolveChannelIconUrl(obj, emptyMap(), uuid, name))
                 }.distinctBy { it.uuid }.sortedWith(compareBy<TvhChannel> { it.number ?: Int.MAX_VALUE }.thenBy { it.name.lowercase() })
                 currentCoroutineContext().ensureActive()
-                check(scope == currentCacheScope() && preferences.hasTvheadendEndpoint) { "TVHeadend configuration changed" }
+                check(scope == currentCacheScope() && currentGuideScope(accessScope)) { "TVHeadend configuration changed" }
                 onGrid(preview)
             }
-            val tagNames = async { optionalChannelMetadata("api/channeltag/list").let(::tvhTagNames) }
+            val tagNames = async { optionalChannelMetadata("api/channeltag/list", accessScope).let(::tvhTagNames) }
             val services = async {
-                optionalChannelMetadata("api/mpegts/service/grid").mapNotNull { row -> row.string("uuid")?.let { it to row } }.toMap()
+                optionalChannelMetadata("api/mpegts/service/grid", accessScope).mapNotNull { row -> row.string("uuid")?.let { it to row } }.toMap()
             }
-            val logoMap = suspendResult { channelLogoMap() }
+            val logoMap = suspendResult { channelLogoMap(accessScope) }
                 .onFailure { Timber.w(it, "TVHeadend channel logo playlist unavailable; falling back to channel icon field") }
                 .getOrDefault(emptyMap())
             val names = tagNames.await()
@@ -524,13 +525,13 @@ class TvheadendRepository @Inject constructor(
         hbbtvChanged()
     }
 
-    private suspend fun optionalChannelMetadata(path: String): List<JsonObject> =
+    private suspend fun optionalChannelMetadata(path: String, scope: String): List<JsonObject> =
         withContext(Dispatchers.IO) {
             suspendResult {
                 ensureConfiguredAndAllowed()
                 // A denied admin-only metadata request must not invalidate a working TV login.
-                val request = apiRequest(path, mapOf("limit" to "9999"))
-                val call = client.newBuilder().callTimeout(4, TimeUnit.SECONDS).build().newCall(request)
+                val request = apiRequest(path, mapOf("limit" to "9999"), scope)
+                val call = optionalMetadataClient.newCall(request)
                 withBlockingHttpCancellation(call::cancel) {
                     call.execute().use { response ->
                         if (!response.isSuccessful) emptyList() else entries(json.parseToJsonElement(response.body.string().orEmpty()))
@@ -544,7 +545,7 @@ class TvheadendRepository @Inject constructor(
      * The HTTP raw export is administrator-only on many installations. HTSP's channelAdd
      * publishes the same AIT data to normal channel viewers; both sources are optional.
      */
-    private val hbbtvHttpClient by lazy {
+    private val optionalMetadataClient by lazy {
         // Failure of an optional admin endpoint is not evidence that ordinary TV is offline.
         client.newBuilder().apply { interceptors().remove(hostConnectivityInterceptor) }
             .callTimeout(4, TimeUnit.SECONDS).build()
@@ -557,7 +558,7 @@ class TvheadendRepository @Inject constructor(
                 check(shouldContinue()) { "HbbTV browse work deferred" }
                 val request = apiRequest("api/raw/export", mapOf("class" to "mpegts_service"))
                 check(shouldContinue()) { "HbbTV source changed" }
-                val call = hbbtvHttpClient.newCall(request)
+                val call = optionalMetadataClient.newCall(request)
                 BrowseWorkBudget.interruptOnIdleLoss(call::cancel, epoch, sourceChanges, shouldContinue) {
                     call.execute().use { response ->
                         check(response.isSuccessful) { "TVHeadend raw metadata HTTP ${response.code}" }
@@ -1047,12 +1048,13 @@ class TvheadendRepository @Inject constructor(
      * implement Digest authentication itself. The channel cache lifetime intentionally matches the
      * ticket lifetime closely, so a refreshed dashboard also refreshes logo URLs.
      */
-    private suspend fun channelLogoMap(): Map<String, String> = withContext(Dispatchers.IO) {
+    private suspend fun channelLogoMap(scope: String): Map<String, String> = withContext(Dispatchers.IO) {
         ensureConfiguredAndAllowed()
-        ensureAwakeIfNeeded()
-        val request = apiRequest("playlist/ticket/channels", emptyMap())
+        // The required channel grid already established reachability. Optional artwork
+        // uses the same bounded deadline as service/tag metadata and cannot mark it offline.
+        val request = apiRequest("playlist/ticket/channels", emptyMap(), scope)
         val url = request.url
-        val call = client.newCall(request)
+        val call = optionalMetadataClient.newCall(request)
         withBlockingHttpCancellation(call::cancel) {
             call.execute().use { response ->
                 if (!response.isSuccessful) error("TVHeadend logo playlist HTTP ${response.code}")

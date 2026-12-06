@@ -64,3 +64,8 @@ internal fun mergeCachedNowProgrammes(guide: List<LiveTvProgramme>, cachedNow: L
 /** A complete, fresh rolling guide wins even when there are no events in its current window. */
 internal fun restoreCachedProgrammes(guide: List<LiveTvProgramme>, cachedNow: List<LiveTvProgramme>, now: Long, completeCurrentWindow: Boolean): List<LiveTvProgramme> =
     if (completeCurrentWindow) guide else mergeCachedNowProgrammes(guide, cachedNow, now)
+
+/** A cancelled or failed page sequence cannot become the next load's cached baseline. */
+internal fun TvheadendUiState.withoutEpgPagePreview(): TvheadendUiState =
+    if (!epgPagePreview) this else copy(dashboard = dashboard?.copy(events = emptyList()),
+        selectedEvent = null, epgPagePreview = false)
