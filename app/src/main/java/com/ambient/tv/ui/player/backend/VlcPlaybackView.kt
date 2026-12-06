@@ -2041,7 +2041,9 @@ class VlcPlaybackController(
         }
         vulkanOutputWatch.onPlaybackGeneration(frameDropSampleGeneration())
         if (!vulkanOutputWatch.shouldSample(now)) return
+        val epoch = counterEpoch() ?: return
         val counters = readCounterSnapshot(VlcCounterDemand.VIDEO, batch)
+        if (!epoch.matches(counterEpoch())) return
         when (vulkanOutputWatch.observe(now, counters?.decodedVideo, counters?.displayedPictures, continuous = ahbExperimentActive)) {
             VlcVulkanOutputVerdict.CONFIRMED -> VideoAccelerationRuntime.reportOutput("vlc", frames = true)
             VlcVulkanOutputVerdict.STALLED -> fallbackVulkan("no_video_frames")
@@ -2261,11 +2263,12 @@ class VlcPlaybackController(
         lastPictureCheckMs = now
         val generation = frameDropSampleGeneration()
         if (pictureCounterGeneration != generation) { lastPictureCounter = null; lastPictureCounters = null; pictureCounterGeneration = generation }
+        val epoch = counterEpoch() ?: return
         val counters = readCounterSnapshot(VlcCounterDemand.PICTURE, batch)?.let {
             VlcPictureCounters(it.displayedPictures, it.decodedVideo, it.decodedAudio, it.playedAudioBuffers)
         }
         val frames = counters?.displayed
-        if (nativeCommandsBlocked()) return
+        if (!epoch.matches(counterEpoch())) return
         val hasVideoTrack = trackAccess.currentVideoTrack != null
         val missing = vlcPictureMissing(hasVideoTrack, counters, lastPictureCounters)
         if (missing != false) Timber.w("VLC picture check missing=%s counters=%s previous=%s track=%s position=%d vulkan=%s",

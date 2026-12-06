@@ -35,8 +35,9 @@ class VlcCounterBatchTest {
         assertEquals(2, stats.videoReads)
         assertEquals(2, stats.pictureReads)
         assertEquals(6, stats.overlayReads)
-        assertEquals(9L, third!!.readBytes)
-        assertEquals(6, third.displayedPictures)
+        val observed = requireNotNull(third)
+        assertEquals(9L, observed.readBytes)
+        assertEquals(6, observed.displayedPictures)
     }
 
     @Test fun hiddenOverlayDoesNotReadUnrequestedFields() {
@@ -75,6 +76,20 @@ class VlcCounterBatchTest {
         assertEquals(6, read())
     }
 
+    @Test fun partialOverlayReadCannotMaskMissingWatchdogEvidence() {
+        val batch = VlcCounterBatch(VlcCounterDemand.OVERLAY)
+        val owner = Any()
+        var reads = 0
+        fun read(demand: VlcCounterDemand) = batch.read(demand, { VlcCounterEpoch(owner, 0, 0) }, { 0 }) {
+            if (++reads == 1) VlcCounterSnapshot(null, null, readBytes = 10L)
+            else VlcCounterSnapshot(2, 1, readBytes = 20L)
+        }
+        assertNull(read(VlcCounterDemand.VIDEO)!!.decodedVideo)
+        assertEquals(2, read(VlcCounterDemand.PICTURE)!!.decodedVideo)
+        assertEquals(20L, read(VlcCounterDemand.OVERLAY)!!.readBytes)
+        assertEquals(2, reads)
+    }
+
     @Test fun inFlightChangeRetirementAndUnavailableSamplesDoNotBecomeEvidence() {
         val batch = VlcCounterBatch(VlcCounterDemand.VIDEO)
         val owner = Any()
@@ -100,5 +115,11 @@ class VlcCounterBatchTest {
             VlcCounterSnapshot(3, 1)
         })
         assertEquals(1, reads)
+        allowed = true
+        assertEquals(3, batch.read(VlcCounterDemand.VIDEO, ::epoch, { 0 }) {
+            reads++
+            VlcCounterSnapshot(3, 1)
+        }!!.decodedVideo)
+        assertEquals(2, reads)
     }
 }

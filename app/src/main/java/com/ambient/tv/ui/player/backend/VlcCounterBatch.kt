@@ -20,6 +20,15 @@ internal data class VlcCounterSnapshot(
         decodedAudio != null || playedAudioBuffers != null || readBytes != null || demuxReadBytes != null ||
         demuxCorrupted != null || demuxDiscontinuity != null || lostPictures != null || lostAudioBuffers != null
 
+    /** A broader read with only unrelated fields must not mask a narrower failed read. */
+    fun usableFor(demand: VlcCounterDemand): Boolean = when (demand) {
+        VlcCounterDemand.VIDEO -> decodedVideo != null && decodedVideo >= 0 &&
+            displayedPictures != null && displayedPictures >= 0
+        VlcCounterDemand.PICTURE -> decodedVideo != null || displayedPictures != null ||
+            decodedAudio != null || playedAudioBuffers != null
+        VlcCounterDemand.OVERLAY -> hasAnyValue()
+    }
+
     companion object {
         fun capture(stats: Any, demand: VlcCounterDemand): VlcCounterSnapshot {
             fun int(name: String) = VlcMediaCounterReader.int(stats, name)
@@ -61,11 +70,19 @@ internal class VlcCounterBatch(private val planned: VlcCounterDemand) {
         now: () -> Long,
         load: (VlcCounterDemand) -> VlcCounterSnapshot?,
     ): VlcCounterSnapshot? {
-        val before = epoch() ?: return null
+        val before = epoch()
+        if (before == null) {
+            cached = null
+            return null
+        }
         val age = now() - sampledAt
         val previous = cached
-        if (previous != null && before.matches(cachedEpoch) && cachedDemand >= demand && age in 0L..MAX_REUSE_MS)
-            return previous
+        if (previous != null && before.matches(cachedEpoch) && cachedDemand >= demand &&
+            previous.usableFor(demand) && age in 0L..MAX_REUSE_MS) {
+            if (before.matches(epoch())) return previous
+            cached = null
+            return null
+        }
         val fields = maxOf(planned, demand)
         val result = load(fields)
         // In-flight retirement/seek/surface changes cannot publish old counter evidence.
