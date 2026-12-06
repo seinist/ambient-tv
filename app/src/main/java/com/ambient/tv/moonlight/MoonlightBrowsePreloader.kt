@@ -39,7 +39,7 @@ class MoonlightBrowsePreloader @Inject constructor(
         // configuration and retire both sets of optional jobs when it changes.
         val configuredHosts = combine(prefs.moonlightConfigurationChanges(), store.trustRevisions) { _, _ ->
             if (prefs.moonlightEnabled) prefs.moonlightHosts.mapNotNull { host ->
-                store.peerIdentity(host.id)?.let { host to it }
+                store.peerIdentity(host.id)?.let { MoonlightBrowseOwner(host, it) }
             } else emptyList()
         }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, emptyList())
         scope.launch {
@@ -48,12 +48,12 @@ class MoonlightBrowsePreloader @Inject constructor(
                 // Keep paired hosts fresh without discovery, WOL or VPN side effects.
                 while (true) {
                     coroutineScope {
-                        hosts.forEach { (host, _) ->
+                        hosts.forEach { owner ->
                             launch {
                                 try {
                                     BrowseWorkBudget.awaitIdleOr()
                                     BrowseWorkBudget.runWhileIdle {
-                                        repository.refresh(host, BrowseLoadPriority.BACKGROUND, renewProof = true)
+                                        repository.refresh(owner, BrowseLoadPriority.BACKGROUND, renewProof = true)
                                     }
                                 }
                                 catch (_: OptionalBrowseRevoked) { /* Retry at the ordinary refresh cadence. */ }
@@ -78,13 +78,13 @@ class MoonlightBrowsePreloader @Inject constructor(
                                 demand.fileId.startsWith("search:moonlight:") -> demand.fileId.removePrefix("search:moonlight:")
                                 else -> return@forEachIndexed
                             }
-                            val host = hosts.firstOrNull { it.first.id == key.substringBefore(':') }?.first ?: return@forEachIndexed
+                            val owner = hosts.firstOrNull { it.host.id == key.substringBefore(':') } ?: return@forEachIndexed
                             val appId = key.substringAfter(':').toIntOrNull()?.takeIf { it > 0 } ?: return@forEachIndexed
                             launch {
                                 try {
-                                    if (index == 0) repository.artwork(host, appId, BrowseLoadPriority.VISIBLE)
+                                    if (index == 0) repository.artwork(owner, appId, BrowseLoadPriority.VISIBLE)
                                     else BrowseWorkBudget.awaitIdleThenRun {
-                                        repository.artwork(host, appId, BrowseLoadPriority.BACKGROUND)
+                                        repository.artwork(owner, appId, BrowseLoadPriority.BACKGROUND)
                                     }
                                 }
                                 catch (cancel: CancellationException) { throw cancel }

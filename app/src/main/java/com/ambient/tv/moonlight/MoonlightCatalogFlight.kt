@@ -1,5 +1,11 @@
 package com.ambient.tv.moonlight
 
+/** An admitted browse operation cannot adopt a newly configured or re-paired peer. */
+internal data class MoonlightBrowseOwner(val host: MoonlightHost, val identity: String) {
+    fun matches(currentHost: MoonlightHost, currentIdentity: String?): Boolean =
+        host == currentHost && identity == currentIdentity
+}
+
 /** Single-flight identity must cover the same captured configuration as the caller's validity guard. */
 private fun moonlightHostFlightKey(host: MoonlightHost, identity: String): String = buildString {
     // Length-prefixed fields avoid delimiter collisions (IPv6, display name).

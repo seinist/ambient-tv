@@ -22,6 +22,18 @@ class MoonlightCatalogFlightTest {
         assertEquals(force, moonlightCatalogFlightKey(host, "peer", true, renew = true, strict = true))
     }
 
+    @Test fun queuedBrowseOwnerCannotAdoptRepairedOrReconfiguredHost() {
+        val owner = MoonlightBrowseOwner(host, "peer")
+        assertTrue(owner.matches(host.copy(), "peer"))
+        assertFalse(owner.matches(host, null))
+        assertFalse(owner.matches(host, "new"))
+        for (replacement in listOf(host.copy(id = "other"), host.copy(host = "2001:db8::2"),
+            host.copy(port = 47990), host.copy(name = "PC:new"), host.copy(macAddress = "01:02:03:04:05:06"))) {
+            assertFalse(owner.matches(replacement, "peer"))
+            assertFalse(owner.matches(replacement, "new"))
+        }
+    }
+
     @Test fun bothResourcesAreBoundToEveryCapturedHostFieldAndPeer() {
         for (replacement in listOf(host.copy(id = "other"), host.copy(host = "2001:db8::2"),
             host.copy(port = 47990), host.copy(name = "PC:new"), host.copy(macAddress = "01:02:03:04:05:06"))) {

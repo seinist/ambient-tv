@@ -28,8 +28,17 @@ class MoonlightCatalogRepository @Inject constructor(
     private val slots = Semaphore(2)
     private val hostLocks = Array(32) { kotlinx.coroutines.sync.Mutex() }
 
-    suspend fun artwork(host: MoonlightHost, appId: Int, priority: BrowseLoadPriority): MoonlightArtwork? = withContext(Dispatchers.IO) {
+    suspend fun artwork(host: MoonlightHost, appId: Int, priority: BrowseLoadPriority): MoonlightArtwork? =
+        artworkFor(host, appId, priority, expectedIdentity = null)
+
+    internal suspend fun artwork(owner: MoonlightBrowseOwner, appId: Int, priority: BrowseLoadPriority): MoonlightArtwork? =
+        artworkFor(owner.host, appId, priority, expectedIdentity = owner.identity)
+
+    private suspend fun artworkFor(host: MoonlightHost, appId: Int, priority: BrowseLoadPriority,
+                                   expectedIdentity: String?): MoonlightArtwork? = withContext(Dispatchers.IO) {
         val identity = store.peerIdentity(host.id) ?: return@withContext null
+        if (expectedIdentity != null && identity != expectedIdentity) return@withContext null
+        val owner = MoonlightBrowseOwner(host, identity)
         fun current() = prefs.moonlightEnabled && prefs.moonlightHosts.any { it == host } &&
             store.peerIdentity(host.id) == identity
         if (!current()) return@withContext null
@@ -37,7 +46,7 @@ class MoonlightCatalogRepository @Inject constructor(
             browse.request("moonlight", moonlightArtworkFlightKey(host, identity, appId), priority) {
                 if (current() && store.isRecentlyOnline(host.id) && store.shouldLoadArtwork(host.id, appId, identity)) {
                     try {
-                        val bytes = transport.artwork(host.id, appId)
+                        val bytes = transport.artwork(owner, appId)
                         if (current() && store.saveArtwork(host.id, appId, bytes, identity) == null)
                             store.artworkUnavailable(host.id, appId, identity)
                     } catch (cancel: CancellationException) { throw cancel }
@@ -49,9 +58,19 @@ class MoonlightCatalogRepository @Inject constructor(
         store.artworkInfo(host.id, appId)?.takeIf { current() }
     }
 
-    suspend fun refresh(host: MoonlightHost, priority: BrowseLoadPriority, forceCatalog: Boolean = false, renewProof: Boolean = false): MoonlightHostCatalog {
+    suspend fun refresh(host: MoonlightHost, priority: BrowseLoadPriority, forceCatalog: Boolean = false, renewProof: Boolean = false): MoonlightHostCatalog =
+        refreshFor(host, priority, forceCatalog, renewProof, expectedIdentity = null)
+
+    internal suspend fun refresh(owner: MoonlightBrowseOwner, priority: BrowseLoadPriority,
+                                 forceCatalog: Boolean = false, renewProof: Boolean = false): MoonlightHostCatalog =
+        refreshFor(owner.host, priority, forceCatalog, renewProof, expectedIdentity = owner.identity)
+
+    private suspend fun refreshFor(host: MoonlightHost, priority: BrowseLoadPriority, forceCatalog: Boolean,
+                                   renewProof: Boolean, expectedIdentity: String?): MoonlightHostCatalog {
         val identity = withContext(Dispatchers.IO) { store.peerIdentity(host.id) }
             ?: throw SecurityException("Moonlight host not paired")
+        if (expectedIdentity != null && identity != expectedIdentity) throw SecurityException("Moonlight host changed")
+        val owner = MoonlightBrowseOwner(host, identity)
         fun current() = prefs.moonlightEnabled && prefs.moonlightHosts.any { it == host } &&
             store.peerIdentity(host.id) == identity
         if (!transport.available || !current()) throw SecurityException("Moonlight host changed")
@@ -80,11 +99,11 @@ class MoonlightCatalogRepository @Inject constructor(
                 try {
                     // Forced refreshes and lightweight probes serialize per endpoint.
                     if (forceCatalog || !store.isCatalogFresh(host.id)) {
-                        val catalog = transport.applications(host.id)
+                        val catalog = transport.applications(owner)
                         if (!current() || !store.putCatalog(host.id, catalog, token))
                             throw SecurityException("Moonlight host changed")
                     } else {
-                        val proof = transport.proof(host.id)
+                        val proof = transport.proof(owner)
                         if (!current() || proof.identity != identity || !store.markOnline(token, proof.runningAppId))
                             throw SecurityException("Moonlight host changed")
                     }

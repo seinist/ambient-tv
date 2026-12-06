@@ -57,13 +57,14 @@ class MoonlightNativeTransport @Inject constructor(
         }
     }
 
-    private suspend fun artworkHost(hostId: String): MoonlightVerifiedHost =
+    private suspend fun artworkHost(hostId: String, owner: MoonlightBrowseOwner?): MoonlightVerifiedHost =
         artworkProofLocks[(hostId.hashCode() and Int.MAX_VALUE) % artworkProofLocks.size].withLock {
             val now = android.os.SystemClock.elapsedRealtime()
             val cached = artworkProofs.get(hostId)
-            if (cached != null && now - cached.at in 0 until 15_000L && current(cached.target))
+            if (cached != null && now - cached.at in 0 until 15_000L && current(cached.target) &&
+                (owner == null || owner.matches(cached.target.profile, cached.target.identity)))
                 return@withLock cached.target
-            verifiedHost(hostId).also { artworkProofs.put(hostId, ArtworkProof(it, android.os.SystemClock.elapsedRealtime())) }
+            verifiedHost(hostId, owner).also { artworkProofs.put(hostId, ArtworkProof(it, android.os.SystemClock.elapsedRealtime())) }
         }
 
     fun pairingPin(): String = PairingManager.generatePinString()
@@ -137,6 +138,7 @@ class MoonlightNativeTransport @Inject constructor(
 
     internal suspend fun loadApplications(target: MoonlightVerifiedHost): MoonlightAppCatalog {
         val hostId = target.profile.id
+        if (!current(target)) throw SecurityException("Moonlight host identity changed")
         val catalog = withHttp(target.profile, target.pinnedCertificate, target.httpsPort) { http ->
             parseMoonlightAppList(http.appListRaw.toByteArray())
         }
@@ -145,16 +147,23 @@ class MoonlightNativeTransport @Inject constructor(
         return catalog.copy(peerIdentity = target.identity, runningAppId = target.runningAppId)
     }
 
-    internal suspend fun verifiedHost(hostId: String): MoonlightVerifiedHost {
+    internal suspend fun verifiedHost(hostId: String): MoonlightVerifiedHost = verifiedHost(hostId, null)
+
+    internal suspend fun verifiedHost(owner: MoonlightBrowseOwner): MoonlightVerifiedHost =
+        verifiedHost(owner.host.id, owner)
+
+    private suspend fun verifiedHost(hostId: String, owner: MoonlightBrowseOwner?): MoonlightVerifiedHost {
         val host = requireHost(hostId)
-        val serverId = trust.trustedServerId(host.id)
-            ?: throw SecurityException("Moonlight host not paired")
-        val identity = trust.identity(host.id)
-            ?: throw SecurityException("Moonlight host identity missing")
-        val pinned = trust.pinnedCertificate(host.id)
-            ?: throw SecurityException("Moonlight host certificate missing")
+        val peer = trust.pinnedPeer(host.id, owner?.identity)
+            ?: throw SecurityException("Moonlight host not paired or identity changed")
+        if ((owner != null && !owner.matches(host, peer.identity)) ||
+            trust.identity(host.id) != peer.identity || requireHost(hostId) != host)
+            throw SecurityException("Moonlight host identity changed")
+        val serverId = peer.serverId
+        val identity = peer.identity
+        val pinned = peer.certificate
         // Prefer the port last verified over pinned HTTPS. Legacy pins may discover it once.
-        val (info, hostCodecModes, runningAppId) = withHttp(host, pinned, trust.httpsPort(hostId)) { http ->
+        val (info, hostCodecModes, runningAppId) = withHttp(host, pinned, peer.httpsPort) { http ->
             val raw = http.getServerInfo(true)
             if (http.getPairState(raw) != PairingManager.PairState.PAIRED)
                 throw SecurityException("Moonlight pairing revoked")
@@ -174,9 +183,14 @@ class MoonlightNativeTransport @Inject constructor(
     internal val trustRevisions get() = trust.revisions
 
     /** Only pinned and size-limited art; decoding dimensions are checked by the cache. */
-    suspend fun loadArtwork(hostId: String, appId: Int): ByteArray {
+    suspend fun loadArtwork(hostId: String, appId: Int): ByteArray = loadArtwork(hostId, appId, null)
+
+    internal suspend fun loadArtwork(owner: MoonlightBrowseOwner, appId: Int): ByteArray =
+        loadArtwork(owner.host.id, appId, owner)
+
+    private suspend fun loadArtwork(hostId: String, appId: Int, owner: MoonlightBrowseOwner?): ByteArray {
         require(appId > 0)
-        val host = artworkHost(hostId)
+        val host = artworkHost(hostId, owner)
         val data = artworkRequestLocks[(hostId.hashCode() and Int.MAX_VALUE) % artworkRequestLocks.size].withLock {
             withContext(Dispatchers.IO) {
                 val client = artworkClient(host)
