@@ -74,7 +74,7 @@ private data class LivePlaylistSelection(val variant: String?, val window: Strin
 
 /** Consume and close the bounded response on the HTTP worker; cancel the call, not just its waiter. */
 private suspend fun awaitLivePlaylist(
-    call: Call, maxHeight: Int, summarizeWindow: Boolean,
+    call: Call, maxHeight: Int, summarizeWindow: Boolean, maxBytes: Int = 512_000,
 ): LivePlaylistSelection? = suspendCancellableCoroutine { continuation ->
     continuation.invokeOnCancellation { call.cancel() }
     if (!continuation.isActive) return@suspendCancellableCoroutine
@@ -89,7 +89,7 @@ private suspend fun awaitLivePlaylist(
                     if (!continuation.isActive) throw CancellationException()
                     // Do not select a variant from a syntactically valid but partial manifest.
                     if (it.code != 200 || it.header("Content-Range") != null) return@use null
-                    val playlist = boundedYouTubePlaylist(it, 512_000) ?: return@use null
+                    val playlist = boundedYouTubePlaylist(it, maxBytes) ?: return@use null
                     if (!continuation.isActive) throw CancellationException()
                     val variant = selectYouTubeLiveHlsVariant(playlist, it.request.url, maxHeight)
                     LivePlaylistSelection(variant,
@@ -117,7 +117,7 @@ internal suspend fun resolveYouTubeLiveMpvUrl(
             }.build()
             awaitLivePlaylist(client.newCall(request), maxHeight, DiagnosticLog.verbose)
         }
-        // Reuse a media playlist already fetched. Never issue an extra request just to log its window.
+        // Reuse a media playlist already fetched; no second request on the startup path.
         result?.window?.let { DiagnosticLog.info("playback", "YouTube live window $it") }
         result?.variant ?: masterUrl
     } catch (cancelled: CancellationException) {
@@ -143,4 +143,28 @@ internal fun describeYouTubeLiveWindow(playlist: String): String? {
     return "segments=${durations.size} window_s=${durations.sum().toLong()} target_s=${numericTag("#EXT-X-TARGETDURATION") ?: "?"}" +
         " first_sequence=${numericTag("#EXT-X-MEDIA-SEQUENCE") ?: "?"} type=$type" +
         " ended=${lines.any { it == "#EXT-X-ENDLIST" }} dated=${lines.any { it.startsWith("#EXT-X-PROGRAM-DATE-TIME:") }}"
+}
+
+/**
+ * Optional post-start DVR diagnostics. The caller waits for playback readiness; recheck verbose
+ * mode here so normal playback never downloads a playlist for logging. A retired renderer's
+ * coroutine cancels the HTTP call, and only bounded, numeric/enum summaries reach the log.
+ */
+internal suspend fun logYouTubeLiveWindow(mediaPlaylistUrl: String, headers: Map<String, String>) {
+    if (!DiagnosticLog.verbose) return
+    val url = mediaPlaylistUrl.toHttpUrlOrNull() ?: return
+    val summary = try {
+        withTimeoutOrNull(5_000L) {
+            val request = Request.Builder().url(url).apply {
+                headers.forEach { (name, value) -> if (name.isNotBlank() && value.isNotBlank()) header(name, value) }
+            }.build()
+            awaitLivePlaylist(liveManifestClient.newCall(request), maxHeight = 0,
+                summarizeWindow = true, maxBytes = 4_000_000)?.window
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+    if (DiagnosticLog.verbose && summary != null) DiagnosticLog.info("playback", "YouTube live window $summary")
 }
