@@ -387,6 +387,11 @@ class MoonlightStreamEngine @Inject constructor(
      */
     private fun enqueueInput(owner: Any, key: Any? = null, operation: () -> Unit) {
         val session = synchronized(lock) { active?.takeIf { it.owner === owner && !it.cancelled } } ?: return
+        enqueueInput(session, key, operation)
+    }
+
+    /** Native callbacks/timers already know their generation; never resolve them against a replacement owner. */
+    private fun enqueueInput(session: Active, key: Any? = null, operation: () -> Unit) {
         val offeredAt = System.nanoTime()
         val offer = session.inputMailbox.offerTimed(key, offeredAt) { queuedAt ->
             synchronized(inputGate) {
@@ -666,7 +671,7 @@ class MoonlightStreamEngine @Inject constructor(
             }
             return result
         }
-        enqueueInput(owner, if (type == MoonBridge.LI_TOUCH_EVENT_MOVE) "touch:$id" else null) {
+        enqueueInput(session, if (type == MoonBridge.LI_TOUCH_EVENT_MOVE) "touch:$id" else null) {
             val result = dispatch()
             if (result != 0 && type != MoonBridge.LI_TOUCH_EVENT_MOVE)
                 fail(session, "Moonlight touch input failed", retryable = true)
@@ -676,25 +681,37 @@ class MoonlightStreamEngine @Inject constructor(
 
     /** Enable physical sensor delivery only while the owning Activity accepts gameplay. */
     fun setLocalMotionEnabled(owner: Any, enabled: Boolean) {
-        val stoppedPorts = synchronized(lock) {
-            if (active?.owner !== owner || localMotionEnabled == enabled) return
+        val (session, stoppedPorts) = synchronized(lock) {
+            val current = active?.takeIf { it.owner === owner && !it.cancelled } ?: return
+            if (localMotionEnabled == enabled) return
             localMotionEnabled = enabled
             localMotionEpoch++
             invalidateLocalMotionLocked()
-            if (enabled) emptyList() else (0..3).filter {
+            val ports = if (enabled) emptyList() else (0..3).filter {
                 localControllerMask and (1 shl it) != 0 && it !in remoteControllerPorts
             }
+            // Cancel physical deadlines at the focus/menu transition itself,
+            // not after the ordered neutral report eventually reaches JNI.
+            for (port in ports) {
+                motionTimers.cancelPort(port)
+                pendingMotion.keys.removeAll { it.first == port }
+            }
+            current to ports
         }
         // An angular rate is not a button: silence alone can leave a virtual gyro
         // at its last non-zero value. Preserve a discrete neutral report on menu/focus loss.
-        stoppedPorts.forEach { clearGyroscope(owner, it, remote = false) }
+        stoppedPorts.forEach { clearGyroscope(session, it, remote = false) }
     }
 
-    fun clearRemoteMotion(owner: Any, port: Int) = clearGyroscope(owner, port, remote = true)
+    fun clearRemoteMotion(owner: Any, port: Int) {
+        val session = synchronized(lock) { active?.takeIf { it.owner === owner && !it.cancelled } } ?: return
+        clearGyroscope(session, port, remote = true)
+    }
 
-    private fun clearGyroscope(owner: Any, port: Int, remote: Boolean) {
+    private fun clearGyroscope(session: Active, port: Int, remote: Boolean) {
         if (port !in 0..3) return
-        enqueueInput(owner) {
+        val owner = session.owner
+        enqueueInput(session) {
             val matches = synchronized(lock) { (port in remoteControllerPorts) == remote }
             if (matches) {
                 neutralMotion(owner, port, MoonBridge.LI_MOTION_TYPE_GYRO)
@@ -768,7 +785,7 @@ class MoonlightStreamEngine @Inject constructor(
     private fun sendMotionReport(owner: Any, port: Int, type: Byte,
                                  x: Float, y: Float, z: Float, localEpoch: Long?, assignment: Long?) {
         if (port !in 0..3 || !x.isFinite() || !y.isFinite() || !z.isFinite() ||
-            type !in setOf(MoonBridge.LI_MOTION_TYPE_ACCEL, MoonBridge.LI_MOTION_TYPE_GYRO)) return
+            (type != MoonBridge.LI_MOTION_TYPE_ACCEL && type != MoonBridge.LI_MOTION_TYPE_GYRO)) return
         val key = port to type
         val sample = MotionReport(x, y, z, localEpoch, assignment)
         enqueueInput(owner, Triple("motion", port, type)) {
@@ -799,7 +816,7 @@ class MoonlightStreamEngine @Inject constructor(
                     // A reset may race with the timer's wakeup. Check before
                     // enqueueing and again on the ordered input worker.
                     val current = synchronized(lock) { isOwned(session) && motionTimers.isCurrent(key, timer) }
-                    if (current) enqueueInput(session.owner) {
+                    if (current) enqueueInput(session) {
                         val consumed = synchronized(lock) {
                             isOwned(session) && motionTimers.consume(key, timer)
                         }
@@ -918,7 +935,7 @@ class MoonlightStreamEngine @Inject constructor(
             }
             if (wasCancelled) stopSession(session)
             else scope.launch {
-                enqueueInput(session.owner) { if (isOwned(session)) sendArrivals(padFrame(session.owner) {}) }
+                enqueueInput(session) { if (isOwned(session)) sendArrivals(padFrame(session.owner) {}) }
                 startMetrics(session)
             }
         }
@@ -954,8 +971,9 @@ class MoonlightStreamEngine @Inject constructor(
         }
         override fun setMotionEventState(controllerNumber: Short, motionType: Byte, reportRateHz: Short) {
             val port = controllerNumber.toInt()
-            if (port !in 0..3 || motionType !in setOf(MoonBridge.LI_MOTION_TYPE_ACCEL, MoonBridge.LI_MOTION_TYPE_GYRO)) return
-            enqueueInput(session.owner) {
+            if (port !in 0..3 ||
+                (motionType != MoonBridge.LI_MOTION_TYPE_ACCEL && motionType != MoonBridge.LI_MOTION_TYPE_GYRO)) return
+            enqueueInput(session) {
                 if (!isOwned(session)) return@enqueueInput
                 val rate = (reportRateHz.toInt() and 0xffff).coerceIn(0, 120)
                 val key = port to motionType
