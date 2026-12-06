@@ -148,3 +148,19 @@ Use `python3 scripts/benchmark_ui_matrix.py cold-start --help` for the process-c
 - On the Android 15 handheld emulator, launching the exported MainActivity produced a process-cold report for HandheldActivity and left HandheldActivity resumed. This exercised the real redirect.
 - Integrated `main` at `fc3323c0d`, including the YouTube first-video, native cache and D-pad focus changes. YouTube still uses its own source-resolution and renderer ownership, with playback stages visible through the shared startup trace. The sidebar and library changes affect disk hydration without changing their focus or request ownership.
 - The x86_64 release variant assembled with R8 and vital lint and contains both ART assets. Its output is unsigned. The ARM64 baseline and candidate `profileCapture` APKs also assembled with both ART assets, ready for the connected handheld. Benchmark runs require an unlocked, interactive screen.
+
+### Deep audit 2026-12-06 (head `621dcd2fc`)
+
+Reviewed every production, test and script change against `fc3323c0d`. Findings fixed on this branch:
+
+| ID | Area | Finding | Fix |
+|---|---|---|---|
+| DA-1 | WP1 storage | Leaving a drive required write access to the old drive. A drive remounted read-only after an unclean unplug kept every start in the internal fallback, and the switch never completed. | The copy needs read access only. A failed switch away from a read-only drive keeps the internal fallback instead of using the read-only drive as its root. |
+| DA-2 | WP1 storage | The drive marker now synced through `AtomicFile` on the main thread in `attachBaseContext`, at every start from a drive. USB/SD sync latency landed before the first frame. | The marker is still atomic and synced, but written by a low-priority daemon thread. |
+| DA-3 | Diagnostics | Storage runs before any log tree exists. The drive and switch outcome never reached the diagnostic log, and the switch duration log was removed. | Storage keeps its start-up outcomes and the Application logs them once `DiagnosticLog` is planted. Home's cold-start log again lists the held row ids. |
+| DA-4 | WP4 Moonlight | A background renewal reused a proof younger than TTL minus interval (15 s). The next round starts 45 s after the previous round finished and must still probe, so a reused proof could expire first and briefly mark a paired host offline. | Reuse requires an additional 10 s margin. The rule is a tested pure function. |
+| DA-5 | WP3 start scene | Validating a YouTube start scene called `browseScope()`, which starts the SmartTube engine before the hero appears. | The engine stores the scope it last resolved. The first frame checks a saved scene against it, and saving still resolves the live scope. |
+| DA-6 | WP2 disk reads | `readMatching` could append a multipart record twice when the first batch's prefix and a later exact-key batch both returned it. No current caller combines them, but the API allows it. | Keys that an earlier batch completed are skipped. Covered by a seeded SQLite test. |
+| DA-7 | WP0 script | An empty `adb install` reply raised `IndexError` and aborted the run instead of recording a failed sample. | The reply is checked safely and reported as a failed sample. |
+
+Reviewed without change: Activity ownership and redirect lifecycle, `FullyDrawnReporter` gating, the first-frame admission hold, lazy Spotify/Companion observation, Home's connection/cache ordering, partial alias precedence, sidebar header restore, reveal deadlines and start-scene scoping. Open optimization (not a defect): Home's selective restore reads every retained `similar:` record, not only the "Because you watched" seeds.
