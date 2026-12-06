@@ -41,44 +41,16 @@ pub static ambient_svp_ahb_half_output:i32=1;
 /// (claim, import incl. cache, output, fences, record+queue submit). Logged
 /// every 240 jobs through the bounded reader log channel.
 mod stage_timing{
-    use std::sync::{Mutex,atomic::{AtomicBool,Ordering}};
+    use crate::ahb_timing::StageTiming;
     use std::time::{Duration,Instant};
-    const REPORT_LIMIT:u32=20;
-    static FINISHED:AtomicBool=AtomicBool::new(false);
-    pub(super) fn start()->Option<Instant>{
-        (!FINISHED.load(Ordering::Acquire)).then(Instant::now)
-    }
-    #[derive(Default)]
-    struct Acc{jobs:u32,claim:Duration,import:Duration,output:Duration,fences:Duration,submit:Duration,
-        max_import:Duration,max_submit:Duration,hits:u32,misses:u32,reports:u32}
-    static ACC:Mutex<Option<Acc>>=Mutex::new(None);
-    fn with(f:impl FnOnce(&mut Acc)){
-        if FINISHED.load(Ordering::Acquire){return;}
-        if let Ok(mut g)=ACC.lock(){
-            // Another submit may have exhausted the budget before this lock.
-            if !FINISHED.load(Ordering::Acquire){f(g.get_or_insert_with(Acc::default));}
-        }
-    }
-    pub(super) fn record_cache(hit:bool){with(|a|if hit{a.hits+=1}else{a.misses+=1});}
+    static TIMING:StageTiming=StageTiming::new();
+    pub(super) fn start()->Option<Instant>{TIMING.start()}
+    pub(super) fn record_cache(hit:bool){TIMING.record_cache(hit);}
     pub(super) fn record_new(claim:Duration,import:Duration,output:Duration,fences:Duration){
-        with(|a|{a.claim+=claim;a.import+=import;a.output+=output;a.fences+=fences;a.max_import=a.max_import.max(import);});
+        TIMING.record_new(claim,import,output,fences);
     }
     pub(super) fn record_submit(submit:Duration){
-        with(|a|{
-            a.jobs+=1;a.submit+=submit;a.max_submit=a.max_submit.max(submit);
-            if a.jobs>=240 && a.reports<REPORT_LIMIT{
-                let n=f64::from(a.jobs);
-                let ms=|d:Duration|d.as_secs_f64()*1000.0/n;
-                let line=format!("AHB job timing over {} jobs: claim={:.2} import={:.2} (max {:.2}) output={:.2} \
-                    fences={:.2} record+submit={:.2} (max {:.2}) ms; source cache hits={} misses={}",
-                    a.jobs,ms(a.claim),ms(a.import),a.max_import.as_secs_f64()*1000.0,ms(a.output),ms(a.fences),
-                    ms(a.submit),a.max_submit.as_secs_f64()*1000.0,a.hits,a.misses);
-                let reports=a.reports+1;
-                *a=Acc{reports,..Acc::default()};
-                if reports>=REPORT_LIMIT{FINISHED.store(true,Ordering::Release);}
-                crate::mediacodec_reader::log_timing(line);
-            }
-        });
+        if let Some(line)=TIMING.record_submit(submit){crate::mediacodec_reader::log_timing(line);}
     }
 }
 fn err(e:vk::Result)->String{format!("Vulkan result {}",e.as_raw())}
