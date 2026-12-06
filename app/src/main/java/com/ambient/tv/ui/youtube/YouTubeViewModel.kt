@@ -947,6 +947,10 @@ class YouTubeViewModel @Inject constructor(
         // and then the fresh list, not the old list followed by a completely different one.
         val coldOpen = !keepVisible && previousRows.isEmpty() && YouTubeFreshThisRun.first(requestedKey)
         val generation = beginContentLoad()
+        // Diagnostics for the first opening: where the wait goes (engine, account, feed).
+        val loadStarted = System.nanoTime()
+        var supportedAt = 0L
+        var signedAt = 0L
         if (manual && feed == YouTubeFeed.HOME) manualHomeGeneration = generation
         resetPaging(null)
         if (coldOpen) {
@@ -972,6 +976,7 @@ class YouTubeViewModel @Inject constructor(
                         engine.supportedFeedKeys()
                     }
                 }.getOrDefault(setOf("home"))
+                supportedAt = System.nanoTime()
                 if (generation != contentGeneration) return@launch
                 // A transient capability/auth probe during recovery must not change the open tab.
                 // A transient SmartTube capability probe must never switch a clicked category
@@ -1017,6 +1022,7 @@ class YouTubeViewModel @Inject constructor(
                     val profile = if (signed) suspendResult { engine.accountProfile() }.getOrNull() else null
                     if (generation != contentGeneration) return@launch
                     _uiState.value = _uiState.value.copy(signedIn = signed, accountProfile = profile)
+                    signedAt = System.nanoTime()
                     if (!signed && smartTubeFeedNeedsAccount(selectedFeed.key)) {
                         throw SmartTubeSignInRequiredException()
                     }
@@ -1062,6 +1068,14 @@ class YouTubeViewModel @Inject constructor(
                         refreshYouTubeRowExtents(rows, refreshRows) { rowId -> engine.continueRow(cacheKey, rowId) }
                 }.onSuccess { (signed, rows) ->
                     if (generation != contentGeneration || contentCache.revision() != cacheRevision) return@onSuccess
+                    if (coldOpen) {
+                        val now = System.nanoTime()
+                        fun ms(from: Long, to: Long) = if (from == 0L || to == 0L) -1L else (to - from) / 1_000_000
+                        timber.log.Timber.tag("youtube-rows").i(
+                            "YouTube first open %s: %d rows in %d ms (engine+feeds %d, account %d, feed %d)",
+                            cacheKey, rows.size, ms(loadStarted, now), ms(loadStarted, supportedAt),
+                            ms(supportedAt, signedAt), ms(signedAt, now))
+                    }
                     YouTubeFreshThisRun.loaded(cacheKey)
                     // An empty private Home even after its bounded retry is not evidence that
                     // the user has no videos. Keep the prior tiles and offer a safe recovery.

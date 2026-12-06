@@ -1,4 +1,4 @@
-"""Keep FFmpeg on the playback-tested n9.0.2 release."""
+"""FFmpeg follows the newest upstream release tag (nX.Y or nX.Y.Z)."""
 import os
 import sys
 import subprocess
@@ -14,13 +14,18 @@ import update_external_libraries as updater
 
 class FFmpegUpdatesTest(unittest.TestCase):
     @patch.object(updater, 'resolve_tag_commit')
-    def test_keeps_regression_safe_release(self, resolve):
+    @patch.object(updater.subprocess, 'run')
+    def test_tracks_newest_release_tag(self, run, resolve):
         sha = 'a' * 40
         resolve.return_value = sha
+        # Offline fixture: no network in unit tests. Dev/rc tags do not match the release form.
+        run.return_value = subprocess.CompletedProcess([], 0, stdout="\n".join(
+            f"{'0' * 40}\trefs/tags/{tag}" for tag in ('n8.1', 'n9.0', 'n9.0.2', 'n9.1', 'n10.0-dev', 'n7.1.2')
+        ) + "\n", stderr='')
         self.assertEqual(updater.ffmpeg_latest(), {
-            'FFMPEG_REF': 'n9.0.2', 'FFMPEG_COMMIT': sha,
+            'FFMPEG_REF': 'n9.1', 'FFMPEG_COMMIT': sha,
         })
-        resolve.assert_called_once_with('FFmpeg/FFmpeg', 'n9.0.2')
+        resolve.assert_called_once_with('FFmpeg/FFmpeg', 'n9.1')
 
 
 class FFmpegCacheTest(unittest.TestCase):
