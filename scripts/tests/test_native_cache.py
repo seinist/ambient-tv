@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import native_cache as cache
@@ -133,6 +134,22 @@ if python3 "$2" prune --root "$1" --all; then exit 1; fi
         self.assertTrue(vlc.exists())
         self.assertFalse(entries[0].exists())
         self.assertFalse(entries[2].exists())
+
+    def test_aggregate_target_is_soft_and_other_lock_is_nonblocking(self):
+        self.assertEqual(cache.effective_budget(50, 50, 9), 41)
+        self.assertEqual(cache.effective_budget(5, 50, 49), 1)
+        self.assertEqual(cache.effective_budget(5, 50, 60), 0)
+        self.assertEqual(cache.effective_budget(5, 50, None), 5)
+        with (self.root / cache.MONOGRAM_LOCK).open("a+b") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertIsNone(cache.other_usage(self.root, "vlc"))
+        self.assertEqual(cache.other_usage(self.root, "vlc"), 0)
+
+    def test_nested_mount_is_never_a_managed_victim(self):
+        tree = self.tree(1)
+        with mock.patch.object(cache, "mountpoints", return_value=[tree / "mount"]):
+            self.assertEqual(cache.scan(self.root), [])
+        self.assertTrue(tree.exists())
 
     def test_invalid_policy(self):
         p = self.tree(1)

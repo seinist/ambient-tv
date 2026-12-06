@@ -93,7 +93,8 @@ def plan(entries, active, keep, budget, purge=False, scope="vlc"):
         for e in group:
             if sum(family_of(p.name, scope) == family for p in retained) < keep:
                 retained.add(e.path)
-        if group and not has_active:
+        # A not-yet-created identity must not evict the last existing tree.
+        if group and (not has_active or all(e.path != active for e in group)):
             protected.add(group[0].path)
     if purge:
         return [e for e in entries if e.path != active]
@@ -112,13 +113,64 @@ def lock_root(root, inherited, name=LOCK):
     path = root / name
     flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW
     fd = os.open(path, flags, 0o600) if inherited is None else inherited
-    info = os.fstat(fd)
-    named = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or (info.st_dev, info.st_ino) != (
-            named.st_dev, named.st_ino):
-        raise ValueError("Invalid native cache lock")
-    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    return fd
+    try:
+        info = os.fstat(fd)
+        named = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or (info.st_dev, info.st_ino) != (
+                named.st_dev, named.st_ino):
+            raise ValueError("Invalid native cache lock")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return fd
+    except BaseException:
+        if inherited is None:
+            os.close(fd)
+        raise
+
+
+def other_usage(root, scope):
+    """Measure other managed caches without waiting on a different build lock.
+
+    Callers already own their scope's lock. The second acquisition is strictly
+    nonblocking; concurrent builds therefore never deadlock or delete each
+    other's working directories. Shared archives/ccache are owned by VLC.
+    """
+    other = "monogram" if scope == "vlc" else "vlc"
+    other_lock = MONOGRAM_LOCK if other == "monogram" else LOCK
+    fd = None
+    try:
+        fd = lock_root(root, None, other_lock)
+        if other == "monogram":
+            directory = root / "monogram-aar-cache"
+            if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+                raise ValueError("Redirected Monogram cache")
+            entries = scan(directory, scope=other) if directory.exists() else []
+        else:
+            registry = root / PROTECTED
+            if registry.is_symlink() or (registry.exists() and not registry.is_dir()):
+                raise ValueError("Invalid cache protection registry")
+            entries = scan(root, scope=other)
+        total = sum(e.size for e in entries)
+        mounts = mountpoints()
+        for name in ("vlc-downloads", "vlc-ccache"):
+            path = root / name
+            if path.is_symlink() or not path.is_dir() or any(
+                    mount == path or path in mount.parents for mount in mounts):
+                continue
+            total += allocated(path)
+        return total
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        print(f"Aggregate cache usage unavailable; applying individual limit: {exc}",
+              file=sys.stderr)
+        return None
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def effective_budget(scope_budget, total_budget, other):
+    if other is None:
+        return scope_budget
+    return min(scope_budget, max(0, total_budget - other))
 
 
 def main():
@@ -129,6 +181,8 @@ def main():
     parser.add_argument("--keep", type=int,
                         default=os.environ.get("AMBIENT_NATIVE_CACHE_KEEP", "2"))
     parser.add_argument("--max-gib", type=int)
+    parser.add_argument("--total-max-gib", type=int,
+                        default=os.environ.get("AMBIENT_NATIVE_CACHE_TOTAL_MAX_GIB", "50"))
     parser.add_argument("--active", type=Path)
     parser.add_argument("--lock-fd", type=int)
     parser.add_argument("--dry-run", action="store_true")
@@ -139,8 +193,8 @@ def main():
             "AMBIENT_MONOGRAM_CACHE_MAX_GIB" if args.scope == "monogram"
             else "AMBIENT_NATIVE_CACHE_MAX_GIB",
             "5" if args.scope == "monogram" else "50"))
-    if args.keep < 1 or args.max_gib < 1:
-        parser.error("keep and max-gib must be positive")
+    if args.keep < 1 or args.max_gib < 1 or args.total_max_gib < 1:
+        parser.error("retention and size limits must be positive")
     if args.command == "status" and (args.all or args.dry_run or args.active):
         parser.error("status does not accept cleanup options")
     root = args.root.absolute()
@@ -193,10 +247,14 @@ def main():
         total = sum(e.size for e in entries)
         print(f"Managed {label}: {len(entries)}, {total / GIB:.2f} GiB "
               f"(target {args.max_gib} GiB)")
+        other = other_usage(lock_dir, args.scope) if not args.all else None
+        budget = effective_budget(args.max_gib * GIB, args.total_max_gib * GIB, other)
+        if other is not None:
+            print(f"Aggregate managed cache: {(total + other) / GIB:.2f} GiB "
+                  f"(target {args.total_max_gib} GiB; scope allowance {budget / GIB:.2f} GiB)")
         if args.command == "status":
             return 0
-        victims = plan(entries, active, args.keep, args.max_gib * GIB,
-                       args.all, scope=args.scope)
+        victims = plan(entries, active, args.keep, budget, args.all, scope=args.scope)
         removed = 0
         for e in victims:
             print(f"{'Would remove' if args.dry_run else 'Removing'} "
@@ -210,7 +268,7 @@ def main():
             removed += e.size
         print(f"{'Would reclaim' if args.dry_run else 'Removed'} "
               f"approximately {removed / GIB:.2f} GiB")
-        if total - removed > args.max_gib * GIB:
+        if total - removed > budget:
             print("Soft limit exceeded: protected build trees retained.", file=sys.stderr)
         return 0
     finally:

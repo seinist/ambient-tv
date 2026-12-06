@@ -12,6 +12,12 @@ tree and newest tree of the other mode are protected even if they exceed the
 target. Disk usage is estimated using allocated blocks (reflinks can affect
 the actual free space). Monogram's independently versioned ABI AAR cache uses the same retention
 policy and its existing separate lock (two keys, separate soft 5 GiB target).
+The default aggregate target across managed VLC trees, Monogram AAR entries,
+the local shared download pool and the default local ccache is 50 GiB.
+Each cleanup measures the other scope under a nonblocking lock and uses the
+remaining allowance; if another build is active, only the individual limit is
+applied. The aggregate target is best-effort, not a hard filesystem quota:
+protected entries and fixed working directories are never evicted to satisfy it.
 Fixed native working directories are reported but not deleted. CI and explicit
 VLC_BUILD_ROOT builds do not auto-prune.
 Explicit roots with a managed-looking name are permanently marked caller-owned
@@ -40,9 +46,10 @@ Do not remove the lock file or the entire .native directory during builds.
 Environment:
 
 - AMBIENT_NATIVE_CACHE_KEEP=2: max trees per mode (positive integer).
-- AMBIENT_NATIVE_CACHE_MAX_GIB=50: soft size target for managed VLC trees.
+- AMBIENT_NATIVE_CACHE_TOTAL_MAX_GIB=50: aggregate managed cache target.
+- AMBIENT_NATIVE_CACHE_MAX_GIB=50: individual soft size target for managed VLC trees.
 - AMBIENT_MONOGRAM_CACHE_MAX_GIB=5: soft size target for Monogram AAR caches.
-- AMBIENT_NATIVE_CACHE_AUTO=0: disable automatic pruning and default ccache.
+- AMBIENT_NATIVE_CACHE_AUTO=0: disable automatic pruning, default ccache and shared downloads.
 - AMBIENT_VLC_CCACHE_ROOT: optional explicit shared compiler cache location.
   If unset, local default-root builds use .native/vlc-ccache when ccache is
   installed. Set to an empty string to disable. The existing wrapper applies

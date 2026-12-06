@@ -107,7 +107,7 @@ mkdir -p "$cache_dir"
 manage_monogram_cache() {
     [[ -z "${CI:-}" && "${AMBIENT_NATIVE_CACHE_AUTO:-1}" == 1 &&
        ! -L "$cache_dir" && ! -L "$cache_dir/.ambient-cache-last-used" ]] || return 0
-    touch "$cache_dir/.ambient-cache-last-used"
+    touch "$cache_dir/.ambient-cache-last-used" || echo "Warning: cache timestamp not updated" >&2
     python3 "$root/scripts/native_cache.py" prune --scope monogram --root "$root/.native" \
         --active "$cache_dir" --lock-fd 9 ||
         echo "Warning: Monogram cache maintenance skipped" >&2

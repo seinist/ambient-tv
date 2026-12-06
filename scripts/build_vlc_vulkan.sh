@@ -114,7 +114,7 @@ manage_native_cache() {
 }
 mark_native_cache_used() {
     if [[ -z "${VLC_BUILD_ROOT:-}" && -d "$JNI" && ! -L "$JNI" && ! -L "$JNI/.ambient-cache-last-used" ]]; then
-        touch "$JNI/.ambient-cache-last-used"
+        touch "$JNI/.ambient-cache-last-used" || echo "Warning: cache timestamp not updated" >&2
     fi
 }
 manage_download_cache() {

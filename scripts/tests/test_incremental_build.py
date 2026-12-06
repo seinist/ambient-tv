@@ -86,6 +86,34 @@ java() { :; }
         self.assertEqual(lib.read_bytes(), b"debug symbols")
 
 
+    def test_native_cache_commands_do_not_need_sdk(self):
+        (self.root / "scripts").mkdir()
+        shutil.copyfile(ROOT / "build.sh", self.root / "build.sh")
+        shutil.copyfile(ROOT / "scripts/native_cache.py", self.root / "scripts/native_cache.py")
+        native = self.root / ".native"
+        vlc = native / ("libvlcjni-ahb-experimental-" + "a"*16 + "-" + "b"*16)
+        mono = native / "monogram-aar-cache" / ("c"*64)
+        mpv = native / "mpv-android"
+        for path in (vlc, mono, mpv):
+            path.mkdir(parents=True)
+            (path / "payload").touch()
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith(("ANDROID_", "AMBIENT_NATIVE_", "AMBIENT_MONOGRAM_"))}
+        def command(*args):
+            result = subprocess.run(["bash", str(self.root / "build.sh"), *args],
+                                    env=env, capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout
+        status = command("cache-status")
+        self.assertIn("Managed VLC trees: 1", status)
+        self.assertIn("Managed Monogram AAR caches: 1", status)
+        self.assertIn("Aggregate managed cache:", status)
+        command("clean-native", "--all", "--dry-run")
+        self.assertTrue(vlc.exists() and mono.exists())
+        command("clean-native", "--all")
+        self.assertFalse(vlc.exists() or mono.exists())
+        self.assertTrue((mpv / "payload").exists())
+
     def test_monogram_reuses_native_abis_when_release_mode_changes(self):
         for directory in ("scripts", "gradle", "fakebin", "sdk"):
             (self.root / directory).mkdir(exist_ok=True)
