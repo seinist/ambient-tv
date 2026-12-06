@@ -148,8 +148,8 @@ for arch in $ABIS; do
     python3 "$ROOT/scripts/verify_mpv_runtime_elf.py" "$dest" "$abi" "$TOOLCHAIN/bin/llvm-readelf"
     mpv_runtime_publish "$ROOT" "$dest" 1 "$mpv_ref" "$ffmpeg_ref" "$ffmpeg_commit"
 done
-if [[ "$ABIS" == 'arm64 armv7l x86 x86_64' ]]; then
-    marker="$ROOT/app/src/main/jniLibs/.mpv-version"
-    printf 'mpv_android_ref=%s\nffmpeg_ref=%s\nffmpeg_commit=%s\nvulkan_pipeline=1\n' \
-        "$mpv_ref" "$ffmpeg_ref" "$ffmpeg_commit" > "$marker"
-fi
+# Per-ABI .mpv-runtime receipts pin pipeline and FFmpeg commit, so partial (arm-only)
+# builds may publish this marker; stale ABIs from a wider build are still rejected.
+marker="$ROOT/app/src/main/jniLibs/.mpv-version"
+printf 'mpv_android_ref=%s\nffmpeg_ref=%s\nffmpeg_commit=%s\nvulkan_pipeline=1\n' \
+    "$mpv_ref" "$ffmpeg_ref" "$ffmpeg_commit" > "$marker"
