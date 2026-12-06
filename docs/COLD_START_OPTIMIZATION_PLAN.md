@@ -164,3 +164,12 @@ Reviewed every production, test and script change against `fc3323c0d`. Findings 
 | DA-7 | WP0 script | An empty `adb install` reply raised `IndexError` and aborted the run instead of recording a failed sample. | The reply is checked safely and reported as a failed sample. |
 
 Reviewed without change: Activity ownership and redirect lifecycle, `FullyDrawnReporter` gating, the first-frame admission hold, lazy Spotify/Companion observation, Home's connection/cache ordering, partial alias precedence, sidebar header restore, reveal deadlines and start-scene scoping. Open optimization (not a defect): Home's selective restore reads every retained `similar:` record, not only the "Because you watched" seeds.
+
+### SHIELD TV (physical ARM64) cold start
+
+NVIDIA SHIELD Android TV, Android 11, arm64, fixture `shield21-setup-no-providers` (fresh `profileCapture` package, setup without providers), leanback launcher intent, ART `verify` filter, 30 s settle, interleaved randomized order. Baseline `fc3323c0d` (SHA-256 `95a08c14…`), both APKs contain ART profile `010`/metadata `002`.
+
+- Perfetto, candidate `621dcd2fc`, 3 pairs, 0 failed: TTID median baseline 1823 ms, candidate 1838 ms. The only candidate outlier (2186 ms) was the first launch. All candidate traces contain the full milestone chain from application attach through storage, injection, secure preferences, first composition, shell pre-draw and fully drawn. Android 11 lacks `perfetto --background-wait`, so the script now falls back to `--background` with a 3 s arming wait.
+- TTID, candidate `2b5e4755d`, stopped after 7 complete pairs, 0 failed: median baseline 1741 ms, candidate 1741 ms, paired candidate minus baseline median −2 ms (range −20 to +15 ms).
+
+Result: no TTID regression on the no-provider setup start on physical ARM64 hardware, and no measurable improvement either. This fixture does not exercise the cache, Home or provider paths the candidate targets. Populated-cache Home, first playback, external storage, the Philips ARMv7 TV and the 30-pair sample size remain open.
