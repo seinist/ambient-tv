@@ -299,7 +299,11 @@ class MoonlightMediaCodecRenderer(
             nativeDirectPictures.incrementAndGet()
             return true
         }
-        if (fallbackPicture.size < length) fallbackPicture = ByteArray(length)
+        if (fallbackPicture.size < length) {
+            // The JNI fallback overwrites exactly length bytes; old scratch
+            // contents are never needed. Grow lazily with the existing NAL cap.
+            fallbackPicture = ByteArray(moonlightPictureScratchCapacity(fallbackPicture.size, length, MAX_NAL_BYTES))
+        }
         if (!MoonBridge.copyActivePictureArray(fallbackPicture, length)) return false
         buffer.put(fallbackPicture, 0, length)
         nativeArrayFallbackPictures.incrementAndGet()
