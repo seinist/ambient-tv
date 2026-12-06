@@ -152,7 +152,7 @@ fun AppNotificationHost(
     LaunchedEffect(status.sessionId, status.working, status.hasErrors, status.primary?.key, showStatus, windowFocused, sounds) {
         if (!showStatus || !windowFocused) return@LaunchedEffect
         if (status.hasErrors) {
-            val key = status.sessionId to (status.primary?.key ?: "connection")
+            val key = status.sessionId to status.primary.key
             if (errorSounds.add(key)) sounds?.play(com.ambient.tv.ui.sound.UiSound.ERROR)
         } else if (!status.working && status.presented && status.rows.isNotEmpty() &&
             status.rows.all { it.notice.phase == NoticePhase.SUCCESS } && successSoundSession != status.sessionId) {
@@ -168,7 +168,7 @@ fun AppNotificationHost(
             Modifier.align(Alignment.TopEnd).widthIn(max = if (handheld) 360.dp else 420.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (showStatus && statusResult != null) {
+            if (showStatus) {
                 key("connection-result:" + status.sessionId) {
                     DismissibleNotification(handheld, onDismiss = statusUiState::minimize) {
                         NotificationCard(statusResult, reduced)

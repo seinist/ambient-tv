@@ -551,7 +551,7 @@ private fun VpnActions(overview: ConnectivityOverview, controls: NetworkPanelCon
             connect -> TvActionButton(stringResource(R.string.network_vpn_connect), controls::connectVpn,
                 icon = Icons.Filled.VpnKey, modifier = Modifier.weight(1f).testTag("network-vpn-connect"), fillWidth = true)
         }
-        if (settings) TvActionButton(stringResource(R.string.start_status_vpn_settings), onOpenVpnSettings!!,
+        if (settings) TvActionButton(stringResource(R.string.start_status_vpn_settings), onOpenVpnSettings,
             icon = Icons.Filled.Settings, modifier = Modifier.weight(1f).testTag("network-vpn-settings"), fillWidth = true)
     }
 }
