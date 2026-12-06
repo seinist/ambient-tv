@@ -146,14 +146,58 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
             "DELETE FROM entries WHERE key LIKE 'item:%' AND (scope,key) NOT IN " +
                 "(SELECT scope,key FROM entries WHERE key LIKE 'item:%' GROUP BY scope,key ORDER BY MAX(stamp) DESC LIMIT $MAX_ITEM_RECORDS)",
         )
-        fun bytes(): Long = db.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM entries", null).use { cursor -> cursor.moveToFirst(); cursor.getLong(0) }
-        while (bytes() > 64L * 1024 * 1024) {
-            checkBrowseWriteBudget()
-            db.execSQL("DELETE FROM entries WHERE (scope,key) IN (SELECT scope,key FROM entries GROUP BY scope,key ORDER BY MIN(stamp) ASC LIMIT 1)")
-        }
+        pruneBrowseDiskByteBudget(db, 64L * 1024 * 1024, ::checkBrowseWriteBudget)
     }
     private companion object {
         const val RETENTION_MS = 30L * 24 * 60 * 60 * 1000
         const val MAX_ITEM_RECORDS = 2_000
+    }
+}
+
+
+/** Evict complete oldest snapshots, not individual chunks. The disk owner is serialized;
+ * recheck the total inside each bounded transaction in case another connection wrote to it.
+ * A revoked write budget rolls back only the current batch, not earlier complete batches.
+ */
+internal fun pruneBrowseDiskByteBudget(db: SQLiteDatabase, maxBytes: Long, checkBudget: () -> Unit) {
+    require(maxBytes >= 0)
+    fun totalBytes(): Long = db.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM entries", null).use {
+        it.moveToFirst()
+        it.getLong(0)
+    }
+
+    checkBudget()
+    // Common case: no extra write transaction for a cache already within its budget.
+    var remaining = totalBytes() - maxBytes
+    while (remaining > 0) {
+        checkBudget()
+        db.beginTransaction()
+        try {
+            checkBudget()
+            remaining = totalBytes() - maxBytes
+            if (remaining > 0) {
+                val keys = ArrayList<Pair<String, String>>(64)
+                db.rawQuery(
+                    "SELECT scope,key,SUM(bytes) FROM entries GROUP BY scope,key " +
+                        "ORDER BY MIN(stamp) ASC,scope,key LIMIT 64", null,
+                ).use { cursor ->
+                    while (remaining > 0 && cursor.moveToNext()) {
+                        checkBudget()
+                        keys += cursor.getString(0) to cursor.getString(1)
+                        remaining -= cursor.getLong(2)
+                    }
+                }
+                check(keys.isNotEmpty()) { "Browse cache byte budget has no eviction candidates" }
+                // Close the grouping cursor before deleting rows from its source table.
+                for ((scope, key) in keys) {
+                    checkBudget()
+                    check(db.delete("entries", "scope=? AND key=?", arrayOf(scope, key)) > 0)
+                }
+            }
+            checkBudget()
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 }
