@@ -210,8 +210,9 @@ internal class SessionPlaybackPlayer(
 
     override fun handleStop(): ListenableFuture<*> {
         preparedSelection = null
-        selection.cancel()
-        actions.stop()
+        // Discard deferred Play before service Stop, but let Stop retire its owner-bound
+        // pending start before cancelling the Future can synchronously unwind that start.
+        selection.cancel(beforeCancellation = actions::stop)
         return Futures.immediateVoidFuture()
     }
 
@@ -294,9 +295,13 @@ internal class PlaybackSelectionGate(
 
     fun awaitSelection(): ListenableFuture<*> = pending?.operation ?: Futures.immediateVoidFuture()
 
-    fun cancel() {
+    fun cancel(beforeCancellation: () -> Unit = {}) {
         val previous = pending
         pending = null
-        previous?.operation?.cancel(true)
+        try {
+            beforeCancellation()
+        } finally {
+            previous?.operation?.cancel(true)
+        }
     }
 }
