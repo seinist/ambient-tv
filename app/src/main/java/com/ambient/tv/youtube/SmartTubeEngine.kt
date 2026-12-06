@@ -115,6 +115,7 @@ class SmartTubeEngine @Inject constructor(
     private val formatClientMutex = kotlinx.coroutines.sync.Mutex()
     private val playbackWarmupRequested = java.util.concurrent.atomic.AtomicBoolean(false)
     private val localPlaybackWarmupRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val transportWarmups = ConcurrentHashMap.newKeySet<String>()
     private val backgroundScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     private val metadataInflight = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<Result<YouTubeMetadata>?>>()
     /** Subscription changes of this session; cached metadata still carries the state it was loaded with. */
@@ -175,6 +176,31 @@ class SmartTubeEngine @Inject constructor(
             }.onFailure {
                 playbackWarmupRequested.set(false)
                 Timber.d(it, "SmartTube playback warmup failed")
+            }
+        }
+    }
+
+    /** Only reusable process resources; a selected source never causes an extra CDN request. */
+    private fun requestSelectedTransportWarmup(renderer: com.ambient.tv.ui.player.backend.PlaybackBackend, trace: Long) {
+        val media3 = renderer == com.ambient.tv.ui.player.backend.PlaybackBackend.MEDIA3
+        val network = appPreferences.youtubeNetworkEngine
+        // The default Android transport has no shared engine to initialize.
+        if (media3 && network == com.ambient.tv.ui.player.MEDIA3_NETWORK_DEFAULT) return
+        val key = if (media3) "media3:$network" else "native-relay"
+        if (!transportWarmups.add(key)) return
+        backgroundScope.launch {
+            val started = System.nanoTime()
+            try {
+                if (media3) com.ambient.tv.ui.player.PlaybackEngineFactory.warmupYouTubeTransport(context, network)
+                else YouTubeStreamRelay.warmup()
+                com.ambient.tv.ui.player.logPlaybackStartup("youtube", "transport_warmup", trace,
+                    "renderer_selected=${renderer.key} stage_ms=${(System.nanoTime() - started) / 1_000_000}")
+            } catch (cancelled: CancellationException) {
+                transportWarmups.remove(key)
+                throw cancelled
+            } catch (error: Exception) {
+                transportWarmups.remove(key)
+                Timber.d(error, "SmartTube local transport warmup failed")
             }
         }
     }
@@ -725,6 +751,8 @@ class SmartTubeEngine @Inject constructor(
     suspend fun playback(
         videoId: String, isTrailer: Boolean = false, started: Long = System.nanoTime(), forceRefresh: Boolean = false,
     ): YouTubePlayback {
+        // Direct launches (including linked-device commands) may never visit a browse screen.
+        requestPlaybackWarmup()
         val cached = playbackMetadata.get(videoId)
         return prepareYouTubePlayback(cached,
             loadMetadata = { com.ambient.tv.util.suspendResult { metadata(videoId) }.getOrNull() },
@@ -764,6 +792,7 @@ class SmartTubeEngine @Inject constructor(
         val vodPolicy = youtubeVodStreamPolicy(isEmulator = isProbablyEmulator())
         val adaptivePair = candidate.pair
         val renderer = candidate.renderer
+        requestSelectedTransportWarmup(renderer, started)
         // An OTF-only response may still be opened by the Media3 fallback.
         val canUseDash = isLive || youtubeHasPlayableDashTracks(formats,
             allowOtf = renderer == com.ambient.tv.ui.player.backend.PlaybackBackend.MEDIA3 ||
