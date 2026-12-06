@@ -44,6 +44,15 @@ internal fun selectYouTubeLiveHlsVariant(master: String, base: HttpUrl, maxHeigh
     return pool.maxBy { it.bandwidth }.url
 }
 
+/** Bound bytes before allocating a full playlist string, including chunked responses. */
+internal fun boundedYouTubePlaylist(response: okhttp3.Response, maxBytes: Int): String? {
+    require(maxBytes > 0)
+    val length = response.body.contentLength()
+    if (length > maxBytes.toLong()) return null
+    val peek = response.peekBody(maxBytes.toLong() + 1L)
+    return peek.use { if (it.contentLength() > maxBytes.toLong()) null else it.string() }
+}
+
 private val liveManifestClient by lazy {
     OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
@@ -63,7 +72,7 @@ internal suspend fun resolveYouTubeLiveMpvUrl(masterUrl: String, headers: Map<St
                 }.build()
                 liveManifestClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@use null
-                    val body = response.body.string().takeIf { it.length <= 512_000 } ?: return@use null
+                    val body = boundedYouTubePlaylist(response, 512_000) ?: return@use null
                     selectYouTubeLiveHlsVariant(body, response.request.url, maxHeight)
                 }
             }
@@ -93,6 +102,7 @@ internal fun describeYouTubeLiveWindow(playlist: String): String? {
 
 /** Diagnostics only, best effort and off the playback path: one line about the live window. */
 internal suspend fun logYouTubeLiveWindow(mediaPlaylistUrl: String, headers: Map<String, String>) {
+    if (!com.ambient.tv.diagnostics.DiagnosticLog.verbose) return
     val url = mediaPlaylistUrl.toHttpUrlOrNull() ?: return
     val summary = try {
         withTimeoutOrNull(5_000L) {
@@ -102,7 +112,7 @@ internal suspend fun logYouTubeLiveWindow(mediaPlaylistUrl: String, headers: Map
                 }.build()
                 liveManifestClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@use "http=${response.code}"
-                    val body = response.body.string().takeIf { it.length <= 4_000_000 } ?: return@use "too large"
+                    val body = boundedYouTubePlaylist(response, 4_000_000) ?: return@use "too large"
                     describeYouTubeLiveWindow(body) ?: "not a media playlist"
                 }
             }
