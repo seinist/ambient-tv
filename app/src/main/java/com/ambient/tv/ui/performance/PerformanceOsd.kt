@@ -374,16 +374,14 @@ internal fun BoxScope.PerformanceOsd(
     val level = selection.collectionLevel
     val needsMedia = mediaPlayback && !gaming && externalContent == null &&
         hardwareMediaMetricsRequested(hardwareVisible, selection::shows)
-    val handle = if (needsMedia) {
-        val playback by BackgroundPlaybackSession.snapshot.collectAsState()
-        if (playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
-    } else null
+    val playback = if (needsMedia) rememberPlaybackDiagnosticsScope() else null
+    val handle = if (playback?.canSample == true) BackgroundPlaybackSession.activeHandle() else null
     val session = playbackProfileAudio(handle)
     val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp().value.toInt() }
         .takeIf { it > 0 } ?: configuration.screenHeightDp
     val heightBudget = performanceHeightBudget(windowHeight, avoidBottom)
     if (heightBudget < 80) return
-    val hasVideo = session?.audioOnly != true && BackgroundPlaybackSession.snapshot.value.metadata?.hasVideo == true
+    val hasVideo = session?.audioOnly != true && playback?.hasVideo == true
     val threadGraphsEnabled = threadVisible && prefs.statisticsGraphMode("threads", 0) != 0
     val interval = minOf(prefs.statisticsCardInterval("hardware"),
         if (coreVisible && prefs.statisticsGraphMode("cores", 0) != 0) prefs.statisticsCardInterval("cores", 1000L) else Long.MAX_VALUE,
@@ -531,6 +529,14 @@ internal fun BoxScope.PerformanceOsd(
         }
     }
 }
+/** Collect only diagnostics ownership/format changes, never position or status ticks. */
+@Composable
+internal fun rememberPlaybackDiagnosticsScope(): PlaybackDiagnosticsScope {
+    val source = BackgroundPlaybackSession.snapshot
+    val scopes = remember(source) { source.diagnosticsScopes() }
+    return scopes.collectAsState(initial = source.value.diagnosticsScope()).value
+}
+
 /** Unsupported dedicated-engine choices fall back locally, without rewriting shared preferences. */
 internal fun performanceGraphSelection(requested: String, supported: List<String>): String =
     requested.takeIf { it in supported } ?: "app_cpu"

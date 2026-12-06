@@ -125,11 +125,11 @@ internal fun frameDropBarColor(dropPercent: Double?): Color {
  */
 @Composable
 internal fun PlaybackFrameDropOverlay(visible: Boolean) {
-    val playback by BackgroundPlaybackSession.snapshot.collectAsState()
+    val playback = com.ambient.tv.ui.performance.rememberPlaybackDiagnosticsScope()
     val handle = BackgroundPlaybackSession.activeHandle()
     val session = playbackProfileAudio(handle)
     val visibility = remember { MutableTransitionState(false) }
-    val supported = playback.metadata?.hasVideo == true && session?.audioOnly != true &&
+    val supported = playback.hasVideo && session?.audioOnly != true &&
         (handle is MpvPlaybackController || handle is VlcPlaybackController || handle is Media3PlaybackHandle)
     // The host also exists without a playback session. Do not initialize diagnostics (or
     // resolve application preferences) in that case; retain only an already-running fade.
