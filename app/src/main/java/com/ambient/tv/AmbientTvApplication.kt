@@ -240,6 +240,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
                 configurationChanges = preferences.tvheadendConfigurationChanges(),
                 configured = { preferences.isTvheadendConfigured },
                 idle = com.ambient.tv.data.browse.BrowseWorkBudget::idle,
+                awaitIdle = { com.ambient.tv.data.browse.BrowseWorkBudget.awaitIdleOr() },
             )
             tvheadendGuideRepository.get().startGuideSync()
         }

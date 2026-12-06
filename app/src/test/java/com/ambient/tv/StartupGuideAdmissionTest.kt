@@ -3,6 +3,7 @@ package com.ambient.tv
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -15,60 +16,70 @@ import org.junit.Test
 class StartupGuideAdmissionTest {
     @Test fun disabledProviderDoesNotPollAndStartsOnlyWhenIdleAfterEnable() = runTest {
         val configured = MutableStateFlow(false)
-        var idle = false
-        var checks = 0
+        val idle = MutableStateFlow(false)
+        var waits = 0
         var admitted = false
         val job = launch {
-            awaitStartupGuideAdmission(configured.map { Unit }, { configured.value }, { checks++; idle })
+            awaitStartupGuideAdmission(configured.map { Unit }, { configured.value }, { idle.value }) {
+                waits++
+                idle.first { it }
+            }
             admitted = true
         }
         runCurrent()
         advanceTimeBy(60_000)
         runCurrent()
-        assertEquals(0, checks)
+        assertEquals(0, waits)
         assertFalse(admitted)
         configured.value = true
         runCurrent()
-        assertEquals(1, checks)
+        assertEquals(1, waits)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(1, waits)
         assertFalse(admitted)
-        idle = true
-        advanceTimeBy(2_000)
+        idle.value = true
         runCurrent()
         assertTrue(admitted)
         assertTrue(job.isCompleted)
     }
 
-    @Test fun disablingDuringIdleWaitSuspendsUntilReenabled() = runTest {
+    @Test fun disablingDuringIdleWaitCancelsSubscriptionUntilReenabled() = runTest {
         val configured = MutableStateFlow(true)
-        var idle = false
-        var checks = 0
-        var admitted = false
+        val idle = MutableStateFlow(false)
+        var waits = 0
         val job = launch {
-            awaitStartupGuideAdmission(configured.map { Unit }, { configured.value }, { checks++; idle })
-            admitted = true
+            awaitStartupGuideAdmission(configured.map { Unit }, { configured.value }, { idle.value }) {
+                waits++
+                idle.first { it }
+            }
         }
         runCurrent()
-        assertEquals(1, checks)
+        assertEquals(1, idle.subscriptionCount.value)
         configured.value = false
-        idle = true
+        runCurrent()
+        assertEquals(0, idle.subscriptionCount.value)
+        idle.value = true
         advanceTimeBy(60_000)
         runCurrent()
-        assertFalse(admitted)
-        assertEquals(1, checks)
+        assertFalse(job.isCompleted)
+        assertEquals(1, waits)
         configured.value = true
         runCurrent()
-        assertTrue(admitted)
         assertTrue(job.isCompleted)
+        assertEquals(0, idle.subscriptionCount.value)
+        assertEquals(0, configured.subscriptionCount.value)
     }
 
-    @Test fun alreadyConfiguredIdleProviderAdmitsImmediatelyAndCancellationDisposesWait() = runTest {
+    @Test fun alreadyConfiguredIdleProviderAdmitsAndCancellationDisposesWait() = runTest {
         val configured = MutableStateFlow(true)
-        var checks = 0
-        awaitStartupGuideAdmission(configured.map { Unit }, { configured.value }, { checks++; true })
-        assertEquals(1, checks)
+        awaitStartupGuideAdmission(configured.map { Unit }, { configured.value }, { true }, {})
+        assertEquals(0, configured.subscriptionCount.value)
         configured.value = false
         val waiting = launch {
-            awaitStartupGuideAdmission(configured.map { Unit }, { configured.value }, { error("Disabled") })
+            awaitStartupGuideAdmission(configured.map { Unit }, { configured.value }, { error("Disabled") }) {
+                error("Disabled")
+            }
         }
         runCurrent()
         assertEquals(1, configured.subscriptionCount.value)
@@ -82,7 +93,7 @@ class StartupGuideAdmissionTest {
             configured = true
             emit(Unit)
         }
-        awaitStartupGuideAdmission(changes, { configured }, { true }, { error("Should not poll") })
+        awaitStartupGuideAdmission(changes, { configured }, { true }, {})
         assertTrue(configured)
     }
 
@@ -94,13 +105,30 @@ class StartupGuideAdmissionTest {
                 idleChecks++
                 if (idleChecks == 1) configured.value = false
                 true
-            })
+            }, {})
         }
         runCurrent()
         assertFalse(job.isCompleted)
         configured.value = true
         runCurrent()
         assertTrue(job.isCompleted)
-        assertEquals(2, idleChecks)
+        assertTrue(idleChecks >= 2)
+    }
+
+    @Test fun idleLostDuringDeliveryWaitsAgainWithoutAnotherSettingsChange() = runTest {
+        val configured = MutableStateFlow(true)
+        val idle = MutableStateFlow(true)
+        var checks = 0
+        val job = launch {
+            awaitStartupGuideAdmission(configured.map { Unit }, { configured.value }, {
+                if (++checks == 2) idle.value = false
+                idle.value
+            }, { idle.first { it } })
+        }
+        runCurrent()
+        assertFalse(job.isCompleted)
+        idle.value = true
+        runCurrent()
+        assertTrue(job.isCompleted)
     }
 }
