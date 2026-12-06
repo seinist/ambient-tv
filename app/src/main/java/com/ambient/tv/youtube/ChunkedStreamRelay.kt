@@ -214,6 +214,7 @@ class ChunkedStreamRelay(
         private var firstBodyMs: Long? = null
         private var upstreamRequests = 0
         private var failures = 0
+        private var retryDelayMs = 0L
         private var prefetch: Prefetch? = null
         private val openedAt = System.nanoTime()
         private val launchStartedNs = entry.launchAssociation.active(openedAt)
@@ -221,6 +222,11 @@ class ChunkedStreamRelay(
         fun run() {
             try {
                 while (true) {
+                    // The preceding response.use has finished before any backoff.
+                    if (retryDelayMs > 0L) {
+                        Thread.sleep(retryDelayMs)
+                        retryDelayMs = 0L
+                    }
                     val last = end
                     if (last != null && position > last) break
                     val size = if (answered) chunkBytes else firstChunkBytes
@@ -280,7 +286,7 @@ class ChunkedStreamRelay(
                 }
                 if (response.code != 206) {
                     onUpstreamStatus(response.code)
-                    if (recoverable(response) && retry()) return Step.CONTINUE
+                    if (retryHttp(response)) return Step.CONTINUE
                     entry.onTerminalHttpStatus(response.code)
                     status(output, response.code, response.message.ifBlank { "Upstream Error" })
                     return Step.STOP
@@ -310,7 +316,7 @@ class ChunkedStreamRelay(
                 if (response.code != 206) {
                     onUpstreamStatus(response.code)
                     // A 5xx is retried; an expired link (403/410) is renewed, then resumed.
-                    if (recoverable(response) && retry()) return Step.CONTINUE
+                    if (retryHttp(response)) return Step.CONTINUE
                     entry.onTerminalHttpStatus(response.code)
                     flush()
                     return Step.STOP
@@ -335,18 +341,21 @@ class ChunkedStreamRelay(
             return Step.CONTINUE
         }
 
-        /** 5xx: try again. 403/410: googlevideo links expire after hours; renew it via [Entry.refresh]. */
-        private fun recoverable(response: Response): Boolean = when (response.code) {
-            in 500..599 -> true
-            // The URL this request was built from: googlevideo often redirects to another host.
-            403 -> {
-                // A transient CDN rejection does not necessarily produce a different signed
-                // URL. Retry the same byte with bounded backoff even when renewal is unchanged.
-                entry.renew(response.request.tag(String::class.java) ?: response.request.url.toString())
-                true
-            }
-            410 -> entry.renew(response.request.tag(String::class.java) ?: response.request.url.toString())
-            else -> false
+        /**
+         * Release the rejected response before a possibly blocking format renewal.
+         * A genuinely fresh URL needs no artificial backoff; unchanged 403 and
+         * 5xx still use the existing bounded exponential delay.
+         */
+        private fun retryHttp(response: Response): Boolean {
+            val code = response.code
+            if (code !in 500..599 && code != 403 && code != 410) return false
+            // The URL this request was built from: googlevideo may redirect.
+            val failedUrl = response.request.tag(String::class.java) ?: response.request.url.toString()
+            response.close()
+            if (code in 500..599) return retry()
+            if (failures >= MAX_RETRIES) return false
+            val renewed = entry.renew(failedUrl)
+            return if (renewed || code == 403) retry(immediate = renewed) else false
         }
 
         private fun upstream(from: Long, to: Long): Request {
@@ -382,13 +391,13 @@ class ChunkedStreamRelay(
             return pending.await()
         }
 
-        /** Counts a failure; true (after a short backoff) while another attempt is allowed. */
-        private fun retry(): Boolean {
+        /** Reserve a bounded retry; wait only after the current response has been closed. */
+        private fun retry(immediate: Boolean = false): Boolean {
             prefetch?.cancel()
             prefetch = null
             failures++
             if (failures > MAX_RETRIES) return false
-            Thread.sleep(RETRY_BACKOFF_MS shl (failures - 1))
+            retryDelayMs = if (immediate) 0L else RETRY_BACKOFF_MS shl (failures - 1)
             return true
         }
 

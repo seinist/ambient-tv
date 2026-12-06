@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -297,5 +298,34 @@ class ChunkedStreamRelayTest {
         assertEquals(fresh, youtubeRenewedUrl(pathStyle, listOf("https://r2.googlevideo.com/videoplayback/id/abc/itag/140/sig/x", fresh)))
         val same = "https://a.googlevideo.com/videoplayback?itag=140&sig=s"
         assertEquals(same, youtubeRenewedUrl(same, listOf(same)))
+    }
+
+    @Test fun `expired response body is released before renewal begins`() {
+        val closed = CountDownLatch(1)
+        val tracking = OkHttpClient.Builder().addInterceptor { chain ->
+            val response = chain.proceed(chain.request())
+            if (response.code != 403) response else {
+                val original = response.body
+                val tracked = object : okhttp3.ResponseBody() {
+                    private val buffered = object : okio.ForwardingSource(original.source()) {
+                        override fun close() {
+                            try { super.close() } finally { closed.countDown() }
+                        }
+                    }.buffer()
+                    override fun contentType() = original.contentType()
+                    override fun contentLength() = original.contentLength()
+                    override fun source() = buffered
+                }
+                response.newBuilder().body(tracked).build()
+            }
+        }.build()
+        val watched = ChunkedStreamRelay(tracking, chunkBytes = 4_000)
+        val renewalSawClosed = java.util.concurrent.atomic.AtomicBoolean()
+        val url = watched.register(source.replace("/videoplayback", "/expired"), emptyMap()) {
+            renewalSawClosed.set(closed.count == 0L)
+            source
+        }
+        get(url).use { assertArrayEquals(payload, it.body.bytes()) }
+        assertTrue(renewalSawClosed.get())
     }
 }
