@@ -108,6 +108,32 @@ if python3 "$2" prune --root "$1" --all; then exit 1; fi
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(tree.exists())
 
+    def test_monogram_scope_preserves_active_and_uses_own_lock(self):
+        folder = self.root / "monogram-aar-cache"
+        folder.mkdir()
+        entries = []
+        for n in range(3):
+            path = folder / f"{n:064x}"
+            path.mkdir()
+            (path / "payload").write_text("data")
+            os.utime(path, (n + 1, n + 1))
+            entries.append(path)
+        vlc = self.tree(1)
+        with (self.root / cache.MONOGRAM_LOCK).open("a+b") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertNotEqual(self.cli("prune", "--scope", "monogram", "--all").returncode, 0)
+            result = self.cli("prune", "--scope", "monogram", "--active", str(entries[0]),
+                              "--lock-fd", str(lock.fileno()), pass_fds=(lock.fileno(),))
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(entries[0].exists())
+        self.assertFalse(entries[1].exists())
+        self.assertTrue(entries[2].exists())
+        self.assertTrue(vlc.exists())
+        self.assertEqual(self.cli("prune", "--scope", "monogram", "--all").returncode, 0)
+        self.assertTrue(vlc.exists())
+        self.assertFalse(entries[0].exists())
+        self.assertFalse(entries[2].exists())
+
     def test_invalid_policy(self):
         p = self.tree(1)
         self.assertNotEqual(self.cli("prune", "--all", "--keep", "0").returncode, 0)

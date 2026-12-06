@@ -10,8 +10,10 @@ build, managed hash-named VLC trees are pruned by last use. The defaults retain
 at most two trees per VLC mode, with a soft combined 50 GiB target. The current
 tree and newest tree of the other mode are protected even if they exceed the
 target. Disk usage is estimated using allocated blocks (reflinks can affect
-the actual free space). Other native working directories are reported but not
-deleted. CI and explicit VLC_BUILD_ROOT builds do not auto-prune.
+the actual free space). Monogram's independently versioned ABI AAR cache uses the same retention
+policy and its existing separate lock (two keys, separate soft 5 GiB target).
+Fixed native working directories are reported but not deleted. CI and explicit
+VLC_BUILD_ROOT builds do not auto-prune.
 Explicit roots with a managed-looking name are permanently marked caller-owned
 in .native/.vlc-cache-protected and excluded from both cleanup modes. Remove
 the corresponding marker only after deciding to return that tree to automatic
@@ -25,8 +27,10 @@ Commands (no Android SDK required):
 - ./build.sh clean-native --all --dry-run
 - ./build.sh clean-native --all
 
-The last command removes every managed hash-named VLC build tree, not installed
-AARs, fixed-path source roots or MPV headers. Rebuilding an evicted identity
+The last command removes every managed hash-named VLC build tree and Monogram
+AAR cache entry, not installed AARs, fixed-path source roots or MPV headers.
+A busy cache scope is skipped with a nonzero exit; the other independent scope
+can still be cleaned. Rebuilding an evicted identity
 requires downloading/building it again. Stop builds using older revisions,
 external tools or readers of these directories before enabling the policy;
 they do not participate in the new lock. Do not keep hand-edited source in a
@@ -37,6 +41,7 @@ Environment:
 
 - AMBIENT_NATIVE_CACHE_KEEP=2: max trees per mode (positive integer).
 - AMBIENT_NATIVE_CACHE_MAX_GIB=50: soft size target for managed VLC trees.
+- AMBIENT_MONOGRAM_CACHE_MAX_GIB=5: soft size target for Monogram AAR caches.
 - AMBIENT_NATIVE_CACHE_AUTO=0: disable automatic pruning and default ccache.
 - AMBIENT_VLC_CCACHE_ROOT: optional explicit shared compiler cache location.
   If unset, local default-root builds use .native/vlc-ccache when ccache is

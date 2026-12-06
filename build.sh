@@ -1463,7 +1463,7 @@ Android: debug, release, release-arm, arm64, armv7, x86, x86_64, all, clean, gen
 Deploy: arm64-adb, armv7-adb, x86-adb, x86_64-adb [adb-ip[:port]]
 Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
-Cache: cache-status, clean-native [--dry-run] [--all] (managed VLC trees)
+Cache: cache-status, clean-native [--dry-run] [--all] (managed VLC and Monogram caches)
 Maven: deps-check [key], deps-update [key], build-deps [key]
        check-deps / update-deps remain legacy aliases
        build-deps validates changes and restores the previous catalog on failure.
@@ -1504,13 +1504,20 @@ case "$MODE" in
         shift
         if [[ "$MODE" == cache-status ]]; then
             [[ $# -eq 0 ]] || fail "Usage: $0 cache-status"
-            exec python3 "$ROOT_DIR/scripts/native_cache.py" status --root "$ROOT_DIR/.native"
+            cache_command=status
+        else
+            cache_command=prune
+            for arg in "$@"; do
+                [[ "$arg" == --dry-run || "$arg" == --all ]] ||
+                    fail "Usage: $0 clean-native [--dry-run] [--all]"
+            done
         fi
-        for arg in "$@"; do
-            [[ "$arg" == --dry-run || "$arg" == --all ]] ||
-                fail "Usage: $0 clean-native [--dry-run] [--all]"
+        cache_result=0
+        for scope in vlc monogram; do
+            python3 "$ROOT_DIR/scripts/native_cache.py" "$cache_command" --root "$ROOT_DIR/.native" \
+                --scope "$scope" "$@" || cache_result=$?
         done
-        exec python3 "$ROOT_DIR/scripts/native_cache.py" prune --root "$ROOT_DIR/.native" "$@"
+        exit "$cache_result"
         ;;
     cores|cores-key|cores-release|cores-status|cores-rename-releases)
         run_cores_command "$@"

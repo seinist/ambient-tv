@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Retention for disposable, source/toolchain-keyed VLC build trees."""
+"""Retention for disposable, version-keyed native dependency caches."""
 import argparse
 import fcntl
 import os
@@ -14,6 +14,8 @@ from dataclasses import dataclass
 GIB = 1024 ** 3
 PATTERN = re.compile(r"libvlcjni(-ahb-experimental)?-[0-9a-f]{16}-[0-9a-f]{16}")
 LOCK = "vlc-build.lock"
+MONOGRAM_LOCK = "monogram-aar-cache.lock"
+MONOGRAM_PATTERN = re.compile(r"[0-9a-f]{64}")
 STAMP = ".ambient-cache-last-used"
 PROTECTED = ".vlc-cache-protected"
 
@@ -40,54 +42,56 @@ def allocated(path):
     return int(out.split("\t", 1)[0])
 
 
-def scan(root, report=False):
+def family_of(name, scope):
+    if scope == "monogram":
+        return "monogram" if MONOGRAM_PATTERN.fullmatch(name) else ""
+    match = PATTERN.fullmatch(name)
+    return ("experimental" if match.group(1) else "legacy") if match else ""
+
+
+def scan(root, report=False, scope="vlc"):
     mounts = mountpoints()
     entries = []
     for path in sorted(root.iterdir()):
         if path.is_symlink() or not path.is_dir():
             continue
-        match = PATTERN.fullmatch(path.name)
+        family = family_of(path.name, scope)
         mounted = any(p == path or path in p.parents for p in mounts)
         if mounted:
             print(f"Protected mount: {path.name}", file=sys.stderr)
             continue
         marker = root / PROTECTED / path.name
-        if marker.exists() or marker.is_symlink():
+        if scope == "vlc" and (marker.exists() or marker.is_symlink()):
             if report:
                 print(f"{allocated(path) / GIB:9.2f} GiB  {path.name}  [caller-owned]")
             continue
-        if not match and not report:
+        if not family and not report:
             continue
         size = allocated(path)
         stamp = path / STAMP
         used = (stamp.stat().st_mtime_ns if not stamp.is_symlink() and stamp.is_file()
                 else path.stat().st_mtime_ns)
-        family = ("experimental" if match.group(1) else "legacy") if match else ""
         if report:
             print(f"{size / GIB:9.2f} GiB  {path.name}  "
                   f"[{family or 'unmanaged'}]")
-        if match:
+        if family:
             entries.append(Entry(path, family, used, size))
     return entries
 
 
-def plan(entries, active, keep, budget, purge=False):
+def plan(entries, active, keep, budget, purge=False, scope="vlc"):
     # The active directory is reserved even before its first clone.
     # Never evict the newest entry of either family for a soft size cap.
     protected = {active} if active else set()
     retained = set()
-    for family in ("experimental", "legacy"):
+    for family in (("monogram",) if scope == "monogram" else ("experimental", "legacy")):
         group = sorted((e for e in entries if e.family == family),
                        key=lambda e: (e.used, e.path.name), reverse=True)
-        has_active = bool(active and PATTERN.fullmatch(active.name)
-                          and ("experimental" if "-ahb-experimental-" in active.name
-                               else "legacy") == family)
+        has_active = bool(active and family_of(active.name, scope) == family)
         if has_active:
             retained.add(active)
         for e in group:
-            if len([p for p in retained if
-                    ("experimental" if "-ahb-experimental-" in p.name else "legacy")
-                    == family]) < keep:
+            if sum(family_of(p.name, scope) == family for p in retained) < keep:
                 retained.add(e.path)
         if group and not has_active:
             protected.add(group[0].path)
@@ -104,8 +108,8 @@ def plan(entries, active, keep, budget, purge=False):
     return victims
 
 
-def lock_root(root, inherited):
-    path = root / LOCK
+def lock_root(root, inherited, name=LOCK):
+    path = root / name
     flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW
     fd = os.open(path, flags, 0o600) if inherited is None else inherited
     info = os.fstat(fd)
@@ -121,15 +125,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["status", "prune", "protect"])
     parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--scope", choices=["vlc", "monogram"], default="vlc")
     parser.add_argument("--keep", type=int,
                         default=os.environ.get("AMBIENT_NATIVE_CACHE_KEEP", "2"))
-    parser.add_argument("--max-gib", type=int,
-                        default=os.environ.get("AMBIENT_NATIVE_CACHE_MAX_GIB", "50"))
+    parser.add_argument("--max-gib", type=int)
     parser.add_argument("--active", type=Path)
     parser.add_argument("--lock-fd", type=int)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--all", action="store_true", help="Remove all managed VLC trees")
+    parser.add_argument("--all", action="store_true", help="Remove all managed entries in the selected scope")
     args = parser.parse_args()
+    if args.max_gib is None:
+        args.max_gib = int(os.environ.get(
+            "AMBIENT_MONOGRAM_CACHE_MAX_GIB" if args.scope == "monogram"
+            else "AMBIENT_NATIVE_CACHE_MAX_GIB",
+            "5" if args.scope == "monogram" else "50"))
     if args.keep < 1 or args.max_gib < 1:
         parser.error("keep and max-gib must be positive")
     if args.command == "status" and (args.all or args.dry_run or args.active):
@@ -141,15 +150,31 @@ def main():
     if root.is_symlink() or not root.is_dir():
         raise ValueError("Refusing non-directory or symlink cache root")
     root = root.resolve()
+    lock_dir = root
+    label = "VLC trees"
+    lock_name = LOCK
+    if args.scope == "monogram":
+        if args.command == "protect":
+            parser.error("protect is only supported for VLC")
+        root = root / "monogram-aar-cache"
+        label = "Monogram AAR caches"
+        lock_name = MONOGRAM_LOCK
+        if root.is_symlink():
+            raise ValueError("Refusing symlinked Monogram cache")
+        if not root.exists():
+            print("No Monogram AAR cache")
+            return 0
+        if not root.is_dir():
+            raise ValueError("Invalid Monogram cache directory")
     active = args.active.resolve() if args.active else None
     if args.command == "protect":
         if active is None:
             parser.error("protect requires --active")
         if active.parent != root or not PATTERN.fullmatch(active.name):
             return 0  # non-managed explicit roots need no marker
-    elif active and (active.parent != root or not PATTERN.fullmatch(active.name)):
-        raise ValueError("Active path is not a managed VLC tree")
-    fd = lock_root(root, args.lock_fd)
+    elif active and (active.parent != root or not family_of(active.name, args.scope)):
+        raise ValueError("Active path is not a managed cache entry")
+    fd = lock_root(lock_dir, args.lock_fd, lock_name)
     try:
         if args.command == "protect":
             registry = root / PROTECTED
@@ -160,15 +185,18 @@ def main():
             if not marker.exists() and not marker.is_symlink():
                 marker.touch(exist_ok=False)
             return 0
-        if (root / PROTECTED).is_symlink():
+        registry = root / PROTECTED
+        if args.scope == "vlc" and (registry.is_symlink() or
+                                    (registry.exists() and not registry.is_dir())):
             raise ValueError("Invalid cache protection registry")
-        entries = scan(root, report=args.command == "status")
+        entries = scan(root, report=args.command == "status", scope=args.scope)
         total = sum(e.size for e in entries)
-        print(f"Managed VLC trees: {len(entries)}, {total / GIB:.2f} GiB "
+        print(f"Managed {label}: {len(entries)}, {total / GIB:.2f} GiB "
               f"(target {args.max_gib} GiB)")
         if args.command == "status":
             return 0
-        victims = plan(entries, active, args.keep, args.max_gib * GIB, args.all)
+        victims = plan(entries, active, args.keep, args.max_gib * GIB,
+                       args.all, scope=args.scope)
         removed = 0
         for e in victims:
             print(f"{'Would remove' if args.dry_run else 'Removing'} "
@@ -195,6 +223,6 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except BlockingIOError:
-        sys.exit("VLC build/cache operation in progress; no cleanup performed.")
+        sys.exit("Native build/cache operation in progress; no cleanup performed for this scope.")
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         sys.exit(f"Native cache: {exc}")

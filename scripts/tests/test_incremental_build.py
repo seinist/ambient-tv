@@ -89,7 +89,7 @@ java() { :; }
     def test_monogram_reuses_native_abis_when_release_mode_changes(self):
         for directory in ("scripts", "gradle", "fakebin", "sdk"):
             (self.root / directory).mkdir(exist_ok=True)
-        for name in ("build_monogram_native.sh", "merge_monogram_aars.py", "patch_monogram_leave.py"):
+        for name in ("build_monogram_native.sh", "merge_monogram_aars.py", "patch_monogram_leave.py", "native_cache.py"):
             shutil.copyfile(ROOT / "scripts" / name, self.root / "scripts" / name)
         (self.root / "gradle/external-versions.properties").write_text(
             "MONOGRAM_VERSION=v1.2.3\nMONOGRAM_REF=" + "a" * 40 +
@@ -100,7 +100,7 @@ java() { :; }
             stub.write_text("#!/bin/bash\n" + ("exit 99\n" if command == "git" else "echo fake-toolchain\n"))
             stub.chmod(0o755)
         env = {k: v for k, v in os.environ.items()
-               if not k.startswith(("MONOGRAM_", "REBUILD_MONOGRAM", "CARGO_", "RUST", "ANDROID_"))}
+               if not k.startswith(("MONOGRAM_", "REBUILD_MONOGRAM", "CARGO_", "RUST", "ANDROID_", "AMBIENT_NATIVE_", "AMBIENT_MONOGRAM_")) and k != "CI"}
         env.update(PATH=str(self.root / "fakebin") + ":" + os.environ["PATH"],
                    ANDROID_SDK_ROOT=str(self.root / "sdk"))
         def run(abis, **extra):
