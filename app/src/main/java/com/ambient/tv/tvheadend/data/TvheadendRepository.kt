@@ -238,18 +238,21 @@ class TvheadendRepository @Inject constructor(
                 throw error
             }
         }
-        val programmePreview = kotlinx.coroutines.CompletableDeferred<List<TvhEpgEvent>?>()
+        // A conflated channel holds at most one pending immutable preview: first page,
+        // then the fully validated response while the rolling index is being persisted.
+        val programmePreviews = kotlinx.coroutines.channels.Channel<List<TvhEpgEvent>>(
+            kotlinx.coroutines.channels.Channel.CONFLATED)
         val events = async {
             try {
                 optional("EPG") {
                     epgEvents(windowHours = 12, force = force, onStoredFallback = {
                         warnings.add("EPG: stored fallback")
-                    }, onFirstPage = onEventPreview?.let {
-                        { page -> programmePreview.complete(page); Unit }
+                    }, onBrowsePreview = onEventPreview?.let {
+                        { preview -> programmePreviews.trySend(preview); Unit }
                     })
                 }
             } finally {
-                programmePreview.complete(null)
+                programmePreviews.close()
             }
         }
         val upcoming = async { optional("Timers") { upcomingRecordings(force) } }
@@ -263,8 +266,8 @@ class TvheadendRepository @Inject constructor(
         val channelPublication = async {
             channels.await().also { onBrowseChannels?.invoke(it) }
         }
-        if (onEventPreview != null) programmePreview.await()?.takeIf { it.isNotEmpty() }?.let {
-            onEventPreview(it)
+        if (onEventPreview != null) for (preview in programmePreviews) {
+            if (preview.isNotEmpty()) onEventPreview(preview)
         }
         val loadedEvents = events.await()
         // A failed optional EPG request is not an authoritative empty guide.
@@ -611,7 +614,7 @@ class TvheadendRepository @Inject constructor(
         force: Boolean = false,
         channelId: String? = null,
         onStoredFallback: (() -> Unit)? = null,
-        onFirstPage: ((List<TvhEpgEvent>) -> Unit)? = null,
+        onBrowsePreview: ((List<TvhEpgEvent>) -> Unit)? = null,
     ): List<TvhEpgEvent> {
         val stop = startEpochSeconds + windowHours.coerceIn(1, 72) * 3600L
         val from = Math.floorDiv(startEpochSeconds, 1800L) * 1800L
@@ -624,15 +627,19 @@ class TvheadendRepository @Inject constructor(
                 if (epoch == guideEpoch.get() && currentGuideScope(scope)) return it
             }
         }
+        fun requestedWindow(events: List<TvhEpgEvent>): List<TvhEpgEvent> =
+            if (events.all { it.stopEpochSeconds >= startEpochSeconds && it.startEpochSeconds <= stop }) events
+            else events.filter { it.stopEpochSeconds >= startEpochSeconds && it.startEpochSeconds <= stop }
         val key = "epg:$channelId:$from:$to"
-        return cached(key, 15 * 60_000L, force,
+        return requestedWindow(cached(key, 15 * 60_000L, force,
             stale = { storedScope -> indexedEpg(storedScope, from, to, channelId) },
             onStoredFallback = onStoredFallback,
         ) {
             guideFetchGate.visible {
-                fetchGuideWindow(scope, from, to, channelId, wake = true, force = force, onFirstPage = onFirstPage)
+                fetchGuideWindow(scope, from, to, channelId, wake = true, force = force,
+                    onBrowsePreview = onBrowsePreview?.let { publish -> { events -> publish(requestedWindow(events)) } })
             }
-        }.filter { it.stopEpochSeconds >= startEpochSeconds && it.startEpochSeconds <= stop }
+        })
     }
 
     /** Home's small mode=now snapshot is independent of the rolling SQLite guide. */
@@ -691,7 +698,7 @@ class TvheadendRepository @Inject constructor(
     private suspend fun fetchGuideWindow(scope: String, from: Long, to: Long, channelId: String?,
         wake: Boolean, force: Boolean = false, maxAgeMs: Long = 15 * 60_000L,
         expectedGameEpoch: Long = BrowseWorkBudget.gameEpoch(),
-        onFirstPage: ((List<TvhEpgEvent>) -> Unit)? = null): List<TvhEpgEvent> = coroutineScope {
+        onBrowsePreview: ((List<TvhEpgEvent>) -> Unit)? = null): List<TvhEpgEvent> = coroutineScope {
         val epoch = guideEpoch.get()
         val gameEpoch = expectedGameEpoch
         fun valid() = epoch == guideEpoch.get() && currentGuideScope(scope)
@@ -700,7 +707,7 @@ class TvheadendRepository @Inject constructor(
         if (!force && freshGuideWindow(scope, from, to, maxAgeMs)) {
             indexedEpg(scope, from, to, channelId)?.let { if (canPersist()) return@coroutineScope it }
         }
-        val rows = loadTvhEpgPages(from, to, channelId, onFirstPage = onFirstPage?.let { publish ->
+        val rows = loadTvhEpgPages(from, to, channelId, onFirstPage = onBrowsePreview?.let { publish ->
             { page ->
                 currentCoroutineContext().ensureActive()
                 check(canPersist()) { "TVHeadend source changed or idle work interrupted" }
@@ -727,6 +734,11 @@ class TvheadendRepository @Inject constructor(
             .filter { it.stopEpochSeconds >= from && it.startEpochSeconds <= to }
         require(events.all { it.stopEpochSeconds > it.startEpochSeconds && (channelId == null || it.channelUuid == channelId) })
         require(events.map { it.eventId }.toSet().size == events.size)
+        // The validated response is already safe to browse; persistence and the final
+        // epoch check still determine whether it can become confirmed dashboard data.
+        currentCoroutineContext().ensureActive()
+        check(canPersist()) { "TVHeadend source changed or idle work interrupted" }
+        onBrowsePreview?.invoke(events)
         val persisted = suspendResult {
             epgPersistMutex.withLock {
                 check(canPersist()) { "TVHeadend source changed or idle work interrupted" }
