@@ -4,6 +4,7 @@ import com.ambient.tv.data.files.FileAccess
 import com.ambient.tv.data.files.FileEntry
 import com.ambient.tv.data.files.FileStore
 import com.ambient.tv.data.files.GameScanFileSession
+import com.ambient.tv.data.files.withNfsScanCancellation
 import com.ambient.tv.data.files.SeekableMedia
 import com.ambient.tv.games.library.GameLibraryRepository
 import com.ambient.tv.games.library.LibraryGame
@@ -62,74 +63,76 @@ class GameMetadataLocalImporter @Inject constructor(
         if (library.folders().none { it == folder }) return
         val sourceCurrent = { files.sources().any { it.id == source.id && it.sameLocation(source) } }
         if (!sourceCurrent()) return
-        access.gameScanSession(source).use { session ->
-            val resolver = MediaResolver(session, folder.path, folderId, originToken, source.id,
-                source.kind == "local") { sourceCurrent() && library.folderToken(folderId) == originToken }
-            val roots = resolver.directory(folder.path)
-            val xml = roots.values.singleOrNull { !it.directory && it.name.equals("gamelist.xml", true) }
-            val mediaDirectories = roots.values.filter { it.directory && it.name.lowercase(Locale.ROOT) in
-                setOf("images", "covers", "screenshots", "media", "downloaded_media") }
-            if (xml == null && mediaDirectories.isEmpty()) return
-            if (xml != null) {
-                session.open(xml.path).use { media ->
-                    if (media.size > GameGamelistReader.MAX_BYTES || (xml.size > 0 && media.size != xml.size))
-                        throw IOException("Game metadata XML exceeds budget or changed size")
-                    GameGamelistReader.parse(sidecarInput(media)) { entry ->
-                        currentCoroutineContext().ensureActive()
-                        if (!resolver.sourceCurrent()) throw IOException("Metadata source or folder changed")
-                        val relative = gameSidecarRelativePath(entry.path) ?: return@parse
-                        val path = if (folder.path.isEmpty()) relative else folder.path.trimEnd('/') + "/" + relative
-                        val game = library.folderGameByPath(folderId, path)
-                            ?: gameSidecarFilenameFallback(relative, source.kind == "local")
-                                ?.let { library.folderGameByUniqueFilename(folderId, it) }
-                            ?: return@parse
-                        if (systemId != null && game.systemId != systemId) return@parse
-                        if (!resolver.sourceCurrent()) return@parse
-                        val ticket = library.metadataTicket(game.fileId, folderId, originToken) ?: return@parse
-                        if (!resolver.sourceCurrent()) return@parse
-                        if (!library.saveLocalMetadata(ticket, entry.metadata)) return@parse
-                        importImage(game, GameArtworkKind.COVER, entry.cover, resolver)
-                        importImage(game, GameArtworkKind.BACKDROP, entry.backdrop, resolver)
-                        onProgress()
+        withNfsScanCancellation(source.kind == "nfs") { nfsOwner ->
+            access.gameScanSession(source, nfsOwner).use { session ->
+                val resolver = MediaResolver(session, folder.path, folderId, originToken, source.id,
+                    source.kind == "local") { sourceCurrent() && library.folderToken(folderId) == originToken }
+                val roots = resolver.directory(folder.path)
+                val xml = roots.values.singleOrNull { !it.directory && it.name.equals("gamelist.xml", true) }
+                val mediaDirectories = roots.values.filter { it.directory && it.name.lowercase(Locale.ROOT) in
+                    setOf("images", "covers", "screenshots", "media", "downloaded_media") }
+                if (xml == null && mediaDirectories.isEmpty()) return@withNfsScanCancellation
+                if (xml != null) {
+                    session.open(xml.path).use { media ->
+                        if (media.size > GameGamelistReader.MAX_BYTES || (xml.size > 0 && media.size != xml.size))
+                            throw IOException("Game metadata XML exceeds budget or changed size")
+                        GameGamelistReader.parse(sidecarInput(media)) { entry ->
+                            currentCoroutineContext().ensureActive()
+                            if (!resolver.sourceCurrent()) throw IOException("Metadata source or folder changed")
+                            val relative = gameSidecarRelativePath(entry.path) ?: return@parse
+                            val path = if (folder.path.isEmpty()) relative else folder.path.trimEnd('/') + "/" + relative
+                            val game = library.folderGameByPath(folderId, path)
+                                ?: gameSidecarFilenameFallback(relative, source.kind == "local")
+                                    ?.let { library.folderGameByUniqueFilename(folderId, it) }
+                                ?: return@parse
+                            if (systemId != null && game.systemId != systemId) return@parse
+                            if (!resolver.sourceCurrent()) return@parse
+                            val ticket = library.metadataTicket(game.fileId, folderId, originToken) ?: return@parse
+                            if (!resolver.sourceCurrent()) return@parse
+                            if (!library.saveLocalMetadata(ticket, entry.metadata)) return@parse
+                            importImage(game, GameArtworkKind.COVER, entry.cover, resolver)
+                            importImage(game, GameArtworkKind.BACKDROP, entry.backdrop, resolver)
+                            onProgress()
+                        }
                     }
                 }
-            }
-            // ES-DE keeps media outside gamelist.xml. Support the conventional directories when
-            // they are inside this explicitly configured folder; never walk a parent NAS folder.
-            if (mediaDirectories.isNotEmpty()) {
-                var after: String? = null
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    if (!resolver.sourceCurrent()) break
-                    val page = library.folderGames(folderId, after, 256, systemId)
-                    if (page.isEmpty()) break
-                    for (game in page) {
+                // ES-DE keeps media outside gamelist.xml. Support the conventional directories when
+                // they are inside this explicitly configured folder; never walk a parent NAS folder.
+                if (mediaDirectories.isNotEmpty()) {
+                    var after: String? = null
+                    while (true) {
                         currentCoroutineContext().ensureActive()
-                        if (!resolver.sourceCurrent()) return
-                        val relative = gameSidecarMediaPath(game.path, folder.path, game.filename,
-                            source.kind == "local") ?: continue
-                        // Opaque SAF IDs cannot identify the media subfolder. A duplicate
-                        // basename must not attach one region's image to a different ROM.
-                        if ('/' !in relative && source.kind == "local" &&
-                            library.folderGameByUniqueFilename(folderId, game.filename)?.fileId != game.fileId) continue
-                        val base = gameSidecarMediaStem(relative)
-                        if (base.isBlank() || base.endsWith('/')) continue
-                        for (kind in listOf(GameArtworkKind.COVER, GameArtworkKind.BACKDROP)) {
-                            if (library.artworkPath(game.fileId, kind) != null) continue
-                            val directory = if (kind == GameArtworkKind.COVER) "covers" else "screenshots"
-                            val alternatives = buildList {
-                                for (ext in listOf("png", "jpg", "jpeg", "webp")) {
-                                    add("$directory/$base.$ext")
-                                    add("media/$directory/$base.$ext")
-                                    add("downloaded_media/${game.systemId}/$directory/$base.$ext")
-                                    if (kind == GameArtworkKind.COVER) add("images/$base-image.$ext")
+                        if (!resolver.sourceCurrent()) break
+                        val page = library.folderGames(folderId, after, 256, systemId)
+                        if (page.isEmpty()) break
+                        for (game in page) {
+                            currentCoroutineContext().ensureActive()
+                            if (!resolver.sourceCurrent()) return@withNfsScanCancellation
+                            val relative = gameSidecarMediaPath(game.path, folder.path, game.filename,
+                                source.kind == "local") ?: continue
+                            // Opaque SAF IDs cannot identify the media subfolder. A duplicate
+                            // basename must not attach one region's image to a different ROM.
+                            if ('/' !in relative && source.kind == "local" &&
+                                library.folderGameByUniqueFilename(folderId, game.filename)?.fileId != game.fileId) continue
+                            val base = gameSidecarMediaStem(relative)
+                            if (base.isBlank() || base.endsWith('/')) continue
+                            for (kind in listOf(GameArtworkKind.COVER, GameArtworkKind.BACKDROP)) {
+                                if (library.artworkPath(game.fileId, kind) != null) continue
+                                val directory = if (kind == GameArtworkKind.COVER) "covers" else "screenshots"
+                                val alternatives = buildList {
+                                    for (ext in listOf("png", "jpg", "jpeg", "webp")) {
+                                        add("$directory/$base.$ext")
+                                        add("media/$directory/$base.$ext")
+                                        add("downloaded_media/${game.systemId}/$directory/$base.$ext")
+                                        if (kind == GameArtworkKind.COVER) add("images/$base-image.$ext")
+                                    }
                                 }
+                                importImages(game, kind, alternatives, resolver)
                             }
-                            importImages(game, kind, alternatives, resolver)
+                            onProgress()
                         }
-                        onProgress()
+                        after = page.last().fileId
                     }
-                    after = page.last().fileId
                 }
             }
         }

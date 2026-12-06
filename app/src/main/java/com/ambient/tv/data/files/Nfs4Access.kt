@@ -21,8 +21,8 @@ internal class Nfs4Access {
         }
     }
 
-    private class Connection(val source: FileSource) : Closeable {
-        val rpc = NfsRpc(source, source.port)
+    private class Connection(val source: FileSource, owner: NfsScanSocketOwner? = null) : Closeable {
+        val rpc = NfsRpc(source, source.port, owner)
         fun compound(ops: Int, build: NfsXdr.() -> Unit): Result {
             var attempt = 0
             while (true) {
@@ -60,9 +60,9 @@ internal class Nfs4Access {
     private data class Attr(val type: Int, val size: Long, val modified: Long, val error: Int = 0)
 
     /** One NFSv4 COMPOUND connection per scan worker; zero extra TCP sessions per ROM. */
-    inner class ScanSession(source: FileSource) : Closeable {
+    inner class ScanSession(source: FileSource, owner: NfsScanSocketOwner? = null) : Closeable {
         private val config = source.validated().also { require(it.nfsVersion == 4) }
-        private val connection = Connection(config)
+        private val connection = Connection(config, owner)
         @Volatile private var closed = false
         fun list(relative: String, limit: Int, accept: (FileEntry) -> Boolean): FileListing {
             if (closed) throw IOException("Scan session closed")

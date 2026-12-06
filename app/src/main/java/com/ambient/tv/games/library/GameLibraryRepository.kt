@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.os.CancellationSignal
 import com.ambient.tv.data.files.FileAccess
 import com.ambient.tv.data.files.GameScanFileSession
+import com.ambient.tv.data.files.withNfsScanCancellation
 import com.ambient.tv.data.files.FileEntry
 import com.ambient.tv.data.files.FilePaths
 import com.ambient.tv.data.files.FileSource
@@ -2020,11 +2021,11 @@ class GameLibraryRepository @Inject constructor(
             // overlap. The queue never blocks the lister: its listing connection is released
             // as soon as the directory walk ends, not after the slowest worker. The existing
             // 200k discovery limit bounds the queue; no per-entry coroutine or file handle.
-            val results = try { kotlinx.coroutines.coroutineScope {
+            val results = try { withNfsScanCancellation(source.kind == "nfs") { nfsOwner -> kotlinx.coroutines.coroutineScope {
                 val queue = kotlinx.coroutines.channels.Channel<FileEntry>(kotlinx.coroutines.channels.Channel.UNLIMITED)
                 val lister = launch(Dispatchers.IO) {
                     try {
-                        access.gameScanSession(source).use { session ->
+                        access.gameScanSession(source, nfsOwner).use { session ->
                             val pending = ArrayDeque<Pair<String, Int>>()
                             val visited = hashSetOf<String>()
                             val listingIdentities = GameScanIdentity<FileEntry>({ it.id }, { it.path })
@@ -2096,7 +2097,7 @@ class GameLibraryRepository @Inject constructor(
                         val descriptors = mutableMapOf<String, Set<String>>()
                         var lease: GameScanFileSession? = null
                         fun reader(): GameScanFileSession =
-                            lease ?: access.gameScanSession(source).also { lease = it }
+                            lease ?: access.gameScanSession(source, nfsOwner).also { lease = it }
                         try {
                             for (entry in queue) {
                                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
@@ -2235,7 +2236,7 @@ class GameLibraryRepository @Inject constructor(
                 }
                 lister.join()
                 workers.awaitAll()
-            } } finally { flushPreview(force = true) }
+            } } } finally { flushPreview(force = true) }
 
             val identities = GameScanIdentity<IndexedGame>({ it.entry.id }, { it.entry.path })
             val references = HashMap<String, Set<String>>()
@@ -2455,10 +2456,10 @@ class GameLibraryRepository @Inject constructor(
                 "gamecube", "wii", "psp") && GameSystems.extension(current.filename) !in
                 setOf("cue", "m3u", "gdi", "chd", "wbfs", "rvz", "ciso")
             val result = try {
-                kotlinx.coroutines.runInterruptible {
+                withNfsScanCancellation(source.kind == "nfs") { nfsOwner -> kotlinx.coroutines.runInterruptible {
                     if ((!titleRead && !hash) || current.size <= 0L) null to GameRomChecksums.Result(null)
                     else gameCatalogIo {
-                        access.gameScanSession(source).use { session ->
+                        access.gameScanSession(source, nfsOwner).use { session ->
                             session.open(current.path).use { media ->
                                 val title = if (titleRead) readRomProbeTitle(
                                     media, current.size, current.systemId, current.filename,
@@ -2469,8 +2470,9 @@ class GameLibraryRepository @Inject constructor(
                             }
                         }
                     }
-                }
+                } }
             } catch (error: IOException) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 timber.log.Timber.w(error, "Deferred ROM identification unavailable")
                 return@withContext false
             }

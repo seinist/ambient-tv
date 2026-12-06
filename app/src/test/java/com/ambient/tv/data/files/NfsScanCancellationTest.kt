@@ -1,0 +1,62 @@
+package com.ambient.tv.data.files
+
+import java.io.DataInputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.*
+import org.junit.Test
+
+class NfsScanCancellationTest {
+    @Test fun cancellationClosesBlockedRpcBeforeSocketTimeout() = runBlocking {
+        ServerSocket(0, 4, InetAddress.getLoopbackAddress()).use { listener ->
+            listener.soTimeout = 4000
+            val entered = CompletableDeferred<Unit>()
+            val server = async(Dispatchers.IO) {
+                listener.accept().use { socket ->
+                    socket.soTimeout = 4000
+                    val input = DataInputStream(socket.getInputStream())
+                    val marker = input.readInt()
+                    require(marker < 0 && (marker and Int.MAX_VALUE) in 24..65536)
+                    input.readFully(ByteArray(marker and Int.MAX_VALUE))
+                    entered.complete(Unit)
+                    assertEquals(-1, input.read()) // no RPC reply; cancellation must close the client
+                }
+            }
+            val source = FileSource(name = "test", kind = "nfs", host = listener.inetAddress.hostAddress!!,
+                port = listener.localPort, share = "/")
+            val scan = async(Dispatchers.IO) {
+                withNfsScanCancellation(true) { owner ->
+                    NfsRpc(source, source.port, owner).use { rpc -> rpc.call(100003, 3, 1, NfsXdr()) }
+                }
+            }
+            withTimeout(4000) { entered.await() }
+            val start = System.nanoTime()
+            scan.cancelAndJoin()
+            assertTrue(scan.isCancelled)
+            assertTrue("Cancellation waited for the 8s socket timeout",
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) < 4000)
+            withTimeout(4000) { server.await() }
+        }
+    }
+
+    @Test fun lateRegistrationClosesSocketAndNormalCloseDoesNotRetireOwner() {
+        val owner = NfsScanSocketOwner()
+        val first = Socket()
+        owner.register(first)
+        first.close()
+        owner.unregister(first)
+        owner.checkActive()
+        owner.retire()
+        val late = Socket()
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) { owner.register(late) }
+        assertTrue(late.isClosed)
+    }
+}

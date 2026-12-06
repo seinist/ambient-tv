@@ -12,19 +12,20 @@ import java.util.concurrent.atomic.AtomicInteger
 class NfsAccess(private val rpcBindPort: Int = 111) {
     private val v4 = Nfs4Access()
     /** NFSv4 worker lease, isolated from NFSv3's MOUNT/RPC session. */
-    internal fun v4ScanSession(source: FileSource): Nfs4Access.ScanSession = v4.ScanSession(source)
-    private inner class Session(val source: FileSource) : Closeable {
-        private val mountPort: Int = if (source.nfsMountPort > 0) source.nfsMountPort else NfsRpc(source, rpcBindPort).use { rpc ->
+    internal fun v4ScanSession(source: FileSource, owner: NfsScanSocketOwner? = null): Nfs4Access.ScanSession =
+        v4.ScanSession(source, owner)
+    private inner class Session(val source: FileSource, owner: NfsScanSocketOwner? = null) : Closeable {
+        private val mountPort: Int = if (source.nfsMountPort > 0) source.nfsMountPort else NfsRpc(source, rpcBindPort, owner).use { rpc ->
             rpc.call(100000, 2, 3, NfsXdr().apply { int(100005); int(3); int(6); int(0) }).int().also { require(it in 1..65535) }
         }
-        val root: ByteArray = NfsRpc(source, mountPort).use { rpc ->
+        val root: ByteArray = NfsRpc(source, mountPort, owner).use { rpc ->
             val reply = rpc.call(100005, 3, 1, NfsXdr().apply { string(source.share) }); reply.ok()
             reply.opaque(64).also {
                 val count = reply.int(); require(count in 0..32)
                 val auth = List(count) { reply.int() }; require(auth.isEmpty() || 1 in auth) { "NFS requires unsupported authentication" }
             }
         }
-        val rpc = NfsRpc(source, source.port)
+        val rpc = NfsRpc(source, source.port, owner)
         fun lookup(path: String): ByteArray {
             var handle = root
             for (name in FilePaths.relative(path).split('/').filter(String::isNotEmpty)) {
@@ -45,9 +46,10 @@ class NfsAccess(private val rpcBindPort: Int = 111) {
      * calls over the same authenticated RPC connection. Each worker owns exactly one session.
      * NFSv4 uses its existing implementation rather than silently falling back to v3.
      */
-    inner class ScanSession(source: FileSource) : Closeable {
+    inner class ScanSession internal constructor(source: FileSource, owner: NfsScanSocketOwner?) : Closeable {
+        constructor(source: FileSource) : this(source, null)
         private val config = source.validated().also { require(it.nfsVersion == 3) }
-        private val session = Session(config)
+        private val session = Session(config, owner)
         @Volatile private var closed = false
 
         fun list(relative: String, limit: Int, accept: (FileEntry) -> Boolean): FileListing {
@@ -213,10 +215,33 @@ internal class NfsXdr(bytes: ByteArray = byteArrayOf()) {
     fun status(): Int { input.mark(4); return int().also { input.reset() } }
     fun ok() { val status = int(); if (status == 13 || status == 1) throw SecurityException("NFS access denied"); if (status != 0) throw IOException("NFS status $status") }
 }
-internal class NfsRpc(private val source: FileSource, port: Int) : Closeable {
+internal class NfsRpc(private val source: FileSource, port: Int, private val owner: NfsScanSocketOwner? = null) : Closeable {
     private val socket = Socket()
-    init { try { socket.connect(InetSocketAddress(source.host, port), 4000); socket.soTimeout = 8000; socket.tcpNoDelay = true } catch (e: Throwable) { socket.close(); throw e } }
+    init {
+        try {
+            owner?.register(socket)
+            socket.connect(InetSocketAddress(source.host, port), 4000)
+            socket.soTimeout = 8000
+            socket.tcpNoDelay = true
+            owner?.checkActive()
+        } catch (error: Throwable) {
+            try { close() } catch (closeError: IOException) { error.addSuppressed(closeError) }
+            owner?.checkActive()
+            throw error
+        }
+    }
     fun call(program: Int, version: Int, procedure: Int, body: NfsXdr): NfsXdr {
+        owner?.checkActive()
+        return try {
+            exchange(program, version, procedure, body).also { owner?.checkActive() }
+        } catch (error: IOException) {
+            // Cancellation closes the socket from the watcher thread. It must not
+            // become an ordinary transport failure or a partial-scan fallback.
+            owner?.checkActive()
+            throw error
+        }
+    }
+    private fun exchange(program: Int, version: Int, procedure: Int, body: NfsXdr): NfsXdr {
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
         val xid = NFS_XIDS.incrementAndGet()
         val auth = NfsXdr().apply { int((System.currentTimeMillis() / 1000).toInt()); string("android-tv"); int(source.nfsUid); int(source.nfsGid); int(0) }
@@ -241,6 +266,8 @@ internal class NfsRpc(private val source: FileSource, port: Int) : Closeable {
         if (reply.int() != 0) throw IOException("RPC procedure unavailable")
         return reply
     }
-    override fun close() = socket.close()
+    override fun close() {
+        try { socket.close() } finally { owner?.unregister(socket) }
+    }
 }
 
