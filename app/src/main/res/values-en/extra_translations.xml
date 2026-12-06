@@ -308,6 +308,7 @@
     <string name="notice_deinterlace_set_yadif">Deinterlacing was set to Yadif.</string>
     <string name="notice_deinterlace_turned_off">Deinterlacing was turned off.</string>
     <string name="notice_upscaler_set_lanczos">Upscaling was set to Lanczos.</string>
+    <string name="notice_upscaler_reset_after_crash">The player stopped responding with the upscaler %1$s. It was set back to Lanczos.</string>
     <string name="notice_progress_not_saved">Resume point not saved on the server</string>
     <string name="notice_watched_not_saved">Could not mark as watched on the server</string>
     <string name="notice_switched_to_vlc">Playback switched to VLC</string>

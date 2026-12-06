@@ -1701,6 +1701,14 @@ internal class MpvPlaybackEngine(
         svpFilterDecided = fileReady
         updateGpuDecoder()
         val (scale, cscale, dscale) = mpvEffectiveScalers(o)
+        // A heavy upscaler that stalls the GPU must not lock the app on every later start.
+        if (com.ambient.tv.ui.player.PlaybackProcessingGuard.heavyMpvScaler(o.scaler)) {
+            com.ambient.tv.ui.player.PlaybackProcessingGuard.arm(context, "mpv", o.scaler)
+            armProcessingGuardRelease()
+        } else {
+            processingGuardJob?.cancel()
+            com.ambient.tv.ui.player.PlaybackProcessingGuard.disarm(context)
+        }
         property("scale", scale, "lanczos")
         property("cscale", cscale, "lanczos")
         property("dscale", dscale, "mitchell")
@@ -1902,6 +1910,8 @@ internal class MpvPlaybackEngine(
                     return@launch
                 }
                 if (!reachedVerdict) continue
+                // Rendering held a full sample with this processing: the upscaler is not stalling.
+                com.ambient.tv.ui.player.PlaybackProcessingGuard.disarm(context)
                 // A smooth source-only sample during async setup cannot qualify
                 // SVP or its quality probe. Keep the watchdog running separately.
                 val settled = svpNow && getPropertyString("vf-metadata/plex-svp/settled") == "1"
@@ -1923,6 +1933,21 @@ internal class MpvPlaybackEngine(
                 baseline = dropped
                 costBaseline = nativeCost
             }
+        }
+    }
+
+    private var processingGuardJob: kotlinx.coroutines.Job? = null
+
+    /** Ten seconds of actual playback with the heavy upscaler: it does not stall this device. */
+    private fun armProcessingGuardRelease() {
+        if (processingGuardJob?.isActive == true) return
+        processingGuardJob = imageScope.launch {
+            var playing = 0
+            while (playing < 10) {
+                delay(1_000)
+                if (fileReady && attached && isPlaying() && getPropertyString("seeking") != "yes") playing++
+            }
+            com.ambient.tv.ui.player.PlaybackProcessingGuard.disarm(context)
         }
     }
 
@@ -4321,6 +4346,8 @@ internal class MpvPlaybackEngine(
         }
         retiredHdrScenes.forEach { scene -> cleanup { scene.cleanup() } }
         retiredHdrScenes.clear()
+        // The native player closed normally.
+        cleanup { com.ambient.tv.ui.player.PlaybackProcessingGuard.disarm(context) }
     }
 }
 

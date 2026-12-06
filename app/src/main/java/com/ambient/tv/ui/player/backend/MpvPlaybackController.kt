@@ -149,6 +149,9 @@ class MpvPlaybackController(
                 Timber.w(report)
                 com.ambient.tv.diagnostics.DiagnosticLog.warn("playback", report)
                 com.ambient.tv.diagnostics.CrashBreadcrumbs.add("mpv", report)
+                // A heavy upscaler that stalls the player is reset for every later start now,
+                // even if this player still closes cleanly afterwards.
+                com.ambient.tv.ui.player.PlaybackProcessingGuard.onPlayerStalled(context)
             }
             backendUnresponsive = stalled
             val fast = openingPhase || playIntent || pendingSeek.isPending || stalled ||

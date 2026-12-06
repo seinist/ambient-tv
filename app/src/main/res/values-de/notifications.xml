@@ -54,6 +54,7 @@
     <string name="notice_deinterlace_set_yadif">Deinterlacing wurde auf Yadif gestellt.</string>
     <string name="notice_deinterlace_turned_off">Deinterlacing wurde ausgeschaltet.</string>
     <string name="notice_upscaler_set_lanczos">Hochskalierung wurde auf Lanczos gestellt.</string>
+    <string name="notice_upscaler_reset_after_crash">Der Player hat mit dem Upscaler %1$s nicht mehr reagiert. Er wurde auf Lanczos zurückgesetzt.</string>
     <string name="notice_progress_not_saved">Fortsetzungspunkt nicht auf dem Server gespeichert</string>
     <string name="notice_watched_not_saved">Konnte auf dem Server nicht als gesehen markiert werden</string>
     <string name="notice_switched_to_vlc">Wiedergabe wechselt auf VLC</string>

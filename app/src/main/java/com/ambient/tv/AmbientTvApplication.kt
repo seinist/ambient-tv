@@ -213,6 +213,9 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         com.ambient.tv.data.local.AppStorage.drainStartupNotes().forEach { (priority, message) ->
             Timber.tag("storage").log(priority, "%s", message)
         }
+        // A heavy upscaler that stalled the previous process is reset before anything plays again.
+        com.ambient.tv.ui.player.PlaybackProcessingGuard.recoverAfterCrash(this, preferences)
+            ?.let(com.ambient.tv.ui.player.PlaybackProcessingGuard::announceReset)
         // Main-thread hangs (e.g. while a game stops) are logged with the main thread's stack.
         com.ambient.tv.diagnostics.MainThreadStallWatchdog.start()
         // Device benchmarking from adb; registered only in LOGCAT_DIAGNOSTICS builds.
