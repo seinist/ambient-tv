@@ -71,7 +71,7 @@ Status vocabulary: OPEN; IMPLEMENTED (commit and active path); HOST-TESTED; CI-V
 | F04 | P01/P02 | OPEN — source observation | Not started |
 | F05 | P07 | OPEN — source observation | Not started |
 | F06 | P06 | OPEN — source observation | Not started |
-| F07 | P07/P08 | OPEN — source observation | Not started |
+| F07 | P07/P08 | IMPLEMENTED; HOST-TESTED (selection algorithm); device/CI OPEN | dea67812 + f8143978; see batch below |
 | F08 | P11 | OPEN — source observation | Not started |
 | F09 | P02/P06/P07 | OPEN — source observation | Not started |
 
@@ -142,3 +142,11 @@ GitHub compare plus recursive Git tree blob identity (not patch-level or active-
 Audit-pin PR checks [run 47519927376](https://github.com/seinist/ambient-tv/actions/runs/47519927376) returned 13 successful jobs: local-audio-native, updater-policy, games-changes, unit-tests, core-policy, slang-preset-api, native-slang-runtime (four ABIs), native-vulkan-abis (armeabi-v7a, x86, x86_64). This is not a full native/distribution or final candidate matrix. Inspect workflow conditions and arm64 coverage independently. Existing tree contains scripts/capture_ui_performance_ab.py, scripts/benchmark_ui_matrix.py, scripts/test_ui_performance_device.sh, scripts/run_core_benchmark.py, scripts/validate_core_device_matrix.py, scripts/moonlight_device_validation.py, scripts/benchmark_svp_resident_android.sh, scripts/test_frame_transport_device.sh, scripts/test_game_audio.py and dedicated CI workflows for core qualification, Moonlight, SVP, VLC, MPV, SmartTube and native ABIs.
 
 Local attempt: `git ls-remote https://github.com/seinist/ambient-tv.git HEAD` failed with DNS resolution error; `command -v adb` and `command -v gradle` returned no executable; host `kotlinc` is available. Connector GitHub read/write works. Full local checkout, APK build, Android/physical runs, raw A/A calibration, installed artifact hashes and scenario margins remain OPEN/BLOCKED until accessible checkout/build and devices. No hardware gate passed. P00/P12 remain OPEN (partial baseline, not complete).
+
+
+### F07 / P07+P08 — Agent 1, bounded Moonlight global search
+
+- Commits [dea67812](https://github.com/seinist/ambient-tv/commit/dea67812e6efb58bd71abb980dfc591e9404fe0b), [f8143978](https://github.com/seinist/ambient-tv/commit/f814397867b6d5952108447a6c947287456f0e5f). Active path: SearchViewModel.cachedMoonlightResults, both initial search and metadata/trust refresh. Small match sets (<=256) stable-sort; larger sets retain a bounded heap of 60 plus at most 256 temporary candidates. Only selected results become MoonlightBrowseGame instances and look up artwork. Cancellation is checked per host/app and selected result; existing suspendResult and query revision/source-identity gates remain unchanged.
+- Host execution: kotlinc compiled helper blob `b99a6c5463c01c0997396ac576c5c1b87b82d9f5` (verified by git hash-object) and standalone differential harness. 880 cases (11 sizes including 255/256/257, 16 seeds, five limits), cutoff ties, zero consumption, negative limit passed. Repository JUnit coverage added; full Android/JUnit integration not run locally.
+- Exploratory host timings (microseconds/op; seven alternating pairs, median, warmed JVM, synthetic mixed-case Unicode titles; full stable sort vs bounded helper only, not Android or end-to-end search): 30: 2.02/2.24; 60: 4.57/5.03; 100: 9.46/9.91; 1,000: 170.71/51.46; 10,000: 3925.98/359.54; 100,000 stress: 52735.49/2709.17. Small cases show modest helper overhead; actual production now avoids full result hydration. No calibrated A/A noise or physical performance acceptance claimed. Keep V04/V08/V09/V14 open.
+- Self-audit: exact case-insensitive comparator and encounter-order ties preserved, no changes to source selection/account identity; #532's SearchViewModel patch touches provider/module availability, not cachedMoonlightResults. Removed redundant result copy in follow-up. Independent review, exact-SHA Android CI, actual catalog distribution and physical measurements remain open.
