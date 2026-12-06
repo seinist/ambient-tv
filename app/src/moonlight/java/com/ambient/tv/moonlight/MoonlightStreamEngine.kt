@@ -58,6 +58,7 @@ class MoonlightStreamEngine @Inject constructor(
         val hostId: String,
         val appId: Int,
         val profile: MoonlightStreamProfile,
+        val browseLease: java.io.Closeable,
         var connection: NvConnection? = null,
         var advertisedControllerMask: Int = 0,
         var video: MoonlightMediaCodecRenderer? = null,
@@ -140,7 +141,10 @@ class MoonlightStreamEngine @Inject constructor(
                 com.ambient.tv.diagnostics.DiagnosticLog.warn("moonlight", "Stream start rejected: previous session still active phase=${mutable.value.phase} stopIssued=${active?.stopIssued}")
                 return false
             }
-            Active(revision.incrementAndGet(), owner, hostId, appId, valid).also {
+            Active(revision.incrementAndGet(), owner, hostId, appId, valid,
+                com.ambient.tv.data.browse.BrowseWorkBudget.enterSession(
+                    com.ambient.tv.data.browse.BrowseSessionKind.MOONLIGHT,
+                )).also {
                 active = it
                 mutable.value = MoonlightStreamStatus(MoonlightStreamPhase.CONNECTING, owner = owner, generation = it.generation)
                 invalidateLocalMotionLocked()
@@ -1201,6 +1205,8 @@ class MoonlightStreamEngine @Inject constructor(
             remoteControllerPorts.clear()
             localCaps.clear(); remoteCaps.clear()
             active = null
+            // Only confirmed transport, audio and decoder teardown retires the budget lease.
+            session.browseLease.close()
             invalidateLocalMotionLocked()
             com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: stopped")
             mutable.value = mutable.value.copy(

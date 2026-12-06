@@ -19,6 +19,10 @@ import kotlin.coroutines.CoroutineContext
 object BrowseWorkBudget {
     private val quietWindow = BrowseQuietWindow(SystemClock::elapsedRealtime)
     private val pressure = BrowsePressurePolicy(SystemClock::elapsedRealtime)
+    private val sessions = BrowseSessionLeases { quietWindow.signal() }
+
+    /** Ownership persists through native teardown, not merely a visible player phase. */
+    internal fun enterSession(kind: BrowseSessionKind): java.io.Closeable = sessions.acquire(kind)
     @Volatile var foreground = false
         set(value) {
             if (field == value) return
@@ -151,7 +155,7 @@ object BrowseWorkBudget {
 
     private fun idleExceptNavigation(): Boolean = foreground &&
         foregroundRequests.get() == 0 && !musicPlaying &&
-        !com.ambient.tv.ui.gamepad.GameInputRouting.active &&
+        !com.ambient.tv.ui.gamepad.GameInputRouting.active && !sessions.active &&
         !com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active
 
     fun idle(): Boolean = foreground && !recentlyInteracting(1_500L) &&
