@@ -734,17 +734,22 @@ class MoonlightStreamEngine @Inject constructor(
     }
 
     fun sendLocalMotion(owner: Any, port: Int, type: Byte, x: Float, y: Float, z: Float, assignment: Long, generation: Long) {
-        val epoch = synchronized(lock) {
+        val session: Active
+        val epoch: Long
+        synchronized(lock) {
             if (localMotionRate(owner, port, type, assignment, generation) == 0) return
-            localMotionEpoch
+            session = active ?: return
+            epoch = localMotionEpoch
         }
-        // The epoch is checked again by the input mailbox before native delivery.
-        sendMotionReport(owner, port, type, x, y, z, epoch, assignment)
+        // Keep the validated session, and check its epoch again before native delivery.
+        sendMotionReport(session, port, type, x, y, z, epoch, assignment)
     }
 
     /** Motion from the authenticated Companion stream, in GameStream wire units. */
-    fun sendMotion(owner: Any, port: Int, type: Byte, x: Float, y: Float, z: Float) =
-        sendMotionReport(owner, port, type, x, y, z, null, null)
+    fun sendMotion(owner: Any, port: Int, type: Byte, x: Float, y: Float, z: Float) {
+        val session = synchronized(lock) { active?.takeIf { it.owner === owner && !it.cancelled } } ?: return
+        sendMotionReport(session, port, type, x, y, z, null, null)
+    }
 
     /** Called only by the ordered input worker. No JNI call under the session lock. */
     private fun neutralMotion(owner: Any, port: Int, type: Byte) {
@@ -782,18 +787,17 @@ class MoonlightStreamEngine @Inject constructor(
             (if (type == MoonBridge.LI_MOTION_TYPE_GYRO) caps?.gyroscope == true else caps?.accelerometer == true)
     }
 
-    private fun sendMotionReport(owner: Any, port: Int, type: Byte,
+    private fun sendMotionReport(session: Active, port: Int, type: Byte,
                                  x: Float, y: Float, z: Float, localEpoch: Long?, assignment: Long?) {
         if (port !in 0..3 || !x.isFinite() || !y.isFinite() || !z.isFinite() ||
             (type != MoonBridge.LI_MOTION_TYPE_ACCEL && type != MoonBridge.LI_MOTION_TYPE_GYRO)) return
         val key = port to type
         val sample = MotionReport(x, y, z, localEpoch, assignment)
-        enqueueInput(owner, Triple("motion", port, type)) {
-            val session = synchronized(lock) {
-                if (!motionAllowed(owner, key, sample)) return@synchronized null
+        enqueueInput(session, Triple("motion", port, type)) {
+            synchronized(lock) {
+                if (!isOwned(session) || !motionAllowed(session.owner, key, sample)) return@enqueueInput
                 pendingMotion[key] = sample
-                active
-            } ?: return@enqueueInput
+            }
             flushMotion(session, key)
         }
     }
