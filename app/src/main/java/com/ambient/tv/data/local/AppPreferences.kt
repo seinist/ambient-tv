@@ -560,13 +560,19 @@ class AppPreferences @Inject constructor(
 
     internal fun notifyRommIdentityChanged() { rommIdentityRevision.update { it + 1L } }
 
-    internal fun initializeRommLegacyNamespaceOwner(candidate: () -> String): String = synchronized(rommIdentityLock) {
+    internal fun initializeRommLegacyNamespaceOwner(candidate: () -> Pair<String, String?>): String = synchronized(rommIdentityLock) {
         val key = "romm_legacy_namespace_owner_v2"
         prefs.getString(key, null)?.let { return@synchronized it }
-        val owner = candidate()
-        // Persist before any endpoint/account replacement, so process death cannot
-        // bind the old save directory to the replacement. This is a one-time write.
-        if (!prefs.edit().putString(key, owner).commit()) {
+        val (owner, endpointToReauthenticate) = candidate()
+        // Persist the legacy owner and any endpoint/admission correction together,
+        // before any account replacement. Never leave a credential enabled for
+        // an endpoint interpreted differently by the upgraded client.
+        val editor = prefs.edit().putString(key, owner)
+        if (endpointToReauthenticate != null) {
+            editor.putString("romm_server_url", endpointToReauthenticate.trimEnd('/'))
+            editor.putString("romm_auth_mode", "")
+        }
+        if (!editor.commit()) {
             prefs.edit().remove(key).apply()
             throw java.io.IOException("Could not persist the RomM legacy namespace owner")
         }

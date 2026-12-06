@@ -117,6 +117,32 @@ class RommBackupTest {
         assertFalse(accounts.publishIfCurrent(owner) { error("retired owner published") })
     }
 
+    @Test fun legacyUppercaseApiSuffixCannotRedirectExistingCredentials() {
+        for (suffix in listOf("API", "Api", "aPi")) {
+            val storage = memoryPreferences()
+            val secrets = memoryPreferences()
+            val previousEndpoint = "https://nas/RomM"
+            val target = AppPreferences(storage).apply {
+                rommEnabled = true
+                // Older backup restore stored the raw address but ignored API suffix case.
+                rommServerUrl = "$previousEndpoint/$suffix"
+                rommUsername = "Player"
+                rommAuthMode = "token"
+            }
+            val tokens = TokenStore(secrets, target).apply { rommToken = "old-token" }
+            val accounts = RommAccountStore(target, tokens)
+            assertEquals(null, accounts.account())
+            assertEquals("", target.rommAuthMode)
+            assertEquals(previousEndpoint, target.rommServerUrl)
+            val restarted = AppPreferences(storage)
+            val restoredAccounts = RommAccountStore(restarted, TokenStore(secrets, restarted))
+            restoredAccounts.signedIn("$previousEndpoint/$suffix".toHttpUrl(), RommAuth.Token("new"), "Player", "1")
+            assertEquals(RommNamespace.exact("$previousEndpoint/$suffix", "Player"), restoredAccounts.account()!!.serverKey)
+            restoredAccounts.signedIn(previousEndpoint.toHttpUrl(), RommAuth.Token("original"), "Player", "1")
+            assertEquals(RommNamespace.legacy(previousEndpoint, "Player"), restoredAccounts.account()!!.serverKey)
+        }
+    }
+
     @Test fun newDeviceNeverAdoptsAnUnboundLegacyNamespace() {
         val target = AppPreferences(memoryPreferences())
         val accounts = RommAccountStore(target, TokenStore(memoryPreferences(), target))

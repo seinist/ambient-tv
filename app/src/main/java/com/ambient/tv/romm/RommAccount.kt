@@ -71,14 +71,19 @@ object RommKeys {
      * The address as typed ("romm.local:8080", "https://games.example/romm/") made into the base of
      * the web interface: scheme added, trailing slash and a pasted "/api" removed.
      */
-    fun normalizeUrl(input: String): HttpUrl? {
+    fun normalizeUrl(input: String): HttpUrl? = normalizeUrl(input, legacyApiSuffix = false)
+
+    /** Only for determining the endpoint actually used before the namespace upgrade. */
+    internal fun legacyNormalizedUrl(input: String): HttpUrl? = normalizeUrl(input, legacyApiSuffix = true)
+
+    private fun normalizeUrl(input: String, legacyApiSuffix: Boolean): HttpUrl? {
         val trimmed = input.trim().trimEnd('/')
         if (trimmed.isBlank()) return null
         val withScheme = if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").containsMatchIn(trimmed)) trimmed else "http://$trimmed"
         val url = withScheme.toHttpUrlOrNull() ?: return null
         if (url.scheme != "http" && url.scheme != "https") return null
         val segments = url.pathSegments.filter(String::isNotBlank).toMutableList()
-        if (segments.lastOrNull() == "api") segments.removeAt(segments.lastIndex)
+        if (segments.lastOrNull()?.equals("api", ignoreCase = legacyApiSuffix) == true) segments.removeAt(segments.lastIndex)
         return url.newBuilder().query(null).fragment(null).encodedPath("/").apply {
             segments.forEach { addPathSegment(it) }
         }.build()
@@ -93,14 +98,24 @@ object RommKeys {
  */
 internal fun initializeRommLegacyNamespace(preferences: AppPreferences, tokens: TokenStore): String =
     preferences.initializeRommLegacyNamespaceOwner {
-        val url = RommKeys.normalizeUrl(preferences.rommServerUrl)
+        val storedAddress = preferences.rommServerUrl
+        val url = RommKeys.legacyNormalizedUrl(storedAddress)
         val name = preferences.rommUsername
         val hasCredentials = when (preferences.rommAuthMode) {
             "token" -> !tokens.rommToken.isNullOrBlank()
             "basic" -> tokens.rommPassword != null
             else -> false
         }
-        if (url != null && name.isNotBlank() && hasCredentials) RommKeys.serverKey(url, name) else ""
+        if (url == null || name.isBlank() || !hasCredentials) "" to null
+        else {
+            // A pre-upgrade backup could have stored /API even though the old client
+            // sent requests to its parent. Do not send that credential to a different
+            // case-sensitive path. Preserve the old namespace and require sign-in.
+            val endpointToReauthenticate = url.toString().takeIf {
+                url != RommKeys.normalizeUrl(storedAddress)
+            }
+            RommKeys.serverKey(url, name) to endpointToReauthenticate
+        }
     }
 
 /** Settings of the RomM system; the secret is kept in the encrypted [TokenStore]. */
@@ -133,6 +148,10 @@ class RommAccountStore @Inject constructor(
     /** Like [account], but also while the system is switched off (the settings page tests it). */
     @Synchronized
     fun configuredAccount(): RommAccount? = synchronized(preferences.rommIdentityLock) {
+        // The one-time migration can retire credentials and correct the stored endpoint.
+        // Read admission and identity only after it commits.
+        val legacyOwner = try { initializeRommLegacyNamespace(preferences, tokens) }
+        catch (_: java.io.IOException) { return@synchronized null }
         val url = RommKeys.normalizeUrl(preferences.rommServerUrl) ?: return@synchronized null
         val username = preferences.rommUsername.takeIf(String::isNotBlank) ?: return@synchronized null
         val auth = when (preferences.rommAuthMode) {
@@ -140,8 +159,6 @@ class RommAccountStore @Inject constructor(
             "basic" -> tokens.rommPassword?.let { password -> RommAuth.Basic(username, password) }
             else -> null
         } ?: return@synchronized null
-        val legacyOwner = try { initializeRommLegacyNamespace(preferences, tokens) }
-        catch (_: java.io.IOException) { return@synchronized null }
         RommAccount(url, auth, username, legacyOwner)
     }
 
