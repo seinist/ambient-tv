@@ -2,6 +2,8 @@ package com.ambient.tv.ui.section
 
 import com.ambient.tv.domain.model.MediaItem
 import com.ambient.tv.domain.model.MediaVersion
+import com.ambient.tv.util.indexLetter
+import com.ambient.tv.util.indexLetterOrder
 
 enum class SectionSort {
     TITLE,
@@ -53,11 +55,11 @@ fun defaultSortOrder(sort: SectionSort): SectionSortOrder = when (sort) {
     else -> SectionSortOrder.DESCENDING
 }
 
-/** Alphabet-bar bucket for a title: its uppercase first letter, or '#' for digits and symbols. */
-fun libraryIndexLetter(title: String): Char? {
-    val first = title.firstOrNull { !it.isWhitespace() } ?: return null
-    return if (first.isLetter()) first.uppercaseChar() else '#'
-}
+/**
+ * Alphabet-bar bucket for a title: its uppercase first letter (accents kept, Ä ≠ A), '#' for
+ * digits and symbols, and native index groups for Hangul, kana, Thai and Han titles.
+ */
+fun libraryIndexLetter(title: String): Char? = indexLetter(title, foldDiacritics = false)
 
 /** The index follows the actual visible list: # first in A-Z, last in Z-A. */
 fun libraryAlphabetLetters(sortedItems: List<MediaItem>): List<Char> {
@@ -147,8 +149,13 @@ fun applyLibraryFilters(items: List<MediaItem>, filters: LibraryFilters): List<M
 
 fun sortLibraryItems(items: List<MediaItem>, sort: SectionSort, order: SectionSortOrder): List<MediaItem> {
     val comparator = when (sort) {
-        SectionSort.TITLE -> compareBy<MediaItem> { libraryIndexLetter(it.title) != '#' }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        // Bucket first, so that every rail letter is one contiguous run (kana rows, Hangul
+        // initials and Chinese readings do not follow code-point order of whole titles).
+        SectionSort.TITLE -> {
+            val buckets = HashMap<String, Int>(items.size)
+            for (item in items) buckets.getOrPut(item.title) { indexLetterOrder(libraryIndexLetter(item.title)) }
+            compareBy<MediaItem> { buckets.getValue(it.title) }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        }
         SectionSort.YEAR -> compareBy<MediaItem> { it.year ?: Int.MIN_VALUE }
         SectionSort.RELEASE_DATE -> compareBy<MediaItem> { it.originallyAvailableAt ?: it.year?.toString().orEmpty() }
         SectionSort.RECENTLY_ADDED -> compareBy<MediaItem> { it.addedAt ?: 0L }

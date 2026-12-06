@@ -1,6 +1,7 @@
 package com.ambient.tv.livetv
 
-import java.text.Normalizer
+import com.ambient.tv.util.indexLetter
+import com.ambient.tv.util.indexLetterOrder
 import java.util.Locale
 import kotlinx.serialization.Serializable
 
@@ -27,10 +28,13 @@ data class GuideOptions(
 
 internal fun guideName(value: String): String = value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
 
-fun guideIndexLetter(name: String): Char {
-    val initial = Normalizer.normalize(name.trim(), Normalizer.Form.NFD).firstOrNull()?.uppercaseChar()
-    return initial?.takeIf { it in 'A'..'Z' } ?: '#'
-}
+/**
+ * Alphabet-rail bucket of a channel name in any script: accent-folded capitals for alphabets
+ * (Ä → A, Ё → Е), Hangul initials, kana rows, Pinyin/Zhuyin for Han in Chinese UIs, '#' for
+ * digits and symbols.
+ */
+fun guideIndexLetter(name: String, locale: Locale = Locale.getDefault()): Char =
+    indexLetter(name, foldDiacritics = true, locale) ?: '#'
 
 private data class ProgrammeIdentity(val start: Long, val stop: Long, val title: String, val subtitle: String?, val description: String?, val summary: String?)
 private fun LiveTvProgramme.identity() = ProgrammeIdentity(startEpochSeconds, stopEpochSeconds, title, subtitle, description, summary)
@@ -118,7 +122,11 @@ private fun sortedGuideRows(rows: List<LiveTvChannel>, options: GuideOptions): L
                 .thenBy { it.uuid },
         )
         GuideSort.NAME -> {
-            val letter: (LiveTvChannel) -> Char = { guideIndexLetter(it.name) }
+            val locale = Locale.getDefault()
+            // The bucket depends only on the name: compute it once per name, not per comparison.
+            val letters = HashMap<String, Int>(rows.size)
+            for (row in rows) letters.getOrPut(row.name) { indexLetterOrder(guideIndexLetter(row.name, locale)) }
+            val letter: (LiveTvChannel) -> Int = { letters.getValue(it.name) }
             val primary = if (options.descending) {
                 compareByDescending<LiveTvChannel>(letter).thenByDescending(name)
             } else {
