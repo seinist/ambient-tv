@@ -2293,6 +2293,32 @@ class VlcPlaybackController(
 
     override fun status(): PlaybackStatus = statusWithCounters(counterBatch(false))
 
+    /** Rate badge and drop history need only frame counters and the source cadence. */
+    internal fun sampleFrameDropReading(): com.ambient.tv.ui.player.FrameDropReading {
+        val batch = VlcCounterBatch(VlcCounterDemand.DROPS)
+        val status = statusWithCounters(batch)
+        val epoch = counterEpoch()
+        val reading = if (epoch == null) com.ambient.tv.ui.player.FrameDropReading() else {
+            val counters = readCounterSnapshot(VlcCounterDemand.DROPS, batch)
+            val sourceFps = if (epoch.matches(counterEpoch()))
+                runCatching { VlcMediaCounterReader.videoFps(trackAccess.currentVideoTrack) }.getOrNull()
+                else null
+            val sampled = if (epoch.matches(counterEpoch())) com.ambient.tv.ui.player.FrameDropReading(
+                dropped = counters?.lostPictures?.toLong(),
+                rendered = counters?.renderedFramesForUi(),
+                positionMs = status.positionMs,
+                playing = status.playing && !status.ended && status.error == null && frameDropSampleReady(),
+                fps = targetVideoFps(sourceFps),
+                speed = currentSpeed().toDouble(),
+            ) else com.ambient.tv.ui.player.FrameDropReading()
+            if (epoch.matches(counterEpoch())) sampled else com.ambient.tv.ui.player.FrameDropReading()
+        }
+        return reading.copy(
+            realtimeMs = android.os.SystemClock.elapsedRealtime(),
+            generation = frameDropSampleGeneration(),
+        )
+    }
+
     internal fun snapshotStatus(batch: VlcCounterBatch?): PlaybackStatus {
         var checked = false
         val status = statusWithCounters(batch) { checked = true }

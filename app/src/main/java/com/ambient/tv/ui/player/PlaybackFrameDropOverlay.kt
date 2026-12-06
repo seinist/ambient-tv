@@ -46,6 +46,8 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal fun readFrameDrops(handle: PlaybackHandle?): FrameDropReading {
+    // VLC shares the watchdog's counter snapshot and avoids full audio/network metadata reads.
+    if (handle is VlcPlaybackController) return handle.sampleFrameDropReading()
     val status = handle?.status() ?: return FrameDropReading()
     val playing = status.playing && !status.ended && status.error == null
     val reading = when (handle) {
@@ -57,16 +59,6 @@ internal fun readFrameDrops(handle: PlaybackHandle?): FrameDropReading {
             estimated = true,
             speed = handle.currentSpeed().toDouble(),
         )
-        is VlcPlaybackController -> handle.runtimeStats()?.let {
-            FrameDropReading(
-                dropped = it.lostPictures?.toLong(),
-                // Some MediaTek devices never count displayed pictures with MediaCodec direct
-                // rendering; decoded pictures then stand in instead of reporting -fps.
-                rendered = (it.displayedPictures?.takeIf { n -> n > 0 } ?: it.decodedVideo)?.toLong(),
-                positionMs = status.positionMs, playing = playing && handle.frameDropSampleReady(),
-                fps = handle.targetVideoFps(it.videoFps), speed = handle.currentSpeed().toDouble(),
-            )
-        } ?: FrameDropReading()
         is Media3PlaybackHandle -> handle.player.videoDecoderCounters?.let {
             it.ensureUpdated()
             FrameDropReading(
@@ -80,7 +72,6 @@ internal fun readFrameDrops(handle: PlaybackHandle?): FrameDropReading {
     }
     val generation = when (handle) {
         is Media3PlaybackHandle -> handle.frameDropSampleGeneration()
-        is VlcPlaybackController -> handle.frameDropSampleGeneration()
         else -> handle.reopenGeneration()
     }
     return reading.copy(realtimeMs = android.os.SystemClock.elapsedRealtime(), generation = generation)

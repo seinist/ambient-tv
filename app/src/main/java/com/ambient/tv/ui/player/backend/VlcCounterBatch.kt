@@ -1,7 +1,7 @@
 package com.ambient.tv.ui.player.backend
 
 /** Ordered demands: each broader sample includes the narrower fields. */
-internal enum class VlcCounterDemand { VIDEO, PICTURE, OVERLAY }
+internal enum class VlcCounterDemand { VIDEO, PICTURE, DROPS, OVERLAY }
 
 /** Only primitive copies leave the retained media/statistics read. */
 internal data class VlcCounterSnapshot(
@@ -26,8 +26,13 @@ internal data class VlcCounterSnapshot(
             displayedPictures != null && displayedPictures >= 0
         VlcCounterDemand.PICTURE -> decodedVideo != null || displayedPictures != null ||
             decodedAudio != null || playedAudioBuffers != null
+        VlcCounterDemand.DROPS -> lostPictures != null && (displayedPictures != null || decodedVideo != null)
         VlcCounterDemand.OVERLAY -> hasAnyValue()
     }
+
+    /** Direct-render VLC can keep displayedPictures at zero; preserve the decoded fallback. */
+    fun renderedFramesForUi(): Long? =
+        (displayedPictures?.takeIf { it > 0 } ?: decodedVideo)?.toLong()
 
     companion object {
         fun capture(stats: Any, demand: VlcCounterDemand): VlcCounterSnapshot {
@@ -44,7 +49,7 @@ internal data class VlcCounterSnapshot(
                 demuxReadBytes = if (overlay) long("demuxReadBytes") else null,
                 demuxCorrupted = if (overlay) int("demuxCorrupted") else null,
                 demuxDiscontinuity = if (overlay) int("demuxDiscontinuity") else null,
-                lostPictures = if (overlay) int("lostPictures") else null,
+                lostPictures = if (demand >= VlcCounterDemand.DROPS) int("lostPictures") else null,
                 lostAudioBuffers = if (overlay) int("lostAbuffers") else null,
             )
         }

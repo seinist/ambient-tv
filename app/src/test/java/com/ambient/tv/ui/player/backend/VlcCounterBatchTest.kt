@@ -52,6 +52,21 @@ class VlcCounterBatchTest {
         assertEquals(0, stats.overlayReads)
     }
 
+    @Test fun dropDemandReadsLossWithoutNetworkOrAudioOutputTelemetry() {
+        val stats = Stats()
+        val counters = VlcCounterSnapshot.capture(stats, VlcCounterDemand.DROPS)
+        assertEquals(2, stats.videoReads)
+        assertEquals(2, stats.pictureReads)
+        assertEquals(1, stats.overlayReads)
+        assertEquals(1, counters.lostPictures)
+        assertNull(counters.readBytes)
+        assertNull(counters.lostAudioBuffers)
+        assertEquals(6L, counters.renderedFramesForUi())
+        assertEquals(7L, VlcCounterSnapshot(7, 0).renderedFramesForUi())
+        assertEquals(0L, VlcCounterSnapshot(0, null).renderedFramesForUi())
+        assertNull(VlcCounterSnapshot(null, null).renderedFramesForUi())
+    }
+
     @Test fun ownerGenerationGeometryAndAgeRequireFreshRead() {
         val batch = VlcCounterBatch(VlcCounterDemand.PICTURE)
         var owner = Any()
