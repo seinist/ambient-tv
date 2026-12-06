@@ -764,6 +764,8 @@ class HomeViewModel @Inject constructor(
             youtubeAdoptFreshOrder = playbackReturn == null)
     }
 
+    private var explicitHomeReloadGeneration = -1L
+
     private fun start(
         plexOnly: Boolean,
         jellyfinOnly: Boolean,
@@ -790,6 +792,7 @@ class HomeViewModel @Inject constructor(
             return
         }
         loadGeneration++
+        explicitHomeReloadGeneration = if (youtubeMode == HomeYouTubeLoadMode.EXPLICIT) loadGeneration else -1L
         loadJob?.cancel()
         jellyfinCollectionJob?.cancel()
         jellyfinCollectionJob = null
@@ -1329,12 +1332,13 @@ class HomeViewModel @Inject constructor(
      * until the D-pad/scroll is quiet so they do not compete with an active LazyColumn glide.
      * An empty/cold Home must still display its first usable response immediately.
      */
-    private fun shouldDeferBackgroundHomeRows(): Boolean =
-        (_uiState.value as? HomeUiState.Loaded)?.rowKeys?.isNotEmpty() == true &&
-            com.ambient.tv.data.browse.BrowseWorkBudget.recentlyInteracting(160L)
-
     private suspend fun awaitBackgroundHomePublishWindow() {
-        while (shouldDeferBackgroundHomeRows()) delay(32L)
+        if ((_uiState.value as? HomeUiState.Loaded)?.rowKeys?.isNotEmpty() != true) return
+        // Explicit reload is user-visible demand, not speculative publication.
+        if (explicitHomeReloadGeneration == loadGeneration) return
+        com.ambient.tv.data.browse.BrowseWorkBudget.awaitQuietWindow(
+            quietMs = 160L, maxWaitMs = 1_000L,
+        )
     }
 
     /** Each response updates its rows immediately; slow recommendations never hold back titles. */
@@ -1382,7 +1386,7 @@ class HomeViewModel @Inject constructor(
         // Conflate bursts of independent server replies. First results appear immediately,
         // while later replies share publications instead of rebuilding every row each time.
         // Producer and publisher stay on Main, so the row maps remain single-threaded.
-        val partialPublisher = HomePartialPublishQueue(this, deferWhile = ::shouldDeferBackgroundHomeRows) {
+        val partialPublisher = HomePartialPublishQueue(this, awaitPublishWindow = ::awaitBackgroundHomePublishWindow) {
             publishPartial()
         }
         coroutineScope {

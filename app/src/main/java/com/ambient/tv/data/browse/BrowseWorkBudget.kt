@@ -12,17 +12,31 @@ import kotlin.coroutines.CoroutineContext
 /** Input cancels speculative work immediately. No decoder or UI object belongs in this budget. */
 object BrowseWorkBudget {
     @Volatile var foreground = false
-    @Volatile private var lastInputMs = 0L
+    private val quietWindow = BrowseQuietWindow(SystemClock::elapsedRealtime)
     @Volatile var speculativeJob: Job? = null
     @Volatile var musicPlaying = false
-    val scrolling = java.util.concurrent.atomic.AtomicInteger()
+    val scrolling = quietWindow.scrolling
     val foregroundRequests = java.util.concurrent.atomic.AtomicInteger()
     fun interact() {
-        lastInputMs = SystemClock.elapsedRealtime()
+        quietWindow.interact()
         speculativeJob?.cancel()
     }
+
+    fun beginScroll() {
+        scrolling.incrementAndGet()
+        interact()
+    }
+
+    fun endScroll() {
+        scrolling.decrementAndGet()
+        interact()
+    }
+
     fun recentlyInteracting(quietMs: Long = 600L): Boolean =
-        scrolling.get() > 0 || SystemClock.elapsedRealtime() - lastInputMs < quietMs
+        quietWindow.recentlyInteracting(quietMs)
+
+    suspend fun awaitQuietWindow(quietMs: Long, maxWaitMs: Long) =
+        quietWindow.await(quietMs, maxWaitMs)
 
     // Capture before starting optional work and carry through network, parsing and storage.
     // A game that started and ended between two checks still invalidates the old work.

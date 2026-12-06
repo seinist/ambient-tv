@@ -1,7 +1,7 @@
 package com.ambient.tv.ui.home
 
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -23,20 +23,35 @@ class HomePartialPublishQueueTest {
     }
 
     @Test fun cachedUpdatesAreConflatedDuringNavigationAndPublishedOnIdle() = runBlocking {
-        var navigating = true
+        val quiet = CompletableDeferred<Unit>()
         var published = 0
-        val queue = HomePartialPublishQueue(this, minIntervalMs = 0L, deferWhile = { navigating }) {
+        val queue = HomePartialPublishQueue(this, minIntervalMs = 0L, awaitPublishWindow = { quiet.await() }) {
             published++
         }
+        queue.request()
+        yield()
         repeat(80) { queue.request() }
-        delay(80)
+        yield()
         assertEquals("No background snapshot should rebuild the rows during D-pad travel", 0, published)
-        navigating = false
+        quiet.complete(Unit)
         withTimeout(2_000) {
-            while (published == 0) delay(8)
+            while (published == 0) yield()
         }
+        yield()
         assertEquals("Conflated provider updates should publish one latest snapshot", 1, published)
         queue.stop()
+    }
+
+    @Test fun stopCancelsPendingAdmission() = runBlocking {
+        val quiet = CompletableDeferred<Unit>()
+        var published = 0
+        val queue = HomePartialPublishQueue(this, awaitPublishWindow = { quiet.await() }) { published++ }
+        queue.request()
+        yield()
+        queue.stop()
+        quiet.complete(Unit)
+        yield()
+        assertEquals(0, published)
     }
 
     @Test fun separateRepliesCanPublishAfterCooldown() = runBlocking {
