@@ -1,0 +1,33 @@
+package com.ambient.tv.moonlight
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class MoonlightCatalogFlightTest {
+    private val host = MoonlightHost("host", "2001:db8::1", 47989, "PC:main")
+
+    @Test fun forceIntentCannotJoinOrdinaryProofFlight() {
+        assertNotEquals(moonlightCatalogFlightKey(host, "peer", true),
+            moonlightCatalogFlightKey(host, "peer", false))
+        assertEquals(moonlightCatalogFlightKey(host, "peer", true),
+            moonlightCatalogFlightKey(host.copy(), "peer", true))
+    }
+
+    @Test fun bothResourcesAreBoundToEveryCapturedHostFieldAndPeer() {
+        for (replacement in listOf(host.copy(id = "other"), host.copy(host = "2001:db8::2"),
+            host.copy(port = 47990), host.copy(name = "PC:new"), host.copy(macAddress = "01:02:03:04:05:06"))) {
+            assertNotEquals(moonlightCatalogFlightKey(host, "peer", false),
+                moonlightCatalogFlightKey(replacement, "peer", false))
+            assertNotEquals(moonlightArtworkFlightKey(host, "peer", 7),
+                moonlightArtworkFlightKey(replacement, "peer", 7))
+        }
+        assertNotEquals(moonlightCatalogFlightKey(host, "peer", false),
+            moonlightCatalogFlightKey(host, "new", false))
+        assertNotEquals(moonlightArtworkFlightKey(host, "peer", 7),
+            moonlightArtworkFlightKey(host, "new", 7))
+        assertNotEquals(moonlightArtworkFlightKey(host, "peer", 7),
+            moonlightArtworkFlightKey(host, "peer", 8))
+        assertNotEquals(moonlightArtworkFlightKey(host, "peer", 7),
+            moonlightCatalogFlightKey(host, "peer", false))
+    }
+}

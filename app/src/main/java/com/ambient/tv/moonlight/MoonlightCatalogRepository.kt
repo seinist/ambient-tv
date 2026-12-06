@@ -34,7 +34,7 @@ class MoonlightCatalogRepository @Inject constructor(
             store.peerIdentity(host.id) == identity
         if (!current()) return@withContext null
         if (store.isRecentlyOnline(host.id) && store.shouldLoadArtwork(host.id, appId, identity)) {
-            browse.request("moonlight", "art:${host.id}:$appId:$identity", priority) {
+            browse.request("moonlight", moonlightArtworkFlightKey(host, identity, appId), priority) {
                 if (current() && store.isRecentlyOnline(host.id) && store.shouldLoadArtwork(host.id, appId, identity)) {
                     try {
                         val bytes = transport.artwork(host.id, appId)
@@ -54,17 +54,17 @@ class MoonlightCatalogRepository @Inject constructor(
         fun current() = prefs.moonlightEnabled && prefs.moonlightHosts.any { it == host } &&
             store.peerIdentity(host.id) == identity
         if (!transport.available || !current()) throw SecurityException("Moonlight host changed")
-        val download = forceCatalog || !store.isCatalogFresh(host.id)
-        if (!download && !renewProof && store.isRecentlyOnline(host.id))
-            store.catalog(host.id)?.let { return it }
-        // Separate lightweight proof from catalog downloads, but serialize the two per host
-        // so a late proof never invalidates a newer catalog request token.
-        return browse.request("moonlight", "catalog:${host.id}:$identity:${host.host}:${host.port}:$download", priority) {
+        if (!forceCatalog && !renewProof && store.isCatalogFresh(host.id) && store.isRecentlyOnline(host.id))
+            store.catalog(host.id)?.let { if (current()) return it }
+        // Forced and ordinary requests have different guarantees. Ordinary
+        // flights can share one freshness decision made after admission.
+        val result = browse.request("moonlight", moonlightCatalogFlightKey(host, identity, forceCatalog), priority) {
             hostLocks[(host.id.hashCode() and Int.MAX_VALUE) % hostLocks.size].withLock {
             slots.withPermit {
                 if (!current()) throw SecurityException("Moonlight host changed")
                 val token = store.beginRequest(host.id) ?: throw SecurityException("Moonlight host not paired")
-                val check = connectivity.begin("moonlight:${host.id}")
+                if (token.identity != identity || !current()) throw SecurityException("Moonlight host changed")
+                val check = connectivity.beginEndpoint("moonlight:${host.id}", host.host, host.port)
                 try {
                     // Forced refreshes and lightweight probes serialize per endpoint.
                     if (forceCatalog || !store.isCatalogFresh(host.id)) {
@@ -76,19 +76,28 @@ class MoonlightCatalogRepository @Inject constructor(
                         if (!current() || proof.identity != identity || !store.markOnline(token, proof.runningAppId))
                             throw SecurityException("Moonlight host changed")
                     }
+                    if (!current()) throw SecurityException("Moonlight host changed")
                     connectivity.online(check)
                     store.catalog(host.id) ?: throw SecurityException("Moonlight catalog unavailable")
                 } catch (cancel: CancellationException) { throw cancel }
                 catch (error: SecurityException) {
-                    store.invalidateCatalog(host.id, token)
+                    // An obsolete configuration is not evidence that the newly
+                    // configured peer failed authentication.
+                    if (current()) store.invalidateCatalog(host.id, token)
                     throw error
                 } catch (error: Exception) {
-                    store.markOffline(host.id, token)
-                    connectivity.failure(check)
+                    if (current()) {
+                        store.markOffline(host.id, token)
+                        connectivity.failure(check)
+                    }
                     throw error
                 }
             }
             }
         }
+        // Each consumer validates its captured configuration even when joining
+        // a shared result or resuming after an endpoint/trust change.
+        if (!current() || result.peerIdentity != identity) throw SecurityException("Moonlight host changed")
+        return result
     }
 }
