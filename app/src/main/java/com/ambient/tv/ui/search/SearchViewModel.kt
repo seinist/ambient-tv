@@ -24,6 +24,7 @@ import com.ambient.tv.data.telegram.toMediaItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -270,17 +271,23 @@ class SearchViewModel @Inject constructor(
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val favorites = moonlightStore.favorites()
             val recent = moonlightStore.recent().withIndex().associate { it.value to it.index }
-            preferences.moonlightHosts.flatMap { host ->
-                moonlightStore.catalog(host.id)?.apps.orEmpty()
-                    .filter { it.title.contains(query, ignoreCase = true) }
-                    .map { app ->
-                        val key = host.id + ":" + app.id
-                        com.ambient.tv.ui.moonlight.MoonlightBrowseGame(host, app, key in favorites,
-                            recent[key] ?: Int.MAX_VALUE)
+            val searchContext = coroutineContext
+            preferences.moonlightHosts.asSequence().flatMap { host ->
+                searchContext.ensureActive()
+                moonlightStore.catalog(host.id)?.apps.orEmpty().asSequence()
+                    .filter { app ->
+                        searchContext.ensureActive()
+                        app.title.contains(query, ignoreCase = true)
                     }
-            }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.app.title }).take(60).map { game ->
-                val artwork = moonlightStore.artworkInfo(game.host.id, game.app.id)
-                game.copy(artworkPath = artwork?.file?.absolutePath, artworkRatio = artwork?.aspectRatio ?: 2f / 3f)
+                    .map { app -> host to app }
+            }.stableTopMatches(60, compareBy(String.CASE_INSENSITIVE_ORDER) { it.second.title }).map { (host, app) ->
+                searchContext.ensureActive()
+                val key = host.id + ":" + app.id
+                val artwork = moonlightStore.artworkInfo(host.id, app.id)
+                com.ambient.tv.ui.moonlight.MoonlightBrowseGame(host, app, key in favorites,
+                    recent[key] ?: Int.MAX_VALUE).copy(
+                    artworkPath = artwork?.file?.absolutePath, artworkRatio = artwork?.aspectRatio ?: 2f / 3f,
+                )
             }
         }
 
