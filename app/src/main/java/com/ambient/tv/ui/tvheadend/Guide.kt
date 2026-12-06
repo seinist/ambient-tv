@@ -70,12 +70,13 @@ internal fun Guide(
     onArtworkNeeded: (String, kotlinx.coroutines.CoroutineScope) -> Unit = { _, _ -> },
     artworkUpdates: StateFlow<Map<String, String>>? = null,
     savedView: Boolean = false,
+    programmeLoading: Boolean = refreshing,
 ) = LiveTvChannelBrowser(browseState, channels, events, imageHeaders, onEvent,
     firstContentFocusRequester, focusTarget, onFocused, options, onOptions, onWatch, canWatch, controls,
     refreshing = refreshing, restoreFocus = restoreFocus, preparedPlaybackReturn = preparedPlaybackReturn,
     onFocusRestored = onFocusRestored,
     pageFocusChain = pageFocusChain, listing = listing, titleArt = titleArt, onArtworkNeeded = onArtworkNeeded,
-    artworkUpdates = artworkUpdates, savedView = savedView)
+    artworkUpdates = artworkUpdates, savedView = savedView, programmeLoading = programmeLoading)
 
 /** The same filtered rows drive rendering, alphabet jumps and restored focus. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -107,6 +108,8 @@ internal fun LiveTvChannelBrowser(
     onArtworkNeeded: (String, kotlinx.coroutines.CoroutineScope) -> Unit = { _, _ -> },
     artworkUpdates: StateFlow<Map<String, String>>? = null,
     savedView: Boolean = false,
+    programmeLoading: Boolean = refreshing,
+    guidePreview: Boolean = false,
 ) {
     val now = listing.now
     val timelineOrigin = remember(now) { guideTimelineOrigin(now) }
@@ -339,9 +342,12 @@ internal fun LiveTvChannelBrowser(
                         }
                         val rowEvents = eventsByChannel[channel.uuid].orEmpty()
                         if (channelList) {
-                            val current = rowEvents.firstOrNull { !savedView && it.isLive(now) }
-                            val next = rowEvents.firstOrNull { !savedView && it.startEpochSeconds >= now }
-                            val recording = current?.let { event -> findProgrammeRecording(event, upcoming) != null } == true
+                            // A completed EPG preview may supply titles before the dashboard's
+                            // access proof settles. It never grants a live badge or mutation rights.
+                            val showProgrammes = !savedView || guidePreview
+                            val current = rowEvents.firstOrNull { showProgrammes && it.isLive(now) }
+                            val next = rowEvents.firstOrNull { showProgrammes && it.startEpochSeconds >= now }
+                            val recording = !savedView && current?.let { event -> findProgrammeRecording(event, upcoming) != null } == true
                             // Only laid-out rows trigger TMDB work. Art updates never change row keys or size.
                             LaunchedEffect(current?.eventId, current?.title) {
                                 current?.let { onArtworkNeeded(it.title, this) }
@@ -353,7 +359,7 @@ internal fun LiveTvChannelBrowser(
                                     if (showAlphabet) alphabetTarget.value = channel.uuid
                                     contentFocused(channel.uuid, null)
                                 },
-                                art = currentArt, savedView = savedView,
+                                art = currentArt, savedView = savedView, programmeLoading = programmeLoading || listing.building,
                                 modifier = Modifier.focusRequester(channelRequester)
                                     .then(if (channel.uuid == focusTarget.contentId) Modifier.focusRequester(firstContentFocusRequester) else Modifier))
                         } else {
@@ -427,7 +433,7 @@ internal fun LiveTvChannelBrowser(
                                         }
                                     }
                                 }
-                                if (rowEvents.isEmpty() && browsePending) Box(Modifier.padding(12.dp), contentAlignment = Alignment.Center) {
+                                if (rowEvents.isEmpty() && (programmeLoading || listing.building)) Box(Modifier.padding(12.dp), contentAlignment = Alignment.Center) {
                                     androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
                                 } else if (rowEvents.isEmpty()) Text(stringResource(if (savedView) R.string.offline_browse_programme_unavailable else R.string.guide_no_programme), modifier = Modifier.padding(12.dp),
                                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -445,7 +451,7 @@ internal fun LiveTvChannelBrowser(
                                             artworkUpdates = artworkUpdates,
                                             gapBeforeSeconds = timeline.gapBeforeSeconds(index),
                                             visibleSeconds = timeline.visibleSeconds(index),
-                                            savedView = savedView,
+                                            savedView = savedView, programmeLoading = programmeLoading,
                                             onArtworkNeeded = { onArtworkNeeded(event.title, it) },
                                             modifier = (if (channel.uuid == focusTarget.rowId && "event:${event.eventId}" == focusTarget.contentId)
                                                 Modifier.focusRequester(firstContentFocusRequester) else Modifier)

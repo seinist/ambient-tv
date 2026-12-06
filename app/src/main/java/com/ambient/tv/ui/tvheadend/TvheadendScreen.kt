@@ -381,6 +381,8 @@ fun TvheadendScreen(
                         canWatch = true, // Every activation enters the shared fresh-service playback gate.
                         savedView = state.connectionRequired,
                         refreshing = state.refreshing,
+                        programmeLoading = state.programmeLoading(),
+                        guidePreview = state.guidePreview && state.refreshing && !state.offline && !state.serviceUnconfirmed,
                         channels = dashboard?.channels.orEmpty(),
                         events = dashboard?.events.orEmpty(),
                         upcoming = dashboard?.upcoming.orEmpty(),
@@ -408,6 +410,7 @@ fun TvheadendScreen(
                         // Channel cards may arrive before EPG; do not label each row "no programme"
                         // until this entry's dashboard request has actually settled.
                         refreshing = state.refreshing || !state.initialDashboardSettled,
+                        programmeLoading = state.programmeLoading(),
                         browseState = viewModel.browseState,
                         channels = dashboard?.channels.orEmpty(),
                         events = dashboard?.events.orEmpty(),
@@ -678,6 +681,7 @@ internal fun ChannelRow(
     art: LiveTvArt? = null,
     modifier: Modifier = Modifier,
     savedView: Boolean = false,
+    programmeLoading: Boolean = false,
 ) {
     if (LocalHandheldUi.current) {
         androidx.compose.material3.ListItem(
@@ -685,7 +689,10 @@ internal fun ChannelRow(
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     com.ambient.tv.companion.PlaybackBadge(livePlaybackIndicator("channel", channel.uuid))
-                    current?.let { Text(it.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    if (current != null) Text(current.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    else if (programmeLoading || savedView) Text(stringResource(
+                        if (programmeLoading) R.string.player_loading else R.string.offline_browse_programme_unavailable),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (recording) Text(stringResource(R.string.tvh_recording), color = MaterialTheme.colorScheme.primary)
                     next?.let { Text("${formatTime(it.startEpochSeconds)} · ${it.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
@@ -768,9 +775,13 @@ internal fun ChannelRow(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!savedView && current != null) MetaBadge(stringResource(R.string.tvh_now), emphasized = true)
                     if (recording) MetaBadge(stringResource(R.string.tvh_recording), emphasized = true)
-                    MarqueeTitle(current?.title ?: if (savedView) stringResource(R.string.offline_browse_programme_unavailable) else "–", focused = focused, style = MaterialTheme.typography.titleSmall)
+                    MarqueeTitle(current?.title ?: when {
+                        programmeLoading -> stringResource(R.string.player_loading)
+                        savedView -> stringResource(R.string.offline_browse_programme_unavailable)
+                        else -> "–"
+                    }, focused = focused, style = MaterialTheme.typography.titleSmall)
                 }
-                current?.let { event ->
+                current?.takeUnless { savedView }?.let { event ->
                     // Advances while the list stays open, not only when the row recomposes.
                     val nowSeconds by androidx.compose.runtime.produceState(System.currentTimeMillis() / 1000L, event.startEpochSeconds) {
                         while (true) { delay(30_000); value = System.currentTimeMillis() / 1000L }
@@ -800,6 +811,7 @@ internal fun GuideEventCard(
     gapBeforeSeconds: Long = 0L,
     visibleSeconds: Long = event.durationSeconds,
     savedView: Boolean = false,
+    programmeLoading: Boolean = false,
 ) {
     // LazyRow only composes nearby events; never prefetch the full multi-day EPG.
     LaunchedEffect(event.eventId, event.title) { onArtworkNeeded(this) }
@@ -826,7 +838,11 @@ internal fun GuideEventCard(
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = .44f)),
             contentAlignment = Alignment.Center,
         ) {
-            if (gapWidth >= 115.dp) Text(stringResource(if (savedView) R.string.offline_browse_programme_unavailable else R.string.guide_no_programme),
+            if (gapWidth >= 115.dp) Text(stringResource(when {
+                programmeLoading -> R.string.player_loading
+                savedView -> R.string.offline_browse_programme_unavailable
+                else -> R.string.guide_no_programme
+            }),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)

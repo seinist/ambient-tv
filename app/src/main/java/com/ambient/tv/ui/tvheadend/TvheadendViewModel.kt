@@ -332,22 +332,30 @@ class TvheadendViewModel @Inject constructor(
                     LiveTvDashboard(LiveTvServerInfo(requestedRepository.source.name, null, null),
                         channels, emptyList(), emptyList(), emptyList())
                 }
-            val savedDashboard = rawDashboard?.let { dashboard ->
-                val start = System.currentTimeMillis() / 1000L - 3600L
-                val guide = suspendResult { requestedRepository.cachedGuideEvents(start, 12) }.getOrNull()
-                val channels = (requestedRepository as? TvheadendLiveTvRepository)?.enrichHbbtvChannels(dashboard.channels)
-                    ?: dashboard.channels
-                dashboard.copy(events = guide ?: dashboard.events, channels = channels)
-            }
-            savedDashboard?.let { cached ->
+            rawDashboard?.let { raw ->
                 if (!stillCurrent()) { load(force = false); return@launch }
+                currentCoroutineContext().ensureActive()
+                val channels = (requestedRepository as? TvheadendLiveTvRepository)?.enrichHbbtvChannels(raw.channels)
+                    ?: raw.channels
+                val cached = raw.copy(channels = channels)
+                // Publish the saved channel list before a potentially large SQLite EPG read.
                 if (_uiState.value.dashboard == null) _uiState.update { it.copy(dashboard = cached, offline = offlineNow(), canWake = offlineNow() && canWake(),
                     capabilities = savedCapabilities ?: it.capabilities.copy(available = true,
                         guide = isTvheadend || cached.events.isNotEmpty(), recordings = isTvheadend || cached.recordings.isNotEmpty(),
                         timers = isTvheadend || cached.upcoming.isNotEmpty() || cached.autoRecs.isNotEmpty()),
                     lastUpdatedEpochMillis = savedAt, savedView = true, loading = false, refreshing = true) }
+                val start = System.currentTimeMillis() / 1000L - 3600L
+                val guide = suspendResult { requestedRepository.cachedGuideEvents(start, 12) }.getOrNull()
+                currentCoroutineContext().ensureActive()
+                if (!stillCurrent()) { load(force = false); return@launch }
+                if (guide != null) _uiState.update { state ->
+                    state.copy(dashboard = state.dashboard?.let { it.copy(events = guide) },
+                        capabilities = state.capabilities.copy(guide = state.capabilities.guide || guide.isNotEmpty()))
+                }
                 // A different retained destination may already have completed a network refresh.
-                if (browseState.dashboard == null) browseState.update(cached, _uiState.value.capabilities, savedView = true)
+                if (browseState.dashboard == null) _uiState.value.dashboard?.let {
+                    browseState.update(it, _uiState.value.capabilities, savedView = true)
+                }
             }
             }
             if (!stillCurrent()) { load(force = false); return@launch }

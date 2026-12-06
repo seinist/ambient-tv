@@ -30,3 +30,7 @@ internal val TvheadendUiState.connectionRequired: Boolean get() = offline || sav
 /** A failed write is not a confirmed deletion, nor permission to replay that write later. */
 internal fun TvheadendUiState.afterUnconfirmedRecordingAction(feedback: com.ambient.tv.notifications.OperationFeedback): TvheadendUiState =
     copy(savedView = true, actionInProgress = false, actionFeedback = feedback)
+
+/** A full dashboard refresh can still be active after its EPG read has settled. */
+internal fun TvheadendUiState.programmeLoading(): Boolean =
+    !guideReadComplete && (loading || refreshing || !initialDashboardSettled)
