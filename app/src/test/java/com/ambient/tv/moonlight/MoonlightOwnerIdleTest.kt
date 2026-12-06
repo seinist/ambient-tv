@@ -3,6 +3,9 @@ package com.ambient.tv.moonlight
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -52,5 +55,34 @@ class MoonlightOwnerIdleTest {
         runCurrent()
         assertTrue(replacement.await())
         assertEquals(0, busy.subscriptionCount.value)
+    }
+
+    @Test fun replacementBeforeWaiterResumesStillOwnsNativeResources() = runTest {
+        val busy = MutableStateFlow(true)
+        val waiter = async { awaitMoonlightOwnerIdle(busy, 5000) }
+        runCurrent()
+        busy.value = false
+        busy.value = true
+        runCurrent()
+        assertFalse(waiter.isCompleted)
+        busy.value = false
+        runCurrent()
+        assertTrue(waiter.await())
+    }
+
+    @Test fun cancelledCallerCannotUseTheImmediateIdleFastPath() = runTest {
+        val busy = MutableStateFlow(false)
+        var cancelled = false
+        val waiter = launch {
+            cancel()
+            try {
+                awaitMoonlightOwnerIdle(busy, 5000)
+                error("cancelled caller returned idle")
+            } catch (_: CancellationException) {
+                cancelled = true
+            }
+        }
+        waiter.join()
+        assertTrue(cancelled)
     }
 }

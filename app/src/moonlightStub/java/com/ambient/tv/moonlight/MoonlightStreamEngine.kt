@@ -23,8 +23,9 @@ class MoonlightStreamEngine @Inject constructor() {
               displayRefreshHz: Float? = null, displayHdr10: Boolean? = null,
               resumeOnly: Boolean = false, excludedVideoFormats: Int = 0,
               safeDecoder: Boolean = false): Boolean = false
+    private val ownerBusy = MutableStateFlow(false)
     fun isBusy(): Boolean = false
-    suspend fun awaitIdle(timeoutMs: Long): Boolean = true
+    suspend fun awaitIdle(timeoutMs: Long): Boolean = awaitMoonlightOwnerIdle(ownerBusy, timeoutMs)
     fun generation(owner: Any): Long? = null
     fun stop(owner: Any, generation: Long? = null) = Unit
     fun owns(owner: Any): Boolean = false
