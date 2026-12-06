@@ -21,17 +21,20 @@ const TIMESTAMP_QUERIES:u32=3+2*MAX_PHASES as u32;
 /// every 10 s on Android; never read back before the pair's fence signaled.
 mod gpu_timing{
     use std::time::{Duration,Instant};
+    const REPORT_LIMIT:u32=360;
     #[derive(Default)]
     pub(super) struct Acc{pairs:u32,frames:u32,motion:f64,quality:f64,synthesis:f64,max_pair:f64,since:Option<Instant>,reports:u32}
     impl Acc{
+        pub(super) fn finished(&self)->bool{self.reports>=REPORT_LIMIT}
         /// Stage durations in milliseconds for one retired pair.
         pub(super) fn record(&mut self,motion:f64,quality:f64,synthesis:f64,frames:u32)->Option<String>{
+            if self.finished(){return None;}
             let now=Instant::now();
             let since=*self.since.get_or_insert(now);
             self.pairs+=1;self.frames+=frames;self.motion+=motion;self.quality+=quality;self.synthesis+=synthesis;
             self.max_pair=self.max_pair.max(motion+quality+synthesis);
             let elapsed=now.duration_since(since);
-            if elapsed<Duration::from_secs(10)||self.reports>=360{return None;}
+            if elapsed<Duration::from_secs(10){return None;}
             let pairs=f64::from(self.pairs);
             let busy=(self.motion+self.quality+self.synthesis)/elapsed.as_secs_f64();
             let line=format!("SVP GPU timing over {:.1} s: {} pairs, {} synthesized frames; motion={:.2} quality={:.2} ms/pair, \
@@ -47,6 +50,17 @@ mod gpu_timing{
         crate::mediacodec_reader::log_timing(line);
         #[cfg(not(target_os="android"))]
         let _=line;
+    }
+    #[test]
+    fn exhausted_report_budget_does_not_accumulate(){
+        let mut a=Acc{reports:REPORT_LIMIT-1,..Acc::default()};
+        a.since=Some(Instant::now()-Duration::from_secs(11));
+        assert!(a.record(1.0,2.0,3.0,2).is_some());
+        assert!(a.finished());
+        let since=a.since;
+        for _ in 0..10000{assert!(a.record(1.0,2.0,3.0,u32::MAX).is_none());}
+        assert_eq!((a.pairs,a.frames,a.motion,a.quality,a.synthesis),(0,0,0.0,0.0,0.0));
+        assert_eq!(a.since,since);
     }
     #[test]
     fn reports_averages_once_per_interval(){
@@ -683,7 +697,7 @@ impl PairResources {
         let mut resources=Self{device:c.device.clone(),pool:vk::DescriptorPool::null(),
             field:vk::Buffer::null(),memory:vk::DeviceMemory::null(),sets:Vec::new(),queries:vk::QueryPool::null()};
         // Optional diagnostics: a pool that cannot be created disables timing for this pair.
-        if c.timestamps.is_some(){
+        if c.timestamps.is_some()&&!c.timing_finished.load(Ordering::Acquire){
             resources.queries=unsafe{c.device.create_query_pool(&vk::QueryPoolCreateInfo::default()
                 .query_type(vk::QueryType::TIMESTAMP).query_count(TIMESTAMP_QUERIES),None)}.unwrap_or(vk::QueryPool::null());
         }
@@ -844,7 +858,7 @@ struct Core{
     stats:Mutex<Option<Arc<StatsPipelines>>>,stats_idle:Mutex<Vec<StatsJob>>,
     /// Nanoseconds per timestamp tick and valid-bit mask; None without
     /// timestampComputeAndGraphics.
-    timestamps:Option<(f64,u64)>,timing:Mutex<gpu_timing::Acc>,
+    timestamps:Option<(f64,u64)>,timing:Mutex<gpu_timing::Acc>,timing_finished:AtomicBool,
 }
 pub struct VulkanResident(Arc<Core>);
 #[cfg(target_os="android")]
@@ -975,7 +989,7 @@ impl VulkanPair{
         });
     }
     unsafe fn stamp(&self,query:u32){
-        if self.queries==vk::QueryPool::null()||query>=TIMESTAMP_QUERIES{return;}
+        if self.core.timing_finished.load(Ordering::Acquire)||self.queries==vk::QueryPool::null()||query>=TIMESTAMP_QUERIES{return;}
         unsafe{
             if self.stamped.load(Ordering::Relaxed)==0{
                 self.core.device.cmd_reset_query_pool(self.command,self.queries,0,TIMESTAMP_QUERIES);
@@ -986,6 +1000,7 @@ impl VulkanPair{
     }
     /// After the pair's fence signaled: fold its stage times into the log.
     fn collect_timing(&self){
+        if self.core.timing_finished.load(Ordering::Acquire){return;}
         let Some((period,mask))=self.core.timestamps else{return;};
         let phases=self.phases.min(MAX_PHASES) as u32;
         let count=3+2*phases;
@@ -995,8 +1010,12 @@ impl VulkanPair{
             vk::QueryResultFlags::TYPE_64)}.is_err(){return;}
         let ms=|a:u64,b:u64|(b.wrapping_sub(a)&mask) as f64*period/1e6;
         let synthesis=(0..phases as usize).map(|i|ms(ticks[3+2*i],ticks[4+2*i])).sum();
-        let line=self.core.timing.lock().unwrap_or_else(|e|e.into_inner())
-            .record(ms(ticks[0],ticks[1]),ms(ticks[1],ticks[2]),synthesis,phases);
+        let line={
+            let mut timing=self.core.timing.lock().unwrap_or_else(|e|e.into_inner());
+            let line=timing.record(ms(ticks[0],ticks[1]),ms(ticks[1],ticks[2]),synthesis,phases);
+            if timing.finished(){self.core.timing_finished.store(true,Ordering::Release);}
+            line
+        };
         if let Some(line)=line{gpu_timing::log(line);}
     }
     // One driver call per descriptor set, with stack-backed write
@@ -1265,7 +1284,7 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
             (width.div_ceil(5)*height.div_ceil(5)).div_ceil(256)<=limits.max_compute_work_group_count[0],
         pipeline_cache_key,stats:Mutex::new(None),stats_idle:Mutex::new(Vec::new()),
         timestamps:timestamp_config(instance,physical,&limits),
-        timing:Mutex::new(gpu_timing::Acc::default()),
+        timing:Mutex::new(gpu_timing::Acc::default()),timing_finished:AtomicBool::new(false),
         #[cfg(test)]
         held_hits:AtomicU32::new(0),
         #[cfg(test)]
