@@ -31,9 +31,10 @@ class YouTubeLiveManifestCancellationTest {
 
     @Test fun lookupUsesOneRequestAndPreservesQualityAndHeaders() = runBlocking {
         val requests = AtomicInteger()
+        val seenHeader = AtomicReference<String?>()
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             requests.incrementAndGet()
-            assertEquals("test-value", chain.request().header("X-Test"))
+            seenHeader.set(chain.request().header("X-Test"))
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                 .code(200).message("OK").body(playlist.toResponseBody()).build()
         }.build()
@@ -41,6 +42,7 @@ class YouTubeLiveManifestCancellationTest {
             assertEquals("https://example.invalid/low.m3u8",
                 resolveYouTubeLiveMpvUrl(url, mapOf("X-Test" to "test-value"), 360, client))
             assertEquals(1, requests.get())
+            assertEquals("test-value", seenHeader.get())
         } finally { client.dispatcher.executorService.shutdown() }
     }
 
