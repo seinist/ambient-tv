@@ -20,7 +20,7 @@ class SettingsBackupContextExtrasTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
     @Before fun clearContextStores() {
-        for (name in listOf("live_tv_reminders", "app_updates", "projectm_visualizer")) {
+        for (name in listOf("live_tv_reminders", "app_updates", "projectm_visualizer", "ambient_settings")) {
             context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         }
     }
@@ -93,6 +93,42 @@ class SettingsBackupContextExtrasTest {
             assertTrue(AppUpdater.automaticUpdatesEnabled(context))
             assertEquals(setOf("local/Preset.milk"), context.getSharedPreferences("projectm_visualizer", Context.MODE_PRIVATE)
                 .getStringSet("favorites", emptySet()))
+        }
+    }
+
+    @Test fun youtubeRemindersHomeRowAndBookmarksRoundTrip() {
+        LiveTvReminderScheduler.setAutoSwitch(context, true, youtube = true)
+        LiveTvReminderScheduler.setLeadMinutes(context, 7, youtube = true)
+        com.ambient.tv.livetv.LiveTvReminderStore.restoreHomeVisible(context, false)
+        com.ambient.tv.ui.player.PlaybackBookmarks.add(context, "plex:42", 61_000L)
+        val raw = manager().exportJson()
+
+        LiveTvReminderScheduler.setAutoSwitch(context, false, youtube = true)
+        LiveTvReminderScheduler.setLeadMinutes(context, 0, youtube = true)
+        com.ambient.tv.livetv.LiveTvReminderStore.restoreHomeVisible(context, true)
+        com.ambient.tv.ui.player.PlaybackBookmarks.clear(context, "plex:42")
+        manager().importJson(raw)
+
+        assertTrue(LiveTvReminderScheduler.autoSwitch(context, youtube = true))
+        assertEquals(7, LiveTvReminderScheduler.leadMinutes(context, youtube = true))
+        assertFalse(com.ambient.tv.livetv.LiveTvReminderStore.homeVisible(context))
+        assertEquals(listOf(61_000L), com.ambient.tv.ui.player.PlaybackBookmarks.list(context, "plex:42"))
+    }
+
+    @Test fun fanartKeyTravelsOnlyWithCredentials() {
+        val preferences = AppPreferences(memoryPreferences())
+        val tokens = TokenStore(memoryPreferences(), preferences)
+        tokens.fanartApiKey = "fanart-key"
+        val exporter = SettingsBackupManager(preferences, tokens, null, context = context)
+        val withCredentials = exporter.exportJson(includeCredentials = true)
+        val without = exporter.exportJson(includeCredentials = false)
+        assertNull(exporter.previewJson(without).extras?.credentials?.fanartApiKey)
+        if (com.ambient.tv.data.local.BuiltInKeys.fanartApiKey == null) {
+            assertEquals("fanart-key", exporter.previewJson(withCredentials).extras?.credentials?.fanartApiKey)
+            val receiverPreferences = AppPreferences(memoryPreferences())
+            val receiverTokens = TokenStore(memoryPreferences(), receiverPreferences)
+            SettingsBackupManager(receiverPreferences, receiverTokens, null, context = context).importJson(withCredentials)
+            assertEquals("fanart-key", receiverTokens.fanartApiKey)
         }
     }
 }

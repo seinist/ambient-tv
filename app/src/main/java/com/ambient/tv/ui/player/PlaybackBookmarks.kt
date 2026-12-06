@@ -43,6 +43,18 @@ internal object PlaybackBookmarks {
 
     fun clear(context: Context, key: String) = save(context, load(context).filterNot { it.key == key })
 
+    /** Settings backup: all bookmarks as stored, or null when there are none. */
+    fun exportJson(context: Context): String? =
+        load(context).takeIf { it.isNotEmpty() }?.let { json.encodeToString(ListSerializer(TitleBookmarks.serializer()), it) }
+
+    /** Settings backup: replace all bookmarks. Malformed input is rejected before anything changes. */
+    fun restoreJson(context: Context, raw: String) {
+        val parsed = json.decodeFromString(ListSerializer(TitleBookmarks.serializer()), raw)
+        require(parsed.size <= MAX_TITLES * 5 && parsed.all { it.key.length in 1..512 && it.positionsMs.size <= MAX_PER_TITLE })
+        save(context, parsed.filter { it.positionsMs.isNotEmpty() }.takeLast(MAX_TITLES)
+            .map { it.copy(positionsMs = it.positionsMs.filter { ms -> ms >= 0L }.distinct().sorted()) })
+    }
+
     private fun load(context: Context): List<TitleBookmarks> =
         videoImagePreferences(context).playbackBookmarksJson
             ?.let { raw -> runCatching { json.decodeFromString(ListSerializer(TitleBookmarks.serializer()), raw) }.getOrNull() }

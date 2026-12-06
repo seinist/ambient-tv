@@ -249,6 +249,19 @@ class SettingsViewModel @Inject constructor(
         if (openedPage == SettingsCategory.YOUTUBE || openedPage == SettingsCategory.HOME) loadYouTubeSettings()
     }
 
+    /**
+     * Settings were replaced from outside this screen (Companion transfer or its recovery). A
+     * transfer only runs without unsaved drafts, so the stored values win entirely: otherwise
+     * the next save would write this screen's stale values (e.g. an empty TVHeadend password
+     * or the old menu) over the imported ones.
+     */
+    fun reloadAfterExternalImport() {
+        _uiState.value = loadInitialState()
+        acceptSavedDraft()
+        youtubeSettingsLoaded = false
+        if (openedPage == SettingsCategory.YOUTUBE || openedPage == SettingsCategory.HOME) loadYouTubeSettings()
+    }
+
     fun discardChanges() {
         cancelAccountLinking()
         cancelJellyfinQuickConnect()
@@ -3651,6 +3664,8 @@ class SettingsViewModel @Inject constructor(
             _uiState.value = if (imported) loadInitialState().copy(
                 uiLanguageReloadRequired = previousUiLanguage != appPreferences.uiLanguageKey,
             ) else _uiState.value.copy(isImportingSettings = false)
+            // The imported values are what is stored now: no phantom "unsaved changes".
+            if (imported) savedState.value = loadInitialState()
             if (needsPassphrase || wrongPassphrase) {
                 // Ask (again) for the passphrase; nothing was imported yet.
                 feedback.cancel(ticket.key)

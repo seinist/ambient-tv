@@ -683,6 +683,10 @@ class SettingsBackupManager @Inject constructor(
                     viewTransitionStyleKey = preferences.viewTransitionStyleKey,
                     mousePointerHideSeconds = preferences.mousePointerHideSeconds,
                     liveTvReminderAutoSwitch = context?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.autoSwitch(it) },
+                    youtubeReminderAutoSwitch = context?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.autoSwitch(it, youtube = true) },
+                    youtubeReminderLeadMinutes = context?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.leadMinutes(it, youtube = true) },
+                    liveTvRemindersOnHome = context?.let { com.ambient.tv.livetv.LiveTvReminderStore.homeVisible(it) },
+                    playbackBookmarks = context?.let { com.ambient.tv.ui.player.PlaybackBookmarks.exportJson(it) },
                     autoUpdateCheck = context?.let { com.ambient.tv.update.AppUpdater.automaticUpdatesEnabled(it) },
                     projectmFavorites = context?.let { com.ambient.tv.ui.common.projectm.ProjectMFavorites(it).all().toSortedSet() },
                     keyBindings = preferences.keyBindings,
@@ -719,8 +723,11 @@ class SettingsBackupManager @Inject constructor(
                     networkIconMode = preferences.networkIconMode,
                     wolRetryCounts = preferences.wolRetryCounts,
                 ),
-                credentials = if (includeCredentials) tokenStore.exportGameMetadataCredentials()?.let {
-                    CredentialSettingsExtras(gameMetadata = it)
+                credentials = if (includeCredentials) {
+                    val gameMetadata = tokenStore.exportGameMetadataCredentials()
+                    // Built-in keys of a private build never leave the device.
+                    val fanart = tokenStore.fanartApiKey?.takeIf { it.isNotBlank() && BuiltInKeys.fanartApiKey == null }
+                    if (gameMetadata != null || fanart != null) CredentialSettingsExtras(gameMetadata = gameMetadata, fanartApiKey = fanart) else null
                 } else null,
             ),
         )
@@ -740,6 +747,9 @@ class SettingsBackupManager @Inject constructor(
         }
         backup.fileSources.filter { it.kind in com.ambient.tv.data.files.FileKinds.ALL }.forEach { it.validated() }
         backup.extras?.portable?.moonlightStreamProfile?.validated()
+        backup.extras?.portable?.playbackBookmarks?.let { require(it.length <= 256 * 1024) { "Bookmarks too large" } }
+        backup.extras?.portable?.youtubeReminderLeadMinutes?.let { require(it in 0..15) }
+        backup.extras?.credentials?.fanartApiKey?.let { require(it.length in 1..256) }
         backup.extras?.connections?.moonlightHostProfiles?.let { profiles ->
             require(profiles.size <= 16 && profiles.keys.all { com.ambient.tv.moonlight.validMoonlightHostId(it) })
             profiles.values.forEach { it.validated() }
@@ -1235,6 +1245,9 @@ class SettingsBackupManager @Inject constructor(
             }
         }
         backup.extras?.credentials?.gameMetadata?.let(tokenStore::importGameMetadataCredentials)
+        backup.extras?.credentials?.fanartApiKey?.takeIf { it.isNotBlank() && BuiltInKeys.fanartApiKey == null }?.let {
+            tokenStore.fanartApiKey = it.trim().take(256)
+        }
     }
 
     private fun applyExtras(extras: SettingsBackupExtras?) {
@@ -1321,6 +1334,10 @@ class SettingsBackupManager @Inject constructor(
             }
             context?.let { appContext ->
                 settings.liveTvReminderAutoSwitch?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.setAutoSwitch(appContext, it) }
+                settings.youtubeReminderAutoSwitch?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.setAutoSwitch(appContext, it, youtube = true) }
+                settings.youtubeReminderLeadMinutes?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.setLeadMinutes(appContext, it, youtube = true) }
+                settings.liveTvRemindersOnHome?.let { com.ambient.tv.livetv.LiveTvReminderStore.restoreHomeVisible(appContext, it) }
+                settings.playbackBookmarks?.let { raw -> runCatching { com.ambient.tv.ui.player.PlaybackBookmarks.restoreJson(appContext, raw) } }
                 settings.autoUpdateCheck?.let { com.ambient.tv.update.AppUpdater.restoreAutomaticUpdates(appContext, it) }
                 settings.projectmFavorites?.let { com.ambient.tv.ui.common.projectm.ProjectMFavorites(appContext).replace(it) }
             }

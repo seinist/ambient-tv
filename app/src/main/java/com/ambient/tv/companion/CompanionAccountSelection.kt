@@ -21,6 +21,7 @@ internal fun syncAccountChoices(source: SettingsBackup): List<CompanionAccountCh
     if (source.monogramApiCredentials != null || source.telegramEnabled) add(CompanionAccountChoice(MONOGRAM_CHOICE, "Monogram"))
     source.wireGuardProfile?.takeIf { it.endpointHost.isNotBlank() }?.let { add(CompanionAccountChoice(WIREGUARD_CHOICE, "WireGuard · ${it.endpointHost}")) }
     if (!source.tmdbApiKey.isNullOrBlank()) add(CompanionAccountChoice("tmdb", "TMDB"))
+    if (!source.extras?.credentials?.fanartApiKey.isNullOrBlank()) add(CompanionAccountChoice(FANART_CHOICE, "fanart.tv"))
     if (source.extras?.credentials?.gameMetadata?.isEmpty == false)
         add(CompanionAccountChoice(GAME_METADATA_CHOICE, "ScreenScraper / TheGamesDB"))
 }
@@ -29,6 +30,7 @@ internal fun syncAccountChoices(source: SettingsBackup): List<CompanionAccountCh
 internal const val WIREGUARD_CHOICE = "wireguard"
 internal const val MONOGRAM_CHOICE = "monogram"
 internal const val GAME_METADATA_CHOICE = "game_metadata"
+internal const val FANART_CHOICE = "fanart"
 internal fun defaultSyncAccounts(choices: List<CompanionAccountChoice>) = choices.map { it.key }.toSet() - WIREGUARD_CHOICE
 
 internal fun SpotifyAccountBackup?.signedIn() = this != null && (refreshToken != null || accessToken != null)
@@ -39,6 +41,7 @@ internal fun selectSyncAccounts(source: SettingsBackup, selected: Set<String>): 
         connections = source.extras.connections.takeIf { "tvheadend" in selected },
         credentials = source.extras.credentials?.copy(
             gameMetadata = source.extras.credentials.gameMetadata.takeIf { GAME_METADATA_CHOICE in selected },
+            fanartApiKey = source.extras.credentials.fanartApiKey.takeIf { FANART_CHOICE in selected },
         ),
     ),
     iptvSources = source.iptvSources?.filter { "iptv:${it.id}" in selected },
