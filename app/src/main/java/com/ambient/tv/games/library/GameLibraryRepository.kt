@@ -477,18 +477,29 @@ class GameLibraryRepository @Inject constructor(
     }
 
     /** Minimal catalog lookup for the sidebar; don't load every game on the UI thread. */
-    fun systemIds(): List<String> {
+    fun systemIds(): List<String> = systemIds(null)
+
+    internal suspend fun browseSystemIds(): List<String> =
+        cancellableCatalogQuery { signal -> systemIds(signal) }
+
+    private fun systemIds(signal: CancellationSignal?): List<String> {
+        signal?.throwIfCanceled()
         val current = files.sources().map { it.id }.toSet()
         val allowed = folders().filter { it.sourceId in current }.associateBy { it.id }
         val systems = linkedSetOf<String>()
-        db.readableDatabase.rawQuery("SELECT DISTINCT folder_id,source_id,system_id FROM game_entries", null).use { rows ->
+        db.readableDatabase.rawQuery("SELECT DISTINCT folder_id,source_id,system_id FROM game_entries", null, signal).use { rows ->
             while (rows.moveToNext()) {
+                if (signal != null) {
+                    if (Thread.interrupted()) throw InterruptedException()
+                    signal.throwIfCanceled()
+                }
                 val folder = allowed[rows.getString(0)] ?: continue
                 val systemId = rows.getString(2)
                 if (folder.sourceId == rows.getString(1) && GameSystems.byId(systemId) != null &&
                     (folder.systemId == "auto" || folder.systemId == systemId)) systems += systemId
             }
         }
+        signal?.throwIfCanceled()
         return GameSystems.sortIdsByName(systems)
     }
 
@@ -793,25 +804,22 @@ class GameLibraryRepository @Inject constructor(
      * admission. A partially migrated index is exact; NULL rows pass every candidate test.
      * No catalog revision is published because neither membership nor display fields change.
      */
-    internal suspend fun backfillSearchMasks() {
-        if (!searchMaskBackfillLock.tryLock()) return
-        try {
-            withContext(Dispatchers.IO) {
-                while (true) {
-                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                    com.ambient.tv.data.browse.BrowseWorkBudget.awaitIdleOr()
-                    val updated = queryLock.withLock {
-                        if (!com.ambient.tv.data.browse.BrowseWorkBudget.idle()) -1
-                        else {
-                            ensureQueryIndex()
-                            GameLibraryQueryIndex.backfillSearchMasks(db.writableDatabase)
-                        }
-                    }
-                    if (updated in 0..127) break
-                    kotlinx.coroutines.yield()
-                }
+    internal suspend fun backfillSearchMasks() = searchMaskBackfillLock.withLock {
+        while (true) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            com.ambient.tv.data.browse.BrowseWorkBudget.awaitIdleOr()
+            val updated = interruptibleCatalogRead {
+                // Optional, derived-cache writes may roll back on cancellation. Existing
+                // catalog mutation owners keep their non-interruptible lock contract.
+                queryLock.lockInterruptibly()
+                try {
+                    if (!com.ambient.tv.data.browse.BrowseWorkBudget.idle()) -1
+                    else GameLibraryQueryIndex.backfillSearchMasks(db.writableDatabase)
+                } finally { queryLock.unlock() }
             }
-        } finally { searchMaskBackfillLock.unlock() }
+            if (updated in 0..127) break
+            kotlinx.coroutines.yield()
+        }
     }
 
     /** IO-only hook for Settings/Companion source changes while the library screen is closed. */

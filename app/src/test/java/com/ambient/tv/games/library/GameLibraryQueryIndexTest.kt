@@ -70,6 +70,39 @@ class GameLibraryQueryIndexTest {
         assertTrue(names(query, mask = GameSearchMask.forSearch(gameSearchKey(query.search))).isEmpty())
     }
 
+    @Test fun v11ProjectionMigrationKeepsUnknownRowsAndBackfillsInBoundedTransactions() {
+        val legacy = SQLiteDatabase.create(null)
+        try {
+            legacy.execSQL("""CREATE TABLE game_query(file_id TEXT PRIMARY KEY,search_auto TEXT NOT NULL,
+                search_internal TEXT NOT NULL,search_filename TEXT NOT NULL,search_filename_raw TEXT NOT NULL)""")
+            repeat(260) { n -> legacy.execSQL("INSERT INTO game_query VALUES(?,?,?,?,?)",
+                arrayOf(n.toString(), "mario $n", "internal $n", "filename $n", "raw $n")) }
+            GameLibraryQueryIndex.addSearchMasks(legacy)
+            fun pending() = legacy.rawQuery("SELECT COUNT(*) FROM game_query WHERE search_mask_low IS NULL", null)
+                .use { it.moveToFirst(); it.getInt(0) }
+            assertEquals(260, pending())
+            val mask = GameSearchMask.forSearch("mario 42")!!
+            fun includes42() = legacy.rawQuery("SELECT file_id FROM game_query WHERE rowid IN (${GameSearchMask.CANDIDATES}) AND instr(search_auto,?)>0",
+                mask.arguments() + "mario 42").use { rows ->
+                buildList { while (rows.moveToNext()) add(rows.getString(0)) }.contains("42")
+            }
+            assertTrue(includes42())
+            for (remaining in listOf(132, 4, 0)) {
+                assertTrue(GameLibraryQueryIndex.backfillSearchMasks(legacy) in 1..128)
+                assertEquals(remaining, pending())
+                assertTrue(includes42())
+            }
+            assertEquals(0, GameLibraryQueryIndex.backfillSearchMasks(legacy))
+            Thread.currentThread().interrupt()
+            try {
+                GameLibraryQueryIndex.backfillSearchMasks(legacy)
+                fail("expected interrupt")
+            } catch (_: InterruptedException) {
+                assertEquals(0, pending())
+            } finally { Thread.interrupted() }
+        } finally { legacy.close() }
+    }
+
     @Test fun sqliteFilteringOrderingAndLimitMatchTheRequest() {
         insert(game("1", "Ärger", favorite = true, played = 5))
         insert(game("2", "alpha", system = "gba", played = 10))
@@ -260,6 +293,19 @@ class GameLibraryQueryIndexTest {
             assertEquals(24, names(query).size)
         }
         assertEquals(2_000, names(GameLibraryQuery(section = "gba")).size)
+        val rare = GameLibraryQuery(search = "00123")
+        val mask = GameLibraryQueryIndex.searchMask(db, rare, null)
+        assertNotNull(mask)
+        assertEquals(names(rare), names(rare, mask = mask))
+        val maskedSql = gameLibrarySql(rare, "auto", searchMask = mask)
+        val candidatePlan = db.rawQuery("EXPLAIN QUERY PLAN ${maskedSql.sql}", maskedSql.args).use { rows -> buildString {
+            while (rows.moveToNext()) append(rows.getString(3)).append('\n')
+        } }
+        assertTrue(candidatePlan, candidatePlan.contains(GameSearchMask.INDEX))
+        assertNull(GameLibraryQueryIndex.searchMask(db, GameLibraryQuery(search = "Game"), null))
+        assertNull(GameLibraryQueryIndex.searchMask(db, GameLibraryQuery(search = "sfc"), null))
+        assertNull(GameLibraryQueryIndex.searchMask(db, rare.copy(section = "gba"), null))
+        assertNull(GameLibraryQueryIndex.searchMask(db, rare.copy(limit = 24), null))
     }
 
     @Test fun sharedTitleSourcesKeepIndependentSearchAndStableProjectionStamps() {

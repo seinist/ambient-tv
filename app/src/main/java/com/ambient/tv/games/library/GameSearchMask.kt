@@ -7,6 +7,8 @@ package com.ambient.tv.games.library
  */
 internal data class GameSearchMask(val low: Long, val high: Long) {
     val empty: Boolean get() = low == 0L && high == 0L
+    // Single-trigram queries frequently generate broad collision sets. Avoid even probing them.
+    val worthProbing: Boolean get() = java.lang.Long.bitCount(low) + java.lang.Long.bitCount(high) >= 2
 
     fun contains(other: GameSearchMask): Boolean =
         (low and other.low) == other.low && (high and other.high) == other.high

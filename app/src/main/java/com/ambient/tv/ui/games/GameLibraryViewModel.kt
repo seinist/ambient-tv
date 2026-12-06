@@ -15,7 +15,6 @@ import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.library.GameLibraryFolder
 import com.ambient.tv.games.library.GameLibraryQuery
 import com.ambient.tv.games.library.GameLibraryRepository
-import com.ambient.tv.games.library.interruptibleCatalogRead
 import com.ambient.tv.games.library.collectCatalogSelections
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.games.library.LibraryGame
@@ -217,7 +216,7 @@ class GameLibraryViewModel @Inject constructor(
             ?: library.browseCards(request.read.query)
         val systemsRevision = request.read.revision.copy(overrides = "")
         val systems = loadedSystems?.takeIf { it.first == systemsRevision }?.second
-            ?: interruptibleCatalogRead { library.systemIds() }
+            ?: library.browseSystemIds()
         // Conflate same-selection artwork revisions; obsolete section/search/sort reads are cancelled.
         // Never publish data for a category/search/sort that is no longer selected.
         currentCoroutineContext().ensureActive()

@@ -26,6 +26,9 @@ class GameSearchMaskTest {
         for (key in listOf("a\u0000bc", "a\uD800bc", "abc\uFFFD", "x".repeat(16_385)))
             assertEquals(GameSearchMask(-1L, -1L), GameSearchMask.fromKeys(key))
         assertTrue(GameSearchMask.fromKeys("abc", "xyz").contains(GameSearchMask.fromKeys("xyz")))
+        assertFalse(GameSearchMask.forSearch("abc")!!.worthProbing)
+        assertFalse(GameSearchMask.forSearch("aaaaaa")!!.worthProbing)
+        assertTrue(GameSearchMask.forSearch("mario world")!!.worthProbing)
     }
 
     @Test fun candidateLimitAvoidsSmallAndBroadTemporarySets() {

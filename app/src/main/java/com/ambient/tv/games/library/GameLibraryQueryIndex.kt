@@ -61,7 +61,7 @@ internal object GameLibraryQueryIndex {
     fun searchMask(db: SQLiteDatabase, query: GameLibraryQuery, signal: CancellationSignal?): GameSearchMask? {
         if (query.section != "all" || query.limit != null || query.fileId != null ||
             query.folderId != null || query.afterFileId != null || query.search.isBlank()) return null
-        val mask = GameSearchMask.forSearch(gameSearchKey(query.search)) ?: return null
+        val mask = GameSearchMask.forSearch(gameSearchKey(query.search))?.takeIf { it.worthProbing } ?: return null
         val total = db.rawQuery("SELECT COUNT(*) FROM game_query", null, signal).use {
             it.moveToFirst(); it.getLong(0)
         }
@@ -77,12 +77,16 @@ internal object GameLibraryQueryIndex {
     /** At most one small transaction; callers yield admission/ownership between batches. */
     fun backfillSearchMasks(db: SQLiteDatabase, batchSize: Int = 128): Int {
         require(batchSize in 1..128)
+        if (Thread.interrupted()) throw InterruptedException()
+        if (!db.rawQuery("SELECT 1 FROM game_query WHERE search_mask_low IS NULL LIMIT 1", null)
+                .use { it.moveToFirst() }) return 0
         db.beginTransaction()
         try {
             val rows = db.rawQuery("""SELECT rowid,search_auto,search_internal,search_filename,search_filename_raw
                 FROM game_query WHERE search_mask_low IS NULL LIMIT $batchSize""", null).use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) {
+                        if (Thread.interrupted()) throw InterruptedException()
                         add(cursor.getLong(0) to GameSearchMask.fromKeys(
                             cursor.getString(1), cursor.getString(2), cursor.getString(3), cursor.getString(4),
                         ))
@@ -91,12 +95,14 @@ internal object GameLibraryQueryIndex {
             }
             db.compileStatement("UPDATE game_query SET search_mask_low=?,search_mask_high=? WHERE rowid=?").use { update ->
                 for ((id, mask) in rows) {
+                    if (Thread.interrupted()) throw InterruptedException()
                     update.bindLong(1, mask.low)
                     update.bindLong(2, mask.high)
                     update.bindLong(3, id)
                     update.executeUpdateDelete()
                 }
             }
+            if (Thread.interrupted()) throw InterruptedException()
             db.setTransactionSuccessful()
             return rows.size
         } finally { db.endTransaction() }
