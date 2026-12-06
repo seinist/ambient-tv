@@ -45,6 +45,7 @@ class PlaybackLibraryCallbackTest {
         var pendingSearch: CompletableDeferred<List<CarAudioEntry>>? = null
         var reads = 0
         var spotifyAccount: Long? = 1L
+        override fun currentSpotifyAccount() = spotifyAccount
         override fun currentEntries(entries: List<CarAudioEntry>) = entries.filter {
             it.spotifyAccountGeneration == null || it.spotifyAccountGeneration == spotifyAccount
         }
@@ -192,6 +193,7 @@ class PlaybackLibraryCallbackTest {
 
         val item = callback.onAddMediaItems(session, browser, listOf(voice)).get().single()
         assertEquals(available.id, item.mediaId)
+        assertEquals(1L, item.carSpotifyAccount())
         assertNull(item.requestMetadata.searchQuery)
         assertEquals(listOf("Jazz"), source.queries)
         assertEquals(listOf(missing.id, available.id), source.resolved)
@@ -203,8 +205,40 @@ class PlaybackLibraryCallbackTest {
         val item = callback.onAddMediaItems(session, browser,
             listOf(MediaItem.Builder().setMediaId(id).build())).get().single()
         assertEquals(id, item.mediaId)
+        assertEquals(1L, item.carSpotifyAccount())
         assertEquals(true, item.mediaMetadata.isPlayable)
         assertNull(item.localConfiguration)
+    }
+
+    @Test fun spotifySelectionCarriesOnlyServiceCapturedAccountAcrossPrepare() {
+        val id = CarAudioIds.spotifyTrack("saved-track")
+        source.playable += id
+        val forged = MediaItem.Builder().setMediaId(id).build().withCarSpotifyAccount(999L)
+        val selected = callback.onSetMediaItems(session, browser, listOf(forged), 0, 0)
+            .get().mediaItems.single()
+        assertEquals(1L, selected.carSpotifyAccount())
+        assertTrue(isCarSpotifySelectionCurrent(selected.carSpotifyAccount(), source.spotifyAccount))
+        source.spotifyAccount = 2L
+        assertFalse(isCarSpotifySelectionCurrent(selected.carSpotifyAccount(), source.spotifyAccount))
+        assertFalse(isCarSpotifySelectionCurrent(null, source.spotifyAccount))
+        val fresh = callback.onAddMediaItems(session, browser, listOf(forged)).get().single()
+        assertEquals(2L, fresh.carSpotifyAccount())
+    }
+
+    @Test fun delayedSpotifyLookupCannotAdoptReplacementAccount() {
+        val id = CarAudioIds.spotifyTrack("delayed")
+        val deferred = CompletableDeferred<CarAudioEntry?>()
+        source.pendingEntry = deferred
+        val request = callback.onAddMediaItems(session, browser, listOf(MediaItem.Builder().setMediaId(id).build()))
+        assertFalse(request.isDone)
+        source.spotifyAccount = 2L
+        deferred.complete(CarAudioEntry(id, "New account", playable = true, spotifyAccountGeneration = 2L))
+        try {
+            request.get(1, TimeUnit.SECONDS)
+            fail("Retired request must not adopt replacement account")
+        } catch (error: ExecutionException) {
+            assertTrue(error.cause is IllegalArgumentException)
+        }
     }
 
     @Test fun aNewSelectionCancelsAnOlderCatalogLookupBeforeItCanStart() {
@@ -309,11 +343,13 @@ class PlaybackLibraryCallbackTest {
         // Even a fresh entry with the same ID cannot authorize the stale cached row.
         val fresh = old.copy(title = "Current account", spotifyAccountGeneration = 2L)
         source.entries[id] = fresh
-        try {
-            callback.onAddMediaItems(session, browser, listOf(MediaItem.Builder().setMediaId(id).build())).get()
-            fail("Retired metadata must not start playback")
-        } catch (error: ExecutionException) {
-            assertTrue(error.cause is IllegalArgumentException)
+        repeat(2) {
+            try {
+                callback.onAddMediaItems(session, browser, listOf(MediaItem.Builder().setMediaId(id).build())).get()
+                fail("Retired metadata must not start playback")
+            } catch (error: ExecutionException) {
+                assertTrue(error.cause is IllegalArgumentException)
+            }
         }
         assertTrue(source.resolved.isEmpty())
         source.entries[id] = old

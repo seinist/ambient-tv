@@ -45,6 +45,7 @@ import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.car.CarAudioIds
 import com.ambient.tv.data.telegram.playerMetadata
 import com.ambient.tv.car.CarAudioCatalog
+import com.ambient.tv.car.carSpotifyAccount
 import com.ambient.tv.car.CarAudioSelection
 import com.ambient.tv.car.PlaybackLibraryCallback
 import com.ambient.tv.car.applyCarRadioMetadata
@@ -776,8 +777,13 @@ class PlaybackService : MediaLibraryService() {
         if (mediaItems.size != 1 || startIndex !in listOf(0, C.INDEX_UNSET)) {
             return Futures.immediateFailedFuture(IllegalArgumentException("Select one audio item"))
         }
-        return launchCarSelection(mediaItems[0].mediaId) { version, generation ->
-            val resolved = carCatalog.resolve(mediaItems[0].mediaId)
+        val selected = mediaItems.single()
+        val account = if (CarAudioIds.spotifyTrackId(selected.mediaId) != null) {
+            selected.carSpotifyAccount() ?: return Futures.immediateFailedFuture(
+                IllegalArgumentException("Spotify selection has no account admission"))
+        } else null
+        return launchCarSelection(selected.mediaId) { version, generation ->
+            val resolved = carCatalog.resolve(selected.mediaId, expectedSpotifyAccount = account)
                 ?: throw IllegalArgumentException("Unavailable audio item")
             // Next/Previous retains the originating group even beyond the currently browsed page.
             val selection = if (resolved is CarAudioSelection.Live && liveQueue != null &&

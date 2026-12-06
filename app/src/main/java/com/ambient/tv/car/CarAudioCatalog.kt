@@ -108,6 +108,12 @@ internal class CarAudioCatalog @Inject constructor(
         return current
     }
 
+    fun currentSpotifyAccount(): Long? {
+        if (!spotifyEnabled()) return null
+        val owner = spotify.captureBrowseOwner(::carSpotifyScope)
+        return owner.accountGeneration.takeIf { spotifyCurrent(owner) }
+    }
+
     fun isCurrentSpotifySelection(selection: CarAudioSelection.Spotify): Boolean = spotifyCurrent(selection.owner)
 
     /** Serialize the immediate cleanup command with authorization retirement. */
@@ -430,7 +436,7 @@ internal class CarAudioCatalog @Inject constructor(
     private fun spotifyEnabled() = preferences.spotifyEnabled && spotify.webAuthorized
 
     /** A selection is resolved through the authenticated repository, never a URI provided by a car client. */
-    suspend fun resolve(id: String): CarAudioSelection? {
+    suspend fun resolve(id: String, expectedSpotifyAccount: Long? = null): CarAudioSelection? {
         retireSpotifyCache()
         CarAudioIds.liveAudioSpec(id)?.let { (sourceId, _) ->
             val parent = parents[id]
@@ -451,6 +457,7 @@ internal class CarAudioCatalog @Inject constructor(
         }
         CarAudioIds.spotifyTrackId(id)?.let { trackId ->
             val owner = spotify.captureBrowseOwner(::carSpotifyScope)
+            if (expectedSpotifyAccount != null && owner.accountGeneration != expectedSpotifyAccount) return null
             if (!spotifyCurrent(owner)) return null
             return CarAudioSelection.Spotify("spotify:track:$trackId", owner)
         }
