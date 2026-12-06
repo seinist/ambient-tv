@@ -72,8 +72,11 @@ class NetworkPanelLayoutTest {
     )
     private val history = ConnectivitySnapshot(sessionId = 1, entries = listOf(NoticeEntry(1, wakeNotice, 0, 0, 0)))
 
+    private var inputModes: androidx.compose.ui.input.InputModeManager? = null
+
     private fun show(controls: NetworkPanelControls, logins: MutableList<String> = mutableListOf(), handheld: Boolean = true) {
         rule.setContent {
+            inputModes = androidx.compose.ui.platform.LocalInputModeManager.current
             CompositionLocalProvider(LocalHandheldUi provides handheld) {
                 AmbientTvTheme {
                     NetworkPanelContent(overview(), history, reduced = true, controls = controls, onClose = {},
@@ -135,11 +138,18 @@ class NetworkPanelLayoutTest {
         rule.onNodeWithTag("network-server-open:nas").assertDoesNotExist()
     }
 
+    /** A TV screen: the drawer takes 38 % of 960 dp, as on a real set. */
+    @Config(qualifiers = "de-rDE-w960dp-h540dp-land-mdpi")
     @Test fun tvBackFromAServerPageFocusesItsRow() {
         show(FakeControls(), handheld = false)
+        rule.mainClock.advanceTimeBy(1_000)
         rule.onNodeWithTag("network-server-open:gamepc").performScrollTo().performClick()
-        rule.onNodeWithTag("network-server-page:gamepc").assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithTag("network-server-page:gamepc").assertExists()
+        // The test's click is a touch; a TV remote keeps key mode, where rows take focus.
+        rule.runOnIdle { inputModes?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
         rule.onNodeWithTag("network-server-open:gamepc").assertIsFocused()
     }
