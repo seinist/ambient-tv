@@ -19,8 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Lock
@@ -36,6 +34,7 @@ import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -72,6 +71,7 @@ import com.ambient.tv.connectivity.VpnPhase
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.ui.common.MediaSystem
 import com.ambient.tv.ui.common.RightPanelDivider
+import com.ambient.tv.ui.common.RightPanelInfoRow
 import com.ambient.tv.ui.common.RightPanelOverlay
 import com.ambient.tv.ui.common.RightSidePanel
 import com.ambient.tv.ui.common.SystemLogo
@@ -315,239 +315,409 @@ private fun SectionTitle(text: String) {
         modifier = Modifier.padding(top = 4.dp))
 }
 
-@Composable
-private fun StatusLine(icon: ImageVector, title: String, detail: String?, problem: Boolean = false) {
-    val colors = MaterialTheme.colorScheme
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(22.dp), tint = if (problem) NetworkProblemColor else colors.onSurface)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
-            detail?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium,
-                    color = if (problem) NetworkProblemColor else colors.onSurfaceVariant)
-            }
-        }
-    }
+/** The actions the panel offers; the view model implements them, tests use a fake. */
+interface NetworkPanelControls {
+    fun wake(server: ServerStatus)
+    fun cancel(server: ServerStatus)
+    fun check(server: ServerStatus)
+    fun checkAll()
+    fun connectVpn()
+    fun disconnectVpn()
 }
 
+/** Where the panel stands: the overview, one server's details, or the session's events. */
+internal sealed interface NetworkPanelPage {
+    data object Overview : NetworkPanelPage
+    data object History : NetworkPanelPage
+    data class Server(val machine: String) : NetworkPanelPage
+}
+
+/** The single action a server row offers beside its state; the detail page offers the rest. */
+internal enum class ServerRowAction { CANCEL, WAKE, CHECK, SIGN_IN }
+
+internal fun serverRowAction(server: ServerStatus, canOpenLogin: Boolean): ServerRowAction? = when (server.phase) {
+    ServerPhase.WAKING, ServerPhase.STARTING -> ServerRowAction.CANCEL
+    ServerPhase.ASLEEP -> ServerRowAction.WAKE
+    ServerPhase.OFFLINE, ServerPhase.UNKNOWN -> ServerRowAction.CHECK
+    ServerPhase.PROBLEM -> when {
+        canOpenLogin && server.loginSystems.isNotEmpty() -> ServerRowAction.SIGN_IN
+        server.services.any { it.phase == ServerPhase.PROBLEM && !it.loginRejected } -> ServerRowAction.CHECK
+        else -> null
+    }
+    // The VPN chip above carries the one Connect action; Ready and Checking need none.
+    ServerPhase.WAITING_VPN, ServerPhase.HOME_ONLY, ServerPhase.READY, ServerPhase.CHECKING -> null
+}
+
+/** History rows that belong to one server (its wake and its services' connects). */
+internal fun serverHistoryRows(history: ConnectivitySnapshot, machine: String): List<ConnectivityRow> =
+    history.rows.filter { it.key == "machine:$machine" }
+
 /**
- * The network panel: what is true right now (network, VPN, every server with its services,
- * Internet), with the one action that helps beside each problem. The session's connection
- * events stay available below as history.
+ * The network panel: one status line (network, Internet, VPN), one row per server with its state
+ * and at most one action, and a bar with Check all, History and Settings. A server's technical
+ * details, its other actions and its recent events open as a page inside the same drawer, so
+ * nothing in the overview repeats.
  */
 @Composable
 internal fun NetworkPanel(
     history: ConnectivitySnapshot,
     reduced: Boolean,
     onClose: () -> Unit,
-    onCancel: (AppNotice) -> Unit,
-    onRetry: (AppNotice) -> Unit,
-    canRetry: (AppNotice) -> Boolean,
     onOpenVpnSettings: (() -> Unit)? = null,
     onOpenSystemSettings: ((String) -> Unit)? = null,
     onOpenServerSettings: ((String) -> Unit)? = null,
 ) {
     val viewModel: NetworkPanelViewModel = hiltViewModel()
     val overview by NetworkOverview.state.collectAsState()
-    var historyOpen by remember { mutableStateOf(false) }
+    NetworkPanelContent(overview, history, reduced, viewModel, onClose, onOpenVpnSettings, onOpenSystemSettings, onOpenServerSettings)
+}
+
+@Composable
+internal fun NetworkPanelContent(
+    overview: ConnectivityOverview,
+    history: ConnectivitySnapshot,
+    reduced: Boolean,
+    controls: NetworkPanelControls,
+    onClose: () -> Unit,
+    onOpenVpnSettings: (() -> Unit)? = null,
+    onOpenSystemSettings: ((String) -> Unit)? = null,
+    onOpenServerSettings: ((String) -> Unit)? = null,
+) {
+    var page by remember { mutableStateOf<NetworkPanelPage>(NetworkPanelPage.Overview) }
+    // The control a sub-page was opened from; Back returns focus to it.
+    var returnTo by remember { mutableStateOf<String?>(null) }
+    val returnFocus = remember { mutableMapOf<String, FocusRequester>() }
+    fun requesterFor(key: String) = returnFocus.getOrPut(key) { FocusRequester() }
+    val server = (page as? NetworkPanelPage.Server)?.let { open -> overview.servers.firstOrNull { it.machine == open.machine } }
+    // A server removed while its page is open (settings changed elsewhere) leaves the page.
+    if (page is NetworkPanelPage.Server && server == null) {
+        androidx.compose.runtime.SideEffect { page = NetworkPanelPage.Overview }
+    }
+    val back = { page = NetworkPanelPage.Overview }
     RightPanelOverlay(onOutsideTap = onClose) {
         RightSidePanel(
-            title = stringResource(R.string.network_panel_title),
-            onBack = onClose,
-            closeInsteadOfBack = true,
+            title = when (page) {
+                NetworkPanelPage.Overview -> stringResource(R.string.network_panel_title)
+                NetworkPanelPage.History -> stringResource(R.string.network_history)
+                is NetworkPanelPage.Server -> server?.name.orEmpty()
+            },
+            subtitle = if (page == NetworkPanelPage.Overview) null else stringResource(R.string.network_panel_title),
+            onBack = if (page == NetworkPanelPage.Overview) onClose else back,
+            onOutsideTap = onClose,
+            closeInsteadOfBack = page == NetworkPanelPage.Overview,
+            backWithinPanel = page != NetworkPanelPage.Overview,
             modifier = Modifier.align(Alignment.TopEnd).testTag("connection-status-panel"),
         ) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ConnectionSection(overview, viewModel, onOpenVpnSettings)
-                RightPanelDivider()
-                SectionTitle(stringResource(R.string.network_section_servers))
-                if (overview.servers.isEmpty()) {
-                    Text(stringResource(R.string.network_servers_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                overview.servers.forEachIndexed { index, server ->
-                    key(server.machine) {
-                        if (index > 0) RightPanelDivider()
-                        ServerRow(server, overview, reduced, viewModel, onOpenVpnSettings, onOpenSystemSettings, onOpenServerSettings)
-                    }
-                }
-                RightPanelDivider()
-                SectionTitle(stringResource(R.string.network_section_internet))
-                StatusLine(
-                    Icons.Filled.Public,
-                    stringResource(if (overview.network.internet) R.string.network_internet_ok else R.string.network_internet_missing),
-                    null,
-                    problem = !overview.network.internet && overview.network.transport != NetworkTransport.NONE,
-                )
-                RightPanelDivider()
-                TvActionButton(stringResource(R.string.network_action_check_all), viewModel::checkAll,
-                    icon = Icons.Filled.Refresh, fillWidth = true, modifier = Modifier.testTag("network-check-all"))
-                onOpenServerSettings?.let { open ->
-                    TvActionButton(stringResource(R.string.network_action_settings), { open("") },
-                        icon = Icons.Filled.Settings, fillWidth = true, modifier = Modifier.testTag("network-settings"))
-                }
-                TvActionButton(
-                    stringResource(R.string.network_history),
-                    { historyOpen = !historyOpen },
-                    icon = if (historyOpen) Icons.Filled.ExpandLess else Icons.Filled.History,
-                    fillWidth = true,
-                    modifier = Modifier.testTag("network-history"),
-                )
-                if (historyOpen) {
-                    if (history.rows.isEmpty()) {
-                        Text(stringResource(R.string.start_status_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else history.rows.forEachIndexed { index, row ->
-                        key(row.key) {
-                            if (index > 0) RightPanelDivider()
-                            ConnectionStatusDetailRow(row, reduced, onCancel, onRetry, canRetry, onOpenVpnSettings, onOpenSystemSettings)
-                        }
+                when (page) {
+                    NetworkPanelPage.Overview -> NetworkOverviewPage(
+                        overview, reduced, controls, onOpenVpnSettings, onOpenSystemSettings, onOpenServerSettings,
+                        requester = ::requesterFor,
+                        open = { target, from -> returnTo = from; page = target },
+                    )
+                    NetworkPanelPage.History -> NetworkHistoryPage(history, reduced)
+                    is NetworkPanelPage.Server -> server?.let {
+                        NetworkServerPage(it, overview, history, reduced, controls, onOpenVpnSettings, onOpenSystemSettings, onOpenServerSettings)
                     }
                 }
             }
         }
     }
+    // Back from a sub-page lands on the row or button that opened it, not on the first control.
+    LaunchedEffect(page) {
+        val target = returnTo?.takeIf { page == NetworkPanelPage.Overview }?.let(returnFocus::get) ?: return@LaunchedEffect
+        returnTo = null
+        repeat(4) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (runCatching { target.requestFocus() }.isSuccess) return@LaunchedEffect
+        }
+    }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ConnectionSection(
+private fun NetworkOverviewPage(
     overview: ConnectivityOverview,
-    viewModel: NetworkPanelViewModel,
+    reduced: Boolean,
+    controls: NetworkPanelControls,
     onOpenVpnSettings: (() -> Unit)?,
+    onOpenSystemSettings: ((String) -> Unit)?,
+    onOpenServerSettings: ((String) -> Unit)?,
+    requester: (String) -> FocusRequester,
+    open: (NetworkPanelPage, String) -> Unit,
 ) {
-    SectionTitle(stringResource(R.string.network_section_connection))
+    ConnectionStatusChips(overview)
+    VpnActions(overview, controls, onOpenVpnSettings)
+    RightPanelDivider()
+    SectionTitle(stringResource(R.string.network_section_servers))
+    if (overview.servers.isEmpty()) {
+        Text(stringResource(R.string.network_servers_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    overview.servers.forEach { server ->
+        key(server.machine) {
+            val focusKey = "server:" + server.machine
+            ServerRow(server, reduced, controls, onOpenSystemSettings,
+                modifier = Modifier.focusRequester(requester(focusKey)),
+                onOpen = { open(NetworkPanelPage.Server(server.machine), focusKey) })
+        }
+    }
+    RightPanelDivider()
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TvActionButton(stringResource(R.string.network_action_check_all), controls::checkAll,
+            icon = Icons.Filled.Refresh, modifier = Modifier.testTag("network-check-all"))
+        TvActionButton(stringResource(R.string.network_history), { open(NetworkPanelPage.History, "history") },
+            icon = Icons.Filled.History, modifier = Modifier.focusRequester(requester("history")).testTag("network-history"))
+        onOpenServerSettings?.let { openSettings ->
+            TvActionButton(stringResource(R.string.network_action_settings_short), { openSettings("") },
+                icon = Icons.Filled.Settings, modifier = Modifier.testTag("network-settings"))
+        }
+    }
+}
+
+/** Network, Internet and VPN side by side: what is true now, without a section per line. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ConnectionStatusChips(overview: ConnectivityOverview) {
     val network = overview.network
-    StatusLine(
-        transportIcon(network.transport),
-        stringResource(when (network.transport) {
+    val vpn = overview.vpn
+    val noInternet = !network.internet && network.transport != NetworkTransport.NONE
+    val vpnFailed = vpn.used && (vpn.phase == VpnPhase.FAILED || vpn.phase == VpnPhase.NOT_SET_UP)
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().testTag("network-status-chips"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StatusChip(transportIcon(network.transport), stringResource(when (network.transport) {
             NetworkTransport.ETHERNET -> R.string.network_transport_ethernet
             NetworkTransport.WIFI -> R.string.network_transport_wifi
             NetworkTransport.CELLULAR -> R.string.network_transport_cellular
             NetworkTransport.OTHER -> R.string.network_transport_other
             NetworkTransport.NONE -> R.string.network_transport_none
-        }),
-        null,
-        problem = network.transport == NetworkTransport.NONE,
-    )
-    val vpn = overview.vpn
-    if (!vpn.used && vpn.phase == VpnPhase.OFF) return
-    val failed = vpn.phase == VpnPhase.FAILED || vpn.phase == VpnPhase.NOT_SET_UP
-    StatusLine(
-        Icons.Filled.VpnKey,
-        stringResource(R.string.network_vpn_label),
-        when (vpn.phase) {
-            VpnPhase.UP -> stringResource(R.string.network_vpn_up)
-            VpnPhase.CONNECTING -> stringResource(R.string.network_vpn_connecting)
-            VpnPhase.OFF -> stringResource(R.string.network_vpn_off)
-            VpnPhase.NOT_SET_UP -> stringResource(R.string.network_vpn_not_set_up)
-            VpnPhase.FAILED -> vpn.message?.let { stringResource(R.string.network_vpn_failed_reason, sanitizeFailureDetail(it)) }
-                ?: stringResource(R.string.network_vpn_failed)
-        },
-        problem = failed && vpn.used,
-    )
-    when (vpn.phase) {
-        VpnPhase.UP -> TvActionButton(stringResource(R.string.network_vpn_disconnect), viewModel::disconnectVpn,
-            fillWidth = true, modifier = Modifier.testTag("network-vpn-disconnect"))
-        VpnPhase.OFF, VpnPhase.FAILED -> if (vpn.used) TvActionButton(stringResource(R.string.network_vpn_connect),
-            viewModel::connectVpn, icon = Icons.Filled.VpnKey, fillWidth = true, modifier = Modifier.testTag("network-vpn-connect"))
-        else -> Unit
+        }), problem = network.transport == NetworkTransport.NONE)
+        if (network.transport != NetworkTransport.NONE) {
+            StatusChip(Icons.Filled.Public, stringResource(R.string.network_chip_internet), problem = noInternet)
+        }
+        if (vpn.used || vpn.phase != VpnPhase.OFF) {
+            StatusChip(Icons.Filled.VpnKey, stringResource(R.string.network_chip_vpn, stringResource(when (vpn.phase) {
+                VpnPhase.UP -> R.string.network_vpn_up
+                VpnPhase.CONNECTING -> R.string.network_vpn_connecting
+                VpnPhase.OFF -> R.string.network_vpn_off
+                VpnPhase.NOT_SET_UP -> R.string.network_vpn_not_set_up
+                VpnPhase.FAILED -> R.string.network_vpn_failed
+            })), problem = vpnFailed)
+        }
     }
-    if (failed && onOpenVpnSettings != null) {
-        TvActionButton(stringResource(R.string.start_status_vpn_settings), onOpenVpnSettings,
-            icon = Icons.Filled.Settings, fillWidth = true, modifier = Modifier.testTag("network-vpn-settings"))
+    // A chip only names the state; a problem's consequence or reason gets one line below.
+    if (noInternet) ProblemLine(stringResource(R.string.network_internet_missing))
+    if (vpnFailed) vpn.message?.let { ProblemLine(stringResource(R.string.network_vpn_failed_reason, sanitizeFailureDetail(it))) }
+}
+
+@Composable
+private fun StatusChip(icon: ImageVector, text: String, problem: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val tint = if (problem) NetworkProblemColor else colors.onSurface
+    Row(
+        Modifier.background(colors.onSurface.copy(alpha = .08f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(18.dp), tint = tint)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = tint, maxLines = 1)
     }
 }
 
 @Composable
+private fun ProblemLine(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = NetworkProblemColor)
+}
+
+/** The one VPN action of the panel: Connect or Disconnect, and its settings only when it failed. */
+@Composable
+private fun VpnActions(overview: ConnectivityOverview, controls: NetworkPanelControls, onOpenVpnSettings: (() -> Unit)?) {
+    val vpn = overview.vpn
+    val failed = vpn.phase == VpnPhase.FAILED || vpn.phase == VpnPhase.NOT_SET_UP
+    val connect = vpn.used && (vpn.phase == VpnPhase.OFF || vpn.phase == VpnPhase.FAILED)
+    val settings = failed && vpn.used && onOpenVpnSettings != null
+    if (vpn.phase != VpnPhase.UP && !connect && !settings) return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        when {
+            vpn.phase == VpnPhase.UP -> TvActionButton(stringResource(R.string.network_vpn_disconnect), controls::disconnectVpn,
+                icon = Icons.Filled.VpnKey, modifier = Modifier.weight(1f).testTag("network-vpn-disconnect"), fillWidth = true)
+            connect -> TvActionButton(stringResource(R.string.network_vpn_connect), controls::connectVpn,
+                icon = Icons.Filled.VpnKey, modifier = Modifier.weight(1f).testTag("network-vpn-connect"), fillWidth = true)
+        }
+        if (settings) TvActionButton(stringResource(R.string.start_status_vpn_settings), onOpenVpnSettings!!,
+            icon = Icons.Filled.Settings, modifier = Modifier.weight(1f).testTag("network-vpn-settings"), fillWidth = true)
+    }
+}
+
+/**
+ * Services that state their own reason (a rejected sign-in, an error), as "Moonlight: …". A
+ * server in Problem names its reason even when it has only one service: "Problem" alone says
+ * nothing about what to fix.
+ */
+@Composable
+private fun serviceProblems(server: ServerStatus): List<String> =
+    server.services.filter {
+        it.loginRejected || (it.problem != null && (it.phase != server.phase || server.phase == ServerPhase.PROBLEM))
+    }.map { service ->
+        val name = MediaSystem.fromKey(service.system.substringBefore(':'))?.let { systemName(it) } ?: service.system
+        stringResource(R.string.network_service_state, name,
+            if (service.loginRejected) stringResource(R.string.network_service_login_rejected) else service.problem.orEmpty())
+    }
+
+@Composable
+private fun ServiceLogos(server: ServerStatus) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        server.services.mapNotNull { MediaSystem.fromKey(it.system.substringBefore(':')) }.distinct().forEach { system ->
+            SystemLogo(system, size = 18.dp)
+        }
+    }
+}
+
+/** One line per server: state, services, the reason of a problem, and at most one action. */
+@Composable
 private fun ServerRow(
     server: ServerStatus,
-    overview: ConnectivityOverview,
     reduced: Boolean,
-    viewModel: NetworkPanelViewModel,
+    controls: NetworkPanelControls,
+    onOpenSystemSettings: ((String) -> Unit)?,
+    modifier: Modifier,
+    onOpen: () -> Unit,
+) {
+    val problems = serviceProblems(server)
+    Row(
+        Modifier.fillMaxWidth().testTag("network-server:" + server.machine),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        com.ambient.tv.ui.common.RightPanelChoice(
+            text = server.name,
+            subtitle = phaseText(server),
+            selected = false,
+            onClick = onOpen,
+            modifier = modifier.weight(1f).testTag("network-server-open:" + server.machine),
+            leading = { PhaseIcon(server.phase, reduced) },
+            details = {
+                ServiceLogos(server)
+                problems.forEach { ProblemLine(it) }
+            },
+        )
+        serverRowAction(server, onOpenSystemSettings != null)?.let { action ->
+            ServerActionButton(action, server, controls, onOpenSystemSettings, fillWidth = false)
+        }
+    }
+}
+
+@Composable
+private fun ServerActionButton(
+    action: ServerRowAction,
+    server: ServerStatus,
+    controls: NetworkPanelControls,
+    onOpenSystemSettings: ((String) -> Unit)?,
+    fillWidth: Boolean,
+) {
+    val tag = when (action) {
+        ServerRowAction.CANCEL -> "network-cancel:"
+        ServerRowAction.WAKE -> "network-wake:"
+        ServerRowAction.CHECK -> "network-check:"
+        ServerRowAction.SIGN_IN -> "network-login:"
+    } + server.machine
+    when (action) {
+        ServerRowAction.CANCEL -> TvActionButton(stringResource(R.string.network_action_cancel), { controls.cancel(server) },
+            icon = Icons.Filled.PowerSettingsNew, fillWidth = fillWidth, modifier = Modifier.testTag(tag))
+        ServerRowAction.WAKE -> TvActionButton(stringResource(R.string.offline_wake), { controls.wake(server) },
+            icon = Icons.Filled.PowerSettingsNew, fillWidth = fillWidth, modifier = Modifier.testTag(tag))
+        ServerRowAction.CHECK -> TvActionButton(stringResource(R.string.network_action_check_short), { controls.check(server) },
+            icon = Icons.Filled.Refresh, fillWidth = fillWidth, modifier = Modifier.testTag(tag))
+        ServerRowAction.SIGN_IN -> server.loginSystems.firstOrNull()?.let { system ->
+            TvActionButton(stringResource(R.string.network_action_sign_in), { onOpenSystemSettings?.invoke(system) },
+                icon = Icons.Filled.Settings, fillWidth = fillWidth, modifier = Modifier.testTag(tag))
+        }
+    }
+}
+
+/** One server: its state, every action that helps it, the technical facts and its own events. */
+@Composable
+private fun NetworkServerPage(
+    server: ServerStatus,
+    overview: ConnectivityOverview,
+    history: ConnectivitySnapshot,
+    reduced: Boolean,
+    controls: NetworkPanelControls,
     onOpenVpnSettings: (() -> Unit)?,
     onOpenSystemSettings: ((String) -> Unit)?,
     onOpenServerSettings: ((String) -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
-    var technical by remember(server.machine) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().testTag("network-server:" + server.machine), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-            PhaseIcon(server.phase, reduced)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(server.name, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
-                Text(phaseText(server), style = MaterialTheme.typography.bodyMedium,
-                    color = if (server.phase == ServerPhase.PROBLEM) NetworkProblemColor else colors.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    server.services.mapNotNull { MediaSystem.fromKey(it.system.substringBefore(':')) }.distinct().forEach { system ->
-                        SystemLogo(system, size = 18.dp)
-                    }
-                }
-            }
+    Row(Modifier.fillMaxWidth().testTag("network-server-page:" + server.machine),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        PhaseIcon(server.phase, reduced)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(phaseText(server), style = MaterialTheme.typography.titleSmall,
+                color = if (server.phase == ServerPhase.PROBLEM) NetworkProblemColor else colors.onSurface)
+            ServiceLogos(server)
+            serviceProblems(server).forEach { ProblemLine(it) }
         }
-        // A service whose state differs from its server says why (a rejected sign-in, an error).
-        server.services.filter { it.loginRejected || (it.problem != null && it.phase != server.phase) }.forEach { service ->
-            val name = MediaSystem.fromKey(service.system.substringBefore(':'))?.let { systemName(it) } ?: service.system
-            Text(
-                stringResource(R.string.network_service_state, name,
-                    if (service.loginRejected) stringResource(R.string.network_service_login_rejected) else service.problem.orEmpty()),
-                style = MaterialTheme.typography.bodySmall, color = NetworkProblemColor,
-                modifier = Modifier.padding(start = 34.dp),
-            )
-        }
-        when (server.phase) {
-            ServerPhase.WAKING, ServerPhase.STARTING -> TvActionButton(stringResource(R.string.home_cancel_wake),
-                { viewModel.cancel(server) }, icon = Icons.Filled.PowerSettingsNew, fillWidth = true,
-                modifier = Modifier.testTag("network-cancel:" + server.machine))
-            ServerPhase.ASLEEP -> TvActionButton(stringResource(R.string.offline_wake), { viewModel.wake(server) },
-                icon = Icons.Filled.PowerSettingsNew, fillWidth = true, modifier = Modifier.testTag("network-wake:" + server.machine))
-            ServerPhase.WAITING_VPN, ServerPhase.HOME_ONLY -> {
-                if (overview.vpn.used && server.viaVpn && overview.vpn.phase != VpnPhase.NOT_SET_UP &&
-                    overview.vpn.phase != VpnPhase.UP && overview.vpn.phase != VpnPhase.CONNECTING) {
-                    TvActionButton(stringResource(R.string.network_vpn_connect), viewModel::connectVpn,
-                        icon = Icons.Filled.VpnKey, fillWidth = true)
-                }
-                onOpenVpnSettings?.let {
-                    TvActionButton(stringResource(R.string.start_status_vpn_settings), it, icon = Icons.Filled.Settings, fillWidth = true)
-                }
-            }
-            ServerPhase.OFFLINE, ServerPhase.UNKNOWN -> TvActionButton(stringResource(R.string.network_action_check),
-                { viewModel.check(server) }, icon = Icons.Filled.Refresh, fillWidth = true,
-                modifier = Modifier.testTag("network-check:" + server.machine))
-            ServerPhase.PROBLEM -> if (server.services.any { it.phase == ServerPhase.PROBLEM && !it.loginRejected }) {
-                TvActionButton(stringResource(R.string.start_status_retry), { viewModel.check(server) },
-                    icon = Icons.Filled.Refresh, fillWidth = true, modifier = Modifier.testTag("network-check:" + server.machine))
-            }
-            ServerPhase.READY, ServerPhase.CHECKING -> Unit
-        }
-        if (onOpenSystemSettings != null) server.loginSystems.forEach { system ->
-            val name = MediaSystem.fromKey(system)?.let { systemName(it) } ?: system
-            TvActionButton(stringResource(R.string.start_status_login_settings, name), { onOpenSystemSettings(system) },
-                icon = Icons.Filled.Settings, fillWidth = true, modifier = Modifier.testTag("network-login:" + system))
-        }
-        onOpenServerSettings?.let { open ->
-            TvActionButton(stringResource(R.string.network_action_server_settings),
-                { open(server.services.firstOrNull()?.system?.substringBefore(':').orEmpty()) },
-                icon = Icons.Filled.Storage, fillWidth = true)
-        }
-        TvActionButton(
-            stringResource(if (technical) R.string.start_status_hide_technical_details else R.string.start_status_technical_details),
-            { technical = !technical },
-            icon = if (technical) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-            fillWidth = true,
-        )
-        if (technical) {
-            Column(Modifier.fillMaxWidth().padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                val detail = MaterialTheme.typography.bodySmall
-                Text(stringResource(R.string.network_detail_address, server.host), style = detail, color = colors.onSurfaceVariant)
-                server.mac?.let { Text(stringResource(R.string.network_detail_mac, it), style = detail, color = colors.onSurfaceVariant) }
-                Text(stringResource(if (server.viaVpn) R.string.network_detail_route_vpn else R.string.network_detail_route_direct),
-                    style = detail, color = colors.onSurfaceVariant)
-                val names = server.services.map { service ->
-                    MediaSystem.fromKey(service.system.substringBefore(':'))?.let { systemName(it) } ?: service.system
-                }.distinct().joinToString(", ")
-                Text(stringResource(R.string.network_detail_services, names), style = detail, color = colors.onSurfaceVariant)
-                server.wake?.takeIf { it.packets > 0 }?.let { wake ->
-                    Text(stringResource(R.string.start_status_packets, wake.packetsSent, wake.packets), style = detail, color = colors.onSurfaceVariant)
-                }
-            }
+    }
+    // The row's action first, then what only this page offers. Sign-in has one button per
+    // service below; a server with both a rejected sign-in and another failure can still be checked.
+    val rowAction = serverRowAction(server, onOpenSystemSettings != null)
+    val pageAction = if (rowAction == ServerRowAction.SIGN_IN) {
+        ServerRowAction.CHECK.takeIf { server.services.any { it.phase == ServerPhase.PROBLEM && !it.loginRejected } }
+    } else rowAction
+    pageAction?.let { ServerActionButton(it, server, controls, onOpenSystemSettings, fillWidth = true) }
+    if (onOpenSystemSettings != null) server.loginSystems.forEach { system ->
+        val name = MediaSystem.fromKey(system)?.let { systemName(it) } ?: system
+        TvActionButton(stringResource(R.string.start_status_login_settings, name), { onOpenSystemSettings(system) },
+            icon = Icons.Filled.Settings, fillWidth = true, modifier = Modifier.testTag("network-login-settings:" + system))
+    }
+    // Waiting for the VPN: Connect stays on the overview; its settings help when it cannot connect.
+    if ((server.phase == ServerPhase.WAITING_VPN || server.phase == ServerPhase.HOME_ONLY) && onOpenVpnSettings != null &&
+        overview.vpn.phase != VpnPhase.UP && overview.vpn.phase != VpnPhase.CONNECTING) {
+        TvActionButton(stringResource(R.string.start_status_vpn_settings), onOpenVpnSettings,
+            icon = Icons.Filled.Settings, fillWidth = true, modifier = Modifier.testTag("network-server-vpn-settings:" + server.machine))
+    }
+    onOpenServerSettings?.let { open ->
+        TvActionButton(stringResource(R.string.network_action_server_settings),
+            { open(server.services.firstOrNull()?.system?.substringBefore(':').orEmpty()) },
+            icon = Icons.Filled.Storage, fillWidth = true, modifier = Modifier.testTag("network-server-settings:" + server.machine))
+    }
+    RightPanelDivider()
+    SectionTitle(stringResource(R.string.network_section_details))
+    RightPanelInfoRow(stringResource(R.string.network_detail_address, server.host))
+    server.mac?.let { RightPanelInfoRow(stringResource(R.string.network_detail_mac, it)) }
+    RightPanelInfoRow(stringResource(if (server.viaVpn) R.string.network_detail_route_vpn else R.string.network_detail_route_direct))
+    val names = server.services.map { service ->
+        MediaSystem.fromKey(service.system.substringBefore(':'))?.let { systemName(it) } ?: service.system
+    }.distinct().joinToString(", ")
+    RightPanelInfoRow(stringResource(R.string.network_detail_services, names))
+    server.wake?.takeIf { it.packets > 0 }?.let { wake ->
+        RightPanelInfoRow(stringResource(R.string.start_status_packets, wake.packetsSent, wake.packets))
+    }
+    RightPanelDivider()
+    SectionTitle(stringResource(R.string.network_section_events))
+    val events = serverHistoryRows(history, server.machine)
+    if (events.isEmpty()) RightPanelInfoRow(stringResource(R.string.network_server_events_empty))
+    else events.forEach { row ->
+        key(row.key) { ConnectionStatusDetailRow(row, reduced, {}, {}, { false }, readOnly = true) }
+    }
+}
+
+/** The session's connection events, read-only: the overview already offers each action once. */
+@Composable
+private fun NetworkHistoryPage(history: ConnectivitySnapshot, reduced: Boolean) {
+    if (history.rows.isEmpty()) {
+        RightPanelInfoRow(stringResource(R.string.start_status_empty))
+    } else history.rows.forEachIndexed { index, row ->
+        key(row.key) {
+            if (index > 0) RightPanelDivider()
+            ConnectionStatusDetailRow(row, reduced, {}, {}, { false }, readOnly = true)
         }
     }
 }

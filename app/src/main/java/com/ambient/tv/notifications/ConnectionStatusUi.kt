@@ -1,5 +1,6 @@
 package com.ambient.tv.notifications
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import com.ambient.tv.ui.theme.appControlSurface
+import com.ambient.tv.ui.common.panelContentReturn
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -168,13 +172,28 @@ internal fun ConnectionStatusDetailRow(
     canRetry: (AppNotice) -> Boolean,
     onOpenVpnSettings: (() -> Unit)? = null,
     onOpenSystemSettings: ((String) -> Unit)? = null,
+    /**
+     * The network panel's history: what happened, without actions. The panel's live list already
+     * offers the one action per server, so a second set here would only repeat it. The row still
+     * takes focus so the D-pad can scroll a long history.
+     */
+    readOnly: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val notice = row.notice
     var technicalExpanded by remember(row.key) { mutableStateOf(false) }
     val technicalNotice = row.details.firstOrNull { it.kind == NoticeKind.WAKE && (it.packets > 0 || it.progressTotalMs > 0) }
         ?: notice
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var rowFocused by remember { mutableStateOf(false) }
+    val rowShape = androidx.compose.foundation.shape.RoundedCornerShape(com.ambient.tv.ui.theme.LocalUiTokens.current.controlRadius)
+    val readOnlyFocus = if (!readOnly) Modifier else Modifier
+        .panelContentReturn()
+        .onFocusChanged { rowFocused = it.isFocused }
+        .appControlSurface(rowFocused, false, shape = rowShape)
+        .focusable()
+        .padding(horizontal = 10.dp, vertical = 2.dp)
+    Column(Modifier.fillMaxWidth().then(readOnlyFocus).padding(vertical = 4.dp)
+        .testTag("connection-history:" + row.key), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             ConnectionPhaseIcon(notice.phase, reduced)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -201,7 +220,7 @@ internal fun ConnectionStatusDetailRow(
                 )
             }
         }
-        Column(
+        if (!readOnly) Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -250,7 +269,7 @@ internal fun ConnectionStatusDetailRow(
                 )
             }
         }
-        if (technicalNotice.packets > 0 || technicalNotice.progressTotalMs > 0) {
+        if (!readOnly && (technicalNotice.packets > 0 || technicalNotice.progressTotalMs > 0)) {
             TvActionButton(
                 text = stringResource(
                     if (technicalExpanded) R.string.start_status_hide_technical_details

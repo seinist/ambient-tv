@@ -2,9 +2,7 @@
 <resources>
     <string name="network_panel_title">Network</string>
     <string name="network_icon_description">Network status</string>
-    <string name="network_section_connection">Connection</string>
     <string name="network_section_servers">Servers</string>
-    <string name="network_section_internet">Internet services</string>
     <string name="network_transport_ethernet">Ethernet</string>
     <string name="network_transport_wifi">Wi-Fi</string>
     <string name="network_transport_cellular">Mobile data</string>
@@ -38,7 +36,6 @@
     <string name="network_action_check">Check again</string>
     <string name="network_action_check_all">Check all</string>
     <string name="network_action_server_settings">Server settings</string>
-    <string name="network_action_settings">Network settings</string>
     <string name="network_history">History</string>
     <string name="network_detail_address">Address: %1$s</string>
     <string name="network_detail_mac">MAC: %1$s</string>
@@ -84,4 +81,13 @@
     <string name="settings_clock_network_place">Position</string>
     <string name="settings_clock_network_before">Left of the clock</string>
     <string name="settings_clock_network_after">Right of the clock</string>
+    <string name="network_chip_internet">Internet</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_action_sign_in">Sign in</string>
+    <string name="network_action_check_short">Check</string>
+    <string name="network_action_cancel">Cancel</string>
+    <string name="network_action_settings_short">Settings</string>
+    <string name="network_section_events">Recent events</string>
+    <string name="network_server_events_empty">No events for this server in this session.</string>
+    <string name="network_section_details">Details</string>
 </resources>
