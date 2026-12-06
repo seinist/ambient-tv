@@ -217,13 +217,20 @@ class TvheadendRepository @Inject constructor(
         infoPrepared: Boolean = false,
         onBrowseChannels: (suspend (List<TvhChannel>) -> Unit)? = null,
         onBrowseEvents: (suspend (List<TvhEpgEvent>) -> Unit)? = null,
+        onChannelPreview: (suspend (List<TvhChannel>) -> Unit)? = null,
     ): TvhDashboard = coroutineScope {
         val warnings = java.util.concurrent.ConcurrentLinkedQueue<String>()
         suspend fun <T> optional(label: String, block: suspend () -> List<T>): List<T> = suspendResult { block() }.getOrElse {
             warnings.add("$label: ${it.message ?: "Unavailable"}"); emptyList()
         }
         val info = async { serverInfo(force && !infoPrepared) }
-        val channels = async { preparedChannels ?: channels(force) }
+        // A preview is private to this dashboard, not a reusable channel cache entry.
+        val grid = kotlinx.coroutines.CompletableDeferred<List<TvhChannel>>()
+        val channels = async {
+            (preparedChannels ?: loadChannels(force, onChannelPreview?.let {
+                { preview -> grid.complete(preview); Unit }
+            })).also { grid.complete(it) }
+        }
         val events = async { optional("EPG") {
             epgEvents(windowHours = 12, force = force, onStoredFallback = {
                 warnings.add("EPG: stored fallback")
@@ -234,14 +241,18 @@ class TvheadendRepository @Inject constructor(
         val failed = async { optional("Failed recordings") { failedRecordings(force) } }
         val autoRecs = async { optional("Series timers") { autoRecordings(force) } }
         val server = info.await()
-        val loadedChannels = channels.await()
-        onBrowseChannels?.invoke(loadedChannels)
+        val firstChannels = grid.await()
+        if (onChannelPreview != null) onChannelPreview(firstChannels)
+        // Optional logo/tag/service enrichment must not hold up the programme preview.
+        val channelPublication = async {
+            channels.await().also { onBrowseChannels?.invoke(it) }
+        }
         val loadedEvents = events.await()
         // A failed optional EPG request is not an authoritative empty guide.
         if (warnings.none { it.startsWith("EPG:") }) onBrowseEvents?.invoke(loadedEvents)
         TvhDashboard(
             serverInfo = server,
-            channels = loadedChannels,
+            channels = channelPublication.await(),
             events = loadedEvents,
             upcoming = upcoming.await(),
             recordings = recordings.await(),
@@ -289,14 +300,29 @@ class TvheadendRepository @Inject constructor(
     }
 
     /** The required channel read never waits for either optional HbbTV transport. */
-    suspend fun channels(force: Boolean = false): List<TvhChannel> {
+    suspend fun channels(force: Boolean = false): List<TvhChannel> = loadChannels(force)
+
+    private suspend fun loadChannels(force: Boolean, onGrid: ((List<TvhChannel>) -> Unit)? = null): List<TvhChannel> {
         val state = restoreHbbtv()
         var topology: Map<String, List<String>>? = null
         val base = cached("channels", 5 * 60_000, force,
             stale = { scope -> diskCache.read(scope, TvheadendDiskCache.CHANNELS, CHANNEL_LIST) },
             persist = { scope, value -> diskCache.write(scope, TvheadendDiskCache.CHANNELS, CHANNEL_LIST, value) },
         ) { coroutineScope {
+            val scope = currentCacheScope()
             val channelRows = entries(getJson("api/channel/grid", mapOf("limit" to "9999")))
+            if (onGrid != null) {
+                val preview = channelRows.mapNotNull { obj ->
+                    val uuid = obj.string("uuid") ?: return@mapNotNull null
+                    if (obj.boolean("enabled") == false) return@mapNotNull null
+                    val name = obj.string("name") ?: uuid
+                    TvhChannel(uuid = uuid, name = name, number = obj.numberAsInt("number"),
+                        iconUrl = resolveChannelIconUrl(obj, emptyMap(), uuid, name))
+                }.distinctBy { it.uuid }.sortedWith(compareBy<TvhChannel> { it.number ?: Int.MAX_VALUE }.thenBy { it.name.lowercase() })
+                currentCoroutineContext().ensureActive()
+                check(scope == currentCacheScope() && preferences.hasTvheadendEndpoint) { "TVHeadend configuration changed" }
+                onGrid(preview)
+            }
             val tagNames = async { optionalChannelMetadata("api/channeltag/list").let(::tvhTagNames) }
             val services = async {
                 optionalChannelMetadata("api/mpegts/service/grid").mapNotNull { row -> row.string("uuid")?.let { it to row } }.toMap()

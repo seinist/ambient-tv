@@ -417,6 +417,19 @@ class TvheadendViewModel @Inject constructor(
                 _uiState.update { it.copy(capabilities = caps) }
                 if (requestedRepository is TvheadendLiveTvRepository && caps.available) {
                     requestedRepository.dashboardProgressively(forceRead, prefetch,
+                        onChannelPreview = { channels ->
+                            currentCoroutineContext().ensureActive()
+                            check(stillCurrent()) { "Live TV source configuration changed" }
+                            // Do not replace already visible, fully classified channels with
+                            // unclassified grid rows (filters, tags, HbbTV and artwork).
+                            if (_uiState.value.dashboard?.channels.isNullOrEmpty() && channels.isNotEmpty())
+                                _uiState.update { state ->
+                                    val dashboard = state.dashboard?.copy(channels = channels)
+                                        ?: LiveTvDashboard(LiveTvServerInfo(requestedRepository.source.name, null, null),
+                                            channels, emptyList(), emptyList(), emptyList())
+                                    state.copy(loading = false, refreshing = true, dashboard = dashboard, savedView = true)
+                                }
+                        },
                         onChannels = { channels ->
                             currentCoroutineContext().ensureActive()
                             check(stillCurrent()) { "Live TV source configuration changed" }
@@ -432,14 +445,17 @@ class TvheadendViewModel @Inject constructor(
                         onEvents = { events ->
                             currentCoroutineContext().ensureActive()
                             check(stillCurrent()) { "Live TV source configuration changed" }
-                            val oldEvents = checkNotNull(_uiState.value.dashboard).events
+                            // An empty grid can complete before the final metadata callback.
+                            val oldEvents = _uiState.value.dashboard?.events.orEmpty()
                             val published = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                                 oldEvents.takeIf { it == events } ?: events
                             }
                             currentCoroutineContext().ensureActive()
                             check(stillCurrent()) { "Live TV source configuration changed" }
                             _uiState.update { state ->
-                                val old = checkNotNull(state.dashboard)
+                                val old = state.dashboard ?: LiveTvDashboard(
+                                    LiveTvServerInfo(requestedRepository.source.name, null, null),
+                                    emptyList(), emptyList(), emptyList(), emptyList())
                                 state.copy(dashboard = old.copy(events = published),
                                     selectedEvent = state.selectedEvent?.let { selected ->
                                         published.firstOrNull { it.eventId == selected.eventId && it.channelUuid == selected.channelUuid }
