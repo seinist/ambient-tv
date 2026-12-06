@@ -1030,6 +1030,10 @@ fun RightPanelChoice(
     /** Decorative status icon; its meaning belongs in the row text. */
     trailingIcon: ImageVector? = null,
     enabled: Boolean = true,
+    /** Replaces [icon] with a live status (a spinner while busy, a coloured mark). */
+    leading: (@Composable () -> Unit)? = null,
+    /** Extra lines under the subtitle, such as a reason in the problem colour. */
+    details: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val uiSounds = LocalUiSoundPlayer.current
     val activate = com.ambient.tv.ui.sound.rememberUiSoundAction(enabled = enabled, onClick = onClick)
@@ -1049,7 +1053,8 @@ fun RightPanelChoice(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        icon?.let {
+        if (leading != null) leading()
+        else icon?.let {
             Icon(it, contentDescription = null, tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -1057,6 +1062,7 @@ fun RightPanelChoice(
             subtitle?.takeIf { it.isNotBlank() }?.let {
                 MarqueeTitle(it, focused, color = MaterialTheme.colorScheme.onSurfaceVariant, style = LocalTextStyle.current.copy(fontSize = 13.sp))
             }
+            details?.invoke(this)
         }
         val endIcon = trailingIcon ?: Icons.Filled.Check.takeIf { selected }
         if (endIcon != null) {

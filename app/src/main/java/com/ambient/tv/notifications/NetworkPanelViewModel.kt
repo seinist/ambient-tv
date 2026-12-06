@@ -9,11 +9,11 @@ import javax.inject.Inject
 @HiltViewModel
 class NetworkPanelViewModel @Inject constructor(
     private val actions: NetworkPanelActions,
-) : ViewModel() {
-    fun wake(server: ServerStatus) = actions.wake(server)
-    fun cancel(server: ServerStatus) = actions.cancel(server)
-    fun check(server: ServerStatus) = actions.check(server)
-    fun checkAll() = actions.checkAll()
-    fun connectVpn() = actions.connectVpn()
-    fun disconnectVpn() = actions.disconnectVpn()
+) : ViewModel(), NetworkPanelControls {
+    override fun wake(server: ServerStatus) { actions.wake(server) }
+    override fun cancel(server: ServerStatus) { actions.cancel(server) }
+    override fun check(server: ServerStatus) { actions.check(server) }
+    override fun checkAll() { actions.checkAll() }
+    override fun connectVpn() { actions.connectVpn() }
+    override fun disconnectVpn() { actions.disconnectVpn() }
 }
