@@ -228,6 +228,52 @@ class GameLibraryRepositoryQueryTest {
         }
     }
 
+    @Test fun largeBrowseSnapshotPreservesAllPositionsAndHydratesOnlyBoundedWindows() = runBlocking {
+        raw().use { database ->
+            database.beginTransaction()
+            try {
+                repeat(620) { n ->
+                    val id = "rom-${n.toString().padStart(4, '0')}"
+                    val filename = "Game ${n % 37} (${if (n % 2 == 0) "Japan" else "USA"}).sfc"
+                    database.execSQL("""INSERT INTO game_entries(folder_id,file_id,source_id,path,filename,system_id,
+                        internal_title,file_size,modified,favorite,last_played,manual_title,verified_title,probe_version,
+                        dat_version,archive_crc,dat_checked) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        arrayOf<Any?>(child.id, id, "nas", "Games/SNES/$filename/$id.sfc", filename, "snes",
+                            "Name ${n % 37}", 100, 123, if (n % 3 == 0) 1 else 0, (n % 7).toLong(),
+                            null, null, 2, 7, "12345678", 1))
+                }
+                database.setTransactionSuccessful()
+            } finally { database.endTransaction() }
+        }
+        val library = repository()
+        val preferred = listOf("rom-0619", "rom-0500", "removed", "rom-0619")
+        for (style in listOf("auto", "internal", "filename")) {
+            library.setTitleStyle(style)
+            for (sort in listOf("name", "system", "recent")) for (descending in listOf(false, true)) {
+                val query = GameLibraryQuery(sort = sort, descending = descending)
+                val full = library.browseCards(query)
+                val snapshot = library.browseSnapshot(query, preferred)
+                val index = checkNotNull(snapshot.index)
+                assertNull(snapshot.cards)
+                assertEquals(full.map { it.fileId }, index.map { it.fileId })
+                assertTrue(index.zip(full).all { (entry, card) -> entry.matches(card) })
+                assertEquals(GAME_BROWSE_WINDOW_LIMIT, snapshot.initialCards.size)
+                assertTrue(snapshot.initialCards.any { it.fileId == "rom-0619" })
+                assertTrue(snapshot.initialCards.any { it.fileId == "rom-0500" })
+                val ids = index.drop(450).take(GAME_BROWSE_QUERY_BATCH).map { it.fileId }
+                val before = library.readQueryCount
+                val window = checkNotNull(library.browseWindowCards(ids, snapshot.revision, snapshot.titleStyle))
+                assertEquals(before + 1, library.readQueryCount)
+                assertEquals(full.filter { it.fileId in ids }.toSet(), window.toSet())
+            }
+        }
+        val smallSelection = library.browseSnapshot(GameLibraryQuery(search = "Name 1"))
+        assertTrue(smallSelection.entries.isNotEmpty())
+        val old = library.browseSnapshot(GameLibraryQuery())
+        library.setFavorite("rom-0001", true)
+        assertNull(library.browseWindowCards(listOf("rom-0001"), old.revision, old.titleStyle))
+    }
+
     @Test fun compactBrowseCardsMatchFullRecordsForEveryOrderAndFilter() = runBlocking {
         seed("a", filename = "Mario (Japan).sfc", title = "Same", favorite = true, played = 80, manual = "Älpha")
         seed("b", filename = "Mario (USA).sfc", title = "Same", played = 80, manual = "älpha")

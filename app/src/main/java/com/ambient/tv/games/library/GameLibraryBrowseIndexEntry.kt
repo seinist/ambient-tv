@@ -17,6 +17,12 @@ data class GameLibraryBrowseIndexEntry(
     override val coverPath: String? get() = null
     override val backdropPath: String? get() = null
     override val coverModel: Any? get() = null
+
+    /** Pending batched metadata may update a card before the next ordered revision. */
+    internal fun matches(card: GameLibraryBrowseCard): Boolean =
+        fileId == card.fileId && systemId == card.systemId && title == card.title &&
+            filename == card.filename && favorite == card.favorite && metadataYear == card.metadataYear &&
+            metadataRegion == card.metadataRegion && coverAspectRatio == card.coverAspectRatio
 }
 
 internal data class GameLibraryBrowseSnapshot(

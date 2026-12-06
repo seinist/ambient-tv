@@ -76,6 +76,31 @@ class GameLibraryQueryTest {
         }
     }
 
+    @Test fun indexProjectionPreservesEverySortAndWindowIdsStayBoundAndLimited() {
+        for (style in listOf("auto", "internal", "filename"))
+            for (section in listOf("all", "favorites", "recent", "snes"))
+                for (sort in listOf("name", "system", "recent")) for (descending in listOf(false, true)) {
+                    val request = GameLibraryQuery(section = section, search = "Mario", sort = sort, descending = descending)
+                    val cards = gameLibrarySql(request, style, GameLibraryProjection.BROWSE)
+                    val index = gameLibrarySql(request, style, GameLibraryProjection.INDEX)
+                    assertArrayEquals(cards.args, index.args)
+                    assertEquals(cards.sql.substringAfter("FROM game_query"), index.sql.substringAfter("FROM game_query"))
+                    assertFalse(index.sql.contains("q.cover_path"))
+                    assertFalse(index.sql.contains("q.backdrop_path"))
+                }
+        val ids = listOf("deep", "x' OR 1=1 --")
+        val window = gameLibrarySql(GameLibraryQuery(), "auto", GameLibraryProjection.BROWSE, fileIds = ids)
+        assertArrayEquals(ids.toTypedArray(), window.args)
+        assertTrue(window.sql.contains("q.file_id IN (?,?)"))
+        assertTrue(window.sql.endsWith("ORDER BY q.file_id ASC"))
+        assertFalse(window.sql.contains("OR 1=1"))
+        assertTrue(gameLibrarySql(GameLibraryQuery(), "auto", fileIds = emptyList()).sql.contains("WHERE 0"))
+        try {
+            gameLibrarySql(GameLibraryQuery(), "auto", fileIds = List(97) { it.toString() })
+            fail("unbounded window")
+        } catch (_: IllegalArgumentException) {}
+    }
+
     @Test fun digestSeparatesFieldsAndDoesNotConfuseEmbeddedSeparators() {
         assertNotEquals(gameQueryDigest(listOf("a", "bc")), gameQueryDigest(listOf("ab", "c")))
         assertNotEquals(gameQueryDigest(listOf("a\u0000b", "c")), gameQueryDigest(listOf("a", "b\u0000c")))

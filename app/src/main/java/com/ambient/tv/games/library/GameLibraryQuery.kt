@@ -158,6 +158,7 @@ internal fun gameLibrarySql(
     val direction = if (reversed) "DESC" else "ASC"
     val recentDirection = if (reversed) "ASC" else "DESC"
     val order = when {
+        fileIds != null -> "q.file_id ASC" // Identity index, not this window, owns display order.
         query.folderId != null -> "q.file_id ASC"
         query.section == "recent" -> "q.last_played DESC,q.folder_depth DESC,q.file_id ASC"
         query.sort == "recent" -> "q.last_played $recentDirection,q.sort_$style $direction,q.folder_depth $recentDirection,q.file_id $direction"

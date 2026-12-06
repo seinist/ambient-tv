@@ -34,6 +34,7 @@ class GameLibraryBrowseWindow internal constructor(
         mutableCards.map { it[fileId] }.distinctUntilChanged()
 
     internal fun activeIds(): List<String> = synchronized(lock) { active.keys.toList() }
+    internal val retainedCount: Int get() = mutableCards.value.size
 
     internal fun acquire(fileId: String): Closeable {
         synchronized(lock) {
