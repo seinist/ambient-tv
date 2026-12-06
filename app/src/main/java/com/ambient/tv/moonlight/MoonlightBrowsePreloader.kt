@@ -1,6 +1,8 @@
 package com.ambient.tv.moonlight
 
 import com.ambient.tv.data.browse.BrowseLoadPriority
+import com.ambient.tv.data.browse.BrowseWorkBudget
+import com.ambient.tv.data.browse.OptionalBrowseRevoked
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.games.metadata.SharedGameArtworkPriority
 import javax.inject.Inject
@@ -38,7 +40,13 @@ class MoonlightBrowsePreloader @Inject constructor(
                     coroutineScope {
                         hosts.forEach { (host, _) ->
                             launch {
-                                try { repository.refresh(host, BrowseLoadPriority.BACKGROUND, renewProof = true) }
+                                try {
+                                    BrowseWorkBudget.awaitIdleOr()
+                                    BrowseWorkBudget.runWhileIdle {
+                                        repository.refresh(host, BrowseLoadPriority.BACKGROUND, renewProof = true)
+                                    }
+                                }
+                                catch (_: OptionalBrowseRevoked) { /* Retry at the ordinary refresh cadence. */ }
                                 catch (cancel: CancellationException) { throw cancel }
                                 catch (_: Exception) { /* Keep any identity-bound local cache. */ }
                             }
@@ -61,7 +69,12 @@ class MoonlightBrowsePreloader @Inject constructor(
                             val host = prefs.moonlightHosts.firstOrNull { it.id == key.substringBefore(':') } ?: return@forEachIndexed
                             val appId = key.substringAfter(':').toIntOrNull()?.takeIf { it > 0 } ?: return@forEachIndexed
                             launch {
-                                try { repository.artwork(host, appId, if (index == 0) BrowseLoadPriority.VISIBLE else BrowseLoadPriority.BACKGROUND) }
+                                try {
+                                    if (index == 0) repository.artwork(host, appId, BrowseLoadPriority.VISIBLE)
+                                    else BrowseWorkBudget.awaitIdleThenRun {
+                                        repository.artwork(host, appId, BrowseLoadPriority.BACKGROUND)
+                                    }
+                                }
                                 catch (cancel: CancellationException) { throw cancel }
                                 catch (_: Exception) { /* Missing cover is normal. */ }
                             }

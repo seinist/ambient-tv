@@ -4,6 +4,8 @@ import android.os.SystemClock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -154,6 +156,19 @@ object BrowseWorkBudget {
     /** For cancellable suspend-only maintenance, never cancel a foreground caller. */
     internal suspend fun <T> runWhileIdle(block: suspend () -> T): T =
         runOptionalBrowseTask({ cancel, work -> interruptOnIdleLoss(cancel, block = work) }, block)
+
+    /** Retry only revoked optional reads; normal transport failures keep the caller's policy.
+     * Callers own their lifecycle and a shared flight retains any other visible consumers. */
+    internal suspend fun <T> awaitIdleThenRun(block: suspend () -> T): T {
+        while (true) {
+            awaitIdleOr()
+            try {
+                return runWhileIdle(block)
+            } catch (_: OptionalBrowseRevoked) {
+                currentCoroutineContext().ensureActive()
+            }
+        }
+    }
 
     private fun sessionOwnersClear(): Boolean = !musicPlaying &&
         !com.ambient.tv.ui.gamepad.GameInputRouting.active && !sessions.active &&
