@@ -2,11 +2,46 @@
 //! GPU resident. The owner pair's actual submission fence governs lifetime.
 use super::{Core,Pipeline,Result,err,spirv};
 use ash::vk;
-use std::sync::Arc;
+use std::sync::{Arc,Mutex};
 const BINS:u64=100001;
 const STRIDE:usize=76;
 const MAX_WINDOWS:usize=3;
 type SummaryRows=[u32;STRIDE*MAX_WINDOWS];
+
+// A retired submission's fixed summary is immutable until its job is
+// recycled. Serialize host mapping, keep only the compact rows, and retry
+// on mapping failure. The fence proof remains with the public ABI callers.
+#[derive(Default)]
+struct SummaryReadCache{rows:Mutex<Option<SummaryRows>>}
+impl SummaryReadCache{
+    fn read(&self,load:impl FnOnce()->Result<SummaryRows>)->Result<SummaryRows>{
+        let mut rows=self.rows.lock().unwrap_or_else(|e|e.into_inner());
+        if let Some(value)=*rows{return Ok(value);}
+        let value=load()?;
+        *rows=Some(value);
+        Ok(value)
+    }
+    fn clear(&mut self){
+        *self.rows.get_mut().unwrap_or_else(|e|e.into_inner())=None;
+    }
+}
+#[cfg(test)]
+#[test]
+fn summary_cache_reuses_only_successful_reads_until_recycled(){
+    let mut cache=SummaryReadCache::default();
+    let mut calls=0;
+    for generation in 0..100u32{
+        cache.clear();
+        assert!(cache.read(||{calls+=1;Err("map failed".into())}).is_err());
+        let first=cache.read(||{calls+=1;Ok([generation;STRIDE*MAX_WINDOWS])}).unwrap();
+        for _ in 0..8{
+            assert_eq!(cache.read(||panic!("unexpected repeat mapping")).unwrap(),first);
+        }
+        assert_eq!(first[0],generation);
+        assert_eq!(first[STRIDE*MAX_WINDOWS-1],generation);
+    }
+    assert_eq!(calls,200);
+}
 const SHADER:&str=include_str!("resident_hdr_stats.wgsl");
 const UNIFORM:&str="@group(0) @binding(3) var<uniform> params:vec4u;";
 #[repr(C)]
@@ -329,6 +364,7 @@ pub(super) struct StatsJob{
     // CPU-only scratch follows the fence-retired statistics job. It is never
     // used as a Vulkan resource or shared with another in-flight job.
     config_scratch:Vec<u32>,
+    summary_read_cache:SummaryReadCache,
     #[cfg(test)]
     pub(super) descriptor_write_count:usize,
 }
@@ -383,6 +419,9 @@ impl StatsJob{
                 .map(|i|idle.swap_remove(i))
         };
         let mut s=if let Some(mut cached)=cached{
+            // The recycled buffer is about to be written by a different
+            // submission, even when its geometry and allocation are identical.
+            cached.summary_read_cache.clear();
             cached.windows.clear();cached.windows.extend_from_slice(windows);
             cached.tracking=tracking.is_some();cached.affine=tracking.is_some_and(|t|t.2);
             cached.scanlines=has_spans&&!static_spans;
@@ -398,7 +437,7 @@ impl StatsJob{
             Self{device:core.device.clone(),pool:vk::DescriptorPool::null(),hist,summary,scene_hist,windows:windows.to_vec(),
                 pipelines,set:vk::DescriptorSet::null(),tracking:tracking.is_some(),affine:tracking.is_some_and(|t|t.2),
                 scanlines:has_spans&&!static_spans,width:core.width,height:core.height,step:core.tuning.map_or(16,super::ResidentTuning::step),dispatch_tracking,
-                config_scratch:Vec::new(),
+                config_scratch:Vec::new(),summary_read_cache:SummaryReadCache::default(),
                 #[cfg(test)]
                 descriptor_write_count:0}
         };
@@ -528,9 +567,7 @@ impl StatsJob{
         }
     }
     pub(super) fn cut_flag(&self)->Result<bool>{
-        let p=self.summary.map()?;
-        let flag=unsafe{*p.add(74)};
-        unsafe{self.device.unmap_memory(self.summary.memory);}
+        let flag=self.summary_rows()?[74];
         if flag>1{return Err("invalid GPU cut flag".into());}
         Ok(flag==1)
     }
@@ -542,24 +579,33 @@ impl StatsJob{
     // statistics. This is a replay consistency check, not authentication.
     pub(super) fn geometry_signature(&self)->Result<u64>{
         // Callers check the submission fence before reaching this readback.
-        // Hash and validate in place; no full summary/scanline staging Vec.
+        // Single-window geometry has no scanline suffix. Multi-window hashes
+        // still validate every actual span, directly from mapped memory.
+        if self.windows.len()==1{
+            return geometry_signature_rows(self.width,self.height,&self.windows,&self.summary_rows()?);
+        }
+        let _mapping_guard=self.summary_read_cache.rows.lock().unwrap_or_else(|e|e.into_inner());
         unsafe{self.summary.with_read_words(|rows|
             geometry_signature_rows(self.width,self.height,&self.windows,rows))}
     }
-    // Every statistics job has at most three windows. Copy only their
-    // fixed-size rows, not optional scanline data, and keep them on the stack.
+    // Every statistics job has at most three windows. Share a copy of their
+    // fixed rows across the separate readback ABI calls; never cache spans.
     fn summary_rows(&self)->Result<SummaryRows>{
         let count=self.windows.len();
         if !(1..=MAX_WINDOWS).contains(&count){return Err("invalid HDR summary count".into());}
         let len=STRIDE*count;
         if self.summary.size<(len*4) as u64{return Err("short HDR summary".into());}
-        let mut rows=[0u32;STRIDE*MAX_WINDOWS];
-        unsafe{
-            let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,rows.as_mut_ptr(),len);
-            self.device.unmap_memory(self.summary.memory);
-        }
-        Ok(rows)
+        self.summary_read_cache.read(||unsafe{
+            self.summary.with_read_words(|mapped|{
+                let mut rows=[0u32;STRIDE*MAX_WINDOWS];
+                rows[..len].copy_from_slice(&mapped[..len]);
+                Ok(rows)
+            })
+        })
+    }
+    #[cfg(test)]
+    pub(super) fn has_cached_summary(&self)->bool{
+        self.summary_read_cache.rows.lock().unwrap_or_else(|e|e.into_inner()).is_some()
     }
     pub(super) fn scene_frames(&self)->Result<Vec<SceneWindowFrame>>{
         let hist=self.scene_hist.as_ref().ok_or("scene capture not recorded")?;

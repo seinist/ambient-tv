@@ -3302,6 +3302,12 @@ mod gpu_tests{
                             let mut boxes=[[0u32;4];3];
                             assert_eq!(ambient_svp_vk_hdr_read_rectangles(pair,0,boxes.as_mut_ptr(),3),1);
                             assert_eq!(boxes,windows.map(|window|window.rect));
+                            let mut gradients=[[0.0f32;4];3];
+                            assert_eq!(ambient_svp_vk_hdr_read_affine(pair,0,gradients.as_mut_ptr(),3),1);
+                            let mut ellipses=[[0u32;3];3];
+                            assert_eq!(ambient_svp_vk_hdr_read_ellipses(pair,0,ellipses.as_mut_ptr(),3),1);
+                            assert_eq!(ellipses,[[0,0,0],[4,2,0],[4,2,90]]);
+                            assert!((&*pair).hdr_jobs[0].as_ref().unwrap().has_cached_summary());
                         }else{
                             assert_eq!(ambient_svp_vk_hdr_read(pair,0,stats.as_mut_ptr(),1),1);
                             let mut measured=SceneResult::default();
@@ -3486,7 +3492,13 @@ mod gpu_tests{
                     d.wait_for_fences(&[fence],true,fixture_wait).unwrap();
                     let stats=(&*pair).hdr_jobs[0].as_ref().unwrap();
                     assert_eq!(stats.descriptor_write_count,if cycle==0{5}else{2});
+                    assert!(!stats.has_cached_summary());
                     let f=stats.scene_frame().unwrap();
+                    assert!(stats.has_cached_summary());
+                    let mut compact=HdrResult::default();
+                    assert_eq!(ambient_svp_vk_hdr_read(pair,0,&mut compact,1),1);
+                    assert_eq!(compact.maxscl,f.maxscl);
+                    assert_eq!(compact.pixels,pw*ph);
                     let bright=if cycle==0{23*ph}else{0};
                     assert_eq!(f.bins[100000],bright);
                     assert_eq!(f.bins[0],pw*ph-bright);
