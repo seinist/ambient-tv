@@ -191,6 +191,28 @@ class ChunkedStreamRelayTest {
         }
     }
 
+    @Test fun `identical source under different account epochs cannot reuse renewal callbacks`() {
+        val expired = "http://127.0.0.1:${upstream.address.port}/expired"
+        val first = java.util.concurrent.atomic.AtomicInteger()
+        val second = java.util.concurrent.atomic.AtomicInteger()
+        val old = relay.register(expired, emptyMap(), renewalScope = 1L, refresh = {
+            first.incrementAndGet()
+            null
+        })
+        val current = relay.register(expired, emptyMap(), renewalScope = 2L, refresh = {
+            second.incrementAndGet()
+            source
+        })
+        assertTrue(old != current)
+        assertEquals(old, relay.register(expired, emptyMap(), renewalScope = 1L))
+        get(old).use { assertEquals(403, it.code) }
+        assertEquals(1, first.get())
+        assertEquals(0, second.get())
+        get(current).use { assertArrayEquals(payload, it.body.bytes()) }
+        assertEquals(1, first.get())
+        assertEquals(1, second.get())
+    }
+
     @Test fun `same upstream maps to the same relay url and unknown paths are refused`() {
         val first = relay.register(source, mapOf("A" to "1"))
         assertEquals(first, relay.register(source, mapOf("A" to "1")))
