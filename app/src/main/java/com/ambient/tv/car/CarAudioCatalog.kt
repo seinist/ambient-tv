@@ -97,6 +97,10 @@ internal class CarAudioCatalog @Inject constructor(
 
     fun isCurrentSpotifySelection(selection: CarAudioSelection.Spotify): Boolean = spotifyCurrent(selection.owner)
 
+    /** Serialize the immediate cleanup command with authorization retirement. */
+    fun withCurrentSpotifySelection(selection: CarAudioSelection.Spotify, action: () -> Unit): Boolean =
+        spotifyCurrent(selection.owner, action)
+
     fun requireSpotifySelection(selection: CarAudioSelection.Spotify, publish: () -> Unit = {}) {
         if (!spotifyCurrent(selection.owner, publish)) throw CancellationException("Spotify car selection owner changed")
     }

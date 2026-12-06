@@ -68,3 +68,14 @@ internal suspend fun awaitCarSpotifyStart(operation: Job, result: CompletableDef
         completion.dispose()
     }
 }
+
+/** A pending start may already have reached Connect. Its cleanup must remain owner-bound. */
+internal fun cleanupPendingCarSpotify(
+    stopRequested: Boolean,
+    previouslyConfirmed: Boolean,
+    withCurrentOwner: (() -> Unit) -> Boolean,
+    stop: () -> Unit,
+    pause: () -> Unit,
+): Boolean = withCurrentOwner {
+    if (stopRequested || !previouslyConfirmed) stop() else pause()
+}

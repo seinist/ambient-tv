@@ -115,6 +115,23 @@ class CarSpotifySelectionTest {
         assertTrue(selection.active)
     }
 
+    @Test fun pendingCleanupNeverCommandsARetiredAccountAndExplicitStopIsNotPause() {
+        for (current in listOf(false, true)) {
+            for (requestedStop in listOf(false, true)) {
+                for (previous in listOf(false, true)) {
+                    var stops = 0
+                    var pauses = 0
+                    val cleaned = cleanupPendingCarSpotify(requestedStop, previous,
+                        withCurrentOwner = { action -> if (current) { action(); true } else false },
+                        stop = { stops++ }, pause = { pauses++ })
+                    org.junit.Assert.assertEquals(current, cleaned)
+                    org.junit.Assert.assertEquals(if (current && (requestedStop || !previous)) 1 else 0, stops)
+                    org.junit.Assert.assertEquals(if (current && !requestedStop && previous) 1 else 0, pauses)
+                }
+            }
+        }
+    }
+
     @Test fun failedFirstStartRestoresBackgroundPlaybackOwner() {
         val selection = CarSpotifySelection()
         val request = selection.begin()

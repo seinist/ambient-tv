@@ -498,7 +498,7 @@ class PlaybackService : MediaLibraryService() {
     // Legacy browser binds initially carry a synthetic controller with no useful UID. Actual
     // controller authorization belongs to PlaybackLibraryCallback.onConnectAsync/onGetLibraryRoot.
 
-    private fun cancelCarSelection() {
+    private fun cancelCarSelection(stopSpotify: Boolean = false): Boolean {
         cancelSourceRecovery()
         carSelectionVersion++
         val spotifyStart = pendingSpotifyStart
@@ -512,9 +512,14 @@ class PlaybackService : MediaLibraryService() {
         if (restoredOwner != null) {
             // An accepted Connect command can outlive its HTTP coroutine. Silence that receiver
             // as well; a stale request must never stop a newer confirmed Spotify selection.
-            if (carCatalog.isCurrentSpotifySelection(restoredOwner.selection)) {
-                if (restoredOwner.request.previousActive) spotify.pause() else spotify.stop()
-            } else {
+            val cleaned = cleanupPendingCarSpotify(
+                stopRequested = stopSpotify,
+                previouslyConfirmed = restoredOwner.request.previousActive,
+                withCurrentOwner = { action -> carCatalog.withCurrentSpotifySelection(restoredOwner.selection, action) },
+                stop = { spotify.stop() },
+                pause = { spotify.pause() },
+            )
+            if (!cleaned) {
                 // A retired authorization must never pause/stop a replacement account.
                 carSpotifySelection.clear()
             }
@@ -534,6 +539,7 @@ class PlaybackService : MediaLibraryService() {
             else updateSessionState(BackgroundPlaybackSession.snapshot.value)
         }
         if (!destroying && !BackgroundPlaybackSession.snapshot.value.active) clearPlaybackNotification()
+        return spotifyStart != null
     }
 
     private fun matchesCarSelection(state: BackgroundPlaybackSession.Snapshot): Boolean {
@@ -692,12 +698,14 @@ class PlaybackService : MediaLibraryService() {
     private fun stopSessionPlayback() {
         val wasSpotifySelected = carSpotifySelected
         libraryCallback.cancelPendingSelections()
-        cancelCarSelection()
+        val pendingSpotifyHandled = cancelCarSelection(stopSpotify = true)
         resumeOnFocus = false
         carPlaybackError = null
         if (wasSpotifySelected || carSpotifySelected) {
             carSpotifySelection.clear()
-            spotify.stop()
+            // The pending path already performed (or deliberately refused) the
+            // account-bound Stop. Never follow it with an unguarded second command.
+            if (!pendingSpotifyHandled) spotify.stop()
         }
         BackgroundPlaybackSession.stop()
         updateSessionState(BackgroundPlaybackSession.snapshot.value)
