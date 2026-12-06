@@ -38,6 +38,9 @@ internal class SessionPlaybackPlayer(
     private val actions: Actions,
 ) : SimpleBasePlayer(looper) {
     interface Actions {
+        /** Backends that start on selection must retire the handoff before pausing.
+         * The adapter discards deferred intent first; pause() owns the entire cancellation. */
+        val retiresSelectionOnPause: Boolean get() = false
         /** Cancels still-resolving library requests before a possibly deferred engine pause. */
         fun onPauseRequested() = Unit
         fun play()
@@ -145,6 +148,13 @@ internal class SessionPlaybackPlayer(
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        if (!playWhenReady && actions.retiresSelectionOnPause && preparedSelection?.started != false) {
+            preparedSelection = null
+            // As with Stop, the service must see the pending owner before the Future
+            // can synchronously unwind it. Never replay a second, generic Pause.
+            selection.cancel(beforeCancellation = actions::pause)
+            return Futures.immediateVoidFuture()
+        }
         if (!playWhenReady) actions.onPauseRequested()
         preparedSelection?.let { prepared ->
             prepared.playWhenReady = playWhenReady
@@ -170,13 +180,15 @@ internal class SessionPlaybackPlayer(
         }
         val startPlaying = playWhenReady
         preparedSelection = null
-        selection.cancel()
+        val pauseOwnsCancellation = !startPlaying && actions.retiresSelectionOnPause
+        if (pauseOwnsCancellation) selection.cancel(beforeCancellation = actions::pause)
+        else selection.cancel()
         val prepared = PreparedSelection(mediaItems, startIndex, startPositionMs)
         preparedSelection = prepared
         if (startPlaying) return startSelection(prepared)
         // The existing backends start on selection, so resolve them lazily for prepare-only
         // controller requests. This also avoids a brief, audible Spotify start followed by Pause.
-        actions.pause()
+        if (!pauseOwnsCancellation) actions.pause()
         return Futures.immediateVoidFuture()
     }
 

@@ -178,6 +178,7 @@ class PlaybackService : MediaLibraryService() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.background_playback), NotificationManager.IMPORTANCE_LOW))
         sessionPlayer = SessionPlaybackPlayer(Looper.getMainLooper(), object : SessionPlaybackPlayer.Actions {
+            override val retiresSelectionOnPause = true
             override fun onPauseRequested() {
                 libraryCallback.cancelPendingSelections()
                 // Backends start when selected. Cancel an unfinished handoff before pausing
@@ -193,7 +194,13 @@ class PlaybackService : MediaLibraryService() {
             override fun pause() {
                 libraryCallback.cancelPendingSelections()
                 resumeOnFocus = false
-                if (carSpotifySelected) spotify.pause() else BackgroundPlaybackSession.userPause()
+                val pendingSpotifyHandled = cancelCarSelection()
+                // If an unfinished Spotify start was retired, its cleanup already
+                // paused/stopped the original authorized receiver (or refused a retired
+                // account). Do not send an unguarded second Spotify command.
+                if (carSpotifySelected) {
+                    if (!pendingSpotifyHandled) spotify.pause()
+                } else BackgroundPlaybackSession.userPause()
             }
             override fun stop() = stopSessionPlayback()
             override fun seekTo(positionMs: Long) = seekSessionPlayback(positionMs)

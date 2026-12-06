@@ -165,6 +165,41 @@ class SessionPlaybackPlayerTest {
         player.release()
     }
 
+    @Test fun serviceOwnedPauseRetiresBeforeFutureCancellationAndDoesNotPauseTwice() {
+        val actions = RecordingActions(retiresSelectionOnPause = true)
+        val player = SessionPlaybackPlayer(Looper.getMainLooper(), actions)
+        player.update(playing("old"))
+        player.setMediaItem(item("selected"))
+        player.play()
+        val operation = actions.requests.single().future
+        operation.addListener({ actions.events += "future-cancelled" }, java.util.concurrent.Executor(Runnable::run))
+
+        player.pause()
+
+        assertEquals(listOf("select:selected", "pause", "future-cancelled"), actions.events)
+        assertEquals(0, actions.pauseRequests)
+        assertTrue(operation.isCancelled)
+        assertFalse(player.isSelecting)
+        assertFalse(operation.set(null))
+        player.release()
+    }
+
+    @Test fun serviceOwnedPrepareOnlyRetainsSelectionAndStartsOnlyOnPlay() {
+        val actions = RecordingActions(retiresSelectionOnPause = true)
+        val player = SessionPlaybackPlayer(Looper.getMainLooper(), actions)
+        player.update(playing("old").copy(playWhenReady = false))
+        player.setMediaItem(item("prepared"))
+        player.prepare()
+        player.pause()
+        assertTrue(player.hasPreparedSelection)
+        assertEquals(listOf("pause"), actions.events)
+        assertEquals(1, actions.pauseRequests)
+        assertTrue(actions.requests.isEmpty())
+        player.play()
+        assertEquals("prepared", actions.requests.single().id)
+        player.release()
+    }
+
     @Test fun stopCancelsPendingSelectionAndNeverAppliesItsQueuedPlay() {
         val actions = RecordingActions()
         val player = SessionPlaybackPlayer(Looper.getMainLooper(), actions)
@@ -338,6 +373,7 @@ class SessionPlaybackPlayerTest {
 
     private class RecordingActions(
         private val cancelSelectionOnPause: Boolean = false,
+        override val retiresSelectionOnPause: Boolean = false,
     ) : SessionPlaybackPlayer.Actions {
         data class Request(val id: String, val positionMs: Long, val future: SettableFuture<Void?>)
         val events = mutableListOf<String>()
