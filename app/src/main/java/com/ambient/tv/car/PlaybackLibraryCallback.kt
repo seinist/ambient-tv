@@ -224,11 +224,13 @@ internal class PlaybackLibraryCallback(
                 } else {
                     require(isCarAudioPlayableId(requested.mediaId)) { "Unknown audio media ID" }
                     val cached = knownEntries[requested.mediaId]
-                    val known = currentKnownEntry(requested.mediaId) ?: source.entry(requested.mediaId)
+                    val current = currentKnownEntry(requested.mediaId)
+                    // Do not turn a click on a retired cached row into an implicit
+                    // cold-start request, even if the new account knows the same ID.
+                    require(cached == null || current != null) { "Audio account changed" }
+                    val known = current ?: source.entry(requested.mediaId)
                     when {
                         known != null -> known.takeIf { it.playable && source.currentEntries(listOf(it)).isNotEmpty() }
-                        // A request from a retired page cannot silently select through the new account.
-                        cached != null -> null
                         // Spotify and saved external selections can resolve after a cold start,
                         // before the browser has requested their containing folder.
                         source.canPlay(requested.mediaId) -> CarAudioEntry(requested.mediaId, rootTitle, playable = true)

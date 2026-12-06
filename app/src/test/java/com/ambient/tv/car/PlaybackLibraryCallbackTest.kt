@@ -306,16 +306,18 @@ class PlaybackLibraryCallbackTest {
         assertEquals(listOf(radio.id), callback.onGetSearchResult(session, browser,
             "mix", 0, 40, null).get().value!!.map { it.mediaId })
         assertEquals(listOf("mix"), source.queries)
-        // The stale known row must not become a fresh cold-start selection under a replacement account.
+        // Even a fresh entry with the same ID cannot authorize the stale cached row.
+        val fresh = old.copy(title = "Current account", spotifyAccountGeneration = 2L)
+        source.entries[id] = fresh
         try {
             callback.onAddMediaItems(session, browser, listOf(MediaItem.Builder().setMediaId(id).build())).get()
             fail("Retired metadata must not start playback")
         } catch (error: ExecutionException) {
             assertTrue(error.cause is IllegalArgumentException)
         }
-        assertEquals(SessionError.ERROR_BAD_VALUE, callback.onGetItem(session, browser, id).get().resultCode)
         assertTrue(source.resolved.isEmpty())
-        val fresh = old.copy(title = "Current account", spotifyAccountGeneration = 2L)
+        source.entries[id] = old
+        assertEquals(SessionError.ERROR_BAD_VALUE, callback.onGetItem(session, browser, id).get().resultCode)
         source.found = listOf(fresh, radio)
         source.entries[id] = fresh
         callback.onSearch(session, browser, "mix", null).get()
