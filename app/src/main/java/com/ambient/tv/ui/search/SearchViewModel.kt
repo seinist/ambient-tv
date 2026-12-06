@@ -391,6 +391,7 @@ class SearchViewModel @Inject constructor(
     private var telegramAnsweredQuery: String? = null
 
     fun onQueryChanged(query: String) {
+        spotifyRefreshJob?.cancel()
         searchJob?.cancel()
         searchRevision++
         _uiState.update { clearResults(it.copy(query = query)) }
@@ -432,6 +433,7 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun startSearch(preserveResults: Boolean) {
+        spotifyRefreshJob?.cancel()
         refreshSources(preserveResults)
         val state = _uiState.value
         if (state.query.trim().length < MIN_QUERY_LENGTH || state.selectedSources.isEmpty()) return
@@ -481,6 +483,7 @@ class SearchViewModel @Inject constructor(
         val spotifyEnabled = SearchSource.SPOTIFY in enabled
         val spotifyOwner = if (spotifyEnabled) spotifyRepository.captureBrowseOwner(::spotifySearchScope) else null
         val retainSpotify = spotifyOwner != null && spotifyOwner.accountGeneration == spotifyResultAccount
+        if (spotifyOwner != null) spotifyResultAccount = spotifyOwner.accountGeneration
         val radioEnabled = SearchSource.RADIO in enabled
         val tvRepositories = liveTvRegistry.configured().filter { repo ->
             liveTvSearchSource(repo.source.system)?.let { it in enabled } == true
