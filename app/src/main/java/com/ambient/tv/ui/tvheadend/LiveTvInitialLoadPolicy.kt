@@ -69,3 +69,7 @@ internal fun restoreCachedProgrammes(guide: List<LiveTvProgramme>, cachedNow: Li
 internal fun TvheadendUiState.withoutEpgPagePreview(): TvheadendUiState =
     if (!epgPagePreview) this else copy(dashboard = dashboard?.copy(events = emptyList()),
         selectedEvent = null, epgPagePreview = false)
+
+/** Keep an already confirmed empty guide authoritative until its replacement has completed. */
+internal fun TvheadendUiState.canStartEpgPagePreview(): Boolean =
+    savedView && dashboard?.events.isNullOrEmpty() && !epgPagePreview
