@@ -83,6 +83,14 @@ class YouTubeRendererSwitchTest {
         assertEquals(1280 to 720, start.resolve(null))
     }
 
+    @Test fun runtimeRendererProfileOnlyReconcilesUnresolvedOrDifferentWidth() {
+        assertFalse(com.ambient.tv.ui.youtube.youtubeNeedsRuntimeRendererProfile(1920, 1920, false))
+        assertTrue(com.ambient.tv.ui.youtube.youtubeNeedsRuntimeRendererProfile(null, 1920, false))
+        assertTrue(com.ambient.tv.ui.youtube.youtubeNeedsRuntimeRendererProfile(1280, 1920, false))
+        assertFalse(com.ambient.tv.ui.youtube.youtubeNeedsRuntimeRendererProfile(1280, 1920, true))
+        assertFalse(com.ambient.tv.ui.youtube.youtubeNeedsRuntimeRendererProfile(1280, 0, false))
+    }
+
     @Test fun sourceSizeNeedsWidthAndHeight() {
         assertNull(mpvSourceSize(1920, null))
         assertNull(mpvSourceSize(0, 1080))
