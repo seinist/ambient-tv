@@ -73,6 +73,13 @@ object RommKeys {
      */
     fun normalizeUrl(input: String): HttpUrl? = normalizeUrl(input, legacyApiSuffix = false)
 
+    /** Preserve a verified base whose literal final segment is itself "api".
+     * The stored address is parsed again when opening an account. */
+    internal fun storedEndpoint(baseUrl: HttpUrl): String {
+        val base = baseUrl.toString().trimEnd('/')
+        return if (baseUrl.pathSegments.lastOrNull() == "api") "$base/api" else base
+    }
+
     /** Only for determining the endpoint actually used before the namespace upgrade. */
     internal fun legacyNormalizedUrl(input: String): HttpUrl? = normalizeUrl(input, legacyApiSuffix = true)
 
@@ -111,7 +118,7 @@ internal fun initializeRommLegacyNamespace(preferences: AppPreferences, tokens: 
             // A pre-upgrade backup could have stored /API even though the old client
             // sent requests to its parent. Do not send that credential to a different
             // case-sensitive path. Preserve the old namespace and require sign-in.
-            val endpointToReauthenticate = url.toString().takeIf {
+            val endpointToReauthenticate = RommKeys.storedEndpoint(url).takeIf {
                 url != RommKeys.normalizeUrl(storedAddress)
             }
             RommKeys.serverKey(url, name) to endpointToReauthenticate
@@ -182,7 +189,7 @@ class RommAccountStore @Inject constructor(
             initializeRommLegacyNamespace(preferences, tokens)
             // Disable the old credential before changing its endpoint or owner.
             preferences.rommAuthMode = ""
-            preferences.rommServerUrl = baseUrl.toString().trimEnd('/')
+            preferences.rommServerUrl = RommKeys.storedEndpoint(baseUrl)
             preferences.rommUsername = username
             preferences.rommServerVersion = version
             when (auth) {

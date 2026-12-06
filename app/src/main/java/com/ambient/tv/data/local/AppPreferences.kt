@@ -567,13 +567,23 @@ class AppPreferences @Inject constructor(
         // Persist the legacy owner and any endpoint/admission correction together,
         // before any account replacement. Never leave a credential enabled for
         // an endpoint interpreted differently by the upgraded client.
+        val previousEndpoint = rommServerUrl
+        val previousMode = rommAuthMode
         val editor = prefs.edit().putString(key, owner)
         if (endpointToReauthenticate != null) {
             editor.putString("romm_server_url", endpointToReauthenticate.trimEnd('/'))
             editor.putString("romm_auth_mode", "")
         }
         if (!editor.commit()) {
-            prefs.edit().remove(key).apply()
+            // SharedPreferences can update memory even when the disk commit fails.
+            // Roll back the complete candidate so the next attempt binds the same
+            // original identity rather than an already cleared admission.
+            prefs.edit().remove(key).apply {
+                if (endpointToReauthenticate != null) {
+                    putString("romm_server_url", previousEndpoint)
+                    putString("romm_auth_mode", previousMode)
+                }
+            }.apply()
             throw java.io.IOException("Could not persist the RomM legacy namespace owner")
         }
         owner

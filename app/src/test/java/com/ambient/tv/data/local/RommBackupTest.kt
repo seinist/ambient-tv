@@ -143,6 +143,31 @@ class RommBackupTest {
         }
     }
 
+    @Test fun aVerifiedBaseEndingInApiSurvivesPersistenceAndLegacyCorrection() {
+        val target = AppPreferences(memoryPreferences()).apply {
+            rommEnabled = true
+            rommServerUrl = "https://nas/RomM/api/API"
+            rommUsername = "Player"
+            rommAuthMode = "token"
+        }
+        val tokens = TokenStore(memoryPreferences(), target).apply { rommToken = "old" }
+        val accounts = RommAccountStore(target, tokens)
+        assertEquals(null, accounts.account())
+        assertEquals("", target.rommAuthMode)
+        assertEquals("https://nas/RomM/api/api", target.rommServerUrl)
+        val actualBase = checkNotNull(RommKeys.normalizeUrl(target.rommServerUrl))
+        assertEquals("https://nas/RomM/api", actualBase.toString())
+        accounts.signedIn(actualBase, RommAuth.Token("verified"), "Player", "1")
+        assertEquals(actualBase, accounts.account()!!.baseUrl)
+        assertEquals(RommNamespace.legacy(actualBase.toString(), "Player"), accounts.account()!!.serverKey)
+
+        val fresh = AppPreferences(memoryPreferences())
+        val freshAccounts = RommAccountStore(fresh, TokenStore(memoryPreferences(), fresh))
+        freshAccounts.signedIn(actualBase, RommAuth.Token("fresh"), "Player", "1")
+        assertEquals(actualBase, freshAccounts.account()!!.baseUrl)
+        assertEquals(RommKeys.serverKey(actualBase, "Player"), freshAccounts.account()!!.serverKey)
+    }
+
     @Test fun newDeviceNeverAdoptsAnUnboundLegacyNamespace() {
         val target = AppPreferences(memoryPreferences())
         val accounts = RommAccountStore(target, TokenStore(memoryPreferences(), target))
