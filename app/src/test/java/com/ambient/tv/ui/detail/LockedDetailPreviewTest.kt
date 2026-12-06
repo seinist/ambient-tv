@@ -5,6 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -37,6 +40,7 @@ import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.AmbientTvTheme
 import com.ambient.tv.util.createAndroidComposeRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,6 +52,16 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, qualifiers = "w1280dp-h720dp-land-mdpi")
 class LockedDetailPreviewTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private lateinit var inputModeManager: InputModeManager
+
+    private fun enterRemoteInputMode() {
+        // A TV-shaped Robolectric window can still start in Android touch mode.
+        // NetworkStatusIcon uses foundation clickable, which takes remote focus in
+        // keyboard mode; do not make it always focusable in production for this test.
+        rule.runOnIdle { assertTrue(inputModeManager.requestInputMode(InputMode.Keyboard)) }
+        rule.waitForIdle()
+        rule.runOnIdle { assertEquals(InputMode.Keyboard, inputModeManager.inputMode) }
+    }
 
     @After fun resetNetwork() = NetworkOverview.publish(ConnectivityOverview())
 
@@ -65,6 +79,7 @@ class LockedDetailPreviewTest {
                 LocalClockSettings provides ClockSettings(display = ClockSettings.DISPLAY_EVERYWHERE, networkIcon = slot),
                 LocalConnectionStatusUi provides status,
             ) {
+                inputModeManager = LocalInputModeManager.current
                 AmbientTvTheme {
                     LockedDetailPreview(item(), checking.value, removed = false,
                         onRetry = { checking.value = true }, onBack = {}, onOpenSettings = {})
@@ -72,6 +87,7 @@ class LockedDetailPreviewTest {
             }
         }
         rule.waitForIdle()
+        enterRemoteInputMode()
         val retry = rule.onNode(hasText(rule.activity.getString(R.string.offline_detail_retry)) and hasClickAction())
         retry.assertIsFocused()
         val network = rule.onNodeWithTag("network-status-icon")
@@ -106,6 +122,7 @@ class LockedDetailPreviewTest {
                 LocalClockSettings provides ClockSettings(display = ClockSettings.DISPLAY_OFF),
                 LocalConnectionStatusUi provides ConnectionStatusUiState(),
             ) {
+                inputModeManager = LocalInputModeManager.current
                 AmbientTvTheme {
                     LockedDetailPreview(item(), checking = false, removed = false, canWake = canWake.value,
                         onRetry = {}, onBack = {}, onOpenSettings = {}, onPlayWhenReady = {})
@@ -113,6 +130,7 @@ class LockedDetailPreviewTest {
             }
         }
         rule.waitForIdle()
+        enterRemoteInputMode()
         val wake = rule.onNode(hasText(rule.activity.getString(R.string.offline_wake)) and hasClickAction())
         wake.performSemanticsAction(SemanticsActions.RequestFocus)
         wake.assertIsFocused()

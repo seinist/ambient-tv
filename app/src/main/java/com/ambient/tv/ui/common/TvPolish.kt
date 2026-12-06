@@ -1932,9 +1932,11 @@ fun TvActionButton(
  *    press wraps, so holding Down does not circle through a short list endlessly.
  * 4. [footerFocus]: D-pad Right with nothing further right jumps to the footer's last button
  *    (Back/Close/Cancel). The footer group should cancel Right exits so the walk stops there.
- *    [rightBoundaryAction] opts a host into explicit horizontal boundary routing, bypassing
- *    the legacy right-to-last-action shortcut; [downBoundaryAction] handles a fresh press
- *    at the bottom instead of wrapping. Descendant key handlers keep priority.
+ *    [rightBoundaryAction] opts a host into contained horizontal navigation and explicit
+ *    right-edge routing, bypassing the legacy right-to-last-action shortcut.
+ *    [downBoundaryAction] handles a fresh press at the bottom instead of wrapping.
+ *    A fully composed body with wrapping disabled transfers synchronously; lazy callers
+ *    can still retry after layout. Descendant key handlers keep priority.
  * Uses [onKeyEvent], so children that handle Up/Down/Right themselves (open selectors, text
  * fields, steppers) keep priority.
  *
@@ -2069,12 +2071,14 @@ fun Modifier.tvModalFocus(
         .onKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
             if (wrapping && (event.key == Key.DirectionUp || event.key == Key.DirectionDown)) return@onKeyEvent true
-            if (event.key == Key.DirectionRight && rightBoundaryAction != null) {
+            if (rightBoundaryAction != null &&
+                (event.key == Key.DirectionRight || event.key == Key.DirectionLeft)) {
                 wrapJob?.cancel()
-                // A panel with multiple footer actions owns this edge. Never let geometry
-                // bypass the scrollbar or select a footer button on a diagonal.
-                if (moveInside(FocusDirection.Right) ||
-                    (event.nativeKeyEvent.repeatCount == 0 && rightBoundaryAction())) uiSounds?.playFocus()
+                // An explicit panel body owns both lateral edges. Left must not escape
+                // diagonally into the footer or behind the drawer.
+                val right = event.key == Key.DirectionRight
+                if (moveInside(if (right) FocusDirection.Right else FocusDirection.Left) ||
+                    (right && event.nativeKeyEvent.repeatCount == 0 && rightBoundaryAction())) uiSounds?.playFocus()
                 return@onKeyEvent true
             }
             if (event.key == Key.DirectionRight && footerFocus != null) {
@@ -2108,6 +2112,14 @@ fun Modifier.tvModalFocus(
                 return@onKeyEvent true
             }
             val freshPress = event.nativeKeyEvent.repeatCount == 0
+            // Explicit body-to-footer routing is used by fully composed panel bodies,
+            // not lazy lists. The failed contained search above is already definitive.
+            // Transfer in this key-down, so a following key is handled by the actual
+            // new owner even when Android dispatches both before the next frame.
+            if (downBoundaryAction != null && scrollPastEmptyEdge == null && !wrapVerticalFocus) {
+                if (direction == FocusDirection.Down && freshPress && downBoundaryAction()) uiSounds?.playFocus()
+                return@onKeyEvent true
+            }
             val held = !wrapOnRepeat && !freshPress
             wrapping = true
             wrapJob = scope.launch {

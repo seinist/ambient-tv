@@ -150,19 +150,38 @@ class CompactPlaybackFooterTest {
         setting(0).assertIsFocused()
     }
 
-    @Test fun newerHorizontalInputCancelsPendingDownBoundaryMove() {
-        mount()
-        setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
+    private fun rapidKeys(vararg codes: Int) {
         rule.runOnUiThread {
-            // The body checks its vertical boundary after a frame. A later Left in
-            // that same frame must supersede Down, rather than move to the footer.
-            listOf(AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_DPAD_LEFT).forEach { code ->
+            codes.forEach { code ->
                 rule.activity.dispatchKeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, code))
                 rule.activity.dispatchKeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_UP, code))
             }
         }
         rule.waitForIdle()
+    }
+
+    @Test fun rapidDownThenUpReturnsToBodyWithoutDeferredFocusStealing() {
+        mount()
+        setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
         setting(0).assertIsFocused()
+        // Both keys reach the real focused control in one Android dispatch batch.
+        // No frame-delayed Down may override the subsequent Up.
+        rapidKeys(AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(0).assertIsFocused()
+        rapidKeys(AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        back().assertIsFocused()
+        rapidKeys(AndroidKeyEvent.KEYCODE_DPAD_LEFT, AndroidKeyEvent.KEYCODE_DPAD_UP)
+        setting(0).assertIsFocused()
+    }
+
+    @Test fun rapidLateralInputStaysInItsCurrentFocusRegion() {
+        mount()
+        setting(0).performSemanticsAction(SemanticsActions.RequestFocus)
+        rapidKeys(AndroidKeyEvent.KEYCODE_DPAD_LEFT)
+        setting(0).assertIsFocused()
+        rapidKeys(AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_DPAD_LEFT)
+        level().assertIsFocused()
+        rule.runOnIdle { assertEquals(0, backCount) }
     }
 
     @Test fun overflowScrollbarDoesNotSkipTheLeadingFooterAction() {
