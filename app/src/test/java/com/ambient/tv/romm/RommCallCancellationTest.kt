@@ -18,7 +18,7 @@ class RommCallCancellationTest {
             val entered = CountDownLatch(1)
             val released = CountDownLatch(1)
             val cancels = AtomicInteger()
-            val call = async(Dispatchers.IO) {
+            val call = async<Unit>(Dispatchers.IO) {
                 withRommCallCancellation({
                     cancels.incrementAndGet()
                     released.countDown()
@@ -51,11 +51,9 @@ class RommCallCancellationTest {
         repeat(100) {
             assertEquals(7, withRommCallCancellation({ cancels.incrementAndGet() }) { 7 })
             val error = IOException("Real failure")
-            try {
+            assertSame(error, runCatching {
                 withRommCallCancellation({ cancels.incrementAndGet() }) { throw error }
-            } catch (actual: IOException) {
-                assertSame(error, actual)
-            }
+            }.exceptionOrNull())
         }
         assertEquals(0, cancels.get())
     }

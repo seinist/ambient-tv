@@ -162,11 +162,12 @@ class RommClient @Inject constructor(
         var offset = 0
         while (true) {
             currentCoroutineContext().ensureActive()
+            val limit = minOf(PAGE, MAX_ROMS - offset)
             val url = api(account.baseUrl, "roms").newBuilder()
                 // platform_ids is the RomM 4.4+ name; older versions read platform_id.
                 .addQueryParameter("platform_id", platformId.toString())
                 .addQueryParameter("platform_ids", platformId.toString())
-                .addQueryParameter("limit", PAGE.toString())
+                .addQueryParameter("limit", limit.toString())
                 .addQueryParameter("offset", offset.toString())
                 .addQueryParameter("order_by", "name")
                 .addQueryParameter("order_dir", "asc")
@@ -176,14 +177,18 @@ class RommClient @Inject constructor(
                 .addQueryParameter("with_provider_metadata", "false")
                 .build()
             val root = json.parseToJsonElement(execute(transfers, get(url), account.auth))
-            val page = items(root).mapNotNull { runCatching { json.decodeFromJsonElement(RommRom.serializer(), it) }.getOrNull() }
-                .filter { it.platformId == 0L || it.platformId == platformId }
-            result += page
+            val records = items(root)
             val total = (root as? JsonObject)?.get("total")?.jsonPrimitive?.contentOrNull?.toIntOrNull()
-            // RomM 3 answers with one unpaged list.
-            if (root is JsonArray || page.size < PAGE || (total != null && result.size >= total) ||
-                result.size >= MAX_ROMS) break
-            offset += PAGE
+            val plan = rommCatalogPagePlan(offset, limit, MAX_ROMS, records.size, total, root is JsonArray)
+            // Progress is based on server rows, not just decoded/matching games.
+            // Keep the existing display-only tolerance for individual malformed entries.
+            val context = currentCoroutineContext()
+            for (index in 0 until plan.count) {
+                context.ensureActive()
+                val rom = runCatching { json.decodeFromJsonElement(RommRom.serializer(), records[index]) }.getOrNull()
+                if (rom != null && (rom.platformId == 0L || rom.platformId == platformId)) result += rom
+            }
+            offset = plan.nextOffset ?: break
         }
         result
     }
