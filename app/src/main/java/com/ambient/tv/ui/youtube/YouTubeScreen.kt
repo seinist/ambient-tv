@@ -985,6 +985,7 @@ private fun YouTubeListItem(
             com.ambient.tv.youtube.YouTubeLocalProgress.observeCached(rawItem.videoId, rawItem.percentWatched)
     }
     var focused by remember(item.videoId) { mutableStateOf(false) }
+    YouTubeLocalPreparation(rawItem.videoId, focused && !rawItem.isChannel && !rawItem.isUpcoming, rawItem.isLive)
     val shape = com.ambient.tv.ui.common.BrowseCardShape
     Surface(
         onClick = { click(item.videoId) },
@@ -1404,6 +1405,7 @@ private fun Card(
             com.ambient.tv.youtube.YouTubeLocalProgress.observeCached(rawItem.videoId, rawItem.percentWatched)
     }
     var focused by remember(item.videoId) { mutableStateOf(false) }
+    YouTubeLocalPreparation(rawItem.videoId, focused && !rawItem.isChannel && !rawItem.isUpcoming, rawItem.isLive)
     val shape = com.ambient.tv.ui.common.BrowseCardShape
     Surface(
         onClick = { click(item.videoId) },
