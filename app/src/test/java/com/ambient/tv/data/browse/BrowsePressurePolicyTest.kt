@@ -31,9 +31,10 @@ class BrowsePressurePolicyTest {
     @Test fun memoryHoldIsBoundedExtensibleAndIgnoresLifecycleTrim() {
         var clock = 1_000L
         val policy = BrowsePressurePolicy { clock }
-        for (level in listOf(0, 5, 20, 40, 100)) assertFalse(policy.memoryTrim(level))
-        assertTrue(policy.memoryTrim(10))
+        for (level in listOf(0, 5, 20, 100)) assertFalse(policy.memoryTrim(level))
+        assertTrue(policy.memoryTrim(40))
         assertEquals(10_000L, policy.delayMs())
+        assertFalse(policy.memoryTrim(10))
         clock += 5_000L
         assertTrue(policy.memoryTrim(15))
         assertEquals(30_000L, policy.delayMs())

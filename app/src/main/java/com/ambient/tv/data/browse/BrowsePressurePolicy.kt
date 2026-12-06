@@ -29,7 +29,7 @@ internal class BrowsePressurePolicy(private val nowMs: () -> Long) {
     /** Do not shorten an existing cooldown if a weaker warning follows a stronger one. */
     @Synchronized fun memoryTrim(level: Int): Boolean {
         val holdMs = when (level) {
-            10 -> 10_000L // TRIM_MEMORY_RUNNING_LOW
+            10, 40 -> 10_000L // RUNNING_LOW or BACKGROUND (Android 14+)
             15, 60, 80 -> 30_000L // RUNNING_CRITICAL, MODERATE, COMPLETE
             else -> return false
         }
