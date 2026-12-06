@@ -53,6 +53,9 @@ import com.ambient.tv.ui.display.RegisterNativeUiHdrOutput
 import com.ambient.tv.ui.display.rememberUiHdrState
 import com.ambient.tv.moonlight.moonlightHasPresentedHdr10
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.withFrameNanos
@@ -156,10 +159,29 @@ class MoonlightStreamActivity : ComponentActivity() {
             send = { port, type, x, y, z, assignment -> engine.sendLocalMotion(streamOwner, port, type, x, y, z, assignment) },
         )
     }
+    // Main-thread invalidation for local lifecycle/device changes.
+    private val physicalMotionRevision = MutableStateFlow(0L)
+    private fun invalidatePhysicalMotion() { physicalMotionRevision.value++ }
+
     private val deviceListener = object : InputManager.InputDeviceListener {
-        override fun onInputDeviceAdded(deviceId: Int) { input.registerAttachedDevices(); input.republish() }
-        override fun onInputDeviceChanged(deviceId: Int) { physicalMotion.stop(); input.removeDevice(deviceId); input.registerAttachedDevices(); input.republish() }
-        override fun onInputDeviceRemoved(deviceId: Int) { physicalMotion.stop(); keyboard.removeDevice(deviceId); input.removeDevice(deviceId) }
+        override fun onInputDeviceAdded(deviceId: Int) {
+            input.registerAttachedDevices()
+            input.republish()
+            invalidatePhysicalMotion()
+        }
+        override fun onInputDeviceChanged(deviceId: Int) {
+            physicalMotion.stop()
+            input.removeDevice(deviceId)
+            input.registerAttachedDevices()
+            input.republish()
+            invalidatePhysicalMotion()
+        }
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            physicalMotion.stop()
+            keyboard.removeDevice(deviceId)
+            input.removeDevice(deviceId)
+            invalidatePhysicalMotion()
+        }
     }
     private val keyboard by lazy {
         MoonlightKeyboardRouter { virtualKey, pressed, modifiers ->
@@ -216,12 +238,14 @@ class MoonlightStreamActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
-                    while (true) {
-                        if (gameplayAllowed && hasWindowFocus() && engine.owns(streamOwner))
-                            physicalMotion.refresh()
-                        else physicalMotion.stop()
-                        delay(250)
-                    }
+                    combine(physicalMotionRevision, engine.localMotionRevision) { _, _ -> Unit }
+                        .collectLatest {
+                            com.ambient.tv.moonlight.reconcileMoonlightMotion(
+                                allowed = { gameplayAllowed && hasWindowFocus() && engine.owns(streamOwner) },
+                                refresh = physicalMotion::refresh,
+                                stop = physicalMotion::stop,
+                            )
+                        }
                 } finally { physicalMotion.stop() }
             }
         }
@@ -293,9 +317,10 @@ class MoonlightStreamActivity : ComponentActivity() {
                     if (!allowed && gameplayAllowed) { releaseRemoteInputs(); feedback.cancelAll() }
                     gameplayAllowed = allowed
                     engine.setLocalMotionEnabled(streamOwner, allowed)
-                    if (allowed) { input.refreshAssignments(); input.republish(); physicalMotion.refresh() }
+                    if (allowed) { input.refreshAssignments(); input.republish() }
                     else physicalMotion.stop()
                     companion.interaction(playing = allowed, menu = menu && hasWindowFocus())
+                    invalidatePhysicalMotion()
                 },
             )
             }
@@ -310,6 +335,7 @@ class MoonlightStreamActivity : ComponentActivity() {
         prepareDisplay()
         input.registerAttachedDevices()
         inputManager.registerInputDeviceListener(deviceListener, null)
+        invalidatePhysicalMotion()
         companion.attach(
             owner = streamOwner,
             title = getString(R.string.moonlight_title),
@@ -401,6 +427,7 @@ class MoonlightStreamActivity : ComponentActivity() {
     private fun releaseRemoteInputs() {
         engine.setLocalMotionEnabled(streamOwner, false)
         physicalMotion.stop()
+        invalidatePhysicalMotion()
         input.releaseAll()
         keyboard.releaseAll()
         pointer.release()
