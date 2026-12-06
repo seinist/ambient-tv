@@ -1,6 +1,8 @@
 package com.ambient.tv
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.first
@@ -26,4 +28,20 @@ internal suspend fun awaitStartupGuideAdmission(
             if (configured() && idle()) emit(Unit)
         }
     }.buffer(0).first { configured() && idle() }
+}
+
+/** Construct an optional process worker once, only after its registered configuration
+ * flow reports a usable configuration. Its own observers handle later retirement. */
+internal suspend fun startConfiguredProvider(
+    configurationChanges: Flow<Unit>,
+    configured: () -> Boolean,
+    start: () -> Unit,
+) {
+    while (true) {
+        configurationChanges.first { configured() }
+        currentCoroutineContext().ensureActive()
+        if (!configured()) continue
+        start()
+        return
+    }
 }

@@ -16,7 +16,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Only configured, pinned peers are prefetched. No wake or untrusted discovery. */
 @Singleton
@@ -27,13 +29,19 @@ class MoonlightBrowsePreloader @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val started = AtomicBoolean()
+
     fun start() {
+        if (!started.compareAndSet(false, true)) return
+        // Both workers share the exact configured/paired snapshot. Register before reading
+        // configuration and retire both sets of optional jobs when it changes.
+        val configuredHosts = combine(prefs.moonlightConfigurationChanges(), store.trustRevisions) { _, _ ->
+            if (prefs.moonlightEnabled) prefs.moonlightHosts.mapNotNull { host ->
+                store.peerIdentity(host.id)?.let { host to it }
+            } else emptyList()
+        }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, emptyList())
         scope.launch {
-            combine(prefs.changes().onStart { emit(Unit) }, store.trustRevisions) { _, _ ->
-                if (prefs.moonlightEnabled) prefs.moonlightHosts.mapNotNull { host ->
-                    store.peerIdentity(host.id)?.let { host to it }
-                } else emptyList()
-            }.distinctUntilChanged().collectLatest { hosts ->
+            configuredHosts.collectLatest { hosts ->
                 if (hosts.isEmpty()) return@collectLatest
                 // Keep paired hosts fresh without discovery, WOL or VPN side effects.
                 while (true) {
@@ -57,8 +65,10 @@ class MoonlightBrowsePreloader @Inject constructor(
             }
         }
         scope.launch {
-            combine(SharedGameArtworkPriority.demands, store.availabilityRevisions) { demands, revision -> demands to revision }
-                .collectLatest { (demands, _) ->
+            combine(SharedGameArtworkPriority.demands, store.availabilityRevisions, configuredHosts) { demands, revision, hosts ->
+                Triple(demands, revision, hosts)
+            }.collectLatest { (demands, _, hosts) ->
+                    if (hosts.isEmpty()) return@collectLatest
                     coroutineScope {
                         demands.forEachIndexed { index, demand ->
                             val key = when {
@@ -66,7 +76,7 @@ class MoonlightBrowsePreloader @Inject constructor(
                                 demand.fileId.startsWith("search:moonlight:") -> demand.fileId.removePrefix("search:moonlight:")
                                 else -> return@forEachIndexed
                             }
-                            val host = prefs.moonlightHosts.firstOrNull { it.id == key.substringBefore(':') } ?: return@forEachIndexed
+                            val host = hosts.firstOrNull { it.first.id == key.substringBefore(':') }?.first ?: return@forEachIndexed
                             val appId = key.substringAfter(':').toIntOrNull()?.takeIf { it > 0 } ?: return@forEachIndexed
                             launch {
                                 try {

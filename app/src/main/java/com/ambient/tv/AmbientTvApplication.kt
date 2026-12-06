@@ -232,7 +232,12 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         // Clean private abandoned two-pass media after process death. The
         // directory lock prevents another live process losing its source.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-            runBestEffort { com.ambient.tv.ui.player.backend.HdrSceneStorage.initialize(java.io.File(noBackupFilesDir, "hdr-scene")) }
+            // A device that has never used two-pass HDR has no abandoned snapshots.
+            // First actual use initializes and locks the same directory on demand.
+            val directory = java.io.File(noBackupFilesDir, "hdr-scene")
+            if (directory.isDirectory) runBestEffort {
+                com.ambient.tv.ui.player.backend.HdrSceneStorage.initialize(directory)
+            }
         }
         if (BuildConfig.DEBUG || BuildConfig.LOGCAT_DIAGNOSTICS) {
             Timber.plant(Timber.DebugTree())
@@ -268,7 +273,17 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         }
         onlineServiceAvailability.start()
         resumeConnectivityMonitor.start()
-        if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable) moonlightPreloader.get().start()
+        if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable) {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                // Do not construct the trust/catalog/artwork provider graph for an unused
+                // feature. Late enable, pairing and settings restore use the same gate.
+                startConfiguredProvider(
+                    configurationChanges = preferences.moonlightConfigurationChanges(),
+                    configured = { preferences.hasMoonlightHosts },
+                    start = { moonlightPreloader.get().start() },
+                )
+            }
+        }
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             awaitStartupGuideAdmission(
                 configurationChanges = preferences.tvheadendConfigurationChanges(),

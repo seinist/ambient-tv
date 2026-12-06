@@ -1254,6 +1254,17 @@ class AppPreferences @Inject constructor(
             awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
 
+    /** Subscribe before the first read; unrelated preference writes do not wake Moonlight. */
+    internal fun moonlightConfigurationChanges(): kotlinx.coroutines.flow.Flow<Unit> =
+        kotlinx.coroutines.flow.callbackFlow {
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == null || key == "moonlight_enabled" || key == "moonlight_hosts") trySend(Unit)
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            trySend(Unit)
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+
     /** Subscribe before the first read so enable/import cannot race the startup guide gate. */
     internal fun tvheadendConfigurationChanges(): kotlinx.coroutines.flow.Flow<Unit> =
         kotlinx.coroutines.flow.callbackFlow {

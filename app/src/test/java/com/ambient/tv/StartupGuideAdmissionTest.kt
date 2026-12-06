@@ -14,6 +14,43 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StartupGuideAdmissionTest {
+    @Test fun unusedProcessProviderIsNotConstructedUntilConfiguredAndStartsOnce() = runTest {
+        val configured = MutableStateFlow(false)
+        var starts = 0
+        val job = launch { startConfiguredProvider(configured.map { Unit }, { configured.value }) { starts++ } }
+        runCurrent()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(0, starts)
+        configured.value = true
+        runCurrent()
+        assertEquals(1, starts)
+        assertTrue(job.isCompleted)
+        configured.value = false
+        configured.value = true
+        runCurrent()
+        assertEquals(1, starts)
+        assertEquals(0, configured.subscriptionCount.value)
+    }
+
+    @Test fun providerGateRechecksAfterDeliveryAndRetiresOnCancellation() = runTest {
+        val configured = MutableStateFlow(true)
+        var checks = 0
+        var starts = 0
+        val job = launch {
+            startConfiguredProvider(configured.map { Unit }, {
+                if (++checks == 2) configured.value = false
+                configured.value
+            }) { starts++ }
+        }
+        runCurrent()
+        assertEquals(0, starts)
+        assertFalse(job.isCompleted)
+        job.cancelAndJoin()
+        assertEquals(0, configured.subscriptionCount.value)
+        assertEquals(0, starts)
+    }
+
     @Test fun disabledProviderDoesNotPollAndStartsOnlyWhenIdleAfterEnable() = runTest {
         val configured = MutableStateFlow(false)
         val idle = MutableStateFlow(false)
