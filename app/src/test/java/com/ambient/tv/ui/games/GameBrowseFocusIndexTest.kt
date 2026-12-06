@@ -30,4 +30,24 @@ class GameBrowseFocusIndexTest {
         assertEquals(unique[1], gameBrowseFocusedItem(unique, gameBrowsePositionIndex(unique) { it.id }, "second") { it.id })
         assertEquals(null, gameBrowseFocusedItem(unique, null, null) { it.id })
     }
+    @org.junit.Test fun preparedNavigationMatchesLegacyOrderFocusAlphabetAndRatio() {
+        val games = List(1_000) { n ->
+            com.ambient.tv.games.library.GameLibraryBrowseIndexEntry(
+                (n % 993).toString(), "snes", if (n % 7 == 0) "1" else "${('A'.code + n % 26).toChar()}$n",
+                "$n.sfc", false, null, null, if (n % 2 == 0) .55f else 1.4f,
+            )
+        }
+        val prepared = gameBrowseNavigationIndex(games, "snes")
+        org.junit.Assert.assertEquals(games.map { it.fileId }, prepared.ids)
+        org.junit.Assert.assertEquals(gameBrowsePositionIndex(games) { it.fileId }, prepared.positions)
+        org.junit.Assert.assertEquals(gameBrowseAlphabetIndex(games) { com.ambient.tv.games.library.gameIndexLetter(it.title) }, prepared.alphabet)
+        org.junit.Assert.assertEquals(games.map { it.coverAspectRatio }.sorted()[games.size / 2], prepared.previewRatio, 0f)
+        org.junit.Assert.assertEquals(prepared.previewRatio, gameBrowseMedianRatio(games, "snes"), 0f)
+        org.junit.Assert.assertEquals(1.4f, gameBrowseNavigationIndex(emptyList(), "snes").previewRatio, .001f)
+        var cancelled = false
+        try { gameBrowseNavigationIndex(games, "snes") { throw kotlinx.coroutines.CancellationException("obsolete") } }
+        catch (_: kotlinx.coroutines.CancellationException) { cancelled = true }
+        org.junit.Assert.assertTrue(cancelled)
+    }
+
 }

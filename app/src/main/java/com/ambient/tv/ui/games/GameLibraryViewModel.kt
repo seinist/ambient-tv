@@ -89,6 +89,7 @@ data class GameLibraryUiState(
     val localBrowseCards: List<GameLibraryBrowseCard>? = null,
     val localBrowseIndex: List<GameLibraryBrowseIndexEntry>? = null,
     val localBrowseWindow: GameLibraryBrowseWindow? = null,
+    val localBrowseNavigation: GameBrowseNavigationIndex? = null,
 ) {
     val localPresentationGames: List<GameBrowseItem> get() = localBrowseIndex ?: localBrowseCards.orEmpty()
     val presentationGames: List<GameBrowseItem> get() = localBrowseIndex ?: localBrowseCards ?: games
@@ -213,7 +214,7 @@ class GameLibraryViewModel @Inject constructor(
                     loadedGames = null
                     mutable.update {
                         published = it.error == null || (previousReadError != null && it.error == previousReadError)
-                        it.copy(localBrowseCards = emptyList(), localBrowseIndex = null, localBrowseWindow = null,
+                        it.copy(localBrowseCards = emptyList(), localBrowseIndex = null, localBrowseWindow = null, localBrowseNavigation = null,
                             section = request.read.query.section, query = request.read.query.search, ready = true,
                             error = if (published) message else it.error)
                     }
@@ -243,8 +244,24 @@ class GameLibraryViewModel @Inject constructor(
         // covers update in place; the final catalog refresh restores the selected sort.
         val retainOrder = work.progress.value.scanning && sameSelection
         val previous = mutable.value.localPresentationGames
-        val displayCards = snapshot.cards?.let { if (retainOrder) retainGameBrowseOrder(previous, it) else it }
-        val displayIndex = snapshot.index?.let { if (retainOrder) retainGameBrowseOrder(previous, it) else it }
+        // A view-only request reuses the already published order/navigation data.
+        // On catalog revisions, both retention of scan order and O(n) navigation work
+        // run off Main, with cancellation before accepting the next snapshot.
+        val prepared = if (cached != null) {
+            Triple(mutable.value.localBrowseCards, mutable.value.localBrowseIndex,
+                checkNotNull(mutable.value.localBrowseNavigation))
+        } else withContext(Dispatchers.Default) {
+            val context = currentCoroutineContext()
+            val cards = snapshot.cards?.let { if (retainOrder) retainGameBrowseOrder(previous, it) else it }
+            val index = snapshot.index?.let { if (retainOrder) retainGameBrowseOrder(previous, it) else it }
+            Triple(cards, index, gameBrowseNavigationIndex(index ?: cards.orEmpty(), request.read.query.section) {
+                context.ensureActive()
+            })
+        }
+        currentCoroutineContext().ensureActive()
+        if (selection.value?.copy(sort = library.sortKey(), descending = library.sortDescending()) != request.read.query ||
+            library.titleStyle() != request.read.titleStyle) return
+        val (displayCards, displayIndex, navigation) = prepared
         val window = if (snapshot.index == null) null else if (cached != null) {
             checkNotNull(mutable.value.localBrowseWindow)
         } else GameLibraryBrowseWindow(snapshot.initialCards)
@@ -258,6 +275,7 @@ class GameLibraryViewModel @Inject constructor(
         val previousReadError = libraryReadError
         mutable.update { it.copy(
             localBrowseCards = displayCards, localBrowseIndex = displayIndex, localBrowseWindow = window,
+            localBrowseNavigation = navigation,
             section = request.read.query.section, query = request.read.query.search,
             systems = systems, folders = library.folders(), sources = files.sources(),
             view = request.view, gridColumns = request.gridColumns, listRows = request.listRows,

@@ -230,7 +230,9 @@ internal fun GameLibraryViewOptionsPanel(
     CompositionLocalProvider(LocalFilterFocusState provides controls.filterFocus) {
     RightPanelOverlay(onOutsideTap = controls::closeOptions) {
         Box(Modifier.align(Alignment.TopEnd)) {
-            val ratio = remember(state.presentationGames, state.section) { gameLibraryCoverPreviewRatio(state.presentationGames, state.section) }
+            val ratio = remember(state.presentationGames, state.section, state.localBrowseNavigation) {
+                state.localBrowseNavigation?.previewRatio ?: gameLibraryCoverPreviewRatio(state.presentationGames, state.section)
+            }
             ViewOptionsPanel(
                 views = listOf(
                     ViewOption("grid", stringResource(R.string.game_view_cover), ViewPreview.POSTER, ratio),
