@@ -587,24 +587,32 @@ class TvheadendRepository @Inject constructor(
     }
 
     /** Home's small mode=now snapshot is independent of the rolling SQLite guide. */
-    internal suspend fun cachedNowEvents(): List<TvhEpgEvent> = withContext(Dispatchers.IO) {
-        val scope = diskScope()
+    internal suspend fun cachedNowEvents(): List<TvhEpgEvent> = cachedNowEvents(diskScope())
+
+    private suspend fun cachedNowEvents(scope: String): List<TvhEpgEvent> = withContext(Dispatchers.IO) {
+        val epoch = guideEpoch.get()
         if (!currentGuideScope(scope)) return@withContext emptyList()
         val saved = diskCache.read(scope, TvheadendDiskCache.NOW, EVENT_LIST).orEmpty()
-        if (!currentGuideScope(scope)) return@withContext emptyList()
+        if (epoch != guideEpoch.get() || !currentGuideScope(scope)) return@withContext emptyList()
         val now = System.currentTimeMillis() / 1000L
         saved.filter { it.isLive(now) }
     }
 
     /** Read rows and their freshness proof under the same EPG publication mutex. */
-    internal suspend fun cachedBrowseGuide(start: Long, hours: Int, now: Long, channelId: String? = null): Pair<List<TvhEpgEvent>?, Boolean> =
-        epgPersistMutex.withLock {
-            val scope = diskScope()
+    internal suspend fun cachedBrowseGuide(start: Long, hours: Int, now: Long): Pair<List<TvhEpgEvent>?, Boolean> =
+        cachedBrowseGuide(diskScope(), start, hours, now)
+
+    private suspend fun cachedBrowseGuide(scope: String, start: Long, hours: Int, now: Long,
+        channelId: String? = null): Pair<List<TvhEpgEvent>?, Boolean> {
+        val epoch = guideEpoch.get()
+        return epgPersistMutex.withLock {
+            if (epoch != guideEpoch.get() || !currentGuideScope(scope)) return@withLock null to false
             val events = indexedEpgLocked(scope, start, start + hours * 3600L, channelId)
             val fresh = events != null && now in start until (start + hours * 3600L) &&
                 freshGuideWindow(scope, now, now + 1, 15 * 60_000L)
-            if (currentGuideScope(scope)) events to fresh else null to false
+            if (epoch == guideEpoch.get() && currentGuideScope(scope)) events to fresh else null to false
         }
+    }
 
     suspend fun cachedGuideEvents(start: Long, hours: Int): List<TvhEpgEvent>? =
         indexedEpg(diskScope(), start, start + hours * 3600L)
@@ -612,12 +620,12 @@ class TvheadendRepository @Inject constructor(
     suspend fun cachedChannelGuideEvents(channelId: String, start: Long, hours: Int): List<TvhEpgEvent>? {
         val scope = diskScope()
         val now = System.currentTimeMillis() / 1000L
-        val (guide, completeCurrentWindow) = cachedBrowseGuide(start, hours, now, channelId)
+        val (guide, completeCurrentWindow) = cachedBrowseGuide(scope, start, hours, now, channelId)
         if (!currentGuideScope(scope)) return null
         if (completeCurrentWindow || guide.orEmpty().any { it.isLive(now) }) return guide
         // Home may have loaded mode=now before the rolling guide has caught up.
         val current = if (now in start until (start + hours * 3600L))
-            cachedNowEvents().firstOrNull { it.channelUuid == channelId && it.isLive(now) }
+            cachedNowEvents(scope).firstOrNull { it.channelUuid == channelId && it.isLive(System.currentTimeMillis() / 1000L) }
         else null
         if (!currentGuideScope(scope)) return null
         return if (current == null) guide else (listOf(current) + guide.orEmpty()).distinctBy { it.eventId }

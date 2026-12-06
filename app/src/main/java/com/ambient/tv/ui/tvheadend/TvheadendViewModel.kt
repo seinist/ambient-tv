@@ -408,6 +408,7 @@ class TvheadendViewModel @Inject constructor(
             // Only this load's own reads decide whether the view shows stored data. A global
             // "served cache" flag from Home or an earlier read made the status flip back and forth.
             val cacheMarker = requestedRepository.cacheFallbackMarker
+            val homeNowRevision = browseState.homeNowRevision
             suspendResult {
                 var prefetch = requestedRepository.prefetchDashboard(forceRead)
                 val caps = prefetch.capabilities
@@ -498,7 +499,9 @@ class TvheadendViewModel @Inject constructor(
                         snapshots.write(owner, namespace, "capabilities", _uiState.value.capabilities)
                     }
                     browseState.update(dashboard, _uiState.value.capabilities, savedView = servedCache,
-                        completeGuide = isTvheadend && !servedCache && fresh.warnings.none { it.substringBefore(':') == "EPG" })
+                        completeGuideHomeRevision = homeNowRevision.takeIf {
+                            isTvheadend && !servedCache && fresh.warnings.none { it.substringBefore(':') == "EPG" }
+                        })
                     val result = feedback.complete(ticket, OperationFeedback(
                         "refresh:${repository.source.id}", "dashboard",
                         if (dashboard.warnings.isEmpty()) R.string.notice_refresh_done else R.string.feedback_live_partial,
