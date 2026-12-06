@@ -1174,8 +1174,6 @@ fun TvChip(
     iconOnly: Boolean = false,
     leadingContent: (@Composable () -> Unit)? = null,
     textMaxLines: Int = Int.MAX_VALUE,
-    // Retained for source compatibility while migrating older callers; loading is always visible.
-    @Suppress("UNUSED_PARAMETER") loadingOnlyAfterClick: Boolean = false,
     onClick: () -> Unit,
 ) {
     val showLoading = loading

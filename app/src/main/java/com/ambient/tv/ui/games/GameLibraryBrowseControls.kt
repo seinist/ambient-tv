@@ -127,7 +127,7 @@ internal fun GameLibraryHeader(
                 iconOnly = true, selected = searchShown, onClick = onSearch)
             TvChip(text = stringResource(R.string.action_reload), icon = Icons.Filled.Refresh,
                 modifier = Modifier.focusRequester(controls.refreshFocus),
-                iconOnly = true, loading = state.busy, loadingOnlyAfterClick = true, onClick = onRefresh)
+                iconOnly = true, loading = state.busy, onClick = onRefresh)
             ViewOptionsChip(0, modifier = Modifier.focusRequester(controls.optionsFocus),
                 onClick = controls::openOptions)
             if (onSettings != null) TvChip(text = stringResource(R.string.moonlight_open_settings),
