@@ -111,7 +111,11 @@ class PlaybackService : MediaLibraryService() {
     private val carSpotifySelection = CarSpotifySelection()
     private val carSpotifySelected: Boolean get() = carSpotifySelection.active
     private var carSpotifyStartGeneration = -1L
-    private data class PendingSpotifyStart(val request: CarSpotifySelection.Request, val operation: Job)
+    private data class PendingSpotifyStart(
+        val request: CarSpotifySelection.Request,
+        val operation: Job,
+        val selection: CarAudioSelection.Spotify,
+    )
     private var pendingSpotifyStart: PendingSpotifyStart? = null
     private val sponsorSkip = BackgroundSponsorSkipPolicy()
     private var carMusicQueue: List<String> = emptyList()
@@ -506,7 +510,12 @@ class PlaybackService : MediaLibraryService() {
         if (restoredOwner != null) {
             // An accepted Connect command can outlive its HTTP coroutine. Silence that receiver
             // as well; a stale request must never stop a newer confirmed Spotify selection.
-            if (restoredOwner.request.previousActive) spotify.pause() else spotify.stop()
+            if (carCatalog.isCurrentSpotifySelection(restoredOwner.selection)) {
+                if (restoredOwner.request.previousActive) spotify.pause() else spotify.stop()
+            } else {
+                // A retired authorization must never pause/stop a replacement account.
+                carSpotifySelection.clear()
+            }
         }
         val result = carPlaybackResult
         val job = carPlaybackJob
@@ -804,6 +813,7 @@ class PlaybackService : MediaLibraryService() {
                 mediaSession.notifyChildrenChanged(CarAudioIds.RADIO_RECENT, Int.MAX_VALUE, null)
             }
             is CarAudioSelection.Spotify -> {
+                carCatalog.requireSpotifySelection(selection)
                 carSpotifyStartGeneration = BackgroundPlaybackSession.snapshot.value.generation
                 val start = carSpotifySelection.begin()
                 carMusicQueue = emptyList()
@@ -817,18 +827,27 @@ class PlaybackService : MediaLibraryService() {
                     buffering = true,
                 ))
                 val completed = CompletableDeferred<Boolean>()
-                val operation = spotify.playUri(selection.uri) { success -> completed.complete(success) }
-                val pending = PendingSpotifyStart(start, operation)
+                val operation = spotify.playUriForGeneration(selection.uri, generation = selection.owner.requestGeneration) {
+                    success -> completed.complete(success)
+                }
+                val pending = PendingSpotifyStart(start, operation, selection)
                 pendingSpotifyStart = pending
                 try {
-                    if (completed.await()) carSpotifySelection.confirm(start)
-                    else {
-                        carSpotifySelection.rollbackFailed(start)
-                        throw IllegalStateException("Spotify playback could not start")
+                    val success = awaitCarSpotifyStart(operation, completed)
+                    carCatalog.requireSpotifySelection(selection)
+                    if (version != carSelectionVersion) throw CancellationException("Playback selection replaced")
+                    check(success) { "Spotify playback could not start" }
+                    carSpotifySelection.confirm(start)
+                } catch (error: Exception) {
+                    if (carSpotifySelection.rollbackFailed(start)) {
+                        if (!carCatalog.isCurrentSpotifySelection(selection)) carSpotifySelection.clear()
+                        // The outer selection handler does not republish on cancellation.
+                        if (error is CancellationException && !destroying && version == carSelectionVersion) {
+                            if (carSpotifySelected) publishCarSpotify(spotify.playback.value)
+                            else updateSessionState(BackgroundPlaybackSession.snapshot.value)
+                        }
                     }
-                } catch (cancelled: CancellationException) {
-                    carSpotifySelection.rollbackFailed(start)
-                    throw cancelled
+                    throw error
                 } finally {
                     if (pendingSpotifyStart === pending) pendingSpotifyStart = null
                     if (!completed.isCompleted) operation.cancel()

@@ -46,7 +46,7 @@ internal data class CarAudioEntry(
 
 internal sealed interface CarAudioSelection {
     data class Radio(val station: RadioStation, val queue: List<RadioStation>) : CarAudioSelection
-    data class Spotify(val uri: String) : CarAudioSelection
+    data class Spotify(val uri: String, val owner: SpotifyBrowseOwner) : CarAudioSelection
     data class Library(val item: MediaItem, val queue: List<String>, val sourceIdentity: String = "") : CarAudioSelection
     data class Live(val channel: LiveTvChannel, val stream: LiveTvPlaybackSource,
         val queue: List<String>, val system: String,
@@ -94,6 +94,12 @@ internal class CarAudioCatalog @Inject constructor(
 
     private fun spotifyCurrent(owner: SpotifyBrowseOwner, block: () -> Unit = {}): Boolean =
         spotifyEnabled() && spotify.publishBrowseOwner(owner, ::carSpotifyScope, block)
+
+    fun isCurrentSpotifySelection(selection: CarAudioSelection.Spotify): Boolean = spotifyCurrent(selection.owner)
+
+    fun requireSpotifySelection(selection: CarAudioSelection.Spotify) {
+        if (!isCurrentSpotifySelection(selection)) throw CancellationException("Spotify car selection owner changed")
+    }
 
     fun invalidate(parentId: String) {
         pages.remove(parentId)
@@ -419,8 +425,9 @@ internal class CarAudioCatalog @Inject constructor(
             return CarAudioSelection.Radio(station, siblings.ifEmpty { listOf(station) })
         }
         CarAudioIds.spotifyTrackId(id)?.let { trackId ->
-            if (!spotifyEnabled()) return null
-            return CarAudioSelection.Spotify("spotify:track:$trackId")
+            val owner = spotify.captureBrowseOwner(::carSpotifyScope)
+            if (!spotifyCurrent(owner)) return null
+            return CarAudioSelection.Spotify("spotify:track:$trackId", owner)
         }
         CarAudioIds.telegramItemId(id)?.let { (chatId, messageId) ->
             if (!telegramReady()) return null

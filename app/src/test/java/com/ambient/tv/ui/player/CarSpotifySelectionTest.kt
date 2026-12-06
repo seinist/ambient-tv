@@ -1,10 +1,64 @@
 package com.ambient.tv.ui.player
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CarSpotifySelectionTest {
+    @Test fun completedOperationWithoutCallbackReturnsFailure() = runBlocking {
+        val operation = Job().apply { complete() }
+        val result = CompletableDeferred<Boolean>()
+        assertFalse(withTimeout(1_000) { awaitCarSpotifyStart(operation, result) })
+    }
+
+    @Test fun cancellationWithoutCallbackUnblocksSelection() = runBlocking {
+        supervisorScope {
+            val operation = Job()
+            val result = CompletableDeferred<Boolean>()
+            val awaiting = async { awaitCarSpotifyStart(operation, result) }
+            operation.cancel(CancellationException("authorization retired"))
+            val failure = runCatching { withTimeout(1_000) { awaiting.await() } }.exceptionOrNull()
+            assertTrue(failure is CancellationException)
+            assertFalse(failure is kotlinx.coroutines.TimeoutCancellationException)
+        }
+    }
+
+    @Test fun callerCancellationCancelsOnlyItsRepositoryOperation() = runBlocking {
+        supervisorScope {
+            val operation = Job()
+            val other = Job()
+            val result = CompletableDeferred<Boolean>()
+            val entered = CompletableDeferred<Unit>()
+            val awaiting = async {
+                entered.complete(Unit)
+                awaitCarSpotifyStart(operation, result)
+            }
+            entered.await()
+            awaiting.cancel()
+            awaiting.join()
+            assertTrue(operation.isCancelled)
+            assertTrue(other.isActive)
+            other.cancel()
+        }
+    }
+
+    @Test fun reportedSuccessAndFailureRemainAuthoritative() = runBlocking {
+        for (success in listOf(true, false)) {
+            val operation = Job()
+            val result = CompletableDeferred<Boolean>()
+            result.complete(success)
+            operation.complete()
+            org.junit.Assert.assertEquals(success, awaitCarSpotifyStart(operation, result))
+        }
+    }
+
     @Test fun failedFirstStartRestoresBackgroundPlaybackOwner() {
         val selection = CarSpotifySelection()
         val request = selection.begin()

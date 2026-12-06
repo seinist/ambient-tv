@@ -1,5 +1,9 @@
 package com.ambient.tv.ui.player
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+
 /**
  * A Spotify start from Android Auto completes asynchronously. Only its still-current
  * selection may restore the previous media-session owner when the start fails.
@@ -37,5 +41,24 @@ internal class CarSpotifySelection {
         confirmed = request.previousActive
         generation++
         return true
+    }
+}
+
+/**
+ * A repository start runs in a separate scope. Account retirement or a cancelled start
+ * can terminate the Job without invoking its result callback. Never strand the media
+ * session waiting for that callback, and cancel only this start when its caller leaves.
+ */
+internal suspend fun awaitCarSpotifyStart(operation: Job, result: CompletableDeferred<Boolean>): Boolean {
+    val completion = operation.invokeOnCompletion { cause ->
+        if (cause == null) result.complete(false) else result.completeExceptionally(cause)
+    }
+    try {
+        return result.await()
+    } catch (cancelled: CancellationException) {
+        operation.cancel()
+        throw cancelled
+    } finally {
+        completion.dispose()
     }
 }
