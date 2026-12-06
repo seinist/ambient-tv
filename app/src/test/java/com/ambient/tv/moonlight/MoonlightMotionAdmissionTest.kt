@@ -3,6 +3,9 @@ package com.ambient.tv.moonlight
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -56,5 +59,34 @@ class MoonlightMotionAdmissionTest {
         job.cancelAndJoin()
         advanceTimeBy(10_000)
         assertEquals(1, refreshes)
+    }
+
+    @Test fun ownershipEventsWakeOnlyTheCurrentDemand() = runTest {
+        val local = MutableStateFlow(0L)
+        val native = MutableStateFlow(0L)
+        var allowed = false
+        var refreshes = 0
+        var stops = 0
+        val collector = launch {
+            combine(local, native) { _, _ -> Unit }.collectLatest {
+                reconcileMoonlightMotion({ allowed }, { refreshes++; false }, { stops++ })
+            }
+        }
+        runCurrent()
+        assertEquals(1, stops)
+        allowed = true
+        local.value++
+        runCurrent()
+        assertEquals(1, refreshes)
+        native.value++
+        runCurrent()
+        assertEquals(2, refreshes)
+        advanceTimeBy(10_000)
+        assertEquals(2, refreshes)
+        allowed = false
+        local.value++
+        runCurrent()
+        assertEquals(2, stops)
+        collector.cancelAndJoin()
     }
 }
