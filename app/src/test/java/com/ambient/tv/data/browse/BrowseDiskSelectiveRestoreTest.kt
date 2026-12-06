@@ -41,6 +41,18 @@ class BrowseDiskSelectiveRestoreTest {
         assertEquals(mapOf("row:0" to "ab", "row:1" to "{}"), disk.readKeys("a", wanted))
     }
 
+    @Test fun prefixAndLaterExactBatchReturnEachMultipartKeyOnce() = runBlocking {
+        seed(
+            Entry("a", "preview:x", "b", part = 1),
+            Entry("a", "preview:x", "a"),
+            Entry("a", "row:200", "late"),
+        )
+        // preview:x matches the first batch's prefix and is also in a later exact-key batch.
+        val keys = (0..200).mapTo(linkedSetOf()) { "row:$it" } + "preview:x"
+        assertEquals(mapOf("preview:x" to "ab", "row:200" to "late"),
+            disk.readMatching("a", keys, listOf("preview:")))
+    }
+
     @Test fun homeRestoreUsesPreviewOrOfflineFallbackAndFullReadKeepsFreshData() = runBlocking {
         val sections = listOf("small", "legacy").map { LibrarySection(it, it, "movie", null, null) }
         seed(

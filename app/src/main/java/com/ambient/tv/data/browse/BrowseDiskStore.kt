@@ -157,9 +157,13 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                     "entries", arrayOf("key", "payload"), where, arguments.toTypedArray(),
                     null, null, "stamp DESC, key, part ASC",
                 ).use { cursor ->
+                    // Every part of a key comes from one query. A key that an earlier batch's
+                    // prefix already returned must not be appended a second time.
+                    val complete = parts.keys.toHashSet()
                     while (cursor.moveToNext()) {
                         currentCoroutineContext().ensureActive()
-                        parts.getOrPut(cursor.getString(0)) { StringBuilder() }.append(cursor.getString(1))
+                        val key = cursor.getString(0)
+                        if (key !in complete) parts.getOrPut(key) { StringBuilder() }.append(cursor.getString(1))
                     }
                 }
             }
