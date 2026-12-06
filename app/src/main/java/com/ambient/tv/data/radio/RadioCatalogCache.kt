@@ -44,6 +44,30 @@ internal fun radioSearchCacheKey(
     return "stations:$hash"
 }
 
+/** Exact normalized outbound arguments, length framed to avoid delimiter ambiguity.
+ * Separate from the historical on-disk key; no stored catalogue migration.
+ */
+internal fun radioSearchFlightKey(
+    query: String?, countryCode: String?, language: String?, tag: String?,
+    offset: Int, limit: Int, order: String, reverse: Boolean,
+): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    for (value in listOf(query, countryCode, language, tag, offset.toString(), limit.toString(), order, reverse.toString())) {
+        val bytes = value?.toByteArray(Charsets.UTF_8)
+        val length = bytes?.size ?: -1
+        for (shift in 24 downTo 0 step 8) digest.update((length ushr shift).toByte())
+        if (bytes != null) digest.update(bytes)
+    }
+    val hex = "0123456789abcdef"
+    return buildString(73) {
+        append("stations:")
+        for (byte in digest.digest()) {
+            val value = byte.toInt() and 255
+            append(hex[value ushr 4]); append(hex[value and 15])
+        }
+    }
+}
+
 /** Radio Browser URLs can carry stream tokens; only display metadata is persisted to the shared browse DB. */
 internal fun RadioStation.radioCatalogDisplayOnly(): RadioStation = copy(
     streamUrl = "",

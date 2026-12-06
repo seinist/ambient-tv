@@ -7,6 +7,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -57,7 +58,12 @@ class RadioBrowserRepository internal constructor(
         val name: String?, val countryCode: String?, val language: String?, val tag: String?,
         val offset: Int, val limit: Int, val order: String, val reverse: Boolean,
     ) {
-        val key: String get() = radioSearchCacheKey(
+        val key: String = radioSearchCacheKey(
+            name, countryCode, language, tag, offset, limit, order, reverse,
+        )
+        // Persisted keys historically fold case; flight equivalence is stricter:
+        // do not assume two differently cased server queries have equal answers.
+        val flightKey: String = radioSearchFlightKey(
             name, countryCode, language, tag, offset, limit, order, reverse,
         )
         val ttlMs: Long get() = if (!name.isNullOrBlank()) RADIO_SEARCH_TTL_MS else RADIO_STATION_TTL_MS
@@ -68,7 +74,7 @@ class RadioBrowserRepository internal constructor(
         offset: Int, limit: Int, order: String, reverse: Boolean,
     ) = StationQuery(
         query?.trim()?.takeIf(String::isNotBlank),
-        countryCode?.trim()?.uppercase()?.takeIf(String::isNotBlank),
+        countryCode?.trim()?.uppercase(Locale.ROOT)?.takeIf(String::isNotBlank),
         language?.trim()?.takeIf(String::isNotBlank),
         tag?.trim()?.takeIf(String::isNotBlank),
         offset.coerceAtLeast(0), limit.coerceIn(1, 500), order, reverse,
@@ -105,7 +111,7 @@ class RadioBrowserRepository internal constructor(
         val saved = access?.stations(p.key, p.ttlMs)
         if (saved?.fresh == true && !forceRefresh) return saved.value
         return try {
-            catalogLoad(access, p.key, priority) {
+            catalogLoad(access, p.flightKey, priority) {
                 val dtos = api.searchStations(
                     name = p.name, countryCode = p.countryCode, language = p.language, tag = p.tag,
                     order = p.order, reverse = p.reverse, offset = p.offset, limit = p.limit,
@@ -139,7 +145,7 @@ class RadioBrowserRepository internal constructor(
         priority: BrowseLoadPriority = BrowseLoadPriority.VISIBLE): List<RadioFacet> {
         val count = limit.coerceIn(1, 200)
         return fetchFacets("countries:$count", forceRefresh, priority) {
-            api.countryCodes(limit = count).toFacets { it.trim().uppercase() }
+            api.countryCodes(limit = count).toFacets { it.trim().uppercase(Locale.ROOT) }
         }
     }
 

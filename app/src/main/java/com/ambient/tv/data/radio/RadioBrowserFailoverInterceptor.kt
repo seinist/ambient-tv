@@ -4,27 +4,9 @@ import com.ambient.tv.data.browse.OnlineServiceAvailability
 import com.ambient.tv.data.browse.OnlineServiceReports
 import okhttp3.Interceptor
 import okhttp3.Response
-import okhttp3.Request
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/** Only known read-only catalogue endpoints may be replayed on another mirror.
- * In particular, /json/url/{uuid} is a GET that increments the station click count.
- */
-internal fun radioBrowserReplayable(request: Request): Boolean {
-    if (request.method != "GET") return false
-    val segments = request.url.pathSegments
-    return when {
-        segments.size == 2 && segments[0] == "json" ->
-            segments[1] in setOf("countrycodes", "languages", "tags")
-        segments.size == 3 && segments[0] == "json" && segments[1] == "stations" ->
-            segments[2] == "search"
-        segments.size == 4 && segments[0] == "json" && segments[1] == "stations" ->
-            segments[2] == "topclick" || segments[2] == "byuuid"
-        else -> false
-    }
-}
 
 @Singleton
 class RadioBrowserFailoverInterceptor internal constructor(

@@ -11,8 +11,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import okhttp3.Interceptor
-import okhttp3.Call
-import com.ambient.tv.data.radio.radioBrowserReplayable
+import com.ambient.tv.data.radio.radioBrowserCallFactory
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -62,31 +61,11 @@ object RadioBrowserModule {
     fun provideRadioBrowserRetrofit(
         @RadioBrowserClient client: OkHttpClient,
         json: Json,
-    ): Retrofit {
-        // The URL-resolution GET also counts a click. A failed response may still
-        // have reached the server; do not retry it on another route or follow redirects.
-        // The derived client shares dispatcher/pool, but not the replay policy.
-        val oneAttempt = client.newBuilder()
-            .retryOnConnectionFailure(false)
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .addNetworkInterceptor { chain ->
-                val response = chain.proceed(chain.request())
-                // OkHttp can automatically replay a 503 with Retry-After: 0 even
-                // when connection retries are disabled. Keep the error, not the replay.
-                if (response.code == 503 && response.header("Retry-After") == "0")
-                    response.newBuilder().removeHeader("Retry-After").build()
-                else response
-            }
-            .build()
-        return Retrofit.Builder()
-            .baseUrl(RADIO_BROWSER_BASE_URL)
-            .callFactory(Call.Factory { request ->
-                (if (radioBrowserReplayable(request)) client else oneAttempt).newCall(request)
-            })
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
-            .build()
-    }
+    ): Retrofit = Retrofit.Builder()
+        .baseUrl(RADIO_BROWSER_BASE_URL)
+        .callFactory(radioBrowserCallFactory(client))
+        .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+        .build()
 
     @Provides
     @Singleton
