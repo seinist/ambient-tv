@@ -105,6 +105,13 @@ class MoonlightStreamEngine @Inject constructor(
     val status: StateFlow<MoonlightStreamStatus> = mutable.asStateFlow()
     private val mutableRumble = MutableSharedFlow<MoonlightRumble>(extraBufferCapacity = 16)
     val rumbleEvents = mutableRumble.asSharedFlow()
+
+    // A conflated revision, not a sensor sample stream. Only demand/ownership
+    // changes publish; ordinary button/axis packets and motion samples do not.
+    private val mutableLocalMotionRevision = MutableStateFlow(0L)
+    val localMotionRevision: StateFlow<Long> = mutableLocalMotionRevision.asStateFlow()
+    // All callers hold lock, so concurrent native/UI invalidations cannot be lost.
+    private fun invalidateLocalMotionLocked() { mutableLocalMotionRevision.value++ }
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var active: Active? = null
     private var localControllerMask = 0
@@ -133,6 +140,7 @@ class MoonlightStreamEngine @Inject constructor(
             Active(revision.incrementAndGet(), owner, hostId, appId, valid).also {
                 active = it
                 mutable.value = MoonlightStreamStatus(MoonlightStreamPhase.CONNECTING, owner = owner, generation = it.generation)
+                invalidateLocalMotionLocked()
             }
         }
         com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream start generation=${session.generation} app=$appId ${valid.width}x${valid.height}@${valid.fps} resumeOnly=$resumeOnly safeDecoder=$safeDecoder")
@@ -280,6 +288,7 @@ class MoonlightStreamEngine @Inject constructor(
         synchronized(lock) {
             if (active !== session || session.stopIssued) return
             session.cancelled = true
+            invalidateLocalMotionLocked()
             session.audioFocusIntent.retire()
             session.clipboardConsent.request(false)
             session.inputMailbox.close()
@@ -489,12 +498,16 @@ class MoonlightStreamEngine @Inject constructor(
             }
             removed.forEach { resetMotionPort(owner, it) }
             val frame = padFrame(owner) {
+                val previousMask = localControllerMask
+                val previousCapabilities = localCaps[port.toInt()]
                 localControllerMask = mask.toInt() and 0xF
                 localCaps.keys.retainAll((0..3).filter { localControllerMask and (1 shl it) != 0 }.toSet())
                 if (localControllerMask and (1 shl port.toInt()) != 0) {
                     if (localCaps.put(port.toInt(), capabilities) != capabilities)
                         active?.let { it.advertisedControllerMask = it.advertisedControllerMask and (1 shl port.toInt()).inv() }
                 }
+                if (previousMask != localControllerMask || previousCapabilities != localCaps[port.toInt()])
+                    invalidateLocalMotionLocked()
             }
             sendArrivals(frame)
             runBestEffort {
@@ -524,6 +537,7 @@ class MoonlightStreamEngine @Inject constructor(
                     pendingMotion.keys.removeAll { it.first == port }
                     motionTimers.keys.removeAll { it.first == port }
                 }
+                if (changed) invalidateLocalMotionLocked()
             }
             sendArrivals(frame)
             if (!enabled) runBestEffort {
@@ -665,6 +679,7 @@ class MoonlightStreamEngine @Inject constructor(
             if (active?.owner !== owner || localMotionEnabled == enabled) return
             localMotionEnabled = enabled
             localMotionEpoch++
+            invalidateLocalMotionLocked()
             if (enabled) emptyList() else (0..3).filter {
                 localControllerMask and (1 shl it) != 0 && it !in remoteControllerPorts
             }
@@ -892,6 +907,7 @@ class MoonlightStreamEngine @Inject constructor(
             val wasCancelled = synchronized(lock) {
                 if (active !== session) return
                 session.started = true
+                invalidateLocalMotionLocked()
                 if (!session.cancelled) {
                     val clipboardSupported = runCatching { MoonBridge.ambientClipboardSupported() }.getOrDefault(false)
                     mutable.value = mutable.value.copy(phase = MoonlightStreamPhase.STREAMING,
@@ -940,6 +956,7 @@ class MoonlightStreamEngine @Inject constructor(
             val port = controllerNumber.toInt()
             if (port !in 0..3 || motionType !in setOf(MoonBridge.LI_MOTION_TYPE_ACCEL, MoonBridge.LI_MOTION_TYPE_GYRO)) return
             enqueueInput(session.owner) {
+                if (!isOwned(session)) return@enqueueInput
                 val rate = (reportRateHz.toInt() and 0xffff).coerceIn(0, 120)
                 val key = port to motionType
                 if (rate == 0 && motionType == MoonBridge.LI_MOTION_TYPE_GYRO)
@@ -948,7 +965,10 @@ class MoonlightStreamEngine @Inject constructor(
                     if (!isOwned(session) || desiredControllerMask() and (1 shl port) == 0) return@enqueueInput
                     motionTimers.remove(key)
                     if (rate == 0) pendingMotion.remove(key)
+                    val previousRate = motionRequests[key]?.first ?: 0
                     motionRequests[key] = rate to 0L
+                    if (previousRate != rate && port !in remoteControllerPorts)
+                        invalidateLocalMotionLocked()
                 }
                 if (rate > 0) flushMotion(session, key)
             }
@@ -1123,6 +1143,7 @@ class MoonlightStreamEngine @Inject constructor(
             remoteControllerPorts.clear()
             localCaps.clear(); remoteCaps.clear()
             active = null
+            invalidateLocalMotionLocked()
             com.ambient.tv.diagnostics.DiagnosticLog.info("moonlight", "Stream generation=${session.generation}: stopped")
             mutable.value = mutable.value.copy(
                 phase = if (mutable.value.phase == MoonlightStreamPhase.FAILED)
