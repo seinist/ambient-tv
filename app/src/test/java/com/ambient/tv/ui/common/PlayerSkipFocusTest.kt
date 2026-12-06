@@ -92,6 +92,9 @@ class PlayerSkipFocusTest {
     @Test fun disabledNextIsSkippedOnceFocusMovedOn() {
         val fixture = mount()
         rule.runOnIdle { fixture.play.requestFocus() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("play").assertIsFocused()
+        rule.onNodeWithTag("next").assertIsNotFocused()
         rule.runOnIdle { fixture.nextEnabled = false }
         rule.waitForIdle()
         rule.onNodeWithTag("next").assertIsNotFocused().assertIsNotEnabled()
