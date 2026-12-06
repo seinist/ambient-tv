@@ -68,12 +68,12 @@ Status vocabulary: OPEN; IMPLEMENTED (commit and active path); HOST-TESTED; CI-V
 | F01 | P03 | OPEN — source observation | Not started |
 | F02 | P03 | OPEN — source observation | Not started |
 | F03 | P03 | OPEN — source observation | Not started |
-| F04 | P01/P02 | OPEN — source observation | Not started |
+| F04 | P01/P02 | IMPLEMENTED; isolated HOST-TESTED (agent report); CI/device OPEN | 7e42874e + 08db6b5f |
 | F05 | P07 | OPEN — source observation | Not started |
-| F06 | P06 | OPEN — source observation | Not started |
+| F06 | P06 | IMPLEMENTED; isolated HOST-TESTED (agent report); CI/device OPEN | 7fed7fe2 + bb067eae |
 | F07 | P07/P08 | IMPLEMENTED; HOST-TESTED (selection algorithm); device/CI OPEN | dea67812 + f8143978; see batch below |
 | F08 | P11 | OPEN — source observation | Not started |
-| F09 | P02/P06/P07 | OPEN — source observation | Not started |
+| F09 | P02/P06/P07 | PARTIAL — VLC track presence implemented; shared telemetry OPEN | 6a6f9bb3; see agent report |
 
 | Package | Owner role | Initial status |
 |---|---|---|
@@ -118,15 +118,15 @@ GitHub compare plus recursive Git tree blob identity (not patch-level or active-
 
 | Prior PR | Merge/head ancestry | Changed paths identical / different / missing at audit pin |
 |---|---|---|
-| #583 | Merge commit ancestor; original head diverged | Detailed inherited-task exercise open |
+| #583 | Merge commit ancestor; original head diverged | 1244 / 184 / 1 (1429) |
 | #594 | Reported merged; reported merge commit diverged | 487 / 101 / 1 (589) |
 | #613 | Closed unmerged; head diverged | 261 / 43 / 0 (304) |
 | #642 | Closed unmerged; head diverged | 188 / 78 / 0 (266) |
 | #644 | Closed unmerged; head diverged | 74 / 33 / 0 (107) |
-| #494 | Merge commit ancestor; original head diverged | Detailed inherited-task exercise open |
-| #565 | Head and merge commit ancestors | Detailed inherited-task exercise open |
+| #494 | Merge commit ancestor; original head diverged | 168 / 81 / 0 (249) |
+| #565 | Head and merge commit ancestors | 11 / 31 / 0 (42) |
 | #574 | Reported merged; reported merge commit diverged | 35 / 31 / 0 (66) |
-| #766 | Merge commit identical to audit pin | Detailed inherited-task exercise open |
+| #766 | Merge commit identical to audit pin | 14 / 0 / 0 (14) |
 
 #594's missing path is .github/workflows/core-pin-audit.yml; verify replacement policy/coverage. Differing files and inherited tasks remain open pending semantic comparison and active-path tests. Identical blobs establish source presence only. Do not replay old branches.
 
@@ -150,3 +150,16 @@ Local attempt: `git ls-remote https://github.com/seinist/ambient-tv.git HEAD` fa
 - Host execution: kotlinc compiled helper blob `b99a6c5463c01c0997396ac576c5c1b87b82d9f5` (verified by git hash-object) and standalone differential harness. 880 cases (11 sizes including 255/256/257, 16 seeds, five limits), cutoff ties, zero consumption, negative limit passed. Repository JUnit coverage added; full Android/JUnit integration not run locally.
 - Exploratory host timings (microseconds/op; seven alternating pairs, median, warmed JVM, synthetic mixed-case Unicode titles; full stable sort vs bounded helper only, not Android or end-to-end search): 30: 2.02/2.24; 60: 4.57/5.03; 100: 9.46/9.91; 1,000: 170.71/51.46; 10,000: 3925.98/359.54; 100,000 stress: 52735.49/2709.17. Small cases show modest helper overhead; actual production now avoids full result hydration. No calibrated A/A noise or physical performance acceptance claimed. Keep V04/V08/V09/V14 open.
 - Self-audit: exact case-insensitive comparator and encounter-order ties preserved, no changes to source selection/account identity; #532's SearchViewModel patch touches provider/module availability, not cachedMoonlightResults. Removed redundant result copy in follow-up. Independent review, exact-SHA Android CI, actual catalog distribution and physical measurements remain open.
+
+
+### P00 lineage correction and initial cross-agent evidence
+
+The actual integration commit [9bcbebcc](https://github.com/seinist/ambient-tv/commit/9bcbebccad212f663fa37a7bf3a9c86b8d16d594) explicitly consolidates #594, #613, #642 and #644 into #583. This explains their differing ancestry; do not treat them as simply missing because the original PRs are closed without merge. Its message also explicitly excludes full final catalog CI and physical qualification. All nine prior PRs now have source-identity counts above; differing paths still need semantic and exercised-path review by the respective owners.
+
+The only missing path in #583/#594, core-pin-audit.yml, was removed by [aa251f3e](https://github.com/seinist/ambient-tv/commit/aa251f3e7f16f1a0a1b27aefc09b5d6e7b900886), "Remove obsolete and duplicate GitHub Actions checks." The manual command remains in build.sh (cores-audit), scripts/update_cores.py (--audit-pins) and source-policy tests. The removed workflow performed upstream pin checks and uploaded logs; its full remote audit coverage is not equivalent to local policy tests. Preserve owner workflow decision; record any required pin verification separately.
+
+Agent-reported interim evidence (not independent coordinator test execution):
+- F04: 7e42874e + 08db6b5f, revision-driven cancellable quiet windows for Home partial/final/TV, 160 ms quiet + 1 s maximum wait; isolated Kotlin/coroutine smoke tests passed. P01 continues admission/fairness audit.
+- F06: 7fed7fe2 + bb067eae, lifecycle-scoped VLC geometry events with stable-format 500 ms fallback and three 250 ms change samples; generation guard, 54 isolated Kotlin assertions. Device recovery/latency remains open.
+- F09 VLC slice: 6a6f9bb3, one audio/native track read instead of two per snapshot, one video read, shared panel decision, no native reads when blocked; agent reports 768 isolated assertions. Shared renderer/watchdog/OSD telemetry audit remains open.
+- See [PR discussion](https://github.com/seinist/ambient-tv/pull/769) for claims, exact tests and evidence. These are not closure decisions.
