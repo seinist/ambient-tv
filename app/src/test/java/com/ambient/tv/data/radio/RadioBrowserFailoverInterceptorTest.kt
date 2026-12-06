@@ -348,6 +348,54 @@ class RadioBrowserFailoverInterceptorTest {
         }
     }
 
+    @Test fun clickEndpointIsNeverReplayedAcrossMirrors() {
+        for (status in listOf(408, 429, 500, 503)) {
+            val attempts = AtomicInteger()
+            val pool = pool()
+            val reports = reports()
+            val client = client(pool, reports) { chain ->
+                attempts.incrementAndGet()
+                response(chain, status, TrackedBody())
+            }
+            val click = request().newBuilder()
+                .url("https://de1.api.radio-browser.info/json/url/station-id").build()
+            client.newCall(click).execute().use { assertEquals(status, it.code) }
+            assertEquals(1, attempts.get())
+            assertTrue(reports.state.value.failed.isEmpty())
+        }
+    }
+
+    @Test fun ambiguousClickIoFailureDoesNotReplayOrInvalidateTheWorkingMirror() {
+        val attempts = AtomicInteger()
+        val pool = pool()
+        pool.markSuccessful(FALLBACK)
+        val reports = reports()
+        reports.succeeded(reports.begin("radio"))
+        val failure = ConnectException("Click outcome unknown")
+        val client = client(pool, reports) {
+            attempts.incrementAndGet()
+            throw failure
+        }
+        val click = request().newBuilder()
+            .url("https://de1.api.radio-browser.info/json/url/station-id").build()
+        assertSame(failure, runCatching { client.newCall(click).execute() }.exceptionOrNull())
+        assertEquals(1, attempts.get())
+        assertEquals(FALLBACK, pool.hosts().first())
+        assertEquals(setOf("radio"), reports.state.value.reachable)
+    }
+
+    @Test fun onlyExplicitReadOnlyRoutesAllowReplay() {
+        val base = "https://de1.api.radio-browser.info/"
+        for (path in listOf("json/stations/search", "json/stations/topclick/10",
+            "json/stations/byuuid/abc", "json/countrycodes", "json/languages", "json/tags")) {
+            assertTrue(path, radioBrowserReplayable(Request.Builder().url(base + path).build()))
+        }
+        for (path in listOf("json/url/abc", "json/vote/abc", "json/stations/add",
+            "json/stations/search/extra", "json/unknown")) {
+            assertFalse(path, radioBrowserReplayable(Request.Builder().url(base + path).build()))
+        }
+    }
+
     private fun reports() = OnlineServiceReports().apply {
         networkChanged("ethernet", InternetReachability.AVAILABLE)
     }
