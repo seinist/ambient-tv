@@ -83,6 +83,32 @@ class YouTubeRendererSwitchTest {
         assertEquals(1280 to 720, start.resolve(null))
     }
 
+    @Test fun initialRendererPlanRequiresMatchingPolicyAndGeometry() {
+        val plan = com.ambient.tv.youtube.YouTubeInitialRendererPlan("mpv", 3L, 1920)
+        assertTrue(plan.validFor(3L, 1920))
+        assertFalse(plan.validFor(4L, 1920))
+        assertFalse(plan.validFor(3L, 1280))
+        assertFalse(plan.copy(policyVersion = -1L).validFor(-1L, 1920))
+        assertTrue(plan.copy(sourceWidth = null).validFor(3L, null))
+    }
+
+    @Test fun rendererPolicyVersionIgnoresUnrelatedChangesAndTracksProfileEdits() {
+        val prefs = com.ambient.tv.data.local.AppPreferences(com.ambient.tv.data.local.memoryPreferences())
+        val first = prefs.rendererPolicyVersion()
+        assertEquals(first, prefs.rendererPolicyVersion())
+        prefs.youtubeAutoplayNextEnabled = !prefs.youtubeAutoplayNextEnabled
+        assertEquals(first, prefs.rendererPolicyVersion())
+        prefs.playbackBackendKey = "vlc"
+        val backend = prefs.rendererPolicyVersion()
+        assertTrue(backend > first)
+        prefs.resolutionVideoProfiles = mapOf("width:1920" to com.ambient.tv.data.local.ResolutionVideoProfile("mpv"))
+        val width = prefs.rendererPolicyVersion()
+        assertTrue(width > backend)
+        assertEquals(width, prefs.rendererPolicyVersion())
+        prefs.resolutionVideoProfiles = emptyMap()
+        assertTrue(prefs.rendererPolicyVersion() > width)
+    }
+
     @Test fun runtimeRendererProfileOnlyReconcilesUnresolvedOrDifferentWidth() {
         assertFalse(com.ambient.tv.ui.youtube.youtubeNeedsRuntimeRendererProfile(1920, 1920, false))
         assertTrue(com.ambient.tv.ui.youtube.youtubeNeedsRuntimeRendererProfile(null, 1920, false))
