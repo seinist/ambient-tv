@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +58,7 @@ internal class BrowseLoadGate(
     private var lowerPriorityActive = 0
 
     suspend fun <T> withPermit(priority: () -> BrowseLoadPriority, block: suspend (BrowseLoadPriority) -> T): T {
+        currentCoroutineContext().ensureActive()
         val waiter = Waiter(priority, nowMs())
         mutex.withLock {
             pending += waiter
@@ -64,6 +66,9 @@ internal class BrowseLoadGate(
         }
         try {
             waiter.ready.await()
+            // An already-completed deferred does not necessarily suspend or check
+            // cancellation. A retired caller must release, not consume, its permit.
+            currentCoroutineContext().ensureActive()
             return block(waiter.grantedPriority)
         } finally {
             // A cancelled request must not strand a permit, even if it was cancelled immediately
@@ -178,6 +183,7 @@ internal class BrowseLoadScheduler(
         block: suspend () -> T,
     ): T {
         require(key.isNotBlank())
+        currentCoroutineContext().ensureActive()
         // Retain request-local context without inheriting the caller's Main dispatcher.
         // Provider work and large response parsing must not block Compose grid navigation.
         val callerContext = currentCoroutineContext().minusKey(Job)

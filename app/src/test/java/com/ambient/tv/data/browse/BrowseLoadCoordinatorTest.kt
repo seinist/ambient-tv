@@ -6,6 +6,10 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +19,47 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class BrowseLoadCoordinatorTest {
+    @Test fun retiredCallerCannotConsumeAnImmediatelyGrantedPermit() = runBlocking {
+        for (priority in BrowseLoadPriority.entries) {
+            for (cancelBeforeAdmission in listOf(false, true)) {
+                val gate = BrowseLoadGate(limit = 1)
+                var executed = false
+                val request = launch(start = CoroutineStart.UNDISPATCHED) {
+                    val owner = currentCoroutineContext().job
+                    if (cancelBeforeAdmission) owner.cancel()
+                    gate.withPermit({
+                        // Model retirement while the permit is granted without suspension.
+                        if (!cancelBeforeAdmission) owner.cancel()
+                        priority
+                    }) { executed = true }
+                }
+                request.join()
+                org.junit.Assert.assertTrue(request.isCancelled)
+                org.junit.Assert.assertFalse(executed)
+                assertEquals(42, withTimeout(2_000) {
+                    gate.withPermit({ BrowseLoadPriority.VISIBLE }) { 42 }
+                })
+                assertEquals(43, withTimeout(2_000) {
+                    gate.withPermit({ BrowseLoadPriority.HOME }) { 43 }
+                })
+            }
+        }
+    }
+
+    @Test fun retiredConsumerCannotRegisterAProviderFlight() = runBlocking {
+        val scheduler = BrowseLoadScheduler()
+        val calls = AtomicInteger()
+        val request = launch(start = CoroutineStart.UNDISPATCHED) {
+            currentCoroutineContext().cancel()
+            scheduler.load("retired", BrowseLoadPriority.VISIBLE) { calls.incrementAndGet() }
+        }
+        request.join()
+        org.junit.Assert.assertTrue(request.isCancelled)
+        assertEquals(0, calls.get())
+        assertEquals(0, scheduler.inFlightCount)
+        assertEquals(1, scheduler.load("retired", BrowseLoadPriority.VISIBLE) { calls.incrementAndGet() })
+    }
+
     @Test fun aDepartingViewDoesNotCancelOtherWaiters() = runBlocking {
         val scheduler = BrowseLoadScheduler()
         val started = CompletableDeferred<Unit>()
