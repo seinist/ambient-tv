@@ -153,7 +153,7 @@ class GameLibraryViewModel @Inject constructor(
         libraryReadError = null
         updateScan { it.copy(error = gameOperationError(context, error, fallback)) }
     }
-    private var browse: Job? = null
+    private val pickerRequests = GameFolderPickerRequests(viewModelScope)
     // Reloads may finish after an import/scan failed. Only the read collector owns clearing
     // its own error; successful catalog refreshes must not erase operation feedback.
     private var libraryReadError: String? = null
@@ -769,42 +769,50 @@ class GameLibraryViewModel @Inject constructor(
         return true
     }
     fun closePicker() {
-        browse?.cancel()
+        pickerRequests.cancel()
         mutable.update { it.copy(selectedSource = null, browsedPaths = emptyList(),
             directoryEntries = emptyList(), browsing = false, error = null) }
     }
-    private fun browseAt(source: FileSource, path: String) {
-        browse?.cancel()
-        browse = viewModelScope.launch {
+
+    private fun browseAt(source: FileSource, path: String, wakeFirst: Boolean = false) {
+        pickerRequests.replace(onFinished = { mutable.update { it.copy(browsing = false) } }) { owns ->
             mutable.update { it.copy(browsing = true, error = null) }
+            var waking = wakeFirst
             try {
-                val items = withContext(Dispatchers.IO) {
-                    access.list(source, path, 300) { false }
+                if (waking) {
+                    val awake = library.wakeSource(source.id)
+                    currentCoroutineContext().ensureActive()
+                    if (!owns() || !awake) return@replace
+                    waking = false
                 }
+                // FileAccess already performs interruptible IO. The final lambda is a
+                // file filter (not cancellation); retain the directory-only listing.
+                val items = access.list(source, path, 300) { false }
+                currentCoroutineContext().ensureActive()
+                if (!owns()) return@replace
                 libraryReadError = null
                 mutable.update { it.copy(directoryEntries = items.entries.filter(FileEntry::directory),
                     error = if (items.more) context.getString(R.string.game_folder_more) else null) }
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) {
-                val message = gameOperationError(context, error, FilesViewModel.errorMessage(error))
-                libraryReadError = null
-                mutable.update { it.copy(error = message, directoryEntries = emptyList()) }
+                currentCoroutineContext().ensureActive()
+                if (!owns()) return@replace
+                if (waking) showError(error, R.string.files_wake_timeout)
+                else {
+                    val message = gameOperationError(context, error, FilesViewModel.errorMessage(error))
+                    libraryReadError = null
+                    mutable.update { it.copy(error = message, directoryEntries = emptyList()) }
+                }
             }
-            finally { mutable.update { it.copy(browsing = false) } }
         }
     }
 
     fun wakeCurrentSource() {
-        val source = mutable.value.selectedSource ?: return
+        val state = mutable.value
+        val source = state.selectedSource ?: return
+        val path = state.browsedPaths.lastOrNull()?.first ?: return
         if (source.wolMac.isBlank()) return
-        viewModelScope.launch {
-            mutable.update { it.copy(browsing = true, error = null) }
-            try {
-                if (library.wakeSource(source.id)) browseAt(source, mutable.value.browsedPaths.last().first)
-            } catch (error: CancellationException) { throw error }
-            catch (error: Exception) { showError(error, R.string.files_wake_timeout) }
-            finally { mutable.update { it.copy(browsing = false) } }
-        }
+        browseAt(source, path, wakeFirst = true)
     }
 
     fun assign(systemId: String): Boolean {
