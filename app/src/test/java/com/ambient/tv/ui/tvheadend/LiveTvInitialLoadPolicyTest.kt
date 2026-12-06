@@ -101,6 +101,29 @@ class LiveTvInitialLoadPolicyTest {
         assertSame(missing, browseProgrammePair(result.filter { it.channelUuid == "b" }.sortedBy { it.startEpochSeconds }, 150).first)
     }
 
+    @Test fun pagePreviewIsPrivateToAnUnconfirmedEmptyGuide() {
+        val cached = TvheadendUiState(dashboard = empty.copy(channels = listOf(channel)), savedView = true)
+        val event = com.ambient.tv.livetv.LiveTvProgramme("event", channel.uuid, channel.name, "Programme",
+            startEpochSeconds = 100L, stopEpochSeconds = 200L)
+        assertTrue(cached.canStartEpgPagePreview())
+        assertFalse(cached.copy(savedView = false, initialDashboardSettled = true).canStartEpgPagePreview())
+        assertFalse(cached.copy(dashboard = cached.dashboard?.copy(events = listOf(event))).canStartEpgPagePreview())
+        val page = cached.copy(dashboard = cached.dashboard?.copy(events = listOf(event)),
+            selectedEvent = event, epgPagePreview = true, refreshing = true)
+        assertTrue(page.connectionRequired)
+        assertTrue(page.programmeLoading())
+        assertFalse(page.canStartEpgPagePreview())
+        val retired = page.withoutEpgPagePreview()
+        assertTrue(retired.dashboard?.events.isNullOrEmpty())
+        assertSame(page.dashboard?.channels, retired.dashboard?.channels)
+        assertTrue(retired.selectedEvent == null)
+        assertFalse(retired.epgPagePreview)
+        assertTrue(retired.canStartEpgPagePreview())
+        assertSame(retired, retired.withoutEpgPagePreview())
+        val confirmed = page.copy(epgPagePreview = false, guideReadComplete = true)
+        assertSame(confirmed, confirmed.withoutEpgPagePreview())
+    }
+
     @Test fun failedGuideDoesNotConfirmEmptyDataOnAHealthySource() {
         val settled = TvheadendUiState(dashboard = empty, savedView = false, initialDashboardSettled = true)
         assertFalse(settled.programmeUnavailable())
