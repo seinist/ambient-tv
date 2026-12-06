@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -49,6 +52,10 @@ data class RommLibraryState(
     val revision: Long = 0L,
 )
 
+/** Switching the displayed identity must also retire every field owned by the old catalog. */
+internal fun RommLibraryState.forServerKey(key: String): RommLibraryState =
+    if (serverKey == key) this else RommLibraryState(serverKey = key, revision = revision + 1)
+
 /**
  * RomM's games as the shared game UI shows them ([LibraryGame]). The catalog is kept on this
  * device per server, so menus, Home and the library open without a request and stay usable while
@@ -70,14 +77,36 @@ class RommLibrary @Inject constructor(
     private val favoriteSync = Mutex()
     @Volatile private var favoriteJob: Job? = null
 
+    private fun catalogOwner(): RommCatalogOwner<RommAccount>? =
+        captureRommCatalogOwner({ accounts.changes.value }, accounts::account) { it.serverKey }
+
+    private fun isCurrent(owner: RommCatalogOwner<RommAccount>): Boolean =
+        owner.isCurrent({ accounts.changes.value }, accounts::account)
+
+    private fun requireCurrent(owner: RommCatalogOwner<RommAccount>) {
+        if (!isCurrent(owner)) throw CancellationException("RomM account changed")
+    }
+
     /** The catalog of the current server, from memory or this device's copy. */
-    fun catalog(): RommCatalog? {
-        val account = accounts.account() ?: return null
+    fun catalog(): RommCatalog? = catalogOwner()?.let(::catalogFor)
+
+    private fun catalogFor(owner: RommCatalogOwner<RommAccount>): RommCatalog? {
+        if (!isCurrent(owner)) return null
+        val key = owner.serverKey
         val current = mutable.value
-        if (current.serverKey == account.serverKey && current.catalog != null) return current.catalog
-        val stored = synchronized(fileLock) { readCatalog(account.serverKey) }
-        mutable.update { it.copy(serverKey = account.serverKey, catalog = stored, error = null) }
-        return stored
+        if (current.serverKey == key && current.catalog != null)
+            return current.catalog.takeIf { isCurrent(owner) }
+        val stored = synchronized(fileLock) {
+            if (isCurrent(owner)) readCatalog(key) else null
+        }
+        // A refresh may have published while this disk read was running.
+        val state = mutable.updateAndGet {
+            if (!isCurrent(owner)) it else {
+                val scoped = it.forServerKey(key)
+                if (scoped.catalog != null) scoped else scoped.copy(catalog = stored)
+            }
+        }
+        return state.catalog.takeIf { state.serverKey == key && isCurrent(owner) }
     }
 
     /**
@@ -85,30 +114,53 @@ class RommLibrary @Inject constructor(
      * for another refresh (menu and library opening together) takes that result instead of a second one.
      */
     suspend fun refresh(): RommCatalog {
+        val owner = catalogOwner() ?: throw java.io.FileNotFoundException("RomM is not set up")
         val requested = System.currentTimeMillis()
-        return refreshLock.withLock { refreshLocked(requested) }
+        return refreshLock.withLock { refreshLocked(owner, requested) }
     }
 
-    private suspend fun refreshLocked(requested: Long): RommCatalog {
-        val account = accounts.account() ?: throw java.io.FileNotFoundException("RomM is not set up")
-        mutable.value.takeIf { it.serverKey == account.serverKey }?.catalog
-            ?.takeIf { it.fetchedAt >= requested }?.let { return it }
-        mutable.update { it.copy(serverKey = account.serverKey, refreshing = true, error = null) }
+    private suspend fun refreshLocked(owner: RommCatalogOwner<RommAccount>, requested: Long): RommCatalog {
+        requireCurrent(owner)
+        val account = owner.account
+        val key = owner.serverKey
+        mutable.value.takeIf { it.serverKey == key }?.catalog
+            ?.takeIf { it.fetchedAt >= requested }?.let {
+                requireCurrent(owner)
+                return it
+            }
+        mutable.update { if (isCurrent(owner)) it.forServerKey(key).copy(refreshing = true, error = null) else it }
         return try {
+            requireCurrent(owner)
             val platforms = client.platforms(account)
                 .filter { RommPlatforms.system(it) != null }
                 .sortedBy { it.title.lowercase(Locale.ROOT) }
             val roms = platforms.filter { it.romCount != 0 }.flatMap { platform ->
+                requireCurrent(owner)
                 client.roms(account, platform.id).filter { it.playable }
             }
             val catalog = RommCatalog(platforms, roms, System.currentTimeMillis())
-            withContext(Dispatchers.IO) { synchronized(fileLock) { writeCatalog(account.serverKey, catalog) } }
-            mutable.update { it.copy(serverKey = account.serverKey, catalog = catalog, refreshing = false, error = null,
-                revision = it.revision + 1) }
+            withContext(Dispatchers.IO) {
+                val context = currentCoroutineContext()
+                synchronized(fileLock) {
+                    context.ensureActive()
+                    requireCurrent(owner)
+                    writeCatalog(key, catalog)
+                }
+            }
+            requireCurrent(owner)
+            mutable.update {
+                if (isCurrent(owner)) it.forServerKey(key).copy(catalog = catalog, refreshing = false, error = null,
+                    revision = it.revision + 1) else it
+            }
+            requireCurrent(owner)
             scheduleFavoriteSync()
             catalog
         } catch (error: Throwable) {
-            mutable.update { it.copy(refreshing = false, error = error) }
+            mutable.update {
+                if (isCurrent(owner) && it.serverKey == key)
+                    it.copy(refreshing = false, error = error.takeUnless { failure -> failure is CancellationException })
+                else it
+            }
             throw error
         }
     }
@@ -126,8 +178,8 @@ class RommLibrary @Inject constructor(
 
     fun rom(fileId: String): RommRom? {
         val (serverKey, romId) = RommKeys.parse(fileId) ?: return null
-        if (accounts.account()?.serverKey != serverKey) return null
-        return catalog()?.roms?.firstOrNull { it.id == romId }
+        val owner = catalogOwner()?.takeIf { it.serverKey == serverKey } ?: return null
+        return catalogFor(owner)?.roms?.firstOrNull { it.id == romId }?.takeIf { isCurrent(owner) }
     }
 
     fun platform(id: Long): RommPlatform? = catalog()?.platforms?.firstOrNull { it.id == id }
@@ -135,8 +187,9 @@ class RommLibrary @Inject constructor(
     /** Games of [section] ("all", "favorites", "recent" or a platform), filtered and sorted like the game library. */
     fun games(section: String = "all", search: String = "", sort: String = "name", descending: Boolean = false,
               titleStyle: String = "auto"): List<LibraryGame> {
-        val account = accounts.account() ?: return emptyList()
-        val catalog = catalog() ?: return emptyList()
+        val owner = catalogOwner() ?: return emptyList()
+        val account = owner.account
+        val catalog = catalogFor(owner) ?: return emptyList()
         val platforms = catalog.platforms.associateBy { it.id }
         val favorites = favorites(account.serverKey)
         val played = played(account.serverKey)
@@ -150,6 +203,7 @@ class RommLibrary @Inject constructor(
             .filter { query.isEmpty() || it.title.lowercase(Locale.ROOT).contains(query) || it.filename.lowercase(Locale.ROOT).contains(query) }
             .toList()
         if (section == "recent") return games.sortedByDescending { it.lastPlayed }.take(RECENT_LIMIT)
+            .takeIf { isCurrent(owner) }.orEmpty()
         val byName = compareBy<LibraryGame> { it.title.lowercase(Locale.ROOT) }.thenBy { it.fileId }
         val comparator = when (sort) {
             "system" -> compareBy<LibraryGame> { (it.metadataPlatform ?: it.systemId).lowercase(Locale.ROOT) }.then(byName)
@@ -157,13 +211,17 @@ class RommLibrary @Inject constructor(
             else -> byName
         }
         val sorted = games.sortedWith(comparator)
+        if (!isCurrent(owner)) return emptyList()
         return if (descending) sorted.reversed() else sorted
     }
 
     fun game(fileId: String, titleStyle: String = "auto"): LibraryGame? {
-        val account = accounts.account() ?: return null
-        val rom = rom(fileId) ?: return null
-        return libraryGame(account, rom, platform(rom.platformId), favorites(account.serverKey), played(account.serverKey), titleStyle)
+        val (serverKey, romId) = RommKeys.parse(fileId) ?: return null
+        val owner = catalogOwner()?.takeIf { it.serverKey == serverKey } ?: return null
+        val catalog = catalogFor(owner) ?: return null
+        val rom = catalog.roms.firstOrNull { it.id == romId } ?: return null
+        return libraryGame(owner.account, rom, catalog.platforms.firstOrNull { it.id == rom.platformId },
+            favorites(serverKey), played(serverKey), titleStyle)?.takeIf { isCurrent(owner) }
     }
 
     /** Shows the change here at once; RomM's Favorites collection follows when the server answers. */
