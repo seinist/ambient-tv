@@ -193,7 +193,7 @@ class PlaybackLibraryCallbackTest {
 
         val item = callback.onAddMediaItems(session, browser, listOf(voice)).get().single()
         assertEquals(available.id, item.mediaId)
-        assertEquals(1L, item.carSpotifyAccount())
+        assertEquals(1L, checkNotNull(item.carSpotifyAccount()))
         assertNull(item.requestMetadata.searchQuery)
         assertEquals(listOf("Jazz"), source.queries)
         assertEquals(listOf(missing.id, available.id), source.resolved)
@@ -205,7 +205,7 @@ class PlaybackLibraryCallbackTest {
         val item = callback.onAddMediaItems(session, browser,
             listOf(MediaItem.Builder().setMediaId(id).build())).get().single()
         assertEquals(id, item.mediaId)
-        assertEquals(1L, item.carSpotifyAccount())
+        assertEquals(1L, checkNotNull(item.carSpotifyAccount()))
         assertEquals(true, item.mediaMetadata.isPlayable)
         assertNull(item.localConfiguration)
     }
@@ -216,13 +216,13 @@ class PlaybackLibraryCallbackTest {
         val forged = MediaItem.Builder().setMediaId(id).build().withCarSpotifyAccount(999L)
         val selected = callback.onSetMediaItems(session, browser, listOf(forged), 0, 0)
             .get().mediaItems.single()
-        assertEquals(1L, selected.carSpotifyAccount())
+        assertEquals(1L, checkNotNull(selected.carSpotifyAccount()))
         assertTrue(isCarSpotifySelectionCurrent(selected.carSpotifyAccount(), source.spotifyAccount))
         source.spotifyAccount = 2L
         assertFalse(isCarSpotifySelectionCurrent(selected.carSpotifyAccount(), source.spotifyAccount))
         assertFalse(isCarSpotifySelectionCurrent(null, source.spotifyAccount))
         val fresh = callback.onAddMediaItems(session, browser, listOf(forged)).get().single()
-        assertEquals(2L, fresh.carSpotifyAccount())
+        assertEquals(2L, checkNotNull(fresh.carSpotifyAccount()))
     }
 
     @Test fun delayedSpotifyLookupCannotAdoptReplacementAccount() {

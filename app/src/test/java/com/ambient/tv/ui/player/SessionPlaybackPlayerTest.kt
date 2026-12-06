@@ -11,6 +11,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
+import com.ambient.tv.car.CarAudioIds
+import com.ambient.tv.car.carSpotifyAccount
+import com.ambient.tv.car.withCarSpotifyAccount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -100,6 +103,23 @@ class SessionPlaybackPlayerTest {
         assertEquals("play", actions.events.last())
         assertFalse(player.hasPreparedSelection)
         assertFalse(player.isSelecting)
+        player.release()
+    }
+
+    @Test fun prepareOnlyRetainsSpotifyAdmissionUntilActualSelection() {
+        val actions = RecordingActions()
+        val player = SessionPlaybackPlayer(Looper.getMainLooper(), actions)
+        val old = playing("old").copy(playWhenReady = false)
+        player.update(old)
+        val id = CarAudioIds.spotifyTrack("prepared")
+        player.setMediaItem(item(id).withCarSpotifyAccount(42L))
+        player.prepare()
+        player.update(old.copy(positionMs = 14_000))
+        assertTrue(actions.requests.isEmpty())
+        player.play()
+        val request = actions.requests.single()
+        assertEquals(id, request.id)
+        assertEquals(42L, checkNotNull(request.spotifyAccount))
         player.release()
     }
 
@@ -375,7 +395,8 @@ class SessionPlaybackPlayerTest {
         private val cancelSelectionOnPause: Boolean = false,
         override val retiresSelectionOnPause: Boolean = false,
     ) : SessionPlaybackPlayer.Actions {
-        data class Request(val id: String, val positionMs: Long, val future: SettableFuture<Void?>)
+        data class Request(val id: String, val positionMs: Long, val future: SettableFuture<Void?>,
+                           val spotifyAccount: Long? = null)
         val events = mutableListOf<String>()
         val requests = mutableListOf<Request>()
         var pauseRequests = 0
@@ -389,9 +410,12 @@ class SessionPlaybackPlayerTest {
         override fun seekTo(positionMs: Long) { events += "seek:$positionMs" }
         override fun skip(next: Boolean) { events += if (next) "next" else "previous" }
         override fun select(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
-            val id = mediaItems[startIndex.takeIf { it != C.INDEX_UNSET } ?: 0].mediaId
+            val selected = mediaItems[startIndex.takeIf { it != C.INDEX_UNSET } ?: 0]
+            val id = selected.mediaId
             events += "select:$id"
-            return SettableFuture.create<Void?>().also { requests += Request(id, startPositionMs, it) }
+            return SettableFuture.create<Void?>().also {
+                requests += Request(id, startPositionMs, it, selected.carSpotifyAccount())
+            }
         }
     }
 }

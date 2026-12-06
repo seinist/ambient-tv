@@ -213,7 +213,7 @@ internal class PlaybackLibraryCallback(
         // ID or voice query; waiting until the new item reaches the player would be too late.
         onSelectionRequested()
         val admittedSpotifyAccount = mediaItems.singleOrNull()?.takeIf {
-            CarAudioIds.spotifyTrackId(it.mediaId) != null ||
+            (it.mediaId.length <= 2_048 && CarAudioIds.spotifyTrackId(it.mediaId) != null) ||
                 normalizeLibraryQuery(it.requestMetadata.searchQuery.orEmpty()).isNotEmpty()
         }?.let { source.currentSpotifyAccount() }
         fun accountCurrent(entry: CarAudioEntry): Boolean =
