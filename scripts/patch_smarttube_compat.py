@@ -1264,10 +1264,19 @@ def patch_auth_header_snapshots(msc: Path, check: bool) -> list[Path]:
             ("        }\n    }\n\n    @Override\n    public void addOnAccountChange",
              "        }\n        if (java.util.Objects.equals(mCachedAuthKey, authKey(getSelectedAccount()))) {\n            RetrofitOkHttpHelper.publishAuthHeaders(generation, headers);\n        }\n    }\n\n    @Override\n    public void addOnAccountChange"),
             ("            mAccountManager.init();",
-             "            reloadStoredAccounts();"),
+             "            ensureInitialAccountRestore();"),
             ("    public void checkAuth() {",
-             """    public synchronized void reloadStoredAccounts() {
+             """    private boolean mInitialAccountRestoreDone;
+
+    // The host can restore local account storage immediately on its IO thread.
+    // The asynchronous GlobalPreferences callback joins the same once-only operation.
+    public synchronized void ensureInitialAccountRestore() {
+        if (!mInitialAccountRestoreDone) reloadStoredAccounts();
+    }
+
+    public synchronized void reloadStoredAccounts() {
         mAccountManager.init();
+        mInitialAccountRestoreDone = true;
     }
 
     public void checkAuth() {"""),
