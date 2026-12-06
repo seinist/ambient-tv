@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -71,9 +72,9 @@ class NetworkPanelLayoutTest {
     )
     private val history = ConnectivitySnapshot(sessionId = 1, entries = listOf(NoticeEntry(1, wakeNotice, 0, 0, 0)))
 
-    private fun show(controls: NetworkPanelControls, logins: MutableList<String> = mutableListOf()) {
+    private fun show(controls: NetworkPanelControls, logins: MutableList<String> = mutableListOf(), handheld: Boolean = true) {
         rule.setContent {
-            CompositionLocalProvider(LocalHandheldUi provides true) {
+            CompositionLocalProvider(LocalHandheldUi provides handheld) {
                 AmbientTvTheme {
                     NetworkPanelContent(overview(), history, reduced = true, controls = controls, onClose = {},
                         onOpenVpnSettings = {}, onOpenSystemSettings = { logins += it }, onOpenServerSettings = {})
@@ -132,5 +133,14 @@ class NetworkPanelLayoutTest {
         rule.onNodeWithTag("connection-history:machine:nas").assertIsDisplayed()
         rule.onNodeWithTag("connection-cancel:machine:nas").assertDoesNotExist()
         rule.onNodeWithTag("network-server-open:nas").assertDoesNotExist()
+    }
+
+    @Test fun tvBackFromAServerPageFocusesItsRow() {
+        show(FakeControls(), handheld = false)
+        rule.onNodeWithTag("network-server-open:gamepc").performScrollTo().performClick()
+        rule.onNodeWithTag("network-server-page:gamepc").assertIsDisplayed()
+        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("network-server-open:gamepc").assertIsFocused()
     }
 }
