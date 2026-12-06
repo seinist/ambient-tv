@@ -1299,7 +1299,7 @@ fun TvChip(
         modifier = chipModifier
             // 52dp total TV target, 48dp visible chrome: the previous 44dp pill
             // looked shrunken beside the header clock and regular action buttons.
-            .sizeIn(minHeight = 52.dp * uiScale)
+            .sizeIn(minHeight = TvChipTargetHeight * uiScale)
             .padding(2.dp)
             .menuFocusMotion(focused, focusedScale = 1.01f)
             .onPreviewKeyEvent { event ->

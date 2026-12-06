@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -219,53 +220,60 @@ fun NetworkStatusIcon(
     val glyphSize = style.size
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val icon = transportIcon(overview.network.transport)
-    Box(modifier) {
-        // Plain clickable (touch on phones, Enter/D-pad centre on TV); the TV Surface ignores taps.
-        val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-        val focused by interactions.collectIsFocusedAsState()
-        val pressed by interactions.collectIsPressedAsState()
-        val open = com.ambient.tv.ui.sound.rememberUiSoundAction(enabled = true) {
-            statusUi.openDetails { runBestEffort { focus.requestFocus() } }
-        }
-        val uiSounds = com.ambient.tv.ui.sound.LocalUiSoundPlayer.current
-        Box(
-            // Close around the glyph so it lines up with the clock digits; phones keep a finger-sized target.
-            Modifier.size(glyphSize + if (handheld) 20.dp else 10.dp)
-                .graphicsLayer { val s = if (focused) 1.08f else 1f; scaleX = s; scaleY = s }
-                .background(when {
-                    pressed -> Color.White.copy(alpha = 0.24f)
-                    focused -> Color.White.copy(alpha = 0.16f)
-                    else -> Color.Transparent
-                }, CircleShape)
-                .focusRequester(focus)
-                // Up from the first row lands here; Down must lead back into the rows.
-                .then(if (upTargetForRows) Modifier.downIntoBrowseContent() else Modifier)
-                .onFocusChanged { if (it.isFocused) uiSounds?.playFocus() }
-                .clickable(interactionSource = interactions, indication = null, onClick = open)
-                .testTag("network-status-icon")
-                .semantics { contentDescription = description },
-            contentAlignment = Alignment.Center,
-        ) {
-            NetworkGlyph(icon, style, highlighted = focused || pressed)
-        }
-        if (overview.vpn.used && overview.vpn.phase == VpnPhase.UP) {
-            Icon(Icons.Filled.Lock, null,
-                Modifier.align(Alignment.BottomEnd).padding(end = if (handheld) 6.dp else 1.dp, bottom = if (handheld) 6.dp else 1.dp).size(10.dp),
-                tint = glyphColor)
-        }
-        val dot = when (attention) {
-            NetworkAttention.OFFLINE -> colors.onSurfaceVariant
-            NetworkAttention.PROBLEM -> NetworkProblemColor
-            NetworkAttention.BUSY -> colors.primary
-            NetworkAttention.NONE, NetworkAttention.NO_NETWORK -> null
-        }
-        if (dot != null) {
-            // Waking pulses with the app's one shared pulse (no own animation clock); static when reduced.
-            val pulse = if (attention == NetworkAttention.BUSY && !reduced)
-                com.ambient.tv.ui.common.rememberSkeletonPulseOrNull() else null
-            Box(Modifier.align(Alignment.TopEnd).padding(top = if (handheld) 6.dp else 1.dp, end = if (handheld) 6.dp else 1.dp).size(7.dp)
-                .then(if (pulse != null) Modifier.graphicsLayer { alpha = pulse.value.coerceIn(.35f, 1f) } else Modifier)
-                .background(dot, CircleShape))
+    // TV: the glyph sits in a slot as tall as the header chips, centred like them. Every TV
+    // surface (list headers, detail rails, Settings, Home) then puts it at the same height,
+    // whether chips stand beside it or not, and on either side of the clock.
+    val slotModifier = if (handheld) modifier
+        else modifier.heightIn(min = com.ambient.tv.ui.common.TvChipTargetHeight * com.ambient.tv.ui.common.rememberUhdScale())
+    Box(slotModifier, contentAlignment = Alignment.Center) {
+        Box {
+            // Plain clickable (touch on phones, Enter/D-pad centre on TV); the TV Surface ignores taps.
+            val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val focused by interactions.collectIsFocusedAsState()
+            val pressed by interactions.collectIsPressedAsState()
+            val open = com.ambient.tv.ui.sound.rememberUiSoundAction(enabled = true) {
+                statusUi.openDetails { runBestEffort { focus.requestFocus() } }
+            }
+            val uiSounds = com.ambient.tv.ui.sound.LocalUiSoundPlayer.current
+            Box(
+                // Close around the glyph so it lines up with the clock digits; phones keep a finger-sized target.
+                Modifier.size(glyphSize + if (handheld) 20.dp else 10.dp)
+                    .graphicsLayer { val s = if (focused) 1.08f else 1f; scaleX = s; scaleY = s }
+                    .background(when {
+                        pressed -> Color.White.copy(alpha = 0.24f)
+                        focused -> Color.White.copy(alpha = 0.16f)
+                        else -> Color.Transparent
+                    }, CircleShape)
+                    .focusRequester(focus)
+                    // Up from the first row lands here; Down must lead back into the rows.
+                    .then(if (upTargetForRows) Modifier.downIntoBrowseContent() else Modifier)
+                    .onFocusChanged { if (it.isFocused) uiSounds?.playFocus() }
+                    .clickable(interactionSource = interactions, indication = null, onClick = open)
+                    .testTag("network-status-icon")
+                    .semantics { contentDescription = description },
+                contentAlignment = Alignment.Center,
+            ) {
+                NetworkGlyph(icon, style, highlighted = focused || pressed)
+            }
+            if (overview.vpn.used && overview.vpn.phase == VpnPhase.UP) {
+                Icon(Icons.Filled.Lock, null,
+                    Modifier.align(Alignment.BottomEnd).padding(end = if (handheld) 6.dp else 1.dp, bottom = if (handheld) 6.dp else 1.dp).size(10.dp),
+                    tint = glyphColor)
+            }
+            val dot = when (attention) {
+                NetworkAttention.OFFLINE -> colors.onSurfaceVariant
+                NetworkAttention.PROBLEM -> NetworkProblemColor
+                NetworkAttention.BUSY -> colors.primary
+                NetworkAttention.NONE, NetworkAttention.NO_NETWORK -> null
+            }
+            if (dot != null) {
+                // Waking pulses with the app's one shared pulse (no own animation clock); static when reduced.
+                val pulse = if (attention == NetworkAttention.BUSY && !reduced)
+                    com.ambient.tv.ui.common.rememberSkeletonPulseOrNull() else null
+                Box(Modifier.align(Alignment.TopEnd).padding(top = if (handheld) 6.dp else 1.dp, end = if (handheld) 6.dp else 1.dp).size(7.dp)
+                    .then(if (pulse != null) Modifier.graphicsLayer { alpha = pulse.value.coerceIn(.35f, 1f) } else Modifier)
+                    .background(dot, CircleShape))
+            }
         }
     }
 }

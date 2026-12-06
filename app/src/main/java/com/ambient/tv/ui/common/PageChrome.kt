@@ -197,7 +197,9 @@ fun PageUtilityBar(
             iconOnly = true,
             onClick = onBack,
         )
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Top) {
+        // Phone: Settings, network icon and clock share one centre line like the row around them.
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End,
+            verticalAlignment = if (handheld) Alignment.CenterVertically else Alignment.Top) {
             TvChip(
                 stringResource(R.string.nav_settings),
                 modifier = Modifier.testTag("utility-header-settings").focusRequester(settingsFocus).downAction(onDown),
@@ -246,6 +248,9 @@ private fun Modifier.downAction(onDown: (() -> Boolean)?): Modifier =
  */
 /** Distance of a TV page header from the screen top, where the clock and Home's floating clock sit too. */
 val PageHeaderTopTv = 24.dp
+
+/** Focus target height of a TV header chip; the network icon centres itself in a slot this tall. */
+val TvChipTargetHeight = 52.dp
 
 /** Consistent visible gap between the last TV header action and the clock/weather widget. */
 internal val HeaderActionClockGapTv = 20.dp
