@@ -1797,12 +1797,13 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
     val firstLiveUri = remember(playback.videoId) { playback.uri.takeIf { playback.isLive } }
     var liveVariant by remember(playback.videoId) { mutableStateOf<String?>(null) }
     if (firstLiveUri != null) LaunchedEffect(firstLiveUri) {
+        val started = System.nanoTime()
         liveVariant = com.ambient.tv.youtube.resolveYouTubeLiveMpvUrl(firstLiveUri, playback.headers, preferences.youtubeMaxVideoHeight)
             .also { chosen ->
+                com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "hls_variant_ready", playback.startupStartedNs,
+                    "stage_ms=${(System.nanoTime() - started) / 1_000_000} single_variant=${chosen != firstLiveUri}")
                 if (chosen != firstLiveUri) com.ambient.tv.diagnostics.DiagnosticLog.info("playback", "YouTube live MPV: single HLS variant selected")
             }
-        // Diagnostics only, after the player already has its URL: how far back the playlist reaches.
-        liveVariant?.let { com.ambient.tv.youtube.logYouTubeLiveWindow(it, playback.headers) }
     }
     val openUri = when {
         firstLiveUri == null || playback.uri != firstLiveUri -> playback.uri
@@ -1836,6 +1837,14 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
         if (snapshot.isPlaying && !playbackStarted && controller.startupTraceNs == playback.startupStartedNs) {
             playbackStarted = true
             com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "playing_observed", controller.startupTraceNs)
+        }
+    }
+    // The optional DVR-window probe must not compete with the player's first CDN request.
+    // Wait for playback readiness, and run at most once for this controller's selected URL.
+    LaunchedEffect(controller, openUri, playbackStarted) {
+        if (playback.isLive && playbackStarted && com.ambient.tv.diagnostics.DiagnosticLog.verbose &&
+            BackgroundPlaybackSession.owns(controller)) {
+            com.ambient.tv.youtube.logYouTubeLiveWindow(openUri, playback.headers)
         }
     }
     // mpv reports no duration for many live HLS playlists although it can seek inside them.
