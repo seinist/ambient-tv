@@ -2592,6 +2592,11 @@ class VlcPlaybackController(
     fun subtitleTracks(): List<Pair<Int, String>> =
         if (nativeCommandsBlocked()) emptyList() else trackAccess.getSpuTracks().map { it.id to (it.name ?: context.getString(com.ambient.tv.R.string.vlc_subtitle_track_fallback, it.id)) }
 
+    internal fun sampleTrackPresence(previousVideo: Boolean, previousAudio: Boolean): VlcTrackPresence =
+        vlcTrackPresence(previousVideo, previousAudio, audioOnly, !nativeCommandsBlocked(),
+            videoCount = { trackAccess.getVideoTracks().size },
+            audioCount = { trackAccess.getAudioTracks().size })
+
     fun videoTracks(): List<Pair<Int, String>> = runCatching {
         if (nativeCommandsBlocked()) return@runCatching emptyList()
         // TrackDescription exposes public fields, not getId()/getName() methods.
@@ -3316,17 +3321,14 @@ internal fun rememberVlcPlaybackSnapshotState(
             val pollNerdStats = nerdStatsEnabled && pollStreamInfo
             val applied = if (pollNerdStats) controller.appliedVideoProcessing() else null
             val svp = if (pollStreamInfo) controller.svpState() else snapshot.svpState
+            val trackPresence = controller.sampleTrackPresence(snapshot.hasVideo, snapshot.hasAudio)
             snapshot = snapshot.copy(
                 isPlaying = status.playing,
                 wantsToPlay = controller.wantsToPlay(),
                 positionMs = status.positionMs,
                 durationMs = status.durationMs,
-                // Empty track lists while VLC opens the stream do not mean audio-only.
-                hasVideo = runCatching {
-                    com.ambient.tv.ui.player.playbackPanelHasVideo(controller.trackAccess.getVideoTracks().size,
-                        controller.trackAccess.getAudioTracks().size, controller.audioOnly)
-                }.getOrDefault(snapshot.hasVideo),
-                hasAudio = runCatching { !controller.trackAccess.getAudioTracks().isNullOrEmpty() }.getOrDefault(snapshot.hasAudio),
+                hasVideo = trackPresence.hasVideo,
+                hasAudio = trackPresence.hasAudio,
                 runtimeStats = if (pollStreamInfo) controller.runtimeStats(includeCounters = nerdStatsEnabled) else snapshot.runtimeStats,
                 svpState = svp,
                 svpStatus = if (pollStreamInfo) formatSvpStatus(svp) else snapshot.svpStatus,
