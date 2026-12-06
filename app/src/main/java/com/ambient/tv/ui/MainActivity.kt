@@ -1548,9 +1548,10 @@ private fun AmbientTvApp(
         route: String,
         title: String = "",
         navigate: ((String) -> Unit)? = null,
-        selectionCurrent: () -> Boolean = { true },
+        selectionAdmission: (() -> Unit) -> Boolean = { action -> action(); true },
         options: androidx.navigation.NavOptionsBuilder.() -> Unit = {},
     ) {
+        fun selectionCurrent() = selectionAdmission {}
         if (!selectionCurrent()) return
         val origin = navController.currentBackStackEntry?.id
         val identity = playbackAvailability.routeIdentity(route)
@@ -1574,13 +1575,16 @@ private fun AmbientTvApp(
             companionVm.manager.requestOwnedPlayback(
                 media = runCatching { companionVm.mapper.fromRoute(route) }.getOrNull(),
                 title = title,
-                isCurrent = selectionCurrent,
+                admit = selectionAdmission,
                 playLocally = localPlayback,
             )
         }
     }
     DisposableEffect(companionVm.manager) {
         onDispose { companionVm.manager.cancelPlaybackRequest() }
+    }
+    LaunchedEffect(spotifyRepository, companionVm.manager) {
+        spotifyRepository.authState.collect { companionVm.manager.retirePlaybackRequestIfStale() }
     }
     val spotifyTakeover by spotifyRepository.playbackTakeover.collectAsState()
     val mediaSelectionScope = rememberCoroutineScope()
@@ -3410,18 +3414,19 @@ private fun AmbientTvApp(
                                 onItemClick = { ratingKey -> handleMediaSelection(ratingKey) },
                                 onYouTubeClick = { videoId -> handleYouTubeSelection(videoId) },
                                 onSpotifyClick = { item, generation ->
-                                    val current = {
-                                        val owner = spotifyRepository.captureBrowseOwner { "global-search" }
-                                        owner.authorized && owner.requestGeneration == generation &&
-                                            appPreferences.spotifyEnabled && spotifyRepository.nativeAvailable
+                                    val owner = spotifyRepository.captureBrowseOwner { "global-search" }
+                                    val admit: (() -> Unit) -> Boolean = { action ->
+                                        owner.requestGeneration == generation && appPreferences.spotifyEnabled &&
+                                            spotifyRepository.nativeAvailable &&
+                                            spotifyRepository.publishBrowseOwner(owner, { "global-search" }, action)
                                     }
-                                    if (current()) {
+                                    if (admit {}) {
                                         if (item.type.name == "TRACK") {
                                             playOnSelectedTarget(Destinations.spotifyPlayer(item.uri), title = item.title,
-                                                selectionCurrent = current, navigate = {
+                                                selectionAdmission = admit, navigate = {
                                                     // Dispatch the original selection, not a URI restored by a
                                                     // later ViewModel under whatever account is now signed in.
-                                                    if (current()) {
+                                                    if (admit {}) {
                                                         navController.navigate(Destinations.spotifyPlayer())
                                                         spotifyRepository.playUriForGeneration(item.uri, generation = generation)
                                                     }
