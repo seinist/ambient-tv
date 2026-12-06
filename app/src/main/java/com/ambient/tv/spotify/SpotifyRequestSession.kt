@@ -21,7 +21,7 @@ internal suspend fun <T> spotifyRequest(
     allowRateRetry: Boolean,
     requireCurrent: (SpotifyAccessLease) -> Unit,
     refresh: suspend (SpotifyAccessLease) -> SpotifyAccessLease,
-    wait: suspend (Long) -> Unit = { delay(it) },
+    wait: (suspend (Long) -> Unit)? = null,
     block: suspend (String) -> T,
 ): T {
     var access = initial
@@ -52,7 +52,8 @@ internal suspend fun <T> spotifyRequest(
                 }
                 error.statusCode == 429 && allowRateRetry && !rateRetried -> {
                     rateRetried = true
-                    wait((error.retryAfterSeconds ?: 1L).coerceIn(1L, 10L) * 1000L)
+                    val waitMs = (error.retryAfterSeconds ?: 1L).coerceIn(1L, 10L) * 1000L
+                    if (wait == null) delay(waitMs) else wait(waitMs)
                 }
                 else -> throw error
             }
