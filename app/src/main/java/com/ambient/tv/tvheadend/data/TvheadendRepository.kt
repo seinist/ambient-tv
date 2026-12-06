@@ -121,7 +121,9 @@ class TvheadendRepository @Inject constructor(
     private var guideSyncJob: kotlinx.coroutines.Job? = null
     private val cache = mutableMapOf<String, CacheValue<*>>()
     private var cacheScope: List<String>? = null
-    private var cacheGeneration = 0L
+    @Volatile private var cacheGeneration = 0L
+    private data class ChannelGridOwner(val scope: String, val generation: Long, val epoch: Long)
+    private val channelGridPreview = TvheadendChannelGridPreview<ChannelGridOwner, List<TvhChannel>>()
     private val requestMutexes = Array(16) { Mutex() }
     @Volatile private var lastReachableAtMs: Long = 0L
     /** Last time the port was seen closed; a server that just came up counts as waking. */
@@ -324,68 +326,95 @@ class TvheadendRepository @Inject constructor(
     /** The required channel read never waits for either optional HbbTV transport. */
     suspend fun channels(force: Boolean = false): List<TvhChannel> = loadChannels(force)
 
-    private suspend fun loadChannels(force: Boolean, onGrid: ((List<TvhChannel>) -> Unit)? = null): List<TvhChannel> {
-        val state = restoreHbbtv()
-        var topology: Map<String, List<String>>? = null
-        val base = cached("channels", 5 * 60_000, force,
-            stale = { scope -> diskCache.read(scope, TvheadendDiskCache.CHANNELS, CHANNEL_LIST) },
-            persist = { scope, value -> diskCache.write(scope, TvheadendDiskCache.CHANNELS, CHANNEL_LIST, value) },
-        ) { coroutineScope {
-            val scope = currentCacheScope()
-            val accessScope = diskScope()
-            val channelRows = entries(getJson("api/channel/grid", mapOf("limit" to "9999")))
-            if (onGrid != null) {
+    private suspend fun loadChannels(force: Boolean, onGrid: ((List<TvhChannel>) -> Unit)? = null): List<TvhChannel> = coroutineScope {
+        val requestedScope = currentCacheScope()
+        val accessScope = diskScope()
+        val epoch = guideEpoch.get()
+        fun currentOwner() = currentGuideScope(accessScope) &&
+            requestedScope == currentCacheScope() && epoch == guideEpoch.get()
+        fun checkOwner() = check(currentOwner()) { "TVHeadend configuration changed" }
+        fun matches(owner: ChannelGridOwner) = owner.scope == accessScope &&
+            owner.epoch == epoch && owner.generation == cacheGeneration && currentOwner()
+        val delivered = java.util.concurrent.atomic.AtomicBoolean()
+        fun deliver(ticket: TvheadendChannelGridPreview.Ticket<ChannelGridOwner, List<TvhChannel>>) {
+            if (onGrid != null && matches(ticket.owner) && channelGridPreview.isCurrent(ticket) &&
+                delivered.compareAndSet(false, true)) onGrid(ticket.value)
+        }
+        // Normal Home/Live reads share only the in-flight display grid. A manual forced
+        // read retains its own request and never adopts an older flight's preview.
+        val observer = if (onGrid != null && !force) launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            deliver(channelGridPreview.await(::matches))
+        } else null
+        try {
+            val state = restoreHbbtv()
+            checkOwner()
+            var topology: Map<String, List<String>>? = null
+            val base = cached("channels", 5 * 60_000, force,
+                validateAdmission = ::checkOwner,
+                stale = { scope -> diskCache.read(scope, TvheadendDiskCache.CHANNELS, CHANNEL_LIST) },
+                persist = { scope, value -> diskCache.write(scope, TvheadendDiskCache.CHANNELS, CHANNEL_LIST, value) },
+            ) { generation -> coroutineScope {
+                val owner = ChannelGridOwner(accessScope, generation, epoch)
+                val channelRows = entries(getJson("api/channel/grid", mapOf("limit" to "9999")))
                 val preview = channelRows.mapNotNull { obj ->
-                    val uuid = obj.string("uuid") ?: return@mapNotNull null
-                    if (obj.boolean("enabled") == false) return@mapNotNull null
-                    val name = obj.string("name") ?: uuid
-                    TvhChannel(uuid = uuid, name = name, number = obj.numberAsInt("number"),
-                        iconUrl = resolveChannelIconUrl(obj, emptyMap(), uuid, name))
-                }.distinctBy { it.uuid }.sortedWith(compareBy<TvhChannel> { it.number ?: Int.MAX_VALUE }.thenBy { it.name.lowercase() })
+                        val uuid = obj.string("uuid") ?: return@mapNotNull null
+                        if (obj.boolean("enabled") == false) return@mapNotNull null
+                        val name = obj.string("name") ?: uuid
+                        TvhChannel(uuid = uuid, name = name, number = obj.numberAsInt("number"),
+                            iconUrl = resolveChannelIconUrl(obj, emptyMap(), uuid, name))
+                    }.distinctBy { it.uuid }.sortedWith(compareBy<TvhChannel> { it.number ?: Int.MAX_VALUE }.thenBy { it.name.lowercase() })
                 currentCoroutineContext().ensureActive()
-                check(scope == currentCacheScope() && currentGuideScope(accessScope)) { "TVHeadend configuration changed" }
-                onGrid(preview)
-            }
-            val tagNames = async { optionalChannelMetadata("api/channeltag/list", accessScope).let(::tvhTagNames) }
-            val services = async {
-                optionalChannelMetadata("api/mpegts/service/grid", accessScope).mapNotNull { row -> row.string("uuid")?.let { it to row } }.toMap()
-            }
-            val logoMap = suspendResult { channelLogoMap(accessScope) }
-                .onFailure { Timber.w(it, "TVHeadend channel logo playlist unavailable; falling back to channel icon field") }
-                .getOrDefault(emptyMap())
-            val names = tagNames.await()
-            val serviceRows = services.await()
-            val mapping = linkedMapOf<String, List<String>>()
-            val channels = channelRows.mapNotNull { obj ->
-                val uuid = obj.string("uuid") ?: return@mapNotNull null
-                if (obj.boolean("enabled") == false) return@mapNotNull null
-                val name = obj.string("name") ?: uuid
-                val metadata = tvhChannelMetadata(obj, names, serviceRows)
-                mapping[uuid] = obj.arrayStrings("services").distinct().sorted()
-                TvhChannel(uuid = uuid, name = name, number = obj.numberAsInt("number"),
-                    iconUrl = resolveChannelIconUrl(obj, logoMap, uuid, name),
-                    tags = metadata.tags, kind = metadata.kind, access = metadata.access)
-            }.distinctBy { it.uuid }.sortedWith(compareBy<TvhChannel> { it.number ?: Int.MAX_VALUE }.thenBy { it.name.lowercase() })
-            topology = mapping
-            channels
-        } }
-        if (state != null) synchronized(hbbtvLock) {
-            if (validHbbtv(state)) {
-                val old = state.directory
-                val newTopology = topology
-                if (old != null && newTopology != null) {
-                    val next = old.withTopology(newTopology)
-                    if (next != old) {
-                        // A successful previous probe should not delay a newly mapped service.
-                        if (old.httpLoadedAt > 0L) state.lastHttpAttempt = null
-                        if (old.htspLoadedAt > 0L) state.lastHtspAttempt = null
-                        publishHbbtv(state, next)
+                check(matches(owner)) { "TVHeadend configuration changed" }
+                val ticket = channelGridPreview.publish(owner, preview)
+                try {
+                    deliver(ticket)
+                    val tagNames = async { optionalChannelMetadata("api/channeltag/list", accessScope).let(::tvhTagNames) }
+                    val services = async {
+                        optionalChannelMetadata("api/mpegts/service/grid", accessScope).mapNotNull { row -> row.string("uuid")?.let { it to row } }.toMap()
+                    }
+                    val logoMap = suspendResult { channelLogoMap(accessScope) }
+                        .onFailure { Timber.w(it, "TVHeadend channel logo playlist unavailable; falling back to channel icon field") }
+                        .getOrDefault(emptyMap())
+                    val names = tagNames.await()
+                    val serviceRows = services.await()
+                    val mapping = linkedMapOf<String, List<String>>()
+                    val channels = channelRows.mapNotNull { obj ->
+                        val uuid = obj.string("uuid") ?: return@mapNotNull null
+                        if (obj.boolean("enabled") == false) return@mapNotNull null
+                        val name = obj.string("name") ?: uuid
+                        val metadata = tvhChannelMetadata(obj, names, serviceRows)
+                        mapping[uuid] = obj.arrayStrings("services").distinct().sorted()
+                        TvhChannel(uuid = uuid, name = name, number = obj.numberAsInt("number"),
+                            iconUrl = resolveChannelIconUrl(obj, logoMap, uuid, name),
+                            tags = metadata.tags, kind = metadata.kind, access = metadata.access)
+                    }.distinctBy { it.uuid }.sortedWith(compareBy<TvhChannel> { it.number ?: Int.MAX_VALUE }.thenBy { it.name.lowercase() })
+                    topology = mapping
+                    channels
+                } finally {
+                    channelGridPreview.retire(ticket)
+                }
+            } }
+            checkOwner()
+            if (state != null) synchronized(hbbtvLock) {
+                if (validHbbtv(state)) {
+                    val old = state.directory
+                    val newTopology = topology
+                    if (old != null && newTopology != null) {
+                        val next = old.withTopology(newTopology)
+                        if (next != old) {
+                            // A successful previous probe should not delay a newly mapped service.
+                            if (old.httpLoadedAt > 0L) state.lastHttpAttempt = null
+                            if (old.htspLoadedAt > 0L) state.lastHtspAttempt = null
+                            publishHbbtv(state, next)
+                        }
                     }
                 }
             }
+            requestHbbtvRefresh()
+            enrichHbbtvChannels(base)
+        } finally {
+            observer?.cancel()
         }
-        requestHbbtvRefresh()
-        return enrichHbbtvChannels(base)
     }
 
     private fun hbbtvKey(): HbbtvKey? = if (preferences.isTvheadendConfigured && !preferences.tvheadendLoginRejected)
@@ -1474,10 +1503,12 @@ class TvheadendRepository @Inject constructor(
         stale: (suspend (String) -> T?)? = null,
         persist: (suspend (String, T) -> Unit)? = null,
         onStoredFallback: (() -> Unit)? = null,
-        loader: suspend () -> T,
+        validateAdmission: (() -> Unit)? = null,
+        loader: suspend (Long) -> T,
     ): T = withContext(Dispatchers.IO) {
         check(preferences.hasTvheadendEndpoint) { context.getString(com.ambient.tv.R.string.tvh_not_configured) }
         requestMutexes[(key.hashCode() and Int.MAX_VALUE) % requestMutexes.size].withLock {
+            validateAdmission?.invoke()
             val scope = currentCacheScope()
             val persistedScope = diskScope()
             var expired: T? = null
@@ -1509,7 +1540,7 @@ class TvheadendRepository @Inject constructor(
                 return@withContext fallback
             }
             val value = try {
-                loader()
+                loader(generation)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
