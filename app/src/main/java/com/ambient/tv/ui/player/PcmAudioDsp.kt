@@ -19,7 +19,10 @@ internal class PcmAudioDsp(private val sampleRate: Int, private val channelCount
     private val fall = 1.0 - exp(-1.0 / (sampleRate * 0.01))
 
     fun configure(next: AudioOptions) {
-        if (next == options) return
+        // The PCM plan can keep a legacy/noncanonical channel selection while
+        // the normalized profile does not. Re-normalizing that entire profile
+        // on every audio buffer allocates even when the DSP intent is unchanged.
+        if (sameDspIntent(next)) return
         val normalized = next.normalized()
         if (normalized == options) return
         val previous = options
@@ -54,6 +57,18 @@ internal class PcmAudioDsp(private val sampleRate: Int, private val channelCount
             energy = 0.0
         }
         if (previous.night != options.night) compressorGain = 1.0
+    }
+
+    /** Compare only the normalized fields this sink actually consumes. No allocations. */
+    private fun sameDspIntent(next: AudioOptions): Boolean {
+        if (next.eqEnabled != options.eqEnabled || next.dialogue.coerceIn(0, 6) != options.dialogue ||
+            next.normalize != options.normalize || next.night != options.night) return false
+        if (!next.eqEnabled) return true
+        if (next.preampDb.coerceIn(-12, 0) != options.preampDb) return false
+        for (i in AudioCatalog.frequencies.indices) {
+            if (next.eqDb.getOrElse(i) { 0 }.coerceIn(-12, 12) != options.eqDb[i]) return false
+        }
+        return true
     }
 
     /** In-place; channel linking preserves the stereo/surround image. No frame allocations. */

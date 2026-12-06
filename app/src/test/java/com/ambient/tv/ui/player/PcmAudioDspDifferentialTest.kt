@@ -38,6 +38,33 @@ class PcmAudioDspDifferentialTest {
         }
     }
 
+    @Test fun noncanonicalPlanAndUnrelatedEditsKeepCanonicalDspHistory() {
+        val rng = Random(644)
+        val raw = PcmAudioDsp(48000, 6)
+        val canonical = PcmAudioDsp(48000, 6)
+        val frame = FloatArray(6)
+        val expected = FloatArray(6)
+        val mutableBands = MutableList(10) { 0 }
+        repeat(4096) { n ->
+            if (n % 97 == 0) mutableBands[rng.nextInt(10)] = rng.nextInt(-24, 25)
+            val requested = AudioOptions(
+                channels = if (n % 2 == 0) "5.1" else "7.1",
+                delayMs = n, forceChannels = 8, eqEnabled = n % 127 < 100,
+                eqDb = mutableBands, preampDb = -18, dialogue = n % 9,
+                night = n % 57 < 40, normalize = n % 313 < 200,
+            )
+            raw.configure(requested)
+            canonical.configure(requested.normalized().copy(channels = "auto", delayMs = 0))
+            for (c in frame.indices) {
+                frame[c] = rng.nextFloat() * 2f - 1f
+                expected[c] = frame[c]
+            }
+            raw.process(frame)
+            canonical.process(expected)
+            for (c in frame.indices) assertEquals(expected[c].toRawBits(), frame[c].toRawBits())
+        }
+    }
+
     // Frozen original scalar dynamics equations, with zero EQ bands/dialogue.
     private class LegacyDynamics(rate: Int, private val channels: Int) {
         private var options = AudioOptions()
