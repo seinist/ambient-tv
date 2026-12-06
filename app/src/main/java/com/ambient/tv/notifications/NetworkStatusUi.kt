@@ -434,6 +434,7 @@ internal fun NetworkPanelContent(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun NetworkOverviewPage(
     overview: ConnectivityOverview,
@@ -478,6 +479,7 @@ private fun NetworkOverviewPage(
 }
 
 /** Network, Internet and VPN side by side: what is true now, without a section per line. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ConnectionStatusChips(overview: ConnectivityOverview) {
     val network = overview.network
