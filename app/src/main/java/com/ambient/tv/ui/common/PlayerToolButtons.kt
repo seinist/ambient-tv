@@ -62,7 +62,8 @@ import com.ambient.tv.ui.player.LyricsSettings
 import com.ambient.tv.ui.player.OsdButton
 import com.ambient.tv.ui.player.PlaybackBookmarks
 import com.ambient.tv.ui.player.PlayerToolsWork
-import com.ambient.tv.ui.player.rememberPlaybackToolMetadata
+import com.ambient.tv.ui.player.rememberPlaybackToolOwner
+import com.ambient.tv.ui.player.playbackToolOwner
 import com.ambient.tv.ui.player.saveVideoScreenshot
 import com.ambient.tv.ui.player.stepFrame
 import com.ambient.tv.ui.player.videoImagePreferences
@@ -126,22 +127,30 @@ internal val OsdButton.icon: ImageVector get() = when (this) {
 @Composable
 fun PlayerToolButtons() {
     val context = LocalContext.current
+    // Subscribe before checking the handle so a temporarily released renderer cannot
+    // strand this composition without an ownership observer.
+    val owner = rememberPlaybackToolOwner()
+    if (!owner.canAct) return
     val handle = BackgroundPlaybackSession.activeHandle() ?: return
-    val metadata = rememberPlaybackToolMetadata()
+    val metadata = owner.metadata
+    fun stillOwnsPlayback(): Boolean =
+        BackgroundPlaybackSession.snapshot.value.playbackToolOwner() == owner &&
+            BackgroundPlaybackSession.activeHandle() === handle
     val live = metadata?.isLive == true
     val video = metadata?.hasVideo == true
     val navigation = LocalPlayerPanelNavigation.current
     if (video) PlayerIconButton(OsdButton.SCREENSHOT.icon, stringResource(R.string.player_tools_screenshot_save), {
-        if (!PlayerToolsWork.savingScreenshot) {
+        if (stillOwnsPlayback() && !PlayerToolsWork.savingScreenshot) {
             PlayerToolsWork.savingScreenshot = true
             PlayerToolsWork.scope.launch {
-                try { saveVideoScreenshot(context.applicationContext, metadata.title) }
+                try { if (stillOwnsPlayback()) saveVideoScreenshot(context.applicationContext, metadata.title) }
                 finally { PlayerToolsWork.savingScreenshot = false }
             }
         }
     }, enabled = !PlayerToolsWork.savingScreenshot, osd = OsdButton.SCREENSHOT)
     PlaybackBookmarks.keyFor(metadata)?.let { key ->
         PlayerIconButton(OsdButton.BOOKMARK.icon, stringResource(R.string.player_tools_bookmark_add), {
+            if (!stillOwnsPlayback()) return@PlayerIconButton
             val position = handle.status().positionMs
             PlaybackBookmarks.add(context, key, position)
             AppNotifications.post(AppNotice(
@@ -159,6 +168,7 @@ fun PlayerToolButtons() {
             else -> R.string.player_tools_set_a
         }
         PlayerIconButton(OsdButton.AB_REPEAT.icon, stringResource(label), {
+            if (!stillOwnsPlayback()) return@PlayerIconButton
             when {
                 AbRepeat.active -> AbRepeat.clear()
                 AbRepeat.pointA != null -> AbRepeat.setB(handle)
@@ -168,22 +178,23 @@ fun PlayerToolButtons() {
     }
     if (video && !live) {
         PlayerIconButton(Icons.Filled.ChevronLeft, stringResource(R.string.player_tools_frame_back),
-            { stepFrame(handle, forward = false) }, osd = OsdButton.FRAME_STEP)
+            { if (stillOwnsPlayback()) stepFrame(handle, forward = false) }, osd = OsdButton.FRAME_STEP)
         PlayerIconButton(Icons.Filled.ChevronRight, stringResource(R.string.player_tools_frame_forward),
-            { stepFrame(handle, forward = true) }, osd = OsdButton.FRAME_STEP)
+            { if (stillOwnsPlayback()) stepFrame(handle, forward = true) }, osd = OsdButton.FRAME_STEP)
     }
     if (!video && !live) {
         val revision = LyricsSettings.revision
         val preferences = remember(context) { videoImagePreferences(context) }
         val showLyrics = remember(revision.intValue) { preferences.lyricsVisible }
         PlayerIconButton(OsdButton.LYRICS.icon, stringResource(R.string.player_tools_lyrics_show), {
+            if (!stillOwnsPlayback()) return@PlayerIconButton
             preferences.lyricsVisible = !showLyrics
             revision.intValue++
         }, selected = showLyrics, osd = OsdButton.LYRICS)
     }
     if (navigation != null) {
         PlayerIconButton(OsdButton.TOOLS.icon, stringResource(R.string.player_tools), {
-            navigation.open(UnifiedPlayerPanel.TOOLS)
+            if (stillOwnsPlayback()) navigation.open(UnifiedPlayerPanel.TOOLS)
         }, selected = navigation.panel == UnifiedPlayerPanel.TOOLS, osd = OsdButton.TOOLS)
     }
 }
