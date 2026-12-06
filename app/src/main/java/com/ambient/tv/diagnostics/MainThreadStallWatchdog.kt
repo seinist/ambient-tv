@@ -40,9 +40,9 @@ object MainThreadStallWatchdog {
                     when (val event = tracker.check(now)) {
                         is StallTracker.Event.Stalled -> runCatching {
                             val stack = Looper.getMainLooper().thread.stackTrace
-                                .take(40).joinToString("\\n") { "    at $it" }
+                                .take(40).joinToString("\n") { "    at $it" }
                             worker.ifCurrent {
-                                DiagnosticLog.warn("main-stall", "Main thread blocked for ${event.blockedMs} ms\\n$stack")
+                                DiagnosticLog.warn("main-stall", "Main thread blocked for ${event.blockedMs} ms\n$stack")
                             }
                         }
                         is StallTracker.Event.Recovered -> worker.ifCurrent {
