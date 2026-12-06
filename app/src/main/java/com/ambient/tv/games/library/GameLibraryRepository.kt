@@ -1047,12 +1047,7 @@ class GameLibraryRepository @Inject constructor(
         ensureQueryIndex()
         val folder = folders().firstOrNull { it.id == folderId } ?: return@catalog 0
         val wanted = systemId ?: folder.systemId.takeUnless { it == "auto" }
-        val system = if (wanted == null) "" else " AND q.system_id=?"
-        val args = if (wanted == null) arrayOf(folderId) else arrayOf(folderId, wanted)
-        db.readableDatabase.rawQuery("""SELECT COUNT(*) FROM game_query q WHERE EXISTS(
-            SELECT 1 FROM game_entries g WHERE g.folder_id=? AND g.file_id=q.file_id)$system""", args).use {
-            if (it.moveToFirst()) it.getInt(0) else 0
-        }
+        countFolderGames(folderId, wanted)
     }
 
     /** A large already-enriched library must not download its whole ZIP again on every scan.
@@ -1061,16 +1056,21 @@ class GameLibraryRepository @Inject constructor(
         backdrops: Boolean, titleScreens: Boolean): Int = queryLock.withLock catalog@ {
         val folder = ensureQueryIndex().folders[folderId] ?: return@catalog 0
         if (folder.systemId != "auto" && folder.systemId != systemId) return@catalog 0
-        val missing = buildList {
-            add("q.cover_path IS NULL")
-            if (backdrops) add("NOT EXISTS(SELECT 1 FROM game_artwork a WHERE a.file_id=q.file_id AND a.kind='backdrop')")
-            if (titleScreens) add("NOT EXISTS(SELECT 1 FROM game_artwork a WHERE a.file_id=q.file_id AND a.kind='title')")
-        }.joinToString(" OR ")
-        db.readableDatabase.rawQuery("""SELECT COUNT(*) FROM game_query q WHERE q.system_id=?
-            AND EXISTS(SELECT 1 FROM game_entries g WHERE g.folder_id=? AND g.file_id=q.file_id)
-            AND ($missing)""", arrayOf(systemId, folderId)).use {
-            if (it.moveToFirst()) it.getInt(0) else 0
-        }
+        countFolderGames(folderId, systemId, missingArtwork = true, backdrops = backdrops, titleScreens = titleScreens)
+    }
+
+    /** At most two bounded covering-index probes; large/selective-system counts keep
+     * the prior plan. No table statistics, new schema, or catalog cardinality cap. */
+    private fun countFolderGames(folderId: String, systemId: String?, missingArtwork: Boolean = false,
+        backdrops: Boolean = false, titleScreens: Boolean = false): Int {
+        val readable = db.readableDatabase
+        val membershipFirst = systemId == null ||
+            (!readable.rawQuery("SELECT 1 FROM game_entries WHERE folder_id=? LIMIT 1 OFFSET $GAME_FOLDER_COUNT_PROBE_LIMIT",
+                arrayOf(folderId)).use { it.moveToFirst() } &&
+                readable.rawQuery("SELECT 1 FROM game_query WHERE system_id=? LIMIT 1 OFFSET $GAME_FOLDER_COUNT_PROBE_LIMIT",
+                    arrayOf(systemId)).use { it.moveToFirst() })
+        val sql = gameFolderCountSql(folderId, systemId, membershipFirst, missingArtwork, backdrops, titleScreens)
+        return readable.rawQuery(sql.sql, sql.args).use { if (it.moveToFirst()) it.getInt(0) else 0 }
     }
 
     /** Indexed point lookups keep streaming sidecar imports independent of library size. */

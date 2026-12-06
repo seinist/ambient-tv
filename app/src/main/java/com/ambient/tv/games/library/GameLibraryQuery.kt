@@ -184,3 +184,38 @@ internal fun gameLibrarySql(
         FROM game_query q JOIN game_entries g ON g.folder_id=q.folder_id AND g.file_id=q.file_id
         $where ORDER BY $order$limit""".trimIndent(), args.toTypedArray())
 }
+
+/** Both plans count a unique (folder_id,file_id) membership against the unique
+ * display row. Never count the winning display folder or double-count overlaps. */
+internal fun gameFolderCountSql(
+    folderId: String,
+    systemId: String?,
+    membershipFirst: Boolean,
+    missingArtwork: Boolean = false,
+    backdrops: Boolean = false,
+    titleScreens: Boolean = false,
+): GameLibrarySql {
+    val args = mutableListOf(folderId)
+    val sql = buildString {
+        if (membershipFirst) {
+            // CROSS JOIN fixes the small membership set as the outer loop, even if
+            // SQLite's estimates prefer scanning a popular system first.
+            append("SELECT COUNT(*) FROM game_entries g CROSS JOIN game_query q ON q.file_id=g.file_id WHERE g.folder_id=?")
+        } else {
+            append("SELECT COUNT(*) FROM game_query q WHERE EXISTS(SELECT 1 FROM game_entries g WHERE g.folder_id=? AND g.file_id=q.file_id)")
+        }
+        if (systemId != null) {
+            append(" AND q.system_id=?")
+            args += systemId
+        }
+        if (missingArtwork) {
+            append(" AND (q.cover_path IS NULL")
+            if (backdrops) append(" OR NOT EXISTS(SELECT 1 FROM game_artwork a WHERE a.file_id=q.file_id AND a.kind='backdrop')")
+            if (titleScreens) append(" OR NOT EXISTS(SELECT 1 FROM game_artwork a WHERE a.file_id=q.file_id AND a.kind='title')")
+            append(")")
+        }
+    }
+    return GameLibrarySql(sql, args.toTypedArray())
+}
+
+internal const val GAME_FOLDER_COUNT_PROBE_LIMIT = 2048

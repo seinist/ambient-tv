@@ -103,6 +103,35 @@ class GameLibraryQueryIndexTest {
         } finally { legacy.close() }
     }
 
+    @Test fun folderCountPlansPreserveOverlapMembershipAndMissingArtworkSemantics() {
+        db.execSQL("CREATE TABLE game_artwork(file_id TEXT NOT NULL,kind TEXT NOT NULL,PRIMARY KEY(file_id,kind))")
+        repeat(30) { n ->
+            val entry = game(n.toString(), "Game $n", system = if (n % 3 == 0) "gba" else "snes")
+            insert(entry.copy(coverPath = if (n % 5 == 0) null else "cover"))
+            if (n % 2 == 0) db.execSQL("INSERT INTO game_entries SELECT 'parent',file_id,source_id,path,filename,system_id,internal_title,file_size,modified,verified_title,dat_version FROM game_entries WHERE folder_id='folder' AND file_id=?", arrayOf(n.toString()))
+            if (n % 4 == 0) db.execSQL("INSERT INTO game_artwork VALUES(?,'backdrop')", arrayOf(n.toString()))
+            if (n % 7 == 0) db.execSQL("INSERT INTO game_artwork VALUES(?,'title')", arrayOf(n.toString()))
+        }
+        // A source row without an eligible display projection must never be counted.
+        db.execSQL("DELETE FROM game_query WHERE file_id='0'")
+        for (folder in listOf("folder", "parent", "absent"))
+            for (system in listOf(null, "gba", "snes", "missing"))
+                for (missing in listOf(false, true)) for (backdrops in listOf(false, true))
+                    for (titles in listOf(false, true)) {
+                        fun count(memberFirst: Boolean): Int {
+                            val sql = gameFolderCountSql(folder, system, memberFirst, missing, backdrops, titles)
+                            return db.rawQuery(sql.sql, sql.args).use { it.moveToFirst(); it.getInt(0) }
+                        }
+                        val expected = (1 until 30).count { n ->
+                            (folder == "folder" || (folder == "parent" && n % 2 == 0)) &&
+                                (system == null || system == if (n % 3 == 0) "gba" else "snes") &&
+                                (!missing || n % 5 == 0 || (backdrops && n % 4 != 0) || (titles && n % 7 != 0))
+                        }
+                        assertEquals(expected, count(false))
+                        assertEquals(expected, count(true))
+                    }
+    }
+
     @Test fun sqliteFilteringOrderingAndLimitMatchTheRequest() {
         insert(game("1", "Ärger", favorite = true, played = 5))
         insert(game("2", "alpha", system = "gba", played = 10))
