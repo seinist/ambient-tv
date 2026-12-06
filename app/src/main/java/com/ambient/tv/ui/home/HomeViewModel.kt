@@ -1005,7 +1005,7 @@ class HomeViewModel @Inject constructor(
         if (plexOnly || jellyfinOnly || embyOnly || _uiState.value is HomeUiState.Loaded) return
         startSceneJob = viewModelScope.launch {
             val snapshot = homeRowSnapshots.readStartScene() ?: return@launch
-            val scope = currentStartSceneScope(snapshot.scene.key) ?: return@launch
+            val scope = currentStartSceneScope(snapshot.scene.key, display = true) ?: return@launch
             if (scope != snapshot.scope) return@launch
             savedStartSceneKey = snapshot.scene.key
             if (_uiState.value !is HomeUiState.Loaded && _heroContent.value == null)
@@ -1013,16 +1013,20 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /** The start scene is display data tied to the source which supplied it. */
-    private suspend fun currentStartSceneScope(key: String): String? {
+    /**
+     * The start scene is display data tied to the source which supplied it. [display] checks a
+     * saved scene without starting the YouTube engine on the first frame; saving resolves it.
+     */
+    private suspend fun currentStartSceneScope(key: String, display: Boolean = false): String? {
         val system = key.substringBefore(':')
         val identity = when (system) {
             "plex", "jellyfin", "emby" -> {
                 val current = homeRowSnapshots.mediaIdentities()[system]
                 current?.takeIf { it == currentMediaIdentities[system] }
             }
-            "youtube" -> if (appPreferences.youtubeEnabled && smartTubeEngine.available)
-                suspendResult { smartTubeEngine.browseScope() }.getOrNull() else null
+            "youtube" -> if (!appPreferences.youtubeEnabled || !smartTubeEngine.available) null
+                else smartTubeEngine.lastBrowseScope()?.takeIf { display }
+                    ?: suspendResult { smartTubeEngine.browseScope() }.getOrNull()
             "livetv" -> tvPreviewScope?.takeIf(String::isNotBlank)
             "trailers" -> system.takeIf { appPreferences.trailersEnabled && trailerRepository.configured }
             "radio" -> system.takeIf { appPreferences.radioEnabled }
@@ -1219,8 +1223,10 @@ class HomeViewModel @Inject constructor(
         coldStartRevealJob = viewModelScope.launch {
             if (!coldStartReveal.awaitReady()) return@launch
             StartupTrace.event("startup: Home reveal")
-            timber.log.Timber.i("Home cold start: first paint after %d ms (%s; %d rows held)",
-                coldStartReveal.elapsed, coldStartReveal.reason, heldPublication?.first?.size ?: 0)
+            val held = heldPublication?.first
+            timber.log.Timber.i("Home cold start: first paint after %d ms (%s; %d rows held: %s)",
+                coldStartReveal.elapsed, coldStartReveal.reason, held?.size ?: 0,
+                held?.joinToString(limit = 12) { it.id }.orEmpty())
             flushColdStartReveal()
         }
     }

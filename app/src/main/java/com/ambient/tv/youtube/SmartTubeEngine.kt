@@ -285,8 +285,20 @@ class SmartTubeEngine @Inject constructor(
         val account = service("getSignInService").call("getSelectedAccount")
         val identity = if (account == null) "anonymous" else "${account.call("getId")}:${account.callString("getEmail")}"
         val bytes = java.security.MessageDigest.getInstance("SHA-256").digest((identity + "|" + appPreferences.metadataLanguageKey).toByteArray())
-        "youtube:" + bytes.joinToString("") { "%02x".format(it) }
+        ("youtube:" + bytes.joinToString("") { "%02x".format(it) }).also { scope ->
+            if (browseScopePrefs.getString(KEY_LAST_BROWSE_SCOPE, null) != scope)
+                browseScopePrefs.edit().putString(KEY_LAST_BROWSE_SCOPE, scope).apply()
+        }
     }
+
+    private val browseScopePrefs by lazy { context.getSharedPreferences("youtube_browse_scope", Context.MODE_PRIVATE) }
+
+    /**
+     * The scope [browseScope] last resolved, without starting the engine. Only for display data
+     * that is checked again against [browseScope] before it is saved, such as the Home start scene.
+     */
+    suspend fun lastBrowseScope(): String? =
+        withContext(Dispatchers.IO) { browseScopePrefs.getString(KEY_LAST_BROWSE_SCOPE, null) }
 
     suspend fun isSignedIn(): Boolean = io { service("getSignInService").callBool("isSigned") ?: false }
 
@@ -2091,6 +2103,7 @@ private class RowContinuationScope(val scope: String) : kotlin.coroutines.Abstra
 }
 
 private const val RENEW_TIMEOUT_MS = 20_000L
+private const val KEY_LAST_BROWSE_SCOPE = "last"
 
 /** Pause before asking YouTube once more for an empty first Home page. */
 private const val EMPTY_HOME_RETRY_DELAY_MS = 750L
