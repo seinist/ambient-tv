@@ -146,9 +146,7 @@ class SpotifyDetailViewModel @Inject constructor(saved: SavedStateHandle, privat
                 if (generation == loadGeneration) {
                     _state.value = _state.value.copy(loading = false)
                     val current = repo.captureBrowseOwner(::scopeIdentity)
-                    if (currentCoroutineContext().isActive && retryScopeChange && owner.authorized && current.authorized &&
-                        current.accountGeneration == owner.accountGeneration &&
-                        current.requestGeneration == owner.requestGeneration && current.scope != owner.scope) {
+                    if (currentCoroutineContext().isActive && retryScopeChange && owner.canRetryWith(current)) {
                         load(retryScopeChange = false)
                     }
                 }
@@ -162,7 +160,7 @@ class SpotifyDetailViewModel @Inject constructor(saved: SavedStateHandle, privat
         if (!owner.authorized || owner.accountGeneration != displayedAccount || state.value.title.isBlank()) return
         companion.requestPlayback(com.ambient.tv.companion.CompanionMedia("spotify:$type", id), state.value.title) {
             if (!repo.publishBrowseOwner(owner, ::scopeIdentity) {}) return@requestPlayback
-            repo.playUri("spotify:$type:$id")
+            repo.playUriForGeneration("spotify:$type:$id", generation = owner.requestGeneration)
             onLocalStarted()
         }
     }
@@ -174,8 +172,8 @@ class SpotifyDetailViewModel @Inject constructor(saved: SavedStateHandle, privat
         else com.ambient.tv.companion.CompanionMedia("spotify:$type", id, offsetId = track.id)
         companion.requestPlayback(media, track.name) {
             if (!repo.publishBrowseOwner(owner, ::scopeIdentity) {}) return@requestPlayback
-            if (type == "artist") repo.playUri(track.uri)
-            else repo.playUri("spotify:$type:$id", offsetUri = track.uri)
+            if (type == "artist") repo.playUriForGeneration(track.uri, generation = owner.requestGeneration)
+            else repo.playUriForGeneration("spotify:$type:$id", offsetUri = track.uri, generation = owner.requestGeneration)
             onLocalStarted()
         }
     }

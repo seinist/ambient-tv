@@ -439,8 +439,11 @@ class SpotifyRepository @Inject constructor(
     fun next() { if (playback.value.canSkipNext) nativeCommand(engine::next) }
     fun previous() { if (playback.value.canSkipPrevious) nativeCommand(engine::previous) }
 
-    fun playUri(uri: String, offsetUri: String? = null, onResult: (Boolean) -> Unit = {}) = scope.launch {
-        val generation = auth.authorizationGeneration
+    fun playUri(uri: String, offsetUri: String? = null, onResult: (Boolean) -> Unit = {}) =
+        playUriForGeneration(uri, offsetUri, auth.authorizationGeneration, onResult)
+
+    internal fun playUriForGeneration(uri: String, offsetUri: String? = null, generation: Long, onResult: (Boolean) -> Unit = {}) = scope.launch {
+        auth.requireGeneration(generation)
         if (!playbackAvailability.network()) { onResult(false); return@launch }
         auth.requireGeneration(generation)
         clearCommandFeedback()
@@ -480,8 +483,10 @@ class SpotifyRepository @Inject constructor(
         }
     }
 
-    fun playUris(uris: List<String>) = scope.launch {
-        val generation = auth.authorizationGeneration
+    fun playUris(uris: List<String>) = playUrisForGeneration(uris, auth.authorizationGeneration)
+
+    internal fun playUrisForGeneration(uris: List<String>, generation: Long) = scope.launch {
+        auth.requireGeneration(generation)
         if (!playbackAvailability.network()) return@launch
         auth.requireGeneration(generation)
         clearCommandFeedback()

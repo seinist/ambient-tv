@@ -10,4 +10,11 @@ internal data class SpotifyBrowseOwner(
     fun matches(account: Long, request: Long, identity: String, isAuthorized: Boolean): Boolean =
         authorized && isAuthorized && accountGeneration == account &&
             requestGeneration == request && scope == identity
+
+    /** Profile arrival or refresh-token rotation can change the cache scope of the same account. */
+    fun canRetryWith(current: SpotifyBrowseOwner): Boolean = authorized && current.authorized &&
+        accountGeneration == current.accountGeneration && requestGeneration == current.requestGeneration &&
+        scope != current.scope
+
+    fun flightKey(resource: String): String = "view:$scope:$requestGeneration:$resource"
 }

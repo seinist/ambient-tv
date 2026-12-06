@@ -171,7 +171,7 @@ class SpotifyHomeViewModel @Inject constructor(
                 val result = suspendResult {
                     // The coordinator captures its own scope; include the original request epoch as
                     // well, so even a same-credential relogin cannot join the previous account's flight.
-                    loadCoordinator.request("spotify", "view:${owner.scope}:${owner.requestGeneration}:$cacheKey", BrowseLoadPriority.VISIBLE) {
+                    loadCoordinator.request("spotify", owner.flightKey(cacheKey), BrowseLoadPriority.VISIBLE) {
                         repo.requireBrowseOwner(owner, ::scopeIdentity)
                         when {
                             section -> repo.librarySection(sectionKey, owner)
@@ -200,9 +200,7 @@ class SpotifyHomeViewModel @Inject constructor(
                     // Profile arrival or refresh-token rotation can change the persistent namespace
                     // without changing the account. Retry at most once using the new identity.
                     val current = repo.captureBrowseOwner(::scopeIdentity)
-                    if (currentCoroutineContext().isActive && retryScopeChange && owner.authorized && current.authorized &&
-                        current.accountGeneration == owner.accountGeneration &&
-                        current.requestGeneration == owner.requestGeneration && current.scope != owner.scope) {
+                    if (currentCoroutineContext().isActive && retryScopeChange && owner.canRetryWith(current)) {
                         load(query, sectionKey, manual, retryScopeChange = false)
                     }
                 }
@@ -231,8 +229,9 @@ class SpotifyHomeViewModel @Inject constructor(
             if (item.type.name == "TRACK") {
                 val remaining = state.value.items.dropWhile { it.id != item.id }
                     .filter { it.type.name == "TRACK" }.map { it.uri }
-                if (remaining.size > 1) repo.playUris(remaining) else repo.playUri(item.uri)
-            } else repo.playUri(item.uri)
+                if (remaining.size > 1) repo.playUrisForGeneration(remaining, owner.requestGeneration)
+                else repo.playUriForGeneration(item.uri, generation = owner.requestGeneration)
+            } else repo.playUriForGeneration(item.uri, generation = owner.requestGeneration)
             onLocalStarted()
         }
     }
