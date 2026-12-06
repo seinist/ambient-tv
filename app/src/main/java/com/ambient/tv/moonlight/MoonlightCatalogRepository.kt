@@ -45,7 +45,8 @@ class MoonlightCatalogRepository @Inject constructor(
                 }
             }
         }
-        if (current()) store.artworkInfo(host.id, appId) else null
+        if (!current()) return@withContext null
+        store.artworkInfo(host.id, appId)?.takeIf { current() }
     }
 
     suspend fun refresh(host: MoonlightHost, priority: BrowseLoadPriority, forceCatalog: Boolean = false, renewProof: Boolean = false): MoonlightHostCatalog {
@@ -55,14 +56,15 @@ class MoonlightCatalogRepository @Inject constructor(
             store.peerIdentity(host.id) == identity
         if (!transport.available || !current()) throw SecurityException("Moonlight host changed")
         if (!forceCatalog && !renewProof && store.isCatalogFresh(host.id) && store.isRecentlyOnline(host.id))
-            store.catalog(host.id)?.let { if (current()) return it }
+            store.catalog(host.id)?.let { if (it.peerIdentity == identity && current()) return it }
         // Forced and ordinary requests have different guarantees. Ordinary
         // flights can share one freshness decision made after admission.
         val result = browse.request("moonlight", moonlightCatalogFlightKey(host, identity, forceCatalog), priority) {
             hostLocks[(host.id.hashCode() and Int.MAX_VALUE) % hostLocks.size].withLock {
             slots.withPermit {
                 if (!current()) throw SecurityException("Moonlight host changed")
-                val token = store.beginRequest(host.id) ?: throw SecurityException("Moonlight host not paired")
+                val token = store.beginRequest(host.id, expectedIdentity = identity)
+                    ?: throw SecurityException("Moonlight host changed or not paired")
                 if (token.identity != identity || !current()) throw SecurityException("Moonlight host changed")
                 val check = connectivity.beginEndpoint("moonlight:${host.id}", host.host, host.port)
                 try {
@@ -76,7 +78,7 @@ class MoonlightCatalogRepository @Inject constructor(
                         if (!current() || proof.identity != identity || !store.markOnline(token, proof.runningAppId))
                             throw SecurityException("Moonlight host changed")
                     }
-                    if (!current()) throw SecurityException("Moonlight host changed")
+                    if (!current() || !store.isCurrent(token)) throw SecurityException("Moonlight host changed")
                     connectivity.online(check)
                     store.catalog(host.id) ?: throw SecurityException("Moonlight catalog unavailable")
                 } catch (cancel: CancellationException) { throw cancel }
@@ -86,7 +88,7 @@ class MoonlightCatalogRepository @Inject constructor(
                     if (current()) store.invalidateCatalog(host.id, token)
                     throw error
                 } catch (error: Exception) {
-                    if (current()) {
+                    if (current() && store.isCurrent(token)) {
                         store.markOffline(host.id, token)
                         connectivity.failure(check)
                     }

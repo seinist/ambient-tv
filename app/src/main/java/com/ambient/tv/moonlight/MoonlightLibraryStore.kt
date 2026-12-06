@@ -62,8 +62,9 @@ class MoonlightLibraryStore @Inject constructor(
 
     @ConsistentCopyVisibility
     data class Request internal constructor(val hostId: String, val identity: String, val revision: Long)
-    fun beginRequest(hostId: String): Request? = synchronized(lock) {
+    fun beginRequest(hostId: String, expectedIdentity: String? = null): Request? = synchronized(lock) {
         val identity = trust.identity(hostId) ?: return null
+        if (expectedIdentity != null && identity != expectedIdentity) return null
         val revision = ++sequence
         requestIds[hostId] = revision
         Request(hostId, identity, revision)
