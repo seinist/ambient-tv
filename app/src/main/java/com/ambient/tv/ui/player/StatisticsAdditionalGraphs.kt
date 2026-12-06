@@ -88,7 +88,7 @@ internal fun rememberStatisticsGraphSeries(
 @Composable
 internal fun StatisticsAdditionalGraphs(series: List<StatisticsGraphSeries>, kind: StatisticsCardKind, placement: StatisticsCardPlacement) {
     for (graph in series) key(graph.value.id) {
-        Box(Modifier.width(minOf(240.dp, placement.maxWidth))) {
+        StatisticsGraphPageBox(Modifier.width(minOf(240.dp, placement.maxWidth))) {
             PlaybackFrameDropHistory(graph.points, Locale.getDefault(), graph.value.title,
                 utilization = graph.value.unit == "%", card = kind,
                 numericUnit = graph.value.unit.takeUnless { it == "%" })

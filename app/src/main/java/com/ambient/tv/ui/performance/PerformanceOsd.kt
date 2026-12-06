@@ -365,7 +365,7 @@ internal fun BoxScope.PerformanceOsd(
             CompositionLocalProvider(com.ambient.tv.ui.player.LocalStatisticsGraphCard provides StatisticsCardKind.MOONLIGHT,
                 com.ambient.tv.ui.player.LocalStatisticsEngineIssuesOnly provides (streamMode == 4)) {
                 selectedKeys.forEach { graph -> key(graph) {
-                    Box(Modifier.width(minOf(240.dp, streamPlacement.maxWidth))) { externalGraphContent?.invoke(graph) }
+                    com.ambient.tv.ui.player.StatisticsGraphPageBox(Modifier.width(minOf(240.dp, streamPlacement.maxWidth))) { externalGraphContent?.invoke(graph) }
                 } }
             }
         }
@@ -468,7 +468,7 @@ internal fun BoxScope.PerformanceOsd(
             val points = history[metric].orEmpty()
             if (points.any { it.percent != null } &&
                 (hardwareGraphMode != 4 || (points.lastOrNull()?.percent ?: 0.0) >= 90.0)) {
-                Box(Modifier.width(minOf(240.dp, placement.maxWidth))) {
+                com.ambient.tv.ui.player.StatisticsGraphPageBox(Modifier.width(minOf(240.dp, placement.maxWidth))) {
                     PlaybackFrameDropHistory(points, Locale.getDefault(), performanceMetricLabel(metric), utilization = true,
                         graphHeight = if (heightBudget < 300) 48.dp else 104.dp, card = StatisticsCardKind.HARDWARE)
                 }

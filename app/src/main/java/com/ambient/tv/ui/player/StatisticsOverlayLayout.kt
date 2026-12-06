@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.player
 
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
@@ -59,6 +60,18 @@ internal class StatisticsGraphPagePlacement : ParentDataModifier {
     val placed = mutableStateOf(true)
 
     override fun Density.modifyParentData(parentData: Any?): Any = this@StatisticsGraphPagePlacement
+}
+
+internal val LocalStatisticsGraphPagePlacement = compositionLocalOf<StatisticsGraphPagePlacement?> { null }
+
+/** Width-constraining graph wrappers are the direct children of the paged layout.
+ * The inner graph borrows their placement state rather than keeping a hidden lease. */
+@Composable
+internal fun StatisticsGraphPageBox(modifier: Modifier, content: @Composable () -> Unit) {
+    val placement = remember { StatisticsGraphPagePlacement() }
+    Box(modifier.then(placement)) {
+        CompositionLocalProvider(LocalStatisticsGraphPagePlacement provides placement) { content() }
+    }
 }
 
 internal data class StatisticsCardRequest(val anchor: Int, val size: IntSize, val priority: Int = 9, val offsetPx: Int = 0, val keepSide: Boolean = false, val avoidBottom: Boolean = false, val drawerOpen: Boolean = false, val externalOccupied: Boolean = false)

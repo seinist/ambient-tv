@@ -268,8 +268,10 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val value = if (numericUnit != null) latest?.percent?.let { (if (estimated) "≈" else "") + String.format(locale, "%.2f %s", it, numericUnit) } ?: "—"
         else if (milliseconds) latest?.percent?.let { String.format(locale, "%.1f ms", it) } ?: "—"
         else (if (estimated && latest.percent != null) "≈" else "") + formatFramePercent(latest?.percent, locale)
-    val pagePlacement = remember { StatisticsGraphPagePlacement() }
-    BoxWithConstraints(modifier = Modifier.then(pagePlacement)) {
+    val inheritedPlacement = LocalStatisticsGraphPagePlacement.current
+    val ownPlacement = remember { StatisticsGraphPagePlacement() }
+    val pagePlacement = inheritedPlacement ?: ownPlacement
+    BoxWithConstraints(modifier = if (inheritedPlacement == null) Modifier.then(ownPlacement) else Modifier) {
     if (maxHeight < 72.dp || maxWidth < 120.dp) {
         Text((heading ?: stringResource(R.string.player_frame_drop_history_title, (windowMs / 1000).toInt())) + " · " + value,
             color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2)

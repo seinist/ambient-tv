@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -23,7 +24,7 @@ class StatisticsGraphPlacementTest {
 
     @Test fun onlySelectedPageGraphsRemainEligibleAndHiddenCardRetiresAll() {
         val first = StatisticsGraphPagePlacement()
-        val second = StatisticsGraphPagePlacement()
+        lateinit var second: StatisticsGraphPagePlacement
         val empty = StatisticsGraphPagePlacement()
         val visible = mutableStateOf(true)
         rule.mainClock.autoAdvance = false
@@ -32,7 +33,11 @@ class StatisticsGraphPlacementTest {
                 StatisticsPagedColumn(Modifier.width(240.dp), maxHeight = 180.dp, visible = visible.value) {
                     Box(Modifier.size(40.dp))
                     Box(Modifier.size(160.dp, 100.dp).then(first))
-                    Box(Modifier.size(160.dp, 100.dp).then(second))
+                    StatisticsGraphPageBox(Modifier.width(160.dp)) {
+                        val placement = checkNotNull(LocalStatisticsGraphPagePlacement.current)
+                        SideEffect { second = placement }
+                        Box(Modifier.size(160.dp, 100.dp))
+                    }
                     Box(Modifier.size(0.dp).then(empty))
                 }
             }
