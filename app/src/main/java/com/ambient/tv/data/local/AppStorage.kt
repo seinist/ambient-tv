@@ -3,6 +3,7 @@ package com.ambient.tv.data.local
 import android.content.Context
 import android.os.Environment
 import android.os.storage.StorageManager
+import android.util.Log
 import android.util.AtomicFile
 import com.ambient.tv.util.runBestEffort
 import java.io.IOException
@@ -103,7 +104,20 @@ object AppStorage {
     @androidx.annotation.VisibleForTesting
     internal fun resetForTest() {
         initialized = false; root = null; groups = emptySet(); externalMissing = false; activeLocation = INTERNAL
+        drainStartupNotes()
     }
+
+    /** [init] runs before any log tree is planted; the Application logs these once it has one. */
+    private val startupNotes = mutableListOf<Pair<Int, String>>()
+
+    private fun note(priority: Int, message: String) {
+        synchronized(startupNotes) { startupNotes += priority to message }
+        Timber.tag("storage").log(priority, "%s", message)
+    }
+
+    /** Start-up storage outcomes (priority to message); each is returned once. */
+    fun drainStartupNotes(): List<Pair<Int, String>> =
+        synchronized(startupNotes) { startupNotes.toList().also { startupNotes.clear() } }
 
     // ---- start-up --------------------------------------------------------------------------
 
@@ -132,19 +146,22 @@ object AppStorage {
         if (choice.location != INTERNAL && choice.groups.isNotEmpty() && target == null) {
             externalMissing = true
             initialized = true
-            Timber.tag("storage").w("Chosen drive %s is not mounted; using internal storage", choice.location)
+            note(Log.WARN, "Chosen drive ${choice.location} is not mounted; using internal storage")
             return
         }
         val wanted = if (target == null) emptySet() else choice.groups
         val wantedLocation = if (target == null) INTERNAL else choice.location
         if (previousRoot != target || previousGroups != wanted || choice.adoptExisting) {
-            val previousAvailable = previousRoot == null || previousRoot.isDirectory && previousRoot.canWrite()
+            // Copying only reads the source: a drive remounted read-only can still be left.
+            val previousAvailable = previousRoot == null || previousRoot.isDirectory && previousRoot.canRead()
             if (!previousAvailable) {
                 // Both copies may contain data. Retry the switch when its source drive returns.
                 externalMissing = true
                 initialized = true
+                note(Log.WARN, "Previous data drive is not available; the storage switch waits for it")
                 return
             }
+            val started = android.os.SystemClock.elapsedRealtime()
             val moved = runCatching {
                 StorageGroup.entries.forEach { group ->
                     val from = previousRoot?.takeIf { group in previousGroups }
@@ -158,8 +175,14 @@ object AppStorage {
                     .putStringSet(KEY_ACTIVE_GROUPS, wanted.map { it.key }.toSet())
                     .putBoolean(KEY_ADOPT, false)
                     .commit()) { "Could not commit the storage switch" }
-            }.onFailure { Timber.tag("storage").w(it, "Storage switch failed; using the previous data") }
+            }.onFailure { note(Log.WARN, "Storage switch failed (${it.javaClass.simpleName}); using the previous data") }
             if (moved.isFailure) {
+                if (previousRoot != null && !previousRoot.canWrite()) {
+                    // A read-only source cannot host the session; it stays intact for the next attempt.
+                    externalMissing = true
+                    initialized = true
+                    return
+                }
                 root = previousRoot
                 groups = previousGroups
                 activeLocation = if (previousRoot == null) INTERNAL else
@@ -176,12 +199,17 @@ object AppStorage {
                 val to = target?.takeIf { group in wanted }
                 if (from != to) deleteOldGroup(app, group, from)
             }
+            note(Log.INFO, "Data moved to ${if (target == null) "internal storage" else "drive"} " +
+                "(${wanted.joinToString { it.key }}) in ${android.os.SystemClock.elapsedRealtime() - started} ms")
+        } else if (target != null) {
+            note(Log.INFO, "Data on drive (${wanted.joinToString { it.key }})")
         }
         root = target
         groups = wanted
         activeLocation = wantedLocation
         // Settings exposes the marker mtime as the drive's last use, including unchanged starts.
-        target?.let { writeMarker(it, wanted) }
+        // The synced write is metadata only and stays off the first frame.
+        target?.let { writeMarkerLater(it, wanted) }
         initialized = true
     }
 
@@ -346,6 +374,14 @@ object AppStorage {
     private fun deleteLater(folders: List<File>) {
         if (folders.isEmpty()) return
         Thread({ folders.forEach { runBestEffort { it.deleteRecursively() } } }, "storage-cleanup").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+            start()
+        }
+    }
+
+    private fun writeMarkerLater(root: File, groups: Set<StorageGroup>) {
+        Thread({ writeMarker(root, groups) }, "storage-marker").apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY
             start()

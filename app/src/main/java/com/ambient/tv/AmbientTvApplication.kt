@@ -209,6 +209,10 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         }
         // Optional file log for release builds; plants its own Timber tree (Settings → Diagnostics).
         com.ambient.tv.diagnostics.DiagnosticLog.init(this, preferences.diagnosticLogEnabled)
+        // Storage resolves in attachBaseContext, before any tree exists; report its outcome now.
+        com.ambient.tv.data.local.AppStorage.drainStartupNotes().forEach { (priority, message) ->
+            Timber.tag("storage").log(priority, "%s", message)
+        }
         // Main-thread hangs (e.g. while a game stops) are logged with the main thread's stack.
         com.ambient.tv.diagnostics.MainThreadStallWatchdog.start()
         // Device benchmarking from adb; registered only in LOGCAT_DIAGNOSTICS builds.
