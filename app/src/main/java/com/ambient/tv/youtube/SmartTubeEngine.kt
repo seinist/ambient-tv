@@ -1221,7 +1221,8 @@ class SmartTubeEngine @Inject constructor(
         com.ambient.tv.domain.model.TimelinePreview.Sprite(width, height, columns, rows, interval, Long.MAX_VALUE, urlTemplate = template)
     }.getOrNull()
 
-    suspend fun updateHistory(videoId: String, positionMs: Long, durationMs: Long = 0L, completed: Boolean = false, flush: Boolean = false) = io {
+    suspend fun updateHistory(videoId: String, positionMs: Long, durationMs: Long = 0L, completed: Boolean = false,
+        flush: Boolean = false, accountVersion: Long? = null) = io {
         val duration = durationMs.takeIf { it > 0L } ?: playbackMetadata.durationMs(videoId)
             ?: YouTubeLocalProgress.durationMs(videoId) ?: 0L
         val position = if (completed && duration > 0L) duration else positionMs.coerceAtLeast(0L)
@@ -1230,8 +1231,9 @@ class SmartTubeEngine @Inject constructor(
         YouTubeLocalProgress.record(videoId, position, duration, completed)
         if ((flush || completed) && !YouTubeLocalProgress.flush()) throw java.io.IOException("Local YouTube progress could not be committed")
         // History paused: the position stays local, YouTube's history is not touched.
-        if (appPreferences.youtubeHistoryPaused) return@io
+        if (appPreferences.youtubeHistoryPaused || !isPlaybackAccountCurrent(accountVersion)) return@io
         val media = service("getMediaItemService")
+        if (!isPlaybackAccountCurrent(accountVersion)) return@io
         // Native EOF can clear both clocks. Recover a length for the completed watch record;
         // sending a made-up zero here would undo the seen state on YouTube.
         val remotePosition = if (completed && duration <= 0L) {
@@ -1240,9 +1242,12 @@ class SmartTubeEngine @Inject constructor(
                 ?.times(1_000.0)?.toLong() ?: return@io
         } else position
         val seconds = remotePosition / 1000f
-        val info = synchronized(playbackFormatInfos) { playbackFormatInfos[videoId] }
-        val reported = if (info != null) reportWatchTime(videoId, info, seconds) else false
-        if (reported) return@io
+        val info = synchronized(playbackFormatInfos) {
+            if (!isPlaybackAccountCurrent(accountVersion)) return@io
+            playbackFormatInfos[videoId]
+        }
+        val reported = if (info != null) reportWatchTime(videoId, info, seconds, accountVersion) else false
+        if (reported || !isPlaybackAccountCurrent(accountVersion)) return@io
         // No format info of our own (resolved before this process started): MediaServiceCore's
         // own path, which reloads the video when it is not the last one it cached.
         val invocation = media.invokeDetailed("updateHistoryPosition", videoId, seconds)
@@ -1259,13 +1264,14 @@ class SmartTubeEngine @Inject constructor(
      * the account's player response (its tracking params), then the watch-time call.
      * False when the service lacks that path; an error is logged and counts as reported.
      */
-    private fun reportWatchTime(videoId: String, info: Any, positionSec: Float): Boolean {
+    private fun reportWatchTime(videoId: String, info: Any, positionSec: Float, accountVersion: Long?): Boolean {
         val signIn = service("getSignInService")
-        if (signIn.callBool("isSigned") != true) return true
+        if (!isPlaybackAccountCurrent(accountVersion) || signIn.callBool("isSigned") != true) return true
         return try {
             val formatInfoClass = Class.forName("com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo")
             Class.forName("com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper")
                 .getMethod("syncWithAuthInfoIfNeeded", formatInfoClass).invoke(null, info)
+            if (!isPlaybackAccountCurrent(accountVersion)) return true
             val tracking = Class.forName("com.liskovsoft.youtubeapi.track.TrackingService")
                 .getMethod("instance").invoke(null) ?: return false
             val invocation = tracking.invokeDetailed("updateWatchTime",
