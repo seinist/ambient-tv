@@ -298,29 +298,39 @@ class SmartTubeEngine @Inject constructor(
         )
     }
 
-    suspend fun signOut() = io {
-        clearAccountAttention()
+    /** Invalidate account-owned transient data at both sides of an identity transition. */
+    private fun invalidateAccountPlaybackState() {
         playbackMetadata.clear()
         synchronized(playbackFormatInfos) { playbackFormatInfos.clear() }
         synchronized(clickTrackingParams) { clickTrackingParams.clear() }
         clearRowContinuations()
         subscriptionOverrides.value = emptyMap()
         likeOverrides.clear()
+    }
+
+    suspend fun signOut() = io {
+        clearAccountAttention()
+        invalidateAccountPlaybackState()
         runBestEffort { signInDisposable?.call("dispose") }
         signInDisposable = null
-        val signIn = service("getSignInService")
-        val accounts = ((signIn.call("getAccounts") as? Iterable<*>)?.filterNotNull()?.toList()).orEmpty()
-            .ifEmpty { listOfNotNull(signIn.call("getSelectedAccount")) }
-        accounts.forEach { account ->
-            check(signIn.invokeCompatible("removeAccount", account).invoked) {
-                "SmartTube account removal is unavailable"
+        try {
+            val signIn = service("getSignInService")
+            val accounts = ((signIn.call("getAccounts") as? Iterable<*>)?.filterNotNull()?.toList()).orEmpty()
+                .ifEmpty { listOfNotNull(signIn.call("getSelectedAccount")) }
+            accounts.forEach { account ->
+                check(signIn.invokeCompatible("removeAccount", account).invoked) {
+                    "SmartTube account removal is unavailable"
+                }
             }
+            // The upstream service caches its Authorization header independently from account
+            // storage. Reset it as well so the next request really runs signed out.
+            signIn.call("invalidateCache")
+            signIn.call("checkAuth")
+            check(signIn.callBool("isSigned") != true) { "SmartTube account is still signed in" }
+        } finally {
+            // Requests begun while the account was being removed must not be cached.
+            invalidateAccountPlaybackState()
         }
-        // The upstream service caches its Authorization header independently from account
-        // storage. Reset it as well so the next request really runs signed out.
-        signIn.call("invalidateCache")
-        signIn.call("checkAuth")
-        check(signIn.callBool("isSigned") != true) { "SmartTube account is still signed in" }
     }
     /** Backup boundary for SmartTube's own persisted accounts. The opaque spec carries the
      *  refresh token, so it only leaves the device as an explicitly requested credential. */
@@ -353,12 +363,13 @@ class SmartTubeEngine @Inject constructor(
         synchronized(initLock) {
             check(prefs.invokeCompatible("setMediaServiceAccountData", merged).invoked) { "SmartTube account storage unavailable" }
             val manager = initializedManager ?: return
-            playbackMetadata.clear()
-            synchronized(playbackFormatInfos) { playbackFormatInfos.clear() }
-            synchronized(clickTrackingParams) { clickTrackingParams.clear() }
-            clearRowContinuations()
-            val signIn = checkNotNull(manager.call("getSignInService"))
-            check(signIn.invokeCompatible("reloadStoredAccounts").invoked) { "SmartTube account reload unavailable" }
+            invalidateAccountPlaybackState()
+            try {
+                val signIn = checkNotNull(manager.call("getSignInService"))
+                check(signIn.invokeCompatible("reloadStoredAccounts").invoked) { "SmartTube account reload unavailable" }
+            } finally {
+                invalidateAccountPlaybackState()
+            }
         }
     }
 
@@ -721,6 +732,9 @@ class SmartTubeEngine @Inject constructor(
             signInDisposable = null
         }
         val onComplete = rxProxy("io.reactivex.functions.Action") {
+            // OAuth finishes asynchronously, potentially long after the code was displayed.
+            // A request made while waiting for the user code still belongs to the old account.
+            invalidateAccountPlaybackState()
             if (!code.isCompleted) code.complete(null)
             signInDisposable = null
         }
@@ -768,8 +782,14 @@ class SmartTubeEngine @Inject constructor(
                     ?: throw IllegalStateException(context.getString(com.ambient.tv.R.string.youtube_metadata_failed))
                 // Mapping suggestions can update local watch progress; only the request is independent.
                 youtubeAfterProgressReady(YouTubeLocalProgress::awaitReady) {
+                    check(playbackMetadata.generation == generation) {
+                        context.getString(com.ambient.tv.R.string.youtube_metadata_failed)
+                    }
                     mapMetadata(meta, videoId).also {
                         playbackMetadata.put(it, generation)
+                        check(playbackMetadata.generation == generation) {
+                            context.getString(com.ambient.tv.R.string.youtube_metadata_failed)
+                        }
                         com.ambient.tv.ui.player.logPlaybackStartup("youtube", "metadata_ready", started)
                     }
                 }
