@@ -46,6 +46,7 @@ internal class YouTubeRendererAudit(private val instrumentation: Instrumentation
         check(!startupOnly || startupVisualAudit) { "startupOnly requires startupVisualAudit" }
         check(mpvOutput in setOf("auto", "direct", "gpu", "vulkan"))
         check(backend == "mpv" || mpvOutput == "auto")
+        if (startupVisualAudit) verifyYouTubeStartupMotionEvidenceContracts()
         val prefs = videoImagePreferences(context)
         main {
             BackgroundPlaybackSession.stop()
