@@ -204,6 +204,14 @@ fun YouTubePlayerScreen(
             Triple(prefs.smartTubeNextUp, prefs.youtubeAutoplayNextEnabled, prefs.youtubeNextUpStillWatching)
         }.distinctUntilChanged()
     }.collectAsState(initial = Triple(prefs.smartTubeNextUp, prefs.youtubeAutoplayNextEnabled, prefs.youtubeNextUpStillWatching))
+    val successor = state.nextVideo
+    YouTubeLocalPreparation(
+        videoId = successor?.videoId,
+        eligible = !isTrailer && !state.loading && state.playback?.isLive == false &&
+            nextUpPreferences.first.enabled && nextUpPreferences.second &&
+            successor != null && !successor.isChannel && !successor.isUpcoming,
+        isLive = successor?.isLive == true,
+    )
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
     val channelOsd = state.channel?.takeIf { !isTrailer && onOpenChannel != null }?.let { channel ->
         YouTubeChannelOsd(
