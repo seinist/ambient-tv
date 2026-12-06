@@ -21,7 +21,7 @@ internal class MoonlightPointerRouter(private val engine: MoonlightStreamEngine,
     /** Phone touch control; see [com.ambient.tv.moonlight.MoonlightStreamProfile.touchMode]. */
     var touchMode: String = com.ambient.tv.moonlight.MoonlightStreamProfile.TOUCH_MOUSE
         set(value) {
-            if (field != value) release()
+            if (field != value) releaseTouch()
             field = value
         }
     /** Stream width divided by the surface width, for trackpad speed. */
@@ -54,15 +54,19 @@ internal class MoonlightPointerRouter(private val engine: MoonlightStreamEngine,
     }
     fun release(target: View? = null) {
         if (target != null && target !== view) return
+        releaseTouch()
+        updateMouseButtons(0)
+        mouseRemainderX = 0f; mouseRemainderY = 0f; scrollRemainder = 0f
+        view?.let { if (it.hasPointerCapture()) it.releasePointerCapture() }
+    }
+
+    private fun releaseTouch() {
         gestureMouse?.cancel()
         contacts.forEach { (id, point) -> engine.sendTouchEvent(owner, 4, id, point.first, point.second, 0f) }
         contacts.clear()
         if (touchMouse) engine.sendMouseButton(owner, false, source = MOONLIGHT_MOUSE_SOURCE_LOCAL_TOUCH)
         touchMouse = false
         touchFallback = false
-        updateMouseButtons(0)
-        mouseRemainderX = 0f; mouseRemainderY = 0f; scrollRemainder = 0f
-        view?.let { if (it.hasPointerCapture()) it.releasePointerCapture() }
     }
 
     private fun updateMouseButtons(next: Int) {
@@ -123,7 +127,7 @@ internal class MoonlightPointerRouter(private val engine: MoonlightStreamEngine,
             if (event.actionMasked == MotionEvent.ACTION_DOWN) target.requestFocus()
             return mouse(target, event)
         }
-        if (event.actionMasked == MotionEvent.ACTION_CANCEL) { release(); return true }
+        if (event.actionMasked == MotionEvent.ACTION_CANCEL) { releaseTouch(); return true }
         val width = target.width.coerceAtLeast(1)
         val height = target.height.coerceAtLeast(1)
         val mouse = gestureMouse
