@@ -151,6 +151,8 @@ data class YouTubePlayback(
     /** Monotonic launch time for diagnostics; zero for a reused background session. */
     val startupStartedNs: Long = 0L,
     val initialRendererPlan: YouTubeInitialRendererPlan? = null,
+    /** Process-local account epoch of the actual format response; never persisted. */
+    val accountStateVersion: Long? = null,
 )
 
 /**
