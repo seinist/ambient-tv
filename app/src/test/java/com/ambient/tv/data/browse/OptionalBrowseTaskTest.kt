@@ -46,7 +46,9 @@ class OptionalBrowseTaskTest {
                 interruptOptionalBrowseWork(active.map { Unit }, { active.value }, cancel, work)
             }, block)
         val failure = IllegalArgumentException("bad signed metadata")
-        assertSame(failure, runCatching { admitted { throw failure } }.exceptionOrNull())
+        val error = runCatching { admitted { throw failure } }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertEquals(failure.message, error?.message)
         val entered = CompletableDeferred<Unit>()
         val retired = CompletableDeferred<Unit>()
         val caller = async {

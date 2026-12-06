@@ -39,6 +39,7 @@ internal suspend fun awaitOptionalBrowseWindow(
 
 /** An optional lease was revoked; callers may retry after a new admission, not on failure. */
 internal class OptionalBrowseRevoked : IllegalStateException("Optional browse admission lost")
+private class OptionalBrowseCancellation : CancellationException("Optional browse lease revoked")
 
 private fun requireOptionalAdmission(current: Boolean) {
     if (!current) throw OptionalBrowseRevoked()
@@ -88,12 +89,13 @@ internal suspend fun <T> runOptionalBrowseTask(
     block: suspend () -> T,
 ): T = supervisorScope {
     val task = async(start = CoroutineStart.LAZY) { block() }
-    val revoked = CancellationException("Optional browse lease revoked")
     try {
-        admission({ task.cancel(revoked) }) { task.await() }
+        admission({ task.cancel(OptionalBrowseCancellation()) }) { task.await() }
     } catch (cancelled: CancellationException) {
         currentCoroutineContext().ensureActive()
-        if (cancelled === revoked) throw OptionalBrowseRevoked()
+        // Coroutine debug stacktrace recovery may copy the exception instance.
+        if (cancelled is OptionalBrowseCancellation || cancelled.cause is OptionalBrowseCancellation)
+            throw OptionalBrowseRevoked()
         throw cancelled
     } finally {
         task.cancel()
