@@ -20,6 +20,9 @@ internal object SystemConditionLog {
         Thread(runnable, "SystemConditionLog").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
     }
     @Volatile private var appContext: Context? = null
+    // Accessed only by the existing diagnostic worker. Avoid repeated costly process
+    // accounting in a burst of memory callbacks, without suppressing the warnings.
+    private var lastPssSampleMs: Long? = null
 
     fun start(context: Context, onThermalStatus: (Int) -> Unit) {
         val app = context.applicationContext
@@ -51,9 +54,16 @@ internal object SystemConditionLog {
                     // Only a detailed, event-triggered sample. PSS already includes shared
                     // proportional pages and graphics accounted by the OS; never add heap
                     // counters to it. Drivers may not report graphics separately.
-                    val process = if (DiagnosticLog.verbose) runCatching {
-                        Debug.MemoryInfo().also(Debug::getMemoryInfo)
-                    }.getOrNull() else null
+                    val process = if (DiagnosticLog.verbose) {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (lastPssSampleMs?.let { now - it >= 5_000L } != false) {
+                            lastPssSampleMs = now
+                            runCatching { Debug.MemoryInfo().also(Debug::getMemoryInfo) }.getOrNull()
+                        } else null
+                    } else {
+                        lastPssSampleMs = null
+                        null
+                    }
                     DiagnosticLog.log(if (level >= TRIM_RUNNING_CRITICAL &&
                         level < ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) DiagnosticLevel.WARN else DiagnosticLevel.INFO,
                         "system", memoryTrimLogLine(level,
@@ -62,7 +72,7 @@ internal object SystemConditionLog {
                             systemAvailMb = info.availMem shr 20, systemTotalMb = info.totalMem shr 20, systemLow = info.lowMemory,
                             processPssKiB = process?.totalPss?.toLong()?.takeIf { it > 0 },
                             graphicsEstimateKiB = process?.let {
-                                if (Build.VERSION.SDK_INT >= 23) it.getMemoryStat("summary.graphics")?.toLongOrNull()?.takeIf { bytes -> bytes > 0 }
+                                if (Build.VERSION.SDK_INT >= 23) it.getMemoryStat("summary.graphics")?.toLongOrNull()?.takeIf { kib -> kib > 0 }
                                 else null
                             }),
                         deduplicate = false)
