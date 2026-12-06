@@ -87,13 +87,29 @@ class RommCatalogOwnerTest {
 
     @Test fun serverSwitchClearsOldCatalogAndStatusButSameServerKeepsOfflineData() {
         val catalog = RommCatalog(fetchedAt = 123)
-        val state = RommLibraryState("a", catalog, true, IllegalStateException("old"), 6)
-        assertSame(state, state.forServerKey("a"))
-        val next = state.forServerKey("b")
+        val state = RommLibraryState("a", catalog, true, IllegalStateException("old"), 6, ownerRevision = 3)
+        assertSame(state, state.forOwner("a", 3))
+        val next = state.forOwner("b", 4)
         assertEquals("b", next.serverKey)
         assertNull(next.catalog)
         assertFalse(next.refreshing)
         assertNull(next.error)
         assertEquals(7L, next.revision)
+        assertEquals(4L, next.ownerRevision!!)
+    }
+
+    @Test fun sameNamespaceReauthorizationKeepsOfflineCatalogButNotRetiredBusyOrError() {
+        val catalog = RommCatalog(fetchedAt = 123)
+        val retired = RommLibraryState("a", catalog, true, IllegalStateException("old"), 6, ownerRevision = 3)
+        val next = retired.forOwner("a", 4)
+        assertSame(catalog, next.catalog)
+        assertFalse(next.refreshing)
+        assertNull(next.error)
+        assertEquals(7L, next.revision)
+        assertEquals(4L, next.ownerRevision!!)
+        assertSame(next, next.forOwner("a", 4))
+        val empty = RommLibraryState("a", refreshing = true, ownerRevision = 3).forOwner("a", 4)
+        assertNull(empty.catalog)
+        assertFalse(empty.refreshing)
     }
 }

@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ambient.tv.games.library.GameLibraryRepository
 import com.ambient.tv.games.library.LibraryGame
+import com.ambient.tv.romm.RommAccount
 import com.ambient.tv.romm.RommAccountStore
+import com.ambient.tv.romm.RommCatalogOwner
 import com.ambient.tv.romm.RommAuthException
 import com.ambient.tv.romm.RommLibrary
 import com.ambient.tv.romm.RommMenuPlatform
@@ -54,6 +56,22 @@ class RommLibraryViewModel @Inject constructor(
     val state: StateFlow<RommLibraryUiState> = mutable.asStateFlow()
     private val section = MutableStateFlow("all")
     private val query = MutableStateFlow("")
+    private var displayedOwner: RommCatalogOwner<RommAccount>? = null
+    private var refreshGeneration = 0L
+
+    private fun retireIfChanged(owner: RommCatalogOwner<RommAccount>?) {
+        if (displayedOwner == owner) return
+        displayedOwner = owner
+        refreshGeneration++
+        mutable.update { current ->
+            current.copy(library = current.library.copy(games = emptyList(), busy = false, ready = owner == null),
+                platforms = emptyList(), signedIn = owner != null, hasCatalog = false,
+                offline = false, signInRejected = false, error = null)
+        }
+    }
+
+    private fun publish(owner: RommCatalogOwner<RommAccount>, block: () -> Unit): Boolean =
+        displayedOwner == owner && accounts.publishIfCurrent(owner, block)
 
     init {
         viewModelScope.launch {
@@ -75,33 +93,44 @@ class RommLibraryViewModel @Inject constructor(
     }
 
     private suspend fun reload(section: String, query: String) {
+        val owner = accounts.captureOwner()
+        retireIfChanged(owner)
         val sort = gameLibrary.sortKey()
         val descending = gameLibrary.sortDescending()
         val titleStyle = gameLibrary.titleStyle()
-        val (games, platforms, catalog) = withContext(Dispatchers.IO) {
-            Triple(romm.games(section, query, sort, descending, titleStyle), romm.menuPlatforms(), romm.catalog())
+        val snapshot = if (owner == null) null else withContext(Dispatchers.IO) {
+            romm.browseSnapshot(owner, section, query, sort, descending, titleStyle)
         }
-        val libraryState = romm.state.value
-        mutable.update { current ->
-            current.copy(
-                library = current.library.copy(
-                    games = games,
-                    section = section,
-                    query = query,
-                    view = gameLibrary.viewStyle(section),
-                    gridColumns = gameLibrary.gridColumns(section),
-                    listRows = gameLibrary.listRows(),
-                    titleStyle = titleStyle,
-                    sortKey = sort,
-                    sortDescending = descending,
-                    busy = libraryState.refreshing,
-                    ready = catalog != null || !libraryState.refreshing,
-                ),
-                platforms = platforms,
-                signedIn = accounts.account() != null,
-                hasCatalog = catalog != null,
-            )
+        fun update() {
+            if (this.section.value != section || this.query.value != query) return
+            val libraryState = romm.state.value.takeIf { owner != null &&
+                it.serverKey == owner.serverKey && it.ownerRevision == owner.revision }
+            val busy = libraryState?.refreshing == true
+            val hasCatalog = snapshot?.hasCatalog == true
+            mutable.update { current ->
+                current.copy(
+                    library = current.library.copy(
+                        games = snapshot?.games.orEmpty(),
+                        section = section,
+                        query = query,
+                        view = gameLibrary.viewStyle(section),
+                        gridColumns = gameLibrary.gridColumns(section),
+                        listRows = gameLibrary.listRows(),
+                        titleStyle = titleStyle,
+                        sortKey = sort,
+                        sortDescending = descending,
+                        busy = busy,
+                        ready = hasCatalog || !busy,
+                    ),
+                    platforms = snapshot?.platforms.orEmpty(),
+                    signedIn = owner != null,
+                    hasCatalog = hasCatalog,
+                )
+            }
         }
+        if (owner == null) {
+            if (accounts.captureOwner() == null && displayedOwner == null) update()
+        } else if (snapshot != null) publish(owner, ::update)
     }
 
     fun section(value: String) {
@@ -114,20 +143,28 @@ class RommLibraryViewModel @Inject constructor(
 
     /** Reads the server again; the copy on this device stays when it does not answer. */
     fun refresh() {
+        val owner = accounts.captureOwner()
+        retireIfChanged(owner)
+        if (owner == null) return
+        val generation = ++refreshGeneration
         viewModelScope.launch {
-            mutable.update { it.copy(error = null) }
+            if (!publish(owner) { mutable.update { it.copy(error = null) } }) return@launch
             try {
-                romm.refresh()
-                mutable.update { it.copy(offline = false, signInRejected = false, error = null) }
+                romm.refresh(owner)
+                if (generation == refreshGeneration) publish(owner) {
+                    mutable.update { it.copy(offline = false, signInRejected = false, error = null) }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                mutable.update { it.copy(
-                    offline = error !is RommAuthException,
-                    signInRejected = error is RommAuthException,
-                    error = rommErrorMessage(context, error),
-                    library = it.library.copy(ready = true),
-                ) }
+                if (generation == refreshGeneration) publish(owner) {
+                    mutable.update { it.copy(
+                        offline = error !is RommAuthException,
+                        signInRejected = error is RommAuthException,
+                        error = rommErrorMessage(context, error),
+                        library = it.library.copy(ready = true),
+                    ) }
+                }
             }
         }
     }
