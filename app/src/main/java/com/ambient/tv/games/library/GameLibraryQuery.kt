@@ -26,7 +26,7 @@ internal data class GameLibraryRevision(
 
 internal data class GameLibrarySql(val sql: String, val args: Array<String>)
 
-internal enum class GameLibraryProjection { FULL, BROWSE }
+internal enum class GameLibraryProjection { FULL, BROWSE, INDEX }
 
 /**
  * Android SQLite's NOCASE only folds ASCII. Persist Java's single-code-point case fold instead,
@@ -119,6 +119,7 @@ internal fun gameLibrarySql(
     titleStyle: String,
     projection: GameLibraryProjection = GameLibraryProjection.FULL,
     searchMask: GameSearchMask? = null,
+    fileIds: List<String>? = null,
 ): GameLibrarySql {
     val style = when (titleStyle) { "internal", "filename" -> titleStyle; else -> "auto" }
     val predicates = mutableListOf<String>()
@@ -130,6 +131,14 @@ internal fun gameLibrarySql(
         else -> { predicates += "q.system_id=?"; args += query.section }
     }
     query.fileId?.let { predicates += "q.file_id=?"; args += it }
+    if (fileIds != null) {
+        require(fileIds.size <= GAME_BROWSE_WINDOW_LIMIT)
+        if (fileIds.isEmpty()) predicates += "0"
+        else {
+            predicates += "q.file_id IN (${fileIds.joinToString(",") { "?" }})"
+            args += fileIds
+        }
+    }
     query.folderId?.let {
         predicates += "EXISTS(SELECT 1 FROM game_entries member WHERE member.folder_id=? AND member.file_id=q.file_id)"
         args += it
@@ -167,6 +176,8 @@ internal fun gameLibrarySql(
         GameLibraryProjection.BROWSE -> """q.file_id,q.system_id,q.title_$style,g.filename,
             q.favorite,q.metadata_year,q.cover_path,q.backdrop_path,q.cover_width,q.cover_height,
             q.metadata_region,q.metadata_platform"""
+        GameLibraryProjection.INDEX -> """q.file_id,q.system_id,q.title_$style,g.filename,
+            q.favorite,q.metadata_year,q.cover_width,q.cover_height,q.metadata_region,q.metadata_platform"""
     }
     return GameLibrarySql("""SELECT $columns
         FROM game_query q JOIN game_entries g ON g.folder_id=q.folder_id AND g.file_id=q.file_id

@@ -746,6 +746,61 @@ class GameLibraryRepository @Inject constructor(
             readCatalog(query, signal, GameLibraryProjection.BROWSE, ::readBrowseCard)
         }
 
+    /** Small catalogs keep the direct compact path. Large catalogs publish a complete
+     * lightweight order/identity index plus only one bounded window of hydrated cards. */
+    internal suspend fun browseSnapshot(
+        query: GameLibraryQuery,
+        preferredIds: List<String> = emptyList(),
+    ): GameLibraryBrowseSnapshot = cancellableCatalogQuery { signal ->
+        queryLock.withCatalogReadLock {
+            signal.throwIfCanceled()
+            ensureQueryIndex()
+            signal.throwIfCanceled()
+            val readable = db.readableDatabase
+            val style = titleStyle()
+            val revision = revisionSnapshot()
+            val large = query.limit == null && readable.rawQuery(
+                "SELECT 1 FROM game_query LIMIT 1 OFFSET $GAME_BROWSE_COMPACT_LIMIT", null, signal,
+            ).use { it.moveToFirst() }
+            if (!large) {
+                val cards = readCatalogRows(readable, query, signal, style, GameLibraryProjection.BROWSE, ::readBrowseCard)
+                GameLibraryBrowseSnapshot(cards, null, emptyList(), revision, style)
+            } else {
+                val index = readCatalogRows(readable, query, signal, style, GameLibraryProjection.INDEX, ::readBrowseIndexEntry)
+                val seedIds = initialGameBrowseWindowIds(index, preferredIds)
+                val seed = if (seedIds.isEmpty()) emptyList() else
+                    readCatalogRows(readable, GameLibraryQuery(), signal, style, GameLibraryProjection.BROWSE, ::readBrowseCard, seedIds)
+                if (index.size <= GAME_BROWSE_WINDOW_LIMIT) {
+                    val byId = seed.associateBy { it.fileId }
+                    GameLibraryBrowseSnapshot(index.map { checkNotNull(byId[it.fileId]) }, null, emptyList(), revision, style)
+                } else {
+                    GameLibraryBrowseSnapshot(null, index, seed, revision, style)
+                }
+            }
+        }
+    }
+
+    /** Fetch a bounded positional window by the IDs in the selected ordered snapshot.
+     * Reject stale source/catalog/title generations before and after the read. */
+    internal suspend fun browseWindowCards(
+        ids: List<String>,
+        revision: GameLibraryRevision,
+        style: String,
+    ): List<GameLibraryBrowseCard>? = cancellableCatalogQuery { signal ->
+        require(ids.size <= GAME_BROWSE_QUERY_BATCH)
+        if (ids.isEmpty()) return@cancellableCatalogQuery emptyList()
+        queryLock.withCatalogReadLock {
+            if (revisionSnapshot() != revision || titleStyle() != style) return@withCatalogReadLock null
+            signal.throwIfCanceled()
+            // The snapshot already reconciled the index. Do not repair/rebuild it for an
+            // obsolete viewport request. Config changes invalidate its revision above.
+            val cards = readCatalogRows(db.readableDatabase, GameLibraryQuery(), signal, style,
+                GameLibraryProjection.BROWSE, ::readBrowseCard, ids)
+            signal.throwIfCanceled()
+            cards.takeIf { revisionSnapshot() == revision && titleStyle() == style }
+        }
+    }
+
     private fun <T> readCatalog(
         query: GameLibraryQuery, signal: CancellationSignal?, projection: GameLibraryProjection,
         readRow: (Cursor) -> T,
@@ -753,11 +808,18 @@ class GameLibraryRepository @Inject constructor(
         signal?.throwIfCanceled()
         ensureQueryIndex()
         signal?.throwIfCanceled()
-        val readable = db.readableDatabase
-        val mask = GameLibraryQueryIndex.searchMask(readable, query, signal)
-        val sql = gameLibrarySql(query, titleStyle(), projection, mask)
+        readCatalogRows(db.readableDatabase, query, signal, titleStyle(), projection, readRow)
+    }
+
+    /** Caller owns the catalog lock, so the index and its initial hydration share a revision. */
+    private fun <T> readCatalogRows(
+        readable: SQLiteDatabase, query: GameLibraryQuery, signal: CancellationSignal?, style: String,
+        projection: GameLibraryProjection, readRow: (Cursor) -> T, fileIds: List<String>? = null,
+    ): List<T> {
+        val mask = if (fileIds == null) GameLibraryQueryIndex.searchMask(readable, query, signal) else null
+        val sql = gameLibrarySql(query, style, projection, mask, fileIds)
         queryExecutions.incrementAndGet()
-        readable.rawQuery(sql.sql, sql.args, signal).use { rows ->
+        return readable.rawQuery(sql.sql, sql.args, signal).use { rows ->
             buildList {
                 while (rows.moveToNext()) {
                     if (Thread.interrupted()) throw InterruptedException()
@@ -794,6 +856,20 @@ class GameLibraryRepository @Inject constructor(
             metadataYear = if (rows.isNull(5)) null else rows.getInt(5),
             coverPath = rows.getString(6), backdropPath = rows.getString(7), metadataRegion = region,
             coverAspectRatio = GameCoverFormats.aspectRatio(system, filename, region, width, height, rows.getString(11)),
+        )
+    }
+
+    private fun readBrowseIndexEntry(rows: Cursor): GameLibraryBrowseIndexEntry {
+        val system = rows.getString(1)
+        val filename = rows.getString(3)
+        val region = rows.getString(8)
+        val width = if (rows.isNull(6)) null else rows.getInt(6)
+        val height = if (rows.isNull(7)) null else rows.getInt(7)
+        return GameLibraryBrowseIndexEntry(
+            fileId = rows.getString(0), systemId = system, title = rows.getString(2),
+            filename = filename, favorite = rows.getInt(4) == 1,
+            metadataYear = if (rows.isNull(5)) null else rows.getInt(5), metadataRegion = region,
+            coverAspectRatio = GameCoverFormats.aspectRatio(system, filename, region, width, height, rows.getString(9)),
         )
     }
 

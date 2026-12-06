@@ -197,8 +197,8 @@ internal object GameLibraryQueryIndex {
             if (game.coverHeight == null) putNull("cover_height") else put("cover_height", game.coverHeight)
             put("metadata_region", game.metadataRegion)
             put("metadata_platform", game.metadataPlatform)
-            val mask = GameSearchMask.fromKeys(getAsString("search_auto"), getAsString("search_internal"),
-                getAsString("search_filename"), getAsString("search_filename_raw"))
+            val mask = GameSearchMask.fromKeys(checkNotNull(getAsString("search_auto")), checkNotNull(getAsString("search_internal")),
+                checkNotNull(getAsString("search_filename")), checkNotNull(getAsString("search_filename_raw")))
             put("search_mask_low", mask.low)
             put("search_mask_high", mask.high)
         }
