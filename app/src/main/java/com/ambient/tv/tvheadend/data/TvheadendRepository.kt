@@ -211,7 +211,13 @@ class TvheadendRepository @Inject constructor(
             }
         }
 
-    suspend fun dashboard(force: Boolean = false, preparedChannels: List<TvhChannel>? = null, infoPrepared: Boolean = false): TvhDashboard = coroutineScope {
+    suspend fun dashboard(
+        force: Boolean = false,
+        preparedChannels: List<TvhChannel>? = null,
+        infoPrepared: Boolean = false,
+        onBrowseChannels: (suspend (List<TvhChannel>) -> Unit)? = null,
+        onBrowseEvents: (suspend (List<TvhEpgEvent>) -> Unit)? = null,
+    ): TvhDashboard = coroutineScope {
         val warnings = java.util.concurrent.ConcurrentLinkedQueue<String>()
         suspend fun <T> optional(label: String, block: suspend () -> List<T>): List<T> = suspendResult { block() }.getOrElse {
             warnings.add("$label: ${it.message ?: "Unavailable"}"); emptyList()
@@ -223,10 +229,16 @@ class TvheadendRepository @Inject constructor(
         val recordings = async { optional("Recordings") { finishedRecordings(force) } }
         val failed = async { optional("Failed recordings") { failedRecordings(force) } }
         val autoRecs = async { optional("Series timers") { autoRecordings(force) } }
+        val server = info.await()
+        val loadedChannels = channels.await()
+        onBrowseChannels?.invoke(loadedChannels)
+        val loadedEvents = events.await()
+        // A failed optional EPG request is not an authoritative empty guide.
+        if (warnings.none { it.startsWith("EPG:") }) onBrowseEvents?.invoke(loadedEvents)
         TvhDashboard(
-            serverInfo = info.await(),
-            channels = channels.await(),
-            events = events.await(),
+            serverInfo = server,
+            channels = loadedChannels,
+            events = loadedEvents,
             upcoming = upcoming.await(),
             recordings = recordings.await(),
             failedRecordings = failed.await(),

@@ -76,11 +76,36 @@ class TvheadendLiveTvRepository(
     override suspend fun recordingStream(entry: LiveTvRecording): LiveTvPlaybackSource { checkSource(); return delegate.recordingStream(entry) }
     override suspend fun streamProfiles(force: Boolean): List<LiveTvStreamProfile> { checkSource(); return delegate.streamProfiles(force) }
     override suspend fun invalidateAll() { checkSource(); delegate.invalidateAll() }
-    override suspend fun dashboard(force: Boolean, prefetch: LiveTvDashboardPrefetch?): LiveTvDashboard {
+    override suspend fun dashboard(force: Boolean, prefetch: LiveTvDashboardPrefetch?): LiveTvDashboard =
+        dashboardProgressively(force, prefetch)
+
+    /** Browse content is published before unrelated DVR/timer requests finish. */
+    internal suspend fun dashboardProgressively(
+        force: Boolean,
+        prefetch: LiveTvDashboardPrefetch?,
+        onChannels: (suspend (List<LiveTvChannel>) -> Unit)? = null,
+        onEvents: (suspend (List<LiveTvProgramme>) -> Unit)? = null,
+    ): LiveTvDashboard {
         checkSource()
-        return delegate.dashboard(force, prefetch?.channels, infoPrepared = prefetch != null).let { d -> d.copy(
-            channels = delegate.enrichHbbtvChannels(d.channels).map { it.copy(sourceId = source.id) },
-            events = d.events.map { it.copy(sourceId = source.id) },
+        fun channelsForSource(channels: List<LiveTvChannel>) =
+            delegate.enrichHbbtvChannels(channels).map { it.copy(sourceId = source.id) }
+        fun eventsForSource(events: List<LiveTvProgramme>) = events.map { it.copy(sourceId = source.id) }
+        var previewEvents: List<LiveTvProgramme>? = null
+        var rawPreviewEvents: List<LiveTvProgramme>? = null
+        return delegate.dashboard(force, prefetch?.channels, infoPrepared = prefetch != null,
+            onBrowseChannels = onChannels?.let { publish -> { channels -> checkSource(); publish(channelsForSource(channels)) } },
+            onBrowseEvents = onEvents?.let { publish -> { events ->
+                checkSource()
+                val mapped = eventsForSource(events)
+                rawPreviewEvents = events
+                previewEvents = mapped
+                publish(mapped)
+            } },
+        ).let { d ->
+            checkSource()
+            d.copy(
+            channels = channelsForSource(d.channels),
+            events = previewEvents?.takeIf { rawPreviewEvents === d.events } ?: eventsForSource(d.events),
             recordings = d.recordings.map { it.copy(sourceId = source.id) },
             upcoming = d.upcoming.map { it.copy(sourceId = source.id) },
             failedRecordings = d.failedRecordings.map { it.copy(sourceId = source.id) },
