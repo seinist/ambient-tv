@@ -579,16 +579,17 @@ fn timestamp_config(instance:&ash::Instance,physical:vk::PhysicalDevice,limits:&
 struct DiskPipelineCache{device:ash::Device,cache:vk::PipelineCache,key:String,loaded:Vec<u8>}
 impl DiskPipelineCache{
     const SLOT:&'static str="resident";
-    fn open(instance:&ash::Instance,physical:vk::PhysicalDevice,device:&ash::Device)->Self{
-        let p=unsafe{instance.get_physical_device_properties(physical)};
+    fn driver_key(p:&vk::PhysicalDeviceProperties)->String{
         let uuid:String=p.pipeline_cache_uuid.iter().map(|b|format!("{b:02x}")).collect();
-        let key=format!("resident:{:08x}:{:08x}:{:08x}:{uuid}",p.vendor_id,p.device_id,p.driver_version);
-        let loaded=crate::pipeline_cache::load_slot(Self::SLOT,&key).unwrap_or_default();
+        format!("resident:{:08x}:{:08x}:{:08x}:{uuid}",p.vendor_id,p.device_id,p.driver_version)
+    }
+    fn open(device:&ash::Device,key:&str)->Self{
+        let loaded=crate::pipeline_cache::load_slot(Self::SLOT,key).unwrap_or_default();
         let create=|data:&[u8]|unsafe{device.create_pipeline_cache(&vk::PipelineCacheCreateInfo::default().initial_data(data),None)};
         // Optional acceleration: a rejected blob or a failed cache never blocks compilation.
         let cache=create(&loaded).or_else(|_|if loaded.is_empty(){Err(vk::Result::ERROR_UNKNOWN)}else{create(&[])})
             .unwrap_or(vk::PipelineCache::null());
-        Self{device:device.clone(),cache,key,loaded}
+        Self{device:device.clone(),cache,key:key.to_owned(),loaded}
     }
     fn handle(&self)->vk::PipelineCache{self.cache}
     /// Write back only when the driver added binaries (first run, new driver).
@@ -602,10 +603,20 @@ impl DiskPipelineCache{
 impl Drop for DiskPipelineCache{
     fn drop(&mut self){unsafe{self.device.destroy_pipeline_cache(self.cache,None);}}
 }
+#[cfg(test)]
+#[test]
+fn resident_pipeline_cache_key_preserves_driver_identity(){
+    let mut p=vk::PhysicalDeviceProperties::default();
+    p.vendor_id=0x13b5;p.device_id=0x1234;p.driver_version=0x12345678;
+    p.pipeline_cache_uuid=[0xab;16];
+    let key=DiskPipelineCache::driver_key(&p);
+    assert_eq!(key,"resident:000013b5:00001234:12345678:abababababababababababababababab");
+    p.vendor_id+=1;assert_ne!(DiskPipelineCache::driver_key(&p),key);p.vendor_id-=1;
+    p.device_id+=1;assert_ne!(DiskPipelineCache::driver_key(&p),key);p.device_id-=1;
+    p.driver_version+=1;assert_ne!(DiskPipelineCache::driver_key(&p),key);p.driver_version-=1;
+    p.pipeline_cache_uuid[15]^=1;assert_ne!(DiskPipelineCache::driver_key(&p),key);
+}
 impl Pipeline{
-    fn new(device:&ash::Device,types:&[vk::DescriptorType],words:&[u32],entry:&std::ffi::CStr)->Result<Self>{
-        Self::new_cached(device,vk::PipelineCache::null(),types,words,entry)
-    }
     fn new_cached(device:&ash::Device,cache:vk::PipelineCache,types:&[vk::DescriptorType],words:&[u32],entry:&std::ffi::CStr)->Result<Self>{
         let mut p=Self{device:device.clone(),set:vk::DescriptorSetLayout::null(),
             layout:vk::PipelineLayout::null(),pipeline:vk::Pipeline::null()};
@@ -829,6 +840,7 @@ struct Core{
     adjacent_hits:AtomicU32,
     lost:AtomicBool,
     stats_supported:bool,
+    pipeline_cache_key:String,
     stats:Mutex<Option<Arc<StatsPipelines>>>,stats_idle:Mutex<Vec<StatsJob>>,
     /// Nanoseconds per timestamp tick and valid-bit mask; None without
     /// timestampComputeAndGraphics.
@@ -1209,7 +1221,8 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
         if !f.optimal_tiling_features.contains(needed){return Err("resident image format unsupported".into());}
     }
     let started=std::time::Instant::now();create_stage(started,"begin");
-    let disk=DiskPipelineCache::open(instance,physical,&device);
+    let pipeline_cache_key=DiskPipelineCache::driver_key(&properties);
+    let disk=DiskPipelineCache::open(&device,&pipeline_cache_key);
     let cache=disk.handle();
     let motion_words=if let Some(t)=tuning{tuned_motion_spirv_stride(mode,t,if arm{2}else{1})?}
         else if properties.vendor_id==VENDOR_ARM{sparse_motion_spirv(mode)?}
@@ -1250,7 +1263,7 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
             limits.max_storage_buffer_range>=100001*4*3&&
             u64::from(limits.max_storage_buffer_range)>=4*(3*100001+u64::from(width.div_ceil(5))*u64::from(height.div_ceil(5))+1)&&
             (width.div_ceil(5)*height.div_ceil(5)).div_ceil(256)<=limits.max_compute_work_group_count[0],
-        stats:Mutex::new(None),stats_idle:Mutex::new(Vec::new()),
+        pipeline_cache_key,stats:Mutex::new(None),stats_idle:Mutex::new(Vec::new()),
         timestamps:timestamp_config(instance,physical,&limits),
         timing:Mutex::new(gpu_timing::Acc::default()),
         #[cfg(test)]
@@ -1400,8 +1413,15 @@ pub unsafe extern "C" fn ambient_svp_vk_prewarm(s:*const VulkanResident,family:u
         if flags&1!=0&&core.stats_supported{
             let mut slot=core.stats.lock().unwrap_or_else(|e|e.into_inner());
             if slot.is_none(){
-                match StatsPipelines::new(core){
-                    Ok(pipelines)=>*slot=Some(Arc::new(pipelines)),
+                // Explicit idle preparation is already admitted for this
+                // source. Extend the existing bounded resident cache here,
+                // never add disk I/O to StatsJob's lazy frame-time path.
+                let disk=DiskPipelineCache::open(&core.device,&core.pipeline_cache_key);
+                match StatsPipelines::new_cached(core,disk.handle()){
+                    Ok(pipelines)=>{
+                        disk.persist();
+                        *slot=Some(Arc::new(pipelines));
+                    },
                     Err(_)=>ok=false,
                 }
             }

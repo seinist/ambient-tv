@@ -76,17 +76,20 @@ fn pq_table()->&'static Vec<u32>{
 pub(super) struct StatsPipelines{collect:Pipeline,reduce:Pipeline,track:Pipeline,proxy:Pipeline,bright:Pipeline,scanlines:Pipeline,pq:Buffer}
 impl StatsPipelines{
     pub(super) fn new(core:&Core)->Result<Self>{
+        Self::new_cached(core,vk::PipelineCache::null())
+    }
+    pub(super) fn new_cached(core:&Core,cache:vk::PipelineCache)->Result<Self>{
         let types=[vk::DescriptorType::SAMPLED_IMAGE,vk::DescriptorType::STORAGE_BUFFER,vk::DescriptorType::STORAGE_BUFFER,vk::DescriptorType::STORAGE_BUFFER,vk::DescriptorType::STORAGE_BUFFER];
         let table=pq_table();
         let pq=Buffer::new(core,(table.len()*4) as u64,vk::BufferUsageFlags::STORAGE_BUFFER,
             vk::MemoryPropertyFlags::HOST_VISIBLE|vk::MemoryPropertyFlags::HOST_COHERENT)?;
         unsafe{let mapped=pq.map()?;std::ptr::copy_nonoverlapping(table.as_ptr(),mapped,table.len());pq.device.unmap_memory(pq.memory);}
-        Ok(Self{pq,collect:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"collect")?.as_ref(),c"collect")?,
-            reduce:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"summarize")?.as_ref(),c"summarize")?,
-            track:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"track")?.as_ref(),c"track")?,
-            proxy:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"bright_proxy")?.as_ref(),c"bright_proxy")?,
-            bright:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"bright_reduce")?.as_ref(),c"bright_reduce")?,
-            scanlines:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"ellipse_scanlines")?.as_ref(),c"ellipse_scanlines")?})
+        Ok(Self{pq,collect:Pipeline::new_cached(&core.device,cache,&types,spirv(SHADER,UNIFORM,"collect")?.as_ref(),c"collect")?,
+            reduce:Pipeline::new_cached(&core.device,cache,&types,spirv(SHADER,UNIFORM,"summarize")?.as_ref(),c"summarize")?,
+            track:Pipeline::new_cached(&core.device,cache,&types,spirv(SHADER,UNIFORM,"track")?.as_ref(),c"track")?,
+            proxy:Pipeline::new_cached(&core.device,cache,&types,spirv(SHADER,UNIFORM,"bright_proxy")?.as_ref(),c"bright_proxy")?,
+            bright:Pipeline::new_cached(&core.device,cache,&types,spirv(SHADER,UNIFORM,"bright_reduce")?.as_ref(),c"bright_reduce")?,
+            scanlines:Pipeline::new_cached(&core.device,cache,&types,spirv(SHADER,UNIFORM,"ellipse_scanlines")?.as_ref(),c"ellipse_scanlines")?})
     }
 }
 struct Buffer{device:ash::Device,buffer:vk::Buffer,memory:vk::DeviceMemory,size:u64}
