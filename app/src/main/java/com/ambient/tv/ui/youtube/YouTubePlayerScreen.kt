@@ -1824,10 +1824,12 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
     val panelOpen = panelNavigation.panel != UnifiedPlayerPanel.NONE
     val snapshot = rememberMpvPlaybackSnapshot(controller, controller.audioSession.performanceHint || controller.audioSession.showFpsOverlay)
     var playbackStarted by remember(controller) { mutableStateOf(false) }
-    LaunchedEffect(snapshot.isPlaying) {
-        if (snapshot.isPlaying && !playbackStarted) {
+    LaunchedEffect(controller, snapshot.isPlaying, playback.startupStartedNs) {
+        // An existing background controller is not a new native startup. Never attach
+        // its playing state to the trace of a later selection or a retained item.
+        if (snapshot.isPlaying && !playbackStarted && controller.startupTraceNs == playback.startupStartedNs) {
             playbackStarted = true
-            com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "playing_observed", playback.startupStartedNs)
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "playing_observed", controller.startupTraceNs)
         }
     }
     // mpv reports no duration for many live HLS playlists although it can seek inside them.

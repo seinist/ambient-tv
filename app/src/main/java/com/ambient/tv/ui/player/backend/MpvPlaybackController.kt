@@ -46,7 +46,7 @@ class MpvPlaybackController(
     val hdrGpuPassthrough: Boolean = false,
     zeroCopyScope: String? = null,
     expectedLibraryVideo: Boolean = false,
-    private val startupTraceNs: Long = 0L,
+    internal val startupTraceNs: Long = 0L,
 ) : PlaybackHandle, VideoPresentationTarget, SubtitleDelayTarget, com.ambient.tv.ui.player.FrameStepTarget {
     val audioSession = AudioSession(videoImagePreferences(context), "mpv", audioPassthroughEnabled, audioOnly = audioOnly)
     private val main = Handler(Looper.getMainLooper())
