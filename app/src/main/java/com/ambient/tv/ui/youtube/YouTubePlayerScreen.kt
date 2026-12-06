@@ -356,7 +356,9 @@ fun YouTubePlayerScreen(
                     runtimeDimensions = width to height
                     if (!runtimeProfileResolved) {
                         runtimeProfileResolved = true
-                        if (!rendererPinned) {
+                        // A known initial width already applied its profile before acquiring the decoder.
+                        // Only unknown/different resolution classes need a second profile lookup.
+                        if (!rendererPinned && youtubeNeedsRuntimeRendererProfile(profileMetadata.sourceWidth, width, isTrailer)) {
                             val selected = preferredRenderer(profileMetadata.copy(sourceWidth = width, sourceHeight = height))
                             if (PlaybackBackendResolver.resolve(selected) != PlaybackBackendResolver.resolve(rendererKey)) {
                                 switchRenderer(selected, BackgroundPlaybackSession.currentStatus()?.positionMs ?: resumePosition, false)
@@ -2677,4 +2679,11 @@ private fun YouTubeStreamTuningControls(
         tuning.bufferKey,
     ) { key -> if (key != tuning.bufferKey) onChange(tuning.copy(bufferKey = key)) }
     Text(stringResource(R.string.player_youtube_stream_hint), style = MaterialTheme.typography.bodySmall)
+}
+
+/** A matching initial width has already applied the same source-local renderer policy. */
+internal fun youtubeNeedsRuntimeRendererProfile(initialWidth: Int?, actualWidth: Int, isTrailer: Boolean): Boolean {
+    if (isTrailer) return false
+    val actual = com.ambient.tv.data.local.VideoResolutionClass.key(actualWidth) ?: return false
+    return com.ambient.tv.data.local.VideoResolutionClass.key(initialWidth) != actual
 }
