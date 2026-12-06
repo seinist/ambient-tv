@@ -44,6 +44,10 @@ class PlaybackLibraryCallbackTest {
         var pendingEntry: CompletableDeferred<CarAudioEntry?>? = null
         var pendingSearch: CompletableDeferred<List<CarAudioEntry>>? = null
         var reads = 0
+        var spotifyAccount: Long? = 1L
+        override fun currentEntries(entries: List<CarAudioEntry>) = entries.filter {
+            it.spotifyAccountGeneration == null || it.spotifyAccountGeneration == spotifyAccount
+        }
 
         override suspend fun children(parentId: String): List<CarAudioEntry> {
             reads++
@@ -285,6 +289,53 @@ class PlaybackLibraryCallbackTest {
         callback.onDisconnected(session, browser)
         callback.onGetSearchResult(session, browser, "Jazz", 0, 2, null).get()
         assertEquals(3, source.queries.size)
+    }
+
+    @Test fun spotifyAccountChangeRetiresCallbackSearchAndItemMetadataButKeepsRadio() {
+        val id = CarAudioIds.spotifyTrack("private-track")
+        val old = CarAudioEntry(id, "Old account", playable = true, spotifyAccountGeneration = 1L)
+        val radio = CarAudioEntry(CarAudioIds.station("public"), "Radio", playable = true)
+        source.found = listOf(old, radio)
+        source.entries[id] = old
+        source.playable += id
+        assertEquals(listOf(id, radio.id), callback.onGetSearchResult(session, browser,
+            "mix", 0, 40, null).get().value!!.map { it.mediaId })
+        assertEquals("Old account", callback.onGetItem(session, browser, id).get().value?.mediaMetadata?.title)
+
+        source.spotifyAccount = 2L
+        assertEquals(listOf(radio.id), callback.onGetSearchResult(session, browser,
+            "mix", 0, 40, null).get().value!!.map { it.mediaId })
+        assertEquals(listOf("mix"), source.queries)
+        // The stale known row must not become a fresh cold-start selection under a replacement account.
+        try {
+            callback.onAddMediaItems(session, browser, listOf(MediaItem.Builder().setMediaId(id).build())).get()
+            fail("Retired metadata must not start playback")
+        } catch (error: ExecutionException) {
+            assertTrue(error.cause is IllegalArgumentException)
+        }
+        assertEquals(SessionError.ERROR_BAD_VALUE, callback.onGetItem(session, browser, id).get().resultCode)
+        assertTrue(source.resolved.isEmpty())
+        val fresh = old.copy(title = "Current account", spotifyAccountGeneration = 2L)
+        source.found = listOf(fresh, radio)
+        source.entries[id] = fresh
+        callback.onSearch(session, browser, "mix", null).get()
+        assertEquals("Current account", callback.onGetItem(session, browser, id).get().value?.mediaMetadata?.title)
+        source.spotifyAccount = null
+        assertEquals(listOf(radio.id), callback.onGetSearchResult(session, browser,
+            "mix", 0, 40, null).get().value!!.map { it.mediaId })
+    }
+
+    @Test fun voiceSearchDoesNotUseRetiredSpotifyResult() {
+        val stale = CarAudioEntry(CarAudioIds.spotifyTrack("retired"), "Retired", playable = true,
+            spotifyAccountGeneration = 1L)
+        val radio = CarAudioEntry(CarAudioIds.station("safe"), "Safe", playable = true)
+        source.spotifyAccount = 2L
+        source.found = listOf(stale, radio)
+        source.playable += listOf(stale.id, radio.id)
+        val voice = MediaItem.Builder().setRequestMetadata(
+            MediaItem.RequestMetadata.Builder().setSearchQuery("mix").build()).build()
+        assertEquals(radio.id, callback.onAddMediaItems(session, browser, listOf(voice)).get().single().mediaId)
+        assertEquals(listOf(radio.id), source.resolved)
     }
 
     @Test fun failedBrowseIsReportedAsAnErrorAndServiceCancellationSettlesFutures() {

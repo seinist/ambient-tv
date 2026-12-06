@@ -95,6 +95,19 @@ internal class CarAudioCatalog @Inject constructor(
     private fun spotifyCurrent(owner: SpotifyBrowseOwner, block: () -> Unit = {}): Boolean =
         spotifyEnabled() && spotify.publishBrowseOwner(owner, ::carSpotifyScope, block)
 
+    /** The Media3 callback keeps its own pagination cache. Recheck account ownership
+     * before exposing cached metadata, without discarding unrelated providers. */
+    fun currentBrowseEntries(entries: List<CarAudioEntry>): List<CarAudioEntry> {
+        if (entries.none { spotifyId(it.id) }) return entries
+        val owner = spotify.captureBrowseOwner(::carSpotifyScope)
+        var current = entries.filterNot { spotifyId(it.id) }
+        spotifyCurrent(owner) {
+            current = entries.filter { !spotifyId(it.id) ||
+                it.spotifyAccountGeneration == owner.accountGeneration }
+        }
+        return current
+    }
+
     fun isCurrentSpotifySelection(selection: CarAudioSelection.Spotify): Boolean = spotifyCurrent(selection.owner)
 
     /** Serialize the immediate cleanup command with authorization retirement. */
@@ -177,7 +190,15 @@ internal class CarAudioCatalog @Inject constructor(
         storageAvailable = auxiliary.hasStorage(),
     )
 
-    private fun root(): List<CarAudioEntry> = hierarchy().roots.map(::navigationFolder)
+    private fun root(): List<CarAudioEntry> {
+        val owner = spotify.captureBrowseOwner(::carSpotifyScope)
+        val roots = hierarchy().roots.map(::navigationFolder)
+        var result = roots.filterNot { spotifyId(it.id) }
+        spotifyCurrent(owner) {
+            result = roots.map { if (spotifyId(it.id)) it.copy(spotifyAccountGeneration = owner.accountGeneration) else it }
+        }
+        return result
+    }
 
     private fun navigationFolder(id: String): CarAudioEntry = folder(id, context.getString(when (id) {
         CarAudioIds.RADIO_ROOT -> R.string.car_audio_radio
