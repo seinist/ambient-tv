@@ -326,10 +326,12 @@ class SidebarViewModel @Inject constructor(
     )
 
     /** Explicit assignments are available immediately; SQLite opens/migrations run on IO. */
-    private fun configuredGameSystemIds(): List<String> =
-        com.ambient.tv.games.GameSystems.sortIdsByName(gameLibrary.folders().filter { folder ->
-            fileStore.sources().any { it.id == folder.sourceId }
+    private fun configuredGameSystemIds(): List<String> {
+        val sources = fileStore.sources().mapTo(hashSetOf()) { it.id }
+        return com.ambient.tv.games.GameSystems.sortIdsByName(gameLibrary.folders().filter { folder ->
+            folder.sourceId in sources
         }.map { it.systemId }.filter { it != "auto" })
+    }
 
     private fun refreshGameSystems() {
         gameSystemsJob?.cancel()

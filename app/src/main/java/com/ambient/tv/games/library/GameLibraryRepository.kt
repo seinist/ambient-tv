@@ -38,7 +38,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
-import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -268,7 +267,10 @@ class GameLibraryRepository @Inject constructor(
     private val searchMaskBackfillLock = kotlinx.coroutines.sync.Mutex()
     // Mutations retain their existing reentrant, non-interruptible ownership. An obsolete
     // browse read can leave the wait queue without acquiring the catalog lock.
-    private val queryLock = ReentrantLock()
+    private val queryLock = GameCatalogMeasuredLock(
+        enabled = { com.ambient.tv.diagnostics.DiagnosticLog.verbose },
+        emit = { com.ambient.tv.diagnostics.DiagnosticLog.info("game-catalog-lock", it.logFields()) },
+    )
     private val queryExecutions = java.util.concurrent.atomic.AtomicLong()
     private var queryConfiguration: QueryConfiguration? = null
     private var artworkReconciled = false
