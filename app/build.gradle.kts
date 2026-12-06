@@ -311,7 +311,6 @@ android {
                 it.maxHeapSize = "1536m"
                 it.forkEvery = 100L
                 it.maxParallelForks = 1
-                it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL // DIAG-TEMP
                 providers.environmentVariable("ROBOLECTRIC_MAVEN_MIRROR").orNull
                     ?.takeIf(String::isNotBlank)?.let { mirror ->
                         it.systemProperty("robolectric.dependency.repo.url", mirror)

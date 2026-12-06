@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -220,12 +219,14 @@ fun NetworkStatusIcon(
     val glyphSize = style.size
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val icon = transportIcon(overview.network.transport)
-    // TV: the glyph sits in a slot as tall as the header chips, centred like them. Every TV
-    // surface (list headers, detail rails, Settings, Home) then puts it at the same height,
+    // TV: the glyph sits in a slot exactly as tall as the header chips, centred like them. Every
+    // TV surface (list headers, detail rails, Settings, Home) then puts it at the same height,
     // whether chips stand beside it or not, and on either side of the clock.
-    val slotModifier = if (handheld) modifier
-        else modifier.heightIn(min = com.ambient.tv.ui.common.TvChipTargetHeight * com.ambient.tv.ui.common.rememberUhdScale())
-    Box(slotModifier, contentAlignment = Alignment.Center) {
+    val slot: @Composable (@Composable () -> Unit) -> Unit = { inner ->
+        if (handheld) Box(modifier) { inner() }
+        else com.ambient.tv.ui.common.TvChipLineSlot(modifier) { inner() }
+    }
+    slot {
         Box {
             // Plain clickable (touch on phones, Enter/D-pad centre on TV); the TV Surface ignores taps.
             val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
