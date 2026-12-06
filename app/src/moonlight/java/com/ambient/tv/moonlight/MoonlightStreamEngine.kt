@@ -97,7 +97,7 @@ class MoonlightStreamEngine @Inject constructor(
     private var localMotionEnabled = false
     private var localMotionEpoch = 0L
     private val pendingMotion = mutableMapOf<Pair<Int, Byte>, MotionReport>()
-    private val motionTimers = mutableMapOf<Pair<Int, Byte>, Any>()
+    private val motionTimers = MoonlightMotionTimers()
     private data class MotionReport(val x: Float, val y: Float, val z: Float, val localEpoch: Long?, val assignment: Long?)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val revision = AtomicLong(0)
@@ -288,6 +288,7 @@ class MoonlightStreamEngine @Inject constructor(
         synchronized(lock) {
             if (active !== session || session.stopIssued) return
             session.cancelled = true
+            motionTimers.clear()
             invalidateLocalMotionLocked()
             session.audioFocusIntent.retire()
             session.clipboardConsent.request(false)
@@ -535,7 +536,7 @@ class MoonlightStreamEngine @Inject constructor(
                     remoteCaps.remove(port)
                     motionRequests.keys.removeAll { it.first == port }
                     pendingMotion.keys.removeAll { it.first == port }
-                    motionTimers.keys.removeAll { it.first == port }
+                    motionTimers.cancelPort(port)
                 }
                 if (changed) invalidateLocalMotionLocked()
             }
@@ -572,7 +573,7 @@ class MoonlightStreamEngine @Inject constructor(
             }
             if (previous?.accelerometer == true && mask and 1 == 0) synchronized(lock) {
                 val key = port to MoonBridge.LI_MOTION_TYPE_ACCEL
-                pendingMotion.remove(key); motionTimers.remove(key); motionRequests.remove(key)
+                pendingMotion.remove(key); motionTimers.cancel(key); motionRequests.remove(key)
             }
             val frame = padFrame(owner) {
                 val old = remoteCaps[port] ?: MoonlightPadCapabilities()
@@ -699,7 +700,7 @@ class MoonlightStreamEngine @Inject constructor(
                 neutralMotion(owner, port, MoonBridge.LI_MOTION_TYPE_GYRO)
                 synchronized(lock) {
                     val key = port to MoonBridge.LI_MOTION_TYPE_ACCEL
-                    pendingMotion.remove(key); motionTimers.remove(key)
+                    pendingMotion.remove(key); motionTimers.cancel(key)
                 }
             }
         }
@@ -732,7 +733,7 @@ class MoonlightStreamEngine @Inject constructor(
     private fun neutralMotion(owner: Any, port: Int, type: Byte) {
         val conn = synchronized(lock) {
             val key = port to type
-            pendingMotion.remove(key); motionTimers.remove(key)
+            pendingMotion.remove(key); motionTimers.cancel(key)
             val request = motionRequests[key]
             if (request != null) motionRequests[key] = request.first to 0L
             val caps = if (port in remoteControllerPorts) remoteCaps[port] else localCaps[port]
@@ -748,7 +749,7 @@ class MoonlightStreamEngine @Inject constructor(
         synchronized(lock) {
             motionRequests.keys.removeAll { it.first == port }
             pendingMotion.keys.removeAll { it.first == port }
-            motionTimers.keys.removeAll { it.first == port }
+            motionTimers.cancelPort(port)
             active?.let { it.advertisedControllerMask = it.advertisedControllerMask and (1 shl port).inv() }
         }
     }
@@ -787,31 +788,27 @@ class MoonlightStreamEngine @Inject constructor(
             if (!isOwned(session)) return
             val sample = pendingMotion[key] ?: return
             if (!motionAllowed(session.owner, key, sample)) {
-                pendingMotion.remove(key); motionTimers.remove(key); return
+                pendingMotion.remove(key); motionTimers.cancel(key); return
             }
             val request = motionRequests[key] ?: return
             if (!session.started || request.first <= 0) return
             val now = System.nanoTime()
             val wait = moonlightMotionWaitNanos(request.first, request.second, now)
             if (wait > 0) {
-                if (key !in motionTimers) {
-                    val token = Any()
-                    motionTimers[key] = token
-                    scope.launch(Dispatchers.IO) {
-                        kotlinx.coroutines.delay((wait + 999_999L) / 1_000_000L)
-                        if (!isOwned(session)) return@launch
-                        enqueueInput(session.owner) {
-                            val current = synchronized(lock) {
-                                if (motionTimers[key] !== token || !isOwned(session)) false
-                                else { motionTimers.remove(key); true }
-                            }
-                            if (current) flushMotion(session, key)
+                motionTimers.startIfAbsent(key, scope, Dispatchers.IO, (wait + 999_999L) / 1_000_000L) { timer ->
+                    // A reset may race with the timer's wakeup. Check before
+                    // enqueueing and again on the ordered input worker.
+                    val current = synchronized(lock) { isOwned(session) && motionTimers.isCurrent(key, timer) }
+                    if (current) enqueueInput(session.owner) {
+                        val consumed = synchronized(lock) {
+                            isOwned(session) && motionTimers.consume(key, timer)
                         }
+                        if (consumed) flushMotion(session, key)
                     }
                 }
                 return
             }
-            motionTimers.remove(key)
+            motionTimers.cancel(key)
             pendingMotion.remove(key)
             motionRequests[key] = request.first to now
             session.connection to sample
@@ -966,7 +963,7 @@ class MoonlightStreamEngine @Inject constructor(
                     neutralMotion(session.owner, port, motionType)
                 synchronized(lock) {
                     if (!isOwned(session) || desiredControllerMask() and (1 shl port) == 0) return@enqueueInput
-                    motionTimers.remove(key)
+                    motionTimers.cancel(key)
                     if (rate == 0) pendingMotion.remove(key)
                     val previousRate = motionRequests[key]?.first ?: 0
                     motionRequests[key] = rate to 0L
