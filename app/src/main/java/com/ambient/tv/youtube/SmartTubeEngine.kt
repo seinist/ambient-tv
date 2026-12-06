@@ -387,10 +387,10 @@ class SmartTubeEngine @Inject constructor(
         // Do not race the once-only cold restore: either it sees the new storage,
         // or we reload the already initialized manager after publishing the import.
         synchronized(initLock) {
-            check(prefs.invokeCompatible("setMediaServiceAccountData", merged).invoked) { "SmartTube account storage unavailable" }
-            val manager = initializedManager ?: return
             beginAccountTransition()
             try {
+                check(prefs.invokeCompatible("setMediaServiceAccountData", merged).invoked) { "SmartTube account storage unavailable" }
+                val manager = initializedManager ?: return
                 val signIn = checkNotNull(manager.call("getSignInService"))
                 check(signIn.invokeCompatible("reloadStoredAccounts").invoked) { "SmartTube account reload unavailable" }
             } finally {
@@ -782,10 +782,12 @@ class SmartTubeEngine @Inject constructor(
     }
 
     suspend fun metadata(videoId: String, forceRefresh: Boolean = false): YouTubeMetadata {
+        val accountVersion = captureAccountState()
         if (forceRefresh) playbackMetadata.invalidate(videoId)
         if (playbackMetadata.get(videoId) != null) {
             YouTubeLocalProgress.awaitReady()
             // Re-read after the barrier: reconnect/account changes can invalidate the cache.
+            checkAccountState(accountVersion)
             playbackMetadata.get(videoId)?.let { return it }
         }
         val generation = playbackMetadata.generation
@@ -795,11 +797,16 @@ class SmartTubeEngine @Inject constructor(
         val existing = metadataInflight.putIfAbsent(requestKey, gate)
         // A null result means the owning caller was cancelled: that is not this waiter's
         // failure, so start (or join) a fresh request instead of inheriting the cancellation.
-        if (existing != null) return existing.await()?.getOrThrow() ?: metadata(videoId)
+        if (existing != null) {
+            val result = existing.await()
+            checkAccountState(accountVersion)
+            return result?.getOrThrow() ?: metadata(videoId)
+        }
         return try {
             val value = withContext(Dispatchers.IO) {
                 if (playbackMetadata.get(videoId) != null) {
                     YouTubeLocalProgress.awaitReady()
+                    checkAccountState(accountVersion)
                     playbackMetadata.get(videoId)?.let { return@withContext it }
                 }
                 val media = service("getMediaItemService")
@@ -808,6 +815,7 @@ class SmartTubeEngine @Inject constructor(
                     ?: throw IllegalStateException(context.getString(com.ambient.tv.R.string.youtube_metadata_failed))
                 // Mapping suggestions can update local watch progress; only the request is independent.
                 youtubeAfterProgressReady(YouTubeLocalProgress::awaitReady) {
+                    checkAccountState(accountVersion)
                     check(playbackMetadata.generation == generation) {
                         context.getString(com.ambient.tv.R.string.youtube_metadata_failed)
                     }
@@ -820,6 +828,7 @@ class SmartTubeEngine @Inject constructor(
                     }
                 }
             }
+            checkAccountState(accountVersion)
             gate.complete(Result.success(value))
             value
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -1007,7 +1016,9 @@ class SmartTubeEngine @Inject constructor(
         expiredUrl: String? = null, forceRefresh: Boolean = false,
     ): PlaybackFormatCandidate {
         val queuedAt = System.nanoTime()
+        val accountVersion = captureAccountState()
         return formatClientMutex.withLock {
+            checkAccountState(accountVersion)
             val trace = launchStarted.takeIf { it != 0L } ?: queuedAt
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "format_slot", trace,
                 "stage_ms=${(System.nanoTime() - queuedAt) / 1_000_000}")
@@ -1038,7 +1049,7 @@ class SmartTubeEngine @Inject constructor(
                     }
                 },
                 isTerminal = { it.info.callBool("isLiveOffline") == true },
-                checkActive = { caller.ensureActive() },
+                checkActive = { caller.ensureActive(); checkAccountState(accountVersion) },
                 onAttempt = { attempt, score, started ->
                     com.ambient.tv.ui.player.logPlaybackStartup("youtube", "format_response", trace,
                         "attempt=$attempt score=$score stage_ms=${(System.nanoTime() - started) / 1_000_000}")
