@@ -26,7 +26,10 @@ internal class TvheadendGuideFetchGate {
         }
         try {
             preempt?.cancel(CancellationException("Visible TVHeadend guide requested"))
-            return serial.withLock { block() }
+            return serial.withLock {
+                currentCoroutineContext().ensureActive()
+                block()
+            }
         } finally {
             synchronized(lock) { visible-- }
         }
