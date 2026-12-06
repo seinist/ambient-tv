@@ -29,6 +29,12 @@ class TvheadendLiveTvRepository(
         checkSource()
         return events.map { it.copy(sourceId = source.id) }
     }
+    internal suspend fun hasFreshCurrentGuide(now: Long): Boolean {
+        checkSource()
+        val fresh = delegate.hasFreshCurrentGuide(now)
+        checkSource()
+        return fresh
+    }
     override suspend fun cachedGuideEvents(start: Long, hours: Int): List<LiveTvProgramme>? {
         checkSource(); return delegate.cachedGuideEvents(start, hours)?.map { it.copy(sourceId = source.id) }
     }
@@ -102,19 +108,25 @@ class TvheadendLiveTvRepository(
             onBrowseChannels = onChannels?.let { publish -> { channels -> checkSource(); publish(channelsForSource(channels)) } },
             onBrowseEvents = onEvents?.let { publish -> { events ->
                 checkSource()
-                val mapped = eventsForSource(events)
+                val mapped = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { eventsForSource(events) }
+                checkSource()
                 rawPreviewEvents = events
                 previewEvents = mapped
                 publish(mapped)
             } },
         ).let { d ->
             checkSource()
-            d.copy(
-            channels = channelsForSource(d.channels),
-            events = previewEvents?.takeIf { rawPreviewEvents === d.events } ?: eventsForSource(d.events),
-            recordings = d.recordings.map { it.copy(sourceId = source.id) },
-            upcoming = d.upcoming.map { it.copy(sourceId = source.id) },
-            failedRecordings = d.failedRecordings.map { it.copy(sourceId = source.id) },
-        ) }
+            val mapped = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                d.copy(
+                    channels = channelsForSource(d.channels),
+                    events = previewEvents?.takeIf { rawPreviewEvents === d.events } ?: eventsForSource(d.events),
+                    recordings = d.recordings.map { it.copy(sourceId = source.id) },
+                    upcoming = d.upcoming.map { it.copy(sourceId = source.id) },
+                    failedRecordings = d.failedRecordings.map { it.copy(sourceId = source.id) },
+                )
+            }
+            checkSource()
+            mapped
+        }
     }
 }

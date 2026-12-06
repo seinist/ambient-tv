@@ -362,9 +362,13 @@ class TvheadendViewModel @Inject constructor(
                 }
                 val start = System.currentTimeMillis() / 1000L - 3600L
                 val guide = suspendResult { requestedRepository.cachedGuideEvents(start, 12) }.getOrNull()
+                val guideNow = System.currentTimeMillis() / 1000L
+                val completeCurrentWindow = guide != null && (requestedRepository as? TvheadendLiveTvRepository)?.let {
+                    suspendResult { it.hasFreshCurrentGuide(guideNow) }.getOrDefault(false)
+                } == true
                 val restored = guide?.let { indexed ->
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                        mergeCachedNowProgrammes(indexed, cachedNow, System.currentTimeMillis() / 1000L)
+                        restoreCachedProgrammes(indexed, cachedNow, guideNow, completeCurrentWindow)
                     }
                 }
                 currentCoroutineContext().ensureActive()
@@ -427,11 +431,19 @@ class TvheadendViewModel @Inject constructor(
                         onEvents = { events ->
                             currentCoroutineContext().ensureActive()
                             check(stillCurrent()) { "Live TV source configuration changed" }
-                            val preview = !requestedRepository.servedCacheSince(cacheMarker)
+                            val oldEvents = checkNotNull(_uiState.value.dashboard).events
+                            val published = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                oldEvents.takeIf { it == events } ?: events
+                            }
+                            currentCoroutineContext().ensureActive()
+                            check(stillCurrent()) { "Live TV source configuration changed" }
                             _uiState.update { state ->
                                 val old = checkNotNull(state.dashboard)
-                                state.copy(dashboard = old.copy(events = old.events.takeIf { it == events } ?: events),
-                                    guideReadComplete = true, guidePreview = preview)
+                                state.copy(dashboard = old.copy(events = published),
+                                    selectedEvent = state.selectedEvent?.let { selected ->
+                                        published.firstOrNull { it.eventId == selected.eventId && it.channelUuid == selected.channelUuid }
+                                    },
+                                    guideReadComplete = true, guidePreview = true)
                             }
                         })
                 } else {
@@ -458,15 +470,19 @@ class TvheadendViewModel @Inject constructor(
                         autoRecs = merge.merge(LiveTvDashboardPart.SERIES_TIMERS, fresh.autoRecs, old.autoRecs),
                     )
                     val compared = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val events = if (fresh.warnings.any { it == "EPG: stored fallback" } && old != null)
+                            mergeCachedNowProgrammes(merged.events, old.events, System.currentTimeMillis() / 1000L)
+                        else merged.events
                         merged.copy(channels = old?.channels?.takeIf { it == merged.channels } ?: merged.channels,
-                            events = old?.events?.takeIf { it == merged.events } ?: merged.events)
+                            events = old?.events?.takeIf { it == events } ?: events)
                     }
                     if (!stillCurrent()) { load(force = false); return@launch }
                     val hbbtv = requestedRepository as? TvheadendLiveTvRepository
                     val enriched = hbbtv?.enrichHbbtvChannels(compared.channels) ?: compared.channels
                     val dashboard = if (enriched === compared.channels) compared else compared.copy(channels = enriched)
                     val servedCache = requestedRepository.servedCacheSince(cacheMarker)
-                    if (!servedCache && fresh.events.isNotEmpty()) reminderStore.reconcileGuide(requestedRepository.source.id, fresh.events)
+                    if (!servedCache && fresh.events.isNotEmpty() && fresh.warnings.none { it.substringBefore(':') == "EPG" })
+                        reminderStore.reconcileGuide(requestedRepository.source.id, fresh.events)
                     if (forceRead && !servedCache && fresh.warnings.isEmpty())
                         availability.confirmBrowseRead(accessSource, accessGeneration)
                     val updatedAt = if (!servedCache) System.currentTimeMillis() else _uiState.value.lastUpdatedEpochMillis

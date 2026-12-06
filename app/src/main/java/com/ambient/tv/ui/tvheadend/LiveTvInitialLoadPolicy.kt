@@ -56,3 +56,7 @@ internal fun mergeCachedNowProgrammes(guide: List<LiveTvProgramme>, cachedNow: L
     val missing = cachedNow.filter { it.isLive(now) && it.channelUuid !in covered && ids.add(it.eventId) && covered.add(it.channelUuid) }
     return if (missing.isEmpty()) guide else guide + missing
 }
+
+/** A complete, fresh rolling guide wins even when there are no events in its current window. */
+internal fun restoreCachedProgrammes(guide: List<LiveTvProgramme>, cachedNow: List<LiveTvProgramme>, now: Long, completeCurrentWindow: Boolean): List<LiveTvProgramme> =
+    if (completeCurrentWindow) guide else mergeCachedNowProgrammes(guide, cachedNow, now)

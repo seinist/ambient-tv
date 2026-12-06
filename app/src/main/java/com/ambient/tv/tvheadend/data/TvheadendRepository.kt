@@ -224,7 +224,11 @@ class TvheadendRepository @Inject constructor(
         }
         val info = async { serverInfo(force && !infoPrepared) }
         val channels = async { preparedChannels ?: channels(force) }
-        val events = async { optional("EPG") { epgEvents(windowHours = 12, force = force) } }
+        val events = async { optional("EPG") {
+            epgEvents(windowHours = 12, force = force, onStoredFallback = {
+                warnings.add("EPG: stored fallback")
+            })
+        } }
         val upcoming = async { optional("Timers") { upcomingRecordings(force) } }
         val recordings = async { optional("Recordings") { finishedRecordings(force) } }
         val failed = async { optional("Failed recordings") { failedRecordings(force) } }
@@ -560,6 +564,7 @@ class TvheadendRepository @Inject constructor(
         windowHours: Int = 24,
         force: Boolean = false,
         channelId: String? = null,
+        onStoredFallback: (() -> Unit)? = null,
     ): List<TvhEpgEvent> {
         val stop = startEpochSeconds + windowHours.coerceIn(1, 72) * 3600L
         val from = Math.floorDiv(startEpochSeconds, 1800L) * 1800L
@@ -575,19 +580,25 @@ class TvheadendRepository @Inject constructor(
         val key = "epg:$channelId:$from:$to"
         return cached(key, 15 * 60_000L, force,
             stale = { storedScope -> indexedEpg(storedScope, from, to, channelId) },
+            onStoredFallback = onStoredFallback,
         ) {
             syncGuideWindow(scope, from, to, channelId, wake = true, force = force)
         }.filter { it.stopEpochSeconds >= startEpochSeconds && it.startEpochSeconds <= stop }
     }
 
     /** Home's small mode=now snapshot is independent of the rolling SQLite guide. */
-    internal suspend fun cachedNowEvents(): List<TvhEpgEvent> {
+    internal suspend fun cachedNowEvents(): List<TvhEpgEvent> = withContext(Dispatchers.IO) {
         val scope = diskScope()
+        if (!currentGuideScope(scope)) return@withContext emptyList()
         val saved = diskCache.read(scope, TvheadendDiskCache.NOW, EVENT_LIST).orEmpty()
-        if (!currentGuideScope(scope)) return emptyList()
+        if (!currentGuideScope(scope)) return@withContext emptyList()
         val now = System.currentTimeMillis() / 1000L
-        return saved.filter { it.isLive(now) }
+        saved.filter { it.isLive(now) }
     }
+
+    /** A recent complete index window is authoritative, including a confirmed empty result. */
+    internal suspend fun hasFreshCurrentGuide(now: Long): Boolean =
+        freshGuideWindow(diskScope(), now, now + 1, 15 * 60_000L)
 
     suspend fun cachedGuideEvents(start: Long, hours: Int): List<TvhEpgEvent>? =
         indexedEpg(diskScope(), start, start + hours * 3600L)
@@ -1363,6 +1374,7 @@ class TvheadendRepository @Inject constructor(
         force: Boolean,
         stale: (suspend (String) -> T?)? = null,
         persist: (suspend (String, T) -> Unit)? = null,
+        onStoredFallback: (() -> Unit)? = null,
         loader: suspend () -> T,
     ): T = withContext(Dispatchers.IO) {
         check(preferences.hasTvheadendEndpoint) { context.getString(com.ambient.tv.R.string.tvh_not_configured) }
@@ -1394,6 +1406,7 @@ class TvheadendRepository @Inject constructor(
                 _servingCachedData.value = true
                 fallbackCounter.incrementAndGet()
                 scheduleRevalidate()
+                onStoredFallback?.invoke()
                 return@withContext fallback
             }
             val value = try {
@@ -1410,6 +1423,7 @@ class TvheadendRepository @Inject constructor(
                     fallbackCounter.incrementAndGet()
                     scheduleRevalidate()
                 }
+                onStoredFallback?.invoke()
                 return@withContext fallback
             }
             currentCoroutineContext().ensureActive()
