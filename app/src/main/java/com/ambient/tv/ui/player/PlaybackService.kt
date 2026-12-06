@@ -498,6 +498,18 @@ class PlaybackService : MediaLibraryService() {
     // Legacy browser binds initially carry a synthetic controller with no useful UID. Actual
     // controller authorization belongs to PlaybackLibraryCallback.onConnectAsync/onGetLibraryRoot.
 
+    private fun cleanupRolledBackSpotifyStart(
+        request: CarSpotifySelection.Request,
+        selection: CarAudioSelection.Spotify,
+        stopRequested: Boolean = false,
+    ): Boolean = cleanupPendingCarSpotify(
+        stopRequested = stopRequested,
+        previouslyConfirmed = request.previousActive,
+        withCurrentOwner = { action -> carCatalog.withCurrentSpotifySelection(selection, action) },
+        stop = { spotify.stop() },
+        pause = { spotify.pause() },
+    )
+
     private fun cancelCarSelection(stopSpotify: Boolean = false): Boolean {
         cancelSourceRecovery()
         carSelectionVersion++
@@ -512,13 +524,7 @@ class PlaybackService : MediaLibraryService() {
         if (restoredOwner != null) {
             // An accepted Connect command can outlive its HTTP coroutine. Silence that receiver
             // as well; a stale request must never stop a newer confirmed Spotify selection.
-            val cleaned = cleanupPendingCarSpotify(
-                stopRequested = stopSpotify,
-                previouslyConfirmed = restoredOwner.request.previousActive,
-                withCurrentOwner = { action -> carCatalog.withCurrentSpotifySelection(restoredOwner.selection, action) },
-                stop = { spotify.stop() },
-                pause = { spotify.pause() },
-            )
+            val cleaned = cleanupRolledBackSpotifyStart(restoredOwner.request, restoredOwner.selection, stopSpotify)
             if (!cleaned) {
                 // A retired authorization must never pause/stop a replacement account.
                 carSpotifySelection.clear()
@@ -851,7 +857,14 @@ class PlaybackService : MediaLibraryService() {
                     }
                 } catch (error: Exception) {
                     if (carSpotifySelection.rollbackFailed(start)) {
-                        if (!carCatalog.isCurrentSpotifySelection(selection)) carSpotifySelection.clear()
+                        // Cancellation of the returned Future bypasses cancelCarSelection.
+                        // A Connect start may already have reached the receiver; use the
+                        // same owner-bound cleanup. The explicit cancellation path has
+                        // already rolled back the generation and cannot enter this block.
+                        val ownerCurrent = if (error is CancellationException && version == carSelectionVersion)
+                            cleanupRolledBackSpotifyStart(start, selection)
+                        else carCatalog.isCurrentSpotifySelection(selection)
+                        if (!ownerCurrent) carSpotifySelection.clear()
                         // The outer selection handler does not republish on cancellation.
                         if (error is CancellationException && !destroying && version == carSelectionVersion) {
                             if (carSpotifySelected) publishCarSpotify(spotify.playback.value)
