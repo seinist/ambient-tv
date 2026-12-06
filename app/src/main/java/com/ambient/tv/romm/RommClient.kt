@@ -455,7 +455,10 @@ class RommClient @Inject constructor(
 
     /** Keep cancellation attached until the response body has been consumed and closed. */
     private suspend fun <T> okhttp3.Call.useCancellableResponse(block: suspend (Response) -> T): T =
-        withBlockingHttpCancellation(::cancel) { execute().use { block(it) } }
+        withBlockingHttpCancellation(::cancel) {
+            checkRommRequestCurrent()
+            execute().use { block(it) }.also { checkRommRequestCurrent() }
+        }
 
     private fun check(response: Response, auth: RommAuth?) {
         if (response.isSuccessful) return

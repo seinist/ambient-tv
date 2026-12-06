@@ -116,7 +116,9 @@ class RommLibrary @Inject constructor(
     suspend fun refresh(): RommCatalog {
         val owner = catalogOwner() ?: throw java.io.FileNotFoundException("RomM is not set up")
         val requested = System.currentTimeMillis()
-        return refreshLock.withLock { refreshLocked(owner, requested) }
+        return withRommRequestOwner({ requireCurrent(owner) }) {
+            refreshLock.withLock { refreshLocked(owner, requested) }
+        }
     }
 
     private suspend fun refreshLocked(owner: RommCatalogOwner<RommAccount>, requested: Long): RommCatalog {
@@ -153,7 +155,7 @@ class RommLibrary @Inject constructor(
                     revision = it.revision + 1) else it
             }
             requireCurrent(owner)
-            scheduleFavoriteSync()
+            scheduleFavoriteSync(owner, 0L)
             catalog
         } catch (error: Throwable) {
             mutable.update {
@@ -228,6 +230,7 @@ class RommLibrary @Inject constructor(
     /** Shows the change here at once; RomM's Favorites collection follows when the server answers. */
     fun setFavorite(fileId: String, value: Boolean) {
         val (serverKey, romId) = RommKeys.parse(fileId) ?: return
+        val owner = catalogOwner()?.takeIf { it.serverKey == serverKey }
         synchronized(favoriteLock) {
             val current = favorites(serverKey)
             val next = if (value) current + romId else current - romId
@@ -239,16 +242,22 @@ class RommLibrary @Inject constructor(
             }
         }
         mutable.update { it.copy(revision = it.revision + 1) }
-        scheduleFavoriteSync(FAVORITE_SYNC_DELAY_MS)
+        owner?.let { scheduleFavoriteSync(it, FAVORITE_SYNC_DELAY_MS) }
     }
 
     /** Brings this device's favorites and the user's RomM Favorites together, in the background. */
     fun scheduleFavoriteSync(delayMs: Long = 0L) {
+        catalogOwner()?.let { scheduleFavoriteSync(it, delayMs) }
+    }
+
+    @Synchronized
+    private fun scheduleFavoriteSync(owner: RommCatalogOwner<RommAccount>, delayMs: Long) {
+        if (!isCurrent(owner)) return
         favoriteJob?.cancel()
         favoriteJob = scope.launch {
             delay(delayMs)
             try {
-                syncFavorites()
+                syncFavorites(owner)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -262,19 +271,33 @@ class RommLibrary @Inject constructor(
      * RomM keeps each user's favorites in a collection marked as Favorites. Changes made on this
      * device are sent first; then the collection is what this device shows.
      */
-    suspend fun syncFavorites() = favoriteSync.withLock {
-        val account = accounts.account() ?: return@withLock
-        val serverKey = account.serverKey
-        val pending = synchronized(favoriteLock) {
-            // Favorites marked before they were synced with RomM count as changes to send.
-            if (!prefs.getBoolean(favoritesSyncedKey(serverKey), false)) {
-                val earlier = favorites(serverKey).map { "+$it" }
-                prefs.edit {
-                    putStringSet(pendingFavoritesKey(serverKey), pendingFavorites(serverKey) + earlier)
-                    putBoolean(favoritesSyncedKey(serverKey), true)
+    suspend fun syncFavorites() {
+        val owner = catalogOwner() ?: return
+        syncFavorites(owner)
+    }
+
+    private suspend fun syncFavorites(owner: RommCatalogOwner<RommAccount>): Unit =
+        withRommRequestOwner({ requireCurrent(owner) }) {
+            favoriteSync.withLock { syncFavoritesLocked(owner) }
+        }
+
+    private suspend fun syncFavoritesLocked(owner: RommCatalogOwner<RommAccount>) {
+        checkRommRequestCurrent()
+        val account = owner.account
+        val serverKey = owner.serverKey
+        val pending = synchronized(accounts) {
+            requireCurrent(owner)
+            synchronized(favoriteLock) {
+                // Favorites marked before they were synced with RomM count as changes to send.
+                if (!prefs.getBoolean(favoritesSyncedKey(serverKey), false)) {
+                    val earlier = favorites(serverKey).map { "+$it" }
+                    prefs.edit {
+                        putStringSet(pendingFavoritesKey(serverKey), pendingFavorites(serverKey) + earlier)
+                        putBoolean(favoritesSyncedKey(serverKey), true)
+                    }
                 }
+                pendingFavorites(serverKey)
             }
-            pendingFavorites(serverKey)
         }
         val adds = pending.filter { it.startsWith("+") }.mapNotNullTo(linkedSetOf()) { it.drop(1).toLongOrNull() }
         val removes = pending.filter { it.startsWith("-") }.mapNotNullTo(linkedSetOf()) { it.drop(1).toLongOrNull() }
@@ -301,37 +324,42 @@ class RommLibrary @Inject constructor(
             if (add.isEmpty() && remove.isEmpty()) current else client.changeCollection(account, current, add, remove)
         }
         val remote = synced?.romIds.orEmpty()
-        val changed = synchronized(favoriteLock) {
-            // Changes made while this ran stay for the next round.
-            val later = pendingFavorites(serverKey) - pending
-            val next = remote.toMutableSet()
-            later.forEach { op ->
-                val id = op.drop(1).toLongOrNull() ?: return@forEach
-                if (op.startsWith("+")) next += id else next -= id
+        checkRommRequestCurrent()
+        val changed = synchronized(accounts) {
+            requireCurrent(owner)
+            synchronized(favoriteLock) {
+                // Changes made while this ran stay for the next round.
+                val later = pendingFavorites(serverKey) - pending
+                val next = remote.toMutableSet()
+                later.forEach { op ->
+                    val id = op.drop(1).toLongOrNull() ?: return@forEach
+                    if (op.startsWith("+")) next += id else next -= id
+                }
+                val before = favorites(serverKey)
+                prefs.edit {
+                    putStringSet(favoritesKey(serverKey), next.mapTo(hashSetOf()) { it.toString() })
+                    putStringSet(pendingFavoritesKey(serverKey), later)
+                }
+                before != next
             }
-            val before = favorites(serverKey)
-            prefs.edit {
-                putStringSet(favoritesKey(serverKey), next.mapTo(hashSetOf()) { it.toString() })
-                putStringSet(pendingFavoritesKey(serverKey), later)
-            }
-            before != next
         }
-        if (changed) mutable.update { it.copy(revision = it.revision + 1) }
+        if (changed) mutable.update { if (isCurrent(owner)) it.copy(revision = it.revision + 1) else it }
     }
 
     /** After the first frame of a RomM game, like the local library's Recent games. */
     fun recordPlayed(fileId: String, now: Long = System.currentTimeMillis()) {
         val (serverKey, romId) = RommKeys.parse(fileId) ?: return
+        val owner = catalogOwner()?.takeIf { it.serverKey == serverKey }
         val entries = played(serverKey).toMutableMap()
         entries[romId] = now
         val kept = entries.entries.sortedByDescending { it.value }.take(PLAYED_LIMIT)
         prefs.edit { putString(playedKey(serverKey), kept.joinToString(",") { "${it.key}:${it.value}" }) }
         mutable.update { it.copy(revision = it.revision + 1) }
         // RomM's own "last played", so other clients and devices see it too; best effort.
-        val account = accounts.account()?.takeIf { it.serverKey == serverKey } ?: return
+        if (owner == null) return
         scope.launch {
             try {
-                client.markPlayed(account, romId)
+                withRommRequestOwner({ requireCurrent(owner) }) { client.markPlayed(owner.account, romId) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

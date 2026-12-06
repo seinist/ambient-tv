@@ -2,6 +2,10 @@ package com.ambient.tv.romm
 
 import org.junit.Assert.*
 import org.junit.Test
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 class RommCatalogOwnerTest {
     private data class Account(val key: String, val auth: String)
@@ -26,6 +30,33 @@ class RommCatalogOwnerTest {
     @Test fun captureRejectsAnAccountThatChangesDuringTheRead() {
         var epoch = 0L
         assertNull(captureRommCatalogOwner({ epoch }, { epoch++; Account("a", "old") }, Account::key))
+    }
+
+    @Test fun retiredOwnerCannotStartAnotherExchangeOrPublishAfterIoDispatch() = runBlocking {
+        var epoch = 0L
+        val account = Account("a", "secret")
+        val owner = checkNotNull(captureRommCatalogOwner({ epoch }, { account }, Account::key))
+        val check = { if (!owner.isCurrent({ epoch }, { account })) throw CancellationException("retired") }
+        var exchanges = 0
+        var published = false
+        try {
+            withRommRequestOwner(check) {
+                withContext(Dispatchers.IO) {
+                    checkRommRequestCurrent()
+                    exchanges++
+                    epoch++
+                    checkRommRequestCurrent()
+                    exchanges++
+                }
+                published = true
+            }
+            fail("retired owner accepted")
+        } catch (_: CancellationException) {
+            assertEquals(1, exchanges)
+            assertFalse(published)
+        }
+        // Independent, unowned setup requests do not inherit retired ownership.
+        checkRommRequestCurrent()
     }
 
     @Test fun serverSwitchClearsOldCatalogAndStatusButSameServerKeepsOfflineData() {
