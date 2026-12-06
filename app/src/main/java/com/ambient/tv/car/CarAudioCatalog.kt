@@ -23,6 +23,7 @@ import com.ambient.tv.spotify.SpotifyBrowseItem
 import com.ambient.tv.spotify.SpotifyEntityType
 import com.ambient.tv.spotify.SpotifyRepository
 import com.ambient.tv.spotify.SpotifyTrack
+import com.ambient.tv.util.suspendResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -417,7 +418,7 @@ internal class CarAudioCatalog @Inject constructor(
         if (q.isBlank()) return emptyList()
         val found = mutableListOf<CarAudioEntry>()
         if (preferences.radioEnabled) {
-            runCatching { radio.search(query = q, limit = 30).items }
+            suspendResult { radio.search(query = q, limit = 30).items }
                 .getOrDefault(emptyList()).mapTo(found) { it.asEntry() }
         }
         found += auxiliary.searchLive(q, limit = 20)
@@ -429,11 +430,11 @@ internal class CarAudioCatalog @Inject constructor(
                 CarAudioIds.musicItemId(entry.id)?.let { DlnaKeys.owns(it) || FileKeys.owns(it) } == true
         }.take(20)
         if (telegramReady()) {
-            runCatching { telegram.get().search(q).mapNotNull { it.asCarEntry() } }
+            suspendResult { telegram.get().search(q).mapNotNull { it.asCarEntry() } }
                 .getOrDefault(emptyList()).take(15).let(found::addAll)
         }
         if (spotifyEnabled()) {
-            runCatching { spotify.search(q).mapNotNull { it.asEntry() } }
+            suspendResult { spotify.search(q).mapNotNull { it.asEntry() } }
                 .getOrDefault(emptyList()).take(15).let(found::addAll)
         }
         val unique = found.distinctBy { it.id }.take(60)
