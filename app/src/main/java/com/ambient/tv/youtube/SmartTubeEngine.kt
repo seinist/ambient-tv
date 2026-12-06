@@ -223,6 +223,10 @@ class SmartTubeEngine @Inject constructor(
     fun applyMetadataLanguage() {
         playbackMetadata.clear()
         clearRowContinuations()
+        configureMetadataLanguage()
+    }
+
+    private fun configureMetadataLanguage() {
         val language = LanguagePreferences.baseLanguage(LanguagePreferences.resolve(appPreferences.metadataLanguageKey))
             ?: return
         globalPreferences()?.call("setPreferredLanguage", language)
@@ -1681,7 +1685,8 @@ class SmartTubeEngine @Inject constructor(
                 "stage_ms=${(started - queuedAt) / 1_000_000} reused=$initialized")
             if (initialized) return rawManager()
 
-            applyMetadataLanguage()
+            // Cold initialization configures locale without invalidating the in-flight metadata generation.
+            configureMetadataLanguage()
             val manager = rawManager()
             // Construct the services while GlobalPreferences already exists. YouTubeSignInService
             // restores persisted accounts from a GlobalPreferences on-init callback on a worker
@@ -1693,7 +1698,7 @@ class SmartTubeEngine @Inject constructor(
             val restoreStarted = System.nanoTime()
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "manager_services", trace,
                 "stage_ms=${(restoreStarted - started) / 1_000_000}")
-            awaitStoredAccountRestore(signIn)
+            restoreInitialAccount(signIn)
             val authStarted = System.nanoTime()
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "account_restore", trace,
                 "stage_ms=${(authStarted - restoreStarted) / 1_000_000}")
@@ -1724,6 +1729,16 @@ class SmartTubeEngine @Inject constructor(
         if (!language.isNullOrBlank()) prefs?.call("setPreferredLanguage", language)
         prefs
     }.onFailure { Timber.d(it, "SmartTube GlobalPreferences init") }.getOrNull()
+
+    private fun restoreInitialAccount(signIn: Any) {
+        val restore = signIn.invokeDetailed("ensureInitialAccountRestore")
+        if (restore.found) {
+            restore.error?.let { throw IllegalStateException("SmartTube local account restore failed", it) }
+            return
+        }
+        // Compatibility with older custom engine packages; the pinned engine uses the direct bridge.
+        awaitStoredAccountRestore(signIn)
+    }
 
     /** MediaServiceCore restores account data asynchronously when the SignInService is first
      * created. If persisted account data exists, wait for that bounded restore before exposing
