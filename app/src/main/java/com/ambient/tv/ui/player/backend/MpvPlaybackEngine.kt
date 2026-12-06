@@ -179,6 +179,21 @@ internal class MpvPlaybackEngine(
 ) : PlaybackHandle, VideoPresentationTarget, com.ambient.tv.ui.player.SubtitleDelayTarget {
     init { check(android.os.Looper.myLooper() === workerHandler.looper) }
 
+    // Only the controller's synchronous demand-query phase shares these read-only values.
+    // The engine's status, native event processing, recovery and render watchdog remain fresh.
+    private val cadenceReads = MpvCadenceReadScope(
+        readSource = ::readContainerFps,
+        readFiltered = ::readVideoFps,
+        readDisplay = ::readDisplayFps,
+        readSvp = ::readSvpState,
+        canShare = { !nativeCommandsBlocked() },
+    )
+
+    internal fun <T> sampleTelemetry(block: () -> T): T {
+        check(android.os.Looper.myLooper() === workerHandler.looper)
+        return cadenceReads.sample(block)
+    }
+
     private val missingVideoProgress = com.ambient.tv.ui.player.MissingVideoProgress()
     private val startupConstructionAt = System.nanoTime()
     private var streamOpened = reopeningTimeshift
@@ -3139,7 +3154,8 @@ internal class MpvPlaybackEngine(
         val height = geometryReader.height.toFloat()
         return if (width > 0f && height > 0f) width / height else null
     }
-    fun containerFps(): Double? = getPropertyDouble("container-fps", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
+    fun containerFps(): Double? = cadenceReads.source()
+    private fun readContainerFps(): Double? = getPropertyDouble("container-fps", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
     /**
      * Picture rate leaving the deinterlacer: the SVP source and the expected render rate.
      * Broadcast only (live TV, TVHeadend recordings); other VOD keeps container-fps as before.
@@ -3147,7 +3163,8 @@ internal class MpvPlaybackEngine(
     private fun pipelineFps(): Double? = if (broadcastSource) {
         mpvDeinterlacedFps(containerFps(), deinterlaceRequested, appliedDeinterlaceKey, deinterlaceSingleRate)
     } else containerFps()
-    fun videoFps(): Double = getPropertyDouble("estimated-vf-fps", 0.0)
+    fun videoFps(): Double = cadenceReads.filtered()
+    private fun readVideoFps(): Double = getPropertyDouble("estimated-vf-fps", 0.0)
     /** Expected output cadence before speed, using the applied chain rather than display Hz. */
     fun targetVideoFps(): Double? {
         if (released || !fileReady || audioOnly) return null
@@ -3194,7 +3211,8 @@ internal class MpvPlaybackEngine(
     fun frameDropCount(): Long? = getPropertyDouble("frame-drop-count", Double.NaN).takeIf { it.isFinite() && it >= 0.0 }?.toLong()
     internal fun isMuted(): Boolean = getPropertyString("mute") == "yes"
     fun decoderFrameDropCount(): Long? = getPropertyDouble("decoder-frame-drop-count", Double.NaN).takeIf { it.isFinite() && it >= 0.0 }?.toLong()
-    fun displayFps(): Double? = getPropertyDouble("display-fps", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
+    fun displayFps(): Double? = cadenceReads.display()
+    private fun readDisplayFps(): Double? = getPropertyDouble("display-fps", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
     fun pixelFormat(): String? = getPropertyString("video-params/pixelformat")?.takeIf { it.isNotBlank() }
     fun hardwarePixelFormat(): String? = getPropertyString("video-params/hw-pixelformat")?.takeIf { it.isNotBlank() }
     // Report observed frame formats, not merely the requested decoder mode.
@@ -3211,7 +3229,8 @@ internal class MpvPlaybackEngine(
     /** Raw mpv `deinterlace` property (yes/no/auto). Explicit vf deinterlacers leave this at "no". */
     fun activeDeinterlace(): String? = getPropertyString("deinterlace")?.takeIf { it.isNotBlank() }
     /** Live SVP state for the panel; null with SVP off. */
-    fun svpState(): SvpState? {
+    fun svpState(): SvpState? = cadenceReads.svp()
+    private fun readSvpState(): SvpState? {
         val mode = imageOptions.svpMode
         if (mode == "off") return null
         val inChain = "plex-svp" in activeCpuImageFilters

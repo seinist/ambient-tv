@@ -259,10 +259,14 @@ class MpvPlaybackController(
         val generation = player.mediaInfoGeneration
         if (mpvMediaInfoChanged(sampledMediaInfoGeneration, generation)) queries.values.forEach { it.sampled = 0L }
         sampledMediaInfoGeneration = generation
-        for ((key, query) in queries) {
-            if (now - query.requested <= 2_500L && (query.sampled == 0L || now - query.sampled >= query.spacing)) {
-                sampledValues[key] = query.read(player)
-                query.sampled = now
+        // The independently demanded cadence/SVP getters can nest the same native reads.
+        // Scope sharing to these read-only owner queries, never status/watchdogs or commands.
+        player.sampleTelemetry {
+            for ((key, query) in queries) {
+                if (now - query.requested <= 2_500L && (query.sampled == 0L || now - query.sampled >= query.spacing)) {
+                    sampledValues[key] = query.read(player)
+                    query.sampled = now
+                }
             }
         }
         val next = MpvEngineState(
@@ -688,7 +692,7 @@ class MpvPlaybackController(
     fun outputPixelFormat(): String? = read("outputPixelFormat", null, 750L) { outputPixelFormat() }
     fun activeVideoFilters(): String? = read("activeVideoFilters", null, 750L) { activeVideoFilters() }
     fun activeDeinterlace(): String? = read("activeDeinterlace", null, 750L) { activeDeinterlace() }
-    fun svpStatus(): String? = read("svpStatus", null, 750L) { svpStatus() }
+    fun svpStatus(): String? = formatSvpStatus(svpState())
     fun svpState(): SvpState? = read("svpState", null, 750L) { svpState() }
     fun activeScaler(): String? = read("activeScaler", null, 750L) { activeScaler() }
     fun activeUpscaling(): Boolean? = read("activeUpscaling", null, 750L) { activeUpscaling() }
