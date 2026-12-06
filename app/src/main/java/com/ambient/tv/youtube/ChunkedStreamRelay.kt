@@ -7,10 +7,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
-import java.util.concurrent.Callable
-import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
-import java.util.concurrent.Future
 import kotlin.concurrent.thread
 import okhttp3.Call
 import okhttp3.OkHttpClient
@@ -442,19 +439,28 @@ class ChunkedStreamRelay(
 
     /** An upstream range requested ahead of time on [prefetcher]. */
     private inner class Prefetch(val from: Long, private val call: Call) {
-        private val future: Future<Response> = prefetcher.submit(Callable { call.execute() })
+        private val response = RelayPrefetchResult<Response>()
+
+        init {
+            prefetcher.execute {
+                // Publication owns the response until await transfers ownership. A
+                // cancellation racing with execute's return closes the late response.
+                try { response.publish(call.execute()) }
+                catch (error: Exception) { response.fail(error) }
+            }
+        }
 
         fun await(): Response = try {
-            future.get()
-        } catch (error: ExecutionException) {
-            throw (error.cause as? java.io.IOException) ?: java.io.IOException(error.cause)
+            response.await()
+        } catch (error: java.io.IOException) {
+            cancel()
+            throw error
         }
 
         fun cancel() {
+            // Mark the response abandoned before cancelling the underlying call.
+            response.cancel()
             call.cancel()
-            future.cancel(false)
-            // A response that already arrived must be closed to give its connection back.
-            if (future.isDone && !future.isCancelled) runBestEffort { future.get().close() }
         }
     }
 
