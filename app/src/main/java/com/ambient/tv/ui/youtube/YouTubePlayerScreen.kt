@@ -265,6 +265,9 @@ fun YouTubePlayerScreen(
                 com.ambient.tv.ui.player.preferredYouTubePlaybackRenderer(context, prefs.playbackBackendKey, metadata)
             var rendererKey by remember(route) { mutableStateOf(
                 BackgroundPlaybackSession.snapshot.value.takeIf { it.metadata?.route == route }?.backend
+                    ?: playback.initialRendererPlan?.takeIf {
+                        it.validFor(prefs.rendererPolicyVersion(), profileMetadata.sourceWidth)
+                    }?.rendererKey
                     ?: preferredRenderer(profileMetadata)) }
             var runtimeDimensions by remember(route) { mutableStateOf<Pair<Int, Int>?>(null) }
             var rendererPinned by remember(route) { mutableStateOf(
