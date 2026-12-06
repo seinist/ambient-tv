@@ -85,6 +85,50 @@ class RommCatalogOwnerTest {
         assertTrue(work.isCancelled)
     }
 
+    @Test fun openingAgeCheckCannotAdmitRetiredOwnerOrSuppressNewEmptyCatalog() = runBlocking {
+        var epoch = 0L
+        var account = Account("a", "secret-a")
+        val owner = checkNotNull(captureRommCatalogOwner({ epoch }, { account }, Account::key))
+        val current = { candidate: RommCatalogOwner<Account> -> candidate.isCurrent({ epoch }, { account }) }
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Long?>()
+        val check = async {
+            rommCatalogRefreshNeeded(owner, current, { pinned ->
+                assertEquals(owner, pinned)
+                entered.complete(Unit)
+                release.await()
+            }, { 1_000L }, 100L)
+        }
+        entered.await()
+        account = Account("b", "secret-b")
+        epoch++
+        release.complete(0L)
+        assertFalse(check.await())
+        val replacement = checkNotNull(captureRommCatalogOwner({ epoch }, { account }, Account::key))
+        assertTrue(rommCatalogRefreshNeeded(replacement, current, { pinned ->
+            assertEquals(replacement, pinned)
+            null
+        }, { 1_000L }, 100L))
+        assertFalse(rommCatalogRefreshNeeded(replacement, current, { 900L }, { 1_000L }, 100L))
+        assertTrue(rommCatalogRefreshNeeded(replacement, current, { 899L }, { 1_000L }, 100L))
+        assertFalse(rommCatalogRefreshNeeded(owner, current, { error("retired cache read") }, { 1_000L }, 100L))
+    }
+
+    @Test fun openingAgeCheckCancellationDoesNotAdmitRefresh() = runBlocking {
+        val owner = RommCatalogOwner(0L, Account("a", "secret"), "a")
+        val entered = CompletableDeferred<Unit>()
+        val work = async {
+            rommCatalogRefreshNeeded(owner, { true }, {
+                entered.complete(Unit)
+                awaitCancellation()
+            }, { 1_000L }, 100L)
+        }
+        entered.await()
+        work.cancel()
+        work.join()
+        assertTrue(work.isCancelled)
+    }
+
     @Test fun serverSwitchClearsOldCatalogAndStatusButSameServerKeepsOfflineData() {
         val catalog = RommCatalog(fetchedAt = 123)
         val state = RommLibraryState("a", catalog, true, IllegalStateException("old"), 6, ownerRevision = 3)

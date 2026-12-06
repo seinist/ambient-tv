@@ -110,7 +110,7 @@ class RommLibrary @Inject constructor(
     /** The catalog of the current server, from memory or this device's copy. */
     fun catalog(): RommCatalog? = catalogOwner()?.let(::catalogFor)
 
-    private fun catalogFor(owner: RommCatalogOwner<RommAccount>): RommCatalog? {
+    internal fun catalogFor(owner: RommCatalogOwner<RommAccount>): RommCatalog? {
         val current = publish(owner) { it } ?: return null
         val key = owner.serverKey
         if (current.catalog != null) return current.catalog.takeIf { isCurrent(owner) }

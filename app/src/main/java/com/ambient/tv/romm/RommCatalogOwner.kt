@@ -32,6 +32,20 @@ internal fun <T : Any> captureRommCatalogOwner(
     return owner.takeIf { it.isCurrent(revision, account) }
 }
 
+/** Opening a library must not use a retired account's cache age to admit another account. */
+internal suspend fun <T : Any> rommCatalogRefreshNeeded(
+    owner: RommCatalogOwner<T>,
+    isCurrent: (RommCatalogOwner<T>) -> Boolean,
+    fetchedAt: suspend (RommCatalogOwner<T>) -> Long?,
+    now: () -> Long,
+    maxAgeMs: Long,
+): Boolean {
+    if (!isCurrent(owner)) return false
+    val timestamp = fetchedAt(owner)
+    currentCoroutineContext().ensureActive()
+    return isCurrent(owner) && (timestamp == null || now() - timestamp > maxAgeMs)
+}
+
 /** Inherited by IO dispatch and every paginated/fallback exchange of an owned operation. */
 private class RommRequestOwner(val check: () -> Unit) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<RommRequestOwner>

@@ -86,9 +86,15 @@ class RommLibraryViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            val stale = withContext(Dispatchers.IO) { romm.catalog() }
-                ?.let { System.currentTimeMillis() - it.fetchedAt > STALE_AFTER_MS } ?: true
-            if (stale && accounts.account() != null) refresh()
+            accounts.changes.collectLatest {
+                val owner = accounts.captureOwner() ?: return@collectLatest
+                val stale = com.ambient.tv.romm.rommCatalogRefreshNeeded(
+                    owner, accounts::isCurrent,
+                    { pinned -> withContext(Dispatchers.IO) { romm.catalogFor(pinned)?.fetchedAt } },
+                    System::currentTimeMillis, STALE_AFTER_MS,
+                )
+                if (stale) refresh(owner)
+            }
         }
     }
 
@@ -144,8 +150,16 @@ class RommLibraryViewModel @Inject constructor(
     /** Reads the server again; the copy on this device stays when it does not answer. */
     fun refresh() {
         val owner = accounts.captureOwner()
-        retireIfChanged(owner)
-        if (owner == null) return
+        if (owner == null) {
+            retireIfChanged(null)
+            return
+        }
+        refresh(owner)
+    }
+
+    private fun refresh(owner: RommCatalogOwner<RommAccount>) {
+        // The IO age check may have raced another account change. Never retag it.
+        if (!accounts.publishIfCurrent(owner) { retireIfChanged(owner) }) return
         val generation = ++refreshGeneration
         viewModelScope.launch {
             if (!publish(owner) { mutable.update { it.copy(error = null) } }) return@launch
