@@ -265,6 +265,8 @@ class SmartTubeEngine @Inject constructor(
     suspend fun signOut() = io {
         clearAccountAttention()
         playbackMetadata.clear()
+        synchronized(playbackFormatInfos) { playbackFormatInfos.clear() }
+        synchronized(clickTrackingParams) { clickTrackingParams.clear() }
         clearRowContinuations()
         subscriptionOverrides.value = emptyMap()
         likeOverrides.clear()
@@ -310,12 +312,18 @@ class SmartTubeEngine @Inject constructor(
         val merged = if (specs.isEmpty()) "" else helpers().getMethod("mergeArray", Array<Any>::class.java)
             .invoke(null, specs.toTypedArray<Any>())?.toString().orEmpty()
         if (merged == raw) return
-        check(prefs.invokeCompatible("setMediaServiceAccountData", merged).invoked) { "SmartTube account storage unavailable" }
-        if (initializedManager == null) return // The first manager() call restores the new list.
-        playbackMetadata.clear()
-        clearRowContinuations()
-        val signIn = service("getSignInService")
-        check(signIn.invokeCompatible("reloadStoredAccounts").invoked) { "SmartTube account reload unavailable" }
+        // Do not race the once-only cold restore: either it sees the new storage,
+        // or we reload the already initialized manager after publishing the import.
+        synchronized(initLock) {
+            check(prefs.invokeCompatible("setMediaServiceAccountData", merged).invoked) { "SmartTube account storage unavailable" }
+            val manager = initializedManager ?: return
+            playbackMetadata.clear()
+            synchronized(playbackFormatInfos) { playbackFormatInfos.clear() }
+            synchronized(clickTrackingParams) { clickTrackingParams.clear() }
+            clearRowContinuations()
+            val signIn = checkNotNull(manager.call("getSignInService"))
+            check(signIn.invokeCompatible("reloadStoredAccounts").invoked) { "SmartTube account reload unavailable" }
+        }
     }
 
     private data class StoredAccount(val id: String, val name: String, val spec: String)
