@@ -4,6 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Assert.assertNotEquals
+import com.ambient.tv.romm.RommAccountStore
+import com.ambient.tv.romm.RommAuth
+import com.ambient.tv.romm.RommKeys
+import com.ambient.tv.romm.RommNamespace
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 class RommBackupTest {
     private fun manager(preferences: AppPreferences, tokens: TokenStore = TokenStore(memoryPreferences(), preferences)) =
@@ -66,6 +72,37 @@ class RommBackupTest {
             assertEquals(url, target.rommServerUrl)
             assertEquals(name, target.rommUsername)
         }
+    }
+
+    @Test fun legacyBindingSurvivesRestoreBeforeFirstAccountReadAndRelogin() {
+        val storage = memoryPreferences()
+        val secrets = memoryPreferences()
+        val target = AppPreferences(storage).apply {
+            rommEnabled = true; rommServerUrl = "https://nas/RomM"; rommUsername = "Player"; rommAuthMode = "token"
+        }
+        val tokens = TokenStore(secrets, target).apply { rommToken = "old-token" }
+        val legacy = RommNamespace.legacy("https://nas/RomM", "Player")
+        val source = AppPreferences(memoryPreferences()).apply {
+            rommEnabled = true; rommServerUrl = "https://nas/romm"; rommUsername = "player"
+        }
+        manager(target, tokens).importJson(manager(source).exportJson())
+        assertEquals("", target.rommAuthMode)
+        val restarted = AppPreferences(storage)
+        val accounts = RommAccountStore(restarted, TokenStore(secrets, restarted))
+        accounts.signedIn("https://nas/romm".toHttpUrl(), RommAuth.Token("other"), "player", "1")
+        assertNotEquals(legacy, accounts.account()!!.serverKey)
+        accounts.signOut()
+        accounts.signedIn("https://nas/RomM".toHttpUrl(), RommAuth.Token("rotated"), "Player", "1")
+        assertEquals(legacy, accounts.account()!!.serverKey)
+    }
+
+    @Test fun newDeviceNeverAdoptsAnUnboundLegacyNamespace() {
+        val target = AppPreferences(memoryPreferences())
+        val accounts = RommAccountStore(target, TokenStore(memoryPreferences(), target))
+        val url = "https://nas/RomM".toHttpUrl()
+        accounts.signedIn(url, RommAuth.Token("new"), "Player", "1")
+        assertEquals(RommKeys.serverKey(url, "Player"), accounts.account()!!.serverKey)
+        assertNotEquals(RommNamespace.legacy(url.toString(), "Player"), accounts.account()!!.serverKey)
     }
 
     @Test fun anotherAccountOrAnAddressTypedDifferentlyIsHandledByWhatItIs() {

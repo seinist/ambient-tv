@@ -552,6 +552,22 @@ class AppPreferences @Inject constructor(
         prefs.edit { remove("moonlight_device_id") }
     }
 
+    /** Device-local identity binding; deliberately absent from portable settings backups. */
+    internal val rommIdentityLock = Any()
+
+    internal fun initializeRommLegacyNamespaceOwner(candidate: () -> String): String = synchronized(rommIdentityLock) {
+        val key = "romm_legacy_namespace_owner_v2"
+        prefs.getString(key, null)?.let { return@synchronized it }
+        val owner = candidate()
+        // Persist before any endpoint/account replacement, so process death cannot
+        // bind the old save directory to the replacement. This is a one-time write.
+        if (!prefs.edit().putString(key, owner).commit()) {
+            prefs.edit().remove(key).apply()
+            throw java.io.IOException("Could not persist the RomM legacy namespace owner")
+        }
+        owner
+    }
+
     /** RomM game server (Settings › RomM). Its secret (token or password) lives in TokenStore. */
     var rommEnabled: Boolean by booleanPref("romm_enabled", false)
 

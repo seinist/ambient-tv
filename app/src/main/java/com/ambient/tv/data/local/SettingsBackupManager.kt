@@ -1340,18 +1340,22 @@ class SettingsBackupManager @Inject constructor(
         extras?.connections?.networkIconMode?.let { preferences.networkIconMode = it }
         extras?.connections?.wolRetryCounts?.let { preferences.wolRetryCounts = it }
         extras?.connections?.let { connections ->
-            connections.rommServerUrl?.let { url ->
-                // A sign-in belongs to its server: another address needs this device to sign in again.
-                if (!com.ambient.tv.romm.RommKeys.sameAddress(url, preferences.rommServerUrl)) preferences.rommAuthMode = ""
-                preferences.rommServerUrl = url
+            synchronized(preferences.rommIdentityLock) {
+                if (connections.rommServerUrl != null || connections.rommUsername != null) {
+                    com.ambient.tv.romm.initializeRommLegacyNamespace(preferences, tokenStore)
+                }
+                connections.rommServerUrl?.let { url ->
+                    // A sign-in belongs to its server: another address needs this device to sign in again.
+                    if (!com.ambient.tv.romm.RommKeys.sameAddress(url, preferences.rommServerUrl)) preferences.rommAuthMode = ""
+                    preferences.rommServerUrl = url
+                }
+                connections.rommUsername?.let { name ->
+                    // The server may treat differently spelled account names as distinct identities.
+                    if (name.trim() != preferences.rommUsername) preferences.rommAuthMode = ""
+                    preferences.rommUsername = name
+                }
+                connections.rommEnabled?.let { preferences.rommEnabled = it }
             }
-            connections.rommUsername?.let { name ->
-                // ... and to its account: another user's name would file this account's data under theirs.
-                // Do not retain a credential for a differently spelled account. The server may treat case as identity.
-                if (name != preferences.rommUsername) preferences.rommAuthMode = ""
-                preferences.rommUsername = name
-            }
-            connections.rommEnabled?.let { preferences.rommEnabled = it }
             connections.moonlightHosts?.let { profiles ->
                 val restored = profiles.map { it.validated() }.distinctBy { it.host to it.port }.take(16)
                 val old = preferences.moonlightHosts.associateBy { it.id }

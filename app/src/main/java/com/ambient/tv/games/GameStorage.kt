@@ -29,7 +29,7 @@ class GameStorage @Inject constructor(@ApplicationContext private val context: C
      * server's platform, saves and states are mirrored to the server (see RommGameData).
      */
     fun remoteRoot(serverKey: String): File {
-        require(serverKey.matches(Regex("[0-9a-f]{12}"))) { "Invalid server key" }
+        require(com.ambient.tv.romm.RommKeys.validServerKey(serverKey)) { "Invalid server key" }
         return files.directory(File(context.filesDir, "romm/$serverKey"))
     }
 
