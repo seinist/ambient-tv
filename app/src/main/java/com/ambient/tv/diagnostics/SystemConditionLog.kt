@@ -48,12 +48,23 @@ internal object SystemConditionLog {
                     val runtime = Runtime.getRuntime()
                     val info = ActivityManager.MemoryInfo()
                     app.getSystemService(ActivityManager::class.java)?.getMemoryInfo(info)
+                    // Only a detailed, event-triggered sample. PSS already includes shared
+                    // proportional pages and graphics accounted by the OS; never add heap
+                    // counters to it. Drivers may not report graphics separately.
+                    val process = if (DiagnosticLog.verbose) runCatching {
+                        Debug.MemoryInfo().also(Debug::getMemoryInfo)
+                    }.getOrNull() else null
                     DiagnosticLog.log(if (level >= TRIM_RUNNING_CRITICAL &&
                         level < ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) DiagnosticLevel.WARN else DiagnosticLevel.INFO,
                         "system", memoryTrimLogLine(level,
                             javaUsedMb = (runtime.totalMemory() - runtime.freeMemory()) shr 20, javaMaxMb = runtime.maxMemory() shr 20,
                             nativeMb = Debug.getNativeHeapAllocatedSize() shr 20,
-                            systemAvailMb = info.availMem shr 20, systemTotalMb = info.totalMem shr 20, systemLow = info.lowMemory),
+                            systemAvailMb = info.availMem shr 20, systemTotalMb = info.totalMem shr 20, systemLow = info.lowMemory,
+                            processPssKiB = process?.totalPss?.toLong()?.takeIf { it > 0 },
+                            graphicsEstimateKiB = process?.let {
+                                if (Build.VERSION.SDK_INT >= 23) it.getMemoryStat("summary.graphics")?.toLongOrNull()?.takeIf { bytes -> bytes > 0 }
+                                else null
+                            }),
                         deduplicate = false)
                 }
             }
@@ -88,9 +99,12 @@ internal fun trimLevelName(level: Int): String = when (level) {
 }
 
 internal fun memoryTrimLogLine(level: Int, javaUsedMb: Long, javaMaxMb: Long, nativeMb: Long,
-                               systemAvailMb: Long, systemTotalMb: Long, systemLow: Boolean): String =
+                               systemAvailMb: Long, systemTotalMb: Long, systemLow: Boolean,
+                               processPssKiB: Long? = null, graphicsEstimateKiB: Long? = null): String =
     "Memory trim level=${trimLevelName(level)} java=$javaUsedMb/$javaMaxMb MB native=$nativeMb MB" +
-        " system_avail=$systemAvailMb/$systemTotalMb MB low=$systemLow"
+        " system_avail=$systemAvailMb/$systemTotalMb MB low=$systemLow" +
+        (processPssKiB?.let { " process_pss_kib=$it" } ?: "") +
+        (graphicsEstimateKiB?.let { " graphics_estimate_kib=$it" } ?: "")
 
 internal fun exitReasonName(reason: Int): String = when (reason) {
     0 -> "unknown"

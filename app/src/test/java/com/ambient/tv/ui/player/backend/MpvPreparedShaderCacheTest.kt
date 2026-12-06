@@ -112,4 +112,23 @@ class MpvPreparedShaderCacheTest {
             assertFalse(dir.listFiles()!!.any { it.name.endsWith(".pending") })
         } finally { executor.shutdownNow() }
     }
+    @org.junit.Test fun criticalTrimDoesNotInvalidatePublishedFilesOrKeepRetiredSource() = withDirectory { dir ->
+        val memory = com.ambient.tv.ui.performance.MemoryReclaimRegistry { 0L }
+        val cache = MpvPreparedShaderCache<String>(memory = memory)
+        val file = File(dir, "pressure.glsl")
+        var prepared = 0
+        fun materialize() = cache.materialize("one", file, { prepared++; "shader source" }, { true })
+        materialize()
+        memory.onTrim(10)
+        materialize()
+        org.junit.Assert.assertEquals(1, prepared)
+        memory.onTrim(80)
+        org.junit.Assert.assertEquals("shader source", file.readText())
+        materialize()
+        org.junit.Assert.assertEquals(2, prepared)
+        memory.onTrim(80)
+        materialize()
+        org.junit.Assert.assertEquals(2, prepared)
+    }
+
 }
