@@ -67,6 +67,20 @@ class YouTubePlaybackPreparationTest {
         assertFalse(committed)
     }
 
+    @Test fun accountTransitionsGuardBothInitialResolutionAndRenewal() {
+        val engine = java.io.File("src/main/java/com/ambient/tv/youtube/SmartTubeEngine.kt").readText()
+        val playback = engine.substringAfter("suspend fun playback(").substringBefore("private fun playbackAdaptivePair(")
+        assertTrue(playback.contains("val accountVersion = captureAccountState()"))
+        assertTrue(playback.contains("checkActive = { caller.ensureActive(); checkAccountState(accountVersion) }"))
+        assertTrue(playback.contains("checkAccountState(accountVersion)\n                    playbackFormatInfos[videoId] = info"))
+        val signOut = engine.substringAfter("suspend fun signOut()").substringBefore("fun exportAccounts(")
+        assertTrue(signOut.contains("beginAccountTransition()"))
+        assertTrue(signOut.contains("finally {"))
+        assertTrue(signOut.contains("endAccountTransition()"))
+        val oauth = engine.substringAfter("val onComplete = rxProxy(\"io.reactivex.functions.Action\")")
+        assertTrue(oauth.substringBefore("val subscription =").contains("invalidateAccountPlaybackState()"))
+    }
+
     @Test fun cachedDetailStartsWithoutAnotherMetadataRequestAndRetainsResume() = runBlocking {
         val result = prepareYouTubePlayback(metadata(), { error("Duplicate metadata request") }, { stream() })
         assertEquals("Title", result.title); assertEquals(30_000L, result.resumeMs)
