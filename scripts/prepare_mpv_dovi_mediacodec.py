@@ -267,7 +267,7 @@ replace("    ff_mediacodec_dec_close(avctx, s->ctx);",
 # coded format and chroma position from the HEVC parameter sets, especially
 # for a virtual enhancement stream with no container pixel-format metadata.
 replace("        avctx->profile = sps->ptl.general_ptl.profile_idc;",
-        """        MediaCodecH264DecContext *raw = avctx->priv_data;
+        """        MediaCodecContext *raw = avctx->priv_data;
         if (raw->ambient_raw_dovi || raw->ambient_raw_hdrplus || raw->ambient_raw_el) {
             if (sps->chroma_format_idc != 1 || sps->bit_depth != 10 ||
                 sps->bit_depth_chroma != 10) {
@@ -369,7 +369,7 @@ replace("    sdk_int = ff_Build_SDK_INT(avctx);",
     }
     sdk_int = ff_Build_SDK_INT(avctx);""")
 replace("static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)",
-        """static bool ambient_mc_woven_picture(AVCodecContext *avctx, MediaCodecH264DecContext *s,
+        """static bool ambient_mc_woven_picture(AVCodecContext *avctx, MediaCodecContext *s,
                                       const AVPacket *pkt, struct ambient_woven_field *info)
 {
     if (avctx->codec_id == AV_CODEC_ID_MPEG2VIDEO)
@@ -406,7 +406,7 @@ replace("static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *fra
     return true;
 }
 
-static int ambient_mc_receive(AVCodecContext *avctx, MediaCodecH264DecContext *s,
+static int ambient_mc_receive(AVCodecContext *avctx, MediaCodecContext *s,
                               AVFrame *frame, bool wait)
 {
     int rc = ambient_mc_dovi_receive(&s->dovi_bridge,avctx,s->ctx,frame,wait);

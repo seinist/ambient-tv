@@ -1,12 +1,10 @@
 Ambient TV: Dolby Vision routing like Kodi. dolbyvision=1 (DV display) sends profile 5 and
 profiles 7/8 to the DV decoder when one advertises the profile; dolbyvision=2 (no DV display)
 decodes profiles 7/8/10 compatible base layers as HEVC/AV1 HDR10. Applies after ffmpeg-dolby-vision-decoder.patch.
-
 diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
-index 53b9500..88a9585 100644
 --- a/libavcodec/mediacodecdec.c
 +++ b/libavcodec/mediacodecdec.c
-@@ -307,12 +307,124 @@ static int common_set_extradata(AVCodecContext *avctx, FFAMediaFormat *format)
+@@ -309,12 +309,124 @@ static int common_set_extradata(AVCodecContext *avctx, FFAMediaFormat *format)
  }
  #endif
  
@@ -23,7 +21,7 @@ index 53b9500..88a9585 100644
 + * the base layer is decoded instead of failing the hardware decoder.
 + */
 +static const char *mediacodec_dolby_vision_mime(AVCodecContext *avctx,
-+                                                MediaCodecH264DecContext *s,
++                                                MediaCodecContext *s,
 +                                                FFAMediaFormat *format)
 +{
 +    const AVPacketSideData *sd;
@@ -130,8 +128,8 @@ index 53b9500..88a9585 100644
 +    const char *dv_mime = NULL;
  
      FFAMediaFormat *format = NULL;
-     MediaCodecH264DecContext *s = avctx->priv_data;
-@@ -335,6 +447,9 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
+     MediaCodecContext *s = avctx->priv_data;
+@@ -337,6 +449,9 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
          ret = common_set_extradata(avctx, format);
          if (ret < 0)
              goto done;
@@ -141,7 +139,7 @@ index 53b9500..88a9585 100644
          break;
  #endif
  #if CONFIG_H264_MEDIACODEC_DECODER
-@@ -353,29 +468,9 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
+@@ -355,29 +470,9 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
          ret = hevc_set_extradata(avctx, format);
          if (ret < 0)
              goto done;
@@ -174,8 +172,8 @@ index 53b9500..88a9585 100644
          break;
  #endif
  #if CONFIG_MPEG2_MEDIACODEC_DECODER
-@@ -619,8 +714,8 @@ static const AVCodecHWConfigInternal *const mediacodec_hw_configs[] = {
- #define OFFSET(x) offsetof(MediaCodecH264DecContext, x)
+@@ -621,8 +716,8 @@ static const AVCodecHWConfigInternal *const mediacodec_hw_configs[] = {
+ #define OFFSET(x) offsetof(MediaCodecContext, x)
  #define VD AV_OPT_FLAG_VIDEO_PARAM | AV_OPT_FLAG_DECODING_PARAM
  static const AVOption ff_mediacodec_vdec_options[] = {
 -    { "dolbyvision", "Use single-layer Dolby Vision decoder for a direct display surface",

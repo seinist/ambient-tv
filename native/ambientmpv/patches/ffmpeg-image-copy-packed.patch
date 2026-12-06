@@ -1,7 +1,10 @@
 diff --git a/libavutil/imgutils.c b/libavutil/imgutils.c
 --- a/libavutil/imgutils.c
 +++ b/libavutil/imgutils.c
-@@ -344,29 +344,52 @@
+@@ -341,14 +341,27 @@ int av_image_check_sar(unsigned int w, unsigned int h, AVRational sar)
+     return AVERROR(EINVAL);
+ }
+ 
 -static void image_copy_plane(uint8_t       *dst, ptrdiff_t dst_linesize,
 -                             const uint8_t *src, ptrdiff_t src_linesize,
 -                             ptrdiff_t bytewidth, int height)
@@ -29,7 +32,7 @@ diff --git a/libavutil/imgutils.c b/libavutil/imgutils.c
      for (;height > 0; height--) {
          memcpy(dst, src, bytewidth);
          dst += dst_linesize;
-         src += src_linesize;
+@@ -356,6 +369,14 @@ static void image_copy_plane(uint8_t       *dst, ptrdiff_t dst_linesize,
      }
  }
  
@@ -44,12 +47,7 @@ diff --git a/libavutil/imgutils.c b/libavutil/imgutils.c
  void av_image_copy_plane_uc_from(uint8_t *dst, ptrdiff_t dst_linesize,
                                   const uint8_t *src, ptrdiff_t src_linesize,
                                   ptrdiff_t bytewidth, int height)
- {
-     int ret = -1;
- 
- #if ARCH_X86 && HAVE_X86ASM
-     ret = ff_image_copy_plane_uc_from_x86(dst, dst_linesize, src, src_linesize,
-                                           bytewidth, height);
+@@ -368,7 +389,9 @@ void av_image_copy_plane_uc_from(uint8_t *dst, ptrdiff_t dst_linesize,
  #endif
  
      if (ret < 0)
@@ -58,3 +56,5 @@ diff --git a/libavutil/imgutils.c b/libavutil/imgutils.c
 +        image_copy_plane_internal(dst, dst_linesize, src, src_linesize,
 +                                  bytewidth, height, 0);
  }
+ 
+ void av_image_copy_plane(uint8_t       *dst, int dst_linesize,
