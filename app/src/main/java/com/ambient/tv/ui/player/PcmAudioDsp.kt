@@ -60,22 +60,34 @@ internal class PcmAudioDsp(private val sampleRate: Int, private val channelCount
     fun process(frame: FloatArray) {
         val active = options.eqEnabled || options.dialogue > 0 || options.night || options.normalize
         if (!active) return
+        val normalizing = options.normalize
+        val hasFilters = filters.isNotEmpty()
         var square = 0.0
+        var peak = 0.0
         for (c in 0 until channelCount) {
             var value = frame[c].toDouble() * gain
-            if (filters.isNotEmpty()) for (filter in filters[c]) value = filter.process(value)
-            frame[c] = value.toFloat()
-            square += value * value
+            if (hasFilters) for (filter in filters[c]) value = filter.process(value)
+            val filtered = value.toFloat()
+            frame[c] = filtered
+            if (normalizing) {
+                square += value * value
+            } else {
+                // Use the rounded Float, as in the original separate peak pass.
+                peak = max(peak, abs(filtered.toDouble()))
+            }
         }
-        energy += energyRate * (square / channelCount - energy)
-        if (options.normalize) {
+        if (normalizing) {
+            energy += energyRate * (square / channelCount - energy)
             val rms = sqrt(energy)
             // Do not amplify pauses/noise; cap gain at +6 dB and ride it slowly.
             val target = if (rms < 0.003) 1.0 else (0.14 / rms).coerceIn(0.25, 2.0)
             normalizationGain += (if (target < normalizationGain) fall else rise) * (target - normalizationGain)
-        } else normalizationGain = 1.0
-        var peak = 0.0
-        for (c in 0 until channelCount) peak = max(peak, abs(frame[c].toDouble()) * normalizationGain)
+            for (c in 0 until channelCount) peak = max(peak, abs(frame[c].toDouble()) * normalizationGain)
+        } else {
+            // configure() clears energy on either normalization transition. No
+            // inactive energy history is observable by any later enabled frame.
+            normalizationGain = 1.0
+        }
         if (options.night) {
             val target = if (peak > 0.125) (peak / 0.125).pow(-0.75) else 1.0
             compressorGain += (if (target < compressorGain) fall else rise) * (target - compressorGain)
