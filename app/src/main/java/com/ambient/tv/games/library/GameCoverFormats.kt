@@ -32,7 +32,7 @@ object GameCoverFormats {
 
     private val neutralComputers = setOf("c64", "c128", "vic20", "plus4", "pet", "cbm2")
     private val archiveExtensions = setOf("zip", "7z", "gz", "rar")
-    private val regionTags = Regex("""\(([^)]*)\)|\[([^]]*)]""")
+    private val regionTags = java.util.regex.Pattern.compile("""\(([^)]*)\)|\[([^]]*)]""")
     private enum class Region { JAPAN, WESTERN, OTHER }
 
     /** Positive, finite width / height. Layout bounds belong to the caller, not the image. */
@@ -146,24 +146,39 @@ object GameCoverFormats {
     private fun matches(value: String?, name: String): Boolean = value?.equals(name, ignoreCase = true) == true
 
     private fun romExtension(filename: String): String {
-        var name = filename.substringAfterLast('/').substringAfterLast('\\')
-        repeat(2) {
-            if (name.substringAfterLast('.', "").lowercase(Locale.ROOT) in archiveExtensions)
-                name = name.substringBeforeLast('.')
+        val start = maxOf(filename.lastIndexOf('/'), filename.lastIndexOf('\\')) + 1
+        var end = filename.length
+        // Unwrap at most two archive suffixes, as before. Ordinary ROMs need one
+        // extraction and lowercase conversion instead of three.
+        repeat(3) { layer ->
+            val dot = filename.lastIndexOf('.', end - 1)
+            if (dot < start) return ""
+            val suffix = filename.substring(dot + 1, end).lowercase(Locale.ROOT)
+            if (layer == 2 || suffix !in archiveExtensions) return suffix
+            end = dot
         }
-        return name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return ""
     }
 
     /** Only explicit region tags, never title substrings such as "Japan Pro Golf". */
     private fun filenameRegion(filename: String): Region? {
-        val name = filename.substringAfterLast('/').substringAfterLast('\\')
-        if ('(' !in name && '[' !in name) return null
+        val start = maxOf(filename.lastIndexOf('/'), filename.lastIndexOf('\\')) + 1
+        if (filename.indexOf('(', start) < 0 && filename.indexOf('[', start) < 0) return null
         var region: Region? = null
-        for (tag in regionTags.findAll(name)) {
-            for (part in tag.groupValues[1].ifEmpty { tag.groupValues[2] }.split(',', '/', '+')) {
-                val candidate = metadataRegion(part) ?: continue
-                if (candidate == Region.OTHER || (region != null && region != candidate)) return Region.OTHER
-                region = candidate
+        val tags = regionTags.matcher(filename).region(start, filename.length)
+        while (tags.find()) {
+            val group = if (tags.start(1) >= 0) 1 else 2
+            val end = tags.end(group)
+            var partStart = tags.start(group)
+            // Avoid MatchResult/groupValues/substring-list allocation for every tag.
+            for (at in partStart..end) {
+                if (at != end && filename[at] != ',' && filename[at] != '/' && filename[at] != '+') continue
+                val candidate = metadataRegion(filename.substring(partStart, at))
+                if (candidate != null) {
+                    if (candidate == Region.OTHER || (region != null && region != candidate)) return Region.OTHER
+                    region = candidate
+                }
+                partStart = at + 1
             }
         }
         return region

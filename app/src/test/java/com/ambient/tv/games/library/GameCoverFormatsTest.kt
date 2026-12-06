@@ -109,4 +109,27 @@ class GameCoverFormatsTest {
         assertEquals(1.4f, GameCoverFormats.aspectRatio("snes", "/Japan (Japan)/Game.sfc"), 0f)
         assertEquals("gamegear", GameCoverFormats.platformId("megadrive", "Game.GG.GZ.ZIP"))
     }
+
+    @Test fun archiveDepthAndDirectorySeparatorsPreservePlatformIdentity() {
+        for (prefix in listOf("", "dir.gbc/", "dir.gbc\\", "/dir.with.dot/subdir/")) {
+            for (suffix in listOf(".GBC", ".GBC.ZIP", ".GBC.ZIP.7Z")) {
+                assertEquals("gbc", GameCoverFormats.platformId("gb", prefix + "Game" + suffix))
+            }
+            assertEquals("gb", GameCoverFormats.platformId("gb", prefix + "Game.GBC.ZIP.7Z.GZ"))
+            assertEquals("gb", GameCoverFormats.platformId("gb", prefix + "Game"))
+            assertEquals("gb", GameCoverFormats.platformId("gb", prefix + ".zip"))
+            assertEquals("gb", GameCoverFormats.platformId("gb", prefix))
+        }
+    }
+
+    @Test fun explicitTagsPreserveEmptyMixedAndPathSeparatedRegionSemantics() {
+        for (filename in listOf("Game ( JP ) [].sfc", "Game [Japan++JPN].sfc", "Game (unknown) [J].sfc")) {
+            assertEquals(filename, 0.55f, GameCoverFormats.aspectRatio("snes", filename), 0f)
+        }
+        for (filename in listOf("Game (Japan) [USA].sfc", "Game [World+Japan].sfc",
+            "/dir (Japan)/Game.sfc", "dir (Japan)\\Game.sfc", "Game (Japan/USA).sfc",
+            "Game (Japan].sfc", "Game []().sfc")) {
+            assertEquals(filename, 1.4f, GameCoverFormats.aspectRatio("snes", filename), 0f)
+        }
+    }
 }
