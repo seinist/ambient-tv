@@ -287,6 +287,15 @@ class SpotifyAuthManager @Inject constructor(
             else { block(); true }
         }
 
+    /** A terminal browse failure contains no request data. Settle it for the original
+     * account and display scope even if another PKCE request has just retired the session. */
+    internal fun publishBrowseFailureForAccount(owner: SpotifyBrowseOwner, scope: () -> String, block: () -> Unit): Boolean =
+        synchronized(sessionLock) {
+            if (!owner.authorized || !_state.value.authorized ||
+                owner.accountGeneration != accountGeneration || owner.scope != scope()) false
+            else { block(); true }
+        }
+
     internal fun requireGeneration(generation: Long) {
         inSession(generation) { Unit }
     }

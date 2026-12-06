@@ -23,7 +23,7 @@ class SpotifySearchRequestTest {
                 throw CancellationException("retired request")
             }
             "fresh"
-        }) { owner, result ->
+        }, settleRetired = { error("unexpected terminal retirement") }) { owner, result ->
             if (owner != current) false else {
                 published += result.getOrThrow()
                 true
@@ -41,7 +41,7 @@ class SpotifySearchRequestTest {
             calls++
             current = initial.copy(accountGeneration = 2, requestGeneration = 2)
             "old"
-        }) { owner, _ ->
+        }, settleRetired = { error("replacement account must not settle old search") }) { owner, _ ->
             (owner == current).also { if (it) published = true }
         }
         assertEquals(1, calls)
@@ -56,13 +56,35 @@ class SpotifySearchRequestTest {
             calls++
             current = owner.copy(requestGeneration = owner.requestGeneration + 1)
             "old"
-        }) { owner, result ->
-            (owner == current).also {
-                if (it) { assertTrue(result.isFailure); settled = true }
-            }
+        }, settleRetired = { owner ->
+            // The request can retire once more just before the terminal publication.
+            current = current.copy(requestGeneration = current.requestGeneration + 1)
+            assertFalse(owner == current)
+            settled = owner.authorized && current.authorized &&
+                owner.accountGeneration == current.accountGeneration && owner.scope == current.scope
+        }) { owner, _ ->
+            assertFalse(owner == current)
+            false
         }
         assertEquals(2, calls)
         assertTrue(settled)
+    }
+
+    @Test fun accountReplacementAtTerminalPublicationCannotSettleReplacementSearch() = runBlocking {
+        var current = initial
+        var calls = 0
+        var settled = false
+        loadSpotifySearchForAccount(initial, { current }, { owner ->
+            calls++
+            current = owner.copy(requestGeneration = owner.requestGeneration + 1)
+            "old"
+        }, settleRetired = { owner ->
+            current = current.copy(accountGeneration = 2, requestGeneration = current.requestGeneration + 1)
+            settled = owner.authorized && current.authorized &&
+                owner.accountGeneration == current.accountGeneration && owner.scope == current.scope
+        }) { _, _ -> false }
+        assertEquals(2, calls)
+        assertFalse(settled)
     }
 
     @Test fun cancellationOfSearchDoesNotRetryOrPublish() = runBlocking {
@@ -74,7 +96,7 @@ class SpotifySearchRequestTest {
                 calls++
                 started.complete(Unit)
                 CompletableDeferred<String>().await()
-            }) { _, _ -> publications++; true }
+            }, settleRetired = { publications++ }) { _, _ -> publications++; true }
         }
         started.await()
         job.cancelAndJoin()

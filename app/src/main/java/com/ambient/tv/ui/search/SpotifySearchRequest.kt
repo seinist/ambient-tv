@@ -14,6 +14,7 @@ internal suspend fun <T> loadSpotifySearchForAccount(
     initial: SpotifyBrowseOwner,
     capture: () -> SpotifyBrowseOwner,
     load: suspend (SpotifyBrowseOwner) -> T,
+    settleRetired: (SpotifyBrowseOwner) -> Unit,
     publish: (SpotifyBrowseOwner, Result<T>) -> Boolean,
 ) {
     var request = initial
@@ -34,8 +35,10 @@ internal suspend fun <T> loadSpotifySearchForAccount(
         val current = capture()
         if (!current.authorized || current.accountGeneration != initial.accountGeneration) return
         if (attempt == 1 || current == request) {
-            // A second retirement must not keep this query's loading state alive.
-            publish(current, Result.failure(CancellationException("Spotify search request changed")))
+            // No request result is safe to publish now. Settle only this account's
+            // status under its account fence, not another request-generation snapshot.
+            currentCoroutineContext().ensureActive()
+            settleRetired(initial)
             return
         }
         request = current

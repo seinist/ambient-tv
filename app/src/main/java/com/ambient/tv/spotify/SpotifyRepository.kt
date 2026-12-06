@@ -67,6 +67,8 @@ class SpotifyRepository @Inject constructor(
     internal fun captureBrowseOwner(scope: () -> String) = auth.captureBrowseOwner(scope)
     internal fun publishBrowseOwner(owner: SpotifyBrowseOwner, scope: () -> String, block: () -> Unit): Boolean =
         auth.publishBrowseOwner(owner, scope, block)
+    internal fun publishBrowseFailureForAccount(owner: SpotifyBrowseOwner, scope: () -> String, block: () -> Unit): Boolean =
+        auth.publishBrowseFailureForAccount(owner, scope, block)
     internal fun requireBrowseOwner(owner: SpotifyBrowseOwner, scope: () -> String) {
         if (!publishBrowseOwner(owner, scope) {}) throw CancellationException("Spotify browse owner changed")
     }

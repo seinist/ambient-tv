@@ -231,6 +231,15 @@ class SearchViewModel @Inject constructor(
                 spotifyRepository.requireBrowseOwner(request, ::spotifySearchScope)
                 spotifyRepository.search(query, request).take(24)
             },
+            settleRetired = { original ->
+                spotifyRepository.publishBrowseFailureForAccount(original, ::spotifySearchScope) {
+                    updateForQuery(query, revision) { state ->
+                        spotifyResultAccount = original.accountGeneration
+                        state.copy(spotifyResults = emptyList(), spotifyState = SearchSourceState.ERROR,
+                            spotifyResultAccountGeneration = null)
+                    }
+                }
+            },
             publish = { request, result ->
                 spotifyRepository.publishBrowseOwner(request, ::spotifySearchScope) {
                     updateForQuery(query, revision) { state ->
