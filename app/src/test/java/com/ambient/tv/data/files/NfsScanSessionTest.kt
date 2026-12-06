@@ -62,8 +62,8 @@ class NfsScanSessionTest {
                     val source = FileSource(name = "test", kind = "nfs", host = "127.0.0.1",
                         port = data.localPort, share = "/", nfsMountPort = mount.localPort)
                     val scan = NfsAccess().ScanSession(source)
-                    scan.use {
-                        repeat(3) { assertEquals(FileListing(emptyList(), false), it.list("", 10) { true }) }
+                    scan.use { session ->
+                        repeat(3) { assertEquals(FileListing(emptyList(), false), session.list("", 10) { true }) }
                     }
                     assertThrows(IOException::class.java) { scan.list("", 10) { true } }
                     mounted.get(6, TimeUnit.SECONDS)
@@ -99,8 +99,8 @@ class NfsScanSessionTest {
                 val source = FileSource(name = "test", kind = "nfs", host = "127.0.0.1",
                     port = data.localPort, share = "/", nfsVersion = 4)
                 val scan = NfsAccess().v4ScanSession(source)
-                scan.use {
-                    repeat(3) { assertEquals(FileListing(emptyList(), false), it.list("", 10) { true }) }
+                scan.use { session ->
+                    repeat(3) { assertEquals(FileListing(emptyList(), false), session.list("", 10) { true }) }
                 }
                 assertThrows(IOException::class.java) { scan.list("", 10) { true } }
                 listed.get(6, TimeUnit.SECONDS)
