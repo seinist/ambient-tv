@@ -105,6 +105,32 @@ class VlcCounterBatchTest {
         assertEquals(2, reads)
     }
 
+    @Test fun independentReadRejectsGenerationChangeAndNativeRetirement() {
+        var owner = Any()
+        var playback = 0
+        var geometry = 0L
+        var allowed = true
+        var reads = 0
+        fun epoch() = if (allowed) VlcCounterEpoch(owner, playback, geometry) else null
+        fun sample(change: () -> Unit = {}) = readVlcCounterInEpoch(::epoch) {
+            reads++
+            change()
+            7
+        }
+        assertEquals(7, sample())
+        assertNull(sample { owner = Any() })
+        assertNull(sample { playback++ })
+        assertNull(sample { geometry++ })
+        assertNull(sample { allowed = false })
+        assertEquals(5, reads)
+        assertNull(sample())
+        assertEquals(5, reads)
+        allowed = true
+        assertNull(readVlcCounterInEpoch<Int>(::epoch) { null })
+        assertEquals(7, sample())
+        assertEquals(6, reads)
+    }
+
     @Test fun inFlightChangeRetirementAndUnavailableSamplesDoNotBecomeEvidence() {
         val batch = VlcCounterBatch(VlcCounterDemand.VIDEO)
         val owner = Any()

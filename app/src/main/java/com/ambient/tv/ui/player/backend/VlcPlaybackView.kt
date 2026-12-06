@@ -2973,9 +2973,7 @@ class VlcPlaybackController(
         fun load(fields: VlcCounterDemand): VlcCounterSnapshot? =
             readRuntimeCounters { VlcCounterSnapshot.capture(it, fields) }
         if (batch != null) return batch.read(demand, ::counterEpoch, android.os.SystemClock::elapsedRealtime, ::load)
-        val before = counterEpoch() ?: return null
-        val result = load(demand)
-        return result?.takeIf { before.matches(counterEpoch()) }
+        return readVlcCounterInEpoch(::counterEpoch) { load(demand) }
     }
 
     /**
@@ -2990,11 +2988,16 @@ class VlcPlaybackController(
         if (!prepared || !nativeMediaOpened || startupOpenedAt == 0L || openingOrRestarting ||
             userVideoDisabled || dvPrimeActive || hdrSceneHold.active ||
             frameDropSamples.buffering || attachedView?.holder?.surface?.isValid != true) return false
-        val displayed = readRuntimeCounters { VlcMediaCounterReader.int(it, "displayedPictures") }
-        if (displayed == null || displayed <= 0) return false
+        val openedAt = startupOpenedAt
+        val displayed = readVlcCounterInEpoch(::counterEpoch) {
+            readRuntimeCounters { VlcMediaCounterReader.int(it, "displayedPictures") }
+        }
+        // A replacement or reopened source must not publish the old picture as startup evidence.
+        if (!BackgroundPlaybackSession.owns(this)) return true
+        if (startupOpenedAt != openedAt || displayed == null || displayed <= 0) return false
         startupPictureReported = true
         com.ambient.tv.ui.player.logPlaybackStartup("youtube-vlc", "first_picture_observed", startupTraceNs,
-            "native_open_ns=$startupOpenedAt displayed=$displayed")
+            "native_open_ns=$openedAt displayed=$displayed")
         return true
     }
 

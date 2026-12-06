@@ -61,6 +61,13 @@ internal class VlcCounterEpoch(private val owner: Any, private val playback: Int
         other != null && owner === other.owner && playback == other.playback && geometry == other.geometry
 }
 
+/** A fresh native diagnostic read must still belong to the same player and generation. */
+internal inline fun <T> readVlcCounterInEpoch(epoch: () -> VlcCounterEpoch?, load: () -> T?): T? {
+    val before = epoch() ?: return null
+    val result = load()
+    return result?.takeIf { before.matches(epoch()) }
+}
+
 /** One synchronous sampling turn; no global or cross-poll cache. Missing reads are retried.
  * The age guard also avoids sharing across an unexpectedly slow intervening native call. */
 internal class VlcCounterBatch(private val planned: VlcCounterDemand) {
