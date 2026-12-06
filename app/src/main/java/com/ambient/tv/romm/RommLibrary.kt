@@ -197,10 +197,11 @@ class RommLibrary @Inject constructor(
         val query = search.trim().lowercase(Locale.ROOT)
         val games = catalog.roms.asSequence()
             .filter { platformFilter == null || it.platformId == platformFilter }
-            .mapNotNull { rom -> libraryGame(account, rom, platforms[rom.platformId], favorites, played, titleStyle) }
-            .filter { section != "favorites" || it.favorite }
-            .filter { section != "recent" || it.lastPlayed > 0L }
-            .filter { query.isEmpty() || it.title.lowercase(Locale.ROOT).contains(query) || it.filename.lowercase(Locale.ROOT).contains(query) }
+            .filter { section != "favorites" || it.id in favorites }
+            .mapNotNull { rom ->
+                libraryGame(account, rom, platforms[rom.platformId], favorites, played, titleStyle,
+                    query = query, recentOnly = section == "recent")
+            }
             .toList()
         if (section == "recent") return games.sortedByDescending { it.lastPlayed }.take(RECENT_LIMIT)
             .takeIf { isCurrent(owner) }.orEmpty()
@@ -359,12 +360,19 @@ class RommLibrary @Inject constructor(
         favorites: Set<Long>,
         played: Map<Long, Long>,
         titleStyle: String = "auto",
+        query: String = "",
+        recentOnly: Boolean = false,
     ): LibraryGame? {
         // A list saved by an earlier version may still hold entries without a file.
         if (!rom.playable) return null
         val system = RommPlatforms.system(rom) ?: platform?.let(RommPlatforms::system) ?: return null
-        val cover = coverUrl(account, rom)
+        val title = if (titleStyle == "filename") rom.fsNameNoExt.ifBlank { rom.displayTitle } else rom.displayTitle
+        if (query.isNotEmpty() && !title.lowercase(Locale.ROOT).contains(query) &&
+            !rom.fsName.lowercase(Locale.ROOT).contains(query)) return null
         val serverPlayed = rom.romUser?.lastPlayed?.let(::parseInstant) ?: 0L
+        val lastPlayed = maxOf(played[rom.id] ?: 0L, serverPlayed)
+        if (recentOnly && lastPlayed <= 0L) return null
+        val cover = coverUrl(account, rom)
         return LibraryGame(
             fileId = RommKeys.fileId(account.serverKey, rom.id),
             folderId = "romm:${account.serverKey}",
@@ -372,16 +380,16 @@ class RommLibrary @Inject constructor(
             path = rom.fsName,
             filename = rom.fsName,
             systemId = system.id,
-            title = if (titleStyle == "filename") rom.fsNameNoExt.ifBlank { rom.displayTitle } else rom.displayTitle,
+            title = title,
             internalTitle = null,
             size = rom.fsSizeBytes,
             modified = 0L,
             favorite = rom.id in favorites,
-            lastPlayed = maxOf(played[rom.id] ?: 0L, serverPlayed),
+            lastPlayed = lastPlayed,
             metadataTitle = rom.name,
             metadataYear = rom.releaseYear,
             coverPath = cover,
-            backdropPath = screenshotUrls(account, rom).firstOrNull(),
+            backdropPath = rom.screenshots.firstNotNullOfOrNull { client.imageUrl(account.baseUrl, it) },
             // RomM does not report image bounds here. Use the console/region format rather than
             // fabricating 3:4 dimensions for every cover. Fit always preserves the remote image.
             coverWidth = null,

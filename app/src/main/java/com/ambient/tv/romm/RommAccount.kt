@@ -35,7 +35,7 @@ sealed interface RommAuth {
  * this device (game cache, save states, saves, firmware), so changing the server never mixes them.
  */
 data class RommAccount(val baseUrl: HttpUrl, val auth: RommAuth, val username: String) {
-    val serverKey: String get() = RommKeys.serverKey(baseUrl, username)
+    val serverKey: String by lazy { RommKeys.serverKey(baseUrl, username) }
 }
 
 /** Game ids of RomM titles: `romm:<serverKey>:<romId>`. Never a Files key, never a media id. */
@@ -97,12 +97,14 @@ class RommAccountStore @Inject constructor(
     val changes: StateFlow<Long> = revision.asStateFlow()
 
     /** The signed-in server, or null while RomM is off, has no address or no sign-in. */
+    @Synchronized
     fun account(): RommAccount? {
         if (!preferences.rommEnabled) return null
         return configuredAccount()
     }
 
     /** Like [account], but also while the system is switched off (the settings page tests it). */
+    @Synchronized
     fun configuredAccount(): RommAccount? {
         val url = RommKeys.normalizeUrl(preferences.rommServerUrl) ?: return null
         val auth = when (preferences.rommAuthMode) {
@@ -121,12 +123,14 @@ class RommAccountStore @Inject constructor(
     val serverVersion: String get() = preferences.rommServerVersion
     val deviceId: String get() = preferences.rommDeviceId
 
+    @Synchronized
     fun setEnabled(value: Boolean) {
         preferences.rommEnabled = value
         revision.value++
     }
 
     /** Stores a verified sign-in. */
+    @Synchronized
     fun signedIn(baseUrl: HttpUrl, auth: RommAuth, username: String, version: String) {
         preferences.rommServerUrl = baseUrl.toString().trimEnd('/')
         preferences.rommUsername = username
@@ -147,6 +151,7 @@ class RommAccountStore @Inject constructor(
         revision.value++
     }
 
+    @Synchronized
     fun signOut() {
         tokens.rommToken = null
         tokens.rommPassword = null
