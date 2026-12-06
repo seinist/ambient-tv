@@ -208,6 +208,9 @@ class ChunkedStreamRelay(
         private val start = range?.first ?: 0L
         private var end: Long? = range?.second
         private var position = start
+        private var representationLength: Long? = null
+        // One lazily allocated buffer per player transfer, not per upstream range.
+        private val copyBuffer by lazy(LazyThreadSafetyMode.NONE) { ByteArray(64 * 1024) }
         private var answered = false
         private var bodyStarted = false
         private var headersMs: Long? = null
@@ -230,7 +233,7 @@ class ChunkedStreamRelay(
                     val last = end
                     if (last != null && position > last) break
                     val size = if (answered) chunkBytes else firstChunkBytes
-                    val chunkEnd = minOf(last ?: Long.MAX_VALUE, position + size - 1)
+                    val chunkEnd = boundedRangeEnd(position, size, last)
                     val response = try {
                         takePrefetch(position) ?: client.newCall(upstream(position, chunkEnd)).execute()
                     } catch (_: java.io.IOException) {
@@ -253,18 +256,21 @@ class ChunkedStreamRelay(
 
         /** Streams one upstream response. */
         private fun handle(response: Response, chunkEnd: Long): Step {
-            if (response.code == 206) {
-                // Validate the first range too. Otherwise a stale/wrong range is relabelled
-                // with the requested offset and corrupts the demuxer immediately after seek.
-                val upstreamStart = response.header("Content-Range")
-                    ?.takeIf { it.startsWith("bytes ", ignoreCase = true) }?.substringAfter(' ')
-                    ?.substringBefore('-')?.trim()?.toLongOrNull()
-                if (upstreamStart == null || upstreamStart != position) {
+            val partial = if (response.code == 206) {
+                val parsed = RelayContentRange.parse(response.header("Content-Range"))
+                val length = response.body.contentLength()
+                // Validate the entire interval before relabelling or forwarding bytes.
+                if (parsed == null || parsed.start != position || parsed.end > chunkEnd ||
+                    (length >= 0L && length != parsed.length) ||
+                    (representationLength != null && parsed.total != null && parsed.total != representationLength) ||
+                    (representationLength?.let { parsed.end >= it } == true)) {
                     if (retry()) return Step.CONTINUE
                     if (!answered) status(output, 502, "Invalid Upstream Range") else flush()
                     return Step.STOP
                 }
-            }
+                if (representationLength == null) representationLength = parsed.total
+                parsed
+            } else null
             if (!answered) {
                 if (response.code == 200) {
                     // Upstream ignores ranges: pass the whole body through unchanged. Without
@@ -291,7 +297,7 @@ class ChunkedStreamRelay(
                     status(output, response.code, response.message.ifBlank { "Upstream Error" })
                     return Step.STOP
                 }
-                val total = response.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
+                val total = partial!!.total
                 if (total != null) end = minOf(end ?: (total - 1), total - 1)
                 val head = StringBuilder()
                 if (range != null) {
@@ -326,18 +332,26 @@ class ChunkedStreamRelay(
             // connected for a moment: it is then under way while the rest streams, while short
             // probing reads (VLC walks every MP4 fragment and hangs up within milliseconds) never
             // fetch ahead. Bytes alone are no signal: socket buffers absorb them unread.
-            val next = end?.let { last -> if (chunkEnd < last) (chunkEnd + 1) to minOf(last, chunkEnd + chunkBytes) else null }
+            val interval = partial!!
+            // A later response may supply a total omitted by the first response.
+            representationLength?.let { total -> end = minOf(end ?: (total - 1), total - 1) }
+            val next = end?.let { last ->
+                if (interval.end < last) (interval.end + 1) to boundedRangeEnd(interval.end + 1, chunkBytes, last)
+                else null
+            }
             val body = response.body.byteStream()
             val before = position
             try {
-                copy(body, prefetchAt = before + (chunkEnd - before + 1) / 2, next = next)
+                copy(body, prefetchAt = before + interval.length / 2, next = next, limit = interval.length)
             } catch (_: UpstreamFailed) {
                 return if (retry()) Step.CONTINUE else Step.STOP
             }
+            // Chunked HTTP bodies can end cleanly before their declared range ends.
+            // Resume at the exact next byte instead of treating a truncated body as EOF.
+            if (position - before != interval.length) return if (retry()) Step.CONTINUE else Step.STOP
             failures = 0
-            if (position == before) return Step.STOP
-            // Unknown total length: a short chunk is the end of the stream.
-            if (end == null) return if (position - before < chunkEnd - before + 1) Step.COMPLETE else Step.CONTINUE
+            // Preserve the existing unknown-total short-range EOF convention.
+            if (end == null && interval.end < chunkEnd) return Step.COMPLETE
             return Step.CONTINUE
         }
 
@@ -405,17 +419,21 @@ class ChunkedStreamRelay(
          * Copies the body, advancing [position]; upstream read and player write errors are told
          * apart. Past [prefetchAt] the [next] range is requested.
          */
-        private fun copy(body: InputStream, prefetchAt: Long = Long.MAX_VALUE, next: Pair<Long, Long>? = null) {
-            val buffer = ByteArray(64 * 1024)
+        private fun copy(body: InputStream, prefetchAt: Long = Long.MAX_VALUE, next: Pair<Long, Long>? = null,
+            limit: Long = Long.MAX_VALUE) {
+            val buffer = copyBuffer
+            var remaining = limit
             var prefetched = next == null
-            while (true) {
-                val read = try { body.read(buffer) } catch (error: java.io.IOException) { throw UpstreamFailed(error) }
+            while (remaining > 0) {
+                val read = try { body.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt()) }
+                    catch (error: java.io.IOException) { throw UpstreamFailed(error) }
                 if (read < 0) return
                 if (read == 0) continue
                 write(buffer, read)
                 // Do not hold a small init box/audio packet until the 64 KiB output fills.
                 // Flush only the first packet; retain batching for steady-state throughput.
                 position += read
+                remaining -= read
                 if (!bodyStarted) {
                     flush()
                     bodyStarted = true
@@ -514,7 +532,7 @@ class ChunkedStreamRelay(
             val start = spec.substringBefore('-').trim().toLongOrNull() ?: return null
             val endText = spec.substringAfter('-', "").trim()
             val end = if (endText.isEmpty()) null else endText.toLongOrNull() ?: return null
-            if (start < 0 || (end != null && end < start)) return null
+            if (start < 0 || start == Long.MAX_VALUE || (end != null && end < start)) return null
             return start to end
         }
     }

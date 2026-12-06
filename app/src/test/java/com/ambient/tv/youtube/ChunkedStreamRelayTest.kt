@@ -328,4 +328,59 @@ class ChunkedStreamRelayTest {
         get(url).use { assertArrayEquals(payload, it.body.bytes()) }
         assertTrue(renewalSawClosed.get())
     }
+
+    @Test fun `oversized upstream range is rejected before downstream headers`() {
+        val attempts = java.util.concurrent.atomic.AtomicInteger()
+        upstream.createContext("/oversized") { exchange ->
+            val end = if (attempts.getAndIncrement() == 0) 500 else 99
+            exchange.responseHeaders.add("Content-Range", "bytes 0-$end/${payload.size}")
+            exchange.sendResponseHeaders(206, end + 1L)
+            exchange.responseBody.use { it.write(payload, 0, end + 1) }
+        }
+        val url = relay.register(source.replace("/videoplayback", "/oversized"), emptyMap())
+        get(url, "bytes=0-99").use {
+            assertEquals(206, it.code)
+            assertArrayEquals(payload.copyOfRange(0, 100), it.body.bytes())
+        }
+        assertEquals(2, attempts.get())
+    }
+
+    @Test fun `short chunked body resumes from exact offset`() {
+        val offsets = Collections.synchronizedList(mutableListOf<Long>())
+        upstream.createContext("/short-chunked") { exchange ->
+            val (start, requestedEnd) = ChunkedStreamRelay.parseRange(exchange.requestHeaders.getFirst("Range"))!!
+            val end = minOf(requestedEnd ?: 99L, 99L)
+            offsets += start
+            exchange.responseHeaders.add("Content-Range", "bytes $start-$end/${payload.size}")
+            exchange.sendResponseHeaders(206, 0)
+            exchange.responseBody.use { body ->
+                val length = if (start == 0L) 17 else (end - start + 1).toInt()
+                body.write(payload, start.toInt(), length)
+            }
+        }
+        val url = relay.register(source.replace("/videoplayback", "/short-chunked"), emptyMap())
+        get(url, "bytes=0-99").use { assertArrayEquals(payload.copyOfRange(0, 100), it.body.bytes()) }
+        assertEquals(listOf(0L, 17L), offsets.toList())
+    }
+
+    @Test fun `partial responses never forward bytes beyond declared interval`() {
+        upstream.createContext("/overlong-body") { exchange ->
+            exchange.responseHeaders.add("Content-Range", "bytes 0-99/${payload.size}")
+            exchange.sendResponseHeaders(206, 0)
+            exchange.responseBody.use { it.write(payload, 0, 200) }
+        }
+        val url = relay.register(source.replace("/videoplayback", "/overlong-body"), emptyMap())
+        get(url, "bytes=0-99").use { assertArrayEquals(payload.copyOfRange(0, 100), it.body.bytes()) }
+    }
+
+    @Test fun `content range parsing rejects invalid bounds and overflow`() {
+        assertEquals(RelayContentRange(0, 99, 100), RelayContentRange.parse("bytes 0-99/100"))
+        assertEquals(RelayContentRange(5, 9, null), RelayContentRange.parse("bytes 5-9/*"))
+        assertNull(RelayContentRange.parse("bytes 10-9/100"))
+        assertNull(RelayContentRange.parse("bytes 0-100/100"))
+        assertNull(RelayContentRange.parse("bytes 0-99/nope"))
+        assertNull(RelayContentRange.parse("bytes 0-${Long.MAX_VALUE}/*"))
+        assertNull(ChunkedStreamRelay.parseRange("bytes=${Long.MAX_VALUE}-"))
+        assertEquals(Long.MAX_VALUE - 1, boundedRangeEnd(Long.MAX_VALUE - 10, 4_000, null))
+    }
 }
