@@ -154,6 +154,7 @@ class VlcPlaybackController(
     private val reopeningTimeshift: Boolean = false,
     private val sourceHdrBaseLayer: HdrStandard? = null,
     private val expectedLibraryVideo: Boolean = false,
+    internal val startupTraceNs: Long = 0L,
 ) : PlaybackHandle, VideoPresentationTarget, com.ambient.tv.ui.player.SubtitleDelayTarget {
     // Snapshot device settings at controller creation; a settings change
     // applies on the next playback/reopen, not mid-native-player lifetime.
@@ -1040,6 +1041,7 @@ class VlcPlaybackController(
 
     private var startupOpenedAt = 0L
     private var startupPlayingReported = false
+    private var startupPictureReported = false
 
     private var appliedAudioDevice: String? = null
 
@@ -1130,6 +1132,8 @@ class VlcPlaybackController(
                     if (!startupPlayingReported) {
                         startupPlayingReported = true
                         com.ambient.tv.ui.player.logPlaybackStartup("vlc", "playing_event", startupOpenedAt)
+                        if (startupOpenedAt != 0L) com.ambient.tv.ui.player.logPlaybackStartup("youtube-vlc", "native_playing_event", startupTraceNs,
+                            "native_open_ns=$startupOpenedAt stage_ms=${(System.nanoTime() - startupOpenedAt) / 1_000_000}")
                     }
                     openingOrRestarting = false
                     if (streamOpenRetried && streamRetryPlayingSince == 0L) {
@@ -1763,6 +1767,8 @@ class VlcPlaybackController(
         pendingSeekTask = null
         startupOpenedAt = System.nanoTime()
         startupPlayingReported = false
+        com.ambient.tv.ui.player.logPlaybackStartup("youtube-vlc", "native_open_requested", startupTraceNs,
+            "native_open_ns=$startupOpenedAt reopening=$initialOpenReported")
         val reopening = initialOpenReported
         if (!initialOpenReported) {
             initialOpenReported = true
@@ -2953,6 +2959,26 @@ class VlcPlaybackController(
         VlcMediaCounterReader.read(player, readStats)
     }.getOrNull()
 
+    /**
+     * Startup diagnostics only, main thread. Read just the displayed-picture counter;
+     * decoded frames and Playing are not equivalent to a displayed picture.
+     * Return true when this immutable launch no longer needs to be sampled.
+     */
+    internal fun observeStartupPicture(traceNs: Long): Boolean {
+        if (startupPictureReported || traceNs == 0L || traceNs != startupTraceNs ||
+            !BackgroundPlaybackSession.owns(this) || released || audioOnly || ended || errorMessage != null ||
+            (!com.ambient.tv.BuildConfig.DEBUG && !com.ambient.tv.diagnostics.DiagnosticLog.enabled)) return true
+        if (!prepared || !nativeMediaOpened || startupOpenedAt == 0L || openingOrRestarting ||
+            userVideoDisabled || dvPrimeActive || svpPreparing || hdrSceneHold.active ||
+            frameDropSamples.buffering || attachedView?.holder?.surface?.isValid != true) return false
+        val displayed = readRuntimeCounters { VlcMediaCounterReader.int(it, "displayedPictures") }
+        if (displayed == null || displayed <= 0) return false
+        startupPictureReported = true
+        com.ambient.tv.ui.player.logPlaybackStartup("youtube-vlc", "first_picture_observed", startupTraceNs,
+            "native_open_ns=$startupOpenedAt displayed=$displayed")
+        return true
+    }
+
     fun runtimeStats(includeCounters: Boolean = true): VlcRuntimeStats? = runCatching {
         // Compose polling can outlive session release until its disposal is applied.
         // LibVLC's Media.getStats JNI dereferences the native handle even after release.
@@ -3155,6 +3181,7 @@ fun rememberVlcPlaybackController(
     audioSlaveUrl: String? = null,
     /** Retry a live URL as a new player even if the provider returned the same signed URI. */
     refreshToken: Int = 0,
+    startupTraceNs: Long = 0L,
 ): VlcPlaybackController? {
     var retainedController by remember { mutableStateOf<VlcPlaybackController?>(null) }
     if (com.ambient.tv.ui.player.LocalPlayerChangingItem.current && retainedController != null) return retainedController
@@ -3184,7 +3211,7 @@ fun rememberVlcPlaybackController(
                 reopeningTimeshift = previous?.url == url, sourceHdrBaseLayer = metadata?.hdrBaseLayer,
                 expectedLibraryVideo = (metadata?.resumeState as? com.ambient.tv.ui.player.PlayerUiState.Ready)?.let {
                     com.ambient.tv.ui.player.libraryVideoExpected(it.mediaType, it.videoCodec)
-                } == true).also {
+                } == true, startupTraceNs = startupTraceNs).also {
                 it.saveImageDefaults = saveDefaults
                 if (previous == null) title?.vlcOverloadContinueSignature?.let(it::restoreOverloadContinue)
                 else previous.overloadContinueSignature?.let(it::restoreOverloadContinue)

@@ -1403,6 +1403,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
         networkCache = true,
         audioSlaveUrl = audioUri,
         refreshToken = refreshGeneration,
+        startupTraceNs = playback.startupStartedNs,
     )
     if (controller == null) { LaunchedEffect(Unit) { onRenderer("media3", startPositionMs, false) }; return }
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
@@ -1413,22 +1414,16 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
     val panelOpen = panelNavigation.panel != UnifiedPlayerPanel.NONE
     val snapshot = rememberVlcPlaybackSnapshot(controller, controller.audioSession.performanceHint || controller.audioSession.showFpsOverlay)
     var playbackStarted by remember(controller) { mutableStateOf(false) }
-    LaunchedEffect(snapshot.isPlaying) {
-        if (snapshot.isPlaying && !playbackStarted) {
+    LaunchedEffect(controller, snapshot.isPlaying, playback.startupStartedNs) {
+        if (snapshot.isPlaying && !playbackStarted && controller.startupTraceNs == playback.startupStartedNs) {
             playbackStarted = true
-            com.ambient.tv.ui.player.logPlaybackStartup("youtube-vlc", "playing_observed", playback.startupStartedNs)
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube-vlc", "playing_observed", controller.startupTraceNs)
         }
     }
-    // Diagnostic-only polling; a Playing event alone does not prove a picture was displayed.
+    // Bounded diagnostic-only sampling, owned by the controller's original launch.
     LaunchedEffect(controller, playback.startupStartedNs) {
-        if (playback.startupStartedNs == 0L || (!com.ambient.tv.BuildConfig.DEBUG &&
-                !com.ambient.tv.diagnostics.DiagnosticLog.enabled)) return@LaunchedEffect
         repeat(200) {
-            if (!BackgroundPlaybackSession.owns(controller)) return@LaunchedEffect
-            if ((controller.runtimeStats()?.displayedPictures ?: 0) > 0) {
-                com.ambient.tv.ui.player.logPlaybackStartup("youtube-vlc", "first_picture_observed", playback.startupStartedNs)
-                return@LaunchedEffect
-            }
+            if (controller.observeStartupPicture(playback.startupStartedNs)) return@LaunchedEffect
             kotlinx.coroutines.delay(100)
         }
     }

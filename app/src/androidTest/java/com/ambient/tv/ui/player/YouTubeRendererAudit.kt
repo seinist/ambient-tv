@@ -133,7 +133,11 @@ internal class YouTubeRendererAudit(private val instrumentation: Instrumentation
                                 return@awaitYouTubeStartupSurfaceMotion null
                             handle.configuredVideoOutput() ?: return@awaitYouTubeStartupSurfaceMotion null
                         }
-                        is VlcPlaybackController -> "vlc"
+                        is VlcPlaybackController -> {
+                            if (handle.startupTraceNs != playback.startupStartedNs || handle.audioOnly)
+                                return@awaitYouTubeStartupSurfaceMotion null
+                            "vlc"
+                        }
                         is Media3PlaybackHandle -> "media3"
                         else -> return@awaitYouTubeStartupSurfaceMotion null
                     }
