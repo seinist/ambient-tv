@@ -223,6 +223,7 @@ open class MainActivity : ComponentActivity() {
 
     private val browseUiOwner = Any()
     private var ownsBrowseUiSession = false
+    private var browseForegroundLease: java.io.Closeable? = null
 
     /** The Android system owns the floating window; the video decoder stays in the app shell. */
     internal var systemPipVisible by mutableStateOf(false)
@@ -365,7 +366,9 @@ open class MainActivity : ComponentActivity() {
         if (ownsBrowseUiSession) PointerVisibility.start(this, appPreferences.mousePointerHideSeconds)
         appUpdater.onAppStart()
         BackgroundPlaybackSession.retryBlockedPlaybackService(this)
-        com.ambient.tv.data.browse.BrowseWorkBudget.foreground = true
+        if (browseForegroundLease == null) {
+            browseForegroundLease = com.ambient.tv.data.browse.BrowseWorkBudget.enterForeground()
+        }
         if (com.ambient.tv.ui.mobile.isTelevision(this)) com.ambient.tv.companion.CompanionRemoteInput.register(
             window, inputRoot = { uiResolutionHost?.inputRoot },
         ) {
@@ -386,11 +389,7 @@ open class MainActivity : ComponentActivity() {
         // A stopped Activity outside PiP (or a dismissed PiP window) is real background again.
         if (!isInPictureInPictureMode || isFinishing) com.ambient.tv.ui.player.BackgroundPlaybackGuard.setPictureInPicture(false)
         stopDismissedPipIfFinishing()
-        com.ambient.tv.data.browse.BrowseWorkBudget.foreground = false
-        com.ambient.tv.data.browse.BrowseWorkBudget.interact()
-        // Display snapshots (e.g. a deferred YouTube refresh) must reach disk before Android
-        // may reclaim the process, also while playback had kept the writer waiting.
-        browseDiskStore.get().flush()
+        releaseBrowseForeground()
         com.ambient.tv.companion.CompanionRemoteInput.unregister(window)
         if (this is com.ambient.tv.ui.mobile.HandheldActivity || com.ambient.tv.ui.mobile.isTelevision(this)) companionManager.foreground(false, com.ambient.tv.ui.mobile.isTelevision(this))
         SpotifyPlaybackTakeoverUiPresence.onActivityStopped()
@@ -405,7 +404,20 @@ open class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    private fun releaseBrowseForeground() {
+        val lease = browseForegroundLease ?: return
+        browseForegroundLease = null
+        lease.close()
+        if (!com.ambient.tv.data.browse.BrowseWorkBudget.foreground) {
+            com.ambient.tv.data.browse.BrowseWorkBudget.interact()
+            // The final browse Activity has stopped. Persist display snapshots before
+            // Android can reclaim the process, including writes deferred during playback.
+            browseDiskStore.get().flush()
+        }
+    }
+
     override fun onDestroy() {
+        releaseBrowseForeground()
         PointerVisibility.stop(this)
         stopDismissedPipIfFinishing()
         gameInputObserver?.let(com.ambient.tv.ui.gamepad.GameInputRouting::removeObserver)

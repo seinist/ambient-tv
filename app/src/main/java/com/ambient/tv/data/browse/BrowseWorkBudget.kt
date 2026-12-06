@@ -25,6 +25,11 @@ object BrowseWorkBudget {
             field = value
             quietWindow.signal()
         }
+    private val foregroundOwners = BrowseForegroundOwners { foreground = it }
+
+    /** A retiring Activity must never clear another Activity's foreground admission. */
+    internal fun enterForeground(): java.io.Closeable = foregroundOwners.acquire()
+
     @Volatile var speculativeJob: Job? = null
     @Volatile var musicPlaying = false
         set(value) {
