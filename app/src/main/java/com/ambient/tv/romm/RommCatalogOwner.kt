@@ -59,7 +59,7 @@ internal suspend fun <T> withRommRequestOwner(
             work.cancel(CancellationException("RomM account changed"))
         }
         try {
-            work.await()
+            work.await().also { checkRommRequestCurrent() }
         } finally {
             retirement.cancel()
         }
