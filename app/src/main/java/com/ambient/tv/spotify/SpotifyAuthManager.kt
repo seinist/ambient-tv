@@ -270,9 +270,13 @@ class SpotifyAuthManager @Inject constructor(
             SpotifyAccessLease(generation, accessRevision, it)
         }
 
-    internal fun requireCurrent(access: SpotifyAccessLease) {
-        inSession(access.generation) { Unit }
+    internal val authorizationGeneration: Long get() = sessionGeneration
+
+    internal fun requireGeneration(generation: Long) {
+        inSession(generation) { Unit }
     }
+
+    internal fun requireCurrent(access: SpotifyAccessLease) = requireGeneration(access.generation)
 
     /** Serialize immediate repository state publication with logout and account replacement. */
     internal fun <T> publishCurrent(access: SpotifyAccessLease, value: T, publish: (T) -> Unit) {

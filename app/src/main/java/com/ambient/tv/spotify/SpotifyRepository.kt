@@ -13,6 +13,7 @@ import com.ambient.tv.util.suspendResult
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -374,7 +375,7 @@ class SpotifyRepository @Inject constructor(
     }
 
     suspend fun addToQueue(uri: String) {
-        spotifyWrite { token -> api.addToQueue(token, requirePlaybackDevice(token), uri) }
+        spotifyWrite { token, generation -> api.addToQueue(token, requirePlaybackDevice(token, generation), uri) }
         refreshQueue()
     }
 
@@ -432,107 +433,144 @@ class SpotifyRepository @Inject constructor(
     fun previous() { if (playback.value.canSkipPrevious) nativeCommand(engine::previous) }
 
     fun playUri(uri: String, offsetUri: String? = null, onResult: (Boolean) -> Unit = {}) = scope.launch {
+        val generation = auth.authorizationGeneration
         if (!playbackAvailability.network()) { onResult(false); return@launch }
+        auth.requireGeneration(generation)
         clearCommandFeedback()
         val handoff = beginExplicitSpotifyPlayback()
         beginPlaybackStartAttempt()
         try {
             suspendResult {
                 if (!start()) throw SpotifyStartFailure(receiverStartFailure())
-                signInReceiver()?.let { throw SpotifyStartFailure(it) }
-                spotifyWrite { token ->
-                    val deviceId = requirePlaybackDevice(token)
+                val signInFailure = signInReceiver()
+                auth.requireGeneration(generation)
+                signInFailure?.let { throw SpotifyStartFailure(it) }
+                spotifyWrite(generation = generation) { token, owner ->
+                    val deviceId = requirePlaybackDevice(token, owner)
                     if (!ensureSpotifyPlaybackService()) error(context.getString(R.string.spotify_background_start_denied))
+                    auth.requireGeneration(owner)
                     api.startPlayback(token, deviceId, uri, offsetUri)
                 }
-                if (!awaitSpotifyPlaybackStarted()) error(context.getString(R.string.spotify_play_failed))
+                val started = awaitSpotifyPlaybackStarted()
+                auth.requireGeneration(generation)
+                if (!started) error(context.getString(R.string.spotify_play_failed))
             }.onSuccess {
+                auth.requireGeneration(generation)
                 commitExplicitSpotifyPlayback(handoff)
                 onResult(true)
             }.onFailure { error ->
+                auth.requireGeneration(generation)
                 failExplicitSpotifyPlayback(handoff, spotifyPlayFailureMessage(error))
                 onResult(false)
             }
+        } catch (cancelled: CancellationException) {
+            // An obsolete start must not leave the previous player paused or resume it over
+            // another in-flight Spotify start. The handoff itself checks the background owner.
+            if (playbackStartsInFlight.get() == 1) rollbackExplicitSpotifyPlayback(handoff)
+            throw cancelled
         } finally {
             endPlaybackStartAttempt()
         }
     }
 
     fun playUris(uris: List<String>) = scope.launch {
+        val generation = auth.authorizationGeneration
         if (!playbackAvailability.network()) return@launch
+        auth.requireGeneration(generation)
         clearCommandFeedback()
         val handoff = beginExplicitSpotifyPlayback()
         beginPlaybackStartAttempt()
         try {
             suspendResult {
                 if (!start()) throw SpotifyStartFailure(receiverStartFailure())
-                signInReceiver()?.let { throw SpotifyStartFailure(it) }
-                spotifyWrite { token ->
-                    val deviceId = requirePlaybackDevice(token)
+                val signInFailure = signInReceiver()
+                auth.requireGeneration(generation)
+                signInFailure?.let { throw SpotifyStartFailure(it) }
+                spotifyWrite(generation = generation) { token, owner ->
+                    val deviceId = requirePlaybackDevice(token, owner)
                     if (!ensureSpotifyPlaybackService()) error(context.getString(R.string.spotify_background_start_denied))
+                    auth.requireGeneration(owner)
                     api.startPlayback(token, deviceId, uris)
                 }
-                if (!awaitSpotifyPlaybackStarted()) error(context.getString(R.string.spotify_play_failed))
+                val started = awaitSpotifyPlaybackStarted()
+                auth.requireGeneration(generation)
+                if (!started) error(context.getString(R.string.spotify_play_failed))
             }.onSuccess {
+                auth.requireGeneration(generation)
                 commitExplicitSpotifyPlayback(handoff)
             }.onFailure { error ->
+                auth.requireGeneration(generation)
                 failExplicitSpotifyPlayback(handoff, spotifyPlayFailureMessage(error))
             }
+        } catch (cancelled: CancellationException) {
+            // An obsolete start must not leave the previous player paused or resume it over
+            // another in-flight Spotify start. The handoff itself checks the background owner.
+            if (playbackStartsInFlight.get() == 1) rollbackExplicitSpotifyPlayback(handoff)
+            throw cancelled
         } finally {
             endPlaybackStartAttempt()
         }
     }
 
-    private fun webCommand(key: String, message: Int, action: suspend () -> Unit) = scope.launch {
+    private fun webCommand(key: String, message: Int, action: suspend (Long) -> Unit) = scope.launch {
+        val generation = auth.authorizationGeneration
         clearCommandFeedback()
         val ticket = feedback.begin("spotify:$key")
-        val result = suspendResult { action() }
-        if (result.isSuccess) {
-            feedback.complete(ticket, com.ambient.tv.notifications.OperationFeedback(ticket.key, "spotify:player",
-                message, phase = com.ambient.tv.notifications.FeedbackPhase.SUCCESS,
-                delivery = com.ambient.tv.notifications.FeedbackDelivery.INLINE))
-        } else {
-            val error = com.ambient.tv.notifications.OperationFeedback(ticket.key, "spotify:player", message,
-                detail = result.exceptionOrNull()?.let { com.ambient.tv.notifications.feedbackFailureDetail(it) },
-                system = "spotify", kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK)
-            feedback.complete(ticket, error)?.let { _operationFeedback.value = it }
+        try {
+            val result = suspendResult { action(generation) }
+            auth.requireGeneration(generation)
+            if (result.isSuccess) {
+                feedback.complete(ticket, com.ambient.tv.notifications.OperationFeedback(ticket.key, "spotify:player",
+                    message, phase = com.ambient.tv.notifications.FeedbackPhase.SUCCESS,
+                    delivery = com.ambient.tv.notifications.FeedbackDelivery.INLINE))
+            } else {
+                val error = com.ambient.tv.notifications.OperationFeedback(ticket.key, "spotify:player", message,
+                    detail = result.exceptionOrNull()?.let { com.ambient.tv.notifications.feedbackFailureDetail(it) },
+                    system = "spotify", kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK)
+                feedback.complete(ticket, error)?.let { _operationFeedback.value = it }
+            }
+        } catch (cancelled: CancellationException) {
+            feedback.cancel(ticket)
+            throw cancelled
         }
     }
 
-    fun seek(ms: Long) = webCommand("seek", R.string.spotify_seek_failed) {
-        spotifyWrite(publish = { webPlayback.update { it.copy(positionMs = ms.coerceAtLeast(0)) } }) {
-            token -> api.seek(token, ms, requirePlaybackDevice(token))
+    fun seek(ms: Long) = webCommand("seek", R.string.spotify_seek_failed) { generation ->
+        spotifyWrite(generation = generation, publish = { webPlayback.update { it.copy(positionMs = ms.coerceAtLeast(0)) } }) {
+            token, owner -> api.seek(token, ms, requirePlaybackDevice(token, owner))
         }
     }
 
-    fun setVolume(value: Int) = webCommand("volume", R.string.spotify_volume_failed) {
+    fun setVolume(value: Int) = webCommand("volume", R.string.spotify_volume_failed) { generation ->
         val normalized = value.coerceIn(0, 100)
-        spotifyWrite(publish = { webPlayback.update { it.copy(volume = normalized) } }) {
-            token -> api.volume(token, normalized, requirePlaybackDevice(token))
+        spotifyWrite(generation = generation, publish = { webPlayback.update { it.copy(volume = normalized) } }) {
+            token, owner -> api.volume(token, normalized, requirePlaybackDevice(token, owner))
         }
     }
 
-    fun setShuffle(enabled: Boolean) = webCommand("shuffle", R.string.spotify_shuffle_failed) {
-        spotifyWrite(publish = { webPlayback.update { it.copy(shuffle = enabled) } }) {
-            token -> api.shuffle(token, enabled, requirePlaybackDevice(token))
+    fun setShuffle(enabled: Boolean) = webCommand("shuffle", R.string.spotify_shuffle_failed) { generation ->
+        spotifyWrite(generation = generation, publish = { webPlayback.update { it.copy(shuffle = enabled) } }) {
+            token, owner -> api.shuffle(token, enabled, requirePlaybackDevice(token, owner))
         }
     }
 
-    fun setRepeatMode(mode: Int) = webCommand("repeat", R.string.spotify_repeat_failed) {
+    fun setRepeatMode(mode: Int) = webCommand("repeat", R.string.spotify_repeat_failed) { generation ->
         val normalized = mode.coerceIn(0, 2)
-        spotifyWrite(publish = { webPlayback.update { it.copy(repeatMode = normalized) } }) {
-            token -> api.repeat(token, normalized, requirePlaybackDevice(token))
+        spotifyWrite(generation = generation, publish = { webPlayback.update { it.copy(repeatMode = normalized) } }) {
+            token, owner -> api.repeat(token, normalized, requirePlaybackDevice(token, owner))
         }
     }
 
     fun setAudioReactiveVisualsEnabled(enabled: Boolean): Boolean = engine.setPcmTapEnabled(enabled)
 
     private suspend fun <T> spotifyWrite(
+        generation: Long = auth.authorizationGeneration,
         publish: (T) -> Unit = {},
-        block: suspend (String) -> T,
-    ): T = spotifyRequest(auth.validAccessToken(), allowRateRetry = false,
+        block: suspend (String, Long) -> T,
+    ): T = spotifyRequest(auth.validAccessToken(generation), allowRateRetry = false,
         auth::requireCurrent, auth::refreshAfterUnauthorized,
-        publish = { access, result -> auth.publishCurrent(access, result, publish) }, block = block)
+        publish = { access, result -> auth.publishCurrent(access, result, publish) },
+        block = { token -> block(token, generation) })
 
     private suspend fun <T> spotifyRead(
         publish: (T) -> Unit = {},
@@ -562,9 +600,12 @@ class SpotifyRepository @Inject constructor(
         }
     }
 
-    private suspend fun requirePlaybackDevice(token: String): String {
+    private suspend fun requirePlaybackDevice(token: String, generation: Long): String {
         repeat(8) { attempt ->
-            api.resolvePlaybackDeviceId(token, prefs.spotifyDeviceId, prefs.spotifyDeviceName)?.let { return it }
+            auth.requireGeneration(generation)
+            val device = api.resolvePlaybackDeviceId(token, prefs.spotifyDeviceId, prefs.spotifyDeviceName)
+            auth.requireGeneration(generation)
+            if (device != null) return device
             if (attempt < 7) delay(250L)
         }
         error(context.getString(R.string.spotify_device_not_visible, prefs.spotifyDeviceName))
