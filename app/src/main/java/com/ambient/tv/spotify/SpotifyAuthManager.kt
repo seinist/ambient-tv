@@ -43,6 +43,8 @@ data class SpotifyAuthState(
     val scopes: Set<String> = emptySet(),
     val busy: Boolean = false,
     val error: String? = null,
+    /** Changes only when stored account ownership is retired, not on token refresh. */
+    val accountGeneration: Long = 0L,
 )
 
 @Singleton
@@ -70,6 +72,7 @@ class SpotifyAuthManager @Inject constructor(
     private val sessionLock = Any()
     @Volatile private var sessionGeneration = 0L
     private var accessRevision = 0L // guarded by sessionLock
+    private var accountGeneration = 0L // guarded by sessionLock
 
     private inline fun <T> inSession(expected: Long, block: () -> T): T = synchronized(sessionLock) {
         if (expected != sessionGeneration) throw CancellationException("Spotify authorization changed")
@@ -116,6 +119,7 @@ class SpotifyAuthManager @Inject constructor(
             ),
             accountName = tokenStore.spotifyAccountName,
             scopes = scopes,
+            accountGeneration = accountGeneration,
         )
     }
 
@@ -272,6 +276,17 @@ class SpotifyAuthManager @Inject constructor(
 
     internal val authorizationGeneration: Long get() = sessionGeneration
 
+    internal fun captureBrowseOwner(scope: () -> String): SpotifyBrowseOwner = synchronized(sessionLock) {
+        SpotifyBrowseOwner(accountGeneration, sessionGeneration, scope(), _state.value.authorized)
+    }
+
+    /** Only immediate, non-suspending scope checks and publication run under the account lock. */
+    internal fun publishBrowseOwner(owner: SpotifyBrowseOwner, scope: () -> String, block: () -> Unit): Boolean =
+        synchronized(sessionLock) {
+            if (!owner.matches(accountGeneration, sessionGeneration, scope(), _state.value.authorized)) false
+            else { block(); true }
+        }
+
     internal fun requireGeneration(generation: Long) {
         inSession(generation) { Unit }
     }
@@ -340,6 +355,7 @@ class SpotifyAuthManager @Inject constructor(
 
     fun reloadState() = synchronized(sessionLock) {
         sessionGeneration++
+        accountGeneration++
         _state.value = loadState()
     }
 
@@ -354,9 +370,10 @@ class SpotifyAuthManager @Inject constructor(
 
     fun logout() = synchronized(sessionLock) {
         sessionGeneration++
+        accountGeneration++
         closeQrServer()
         tokenStore.clearSpotifyWebAuth()
-        _state.value = SpotifyAuthState()
+        _state.value = SpotifyAuthState(accountGeneration = accountGeneration)
     }
 
     private suspend fun exchangeCode(code: String, verifier: String, clientId: String, redirectUri: String, generation: Long): Long {
@@ -378,6 +395,8 @@ class SpotifyAuthManager @Inject constructor(
             currentCoroutineContext().ensureActive()
             inSession(generation) {
                 storeTokenResponse(raw, keepExistingRefresh = false)
+                tokenStore.spotifyAccountName = null
+                accountGeneration++
                 tokenStore.spotifyPkceVerifier = null
                 tokenStore.spotifyPkceState = null
                 tokenStore.spotifyPkceClientId = null

@@ -63,6 +63,13 @@ class SpotifyRepository @Inject constructor(
     }.stateIn(scope, SharingStarted.Eagerly, projectSpotifyPlaybackState(engine.state.value, webPlayback.value))
 
     val authState: StateFlow<SpotifyAuthState> = auth.state
+
+    internal fun captureBrowseOwner(scope: () -> String) = auth.captureBrowseOwner(scope)
+    internal fun publishBrowseOwner(owner: SpotifyBrowseOwner, scope: () -> String, block: () -> Unit): Boolean =
+        auth.publishBrowseOwner(owner, scope, block)
+    internal fun requireBrowseOwner(owner: SpotifyBrowseOwner, scope: () -> String) {
+        if (!publishBrowseOwner(owner, scope) {}) throw CancellationException("Spotify browse owner changed")
+    }
     val nativeAvailable: Boolean
         get() = engine.available
     val webAuthorized: Boolean
@@ -573,9 +580,10 @@ class SpotifyRepository @Inject constructor(
         block = { token -> block(token, generation) })
 
     private suspend fun <T> spotifyRead(
+        generation: Long = auth.authorizationGeneration,
         publish: (T) -> Unit = {},
         block: suspend (String) -> T,
-    ): T = spotifyRequest(auth.validAccessToken(), allowRateRetry = true,
+    ): T = spotifyRequest(auth.validAccessToken(generation), allowRateRetry = true,
         auth::requireCurrent, auth::refreshAfterUnauthorized,
         publish = { access, result -> auth.publishCurrent(access, result, publish) }, block = block)
 
@@ -612,11 +620,17 @@ class SpotifyRepository @Inject constructor(
     }
 
     suspend fun home(): List<SpotifyBrowseItem> = spotifyRead(block = api::home)
+    internal suspend fun home(owner: SpotifyBrowseOwner): List<SpotifyBrowseItem> = spotifyRead(generation = owner.requestGeneration, block = api::home)
     suspend fun search(query: String): List<SpotifyBrowseItem> = spotifyRead { token -> api.search(token, query) }
+    internal suspend fun search(query: String, owner: SpotifyBrowseOwner): List<SpotifyBrowseItem> = spotifyRead(generation = owner.requestGeneration) { token -> api.search(token, query) }
     suspend fun librarySection(section: String): List<SpotifyBrowseItem> = spotifyRead { token -> api.librarySection(token, section) }
+    internal suspend fun librarySection(section: String, owner: SpotifyBrowseOwner): List<SpotifyBrowseItem> = spotifyRead(generation = owner.requestGeneration) { token -> api.librarySection(token, section) }
     suspend fun album(id: String): SpotifyAlbum = spotifyRead { token -> api.album(token, id) }
+    internal suspend fun album(id: String, owner: SpotifyBrowseOwner): SpotifyAlbum = spotifyRead(generation = owner.requestGeneration) { token -> api.album(token, id) }
     suspend fun playlist(id: String): SpotifyPlaylist = spotifyRead { token -> api.playlist(token, id) }
+    internal suspend fun playlist(id: String, owner: SpotifyBrowseOwner): SpotifyPlaylist = spotifyRead(generation = owner.requestGeneration) { token -> api.playlist(token, id) }
     suspend fun artist(id: String): SpotifyArtistDetail = spotifyRead { token -> api.artist(token, id) }
+    internal suspend fun artist(id: String, owner: SpotifyBrowseOwner): SpotifyArtistDetail = spotifyRead(generation = owner.requestGeneration) { token -> api.artist(token, id) }
     suspend fun profile(): SpotifyAccount = auth.refreshProfile()
 
     fun login(context: Context = this.context): Result<Unit> = auth.launchAuthorization(context)
