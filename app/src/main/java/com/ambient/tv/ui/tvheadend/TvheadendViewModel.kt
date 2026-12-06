@@ -447,11 +447,11 @@ class TvheadendViewModel @Inject constructor(
                                     savedView = state.savedView || requestedRepository.servedCacheSince(cacheMarker))
                             }
                         },
-                        onEventPreview = if (_uiState.value.dashboard?.events.isNullOrEmpty()) { events ->
+                        onEventPreview = if (_uiState.value.canStartEpgPagePreview()) { events ->
                             currentCoroutineContext().ensureActive()
                             check(stillCurrent()) { "Live TV source configuration changed" }
                             val state = _uiState.value
-                            if ((state.epgPagePreview || state.dashboard?.events.isNullOrEmpty()) && events.isNotEmpty()) {
+                            if ((state.epgPagePreview || state.canStartEpgPagePreview()) && events.isNotEmpty()) {
                                 val dashboard = state.dashboard ?: LiveTvDashboard(
                                     LiveTvServerInfo(requestedRepository.source.name, null, null),
                                     emptyList(), emptyList(), emptyList(), emptyList())
