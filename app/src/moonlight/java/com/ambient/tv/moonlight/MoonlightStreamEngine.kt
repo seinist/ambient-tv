@@ -1046,16 +1046,20 @@ class MoonlightStreamEngine @Inject constructor(
                     }
                     val queueBalance = avPolicy.sample(now, audio, video, pendingVideo)
                     session.audio?.setQueueReduction(queueBalance.reductionMs)
+                    // Capture diagnostic counters once outside the session lock.
+                    val inputOldest = session.inputLatency.sample()
+                    val inputLatest = session.inputLatestLatency.snapshot()
+                    val inputOperation = session.inputOperationLatency.snapshot()
                     synchronized(lock) {
                         if (active === session && !session.cancelled)
                             mutable.value = mutable.value.copy(metrics = MoonlightStreamMetrics(
                                 video, audio, rtt?.let { (it shr 32).toInt().takeIf { n -> n >= 0 } },
                                 rtt?.let { it.toInt().takeIf { n -> n >= 0 } }, health.outputFps ?: 0.0,
                                 health.callbackFps ?: 0.0, pendingVideo.coerceAtLeast(0), session.networkPoor,
-                                session.inputLatency.p95Ms(), session.inputMailbox.depth(),
+                                inputOldest.p95Ms, session.inputMailbox.depth(),
                                 queueBalance.differenceMs, queueBalance.reductionMs, sampledAtNanos = now,
-                                measurementId = session.measurementId, inputOldestHistogram = session.inputLatency.snapshot(),
-                                inputLatestHistogram = session.inputLatestLatency.snapshot(), inputOperationHistogram = session.inputOperationLatency.snapshot(),
+                                measurementId = session.measurementId, inputOldestHistogram = inputOldest.buckets,
+                                inputLatestHistogram = inputLatest, inputOperationHistogram = inputOperation,
                                 outputFpsKnown = health.outputFps != null, presentedFpsKnown = health.callbackFps != null))
                     }
                 }
