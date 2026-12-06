@@ -74,6 +74,7 @@ object DiagnosticLog {
             verboseUntilMs = 0L
             enabled = false
         }
+        MainThreadStallWatchdog.refresh()
         com.ambient.tv.ui.player.backend.MpvNativeLogRelay.refresh()
     }
 

@@ -212,8 +212,6 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         com.ambient.tv.diagnostics.SystemConditionLog.start(
             this, com.ambient.tv.data.browse.BrowseWorkBudget::onThermalStatus,
         )
-        // Main-thread hangs (e.g. while a game stops) are logged with the main thread's stack.
-        com.ambient.tv.diagnostics.MainThreadStallWatchdog.start()
         // Device benchmarking from adb; registered only in LOGCAT_DIAGNOSTICS builds.
         com.ambient.tv.diagnostics.DiagnosticImageReceiver.register(this)
         // Written into a crash report; engine and source only, never URLs or titles.

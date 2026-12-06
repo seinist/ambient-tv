@@ -39,6 +39,40 @@ class OptionalBrowseTaskTest {
         assertEquals(42, admitted { 42 })
     }
 
+    @Test fun revokedOptionalConsumerCannotCancelAJoinedVisibleFlight() = runBlocking {
+        val scheduler = BrowseLoadScheduler(maxConcurrent = 2)
+        val admission = MutableStateFlow(true)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val optional = async {
+            runCatching {
+                runOptionalBrowseTask({ cancel, work ->
+                    interruptOptionalBrowseWork(admission.map { Unit }, { admission.value }, cancel, work)
+                }) {
+                    scheduler.load("shared", BrowseLoadPriority.BACKGROUND) {
+                        entered.complete(Unit)
+                        release.await()
+                        "shared result"
+                    }
+                }
+            }
+        }
+        withTimeout(2_000) { entered.await() }
+        val visible = async(start = CoroutineStart.UNDISPATCHED) {
+            scheduler.load<String>("shared", BrowseLoadPriority.VISIBLE) { error("duplicate flight") }
+        }
+        try {
+            admission.value = false
+            assertTrue(withTimeout(2_000) { optional.await() }.exceptionOrNull() is OptionalBrowseRevoked)
+            assertFalse(visible.isCompleted)
+            release.complete(Unit)
+            assertEquals("shared result", withTimeout(2_000) { visible.await() })
+            assertEquals(0, scheduler.inFlightCount)
+        } finally {
+            release.complete(Unit)
+        }
+    }
+
     @Test fun failureIsNotMistakenForRevocationAndCallerCancellationPropagates() = runBlocking {
         val active = MutableStateFlow(true)
         suspend fun <T> admitted(block: suspend () -> T): T =
