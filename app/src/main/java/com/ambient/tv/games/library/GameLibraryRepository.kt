@@ -2021,7 +2021,7 @@ class GameLibraryRepository @Inject constructor(
             // overlap. The queue never blocks the lister: its listing connection is released
             // as soon as the directory walk ends, not after the slowest worker. The existing
             // 200k discovery limit bounds the queue; no per-entry coroutine or file handle.
-            val results = try { withNfsScanCancellation(source.kind == "nfs") { nfsOwner -> kotlinx.coroutines.coroutineScope {
+            val results = try { withNfsScanCancellation(source.kind == "nfs") { nfsOwner ->
                 val queue = kotlinx.coroutines.channels.Channel<FileEntry>(kotlinx.coroutines.channels.Channel.UNLIMITED)
                 val lister = launch(Dispatchers.IO) {
                     try {
@@ -2236,7 +2236,7 @@ class GameLibraryRepository @Inject constructor(
                 }
                 lister.join()
                 workers.awaitAll()
-            } } } finally { flushPreview(force = true) }
+            } } finally { flushPreview(force = true) }
 
             val identities = GameScanIdentity<IndexedGame>({ it.entry.id }, { it.entry.path })
             val references = HashMap<String, Set<String>>()

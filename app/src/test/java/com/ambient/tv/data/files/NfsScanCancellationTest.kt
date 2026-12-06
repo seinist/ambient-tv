@@ -9,6 +9,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
@@ -43,6 +44,38 @@ class NfsScanCancellationTest {
             assertTrue(scan.isCancelled)
             assertTrue("Cancellation waited for the 8s socket timeout",
                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) < 4000)
+            withTimeout(4000) { server.await() }
+        }
+    }
+
+    @Test fun failingSiblingRetiresOtherBlockedScanSockets() = runBlocking {
+        ServerSocket(0, 4, InetAddress.getLoopbackAddress()).use { listener ->
+            listener.soTimeout = 4000
+            val entered = CompletableDeferred<Unit>()
+            val server = async(Dispatchers.IO) {
+                listener.accept().use { socket ->
+                    socket.soTimeout = 4000
+                    entered.complete(Unit)
+                    assertEquals(-1, socket.getInputStream().read())
+                }
+            }
+            val failure = IllegalStateException("worker failed")
+            try {
+                withNfsScanCancellation(true) { owner ->
+                    val worker = launch(Dispatchers.IO) {
+                        Socket(listener.inetAddress, listener.localPort).use { socket ->
+                            socket.soTimeout = 8000
+                            checkNotNull(owner).register(socket)
+                            try { socket.getInputStream().read() } finally { owner.unregister(socket) }
+                        }
+                    }
+                    launch { entered.await(); throw failure }
+                    worker.join()
+                }
+                fail("expected sibling failure")
+            } catch (error: IllegalStateException) {
+                assertSame(failure, error)
+            }
             withTimeout(4000) { server.await() }
         }
     }

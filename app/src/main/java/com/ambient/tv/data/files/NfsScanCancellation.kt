@@ -4,6 +4,7 @@ import java.io.IOException
 import java.net.Socket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -49,24 +50,24 @@ internal class NfsScanSocketOwner {
  * undispatched watcher closes registered sockets on cancellation, without polling
  * or changing normal TCP deadlines or connection reuse. */
 internal suspend fun <T> withNfsScanCancellation(
-    enabled: Boolean, block: suspend (NfsScanSocketOwner?) -> T,
-): T {
-    if (!enabled) return block(null)
-    return coroutineScope {
+    enabled: Boolean, block: suspend CoroutineScope.(NfsScanSocketOwner?) -> T,
+): T = coroutineScope {
+    if (!enabled) return@coroutineScope block(null)
+    ensureActive()
+    val owner = NfsScanSocketOwner()
+    // Scan workers are direct children of this scope; a sibling's failure also
+    // cancels the watcher before waiting for a blocked RPC worker to unwind.
+    val watcher = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+        try { awaitCancellation() } finally { owner.retire() }
+    }
+    try {
+        block(owner).also { ensureActive() }
+    } catch (error: IOException) {
         ensureActive()
-        val owner = NfsScanSocketOwner()
-        val watcher = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
-            try { awaitCancellation() } finally { owner.retire() }
-        }
-        try {
-            block(owner).also { ensureActive() }
-        } catch (error: IOException) {
-            ensureActive()
-            owner.checkActive()
-            throw error
-        } finally {
-            owner.retire()
-            watcher.cancel()
-        }
+        owner.checkActive()
+        throw error
+    } finally {
+        owner.retire()
+        watcher.cancel()
     }
 }
