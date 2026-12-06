@@ -744,12 +744,12 @@ private fun MoonlightStreamContent(
                     setOnCapturedPointerListener { v, event -> inputEnabled && v.hasWindowFocus() && engine.owns(owner) && pointer.mouse(v, event, captured = true) }
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) {
-                            binding = MoonlightSurfaceBinding(holder.surface)
+                            if (streamView === this@apply) binding = MoonlightSurfaceBinding(holder.surface)
                         }
                         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
                         override fun surfaceDestroyed(holder: SurfaceHolder) {
-                            pointer.release()
-                            binding = null
+                            pointer.release(this@apply)
+                            if (streamView === this@apply) binding = null
                         }
                     })
                 }

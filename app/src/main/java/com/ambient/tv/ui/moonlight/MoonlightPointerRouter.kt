@@ -4,6 +4,8 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import com.ambient.tv.moonlight.MoonlightStreamEngine
+import com.ambient.tv.moonlight.MOONLIGHT_MOUSE_SOURCE_PHYSICAL
+import com.ambient.tv.moonlight.MOONLIGHT_MOUSE_SOURCE_LOCAL_TOUCH
 import kotlin.math.roundToInt
 
 /** Touch contacts and mouse buttons are owned by one Activity and released on every UI handoff. */
@@ -27,6 +29,9 @@ internal class MoonlightPointerRouter(private val engine: MoonlightStreamEngine,
     private var gestureMouse: MoonlightTouchMouse? = null
 
     fun attach(target: View) {
+        if (view === target && gestureMouse != null) return
+        // Cancel scheduled gestures and release the old view's input before replacing it.
+        release()
         view = target
         val metrics = target.resources.displayMetrics
         val config = android.view.ViewConfiguration.get(target.context)
@@ -34,7 +39,8 @@ internal class MoonlightPointerRouter(private val engine: MoonlightStreamEngine,
             sink = object : MoonlightMouseSink {
                 override fun position(x: Int, y: Int, width: Int, height: Int) = engine.sendMousePosition(owner, x, y, width, height)
                 override fun move(dx: Int, dy: Int) = engine.sendMouseMove(owner, dx, dy)
-                override fun button(button: Int, pressed: Boolean) = engine.sendMouseButton(owner, pressed, button)
+                override fun button(button: Int, pressed: Boolean) =
+                    engine.sendMouseButton(owner, pressed, button, source = MOONLIGHT_MOUSE_SOURCE_LOCAL_TOUCH)
                 override fun scroll(clicks: Int) = engine.sendMouseScroll(owner, clicks)
             },
             slop = config.scaledTouchSlop.toFloat(),
@@ -46,11 +52,12 @@ internal class MoonlightPointerRouter(private val engine: MoonlightStreamEngine,
             },
         )
     }
-    fun release() {
+    fun release(target: View? = null) {
+        if (target != null && target !== view) return
         gestureMouse?.cancel()
         contacts.forEach { (id, point) -> engine.sendTouchEvent(owner, 4, id, point.first, point.second, 0f) }
         contacts.clear()
-        if (touchMouse) engine.sendMouseButton(owner, false, source = 1)
+        if (touchMouse) engine.sendMouseButton(owner, false, source = MOONLIGHT_MOUSE_SOURCE_LOCAL_TOUCH)
         touchMouse = false
         touchFallback = false
         updateMouseButtons(0)
@@ -59,17 +66,17 @@ internal class MoonlightPointerRouter(private val engine: MoonlightStreamEngine,
     }
 
     private fun updateMouseButtons(next: Int) {
-        val androidBits = intArrayOf(MotionEvent.BUTTON_PRIMARY, MotionEvent.BUTTON_TERTIARY,
-            MotionEvent.BUTTON_SECONDARY, MotionEvent.BUTTON_BACK, MotionEvent.BUTTON_FORWARD)
-        for ((index, bit) in androidBits.withIndex()) {
+        if (mouseButtons == next) return
+        for (index in ANDROID_MOUSE_BITS.indices) {
+            val bit = ANDROID_MOUSE_BITS[index]
             if ((mouseButtons and bit) != (next and bit))
-                engine.sendMouseButton(owner, next and bit != 0, index + 1)
+                engine.sendMouseButton(owner, next and bit != 0, index + 1, source = MOONLIGHT_MOUSE_SOURCE_PHYSICAL)
         }
         mouseButtons = next
     }
 
     fun mouse(target: View, event: MotionEvent, captured: Boolean = false): Boolean {
-        if (!captured && !event.isFromSource(InputDevice.SOURCE_MOUSE)) return false
+        if (target !== view || !captured && !event.isFromSource(InputDevice.SOURCE_MOUSE)) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP, MotionEvent.ACTION_BUTTON_PRESS,
             MotionEvent.ACTION_BUTTON_RELEASE, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_HOVER_MOVE -> {
@@ -111,6 +118,7 @@ internal class MoonlightPointerRouter(private val engine: MoonlightStreamEngine,
     }
 
     fun touch(target: View, event: MotionEvent): Boolean {
+        if (target !== view) return false
         if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) target.requestFocus()
             return mouse(target, event)
@@ -165,10 +173,15 @@ internal class MoonlightPointerRouter(private val engine: MoonlightStreamEngine,
                 engine.sendMousePosition(owner, (x * width).roundToInt(), (y * height).roundToInt(), width, height)
             }
             val down = contacts.isNotEmpty()
-            if (down != touchMouse) engine.sendMouseButton(owner, down, source = 1)
+            if (down != touchMouse) engine.sendMouseButton(owner, down, source = MOONLIGHT_MOUSE_SOURCE_LOCAL_TOUCH)
             touchMouse = down
             if (!down) touchFallback = false
         }
         return true
+    }
+
+    private companion object {
+        val ANDROID_MOUSE_BITS = intArrayOf(MotionEvent.BUTTON_PRIMARY, MotionEvent.BUTTON_TERTIARY,
+            MotionEvent.BUTTON_SECONDARY, MotionEvent.BUTTON_BACK, MotionEvent.BUTTON_FORWARD)
     }
 }
