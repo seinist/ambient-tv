@@ -1052,10 +1052,10 @@
     <string name="settings_sleep_presets">Szybki wybór</string>
     <string name="image_sparsam_override">Aktywny jest tryb oszczędny. Niezmienione wartości domyślne działają oszczędnie (skalowanie dwuliniowe, bez usuwania bandingu); to, co wybierzesz, zostanie zastosowane. Interpolacja ruchu pozostaje wyłączona.</string>
     <string name="image_sparsam_switch_balanced">Ustaw wydajność odtwarzania na Zrównoważony</string>
-    <string name="image_sparsam_switch_maximum">Ustaw wydajność odtwarzania na Maksymalny</string>
+    <string name="image_sparsam_switch_maximum">Ustaw wydajność odtwarzania na Maksymalna wydajność</string>
     <string name="image_strong">Silny</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">Interpolacja ruchu (SVP) wymaga wydajności odtwarzania Maksymalny lub Automatycznie na urządzeniu, które nie jest słabe.</string>
+    <string name="image_svp_needs_maximum">Interpolacja ruchu (SVP) wymaga trybu Maksymalna wydajność lub Automatycznie na urządzeniu, które nie jest słabe.</string>
     <string name="image_tonemap">Mapowanie tonów HDR</string>
     <string name="image_tonemap_auto">Automatycznie</string>
     <string name="image_tonemap_bt_2390">BT.2390 (standard, zrównoważony)</string>

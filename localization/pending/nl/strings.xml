@@ -167,7 +167,7 @@
     <string name="settings_nav_sounds_volume">Volume menugeluiden</string>
     <string name="settings_network_buffer">Netwerkbuffer</string>
     <string name="settings_network_buffer_high">Groot</string>
-    <string name="settings_network_buffer_hint">Hoe ver vooruit er wordt geladen tijdens het afspelen. Groot helpt bij streams via internet of instabiele wifi, maar start iets later. SmartTube heeft een eigen buffergrootte.</string>
+    <string name="settings_network_buffer_hint">Hoe ver vooruit er wordt geladen tijdens het afspelen. Groot helpt bij streams via internet of instabiele wifiverbinding, maar start iets later. SmartTube heeft een eigen buffergrootte.</string>
     <string name="settings_network_buffer_low">Klein</string>
     <string name="settings_network_buffer_medium">Gemiddeld (standaard)</string>
     <string name="settings_network_title">Plex</string>
@@ -232,8 +232,8 @@
     <string name="spotify_error_load">Spotify kan niet worden geladen.</string>
     <string name="spotify_error_login_start">Spotify-aanmelding kan niet worden gestart.</string>
     <string name="spotify_error_native_missing">Afspelen via Spotify is niet beschikbaar in deze app-versie.</string>
-    <string name="spotify_error_not_authorized">Meld je aan bij Spotify om je content te zien.</string>
-    <string name="spotify_error_not_authorized_settings">Open Instellingen → Spotify en meld je aan om je content te zien.</string>
+    <string name="spotify_error_not_authorized">Meld je aan bij Spotify om je inhoud te zien.</string>
+    <string name="spotify_error_not_authorized_settings">Open Instellingen → Spotify en meld je aan om je inhoud te zien.</string>
     <string name="spotify_local_network_missing">Spotify Connect heeft toegang tot het lokale netwerk nodig. Sta dit toe in de Android-instellingen.</string>
     <string name="spotify_native_missing">Afspelen via Spotify is niet beschikbaar in deze app-versie.</string>
     <string name="spotify_native_start_failed">Afspelen via Spotify kan niet worden gestart.</string>

@@ -9,8 +9,8 @@
     <string name="moonlight_discovery_no_lan">La búsqueda de PC solo funciona en la misma red Wi-Fi o LAN que el PC. Si no, introduce manualmente la dirección del PC.</string>
     <string name="moonlight_discovery_none">No se encontró ningún PC. ¿Está Sunshine en ejecución y el PC en la misma red? También puedes introducir su dirección manualmente.</string>
     <string name="moonlight_pair_no_answer">El PC no respondió o el PIN no se introdujo a tiempo en Sunshine. ¿Está Sunshine en ejecución y este dispositivo en la misma red que el PC?</string>
-    <string name="moonlight_pair_not_home">No se puede acceder al PC desde aquí (solo red doméstica). Conéctate al Wi-Fi de casa o activa la VPN y luego empareja.</string>
-    <string name="moonlight_pair_tls">El PC interrumpió la conexión segura en el último paso del emparejamiento. Reinicia Sunshine y vuelve a emparejar; el motivo exacto figura en el registro.</string>
+    <string name="moonlight_pair_not_home">No se puede acceder al PC desde aquí (solo red doméstica). Conéctate al Wi-Fi de casa o activa la VPN y luego vincula.</string>
+    <string name="moonlight_pair_tls">El PC interrumpió la conexión segura en el último paso de la vinculación. Reinicia Sunshine y vuelve a vincular; el motivo exacto figura en el registro.</string>
     <string name="network_action_check">Volver a comprobar</string>
     <string name="network_action_check_all">Comprobar todo</string>
     <string name="network_action_server_settings">Ajustes del servidor</string>

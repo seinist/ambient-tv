@@ -159,13 +159,13 @@
     <string name="game_transport_copies">Копий в мосте на переданный кадр: %1$d</string>
     <string name="game_transport_gles_vulkan_copy">GLES → Vulkan: одна копия на GPU, без обратного чтения на CPU</string>
     <string name="game_transport_native_source">Нативный вывод: изображение напрямую из ядра</string>
-    <string name="game_transport_pending">Передача кадров ещё не измерена</string>
+    <string name="game_transport_pending">Транспорт кадров ещё не измерена</string>
     <string name="game_transport_prefer">Предпочитать прямой</string>
     <string name="game_transport_prefer_hint">Дополнительно экспериментально: нативный вывод Vulkan для программных ядер.</string>
     <string name="game_transport_software_copy">Программный кадр: одна копия в общую память GPU</string>
     <string name="game_transport_software_shared">Программный кадр: общий буфер GPU (без загрузки)</string>
     <string name="game_transport_software_upload">Программный кадр: загрузка текстуры</string>
-    <string name="game_transport_title">Передача кадров</string>
+    <string name="game_transport_title">Транспорт кадров</string>
     <string name="game_vulkan_fallback">Vulkan недоступен — используется OpenGL ES</string>
     <string name="game_vulkan_lle_rsp_32bit">На этом 32-битном устройстве для Vulkan нужна медленная низкоуровневая эмуляция RSP — используется OpenGL ES</string>
     <string name="games_bios">Файлы BIOS</string>

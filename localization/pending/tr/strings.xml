@@ -2206,7 +2206,7 @@
     <string name="photos_next">Sonraki fotoğraf</string>
     <string name="photos_no_date">Tarihsiz</string>
     <string name="photos_play_video">Videoyu oynat</string>
-    <string name="photos_play_video_hint">Videoyu oynatmak için Tamam’a basın</string>
+    <string name="photos_play_video_hint">Videoyu oynatmak için OK’a basın</string>
     <string name="photos_play_video_hint_touch">Videoyu oynatmak için dokunun</string>
     <string name="photos_position">%1$d / %2$d</string>
     <string name="photos_previous">Önceki fotoğraf</string>
@@ -2223,9 +2223,9 @@
     <string name="photos_subfolders">Alt klasörleri dahil et</string>
     <string name="photos_subfolders_hint">Slayt gösterisi ve göz atma, alt albümlerdeki fotoğrafları da gösterir.</string>
     <string name="photos_timeline">Zaman çizelgesi</string>
-    <string name="photos_viewer_hint">◀ ▶ göz at · Tamam bilgi · ▲ seçenekler · ⏯ slayt gösterisi</string>
+    <string name="photos_viewer_hint">◀ ▶ göz at · OK bilgi · ▲ seçenekler · ⏯ slayt gösterisi</string>
     <string name="photos_viewer_hint_touch">Göz atmak için kaydırın · yakınlaştırmak için iki kez dokunun · seçenekler için basılı tutun</string>
-    <string name="photos_zoom_hint">%1$d× · Yön tuşları kaydırır · Tamam veya Geri fotoğrafın tamamını gösterir</string>
+    <string name="photos_zoom_hint">%1$d× · Yön tuşları kaydırır · OK veya Geri fotoğrafın tamamını gösterir</string>
     <string name="photos_zoom_in">Yakınlaştır</string>
     <string name="photos_zoom_out">Uzaklaştır</string>
     <string name="player_always_skip_credits">Jeneriği her zaman atla</string>

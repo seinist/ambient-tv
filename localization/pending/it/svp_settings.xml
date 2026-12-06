@@ -46,7 +46,7 @@
     <string name="svp_reason_not_needed">la sorgente ha già la frequenza di destinazione</string>
     <string name="svp_reason_overload">troppo lento, disattivato per questa riproduzione</string>
     <string name="svp_reason_passthrough">nessun fotogramma interpolato</string>
-    <string name="svp_reason_performance">solo con prestazioni Massimo o Automatico (non su dispositivi di fascia bassa)</string>
+    <string name="svp_reason_performance">solo con Prestazioni massime o Automatico (non su dispositivi di fascia bassa)</string>
     <string name="svp_reason_resolution">sorgente superiore a %1$s</string>
     <string name="svp_reason_source_limit">sorgente superiore a 30 fps</string>
     <string name="svp_reason_source_unknown">frequenza dei fotogrammi della sorgente sconosciuta</string>

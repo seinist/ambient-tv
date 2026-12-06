@@ -1122,10 +1122,10 @@
     <string name="settings_sleep_presets">Scelte rapide</string>
     <string name="image_sparsam_override">La modalità a basse prestazioni è attiva. I valori predefiniti non modificati usano impostazioni leggere (scalatura bilineare, nessun debanding); ciò che scegli tu viene applicato. L’interpolazione del movimento resta disattivata.</string>
     <string name="image_sparsam_switch_balanced">Imposta le prestazioni di riproduzione su Bilanciato</string>
-    <string name="image_sparsam_switch_maximum">Imposta le prestazioni di riproduzione su Massimo</string>
+    <string name="image_sparsam_switch_maximum">Imposta le prestazioni di riproduzione su Prestazioni massime</string>
     <string name="image_strong">Forte</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">L’interpolazione del movimento (SVP) richiede le prestazioni di riproduzione Massimo, oppure Automatico su un dispositivo non di fascia bassa.</string>
+    <string name="image_svp_needs_maximum">L’interpolazione del movimento (SVP) richiede la modalità Prestazioni massime, oppure Automatico su un dispositivo non di fascia bassa.</string>
     <string name="image_tonemap">Tone mapping HDR</string>
     <string name="image_tonemap_auto">Automatico</string>
     <string name="image_tonemap_bt_2390">BT.2390 (standard, bilanciato)</string>

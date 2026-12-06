@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="game_data_imported">Repris : %1$s BIOS (%2$s vérifiés), cœurs : %3$s, %4$s autres fichiers</string>
+    <string name="game_data_imported">Importé(s) : %1$s BIOS (%2$s vérifiés), cœurs : %3$s, %4$s autres fichiers</string>
     <string name="game_device_types">Type d’appareil par joueur</string>
     <string name="game_direct_source">Jouer directement depuis la source</string>
     <string name="game_disc">Disque %1$d</string>

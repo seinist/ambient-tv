@@ -26,7 +26,7 @@
     <string name="settings_spotify_enable">Activer Spotify</string>
     <string name="settings_spotify_enable_hint">Affiche Spotify comme système indépendant et récepteur Spotify Connect.</string>
     <string name="settings_spotify_native_note">Contrôlez la musique sur cet appareil avec Spotify Connect ; Spotify Premium est requis.</string>
-    <string name="settings_spotify_qr_redirect">Connexion par QR code sur le téléviseur : %1$s doit également être ajouté comme URI de redirection dans l’application Spotify.</string>
+    <string name="settings_spotify_qr_redirect">Connexion par code QR sur le téléviseur : %1$s doit également être ajouté comme URI de redirection dans l’application Spotify.</string>
     <string name="settings_spotify_redirect">URI de redirection dans l’application Spotify (developer.spotify.com, à l’identique) : %1$s</string>
     <string name="settings_spotify_status_busy">Connexion à Spotify en cours…</string>
     <string name="settings_spotify_status_signed_in">Connecté : %1$s</string>
@@ -615,12 +615,12 @@
     <string name="monogram_phone">Numéro de téléphone (+indicatif du pays)</string>
     <string name="monogram_post_text">Texte de la publication</string>
     <string name="monogram_protected_post">Cette publication restreint la lecture des médias. Son texte et ses liens restent disponibles.</string>
-    <string name="monogram_qr_hint">Ouvrez Telegram sur votre téléphone, puis scannez ce QR code de connexion depuis Appareils.</string>
+    <string name="monogram_qr_hint">Ouvrez Telegram sur votre téléphone, puis scannez ce code QR de connexion depuis Appareils.</string>
     <string name="monogram_qr_pending">En attente d’autorisation sur votre téléphone…</string>
     <string name="monogram_resend_code">Renvoyer le code de connexion</string>
     <string name="monogram_search_loaded">Rechercher dans les médias Monogram chargés</string>
     <string name="monogram_sign_in_phone">Envoyer le code de connexion</string>
-    <string name="monogram_sign_in_qr">Se connecter avec un QR code</string>
+    <string name="monogram_sign_in_qr">Se connecter avec un code QR</string>
     <string name="monogram_unofficial_notice">Client non officiel, utilise l’API Telegram.</string>
     <string name="monogram_verify_code">Vérifier le code</string>
     <string name="monogram_verify_password">Vérifier le mot de passe</string>
