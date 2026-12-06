@@ -1800,7 +1800,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
         firstLiveUri, playback.uri, firstLiveGeneration, refreshGeneration,
     )
     var liveVariant by remember(playback.videoId) { mutableStateOf<String?>(null) }
-    if (firstLiveUri != null && resolveFirstLive) LaunchedEffect(firstLiveUri, firstLiveGeneration) {
+    if (firstLiveUri != null && resolveFirstLive) LaunchedEffect(playback.videoId, firstLiveUri, firstLiveGeneration) {
         val started = System.nanoTime()
         liveVariant = com.ambient.tv.youtube.resolveYouTubeLiveMpvUrl(firstLiveUri, playback.headers, preferences.youtubeMaxVideoHeight)
             .also { chosen ->
