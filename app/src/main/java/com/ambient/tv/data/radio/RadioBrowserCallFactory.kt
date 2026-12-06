@@ -22,7 +22,8 @@ internal fun radioBrowserCallFactory(client: OkHttpClient): Call.Factory {
             when (response.code) {
                 // OkHttp's 503 Retry-After: 0 follow-up is independent of
                 // retryOnConnectionFailure, including alternate zero spellings.
-                503 -> response.newBuilder().removeHeader("Retry-After").build()
+                503 -> if (response.header("Retry-After")?.let { it.isNotEmpty() && it.all { c -> c == '0' } } == true)
+                    response.newBuilder().removeHeader("Retry-After").build() else response
                 // A coalesced HTTP/2 connection's 421 can also cause a follow-up.
                 // This request cannot safely be replayed on another connection.
                 421 -> {

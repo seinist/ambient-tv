@@ -63,7 +63,7 @@ class RadioBrowserRepository internal constructor(
         )
         // Persisted keys historically fold case; flight equivalence is stricter:
         // do not assume two differently cased server queries have equal answers.
-        val flightKey: String = radioSearchFlightKey(
+        val flightKey: String get() = radioSearchFlightKey(
             name, countryCode, language, tag, offset, limit, order, reverse,
         )
         val ttlMs: Long get() = if (!name.isNullOrBlank()) RADIO_SEARCH_TTL_MS else RADIO_STATION_TTL_MS
