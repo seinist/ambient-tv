@@ -2,6 +2,7 @@ package com.ambient.tv.ui.player
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -89,6 +90,29 @@ class CarSpotifySelectionTest {
             operation.complete()
             org.junit.Assert.assertEquals(success, awaitCarSpotifyStart(operation, result))
         }
+    }
+
+    @Test fun restoreBeforeCancelPreventsReentrantWaiterFromConsumingRollback() = runBlocking {
+        val selection = CarSpotifySelection()
+        val previous = selection.begin()
+        selection.confirm(previous)
+        val start = selection.begin()
+        val operation = Job()
+        var waiterRestored = false
+        val waiter = launch(Dispatchers.Unconfined) {
+            try {
+                awaitCarSpotifyStart(operation, CompletableDeferred())
+            } catch (_: CancellationException) {
+                waiterRestored = selection.rollbackFailed(start)
+            }
+        }
+        // The actual service restores synchronously before cancelling the repository job.
+        val restored = selection.rollbackFailed(start)
+        operation.cancel()
+        waiter.join()
+        assertTrue(restored)
+        assertFalse(waiterRestored)
+        assertTrue(selection.active)
     }
 
     @Test fun failedFirstStartRestoresBackgroundPlaybackOwner() {
