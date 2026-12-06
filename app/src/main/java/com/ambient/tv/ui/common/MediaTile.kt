@@ -210,6 +210,12 @@ fun MediaTile(
     }
 
     var focused by remember { mutableStateOf(false) }
+    // Home encodes live/upcoming together as an unknown duration; do not speculate on those.
+    if (focused && visualItem.durationMs != null) {
+        com.ambient.tv.ui.home.homeYouTubeVideoId(visualItem.ratingKey)?.let { videoId ->
+            com.ambient.tv.ui.youtube.YouTubeLocalPreparation(videoId, eligible = true)
+        }
+    }
     val tokens = LocalUiTokens.current
     val performance = LocalPerformanceProfile.current
     val focusRequester = remember { FocusRequester() }

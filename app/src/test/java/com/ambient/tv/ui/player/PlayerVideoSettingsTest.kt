@@ -81,6 +81,15 @@ class PlayerVideoSettingsTest {
         assertEquals("android", settings.withMpvOutput("gpu").vlcOutput)
     }
 
+    @Test fun youtubeHandoffRequiresSameAccountEpoch() {
+        val playback = com.ambient.tv.youtube.YouTubePlayback("one", "First", uri = "https://fixture.invalid/video",
+            accountStateVersion = 2L)
+        val first = PlaybackMetadata("player/one", "First", source = "youtube", mediaId = "one", resumeState = playback)
+        assertTrue(sameVideoSettingsPlayback(first, first.copy(title = "Enriched", resumeState = playback.copy(resumeMs = 100L))))
+        assertFalse(sameVideoSettingsPlayback(first, first.copy(resumeState = playback.copy(accountStateVersion = 3L))))
+        assertFalse(sameVideoSettingsPlayback(first, first.copy(resumeState = null)))
+    }
+
     @Test fun overrideSurvivesMetadataRefreshButNotAnotherPlayback() {
         val first = PlaybackMetadata("player/one", "First", source = "server", mediaId = "one")
         assertTrue(sameVideoSettingsPlayback(first, first.copy(title = "New title", timelineSeekToken = 2)))

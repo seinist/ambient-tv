@@ -1264,10 +1264,23 @@ def patch_auth_header_snapshots(msc: Path, check: bool) -> list[Path]:
             ("        }\n    }\n\n    @Override\n    public void addOnAccountChange",
              "        }\n        if (java.util.Objects.equals(mCachedAuthKey, authKey(getSelectedAccount()))) {\n            RetrofitOkHttpHelper.publishAuthHeaders(generation, headers);\n        }\n    }\n\n    @Override\n    public void addOnAccountChange"),
             ("            mAccountManager.init();",
-             "            reloadStoredAccounts();"),
+             "            ensureInitialAccountRestore();"),
             ("    public void checkAuth() {",
-             """    public synchronized void reloadStoredAccounts() {
+             """    private boolean mInitialAccountRestoreDone;
+
+    // The host can restore local account storage immediately on its IO thread.
+    // The asynchronous GlobalPreferences callback joins the same once-only operation.
+    public synchronized void ensureInitialAccountRestore() {
+        if (!mInitialAccountRestoreDone) reloadStoredAccounts();
+    }
+
+    public synchronized void reloadStoredAccounts() {
+        boolean replacingAccountState = mInitialAccountRestoreDone;
         mAccountManager.init();
+        mInitialAccountRestoreDone = true;
+        if (replacingAccountState) {
+            com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.resetClient();
+        }
     }
 
     public void checkAuth() {"""),
@@ -1416,13 +1429,101 @@ def patch_format_client_restoration(msc: Path, check: bool) -> list[Path]:
             ("    private var mCachedFormatInfo: MediaItemFormatInfo? = null",
              """    private data class CachedFormat(val generation: Long, val info: MediaItemFormatInfo)
     private val formatGeneration = java.util.concurrent.atomic.AtomicLong()
+    // Never hold the network/format lock while an account change holds the auth monitor.
+    private val selectorLock = Any()
     @Volatile private var mCachedFormatInfo: CachedFormat? = null"""),
             ("                checkSigned()\n\n                val formatInfo",
              "                val generation = formatGeneration.get()\n                checkSigned()\n\n                val formatInfo"),
-            ("                setCachedFormatInfo(formatInfo, clickTrackingParams)",
-             "                setCachedFormatInfo(formatInfo, clickTrackingParams, generation)"),
-            ("    fun invalidateCache() {\n        mCachedFormatInfo = null",
-             "    fun invalidateCache() {\n        formatGeneration.incrementAndGet()\n        mCachedFormatInfo = null"),
+            ("""                val formatInfo = firstPlayable(videoId, clickTrackingParams)
+
+                mIsUnplayable = formatInfo?.isUnplayable ?: true
+
+                setCachedFormatInfo(formatInfo, clickTrackingParams)
+
+                return formatInfo""",
+             """                val formatInfo = firstPlayable(videoId, clickTrackingParams, generation)
+
+                synchronized(selectorLock) {
+                    if (generation != formatGeneration.get()) return null
+                    mIsUnplayable = formatInfo?.isUnplayable ?: true
+                    setCachedFormatInfo(formatInfo, clickTrackingParams, generation)
+                    return formatInfo
+                }"""),
+            ("""    fun invalidateCache() {
+        mCachedFormatInfo = null
+    }""",
+             """    fun invalidateCache() = synchronized(selectorLock) {
+        formatGeneration.incrementAndGet()
+        mCachedFormatInfo = null
+    }"""),
+            ("""    private var mActualClient: Pair<AppClient, ProviderType>? = null
+    private var mNextClient: Pair<AppClient, ProviderType>? = null
+    private var mIsUnplayable: Boolean = false""",
+             """    @Volatile private var mActualClient: Pair<AppClient, ProviderType>? = null
+    @Volatile private var mNextClient: Pair<AppClient, ProviderType>? = null
+    @Volatile private var mIsUnplayable: Boolean = false"""),
+            ("""    private fun firstPlayable(videoId: String, clickTrackingParams: String?): MediaItemFormatInfo? {
+        return firstInfoWith(videoId, clickTrackingParams) { !it.isUnplayable() }
+            ?: firstInfoWith(videoId, clickTrackingParams) { it.urlFormats != null } // fallback to regular formats (480p)
+            ?: firstInfoWith(videoId, clickTrackingParams) { true } // fallback to error result
+    }""",
+             """    private fun firstPlayable(videoId: String, clickTrackingParams: String?, generation: Long): MediaItemFormatInfo? {
+        return firstInfoWith(videoId, clickTrackingParams, generation) { !it.isUnplayable() }
+            ?: firstInfoWith(videoId, clickTrackingParams, generation) { it.urlFormats != null } // fallback to regular formats (480p)
+            ?: firstInfoWith(videoId, clickTrackingParams, generation) { true } // fallback to error result
+    }"""),
+            ("    private fun firstInfoWith(videoId: String, clickTrackingParams: String?, infoTester:",
+             "    private fun firstInfoWith(videoId: String, clickTrackingParams: String?, generation: Long, infoTester:"),
+            ("""        do {
+            // NOTE: History fix. CPN should be unique per each /player fetch""",
+             """        do {
+            if (generation != formatGeneration.get()) return null
+            // NOTE: History fix. CPN should be unique per each /player fetch"""),
+            ("""            if (result != null && infoTester(result)) {
+                persistRecentTypeIfNeeded(nextClient, result)""",
+             """            if (generation != formatGeneration.get()) return null
+            if (result != null && infoTester(result)) {
+                persistRecentTypeIfNeeded(nextClient, result, generation)"""),
+            ("""    private fun switchNextClientInt() {
+        mNextClient = Helpers.getNextValue(CLIENT_LIST, mActualClient)
+    }""",
+             """    private fun switchNextClientInt() = synchronized(selectorLock) {
+        mNextClient = Helpers.getNextValue(CLIENT_LIST, mActualClient)
+    }"""),
+            ("""    private fun resetClientInt() {
+        mNextClient = null
+        mActualClient = CLIENT_LIST[0]
+        persistClient()
+    }""",
+             """    private fun resetClientInt() = synchronized(selectorLock) {
+        // Reset and invalidate together, including calls not preceded by invalidateCache().
+        formatGeneration.incrementAndGet()
+        mCachedFormatInfo = null
+        mNextClient = null
+        mActualClient = CLIENT_LIST[0]
+        persistClient()
+    }"""),
+            ("""    private fun persistRecentTypeIfNeeded(client: Pair<AppClient, ProviderType>, videoInfo: MediaItemFormatInfo?) {
+        if (videoInfo == null || videoInfo.isUnplayable() || client == mActualClient) {
+            return
+        }
+
+        mActualClient = client
+        persistClient()
+    }""",
+             """    private fun persistRecentTypeIfNeeded(client: Pair<AppClient, ProviderType>, videoInfo: MediaItemFormatInfo?, generation: Long) {
+        if (videoInfo == null || videoInfo.isUnplayable()) return
+        synchronized(selectorLock) {
+            if (generation != formatGeneration.get()) return
+            // The upstream scan may have succeeded on a later client. Reuse that
+            // client instead of starting the next request at the same failed one.
+            mNextClient = client
+            if (client != mActualClient) {
+                mActualClient = client
+                persistClient()
+            }
+        }
+    }"""),
             ("        return mCachedFormatInfo?.takeIf { videoId != null && it.getVideoId() == videoId && it.isCacheActual() }",
              """        val cached = mCachedFormatInfo ?: return null
         return cached.info.takeIf {
@@ -1436,7 +1537,7 @@ def patch_format_client_restoration(msc: Path, check: bool) -> list[Path]:
              "        formatInfo.setClickTrackingParams(clickTrackingParams)\n        mCachedFormatInfo = CachedFormat(generation, formatInfo)"),
             ("    @JvmStatic\n    fun switchNextClient(force: Boolean) {",
              """    @JvmStatic
-    fun restoreSavedClient(ordinal: Int): Boolean = synchronized(lock) {
+    fun restoreSavedClient(ordinal: Int): Boolean = synchronized(selectorLock) {
         if (mActualClient != null || mNextClient != null) return@synchronized false
         val saved = CLIENT_LIST.firstOrNull { it.first.ordinal == ordinal } ?: return@synchronized false
         mActualClient = saved

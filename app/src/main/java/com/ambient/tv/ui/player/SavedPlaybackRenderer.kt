@@ -57,13 +57,23 @@ internal fun preferredYouTubePlaybackRenderer(
     context: android.content.Context,
     globalDefault: String,
     metadata: PlaybackMetadata,
-): String = preferredSourcePlaybackRenderer(
-    source = "youtube",
-    globalDefault = globalDefault,
-    title = TitleVideoSettingsStore.load(context, metadata),
-    // The global pseudo-profile is not an explicit width profile.
-    resolution = ResolutionVideoProfileStore.matchedKey(context, metadata)
-        ?.let { ResolutionVideoProfileStore.load(context, metadata) },
-    mpvAvailable = com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable,
-    isTrailer = metadata.isTrailer,
-)
+): String {
+    // Read one profile snapshot instead of matching a key, then loading preferences again.
+    val widthProfile = if (metadata.isTrailer || !metadata.hasVideo) null else
+        com.ambient.tv.data.local.resolutionProfileFor(
+            videoImagePreferences(context).resolutionVideoProfiles,
+            ResolutionVideoProfileStore.key(metadata)?.removePrefix("live:"),
+            metadata.isLive,
+        )
+    val requested = preferredSourcePlaybackRenderer(
+        source = "youtube",
+        globalDefault = globalDefault,
+        title = TitleVideoSettingsStore.load(context, metadata),
+        resolution = widthProfile,
+        // Resolve the intended key first. Explicit Media3/VLC does not need to load libmpv.
+        mpvAvailable = true,
+        isTrailer = metadata.isTrailer,
+    )
+    return if (requested == "mpv" && !com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable)
+        "media3" else requested
+}

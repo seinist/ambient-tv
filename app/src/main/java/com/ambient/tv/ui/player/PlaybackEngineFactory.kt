@@ -79,6 +79,11 @@ object PlaybackEngineFactory {
             .build()
     }
 
+    /** Initialize only the selected HTTP transport. No request, decoder or audio output is opened. */
+    internal fun warmupYouTubeTransport(context: Context, engine: String) {
+        media3HttpDataSourceFactory(context.applicationContext, engine) { streamingHttpClient }
+    }
+
     fun create(
         context: Context,
         streamUrl: String,
@@ -197,7 +202,7 @@ object PlaybackEngineFactory {
                 .build()
 
             val networkEngine = streamTuning?.networkEngine
-            val httpDataSourceFactory = media3HttpDataSourceFactory(context, networkEngine, streamingHttpClient)
+            val httpDataSourceFactory = media3HttpDataSourceFactory(context, networkEngine) { streamingHttpClient }
                 .setDefaultRequestProperties(streamHeaders)
             // Apply one shared renewal policy to every HTTP engine, outside the
             // transport, so failed opens are closed before a bounded retry.
@@ -422,9 +427,9 @@ internal fun media3TunedBuffer(key: String): Media3TunedBuffer = when (key) {
 private fun media3HttpDataSourceFactory(
     context: Context,
     engine: String?,
-    okHttpClient: okhttp3.OkHttpClient,
+    okHttpClient: () -> okhttp3.OkHttpClient,
 ): androidx.media3.datasource.HttpDataSource.Factory {
-    val okHttp = { OkHttpDataSource.Factory(okHttpClient) }
+    val okHttp = { OkHttpDataSource.Factory(okHttpClient()) }
     return when (engine) {
         MEDIA3_NETWORK_CRONET -> cronetEngine(context)
             ?.let { androidx.media3.datasource.cronet.CronetDataSource.Factory(it, cronetExecutor) }
