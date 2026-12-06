@@ -225,6 +225,12 @@ fi
 ffmpeg_commit="$(sed -n 's/^FFMPEG_COMMIT=//p' "$ROOT/gradle/external-versions.properties")"
 [[ "$ffmpeg_commit" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid FFmpeg commit' >&2; exit 1; }
 sed -i "s/^FFMPEG_HASH=.*/FFMPEG_HASH=$ffmpeg_commit/" "$JNI/vlc/contrib/src/ffmpeg/rules.mak"
+# download_git fetches release/<major.minor>; derive it from the pinned tag (n9.1 -> 9.1, rev 0).
+ffmpeg_ref="$(sed -n 's/^FFMPEG_REF=//p' "$ROOT/gradle/external-versions.properties")"
+[[ "$ffmpeg_ref" =~ ^n([0-9]+\.[0-9]+)(\.([0-9]+))?$ ]] || { echo "Invalid FFmpeg ref: $ffmpeg_ref" >&2; exit 1; }
+sed -i -e "s/^FFMPEG_MAJVERSION := .*/FFMPEG_MAJVERSION := ${BASH_REMATCH[1]}/" \
+       -e "s/^FFMPEG_REVISION := .*/FFMPEG_REVISION := ${BASH_REMATCH[3]:-0}/" \
+       "$JNI/vlc/contrib/src/ffmpeg/rules.mak"
 # Both renderers use exactly the same pinned upstream optimization.
 cp "$ROOT/native/ambientmpv/patches/ffmpeg-image-copy-packed.patch" "$JNI/vlc/contrib/src/ffmpeg/ambient-image-copy-packed.patch"
 python3 - "$JNI/vlc/contrib/src/ffmpeg/rules.mak" <<'PY'
