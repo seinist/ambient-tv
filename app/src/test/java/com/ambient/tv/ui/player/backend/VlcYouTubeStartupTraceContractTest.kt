@@ -29,10 +29,12 @@ class VlcYouTubeStartupTraceContractTest {
         val guard = sample.substring(0, read)
         for (required in listOf("startupPictureReported", "traceNs != startupTraceNs",
             "BackgroundPlaybackSession.owns(this)", "released", "audioOnly", "ended", "errorMessage != null",
-            "nativeMediaOpened", "openingOrRestarting", "dvPrimeActive", "svpPreparing",
+            "nativeMediaOpened", "openingOrRestarting", "dvPrimeActive", "hdrSceneHold.active",
             "frameDropSamples.buffering", "attachedView?.holder?.surface?.isValid != true")) {
             assertTrue(required, guard.contains(required))
         }
+        // Main may remove the specialized SVP flag; the shared priming gate is authoritative.
+        assertFalse(guard.contains("svpPreparing"))
         assertTrue(sample.contains("displayed == null || displayed <= 0"))
         assertTrue(sample.contains("startupPictureReported = true"))
         assertTrue(sample.contains("\"first_picture_observed\""))
