@@ -1,6 +1,13 @@
 package com.ambient.tv.romm
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -36,8 +43,25 @@ internal suspend fun checkRommRequestCurrent() {
     context[RommRequestOwner]?.check?.invoke()
 }
 
-internal suspend fun <T> withRommRequestOwner(check: () -> Unit, block: suspend () -> T): T =
-    withContext(RommRequestOwner(check)) {
-        checkRommRequestCurrent()
-        block().also { checkRommRequestCurrent() }
+internal suspend fun <T> withRommRequestOwner(
+    revision: Long, changes: StateFlow<Long>, check: () -> Unit, block: suspend () -> T,
+): T = withContext(RommRequestOwner(check)) {
+    checkRommRequestCurrent()
+    coroutineScope {
+        val work = async(start = CoroutineStart.LAZY) {
+            checkRommRequestCurrent()
+            block().also { checkRommRequestCurrent() }
+        }
+        // One transient subscription per operation, no polling. Retiring the account
+        // releases a blocked exchange through the structured HTTP cancellation hook.
+        val retirement = launch(start = CoroutineStart.UNDISPATCHED) {
+            changes.first { it != revision }
+            work.cancel(CancellationException("RomM account changed"))
+        }
+        try {
+            work.await()
+        } finally {
+            retirement.cancel()
+        }
     }
+}

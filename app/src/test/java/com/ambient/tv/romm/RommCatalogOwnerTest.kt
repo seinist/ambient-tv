@@ -3,6 +3,10 @@ package com.ambient.tv.romm
 import org.junit.Assert.*
 import org.junit.Test
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -36,11 +40,12 @@ class RommCatalogOwnerTest {
         var epoch = 0L
         val account = Account("a", "secret")
         val owner = checkNotNull(captureRommCatalogOwner({ epoch }, { account }, Account::key))
+        val changes = MutableStateFlow(epoch)
         val check = { if (!owner.isCurrent({ epoch }, { account })) throw CancellationException("retired") }
         var exchanges = 0
         var published = false
         try {
-            withRommRequestOwner(check) {
+            withRommRequestOwner(owner.revision, changes, check) {
                 withContext(Dispatchers.IO) {
                     checkRommRequestCurrent()
                     exchanges++
@@ -57,6 +62,27 @@ class RommCatalogOwnerTest {
         }
         // Independent, unowned setup requests do not inherit retired ownership.
         checkRommRequestCurrent()
+    }
+
+    @Test fun accountRetirementCancelsAlreadySuspendedWork() = runBlocking {
+        val changes = MutableStateFlow(0L)
+        val entered = CompletableDeferred<Unit>()
+        val released = CompletableDeferred<Unit>()
+        val work = async {
+            withRommRequestOwner(0L, changes, {}) {
+                try {
+                    entered.complete(Unit)
+                    awaitCancellation()
+                } finally {
+                    released.complete(Unit)
+                }
+            }
+        }
+        entered.await()
+        changes.value = 1L
+        released.await()
+        work.join()
+        assertTrue(work.isCancelled)
     }
 
     @Test fun serverSwitchClearsOldCatalogAndStatusButSameServerKeepsOfflineData() {

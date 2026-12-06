@@ -116,7 +116,7 @@ class RommLibrary @Inject constructor(
     suspend fun refresh(): RommCatalog {
         val owner = catalogOwner() ?: throw java.io.FileNotFoundException("RomM is not set up")
         val requested = System.currentTimeMillis()
-        return withRommRequestOwner({ requireCurrent(owner) }) {
+        return withRommRequestOwner(owner.revision, accounts.changes, { requireCurrent(owner) }) {
             refreshLock.withLock { refreshLocked(owner, requested) }
         }
     }
@@ -277,7 +277,7 @@ class RommLibrary @Inject constructor(
     }
 
     private suspend fun syncFavorites(owner: RommCatalogOwner<RommAccount>): Unit =
-        withRommRequestOwner({ requireCurrent(owner) }) {
+        withRommRequestOwner(owner.revision, accounts.changes, { requireCurrent(owner) }) {
             favoriteSync.withLock { syncFavoritesLocked(owner) }
         }
 
@@ -359,7 +359,7 @@ class RommLibrary @Inject constructor(
         if (owner == null) return
         scope.launch {
             try {
-                withRommRequestOwner({ requireCurrent(owner) }) { client.markPlayed(owner.account, romId) }
+                withRommRequestOwner(owner.revision, accounts.changes, { requireCurrent(owner) }) { client.markPlayed(owner.account, romId) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
