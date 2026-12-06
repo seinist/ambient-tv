@@ -7,7 +7,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -135,16 +134,18 @@ object BrowseWorkBudget {
     ): T {
         val revision = quietWindow.revisions.value
         val routing = com.ambient.tv.ui.gamepad.GameInputRouting
+        val playback = com.ambient.tv.ui.player.BackgroundPlaybackSession.browseActivity
+        val playbackRevision = playback.value.revision
         val changes = combine(
             quietWindow.revisions,
             routing.gameStartEpoch,
-            com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot
-                .map { it.active }.distinctUntilChanged(),
+            playback,
             sourceChanges,
         ) { _, _, _, _ -> Unit }
         return interruptOptionalBrowseWork(
             changes,
-            current = { quietWindow.revisions.value == revision && idleSince(epoch) && sourceCurrent() },
+            current = { quietWindow.revisions.value == revision &&
+                playback.value.revision == playbackRevision && idleSince(epoch) && sourceCurrent() },
             cancel = cancel,
             block = block,
         )
@@ -156,7 +157,7 @@ object BrowseWorkBudget {
 
     private fun sessionOwnersClear(): Boolean = !musicPlaying &&
         !com.ambient.tv.ui.gamepad.GameInputRouting.active && !sessions.active &&
-        !com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active
+        !com.ambient.tv.ui.player.BackgroundPlaybackSession.browseActivity.value.busy
 
     private fun idleExceptNavigation(): Boolean = foreground &&
         foregroundRequests.get() == 0 && sessionOwnersClear()
@@ -169,8 +170,8 @@ object BrowseWorkBudget {
         if (exhausted.value || additionalScanLanesAllowed()) return
         quietWindow.awaitAdmission(
             quietMs = 0L,
-            externalChanges = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot
-                .map { it.active }.distinctUntilChanged(),
+            externalChanges = com.ambient.tv.ui.player.BackgroundPlaybackSession.browseActivity
+                .map { it.busy },
             override = exhausted,
             ready = ::sessionOwnersClear,
             additionalDelayMs = pressure::delayMs,
@@ -189,8 +190,8 @@ object BrowseWorkBudget {
         if (idle() || (allowWhenBackground && !foreground)) return
         quietWindow.awaitAdmission(
             quietMs = 1_500L,
-            externalChanges = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot
-                .map { it.active }.distinctUntilChanged(),
+            externalChanges = com.ambient.tv.ui.player.BackgroundPlaybackSession.browseActivity
+                .map { it.busy },
             override = override,
             ready = ::idleExceptNavigation,
             unrestricted = { allowWhenBackground && !foreground },

@@ -2,7 +2,7 @@ package com.ambient.tv.data.browse
 
 import java.io.Closeable
 
-internal enum class BrowseSessionKind { LOCAL_GAME, MOONLIGHT }
+internal enum class BrowseSessionKind { LOCAL_GAME, MOONLIGHT, PLAYBACK_TRANSITION }
 
 /** Native session ownership, independent of UI focus, route or public failure state. */
 internal class BrowseSessionLeases(private val onChanged: () -> Unit) {
