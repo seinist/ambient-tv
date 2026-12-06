@@ -292,6 +292,7 @@ private fun PlayerDropUpSelectorImpl(
                 .heightIn(min = 48.dp)
                 .then(if (compactFooter) Modifier.semantics { contentDescription = "$label: $value" } else Modifier)
                 .focusRequester(triggerFocus)
+                .panelContentReturn()
                 .focusProperties { canFocus = enabled }
                 .onFocusChanged {
                     focused = it.hasFocus
@@ -459,7 +460,14 @@ private fun SelectorListPopup(
         ReportPlayerPanelPopupWindow()
         // The independent UI dialog preserves the theme scale and can recover to native pixels.
         val popupDensity = if (embeddedUi) LocalDensity.current else density
-        CompositionLocalProvider(LocalDensity provides popupDensity, LocalPlayerPanelNavigation provides panelNavigation) {
+        CompositionLocalProvider(
+            LocalDensity provides popupDensity,
+            LocalPlayerPanelNavigation provides panelNavigation,
+            // A selector window must never inherit the underlying panel's footer or page actions.
+            LocalScrollListActionFocus provides null,
+            LocalScrollListActions provides null,
+            LocalRightPanelReturnFocus provides null,
+        ) {
             LaunchedEffect(optionKeys) {
                 scroll.scrollToItem(rowIndices.getOrElse(initialIndex) { 0 }.coerceAtLeast(0))
                 repeat(12) {
@@ -527,7 +535,8 @@ private fun SelectorListPopup(
                 if (scroll.canScrollForward || scroll.canScrollBackward) {
                     Box(Modifier.matchParentSize().padding(top = 6.dp, end = 3.dp, bottom = 6.dp),
                         contentAlignment = Alignment.CenterEnd) {
-                        OverlayLazyScrollbar(scroll, Modifier.fillMaxHeight().focusRequester(barFocus), contentFocus = scrollbarContentFocus)
+                        OverlayLazyScrollbar(scroll, Modifier.fillMaxHeight().focusRequester(barFocus),
+                            contentFocus = scrollbarContentFocus, allowRightExit = false)
                     }
                 }
             }

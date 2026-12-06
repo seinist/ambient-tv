@@ -883,7 +883,7 @@ fun PlayerIconButton(
     val click: () -> Unit = { if (enabled && barInteractive) { navigation?.fromOrigin(originKey, root = true, onClick) ?: onClick() } }
     val longClick = onLongClick?.let { action -> { if (enabled && barInteractive) { navigation?.fromOrigin(originKey, root = true, action) ?: action() } } }
     Row(
-        modifier = modifier
+        modifier = modifier.panelContentReturn()
             .then(if (controlFocus != null) Modifier.focusRequester(controlRequester).onFocusChanged {
                 controlFocus.focused(controlKey, controlOwner, it.isFocused)
             } else Modifier)

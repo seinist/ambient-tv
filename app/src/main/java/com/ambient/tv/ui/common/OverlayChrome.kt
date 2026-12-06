@@ -119,9 +119,10 @@ private fun DrawScope.drawOverlayScrollbar(scroll: Int, max: Int, topLeft: Offse
 // Input gesture state is not rendered and belongs to the event callbacks.
 private class ScrollbarInputState {
     var horizontalPress: Key? = null
+    var entryViewport: Long? = null
 }
 
-/** Horizontal entry only: Left returns to content, Right reaches adjacent or registered actions. */
+/** Horizontal entry only: Left returns to content; the host chooses the Right-edge policy. */
 @Composable
 private fun InteractiveScrollbar(
     canFocus: Boolean,
@@ -132,6 +133,9 @@ private fun InteractiveScrollbar(
     scrollState: ScrollableState,
     viewportSize: () -> Float,
     reverseLayout: () -> Boolean = { false },
+    allowRightExit: Boolean = true,
+    viewportKey: (() -> Long)? = null,
+    restoreContent: ((unchangedViewport: Boolean) -> Boolean)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val input = remember { ScrollbarInputState() }
@@ -167,8 +171,10 @@ private fun InteractiveScrollbar(
         }
         .focusGroup()
         .onFocusChanged {
+            if (it.isFocused && !focused) input.entryViewport = viewportKey?.invoke()
             focused = it.isFocused
             if (!it.isFocused) {
+                input.entryViewport = null
                 input.horizontalPress = null
                 scrolling.stop()
             }
@@ -178,26 +184,38 @@ private fun InteractiveScrollbar(
             // focus, so its release cannot accidentally close the newly focused option.
             if (event.key == Key.DirectionLeft) {
                 if (event.type == KeyEventType.KeyDown) {
-                    input.horizontalPress = event.key
+                    // A held repeat may have entered the bar from a content row. Only a
+                    // fresh press owns the following release and may leave the scrollbar.
+                    if (event.nativeKeyEvent.repeatCount == 0) input.horizontalPress = event.key
                     scrolling.stop()
                 }
                 if (event.type == KeyEventType.KeyUp && input.horizontalPress == event.key) {
                     input.horizontalPress = null
-                    if (contentFocus == null || !runCatching {
+                    if (event.nativeKeyEvent.isCanceled) return@onPreviewKeyEvent true
+                    val unchanged = input.entryViewport?.let { it == viewportKey?.invoke() } == true
+                    if (restoreContent?.invoke(unchanged) != true &&
+                        (contentFocus == null || !runCatching {
                             contentFocus.requestFocus(FocusDirection.Left)
-                        }.getOrDefault(false)) focusManager.moveFocus(FocusDirection.Left)
+                        }.getOrDefault(false))) focusManager.moveFocus(FocusDirection.Left)
                 }
                 return@onPreviewKeyEvent true
             }
             if (event.key == Key.DirectionRight) {
+                if (!allowRightExit) {
+                    if (event.type == KeyEventType.KeyDown) scrolling.stop()
+                    return@onPreviewKeyEvent true
+                }
                 // The Right-down that entered the bar belongs to the list. Its release
                 // must not immediately skip the bar and continue to the footer.
                 if (event.type == KeyEventType.KeyDown) {
-                    input.horizontalPress = event.key
+                    // A held repeat may have entered the bar from a content row. Only a
+                    // fresh press owns the following release and may leave the scrollbar.
+                    if (event.nativeKeyEvent.repeatCount == 0) input.horizontalPress = event.key
                     scrolling.stop()
                 }
                 if (event.type == KeyEventType.KeyUp && input.horizontalPress == event.key) {
                     input.horizontalPress = null
+                    if (event.nativeKeyEvent.isCanceled) return@onPreviewKeyEvent true
                     // Prefer adjacent controls, then the owning modal footer/page header.
                     // An explicit modal target must never fall through to the page behind it.
                     if (!focusManager.moveFocus(FocusDirection.Right)) {
@@ -215,6 +233,7 @@ private fun InteractiveScrollbar(
             // Vertical input belongs to this scrollbar until the user leaves sideways.
             up = FocusRequester.Cancel
             down = FocusRequester.Cancel
+            if (!allowRightExit) right = FocusRequester.Cancel
         }
         .semantics { contentDescription = scrollbarDescription }
         .focusable(enabled = canFocus && !handheld)
@@ -229,12 +248,15 @@ private fun InteractiveScrollbar(
 }
 
 @Composable
-internal fun OverlayScrollbar(state: ScrollState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null) {
+internal fun OverlayScrollbar(state: ScrollState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null, allowRightExit: Boolean = true, restoreContent: ((Boolean) -> Boolean)? = null) {
     val canFocus by remember(state) { derivedStateOf(structuralEqualityPolicy()) { state.maxValue > 0 } }
     InteractiveScrollbar(
         canFocus, { packScrollGeometry(state.value, state.maxValue) }, modifier, contentFocus, actionsFocus,
         scrollState = state,
         viewportSize = { state.viewportSize.toFloat() },
+        allowRightExit = allowRightExit,
+        viewportKey = if (restoreContent != null) ({ packScrollGeometry(state.value, state.maxValue) }) else null,
+        restoreContent = restoreContent,
     )
 }
 
@@ -292,7 +314,7 @@ private fun LazyListState.estimatedScroll(): Long {
 }
 
 @Composable
-internal fun OverlayLazyScrollbar(state: LazyListState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null) {
+internal fun OverlayLazyScrollbar(state: LazyListState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null, restoreContent: ((Boolean) -> Boolean)? = null, allowRightExit: Boolean = true) {
     val visible by remember(state) { derivedStateOf(structuralEqualityPolicy()) { state.hasScrollbarGeometry() } }
     if (!visible) return
     InteractiveScrollbar(
@@ -300,6 +322,11 @@ internal fun OverlayLazyScrollbar(state: LazyListState, modifier: Modifier = Mod
         scrollState = state,
         viewportSize = { (state.layoutInfo.viewportEndOffset - state.layoutInfo.viewportStartOffset).toFloat() },
         reverseLayout = { state.layoutInfo.reverseLayout },
+        viewportKey = if (restoreContent != null) ({
+            (state.firstVisibleItemIndex.toLong() shl 32) or (state.firstVisibleItemScrollOffset.toLong() and 0xffffffffL)
+        }) else null,
+        restoreContent = restoreContent,
+        allowRightExit = allowRightExit,
     )
 }
 
