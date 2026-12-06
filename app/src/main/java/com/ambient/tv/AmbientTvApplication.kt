@@ -16,6 +16,7 @@ import javax.inject.Inject
 import javax.inject.Provider
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.di.SharedOkHttp
+import com.ambient.tv.diagnostics.StartupTrace
 import com.ambient.tv.network.MediaImageAuthInterceptor
 import com.ambient.tv.network.MediaArtworkDiskCacheInterceptor
 import com.ambient.tv.spotify.SpotifyRepository
@@ -37,8 +38,10 @@ fun backdropImageLoader(context: Context): coil3.ImageLoader =
 
 @HiltAndroidApp
 class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
-    override fun attachBaseContext(base: Context) {
+    override fun attachBaseContext(base: Context) = StartupTrace.section("startup: application attach") {
         super.attachBaseContext(UiLocaleContext.wrap(base))
+        // Providers and Hilt can construct storage clients before Application.onCreate.
+        StartupTrace.section("startup: app storage") { com.ambient.tv.data.local.AppStorage.init(base) }
     }
 
     @Inject lateinit var onlineServiceAvailability: com.ambient.tv.data.browse.OnlineServiceAvailability
@@ -52,11 +55,13 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
     @Inject lateinit var resumeConnectivityMonitor: ResumeConnectivityMonitor
     @Inject lateinit var dlnaRenderer: com.ambient.tv.renderer.DlnaRenderer
     @Inject lateinit var youTubeTvLink: com.ambient.tv.youtube.YouTubeTvLink
-    @Inject lateinit var mediaImageAuthInterceptor: MediaImageAuthInterceptor
-    @Inject lateinit var mediaArtworkDiskCacheInterceptor: MediaArtworkDiskCacheInterceptor
-    @Inject lateinit var mediaArtworkRefresh: com.ambient.tv.network.MediaArtworkRefresh
-    @Inject lateinit var mediaArtworkNetworkAccess: com.ambient.tv.network.MediaArtworkNetworkAccess
-    @Inject lateinit var mediaArtworkNetworkInterceptor: com.ambient.tv.network.MediaArtworkNetworkInterceptor
+    @Inject lateinit var mediaImageAuthInterceptor: Provider<MediaImageAuthInterceptor>
+    @Inject lateinit var mediaArtworkDiskCacheInterceptor: Provider<MediaArtworkDiskCacheInterceptor>
+    @Inject lateinit var mediaArtworkRefreshProvider: Provider<com.ambient.tv.network.MediaArtworkRefresh>
+    val mediaArtworkRefresh get() = mediaArtworkRefreshProvider.get()
+    @Inject lateinit var mediaArtworkNetworkAccessProvider: Provider<com.ambient.tv.network.MediaArtworkNetworkAccess>
+    val mediaArtworkNetworkAccess get() = mediaArtworkNetworkAccessProvider.get()
+    @Inject lateinit var mediaArtworkNetworkInterceptor: Provider<com.ambient.tv.network.MediaArtworkNetworkInterceptor>
     @Inject lateinit var performanceProfileResolver: PerformanceProfileResolver
     @Inject lateinit var gameLibraryWork: Provider<com.ambient.tv.ui.games.GameLibraryWork>
     @Inject lateinit var gamePackageUpdates: Provider<com.ambient.tv.games.GamePackageUpdates>
@@ -82,7 +87,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         OkHttpClient.Builder()
             .connectionPool(sharedConnectionPool)
             .dispatcher(sharedDispatcher)
-            .addInterceptor(mediaImageAuthInterceptor)
+            .addInterceptor(mediaImageAuthInterceptor.get())
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             // Artwork tokens stay on their server even when it redirects elsewhere.
@@ -135,8 +140,8 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
             .allowRgb565(lowRam || performanceProfileResolver.current().constrainImageDecodeSize)
             .components {
                 // Coil 3 has no built-in network loading; the shared client keeps auth headers.
-                add(mediaArtworkNetworkInterceptor)
-                add(mediaArtworkDiskCacheInterceptor)
+                add(mediaArtworkNetworkInterceptor.get())
+                add(mediaArtworkDiskCacheInterceptor.get())
                 add(OkHttpNetworkFetcherFactory(callFactory = { imageClient }))
                 add(com.ambient.tv.data.photos.FileImageKeyer())
                 add(com.ambient.tv.data.photos.FileImageFetcher.Factory { filesPhotoSource.get() })
@@ -191,11 +196,8 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
     /** Decode format and effects only; the cache budgets above do not follow this classification. */
     private fun isLowRamDevice(): Boolean = systemLowRamDevice() || performanceProfileResolver.isLowEndDevice()
 
-    override fun onCreate() {
-        super.onCreate()
-        // Resolve the data folder (internal or external drive) and move/adopt the data before
-        // anything opens a database or the image cache.
-        com.ambient.tv.data.local.AppStorage.init(this)
+    override fun onCreate() = StartupTrace.section("startup: application create") {
+        StartupTrace.section("startup: application injection") { super.onCreate() }
         com.ambient.tv.data.local.StorageVolumeWatcher.register(this)
         // Clean private abandoned two-pass media after process death. The
         // directory lock prevents another live process losing its source.
@@ -207,6 +209,10 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         }
         // Optional file log for release builds; plants its own Timber tree (Settings → Diagnostics).
         com.ambient.tv.diagnostics.DiagnosticLog.init(this, preferences.diagnosticLogEnabled)
+        // Storage resolves in attachBaseContext, before any tree exists; report its outcome now.
+        com.ambient.tv.data.local.AppStorage.drainStartupNotes().forEach { (priority, message) ->
+            Timber.tag("storage").log(priority, "%s", message)
+        }
         // Main-thread hangs (e.g. while a game stops) are logged with the main thread's stack.
         com.ambient.tv.diagnostics.MainThreadStallWatchdog.start()
         // Device benchmarking from adb; registered only in LOGCAT_DIAGNOSTICS builds.
@@ -234,7 +240,11 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         }
         onlineServiceAvailability.start()
         resumeConnectivityMonitor.start()
-        if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable) moonlightPreloader.get().start()
+        if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable) {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                moonlightPreloader.get().start()
+            }
+        }
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             awaitStartupGuideAdmission(
                 configurationChanges = preferences.tvheadendConfigurationChanges(),

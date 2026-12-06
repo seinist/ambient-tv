@@ -9,6 +9,8 @@ import com.ambient.tv.util.suspendResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.ensureActive
+import com.ambient.tv.diagnostics.StartupTrace
 import kotlinx.coroutines.withContext
 import com.ambient.tv.data.browse.BrowseDiskStore
 import com.ambient.tv.data.browse.BrowseSnapshot
@@ -30,6 +32,9 @@ open class PlexMediaCache @Inject constructor() {
     private var scopeKey: (() -> String)? = null
     @Volatile private var activeScope: String? = null
     @Volatile private var restored = false
+    @Volatile private var homeRestoredFor: Int? = null
+    private val restoredKeys = mutableSetOf<String>()
+    @Volatile private var homeDisplayItems: Map<String, MediaItem> = emptyMap()
     private val restoreLock = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -46,26 +51,52 @@ open class PlexMediaCache @Inject constructor() {
         clearMemory()
         activeScope = next
         restored = false
+        homeRestoredFor = null
+        restoredKeys.clear()
         old?.let { disk?.remove(it) }
     }
 
     suspend fun restore() = withContext(Dispatchers.IO) { restoreInternal() }
 
-    private suspend fun restoreInternal() {
+    suspend fun restoreLibraryHeaders() = withContext(Dispatchers.IO) {
+        restoreInternal(keys = setOf("libraries"))
+    }
+
+    suspend fun restoreHome(previewLimit: Int) = withContext(Dispatchers.IO) {
+        restoreInternal(previewLimit = previewLimit)
+    }
+
+    private suspend fun restoreInternal(previewLimit: Int? = null, keys: Set<String>? = null) {
         syncScope()
-        if (restored) return
+        if (restored || previewLimit != null && homeRestoredFor == previewLimit) return
         restoreLock.withLock {
             syncScope()
-            if (restored) return@withLock
+            if (restored || previewLimit != null && homeRestoredFor == previewLimit) return@withLock
             val source = activeScope ?: return@withLock
             val expected = generation
-            val records = disk?.read(source).orEmpty()
-            val decoded = withContext(Dispatchers.IO) {
-                records.mapNotNull { (key, value) -> runCatching { key to json.decodeFromString<BrowseSnapshot>(value) }.getOrNull() }
+            val wanted = keys?.let { synchronized(this) { it - restoredKeys } }
+            if (wanted?.isEmpty() == true) return@withLock
+            val records = StartupTrace.span("startup: media cache disk read") {
+                when {
+                    previewLimit != null -> disk?.readMatching(source, setOf("libraries", "ondeck"),
+                        listOf("preview:", "hubs:", "similar:")).orEmpty()
+                    wanted != null -> disk?.readKeys(source, wanted).orEmpty()
+                    else -> disk?.read(source).orEmpty()
+                }
+            }
+            val decoded = decodeRecords(records)
+            if (previewLimit != null) {
+                val sections = librarySections?.value ?: decoded["libraries"]?.sections.orEmpty()
+                val fallbackKeys = sections.mapNotNullTo(mutableSetOf()) { section ->
+                    val preview = "${section.key}|addedAt:desc|$previewLimit"
+                    if (!sectionPreviews.containsKey(preview) && "preview:$preview" !in decoded) "section:${section.key}" else null
+                }
+                if (fallbackKeys.isNotEmpty()) decoded.putAll(decodeRecords(disk?.readKeys(source, fallbackKeys).orEmpty()))
             }
             synchronized(this) {
                 syncScope()
                 if (expected != generation || source != activeScope) return@synchronized
+                val homeAliases = if (previewLimit != null) mutableMapOf<String, MediaItem>() else null
                 for ((key, value) in decoded) {
                     // Disk data is usable immediately, but always revalidated after process start.
                     val timed = TimedValue(value.items, 0L)
@@ -79,14 +110,37 @@ open class PlexMediaCache @Inject constructor() {
                         key.startsWith("filtered:") -> filtered.putIfAbsent(key.removePrefix("filtered:"), timed)
                         key.startsWith("hubs:") -> value.hubs?.let { hubs.putIfAbsent(key.removePrefix("hubs:"), TimedValue(it, 0L)) }
                     }
-                    (value.items + value.hubs.orEmpty().flatMap { it.items }).forEach { item ->
-                        item.allRatingKeys.forEach { mergedByRatingKey.putIfAbsent(it, item) }
+                    if (keys == null) {
+                        val aliases = homeAliases ?: mergedByRatingKey
+                        (value.items.asSequence() + value.hubs.orEmpty().asSequence().flatMap { it.items.asSequence() })
+                            .forEach { item -> item.allRatingKeys.forEach { aliases.putIfAbsent(it, item) } }
                     }
                 }
-                restored = true
+                when {
+                    homeAliases != null -> {
+                        homeDisplayItems = homeAliases
+                        homeRestoredFor = previewLimit
+                        restoredKeys.addAll(listOf("libraries", "ondeck"))
+                    }
+                    keys != null -> restoredKeys.addAll(keys)
+                    else -> {
+                        homeDisplayItems = emptyMap()
+                        restored = true
+                    }
+                }
             }
         }
     }
+
+    private suspend fun decodeRecords(records: Map<String, String>): MutableMap<String, BrowseSnapshot> =
+        StartupTrace.section("startup: media cache decode") {
+            val decoded = linkedMapOf<String, BrowseSnapshot>()
+            for ((key, raw) in records) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                runCatching { json.decodeFromString<BrowseSnapshot>(raw) }.getOrNull()?.let { decoded[key] = it }
+            }
+            decoded
+        }
 
     private fun persist(key: String, snapshot: BrowseSnapshot) {
         val source = activeScope ?: return
@@ -110,15 +164,18 @@ open class PlexMediaCache @Inject constructor() {
     }
 
     /** Invalidation also invalidates in-flight responses, including nested parallel requests. */
-    suspend fun <T> withGeneration(block: suspend CoroutineScope.() -> Result<T>): Result<T> {
+    suspend fun <T> withGeneration(cacheKeys: Set<String>? = null, block: suspend CoroutineScope.() -> Result<T>): Result<T> {
         val foreground = kotlinx.coroutines.currentCoroutineContext()[com.ambient.tv.data.browse.SpeculativeRequest.Key] == null && requestGeneration.get() == null
         if (foreground) {
             com.ambient.tv.data.browse.BrowseWorkBudget.foregroundRequests.incrementAndGet()
             com.ambient.tv.data.browse.BrowseWorkBudget.speculativeJob?.cancel()
         }
         try {
-            restore()
-            val expected = requestGeneration.get() ?: generation
+            val expected = requestGeneration.get() ?: withContext(Dispatchers.IO) {
+                syncScope()
+                generation
+            }
+            if (cacheKeys?.isEmpty() != true) withContext(Dispatchers.IO) { restoreInternal(keys = cacheKeys) }
             return withContext((if (kotlinx.coroutines.currentCoroutineContext()[com.ambient.tv.data.browse.SpeculativeRequest.Key] != null) kotlin.coroutines.EmptyCoroutineContext else Dispatchers.IO) + requestGeneration.asContextElement(expected)) {
                 suspendResult {
                     checkRequestGeneration()
@@ -175,7 +232,7 @@ open class PlexMediaCache @Inject constructor() {
     fun hubs(key: String, maxAgeMs: Long): List<LibraryHub>? =
         run { syncScope(); fresh(hubs, key, maxAgeMs)?.map { it.copy(items = latest(it.items)) } }
     fun genres(sectionKey: String, maxAgeMs: Long): List<Pair<String, String>>? = run { syncScope(); fresh(genres, sectionKey, maxAgeMs) }
-    fun mediaItem(ratingKey: String): MediaItem? = run { syncScope(); mergedByRatingKey[ratingKey] }
+    fun mediaItem(ratingKey: String): MediaItem? = run { syncScope(); mergedByRatingKey[ratingKey] ?: homeDisplayItems[ratingKey] }
 
     @Synchronized
     fun setLibrarySections(value: List<LibrarySection>) {
@@ -277,6 +334,7 @@ open class PlexMediaCache @Inject constructor() {
         hubs.clear()
         genres.clear()
         mergedByRatingKey.clear()
+        homeDisplayItems = emptyMap()
         registeredSincePrune.clear()
         pruneThreshold = MAX_MERGED_KEYS
         resolvedCanonicalKeys.clear()

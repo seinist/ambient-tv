@@ -3,6 +3,10 @@ package com.ambient.tv.data.local
 import android.content.Context
 import android.os.Environment
 import android.os.storage.StorageManager
+import android.util.Log
+import android.util.AtomicFile
+import com.ambient.tv.util.runBestEffort
+import java.io.IOException
 import java.io.File
 import timber.log.Timber
 
@@ -33,7 +37,7 @@ enum class StorageGroup(val key: String) {
  * Android deletes with the app.
  *
  * The choice applies at the next start, before anything opens a database: [init] runs first in
- * Application.onCreate, moves or adopts the databases and fixes the paths for the process. A
+ * Application.attachBaseContext, moves or adopts the databases and fixes the paths for the process. A
  * missing drive means a session from internal storage that leaves the drive's data untouched.
  *
  * Always internal: game cover images (absolute paths and hard links that FAT/exFAT do not
@@ -100,50 +104,113 @@ object AppStorage {
     @androidx.annotation.VisibleForTesting
     internal fun resetForTest() {
         initialized = false; root = null; groups = emptySet(); externalMissing = false; activeLocation = INTERNAL
+        drainStartupNotes()
     }
+
+    /** [init] runs before any log tree is planted; the Application logs these once it has one. */
+    private val startupNotes = mutableListOf<Pair<Int, String>>()
+
+    private fun note(priority: Int, message: String) {
+        synchronized(startupNotes) { startupNotes += priority to message }
+        Timber.tag("storage").log(priority, "%s", message)
+    }
+
+    /** Start-up storage outcomes (priority to message); each is returned once. */
+    fun drainStartupNotes(): List<Pair<Int, String>> =
+        synchronized(startupNotes) { startupNotes.toList().also { startupNotes.clear() } }
 
     // ---- start-up --------------------------------------------------------------------------
 
     /** Resolves the data folder and moves or adopts the data when the choice changed. Call once, first. */
+    fun init(context: Context) = init(context, ::dataRoot)
+
+    @androidx.annotation.VisibleForTesting
     @Synchronized
-    fun init(context: Context) {
+    internal fun init(context: Context, resolveRoot: (Context, String) -> File?) {
         if (initialized) return
-        initialized = true
         val app = context.applicationContext ?: context
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val choice = choice(app)
+        val choice = choice(prefs)
+        val previousRoot = prefs.getString(KEY_ACTIVE_ROOT, null)?.let(::File)
+        val previousGroups = StorageGroup.parse(prefs.getStringSet(KEY_ACTIVE_GROUPS, emptySet()).orEmpty())
+
+        // The default internal session does not enumerate removable drives or write preferences.
+        if (previousRoot == null && previousGroups.isEmpty() && !choice.adoptExisting &&
+            (choice.location == INTERNAL || choice.groups.isEmpty())) {
+            initialized = true
+            return
+        }
+
         val target = if (choice.location == INTERNAL || choice.groups.isEmpty()) null
-            else dataRoot(app, choice.location)
+            else resolveRoot(app, choice.location)
         if (choice.location != INTERNAL && choice.groups.isNotEmpty() && target == null) {
-            // Drive missing: internal storage for this session; the drive's data stays as it is.
             externalMissing = true
-            Timber.tag("storage").w("Chosen drive %s is not mounted; using internal storage", choice.location)
+            initialized = true
+            note(Log.WARN, "Chosen drive ${choice.location} is not mounted; using internal storage")
             return
         }
         val wanted = if (target == null) emptySet() else choice.groups
-        val previousRoot = prefs.getString(KEY_ACTIVE_ROOT, null)?.let(::File)
-        val previousGroups = StorageGroup.parse(prefs.getStringSet(KEY_ACTIVE_GROUPS, emptySet()).orEmpty())
-        val started = System.currentTimeMillis()
-        StorageGroup.entries.forEach { group ->
-            val from = previousRoot?.takeIf { group in previousGroups }
-            val to = target?.takeIf { group in wanted }
-            if (from?.absolutePath == to?.absolutePath) return@forEach
-            runCatching {
-                if (to != null && choice.adoptExisting && hasGroupData(to, group)) adoptGroup(app, group, from)
-                else moveGroup(app, group, from, to)
-            }.onFailure { Timber.tag("storage").w(it, "Storage switch of %s failed; its caches start empty", group) }
+        val wantedLocation = if (target == null) INTERNAL else choice.location
+        if (previousRoot != target || previousGroups != wanted || choice.adoptExisting) {
+            // Copying only reads the source: a drive remounted read-only can still be left.
+            val previousAvailable = previousRoot == null || previousRoot.isDirectory && previousRoot.canRead()
+            if (!previousAvailable) {
+                // Both copies may contain data. Retry the switch when its source drive returns.
+                externalMissing = true
+                initialized = true
+                note(Log.WARN, "Previous data drive is not available; the storage switch waits for it")
+                return
+            }
+            val started = android.os.SystemClock.elapsedRealtime()
+            val moved = runCatching {
+                StorageGroup.entries.forEach { group ->
+                    val from = previousRoot?.takeIf { group in previousGroups }
+                    val to = target?.takeIf { group in wanted }
+                    if (from != to && !(to != null && choice.adoptExisting && hasGroupData(to, group))) {
+                        copyGroup(app, group, from, to)
+                    }
+                }
+                check(prefs.edit()
+                    .putString(KEY_ACTIVE_ROOT, target?.absolutePath)
+                    .putStringSet(KEY_ACTIVE_GROUPS, wanted.map { it.key }.toSet())
+                    .putBoolean(KEY_ADOPT, false)
+                    .commit()) { "Could not commit the storage switch" }
+            }.onFailure { note(Log.WARN, "Storage switch failed (${it.javaClass.simpleName}); using the previous data") }
+            if (moved.isFailure) {
+                if (previousRoot != null && !previousRoot.canWrite()) {
+                    // A read-only source cannot host the session; it stays intact for the next attempt.
+                    externalMissing = true
+                    initialized = true
+                    return
+                }
+                root = previousRoot
+                groups = previousGroups
+                activeLocation = if (previousRoot == null) INTERNAL else
+                    locations(app).firstOrNull { location ->
+                        location.mount?.let { previousRoot.toPath().startsWith(it.toPath()) } == true
+                    }?.id ?: choice.location
+                initialized = true
+                return
+            }
+            // Source files remain available until every target and the preference commit succeed.
+            // A process death before cleanup leaves a duplicate, which the next switch replaces.
+            StorageGroup.entries.forEach { group ->
+                val from = previousRoot?.takeIf { group in previousGroups }
+                val to = target?.takeIf { group in wanted }
+                if (from != to) deleteOldGroup(app, group, from)
+            }
+            note(Log.INFO, "Data moved to ${if (target == null) "internal storage" else "drive"} " +
+                "(${wanted.joinToString { it.key }}) in ${android.os.SystemClock.elapsedRealtime() - started} ms")
+        } else if (target != null) {
+            note(Log.INFO, "Data on drive (${wanted.joinToString { it.key }})")
         }
         root = target
         groups = wanted
-        activeLocation = if (target == null) INTERNAL else choice.location
-        target?.let { writeMarker(it, wanted) }
-        prefs.edit()
-            .putString(KEY_ACTIVE_ROOT, target?.absolutePath)
-            .putStringSet(KEY_ACTIVE_GROUPS, wanted.map { it.key }.toSet())
-            .putBoolean(KEY_ADOPT, false)
-            .commit()
-        Timber.tag("storage").i("Data: %s %s (%d ms)", if (target == null) "internal" else "drive",
-            wanted.joinToString { it.key }, System.currentTimeMillis() - started)
+        activeLocation = wantedLocation
+        // Settings exposes the marker mtime as the drive's last use, including unchanged starts.
+        // The synced write is metadata only and stays off the first frame.
+        target?.let { writeMarkerLater(it, wanted) }
+        initialized = true
     }
 
     // ---- paths used by the stores ----------------------------------------------------------
@@ -183,14 +250,14 @@ object AppStorage {
 
     // ---- choice and drives -----------------------------------------------------------------
 
-    fun choice(context: Context): Choice {
-        val prefs = (context.applicationContext ?: context).getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return Choice(
-            prefs.getString(KEY_LOCATION, INTERNAL) ?: INTERNAL,
-            StorageGroup.parse(prefs.getStringSet(KEY_GROUPS, setOf(StorageGroup.CACHES.key, StorageGroup.GAMES.key)).orEmpty()),
-            prefs.getBoolean(KEY_ADOPT, false),
-        )
-    }
+    fun choice(context: Context): Choice =
+        choice((context.applicationContext ?: context).getSharedPreferences(PREFS, Context.MODE_PRIVATE))
+
+    private fun choice(prefs: android.content.SharedPreferences): Choice = Choice(
+        prefs.getString(KEY_LOCATION, INTERNAL) ?: INTERNAL,
+        StorageGroup.parse(prefs.getStringSet(KEY_GROUPS, setOf(StorageGroup.CACHES.key, StorageGroup.GAMES.key)).orEmpty()),
+        prefs.getBoolean(KEY_ADOPT, false),
+    )
 
     /** Stores the choice for the next start; [Choice.adoptExisting] takes up the data already on the drive. */
     fun choose(context: Context, choice: Choice) {
@@ -270,36 +337,51 @@ object AppStorage {
     private fun hasGroupData(root: File, group: StorageGroup): Boolean =
         databasesByGroup[group].orEmpty().any { File(root, "databases/$it").isFile }
 
-    /** The drive's data wins: the old copies are only removed. */
-    private fun adoptGroup(context: Context, group: StorageGroup, from: File?) {
-        databasesByGroup[group].orEmpty().forEach { name -> sidecars(dbFile(context, from, name)).forEach { it.delete() } }
-        deleteLater(cachesByGroup[group].orEmpty().map { cacheFolder(context, from, it) })
-        Timber.tag("storage").i("Adopted %s from the drive", group.key)
-    }
-
-    /** Databases move (nothing has opened them yet); caches start empty and rebuild. */
-    private fun moveGroup(context: Context, group: StorageGroup, from: File?, to: File?) {
+    /** Stage each database and its recovery files while the original is still intact. */
+    private fun copyGroup(context: Context, group: StorageGroup, from: File?, to: File?) {
         databasesByGroup[group].orEmpty().forEach { name ->
             val source = dbFile(context, from, name)
             val target = dbFile(context, to, name)
-            sidecars(target).forEach { it.delete() }
-            if (!source.isFile) return@forEach
-            target.parentFile?.mkdirs()
-            val moved = sidecars(source).filter { it.isFile }.all { file ->
-                val dest = File(target.parentFile, file.name)
-                file.renameTo(dest) || runCatching { file.copyTo(dest, overwrite = true); true }.getOrDefault(false)
+            val parent = checkNotNull(target.parentFile)
+            val staging = File(parent, ".$name.migration")
+            if (!staging.deleteRecursively()) throw IOException("Could not clear storage migration staging")
+            if (source.isFile) {
+                if (!staging.mkdirs()) throw IOException("Could not stage storage migration")
+                sidecars(source).filter(File::isFile).forEach { file ->
+                    file.inputStream().use { input ->
+                        File(staging, file.name).outputStream().use { output ->
+                            input.copyTo(output)
+                            output.fd.sync()
+                        }
+                    }
+                }
             }
-            // Never half a database: a failed copy starts empty and rebuilds.
-            if (!moved) sidecars(target).forEach { it.delete() }
-            sidecars(source).forEach { it.delete() }
+            sidecars(target).forEach { file ->
+                if (file.exists() && !file.delete()) throw IOException("Could not replace the old database")
+                val staged = File(staging, file.name)
+                if (staged.isFile && !staged.renameTo(file)) throw IOException("Could not install staged database")
+            }
+            staging.delete()
         }
+    }
+
+    private fun deleteOldGroup(context: Context, group: StorageGroup, from: File?) {
+        databasesByGroup[group].orEmpty().forEach { name -> sidecars(dbFile(context, from, name)).forEach { it.delete() } }
         deleteLater(cachesByGroup[group].orEmpty().map { cacheFolder(context, from, it) })
     }
 
     /** Old copies can be large: removed after the start, off the main thread. */
     private fun deleteLater(folders: List<File>) {
         if (folders.isEmpty()) return
-        Thread({ folders.forEach { runCatching { it.deleteRecursively() } } }, "storage-cleanup").apply {
+        Thread({ folders.forEach { runBestEffort { it.deleteRecursively() } } }, "storage-cleanup").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+            start()
+        }
+    }
+
+    private fun writeMarkerLater(root: File, groups: Set<StorageGroup>) {
+        Thread({ writeMarker(root, groups) }, "storage-marker").apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY
             start()
@@ -307,8 +389,16 @@ object AppStorage {
     }
 
     private fun writeMarker(root: File, groups: Set<StorageGroup>) {
-        runCatching {
-            File(root, MARKER).writeText("""{"version":1,"groups":[${groups.joinToString { "\"${it.key}\"" }}],"updated":${System.currentTimeMillis()}}""")
+        val marker = AtomicFile(File(root, MARKER))
+        runBestEffort {
+            val stream = marker.startWrite()
+            try {
+                stream.write("""{"version":1,"groups":[${groups.joinToString { "\"${it.key}\"" }}],"updated":${System.currentTimeMillis()}}""".toByteArray())
+                marker.finishWrite(stream)
+            } catch (error: Throwable) {
+                marker.failWrite(stream)
+                throw error
+            }
         }
     }
 

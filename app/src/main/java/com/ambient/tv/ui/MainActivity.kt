@@ -1,5 +1,7 @@
 package com.ambient.tv.ui
 
+import androidx.core.view.doOnPreDraw
+import com.ambient.tv.diagnostics.StartupTrace
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -181,6 +183,24 @@ internal fun shouldAutoFocusSidebarAfterContentFailure(hasFocusedBrowseContent: 
 
 @AndroidEntryPoint
 open class MainActivity : ComponentActivity() {
+    private var firstStartupDrawReported = false
+    private var firstStartupInputHandled = false
+    private var shellFrameObserved = false
+    private var startupDrawPending = false
+
+    private fun markStartupUiReady() {
+        if (!startupDrawPending || !ownsBrowseUiSession || isFinishing) return
+        startupDrawPending = false
+        fullyDrawnReporter.removeReporter()
+    }
+
+    override fun reportFullyDrawn() {
+        if (firstStartupDrawReported || !ownsBrowseUiSession || isFinishing) return
+        firstStartupDrawReported = true
+        StartupTrace.event("startup: fully drawn")
+        super.reportFullyDrawn()
+    }
+
 
     private var uiResolutionHost: com.ambient.tv.ui.display.UiRenderResolutionHost? = null
     private val uiRenderBackKeyGate = com.ambient.tv.ui.display.UiRenderBackKeyGate()
@@ -191,32 +211,45 @@ open class MainActivity : ComponentActivity() {
         super.attachBaseContext(UiLocaleContext.wrap(newBase))
     }
 
-    @Inject lateinit var wireGuardRoute: com.ambient.tv.vpn.WireGuardRouteController
-    @Inject lateinit var connectivityOverview: com.ambient.tv.connectivity.ConnectivityOverviewSource
+    @Inject lateinit var wireGuardRouteLazy: dagger.Lazy<com.ambient.tv.vpn.WireGuardRouteController>
+    internal val wireGuardRoute get() = wireGuardRouteLazy.get()
+    @Inject lateinit var connectivityOverviewLazy: dagger.Lazy<com.ambient.tv.connectivity.ConnectivityOverviewSource>
+    private val connectivityOverview get() = connectivityOverviewLazy.get()
     @Inject lateinit var appPreferences: AppPreferences
     @Inject lateinit var performanceProfileResolver: com.ambient.tv.ui.performance.PerformanceProfileResolver
     @Inject lateinit var plexRefreshBus: PlexRefreshBus
-    @Inject lateinit var browseReconnects: com.ambient.tv.data.browse.BrowseReconnects
+    @Inject lateinit var browseReconnectsLazy: dagger.Lazy<com.ambient.tv.data.browse.BrowseReconnects>
+    private val browseReconnects get() = browseReconnectsLazy.get()
     @Inject lateinit var browseDiskStore: dagger.Lazy<com.ambient.tv.data.browse.BrowseDiskStore>
-    @Inject lateinit var tokenStore: TokenStore
-    @Inject lateinit var mediaRepository: MediaRepository
+    @Inject lateinit var tokenStoreLazy: dagger.Lazy<TokenStore>
+    private val tokenStore get() = tokenStoreLazy.get()
+    @Inject lateinit var mediaRepositoryLazy: dagger.Lazy<MediaRepository>
+    private val mediaRepository get() = mediaRepositoryLazy.get()
     @Inject lateinit var radioBrowserRepository: dagger.Lazy<com.ambient.tv.data.radio.RadioBrowserRepository>
-    @Inject lateinit var gameLibraryRepository: com.ambient.tv.games.library.GameLibraryRepository
+    @Inject lateinit var gameLibraryRepositoryLazy: dagger.Lazy<com.ambient.tv.games.library.GameLibraryRepository>
+    private val gameLibraryRepository get() = gameLibraryRepositoryLazy.get()
     @Inject lateinit var gameLibraryWork: javax.inject.Provider<com.ambient.tv.ui.games.GameLibraryWork>
     @Inject lateinit var telegramRepository: dagger.Lazy<com.ambient.tv.data.telegram.TelegramRepository>
     @Inject lateinit var radioPlaybackLauncher: dagger.Lazy<com.ambient.tv.ui.radio.RadioPlaybackLauncher>
     @Inject lateinit var radioPlaybackQueue: com.ambient.tv.ui.radio.RadioPlaybackQueue
-    @Inject lateinit var playbackAvailability: com.ambient.tv.data.browse.PlaybackAvailability
+    @Inject lateinit var playbackAvailabilityLazy: dagger.Lazy<com.ambient.tv.data.browse.PlaybackAvailability>
+    private val playbackAvailability get() = playbackAvailabilityLazy.get()
     @Inject lateinit var dlnaStore: com.ambient.tv.data.dlna.DlnaStore
     @Inject lateinit var liveTvBrowseRegistry: javax.inject.Provider<com.ambient.tv.livetv.LiveTvRegistry>
     @Inject lateinit var photoViewerSession: javax.inject.Provider<com.ambient.tv.data.photos.PhotoViewerSession>
-    @Inject lateinit var spotifyRepository: javax.inject.Provider<com.ambient.tv.spotify.SpotifyRepository>
+    @Inject lateinit var spotifyRepository: javax.inject.Provider<SpotifyRepository>
+    @Inject lateinit var spotifyRuntime: com.ambient.tv.spotify.SpotifyRuntime
     @Inject lateinit var resumeConnectivityMonitor: ResumeConnectivityMonitor
-    @Inject lateinit var connectionNotifications: com.ambient.tv.notifications.ConnectionNotifications
-    @Inject lateinit var launcherOpener: com.ambient.tv.launcher.LauncherOpener
-    @Inject lateinit var appUpdater: com.ambient.tv.update.AppUpdater
-    @Inject lateinit var recordingNotifications: com.ambient.tv.notifications.RecordingNotifications
-    @Inject lateinit var companionManager: com.ambient.tv.companion.CompanionManager
+    @Inject lateinit var connectionNotificationsLazy: dagger.Lazy<com.ambient.tv.notifications.ConnectionNotifications>
+    private val connectionNotifications get() = connectionNotificationsLazy.get()
+    @Inject lateinit var launcherOpenerLazy: dagger.Lazy<com.ambient.tv.launcher.LauncherOpener>
+    private val launcherOpener get() = launcherOpenerLazy.get()
+    @Inject lateinit var appUpdaterLazy: dagger.Lazy<com.ambient.tv.update.AppUpdater>
+    private val appUpdater get() = appUpdaterLazy.get()
+    @Inject lateinit var recordingNotificationsLazy: dagger.Lazy<com.ambient.tv.notifications.RecordingNotifications>
+    private val recordingNotifications get() = recordingNotificationsLazy.get()
+    @Inject lateinit var companionManagerLazy: dagger.Lazy<com.ambient.tv.companion.CompanionManager>
+    val companionManager get() = companionManagerLazy.get()
     @Inject lateinit var companionSettingsRefresh: dagger.Lazy<com.ambient.tv.companion.CompanionSettingsRefresh>
     private var companionIntentPending = true
     @Inject lateinit var uiSoundPlayer: com.ambient.tv.ui.sound.UiSoundPlayer
@@ -362,9 +395,10 @@ open class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (ownsBrowseUiSession) PointerVisibility.start(this, appPreferences.mousePointerHideSeconds)
-        appUpdater.onAppStart()
+        if (!ownsBrowseUiSession) return
+        PointerVisibility.start(this, appPreferences.mousePointerHideSeconds)
         BackgroundPlaybackSession.retryBlockedPlaybackService(this)
+        com.ambient.tv.data.browse.BrowseWorkBudget.beginStartupUi()
         com.ambient.tv.data.browse.BrowseWorkBudget.foreground = true
         if (com.ambient.tv.ui.mobile.isTelevision(this)) com.ambient.tv.companion.CompanionRemoteInput.register(
             window, inputRoot = { uiResolutionHost?.inputRoot },
@@ -382,11 +416,16 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        if (!ownsBrowseUiSession) {
+            super.onStop()
+            return
+        }
         PointerVisibility.stop(this)
         // A stopped Activity outside PiP (or a dismissed PiP window) is real background again.
         if (!isInPictureInPictureMode || isFinishing) com.ambient.tv.ui.player.BackgroundPlaybackGuard.setPictureInPicture(false)
         stopDismissedPipIfFinishing()
         com.ambient.tv.data.browse.BrowseWorkBudget.foreground = false
+        com.ambient.tv.data.browse.BrowseWorkBudget.endStartupUi()
         com.ambient.tv.data.browse.BrowseWorkBudget.interact()
         // Display snapshots (e.g. a deferred YouTube refresh) must reach disk before Android
         // may reclaim the process, also while playback had kept the writer waiting.
@@ -398,7 +437,7 @@ open class MainActivity : ComponentActivity() {
         // background. Active Spotify playback keeps its media FGS/receiver; television keeps the
         // intentional always-available Connect behavior.
         if (!com.ambient.tv.ui.mobile.isTelevision(this)) {
-            runCatching { spotifyRepository.get() }.getOrNull()?.let { spotify ->
+            spotifyRuntime.repository.value?.let { spotify ->
                 if (!spotify.shouldKeepReceiverInBackground) spotify.stop()
             }
         }
@@ -406,12 +445,16 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (!ownsBrowseUiSession) {
+            super.onDestroy()
+            return
+        }
         PointerVisibility.stop(this)
         stopDismissedPipIfFinishing()
         gameInputObserver?.let(com.ambient.tv.ui.gamepad.GameInputRouting::removeObserver)
         gameInputObserver = null
         getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(gamepadDeviceListener)
-        if (ownsBrowseUiSession) browseUiSessionPolicy.destroy(browseUiOwner, isChangingConfigurations)
+        browseUiSessionPolicy.destroy(browseUiOwner, isChangingConfigurations)
         uiResolutionHost?.close()
         uiResolutionHost = null
         super.onDestroy()
@@ -450,6 +493,10 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        if (!ownsBrowseUiSession) {
+            super.onPause()
+            return
+        }
         setScreensaverActive(false)
         screensaverOverlayPresent.value = false
         screensaverInput.reset()
@@ -473,7 +520,11 @@ open class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (ownsBrowseUiSession && launcherStartsFreshUiSession(leftFromRoot, intent.action, intent.categories)) {
+        if (!ownsBrowseUiSession) {
+            forwardUiIntent(intent, com.ambient.tv.ui.mobile.isTelevision(this))
+            return
+        }
+        if (launcherStartsFreshUiSession(leftFromRoot, intent.action, intent.categories)) {
             leftFromRoot = false
             resetBrowseSessionPositions()
             freshUiSessionRequest.longValue++
@@ -500,6 +551,7 @@ open class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!ownsBrowseUiSession) return
         // Keep the foreground-service admission on this lifecycle callback, using
         // the process's cold IO preflight when it is already available.
         com.ambient.tv.ui.games.GameLibraryWork.resumePersistedAtForegroundEntry(
@@ -518,7 +570,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
-        if (!hasFocus) {
+        if (ownsBrowseUiSession && !hasFocus) {
             PointerVisibility.onWindowFocusLost()
             gamepadController.releaseAll()
             uiRenderBackKeyGate.reset()
@@ -531,6 +583,12 @@ open class MainActivity : ComponentActivity() {
     @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = dispatchUiKeyEvent(event) {
         uiResolutionHost?.dispatchKeyEventToContent(event) ?: super.dispatchKeyEvent(event)
+    }.also { handled ->
+        if (handled && firstStartupDrawReported && !firstStartupInputHandled &&
+            event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            firstStartupInputHandled = true
+            StartupTrace.event("startup: first handled key")
+        }
     }
 
     private fun dispatchUiKeyEvent(event: KeyEvent, dispatchToContent: () -> Boolean): Boolean =
@@ -920,6 +978,10 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        StartupTrace.section("startup: activity create") { createUi(savedInstanceState) }
+    }
+
+    private fun createUi(savedInstanceState: Bundle?) {
         // A redirecting TV/phone Activity does not own the UI session. It may merely forward a
         // launcher intent to an already running Activity, whose focus must remain untouched.
         val television = com.ambient.tv.ui.mobile.isTelevision(this)
@@ -928,7 +990,15 @@ open class MainActivity : ComponentActivity() {
         // Only a configuration recreation resumes saved focus/scroll/back-stack state. A new
         // UI starts fresh even if a background service kept the old process alive.
         val restoredState = savedInstanceState.takeIf { restoreBrowseState }
-        super.onCreate(restoredState)
+        StartupTrace.section("startup: activity injection and create") { super.onCreate(restoredState) }
+        if (!ownsBrowseUiSession) {
+            forwardUiIntent(intent, television)
+            return
+        }
+        if (restoredState == null && intent.action == Intent.ACTION_MAIN && intent.data == null) {
+            startupDrawPending = true
+            fullyDrawnReporter.addReporter()
+        }
         gameInputObserver = com.ambient.tv.ui.gamepad.GameInputRouting.observeChanges {
             gamepadController.notifyGameInputChanged()
             keyBindingDispatcher.cancelPending()
@@ -950,19 +1020,11 @@ open class MainActivity : ComponentActivity() {
         registerKeyActionFallbacks()
         browseReconnects.start()
         companionIntentPending = restoredState?.getBoolean("companion.intent.pending", false) ?: true
-        if (this is com.ambient.tv.ui.mobile.HandheldActivity && com.ambient.tv.ui.mobile.isTelevision(this)) {
-            startActivity(Intent(intent).setClass(this, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            })
-            finish()
-            return
-        }
-        if (this !is com.ambient.tv.ui.mobile.HandheldActivity && !com.ambient.tv.ui.mobile.isTelevision(this)) {
-            startActivity(Intent(intent).setClass(this, com.ambient.tv.ui.mobile.HandheldActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            })
-            finish()
-            return
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                com.ambient.tv.data.browse.BrowseWorkBudget.awaitFirstUiFrame()
+                appUpdater.onAppStart()
+            }
         }
         PointerVisibility.configure(appPreferences.mousePointerHideSeconds)
         lifecycleScope.launch {
@@ -1006,12 +1068,23 @@ open class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         disableDefaultFocusHighlight()
-        val spotify = spotifyRepository.get()
+        if (appPreferences.spotifyEnabled) spotifyRepository.get()
         connectionNotifications.start()
         // Read-only: the header's network icon and the network panel follow it.
         connectivityOverview.start()
         recordingNotifications.start()
+        window.decorView.doOnPreDraw {
+            if (!isFinishing && !shellFrameObserved) {
+                shellFrameObserved = true
+                StartupTrace.event("startup: shell pre-draw")
+                it.post { if (!isFinishing && !isDestroyed) com.ambient.tv.data.browse.BrowseWorkBudget.onFirstUiFrame() }
+            }
+        }
         setUiContent {
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                StartupTrace.event("startup: first composition")
+                onDispose {}
+            }
             com.ambient.tv.notifications.DisplayChangeNotifications(this@MainActivity, appPreferences)
             var uiScale by remember { mutableStateOf(appPreferences.uiScale) }
             var introStyle by remember { mutableStateOf(startIntro) }
@@ -1128,7 +1201,8 @@ open class MainActivity : ComponentActivity() {
                         freshUiSessionRequest = freshUiSessionRequest.longValue,
                         appPreferences = appPreferences,
                         tokenStore = tokenStore,
-                        spotifyRepository = spotify,
+                        spotifyProvider = spotifyRepository,
+                        spotifyRuntime = spotifyRuntime,
                         plexRefreshBus = plexRefreshBus,
                         mediaRepository = mediaRepository,
                         radioBrowserRepository = radioBrowserRepository,
@@ -1140,6 +1214,7 @@ open class MainActivity : ComponentActivity() {
                         screensaverActive = screensaverActive.value,
                         screensaverOverlayPresent = screensaverOverlayPresent.value,
                         // The intro's effect-owned flags are still false during the first composition.
+                        onStartupUiReady = ::markStartupUiReady,
                         introVisible = introStyle != com.ambient.tv.data.local.IntroAnimation.OFF,
                         onScreensaverActiveChanged = ::setScreensaverActive,
                         onScreensaverHidden = {
@@ -1196,6 +1271,16 @@ open class MainActivity : ComponentActivity() {
     }
 
     /** Apply only at UI creation, so saving this preference never rebuilds a playing video. */
+    private fun forwardUiIntent(incoming: Intent, television: Boolean) {
+        StartupTrace.section("startup: Activity redirect") {
+            val owner = if (television) MainActivity::class.java else com.ambient.tv.ui.mobile.HandheldActivity::class.java
+            startActivity(Intent(incoming).setClass(this, owner).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            })
+            finish()
+        }
+    }
+
     private fun setUiContent(content: @Composable () -> Unit) {
         uiRenderMode = com.ambient.tv.data.local.UiRenderResolutionPolicy.effectiveKey(
             appPreferences.uiRenderResolutionKey,
@@ -1360,7 +1445,8 @@ private fun AmbientTvApp(
     freshUiSessionRequest: Long,
     appPreferences: AppPreferences,
     tokenStore: TokenStore,
-    spotifyRepository: SpotifyRepository,
+    spotifyProvider: javax.inject.Provider<SpotifyRepository>,
+    spotifyRuntime: com.ambient.tv.spotify.SpotifyRuntime,
     plexRefreshBus: PlexRefreshBus,
     mediaRepository: MediaRepository,
     radioBrowserRepository: dagger.Lazy<com.ambient.tv.data.radio.RadioBrowserRepository>,
@@ -1371,6 +1457,7 @@ private fun AmbientTvApp(
     lastInteractionElapsedMs: Long,
     screensaverActive: Boolean,
     screensaverOverlayPresent: Boolean,
+    onStartupUiReady: () -> Unit,
     introVisible: Boolean,
     onScreensaverHidden: () -> Boolean,
     onScreensaverActiveChanged: (Boolean) -> Unit,
@@ -1383,6 +1470,7 @@ private fun AmbientTvApp(
     onUiLanguageSaved: () -> Unit,
     onCompanionSettingsApplied: suspend () -> Unit,
 ) {
+    val spotifyRepository by spotifyRuntime.repository.collectAsState()
     val scheduleContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val clockSettings by remember(appPreferences) { appPreferences.observeClockSettings() }
         .collectAsState(initial = appPreferences.clockSettings)
@@ -1567,7 +1655,7 @@ private fun AmbientTvApp(
     DisposableEffect(companionVm.manager) {
         onDispose { companionVm.manager.cancelPlaybackRequest() }
     }
-    val spotifyTakeover by spotifyRepository.playbackTakeover.collectAsState()
+    val spotifyTakeover = spotifyRepository?.playbackTakeover?.collectAsState()?.value
     val mediaSelectionScope = rememberCoroutineScope()
     var scheduledGame by remember { mutableStateOf<com.ambient.tv.livetv.LiveTvReminder?>(null) }
     val launchGameOnTarget = rememberUpdatedState<(
@@ -1920,7 +2008,7 @@ private fun AmbientTvApp(
         emby = appPreferences.isEmbyConfigured,
         tvheadend = appPreferences.isTvheadendConfigured,
         youtube = appPreferences.youtubeEnabled,
-        spotify = appPreferences.spotifyEnabled && spotifyRepository.nativeAvailable && spotifyWebAuthorized(tokenStore),
+        spotify = appPreferences.spotifyEnabled && spotifyRepository?.nativeAvailable == true && spotifyWebAuthorized(tokenStore),
         radio = appPreferences.radioEnabled,
         telegram = appPreferences.telegramEnabled && com.ambient.tv.BuildConfig.MONOGRAM_NATIVE,
         files = appPreferences.filesEnabled,
@@ -1945,10 +2033,12 @@ private fun AmbientTvApp(
     var companionPendingStartId by remember { mutableStateOf("") }
     fun startCompanionMedia(media: com.ambient.tv.companion.CompanionMedia, startId: String = "") {
         if (media.kind.startsWith("spotify:")) {
-            require(com.ambient.tv.companion.validSpotifyMedia(media) && appPreferences.spotifyEnabled && spotifyRepository.nativeAvailable && spotifyRepository.webAuthorized)
+            require(com.ambient.tv.companion.validSpotifyMedia(media) && appPreferences.spotifyEnabled)
+            val spotify = spotifyProvider.get()
+            require(spotify.nativeAvailable && spotify.webAuthorized)
             companionVm.manager.hidePanel()
             onRegisterInteraction(); onScreensaverActiveChanged(false)
-            spotifyRepository.playUri("${media.kind}:${media.id}", media.offsetId.takeIf { it.isNotEmpty() }?.let { "spotify:track:$it" }) { success ->
+            spotify.playUri("${media.kind}:${media.id}", media.offsetId.takeIf { it.isNotEmpty() }?.let { "spotify:track:$it" }) { success ->
                 companionVm.manager.confirmSpotifyStart(startId, success)
             }
             if (companionRoute != Destinations.SPOTIFY_PLAYER) navController.navigate(Destinations.spotifyPlayer())
@@ -2003,7 +2093,7 @@ private fun AmbientTvApp(
             override suspend fun approve(link: String) = telegramRepository.get().approveLoginLink(link)
         }
         companionVm.manager.attachSettings(companionVm.settings) {
-            !companionVm.manager.settingsDirty && !BackgroundPlaybackSession.snapshot.value.active && !spotifyRepository.playback.value.playing
+            !companionVm.manager.settingsDirty && !BackgroundPlaybackSession.snapshot.value.active && spotifyRuntime.repository.value?.playback?.value?.playing != true
         }
         companionVm.manager.attach { request ->
             // Do not navigate away from TV settings and discard unsaved edits.
@@ -2142,9 +2232,10 @@ private fun AmbientTvApp(
     } })
     // Spotify has its own playback service, separate from BackgroundPlaybackSession.
     // Observe only changes in playing state so position updates never recompose the shell.
-    val spotifyPlaying by remember(spotifyRepository) {
-        spotifyRepository.playback.map { it.playing }.distinctUntilChanged()
-    }.collectAsState(initial = spotifyRepository.playback.value.playing)
+    val spotify = spotifyRepository
+    val spotifyPlaying = if (spotify == null) false else remember(spotify) {
+        spotify.playback.map { it.playing }.distinctUntilChanged()
+    }.collectAsState(initial = spotify.playback.value.playing).value
     val onPlayerScreen = currentRoute in setOf(Destinations.PLAYER, Destinations.TVH_PLAYER, Destinations.YOUTUBE_PLAYER, Destinations.TELEGRAM_PLAYER)
     val activity = androidx.activity.compose.LocalActivity.current
     val pipPresentation = (activity as? MainActivity)?.let { it.systemPipVisible || it.systemPipEntering } == true
@@ -2207,6 +2298,13 @@ private fun AmbientTvApp(
     val connectionStatusUi = remember { com.ambient.tv.notifications.ConnectionStatusUiState() }
     val contentFocusPermit = remember { mutableStateOf(false) }
     val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
+    // Existing per-destination readiness covers the provider-first launcher routes.
+    // Home uses its stricter stable-shelves condition, including on handheld.
+    if (currentRoute != Destinations.HOME && currentBackStackEntry != null &&
+        waitsForSidebarContent && sidebarContentReady && !introVisible &&
+        windowInfo.isWindowFocused && navController.currentBackStackEntry == currentBackStackEntry) {
+        androidx.compose.runtime.SideEffect(onStartupUiReady)
+    }
     var contentHasFocus by remember { mutableStateOf(false) }
     var contentContainerFocused by remember { mutableStateOf(false) }
     var startupAnchorHasFocus by remember { mutableStateOf(false) }
@@ -2806,7 +2904,7 @@ private fun AmbientTvApp(
     fun exitApp() {
         uiSounds?.playBack()
         BackgroundPlaybackSession.stop()
-        spotifyRepository.stop()
+        spotifyRuntime.repository.value?.stop()
         (activity as? MainActivity)?.wireGuardRoute?.disconnect()
         activity?.finishAndRemoveTask()
     }
@@ -3162,7 +3260,10 @@ private fun AmbientTvApp(
                             )) ExitTransition.None else fadeOut(tween(HANDHELD_ROUTE_FADE_MS))
                     },
                 ) {
-                    composable(Destinations.INITIAL_SETUP) {
+                    composable(Destinations.INITIAL_SETUP) { entry ->
+                        if (currentBackStackEntry == entry && !introVisible && windowInfo.isWindowFocused) {
+                            androidx.compose.runtime.SideEffect(onStartupUiReady)
+                        }
                         fun setupSource(category: String) {
                             // First setup must not enable an unchosen provider through a legacy default.
                             if (!appPreferences.initialSetupCompleted) appPreferences.youtubeEnabled = false
@@ -3262,7 +3363,11 @@ private fun AmbientTvApp(
                             onAddSource = { navController.popBackStack(Destinations.INITIAL_SETUP, false) },
                         )
                     }
-                    composable(Destinations.SERVER_SELECT) {
+                    composable(Destinations.SERVER_SELECT) { entry ->
+                        if (currentBackStackEntry == entry && startupState.shouldChooseAtStartup &&
+                            !introVisible && windowInfo.isWindowFocused) {
+                            androidx.compose.runtime.SideEffect(onStartupUiReady)
+                        }
                         ServerSelectScreen(
                             onContinue = {
                                 navController.navigate(Destinations.HOME) {
@@ -3275,6 +3380,7 @@ private fun AmbientTvApp(
                     composable(Destinations.HOME) {
                         RestorableSidebarContent {
                             HomeScreen(
+                                onStartupReady = onStartupUiReady.takeIf { !introVisible && windowInfo.isWindowFocused },
                                 onOpenSettings = ::openSettingsPreservingContext,
                                 onOpenRelevantSettings = ::openSystemSettings,
                                 onAddSystem = { navController.navigate(Destinations.INITIAL_SETUP) { launchSingleTop = true } },
@@ -4404,16 +4510,17 @@ private fun AmbientTvApp(
                         },
                     )
                 }
-                spotifyTakeover?.let { prompt ->
+                if (spotify != null && spotifyTakeover != null) {
+                    val prompt = spotifyTakeover
                     SpotifyPlaybackTakeoverDialog(
                         prompt = prompt,
-                        onContinueCurrent = spotifyRepository::continueCurrentPlaybackAfterSpotifyConnect,
+                        onContinueCurrent = spotify::continueCurrentPlaybackAfterSpotifyConnect,
                         onSwitchToSpotify = {
-                            if (spotifyRepository.acceptSpotifyPlaybackTakeover()) {
+                            if (spotify.acceptSpotifyPlaybackTakeover()) {
                                 playOnSelectedTarget(Destinations.spotifyPlayer()) { launchSingleTop = true }
                             }
                         },
-                        onDismiss = spotifyRepository::continueCurrentPlaybackAfterSpotifyConnect,
+                        onDismiss = spotify::continueCurrentPlaybackAfterSpotifyConnect,
                     )
                 }
             }

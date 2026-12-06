@@ -59,10 +59,21 @@ class MoonlightCatalogRepository @Inject constructor(
             store.catalog(host.id)?.let { return it }
         // Separate lightweight proof from catalog downloads, but serialize the two per host
         // so a late proof never invalidates a newer catalog request token.
-        return browse.request("moonlight", "catalog:${host.id}:$identity:${host.host}:${host.port}:$download", priority) {
+        val priorProof = store.proofStamp(host.id)
+        val strictProof = renewProof && priority != BrowseLoadPriority.BACKGROUND
+        return browse.request("moonlight", "catalog:${host.id}:$identity:${host.host}:${host.port}:$download:$strictProof", priority) {
             hostLocks[(host.id.hashCode() and Int.MAX_VALUE) % hostLocks.size].withLock {
             slots.withPermit {
                 if (!current()) throw SecurityException("Moonlight host changed")
+                // A request admitted while another was running can reuse that request's proof.
+                // Forced catalog refresh still wins, and trust is checked under the host lock.
+                val stamped = store.proofStamp(host.id)
+                val preloaderHasRecentProof = priority == BrowseLoadPriority.BACKGROUND &&
+                    moonlightBackgroundProofReusable(priorProof, stamped, android.os.SystemClock.elapsedRealtime())
+                if (!forceCatalog && store.isCatalogFresh(host.id) && store.isRecentlyOnline(host.id) &&
+                    (!renewProof || preloaderHasRecentProof)) {
+                    store.catalog(host.id)?.let { return@withPermit it }
+                }
                 val token = store.beginRequest(host.id) ?: throw SecurityException("Moonlight host not paired")
                 val check = connectivity.begin("moonlight:${host.id}")
                 try {
@@ -92,3 +103,17 @@ class MoonlightCatalogRepository @Inject constructor(
         }
     }
 }
+
+/**
+ * A background renewal may reuse a proof that arrived while it waited, or one young enough to
+ * stay valid until the next preloader round has also finished its own probe.
+ */
+internal fun moonlightBackgroundProofReusable(priorProof: Long?, stamped: Long?, now: Long): Boolean {
+    if (stamped == null) return false
+    if (priorProof != stamped) return true
+    val age = now - stamped
+    return age in 0 until MOONLIGHT_PROBE_TTL_MS - MOONLIGHT_PROBE_INTERVAL_MS - MOONLIGHT_PROBE_RENEW_MARGIN_MS
+}
+
+/** Covers the preloader round itself, the next probe's round trip and scheduling delay. */
+internal const val MOONLIGHT_PROBE_RENEW_MARGIN_MS = 10_000L

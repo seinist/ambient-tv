@@ -1,85 +1,71 @@
 package com.ambient.tv.ui.home
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HomeColdStartRevealTest {
-    private fun HomeColdStartReveal.runUntilReady(maxMs: Long = 20_000L): Long {
-        var elapsed = 0L
-        while (elapsed < maxMs) {
-            elapsed += HomeColdStartReveal.STEP_MS
-            if (advance(HomeColdStartReveal.STEP_MS)) return elapsed
-        }
-        return -1L
-    }
-
-    @Test fun liveTvAloneDoesNotRevealBeforeTheMediaCacheWasRead() {
-        val reveal = HomeColdStartReveal()
+    @Test fun independentRowsWaitForAMediaReadAndThenRevealTogether() = runTest {
+        val reveal = HomeColdStartReveal { testScheduler.currentTime }
         reveal.begin(mediaConfigured = true)
-        reveal.published() // Live TV is ready at once
-        repeat(20) { assertFalse(reveal.advance(HomeColdStartReveal.STEP_MS)) } // 500 ms, cache still loading
+        val ready = async { reveal.awaitReady() }
+        reveal.published()
+        advanceTimeBy(3_000)
+        assertFalse(ready.isCompleted)
         reveal.mediaCacheRestored()
-        reveal.published()
-        assertEquals(HomeColdStartReveal.QUIET_MS, reveal.runUntilReady())
+        advanceTimeBy(HomeColdStartReveal.QUIET_MS)
+        runCurrent()
+        assertTrue(ready.await())
+        assertEquals("saved shelves together", reveal.reason)
     }
 
-    @Test fun eachFurtherSourceRestartsTheQuietPeriod() {
-        val reveal = HomeColdStartReveal()
+    @Test fun furtherPublicationsMoveTheQuietDeadline() = runTest {
+        val reveal = HomeColdStartReveal { testScheduler.currentTime }
         reveal.begin(mediaConfigured = false)
+        val ready = async { reveal.awaitReady() }
         reveal.published()
-        repeat(8) { assertFalse(reveal.advance(HomeColdStartReveal.STEP_MS)) } // 200 ms
-        reveal.published() // radio follows
-        repeat(9) { assertFalse(reveal.advance(HomeColdStartReveal.STEP_MS)) } // 225 ms after it
-        assertTrue(reveal.advance(HomeColdStartReveal.STEP_MS))
-    }
-
-    @Test fun aSlowCacheRevealsAllShelvesTogetherInsteadOfLiveTvAlone() {
-        val reveal = HomeColdStartReveal()
-        reveal.begin(mediaConfigured = true)
-        reveal.published() // Live TV at once
-        repeat(120) { assertFalse(reveal.advance(HomeColdStartReveal.STEP_MS)) } // 3 s of cache reading
-        reveal.mediaCacheRestored()
+        advanceTimeBy(200)
         reveal.published()
-        assertEquals(HomeColdStartReveal.QUIET_MS, reveal.runUntilReady())
+        advanceTimeBy(249)
+        assertFalse(ready.isCompleted)
+        advanceTimeBy(1)
+        runCurrent()
+        assertTrue(ready.await())
     }
 
-    @Test fun aStuckCacheNeverHoldsHomeBeyondTheMediaCap() {
-        val reveal = HomeColdStartReveal()
+    @Test fun aStuckReadHasABoundedFallback() = runTest {
+        val reveal = HomeColdStartReveal { testScheduler.currentTime }
         reveal.begin(mediaConfigured = true)
-        reveal.published()
-        assertEquals(HomeColdStartReveal.MEDIA_CAP_MS, reveal.runUntilReady())
+        val ready = async { reveal.awaitReady() }
+        advanceTimeBy(HomeColdStartReveal.MEDIA_CAP_MS)
+        runCurrent()
+        assertTrue(ready.await())
+        assertEquals("media cache not read within cap", reveal.reason)
     }
 
-    @Test fun anEmptyCacheWithoutOtherSourcesEndsTheHoldRightAway() {
-        val reveal = HomeColdStartReveal()
-        reveal.begin(mediaConfigured = true)
-        repeat(4) { reveal.advance(HomeColdStartReveal.STEP_MS) }
-        reveal.mediaCacheRestored()
-        assertEquals(HomeColdStartReveal.QUIET_MS, reveal.runUntilReady())
-    }
-
-    @Test fun nothingToShowKeepsLoadingUntilTheCapOnly() {
-        val reveal = HomeColdStartReveal()
+    @Test fun noConfiguredMediaAndNoRowsUsesShortCap() = runTest {
+        val reveal = HomeColdStartReveal { testScheduler.currentTime }
         reveal.begin(mediaConfigured = false)
-        assertEquals(HomeColdStartReveal.CAP_MS, reveal.runUntilReady())
+        val ready = async { reveal.awaitReady() }
+        advanceTimeBy(HomeColdStartReveal.CAP_MS)
+        runCurrent()
+        assertTrue(ready.await())
+        assertEquals("cap", reveal.reason)
     }
 
-    @Test fun anEmptyMediaCacheStillRevealsTheOtherSources() {
-        val reveal = HomeColdStartReveal()
+    @Test fun endUnblocksTheOldWaitWithoutRevealing() = runTest {
+        val reveal = HomeColdStartReveal { testScheduler.currentTime }
         reveal.begin(mediaConfigured = true)
-        reveal.published()
-        reveal.mediaCacheRestored() // read, nothing saved: no publication follows
-        assertEquals(HomeColdStartReveal.QUIET_MS, reveal.runUntilReady())
-    }
-
-    @Test fun inactiveRevealNeverFiresAndIgnoresPublications() {
-        val reveal = HomeColdStartReveal()
-        reveal.published()
-        assertFalse(reveal.advance(10_000L))
-        reveal.begin(mediaConfigured = false)
+        val ready = async { reveal.awaitReady() }
+        runCurrent()
         reveal.end()
-        assertFalse(reveal.advance(10_000L))
+        assertFalse(ready.await())
     }
 }

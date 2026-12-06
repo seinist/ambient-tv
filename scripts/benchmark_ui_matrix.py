@@ -6,6 +6,7 @@ import math
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from capture_ui_performance_ab import capture, command
@@ -120,6 +121,11 @@ def execute(options):
 
 
 def main():
+    if sys.argv[1:2] == ["cold-start"]:
+        from benchmark_cold_start import main as cold_start
+        del sys.argv[1]
+        return cold_start()
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
     parser.add_argument("--allow-reset-isolated-audit", action="store_true")

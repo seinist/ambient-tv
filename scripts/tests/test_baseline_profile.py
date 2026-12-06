@@ -1,5 +1,7 @@
 import sys
 import unittest
+from tempfile import TemporaryDirectory
+import zipfile
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -36,6 +38,26 @@ class BaselineProfileMergeTest(unittest.TestCase):
         self.assertTrue(profile.app_rule("Lcom/ambient/tv/Foo;"))
         self.assertFalse(profile.app_rule("HSPLandroidx/compose/Foo;->bar()V"))
         self.assertFalse(profile.app_rule("# comment"))
+
+
+class PackagedProfileTest(unittest.TestCase):
+    def test_requires_both_compiled_assets(self):
+        with TemporaryDirectory() as work:
+            apk = Path(work) / "app.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("assets/dexopt/baseline.prof", b"pro\x00010\x00profile")
+            with self.assertRaisesRegex(ValueError, "baseline.profm"):
+                profile.packaged_profile(apk)
+
+    def test_reports_profile_versions_and_sizes(self):
+        with TemporaryDirectory() as work:
+            apk = Path(work) / "app.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("assets/dexopt/baseline.prof", b"pro\x00010\x00profile")
+                archive.writestr("assets/dexopt/baseline.profm", b"prm\x00002\x00metadata")
+            evidence = profile.packaged_profile(apk)
+            self.assertEqual(evidence["baseline.prof"], {"version": "010", "bytes": 15})
+            self.assertEqual(evidence["baseline.profm"], {"version": "002", "bytes": 16})
 
 
 if __name__ == "__main__":

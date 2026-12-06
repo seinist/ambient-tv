@@ -5,6 +5,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -12,6 +13,27 @@ import kotlin.coroutines.CoroutineContext
 /** Input cancels speculative work immediately. No decoder or UI object belongs in this budget. */
 object BrowseWorkBudget {
     @Volatile var foreground = false
+    private val firstUiFrame = MutableStateFlow(false)
+    @Volatile private var startupUiPending = false
+
+    /** Only the owning launcher Activity participates in the startup hold. */
+    fun beginStartupUi() {
+        startupUiPending = !firstUiFrame.value
+    }
+
+    fun endStartupUi() {
+        startupUiPending = false
+    }
+
+    fun onFirstUiFrame() {
+        firstUiFrame.value = true
+        startupUiPending = false
+    }
+
+    suspend fun awaitFirstUiFrame() {
+        firstUiFrame.first { it }
+    }
+
     @Volatile private var lastInputMs = 0L
     @Volatile var speculativeJob: Job? = null
     @Volatile var musicPlaying = false
@@ -53,7 +75,7 @@ object BrowseWorkBudget {
         }
     }
 
-    fun idle(): Boolean = foreground && !recentlyInteracting(1_500L) &&
+    fun idle(): Boolean = foreground && !startupUiPending && !recentlyInteracting(1_500L) &&
         foregroundRequests.get() == 0 && !musicPlaying &&
         !com.ambient.tv.ui.gamepad.GameInputRouting.active &&
         !com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active
