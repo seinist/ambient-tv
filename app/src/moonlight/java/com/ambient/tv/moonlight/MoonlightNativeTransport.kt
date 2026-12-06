@@ -75,11 +75,26 @@ class MoonlightNativeTransport @Inject constructor(
      * The initial upstream PIN request can wait for the user; our reviewed patch bounds
      * its read timeout to 120 seconds, and the caller must own the visible pairing state.
      */
-    suspend fun pair(hostId: String, pin: String): MoonlightPairResult = pairingMutex.withLock {
+    internal fun pairingOwner(hostId: String): MoonlightPairingOwner? = synchronized(prefs.moonlightHostLock) {
+        prefs.moonlightHosts.firstOrNull { prefs.moonlightEnabled && it.id == hostId }
+            ?.let { MoonlightPairingOwner(it, trust.epoch(hostId)) }
+    }
+
+    private fun <T> withPairingOwner(owner: MoonlightPairingOwner, block: () -> T): T =
+        withMoonlightPairingOwner(prefs.moonlightHostLock, owner,
+            { prefs.moonlightHosts.firstOrNull { prefs.moonlightEnabled && it.id == owner.host.id } },
+            { trust.epoch(owner.host.id) }, block)
+
+    suspend fun pair(hostId: String, pin: String): MoonlightPairResult =
+        pair(pairingOwner(hostId) ?: throw SecurityException("Unknown or disabled Moonlight host"), pin)
+
+    internal suspend fun pair(owner: MoonlightPairingOwner, pin: String): MoonlightPairResult = pairingMutex.withLock {
         require(pin.matches(Regex("[0-9]{4}"))) { "Invalid GameStream PIN" }
-        val host = requireHost(hostId)
-        val epoch = trust.epoch(hostId)
-        if (trust.isPaired(hostId)) return@withLock MoonlightPairResult.AlreadyPaired
+        val host = owner.host
+        val hostId = host.id
+        val caller = currentCoroutineContext()
+        if (withPairingOwner(owner) { caller.ensureActive(); trust.isPaired(hostId) })
+            return@withLock MoonlightPairResult.AlreadyPaired
         // A Keystore client key fails the last, HTTPS pairing step on devices whose KeyMint refuses
         // the raw RSA operation TLS needs; an unused one is replaced (see MoonlightKeystoreCryptoProvider).
         val legacyInUse = prefs.moonlightHosts.any { trust.isPaired(it.id) }
@@ -88,6 +103,7 @@ class MoonlightNativeTransport @Inject constructor(
         }
         timber.log.Timber.tag("moonlight").i("Pairing: client identity %s (another host paired: %s)",
             withContext(Dispatchers.IO) { clientIdentity.identityKind() }, legacyInUse)
+        withPairingOwner(owner) { caller.ensureActive() }
         val result = withHttp(host, null, stage = "pair") { http ->
             val raw = http.getServerInfo(false)
             val server = parseMoonlightServerInfo(raw.toByteArray())
@@ -108,6 +124,7 @@ class MoonlightNativeTransport @Inject constructor(
         when (result.first) {
             PairingManager.PairState.PAIRED -> {
                 val certificate = requireNotNull(result.third)
+                withPairingOwner(owner) { caller.ensureActive() }
                 val authenticated = withHttp(host, certificate, result.second.httpsPort, stage = "pair-verify") { http ->
                     val raw = http.getServerInfo(true)
                     if (http.getPairState(raw) != PairingManager.PairState.PAIRED)
@@ -116,11 +133,11 @@ class MoonlightNativeTransport @Inject constructor(
                 }
                 if (authenticated.uniqueId != result.second.uniqueId)
                     throw SecurityException("Moonlight identity changed during pairing")
-                currentCoroutineContext().ensureActive()
-                if (requireHost(hostId) != host)
-                    throw SecurityException("Moonlight host changed during pairing")
-                trust.commitVerifiedPairing(hostId, MoonlightVerifiedPeer(authenticated.uniqueId, certificate),
-                    authenticated.httpsPort, epoch)
+                withPairingOwner(owner) {
+                    caller.ensureActive()
+                    trust.commitVerifiedPairing(hostId, MoonlightVerifiedPeer(authenticated.uniqueId, certificate),
+                        authenticated.httpsPort, owner.epoch)
+                }
                 MoonlightPairResult.Paired(hostId)
             }
             PairingManager.PairState.PIN_WRONG -> MoonlightPairResult.IncorrectPin

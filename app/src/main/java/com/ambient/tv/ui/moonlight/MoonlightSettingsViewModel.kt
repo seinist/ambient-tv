@@ -108,34 +108,38 @@ class MoonlightSettingsViewModel @Inject constructor(
             mutable.update { it.copy(error = context.getString(R.string.moonlight_invalid_host)) }
             return
         }
-        val existing = preferences.moonlightHosts
-        if (existing.any { it.host == canonical && it.port == port }) {
-            mutable.update { it.copy(error = context.getString(R.string.moonlight_duplicate_host)) }
-            return
+        synchronized(preferences.moonlightHostLock) {
+            val existing = preferences.moonlightHosts
+            if (existing.any { it.host == canonical && it.port == port }) {
+                mutable.update { it.copy(error = context.getString(R.string.moonlight_duplicate_host)) }
+                return
+            }
+            if (existing.size >= 16) {
+                mutable.update { it.copy(error = context.getString(R.string.moonlight_too_many_hosts)) }
+                return
+            }
+            val result = runCatching {
+                MoonlightHost(UUID.randomUUID().toString(), canonical, port, name, mac).validated()
+            }
+            val profile = result.getOrNull()
+            if (profile == null) {
+                mutable.update { it.copy(error = context.getString(R.string.moonlight_invalid_host)) }
+                return
+            }
+            preferences.moonlightHosts = existing + profile
+            mutable.update { it.copy(hosts = preferences.moonlightHosts, error = null) }
         }
-        if (existing.size >= 16) {
-            mutable.update { it.copy(error = context.getString(R.string.moonlight_too_many_hosts)) }
-            return
-        }
-        val result = runCatching {
-            MoonlightHost(UUID.randomUUID().toString(), canonical, port, name, mac).validated()
-        }
-        val profile = result.getOrNull()
-        if (profile == null) {
-            mutable.update { it.copy(error = context.getString(R.string.moonlight_invalid_host)) }
-            return
-        }
-        preferences.moonlightHosts = existing + profile
-        mutable.update { it.copy(hosts = preferences.moonlightHosts, error = null) }
     }
 
     fun removeHost(id: String) {
         if (mutable.value.pairingBusy && mutable.value.pairingHostId == id) return
         // Removing a host is an explicit trust reset; do not retain its pinned certificate.
-        transport.forget(id)
-        libraryStore.clearHost(id)
-        preferences.moonlightHostProfiles = preferences.moonlightHostProfiles - id
-        preferences.moonlightHosts = preferences.moonlightHosts.filterNot { it.id == id }
+        synchronized(preferences.moonlightHostLock) {
+            transport.forget(id)
+            libraryStore.clearHost(id)
+            preferences.moonlightHostProfiles = preferences.moonlightHostProfiles - id
+            preferences.moonlightHosts = preferences.moonlightHosts.filterNot { it.id == id }
+        }
         mutable.update { it.copy(
             hosts = preferences.moonlightHosts, hostProfiles = preferences.moonlightHostProfiles, status = it.status - id,
             pairedIds = it.pairedIds - id, appLists = it.appLists - id, error = null,
@@ -167,11 +171,19 @@ class MoonlightSettingsViewModel @Inject constructor(
     fun startPairing(hostId: String) {
         if (!transport.available || !preferences.moonlightEnabled ||
             mutable.value.resetBusy || pairJob?.isActive == true || transport.locallyPaired(hostId)) return
-        if (preferences.moonlightHosts.none { it.id == hostId }) return
+        val owner = transport.pairingOwner(hostId) ?: return
+        // A backup may have replaced a host ID while its old settings row was visible.
+        if (mutable.value.hosts.none { it == owner.host }) {
+            val hosts = preferences.moonlightHosts
+            mutable.update { it.copy(hosts = hosts,
+                pairedIds = hosts.filter { host -> transport.locallyPaired(host.id) }.map { host -> host.id }.toSet(),
+                error = context.getString(R.string.moonlight_identity_changed)) }
+            return
+        }
         val pin = transport.newPairingPin()
         if (!pin.matches(Regex("[0-9]{4}"))) return
         mutable.update { it.copy(pairingBusy = true, pairingHostId = hostId, pairingPin = pin, error = null) }
-        val target = preferences.moonlightHosts.first { it.id == hostId }
+        val target = owner.host
         pairJob = viewModelScope.launch {
             try {
                 // On mobile data or in another Wi-Fi the PC's home address cannot answer: say so
@@ -180,7 +192,9 @@ class MoonlightSettingsViewModel @Inject constructor(
                     mutable.update { it.copy(error = context.getString(R.string.moonlight_pair_not_home)) }
                     return@launch
                 }
-                val result = transport.pair(hostId, pin)
+                val result = transport.pair(owner, pin)
+                if (transport.pairingOwner(hostId) != owner)
+                    throw SecurityException("Moonlight pairing owner changed")
                 val error = when (result) {
                     is MoonlightPairResult.Paired, MoonlightPairResult.AlreadyPaired -> null
                     MoonlightPairResult.IncorrectPin -> R.string.moonlight_pair_wrong_pin
@@ -205,7 +219,8 @@ class MoonlightSettingsViewModel @Inject constructor(
             } finally {
                 mutable.update { it.copy(pairingBusy = false, pairingHostId = null, pairingPin = null) }
             }
-            if (transport.locallyPaired(hostId)) loadApplications(hostId)
+            if (transport.pairingOwner(hostId) == owner && transport.locallyPaired(hostId))
+                loadApplications(hostId)
         }
     }
 
@@ -213,8 +228,10 @@ class MoonlightSettingsViewModel @Inject constructor(
 
     fun forgetPairing(hostId: String) {
         if (mutable.value.pairingBusy || mutable.value.resetBusy || mutable.value.loadingAppsId != null) return
-        transport.forget(hostId)
-        libraryStore.clearHost(hostId)
+        synchronized(preferences.moonlightHostLock) {
+            transport.forget(hostId)
+            libraryStore.clearHost(hostId)
+        }
         mutable.update { it.copy(pairedIds = it.pairedIds - hostId, appLists = it.appLists - hostId,
             status = it.status - hostId, error = null) }
     }

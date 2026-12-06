@@ -10,6 +10,8 @@ class MoonlightSystemTransport @Inject constructor() {
     fun newPairingPin(): String = ""
     fun locallyPaired(hostId: String): Boolean = false
     suspend fun pair(hostId: String, pin: String): MoonlightPairResult = MoonlightPairResult.Unavailable
+    internal fun pairingOwner(hostId: String): MoonlightPairingOwner? = null
+    internal suspend fun pair(owner: MoonlightPairingOwner, pin: String): MoonlightPairResult = pair(owner.host.id, pin)
     suspend fun applications(hostId: String): MoonlightAppCatalog =
         throw UnsupportedOperationException("Moonlight native transport is not included")
     internal suspend fun applications(owner: MoonlightBrowseOwner): MoonlightAppCatalog = applications(owner.host.id)

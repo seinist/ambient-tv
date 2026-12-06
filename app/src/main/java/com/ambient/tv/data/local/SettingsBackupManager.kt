@@ -371,6 +371,9 @@ class SettingsBackupManager @Inject constructor(
                 preferences.gameLibraryFolders.filter { it.sourceId in ids },
                 preferences.gameLibraryOverrides.filter { it.sourceId in ids })
         }
+        val (moonlightEnabled, moonlightHosts, moonlightHostProfiles) = synchronized(preferences.moonlightHostLock) {
+            Triple(preferences.moonlightEnabled, preferences.moonlightHosts, preferences.moonlightHostProfiles)
+        }
         val backup = SettingsBackup(
             trailersEnabled = preferences.trailersEnabled,
             trailerLanguage = preferences.trailerLanguage,
@@ -712,9 +715,9 @@ class SettingsBackupManager @Inject constructor(
                     rommEnabled = preferences.rommEnabled,
                     rommServerUrl = preferences.rommServerUrl.takeIf(String::isNotBlank),
                     rommUsername = preferences.rommUsername.takeIf(String::isNotBlank),
-                    moonlightEnabled = preferences.moonlightEnabled,
-                    moonlightHosts = preferences.moonlightHosts,
-                    moonlightHostProfiles = preferences.moonlightHostProfiles,
+                    moonlightEnabled = moonlightEnabled,
+                    moonlightHosts = moonlightHosts,
+                    moonlightHostProfiles = moonlightHostProfiles,
                     serverNames = preferences.serverNames,
                     networkIconMode = preferences.networkIconMode,
                     wolRetryCounts = preferences.wolRetryCounts,
@@ -1357,29 +1360,33 @@ class SettingsBackupManager @Inject constructor(
                 endpointChanged || accountChanged || enabledChanged
             }
             if (rommIdentityChanged) preferences.notifyRommIdentityChanged()
-            connections.moonlightHosts?.let { profiles ->
-                val restored = profiles.map { it.validated() }.distinctBy { it.host to it.port }.take(16)
-                val old = preferences.moonlightHosts.associateBy { it.id }
-                val next = restored.associateBy { it.id }
-                // Never carry trust across a removed, newly restored or redirected host ID.
-                (old.keys + next.keys).forEach { id ->
-                    val before = old[id]
-                    val after = next[id]
-                    if (before == null || after == null || before.host != after.host || before.port != after.port) {
-                        moonlightTrust?.clear(id)
-                        moonlightStore?.clearHost(id)
+            // A pairing may be in flight while an imported host ID is redirected.
+            // Retire its trust epoch and replace its profile under one admission lock.
+            synchronized(preferences.moonlightHostLock) {
+                connections.moonlightHosts?.let { profiles ->
+                    val restored = profiles.map { it.validated() }.distinctBy { it.host to it.port }.take(16)
+                    val old = preferences.moonlightHosts.associateBy { it.id }
+                    val next = restored.associateBy { it.id }
+                    // Never carry trust across a removed, newly restored or redirected host ID.
+                    (old.keys + next.keys).forEach { id ->
+                        val before = old[id]
+                        val after = next[id]
+                        if (before == null || after == null || before.host != after.host || before.port != after.port) {
+                            moonlightTrust?.clear(id)
+                            moonlightStore?.clearHost(id)
+                        }
                     }
+                    val retainedProfiles = preferences.moonlightHostProfiles.filterKeys { id ->
+                        val before = old[id]
+                        val after = next[id]
+                        before != null && after != null && before.host == after.host && before.port == after.port
+                    }
+                    preferences.moonlightHosts = restored
+                    preferences.moonlightHostProfiles = retainedProfiles
                 }
-                val retainedProfiles = preferences.moonlightHostProfiles.filterKeys { id ->
-                    val before = old[id]
-                    val after = next[id]
-                    before != null && after != null && before.host == after.host && before.port == after.port
-                }
-                preferences.moonlightHosts = restored
-                preferences.moonlightHostProfiles = retainedProfiles
+                connections.moonlightHostProfiles?.let { preferences.moonlightHostProfiles = it }
+                connections.moonlightEnabled?.let { preferences.moonlightEnabled = it }
             }
-            connections.moonlightHostProfiles?.let { preferences.moonlightHostProfiles = it }
-            connections.moonlightEnabled?.let { preferences.moonlightEnabled = it }
         }
     }
 

@@ -487,8 +487,13 @@ class AppPreferences @Inject constructor(
 
     var radioEnabled: Boolean by booleanPref(KEY_RADIO_ENABLED, false)
 
+    /** Serialize host replacement with pairing admission/commit. Never hold across network I/O. */
+    internal val moonlightHostLock = Any()
+
     /** Experimental Moonlight host addresses only; TLS keys/certificates stay device-local. */
-    var moonlightEnabled: Boolean by booleanPref("moonlight_enabled", false)
+    var moonlightEnabled: Boolean
+        get() = prefs.getBoolean("moonlight_enabled", false)
+        set(value) = synchronized(moonlightHostLock) { prefs.edit { putBoolean("moonlight_enabled", value) } }
 
     var moonlightHosts: List<com.ambient.tv.moonlight.MoonlightHost>
         get() = runCatching {
@@ -497,9 +502,11 @@ class AppPreferences @Inject constructor(
         }.getOrDefault(emptyList())
             .mapNotNull { runCatching { it.validated() }.getOrNull() }
             .distinctBy { it.host to it.port }.take(16)
-        set(value) = prefs.edit {
-            putString("moonlight_hosts", json.encodeToString(value.map { it.validated() }
-                .distinctBy { it.host to it.port }.take(16)))
+        set(value) = synchronized(moonlightHostLock) {
+            prefs.edit {
+                putString("moonlight_hosts", json.encodeToString(value.map { it.validated() }
+                    .distinctBy { it.host to it.port }.take(16)))
+            }
         }
 
     /** Streaming resolution, FPS, bitrate, codec and audio; no auth material. */
@@ -522,7 +529,7 @@ class AppPreferences @Inject constructor(
                     runCatching { id to profile.validated() }.getOrNull()
                 }.toMap()
         }.getOrDefault(emptyMap())
-        set(value) {
+        set(value) = synchronized(moonlightHostLock) {
             val ids = moonlightHosts.map { it.id }.toSet()
             val validated = value.filterKeys { it in ids }.mapValues { it.value.validated() }
             prefs.edit { putString("moonlight_host_profiles", json.encodeToString(validated)) }
@@ -530,13 +537,12 @@ class AppPreferences @Inject constructor(
 
     fun moonlightProfileFor(hostId: String) = moonlightHostProfiles[hostId] ?: moonlightStreamProfile
 
-    fun setMoonlightHostProfile(hostId: String, profile: com.ambient.tv.moonlight.MoonlightStreamProfile?) {
-        require(moonlightHosts.any { it.id == hostId })
-        synchronized(prefs) {
+    fun setMoonlightHostProfile(hostId: String, profile: com.ambient.tv.moonlight.MoonlightStreamProfile?) =
+        synchronized(moonlightHostLock) {
+            require(moonlightHosts.any { it.id == hostId })
             moonlightHostProfiles = if (profile == null) moonlightHostProfiles - hostId
                 else moonlightHostProfiles + (hostId to profile.validated())
         }
-    }
 
     var moonlightLibraryView: String
         get() = prefs.getString("moonlight_library_view", "grid")?.takeIf { it in setOf("grid", "list", "rows") } ?: "grid"

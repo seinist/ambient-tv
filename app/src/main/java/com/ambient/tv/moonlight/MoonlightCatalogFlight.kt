@@ -6,6 +6,26 @@ internal data class MoonlightBrowseOwner(val host: MoonlightHost, val identity: 
         host == currentHost && identity == currentIdentity
 }
 
+/** The PIN belongs to the exact selected profile and its device-local trust epoch. */
+internal data class MoonlightPairingOwner(val host: MoonlightHost, val epoch: Long) {
+    fun matches(currentHost: MoonlightHost?, currentEpoch: Long): Boolean =
+        host == currentHost && epoch == currentEpoch
+}
+
+/** Use the same host mutation lock for both admission and final trust commit.
+ * Never call with a suspending block: networking happens outside this lock. */
+internal fun <T> withMoonlightPairingOwner(
+    lock: Any,
+    owner: MoonlightPairingOwner,
+    currentHost: () -> MoonlightHost?,
+    currentEpoch: () -> Long,
+    block: () -> T,
+): T = synchronized(lock) {
+    if (!owner.matches(currentHost(), currentEpoch()))
+        throw SecurityException("Moonlight pairing owner changed")
+    block()
+}
+
 /** Single-flight identity must cover the same captured configuration as the caller's validity guard. */
 private fun moonlightHostFlightKey(host: MoonlightHost, identity: String): String = buildString {
     // Length-prefixed fields avoid delimiter collisions (IPv6, display name).

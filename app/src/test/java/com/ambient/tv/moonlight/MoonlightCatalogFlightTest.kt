@@ -22,6 +22,27 @@ class MoonlightCatalogFlightTest {
         assertEquals(force, moonlightCatalogFlightKey(host, "peer", true, renew = true, strict = true))
     }
 
+    @Test fun pairingOwnerRejectsChangedProfileEpochAndRemovedHost() {
+        val lock = Any()
+        val owner = MoonlightPairingOwner(host, 7L)
+        var current: MoonlightHost? = host.copy()
+        var epoch = 7L
+        var commits = 0
+        fun commit() = withMoonlightPairingOwner(lock, owner, { current }, { epoch }) {
+            assertTrue(Thread.holdsLock(lock))
+            ++commits
+        }
+        assertEquals(1, commit())
+        current = host.copy(host = "2001:db8::2")
+        assertThrows(SecurityException::class.java) { commit() }
+        current = host
+        epoch++
+        assertThrows(SecurityException::class.java) { commit() }
+        current = null
+        assertThrows(SecurityException::class.java) { commit() }
+        assertEquals(1, commits)
+    }
+
     @Test fun queuedBrowseOwnerCannotAdoptRepairedOrReconfiguredHost() {
         val owner = MoonlightBrowseOwner(host, "peer")
         assertTrue(owner.matches(host.copy(), "peer"))

@@ -13,6 +13,8 @@ class MoonlightSystemTransport @Inject constructor(
     fun newPairingPin(): String = backend.pairingPin()
     fun locallyPaired(hostId: String): Boolean = trust.isPaired(hostId)
     suspend fun pair(hostId: String, pin: String): MoonlightPairResult = backend.pair(hostId, pin)
+    internal fun pairingOwner(hostId: String): MoonlightPairingOwner? = backend.pairingOwner(hostId)
+    internal suspend fun pair(owner: MoonlightPairingOwner, pin: String): MoonlightPairResult = backend.pair(owner, pin)
     suspend fun applications(hostId: String): MoonlightAppCatalog = backend.loadApplications(hostId)
     internal suspend fun applications(owner: MoonlightBrowseOwner): MoonlightAppCatalog =
         backend.loadApplications(backend.verifiedHost(owner))
