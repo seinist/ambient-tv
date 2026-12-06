@@ -302,8 +302,9 @@ class RommLibrary @Inject constructor(
         val adds = pending.filter { it.startsWith("+") }.mapNotNullTo(linkedSetOf()) { it.drop(1).toLongOrNull() }
         val removes = pending.filter { it.startsWith("-") }.mapNotNullTo(linkedSetOf()) { it.drop(1).toLongOrNull() }
         val me = client.me(account.baseUrl, account.auth)
+        val authenticatedName = me.username.ifBlank { account.username }
         val mine = client.collections(account).filter {
-            if (me.id != 0L && it.userId != 0L) it.userId == me.id else it.ownerUsername.equals(account.username, ignoreCase = true)
+            rommCollectionBelongsToUser(me.id, authenticatedName, it.userId, it.ownerUsername)
         }
         // Servers without favorites flags keep the collection this device made under its name.
         var collection = mine.firstOrNull { it.isFavorite }
