@@ -1,7 +1,6 @@
 package com.ambient.tv.ui.player
 
 import android.os.SystemClock
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
