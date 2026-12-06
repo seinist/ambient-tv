@@ -15,25 +15,39 @@ class TvheadendAuthenticator(
 ) : Authenticator {
     private val random = SecureRandom()
 
-    /** Set once the server challenged with Basic only; cleared again by a Digest challenge. */
-    @Volatile var basicAccepted: Boolean = false
-        private set
+    private class RequestIdentity(val origin: okhttp3.HttpUrl, val scope: String,
+                                  val username: String, val password: String?)
+    @Volatile private var basicAcceptedScope: String? = null
+    val basicAccepted: Boolean get() = basicAcceptedScope != null
+
+    /** Bind retries to the credentials and origin of the original request, not live settings. */
+    internal fun prepare(request: Request, scope: String, username: String, password: String?): Request {
+        val identity = RequestIdentity(request.url, scope, username, password)
+        return request.newBuilder().tag(RequestIdentity::class.java, identity).apply {
+            if (username.isNotBlank() && basicAcceptedScope == scope && request.header("Authorization") == null)
+                header("Authorization", Credentials.basic(username, password.orEmpty()))
+        }.build()
+    }
 
     override fun authenticate(route: Route?, response: Response): Request? {
         if (responseCount(response) >= 3) return null
-        val (username, storedPassword) = credentials()
+        val identity = response.request.tag(RequestIdentity::class.java)
+        if (identity != null && !com.ambient.tv.network.CredentialRedirectGuard.keeps(identity.origin, response.request.url))
+            return null
+        val scope = identity?.scope ?: "legacy"
+        val (username, storedPassword) = if (identity != null) identity.username to identity.password else credentials()
         if (username.isBlank()) return null
         val password = storedPassword.orEmpty()
 
         val challenges = response.headers("WWW-Authenticate")
         val digest = challenges.firstOrNull { it.trimStart().startsWith("Digest", ignoreCase = true) }
         if (digest != null) {
-            basicAccepted = false
+            if (basicAcceptedScope == scope) basicAcceptedScope = null
             val header = buildDigestAuthorization(response.request, digest, username, password) ?: return null
             return response.request.newBuilder().header("Authorization", header).build()
         }
         if (challenges.any { it.trimStart().startsWith("Basic", ignoreCase = true) }) {
-            basicAccepted = true
+            basicAcceptedScope = scope
             return response.request.newBuilder().header("Authorization", Credentials.basic(username, password)).build()
         }
         return null

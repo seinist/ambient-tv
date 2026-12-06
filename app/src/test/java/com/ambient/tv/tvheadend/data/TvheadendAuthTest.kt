@@ -41,4 +41,18 @@ class TvheadendAuthTest {
         auth.authenticate(null, challenge("Digest realm=\"tv\", nonce=\"456\", qop=\"auth\""))
         assertFalse(auth.basicAccepted)
     }
+
+    @Test fun delayedChallengesUseOriginalCredentialsAndBasicIsAccountScoped() {
+        val auth = TvheadendAuthenticator { "live-user" to "live-secret" }
+        val original = challenge("Basic realm=\"tv\"")
+        val prepared = auth.prepare(original.request, "account-a", "old-user", "old-secret")
+        val response = original.newBuilder().request(prepared).build()
+        assertEquals(Credentials.basic("old-user", "old-secret"),
+            auth.authenticate(null, response)?.header("Authorization"))
+        assertNull(auth.prepare(original.request, "account-b", "new-user", "new-secret").header("Authorization"))
+        assertEquals(Credentials.basic("old-user", "old-secret"),
+            auth.prepare(original.request, "account-a", "old-user", "old-secret").header("Authorization"))
+        val redirected = prepared.newBuilder().url("http://192.168.1.3:9981/api/serverinfo").build()
+        assertNull(auth.authenticate(null, response.newBuilder().request(redirected).build()))
+    }
 }

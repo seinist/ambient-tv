@@ -130,7 +130,7 @@ class TvheadendRepository @Inject constructor(
     /** Shared socket check (2 s, below the 2.5 s wake poll). */
     private val reachabilityProbe = SharedReachabilityProbe(2_000L)
 
-    private val authenticator = TvheadendAuthenticator { preferences.tvheadendUsername to tokenStore.tvheadendPassword }
+    private val authenticator = TvheadendAuthenticator { "" to null } // all API requests must carry their captured identity
     private val hostConnectivityInterceptor = hosts.interceptor()
 
     private val client: OkHttpClient by lazy {
@@ -142,16 +142,6 @@ class TvheadendRepository @Inject constructor(
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .authenticator(authenticator)
-            .addInterceptor { chain ->
-                // No up-front Basic: the authenticator answers the server's challenge, so a Digest
-                // server never receives the password in clear text. Only after the server itself
-                // asked for Basic is it sent pre-emptively (saves the 401 round trip per request).
-                val user = preferences.tvheadendUsername
-                val request = if (user.isNotBlank() && authenticator.basicAccepted && chain.request().header("Authorization") == null) {
-                    chain.request().newBuilder().header("Authorization", Credentials.basic(user, tokenStore.tvheadendPassword.orEmpty())).build()
-                } else chain.request()
-                chain.proceed(request)
-            }
             .addInterceptor(com.ambient.tv.diagnostics.DiagnosticHttpInterceptor)
             // Also covers the authenticator: an answer to another host's challenge is stripped.
             .let(com.ambient.tv.network.CredentialRedirectGuard::install)
@@ -478,7 +468,7 @@ class TvheadendRepository @Inject constructor(
             suspendResult {
                 ensureConfiguredAndAllowed()
                 // A denied admin-only metadata request must not invalidate a working TV login.
-                val request = Request.Builder().url(buildUrl(path, mapOf("limit" to "9999"))).get().build()
+                val request = apiRequest(path, mapOf("limit" to "9999"))
                 val call = client.newBuilder().callTimeout(4, TimeUnit.SECONDS).build().newCall(request)
                 withBlockingHttpCancellation(call::cancel) {
                     call.execute().use { response ->
@@ -504,8 +494,7 @@ class TvheadendRepository @Inject constructor(
             suspendResult {
                 ensureConfiguredAndAllowed()
                 check(shouldContinue()) { "HbbTV browse work deferred" }
-                val request = Request.Builder()
-                    .url(buildUrl("api/raw/export", mapOf("class" to "mpegts_service"))).get().build()
+                val request = apiRequest("api/raw/export", mapOf("class" to "mpegts_service"))
                 check(shouldContinue()) { "HbbTV source changed" }
                 val call = hbbtvHttpClient.newCall(request)
                 BrowseWorkBudget.interruptOnIdleLoss(call::cancel, epoch, sourceChanges, shouldContinue) {
@@ -950,8 +939,8 @@ class TvheadendRepository @Inject constructor(
     private suspend fun channelLogoMap(): Map<String, String> = withContext(Dispatchers.IO) {
         ensureConfiguredAndAllowed()
         ensureAwakeIfNeeded()
-        val url = buildUrl("playlist/ticket/channels", emptyMap())
-        val request = Request.Builder().url(url).get().build()
+        val request = apiRequest("playlist/ticket/channels", emptyMap())
+        val url = request.url
         val call = client.newCall(request)
         withBlockingHttpCancellation(call::cancel) {
             call.execute().use { response ->
@@ -1144,8 +1133,7 @@ class TvheadendRepository @Inject constructor(
         if (wake) ensureAwakeIfNeeded()
         return try { withContext(Dispatchers.IO) {
             requireCurrentAccess()
-            val url = buildUrl(path, params)
-            val request = Request.Builder().url(url).get().build()
+            val request = apiRequest(path, params, accessScope)
             val speculative = !wake && path == "api/epg/events/grid"
             // Cancelling optional work must not be mistaken for a failed server connection.
             val requestClient = if (speculative)
@@ -1236,6 +1224,16 @@ class TvheadendRepository @Inject constructor(
                 true
             }.getOrDefault(false)
         }.also { if (it) hosts.online(check) else { hosts.failure(check); lastUnreachableAtMs = System.currentTimeMillis() } }
+    }
+
+    private fun apiRequest(path: String, params: Map<String, String>,
+                           expectedScope: String = browseScopes.forProvider("tvheadend")): Request {
+        val url = buildUrl(path, params)
+        val username = preferences.tvheadendUsername
+        val password = tokenStore.tvheadendPassword
+        if (expectedScope != browseScopes.forProvider("tvheadend"))
+            throw kotlinx.coroutines.CancellationException("TVHeadend configuration changed")
+        return authenticator.prepare(Request.Builder().url(url).get().build(), expectedScope, username, password)
     }
 
     private fun buildUrl(path: String, params: Map<String, String>): HttpUrl {
