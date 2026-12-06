@@ -46,6 +46,7 @@ class MpvPlaybackController(
     val hdrGpuPassthrough: Boolean = false,
     zeroCopyScope: String? = null,
     expectedLibraryVideo: Boolean = false,
+    private val startupTraceNs: Long = 0L,
 ) : PlaybackHandle, VideoPresentationTarget, SubtitleDelayTarget, com.ambient.tv.ui.player.FrameStepTarget {
     val audioSession = AudioSession(videoImagePreferences(context), "mpv", audioPassthroughEnabled, audioOnly = audioOnly)
     private val main = Handler(Looper.getMainLooper())
@@ -195,6 +196,8 @@ class MpvPlaybackController(
             if (released) return@submit
             val outcome = ownerReady.getNow(PreviousReleaseOutcome.TIMED_OUT) ?: PreviousReleaseOutcome.TIMED_OUT
             val waited = SystemClock.elapsedRealtime() - createdAt
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "release_gate_settled", startupTraceNs,
+                "outcome=$outcome stage_ms=$waited")
             com.ambient.tv.diagnostics.CrashBreadcrumbs.add("mpv", "previous player $outcome after $waited ms")
             when (outcome) {
                 PreviousReleaseOutcome.BLOCKED, PreviousReleaseOutcome.TIMED_OUT -> {
@@ -212,7 +215,7 @@ class MpvPlaybackController(
             engine = MpvPlaybackEngine(context, audioSession, worker, {
                 main.post { if (!released && BackgroundPlaybackSession.owns(this)) PlaybackOutputTransition.begin(context) }
             }, url, initialStartPositionMs, headers, audioPassthroughEnabled, videoOutputMode,
-                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep, zeroCopyScope, expectedLibraryVideo, preparationState)
+                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep, zeroCopyScope, expectedLibraryVideo, preparationState, startupTraceNs)
             ownerStep.mark("initialize:first_sample")
             sample()
         }

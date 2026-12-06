@@ -1811,6 +1811,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
         videoOutputMode = preferences.mpvVideoOutputModeKey,
         networkCache = true,
         refreshToken = refreshGeneration,
+        startupTraceNs = playback.startupStartedNs,
     )
     if (controller == null) { LaunchedEffect(Unit) { onRenderer("media3", startPositionMs, false) }; return }
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
