@@ -1,0 +1,62 @@
+package com.ambient.tv.ui.player
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.ambient.tv.ui.theme.AmbientTvTheme
+import com.ambient.tv.util.createAndroidComposeRule
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
+class StatisticsGraphPlacementTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun onlySelectedPageGraphsRemainEligibleAndHiddenCardRetiresAll() {
+        val first = StatisticsGraphPagePlacement()
+        val second = StatisticsGraphPagePlacement()
+        val empty = StatisticsGraphPagePlacement()
+        val visible = mutableStateOf(true)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            AmbientTvTheme {
+                StatisticsPagedColumn(Modifier.width(240.dp), maxHeight = 180.dp, visible = visible.value) {
+                    Box(Modifier.size(40.dp))
+                    Box(Modifier.size(160.dp, 100.dp).then(first))
+                    Box(Modifier.size(160.dp, 100.dp).then(second))
+                    Box(Modifier.size(0.dp).then(empty))
+                }
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        rule.runOnIdle {
+            assertTrue(first.placed.value)
+            assertFalse(second.placed.value)
+            assertFalse(empty.placed.value)
+        }
+        rule.mainClock.advanceTimeBy(3_200)
+        rule.waitForIdle()
+        rule.runOnIdle {
+            assertFalse(first.placed.value)
+            assertTrue(second.placed.value)
+            visible.value = false
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        rule.runOnIdle {
+            assertFalse(first.placed.value)
+            assertFalse(second.placed.value)
+            assertFalse(empty.placed.value)
+        }
+    }
+}

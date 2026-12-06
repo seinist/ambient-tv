@@ -268,7 +268,8 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val value = if (numericUnit != null) latest?.percent?.let { (if (estimated) "≈" else "") + String.format(locale, "%.2f %s", it, numericUnit) } ?: "—"
         else if (milliseconds) latest?.percent?.let { String.format(locale, "%.1f ms", it) } ?: "—"
         else (if (estimated && latest.percent != null) "≈" else "") + formatFramePercent(latest?.percent, locale)
-    BoxWithConstraints {
+    val pagePlacement = remember { StatisticsGraphPagePlacement() }
+    BoxWithConstraints(modifier = Modifier.then(pagePlacement)) {
     if (maxHeight < 72.dp || maxWidth < 120.dp) {
         Text((heading ?: stringResource(R.string.player_frame_drop_history_title, (windowMs / 1000).toInt())) + " · " + value,
             color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2)
@@ -290,7 +291,7 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val hasSamples = remember(points) { points.any { it.percent != null } }
     // All eligible graphs share one draw-time frame timestamp. Static/compact graphs
     // have no clock lease, and a paused consumer keeps its own last timestamp.
-    val graphNow = rememberStatisticsGraphFrameTime(smoothScroll && hasSamples)
+    val graphNow = rememberStatisticsGraphFrameTime(smoothScroll && hasSamples && pagePlacement.placed.value)
     val density = LocalDensity.current
     val dashed = remember(density) { with(density) { PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())) } }
     val colors = remember(points, utilization, milliseconds, targetMs, numericUnit) {

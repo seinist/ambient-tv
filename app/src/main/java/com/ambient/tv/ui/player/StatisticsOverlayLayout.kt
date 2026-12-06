@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
@@ -51,6 +52,14 @@ internal enum class StatisticsCardKind(val key: String, val defaultAnchor: Int, 
 
 internal val LocalStatisticsGraphCard = compositionLocalOf { StatisticsCardKind.HARDWARE }
 internal val LocalStatisticsGraphsVisible = compositionLocalOf { true }
+
+/** Graph roots opt into page placement without altering their measured geometry.
+ * Outside the paged layout the existing card/lifecycle visibility remains authoritative. */
+internal class StatisticsGraphPagePlacement : ParentDataModifier {
+    val placed = mutableStateOf(true)
+
+    override fun Density.modifyParentData(parentData: Any?): Any = this@StatisticsGraphPagePlacement
+}
 
 internal data class StatisticsCardRequest(val anchor: Int, val size: IntSize, val priority: Int = 9, val offsetPx: Int = 0, val keepSide: Boolean = false, val avoidBottom: Boolean = false, val drawerOpen: Boolean = false, val externalOccupied: Boolean = false)
 
@@ -416,13 +425,27 @@ internal fun StatisticsPagedColumn(
             ?.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = limit))
         val headerHeight = header?.height ?: 0
         val budget = (limit - headerHeight - footer.height - 2 * gap).coerceAtLeast(1)
-        val children = measurables.drop(1).dropLast(1).map {
-            it.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = budget))
-        }.filter { it.height > 0 && it.width > 0 }
+        val graphPlacements = ArrayList<StatisticsGraphPagePlacement?>()
+        val children = measurables.drop(1).dropLast(1).mapNotNull { measurable ->
+            val child = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = budget))
+            val graph = measurable.parentData as? StatisticsGraphPagePlacement
+            if (child.height == 0 || child.width == 0) {
+                graph?.placed?.value = false
+                null
+            } else {
+                graphPlacements.add(graph)
+                child
+            }
+        }
         val pages = statisticsChildPages(children.map { it.height }, budget, gap)
         val newCount = pages.size.coerceAtLeast(1)
         if (count != newCount) count = newCount
         val selected = pages.getOrNull(page % newCount).orEmpty()
+        // All pages must still be measured to retain the stable card geometry; only
+        // graph roots on the selected page may hold a smooth-animation clock lease.
+        graphPlacements.forEachIndexed { index, graph ->
+            graph?.placed?.value = visible && index in selected
+        }
         val width = constraints.constrainWidth(maxOf(header?.width ?: 0, children.maxOfOrNull { it.width } ?: 0,
             if (newCount > 1) footer.width else 0))
         val height = constraints.constrainHeight(headerHeight + (if (children.isNotEmpty()) gap else 0) +
