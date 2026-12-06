@@ -20,11 +20,14 @@ import com.ambient.tv.data.telegram.TelegramMedia
 import com.ambient.tv.data.telegram.TelegramMediaKind
 import com.ambient.tv.data.telegram.TelegramRepository
 import com.ambient.tv.spotify.SpotifyBrowseItem
+import com.ambient.tv.spotify.SpotifyBrowseOwner
 import com.ambient.tv.spotify.SpotifyEntityType
 import com.ambient.tv.spotify.SpotifyRepository
 import com.ambient.tv.spotify.SpotifyTrack
 import com.ambient.tv.util.suspendResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -38,6 +41,7 @@ internal data class CarAudioEntry(
     val radioStation: RadioStation? = null,
     val libraryItem: MediaItem? = null,
     val telegramMedia: TelegramMedia? = null,
+    val spotifyAccountGeneration: Long? = null,
 )
 
 internal sealed interface CarAudioSelection {
@@ -64,12 +68,32 @@ internal class CarAudioCatalog @Inject constructor(
     /** Lazy: a no-Monogram build or a disabled system never touches the native client. */
     private val telegram: javax.inject.Provider<TelegramRepository>,
 ) {
-    private data class Page(val entries: List<CarAudioEntry>, val loadedAt: Long)
+    private data class Page(val entries: List<CarAudioEntry>, val loadedAt: Long, val spotifyAccountGeneration: Long? = null)
     private val pages = LinkedHashMap<String, Page>()
     private val entriesById = LinkedHashMap<String, CarAudioEntry>()
     private val parents = LinkedHashMap<String, String>()
     private val maxItems = 500
     private val maxPages = 90
+    private var spotifyCacheAccount = spotify.authState.value.accountGeneration
+    private var spotifyCacheEnabled = spotifyEnabled()
+
+    private fun carSpotifyScope() = "car-catalog"
+    private fun spotifyId(id: String): Boolean = (CarAudioIds.moreSpec(id)?.first ?: id).startsWith("car:spotify:")
+
+    /** Keep unrelated providers' pages and search entries across Spotify account retirement. */
+    private fun retireSpotifyCache() {
+        val account = spotify.authState.value.accountGeneration
+        val enabled = spotifyEnabled()
+        if (account == spotifyCacheAccount && enabled == spotifyCacheEnabled) return
+        spotifyCacheAccount = account
+        spotifyCacheEnabled = enabled
+        pages.entries.removeAll { (id, page) -> spotifyId(id) || page.spotifyAccountGeneration != null }
+        entriesById.keys.removeAll(::spotifyId)
+        parents.entries.removeAll { (id, parent) -> spotifyId(id) || spotifyId(parent) }
+    }
+
+    private fun spotifyCurrent(owner: SpotifyBrowseOwner, block: () -> Unit = {}): Boolean =
+        spotifyEnabled() && spotify.publishBrowseOwner(owner, ::carSpotifyScope, block)
 
     fun invalidate(parentId: String) {
         pages.remove(parentId)
@@ -78,32 +102,61 @@ internal class CarAudioCatalog @Inject constructor(
     suspend fun children(parentId: String): List<CarAudioEntry> {
         if (!CarAudioIds.isFolder(parentId)) return emptyList()
         if (parentId == CarAudioIds.ROOT) return root()
+        retireSpotifyCache()
+        val owner = spotify.captureBrowseOwner(::carSpotifyScope)
+        val spotifyPage = spotifyId(parentId)
+        if (spotifyPage && !spotifyCurrent(owner)) return emptyList()
         val now = SystemClock.elapsedRealtime()
-        pages[parentId]?.takeIf { now - it.loadedAt < 45_000 }?.let { return it.entries }
+
+        fun cachedPage(): List<CarAudioEntry>? {
+            val page = pages[parentId] ?: return null
+            return if (spotifyPage || page.spotifyAccountGeneration != null) {
+                if (page.spotifyAccountGeneration == owner.accountGeneration && spotifyCurrent(owner)) page.entries
+                else if (spotifyPage) null else page.entries.filterNot { spotifyId(it.id) }
+            } else page.entries
+        }
+
+        if (pages[parentId]?.let { now - it.loadedAt < 45_000 } == true) cachedPage()?.let { return it }
         val fresh = try {
-            withTimeoutOrNull(15_000) { loadCarPage(parentId) } ?: emptyList()
+            withTimeoutOrNull(15_000) { loadCarPage(parentId, owner) } ?: emptyList()
         } catch (cancelled: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            if (spotifyPage && !spotifyCurrent(owner)) return emptyList()
             throw cancelled
         } catch (_: Exception) {
             // Connectivity must not make the Auto UI jump to a temporary empty page.
-            return pages[parentId]?.entries.orEmpty()
+            retireSpotifyCache()
+            return cachedPage().orEmpty()
         }
-        if (fresh.isEmpty() && pages[parentId]?.entries?.isNotEmpty() == true) {
-            return pages.getValue(parentId).entries
+        currentCoroutineContext().ensureActive()
+        retireSpotifyCache()
+        if (spotifyPage && !spotifyCurrent(owner)) return emptyList()
+        if (fresh.isEmpty()) cachedPage()?.takeIf { it.isNotEmpty() }?.let { return it }
+
+        fun retain(items: List<CarAudioEntry>, account: Long? = null): List<CarAudioEntry> {
+            val result = items.distinctBy { it.id }.take(PAGE_SIZE + 1).map {
+                if (spotifyId(it.id)) it.copy(spotifyAccountGeneration = account) else it
+            }
+            pages[parentId] = Page(result, now, account)
+            while (pages.size > maxPages) pages.remove(pages.keys.first())
+            result.forEach { entry ->
+                entriesById[entry.id] = entry
+                parents[entry.id] = parentId
+            }
+            while (entriesById.size > maxItems) {
+                val oldest = entriesById.keys.first()
+                entriesById.remove(oldest)
+                parents.remove(oldest)
+            }
+            return result
         }
-        val result = fresh.distinctBy { it.id }.take(PAGE_SIZE + 1)
-        pages[parentId] = Page(result, now)
-        while (pages.size > maxPages) pages.remove(pages.keys.first())
-        result.forEach { entry ->
-            entriesById[entry.id] = entry
-            parents[entry.id] = parentId
+
+        if (spotifyPage || fresh.any { spotifyId(it.id) }) {
+            var result: List<CarAudioEntry> = emptyList()
+            if (spotifyCurrent(owner) { result = retain(fresh, owner.accountGeneration) }) return result
+            return if (spotifyPage) emptyList() else retain(fresh.filterNot { spotifyId(it.id) })
         }
-        while (entriesById.size > maxItems) {
-            val oldest = entriesById.keys.first()
-            entriesById.remove(oldest)
-            parents.remove(oldest)
-        }
-        return result
+        return retain(fresh)
     }
 
     private fun hierarchy() = carAudioHierarchy(
@@ -193,7 +246,7 @@ internal class CarAudioCatalog @Inject constructor(
     )
 
     /** Bounded pages and explicit "More" folders work with the stock Android Auto UI. */
-    private suspend fun loadCarPage(requestId: String): List<CarAudioEntry> {
+    private suspend fun loadCarPage(requestId: String, owner: SpotifyBrowseOwner): List<CarAudioEntry> {
         val (parent, offset) = CarAudioIds.moreSpec(requestId) ?: (requestId to 0)
         val special = auxiliary.children(parent, offset, PAGE_SIZE)
             ?: radioPage(parent, offset)
@@ -203,7 +256,7 @@ internal class CarAudioCatalog @Inject constructor(
                 listOf(folder(CarAudioIds.more(parent, nextOffset), context.getString(R.string.car_audio_more)))
             else emptyList()
         }
-        val base = loadPage(parent)
+        val base = loadPage(parent, owner)
         val end = (offset + PAGE_SIZE).coerceAtMost(base.size)
         val selected = base.drop(offset).take(PAGE_SIZE)
         return if (end < base.size && end <= MAX_CURSOR) selected +
@@ -254,13 +307,13 @@ internal class CarAudioCatalog @Inject constructor(
         }
     }
 
-    private suspend fun loadPage(parentId: String): List<CarAudioEntry> = when (parentId) {
+    private suspend fun loadPage(parentId: String, owner: SpotifyBrowseOwner): List<CarAudioEntry> = when (parentId) {
         CarAudioIds.RADIO_ROOT -> hierarchy().radioFolders.map(::navigationFolder)
         CarAudioIds.LIVE_ROOT -> hierarchy().liveFolders.map(::navigationFolder)
         // This container is intentionally local: unavailable media servers cannot prevent
         // opening DLNA/files when both library sources share the fourth navigation tab.
         CarAudioIds.LIBRARY_ROOT -> hierarchy().libraryFolders.map(::navigationFolder)
-        CarAudioIds.SPOTIFY_ROOT -> if (spotifyEnabled()) listOf(
+        CarAudioIds.SPOTIFY_ROOT -> if (spotifyCurrent(owner)) listOf(
             folder(CarAudioIds.SPOTIFY_HOME, context.getString(R.string.car_audio_home)),
             folder(CarAudioIds.SPOTIFY_LIKED, context.getString(R.string.car_audio_liked)),
             folder(CarAudioIds.SPOTIFY_PLAYLISTS, context.getString(R.string.car_audio_playlists)),
@@ -274,17 +327,17 @@ internal class CarAudioCatalog @Inject constructor(
         CarAudioIds.RADIO_POPULAR ->
             if (preferences.radioEnabled) radio.popular(limit = 60).map { it.asEntry() } else emptyList()
         CarAudioIds.SPOTIFY_HOME ->
-            if (spotifyEnabled()) spotify.home().mapNotNull { it.asEntry() } else emptyList()
+            if (spotifyCurrent(owner)) spotify.home(owner).mapNotNull { it.asEntry() } else emptyList()
         CarAudioIds.SPOTIFY_LIKED, CarAudioIds.SPOTIFY_PLAYLISTS,
         CarAudioIds.SPOTIFY_ALBUMS, CarAudioIds.SPOTIFY_ARTISTS -> {
-            if (!spotifyEnabled()) emptyList() else {
+            if (!spotifyCurrent(owner)) emptyList() else {
                 val section = when (parentId) {
                     CarAudioIds.SPOTIFY_LIKED -> "liked"
                     CarAudioIds.SPOTIFY_PLAYLISTS -> "playlists"
                     CarAudioIds.SPOTIFY_ALBUMS -> "albums"
                     else -> "artists"
                 }
-                spotify.librarySection(section).mapNotNull { it.asEntry() }
+                spotify.librarySection(section, owner).mapNotNull { it.asEntry() }
             }
         }
         CarAudioIds.MUSIC_LIBRARIES -> {
@@ -316,12 +369,12 @@ internal class CarAudioCatalog @Inject constructor(
             val musicSection = CarAudioIds.musicSectionId(parentId)
             val musicItem = CarAudioIds.musicItemId(parentId)
             when {
-                spotifyCollection != null && spotifyEnabled() -> {
+                spotifyCollection != null && spotifyCurrent(owner) -> {
                     val (kind, id) = spotifyCollection
                     when (kind) {
-                        "album" -> spotify.album(id).tracks.filter { it.uri.startsWith("spotify:track:") }.map { it.asEntry() }
-                        "playlist" -> spotify.playlist(id).tracks.filter { it.uri.startsWith("spotify:track:") }.map { it.asEntry() }
-                        "artist" -> spotify.artist(id).topTracks.filter { it.uri.startsWith("spotify:track:") }.map { it.asEntry() }
+                        "album" -> spotify.album(id, owner).tracks.filter { it.uri.startsWith("spotify:track:") }.map { it.asEntry() }
+                        "playlist" -> spotify.playlist(id, owner).tracks.filter { it.uri.startsWith("spotify:track:") }.map { it.asEntry() }
+                        "artist" -> spotify.artist(id, owner).topTracks.filter { it.uri.startsWith("spotify:track:") }.map { it.asEntry() }
                         else -> emptyList()
                     }
                 }
@@ -347,6 +400,7 @@ internal class CarAudioCatalog @Inject constructor(
 
     /** A selection is resolved through the authenticated repository, never a URI provided by a car client. */
     suspend fun resolve(id: String): CarAudioSelection? {
+        retireSpotifyCache()
         CarAudioIds.liveAudioSpec(id)?.let { (sourceId, _) ->
             val parent = parents[id]
             val folder = parent?.let { CarAudioIds.moreSpec(it)?.first ?: it }
@@ -401,8 +455,16 @@ internal class CarAudioCatalog @Inject constructor(
     /** Optional programme metadata is loaded after the service has started the audio. */
     suspend fun liveProgrammes(id: String) = auxiliary.liveProgrammes(id)
 
-    suspend fun entry(id: String): CarAudioEntry? =
-        entriesById[id] ?: when (val selection = resolve(id)) {
+    suspend fun entry(id: String): CarAudioEntry? {
+        retireSpotifyCache()
+        if (spotifyId(id)) {
+            val owner = spotify.captureBrowseOwner(::carSpotifyScope)
+            var entry: CarAudioEntry? = null
+            return if (spotifyCurrent(owner) {
+                entry = entriesById[id]?.takeIf { it.spotifyAccountGeneration == owner.accountGeneration }
+            }) entry else null
+        }
+        return entriesById[id] ?: when (val selection = resolve(id)) {
             is CarAudioSelection.Radio -> selection.station.asEntry()
             is CarAudioSelection.Library -> selection.item.asEntry()
             is CarAudioSelection.Live -> CarAudioEntry(id, selection.channel.name,
@@ -411,11 +473,14 @@ internal class CarAudioCatalog @Inject constructor(
             is CarAudioSelection.Telegram -> selection.media.asCarEntry()
             else -> null
         }
+    }
 
     /** Multiple browse results for official Android Auto search UIs and voice search. */
     suspend fun search(query: String): List<CarAudioEntry> {
         val q = query.trim().take(120)
         if (q.isBlank()) return emptyList()
+        retireSpotifyCache()
+        val owner = spotify.captureBrowseOwner(::carSpotifyScope)
         val found = mutableListOf<CarAudioEntry>()
         if (preferences.radioEnabled) {
             suspendResult { radio.search(query = q, limit = 30).items }
@@ -433,14 +498,36 @@ internal class CarAudioCatalog @Inject constructor(
             suspendResult { telegram.get().search(q).mapNotNull { it.asCarEntry() } }
                 .getOrDefault(emptyList()).take(15).let(found::addAll)
         }
-        if (spotifyEnabled()) {
-            suspendResult { spotify.search(q).mapNotNull { it.asEntry() } }
-                .getOrDefault(emptyList()).take(15).let(found::addAll)
+        if (spotifyCurrent(owner)) {
+            try {
+                suspendResult { spotify.search(q, owner).mapNotNull { it.asEntry() } }
+                    .getOrDefault(emptyList()).take(15).let(found::addAll)
+            } catch (cancelled: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                if (spotifyCurrent(owner)) throw cancelled
+                // Account retirement is not cancellation of unrelated provider searches.
+            }
         }
-        val unique = found.distinctBy { it.id }.take(60)
-        unique.forEach { entriesById[it.id] = it }
-        while (entriesById.size > maxItems) entriesById.remove(entriesById.keys.first())
-        return unique
+        currentCoroutineContext().ensureActive()
+        retireSpotifyCache()
+        fun retain(items: List<CarAudioEntry>, account: Long? = null): List<CarAudioEntry> {
+            val unique = items.distinctBy { it.id }.take(60).map {
+                if (spotifyId(it.id)) it.copy(spotifyAccountGeneration = account) else it
+            }
+            unique.forEach { entriesById[it.id] = it }
+            while (entriesById.size > maxItems) {
+                val oldest = entriesById.keys.first()
+                entriesById.remove(oldest)
+                parents.remove(oldest)
+            }
+            return unique
+        }
+        if (found.any { spotifyId(it.id) }) {
+            var result: List<CarAudioEntry> = emptyList()
+            if (spotifyCurrent(owner) { result = retain(found, owner.accountGeneration) }) return result
+            return retain(found.filterNot { spotifyId(it.id) })
+        }
+        return retain(found)
     }
 
     private companion object { const val PAGE_SIZE = 40; const val MAX_CURSOR = 1_000_000 }
