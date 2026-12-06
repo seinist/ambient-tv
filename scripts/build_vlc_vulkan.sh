@@ -97,6 +97,12 @@ if [[ -f "$JNI/.ambient-toolchain-hash" && "$(<"$JNI/.ambient-toolchain-hash")" 
     echo "VLC build root contains a different toolchain; use a fresh VLC_BUILD_ROOT" >&2
     exit 1
 fi
+# Remember explicit roots that happen to use a managed-looking name, before
+# cloning into them. Later default builds must not evict caller-owned trees.
+if [[ -n "${VLC_BUILD_ROOT:-}" && ! -L "$ROOT/.native" ]]; then
+    python3 "$ROOT/scripts/native_cache.py" protect --root "$ROOT/.native" \
+        --active "$JNI" --lock-fd "$VLC_CACHE_LOCK_FD"
+fi
 # CI may consume native trees after this script returns. Explicit custom
 # roots are caller-owned, and are never automatically pruned.
 manage_native_cache() {

@@ -83,6 +83,29 @@ class NativeCacheTest(unittest.TestCase):
         self.assertTrue((outside / "keep").exists())
         self.assertTrue(fixed.exists())
 
+    def test_explicit_hash_named_root_is_protected(self):
+        tree = self.tree(1)
+        other = self.tree(2)
+        result = self.cli("protect", "--active", str(tree))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.cli("prune", "--all").returncode, 0)
+        self.assertTrue(tree.exists())
+        self.assertFalse(other.exists())
+        self.assertIn("caller-owned", self.cli("status").stdout)
+
+    def test_shell_inherited_lock(self):
+        tree = self.tree(1)
+        script = """set -eu
+exec {fd}>>"$1/vlc-build.lock"
+flock -x "$fd"
+python3 "$2" prune --root "$1" --active "$3" --lock-fd "$fd"
+if python3 "$2" prune --root "$1" --all; then exit 1; fi
+"""
+        result = subprocess.run(["bash", "-c", script, "_", str(self.root),
+                                 cache.__file__, str(tree)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(tree.exists())
+
     def test_invalid_policy(self):
         p = self.tree(1)
         self.assertNotEqual(self.cli("prune", "--all", "--keep", "0").returncode, 0)

@@ -15,6 +15,7 @@ GIB = 1024 ** 3
 PATTERN = re.compile(r"libvlcjni(-ahb-experimental)?-[0-9a-f]{16}-[0-9a-f]{16}")
 LOCK = "vlc-build.lock"
 STAMP = ".ambient-cache-last-used"
+PROTECTED = ".vlc-cache-protected"
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,11 @@ def scan(root, report=False):
         mounted = any(p == path or path in p.parents for p in mounts)
         if mounted:
             print(f"Protected mount: {path.name}", file=sys.stderr)
+            continue
+        marker = root / PROTECTED / path.name
+        if marker.exists() or marker.is_symlink():
+            if report:
+                print(f"{allocated(path) / GIB:9.2f} GiB  {path.name}  [caller-owned]")
             continue
         if not match and not report:
             continue
@@ -113,7 +119,7 @@ def lock_root(root, inherited):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["status", "prune"])
+    parser.add_argument("command", choices=["status", "prune", "protect"])
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--keep", type=int,
                         default=os.environ.get("AMBIENT_NATIVE_CACHE_KEEP", "2"))
@@ -136,10 +142,26 @@ def main():
         raise ValueError("Refusing non-directory or symlink cache root")
     root = root.resolve()
     active = args.active.resolve() if args.active else None
-    if active and (active.parent != root or not PATTERN.fullmatch(active.name)):
+    if args.command == "protect":
+        if active is None:
+            parser.error("protect requires --active")
+        if active.parent != root or not PATTERN.fullmatch(active.name):
+            return 0  # non-managed explicit roots need no marker
+    elif active and (active.parent != root or not PATTERN.fullmatch(active.name)):
         raise ValueError("Active path is not a managed VLC tree")
     fd = lock_root(root, args.lock_fd)
     try:
+        if args.command == "protect":
+            registry = root / PROTECTED
+            if registry.is_symlink():
+                raise ValueError("Invalid cache protection registry")
+            registry.mkdir(exist_ok=True)
+            marker = registry / active.name
+            if not marker.exists() and not marker.is_symlink():
+                marker.touch(exist_ok=False)
+            return 0
+        if (root / PROTECTED).is_symlink():
+            raise ValueError("Invalid cache protection registry")
         entries = scan(root, report=args.command == "status")
         total = sum(e.size for e in entries)
         print(f"Managed VLC trees: {len(entries)}, {total / GIB:.2f} GiB "

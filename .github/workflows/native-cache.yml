@@ -21,8 +21,10 @@ jobs:
   contracts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - run: bash -n build.sh scripts/build_vlc_vulkan.sh
+      - uses: actions/checkout@v5
+      - run: |
+          bash -n build.sh
+          bash -n scripts/build_vlc_vulkan.sh
       - run: python3 -m unittest discover -s scripts/tests -p test_native_cache.py -v
       - run: |
           bash build.sh cache-status

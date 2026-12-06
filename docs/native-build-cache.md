@@ -12,6 +12,10 @@ tree and newest tree of the other mode are protected even if they exceed the
 target. Disk usage is estimated using allocated blocks (reflinks can affect
 the actual free space). Other native working directories are reported but not
 deleted. CI and explicit VLC_BUILD_ROOT builds do not auto-prune.
+Explicit roots with a managed-looking name are permanently marked caller-owned
+in .native/.vlc-cache-protected and excluded from both cleanup modes. Remove
+the corresponding marker only after deciding to return that tree to automatic
+management.
 
 Commands (no Android SDK required):
 
