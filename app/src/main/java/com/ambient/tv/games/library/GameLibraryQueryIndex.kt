@@ -134,8 +134,8 @@ internal object GameLibraryQueryIndex {
         db.execSQL("ALTER TABLE game_query ADD COLUMN metadata_platform TEXT")
     }
 
-    fun signature(db: SQLiteDatabase): String? = db.rawQuery(
-        "SELECT signature FROM game_query_metadata WHERE id=1", null,
+    fun signature(db: SQLiteDatabase, signal: android.os.CancellationSignal? = null): String? = db.rawQuery(
+        "SELECT signature FROM game_query_metadata WHERE id=1", null, signal,
     ).use { if (it.moveToFirst()) it.getString(0) else null }
 
     fun signature(db: SQLiteDatabase, value: String) = db.execSQL(

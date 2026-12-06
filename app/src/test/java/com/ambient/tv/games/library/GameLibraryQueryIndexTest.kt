@@ -44,6 +44,15 @@ class GameLibraryQueryIndexTest {
         } }
     }
 
+    @Test fun cancelledSignatureReadDoesNotChangeTheCommittedRevision() {
+        GameLibraryQueryIndex.signature(db, "committed")
+        val signal = android.os.CancellationSignal().apply { cancel() }
+        assertThrows(android.os.OperationCanceledException::class.java) {
+            GameLibraryQueryIndex.signature(db, signal = signal)
+        }
+        assertEquals("committed", GameLibraryQueryIndex.signature(db))
+    }
+
     @Test fun searchMaskIsOnlyACandidateAndUnknownRowsRemainSearchable() {
         val fixtures = listOf("100%_done's", "Mario World", "Mario elsewhere", "Ärger Mario",
             "Σigma", "Hidden Europe", "𐐨abc", "ab", "x y z", "Mario%_Mario")

@@ -761,7 +761,7 @@ class GameLibraryRepository @Inject constructor(
     ): GameLibraryBrowseSnapshot = cancellableCatalogQuery { signal ->
         queryLock.withCatalogReadLock {
             signal.throwIfCanceled()
-            ensureQueryIndex()
+            ensureQueryIndex(signal)
             signal.throwIfCanceled()
             val readable = db.readableDatabase
             val style = titleStyle()
@@ -813,7 +813,7 @@ class GameLibraryRepository @Inject constructor(
         readRow: (Cursor) -> T,
     ): List<T> = queryLock.withCatalogReadLock {
         signal?.throwIfCanceled()
-        ensureQueryIndex()
+        ensureQueryIndex(signal)
         signal?.throwIfCanceled()
         readCatalogRows(db.readableDatabase, query, signal, titleStyle(), projection, readRow)
     }
@@ -1485,18 +1485,21 @@ class GameLibraryRepository @Inject constructor(
     }
 
     /** A backup/import rebuilds local display data once; scans and single-ROM edits update only affected files. */
-    private fun ensureQueryIndex(): QueryConfiguration {
+    private fun ensureQueryIndex(signal: CancellationSignal? = null): QueryConfiguration {
+        signal?.throwIfCanceled()
         var configuration = currentQueryConfiguration()
         val previous = queryConfiguration
-        if (configuration === previous) return configuration
+        if (configuration === previous && artworkReconciled) return configuration
         val writable = db.writableDatabase
-        if (GameLibraryQueryIndex.signature(writable) != configuration.signature) {
+        if (configuration !== previous && GameLibraryQueryIndex.signature(writable, signal = signal) != configuration.signature) {
             var abandoned = emptySet<String>()
             var removedChoices = emptySet<Pair<String, String>>()
+            signal?.throwIfCanceled()
             writable.beginTransaction()
             try {
-                removedChoices = pruneRemovedAssignments(writable, configuration)
-                restorePortableMetadata(writable, configuration, previous)
+                removedChoices = pruneRemovedAssignments(writable, configuration, signal)
+                restorePortableMetadata(writable, configuration, previous, signal)
+                signal?.throwIfCanceled()
                 if (previous != null && previous.folderJson == configuration.folderJson &&
                     previous.sourceIds == configuration.sourceIds && previous.sourceScopes == configuration.sourceScopes) {
                     val changedPaths = (previous.overrides.keys + configuration.overrides.keys).filter {
@@ -1504,19 +1507,30 @@ class GameLibraryRepository @Inject constructor(
                     }
                     val ids = linkedSetOf<String>()
                     changedPaths.forEach { (source, path) ->
+                        signal?.throwIfCanceled()
                         writable.rawQuery("SELECT file_id FROM game_entries WHERE source_id=? AND path=?",
-                            arrayOf(source, path)).use { rows -> while (rows.moveToNext()) ids += rows.getString(0) }
+                            arrayOf(source, path), signal).use { rows ->
+                            while (rows.moveToNext()) { signal?.throwIfCanceled(); ids += rows.getString(0) }
+                        }
                     }
-                    refreshQueryFiles(ids, configuration)
+                    refreshQueryFiles(ids, configuration, signal = signal)
                 } else {
-                    reconcileVerifiedMetadataTitles(writable, configuration)
+                    reconcileVerifiedMetadataTitles(writable, configuration, signal)
+                    signal?.throwIfCanceled()
                     writable.delete("game_query", null, null)
-                    forEachIndexedGame(configuration) { game -> putQueryGame(writable, game, configuration, checkExisting = false) }
+                    forEachIndexedGame(configuration, signal = signal) { game ->
+                        signal?.throwIfCanceled()
+                        putQueryGame(writable, game, configuration, checkExisting = false)
+                    }
                 }
-                abandoned = pruneOrphanedMetadata(writable)
+                abandoned = pruneOrphanedMetadata(writable, signal)
+                signal?.throwIfCanceled()
                 GameLibraryQueryIndex.signature(writable, configuration.signature)
+                signal?.throwIfCanceled()
                 writable.setTransactionSuccessful()
             } finally { writable.endTransaction() }
+            // After a successful commit finish the associated non-SQL work even if
+            // the initiating browse retired. Never partially publish a repair.
             // Files are removed only after the catalog transaction succeeds. A crash between
             // these steps leaves a harmless orphan, collected during the next reconciliation.
             abandoned.forEach(artworkFiles::remove)
@@ -1538,30 +1552,38 @@ class GameLibraryRepository @Inject constructor(
 
     /** Reconcile folder/source removal from Settings, backups and Companion without any NAS IO. */
     private fun pruneRemovedAssignments(writable: SQLiteDatabase,
-                                        configuration: QueryConfiguration): Set<Pair<String, String>> {
-        val storedScopes = writable.rawQuery("SELECT folder_id,source_id,path,source_scope FROM game_folder_scopes", null)
-            .use { rows -> buildMap { while (rows.moveToNext()) put(rows.getString(0),
-                Triple(rows.getString(1), rows.getString(2), rows.getString(3))) } }
+                                        configuration: QueryConfiguration,
+                                        signal: CancellationSignal?): Set<Pair<String, String>> {
+        val storedScopes = writable.rawQuery("SELECT folder_id,source_id,path,source_scope FROM game_folder_scopes", null, signal)
+            .use { rows -> buildMap { while (rows.moveToNext()) {
+                signal?.throwIfCanceled()
+                put(rows.getString(0), Triple(rows.getString(1), rows.getString(2), rows.getString(3)))
+            } } }
         val currentScopes = preferences.filePlaybackScopes
         val changedFolders = configuration.folders.filter { (id, folder) ->
             storedScopes[id]?.let { it != Triple(folder.sourceId, folder.path, currentScopes[folder.sourceId].orEmpty()) } == true
         }.keys
-        val groups = writable.rawQuery("SELECT DISTINCT folder_id,source_id FROM game_entries", null).use { rows -> buildList {
-            while (rows.moveToNext()) add(rows.getString(0) to rows.getString(1))
+        val groups = writable.rawQuery("SELECT DISTINCT folder_id,source_id FROM game_entries", null, signal).use { rows -> buildList {
+            while (rows.moveToNext()) { signal?.throwIfCanceled(); add(rows.getString(0) to rows.getString(1)) }
         } }
         val removedChoices = hashSetOf<Pair<String, String>>()
         groups.forEach { (folderId, sourceId) ->
+            signal?.throwIfCanceled()
             val folder = configuration.folders[folderId]
             if (folder == null || folder.sourceId != sourceId || folderId in changedFolders) {
+                // An observed removal retires old tickets even if the SQL repair rolls back.
+                // A later restore of the same folder ID must not revive those tickets.
                 folderEpochs[folderId] = (folderEpochs[folderId] ?: 0L) + 1L
-                removedChoices += existingChoices(writable, "folder_id=? AND source_id=?", arrayOf(folderId, sourceId), configuration)
+                removedChoices += existingChoices(writable, "folder_id=? AND source_id=?", arrayOf(folderId, sourceId), configuration, signal)
                 writable.delete("game_entries", "folder_id=? AND source_id=?", arrayOf(folderId, sourceId))
             }
         }
         storedScopes.keys.filterNot(configuration.folders::containsKey).forEach {
+            signal?.throwIfCanceled()
             writable.delete("game_folder_scopes", "folder_id=?", arrayOf(it))
         }
         configuration.folders.forEach { (id, folder) ->
+            signal?.throwIfCanceled()
             val expected = Triple(folder.sourceId, folder.path, currentScopes[folder.sourceId].orEmpty())
             if (storedScopes[id] != expected) writable.execSQL(
                 "INSERT OR REPLACE INTO game_folder_scopes(folder_id,source_id,path,source_scope) VALUES(?,?,?,?)",
@@ -1572,10 +1594,11 @@ class GameLibraryRepository @Inject constructor(
 
     /** Only retain at most the existing 5,000 portable keys while streaming a large deletion. */
     private fun existingChoices(writable: SQLiteDatabase, where: String, args: Array<String>,
-                                configuration: QueryConfiguration): Set<Pair<String, String>> {
+                                configuration: QueryConfiguration, signal: CancellationSignal? = null): Set<Pair<String, String>> {
         if (configuration.overrides.isEmpty()) return emptySet()
-        return writable.rawQuery("SELECT source_id,path FROM game_entries WHERE $where", args).use { rows -> buildSet {
+        return writable.rawQuery("SELECT source_id,path FROM game_entries WHERE $where", args, signal).use { rows -> buildSet {
             while (rows.moveToNext()) {
+                signal?.throwIfCanceled()
                 val key = rows.getString(0) to rows.getString(1)
                 if (key in configuration.overrides) add(key)
             }
@@ -1597,13 +1620,17 @@ class GameLibraryRepository @Inject constructor(
     }
 
     private fun restorePortableMetadata(writable: SQLiteDatabase, configuration: QueryConfiguration,
-                                        previous: QueryConfiguration?) {
+                                        previous: QueryConfiguration?, signal: CancellationSignal?) {
         configuration.overrides.forEach { (key, value) ->
+            signal?.throwIfCanceled()
             val incoming = value.metadata?.bounded() ?: return@forEach
             if (previous?.overrides?.get(key)?.metadata == incoming) return@forEach
             val ids = writable.rawQuery("SELECT DISTINCT file_id FROM game_entries WHERE source_id=? AND path=?",
-                arrayOf(key.first, key.second)).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } }
+                arrayOf(key.first, key.second), signal).use { rows -> buildList {
+                while (rows.moveToNext()) { signal?.throwIfCanceled(); add(rows.getString(0)) }
+            } }
             ids.forEach { id ->
+                signal?.throwIfCanceled()
                 val current = GameMetadataStorage.read(writable, id)
                 // A projection-policy migration must not roll back later automatic enrichment.
                 val restored = if (current != null && current.updatedAt > incoming.updatedAt &&
@@ -1614,14 +1641,15 @@ class GameLibraryRepository @Inject constructor(
         }
     }
 
-    private fun pruneOrphanedMetadata(writable: SQLiteDatabase): Set<String> {
+    private fun pruneOrphanedMetadata(writable: SQLiteDatabase, signal: CancellationSignal? = null): Set<String> {
         val orphaned = writable.rawQuery("""SELECT file_id FROM (
             SELECT file_id FROM game_metadata UNION SELECT file_id FROM game_artwork
             UNION SELECT file_id FROM game_metadata_checks UNION SELECT file_id FROM game_metadata_guards) candidates
-            WHERE NOT EXISTS(SELECT 1 FROM game_query q WHERE q.file_id=candidates.file_id)""", null).use { rows -> buildSet {
-            while (rows.moveToNext()) add(rows.getString(0))
+            WHERE NOT EXISTS(SELECT 1 FROM game_query q WHERE q.file_id=candidates.file_id)""", null, signal).use { rows -> buildSet {
+            while (rows.moveToNext()) { signal?.throwIfCanceled(); add(rows.getString(0)) }
         } }
         orphaned.chunked(400).forEach { ids ->
+            signal?.throwIfCanceled()
             val clause = "file_id IN (${ids.joinToString(",") { "?" }})"
             for (table in listOf("game_metadata", "game_artwork", "game_metadata_checks", "game_metadata_guards"))
                 writable.delete(table, clause, ids.toTypedArray())
@@ -1630,7 +1658,8 @@ class GameLibraryRepository @Inject constructor(
     }
 
     private fun refreshQueryFiles(fileIds: Collection<String>, configuration: QueryConfiguration,
-                                  updateVerifiedMetadata: Boolean = false, resolveCatalogNames: Boolean = false) {
+                                  updateVerifiedMetadata: Boolean = false, resolveCatalogNames: Boolean = false,
+                                  signal: CancellationSignal? = null) {
         val writable = db.writableDatabase
         // A catalog can contain several editions of the same game. Reuse bounded prefix
         // lookups within this transaction, never across a DAT generation change.
@@ -1643,12 +1672,14 @@ class GameLibraryRepository @Inject constructor(
                 size > 2048
         }
         fileIds.chunked(400).forEach { ids ->
+            signal?.throwIfCanceled()
             val clause = "file_id IN (${ids.joinToString(",") { "?" }})"
             val removed = ids.toMutableSet()
             // At most 400 selected rows. Close the source cursor before a DAT correction
             // updates a metadata row that was part of its join.
-            val games = buildList { forEachIndexedGame(configuration, clause, ids.toTypedArray(), consume = ::add) }
+            val games = buildList { forEachIndexedGame(configuration, clause, ids.toTypedArray(), signal = signal, consume = ::add) }
             for (game in games) {
+                signal?.throwIfCanceled()
                 var current = if (updateVerifiedMetadata) refreshVerifiedMetadataTitle(writable, game) else game
                 if (current.systemId in catalogSystems && current.verifiedTitle.isNullOrBlank() &&
                     current.customTitle.isNullOrBlank()) {
@@ -1675,9 +1706,11 @@ class GameLibraryRepository @Inject constructor(
     }
 
     /** Repair previously cached automatic names once when the display projection is rebuilt. */
-    private fun reconcileVerifiedMetadataTitles(writable: SQLiteDatabase, configuration: QueryConfiguration) {
+    private fun reconcileVerifiedMetadataTitles(writable: SQLiteDatabase, configuration: QueryConfiguration,
+                                                signal: CancellationSignal?) {
         var afterFileId = ""
         while (true) {
+            signal?.throwIfCanceled()
             // Keyset batches also advance past protected matches. Close both source cursors
             // before updating metadata, and leave the full projection rebuild to the caller.
             val ids = writable.rawQuery("""SELECT DISTINCT g.file_id
@@ -1685,13 +1718,13 @@ class GameLibraryRepository @Inject constructor(
                 WHERE g.file_id>? AND m.title IS NOT NULL AND (
                     (g.verified_title IS NOT NULL AND g.verified_title!='' AND m.title!=g.verified_title)
                     OR (g.system_id IN ('quake','quake2') AND LOWER(g.filename) LIKE 'pak0.pak%'))
-                ORDER BY g.file_id LIMIT 400""", arrayOf(afterFileId)).use { rows ->
-                buildList { while (rows.moveToNext()) add(rows.getString(0)) }
+                ORDER BY g.file_id LIMIT 400""", arrayOf(afterFileId), signal).use { rows ->
+                buildList { while (rows.moveToNext()) { signal?.throwIfCanceled(); add(rows.getString(0)) } }
             }
             if (ids.isEmpty()) return
             val clause = "file_id IN (${ids.joinToString(",") { "?" }})"
-            val games = buildList { forEachIndexedGame(configuration, clause, ids.toTypedArray(), consume = ::add) }
-            games.forEach { refreshVerifiedMetadataTitle(writable, it) }
+            val games = buildList { forEachIndexedGame(configuration, clause, ids.toTypedArray(), signal = signal, consume = ::add) }
+            games.forEach { signal?.throwIfCanceled(); refreshVerifiedMetadataTitle(writable, it) }
             afterFileId = ids.last()
         }
     }
@@ -1725,6 +1758,7 @@ class GameLibraryRepository @Inject constructor(
         args: Array<String>? = null,
         deduplicate: Boolean = true,
         includeIncompatible: Boolean = false,
+        signal: CancellationSignal? = null,
         consume: (LibraryGame) -> Unit,
     ) {
         val clause = where?.let { " WHERE " + it.replace(Regex("\\b(file_id|folder_id)\\b"), "g.$1") }.orEmpty()
@@ -1736,11 +1770,12 @@ class GameLibraryRepository @Inject constructor(
             LEFT JOIN game_artwork c ON c.file_id=g.file_id AND c.kind='cover'
             LEFT JOIN game_artwork b ON b.file_id=g.file_id AND b.kind='backdrop'
             LEFT JOIN game_artwork t ON t.file_id=g.file_id AND t.kind='title'
-            $clause ORDER BY g.file_id,g.rowid""", args).use { cursor ->
+            $clause ORDER BY g.file_id,g.rowid""", args, signal).use { cursor ->
             var selected: LibraryGame? = null
             var depth = -1
             while (cursor.moveToNext()) {
                 if (Thread.interrupted()) throw InterruptedException()
+                signal?.throwIfCanceled()
                 val folder = configuration.folders[cursor.getString(0)] ?: continue
                 val filename = cursor.getString(4)
                 if (!includeIncompatible && !cachedGameMatchesFolder(folder, cursor.getString(2), filename, cursor.getString(5))) continue

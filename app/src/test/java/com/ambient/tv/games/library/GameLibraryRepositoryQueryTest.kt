@@ -1939,6 +1939,42 @@ class GameLibraryRepositoryQueryTest {
         }
     }
 
+    @Test fun failedIndexRepairKeepsPreviousSqlRevisionAndRetiresObservedRemoval() {
+        seed("shared", folder = "root")
+        seed("shared")
+        seed("child-only")
+        val library = repository()
+        val before = library.games()
+        val signature = raw().use { GameLibraryQueryIndex.signature(it) }
+        val origin = library.folderToken("snes")!!
+        raw().use {
+            it.execSQL("""CREATE TRIGGER reject_query_rebuild BEFORE INSERT ON game_query
+                BEGIN SELECT RAISE(ABORT, 'test rebuild failure'); END""")
+        }
+        try {
+            preferences.gameLibraryFolders = listOf(root)
+            assertThrows(android.database.sqlite.SQLiteException::class.java) { library.reconcile() }
+            raw().use { db ->
+                assertEquals(signature, GameLibraryQueryIndex.signature(db))
+                db.rawQuery("SELECT COUNT(*) FROM game_entries", null).use {
+                    assertTrue(it.moveToFirst()); assertEquals(3, it.getInt(0))
+                }
+                db.rawQuery("SELECT COUNT(*) FROM game_query", null).use {
+                    assertTrue(it.moveToFirst()); assertEquals(2, it.getInt(0))
+                }
+            }
+        } finally {
+            raw().use { it.execSQL("DROP TRIGGER reject_query_rebuild") }
+        }
+        preferences.gameLibraryFolders = listOf(root, child)
+        assertEquals(before, library.games())
+        assertNotEquals(origin, library.folderToken("snes"))
+        preferences.gameLibraryFolders = listOf(root)
+        library.reconcile()
+        assertEquals(listOf("shared"), library.games().map { it.fileId })
+        assertEquals("root", library.game("shared")!!.folderId)
+    }
+
     @Test fun removedThenReaddedFolderRejectsAnOldResultEvenWithTheSameRomVersion() {
         seed("one")
         val library = repository()
