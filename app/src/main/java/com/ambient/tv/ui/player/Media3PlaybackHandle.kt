@@ -74,10 +74,16 @@ class Media3PlaybackHandle(
     }
     private val hdrSurfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
-            if (surfaceView?.holder === holder) resetHdrFrameEvidence()
+            if (surfaceView?.holder === holder) {
+                uiVideoCounterCache.clear()
+                resetHdrFrameEvidence()
+            }
         }
         override fun surfaceDestroyed(holder: SurfaceHolder) {
-            if (surfaceView?.holder === holder) resetHdrFrameEvidence()
+            if (surfaceView?.holder === holder) {
+                uiVideoCounterCache.clear()
+                resetHdrFrameEvidence()
+            }
         }
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
     }
@@ -112,12 +118,12 @@ class Media3PlaybackHandle(
     }
 
     /** Optional UI diagnostics only. Safety checks deliberately take independent fresh reads. */
-    internal fun readUiVideoCounters(): Media3UiVideoCounterSample? {
+    internal fun readUiVideoCounters(allowReuse: Boolean = true): Media3UiVideoCounterSample? {
         if (released) return null
         val counters = player.videoDecoderCounters
         val generation = syncFrameDropCounters(counters)
         if (counters == null) return null
-        return uiVideoCounterCache.read(counters, generation, SystemClock::elapsedRealtime) {
+        return uiVideoCounterCache.read(counters, generation, SystemClock::elapsedRealtime, allowReuse) {
             captureMedia3UiVideoCounters(counters)
         }
     }
@@ -127,7 +133,9 @@ class Media3PlaybackHandle(
             realtimeMs = SystemClock.elapsedRealtime(), generation = frameDropSampleGeneration(),
         )
         val status = status()
-        val sample = readUiVideoCounters() ?: return FrameDropReading(
+        // FPS history needs its own fresh timestamp: a 50 ms older Nerd sample could
+        // shorten a 500 ms interval below frameDropWindow's minimum.
+        val sample = readUiVideoCounters(allowReuse = false) ?: return FrameDropReading(
             realtimeMs = SystemClock.elapsedRealtime(), generation = frameDropSampleGeneration(),
         )
         return FrameDropReading(
@@ -219,6 +227,7 @@ class Media3PlaybackHandle(
             if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) resetHdrFrameEvidence()
         }
         override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            uiVideoCounterCache.clear()
             if (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) resetHdrFrameEvidence()
         }
     }
@@ -231,6 +240,7 @@ class Media3PlaybackHandle(
     internal fun attachVideoView(view: SurfaceView) {
         if (surfaceView !== view) {
             surfaceView?.holder?.removeCallback(hdrSurfaceCallback)
+            uiVideoCounterCache.clear()
             resetHdrFrameEvidence()
             surfaceView = view
             view.holder.addCallback(hdrSurfaceCallback)
@@ -241,6 +251,7 @@ class Media3PlaybackHandle(
         if (surfaceView !== view) return
         surfaceView?.holder?.removeCallback(hdrSurfaceCallback)
         surfaceView = null
+        uiVideoCounterCache.clear()
         resetHdrFrameEvidence()
         frameStepCursorUs = null
         frameTimeline.clear()
@@ -435,6 +446,7 @@ class Media3PlaybackHandle(
         cleanup { detachVideoOutput() }
         released = true
         uiVideoCounterCache.clear()
+        frameDropGeneration++
         frameDropCounters = null
         cleanup { Media3GaplessQueue.released(player) }
         cleanup { Media3ResumePrimer.release(player) }

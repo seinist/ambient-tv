@@ -23,6 +23,21 @@ class Media3UiVideoCounterCacheTest {
         assertEquals(1, first.counters.rendered)
     }
 
+    @Test fun frameRateSamplingNeverBorrowsAnOlderNerdTimestamp() {
+        val cache = Media3UiVideoCounterCache()
+        val decoder = Any()
+        var now = 100L
+        var reads = 0
+        val nerd = cache.read(decoder, 0, { now }) { counters(++reads) }
+        now += 49L
+        val frame = cache.read(decoder, 0, { now }, allowReuse = false) { counters(++reads) }
+        assertNotSame(nerd, frame)
+        assertEquals(149L, frame.sampledAtMs)
+        assertEquals(2, frame.counters.rendered)
+        assertSame(frame, cache.read(decoder, 0, { now }) { counters(++reads) })
+        assertEquals(2, reads)
+    }
+
     @Test fun generationIdentityAndClockRegressionRequireFreshRead() {
         val cache = Media3UiVideoCounterCache()
         var decoder = Any()

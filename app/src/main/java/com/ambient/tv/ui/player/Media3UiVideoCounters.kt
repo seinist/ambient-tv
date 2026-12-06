@@ -35,11 +35,12 @@ internal class Media3UiVideoCounterCache {
         decoder: Any,
         generation: Int,
         now: () -> Long,
+        allowReuse: Boolean = true,
         capture: () -> Media3UiVideoCounters,
     ): Media3UiVideoCounterSample {
         val time = now()
         val previous = sample
-        if (identity === decoder && previous != null && previous.generation == generation &&
+        if (allowReuse && identity === decoder && previous != null && previous.generation == generation &&
             time - previous.sampledAtMs in 0L..MAX_REUSE_MS) return previous
         clear()
         // Preserve the actual capture time rather than making reused samples appear newer.
