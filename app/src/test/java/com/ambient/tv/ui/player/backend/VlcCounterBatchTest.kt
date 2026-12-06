@@ -1,0 +1,104 @@
+package com.ambient.tv.ui.player.backend
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class VlcCounterBatchTest {
+    class Stats {
+        var videoReads = 0
+        var pictureReads = 0
+        var overlayReads = 0
+        fun getDecodedVideo(): Int { videoReads++; return 7 }
+        fun getDisplayedPictures(): Int { videoReads++; return 6 }
+        fun getDecodedAudio(): Int { pictureReads++; return 5 }
+        fun getPlayedAbuffers(): Int { pictureReads++; return 4 }
+        fun getReadBytes(): Long { overlayReads++; return 9L }
+        fun getDemuxReadBytes(): Long { overlayReads++; return 8L }
+        fun getDemuxCorrupted(): Int { overlayReads++; return 3 }
+        fun getDemuxDiscontinuity(): Int { overlayReads++; return 2 }
+        fun getLostPictures(): Int { overlayReads++; return 1 }
+        fun getLostAbuffers(): Int { overlayReads++; return 0 }
+    }
+
+    @Test fun sharedSnapshotReadsUnionOnceWithoutRetainingNativeObject() {
+        val stats = Stats()
+        val owner = Any()
+        val batch = VlcCounterBatch(VlcCounterDemand.OVERLAY)
+        var reads = 0
+        val load: (VlcCounterDemand) -> VlcCounterSnapshot = { reads++; VlcCounterSnapshot.capture(stats, it) }
+        val first = batch.read(VlcCounterDemand.VIDEO, { VlcCounterEpoch(owner, 0, 0) }, { 10 }, load)
+        val second = batch.read(VlcCounterDemand.PICTURE, { VlcCounterEpoch(owner, 0, 0) }, { 11 }, load)
+        val third = batch.read(VlcCounterDemand.OVERLAY, { VlcCounterEpoch(owner, 0, 0) }, { 12 }, load)
+        assertSame(first, second)
+        assertSame(first, third)
+        assertEquals(1, reads)
+        assertEquals(2, stats.videoReads)
+        assertEquals(2, stats.pictureReads)
+        assertEquals(6, stats.overlayReads)
+        assertEquals(9L, third!!.readBytes)
+        assertEquals(6, third.displayedPictures)
+    }
+
+    @Test fun hiddenOverlayDoesNotReadUnrequestedFields() {
+        val stats = Stats()
+        val counters = VlcCounterSnapshot.capture(stats, VlcCounterDemand.VIDEO)
+        assertEquals(2, stats.videoReads)
+        assertEquals(0, stats.pictureReads)
+        assertEquals(0, stats.overlayReads)
+        assertNull(counters.readBytes)
+        VlcCounterSnapshot.capture(stats, VlcCounterDemand.PICTURE)
+        assertEquals(2, stats.pictureReads)
+        assertEquals(0, stats.overlayReads)
+    }
+
+    @Test fun ownerGenerationGeometryAndAgeRequireFreshRead() {
+        val batch = VlcCounterBatch(VlcCounterDemand.PICTURE)
+        var owner = Any()
+        var playback = 0
+        var geometry = 0L
+        var now = 0L
+        var reads = 0
+        fun read() = batch.read(VlcCounterDemand.VIDEO, { VlcCounterEpoch(owner, playback, geometry) }, { now }) {
+            VlcCounterSnapshot(++reads, 1)
+        }!!.decodedVideo
+        assertEquals(1, read())
+        assertEquals(1, read())
+        playback++
+        assertEquals(2, read())
+        geometry++
+        assertEquals(3, read())
+        owner = Any()
+        assertEquals(4, read())
+        now += VlcCounterBatch.MAX_REUSE_MS + 1
+        assertEquals(5, read())
+        now = -1
+        assertEquals(6, read())
+    }
+
+    @Test fun inFlightChangeRetirementAndUnavailableSamplesDoNotBecomeEvidence() {
+        val batch = VlcCounterBatch(VlcCounterDemand.VIDEO)
+        val owner = Any()
+        var generation = 0
+        var allowed = true
+        var reads = 0
+        fun epoch() = if (allowed) VlcCounterEpoch(owner, generation, 0) else null
+        assertNull(batch.read(VlcCounterDemand.VIDEO, ::epoch, { 0 }) {
+            generation++
+            VlcCounterSnapshot(1, 1)
+        })
+        assertNull(batch.read(VlcCounterDemand.VIDEO, ::epoch, { 0 }) { null })
+        assertEquals(VlcCounterSnapshot(null, null), batch.read(VlcCounterDemand.VIDEO, ::epoch, { 0 }) {
+            VlcCounterSnapshot(null, null)
+        })
+        assertEquals(2, batch.read(VlcCounterDemand.VIDEO, ::epoch, { 0 }) {
+            reads++
+            VlcCounterSnapshot(2, 1)
+        }!!.decodedVideo)
+        allowed = false
+        assertNull(batch.read(VlcCounterDemand.VIDEO, ::epoch, { 0 }) {
+            reads++
+            VlcCounterSnapshot(3, 1)
+        })
+        assertEquals(1, reads)
+    }
+}
