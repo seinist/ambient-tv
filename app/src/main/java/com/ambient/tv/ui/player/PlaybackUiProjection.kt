@@ -11,3 +11,19 @@ internal fun Flow<BackgroundPlaybackSession.Snapshot>.playbackToolMetadata(): Fl
 /** Subtitle-search ownership is tied to session generation, not status or metadata edits. */
 internal fun Flow<BackgroundPlaybackSession.Snapshot>.playbackUiGenerations(): Flow<Long> =
     map { it.generation }.distinctUntilChanged()
+
+/** Playback tool callbacks must follow renderer ownership even when metadata is identical. */
+internal data class PlaybackToolOwner(
+    val generation: Long,
+    val active: Boolean,
+    val replacingSource: Boolean,
+    val metadata: PlaybackMetadata?,
+) {
+    val canAct: Boolean get() = active && !replacingSource
+}
+
+internal fun BackgroundPlaybackSession.Snapshot.playbackToolOwner() =
+    PlaybackToolOwner(generation, active, replacingSource, metadata)
+
+internal fun Flow<BackgroundPlaybackSession.Snapshot>.playbackToolOwners(): Flow<PlaybackToolOwner> =
+    map { it.playbackToolOwner() }.distinctUntilChanged()
