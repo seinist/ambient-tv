@@ -17,6 +17,7 @@ class MoonlightStreamEngine @Inject constructor() {
     val status: StateFlow<MoonlightStreamStatus> = mutable.asStateFlow()
     private val mutableRumble = MutableSharedFlow<MoonlightRumble>()
     val rumbleEvents = mutableRumble.asSharedFlow()
+    val localMotionRevision: StateFlow<Long> = MutableStateFlow(0L).asStateFlow()
 
     fun start(owner: Any, hostId: String, appId: Int, surface: Surface, profile: MoonlightStreamProfile,
               displayRefreshHz: Float? = null, displayHdr10: Boolean? = null,
