@@ -22,7 +22,7 @@ MOTION = re.compile(r"\bYOUTUBE_STARTUP_SURFACE_MOTION trace_ns=(-?\d+) "
 BACKENDS = ("media3", "mpv", "vlc")
 OUTPUTS = {"media3": {"media3"}, "vlc": {"vlc"},
            "mpv": {"mediacodec_embed", "gpu", "gpu-next_/_Vulkan", "gpu-next_/_OpenGL"}}
-PHASES = frozenset(("transport_warmup", "service_ready", "manager_slot", "manager_services",
+PHASES = frozenset(("transport_warmup", "load_slot", "hls_variant_ready", "service_ready", "manager_slot", "manager_services",
                     "account_restore", "auth_ready", "engine_init", "format_slot",
                     "format_response", "dash_manifest", "progress_ready", "native_initialized",
                     "native_file_loaded", "cdn_dns", "cdn_connect", "cdn_tls",
@@ -46,6 +46,8 @@ def stats(values):
 def summarize(lines):
     launches = set()
     reused = set()
+    requested = set()
+    resolutions = defaultdict(set)
     traces = defaultdict(list)
     motion = defaultdict(set)
     seen = set()
@@ -70,6 +72,12 @@ def summarize(lines):
             key, sep, value = token.partition("=")
             if sep:
                 facts.setdefault(key, value)
+        if (renderer, stage) == ("youtube", "source_requested"):
+            requested.add(trace)
+        if (renderer, stage) == ("youtube", "source_resolution_outcome"):
+            outcome = facts.get("outcome")
+            if outcome in {"published", "reused", "offline", "live_waiting", "failed", "cancelled", "superseded"}:
+                resolutions[trace].add(outcome)
         if (renderer, stage) == ("youtube", "source_published"):
             (reused if facts.get("reused") == "true" else launches).add(trace)
         # Exact duplicate log entries must not inflate phase counts.
@@ -77,6 +85,22 @@ def summarize(lines):
         if signature not in seen:
             seen.add(signature)
             traces[trace].append((renderer, stage, elapsed, facts))
+
+    # Only explicit source_requested records prove attempts. Legacy captures
+    # remain usable without silently treating unobserved attempts as successes.
+    resolution_counts = Counter()
+    for trace in requested:
+        candidates = resolutions[trace]
+        if trace in launches:
+            candidates.add("published")
+        if trace in reused:
+            candidates.add("reused")
+        if len(candidates) > 1:
+            resolution_counts["ambiguous"] += 1
+        elif candidates:
+            resolution_counts[next(iter(candidates))] += 1
+        else:
+            resolution_counts["unobserved"] += 1
 
     eligible = launches - reused
     # Surface audit messages may come from an instrumentation process. Join
@@ -112,14 +136,17 @@ def summarize(lines):
             outcomes["with_picture_evidence"] += 1
         else:
             outcomes["without_picture_evidence"] += 1
-    return {"published_nonreused_launches": len(eligible),
+    return {"source_requested_launches": len(requested),
+            "source_resolution_outcomes": dict(resolution_counts),
+            "published_nonreused_launches": len(eligible),
             "excluded_reused_launches": len(reused),
             "ambiguous_visual_launches": ambiguous_motion,
             "outcomes": dict(outcomes),
             "evidence_by_kind": {k: stats(v) for k, v in sorted(evidence.items())},
             "phase_events": {k: stats(v) for k, v in sorted(phases.items())},
             "relay_reuse_inferred_acquisitions": dict(reuse),
-            "notes": ["Only source_published launches are counted; failures before publication are not measured.",
+            "notes": ["Source attempts require source_requested markers; older captures may lack them.",
+                      "Source resolution outcomes are distinct from decoder or presentation outcomes.",
                       "Missing picture evidence is not proof of failure; MPV readiness is not presentation.",
                       "Picture callbacks and sampled motion are different metrics; never pool them.",
                       "Sampled motion is grouped by observed output; conflicting observations are excluded.",
