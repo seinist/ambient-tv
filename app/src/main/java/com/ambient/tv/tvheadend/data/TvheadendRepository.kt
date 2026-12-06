@@ -99,7 +99,7 @@ class TvheadendRepository @Inject constructor(
     private val cacheMutex = Mutex()
     /** Serialize legacy migration and fresh-window merges from parallel per-channel loads. */
     private val epgPersistMutex = Mutex()
-    private val guideFetchMutex = Mutex()
+    private val guideFetchGate = TvheadendGuideFetchGate()
     private data class HbbtvKey(val scope: String, val htspPort: Int)
     private class HbbtvState(val key: HbbtvKey) {
         var directory: TvheadendHbbtvDirectory? = null
@@ -629,7 +629,9 @@ class TvheadendRepository @Inject constructor(
             stale = { storedScope -> indexedEpg(storedScope, from, to, channelId) },
             onStoredFallback = onStoredFallback,
         ) {
-            syncGuideWindow(scope, from, to, channelId, wake = true, force = force, onFirstPage = onFirstPage)
+            guideFetchGate.visible {
+                fetchGuideWindow(scope, from, to, channelId, wake = true, force = force, onFirstPage = onFirstPage)
+            }
         }.filter { it.stopEpochSeconds >= startEpochSeconds && it.startEpochSeconds <= stop }
     }
 
@@ -685,17 +687,18 @@ class TvheadendRepository @Inject constructor(
             ?.takeIf { currentGuideScope(scope) }?.let(::enrichHbbtvChannels)
     }
 
-    private suspend fun syncGuideWindow(scope: String, from: Long, to: Long, channelId: String?,
+    /** Call only with foreground or idle admission from guideFetchGate. */
+    private suspend fun fetchGuideWindow(scope: String, from: Long, to: Long, channelId: String?,
         wake: Boolean, force: Boolean = false, maxAgeMs: Long = 15 * 60_000L,
         expectedGameEpoch: Long = BrowseWorkBudget.gameEpoch(),
-        onFirstPage: ((List<TvhEpgEvent>) -> Unit)? = null): List<TvhEpgEvent> = guideFetchMutex.withLock {
+        onFirstPage: ((List<TvhEpgEvent>) -> Unit)? = null): List<TvhEpgEvent> = coroutineScope {
         val epoch = guideEpoch.get()
         val gameEpoch = expectedGameEpoch
         fun valid() = epoch == guideEpoch.get() && currentGuideScope(scope)
         fun canPersist() = valid() && (wake || BrowseWorkBudget.idleSince(gameEpoch))
         check(canPersist()) { "TVHeadend source changed or idle work interrupted" }
         if (!force && freshGuideWindow(scope, from, to, maxAgeMs)) {
-            indexedEpg(scope, from, to, channelId)?.let { if (canPersist()) return@withLock it }
+            indexedEpg(scope, from, to, channelId)?.let { if (canPersist()) return@coroutineScope it }
         }
         val rows = loadTvhEpgPages(from, to, channelId, onFirstPage = onFirstPage?.let { publish ->
             { page ->
@@ -773,8 +776,11 @@ class TvheadendRepository @Inject constructor(
                             val ttl = when (slot) { 0, 1 -> 15 * 60_000L; in 2..3 -> 60 * 60_000L
                                 in 4..11 -> 3 * 3600_000L; else -> 6 * 3600_000L }
                             if (!freshGuideWindow(scope, from, to, ttl)) {
-                                syncGuideWindow(scope, from, to, null, wake = false, maxAgeMs = ttl,
-                                    expectedGameEpoch = gameEpoch)
+                                val imported = guideFetchGate.idle {
+                                    fetchGuideWindow(scope, from, to, null, wake = false, maxAgeMs = ttl,
+                                        expectedGameEpoch = gameEpoch)
+                                }
+                                if (imported == null) break
                                 // Yield between windows and re-evaluate foreground work.
                                 kotlinx.coroutines.delay(750)
                             }
