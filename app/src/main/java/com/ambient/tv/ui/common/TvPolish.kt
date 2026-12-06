@@ -45,6 +45,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1299,7 +1301,7 @@ fun TvChip(
         modifier = chipModifier
             // 52dp total TV target, 48dp visible chrome: the previous 44dp pill
             // looked shrunken beside the header clock and regular action buttons.
-            .sizeIn(minHeight = 52.dp * uiScale)
+            .sizeIn(minHeight = TvChipTargetHeight * uiScale)
             .padding(2.dp)
             .menuFocusMotion(focused, focusedScale = 1.01f)
             .onPreviewKeyEvent { event ->
@@ -1352,6 +1354,32 @@ fun TvChip(
                 }
             }
         }
+    }
+}
+
+/**
+ * A slot exactly as tall as a TV [TvChip] (same target, chrome, padding and label line), with
+ * [content] centred in it. Controls beside header chips that are not chips themselves (the
+ * network icon) sit on the chips' centre line with it, whatever the font metrics are.
+ */
+@Composable
+fun TvChipLineSlot(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    val uiScale = rememberUhdScale()
+    Box(modifier.sizeIn(minHeight = TvChipTargetHeight * uiScale), contentAlignment = Alignment.Center) {
+        // Invisible strut built like the chip: 2dp inset, 48dp chrome, 9dp padding around a label line.
+        Box(Modifier.padding(2.dp).sizeIn(minHeight = 48.dp * uiScale), contentAlignment = Alignment.Center) {
+            Text(
+                "Ag",
+                maxLines = 1,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(vertical = 9.dp * uiScale)
+                    .heightIn(min = 20.dp * uiScale)
+                    .width(0.dp)
+                    .alpha(0f)
+                    .clearAndSetSemantics { },
+            )
+        }
+        content()
     }
 }
 

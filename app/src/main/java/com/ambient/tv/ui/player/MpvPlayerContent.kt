@@ -400,8 +400,7 @@ internal fun MpvPlayerContent(
                         hasVideo = snapshot.videoSize != null,
                     )
                     PlaybackRateBadge(hasVideo = !audioOnlyContent, nominalFps = snapshot.containerFps,
-                        audioFallbackBits = snapshot.audioBitrateBitsPerSecond, handle = controller)
-                    SvpBadge(snapshot.svpState)
+                        audioFallbackBits = snapshot.audioBitrateBitsPerSecond, handle = controller, svp = snapshot.svpState)
                     snapshot.videoCodec?.let { MetaBadge(playerCodecLabel(it)) }
                     snapshot.audioCodec?.let { MetaBadge(playerCodecLabel(it)) }
                     audioOutputBadge(controller.audioSession, state.serverAudioConversionCodec)?.let { MetaBadge(it) }
