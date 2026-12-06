@@ -27,7 +27,24 @@ data class RelayTransferTiming(
     val sentBytes: Long,
     val headersMs: Long?,
     val firstBodyMs: Long?,
+    /** Zero for unrelated, expired or ambiguous registration associations. */
+    val launchStartedNs: Long = 0L,
 )
+
+internal data class RelayStartupRequestTrace(val launchStartedNs: Long, val openedAtNs: Long, val headOnly: Boolean)
+
+/** A relay URL is reusable. Never attribute a shared URL to the wrong launch. */
+internal class RelayLaunchAssociation(initial: Long) {
+    private var launch = initial
+    private var ambiguous = false
+    @Synchronized fun note(next: Long) {
+        if (next == 0L || ambiguous) return
+        if (launch != 0L && launch != next) { ambiguous = true; launch = 0L }
+        else launch = next
+    }
+    @Synchronized fun active(now: Long): Long =
+        launch.takeIf { it != 0L && now - it in 0L..30_000_000_000L } ?: 0L
+}
 
 /**
  * Loopback HTTP relay for players with their own network stack (VLC, MPV).
@@ -64,7 +81,9 @@ class ChunkedStreamRelay(
         val key: Key,
         val refresh: ((String) -> String?)?,
         val onTerminalHttpStatus: (Int) -> Unit,
+        launchStartedNs: Long,
     ) {
+        val launchAssociation = RelayLaunchAssociation(launchStartedNs)
         @Volatile var url: String = key.url
         val headers: Map<String, String> get() = key.headers
         private var refreshedAtNs: Long? = null
@@ -100,6 +119,7 @@ class ChunkedStreamRelay(
     fun register(
         url: String, headers: Map<String, String>,
         onTerminalHttpStatus: (Int) -> Unit = {},
+        launchStartedNs: Long = 0L,
         refresh: ((String) -> String?)? = null,
     ): String {
         val server = listener?.takeUnless { it.isClosed } ?: start()
@@ -107,13 +127,13 @@ class ChunkedStreamRelay(
         val token = tokens[key] ?: (UUID.randomUUID().toString().replace("-", "") +
             UUID.randomUUID().toString().replace("-", "")).also { token ->
             tokens[key] = token
-            entries[token] = Entry(key, refresh, onTerminalHttpStatus)
+            entries[token] = Entry(key, refresh, onTerminalHttpStatus, launchStartedNs)
             while (entries.size > maxEntries) {
                 val eldest = entries.keys.first()
                 entries.remove(eldest)?.let { tokens.remove(it.key) }
             }
         }
-        val _ = entries[token] // touch: recently used entries survive longest
+        entries[token]?.launchAssociation?.note(launchStartedNs) // touch and associate without changing relay identity
         return "http://127.0.0.1:${server.localPort}/$token"
     }
 
@@ -193,6 +213,7 @@ class ChunkedStreamRelay(
         private var failures = 0
         private var prefetch: Prefetch? = null
         private val openedAt = System.nanoTime()
+        private val launchStartedNs = entry.launchAssociation.active(openedAt)
 
         fun run() {
             try {
@@ -333,6 +354,9 @@ class ChunkedStreamRelay(
         private fun upstreamRequest(current: String, from: Long, to: Long): Request {
             upstreamRequests++
             return Request.Builder().url(current).tag(String::class.java, current).apply {
+                if (launchStartedNs != 0L && upstreamRequests == 1) {
+                    tag(RelayStartupRequestTrace::class.java, RelayStartupRequestTrace(launchStartedNs, openedAt, headOnly))
+                }
                 entry.headers.forEach { (name, value) -> header(name, value) }
                 header("Accept-Encoding", "identity")
                 header("Range", "bytes=$from-$to")
@@ -398,7 +422,7 @@ class ChunkedStreamRelay(
         private fun reportTiming(stage: String) {
             // Observability must never interrupt delivery or replace the original exception.
             runBestEffort { onTransferTiming(RelayTransferTiming(stage, openedAt, start, headOnly,
-                upstreamRequests, position - start, headersMs, firstBodyMs)) }
+                upstreamRequests, position - start, headersMs, firstBodyMs, launchStartedNs)) }
         }
     }
 
