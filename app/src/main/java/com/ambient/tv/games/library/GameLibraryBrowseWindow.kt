@@ -1,6 +1,8 @@
 package com.ambient.tv.games.library
 
 import java.io.Closeable
+import com.ambient.tv.ui.performance.MemoryReclaimRegistry
+import com.ambient.tv.ui.performance.ProcessMemoryReclaim
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.map
 class GameLibraryBrowseWindow internal constructor(
     seed: List<GameLibraryBrowseCard>,
     private val inactiveLimit: Int = GAME_BROWSE_WINDOW_LIMIT,
+    private val memory: MemoryReclaimRegistry = ProcessMemoryReclaim.registry,
 ) {
     private val lock = Any()
     private val active = LinkedHashMap<String, Int>()
@@ -26,6 +29,7 @@ class GameLibraryBrowseWindow internal constructor(
 
     init {
         require(inactiveLimit >= 0)
+        memory.register(this) { owner, _ -> owner.reclaimInactive() }
         install(seed)
     }
 
@@ -66,10 +70,13 @@ class GameLibraryBrowseWindow internal constructor(
         pruneAndPublish()
     }
 
+    private fun reclaimInactive() = synchronized(lock) { pruneAndPublish() }
+
     private fun pruneAndPublish() {
+        val limit = memory.current().inactiveLimit(inactiveLimit)
         var inactive = cache.keys.count { it !in active }
         val iterator = cache.entries.iterator()
-        while (inactive > inactiveLimit && iterator.hasNext()) {
+        while (inactive > limit && iterator.hasNext()) {
             if (iterator.next().key !in active) {
                 iterator.remove()
                 inactive--

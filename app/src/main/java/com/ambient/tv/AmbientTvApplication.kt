@@ -10,6 +10,8 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.allowRgb565
 import okio.Path.Companion.toOkioPath
 import coil3.memory.MemoryCache
+import com.ambient.tv.ui.performance.ForegroundTrimMemoryCache
+import com.ambient.tv.ui.performance.ProcessMemoryReclaim
 import dagger.hilt.android.HiltAndroidApp
 import timber.log.Timber
 import javax.inject.Inject
@@ -108,13 +110,31 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
      * the shared cache, and the cards then reloaded visibly on the way back.
      */
     override fun newImageLoader(context: coil3.PlatformContext): coil3.ImageLoader =
-        buildImageLoader(com.ambient.tv.ui.performance.imageMemoryCacheBudgetBytes(systemLowRamDevice(), totalMemoryBytes(), preferences.imageCacheMb))
+        buildImageLoader(backdrop = false)
 
     val backdropImageLoader: coil3.ImageLoader by lazy {
-        buildImageLoader(com.ambient.tv.ui.performance.backdropMemoryCacheBudgetBytes(systemLowRamDevice(), totalMemoryBytes(), preferences.imageCacheMb))
+        buildImageLoader(backdrop = true)
     }
 
-    private fun buildImageLoader(memoryCacheBytes: Long): coil3.ImageLoader {
+    // Only constructed caches are reachable here. Memory callbacks and settings must
+    // not initialize Coil, disk storage, providers or the other lazy loader.
+    private val imageCacheLock = Any()
+    private var cardCache: ForegroundTrimMemoryCache? = null
+    private var backdropCache: ForegroundTrimMemoryCache? = null
+    private var pendingImageCacheMb: Int? = null
+
+    private fun newArtworkMemoryCache(backdrop: Boolean): ForegroundTrimMemoryCache = synchronized(imageCacheLock) {
+        val chosen = pendingImageCacheMb ?: preferences.imageCacheMb
+        val lowRam = systemLowRamDevice()
+        val total = totalMemoryBytes()
+        val bytes = if (backdrop) com.ambient.tv.ui.performance.backdropMemoryCacheBudgetBytes(lowRam, total, chosen)
+            else com.ambient.tv.ui.performance.imageMemoryCacheBudgetBytes(lowRam, total, chosen)
+        ForegroundTrimMemoryCache(MemoryCache.Builder().maxSizeBytes(bytes).build()) { lastTrimLevel }.also {
+            if (backdrop) backdropCache = it else cardCache = it
+        }
+    }
+
+    private fun buildImageLoader(backdrop: Boolean): coil3.ImageLoader {
         val lowRam = isLowRamDevice()
         return coil3.ImageLoader.Builder(this)
             .apply {
@@ -124,13 +144,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
                     decoderCoroutineContext(artworkDecoderDispatcher)
                 }
             }
-            .memoryCache {
-                com.ambient.tv.ui.performance.ForegroundTrimMemoryCache(
-                    MemoryCache.Builder()
-                        .maxSizeBytes(memoryCacheBytes)
-                        .build(),
-                ) { lastTrimLevel }
-            }
+            .memoryCache { newArtworkMemoryCache(backdrop) }
             .diskCache { imageDiskCache }
             .allowRgb565(lowRam || performanceProfileResolver.current().constrainImageDecodeSize)
             .components {
@@ -157,24 +171,49 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
     override fun onTrimMemory(level: Int) {
         // Set before super: Application.onTrimMemory dispatches to Coil's registered callback.
         lastTrimLevel = level
-        com.ambient.tv.data.browse.BrowseWorkBudget.onMemoryTrim(level)
-        com.ambient.tv.diagnostics.SystemConditionLog.trimMemory(level)
-        if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            Timber.i("Memory warning in foreground: level=%d, artwork cache %d/%d KiB", level,
-                (coil3.SingletonImageLoader.get(this).memoryCache?.size ?: 0L) / 1024L,
-                (coil3.SingletonImageLoader.get(this).memoryCache?.maxSize ?: 0L) / 1024L)
+        dispatchMemoryPressure(level)
+        if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN &&
+            com.ambient.tv.diagnostics.DiagnosticLog.enabled) {
+            synchronized(imageCacheLock) {
+                val cards = cardCache
+                val backdrops = backdropCache
+                Timber.i("Memory warning: level=%d, card cache %d/%d KiB, backdrop cache %d/%d KiB", level,
+                    (cards?.size ?: 0L) / 1024L, (cards?.maxSize ?: 0L) / 1024L,
+                    (backdrops?.size ?: 0L) / 1024L, (backdrops?.maxSize ?: 0L) / 1024L)
+            }
         }
         super.onTrimMemory(level)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        // Older devices may deliver only this callback. Release cache references,
+        // never the active painters or any native resource leases.
+        val level = android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE
+        lastTrimLevel = level
+        dispatchMemoryPressure(level)
+        synchronized(imageCacheLock) {
+            cardCache?.trimToSize(0)
+            backdropCache?.trimToSize(0)
+        }
+        super.onLowMemory()
+    }
+
+    private fun dispatchMemoryPressure(level: Int) {
+        com.ambient.tv.data.browse.BrowseWorkBudget.onMemoryTrim(level)
+        ProcessMemoryReclaim.registry.onTrim(level)
+        com.ambient.tv.diagnostics.SystemConditionLog.trimMemory(level)
     }
 
     /** Applies the card memory chosen in Settings (0 = automatic) to both running loaders. */
     fun applyImageCacheMb(chosenMb: Int) {
         val lowRam = systemLowRamDevice()
         val total = totalMemoryBytes()
-        (coil3.SingletonImageLoader.get(this).memoryCache as? com.ambient.tv.ui.performance.ForegroundTrimMemoryCache)
-            ?.resize(com.ambient.tv.ui.performance.imageMemoryCacheBudgetBytes(lowRam, total, chosenMb))
-        (backdropImageLoader.memoryCache as? com.ambient.tv.ui.performance.ForegroundTrimMemoryCache)
-            ?.resize(com.ambient.tv.ui.performance.backdropMemoryCacheBudgetBytes(lowRam, total, chosenMb))
+        synchronized(imageCacheLock) {
+            pendingImageCacheMb = chosenMb
+            cardCache?.resize(com.ambient.tv.ui.performance.imageMemoryCacheBudgetBytes(lowRam, total, chosenMb))
+            backdropCache?.resize(com.ambient.tv.ui.performance.backdropMemoryCacheBudgetBytes(lowRam, total, chosenMb))
+        }
     }
 
     /** Automatic card budget of this device, shown next to the choices in Settings. */
