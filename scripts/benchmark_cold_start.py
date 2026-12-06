@@ -97,8 +97,13 @@ def capture(args):
     package = baseline["package"]
     if not package.endswith((".uiperfaudit", ".profilecapture")) and not args.replace_on_dedicated_device:
         raise ValueError("Production package changes require --replace-on-dedicated-device")
-    if not re.fullmatch(r"[a-zA-Z0-9_.]+/[a-zA-Z0-9_.]+", args.activity) or args.activity.split("/", 1)[0] != package:
-        raise ValueError("Activity must be a component of the benchmark APK")
+    expected_activity = args.expected_activity or args.activity
+    for component in (args.activity, expected_activity):
+        if not re.fullmatch(r"[a-zA-Z0-9_.]+/[a-zA-Z0-9_.]+", component) or component.split("/", 1)[0] != package:
+            raise ValueError("Both launch and expected activity must belong to the benchmark APK")
+    launch_args = ["shell", "am", "start", "-W", "-n", args.activity, "-a", "android.intent.action.MAIN"]
+    if args.category:
+        launch_args += ["-c", args.category]
     device = {name: adb("shell", "getprop", prop) for name, prop in {
         "model": "ro.product.model", "fingerprint": "ro.build.fingerprint",
         "sdk": "ro.build.version.sdk", "abi": "ro.product.cpu.abi",
@@ -107,7 +112,8 @@ def capture(args):
         raise ValueError("Device metadata or matching APK ABI missing")
     args.output.mkdir(parents=True, exist_ok=False)
     metadata = {
-        "apks": apks, "device": device, "activity": args.activity, "fixture": args.fixture,
+        "apks": apks, "device": device, "activity": args.activity, "expected_activity": expected_activity,
+        "category": args.category, "fixture": args.fixture,
         "compile_filter": "verify", "rounds": args.rounds, "seed": args.seed,
         "settle_seconds": args.settle_seconds, "metric": "adb am start -W TotalTime (TTID)",
         "perfetto": args.perfetto,
@@ -136,11 +142,10 @@ def capture(args):
                     trace = args.output / f"{index:03d}-{arm}.pftrace"
                     trace_context = perfetto_trace(adb, package, trace, duration=75) if args.perfetto else nullcontext()
                     with trace_context:
-                        sample["launch"] = adb("shell", "am", "start", "-W", "-n", args.activity,
-                                               "-a", "android.intent.action.MAIN")
+                        sample["launch"] = adb(*launch_args)
                     if args.perfetto:
                         sample["perfetto"] = trace.name
-                    sample["ttid_ms"] = ttid(sample["launch"], args.activity)
+                    sample["ttid_ms"] = ttid(sample["launch"], expected_activity)
                 except (OSError, ValueError, subprocess.SubprocessError) as error:
                     sample["error"] = str(error)
                 samples.append(sample)
@@ -161,7 +166,10 @@ def capture(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--activity", required=True, help="Explicit package/component of the measured Activity")
+    parser.add_argument("--activity", required=True, help="Explicit package/component used to launch the app")
+    parser.add_argument("--expected-activity", help="Expected timed component, including an intentional launcher redirect")
+    parser.add_argument("--category", choices=("android.intent.category.LAUNCHER", "android.intent.category.LEANBACK_LAUNCHER"),
+                        help="Launcher intent category used by the fixture")
     parser.add_argument("--fixture", required=True, help="Label of the seeded device and route configuration")
     parser.add_argument("--aapt", default="aapt")
     parser.add_argument("--baseline-apk", type=Path, required=True)

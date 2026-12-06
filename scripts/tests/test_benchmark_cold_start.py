@@ -21,5 +21,12 @@ class ColdStartEvidenceTest(unittest.TestCase):
             with self.subTest(launch=launch), self.assertRaises(ValueError):
                 ttid(launch, ACTIVITY)
 
+    def test_expected_handheld_destination_accepts_the_launcher_redirect(self):
+        target = ACTIVITY.replace("ui.MainActivity", "ui.mobile.HandheldActivity")
+        redirected = LAUNCH.replace(ACTIVITY, target)
+        self.assertEqual(ttid(redirected, target), 412)
+        with self.assertRaises(ValueError):
+            ttid(redirected, ACTIVITY)
+
     def test_nearest_rank_p95_and_sample_median(self):
         self.assertEqual(distribution(list(range(1, 21))), {"median_ms": 10.5, "p95_ms": 19})
