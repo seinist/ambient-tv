@@ -166,6 +166,21 @@ class SmartTubeEngine @Inject constructor(
         }
     }
 
+    /**
+     * Engine start-up ahead of the first YouTube visit: services, the stored account and the
+     * token check (the network part of a cold start). Runs only when YouTube is enabled and
+     * online; no feed, metadata or video request. A later visit then only waits for its feed.
+     */
+    suspend fun prewarmBrowse() {
+        if (!available || !appPreferences.youtubeEnabled || initializedManager != null) return
+        if (onlineServices.state.value.internetUnavailable) return
+        runCatching {
+            val started = System.nanoTime()
+            io { manager() }
+            Timber.tag("youtube-rows").i("SmartTube engine prewarmed in %d ms", (System.nanoTime() - started) / 1_000_000)
+        }.onFailure { Timber.tag("youtube-rows").d(it, "SmartTube engine prewarm failed") }
+    }
+
     internal fun requestPlaybackWarmup() {
         if (!available) return
         requestLocalPlaybackWarmup()
