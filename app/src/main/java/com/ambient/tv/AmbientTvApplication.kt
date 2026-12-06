@@ -272,7 +272,9 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             kotlinx.coroutines.delay(45_000)
             try {
-                gamePackageUpdates.get().check()?.let { com.ambient.tv.notifications.notifyGamePackageUpdates(it) }
+                gamePackageUpdates.get().checkWhenIdle()?.let { com.ambient.tv.notifications.notifyGamePackageUpdates(it) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 Timber.w(error, "Game package update check failed")
             }

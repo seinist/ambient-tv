@@ -145,6 +145,10 @@ object BrowseWorkBudget {
         )
     }
 
+    /** For cancellable suspend-only maintenance, never cancel a foreground caller. */
+    internal suspend fun <T> runWhileIdle(block: suspend () -> T): T =
+        runOptionalBrowseTask({ cancel, work -> interruptOnIdleLoss(cancel, block = work) }, block)
+
     private fun idleExceptNavigation(): Boolean = foreground &&
         foregroundRequests.get() == 0 && !musicPlaying &&
         !com.ambient.tv.ui.gamepad.GameInputRouting.active &&

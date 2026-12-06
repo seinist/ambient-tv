@@ -1,7 +1,10 @@
 package com.ambient.tv.data.browse
 
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
@@ -34,6 +37,13 @@ internal suspend fun awaitOptionalBrowseWindow(
     }.buffer(0).first { !it || (current() && available() && idle()) }
 } == true
 
+/** An optional lease was revoked; callers may retry after a new admission, not on failure. */
+internal class OptionalBrowseRevoked : IllegalStateException("Optional browse admission lost")
+
+private fun requireOptionalAdmission(current: Boolean) {
+    if (!current) throw OptionalBrowseRevoked()
+}
+
 /**
  * Close only this optional request on revocation or caller cancellation. The watcher is
  * installed before entering potentially blocking I/O, and runs on IO independently of it.
@@ -46,7 +56,7 @@ internal suspend fun <T> interruptOptionalBrowseWork(
     block: suspend () -> T,
 ): T = withContext(Dispatchers.IO) {
     coroutineScope {
-        check(current()) { "Optional browse admission lost" }
+        requireOptionalAdmission(current())
         val state = AtomicInteger(0) // 0: running, 1: revoked, 2: completed
         val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -57,13 +67,35 @@ internal suspend fun <T> interruptOptionalBrowseWork(
         }
         try {
             currentCoroutineContext().ensureActive()
-            check(state.get() == 0 && current()) { "Optional browse admission lost" }
+            requireOptionalAdmission(state.get() == 0 && current())
             val result = block()
             currentCoroutineContext().ensureActive()
-            check(current() && state.compareAndSet(0, 2)) { "Optional browse admission lost" }
+            requireOptionalAdmission(current() && state.compareAndSet(0, 2))
             result
         } finally {
             watcher.cancel()
         }
+    }
+}
+
+/**
+ * Adapt a cancellable suspend operation (e.g. signed metadata HTTP) to the same lease.
+ * Revocation cancels the exact child, while caller cancellation still propagates.
+ * No monitor is held across work and a normal failure is never retried as idle loss.
+ */
+internal suspend fun <T> runOptionalBrowseTask(
+    admission: suspend (cancel: () -> Unit, work: suspend () -> T) -> T,
+    block: suspend () -> T,
+): T = supervisorScope {
+    val task = async(start = CoroutineStart.LAZY) { block() }
+    val revoked = CancellationException("Optional browse lease revoked")
+    try {
+        admission({ task.cancel(revoked) }) { task.await() }
+    } catch (cancelled: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        if (cancelled === revoked) throw OptionalBrowseRevoked()
+        throw cancelled
+    } finally {
+        task.cancel()
     }
 }
