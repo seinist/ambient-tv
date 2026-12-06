@@ -68,9 +68,8 @@ class MoonlightCatalogRepository @Inject constructor(
                 // A request admitted while another was running can reuse that request's proof.
                 // Forced catalog refresh still wins, and trust is checked under the host lock.
                 val stamped = store.proofStamp(host.id)
-                val age = stamped?.let { android.os.SystemClock.elapsedRealtime() - it }
                 val preloaderHasRecentProof = priority == BrowseLoadPriority.BACKGROUND &&
-                    (priorProof != stamped || age != null && age in 0 until MOONLIGHT_PROBE_TTL_MS - MOONLIGHT_PROBE_INTERVAL_MS)
+                    moonlightBackgroundProofReusable(priorProof, stamped, android.os.SystemClock.elapsedRealtime())
                 if (!forceCatalog && store.isCatalogFresh(host.id) && store.isRecentlyOnline(host.id) &&
                     (!renewProof || preloaderHasRecentProof)) {
                     store.catalog(host.id)?.let { return@withPermit it }
@@ -104,3 +103,17 @@ class MoonlightCatalogRepository @Inject constructor(
         }
     }
 }
+
+/**
+ * A background renewal may reuse a proof that arrived while it waited, or one young enough to
+ * stay valid until the next preloader round has also finished its own probe.
+ */
+internal fun moonlightBackgroundProofReusable(priorProof: Long?, stamped: Long?, now: Long): Boolean {
+    if (stamped == null) return false
+    if (priorProof != stamped) return true
+    val age = now - stamped
+    return age in 0 until MOONLIGHT_PROBE_TTL_MS - MOONLIGHT_PROBE_INTERVAL_MS - MOONLIGHT_PROBE_RENEW_MARGIN_MS
+}
+
+/** Covers the preloader round itself, the next probe's round trip and scheduling delay. */
+internal const val MOONLIGHT_PROBE_RENEW_MARGIN_MS = 10_000L
