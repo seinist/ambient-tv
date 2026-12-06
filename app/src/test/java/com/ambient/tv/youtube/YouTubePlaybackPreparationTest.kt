@@ -81,6 +81,28 @@ class YouTubePlaybackPreparationTest {
         assertTrue(oauth.substringBefore("val subscription =").contains("invalidateAccountPlaybackState()"))
     }
 
+    @Test fun originalAccountEpochReachesAllRendererRenewalAndHistoryBoundaries() {
+        val root = java.io.File("src/main/java/com/ambient/tv")
+        val engine = root.resolve("youtube/SmartTubeEngine.kt").readText()
+        val renewal = engine.substringAfter("suspend fun renewStreamUrl(").substringBefore("private var formatClientRestored")
+        assertTrue(renewal.contains("expectedAccountVersion = accountVersion"))
+        assertTrue(renewal.contains("!isPlaybackAccountCurrent(accountVersion)"))
+        val screen = root.resolve("ui/youtube/YouTubePlayerScreen.kt").readText()
+        assertTrue(screen.contains("renewer?.invoke(playback.videoId, expired, playback.accountStateVersion)"))
+        assertEquals(2, Regex("YouTubeStreamRelay.url\\(it, playback.headers, playback.videoId, playback.startupStartedNs, playback.accountStateVersion\\)").findAll(screen).count())
+        for (renderer in listOf("Mpv", "Vlc")) {
+            val view = root.resolve("ui/player/backend/${renderer}PlaybackView.kt").readText()
+            val key = view.substringAfter("val key = listOf(").substringBefore("val controller = remember")
+            assertTrue(key.contains("accountStateVersion"))
+            assertFalse(key.contains("startupTraceNs"))
+        }
+        val history = engine.substringAfter("suspend fun updateHistory(").substringBefore("private fun reportWatchTime(")
+        assertTrue(history.indexOf("YouTubeLocalProgress.record(") < history.indexOf("!isPlaybackAccountCurrent(accountVersion)"))
+        assertTrue(history.contains("if (reported || !isPlaybackAccountCurrent(accountVersion)) return@io"))
+        assertTrue(root.resolve("ui/player/PlaybackService.kt").readText()
+            .contains("accountVersion = (metadata.resumeState as? YouTubePlayback)?.accountStateVersion"))
+    }
+
     @Test fun cachedDetailStartsWithoutAnotherMetadataRequestAndRetainsResume() = runBlocking {
         val result = prepareYouTubePlayback(metadata(), { error("Duplicate metadata request") }, { stream() })
         assertEquals("Title", result.title); assertEquals(30_000L, result.resumeMs)
