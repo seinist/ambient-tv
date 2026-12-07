@@ -10,6 +10,8 @@ import com.ambient.tv.data.local.AppPreferences
  *
  * - [AppPreferences.GPU_RENDER_PANEL]: always physical.
  * - [AppPreferences.GPU_RENDER_UI]: follows the UI render buffer; the display/HWC scales.
+ * - [AppPreferences.GPU_RENDER_VIDEO]: the source's own resolution, at most the physical one;
+ *   filters run there and the display/TV scaler does the upscaling.
  * - Auto: MPV and VLC Vulkan use physical output. Other GPU paths use physical output on capable
  *   devices with selected image processing. MPV OpenGL also permits a deliberately selected
  *   upscaler to request physical output on low-end devices. Otherwise Auto follows the logical
@@ -25,7 +27,7 @@ internal fun gpuRenderAtPanelResolution(
     preferPanelInAuto: Boolean = false,
 ): Boolean = gpuOutput && when (key) {
     AppPreferences.GPU_RENDER_PANEL -> true
-    AppPreferences.GPU_RENDER_UI -> false
+    AppPreferences.GPU_RENDER_UI, AppPreferences.GPU_RENDER_VIDEO -> false
     else -> preferPanelInAuto || (!lowEndDevice && userImageProcessing)
 }
 
@@ -34,8 +36,12 @@ internal fun gpuRenderTargetMode(
     resolutionKey: String,
     gpuOutput: Boolean,
     atDisplayResolution: Boolean,
+    /** Only an engine that reports its source size can follow it; the others keep the window size. */
+    followsVideoSize: Boolean = false,
 ): VideoRenderTargetMode = when {
     !gpuOutput || resolutionKey == AppPreferences.GPU_RENDER_UI -> VideoRenderTargetMode.UI
+    resolutionKey == AppPreferences.GPU_RENDER_VIDEO ->
+        if (followsVideoSize) VideoRenderTargetMode.VIDEO else VideoRenderTargetMode.WINDOW
     atDisplayResolution -> VideoRenderTargetMode.DISPLAY
     else -> VideoRenderTargetMode.WINDOW
 }
@@ -55,10 +61,12 @@ internal fun mpvExplicitUpscalerRequestsPanel(options: com.ambient.tv.data.local
 /** Stats describe the selected coordinate space and the confirmed native surface dimensions. */
 internal fun gpuRenderResolutionLabel(
     gpuOutput: Boolean, panel: Boolean, width: Int?, height: Int?, windowResolution: Boolean = false,
+    videoResolution: Boolean = false,
 ): String {
     val size = if (width != null && height != null && width > 0 && height > 0) " ${width}×$height" else ""
     return when {
         !gpuOutput -> "Direct$size"
+        videoResolution -> "Video$size"
         panel -> "Panel$size"
         windowResolution -> "Window$size"
         else -> "UI$size"

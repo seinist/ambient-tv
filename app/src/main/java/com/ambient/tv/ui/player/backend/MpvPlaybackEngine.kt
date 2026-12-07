@@ -1582,7 +1582,7 @@ internal class MpvPlaybackEngine(
         val sourceW = getPropertyDouble("video-params/dw", 0.0).toInt()
         val sourceH = getPropertyDouble("video-params/dh", 0.0).toInt()
         val geometry = "source=${sourceW}x$sourceH surface=${surfaceWidth}x$surfaceHeight" +
-            " render=${if (gpuRenderAtPanel) "panel" else "ui"}" +
+            " render=${if (gpuRenderAtPanel) "panel" else videoImagePreferences(context).gpuRenderResolutionKey.takeIf { it == com.ambient.tv.data.local.AppPreferences.GPU_RENDER_VIDEO } ?: "ui"}" +
             " hwdec-current=${getPropertyString("hwdec-current") ?: "pending"}"
         val diagnostic = "$line $geometry"
         if (diagnostic == lastImageLog) return

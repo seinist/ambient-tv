@@ -2340,7 +2340,7 @@ class SettingsViewModel @Inject constructor(
     fun onAllowHighRefreshDoublingChanged(value: Boolean) = _uiState.update { it.copy(allowHighRefreshDoubling = value) }
     fun onPreferDoubleRefreshRateChanged(value: Boolean) = _uiState.update { it.copy(preferDoubleRefreshRate = value) }
     fun onGpuRenderResolutionChanged(value: String) = _uiState.update {
-        it.copy(gpuRenderResolutionKey = value.takeIf { key -> key in setOf(AppPreferences.GPU_RENDER_AUTO, AppPreferences.GPU_RENDER_PANEL, AppPreferences.GPU_RENDER_UI) } ?: AppPreferences.GPU_RENDER_AUTO)
+        it.copy(gpuRenderResolutionKey = value.takeIf { key -> key in AppPreferences.GPU_RENDER_RESOLUTIONS } ?: AppPreferences.GPU_RENDER_AUTO)
     }
     fun onMpvSdrCurveChanged(value: String) = _uiState.update { it.copy(mpvSdrCurveKey = value) }
     /** A runtime lock, not a draft setting: cleared at once so the next playback tries zero-copy. */

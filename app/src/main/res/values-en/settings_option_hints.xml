@@ -3,6 +3,7 @@
     <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan uses the display resolution. With other GPU outputs, the resolution depends on the device and image processing.</string>
     <string name="renderer_render_resolution_panel_hint">Image filters and scaling at display resolution.</string>
     <string name="renderer_render_resolution_ui_hint">Image filters and scaling at the app interface resolution.</string>
+    <string name="renderer_render_resolution_video_hint">The app processes the picture at the resolution of the video and the TV enlarges it to fit the screen. This noticeably saves device performance. Subtitles look slightly less sharp. Only available with the MPV player.</string>
     <string name="renderer_mpv_output_auto_hint">Chooses video output to suit the decoder, device and image processing.</string>
     <string name="renderer_vlc_output_auto_hint">Uses Android output, or Vulkan when image processing needs it and support is available.</string>
     <string name="renderer_output_direct_hint">Prefers the direct Android video surface.</string>
@@ -50,4 +51,11 @@
     <string name="settings_accent_style_velvet_hint">Deep in the middle, lit along every edge.</string>
     <string name="settings_accent_style_filigree_hint">A fine double rim; the surface stays almost neutral.</string>
     <string name="settings_accent_style_anodized_hint">Matte aluminium with fine hairlines.</string>
+    <string name="pq_test_open">Test the TV picture settings</string>
+    <string name="pq_test_open_hint">Shows a moving test picture. Use it to check whether the sharpness, noise reduction and motion smoothing of your TV also apply to pictures the app prepares itself.</string>
+    <string name="pq_test_mode_video">View: regular video</string>
+    <string name="pq_test_mode_graphics">View: prepared by the app</string>
+    <string name="pq_test_instructions">Press OK to switch the view and Back to leave the test. Change sharpness, noise reduction and motion smoothing on your TV and compare both views. The stripes at the top show motion, the fine lines in the middle sharpness and the grain at the bottom noise.</string>
+    <string name="pq_test_video_unsupported">This device does not support the “regular video” view. Press OK to switch to the other view.</string>
+    <string name="pq_test_failed">The test picture cannot be shown.</string>
 </resources>

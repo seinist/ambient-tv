@@ -76,6 +76,13 @@ internal open class VideoSurfaceLayout(context: Context) : FrameLayout(context) 
             updateRenderTarget()
             requestLayout()
         }
+    /** Source resolution for [VideoRenderTargetMode.VIDEO]; null until the decoder reported it. */
+    var renderVideoSize: Pair<Int, Int>? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            if (renderResolutionTarget == VideoRenderTargetMode.VIDEO) updateRenderTarget()
+        }
     /** Buffer size forced for GPU output, null while the native surface follows its layout. */
     val forcedRenderSize: Pair<Int, Int>? get() = fixedBufferSize
     private var fixedBufferSize: Pair<Int, Int>? = null
@@ -124,7 +131,7 @@ internal open class VideoSurfaceLayout(context: Context) : FrameLayout(context) 
             restoreLayoutSize()
             return
         }
-        val target = videoSurface.videoRenderTargetSize(renderResolutionTarget) ?: return
+        val target = videoSurface.videoRenderTargetSize(renderResolutionTarget, renderVideoSize) ?: return
         if (!renderResolutionTarget.fixesBuffer(videoSurface.hasScaledUiRenderViewport())) {
             restoreLayoutSize()
             return

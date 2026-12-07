@@ -3051,7 +3051,9 @@ class AppPreferences @Inject constructor(
         const val GPU_RENDER_AUTO = "auto"
         const val GPU_RENDER_PANEL = "panel"
         const val GPU_RENDER_UI = "ui"
-        val GPU_RENDER_RESOLUTIONS = listOf(GPU_RENDER_AUTO, GPU_RENDER_PANEL, GPU_RENDER_UI)
+        /** GPU output at the video's own resolution; the display/TV scales it up. */
+        const val GPU_RENDER_VIDEO = "video"
+        val GPU_RENDER_RESOLUTIONS = listOf(GPU_RENDER_AUTO, GPU_RENDER_PANEL, GPU_RENDER_UI, GPU_RENDER_VIDEO)
         const val MPV_SDR_CURVE_AUTO = "auto"
         const val MPV_SDR_CURVE_GAMMA22 = "gamma2.2"
         const val MPV_SDR_CURVE_BT1886 = "bt.1886"

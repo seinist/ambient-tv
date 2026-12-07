@@ -3,6 +3,7 @@
     <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan nutzt die Bildschirmauflösung. Bei anderen GPU-Ausgaben richtet sich die Auflösung nach Gerät und Bildverarbeitung.</string>
     <string name="renderer_render_resolution_panel_hint">Bildfilter und Skalierung in Bildschirmauflösung.</string>
     <string name="renderer_render_resolution_ui_hint">Bildfilter und Skalierung in Auflösung der App-Oberfläche.</string>
+    <string name="renderer_render_resolution_video_hint">Die App bearbeitet das Bild in der Auflösung des Videos, das Vergrößern auf Bildschirmgröße übernimmt der Fernseher. Das schont die Leistung des Geräts spürbar. Untertitel wirken dadurch etwas weniger scharf. Nur beim MPV-Player verfügbar.</string>
     <string name="renderer_mpv_output_auto_hint">Wählt die Videoausgabe passend zu Decoder, Gerät und Bildverarbeitung.</string>
     <string name="renderer_vlc_output_auto_hint">Nutzt die Android-Ausgabe; bei Bildverarbeitung und passender Unterstützung Vulkan.</string>
     <string name="renderer_output_direct_hint">Bevorzugt Androids direkte Videofläche.</string>
@@ -50,4 +51,11 @@
     <string name="settings_accent_style_velvet_hint">In der Mitte tief, an allen Rändern vom Licht gestreift.</string>
     <string name="settings_accent_style_filigree_hint">Feiner doppelter Rand, die Fläche bleibt fast neutral.</string>
     <string name="settings_accent_style_anodized_hint">Mattes Aluminium mit feinen Haarlinien.</string>
+    <string name="pq_test_open">Bildeinstellungen des Fernsehers testen</string>
+    <string name="pq_test_open_hint">Zeigt ein bewegtes Testbild. Damit prüfst du, ob Schärfe, Rauschminderung und Bewegungsglättung deines Fernsehers auch bei Bildern greifen, die die App selbst aufbereitet.</string>
+    <string name="pq_test_mode_video">Ansicht: normales Video</string>
+    <string name="pq_test_mode_graphics">Ansicht: von der App aufbereitet</string>
+    <string name="pq_test_instructions">Mit OK wechselst du die Ansicht, mit Zurück verlässt du den Test. Verändere am Fernseher Schärfe, Rauschminderung und Bewegungsglättung und vergleiche beide Ansichten. Die Streifen oben zeigen Bewegung, die feinen Linien in der Mitte Schärfe und das Korn unten Rauschen.</string>
+    <string name="pq_test_video_unsupported">Die Ansicht „normales Video“ wird von diesem Gerät nicht unterstützt. Mit OK wechselst du zur anderen Ansicht.</string>
+    <string name="pq_test_failed">Das Testbild lässt sich leider nicht anzeigen.</string>
 </resources>

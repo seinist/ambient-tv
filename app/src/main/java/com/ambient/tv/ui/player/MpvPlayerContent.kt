@@ -483,11 +483,12 @@ internal fun MpvPlayerContent(
                         if (snapshot.sparsam) add(stringResource(R.string.player_nerd_sparsam) to stringResource(R.string.settings_performance_low))
                         val renderSize = controller.renderSurfaceSize
                         val renderTarget = gpuRenderTargetMode(videoImagePreferences(context).gpuRenderResolutionKey,
-                            gpuOutput = true, atDisplayResolution = controller.gpuRenderAtPanel)
+                            gpuOutput = true, atDisplayResolution = controller.gpuRenderAtPanel, followsVideoSize = true)
                         add(stringResource(R.string.player_nerd_render_resolution) to
                             gpuRenderResolutionLabel(true, controller.gpuRenderAtPanel,
                                 renderSize?.first, renderSize?.second,
-                                windowResolution = renderTarget == VideoRenderTargetMode.WINDOW))
+                                windowResolution = renderTarget == VideoRenderTargetMode.WINDOW,
+                                videoResolution = renderTarget == VideoRenderTargetMode.VIDEO))
                         add(stringResource(R.string.player_nerd_sdr_curve) to
                             com.ambient.tv.ui.player.backend.mpvSdrSurfaceLabel(controller.sdrSurfaceDataSpace))
                     }
