@@ -770,9 +770,7 @@
     <string name="files_ssh_key_paste">Colar chave</string>
     <string name="files_ssh_key_remove">Remover chave</string>
     <string name="files_ssh_key_stored">Há uma chave privada armazenada para esta fonte.</string>
-    <string name="settings_area_streaming">Streaming</string>
     <string name="settings_area_systems">Servidores de mídia</string>
-    <string name="settings_area_television">Televisão</string>
     <string name="settings_assets_title">Imagens de mídia</string>
     <string name="settings_audio_shared">Os perfis TV, HDMI e fones de ouvido se aplicam a todos os players e mostram apenas as opções adequadas.</string>
     <string name="settings_audio_source_hint">Os efeitos ficam desativados com a saída direta de áudio.</string>

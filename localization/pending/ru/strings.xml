@@ -1962,9 +1962,7 @@
     <string name="settings_refresh_off">Выкл.</string>
     <string name="settings_refresh_seconds">%1$d с</string>
     <string name="settings_remove_server">Удалить сервер</string>
-    <string name="settings_area_streaming">Стриминг</string>
     <string name="settings_area_systems">Медиасерверы</string>
-    <string name="settings_area_television">Телевидение</string>
     <string name="settings_assets_title">Изображения медиа</string>
     <string name="settings_audio_shared">Профили «Телевизор», «HDMI» и «Наушники» действуют для всех плееров и показывают только подходящие параметры.</string>
     <string name="settings_audio_source_hint">При прямом выводе звука эффекты отключены.</string>

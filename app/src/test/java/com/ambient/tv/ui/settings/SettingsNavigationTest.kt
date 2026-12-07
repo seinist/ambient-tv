@@ -11,8 +11,8 @@ class SettingsNavigationTest {
     @Test fun settingsAreasFollowTheRailOrderAndKeepEveryPage() {
         assertEquals(
             listOf(
-                SettingsArea.START, SettingsArea.HOME, SettingsArea.SYSTEMS, SettingsArea.TELEVISION,
-                SettingsArea.STREAMING, SettingsArea.PLAYBACK, SettingsArea.CONTROLS, SettingsArea.APP,
+                SettingsArea.START, SettingsArea.HOME, SettingsArea.SYSTEMS,
+                SettingsArea.PLAYBACK, SettingsArea.CONTROLS, SettingsArea.APP,
             ),
             SettingsArea.entries,
         )
@@ -28,13 +28,13 @@ class SettingsNavigationTest {
         assertEquals(SettingsArea.SYSTEMS, SettingsCategory.DLNA.area)
         assertEquals(SettingsArea.SYSTEMS, SettingsCategory.FILES.area)
         assertEquals(SettingsArea.SYSTEMS, SettingsCategory.ROMM.area)
-        assertEquals(SettingsArea.TELEVISION, SettingsCategory.TVHEADEND.area)
-        assertEquals(SettingsArea.TELEVISION, SettingsCategory.IPTV.area)
+        assertEquals(SettingsArea.SYSTEMS, SettingsCategory.TVHEADEND.area)
+        assertEquals(SettingsArea.SYSTEMS, SettingsCategory.IPTV.area)
         assertEquals(SettingsArea.PLAYBACK, SettingsCategory.LIVE_TV.area)
-        assertEquals(SettingsArea.STREAMING, SettingsCategory.YOUTUBE.area)
-        assertEquals(SettingsArea.STREAMING, SettingsCategory.SPOTIFY.area)
-        assertEquals(SettingsArea.STREAMING, SettingsCategory.RADIO.area)
-        assertEquals(SettingsArea.STREAMING, SettingsCategory.TRAILERS.area)
+        assertEquals(SettingsArea.SYSTEMS, SettingsCategory.YOUTUBE.area)
+        assertEquals(SettingsArea.SYSTEMS, SettingsCategory.SPOTIFY.area)
+        assertEquals(SettingsArea.SYSTEMS, SettingsCategory.RADIO.area)
+        assertEquals(SettingsArea.SYSTEMS, SettingsCategory.TRAILERS.area)
         assertEquals(SettingsArea.PLAYBACK, SettingsCategory.IMAGE.area)
         assertEquals(SettingsArea.PLAYBACK, SettingsCategory.AUDIO.area)
         assertEquals(SettingsArea.PLAYBACK, SettingsCategory.SUBTITLES.area)
@@ -55,10 +55,10 @@ class SettingsNavigationTest {
         val plex = empty.copy(plexEnabled = true, plexConfigured = true)
         assertTrue(showsInAreaIndex(SettingsCategory.PLEX, SettingsArea.SYSTEMS, systemListed(SettingsCategory.PLEX, plex)))
         assertTrue(showsInAreaIndex(SettingsCategory.LIVE_TV, SettingsArea.PLAYBACK, listed = false))
-        assertFalse(showsInAreaIndex(SettingsCategory.IPTV, SettingsArea.TELEVISION, listed = false))
-        assertFalse(showsInAreaIndex(SettingsCategory.YOUTUBE, SettingsArea.STREAMING, listed = false))
+        assertFalse(showsInAreaIndex(SettingsCategory.IPTV, SettingsArea.SYSTEMS, listed = false))
+        assertFalse(showsInAreaIndex(SettingsCategory.YOUTUBE, SettingsArea.SYSTEMS, listed = false))
         assertTrue(showsInAreaIndex(SettingsCategory.APPEARANCE, SettingsArea.START, listed = false))
-        assertFalse(showsInAreaIndex(SettingsCategory.PLEX, SettingsArea.STREAMING, listed = true))
+        assertFalse(showsInAreaIndex(SettingsCategory.PLEX, SettingsArea.PLAYBACK, listed = true))
         assertEquals(
             listOf(MediaSystem.PLEX, MediaSystem.JELLYFIN, MediaSystem.EMBY, MediaSystem.DLNA, MediaSystem.ROMM, MediaSystem.MOONLIGHT, MediaSystem.TVHEADEND, MediaSystem.IPTV, MediaSystem.YOUTUBE, MediaSystem.TELEGRAM, MediaSystem.SPOTIFY, MediaSystem.RADIO, MediaSystem.TRAILERS, MediaSystem.FILES)
                 // Monogram is only offered by builds that contain its native core.

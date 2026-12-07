@@ -1142,8 +1142,6 @@ private fun areaIcon(area: SettingsArea): ImageVector = when (area) {
     SettingsArea.START -> Icons.Filled.Palette
     SettingsArea.HOME -> Icons.Filled.Home
     SettingsArea.SYSTEMS -> Icons.Filled.Storage
-    SettingsArea.TELEVISION -> Icons.Filled.LiveTv
-    SettingsArea.STREAMING -> Icons.Filled.SmartDisplay
     SettingsArea.PLAYBACK -> Icons.Filled.PlayArrow
     SettingsArea.CONTROLS -> Icons.Filled.SportsEsports
     SettingsArea.APP -> Icons.Filled.Settings

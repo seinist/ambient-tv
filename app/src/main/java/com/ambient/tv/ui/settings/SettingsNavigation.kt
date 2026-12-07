@@ -52,15 +52,13 @@ internal class SettingsSearchLanding {
 }
 
 /**
- * Areas by what the user wants to do: look, Home, the three source
- * areas, everything about playback, games and input, and the device itself.
+ * Areas by what the user wants to do: look, Home, sources, everything about playback, games and input, and the device itself.
  */
 internal enum class SettingsArea(val titleRes: Int) {
     START(R.string.settings_area_start),
     HOME(R.string.settings_area_home),
+    /** Every source in one list: media servers, live TV, streaming services and game servers. */
     SYSTEMS(R.string.settings_area_systems),
-    TELEVISION(R.string.settings_area_television),
-    STREAMING(R.string.settings_area_streaming),
     /** Player, picture, sound, subtitles, skipping, live TV, photos and the visualizer. */
     PLAYBACK(R.string.settings_area_playback),
     /** Games and every input mapping (menus, playback, games). */
@@ -69,9 +67,8 @@ internal enum class SettingsArea(val titleRes: Int) {
     APP(R.string.settings_area_app),
 }
 
-/** Medienserver, Fernsehen and Streaming list only systems that are already set up. */
-internal fun SettingsArea.groupsMediaSources(): Boolean =
-    this == SettingsArea.SYSTEMS || this == SettingsArea.TELEVISION || this == SettingsArea.STREAMING
+/** The source area lists only systems that are already set up. */
+internal fun SettingsArea.groupsMediaSources(): Boolean = this == SettingsArea.SYSTEMS
 
 /**
  * The settings level a page belongs to. Simple: language, look, signing in to sources, Home,
@@ -113,19 +110,19 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
     PLEX(SettingsArea.SYSTEMS, R.string.settings_network_title, R.string.settings_page_network_hint),
     JELLYFIN(SettingsArea.SYSTEMS, R.string.settings_jellyfin_title, R.string.settings_page_jellyfin_hint),
     EMBY(SettingsArea.SYSTEMS, R.string.settings_emby_title, R.string.settings_page_emby_hint),
-    TVHEADEND(SettingsArea.TELEVISION, R.string.settings_tvh_title, R.string.settings_page_tvheadend_hint),
+    TVHEADEND(SettingsArea.SYSTEMS, R.string.settings_tvh_title, R.string.settings_page_tvheadend_hint),
     DLNA(SettingsArea.SYSTEMS, R.string.dlna_title, R.string.settings_page_dlna_hint),
     /** RomM game server: library, firmware, saves and save states for the game player. */
     ROMM(SettingsArea.SYSTEMS, R.string.romm_title, R.string.romm_settings_hint),
     MOONLIGHT(SettingsArea.SYSTEMS, R.string.moonlight_title, R.string.moonlight_settings_hint),
     FILES(SettingsArea.SYSTEMS, R.string.files_title, R.string.settings_page_files_hint),
-    YOUTUBE(SettingsArea.STREAMING, R.string.settings_youtube_group, R.string.settings_page_youtube_hint),
-    TELEGRAM(SettingsArea.STREAMING, R.string.telegram_title, R.string.settings_page_telegram_hint),
-    SPOTIFY(SettingsArea.STREAMING, R.string.settings_spotify_title, R.string.settings_page_spotify_hint),
-    RADIO(SettingsArea.STREAMING, R.string.radio_title, R.string.settings_page_radio_hint),
-    TRAILERS(SettingsArea.STREAMING, R.string.trailers_title, R.string.trailers_setup_hint),
+    YOUTUBE(SettingsArea.SYSTEMS, R.string.settings_youtube_group, R.string.settings_page_youtube_hint),
+    TELEGRAM(SettingsArea.SYSTEMS, R.string.telegram_title, R.string.settings_page_telegram_hint),
+    SPOTIFY(SettingsArea.SYSTEMS, R.string.settings_spotify_title, R.string.settings_page_spotify_hint),
+    RADIO(SettingsArea.SYSTEMS, R.string.radio_title, R.string.settings_page_radio_hint),
+    TRAILERS(SettingsArea.SYSTEMS, R.string.trailers_title, R.string.trailers_setup_hint),
     /** M3U playlists with XMLTV guides; offered as a setup card until a playlist is saved. */
-    IPTV(SettingsArea.TELEVISION, R.string.iptv_title, R.string.iptv_settings_hint),
+    IPTV(SettingsArea.SYSTEMS, R.string.iptv_title, R.string.iptv_settings_hint),
     COMPANION(SettingsArea.APP, R.string.settings_network_devices, R.string.settings_companion_hint),
     RECEIVER(SettingsArea.APP, R.string.settings_network_receiver, R.string.renderer_settings_hint),
     /** WireGuard tunnel page (legacy enum name VPN kept as fromKey alias). */

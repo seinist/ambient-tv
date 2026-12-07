@@ -1377,9 +1377,7 @@
     <string name="player_sleep_action_hint">Beendet die Wiedergabe, nicht den Fernseher.</string>
     <string name="settings_area_start">Aussehen</string>
     <string name="settings_area_home">Startseite &amp; Mediathek</string>
-    <string name="settings_area_systems">Medienserver</string>
-    <string name="settings_area_television">Fernsehen</string>
-    <string name="settings_area_streaming">Streaming</string>
+    <string name="settings_area_systems">Quellen</string>
     <string name="settings_area_controls">Spiele &amp; Steuerung</string>
     <string name="settings_area_playback">Wiedergabe</string>
     <string name="settings_area_app">System</string>

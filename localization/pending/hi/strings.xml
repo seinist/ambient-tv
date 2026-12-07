@@ -909,9 +909,7 @@
     <string name="settings_area_home">होम स्क्रीन</string>
     <string name="settings_area_playback">प्लेयर</string>
     <string name="settings_area_start">दिखावट</string>
-    <string name="settings_area_streaming">स्ट्रीमिंग</string>
     <string name="settings_area_systems">मीडिया सर्वर</string>
-    <string name="settings_area_television">टेलीविज़न</string>
     <string name="settings_assets_title">मीडिया आर्टवर्क</string>
     <string name="settings_audio_shared">टीवी, HDMI और हेडफ़ोन प्रोफ़ाइल हर प्लेयर पर लागू होती हैं और केवल उपयुक्त विकल्प दिखाती हैं।</string>
     <string name="settings_audio_source_hint">डायरेक्ट ऑडियो आउटपुट में इफ़ेक्ट बंद रहते हैं।</string>

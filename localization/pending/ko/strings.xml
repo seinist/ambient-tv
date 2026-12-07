@@ -909,9 +909,7 @@
     <string name="settings_area_home">홈 화면</string>
     <string name="settings_area_playback">플레이어</string>
     <string name="settings_area_start">모양</string>
-    <string name="settings_area_streaming">스트리밍</string>
     <string name="settings_area_systems">미디어 서버</string>
-    <string name="settings_area_television">텔레비전</string>
     <string name="settings_assets_title">미디어 아트워크</string>
     <string name="settings_audio_shared">TV, HDMI 및 헤드폰 프로필은 모든 플레이어에 적용되며 해당하는 옵션만 표시됩니다.</string>
     <string name="settings_audio_source_hint">직접 오디오 출력 시에는 효과가 꺼집니다.</string>
