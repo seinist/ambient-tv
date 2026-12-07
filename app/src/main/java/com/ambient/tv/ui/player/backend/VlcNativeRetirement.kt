@@ -56,11 +56,17 @@ internal object VlcNativeRetirement {
     /** Diagnostics: which native call hung, and where every VLC thread stood at that moment. */
     private fun logQuarantine(operation: String, cause: Throwable) {
         timber.log.Timber.e(cause, "VLC native %s did not finish within %d ms; quarantining output", operation, NATIVE_LIMIT_MS)
-        runCatching {
-            Thread.getAllStackTraces().filterKeys { it.name.startsWith("vlc") }.forEach { (thread, stack) ->
-                timber.log.Timber.w("VLC thread %s state=%s\n  %s", thread.name, thread.state,
-                    stack.take(12).joinToString("\n  "))
+        val threads = runCatching {
+            Thread.getAllStackTraces().filterKeys { it.name.startsWith("vlc") }.map { (thread, stack) ->
+                "VLC thread ${thread.name} state=${thread.state}\n  " + stack.take(12).joinToString("\n  ")
             }
+        }.getOrDefault(emptyList())
+        threads.forEach { timber.log.Timber.w(it) }
+        // The optional log is usually off when this happens: keep the evidence regardless.
+        runCatching {
+            com.ambient.tv.diagnostics.CrashReports.recordIncident("player_hang",
+                "VLC native $operation did not finish within $NATIVE_LIMIT_MS ms (${cause.javaClass.simpleName}: ${cause.message.orEmpty().take(200)})",
+                threads.joinToString("\n"))
         }
     }
 
