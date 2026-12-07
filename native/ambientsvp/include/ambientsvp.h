@@ -91,6 +91,24 @@ int ambient_svp_receive_ahardwarebuffer(AmbientSvp *, struct AHardwareBuffer *,
                                     uint32_t x, uint32_t y, int acquire_fence,
                                     int *release_fence, int64_t *pts, int eof);
 int ambient_svp_stats(const AmbientSvp *svp, AmbientSvpStats *stats);
+
+/* Optional pipelined front end for the host path (src/pipelined.rs). One worker thread owns
+ * the engine; the adapter copies source pictures in and finished pictures out. wrap takes
+ * over *engine and clears it; on failure it returns NULL and *engine stays a valid engine.
+ * wake is called from the worker thread and must be thread-safe.
+ * push_fill: 0 accepted, -2 no room yet, -1 failed. peek: 1 picture, 2 drain marker,
+ * 0 nothing yet, -1 failed. take consumes what peek reported (same codes, no 0).
+ * drain/reset: 0 ok, -1 failed (replace the pipeline). */
+typedef struct AmbientSvpPipe AmbientSvpPipe;
+AmbientSvpPipe *ambient_svp_pipe_wrap(AmbientSvp **engine, void (*wake)(void *), void *context);
+void ambient_svp_pipe_destroy(AmbientSvpPipe *);
+int ambient_svp_pipe_room(const AmbientSvpPipe *);
+int ambient_svp_pipe_push_fill(AmbientSvpPipe *, int64_t pts_us, void *context, AmbientSvpFill);
+int ambient_svp_pipe_peek(AmbientSvpPipe *);
+int ambient_svp_pipe_take(AmbientSvpPipe *, void *context, AmbientSvpVisit, int64_t *pts_us, int *bypass);
+int ambient_svp_pipe_drain(AmbientSvpPipe *);
+int ambient_svp_pipe_reset(AmbientSvpPipe *);
+int ambient_svp_pipe_stats(const AmbientSvpPipe *, AmbientSvpStats *stats, int *settled);
 /* Explicit runtime protection (thermal pressure / player dropped frames). */
 void ambient_svp_bypass(AmbientSvp *svp, uint32_t reason);
 uint32_t ambient_svp_abi(void);

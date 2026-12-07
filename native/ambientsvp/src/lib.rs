@@ -32,6 +32,7 @@ mod ahb_vulkan;
 mod android_stream;
 #[cfg(feature = "vulkan")]
 mod pipeline_cache;
+pub mod pipelined;
 // Experimental reusable exact metric; not a replacement for the upstream analyser.
 #[cfg(feature = "vulkan")]
 pub mod motion;
@@ -1575,6 +1576,114 @@ pub unsafe extern "C" fn ambient_svp_receive_visit(
             Err(_) => -1,
         }
     })).unwrap_or(-1)
+}
+
+/// Optional pipelined front end (see `pipelined`). Takes over `*engine` and clears it; on
+/// failure returns null and `*engine` stays a valid engine (its address may have changed).
+/// `wake` is called from the worker thread whenever the adapter should look again and must
+/// be thread-safe; `context` must outlive the pipeline.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_wrap(
+    engine: *mut *mut AmbientSvp,
+    wake: Option<pipelined::Wake>,
+    context: *mut std::ffi::c_void,
+) -> *mut pipelined::Pipelined {
+    if engine.is_null() || unsafe { (*engine).is_null() } { return std::ptr::null_mut(); }
+    catch_unwind(AssertUnwindSafe(|| {
+        let owned = unsafe { *Box::from_raw(*engine) };
+        unsafe { *engine = std::ptr::null_mut(); }
+        match pipelined::Pipelined::new(owned, wake, context) {
+            Ok(pipe) => Box::into_raw(Box::new(pipe)),
+            Err(owned) => {
+                unsafe { *engine = Box::into_raw(Box::new(owned)); }
+                std::ptr::null_mut()
+            }
+        }
+    })).unwrap_or(std::ptr::null_mut())
+}
+
+/// Joins the worker and releases the engine.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_destroy(pipe: *mut pipelined::Pipelined) {
+    if !pipe.is_null() {
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(pipe) })));
+    }
+}
+
+/// 1 when another source picture can be handed over now, else 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_room(pipe: *const pipelined::Pipelined) -> i32 {
+    if pipe.is_null() { return 0; }
+    i32::from(unsafe { &*pipe }.room())
+}
+
+/// 0 accepted, -2 no room yet, -1 failed. The writer follows `ambient_svp_push_fill`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_push_fill(
+    pipe: *mut pipelined::Pipelined,
+    pts: i64,
+    context: *mut std::ffi::c_void,
+    fill: Option<unsafe extern "C" fn(*mut std::ffi::c_void, *mut u8, usize) -> i32>,
+) -> i32 {
+    if pipe.is_null() || fill.is_none() { return -1; }
+    catch_unwind(AssertUnwindSafe(|| unsafe { &mut *pipe }.push_filled(pts, |dst|
+        unsafe { fill.unwrap()(context, dst.as_mut_ptr(), dst.len()) == 0 }))).unwrap_or(-1)
+}
+
+/// What is next, without consuming it: 1 a picture, 2 the drain marker, 0 nothing yet, -1 failed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_peek(pipe: *mut pipelined::Pipelined) -> i32 {
+    if pipe.is_null() { return -1; }
+    catch_unwind(AssertUnwindSafe(|| unsafe { &mut *pipe }.peek())).unwrap_or(-1)
+}
+
+/// Consumes what peek reported: 1 a picture was visited (`*bypass` 1 for an original passed on
+/// by a bypassed engine), 2 the drain marker, -1 otherwise.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_take(
+    pipe: *mut pipelined::Pipelined,
+    context: *mut std::ffi::c_void,
+    visit: Option<unsafe extern "C" fn(*mut std::ffi::c_void, *const u8, usize)>,
+    pts: *mut i64,
+    bypass: *mut i32,
+) -> i32 {
+    if pipe.is_null() || pts.is_null() || bypass.is_null() || visit.is_none() { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let pipe = unsafe { &mut *pipe };
+        match pipe.peek() {
+            1 => match pipe.take(|data| unsafe { visit.unwrap()(context, data.as_ptr(), data.len()) }) {
+                Some((p, original)) => { unsafe { *pts = p; *bypass = i32::from(original); } 1 }
+                None => -1,
+            },
+            2 => { let _ = pipe.take(|_| ()); 2 }
+            _ => -1,
+        }
+    })).unwrap_or(-1)
+}
+
+/// End of stream: remaining pictures follow, then the drain marker. 0 ok, -1 failed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_drain(pipe: *mut pipelined::Pipelined) -> i32 {
+    if pipe.is_null() { return -1; }
+    catch_unwind(AssertUnwindSafe(|| if unsafe { &mut *pipe }.drain() { 0 } else { -1 })).unwrap_or(-1)
+}
+
+/// Seek: nothing produced before this call is delivered after it. 0 ok, -1 replace the pipeline.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_reset(pipe: *mut pipelined::Pipelined) -> i32 {
+    if pipe.is_null() { return -1; }
+    catch_unwind(AssertUnwindSafe(|| if unsafe { &mut *pipe }.reset() { 0 } else { -1 })).unwrap_or(-1)
+}
+
+/// The worker's last published statistics; `*settled` as `ambient_svp_settled`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_stats(
+    pipe: *const pipelined::Pipelined, stats: *mut Stats, settled: *mut i32,
+) -> i32 {
+    if pipe.is_null() || stats.is_null() || settled.is_null() { return -1; }
+    let (current, warm) = unsafe { &*pipe }.stats();
+    unsafe { *stats = current; *settled = i32::from(warm); }
+    0
 }
 
 /// 1 once the engine has settled after start or reset (see `AmbientSvp::settled`), else 0;

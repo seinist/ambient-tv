@@ -412,7 +412,10 @@ private fun MpvVideoGroups(
         if (section == "svp" && controller.supportsGpuFilters) SparsamOverrideNotice(forSvp = true)
         if (section == "svp") SvpMainPage(options.svpMode, options.svp, changeSvp,
             svpUiUnavailable(controller.supportsGpuFilters, LocalPerformanceProfile.current.allowSvpInterpolation),
-            controller::svpState, options.frameTransport, autoResident = true, onOpenAdvanced = onOpenSvpAdvanced)
+            controller::svpState, options.frameTransport, autoResident = true,
+            seamlessAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_SEAMLESS in
+                com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
+            onOpenAdvanced = onOpenSvpAdvanced)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }
     if (section == "color" && visibility.picture) {

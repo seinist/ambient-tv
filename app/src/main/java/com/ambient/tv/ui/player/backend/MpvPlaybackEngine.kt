@@ -493,6 +493,9 @@ internal class MpvPlaybackEngine(
     private val activeCpuImageFilters = linkedMapOf<String, String>()
     private var lastImageTransfer: String? = null
     private val lastSvpSignature = MpvSvpRefreshSignature()
+    /** Diagnostics: how long SVP takes after each start/seek and what it costs (see [SvpRestartMarks]). */
+    private val svpRestartMarks = SvpRestartMarks()
+    private var svpRestartLogJob: Job? = null
     private var svpOverloaded = false
     /** The SVP filter decision was applied for the loaded file (see [mpvSvpInterpolationIntended]). */
     private var svpFilterDecided = false
@@ -799,6 +802,12 @@ internal class MpvPlaybackEngine(
         setOption("force-window", "no")
         setOption("idle", "yes")
         setOption("keep-open", "yes")
+        if (initialImageOptions.normalized().let { it.svpMode != "off" && it.svp.seamless == 2 } &&
+            MpvNativeFeatures.SVP_SEAMLESS in MpvNativeFeatures.current && svpAllowed(context)) {
+            // Seamless with reserve: decoding gets its own thread so it runs beside SVP.
+            setOption("vd-queue-enable", "yes")
+            setOption("vd-queue-max-samples", "6")
+        }
         // VideoSurfaceLayout owns fit/crop/stretch. Do not letterbox again inside that surface.
         setOption("keepaspect", "no")
         setOption("audio-display", "no")
@@ -867,6 +876,7 @@ internal class MpvPlaybackEngine(
             setProperty("force-window", "no")
             command("loadfile", playbackUrlForOpen(), "replace")
             awaitingPlaybackStart = true
+            svpRestartMarks.requested("start")
             loaded = true
             deferredSeek.takeOpenPosition()
             setProperty("pause", if (nativePlayWanted) "no" else "yes")
@@ -900,7 +910,9 @@ internal class MpvPlaybackEngine(
         syncToDisplay = videoImagePreferences(context).syncPlaybackToDisplay,
         gpuOutput = gpuQualityMode,
         encodedAudio = audioSession.outputPlan().encoded,
-        svpActive = "plex-svp" in activeCpuImageFilters,
+        // A seamless start settles the sync mode before SVP is attached, not while it starts.
+        svpActive = "plex-svp" in activeCpuImageFilters ||
+            (svpSeamless(imageOptions.svp) > 0 && usesFrameInterpolation),
         liveStream = liveStream,
     )
 
@@ -1071,6 +1083,7 @@ internal class MpvPlaybackEngine(
             else if (resume == null) command("loadfile", playbackUrlForOpen(), "replace")
             else command("loadfile", playbackUrlForOpen(), "replace", "-1", "start=${resume / 1000.0}")
             awaitingPlaybackStart = true
+            svpRestartMarks.requested("start")
             loaded = true
             detachedVideoSelection?.let { setProperty("vid", it) }
             detachedVideoSelection = null
@@ -1230,6 +1243,7 @@ internal class MpvPlaybackEngine(
         // Interactive seeks should land on the nearest keyframe. With MediaCodec, `exact`
         // makes mpv decode every frame from the preceding keyframe up to the requested timestamp;
         // on long-GOP HEVC this can leave the video plane apparently frozen while audio advances.
+        svpRestartMarks.requested("seek")
         command("seek", seconds.toString(), "relative+keyframes")
     }
 
@@ -1299,6 +1313,7 @@ internal class MpvPlaybackEngine(
         }
         // Prefer a keyframe seek for the Android hardware decoder for the same reason as seekBy().
         // The final tail must be exact so a preceding keyframe cannot replay the last chapter.
+        svpRestartMarks.requested("seek")
         command("seek", (target / 1000.0).toString(), if (endSeek) "absolute+exact" else "absolute+keyframes")
         // mpv queues the seek and returns success; "Cannot seek in this file" is only a playloop
         // warning later. Report it here so playback can move to a renderer that seeks this source.
@@ -1937,7 +1952,12 @@ internal class MpvPlaybackEngine(
                 if (qualityProbePending() && !starting && (settled || felScheduled)) {
                     if (svpQualityProbeFailed) return@launch
                     svpQualityCleared = true
-                    SvpSessionMemory.rememberQuality(svpQualityMemoryKey(effective))
+                    svpQualityMemoryKey(effective).let { key ->
+                        SvpSessionMemory.rememberQuality(key)
+                        if (key != null && svpSeamless(effective.svp) > 0) videoImagePreferences(context).let {
+                            it.svpQualityHeldKeys = SvpSessionMemory.storedWith(it.svpQualityHeldKeys, key)
+                        }
+                    }
                     updateImageOptions(imageOptions)
                     return@launch
                 }
@@ -2027,8 +2047,13 @@ internal class MpvPlaybackEngine(
             survivedMode = MPV_SVP_PROBE_MODE,
             saveImageDefaults = saveImageDefaults,
         ) ?: return
-        SvpSessionMemory.forgetQuality(svpQualityMemoryKey(mpvSvpGpuBudget(effectiveMpvImageOptions(imageOptions,
-            reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)), svpHalfRoute)))
+        svpQualityMemoryKey(mpvSvpGpuBudget(effectiveMpvImageOptions(imageOptions,
+            reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)), svpHalfRoute)).let { key ->
+            SvpSessionMemory.forgetQuality(key)
+            if (key != null) videoImagePreferences(context).let {
+                it.svpQualityHeldKeys = SvpSessionMemory.storedWithout(it.svpQualityHeldKeys, key)
+            }
+        }
         svpQualityProbeFailed = true
         svpQualityCleared = false
         if (update.persisted) preferences.mpvImageOptions = update.stored
@@ -2124,6 +2149,16 @@ internal class MpvPlaybackEngine(
     }
 
     private fun rebuildMpvVideoFilterChain(
+        desiredFilters: Map<String, String>,
+        desiredDeinterlaceFilter: String?,
+    ): Boolean {
+        val svpBefore = activeCpuImageFilters["plex-svp"]
+        return applyMpvVideoFilterChain(desiredFilters, desiredDeinterlaceFilter).also {
+            restartForSeamlessSvp(svpBefore, activeCpuImageFilters["plex-svp"])
+        }
+    }
+
+    private fun applyMpvVideoFilterChain(
         desiredFilters: Map<String, String>,
         desiredDeinterlaceFilter: String?,
     ): Boolean {
@@ -2567,9 +2602,59 @@ internal class MpvPlaybackEngine(
             svpWaitingForDisplayRate = mode != "off" &&
                 (svpDecision(pipelineFps(), display, tuning, size?.first, size?.second) as? SvpDecision.Skip)?.reason == SvpInactiveReason.NOT_NEEDED
             return mpvSvpFilter(mode, pipelineFps(), display, tuning, size?.first, size?.second,
-                hardwareResident = resident)?.let { hdrSceneFilter(it) }
+                hardwareResident = resident, seamless = svpSeamless(tuning))?.let { hdrSceneFilter(it) }
         }
         return null
+    }
+
+    /** [svpSeamlessLevel] for this player: needs the native option and a source that can restart. */
+    private fun svpSeamless(options: com.ambient.tv.data.local.SvpOptions): Int = svpSeamlessLevel(options,
+        nativeSupported = MpvNativeFeatures.SVP_SEAMLESS in MpvNativeFeatures.current,
+        restartable = !liveStream && getPropertyString("seekable") != "no")
+
+    /**
+     * A seamless plex-svp was attached while playback already runs (SVP switched on, the
+     * quality preset replaced the probe, the display rate changed): restart at the current
+     * position so the player waits for SVP instead of letting the audio run ahead.
+     */
+    private fun restartForSeamlessSvp(before: String?, after: String?) {
+        if (!fileReady || !svpSeamlessNeedsRestart(before, after, awaitingPlaybackStart, getPropertyString("seeking") == "yes")) return
+        val position = getPropertyDouble("time-pos", -1.0).takeIf { it >= 0.0 } ?: return
+        Timber.i("%s MPV SVP seamless attach in running playback; restart at %.3f", HDR_AUDIT_TAG, position)
+        svpRestartMarks.requested("attach")
+        optionalCommand("seek", position.toString(), "absolute+exact")
+    }
+
+    /**
+     * Diagnostics only: one line about five seconds after each start or seek with SVP in the
+     * chain. It shows how long the player waited for the first picture, when SVP settled and
+     * what was lost meanwhile, so the seamless levels can be compared on a device.
+     */
+    private fun logSvpRestart() {
+        val mark = svpRestartMarks.restarted(SystemClock.elapsedRealtime(), if (awaitingPlaybackStart) "start" else "seek")
+        svpRestartLogJob?.cancel()
+        if ("plex-svp" !in activeCpuImageFilters) return
+        fun count(name: String) = getPropertyString(name)?.toLongOrNull() ?: 0L
+        val drops = count("frame-drop-count"); val decoderDrops = count("decoder-frame-drop-count")
+        val delayed = count("vo-delayed-frame-count"); val mistimed = count("mistimed-frame-count")
+        val level = Regex(":seamless=(\\d)").find(activeCpuImageFilters["plex-svp"].orEmpty())?.groupValues?.get(1) ?: "0"
+        svpRestartLogJob = imageScope.launch {
+            var settledAfterMs = -1L
+            var originalsSeen = false
+            repeat(50) {
+                delay(100)
+                if (released || "plex-svp" !in activeCpuImageFilters) return@launch
+                if (getPropertyString("vf-metadata/plex-svp/passthrough") == "5") originalsSeen = true
+                if (settledAfterMs < 0 && getPropertyString("vf-metadata/plex-svp/settled") == "1")
+                    settledAfterMs = SystemClock.elapsedRealtime() - mark.restartedAtMs
+            }
+            Timber.i("%s MPV SVP restart kind=%s seamless=%s wait_ms=%d settled_ms=%d originals=%s " +
+                "dropped=%d decoder_dropped=%d delayed=%d mistimed=%d transport=%s",
+                HDR_AUDIT_TAG, mark.kind, level, mark.waitMs, settledAfterMs, originalsSeen,
+                count("frame-drop-count") - drops, count("decoder-frame-drop-count") - decoderDrops,
+                count("vo-delayed-frame-count") - delayed, count("mistimed-frame-count") - mistimed,
+                getPropertyString("vf-metadata/plex-svp/transport"))
+        }
     }
 
     /** Key of a held quality preset for the current cadence and size (see [SvpSessionMemory]). */
@@ -2582,7 +2667,11 @@ internal class MpvPlaybackEngine(
     /** Quality held before for this cadence and size in this process: start there, no probe swap. */
     private fun adoptRememberedSvpQuality(o: MpvImageOptions) {
         if (o.svpMode != "quality" || svpQualityCleared || svpQualityProbeFailed) return
-        if (!SvpSessionMemory.qualityHeld(svpQualityMemoryKey(o))) return
+        val key = svpQualityMemoryKey(o)
+        // Across app starts only for a seamless start, where a later preset swap would restart playback.
+        val stored = key != null && svpSeamless(o.svp) > 0 &&
+            key in SvpSessionMemory.storedKeys(videoImagePreferences(context).svpQualityHeldKeys)
+        if (!SvpSessionMemory.qualityHeld(key) && !stored) return
         svpQualityCleared = true
         Timber.i("%s MPV SVP quality held earlier for this cadence; starting at quality", HDR_AUDIT_TAG)
     }
@@ -3729,6 +3818,7 @@ internal class MpvPlaybackEngine(
                     resetUnconfirmedZeroCopyWatch()
                 }
                 MPV_EVENT_PLAYBACK_RESTART -> {
+                    logSvpRestart()
                     awaitingPlaybackStart = false
                     bitstreamStartWatch.disarm()?.let { waited ->
                         com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("started", waited, ::getPropertyString))
@@ -3873,6 +3963,7 @@ internal class MpvPlaybackEngine(
         if (liveStream) command("loadfile", liveUrlOverride ?: playbackUrlForOpen(), "replace")
         else command("loadfile", playbackUrlForOpen(), "replace", "-1", "start=${com.ambient.tv.ui.player.rendererReopenPositionMs(false, resumePositionMs) / 1000.0}")
         awaitingPlaybackStart = true
+        svpRestartMarks.requested("start")
     }
 
     /**

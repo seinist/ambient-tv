@@ -1034,6 +1034,12 @@ class AppPreferences @Inject constructor(
     var svpExplicitChoice: Boolean by booleanPref(KEY_SVP_EXPLICIT_CHOICE, false)
 
     /**
+     * Device state, not a setting: SVP quality presets that already held on this device (see
+     * SvpSessionMemory), so a seamless start begins at the final preset after an app restart too.
+     */
+    var svpQualityHeldKeys: String by stringPref("svp_quality_held_keys", "")
+
+    /**
      * The user picked an MPV scaler, chroma/downscaler, sigmoid or deband value in an image menu.
      * From then on the cheap defaults ([com.ambient.tv.ui.performance.PerformanceProfile.mpvCheapDefaults])
      * no longer replace these fields, so Lanczos or Deband can be chosen deliberately even though
