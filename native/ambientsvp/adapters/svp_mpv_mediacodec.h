@@ -728,6 +728,23 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
             s->last_reject="";
         }
     }
+    if(!desc && !s->require_dovi && !s->require_hdr10plus && !s->enhancement &&
+       avctx->codec_id==AV_CODEC_ID_VP9 &&
+       (avctx->profile==AV_PROFILE_VP9_0 || avctx->profile==AV_PROFILE_VP9_2 ||
+        avctx->profile==AV_PROFILE_UNKNOWN)){
+        // Some MediaTek VP9 decoders report neither a coded format nor the profile.
+        // Profiles 0 and 2 are 4:2:0 (1 and 3 stay rejected). Without a profile, a
+        // PQ/HLG source is profile 2 (10-bit); everything else YouTube serves is profile 0.
+        bool ten=avctx->profile==AV_PROFILE_VP9_2 ||
+            (avctx->profile==AV_PROFILE_UNKNOWN &&
+             (src->color_trc==AVCOL_TRC_SMPTE2084 || src->color_trc==AVCOL_TRC_ARIB_STD_B67));
+        desc=av_pix_fmt_desc_get(ten?AV_PIX_FMT_YUV420P10:AV_PIX_FMT_YUV420P);
+        if(!s->last_reject){
+            av_log(avctx,AV_LOG_INFO,"Ambient AHB import: VP9 without coded format, assuming %s (profile %d)\n",
+                ten?"yuv420p10":"yuv420p",avctx->profile);
+            s->last_reject="";
+        }
+    }
     bool high=desc && desc->comp[0].depth==10;
     bool hdr=src->color_trc==AVCOL_TRC_SMPTE2084 || src->color_trc==AVCOL_TRC_ARIB_STD_B67;
     bool sdr=(src->color_trc==AVCOL_TRC_BT709 || src->color_trc==AVCOL_TRC_SMPTE170M ||
