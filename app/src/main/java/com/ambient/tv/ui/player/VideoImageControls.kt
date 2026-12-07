@@ -10,6 +10,7 @@ import com.ambient.tv.ui.common.GroupedPlayerDropUpSelector
 import com.ambient.tv.ui.common.PlayerDropUpSection
 import com.ambient.tv.ui.common.PlayerValueSlider
 import com.ambient.tv.ui.common.PlayerDropUpSelector
+import com.ambient.tv.ui.common.describesSetting
 import com.ambient.tv.ui.common.formatSignedIntLabel
 import com.ambient.tv.ui.player.backend.MpvPlaybackController
 import com.ambient.tv.ui.player.backend.VlcPlaybackController
@@ -35,6 +36,29 @@ internal fun ImageChoice(
         disabledKeys = if (enabled) emptySet() else choices.map { it.first }.toSet(),
         onSelected = changed,
     )
+}
+
+/**
+ * A choice with its explanation. On a surface with a description field (TV panels and settings
+ * pages) the text appears there while the row is focused; elsewhere it stays under the row.
+ */
+@Composable
+internal fun DescribedImageChoice(
+    label: Int,
+    key: String,
+    choices: List<Pair<String, String>>,
+    description: String,
+    changed: (String) -> Unit,
+) {
+    PlayerDropUpSelector(
+        stringResource(label),
+        choices.firstOrNull { it.first == key }?.second ?: key,
+        choices,
+        key,
+        modifier = androidx.compose.ui.Modifier.describesSetting(description),
+        onSelected = changed,
+    )
+    if (!com.ambient.tv.ui.common.settingDescriptionHosted()) ImageHint(description)
 }
 
 @Composable
