@@ -58,6 +58,9 @@ struct priv {
     bool prep_cold;
     /* seamless=1: monotonic start of the current hold (0: none) and its expiry. */
     int64_t hold_since; bool hold_expired;
+    /* seamless: still on the first picture since creation or a seek. Only there the player
+     * waits for video; a later rebuild (new geometry, recovery) must not freeze playback. */
+    bool restart_open, restart_seen; double restart_pts;
 };
 enum { PASS_NONE, PASS_FORMAT, PASS_UNAVAILABLE, PASS_TIMING, PASS_ERROR, PASS_STARTING };
 
@@ -120,6 +123,7 @@ static void seek_reset(struct mp_filter *f) {
     struct priv *p = f->priv;
     p->settle_base = svp_generated_frames(p);
     p->hold_since = 0; p->hold_expired = false;
+    p->restart_open = true; p->restart_seen = false;
 #if SVP_MPV_RESIDENT
     svp_vk_reset_history(p->vk);
     svp_fel_reset(&p->fel);
@@ -367,7 +371,7 @@ static void process_pipe(struct mp_filter *f) {
  * (option off, or the bound was reached) and the caller presents the original as before. */
 static bool svp_hold(struct mp_filter *f, struct mp_frame frame) {
     struct priv *p = f->priv;
-    if (!p->opts->seamless || p->hold_expired) return false;
+    if (!p->opts->seamless || p->hold_expired || !p->restart_open) return false;
     int64_t now = svp_mono_ns();
     if (!now) { p->hold_expired = true; return false; }
     if (!p->hold_since) p->hold_since = now;
@@ -475,6 +479,9 @@ static void process(struct mp_filter *f) {
         mp_pin_in_write(f->ppins[1], frame); return;
     }
     struct mp_image *img = frame.data;
+    // A held picture is read again with the same timestamp; any other one ends the restart.
+    if (!p->restart_seen) { p->restart_seen = true; p->restart_pts = img->pts; }
+    else if (img->pts != p->restart_pts) p->restart_open = false;
 #if SVP_MPV_RESIDENT
     if(p->opts->hwresident&&!p->bypass&&p->api.lib&&p->api.enabled()&&
         svp_fel_eligible(img)&&!(p->vk&&p->vk->previous)){
@@ -713,6 +720,7 @@ static struct mp_filter *create(struct mp_filter *parent, void *options) {
     struct priv *p = f->priv; p->opts = talloc_steal(p, options); svp_load(&p->api);
     p->output_pool = mp_image_pool_new(p);
     p->download_pool = mp_image_pool_new(p);
+    p->restart_open = true;
     mp_filter_add_pin(f, MP_PIN_IN, "in"); mp_filter_add_pin(f, MP_PIN_OUT, "out"); return f;
 }
 #define OPT_BASE_STRUCT struct opts

@@ -2619,6 +2619,8 @@ internal class MpvPlaybackEngine(
      */
     private fun restartForSeamlessSvp(before: String?, after: String?) {
         if (!fileReady || !svpSeamlessNeedsRestart(before, after, awaitingPlaybackStart, getPropertyString("seeking") == "yes")) return
+        // The HDR scene pass manages its own replay from the start of the file.
+        if (hdrSceneSession != null || ":hdr-pass=" in before.orEmpty() || ":hdr-pass=" in after.orEmpty()) return
         val position = getPropertyDouble("time-pos", -1.0).takeIf { it >= 0.0 } ?: return
         Timber.i("%s MPV SVP seamless attach in running playback; restart at %.3f", HDR_AUDIT_TAG, position)
         svpRestartMarks.requested("attach")

@@ -1906,3 +1906,22 @@ the resources. The engine continues with CPU synthesis, and later
 engines in the same process do not create another Vulkan synthesis
 device, which bounds the leak to the devices already active when the
 GPU stalled (normally one).
+
+Seamless start (mpv filter option seamless=0|1|2, default 0)
+------------------------------------------------------------
+0 keeps the behaviour above: originals pass through while the engine is
+prepared, then interpolation takes over.
+1 holds the first picture after filter creation or a seek (it is put back
+unread and polled in 4 ms slices) until the engine exists, so the player
+keeps waiting for video and the engine interpolates from that very picture.
+The hold is limited to that first picture and to 2.5 s; afterwards, and for
+any later rebuild in running playback, the behaviour of 0 applies. The CPU
+preparation then runs without warm-up originals (none are presented).
+2 additionally moves the host (I420) engine behind src/pipelined.rs: one
+worker thread owns the engine, the adapter copies pictures in and out, and a
+bounded queue of finished pictures (at most 8 / 64 MiB) is filled ahead of
+demand. Output is bit-identical to the synchronous engine in the portable
+tests (equal timestamps and pictures, reset, timestamp gap, drop with a full
+queue). The resident Vulkan path is unchanged by 2. Neither level has been
+measured on a device yet; the app logs wait, settle time and lost frames per
+start/seek for that comparison.
