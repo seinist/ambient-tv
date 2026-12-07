@@ -234,7 +234,7 @@ data class SettingsBackup(
     val mpvDebandEnabled: Boolean = true,
     val vlcScalingFilterKey: String = "bilinear",
     val youtubeAutoplayNextEnabled: Boolean = false,
-    val youtubeSubtitlesEnabled: Boolean = true,
+    val youtubeSubtitlesEnabled: Boolean = false,
     val youtubeMediaSelectionBehaviorKey: String = MediaSelectionPreferences.PLAY,
     val telegramMediaSelectionBehaviorKey: String = MediaSelectionPreferences.DETAILS,
     val introSkipMode: String = "button",

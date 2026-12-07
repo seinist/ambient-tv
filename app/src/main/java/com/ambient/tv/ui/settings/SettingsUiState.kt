@@ -251,7 +251,7 @@ data class SettingsUiState(
     val pendingSourceWakeAuto: Map<String, Boolean> = emptyMap(),
     val youtubeSponsorBlockEnabled: Boolean = true,
     val youtubeAutoplayNextEnabled: Boolean = false,
-    val youtubeSubtitlesEnabled: Boolean = true,
+    val youtubeSubtitlesEnabled: Boolean = false,
     val youtubeFeedKeys: List<String> = AppPreferences.DEFAULT_YOUTUBE_FEEDS,
     val youtubeStartFeedKey: String = "home",
     val youtubeSupportedFeedKeys: Set<String> = AppPreferences.YOUTUBE_FEED_KEYS,

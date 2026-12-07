@@ -28,9 +28,13 @@ data class ClockSettings(
     val inPlayer: Boolean get() = display == DISPLAY_PLAYER
 
     /** In auto mode headers stay compact, while screensavers keep a centered vertical block. */
-    fun resolvedWeatherLayout(screensaver: Boolean = false): String =
+    /**
+     * Auto: on a TV the time, the date and the weather stack into one compact right-aligned block;
+     * the narrower phone header keeps the weather on the date line.
+     */
+    fun resolvedWeatherLayout(screensaver: Boolean = false, tv: Boolean = false): String =
         if (weatherLayout == WEATHER_LAYOUT_AUTO) {
-            if (screensaver) WEATHER_LAYOUT_BELOW else WEATHER_LAYOUT_INTEGRATED
+            if (screensaver || tv) WEATHER_LAYOUT_BELOW else WEATHER_LAYOUT_INTEGRATED
         } else weatherLayout
 
     fun use24Hour(systemIs24Hour: Boolean): Boolean = when (format) {
