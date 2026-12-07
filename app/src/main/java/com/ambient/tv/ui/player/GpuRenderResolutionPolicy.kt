@@ -36,9 +36,12 @@ internal fun gpuRenderTargetMode(
     resolutionKey: String,
     gpuOutput: Boolean,
     atDisplayResolution: Boolean,
+    /** Only an engine that reports its source size can follow it; the others keep the window size. */
+    followsVideoSize: Boolean = false,
 ): VideoRenderTargetMode = when {
     !gpuOutput || resolutionKey == AppPreferences.GPU_RENDER_UI -> VideoRenderTargetMode.UI
-    resolutionKey == AppPreferences.GPU_RENDER_VIDEO -> VideoRenderTargetMode.VIDEO
+    resolutionKey == AppPreferences.GPU_RENDER_VIDEO ->
+        if (followsVideoSize) VideoRenderTargetMode.VIDEO else VideoRenderTargetMode.WINDOW
     atDisplayResolution -> VideoRenderTargetMode.DISPLAY
     else -> VideoRenderTargetMode.WINDOW
 }

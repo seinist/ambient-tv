@@ -344,7 +344,7 @@ fun MpvVideoSurface(
         update = { view ->
             view.renderResolutionTarget = gpuRenderTargetMode(
                 videoImagePreferences(view.context).gpuRenderResolutionKey,
-                controller.supportsGpuFilters, controller.gpuRenderAtPanel,
+                controller.supportsGpuFilters, controller.gpuRenderAtPanel, followsVideoSize = true,
             )
             view.presentation = presentation
             view.sourceAspectRatio = sourceAspectRatio
@@ -383,7 +383,7 @@ private class MpvSurfaceHost(
     init {
         renderResolutionTarget = gpuRenderTargetMode(
             videoImagePreferences(context).gpuRenderResolutionKey,
-            controller.supportsGpuFilters, controller.gpuRenderAtPanel,
+            controller.supportsGpuFilters, controller.gpuRenderAtPanel, followsVideoSize = true,
         )
         videoSurface.holder.addCallback(this)
         lifecycle.addObserver(lifecycleObserver)

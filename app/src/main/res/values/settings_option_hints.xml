@@ -3,7 +3,7 @@
     <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan uses the display resolution. With other GPU outputs, the resolution depends on the device and image processing.</string>
     <string name="renderer_render_resolution_panel_hint">Image filters and scaling at display resolution.</string>
     <string name="renderer_render_resolution_ui_hint">Image filters and scaling at the app interface resolution.</string>
-    <string name="renderer_render_resolution_video_hint">Image filters run at the resolution of the video and the TV scales the picture up. Much less GPU work. Applies to MPV; subtitles are drawn at that resolution too.</string>
+    <string name="renderer_render_resolution_video_hint">Image filters run at the resolution of the video and the TV scales the picture up. Much less GPU work. Applies to MPV, where subtitles are drawn at that resolution too. VLC and Media3 render at the window resolution instead.</string>
     <string name="renderer_mpv_output_auto_hint">Chooses video output to suit the decoder, device and image processing.</string>
     <string name="renderer_vlc_output_auto_hint">Uses Android output, or Vulkan when image processing needs it and support is available.</string>
     <string name="renderer_output_direct_hint">Prefers the direct Android video surface.</string>

@@ -33,10 +33,12 @@ class VideoResolutionRenderTargetTest {
     @Test fun videoTargetIsOnlyForGpuOutputAndNeverCountsAsPanel() {
         val video = AppPreferences.GPU_RENDER_VIDEO
         assertTrue(video in AppPreferences.GPU_RENDER_RESOLUTIONS)
-        assertEquals(VideoRenderTargetMode.VIDEO, gpuRenderTargetMode(video, gpuOutput = true, atDisplayResolution = false))
-        assertEquals(VideoRenderTargetMode.VIDEO, gpuRenderTargetMode(video, gpuOutput = true, atDisplayResolution = true))
+        assertEquals(VideoRenderTargetMode.VIDEO, gpuRenderTargetMode(video, gpuOutput = true, atDisplayResolution = false, followsVideoSize = true))
+        assertEquals(VideoRenderTargetMode.VIDEO, gpuRenderTargetMode(video, gpuOutput = true, atDisplayResolution = true, followsVideoSize = true))
+        // VLC and Media3 do not report a source size: they stay at the window size, never 4K.
+        assertEquals(VideoRenderTargetMode.WINDOW, gpuRenderTargetMode(video, gpuOutput = true, atDisplayResolution = false))
         // Direct MediaCodec output keeps its native plane.
-        assertEquals(VideoRenderTargetMode.UI, gpuRenderTargetMode(video, gpuOutput = false, atDisplayResolution = false))
+        assertEquals(VideoRenderTargetMode.UI, gpuRenderTargetMode(video, gpuOutput = false, atDisplayResolution = false, followsVideoSize = true))
         assertFalse(gpuRenderAtPanelResolution(video, gpuOutput = true, lowEndDevice = false, userImageProcessing = true, preferPanelInAuto = true))
         assertTrue(VideoRenderTargetMode.VIDEO.fixesBuffer(uiScaled = false))
         assertEquals("Video 1920×1080", gpuRenderResolutionLabel(true, false, 1920, 1080, videoResolution = true))
