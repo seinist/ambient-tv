@@ -3,7 +3,7 @@
     <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan uses the display resolution. With other GPU outputs, the resolution depends on the device and image processing.</string>
     <string name="renderer_render_resolution_panel_hint">Image filters and scaling at display resolution.</string>
     <string name="renderer_render_resolution_ui_hint">Image filters and scaling at the app interface resolution.</string>
-    <string name="renderer_render_resolution_video_hint">Image filters run at the resolution of the video and the TV scales the picture up. Much less GPU work. Applies to MPV, where subtitles are drawn at that resolution too. VLC and Media3 render at the window resolution instead.</string>
+    <string name="renderer_render_resolution_video_hint">The picture is processed at the resolution of the video and the TV enlarges it to fill the screen. This is much easier on the device. Subtitles can look a little coarser. Only works with the MPV player.</string>
     <string name="renderer_mpv_output_auto_hint">Chooses video output to suit the decoder, device and image processing.</string>
     <string name="renderer_vlc_output_auto_hint">Uses Android output, or Vulkan when image processing needs it and support is available.</string>
     <string name="renderer_output_direct_hint">Prefers the direct Android video surface.</string>
@@ -51,11 +51,11 @@
     <string name="settings_accent_style_velvet_hint">Deep in the middle, lit along every edge.</string>
     <string name="settings_accent_style_filigree_hint">A fine double rim; the surface stays almost neutral.</string>
     <string name="settings_accent_style_anodized_hint">Matte aluminium with fine hairlines.</string>
-    <string name="pq_test_open">Test the TV picture processing</string>
-    <string name="pq_test_open_hint">Shows a moving test picture in video format and in graphics format. It tells whether the sharpness, noise and motion settings of the TV also act on pictures the app renders itself.</string>
-    <string name="pq_test_mode_video">Mode: video format (YUV), as from a decoder</string>
-    <string name="pq_test_mode_graphics">Mode: graphics format (RGB), as from the GPU renderer</string>
-    <string name="pq_test_instructions">OK switches the mode, Back closes. Change sharpness, noise reduction and motion smoothing on the TV and compare both modes: bars at the top for motion, fine lines in the middle for sharpness, grain at the bottom for noise.</string>
-    <string name="pq_test_video_unsupported">This device does not accept the video format on this surface. OK switches to graphics format.</string>
-    <string name="pq_test_failed">The test picture could not be shown.</string>
+    <string name="pq_test_open">Test the TV picture settings</string>
+    <string name="pq_test_open_hint">Shows a moving test picture in two ways. You can see whether the sharpness, noise reduction and motion smoothing of your TV still work when the app processes the picture itself.</string>
+    <string name="pq_test_mode_video">Way 1: like a normal video</string>
+    <string name="pq_test_mode_graphics">Way 2: like a picture processed by the app</string>
+    <string name="pq_test_instructions">OK switches the way, Back closes. Change sharpness, noise reduction and motion smoothing on the TV and watch whether the picture changes in both ways. The top shows motion, the middle sharpness, the bottom noise.</string>
+    <string name="pq_test_video_unsupported">Way 1 does not work on this device. Press OK for way 2.</string>
+    <string name="pq_test_failed">The test picture cannot be shown.</string>
 </resources>
