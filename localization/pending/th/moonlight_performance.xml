@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">คอลแบ็กการเรนเดอร์</string>
+    <string name="moonlight_perf_released_fps">เอาต์พุตตัวถอดรหัส</string>
+    <string name="moonlight_perf_rtt">RTT เครือข่าย</string>
+    <string name="moonlight_perf_target_fps">จังหวะเป้าหมาย</string>
+    <string name="moonlight_perf_received_fps">เฟรมที่ได้รับ</string>
+    <string name="moonlight_perf_network_gap">เฟรมขาดหายจากเครือข่าย</string>
+    <string name="moonlight_perf_input_rejected">อินพุตที่ถูกปฏิเสธ / ช่วงเวลา</string>
+    <string name="moonlight_perf_output_discarded">เอาต์พุตที่ถูกทิ้ง / ช่วงเวลา</string>
+    <string name="moonlight_perf_rtt_variance">ความแปรปรวน RTT</string>
+    <string name="moonlight_perf_underruns">ข้อมูลเสียงในบัฟเฟอร์ไม่เพียงพอ / ช่วงเวลา</string>
+    <string name="moonlight_perf_decoder">ตัวถอดรหัส</string>
+    <string name="moonlight_perf_input_path">อินพุตตัวถอดรหัส</string>
+    <string name="moonlight_perf_assembly">การประกอบเฟรม p95</string>
+    <string name="moonlight_perf_release">การปล่อยตัวถอดรหัส p95</string>
+    <string name="moonlight_perf_presentation">คอลแบ็กการเรนเดอร์ p95</string>
+    <string name="moonlight_perf_dispatch">การส่งอินพุต p95</string>
+    <string name="moonlight_perf_video_queue">คิววิดีโอ (เฟรม)</string>
+    <string name="moonlight_perf_input_queue">คิวอินพุต</string>
+    <string name="moonlight_perf_audio_queue">คิวเสียงโดยประมาณ</string>
+    <string name="moonlight_perf_output_discard_share">สัดส่วนเอาต์พุตตัวถอดรหัสที่ถูกทิ้ง</string>
+    <string name="moonlight_perf_callback_deficit">จังหวะคอลแบ็กการเรนเดอร์ที่ขาดไป</string>
+</resources>

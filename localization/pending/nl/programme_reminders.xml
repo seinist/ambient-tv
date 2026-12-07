@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">Nu afspelen</string>
+    <string name="programme_reminder_snooze">Herinner over 5 minuten</string>
+    <string name="programme_reminder_manage">Herinneringen beheren</string>
+    <string name="programme_reminder_empty">Geen herinneringen</string>
+    <string name="programme_reminder_status_due">Herinnering aan de beurt</string>
+    <string name="programme_reminder_smarttube">SmartTube-herinneringen</string>
+    <string name="programme_reminder_scheduled_hint">De geplande starttijd is bereikt; beschikbaarheid wordt gecontroleerd wanneer afspelen wordt aangevraagd.</string>
+    <string name="programme_reminder_home">Herinneringen op Start tonen</string>
+    <string name="programme_reminder_row">Gepland</string>
+    <string name="programme_reminder_ready">Gereed om af te spelen</string>
+    <string name="programme_reminder_auto_play">Automatisch afspelen</string>
+    <string name="programme_reminder_auto_play_hint">Start wanneer beschikbaarheid is bevestigd terwijl de app open is. Bij meerdere gelijktijdige herinneringen wordt eerst om bevestiging gevraagd.</string>
+    <string name="schedule_playback">Plannen</string>
+    <string name="schedule_edit">Planning bewerken</string>
+    <string name="schedule_save">Planning opslaan</string>
+    <string name="schedule_today">Vandaag</string>
+    <string name="schedule_tomorrow">Morgen</string>
+    <string name="schedule_date">Datum</string>
+    <string name="schedule_hour">Uur</string>
+    <string name="schedule_minute">Minuut</string>
+    <string name="schedule_restart">Vanaf het begin starten</string>
+    <string name="schedule_weekly">Wekelijks herhalen</string>
+    <string name="schedule_duration">Geplande afspeelduur</string>
+    <string name="schedule_end">Geschat einde: %1$s</string>
+    <string name="schedule_conflict">Overlapt met een andere planning. Automatische starts worden niet gelijktijdig uitgevoerd.</string>
+    <string name="schedule_future">Kies een tijdstip in de toekomst.</string>
+    <string name="schedule_failed">Planning niet opgeslagen. Bron of account is gewijzigd, of opslag is vol.</string>
+    <string name="schedule_remind_end">Herinneren aan het einde van de gamesessie</string>
+    <string name="schedule_session_end_title">Geplande speeltijd verstreken: %1$s</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">Reconectează-te pentru redare și acces la înregistrări.</string>
+    <string name="offline_browse_no_cache_title">Nu s-a încărcat încă niciun conținut</string>
+    <string name="offline_browse_no_cache_body">Reconectează-te pentru a încărca conținutul.</string>
+    <string name="offline_browse_section_unavailable">Conținut momentan indisponibil</string>
+    <string name="offline_browse_section_unavailable_body">Reconectează-te pentru a încărca această secțiune.</string>
+    <string name="offline_browse_programme_unavailable">Informații despre program indisponibile</string>
+    <string name="offline_browse_search_unavailable">Nu s-a putut căuta în unele surse</string>
+    <string name="offline_browse_actions_unavailable">Reconectează-te pentru a face modificări.</string>
+    <string name="offline_browse_action_unconfirmed">Modificare neconfirmată. Actualizează înainte de a încerca din nou.</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">अभी चलाएँ</string>
+    <string name="programme_reminder_snooze">5 मिनट बाद याद दिलाएँ</string>
+    <string name="programme_reminder_manage">रिमाइंडर प्रबंधित करें</string>
+    <string name="programme_reminder_empty">कोई रिमाइंडर नहीं</string>
+    <string name="programme_reminder_status_due">रिमाइंडर का समय आ गया</string>
+    <string name="programme_reminder_smarttube">SmartTube रिमाइंडर</string>
+    <string name="programme_reminder_scheduled_hint">निर्धारित शुरू होने का समय आ गया; प्लेबैक का अनुरोध करने पर उपलब्धता जाँची जाती है।</string>
+    <string name="programme_reminder_home">होम पर रिमाइंडर दिखाएँ</string>
+    <string name="programme_reminder_row">निर्धारित</string>
+    <string name="programme_reminder_ready">चलाने के लिए तैयार</string>
+    <string name="programme_reminder_auto_play">अपने आप चलाएँ</string>
+    <string name="programme_reminder_auto_play_hint">ऐप खुला होने पर उपलब्धता की पुष्टि होते ही शुरू होता है। कई रिमाइंडर का समय होने पर पहले पूछता है।</string>
+    <string name="schedule_playback">शेड्यूल करें</string>
+    <string name="schedule_edit">शेड्यूल संपादित करें</string>
+    <string name="schedule_save">शेड्यूल सहेजें</string>
+    <string name="schedule_today">आज</string>
+    <string name="schedule_tomorrow">कल</string>
+    <string name="schedule_date">तारीख</string>
+    <string name="schedule_hour">घंटा</string>
+    <string name="schedule_minute">मिनट</string>
+    <string name="schedule_restart">शुरुआत से चलाएँ</string>
+    <string name="schedule_weekly">हर सप्ताह दोहराएँ</string>
+    <string name="schedule_duration">नियोजित प्लेबैक अवधि</string>
+    <string name="schedule_end">अनुमानित समाप्ति: %1$s</string>
+    <string name="schedule_conflict">दूसरे शेड्यूल से टकराता है। स्वचालित शुरुआत एक साथ नहीं होगी।</string>
+    <string name="schedule_future">भविष्य का समय चुनें।</string>
+    <string name="schedule_failed">शेड्यूल सहेजा नहीं गया। स्रोत या खाता बदल गया है, या स्टोरेज भर गया है।</string>
+    <string name="schedule_remind_end">गेम सत्र के अंत में याद दिलाएँ</string>
+    <string name="schedule_session_end_title">नियोजित गेम का समय समाप्त: %1$s</string>
+</resources>

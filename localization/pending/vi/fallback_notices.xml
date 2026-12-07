@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Không thể truyền trực tiếp âm thanh vòm</string>
+    <string name="fallback_audio_bitstream">Bộ thu không chấp nhận âm thanh gốc; đang phát dưới dạng PCM.</string>
+    <string name="fallback_audio_ac3_title">Chuyển đổi Dolby thất bại</string>
+    <string name="fallback_audio_ac3">Âm thanh được gửi dưới dạng PCM đa kênh thay thế.</string>
+    <string name="fallback_audio_stereo_title">Âm thanh đã chuyển sang stereo</string>
+    <string name="fallback_audio_stereo">Không thể mở đầu ra đa kênh; đang phát stereo.</string>
+    <string name="fallback_audio_channels_title">Đã điều chỉnh số kênh</string>
+    <string name="fallback_audio_channels">Không thể áp dụng số kênh bắt buộc ở đây; dùng cài đặt của thiết bị.</string>
+    <string name="fallback_video_route_title">Đã đổi đường dẫn hình ảnh</string>
+    <string name="fallback_video_route">Đường dẫn GPU trực tiếp thất bại; đang dùng đường dẫn tương thích.</string>
+    <string name="fallback_vulkan_decode_title">Không thể giải mã bằng Vulkan</string>
+    <string name="fallback_vulkan_decode">Bộ giải mã phần cứng tiếp quản; chất lượng hình ảnh không đổi.</string>
+    <string name="fallback_vulkan_output_title">Đầu ra Vulkan không khả dụng</string>
+    <string name="fallback_hdr_title">Đã điều chỉnh xử lý HDR</string>
+    <string name="fallback_hdr">Đường dẫn HDR đã chọn không phù hợp với màn hình này; đang dùng phương án thay thế.</string>
+    <string name="fallback_svp_reduced_title">Đã giảm làm mượt chuyển động</string>
+    <string name="fallback_svp_paused_title">Đã tạm dừng làm mượt chuyển động</string>
+    <string name="fallback_svp_paused">Thiết bị không theo kịp; đang phát không có khung hình trung gian.</string>
+    <string name="fallback_game_transport_title">Truyền khung hình tương thích</string>
+    <string name="fallback_game_transport">Lõi này không hỗ trợ đường dẫn trực tiếp; đang dùng bản sao khung hình.</string>
+    <string name="fallback_game_vulkan_title">Vulkan không khởi động</string>
+    <string name="fallback_game_vulkan">Trò chơi tiếp tục bằng OpenGL ES.</string>
+</resources>

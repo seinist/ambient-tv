@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">Přehrát nyní</string>
+    <string name="programme_reminder_snooze">Připomenout za 5 minut</string>
+    <string name="programme_reminder_manage">Spravovat připomínky</string>
+    <string name="programme_reminder_empty">Žádné připomínky</string>
+    <string name="programme_reminder_status_due">Čas připomínky nastal</string>
+    <string name="programme_reminder_smarttube">Připomínky SmartTube</string>
+    <string name="programme_reminder_scheduled_hint">Nastal plánovaný čas zahájení; dostupnost se ověří při požadavku na přehrávání.</string>
+    <string name="programme_reminder_home">Zobrazovat připomínky na domovské obrazovce</string>
+    <string name="programme_reminder_row">Naplánováno</string>
+    <string name="programme_reminder_ready">Připraveno k přehrání</string>
+    <string name="programme_reminder_auto_play">Přehrávat automaticky</string>
+    <string name="programme_reminder_auto_play_hint">Spustí se po potvrzení dostupnosti při otevřené aplikaci. Pokud nastal čas více připomínek, nejprve se zeptá.</string>
+    <string name="schedule_playback">Naplánovat</string>
+    <string name="schedule_edit">Upravit plán</string>
+    <string name="schedule_save">Uložit plán</string>
+    <string name="schedule_today">Dnes</string>
+    <string name="schedule_tomorrow">Zítra</string>
+    <string name="schedule_date">Datum</string>
+    <string name="schedule_hour">Hodina</string>
+    <string name="schedule_minute">Minuta</string>
+    <string name="schedule_restart">Spustit od začátku</string>
+    <string name="schedule_weekly">Opakovat každý týden</string>
+    <string name="schedule_duration">Plánovaná doba přehrávání</string>
+    <string name="schedule_end">Odhadovaný konec: %1$s</string>
+    <string name="schedule_conflict">Překrývá se s jiným plánem. Automatická spuštění neproběhnou současně.</string>
+    <string name="schedule_future">Vyberte čas v budoucnu.</string>
+    <string name="schedule_failed">Plán nebyl uložen. Zdroj nebo účet se změnil, případně je úložiště plné.</string>
+    <string name="schedule_remind_end">Připomenout na konci herní relace</string>
+    <string name="schedule_session_end_title">Plánovaný čas hry skončil: %1$s</string>
+</resources>

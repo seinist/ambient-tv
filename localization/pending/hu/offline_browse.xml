@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">Csatlakozz újra a lejátszáshoz és a felvételekhez.</string>
+    <string name="offline_browse_no_cache_title">Még nincs betöltött tartalom</string>
+    <string name="offline_browse_no_cache_body">Csatlakozz újra a tartalom betöltéséhez.</string>
+    <string name="offline_browse_section_unavailable">A tartalom jelenleg nem érhető el</string>
+    <string name="offline_browse_section_unavailable_body">Csatlakozz újra a szakasz betöltéséhez.</string>
+    <string name="offline_browse_programme_unavailable">A műsorinformáció nem érhető el</string>
+    <string name="offline_browse_search_unavailable">Néhány forrásban nem sikerült keresni</string>
+    <string name="offline_browse_actions_unavailable">Csatlakozz újra a módosításokhoz.</string>
+    <string name="offline_browse_action_unconfirmed">A módosítás nincs megerősítve. Frissíts, mielőtt újra próbálkozol.</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Sons do menu</string>
+    <string name="settings_nav_sounds_page_hint">Sons do menu, volume e editor de sons</string>
+    <string name="settings_nav_sounds_draft_hint">As alterações são guardadas com as tuas definições. A pré-visualização funciona mesmo com os sons do menu desativados.</string>
+</resources>

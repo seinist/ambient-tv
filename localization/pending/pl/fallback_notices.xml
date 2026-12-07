@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Bezpośrednie przekazywanie dźwięku przestrzennego niedostępne</string>
+    <string name="fallback_audio_bitstream">Amplituner nie zaakceptował oryginalnego dźwięku; odtwarzanie jako PCM.</string>
+    <string name="fallback_audio_ac3_title">Konwersja Dolby nie powiodła się</string>
+    <string name="fallback_audio_ac3">Dźwięk jest przesyłany jako wielokanałowy PCM.</string>
+    <string name="fallback_audio_stereo_title">Dźwięk przełączono na stereo</string>
+    <string name="fallback_audio_stereo">Nie można otworzyć wyjścia wielokanałowego; odtwarzanie stereo.</string>
+    <string name="fallback_audio_channels_title">Dostosowano liczbę kanałów</string>
+    <string name="fallback_audio_channels">Wymuszona liczba kanałów jest tutaj niemożliwa; używane są ustawienia urządzenia.</string>
+    <string name="fallback_video_route_title">Zmieniono ścieżkę obrazu</string>
+    <string name="fallback_video_route">Bezpośrednia ścieżka GPU nie zadziałała; używana jest ścieżka zgodna.</string>
+    <string name="fallback_vulkan_decode_title">Dekodowanie Vulkan niedostępne</string>
+    <string name="fallback_vulkan_decode">Dekoder sprzętowy przejmuje zadanie; jakość obrazu pozostaje bez zmian.</string>
+    <string name="fallback_vulkan_output_title">Wyjście Vulkan niedostępne</string>
+    <string name="fallback_hdr_title">Dostosowano przetwarzanie HDR</string>
+    <string name="fallback_hdr">Wybrana ścieżka HDR nie pasuje do tego ekranu; aktywna jest alternatywa.</string>
+    <string name="fallback_svp_reduced_title">Ograniczono wygładzanie ruchu</string>
+    <string name="fallback_svp_paused_title">Wstrzymano wygładzanie ruchu</string>
+    <string name="fallback_svp_paused">Urządzenie nie nadążało; odtwarzanie bez klatek pośrednich.</string>
+    <string name="fallback_game_transport_title">Zgodny transfer klatek</string>
+    <string name="fallback_game_transport">Ten rdzeń nie obsługuje ścieżki bezpośredniej; używana jest kopia klatek.</string>
+    <string name="fallback_game_vulkan_title">Vulkan nie uruchomił się</string>
+    <string name="fallback_game_vulkan">Gra jest kontynuowana z OpenGL ES.</string>
+</resources>

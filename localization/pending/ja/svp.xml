@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">最大パフォーマンス</string>
+    <string name="image_svp_locked">省電力モードではオフになります。選択内容は保存されます。</string>
+    <string name="settings_svp_available">動き補間（SVP）を利用可能にする</string>
+    <string name="settings_svp_available_hint">オフにするとプレーヤーで非表示になります。オンでもプレーヤー側の切り替えと十分な性能が必要です。</string>
+</resources>

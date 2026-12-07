@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">Mặc định toàn cục</string>
+    <string name="moonlight_profile_scope">Cài đặt cho</string>
+    <string name="moonlight_profile_override">Dùng hồ sơ riêng</string>
+    <string name="moonlight_profile_override_hint">Ghi đè mặc định toàn cục cho PC này. Thay đổi áp dụng từ lần kết nối tiếp theo.</string>
+</resources>

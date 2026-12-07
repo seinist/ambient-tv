@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">Capabilitățile dispozitivului</string>
+    <string name="device_caps_hint">Ce poate face acest dispozitiv pentru video și jocuri. Aplicația ascunde funcțiile neacceptate; Automat alege doar ce funcționează aici.</string>
+    <string name="device_caps_checking">Se verifică…</string>
+    <string name="device_caps_video">Video</string>
+    <string name="device_caps_audio">Audio</string>
+    <string name="device_caps_games">Jocuri</string>
+    <string name="device_caps_decoder_software">%1$s: doar decodare software</string>
+    <string name="device_caps_decoder_hw">%1$s: hardware, %2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s: hardware, %2$s, 10 biți</string>
+    <string name="device_caps_decoder_4k60">până la 4K la 60 fps</string>
+    <string name="device_caps_decoder_4k">până la 4K (60 fps nedeclarate de dispozitiv)</string>
+    <string name="device_caps_decoder_below_4k">sub 4K</string>
+    <string name="device_caps_dolby_vision">Decodor Dolby Vision: %1$s</string>
+    <string name="device_caps_yes">prezent</string>
+    <string name="device_caps_no">absent</string>
+    <string name="device_caps_display">Ecran: %1$s · până la %2$s Hz</string>
+    <string name="device_caps_no_hdr">fără HDR</string>
+    <string name="device_caps_vulkan_output">Ieșire Vulkan (MPV): %1$s</string>
+    <string name="device_caps_available">disponibil</string>
+    <string name="device_caps_unavailable">indisponibil</string>
+    <string name="device_caps_vulkan_decode_yes">Decodare Vulkan: disponibilă</string>
+    <string name="device_caps_vulkan_decode_no">Decodare Vulkan: neacceptată de dispozitiv – decodorul hardware preia sarcina</string>
+    <string name="device_caps_zero_copy_yes">Zero-Copy cu Vulkan: posibil</string>
+    <string name="device_caps_zero_copy_no">Zero-Copy cu Vulkan: imposibil – cadrele sunt copiate</string>
+    <string name="device_caps_vulkan_checking">Se verifică Vulkan…</string>
+    <string name="device_caps_audio_live">Se verifică din nou la fiecare redare, deoarece o bară de sunet sau un receptor poate fi pornit ulterior.</string>
+    <string name="device_caps_abi64">Dispozitiv pe 64 de biți: toate nucleele posibile</string>
+    <string name="device_caps_abi32">Dispozitiv pe 32 de biți: unele nuclee sunt indisponibile</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">Vulkan %1$s pentru jocuri: disponibil</string>
+    <string name="device_caps_game_vulkan_no">Vulkan pentru jocuri: indisponibil – jocurile folosesc OpenGL ES</string>
+    <string name="device_caps_check_again">Verifică din nou</string>
+</resources>

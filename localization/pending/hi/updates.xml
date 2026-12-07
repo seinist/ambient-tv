@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">ऐप अपडेट</string>
+    <string name="update_automatic">ऐप शुरू होने पर अपडेट जाँचें</string>
+    <string name="update_automatic_hint">दिन में अधिकतम एक बार जाँच करता है। संगत रिलीज़ उपलब्ध होने पर होम पर सूचना देता है। डाउनलोड और इंस्टॉलेशन मैन्युअल हैं।</string>
+    <string name="update_available_notice">Ambient TV %1$s उपलब्ध है। होम या सेटिंग्स → परिचय में अपडेट खोलें।</string>
+    <string name="update_home">Ambient TV %1$s उपलब्ध · अपडेट खोलें</string>
+    <string name="update_installed">इंस्टॉल है: %1$s (%2$d)</string>
+    <string name="update_checking">अपडेट जाँचे जा रहे हैं…</string>
+    <string name="update_current">आपके पास नवीनतम संस्करण है।</string>
+    <string name="update_details">उपलब्ध: %1$s · %2$s</string>
+    <string name="update_check">अपडेट जाँचें</string>
+    <string name="update_progress">डाउनलोड हो रहा है: %1$d%%</string>
+    <string name="update_cancel">डाउनलोड रद्द करें</string>
+    <string name="update_install">अभी इंस्टॉल करें</string>
+    <string name="update_download">डाउनलोड करें</string>
+    <string name="update_skip">यह संस्करण छोड़ें</string>
+    <string name="update_install_hint">Android इंस्टॉलेशन की पुष्टि करने को कहता है। ज़रूरत होने पर Ambient TV को अज्ञात ऐप इंस्टॉल करने की अनुमति दें, फिर यहाँ लौटें। आपकी सेटिंग्स बनी रहेंगी।</string>
+    <string name="update_manifest_missing">नवीनतम रिलीज़ में अभी अपडेट मैनिफ़ेस्ट उपलब्ध नहीं है।</string>
+    <string name="update_incompatible">यह रिलीज़ इस डिवाइस या ऐप के प्रकार के साथ संगत नहीं है।</string>
+    <string name="update_rate_limited">GitHub अस्थायी रूप से अनुरोध सीमित कर रहा है। बाद में फिर कोशिश करें।</string>
+    <string name="update_no_space">इस अपडेट के लिए पर्याप्त खाली जगह नहीं है।</string>
+    <string name="update_invalid_apk">अपडेट डेटा या APK को सत्यापित नहीं किया जा सका। फिर जाँचें या दोबारा डाउनलोड करें।</string>
+    <string name="update_network_error">अपडेट प्राप्त नहीं हो सका। अपना कनेक्शन जाँचें और फिर कोशिश करें।</string>
+    <string name="update_signature_mismatch">यह APK अलग साइनिंग कुंजी का उपयोग करता है और इंस्टॉल किए गए ऐप को अपडेट नहीं कर सकता।</string>
+    <string name="update_install_failed">इंस्टॉलर नहीं खुल सका या अनुमति नहीं मिली। Ambient TV से इंस्टॉल करने की अनुमति दें और फिर कोशिश करें।</string>
+    <string name="update_channel">ऐप अपडेट</string>
+    <string name="update_confirm_title">Ambient TV अपडेट तैयार है</string>
+    <string name="update_confirm_text">इंस्टॉलेशन की पुष्टि के लिए चुनें।</string>
+</resources>

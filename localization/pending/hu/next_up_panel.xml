@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">Következik</string>
+    <string name="next_up_panel_autoplay">Automatikus lejátszás</string>
+    <string name="next_up_panel_on">Be</string>
+    <string name="next_up_panel_off">Ki</string>
+    <string name="next_up_panel_dialog">Párbeszédablak megjelenítése</string>
+    <string name="next_up_panel_style">Elrendezés</string>
+    <string name="next_up_panel_style_classic">Klasszikus</string>
+    <string name="next_up_panel_style_minimal">Minimalista</string>
+</resources>

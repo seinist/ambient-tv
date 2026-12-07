@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Aspecto del mando</string>
+    <string name="input_device_model_hint">Ajusta la imagen y las etiquetas de botones para %1$s.</string>
+    <string name="input_device_model_auto">Automático: %1$s</string>
+    <string name="input_device_model_generic">Mando genérico</string>
+    <string name="input_device_model_xbox">Familia Xbox</string>
+    <string name="input_device_model_playstation">Familia PlayStation</string>
+    <string name="input_device_model_nintendo">Familia Nintendo</string>
+    <string name="input_device_phone_offline">Vinculado · sin conexión</string>
+    <string name="input_device_phone_connected">Conectado</string>
+    <string name="input_device_phone_active">Activo · jugador %1$d</string>
+    <string name="input_device_connect_phone">Conectar un teléfono</string>
+    <string name="input_device_no_controller">Conecta un dispositivo o vincula un teléfono para asignar botones.</string>
+    <string name="input_device_touch_available">No hay ningún dispositivo externo conectado.</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">TV langsung · Audio dan video menurut lebar</string>
+    <string name="live_profiles_hint">Default terpisah untuk saluran langsung menurut lebar sumber; diterapkan saat saluran berikutnya dimulai.</string>
+    <string name="live_profiles_resolution">Lebar sumber · tinggi apa pun</string>
+    <string name="live_profiles_section">Pengaturan</string>
+    <string name="live_profiles_edit_renderer">Pengaturan perender yang akan diedit</string>
+    <string name="live_profiles_inherited">Tidak ada prasetel TV langsung: menggunakan prasetel biasa untuk lebar ini atau default global.</string>
+    <string name="live_profiles_active">Prasetel TV langsung terpisah disimpan untuk lebar ini.</string>
+    <string name="live_profiles_reset">Gunakan prasetel biasa untuk lebar ini</string>
+</resources>

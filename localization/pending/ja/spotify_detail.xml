@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">人気の曲</string>
+    <string name="spotify_kind_album">アルバム</string>
+    <string name="spotify_kind_playlist">プレイリスト</string>
+    <string name="spotify_kind_artist">アーティスト</string>
+    <string name="settings_fanart_api_key">fanart.tv API キー（任意）</string>
+    <string name="settings_fanart_api_key_hint">fanart.tv の Spotify アーティストページ用ワイド背景画像。fanart.tv/get-an-api-key で無料キーを取得できます。キーがない場合はサーバーのライブラリまたはぼかしたカバー画像を使用します。</string>
+    <string name="diagnostics_share_network">ネットワークで共有</string>
+    <string name="diagnostics_share_title">ログのダウンロード</string>
+    <string name="diagnostics_share_hint">同じネットワーク上のスマートフォンまたは PC でこのアドレスを開くか、コードを読み取ってログをダウンロードしてください。10分間またはこの画面を閉じるまで利用できます。</string>
+    <string name="diagnostics_share_stop">共有を停止</string>
+    <string name="diagnostics_share_ready">ホームネットワークからログをダウンロードできます。</string>
+    <string name="diagnostics_share_no_network">Wi-Fi/Ethernet ネットワークがないためログを共有できません。</string>
+</resources>

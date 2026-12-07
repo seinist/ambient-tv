@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">Αναπαραγωγή τώρα</string>
+    <string name="programme_reminder_snooze">Υπενθύμιση σε 5 λεπτά</string>
+    <string name="programme_reminder_manage">Διαχείριση υπενθυμίσεων</string>
+    <string name="programme_reminder_empty">Δεν υπάρχουν υπενθυμίσεις</string>
+    <string name="programme_reminder_status_due">Ώρα υπενθύμισης</string>
+    <string name="programme_reminder_smarttube">Υπενθυμίσεις SmartTube</string>
+    <string name="programme_reminder_scheduled_hint">Έφτασε η προγραμματισμένη ώρα έναρξης· η διαθεσιμότητα ελέγχεται όταν ζητηθεί αναπαραγωγή.</string>
+    <string name="programme_reminder_home">Εμφάνιση υπενθυμίσεων στην Αρχική</string>
+    <string name="programme_reminder_row">Προγραμματισμένο</string>
+    <string name="programme_reminder_ready">Έτοιμο για αναπαραγωγή</string>
+    <string name="programme_reminder_auto_play">Αυτόματη αναπαραγωγή</string>
+    <string name="programme_reminder_auto_play_hint">Ξεκινά όταν επιβεβαιωθεί η διαθεσιμότητα και η εφαρμογή είναι ανοιχτή. Αν συμπίπτουν πολλές υπενθυμίσεις, ζητά πρώτα επιβεβαίωση.</string>
+    <string name="schedule_playback">Προγραμματισμός</string>
+    <string name="schedule_edit">Επεξεργασία προγραμματισμού</string>
+    <string name="schedule_save">Αποθήκευση προγραμματισμού</string>
+    <string name="schedule_today">Σήμερα</string>
+    <string name="schedule_tomorrow">Αύριο</string>
+    <string name="schedule_date">Ημερομηνία</string>
+    <string name="schedule_hour">Ώρα</string>
+    <string name="schedule_minute">Λεπτό</string>
+    <string name="schedule_restart">Έναρξη από την αρχή</string>
+    <string name="schedule_weekly">Επανάληψη κάθε εβδομάδα</string>
+    <string name="schedule_duration">Προγραμματισμένη διάρκεια αναπαραγωγής</string>
+    <string name="schedule_end">Εκτιμώμενη λήξη: %1$s</string>
+    <string name="schedule_conflict">Συμπίπτει με άλλον προγραμματισμό. Οι αυτόματες εκκινήσεις δεν θα πραγματοποιηθούν ταυτόχρονα.</string>
+    <string name="schedule_future">Επίλεξε μελλοντική ώρα.</string>
+    <string name="schedule_failed">Ο προγραμματισμός δεν αποθηκεύτηκε. Η πηγή ή ο λογαριασμός άλλαξε ή ο χώρος αποθήκευσης είναι πλήρης.</string>
+    <string name="schedule_remind_end">Υπενθύμιση στο τέλος της συνεδρίας παιχνιδιού</string>
+    <string name="schedule_session_end_title">Ο προγραμματισμένος χρόνος παιχνιδιού έληξε: %1$s</string>
+</resources>

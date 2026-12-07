@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Kijelző</string>
+    <string name="game_display_rate">Frissítési frekvencia igazítása</string>
+    <string name="game_display_rate_off">Ki</string>
+    <string name="game_display_rate_on">Indításkor és leállításkor</string>
+    <string name="game_display_resolution">Kijelzőfelbontás</string>
+    <string name="game_display_system">Rendszer alapértelmezése</string>
+    <string name="game_display_display">Automatikus · teljes kijelzőfelbontás</string>
+    <string name="game_display_game">Automatikus · játék felbontása</string>
+    <string name="game_display_performance">Automatikus · teljesítmény (legfeljebb 1080p)</string>
+    <string name="game_display_prefer_double">Kétszeres frissítési frekvencia előnyben</string>
+    <string name="game_display_scope">Beállítások alkalmazása erre</string>
+    <string name="game_display_global">Minden játék</string>
+    <string name="game_display_core">Mag</string>
+    <string name="game_display_game_scope">Játék</string>
+    <string name="game_display_inherit">Örökölt alapértékek használata</string>
+    <string name="game_display_source">Játék kimenete</string>
+    <string name="game_display_output">Kijelzőkimenet</string>
+    <string name="game_display_unavailable">A mentett mód nem érhető el</string>
+    <string name="game_display_failed">Nem érhető el kompatibilis kijelzőmód.</string>
+    <string name="game_display_hint">Csak a támogatott kijelzőmódok érhetők el. A játék belső felbontása változatlan. Kilépéskor visszaáll az eredeti kijelzőmód.</string>
+    <string name="game_display_fixed_hint">A kézzel kiválasztott mód rögzíti a felbontást és a frissítési frekvenciát is.</string>
+    <string name="game_display_switching">Kijelző beállítása…</string>
+    <string name="game_display_netplay">Hálózati játék közben a kijelzőmód váltása le van tiltva.</string>
+    <string name="game_display_unknown">Ismeretlen</string>
+    <string name="game_display_prefer_double_on">Be</string>
+</resources>

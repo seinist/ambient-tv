@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_status_title">Κατάσταση σύνδεσης</string>
+    <string name="start_status_details">Λεπτομέρειες</string>
+    <string name="start_status_empty">Δεν υπάρχει δραστηριότητα σύνδεσης σε αυτήν τη συνεδρία.</string>
+    <string name="start_status_connecting">Προετοιμασία συνδέσεων</string>
+    <string name="start_status_connecting_vpn">Σύνδεση στο VPN</string>
+    <string name="start_status_waking_server">Αφύπνιση διακομιστή</string>
+    <string name="start_status_waking_servers">Αφύπνιση διακομιστών</string>
+    <string name="start_status_starting_services">Αναμονή για υπηρεσίες</string>
+    <string name="start_status_ready">Οι συνδέσεις είναι έτοιμες</string>
+    <string name="start_status_unavailable">Η σύνδεση δεν είναι διαθέσιμη</string>
+    <string name="start_status_vpn_unavailable">Το VPN δεν είναι διαθέσιμο</string>
+    <string name="start_status_source_and_ready">%1$s · έτοιμα: %2$d</string>
+    <string name="start_status_service_detail">%1$s: %2$s</string>
+    <string name="start_status_retry">Δοκιμή ξανά</string>
+    <string name="start_status_vpn_settings">Ρυθμίσεις VPN</string>
+    <string name="start_status_technical_details">Τεχνικές λεπτομέρειες</string>
+    <string name="start_status_hide_technical_details">Απόκρυψη τεχνικών λεπτομερειών</string>
+    <string name="start_status_packets">Πακέτα αφύπνισης που στάλθηκαν: %1$d από %2$d</string>
+    <string name="start_status_wait_remaining">Μέγιστος υπολειπόμενος χρόνος αναμονής: %1$d δευτ.</string>
+    <string name="start_status_retry_in">Επόμενη προσπάθεια αφύπνισης σε %1$d δευτ.</string>
+    <string name="start_status_time_budget_hint">Το χρονικό όριο δηλώνει τον διαθέσιμο χρόνο αναμονής και όχι την πρόοδο εκκίνησης του διακομιστή.</string>
+    <string name="start_status_login_settings">%1$s: έλεγξε τη σύνδεση στον λογαριασμό</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">ปุ่มทิศทาง</string>
+    <string name="remote_tab_mouse">เมาส์</string>
+    <string name="remote_tab_keyboard">แป้นพิมพ์</string>
+    <string name="remote_disconnected">ทีวีขาดการเชื่อมต่อ</string>
+    <string name="remote_ready">พร้อมควบคุมทีวี</string>
+    <string name="remote_waiting">การควบคุมยังไม่ทำงาน</string>
+    <string name="remote_reconnect_hint">เชื่อมต่อกับทีวีอีกครั้งเพื่อควบคุมต่อ</string>
+    <string name="remote_dpad_hint">เลื่อนด้วยปุ่มลูกศร ยืนยันด้วยปุ่มกลาง</string>
+    <string name="remote_up">ขึ้น</string>
+    <string name="remote_down">ลง</string>
+    <string name="remote_left">ซ้าย</string>
+    <string name="remote_right">ขวา</string>
+    <string name="remote_ok">ตกลง · เลือก</string>
+    <string name="remote_click">คลิกบนทีวี</string>
+    <string name="remote_mouse_hint">เลื่อนด้วยนิ้วเดียว\nแตะเพื่อคลิก\nเลื่อนหน้าจอด้วยสองนิ้ว</string>
+    <string name="remote_sensitivity">ความไว</string>
+    <string name="remote_keyboard_hint">เลือกช่องข้อความบนทีวีก่อน แทรกจะส่งข้อความที่ร่างไว้ ส่วนลบและ Enter จะทำงานกับช่องข้อความบนทีวี</string>
+    <string name="remote_rewind">ย้อนกลับ 10 วินาที</string>
+    <string name="remote_forward">ไปข้างหน้า 10 วินาที</string>
+    <string name="remote_player_options">ตัวเลือกเครื่องเล่นเพิ่มเติม</string>
+    <string name="remote_tv_back">ย้อนกลับบนทีวี</string>
+</resources>

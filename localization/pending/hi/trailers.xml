@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">आपके सर्वर पर</string>
+    <string name="trailers_play">ट्रेलर</string>
+    <string name="trailers_cinema">अभी सिनेमाघरों में</string>
+    <string name="trailers_upcoming">जल्द आ रहा है</string>
+    <string name="trailers_movies">लोकप्रिय फ़िल्में</string>
+    <string name="trailers_series">लोकप्रिय सीरीज़</string>
+    <string name="trailers_empty">चलाने योग्य ट्रेलर नहीं मिले।</string>
+    <string name="trailers_failed">ट्रेलर लोड नहीं हो सके। फिर कोशिश करें।</string>
+    <string name="trailers_unconfigured">ट्रेलर देखने के लिए अपनी TMDB API कुंजी जोड़ें।</string>
+    <string name="trailers_setup_hint">अपनी TMDB कुंजी के साथ।</string>
+    <string name="trailers_api_key">TMDB कुंजी या रीड टोकन</string>
+    <string name="trailers_key_help">themoviedb.org/settings/api पर कुंजी बनाएँ और यहाँ पेस्ट करें; इस ऐप में साइन-इन आवश्यक नहीं है।</string>
+    <string name="trailers_connect">जाँचें और सहेजें</string>
+    <string name="trailers_disconnect">API कुंजी हटाएँ</string>
+    <string name="trailers_connected">TMDB एक्सेस सेट हो गया</string>
+    <string name="trailers_key_invalid">TMDB ने यह कुंजी अस्वीकार की। कुंजी जाँचें और फिर कोशिश करें।</string>
+    <string name="trailers_settings">ट्रेलर सेटिंग्स</string>
+    <string name="trailers_enable">ट्रेलर चालू करें</string>
+    <string name="trailers_language">पसंदीदा ट्रेलर भाषा</string>
+    <string name="trailers_auto">डिवाइस की भाषा</string>
+    <string name="trailers_retry">फिर कोशिश करें</string>
+    <string name="trailers_back">वापस</string>
+    <string name="trailers_partial_failure">कुछ शीर्षकों के ट्रेलर जाँचे नहीं जा सके। उपलब्ध परिणाम दिखाए गए हैं।</string>
+    <string name="trailers_empty_filtered">चुने गए ट्रेलर फ़िल्टर से कोई शीर्षक मेल नहीं खाता।</string>
+    <string name="trailers_empty_title">TMDB पर इस शीर्षक का चलाने योग्य YouTube ट्रेलर नहीं है।</string>
+    <string name="trailers_rate_limited">TMDB अभी अनुरोधों को सीमित कर रहा है।</string>
+    <string name="trailers_retry_seconds">%1$d सेकंड में फिर कोशिश करें।</string>
+    <string name="trailers_not_found">यह शीर्षक अब TMDB पर नहीं है।</string>
+    <string name="trailers_service_unavailable">TMDB अस्थायी रूप से उपलब्ध नहीं है।</string>
+    <string name="trailers_view_landscape">लैंडस्केप</string>
+    <string name="trailers_view_poster">पोस्टर</string>
+    <string name="trailers_view_list">सूची</string>
+    <string name="trailers_sort_default">TMDB क्रम</string>
+    <string name="trailers_sort_date">रिलीज़ की तारीख</string>
+    <string name="trailers_filter_official">केवल आधिकारिक</string>
+    <string name="trailers_filter_trailers">केवल ट्रेलर</string>
+    <string name="trailers_filter_teasers">केवल टीज़र</string>
+</resources>

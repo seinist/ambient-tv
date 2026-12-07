@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_bindings_explanation">Pilih tindakan, lalu tekan tombol sebentar atau tahan. OK menghapus penetapan, Kembali membatalkan. Tombol arah, OK, Kembali, Beranda, dan volume mempertahankan fungsinya. Di pemutar, tombol khusus pemutar diutamakan daripada tombol umum.</string>
+    <string name="key_bindings_scope_global">Di semua tempat</string>
+    <string name="key_bindings_scope_player">Di pemutar</string>
+    <string name="key_bindings_reset">Hapus semua penetapan</string>
+    <string name="key_binding_none">Belum ditetapkan</string>
+    <string name="key_binding_listening">Tekan tombol… (tahan untuk tekanan lama)</string>
+    <string name="key_binding_long">%1$s (tahan)</string>
+    <string name="key_binding_replaced">“%1$s” sebelumnya “%2$s” dan sekarang “%3$s”.</string>
+    <string name="key_binding_unavailable">“%1$s” tidak tersedia di sini.</string>
+    <string name="key_action_start_page">Halaman awal</string>
+    <string name="key_action_sidebar">Buka bilah sisi</string>
+    <string name="key_action_open_player">Buka pemutaran saat ini</string>
+    <string name="key_action_live_tv">TV langsung</string>
+    <string name="key_action_screensaver">Mulai screensaver</string>
+    <string name="key_action_play_pause">Putar/Jeda</string>
+    <string name="key_action_show_osd">Tampilkan kontrol</string>
+    <string name="key_action_seek_back">Lompat mundur</string>
+    <string name="key_action_seek_forward">Lompat maju</string>
+    <string name="key_action_previous_item">Sebelumnya</string>
+    <string name="key_action_next_item">Berikutnya</string>
+    <string name="key_action_subtitles">Subtitel</string>
+    <string name="key_action_audio_tracks">Trek audio</string>
+    <string name="key_name_red">Merah</string>
+    <string name="key_name_green">Hijau</string>
+    <string name="key_name_yellow">Kuning</string>
+    <string name="key_name_blue">Biru</string>
+    <string name="key_name_channel_up">Saluran +</string>
+    <string name="key_name_channel_down">Saluran −</string>
+    <string name="key_name_menu">Menu</string>
+    <string name="key_name_space">Spasi</string>
+    <string name="key_name_digit">Tombol %1$d</string>
+</resources>

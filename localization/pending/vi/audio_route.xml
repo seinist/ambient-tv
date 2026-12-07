@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">Loa</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">Tai nghe</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">Kỹ thuật số (quang)</string>
+    <string name="audio_output_kind_other">Đầu ra</string>
+    <string name="audio_route_bitstream_on">Cho phép Bitstream</string>
+    <string name="audio_route_bitstream_planned">Dự kiến Bitstream</string>
+    <string name="audio_route_pcm_planned">Dự kiến PCM</string>
+    <string name="audio_route_pcm_capacity">PCM tối đa %1$d kênh</string>
+    <string name="audio_route_bitstream_off">Tắt Bitstream</string>
+    <string name="audio_route_forced">(%1$s bắt buộc)</string>
+    <string name="audio_route_output">Tuyến và phương án đầu ra</string>
+    <string name="audio_route_stereo_mix_hint">Phương án đầu ra PCM giới hạn âm thanh đa kênh thành âm thanh nổi.</string>
+    <string name="notice_audio_eac3_conversion">Máy chủ đa phương tiện chuyển đổi bản âm thanh đã chọn sang E-AC3 5.1. Video không bị mã hóa lại.</string>
+    <string name="audio_route_output_plan">Phương án đầu ra</string>
+    <string name="audio_route_bitstream_unconfirmed">Dự kiến (chưa xác nhận)</string>
+</resources>

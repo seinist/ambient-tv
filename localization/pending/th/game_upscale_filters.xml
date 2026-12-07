@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_scalefx">ScaleFX</string>
+    <string name="game_shader_scalefx_hint">ปรับเส้นโค้งและเส้นทแยงในภาพพิกเซลให้เรียบ ต้องการประสิทธิภาพสูงขึ้น</string>
+    <string name="game_shader_sabr">SABR v3</string>
+    <string name="game_shader_sabr_hint">ปรับขอบทแยงให้เรียบโดยคงรายละเอียดภาพพิกเซล</string>
+    <string name="game_shader_xbr_lv2">xBR Level 2</string>
+    <string name="game_shader_xbr_lv2_hint">ปรับมุมและเส้นทแยงในเกม 2D ให้เรียบ</string>
+    <string name="game_shader_xbrz">xBRZ Freescale</string>
+    <string name="game_shader_xbrz_hint">ปรับขอบให้เรียบอย่างละเอียดที่ทุกขนาดภาพ</string>
+    <string name="game_shader_2xsal">2xSaL</string>
+    <string name="game_shader_2xsal_hint">การปรับขนาดแบบนุ่มนวลดั้งเดิมโดยผสมขอบพิกเซล</string>
+    <string name="game_shader_super_2xsai">Super 2xSaI</string>
+    <string name="game_shader_super_2xsai_hint">การปรับให้เรียบแบบดั้งเดิมสำหรับสไปรต์และพื้นหลังที่มีพื้นผิว</string>
+    <string name="game_shader_super_eagle">SuperEagle</string>
+    <string name="game_shader_super_eagle_hint">ขอบพิกเซลโค้งมนเพื่อภาพ 2D ที่นุ่มนวลขึ้น</string>
+    <string name="game_shader_scalehq2x">ScaleHQ 2x</string>
+    <string name="game_shader_scalehq2x_hint">ปรับรูปแบบพิกเซลขนาดเล็กให้เรียบโดยคงเส้นขอบที่ชัดเจน</string>
+</resources>

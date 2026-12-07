@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">Άγνωστο</string>
+    <string name="game_audio_format_metric">Μορφή ήχου παιχνιδιού</string>
+    <string name="game_audio_queue_metric">Προσωρινή αποθήκευση ήχου παιχνιδιού</string>
+    <string name="game_audio_drops_metric">Απώλειες πλαισίων ήχου παιχνιδιού</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d καν.</string>
+    <string name="game_audio_device_line">Συσκευή %1$s · ριπή %2$s · callback %3$s πλαίσια</string>
+    <string name="game_audio_queue_line">Ουρά εφαρμογής: %1$.1f ms (%2$d/%3$d πλαίσια)</string>
+    <string name="game_audio_sink_buffer_line">Μέγεθος buffer εξόδου: %1$.1f ms (όχι καθυστέρηση εξόδου)</string>
+    <string name="game_audio_drops_line">Λείπουν %1$d · απορρίφθηκαν %2$d πλαίσια PCM · xruns %3$s</string>
+    <string name="game_audio_timing_metric">Χρονισμός ήχου παιχνιδιού</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">Εκτιμώμενη καθυστέρηση εξόδου %1$s · λόγος επαναδειγματοληψίας %2$s</string>
+    <string name="game_audio_callback_line">Callback p95 %1$s · p99 %2$s (%3$d δείγματα)</string>
+</resources>

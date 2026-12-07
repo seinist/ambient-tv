@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_abort">Annulla</string>
+    <string name="companion_accounts_only">Solo account</string>
+    <string name="companion_accounts_settings">Account + impostazioni</string>
+    <string name="companion_add_accounts">Aggiungi account</string>
+    <string name="companion_backup_applied">Impostazioni applicate: %1$s</string>
+    <string name="companion_backup_declined">Trasferimento delle impostazioni rifiutato o scaduto: %1$s</string>
+    <string name="companion_backup_failed">Trasferimento delle impostazioni non riuscito. Controlla il backup, la connessione e le modifiche salvate.</string>
+    <string name="companion_backup_received">Impostazioni ricevute da %1$s: è necessaria la conferma sul dispositivo ricevente</string>
+    <string name="companion_backup_restored">Copia di ripristino locale ripristinata.</string>
+    <string name="companion_backup_sent">Trasferite a %1$s: in attesa di conferma sul dispositivo ricevente</string>
+    <string name="companion_backup_wait">Interrompi la riproduzione e salva le impostazioni in sospeso prima dell’importazione. Poi conferma di nuovo.</string>
+    <string name="companion_choose_backup">Scegli file di backup</string>
+    <string name="companion_control_active">Controllo remoto: %1$s</string>
+    <string name="companion_control_failed">Input non disponibile. Controlla il campo attivo sulla TV, una conferma in sospeso o un altro controller attivo.</string>
+    <string name="companion_control_started">Controllo remoto avviato: %1$s</string>
+    <string name="companion_control_stopped">Controllo remoto terminato: %1$s</string>
+    <string name="companion_control_unavailable">Controllo non concesso. Mittente attivo: %1$s</string>
+    <string name="companion_credentials_preserved">Senza credenziali. Le credenziali esistenti sul dispositivo vengono mantenute; i nuovi account potrebbero richiedere l’accesso.</string>
+    <string name="companion_credentials_received">Include le credenziali approvate. Le credenziali mancanti per account identici vengono mantenute sul dispositivo ricevente.</string>
+    <string name="companion_current_settings">Impostazioni salvate attualmente</string>
+    <string name="companion_delete_character">Elimina carattere</string>
+    <string name="companion_end_control">Termina controllo</string>
+    <string name="companion_enter">Invio</string>
+    <string name="companion_import_cancelled">Rifiutato o scaduto. Non è stato importato nulla.</string>
+    <string name="companion_import_counts">%1$d account di server multimediali · %2$d fonti di rete/DLNA\nGli accessi a Spotify e YouTube restano locali sul dispositivo.</string>
+    <string name="companion_import_done">Applicato sul dispositivo ricevente.</string>
+    <string name="companion_import_safety">Gli altri account su questo dispositivo vengono mantenuti. Prima interrompi la riproduzione e salva le modifiche in sospeso. Conferma sul dispositivo ricevente.</string>
+    <string name="companion_import_sender">Da %1$s</string>
+    <string name="companion_import_title">Impostazioni ricevute</string>
+    <string name="companion_include_credentials">Includi password e chiavi</string>
+    <string name="companion_include_hardware">Sovrascrivi anche le impostazioni di schermo, audio e dispositivo</string>
+    <string name="companion_insert_text">Inserisci testo</string>
+    <string name="companion_overwrite">Sovrascrivi</string>
+    <string name="companion_overwrite_accounts">Sovrascrivi gli account esistenti</string>
+    <string name="companion_overwrite_question">Sovrascrivere le impostazioni esistenti?</string>
+    <string name="companion_remote_control">Telecomando</string>
+    <string name="companion_remote_target">Controllo di: %1$s</string>
+    <string name="companion_restore_action">Ripristina</string>
+    <string name="companion_restore_backup">Ripristina le impostazioni precedenti della TV</string>
+    <string name="companion_restore_hint">Ripristina impostazioni e credenziali precedenti all’ultima importazione remota. Le modifiche attuali verranno sostituite. Le associazioni vengono mantenute.</string>
+    <string name="companion_selected_backup">File di backup selezionato</string>
+    <string name="companion_take_control">Richiedi il controllo</string>
+    <string name="companion_transfer_running">Trasferimento protetto in corso…</string>
+    <string name="companion_type_text">Testo per il campo attivo sulla TV</string>
+</resources>

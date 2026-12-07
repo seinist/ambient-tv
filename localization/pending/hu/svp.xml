@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Maximális teljesítmény</string>
+    <string name="image_svp_locked">Alacsony fogyasztású módban kikapcsolva. A választásod mentve marad.</string>
+    <string name="settings_svp_available">Mozgássimítás (SVP) elérhető</string>
+    <string name="settings_svp_available_hint">Kikapcsolva elrejti a beállítást a lejátszóban. Bekapcsolva továbbra is szükséges a lejátszó kapcsolója és elegendő teljesítmény.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">正在检查连接</string>
+    <string name="offline_playback_checking_message">正在准备播放…</string>
+    <string name="offline_playback_locked">来源不可用</string>
+    <string name="offline_playback_auth">请重新登录 %1$s。</string>
+    <string name="offline_playback_login">登录</string>
+    <string name="offline_playback_unavailable">%1$s 暂时不可用。</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">このフィルターにはネイティブ Vulkan 出力が必要です。有効になるまでは元の画像が表示されます。</string>
+    <string name="game_shader_hdr_guided">実験的な HDR ガイド付き再構成です。元の HDR 色は別の参照として保持されます。HDR でネイティブに学習したモデルではありません。</string>
+    <string name="game_shader_pack_pixel_accurate">ピクセル単位の正確なスケーリング</string>
+    <string name="game_shader_pack_pixel_art">ピクセルアート向けアップスケーラー</string>
+    <string name="game_shader_pack_general">汎用・3D アップスケーラー</string>
+    <string name="game_shader_pack_neural">ニューラルアップスケーラー</string>
+    <string name="game_shader_pack_interpolation">補間</string>
+    <string name="game_shader_pack_classic">従来型ピクセルフィルター</string>
+    <string name="game_shader_pack_vulkan_only">Vulkan のみ</string>
+    <string name="game_shader_pack_optional">オプション</string>
+    <string name="game_shader_pack_test_output">Vulkan 出力をテスト</string>
+    <string name="game_shader_pack_test_output_hint">全画面出力を有効にする前に、ゲームを再開して選択したフィルターをテストしてください。</string>
+    <string name="game_shader_pack_use_native">Vulkan 出力を使用</string>
+    <string name="game_shader_pack_use_native_hint">再生を再開すると、検証済みのネイティブフィルターを全画面で表示します。</string>
+    <string name="game_shader_pack_native_unavailable">現在のフィルターと画面設定ではネイティブ出力を使用できません。</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">गेम समाप्त करें</string>
+    <string name="game_rewind">पीछे करें</string>
+    <string name="game_rewind_buffer_seconds">लगभग %1$.1f सेकंड</string>
+    <string name="game_rewind_hold">पीछे करने के लिए दबाए रखें</string>
+    <string name="game_rewind_timeline_live">अभी</string>
+    <string name="game_rewind_timeline_back">%1$.1f सेकंड पहले</string>
+    <string name="game_reset_failed">गेम दोबारा शुरू नहीं हो सका</string>
+    <string name="game_netplay_synchronizing">गेम स्टेट सिंक हो रहा है…</string>
+</resources>

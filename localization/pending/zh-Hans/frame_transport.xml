@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">优先使用 Zero-Copy（实验性）</string>
+    <string name="frame_transport_hint">打开播放时生效。设备支持时，自动模式通过 Vulkan 将 SDR 视频和 SVP 保留在 GPU 上（Zero-Copy）。兼容的 Vulkan RGB 处理最高支持 4K；不兼容格式、CPU 滤镜和 CPU 去隔行使用 Copy-back；着色器滤镜在 GPU 上运行。手动选择会覆盖 SVP 传输设置。SVP 有独立的分辨率限制。</string>
+    <string name="frame_transport_active_resident">驻留 GPU 的解码器和滤镜帧</string>
+    <string name="frame_transport_active_copy">当前帧传输：Copy-back</string>
+    <string name="frame_transport_svp_override">在输出设置中选择帧传输方式。</string>
+    <string name="frame_transport_vlc_hint">VLC 在可用时使用受支持的硬件缓冲区路径。Copy-back 会禁用此路径。原生 HDR 输出及不支持的格式保留其兼容路径。</string>
+    <string name="frame_transport_media3_gpu">Media3：GPU 表面已初始化；播放器管理帧传输。</string>
+    <string name="frame_transport_media3_auto">Media3：自动表面传输；无手动 Copy-back 开关。</string>
+    <string name="frame_transport_gpu_denoise">降噪 · GPU / CPU 回退</string>
+    <string name="frame_transport_rgb_chroma_idle">此路径接收 RGB 图像：色度缩放和色度滤镜无效；亮度滤镜直接在 GPU 上运行。</string>
+</resources>

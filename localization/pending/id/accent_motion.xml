@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_accent_gesture">Gerakan cahaya</string>
+    <string name="settings_accent_gesture_breath">Bernapas</string>
+    <string name="settings_accent_gesture_breath_hint">Bingkai dan permukaan bernapas sekali.</string>
+    <string name="settings_accent_gesture_brushed">Pita garis halus</string>
+    <string name="settings_accent_gesture_brushed_hint">Pita lembut bergerak turun melintasi garis-garis halus.</string>
+    <string name="settings_accent_gesture_engraving">Cahaya ukiran</string>
+    <string name="settings_accent_gesture_engraving_hint">Cahaya yang lewat menyingkap gelombang ukiran halus.</string>
+    <string name="settings_accent_gesture_flash">Kilatan</string>
+    <string name="settings_accent_gesture_flash_hint">Kilatan sempit yang cepat.</string>
+    <string name="settings_accent_gesture_glint">Kilau tepi</string>
+    <string name="settings_accent_gesture_glint_hint">Kilau menyusuri tepi atas.</string>
+    <string name="settings_accent_gesture_gloss">Luncuran kilap</string>
+    <string name="settings_accent_gesture_gloss_hint">Garis sempit meluncur di sepanjang pantulan atas.</string>
+    <string name="settings_accent_gesture_halo">Halo</string>
+    <string name="settings_accent_gesture_halo_hint">Halo di sekitar elemen berdenyut lembut.</string>
+    <string name="settings_accent_gesture_iridescence">Iridesens</string>
+    <string name="settings_accent_gesture_iridescence_hint">Rona di sekitar warna aksen bergerak mengelilingi bingkai.</string>
+    <string name="settings_accent_gesture_lamp">Pantulan lampu</string>
+    <string name="settings_accent_gesture_lamp_hint">Pantulan lampu yang lembut berkelana di bagian atas.</string>
+    <string name="settings_accent_gesture_material">Sesuai material</string>
+    <string name="settings_accent_gesture_material_hint">Setiap material menggunakan gerakannya sendiri, di sini: %1$s.</string>
+    <string name="settings_accent_gesture_nap">Usapan beludru</string>
+    <string name="settings_accent_gesture_nap_hint">Bayangan lalu cahaya menyapu, seperti mengusap beludru.</string>
+    <string name="settings_accent_gesture_sheen">Kemilau</string>
+    <string name="settings_accent_gesture_sheen_hint">Kemilau lebar yang lembut meluncur melintas.</string>
+    <string name="settings_accent_gesture_smoke">Selubung asap</string>
+    <string name="settings_accent_gesture_smoke_hint">Selubung lembut tanpa tepi melayang melintas.</string>
+    <string name="settings_accent_gesture_spark">Percikan tepi</string>
+    <string name="settings_accent_gesture_spark_hint">Satu percikan berlari sekali mengelilingi bingkai.</string>
+    <string name="settings_accent_gesture_sparkle">Gemerlap</string>
+    <string name="settings_accent_gesture_sparkle_hint">Sudut dan bidang berkilauan satu per satu.</string>
+    <string name="settings_accent_motion">Animasi aksen</string>
+    <string name="settings_accent_motion_ambient">Ambien</string>
+    <string name="settings_accent_motion_ambient_hint">Efek material lembut dengan jeda lebih panjang pada elemen aktif.</string>
+    <string name="settings_accent_motion_focus">Saat fokus</string>
+    <string name="settings_accent_motion_focus_hint">Satu efek material halus saat fokus dan saat bilah pemutaran terbuka.</string>
+    <string name="settings_accent_motion_off">Nonaktif</string>
+    <string name="settings_accent_motion_off_hint">Tanpa animasi material tambahan.</string>
+    <string name="settings_accent_motion_unavailable">Aktif dengan Antarmuka → Performa maksimum. Pilihan Anda tetap disimpan.</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Upřednostnit Zero-Copy (experimentální)</string>
+    <string name="frame_transport_hint">Použije se při zahájení přehrávání. Automatický režim ponechává SDR video a SVP na GPU (Zero-Copy) pomocí Vulkanu, pokud to zařízení podporuje. Kompatibilní zpracování RGB ve Vulkanu může dosáhnout 4K; nekompatibilní formáty, CPU filtry a odstraňování prokladu na CPU používají Copy-back; shaderové filtry běží na GPU. Výslovná volba přepíše nastavení přenosu SVP. SVP má vlastní limit rozlišení.</string>
+    <string name="frame_transport_active_resident">Snímky dekodéru a filtrů uložené na GPU</string>
+    <string name="frame_transport_active_copy">Aktivní přenos snímků: Copy-back</string>
+    <string name="frame_transport_svp_override">Přenos snímků se vybírá v části Výstup.</string>
+    <string name="frame_transport_vlc_hint">VLC používá podporovanou cestu hardwarového bufferu, pokud je dostupná. Copy-back tuto cestu vypne. Nativní výstup HDR a nepodporované formáty zachovávají kompatibilní cesty.</string>
+    <string name="frame_transport_media3_gpu">Media3: povrch GPU inicializován; přenos snímků spravuje přehrávač.</string>
+    <string name="frame_transport_media3_auto">Media3: automatický přenos přes povrch; bez ručního přepínače Copy-back.</string>
+    <string name="frame_transport_gpu_denoise">Redukce šumu · GPU / náhradní CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">Obraz přichází touto cestou jako RGB: škálování a filtry chrominance nemají účinek; filtry jasu běží přímo na GPU.</string>
+</resources>

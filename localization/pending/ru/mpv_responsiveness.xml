@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">Плеер не отвечает</string>
+    <string name="mpv_unresponsive_body">Обработка видео занимает больше времени, чем ожидалось. Можно подождать или закрыть воспроизведение. Плеер освободит ресурсы, когда снова начнёт отвечать.</string>
+    <string name="mpv_unresponsive_wait">Подождать</string>
+</resources>

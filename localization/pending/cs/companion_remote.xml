@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">Směrový ovladač</string>
+    <string name="remote_tab_mouse">Myš</string>
+    <string name="remote_tab_keyboard">Klávesnice</string>
+    <string name="remote_disconnected">Televizor odpojen</string>
+    <string name="remote_ready">Připraveno k ovládání televizoru</string>
+    <string name="remote_waiting">Ovládání není aktivní</string>
+    <string name="remote_reconnect_hint">Znovu se připojte k televizoru a pokračujte v ovládání.</string>
+    <string name="remote_dpad_hint">Navigujte šipkami. Potvrďte prostředním tlačítkem.</string>
+    <string name="remote_up">Nahoru</string>
+    <string name="remote_down">Dolů</string>
+    <string name="remote_left">Vlevo</string>
+    <string name="remote_right">Vpravo</string>
+    <string name="remote_ok">OK · Vybrat</string>
+    <string name="remote_click">Kliknout na televizoru</string>
+    <string name="remote_mouse_hint">Pohybujte jedním prstem\nKlepnutím klikněte\nPosouvejte dvěma prsty</string>
+    <string name="remote_sensitivity">Citlivost</string>
+    <string name="remote_keyboard_hint">Nejprve vyberte textové pole na televizoru. Vložit odešle rozepsaný text; smazání a Enter působí na pole televizoru.</string>
+    <string name="remote_rewind">Zpět o 10 sekund</string>
+    <string name="remote_forward">Vpřed o 10 sekund</string>
+    <string name="remote_player_options">Další možnosti přehrávače</string>
+    <string name="remote_tv_back">Zpět na televizoru</string>
+</resources>

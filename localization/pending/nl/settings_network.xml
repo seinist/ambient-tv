@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">Apparaten en netwerk</string>
+    <string name="settings_network_devices">Telefoon en tv</string>
+    <string name="settings_network_receiver">UPnP-ontvanger</string>
+    <string name="settings_network_wake">Servers en Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">MAC-adressen en wekinstellingen; een profiel kiezen wisselt de actieve server.</string>
+    <string name="settings_network_link">Netwerkinstellingen</string>
+    <string name="settings_network_routes">WireGuard gebruiken voor deze systemen</string>
+    <string name="settings_network_wake_now">Nu wekken</string>
+    <string name="settings_network_receiver_name">Naam zichtbaar op het netwerk</string>
+    <string name="settings_network_receiver_running">Mediaontvangst is actief. Apps op je netwerk kunnen dit apparaat vinden.</string>
+    <string name="settings_network_receiver_stopped">Mediaontvangst is inactief. Schakel dit in en sta toegang tot het lokale netwerk toe.</string>
+    <string name="settings_network_dlna_hint">Gevonden DLNA-servers. Met Wake-on-LAN ingeschakeld worden slapende servers gewekt.</string>
+    <string name="settings_network_receiving">Huidige afspeelsessie: %1$s</string>
+    <string name="settings_network_receiver_save_hint">Wijzigingen aan mediaontvangst gelden direct. Kies Opslaan om de apparaatnaam toe te passen.</string>
+    <string name="settings_wake_group_services">Diensten: %1$s</string>
+    <string name="settings_wake_mac_conflict">Voor deze server zijn verschillende MAC-adressen opgeslagen: %1$s. Voer het juiste adres in of gebruik het eerste voor alle diensten.</string>
+    <string name="settings_wake_apply_mac">%1$s voor alle diensten gebruiken</string>
+    <string name="settings_wake_profiles">Actieve serverprofielen</string>
+    <string name="settings_wake_empty">Nog geen servers ingesteld.</string>
+    <string name="settings_wake_nas_details">%1$s: Wake-on-LAN-details</string>
+    <string name="unreachable_retrying">Controleren…</string>
+    <string name="tvh_unreachable_no_wake">TVHeadend reageert niet. Wake-on-LAN is niet ingesteld: zet de server aan en probeer opnieuw.</string>
+    <string name="tvh_unreachable_wake_failed">TVHeadend reageert niet, ook niet na een wekpoging. Controleer of de server aanstaat en met het netwerk is verbonden.</string>
+    <string name="player_server_unreachable_rechecking">Server onbereikbaar – opnieuw controleren…</string>
+</resources>

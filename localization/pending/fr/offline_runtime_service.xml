@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_open_to_retry">Ouvrez le lecteur pour reprendre la lecture.</string>
+    <string name="offline_playback_open_player">Ouvrir le lecteur</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">熱門曲目</string>
+    <string name="spotify_kind_album">專輯</string>
+    <string name="spotify_kind_playlist">播放清單</string>
+    <string name="spotify_kind_artist">演出者</string>
+    <string name="settings_fanart_api_key">fanart.tv API 金鑰（選用）</string>
+    <string name="settings_fanart_api_key_hint">透過 fanart.tv 為 Spotify 演出者頁面提供寬螢幕背景。可在 fanart.tv/get-an-api-key 取得免費金鑰。沒有金鑰時使用伺服器媒體庫或模糊封面。</string>
+    <string name="diagnostics_share_network">在網路上分享</string>
+    <string name="diagnostics_share_title">下載記錄檔</string>
+    <string name="diagnostics_share_hint">在同一網路中的手機或電腦上開啟此網址（或掃描 QR 碼）以下載記錄檔。可在 10 分鐘內或關閉此視窗前下載。</string>
+    <string name="diagnostics_share_stop">停止分享</string>
+    <string name="diagnostics_share_ready">可在家用網路中下載記錄檔。</string>
+    <string name="diagnostics_share_no_network">沒有 Wi-Fi/Ethernet 網路：無法分享記錄檔。</string>
+    <plurals name="spotify_track_count">
+        <item quantity="other">%d 首曲目</item>
+    </plurals>
+</resources>

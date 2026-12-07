@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">En yüksek performans</string>
+    <string name="image_svp_locked">Düşük güç modunda kapalı. Seçiminiz kayıtlı kalır.</string>
+    <string name="settings_svp_available">Hareket yumuşatma (SVP) kullanılabilir</string>
+    <string name="settings_svp_available_hint">Kapalıyken oynatıcıda gizlenir. Açıkken de oynatıcıdaki anahtar ve yeterli performans gerekir.</string>
+</resources>

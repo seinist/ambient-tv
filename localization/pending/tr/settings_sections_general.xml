@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general_design">Tasarım ve renkler</string>
+    <string name="settings_section_general_display_size">Boyut ve ekran kenarları</string>
+    <string name="settings_section_general_app_start">Uygulama başlangıcı</string>
+    <string name="settings_section_general_performance">Performans</string>
+    <string name="settings_section_general_artwork">Görseller ve aydınlatma</string>
+    <string name="settings_section_general_background_video">Arka plan videosu</string>
+    <string name="settings_section_general_activation">Başlatma zamanı</string>
+    <string name="settings_section_general_motif_quality">Sahne ve kalite</string>
+    <string name="settings_section_general_clock_date">Saat ve tarih</string>
+    <string name="settings_section_general_brightness">Parlaklık</string>
+    <string name="settings_section_general_clock_display">Görüntüleme ve biçim</string>
+    <string name="settings_section_general_playback">Oynatma sırasında</string>
+    <string name="settings_section_general_subtitle_selection">Otomatik seçim</string>
+    <string name="settings_section_general_subtitle_languages">Diller</string>
+    <string name="settings_section_general_subtitle_look">Görünüm</string>
+    <string name="settings_section_general_subtitle_online">Çevrimiçi altyazılar</string>
+    <string name="settings_section_general_skipping">Atlama</string>
+    <string name="settings_section_general_next_title">Sonraki içerik</string>
+    <string name="settings_section_general_autoplay">Otomatik oynatma</string>
+    <string name="settings_section_general_sleep">Uyku ve kapatma</string>
+    <string name="settings_section_general_slideshow">Slayt gösterisi</string>
+    <string name="settings_section_general_photo_order">Seçim ve sıra</string>
+    <string name="settings_section_general_overlays">Ekran bilgileri</string>
+    <string name="settings_section_general_presets">Ön ayarlar ve geçişler</string>
+    <string name="settings_section_general_quality_output">Kalite ve çıkış</string>
+    <string name="settings_section_general_home_sources">İçerik ve kaynaklar</string>
+    <string name="settings_section_general_history">Geçmiş</string>
+    <string name="settings_section_general_export">Ayarları dışa aktar</string>
+    <string name="settings_section_general_restore">Ayarları geri yükle</string>
+    <string name="settings_section_general_app_updates">Uygulama ve güncellemeler</string>
+    <string name="settings_section_general_notifications_display">Bildirim görünümü</string>
+    <string name="settings_section_general_connection">Hesap ve bağlantı</string>
+    <string name="settings_section_general_trailer_behavior">Oynatma ve dil</string>
+    <string name="settings_section_general_sound_general">Genel</string>
+    <string name="settings_section_general_sound_event">Olay bazında ince ayar</string>
+    <string name="settings_section_general_transfer">İçe ve dışa aktarma</string>
+    <string name="settings_section_general_renderer">Oynatıcı ve profiller</string>
+    <string name="settings_section_general_display">Ekran ve yenileme hızı</string>
+    <string name="settings_section_general_audio_language">Ses dili</string>
+    <string name="settings_section_general_preset_filter">Ön ayar seçimi</string>
+</resources>

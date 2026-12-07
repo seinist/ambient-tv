@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">接続を確認中</string>
+    <string name="offline_playback_checking_message">再生を準備中…</string>
+    <string name="offline_playback_locked">ソースを利用できません</string>
+    <string name="offline_playback_auth">%1$s に再度ログインしてください。</string>
+    <string name="offline_playback_login">ログイン</string>
+    <string name="offline_playback_unavailable">現在 %1$s を利用できません。</string>
+</resources>

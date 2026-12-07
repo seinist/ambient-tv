@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">Audioconversie</string>
+    <string name="audio_conversion_local">Lokaal op dit apparaat</string>
+    <string name="audio_conversion_server">Door de mediaserver</string>
+    <string name="audio_badge_dts_core">DTS-kern</string>
+    <string name="audio_badge_server">Server</string>
+    <string name="audio_route_confirmed">Uitvoer bevestigt: %1$s</string>
+    <string name="audio_route_unconfirmed">Niet bevestigd: %1$s</string>
+    <string name="audio_route_none">Deze uitvoer accepteert geen direct formaat. Geluid wordt geconverteerd.</string>
+</resources>

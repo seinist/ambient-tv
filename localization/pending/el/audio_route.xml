@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">Ηχείο</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">Ακουστικά</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">Ψηφιακή (οπτική)</string>
+    <string name="audio_output_kind_other">Έξοδος</string>
+    <string name="audio_route_bitstream_on">Επιτρέπεται Bitstream</string>
+    <string name="audio_route_bitstream_planned">Προβλέπεται Bitstream</string>
+    <string name="audio_route_pcm_planned">Προβλέπεται PCM</string>
+    <string name="audio_route_pcm_capacity">PCM έως %1$d κανάλια</string>
+    <string name="audio_route_bitstream_off">Bitstream ανενεργό</string>
+    <string name="audio_route_forced">(%1$s υποχρεωτικό)</string>
+    <string name="audio_route_output">Διαδρομή και σχέδιο εξόδου</string>
+    <string name="audio_route_stereo_mix_hint">Το σχέδιο εξόδου PCM περιορίζει τον πολυκάναλο ήχο σε στερεοφωνικό.</string>
+    <string name="notice_audio_eac3_conversion">Ο διακομιστής πολυμέσων μετατρέπει το επιλεγμένο κομμάτι ήχου σε E-AC3 5.1. Το βίντεο δεν επανακωδικοποιείται.</string>
+    <string name="audio_route_output_plan">Σχέδιο εξόδου</string>
+    <string name="audio_route_bitstream_unconfirmed">Προβλέπεται (μη επιβεβαιωμένο)</string>
+</resources>

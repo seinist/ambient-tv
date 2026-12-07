@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Paruj urządzenia, steruj telewizorem, przesyłaj konta i ustawienia oraz konfiguruj połączenia.</string>
+    <string name="settings_companion_devices">Urządzenia i zdalne sterowanie</string>
+    <string name="settings_companion_receiver">Zezwalaj na połączenia z tym telewizorem</string>
+    <string name="settings_companion_receiver_hint">Sparowane urządzenia mogą się łączyć, gdy Ambient TV jest otwarte.</string>
+    <string name="settings_companion_transfer">Przenieś konta i ustawienia</string>
+    <string name="settings_companion_transfer_hint">Wyślij konta, ustawienia lub dźwięki menu; urządzenie odbierające potwierdza import.</string>
+    <string name="settings_companion_network">Dostępność i sieć</string>
+    <string name="settings_companion_select_device">Połączenie urządzenia: wybierz sparowane urządzenie. Zastosuj zmiany tutaj przyciskiem „Zapisz połączenie”.</string>
+</resources>

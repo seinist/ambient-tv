@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Pasangkan perangkat, kontrol TV Anda, transfer akun dan pengaturan, serta siapkan koneksi.</string>
+    <string name="settings_companion_devices">Perangkat dan kendali jarak jauh</string>
+    <string name="settings_companion_receiver">Izinkan koneksi pada TV ini</string>
+    <string name="settings_companion_receiver_hint">Perangkat yang dipasangkan dapat terhubung saat Ambient TV terbuka.</string>
+    <string name="settings_companion_transfer">Transfer akun dan pengaturan</string>
+    <string name="settings_companion_transfer_hint">Kirim akun, pengaturan, atau suara menu; perangkat penerima mengonfirmasi impor.</string>
+    <string name="settings_companion_network">Ketersediaan dan jaringan</string>
+    <string name="settings_companion_select_device">Koneksi perangkat: pilih perangkat yang dipasangkan. Terapkan perubahan di sini dengan “Simpan koneksi”.</string>
+</resources>

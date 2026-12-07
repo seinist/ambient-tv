@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">Sources et réseau</string>
+    <string name="settings_system_tunnel_import">Importer la configuration</string>
+    <string name="settings_system_tunnel_status">Tunnel et état</string>
+    <string name="settings_system_server_account">Serveurs et connexion</string>
+    <string name="settings_system_connection_start">Connexion et démarrage</string>
+    <string name="settings_system_library_display">Médiathèque et apparence</string>
+    <string name="settings_system_server_access">Serveur et accès</string>
+    <string name="settings_system_menu_home">Menu et écran d’accueil</string>
+    <string name="settings_system_live_playback">Lecture TV en direct</string>
+    <string name="settings_system_account_setup">Compte et configuration</string>
+    <string name="settings_system_device_playback">Appareil et lecture</string>
+    <string name="settings_system_menu_display">Menu et apparence</string>
+    <string name="settings_system_playback">Lecture</string>
+    <string name="settings_system_menu_start">Menu et section de démarrage</string>
+    <string name="settings_system_video_quality">Qualité vidéo</string>
+    <string name="settings_system_network_buffer">Réseau et mise en mémoire tampon</string>
+    <string name="settings_system_account_devices">Compte et association des appareils</string>
+    <string name="settings_system_sources_devices">Sources et appareils</string>
+    <string name="settings_system_wake_servers">Réveiller les serveurs</string>
+    <string name="settings_system_wake_behaviour">Comportement Wake-on-LAN</string>
+    <string name="settings_system_receiver_identity">Récepteur et nom de l’appareil</string>
+    <string name="settings_system_receiver_access">Accès et expéditeurs de confiance</string>
+    <string name="settings_system_connection_pairing">Connexion et association</string>
+    <string name="settings_system_receiver_background">Récepteur et démarrage en arrière-plan</string>
+    <string name="settings_system_connection_network">Connexion et réseau</string>
+    <string name="settings_system_wake_device">Réveiller cet appareil</string>
+    <string name="settings_system_paired_tvs">Téléviseurs associés</string>
+    <string name="settings_system_device_management">Gérer l’appareil</string>
+    <string name="settings_system_playlists_sources">Listes de lecture et sources</string>
+    <string name="settings_system_source">Source</string>
+    <string name="settings_system_programme_guide">Guide des programmes</string>
+    <string name="settings_system_connection_options">Options de connexion</string>
+</resources>

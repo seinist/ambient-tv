@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">裝置與網路</string>
+    <string name="settings_network_devices">手機和電視</string>
+    <string name="settings_network_receiver">UPnP 接收器</string>
+    <string name="settings_network_wake">伺服器與 Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">MAC 位址和喚醒設定；選擇設定檔會切換使用中的伺服器。</string>
+    <string name="settings_network_link">網路設定</string>
+    <string name="settings_network_routes">為這些系統使用 WireGuard</string>
+    <string name="settings_network_wake_now">立即喚醒</string>
+    <string name="settings_network_receiver_name">網路上可見的名稱</string>
+    <string name="settings_network_receiver_running">媒體接收已啟用。網路上的應用程式可以找到此裝置。</string>
+    <string name="settings_network_receiver_stopped">媒體接收未啟用。請啟用並允許存取區域網路。</string>
+    <string name="settings_network_dlna_hint">已找到的 DLNA 伺服器。啟用 Wake-on-LAN 後會喚醒休眠伺服器。</string>
+    <string name="settings_network_receiving">目前播放：%1$s</string>
+    <string name="settings_network_receiver_save_hint">媒體接收設定立即生效。選取儲存以套用裝置名稱。</string>
+    <string name="settings_wake_group_services">服務：%1$s</string>
+    <string name="settings_wake_mac_conflict">此伺服器已儲存不同的 MAC 位址：%1$s。請輸入正確位址，或為所有服務使用第一個位址。</string>
+    <string name="settings_wake_apply_mac">所有服務使用 %1$s</string>
+    <string name="settings_wake_profiles">使用中的伺服器設定檔</string>
+    <string name="settings_wake_empty">尚未設定伺服器。</string>
+    <string name="settings_wake_nas_details">%1$s：Wake-on-LAN 詳細資料</string>
+    <string name="unreachable_retrying">正在檢查…</string>
+    <string name="tvh_unreachable_no_wake">TVHeadend 沒有回應。尚未設定 Wake-on-LAN，請開啟伺服器並重試。</string>
+    <string name="tvh_unreachable_wake_failed">嘗試喚醒後 TVHeadend 仍無回應。請檢查伺服器是否已開機並連線至網路。</string>
+    <string name="player_server_unreachable_rechecking">無法連線至伺服器，正在重新檢查…</string>
+</resources>

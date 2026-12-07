@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">Zobrazená nastavení</string>
+    <string name="settings_level_simple">Základní</string>
+    <string name="settings_level_advanced">Pokročilá</string>
+    <string name="settings_level_expert">Expertní</string>
+</resources>

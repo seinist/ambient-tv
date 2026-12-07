@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">环绕声直通不可用</string>
+    <string name="fallback_audio_bitstream">接收器不接受原始音频，正在以 PCM 播放。</string>
+    <string name="fallback_audio_ac3_title">Dolby 转换失败</string>
+    <string name="fallback_audio_ac3">改为发送多声道 PCM 音频。</string>
+    <string name="fallback_audio_stereo_title">音频已切换为立体声</string>
+    <string name="fallback_audio_stereo">无法打开多声道输出，正在以立体声播放。</string>
+    <string name="fallback_audio_channels_title">声道数已调整</string>
+    <string name="fallback_audio_channels">此处无法使用强制指定的声道数，改用设备设置。</string>
+    <string name="fallback_video_route_title">画面路径已更改</string>
+    <string name="fallback_video_route">GPU 直接路径失败，正在使用兼容路径。</string>
+    <string name="fallback_vulkan_decode_title">Vulkan 解码不可用</string>
+    <string name="fallback_vulkan_decode">硬件解码器接管，画面质量保持不变。</string>
+    <string name="fallback_vulkan_output_title">Vulkan 输出不可用</string>
+    <string name="fallback_hdr_title">HDR 处理已调整</string>
+    <string name="fallback_hdr">所选 HDR 路径不适合此显示器，已启用替代路径。</string>
+    <string name="fallback_svp_reduced_title">运动平滑程度已降低</string>
+    <string name="fallback_svp_paused_title">运动平滑已暂停</string>
+    <string name="fallback_svp_paused">设备性能不足，正在播放不含中间帧的原始视频。</string>
+    <string name="fallback_game_transport_title">兼容帧传输</string>
+    <string name="fallback_game_transport">此核心不支持直接路径，正在使用帧复制。</string>
+    <string name="fallback_game_vulkan_title">Vulkan 未能启动</string>
+    <string name="fallback_game_vulkan">游戏改用 OpenGL ES 继续运行。</string>
+</resources>

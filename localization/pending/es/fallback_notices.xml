@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Salida directa envolvente no disponible</string>
+    <string name="fallback_audio_bitstream">El receptor no aceptó el audio original; se reproduce como PCM.</string>
+    <string name="fallback_audio_ac3_title">Falló la conversión Dolby</string>
+    <string name="fallback_audio_ac3">El audio se envía como PCM multicanal.</string>
+    <string name="fallback_audio_stereo_title">Audio cambiado a estéreo</string>
+    <string name="fallback_audio_stereo">No se pudo abrir la salida multicanal; se reproduce en estéreo.</string>
+    <string name="fallback_audio_channels_title">Número de canales ajustado</string>
+    <string name="fallback_audio_channels">El número de canales forzado no es posible aquí; se sigue la configuración del dispositivo.</string>
+    <string name="fallback_video_route_title">Ruta de imagen cambiada</string>
+    <string name="fallback_video_route">Falló la ruta directa de GPU; se usa la ruta compatible.</string>
+    <string name="fallback_vulkan_decode_title">Decodificación Vulkan no disponible</string>
+    <string name="fallback_vulkan_decode">El decodificador de hardware toma el relevo; la calidad de imagen no cambia.</string>
+    <string name="fallback_vulkan_output_title">Salida Vulkan no disponible</string>
+    <string name="fallback_hdr_title">Procesamiento HDR ajustado</string>
+    <string name="fallback_hdr">La ruta HDR elegida no es adecuada para esta pantalla; alternativa activa.</string>
+    <string name="fallback_svp_reduced_title">Suavizado de movimiento reducido</string>
+    <string name="fallback_svp_paused_title">Suavizado de movimiento en pausa</string>
+    <string name="fallback_svp_paused">El dispositivo no pudo mantener el ritmo; se reproduce sin fotogramas intermedios.</string>
+    <string name="fallback_game_transport_title">Transferencia de fotogramas compatible</string>
+    <string name="fallback_game_transport">Este núcleo no admite la ruta directa; se usa una copia de fotogramas.</string>
+    <string name="fallback_game_vulkan_title">Vulkan no se inició</string>
+    <string name="fallback_game_vulkan">El juego continúa con OpenGL ES.</string>
+</resources>

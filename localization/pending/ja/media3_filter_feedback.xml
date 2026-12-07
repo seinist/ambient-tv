@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">ネイティブ処理と動的メタデータを維持するため、Dolby Vision では画質フィルターが無効になります。</string>
+    <string name="image_media3_source_hdr">現在の Media3 画質フィルターは SDR に対応しています。HDR 動画では無効のままです。</string>
+    <string name="image_media3_source_protected">この動画トラックは DRM で保護されています。画質効果は利用できません。</string>
+    <string name="image_media3_source_unknown_color">SDR 色形式を検出できませんでした。画質効果は無効のままです。</string>
+    <string name="image_media3_source_waiting">利用可能な画質効果を確認するため、動画トラックの詳細を待機しています。</string>
+    <string name="image_media3_effects_failed">エラーにより画質効果が無効になりました。フィルターの選択は保持されています。</string>
+    <string name="image_media3_filter_budget_detail">%1$s をスキップします。%2$d × %3$d、推定 %4$s fps はこのフィルターには負荷が高すぎます。</string>
+    <string name="image_media3_scaler_fallback">%1$s：この動画では %2$s の代わりに %3$s を使用します。選択した設定は保持されます。</string>
+    <string name="image_media3_reconstruction_reduced">この動画処理負荷では SSimSuperRes は無効です。選択した設定は保持されます。</string>
+    <string name="image_media3_antiring_reduced">リンギング抑制：選択 %1$d%%、%3$s での適用 %2$d%%。</string>
+    <string name="image_media3_sigmoid_reduced">現在の画像処理ではシグモイドアップスケーリングを利用できません。選択は保持されます。</string>
+    <string name="image_media3_stage_not_applied">この動画では %1$s は無効です。選択した設定は保持されます。</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">ノイズ低減</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">अधिकतम प्रदर्शन</string>
+    <string name="image_svp_locked">कम बिजली वाले मोड में बंद। आपका चयन सहेजा रहता है।</string>
+    <string name="settings_svp_available">मोशन स्मूदिंग (SVP) उपलब्ध</string>
+    <string name="settings_svp_available_hint">बंद करने पर प्लेयर में छिप जाता है। चालू करने पर भी प्लेयर का स्विच और पर्याप्त प्रदर्शन ज़रूरी है।</string>
+</resources>

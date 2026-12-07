@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">接下来播放</string>
+    <string name="next_up_panel_autoplay">自动播放</string>
+    <string name="next_up_panel_on">开启</string>
+    <string name="next_up_panel_off">关闭</string>
+    <string name="next_up_panel_dialog">显示对话框</string>
+    <string name="next_up_panel_style">布局</string>
+    <string name="next_up_panel_style_classic">经典</string>
+    <string name="next_up_panel_style_minimal">精简</string>
+</resources>

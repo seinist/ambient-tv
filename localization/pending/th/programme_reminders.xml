@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">เล่นตอนนี้</string>
+    <string name="programme_reminder_snooze">เตือนในอีก 5 นาที</string>
+    <string name="programme_reminder_manage">จัดการการแจ้งเตือน</string>
+    <string name="programme_reminder_empty">ไม่มีการแจ้งเตือน</string>
+    <string name="programme_reminder_status_due">ถึงเวลาแจ้งเตือนแล้ว</string>
+    <string name="programme_reminder_smarttube">การแจ้งเตือน SmartTube</string>
+    <string name="programme_reminder_scheduled_hint">ถึงเวลาเริ่มที่กำหนดไว้แล้ว ระบบจะตรวจสอบความพร้อมใช้งานเมื่อมีการขอเล่น</string>
+    <string name="programme_reminder_home">แสดงการแจ้งเตือนบนหน้าหลัก</string>
+    <string name="programme_reminder_row">กำหนดเวลาแล้ว</string>
+    <string name="programme_reminder_ready">พร้อมเล่น</string>
+    <string name="programme_reminder_auto_play">เล่นโดยอัตโนมัติ</string>
+    <string name="programme_reminder_auto_play_hint">เริ่มเมื่อยืนยันความพร้อมใช้งานขณะที่แอปเปิดอยู่ หากมีการแจ้งเตือนหลายรายการถึงเวลา จะถามก่อน</string>
+    <string name="schedule_playback">กำหนดเวลา</string>
+    <string name="schedule_edit">แก้ไขกำหนดเวลา</string>
+    <string name="schedule_save">บันทึกกำหนดเวลา</string>
+    <string name="schedule_today">วันนี้</string>
+    <string name="schedule_tomorrow">พรุ่งนี้</string>
+    <string name="schedule_date">วันที่</string>
+    <string name="schedule_hour">ชั่วโมง</string>
+    <string name="schedule_minute">นาที</string>
+    <string name="schedule_restart">เริ่มจากต้น</string>
+    <string name="schedule_weekly">ทำซ้ำทุกสัปดาห์</string>
+    <string name="schedule_duration">ระยะเวลาเล่นที่วางแผนไว้</string>
+    <string name="schedule_end">เวลาสิ้นสุดโดยประมาณ: %1$s</string>
+    <string name="schedule_conflict">ซ้อนทับกับกำหนดเวลาอื่น การเริ่มอัตโนมัติจะไม่ทำงานพร้อมกัน</string>
+    <string name="schedule_future">เลือกเวลาในอนาคต</string>
+    <string name="schedule_failed">ไม่ได้บันทึกกำหนดเวลา แหล่งที่มาหรือบัญชีเปลี่ยนไป หรือพื้นที่จัดเก็บเต็ม</string>
+    <string name="schedule_remind_end">เตือนเมื่อจบเซสชันเกม</string>
+    <string name="schedule_session_end_title">สิ้นสุดเวลาเล่นเกมที่วางแผนไว้: %1$s</string>
+</resources>

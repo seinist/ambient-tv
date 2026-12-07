@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dlna_title">DLNA</string>
+    <string name="dlna_explanation">Vyhledejte multimediální servery v místní síti a přidejte ty, které chcete procházet.</string>
+    <string name="dlna_search">Vyhledat servery DLNA</string>
+    <string name="dlna_saved_servers">Uložené servery</string>
+    <string name="dlna_found_servers">Nalezené servery</string>
+    <string name="dlna_no_servers_found">Nebyly nalezeny nové servery DLNA.</string>
+    <string name="dlna_notification_search_failed">Vyhledávání serverů DLNA selhalo</string>
+    <string name="dlna_notification_browse_failed">Složku DLNA se nepodařilo načíst</string>
+    <string name="dlna_remove">Odebrat %1$s</string>
+    <string name="dlna_remove_confirm">Odebrat %1$s z postranního panelu a smazat jeho místní průběh přehrávání?</string>
+    <string name="dlna_servers">Servery</string>
+    <string name="dlna_root">Média</string>
+    <string name="dlna_empty">Tato složka neobsahuje přehratelná média ani podsložky.</string>
+    <string name="settings_page_dlna_hint">Multimediální servery DLNA a UPnP v místní síti</string>
+    <string name="dlna_view_hint">Vyberte způsob zobrazení médií.</string>
+    <string name="dlna_loading_more">Načítání dalších položek…</string>
+    <string name="dlna_page_failed">Další položky se nepodařilo načíst.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">Połącz z telewizorem</string>
+    <string name="companion_pair_phone">Sparuj telefon</string>
+    <string name="companion_tv_only_hint">Otwórz Companion na telefonie i zeskanuj kod QR. Ten telewizor odbiera połączenia i nie wyszukuje innych telewizorów.</string>
+    <string name="companion_role_required">Nieobsługiwana rola urządzenia. Zaktualizuj aplikację na obu urządzeniach i połącz telefon z telewizorem.</string>
+</resources>

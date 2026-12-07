@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">Sur votre serveur</string>
+    <string name="trailers_play">Bande-annonce</string>
+    <string name="trailers_cinema">Actuellement au cinéma</string>
+    <string name="trailers_upcoming">Prochainement</string>
+    <string name="trailers_movies">Films populaires</string>
+    <string name="trailers_series">Séries populaires</string>
+    <string name="trailers_empty">Aucune bande-annonce lisible trouvée.</string>
+    <string name="trailers_failed">Impossible de charger les bandes-annonces. Réessayez.</string>
+    <string name="trailers_unconfigured">Ajoutez votre propre clé API TMDB pour regarder les bandes-annonces.</string>
+    <string name="trailers_setup_hint">Avec votre propre clé TMDB.</string>
+    <string name="trailers_api_key">Clé TMDB ou jeton de lecture</string>
+    <string name="trailers_key_help">Créez une clé sur themoviedb.org/settings/api et collez-la ici ; aucune connexion à cette application n’est nécessaire.</string>
+    <string name="trailers_connect">Vérifier et enregistrer</string>
+    <string name="trailers_disconnect">Supprimer la clé API</string>
+    <string name="trailers_connected">Accès TMDB configuré</string>
+    <string name="trailers_key_invalid">TMDB a refusé cette clé. Vérifiez-la et réessayez.</string>
+    <string name="trailers_settings">Paramètres des bandes-annonces</string>
+    <string name="trailers_enable">Activer les bandes-annonces</string>
+    <string name="trailers_language">Langue préférée des bandes-annonces</string>
+    <string name="trailers_auto">Langue de l’appareil</string>
+    <string name="trailers_retry">Réessayer</string>
+    <string name="trailers_back">Retour</string>
+    <string name="trailers_partial_failure">Impossible de vérifier les bandes-annonces de certains titres. Les résultats disponibles sont affichés.</string>
+    <string name="trailers_empty_filtered">Aucun titre ne correspond au filtre sélectionné.</string>
+    <string name="trailers_empty_title">TMDB ne dispose d’aucune bande-annonce YouTube lisible pour ce titre.</string>
+    <string name="trailers_rate_limited">TMDB limite actuellement les requêtes.</string>
+    <string name="trailers_retry_seconds">Réessayez dans %1$d s.</string>
+    <string name="trailers_not_found">Ce titre n’est plus disponible sur TMDB.</string>
+    <string name="trailers_service_unavailable">TMDB est temporairement indisponible.</string>
+    <string name="trailers_view_landscape">Paysage</string>
+    <string name="trailers_view_poster">Affiches</string>
+    <string name="trailers_view_list">Liste</string>
+    <string name="trailers_sort_default">Ordre TMDB</string>
+    <string name="trailers_sort_date">Date de sortie</string>
+    <string name="trailers_filter_official">Officielles uniquement</string>
+    <string name="trailers_filter_trailers">Bandes-annonces uniquement</string>
+    <string name="trailers_filter_teasers">Teasers uniquement</string>
+</resources>

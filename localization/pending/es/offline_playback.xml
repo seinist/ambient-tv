@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">Comprobando conexión</string>
+    <string name="offline_playback_checking_message">Preparando reproducción…</string>
+    <string name="offline_playback_locked">Fuente no disponible</string>
+    <string name="offline_playback_auth">Vuelve a iniciar sesión en %1$s.</string>
+    <string name="offline_playback_login">Iniciar sesión</string>
+    <string name="offline_playback_unavailable">%1$s no está disponible en este momento.</string>
+</resources>

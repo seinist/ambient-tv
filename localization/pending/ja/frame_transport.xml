@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Zero-Copy を優先（実験的）</string>
+    <string name="frame_transport_hint">再生を開始すると適用されます。端末が対応していれば、自動モードでは Vulkan により SDR 動画と SVP を GPU 上に保持します（Zero-Copy）。対応する Vulkan RGB 処理は最大 4K まで利用できます。非対応形式、CPU フィルター、CPU デインターレースには Copy-back を使用し、シェーダーフィルターは GPU で実行します。明示的な選択は SVP の転送設定を上書きします。SVP には独自の解像度制限があります。</string>
+    <string name="frame_transport_active_resident">GPU 上に保持されたデコーダーとフィルターのフレーム</string>
+    <string name="frame_transport_active_copy">現在のフレーム転送：Copy-back</string>
+    <string name="frame_transport_svp_override">フレーム転送は出力設定で選択します。</string>
+    <string name="frame_transport_vlc_hint">VLC は利用可能な場合に対応するハードウェアバッファ経路を使用します。Copy-back はその経路を無効にします。ネイティブ HDR 出力と非対応形式は互換性のある経路を維持します。</string>
+    <string name="frame_transport_media3_gpu">Media3：GPU サーフェス初期化済み。フレーム転送はプレーヤーが管理します。</string>
+    <string name="frame_transport_media3_auto">Media3：自動サーフェス転送。手動 Copy-back 切り替えはありません。</string>
+    <string name="frame_transport_gpu_denoise">ノイズ低減 · GPU / CPU フォールバック</string>
+    <string name="frame_transport_rgb_chroma_idle">この経路では画像が RGB で届くため、色差のスケーリングとフィルターは効果がありません。輝度フィルターは GPU 上で直接実行されます。</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">จดจำสำหรับช่องนี้แล้ว</string>
+    <string name="channel_renderer_default">ค่าเริ่มต้นทั่วทั้งแอป: %1$s</string>
+    <string name="channel_renderer_saved">บันทึกสำหรับช่องนี้แล้ว: %1$s</string>
+    <string name="channel_renderer_live_preset">ค่าที่ตั้งไว้สำหรับทีวีสด: %1$s</string>
+    <string name="channel_renderer_video_preset">ค่าที่ตั้งไว้สำหรับวิดีโอทั่วไปตามความกว้าง: %1$s</string>
+    <string name="channel_renderer_manual">การเลือกด้วยตนเอง: %1$s</string>
+    <string name="channel_renderer_recovery">ทางเลือกสำรองหลังเกิดข้อผิดพลาดในการเล่น: %1$s</string>
+    <string name="channel_renderer_dv">การป้องกัน Dolby Vision: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV ไม่พร้อมใช้งาน ตัวเรนเดอร์ที่ใช้งานอยู่: %1$s</string>
+</resources>

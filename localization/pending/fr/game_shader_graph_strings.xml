@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">Ce filtre nécessite une sortie Vulkan native. L’image originale est affichée tant qu’elle n’est pas active.</string>
+    <string name="game_shader_hdr_guided">Reconstruction expérimentale guidée par le HDR. Les couleurs HDR originales restent une référence distincte ; ce modèle n’a pas été entraîné nativement en HDR.</string>
+    <string name="game_shader_pack_pixel_accurate">Mise à l’échelle précise au pixel</string>
+    <string name="game_shader_pack_pixel_art">Agrandissement du pixel art</string>
+    <string name="game_shader_pack_general">Agrandissement général et 3D</string>
+    <string name="game_shader_pack_neural">Agrandissement neuronal</string>
+    <string name="game_shader_pack_interpolation">Interpolation</string>
+    <string name="game_shader_pack_classic">Filtres de pixels classiques</string>
+    <string name="game_shader_pack_vulkan_only">Vulkan uniquement</string>
+    <string name="game_shader_pack_optional">Facultatif</string>
+    <string name="game_shader_pack_test_output">Tester la sortie Vulkan</string>
+    <string name="game_shader_pack_test_output_hint">Reprenez le jeu pour tester le filtre sélectionné avant d’activer la sortie plein écran.</string>
+    <string name="game_shader_pack_use_native">Utiliser la sortie Vulkan</string>
+    <string name="game_shader_pack_use_native_hint">Affiche le filtre natif vérifié en plein écran à la reprise de la lecture.</string>
+    <string name="game_shader_pack_native_unavailable">La sortie native est indisponible avec le filtre et les paramètres d’écran actuels.</string>
+</resources>

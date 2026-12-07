@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_scalefx">ScaleFX</string>
+    <string name="game_shader_scalefx_hint">Maakt curves en diagonalen in pixelart vloeiend; veeleisender</string>
+    <string name="game_shader_sabr">SABR v3</string>
+    <string name="game_shader_sabr_hint">Maakt diagonale randen vloeiend met behoud van pixelartdetails</string>
+    <string name="game_shader_xbr_lv2">xBR Level 2</string>
+    <string name="game_shader_xbr_lv2_hint">Maakt hoeken en diagonale lijnen in 2D-games vloeiend</string>
+    <string name="game_shader_xbrz">xBRZ Freescale</string>
+    <string name="game_shader_xbrz_hint">Fijne randverzachting bij elk beeldformaat</string>
+    <string name="game_shader_2xsal">2xSaL</string>
+    <string name="game_shader_2xsal_hint">Klassieke zachte schaling met gemengde pixelranden</string>
+    <string name="game_shader_super_2xsai">Super 2xSaI</string>
+    <string name="game_shader_super_2xsai_hint">Klassieke verzachting voor sprites en achtergronden met texturen</string>
+    <string name="game_shader_super_eagle">SuperEagle</string>
+    <string name="game_shader_super_eagle_hint">Afgeronde pixelranden voor een zachter 2D-beeld</string>
+    <string name="game_shader_scalehq2x">ScaleHQ 2x</string>
+    <string name="game_shader_scalehq2x_hint">Verzacht kleine pixelpatronen met behoud van duidelijke contouren</string>
+</resources>

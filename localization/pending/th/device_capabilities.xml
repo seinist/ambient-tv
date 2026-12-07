@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">ความสามารถของอุปกรณ์</string>
+    <string name="device_caps_hint">สิ่งที่อุปกรณ์นี้ทำได้สำหรับวิดีโอและเกม แอปจะซ่อนฟังก์ชันที่ไม่รองรับ โหมดอัตโนมัติจะเลือกเฉพาะสิ่งที่ทำงานได้บนอุปกรณ์นี้</string>
+    <string name="device_caps_checking">กำลังตรวจสอบ…</string>
+    <string name="device_caps_video">วิดีโอ</string>
+    <string name="device_caps_audio">เสียง</string>
+    <string name="device_caps_games">เกม</string>
+    <string name="device_caps_decoder_software">%1$s: ถอดรหัสด้วยซอฟต์แวร์เท่านั้น</string>
+    <string name="device_caps_decoder_hw">%1$s: ฮาร์ดแวร์, %2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s: ฮาร์ดแวร์, %2$s, 10 บิต</string>
+    <string name="device_caps_decoder_4k60">สูงสุด 4K ที่ 60 fps</string>
+    <string name="device_caps_decoder_4k">สูงสุด 4K (อุปกรณ์ไม่ได้ระบุ 60 fps)</string>
+    <string name="device_caps_decoder_below_4k">ต่ำกว่า 4K</string>
+    <string name="device_caps_dolby_vision">ตัวถอดรหัส Dolby Vision: %1$s</string>
+    <string name="device_caps_yes">มี</string>
+    <string name="device_caps_no">ไม่มี</string>
+    <string name="device_caps_display">จอภาพ: %1$s · สูงสุด %2$s Hz</string>
+    <string name="device_caps_no_hdr">ไม่มี HDR</string>
+    <string name="device_caps_vulkan_output">เอาต์พุต Vulkan (MPV): %1$s</string>
+    <string name="device_caps_available">พร้อมใช้งาน</string>
+    <string name="device_caps_unavailable">ไม่พร้อมใช้งาน</string>
+    <string name="device_caps_vulkan_decode_yes">การถอดรหัส Vulkan: พร้อมใช้งาน</string>
+    <string name="device_caps_vulkan_decode_no">การถอดรหัส Vulkan: อุปกรณ์ไม่รองรับ – ใช้ตัวถอดรหัสฮาร์ดแวร์แทน</string>
+    <string name="device_caps_zero_copy_yes">Zero-Copy กับ Vulkan: ทำได้</string>
+    <string name="device_caps_zero_copy_no">Zero-Copy กับ Vulkan: ทำไม่ได้ – ระบบจะคัดลอกเฟรม</string>
+    <string name="device_caps_vulkan_checking">กำลังตรวจสอบ Vulkan…</string>
+    <string name="device_caps_audio_live">ตรวจสอบใหม่ทุกครั้งที่เล่น เนื่องจากซาวด์บาร์หรือเครื่องรับอาจเปิดภายหลัง</string>
+    <string name="device_caps_abi64">อุปกรณ์ 64 บิต: ใช้คอร์ได้ทุกตัว</string>
+    <string name="device_caps_abi32">อุปกรณ์ 32 บิต: บางคอร์ไม่พร้อมใช้งาน</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">Vulkan %1$s สำหรับเกม: พร้อมใช้งาน</string>
+    <string name="device_caps_game_vulkan_no">Vulkan สำหรับเกม: ไม่พร้อมใช้งาน – เกมใช้ OpenGL ES</string>
+    <string name="device_caps_check_again">ตรวจสอบอีกครั้ง</string>
+</resources>

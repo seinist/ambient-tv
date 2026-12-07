@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">Требуется подключение</string>
+    <string name="offline_detail_connection_description">Подключитесь снова для воспроизведения и просмотра подробностей.</string>
+    <string name="offline_detail_retry">Повторить попытку</string>
+    <string name="offline_detail_checking">Проверка подключения…</string>
+    <string name="offline_detail_waking">Пробуждение…</string>
+    <string name="offline_detail_wake_description">Сервер находится в спящем режиме. Разбудите его для воспроизведения и просмотра подробностей.</string>
+</resources>

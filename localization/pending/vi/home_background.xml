@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Nền Trang chủ trên mọi màn hình</string>
+    <string name="settings_home_background_everywhere_hint">Hiển thị hiệu ứng Trang chủ phía sau các màn hình khác; tắt trong chế độ hiệu năng thấp.</string>
+    <string name="settings_focus_artwork_backdrop">Nền hình ảnh nội dung</string>
+    <string name="settings_focus_artwork_backdrop_hint">Hiển thị ảnh của tiêu đề đang chọn phía sau Trang chủ, thư viện và YouTube.</string>
+</resources>

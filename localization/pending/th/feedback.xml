@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">ปฏิเสธการเข้าถึง ตรวจสอบบัญชีและสิทธิ์ของคุณ</string>
+    <string name="feedback_connection_hint">ตรวจสอบเซิร์ฟเวอร์และการเชื่อมต่อเครือข่ายแล้วลองอีกครั้ง</string>
+    <string name="feedback_retry_hint">ไม่สามารถดำเนินการให้เสร็จสิ้น โปรดลองอีกครั้ง</string>
+    <string name="feedback_recording_failed">การดำเนินการบันทึกล้มเหลว</string>
+    <string name="feedback_live_load_failed">ไม่สามารถโหลดทีวีสดได้</string>
+    <string name="feedback_live_partial">ข้อมูลทีวีสดบางส่วนไม่พร้อมใช้งาน</string>
+    <string name="feedback_live_partial_hint">ยังคงเข้าถึงช่องและรายการบันทึกที่พร้อมใช้งานได้ รีเฟรชเพื่อลองเรียกข้อมูลที่ขาดหายไป</string>
+    <string name="feedback_source_removed">เซิร์ฟเวอร์นี้ไม่ได้รับการกำหนดค่าอีกต่อไป เลือกเซิร์ฟเวอร์อื่น</string>
+    <string name="feedback_folder_added">เพิ่มโฟลเดอร์แล้ว</string>
+    <string name="feedback_folder_updated">อัปเดตโฟลเดอร์แล้ว</string>
+    <string name="feedback_source_removed_success">นำแหล่งที่มาออกแล้ว</string>
+    <string name="feedback_server_added">เพิ่มเซิร์ฟเวอร์แล้ว</string>
+    <string name="feedback_server_removed">นำเซิร์ฟเวอร์ออกแล้ว</string>
+    <string name="feedback_settings_save_failed">ไม่สามารถบันทึกการตั้งค่าได้</string>
+    <string name="feedback_import_refresh_warning">นำเข้าการตั้งค่าแล้ว ไม่สามารถรีเฟรชบริการบางรายการได้ เปิดแอปอีกครั้งเพื่อใช้การเปลี่ยนแปลงทั้งหมด</string>
+    <string name="feedback_playback_command_failed">คำสั่งเล่นล้มเหลว</string>
+</resources>

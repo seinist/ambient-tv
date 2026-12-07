@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">热门曲目</string>
+    <string name="spotify_kind_album">专辑</string>
+    <string name="spotify_kind_playlist">播放列表</string>
+    <string name="spotify_kind_artist">艺人</string>
+    <string name="settings_fanart_api_key">fanart.tv API 密钥（可选）</string>
+    <string name="settings_fanart_api_key_hint">通过 fanart.tv 为 Spotify 艺人页面提供宽屏背景。可在 fanart.tv/get-an-api-key 获取免费密钥。没有密钥时使用服务器媒体库或模糊封面。</string>
+    <string name="diagnostics_share_network">在网络上共享</string>
+    <string name="diagnostics_share_title">下载日志</string>
+    <string name="diagnostics_share_hint">在同一网络中的手机或电脑上打开此地址（或扫描二维码）以下载日志。日志可在 10 分钟内下载，或在关闭此窗口前下载。</string>
+    <string name="diagnostics_share_stop">停止共享</string>
+    <string name="diagnostics_share_ready">可在家庭网络中下载日志。</string>
+    <string name="diagnostics_share_no_network">无 Wi-Fi/Ethernet 网络：无法共享日志。</string>
+    <plurals name="spotify_track_count">
+        <item quantity="other">%d 首曲目</item>
+    </plurals>
+</resources>

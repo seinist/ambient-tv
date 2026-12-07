@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">Verbinding controleren</string>
+    <string name="offline_playback_checking_message">Afspelen voorbereiden…</string>
+    <string name="offline_playback_locked">Bron niet beschikbaar</string>
+    <string name="offline_playback_auth">Meld je opnieuw aan bij %1$s.</string>
+    <string name="offline_playback_login">Aanmelden</string>
+    <string name="offline_playback_unavailable">%1$s is momenteel niet beschikbaar.</string>
+</resources>

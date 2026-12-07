@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">تم التذكّر لهذه القناة.</string>
+    <string name="channel_renderer_default">الإعداد الافتراضي العام: %1$s</string>
+    <string name="channel_renderer_saved">محفوظ لهذه القناة: %1$s</string>
+    <string name="channel_renderer_live_preset">الإعداد المسبق للتلفزيون المباشر: %1$s</string>
+    <string name="channel_renderer_video_preset">الإعداد المسبق العام حسب عرض الفيديو: %1$s</string>
+    <string name="channel_renderer_manual">الاختيار اليدوي: %1$s</string>
+    <string name="channel_renderer_recovery">البديل بعد خطأ في التشغيل: %1$s</string>
+    <string name="channel_renderer_dv">حماية Dolby Vision: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV غير متاح. محرّك العرض النشط: %1$s</string>
+</resources>

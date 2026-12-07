@@ -107,6 +107,7 @@ import com.ambient.tv.ui.player.TvPlayerSeekBar
 import com.ambient.tv.ui.player.rememberPlayerOsdController
 import com.ambient.tv.ui.common.TvChip
 import com.ambient.tv.ui.mobile.LocalHandheldUi
+import com.ambient.tv.util.localizedDatePattern
 import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.withFrameNanos
@@ -651,7 +652,7 @@ private fun WeatherMedia3MapContent(
                     Text(stringResource(R.string.weather_maps_width,
                         viewport.widthKilometres.roundToInt()), color = MaterialTheme.colorScheme.onSurface)
                     Text(stringResource(R.string.weather_player_manifest,
-                        DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm z", locale).withZone(zone)
+                        DateTimeFormatter.ofPattern(localizedDatePattern(locale, "ddMMyyyyHHmmz", "dd.MM.yyyy HH:mm z"), locale).withZone(zone)
                             .format(Instant.ofEpochMilli(series.fetchedAtMillis))), color = MaterialTheme.colorScheme.onSurface)
                     if ((initialCached && currentIndex == selected) || stale || sourceError != null) {
                         Text(stringResource(R.string.weather_maps_stored), color = MaterialTheme.colorScheme.onSurface)
@@ -673,7 +674,7 @@ private fun WeatherMedia3MapContent(
 private fun weatherPlayerFrameTime(frame: WeatherMapFrame, provider: WeatherMapProvider,
     zone: ZoneId, locale: Locale): String =
     if (provider.daily) frame.time
-    else DateTimeFormatter.ofPattern("dd.MM. HH:mm z", locale).withZone(zone)
+    else DateTimeFormatter.ofPattern(localizedDatePattern(locale, "ddMMHHmmz", "dd.MM. HH:mm z"), locale).withZone(zone)
         .format(Instant.ofEpochMilli(frame.epochMillis))
 
 private fun weatherPlayerShortTime(frame: WeatherMapFrame, provider: WeatherMapProvider,

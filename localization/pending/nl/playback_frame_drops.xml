@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">Verloren frames in de steekproef: %1$s van de verwachte frames</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · Doel %2$s</string>
+    <string name="player_frame_drop_measured_fps">Uitvoer %1$s FPS · Verloren %2$s</string>
+    <string name="player_frame_drop_history_title">Verloren frames · %1$d s</string>
+    <string name="player_frame_drop_history_estimated">Geschat</string>
+    <string name="player_frame_drop_history_now">Nu</string>
+    <string name="player_frame_drop_history_age">−%1$d s</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

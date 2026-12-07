@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · test</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · test</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · test</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">Opties</string>
+    <string name="game_info_diagnostics">Render- en HDR-details</string>
+    <string name="game_info_diagnostics_hint">Vulkan- en HDR-uitvoer controleren</string>
+    <string name="game_picture_effect">Extra effect</string>
+    <string name="game_picture_effect_hint">Wordt toegepast op het originele beeld vóór het filter, bijvoorbeeld een kleursignaal met Sharp Bilinear of een LCD-raster</string>
+    <string name="game_picture_effect_none">Geen</string>
+    <string name="game_picture_hdr_steps">Bij HDR10-invoer wordt ook de HDR-uitvoer van de core ingeschakeld. Test voor een echt HDR-signaal op de tv de native uitvoer via Info → Render- en HDR-details; anders wordt het beeld naar SDR omgezet.</string>
+    <string name="game_picture_integer_auto">Automatisch</string>
+    <string name="game_picture_integer_auto_hint">Alleen gehele schaalfactoren wanneer de rand klein blijft, zoals op 4K-schermen; anders vult het beeld het scherm</string>
+    <string name="game_picture_integer_off">Uit</string>
+    <string name="game_picture_integer_on">Altijd</string>
+    <string name="game_picture_scope_game_hint">Filter, sterkte, vorm en schaling gelden alleen voor deze game</string>
+    <string name="game_picture_sdr_to_hdr">SDR als HDR</string>
+    <string name="game_picture_sdr_to_hdr_hint">Voor alle games op HDR-tv’s; de game herstart. SDR-wit gebruikt de gekozen helderheid, net als SDR-video in HDR.</string>
+    <string name="game_picture_sdr_to_hdr_switch">Games uitvoeren in HDR10</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">Dit apparaat biedt geen HDR10-oppervlak voor OpenGL ES; het beeld blijft SDR.</string>
+    <string name="game_reset_confirm_hint">Voortgang sinds de laatste opslag wordt bewaard voor herstel.</string>
+    <string name="game_reset_confirm_title">Deze game opnieuw beginnen?</string>
+    <string name="game_shader_recommended">Geschikt voor dit systeem</string>
+    <string name="game_touch_companion">Telefooncontroller</string>
+    <string name="games_bios_import">Firmware toevoegen</string>
+    <string name="games_bios_import_hint">Open de map met BIOS-bestanden en kies ‘Gamegegevens importeren’. Bestanden worden automatisch gecontroleerd.</string>
+    <string name="games_bios_remove">Selecteren om te verwijderen</string>
+    <string name="games_remove_confirm">%1$s verwijderen?</string>
+</resources>

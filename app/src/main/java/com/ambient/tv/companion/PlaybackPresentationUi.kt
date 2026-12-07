@@ -132,7 +132,7 @@ internal fun PlaybackStatusSection(indicator: PlaybackIndicator?) {
         Text(stringResource(R.string.playback_status_on_device, playbackPhaseLabel(indicator.phase), indicator.device),
             color = if (indicator.phase == "error") MaterialTheme.colorScheme.error else com.ambient.tv.ui.theme.LocalPlaybackAccent.current.text, style = MaterialTheme.typography.bodyMedium)
         frame.subtitle.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
-        if (frame.isLive) Text("LIVE", style = MaterialTheme.typography.labelMedium)
+        if (frame.isLive) Text(stringResource(R.string.youtube_live_badge), style = MaterialTheme.typography.labelMedium)
         else if (frame.duration > 0) {
             Text("${playbackTime(frame.position)} / ${playbackTime(frame.duration)}", style = MaterialTheme.typography.bodySmall)
             com.ambient.tv.ui.common.PlaybackStatusBar(

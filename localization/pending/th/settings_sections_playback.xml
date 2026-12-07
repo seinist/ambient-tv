@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">การเลื่อนตำแหน่งการเล่น</string>
+    <string name="settings_playback_section_pause">หลังหยุดชั่วคราว</string>
+    <string name="settings_playback_section_resume">เล่นต่อ</string>
+    <string name="settings_playback_scope_global">ใช้กับการเล่นทั้งหมด</string>
+    <string name="settings_playback_scope_defaults">ค่าเริ่มต้นทั่วทั้งแอป</string>
+    <string name="settings_playback_scope_current">การเล่นปัจจุบัน</string>
+    <string name="settings_playback_scope_remember">จดจำการเปลี่ยนแปลงสำหรับ: %1$s</string>
+    <string name="settings_playback_scope_live_width">ใช้กับทีวีสดที่ความกว้างของแหล่งสื่อที่เลือก</string>
+    <string name="settings_playback_section_controls">การควบคุม</string>
+    <string name="settings_playback_section_streaming">การสตรีมและบัฟเฟอร์</string>
+    <string name="settings_playback_section_renderer">ตัวเรนเดอร์และเอาต์พุต</string>
+    <string name="settings_playback_section_device_profile">อุปกรณ์และโปรไฟล์</string>
+    <string name="settings_playback_section_profile_scope">โปรไฟล์และขอบเขต</string>
+    <string name="settings_playback_section_audio_output">เอาต์พุตและช่องเสียง</string>
+    <string name="settings_playback_section_audio_sync">การซิงค์</string>
+    <string name="settings_playback_section_audio_formats">รูปแบบและความเข้ากันได้</string>
+    <string name="settings_playback_section_audio_mix">ช่องเสียงและการผสมเสียง</string>
+    <string name="settings_playback_section_audio_dynamics">ระดับเสียงและช่วงไดนามิก</string>
+    <string name="settings_playback_section_profile_actions">การดำเนินการกับโปรไฟล์</string>
+    <string name="settings_playback_profile_type">ประเภทโปรไฟล์</string>
+    <string name="settings_playback_timeshift_size">ขนาดบัฟเฟอร์</string>
+    <string name="settings_playback_live_functions">ฟังก์ชันทีวีสด</string>
+</resources>

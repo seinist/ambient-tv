@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">Memorie pentru imagini</string>
+    <string name="settings_image_cache_hint">Spațiu în memorie pentru coperte. O valoare mai mare păstrează mai multe imagini încărcate la derularea înapoi.</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">Automat (%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">Valorile foarte mari pot face aplicația instabilă pe televizoarele mai slabe.</string>
+    <string name="settings_image_cache_usage">În uz: %1$d din %2$d MB</string>
+    <string name="settings_card_images_1080">Coperte în 1080p</string>
+    <string name="settings_card_images_1080_hint">Pe ecranele 4K păstrează în memorie de până la patru ori mai multe coperte. Copertele devin puțin mai neclare.</string>
+</resources>

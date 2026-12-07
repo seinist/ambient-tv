@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">Zakończ grę</string>
+    <string name="game_rewind">Cofnij</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f s</string>
+    <string name="game_rewind_hold">Przytrzymaj, aby cofać</string>
+    <string name="game_rewind_timeline_live">Teraz</string>
+    <string name="game_rewind_timeline_back">%1$.1f s wstecz</string>
+    <string name="game_reset_failed">Nie można ponownie uruchomić gry</string>
+    <string name="game_netplay_synchronizing">Synchronizowanie stanu gry…</string>
+</resources>

@@ -69,6 +69,17 @@ class GuideOptionsTest {
         assertEquals('A', guideIndexLetter(" Äpfel"))
         assertEquals('#', guideIndexLetter("3sat"))
     }
+    @Test fun internationalNamesGetNativeContiguousBuckets() {
+        val channels = listOf(
+            channel("k1", "한국방송"), channel("r", "Россия 1"), channel("k2", "MBC"), channel("k3", "환경TV"),
+            channel("j1", "テレビ東京"), channel("e", "Ελληνική"), channel("j2", "ちゃんねる"), channel("k4", "하나"),
+        )
+        val sorted = guideChannels(channels, emptyMap(), 5000, GuideOptions(sort = GuideSort.NAME))
+        val letters = sorted.map { guideIndexLetter(it.name) }
+        assertEquals(listOf('M', 'Ε', 'Р', 'た', 'た', 'ㅎ', 'ㅎ', 'ㅎ'), letters)
+        // Every bucket is one run, so a rail jump lands on all of its channels.
+        assertEquals(letters.distinct().size, letters.zipWithNext().count { (a, b) -> a != b } + 1)
+    }
     @Test fun sourceIdentitySurvivesGrouping() {
         val rows = listOf(channel("a"), channel("b").copy(sourceId = "other"))
         val events = listOf(event("1", "a"), event("2", "b")).groupBy { it.channelUuid }

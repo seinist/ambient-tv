@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">Door TVHeadend gemelde HbbTV-apps kunnen worden geopend zonder eerst de tv-stream te starten. Sommige apps vereisen nog een uitzendkanaal: gebruik indien nodig Zender bekijken en de HbbTV-bediening in de speler.</string>
+    <string name="tvh_hbbtv_browse_empty">Geen HbbTV-apps gemeld voor deze zenders. Controleer de TVHeadend-metagegevens en vernieuw.</string>
+    <string name="tvh_hbbtv_watch_channel">Zender bekijken</string>
+    <string name="settings_tvh_htsp_port">HTSP-poort (HbbTV-detectie)</string>
+</resources>

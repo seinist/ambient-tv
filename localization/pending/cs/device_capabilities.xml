@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">Možnosti zařízení</string>
+    <string name="device_caps_hint">Co toto zařízení zvládá u videa a her. Aplikace skrývá nepodporované funkce; automatický režim vybírá pouze funkční možnosti.</string>
+    <string name="device_caps_checking">Kontrola…</string>
+    <string name="device_caps_video">Video</string>
+    <string name="device_caps_audio">Zvuk</string>
+    <string name="device_caps_games">Hry</string>
+    <string name="device_caps_decoder_software">%1$s: pouze softwarové dekódování</string>
+    <string name="device_caps_decoder_hw">%1$s: hardwarové, %2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s: hardwarové, %2$s, 10 bitů</string>
+    <string name="device_caps_decoder_4k60">až 4K při 60 fps</string>
+    <string name="device_caps_decoder_4k">až 4K (zařízení nedeklaruje 60 fps)</string>
+    <string name="device_caps_decoder_below_4k">méně než 4K</string>
+    <string name="device_caps_dolby_vision">Dekodér Dolby Vision: %1$s</string>
+    <string name="device_caps_yes">přítomen</string>
+    <string name="device_caps_no">nepřítomen</string>
+    <string name="device_caps_display">Obrazovka: %1$s · až %2$s Hz</string>
+    <string name="device_caps_no_hdr">bez HDR</string>
+    <string name="device_caps_vulkan_output">Výstup Vulkan (MPV): %1$s</string>
+    <string name="device_caps_available">dostupné</string>
+    <string name="device_caps_unavailable">nedostupné</string>
+    <string name="device_caps_vulkan_decode_yes">Dekódování Vulkan: dostupné</string>
+    <string name="device_caps_vulkan_decode_no">Dekódování Vulkan: zařízení nepodporuje – přebírá hardwarový dekodér</string>
+    <string name="device_caps_zero_copy_yes">Zero-Copy s Vulkanem: možné</string>
+    <string name="device_caps_zero_copy_no">Zero-Copy s Vulkanem: nemožné – snímky se kopírují</string>
+    <string name="device_caps_vulkan_checking">Kontrola Vulkanu…</string>
+    <string name="device_caps_audio_live">Kontroluje se při každém přehrávání, protože soundbar nebo receiver lze zapnout později.</string>
+    <string name="device_caps_abi64">64bitové zařízení: všechna jádra možná</string>
+    <string name="device_caps_abi32">32bitové zařízení: některá jádra nejsou dostupná</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">Vulkan %1$s pro hry: dostupné</string>
+    <string name="device_caps_game_vulkan_no">Vulkan pro hry: nedostupné – hry používají OpenGL ES</string>
+    <string name="device_caps_check_again">Zkontrolovat znovu</string>
+</resources>

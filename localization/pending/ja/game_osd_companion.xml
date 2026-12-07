@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_gamepad_osd_title">テレビのゲームメニュー</string>
+    <string name="companion_gamepad_busy">お待ちください…</string>
+    <string name="companion_gamepad_background">続行するにはテレビで Ambient TV を開いてください。</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">ذاكرة الصور</string>
+    <string name="settings_image_cache_hint">مساحة في الذاكرة لصور الأغلفة. زيادة المساحة تُبقي المزيد من الصور محمّلة عند التمرير للخلف.</string>
+    <string name="settings_image_cache_mb">%1$d ميغابايت</string>
+    <string name="settings_image_cache_auto">تلقائي (%1$d ميغابايت)</string>
+    <string name="settings_image_cache_large_warning">قد تجعل القيم الكبيرة جدًا التطبيق غير مستقر على أجهزة التلفزيون الأضعف.</string>
+    <string name="settings_image_cache_usage">قيد الاستخدام: %1$d من أصل %2$d ميغابايت</string>
+    <string name="settings_card_images_1080">صور الأغلفة بدقة 1080p</string>
+    <string name="settings_card_images_1080_hint">يحتفظ على شاشات 4K بما يصل إلى أربعة أضعاف الأغلفة في الذاكرة. تصبح الأغلفة أقل وضوحًا قليلًا.</string>
+</resources>

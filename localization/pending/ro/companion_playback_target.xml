@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">Unde dorești să redai?</string>
+    <string name="companion_play_on">Redă pe %1$s · Conectat</string>
+    <string name="companion_reconnect_play">%1$s · Reconectează și redă</string>
+    <string name="companion_starting_on">Se pornește redarea pe %1$s…</string>
+    <string name="companion_playing_on">Redare pe %1$s</string>
+    <string name="companion_start_failed">Televizorul nu a putut porni redarea. Verifică conexiunea și dacă această sursă este configurată pe televizor. Încearcă din nou sau redă pe acest telefon.</string>
+    <string name="companion_target_start_timeout">Televizorul nu a confirmat redarea. Înainte de a încerca din nou, verifică dacă televizorul afișează un dialog de confirmare sau o eroare de redare.</string>
+    <string name="companion_source_phone_only">Acest conținut este disponibil doar pe acest telefon.</string>
+    <string name="companion_paired">%1$s · Asociat</string>
+    <string name="companion_mute">Dezactivează sunetul</string>
+    <string name="companion_unmute">Restabilește volumul</string>
+    <string name="companion_target_source_missing">Această sursă media nu este disponibilă pe televizor. Configureaz-o acolo sau redă pe acest telefon.</string>
+    <string name="companion_choose_device">Alege dispozitivul de redare</string>
+    <string name="companion_play_here">Redă pe acest telefon</string>
+</resources>

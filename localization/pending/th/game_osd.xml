@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">จบเกม</string>
+    <string name="game_rewind">ย้อนกลับ</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f วินาที</string>
+    <string name="game_rewind_hold">กดค้างเพื่อย้อนกลับ</string>
+    <string name="game_rewind_timeline_live">ตอนนี้</string>
+    <string name="game_rewind_timeline_back">%1$.1f วินาทีก่อน</string>
+    <string name="game_reset_failed">ไม่สามารถเริ่มเกมใหม่ได้</string>
+    <string name="game_netplay_synchronizing">กำลังซิงค์สถานะเกม…</string>
+</resources>

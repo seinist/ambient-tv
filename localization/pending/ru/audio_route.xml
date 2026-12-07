@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">Динамик</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">Наушники</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">Цифровой (оптический)</string>
+    <string name="audio_output_kind_other">Выход</string>
+    <string name="audio_route_bitstream_on">Bitstream разрешён</string>
+    <string name="audio_route_bitstream_planned">Bitstream запланирован</string>
+    <string name="audio_route_pcm_planned">PCM запланирован</string>
+    <string name="audio_route_pcm_capacity">PCM до %1$d каналов</string>
+    <string name="audio_route_bitstream_off">Bitstream отключён</string>
+    <string name="audio_route_forced">(%1$s принудительно)</string>
+    <string name="audio_route_output">Маршрут и план вывода</string>
+    <string name="audio_route_stereo_mix_hint">План вывода PCM ограничивает многоканальный звук стереоформатом.</string>
+    <string name="notice_audio_eac3_conversion">Медиасервер преобразует выбранную звуковую дорожку в E-AC3 5.1. Видео не перекодируется.</string>
+    <string name="audio_route_output_plan">План вывода</string>
+    <string name="audio_route_bitstream_unconfirmed">Запланировано (не подтверждено)</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">この変換には MPV が必要です。ここでは PCM のみ、またはメディアサーバーを選択してください。</string>
+    <string name="audio_vlc_pcm_limit_fallback">VLC はこの出力を 5.1 に制限できません。ステレオなら制限を守れます。</string>
+    <string name="audio_pcm_channels">PCM チャンネル</string>
+    <string name="audio_pcm_channels_hint">変換された音声専用です。直接出力には適用されません。</string>
+    <string name="audio_channel_mix">チャンネルミックス / ダウンミックス</string>
+    <string name="audio_ac3_no_route">利用できません。出力が形式に対応している必要があります。</string>
+    <string name="audio_ac3_no_passthrough">直接出力が必要です。音声出力を自動に設定してください。</string>
+    <string name="audio_ac3_multichannel_pcm">マルチチャンネル音声は変更されません。変換はステレオに適用されます。</string>
+    <string name="audio_ac3_no_encoder">インストール済みのプレーヤーでは AC3 トランスコードを利用できません。</string>
+</resources>

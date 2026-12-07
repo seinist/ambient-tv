@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">Felvétel lejátszása</string>
+    <string name="live_recording_playback_failed">A felvétel folytatódik. Felvétel közbeni lejátszás nem érhető el. MPEG-TS és felvétellejátszási jogosultság szükséges.</string>
+    <string name="live_recording_seek_failed">Nem sikerült tekerni a felvételben.</string>
+    <string name="tvh_recording_started">Felvétel elindult</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Ilustracje kontrolerów</string>
+    <string name="input_controller_artwork_credit">Ilustracje kontrolerów autorstwa Kierana McClunga.</string>
+    <string name="input_controller_artwork_details">Źródło, zmiany i licencja</string>
+    <string name="input_controller_artwork_modifications">Oryginalne ścieżki SVG przekształcono na wektory Androida z przyciętymi marginesami, zachowanymi proporcjami i kolorami motywu.</string>
+</resources>

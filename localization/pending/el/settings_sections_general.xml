@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general_design">Σχεδιασμός και χρώματα</string>
+    <string name="settings_section_general_display_size">Μέγεθος και άκρα οθόνης</string>
+    <string name="settings_section_general_app_start">Εκκίνηση εφαρμογής</string>
+    <string name="settings_section_general_performance">Απόδοση</string>
+    <string name="settings_section_general_artwork">Εικόνες και φωτισμός</string>
+    <string name="settings_section_general_background_video">Βίντεο φόντου</string>
+    <string name="settings_section_general_activation">Χρόνος εκκίνησης</string>
+    <string name="settings_section_general_motif_quality">Σκηνή και ποιότητα</string>
+    <string name="settings_section_general_clock_date">Ρολόι και ημερομηνία</string>
+    <string name="settings_section_general_brightness">Φωτεινότητα</string>
+    <string name="settings_section_general_clock_display">Εμφάνιση και μορφή</string>
+    <string name="settings_section_general_playback">Κατά την αναπαραγωγή</string>
+    <string name="settings_section_general_subtitle_selection">Αυτόματη επιλογή</string>
+    <string name="settings_section_general_subtitle_languages">Γλώσσες</string>
+    <string name="settings_section_general_subtitle_look">Εμφάνιση</string>
+    <string name="settings_section_general_subtitle_online">Διαδικτυακοί υπότιτλοι</string>
+    <string name="settings_section_general_skipping">Παράλειψη</string>
+    <string name="settings_section_general_next_title">Επόμενος τίτλος</string>
+    <string name="settings_section_general_autoplay">Αυτόματη αναπαραγωγή</string>
+    <string name="settings_section_general_sleep">Αναστολή και τερματισμός</string>
+    <string name="settings_section_general_slideshow">Προβολή διαφανειών</string>
+    <string name="settings_section_general_photo_order">Επιλογή και σειρά</string>
+    <string name="settings_section_general_overlays">Πληροφορίες στην οθόνη</string>
+    <string name="settings_section_general_presets">Προεπιλογές και μεταβάσεις</string>
+    <string name="settings_section_general_quality_output">Ποιότητα και έξοδος</string>
+    <string name="settings_section_general_home_sources">Περιεχόμενο και πηγές</string>
+    <string name="settings_section_general_history">Ιστορικό</string>
+    <string name="settings_section_general_export">Εξαγωγή ρυθμίσεων</string>
+    <string name="settings_section_general_restore">Επαναφορά ρυθμίσεων</string>
+    <string name="settings_section_general_app_updates">Εφαρμογή και ενημερώσεις</string>
+    <string name="settings_section_general_notifications_display">Εμφάνιση ειδοποιήσεων</string>
+    <string name="settings_section_general_connection">Λογαριασμός και σύνδεση</string>
+    <string name="settings_section_general_trailer_behavior">Αναπαραγωγή και γλώσσα</string>
+    <string name="settings_section_general_sound_general">Γενικά</string>
+    <string name="settings_section_general_sound_event">Προσαρμογή ανά συμβάν</string>
+    <string name="settings_section_general_transfer">Εισαγωγή και εξαγωγή</string>
+    <string name="settings_section_general_renderer">Πρόγραμμα αναπαραγωγής και προφίλ</string>
+    <string name="settings_section_general_display">Οθόνη και ρυθμός ανανέωσης</string>
+    <string name="settings_section_general_audio_language">Γλώσσα ήχου</string>
+    <string name="settings_section_general_preset_filter">Επιλογή προεπιλογής</string>
+</resources>

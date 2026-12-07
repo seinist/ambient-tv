@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Vzhled ovladače</string>
+    <string name="input_device_model_hint">Upravte obrázek a popisky tlačítek pro %1$s.</string>
+    <string name="input_device_model_auto">Automaticky: %1$s</string>
+    <string name="input_device_model_generic">Univerzální ovladač</string>
+    <string name="input_device_model_xbox">Rodina Xbox</string>
+    <string name="input_device_model_playstation">Rodina PlayStation</string>
+    <string name="input_device_model_nintendo">Rodina Nintendo</string>
+    <string name="input_device_phone_offline">Spárováno · offline</string>
+    <string name="input_device_phone_connected">Připojeno</string>
+    <string name="input_device_phone_active">Aktivní · hráč %1$d</string>
+    <string name="input_device_connect_phone">Připojit telefon</string>
+    <string name="input_device_no_controller">Pro přiřazení tlačítek připojte zařízení nebo spárujte telefon.</string>
+    <string name="input_device_touch_available">Není připojeno žádné externí zařízení.</string>
+</resources>

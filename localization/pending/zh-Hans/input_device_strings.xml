@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">手柄外观</string>
+    <string name="input_device_model_hint">调整 %1$s 的图片和按钮标签。</string>
+    <string name="input_device_model_auto">自动：%1$s</string>
+    <string name="input_device_model_generic">通用手柄</string>
+    <string name="input_device_model_xbox">Xbox 系列</string>
+    <string name="input_device_model_playstation">PlayStation 系列</string>
+    <string name="input_device_model_nintendo">Nintendo 系列</string>
+    <string name="input_device_phone_offline">已配对 · 离线</string>
+    <string name="input_device_phone_connected">已连接</string>
+    <string name="input_device_phone_active">已激活 · 玩家 %1$d</string>
+    <string name="input_device_connect_phone">连接手机</string>
+    <string name="input_device_no_controller">连接设备或配对手机以分配按键。</string>
+    <string name="input_device_touch_available">未连接外部设备。</string>
+</resources>

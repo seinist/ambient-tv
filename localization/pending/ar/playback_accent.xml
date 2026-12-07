@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">استئناف عند %1$s</string>
+    <string name="settings_accent_pair_hint">يجمع كل إعداد مسبق لونًا رئيسيًا ولونًا للتشغيل؛ يتيح الخيار المخصص اختيار كليهما.</string>
+    <string name="settings_primary_accent">اللون الرئيسي</string>
+    <string name="settings_playback_accent">لون التشغيل</string>
+    <string name="settings_primary_accent_hint">يُستخدم للإجراءات والخيارات المحددة وهوية التطبيق.</string>
+    <string name="settings_playback_accent_hint">يُستخدم لحالة التشغيل وتقدمه. لا يغيّر تبديل اللون الرئيسي هذا الاختيار.</string>
+    <string name="settings_choose_primary_accent">اختيار اللون الرئيسي</string>
+    <string name="settings_choose_playback_accent">اختيار لون التشغيل</string>
+    <string name="settings_artwork_playback_accent_hint">تبقى درجات ألوان الصور خاصة بالعنوان. في المواضع الأخرى تُستخدم الألوان الذهبية للإجراءات والزرقاء للتشغيل.</string>
+    <string name="settings_accent_single_hint">لون واحد للإجراءات والتحديد وحالة التشغيل وتقدمه.</string>
+    <string name="settings_dual_accent">لون تشغيل منفصل</string>
+    <string name="settings_dual_accent_hint">استخدم لونًا ثانيًا لحالة التشغيل وتقدمه. عند الإيقاف يُستخدم اللون الرئيسي لكل شيء.</string>
+    <string name="settings_accent_style">نمط التمييز</string>
+    <string name="settings_accent_style_satin">ساتان</string>
+    <string name="settings_accent_style_glass">زجاج</string>
+    <string name="settings_accent_style_glow">توهج</string>
+    <string name="settings_accent_style_pearl">لؤلؤ</string>
+    <string name="settings_accent_style_ceramic">سيراميك</string>
+    <string name="settings_accent_style_chrome">معدن</string>
+    <string name="settings_accent_style_facet">أوجه متعددة</string>
+    <string name="settings_accent_style_light">مسطح</string>
+    <string name="settings_accent_style_smoke">زجاج مدخن</string>
+    <string name="settings_accent_style_lacquer">طلاء لامع</string>
+    <string name="settings_accent_style_guilloche">زخرفة غيوشيه</string>
+    <string name="settings_accent_style_velvet">مخمل</string>
+    <string name="settings_accent_style_filigree">زخرفة سلكية</string>
+    <string name="settings_accent_style_anodized">مؤكسد أنوديًا</string>
+</resources>

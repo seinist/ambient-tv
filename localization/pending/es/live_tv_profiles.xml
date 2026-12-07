@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">TV en directo · Audio y vídeo por ancho</string>
+    <string name="live_profiles_hint">Valores predeterminados independientes para canales en directo según el ancho de origen; se aplican al iniciar el siguiente canal.</string>
+    <string name="live_profiles_resolution">Ancho de origen · cualquier altura</string>
+    <string name="live_profiles_section">Ajustes</string>
+    <string name="live_profiles_edit_renderer">Ajustes del renderizador que se editarán</string>
+    <string name="live_profiles_inherited">Sin preajuste de TV en directo: se usa el preajuste normal para este ancho o los valores globales predeterminados.</string>
+    <string name="live_profiles_active">Hay un preajuste de TV en directo independiente guardado para este ancho.</string>
+    <string name="live_profiles_reset">Usar el preajuste normal para este ancho</string>
+</resources>

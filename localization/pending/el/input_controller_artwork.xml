@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Εικονογραφήσεις χειριστηρίων</string>
+    <string name="input_controller_artwork_credit">Εικονογραφήσεις χειριστηρίων από τον Kieran McClung.</string>
+    <string name="input_controller_artwork_details">Πηγή, αλλαγές και άδεια</string>
+    <string name="input_controller_artwork_modifications">Οι αρχικές διαδρομές SVG μετατράπηκαν σε διανύσματα Android με περικομμένα περιθώρια, διατηρημένες αναλογίες και χρώματα θέματος.</string>
+</resources>

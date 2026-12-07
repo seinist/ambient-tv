@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">Perangkat dan jaringan</string>
+    <string name="settings_network_devices">Ponsel dan TV</string>
+    <string name="settings_network_receiver">Penerima UPnP</string>
+    <string name="settings_network_wake">Server dan Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">Alamat MAC dan pengaturan bangun; memilih profil akan mengganti server aktif.</string>
+    <string name="settings_network_link">Pengaturan jaringan</string>
+    <string name="settings_network_routes">Gunakan WireGuard untuk sistem ini</string>
+    <string name="settings_network_wake_now">Bangunkan sekarang</string>
+    <string name="settings_network_receiver_name">Nama yang terlihat di jaringan</string>
+    <string name="settings_network_receiver_running">Penerimaan media aktif. Aplikasi di jaringan Anda dapat menemukan perangkat ini.</string>
+    <string name="settings_network_receiver_stopped">Penerimaan media tidak aktif. Aktifkan dan izinkan akses jaringan lokal.</string>
+    <string name="settings_network_dlna_hint">Server DLNA yang ditemukan. Jika Wake-on-LAN aktif, server yang tidur akan dibangunkan.</string>
+    <string name="settings_network_receiving">Pemutaran saat ini: %1$s</string>
+    <string name="settings_network_receiver_save_hint">Perubahan penerimaan media langsung berlaku. Pilih Simpan untuk menerapkan nama perangkat.</string>
+    <string name="settings_wake_group_services">Layanan: %1$s</string>
+    <string name="settings_wake_mac_conflict">Alamat MAC berbeda disimpan untuk server ini: %1$s. Masukkan alamat yang benar atau gunakan alamat pertama untuk semua layanan.</string>
+    <string name="settings_wake_apply_mac">Gunakan %1$s untuk semua layanan</string>
+    <string name="settings_wake_profiles">Profil server aktif</string>
+    <string name="settings_wake_empty">Belum ada server yang dikonfigurasi.</string>
+    <string name="settings_wake_nas_details">%1$s: detail Wake-on-LAN</string>
+    <string name="unreachable_retrying">Memeriksa…</string>
+    <string name="tvh_unreachable_no_wake">TVHeadend tidak merespons. Wake-on-LAN belum dikonfigurasi – nyalakan server dan coba lagi.</string>
+    <string name="tvh_unreachable_wake_failed">TVHeadend tidak merespons bahkan setelah upaya membangunkan. Pastikan server menyala dan terhubung ke jaringan.</string>
+    <string name="player_server_unreachable_rechecking">Server tidak dapat dijangkau – memeriksa kembali…</string>
+</resources>

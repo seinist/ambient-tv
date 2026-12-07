@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">Přímý průchod (passthrough)</string>
+    <string name="audio_profile_hdmi">HDMI (TV nebo receiver)</string>
+    <string name="audio_profile_reason_hdmi">Zvuk z tohoto zařízení vystupuje přes HDMI. Android nerozlišuje připojený televizor a receiver, proto se profil HDMI vztahuje na oba. Formáty a kanály vždy závisí na připojeném zařízení.</string>
+    <string name="audio_profile_reason_arc">Zvuk směřuje do soundbaru nebo receiveru přes HDMI ARC nebo eARC. Formáty a kanály závisejí na tomto zařízení.</string>
+    <string name="audio_profile_reason_speaker">Zvuk se přehrává z reproduktorů televizoru.</string>
+    <string name="audio_profile_reason_personal">Zvuk směřuje do sluchátek nebo přes Bluetooth.</string>
+    <string name="audio_profile_reason_mixed">Použije se profil TV. Formáty a kanály závisejí na aktuálním výstupu.</string>
+    <string name="audio_unsupported">Nepodporovaný zvuk</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">Multimediální server</string>
+    <string name="audio_unsupported_hint">Pro zvuk, který výstup nedokáže přehrát přímo.</string>
+</resources>

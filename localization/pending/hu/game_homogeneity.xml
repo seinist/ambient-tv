@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · teszt</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · teszt</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · teszt</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">Beállítások</string>
+    <string name="game_info_diagnostics">Renderelő és HDR részletei</string>
+    <string name="game_info_diagnostics_hint">Vulkan és HDR-kimenet ellenőrzése</string>
+    <string name="game_picture_effect">További effektus</string>
+    <string name="game_picture_effect_hint">Az eredeti képre kerül a szűrő előtt, például színjel Sharp Bilinear szűrővel vagy LCD-rács</string>
+    <string name="game_picture_effect_none">Nincs</string>
+    <string name="game_picture_hdr_steps">HDR10 bemenetnél a mag saját HDR-kimenete is bekapcsol. Valódi HDR-jelhez teszteld a natív kimenetet az Információ → Renderelő és HDR részletei alatt; enélkül a kép SDR-re lesz leképezve.</string>
+    <string name="game_picture_integer_auto">Automatikus</string>
+    <string name="game_picture_integer_auto_hint">Egész számú méretezés csak kis képszegélynél, például 4K kijelzőn; egyébként a kép kitölti a képernyőt</string>
+    <string name="game_picture_integer_off">Ki</string>
+    <string name="game_picture_integer_on">Mindig</string>
+    <string name="game_picture_scope_game_hint">A szűrő, erősség, forma és méretezés csak erre a játékra érvényes</string>
+    <string name="game_picture_sdr_to_hdr">SDR HDR-ként</string>
+    <string name="game_picture_sdr_to_hdr_hint">Minden játékhoz HDR-tévéken; a játék újraindul. Az SDR-fehér a kiválasztott fényerőt használja, mint az SDR-videó HDR-ben.</string>
+    <string name="game_picture_sdr_to_hdr_switch">Játékok megjelenítése HDR10-ben</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">Az eszköz nem kínál HDR10-felületet az OpenGL ES számára; a kép SDR marad.</string>
+    <string name="game_reset_confirm_hint">Az utolsó mentés óta elért haladás helyreállításhoz megmarad.</string>
+    <string name="game_reset_confirm_title">Újrakezded ezt a játékot?</string>
+    <string name="game_shader_recommended">Illik ehhez a rendszerhez</string>
+    <string name="game_touch_companion">Telefonos vezérlő</string>
+    <string name="games_bios_import">Firmware hozzáadása</string>
+    <string name="games_bios_import_hint">Nyisd meg a BIOS-fájlokat tartalmazó mappát, és válaszd a „Játékadatok importálása” lehetőséget. A fájlok ellenőrzése automatikus.</string>
+    <string name="games_bios_remove">Kiválasztás eltávolításhoz</string>
+    <string name="games_remove_confirm">Eltávolítod: %1$s?</string>
+</resources>

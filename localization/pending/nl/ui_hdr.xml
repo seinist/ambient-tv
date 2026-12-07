@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hdr_conversion_experiment">HDR-conversie van het systeem (experimenteel)</string>
+    <string name="hdr_conversion_experiment_bypass">Omzeilen voor deze weergave</string>
+    <string name="hdr_conversion_experiment_failed">Het overschrijven van de HDR-conversie van het systeem is mislukt. Zie HDR-diagnose.</string>
+    <string name="hdr_conversion_experiment_hint">HDR aanvragen voor de huidige weergave. De oorspronkelijke instelling wordt hersteld wanneer het afspelen wordt gesloten.</string>
+    <string name="sdr_hdr_reason_android">SDR naar HDR vereist Android 14 of nieuwer.</string>
+    <string name="sdr_hdr_reason_auto">SDR naar HDR vereist de HDR-oppervlakmodus Automatisch.</string>
+    <string name="sdr_hdr_reason_brightness">SDR naar HDR: helderheidsgegevens van het scherm ontbreken of zijn onvoldoende.</string>
+    <string name="sdr_hdr_reason_budget">SDR naar HDR: OpenGL ondersteunt hier maximaal 1080p bij 60 fps.</string>
+    <string name="sdr_hdr_reason_display">SDR naar HDR: HDR10-ondersteuning is niet bevestigd voor de huidige schermmodus.</string>
+    <string name="sdr_hdr_reason_filters">SDR naar HDR: actieve verwerking of kleurprofielen zijn niet compatibel met de conversie.</string>
+    <string name="sdr_hdr_reason_output">SDR naar HDR: MPV vereist Vulkan; VLC vereist Android/OpenGL-uitvoer.</string>
+    <string name="sdr_hdr_reason_path">SDR naar HDR: niet beschikbaar voor deze bron of uitvoer, of uitgeschakeld na een fout.</string>
+    <string name="sdr_hdr_reason_reduced">SDR naar HDR is niet beschikbaar zolang beperkte video-effecten actief zijn.</string>
+    <string name="sdr_hdr_reason_source">SDR naar HDR: de invoer is HDR of niet bevestigd als compatibele SDR.</string>
+    <string name="sdr_hdr_reason_swapchain">SDR naar HDR: Vulkan-uitvoer ondersteunt geen HDR10.</string>
+    <string name="sdr_hdr_reason_waiting">SDR naar HDR: wachten op een gekoppelde video-uitvoer en herkende bron.</string>
+    <string name="sdr_hdr_reason_wide_color">SDR naar HDR: het scherm meldt geen breed kleurengamma.</string>
+    <string name="sdr_to_hdr_restore_failed">Het afspelen van video is gestopt omdat de oorspronkelijke kleuruitvoer niet kon worden hersteld.</string>
+    <string name="settings_projectm_resolution_sdr_hint">Hoger is scherper, maar vraagt veel meer GPU-kracht; Zuinig beperkt dit tot 720p.</string>
+    <string name="settings_sdr_to_hdr">SDR-video naar HDR</string>
+    <string name="settings_sdr_to_hdr_active">SDR naar HDR: conversie actief; werkelijke HDR-modus van het scherm onbekend</string>
+    <string name="settings_sdr_to_hdr_failed">SDR naar HDR: uitgeschakeld na een fout</string>
+    <string name="settings_sdr_to_hdr_hint">Toont geschikte SDR-video helderder op een HDR-tv. Tot Full HD, niet met Dolby Vision.</string>
+    <string name="settings_sdr_to_hdr_nits">Doelhelderheid SDR→HDR</string>
+    <string name="settings_sdr_to_hdr_nits_hint">Automatisch, of 300–600 nits. De tv begrenst de helderheid.</string>
+    <string name="settings_sdr_to_hdr_off">SDR naar HDR: uit</string>
+    <string name="settings_sdr_to_hdr_unavailable">SDR naar HDR: niet beschikbaar voor deze weergave</string>
+    <string name="settings_sdr_to_hdr_waiting">SDR naar HDR: voorbereiden</string>
+    <string name="settings_ui_hdr">HDR-interface</string>
+    <string name="settings_ui_hdr_auto">Automatisch</string>
+    <string name="settings_ui_hdr_default">Interface: SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">Interface: SDR. De HDR-interface is alleen beschikbaar met ‘Interfaceresolutie: Systeemstandaard’. De video-uitvoer blijft daar los van.</string>
+    <string name="settings_ui_hdr_failed">Interface: HDR uitgeschakeld na een fout</string>
+    <string name="settings_ui_hdr_force">Altijd HDR</string>
+    <string name="settings_ui_hdr_hint">Automatisch stemt de interface af op HDR-weergave. Altijd HDR gebruikt HDR op ondersteunde schermen; Altijd SDR schakelt HDR voor de interface uit.</string>
+    <string name="settings_ui_hdr_requested">Interface: HDR aangevraagd</string>
+    <string name="settings_ui_hdr_requested_reported">Interface: HDR aangevraagd · gemelde schermmarge %1$.2f× · UI-versterking %2$.2f× (HDMI niet geverifieerd)</string>
+    <string name="settings_ui_hdr_requested_unknown">Interface: HDR aangevraagd · schermmarge onbekend</string>
+    <string name="settings_ui_hdr_sdr">Altijd SDR</string>
+</resources>

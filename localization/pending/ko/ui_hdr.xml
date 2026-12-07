@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hdr_conversion_experiment">시스템 HDR 변환(실험적)</string>
+    <string name="hdr_conversion_experiment_bypass">이번 재생에서 우회</string>
+    <string name="hdr_conversion_experiment_failed">시스템 HDR 변환 재정의에 실패했습니다. HDR 진단을 확인하세요.</string>
+    <string name="hdr_conversion_experiment_hint">현재 재생에 HDR을 요청합니다. 재생을 닫으면 원래 설정이 복원됩니다.</string>
+    <string name="sdr_hdr_reason_android">SDR→HDR 변환에는 Android 14 이상이 필요합니다.</string>
+    <string name="sdr_hdr_reason_auto">SDR→HDR 변환에는 자동 HDR 서피스 모드가 필요합니다.</string>
+    <string name="sdr_hdr_reason_brightness">SDR→HDR: 화면 밝기 정보가 없거나 충분하지 않습니다.</string>
+    <string name="sdr_hdr_reason_budget">SDR→HDR: 여기서 OpenGL은 최대 1080p 60fps까지 지원합니다.</string>
+    <string name="sdr_hdr_reason_display">SDR→HDR: 현재 화면 모드에서 HDR10 지원이 확인되지 않았습니다.</string>
+    <string name="sdr_hdr_reason_filters">SDR→HDR: 활성화된 처리 또는 색 프로필이 변환과 호환되지 않습니다.</string>
+    <string name="sdr_hdr_reason_output">SDR→HDR: MPV에는 Vulkan이, VLC에는 Android/OpenGL 출력이 필요합니다.</string>
+    <string name="sdr_hdr_reason_path">SDR→HDR: 이 소스 또는 출력에서 사용할 수 없거나 오류 후 사용 중지되었습니다.</string>
+    <string name="sdr_hdr_reason_reduced">동영상 효과 줄이기가 활성화된 동안에는 SDR→HDR 변환을 사용할 수 없습니다.</string>
+    <string name="sdr_hdr_reason_source">SDR→HDR: 입력이 HDR이거나 호환되는 SDR로 확인되지 않았습니다.</string>
+    <string name="sdr_hdr_reason_swapchain">SDR→HDR: Vulkan 출력이 HDR10을 지원하지 않습니다.</string>
+    <string name="sdr_hdr_reason_waiting">SDR→HDR: 연결된 동영상 출력과 식별된 소스를 기다리는 중입니다.</string>
+    <string name="sdr_hdr_reason_wide_color">SDR→HDR: 디스플레이가 넓은 색역을 보고하지 않습니다.</string>
+    <string name="sdr_to_hdr_restore_failed">원래 색 출력을 복원할 수 없어 동영상 재생이 중지되었습니다.</string>
+    <string name="settings_projectm_resolution_sdr_hint">높을수록 선명하지만 GPU 성능이 훨씬 많이 필요합니다. 성능이 낮으면 720p로 제한됩니다.</string>
+    <string name="settings_sdr_to_hdr">SDR 동영상을 HDR로</string>
+    <string name="settings_sdr_to_hdr_active">SDR→HDR: 변환 중, 실제 디스플레이 HDR 모드 알 수 없음</string>
+    <string name="settings_sdr_to_hdr_failed">SDR→HDR: 오류 후 사용 중지됨</string>
+    <string name="settings_sdr_to_hdr_hint">HDR TV에서 적합한 SDR 동영상을 더 밝게 표시합니다. Full HD까지 지원하며 Dolby Vision에는 적용되지 않습니다.</string>
+    <string name="settings_sdr_to_hdr_nits">SDR→HDR 목표 밝기</string>
+    <string name="settings_sdr_to_hdr_nits_hint">자동 또는 300~600니트. 밝기는 TV에 따라 제한됩니다.</string>
+    <string name="settings_sdr_to_hdr_off">SDR→HDR: 끄기</string>
+    <string name="settings_sdr_to_hdr_unavailable">SDR→HDR: 이번 재생에서 사용할 수 없음</string>
+    <string name="settings_sdr_to_hdr_waiting">SDR→HDR: 준비 중</string>
+    <string name="settings_ui_hdr">HDR 인터페이스</string>
+    <string name="settings_ui_hdr_auto">자동</string>
+    <string name="settings_ui_hdr_default">인터페이스: SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">인터페이스: SDR. HDR 인터페이스는 “인터페이스 해상도: 시스템 기본값”에서만 사용할 수 있습니다. 동영상 출력은 별개로 유지됩니다.</string>
+    <string name="settings_ui_hdr_failed">인터페이스: 오류 후 HDR 사용 중지됨</string>
+    <string name="settings_ui_hdr_force">항상 HDR</string>
+    <string name="settings_ui_hdr_hint">자동은 HDR 재생에 맞춰 인터페이스를 조정합니다. 항상 HDR은 지원되는 화면에서 HDR을 사용하고, 항상 SDR은 인터페이스 HDR을 끕니다.</string>
+    <string name="settings_ui_hdr_requested">인터페이스: HDR 요청됨</string>
+    <string name="settings_ui_hdr_requested_reported">인터페이스: HDR 요청됨 · 보고된 디스플레이 헤드룸 %1$.2f× · UI 게인 %2$.2f×(HDMI 미확인)</string>
+    <string name="settings_ui_hdr_requested_unknown">인터페이스: HDR 요청됨 · 디스플레이 헤드룸 알 수 없음</string>
+    <string name="settings_ui_hdr_sdr">항상 SDR</string>
+</resources>

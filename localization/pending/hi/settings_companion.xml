@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">डिवाइस पेयर करें, टीवी नियंत्रित करें, खाते और सेटिंग्स ट्रांसफ़र करें और कनेक्शन सेट करें।</string>
+    <string name="settings_companion_devices">डिवाइस और रिमोट कंट्रोल</string>
+    <string name="settings_companion_receiver">इस टीवी पर कनेक्शन की अनुमति दें</string>
+    <string name="settings_companion_receiver_hint">Ambient TV खुला होने पर पेयर किए गए डिवाइस कनेक्ट कर सकते हैं।</string>
+    <string name="settings_companion_transfer">खाते और सेटिंग्स ट्रांसफ़र करें</string>
+    <string name="settings_companion_transfer_hint">खाते, सेटिंग्स या मेनू की ध्वनियाँ भेजें; प्राप्त करने वाला डिवाइस इम्पोर्ट की पुष्टि करता है।</string>
+    <string name="settings_companion_network">उपलब्धता और नेटवर्क</string>
+    <string name="settings_companion_select_device">डिवाइस कनेक्शन: पेयर किया गया डिवाइस चुनें। यहाँ ‘कनेक्शन सहेजें’ से बदलाव लागू करें।</string>
+</resources>

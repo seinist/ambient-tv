@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">Δυνατότητες συσκευής</string>
+    <string name="device_caps_hint">Τι μπορεί να κάνει αυτή η συσκευή με βίντεο και παιχνίδια. Η εφαρμογή αποκρύπτει μη υποστηριζόμενες λειτουργίες· το Αυτόματα επιλέγει μόνο ό,τι λειτουργεί εδώ.</string>
+    <string name="device_caps_checking">Έλεγχος…</string>
+    <string name="device_caps_video">Βίντεο</string>
+    <string name="device_caps_audio">Ήχος</string>
+    <string name="device_caps_games">Παιχνίδια</string>
+    <string name="device_caps_decoder_software">%1$s: αποκωδικοποίηση μόνο μέσω λογισμικού</string>
+    <string name="device_caps_decoder_hw">%1$s: υλικό, %2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s: υλικό, %2$s, 10 bit</string>
+    <string name="device_caps_decoder_4k60">έως 4K στα 60 fps</string>
+    <string name="device_caps_decoder_4k">έως 4K (η συσκευή δεν δηλώνει 60 fps)</string>
+    <string name="device_caps_decoder_below_4k">κάτω από 4K</string>
+    <string name="device_caps_dolby_vision">Αποκωδικοποιητής Dolby Vision: %1$s</string>
+    <string name="device_caps_yes">υπάρχει</string>
+    <string name="device_caps_no">δεν υπάρχει</string>
+    <string name="device_caps_display">Οθόνη: %1$s · έως %2$s Hz</string>
+    <string name="device_caps_no_hdr">χωρίς HDR</string>
+    <string name="device_caps_vulkan_output">Έξοδος Vulkan (MPV): %1$s</string>
+    <string name="device_caps_available">διαθέσιμο</string>
+    <string name="device_caps_unavailable">μη διαθέσιμο</string>
+    <string name="device_caps_vulkan_decode_yes">Αποκωδικοποίηση Vulkan: διαθέσιμη</string>
+    <string name="device_caps_vulkan_decode_no">Αποκωδικοποίηση Vulkan: δεν υποστηρίζεται από τη συσκευή – αναλαμβάνει ο αποκωδικοποιητής υλικού</string>
+    <string name="device_caps_zero_copy_yes">Zero-Copy με Vulkan: εφικτό</string>
+    <string name="device_caps_zero_copy_no">Zero-Copy με Vulkan: μη εφικτό – τα καρέ αντιγράφονται</string>
+    <string name="device_caps_vulkan_checking">Έλεγχος Vulkan…</string>
+    <string name="device_caps_audio_live">Ελέγχεται ξανά σε κάθε αναπαραγωγή, επειδή μια ηχομπάρα ή ένας δέκτης μπορεί να ενεργοποιηθεί αργότερα.</string>
+    <string name="device_caps_abi64">Συσκευή 64 bit: όλοι οι πυρήνες είναι εφικτοί</string>
+    <string name="device_caps_abi32">Συσκευή 32 bit: ορισμένοι πυρήνες δεν είναι διαθέσιμοι</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">Vulkan %1$s για παιχνίδια: διαθέσιμο</string>
+    <string name="device_caps_game_vulkan_no">Vulkan για παιχνίδια: μη διαθέσιμο – τα παιχνίδια χρησιμοποιούν OpenGL ES</string>
+    <string name="device_caps_check_again">Έλεγχος ξανά</string>
+</resources>

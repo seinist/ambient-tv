@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">Zařízení a síť</string>
+    <string name="settings_network_devices">Telefon a TV</string>
+    <string name="settings_network_receiver">Přijímač UPnP</string>
+    <string name="settings_network_wake">Servery a Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">Adresy MAC a nastavení probouzení; volba profilu změní aktivní server.</string>
+    <string name="settings_network_link">Nastavení sítě</string>
+    <string name="settings_network_routes">Používat WireGuard pro tyto systémy</string>
+    <string name="settings_network_wake_now">Probudit nyní</string>
+    <string name="settings_network_receiver_name">Název viditelný v síti</string>
+    <string name="settings_network_receiver_running">Příjem médií je aktivní. Aplikace ve vaší síti mohou toto zařízení najít.</string>
+    <string name="settings_network_receiver_stopped">Příjem médií není aktivní. Zapněte jej a povolte přístup k místní síti.</string>
+    <string name="settings_network_dlna_hint">Zjištěné servery DLNA. Při zapnutém Wake-on-LAN se spící servery probudí.</string>
+    <string name="settings_network_receiving">Aktuální přehrávání: %1$s</string>
+    <string name="settings_network_receiver_save_hint">Změny příjmu médií platí okamžitě. Výběrem Uložit použijete název zařízení.</string>
+    <string name="settings_wake_group_services">Služby: %1$s</string>
+    <string name="settings_wake_mac_conflict">Pro tento server jsou uloženy různé adresy MAC: %1$s. Zadejte správnou adresu nebo použijte první pro všechny služby.</string>
+    <string name="settings_wake_apply_mac">Použít %1$s pro všechny služby</string>
+    <string name="settings_wake_profiles">Aktivní profily serverů</string>
+    <string name="settings_wake_empty">Zatím nejsou nastaveny žádné servery.</string>
+    <string name="settings_wake_nas_details">%1$s: podrobnosti Wake-on-LAN</string>
+    <string name="unreachable_retrying">Kontrola…</string>
+    <string name="tvh_unreachable_no_wake">TVHeadend neodpovídá. Wake-on-LAN není nastaveno – zapněte server a zkuste to znovu.</string>
+    <string name="tvh_unreachable_wake_failed">TVHeadend neodpovídá ani po pokusu o probuzení. Zkontrolujte, zda je server zapnutý a připojený k síti.</string>
+    <string name="player_server_unreachable_rechecking">Server nedostupný – opakovaná kontrola…</string>
+</resources>

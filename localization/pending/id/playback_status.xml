@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_this_tv">TV ini</string>
+    <string name="playback_status_playing">Sedang diputar</string>
+    <string name="playback_status_paused">Dijeda</string>
+    <string name="playback_status_loading">Memuat…</string>
+    <string name="playback_status_error">Kesalahan pemutaran</string>
+    <string name="playback_status_idle">Tidak ada yang diputar</string>
+    <string name="playback_status_on_device">%1$s · %2$s</string>
+    <string name="playback_open">Buka pemutaran</string>
+</resources>

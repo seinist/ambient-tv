@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">Fotogramas perdidos en la muestra: %1$s de los esperados</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · Objetivo %2$s</string>
+    <string name="player_frame_drop_measured_fps">Salida %1$s FPS · Pérdidas %2$s</string>
+    <string name="player_frame_drop_history_title">Fotogramas perdidos · %1$d s</string>
+    <string name="player_frame_drop_history_estimated">Estimado</string>
+    <string name="player_frame_drop_history_now">Ahora</string>
+    <string name="player_frame_drop_history_age">−%1$d s</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

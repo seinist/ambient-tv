@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">已为此频道记住。</string>
+    <string name="channel_renderer_default">全局默认值：%1$s</string>
+    <string name="channel_renderer_saved">已为此频道保存：%1$s</string>
+    <string name="channel_renderer_live_preset">直播电视预设：%1$s</string>
+    <string name="channel_renderer_video_preset">通用视频宽度预设：%1$s</string>
+    <string name="channel_renderer_manual">手动选择：%1$s</string>
+    <string name="channel_renderer_recovery">播放错误后的备用选项：%1$s</string>
+    <string name="channel_renderer_dv">Dolby Vision 保护：%1$s</string>
+    <string name="channel_renderer_unavailable">MPV 不可用。当前渲染器：%1$s</string>
+</resources>

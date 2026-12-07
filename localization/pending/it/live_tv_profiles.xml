@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">TV in diretta · Audio e video per larghezza</string>
+    <string name="live_profiles_hint">Valori predefiniti distinti per i canali in diretta in base alla larghezza della sorgente; applicati al prossimo avvio di un canale.</string>
+    <string name="live_profiles_resolution">Larghezza sorgente · qualsiasi altezza</string>
+    <string name="live_profiles_section">Impostazioni</string>
+    <string name="live_profiles_edit_renderer">Impostazioni del renderer da modificare</string>
+    <string name="live_profiles_inherited">Nessuna preimpostazione TV in diretta: usa quella normale per questa larghezza o i valori globali predefiniti.</string>
+    <string name="live_profiles_active">È salvata una preimpostazione TV in diretta separata per questa larghezza.</string>
+    <string name="live_profiles_reset">Usa la preimpostazione normale per questa larghezza</string>
+</resources>

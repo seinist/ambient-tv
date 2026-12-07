@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">Sul tuo server</string>
+    <string name="trailers_play">Trailer</string>
+    <string name="trailers_cinema">Ora al cinema</string>
+    <string name="trailers_upcoming">Prossimamente</string>
+    <string name="trailers_movies">Film popolari</string>
+    <string name="trailers_series">Serie popolari</string>
+    <string name="trailers_empty">Nessun trailer riproducibile trovato.</string>
+    <string name="trailers_failed">Impossibile caricare i trailer. Riprova.</string>
+    <string name="trailers_unconfigured">Aggiungi la tua chiave API TMDB per guardare i trailer.</string>
+    <string name="trailers_setup_hint">Con la tua chiave TMDB.</string>
+    <string name="trailers_api_key">Chiave TMDB o token di lettura</string>
+    <string name="trailers_key_help">Crea una chiave su themoviedb.org/settings/api e incollala qui; non è necessario accedere a questa app.</string>
+    <string name="trailers_connect">Verifica e salva</string>
+    <string name="trailers_disconnect">Rimuovi chiave API</string>
+    <string name="trailers_connected">Accesso a TMDB configurato</string>
+    <string name="trailers_key_invalid">TMDB ha rifiutato questa chiave. Controllala e riprova.</string>
+    <string name="trailers_settings">Impostazioni trailer</string>
+    <string name="trailers_enable">Attiva trailer</string>
+    <string name="trailers_language">Lingua preferita dei trailer</string>
+    <string name="trailers_auto">Lingua del dispositivo</string>
+    <string name="trailers_retry">Riprova</string>
+    <string name="trailers_back">Indietro</string>
+    <string name="trailers_partial_failure">Impossibile verificare i trailer di alcuni titoli. Sono mostrati i risultati disponibili.</string>
+    <string name="trailers_empty_filtered">Nessun titolo corrisponde al filtro selezionato.</string>
+    <string name="trailers_empty_title">TMDB non dispone di un trailer YouTube riproducibile per questo titolo.</string>
+    <string name="trailers_rate_limited">TMDB sta limitando le richieste.</string>
+    <string name="trailers_retry_seconds">Riprova tra %1$d s.</string>
+    <string name="trailers_not_found">TMDB non dispone più di questo titolo.</string>
+    <string name="trailers_service_unavailable">TMDB non è temporaneamente disponibile.</string>
+    <string name="trailers_view_landscape">Orizzontale</string>
+    <string name="trailers_view_poster">Locandine</string>
+    <string name="trailers_view_list">Elenco</string>
+    <string name="trailers_sort_default">Ordine TMDB</string>
+    <string name="trailers_sort_date">Data di uscita</string>
+    <string name="trailers_filter_official">Solo ufficiali</string>
+    <string name="trailers_filter_trailers">Solo trailer</string>
+    <string name="trailers_filter_teasers">Solo teaser</string>
+</resources>

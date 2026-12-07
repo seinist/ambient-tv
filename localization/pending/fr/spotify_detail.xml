@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Titres populaires</string>
+    <string name="spotify_kind_album">Album</string>
+    <string name="spotify_kind_playlist">Liste de lecture</string>
+    <string name="spotify_kind_artist">Artiste</string>
+    <string name="settings_fanart_api_key">Clé API fanart.tv (facultative)</string>
+    <string name="settings_fanart_api_key_hint">Arrière-plans panoramiques pour les pages d’artistes Spotify, provenant de fanart.tv. Clé gratuite sur fanart.tv/get-an-api-key. Sans clé, la médiathèque du serveur ou la pochette floutée est utilisée.</string>
+    <string name="diagnostics_share_network">Partager sur le réseau</string>
+    <string name="diagnostics_share_title">Téléchargement du journal</string>
+    <string name="diagnostics_share_hint">Ouvrez cette adresse sur un téléphone ou un PC du même réseau (ou scannez le code) pour télécharger le journal. Il reste disponible pendant 10 minutes ou jusqu’à la fermeture de cette fenêtre.</string>
+    <string name="diagnostics_share_stop">Arrêter le partage</string>
+    <string name="diagnostics_share_ready">Le journal peut être téléchargé sur le réseau domestique.</string>
+    <string name="diagnostics_share_no_network">Pas de réseau Wi-Fi/Ethernet : le journal ne peut pas être partagé.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d titre</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">Zapamatováno pro tento kanál.</string>
+    <string name="channel_renderer_default">Globální výchozí hodnota: %1$s</string>
+    <string name="channel_renderer_saved">Uloženo pro tento kanál: %1$s</string>
+    <string name="channel_renderer_live_preset">Předvolba živé televize: %1$s</string>
+    <string name="channel_renderer_video_preset">Obecná předvolba podle šířky videa: %1$s</string>
+    <string name="channel_renderer_manual">Ruční výběr: %1$s</string>
+    <string name="channel_renderer_recovery">Náhradní nastavení po chybě přehrávání: %1$s</string>
+    <string name="channel_renderer_dv">Ochrana Dolby Vision: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV není dostupné. Aktivní vykreslovač: %1$s</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">Σέλας</string>
+    <string name="settings_home_hero_cinema">Κινηματογραφικό φως</string>
+    <string name="settings_home_hero_prism">Πρίσμα</string>
+    <string name="settings_home_hero_dusk">Λυκόφως</string>
+    <string name="settings_home_hero_ember">Χόβολη</string>
+    <string name="settings_home_hero_tide">Παλίρροια</string>
+    <string name="settings_home_hero_focus">Εστίαση</string>
+    <string name="settings_home_hero_moon">Σεληνόφως</string>
+    <string name="settings_home_hero_mist">Ομίχλη</string>
+    <string name="settings_home_hero_candle">Φως κεριού</string>
+    <string name="settings_home_hero_stardust">Αστρόσκονη</string>
+    <string name="settings_home_hero_projector">Προβολέας</string>
+    <string name="settings_home_hero_breath">Παλμός χρωμάτων</string>
+</resources>

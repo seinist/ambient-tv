@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">Phím điều hướng</string>
+    <string name="remote_tab_mouse">Chuột</string>
+    <string name="remote_tab_keyboard">Bàn phím</string>
+    <string name="remote_disconnected">TV đã ngắt kết nối</string>
+    <string name="remote_ready">Sẵn sàng điều khiển TV</string>
+    <string name="remote_waiting">Điều khiển chưa hoạt động</string>
+    <string name="remote_reconnect_hint">Kết nối lại với TV để tiếp tục điều khiển.</string>
+    <string name="remote_dpad_hint">Điều hướng bằng các phím mũi tên. Xác nhận bằng nút giữa.</string>
+    <string name="remote_up">Lên</string>
+    <string name="remote_down">Xuống</string>
+    <string name="remote_left">Trái</string>
+    <string name="remote_right">Phải</string>
+    <string name="remote_ok">OK · Chọn</string>
+    <string name="remote_click">Nhấp trên TV</string>
+    <string name="remote_mouse_hint">Di chuyển bằng một ngón tay\nChạm để nhấp\nCuộn bằng hai ngón tay</string>
+    <string name="remote_sensitivity">Độ nhạy</string>
+    <string name="remote_keyboard_hint">Trước tiên hãy chọn trường văn bản trên TV. Chèn sẽ gửi bản nháp; xóa và Enter tác động lên trường của TV.</string>
+    <string name="remote_rewind">Lùi 10 giây</string>
+    <string name="remote_forward">Tiến 10 giây</string>
+    <string name="remote_player_options">Thêm tùy chọn trình phát</string>
+    <string name="remote_tv_back">Quay lại trên TV</string>
+</resources>

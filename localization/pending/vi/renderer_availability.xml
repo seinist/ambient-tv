@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_renderer_dolby_vision_only_media3">Video Dolby Vision này yêu cầu Media3. Không thể chọn VLC hoặc MPV. Chế độ tự động cũng sử dụng Media3.</string>
+</resources>

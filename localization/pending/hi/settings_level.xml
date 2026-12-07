@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">दिखाई जाने वाली सेटिंग्स</string>
+    <string name="settings_level_simple">सरल</string>
+    <string name="settings_level_advanced">उन्नत</string>
+    <string name="settings_level_expert">विशेषज्ञ</string>
+</resources>

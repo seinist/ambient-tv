@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">Radyo</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">Müzik kitaplıkları</string>
+    <string name="car_audio_favorites">Favoriler</string>
+    <string name="car_audio_recent">Son çalınanlar</string>
+    <string name="car_audio_popular">Popüler</string>
+    <string name="car_audio_home">Ana ekran</string>
+    <string name="car_audio_liked">Beğenilen şarkılar</string>
+    <string name="car_audio_playlists">Çalma listeleri</string>
+    <string name="car_audio_albums">Albümler</string>
+    <string name="car_audio_artists">Sanatçılar</string>
+    <string name="car_audio_storage">DLNA ve dosyalar</string>
+    <string name="car_audio_more">Daha fazla…</string>
+    <string name="car_audio_all">Tüm istasyonlar</string>
+    <string name="car_audio_genres">Türler</string>
+    <string name="car_audio_countries">Ülkeler</string>
+    <string name="car_audio_languages">Diller</string>
+    <string name="car_audio_iptv_radio">IPTV radyo</string>
+    <string name="car_audio_tvh_radio">TVHeadend radyo</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">Ses</string>
+    <string name="car_audio_telegram_channels">Kanallar</string>
+</resources>

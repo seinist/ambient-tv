@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">Úvodní animace</string>
+    <string name="settings_intro_animation_hint">Při spuštění až 5 sekund ve vašich barvách. Připojování pokračuje na pozadí.</string>
+    <string name="settings_intro_off">Vypnuto</string>
+    <string name="settings_intro_bloom">Světelné pole</string>
+    <string name="settings_intro_horizon">Úsvit</string>
+    <string name="settings_intro_signature">Podpis</string>
+    <string name="settings_intro_prism">Hranol</string>
+    <string name="settings_intro_preview">Náhled</string>
+    <string name="intro_skip_hint">Pokračujte stisknutím libovolné klávesy</string>
+    <string name="intro_skip_touch_hint">Pokračujte klepnutím</string>
+</resources>

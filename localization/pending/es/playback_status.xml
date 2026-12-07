@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_this_tv">Este televisor</string>
+    <string name="playback_status_playing">Reproduciendo</string>
+    <string name="playback_status_paused">En pausa</string>
+    <string name="playback_status_loading">Cargando…</string>
+    <string name="playback_status_error">Error de reproducción</string>
+    <string name="playback_status_idle">Nada en reproducción</string>
+    <string name="playback_status_on_device">%1$s · %2$s</string>
+    <string name="playback_open">Abrir reproducción</string>
+</resources>

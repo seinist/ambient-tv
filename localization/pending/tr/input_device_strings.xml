@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Oyun kumandası görünümü</string>
+    <string name="input_device_model_hint">%1$s için görseli ve düğme etiketlerini ayarlayın.</string>
+    <string name="input_device_model_auto">Otomatik: %1$s</string>
+    <string name="input_device_model_generic">Genel oyun kumandası</string>
+    <string name="input_device_model_xbox">Xbox ailesi</string>
+    <string name="input_device_model_playstation">PlayStation ailesi</string>
+    <string name="input_device_model_nintendo">Nintendo ailesi</string>
+    <string name="input_device_phone_offline">Eşleştirildi · çevrimdışı</string>
+    <string name="input_device_phone_connected">Bağlı</string>
+    <string name="input_device_phone_active">Etkin · oyuncu %1$d</string>
+    <string name="input_device_connect_phone">Telefon bağla</string>
+    <string name="input_device_no_controller">Düğme atamak için bir cihaz bağlayın veya telefonu eşleştirin.</string>
+    <string name="input_device_touch_available">Harici cihaz bağlı değil.</string>
+</resources>

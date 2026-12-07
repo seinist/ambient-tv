@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">โหลด</string>
+    <string name="game_state_rename">เปลี่ยนชื่อ</string>
+    <string name="game_state_name">ชื่อ</string>
+    <string name="game_state_delete_title">ลบ “%1$s” หรือไม่</string>
+    <string name="game_state_working">กำลังอัปเดตสถานะที่บันทึก…</string>
+    <string name="game_state_kind_manual">ด้วยตนเอง</string>
+</resources>

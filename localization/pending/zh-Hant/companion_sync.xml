@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">傳輸資料</string>
+    <string name="sync_no_devices">尚無已配對的裝置。請先配對兩部裝置。</string>
+    <string name="sync_accounts">僅帳號與來源</string>
+    <string name="sync_all">設定 + 帳號與來源</string>
+    <string name="sync_sounds">僅選單音效</string>
+    <string name="sync_select_all">除了 WireGuard 以外的全部項目</string>
+    <string name="sync_select_none">取消全選</string>
+    <string name="sync_save_first">請先儲存待處理的設定。傳輸的是已儲存的組態。</string>
+    <string name="sync_waiting">正在等待接收裝置確認。</string>
+    <string name="sync_profiles_omitted">標題和影集的畫面設定檔過大，無法傳輸，已保留在此裝置；接收裝置保留自己的設定檔。</string>
+    <string name="sync_another">再次傳輸</string>
+</resources>

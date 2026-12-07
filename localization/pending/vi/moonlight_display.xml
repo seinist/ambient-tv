@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">Màn hình</string>
+    <string name="moonlight_display_refresh">Khớp tần số quét màn hình</string>
+    <string name="moonlight_display_output">Đầu ra màn hình vật lý</string>
+    <string name="moonlight_display_system">Mặc định hệ thống</string>
+    <string name="moonlight_display_stream">Tự động · độ phân giải luồng</string>
+    <string name="moonlight_display_full">Tự động · độ phân giải đầy đủ của màn hình</string>
+    <string name="moonlight_display_performance">Tự động · hiệu năng (tối đa 1080p)</string>
+    <string name="moonlight_display_double">Ưu tiên tần số quét gấp đôi</string>
+    <string name="moonlight_display_off">Tắt</string>
+    <string name="moonlight_display_on">Bật</string>
+    <string name="moonlight_display_unavailable">Chế độ đã lưu không khả dụng</string>
+    <string name="moonlight_display_hint">Áp dụng ở lần kết nối tiếp theo. Độ phân giải và tốc độ khung hình của luồng không đổi. Chế độ không được hỗ trợ dùng phương án dự phòng an toàn; cài đặt màn hình trước đó được khôi phục khi thoát.</string>
+    <string name="moonlight_display_switching">Đang điều chỉnh màn hình…</string>
+    <string name="moonlight_display_fallback">Chế độ màn hình yêu cầu không khả dụng; sử dụng đầu ra hiện tại.</string>
+    <string name="moonlight_display_actual">Đầu ra màn hình: %1$s</string>
+    <string name="moonlight_display_source">Yêu cầu luồng: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">Không xác định</string>
+</resources>

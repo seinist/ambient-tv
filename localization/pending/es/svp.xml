@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Rendimiento máximo</string>
+    <string name="image_svp_locked">Desactivado en el modo de bajo consumo. Se conserva tu elección.</string>
+    <string name="settings_svp_available">Suavizado de movimiento (SVP) disponible</string>
+    <string name="settings_svp_available_hint">Al desactivarlo se oculta en el reproductor. Al activarlo aún requiere el interruptor del reproductor y suficiente rendimiento.</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">方向パッド</string>
+    <string name="remote_tab_mouse">マウス</string>
+    <string name="remote_tab_keyboard">キーボード</string>
+    <string name="remote_disconnected">テレビが未接続</string>
+    <string name="remote_ready">テレビを操作できます</string>
+    <string name="remote_waiting">操作は無効です</string>
+    <string name="remote_reconnect_hint">テレビを操作し続けるには再接続してください。</string>
+    <string name="remote_dpad_hint">矢印キーで移動します。中央ボタンで確定します。</string>
+    <string name="remote_up">上</string>
+    <string name="remote_down">下</string>
+    <string name="remote_left">左</string>
+    <string name="remote_right">右</string>
+    <string name="remote_ok">OK · 選択</string>
+    <string name="remote_click">テレビ上でクリック</string>
+    <string name="remote_mouse_hint">1本の指で移動\nタップでクリック\n2本の指でスクロール</string>
+    <string name="remote_sensitivity">感度</string>
+    <string name="remote_keyboard_hint">最初にテレビのテキスト欄を選択してください。挿入は入力中のテキストを送信し、削除と Enter はテレビの入力欄に作用します。</string>
+    <string name="remote_rewind">10秒戻る</string>
+    <string name="remote_forward">10秒進む</string>
+    <string name="remote_player_options">その他のプレーヤー設定</string>
+    <string name="remote_tv_back">テレビで戻る</string>
+</resources>

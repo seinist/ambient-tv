@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hdr_conversion_experiment">Konversi HDR sistem (eksperimental)</string>
+    <string name="hdr_conversion_experiment_bypass">Lewati untuk pemutaran ini</string>
+    <string name="hdr_conversion_experiment_failed">Penggantian konversi HDR sistem gagal. Lihat diagnostik HDR.</string>
+    <string name="hdr_conversion_experiment_hint">Minta HDR untuk pemutaran saat ini. Pengaturan semula dipulihkan saat pemutaran ditutup.</string>
+    <string name="sdr_hdr_reason_android">SDR ke HDR memerlukan Android 14 atau yang lebih baru.</string>
+    <string name="sdr_hdr_reason_auto">SDR ke HDR memerlukan mode permukaan HDR Otomatis.</string>
+    <string name="sdr_hdr_reason_brightness">SDR ke HDR: informasi kecerahan layar tidak ada atau tidak memadai.</string>
+    <string name="sdr_hdr_reason_budget">SDR ke HDR: OpenGL di sini mendukung hingga 1080p pada 60 fps.</string>
+    <string name="sdr_hdr_reason_display">SDR ke HDR: dukungan HDR10 belum dipastikan untuk mode layar saat ini.</string>
+    <string name="sdr_hdr_reason_filters">SDR ke HDR: pemrosesan atau profil warna yang aktif tidak kompatibel dengan konversi.</string>
+    <string name="sdr_hdr_reason_output">SDR ke HDR: MPV memerlukan Vulkan; VLC memerlukan output Android/OpenGL.</string>
+    <string name="sdr_hdr_reason_path">SDR ke HDR: tidak tersedia untuk sumber atau output ini, atau dinonaktifkan setelah terjadi kesalahan.</string>
+    <string name="sdr_hdr_reason_reduced">SDR ke HDR tidak tersedia selama efek video yang dikurangi aktif.</string>
+    <string name="sdr_hdr_reason_source">SDR ke HDR: input berupa HDR atau belum dipastikan sebagai SDR yang kompatibel.</string>
+    <string name="sdr_hdr_reason_swapchain">SDR ke HDR: output Vulkan tidak mendukung HDR10.</string>
+    <string name="sdr_hdr_reason_waiting">SDR ke HDR: menunggu output video terpasang dan sumber teridentifikasi.</string>
+    <string name="sdr_hdr_reason_wide_color">SDR ke HDR: layar tidak melaporkan gamut warna yang luas.</string>
+    <string name="sdr_to_hdr_restore_failed">Pemutaran video dihentikan karena output warna semula tidak dapat dipulihkan.</string>
+    <string name="settings_projectm_resolution_sdr_hint">Makin tinggi makin tajam, tetapi memerlukan daya GPU jauh lebih besar; performa rendah membatasinya ke 720p.</string>
+    <string name="settings_sdr_to_hdr">Video SDR ke HDR</string>
+    <string name="settings_sdr_to_hdr_active">SDR ke HDR: konversi aktif; mode HDR layar fisik tidak diketahui</string>
+    <string name="settings_sdr_to_hdr_failed">SDR ke HDR: dinonaktifkan setelah terjadi kesalahan</string>
+    <string name="settings_sdr_to_hdr_hint">Menampilkan video SDR yang sesuai lebih terang di TV HDR. Hingga Full HD, tidak dengan Dolby Vision.</string>
+    <string name="settings_sdr_to_hdr_nits">Kecerahan target SDR→HDR</string>
+    <string name="settings_sdr_to_hdr_nits_hint">Otomatis, atau 300–600 nit. TV membatasi kecerahannya.</string>
+    <string name="settings_sdr_to_hdr_off">SDR ke HDR: nonaktif</string>
+    <string name="settings_sdr_to_hdr_unavailable">SDR ke HDR: tidak tersedia untuk pemutaran ini</string>
+    <string name="settings_sdr_to_hdr_waiting">SDR ke HDR: menyiapkan</string>
+    <string name="settings_ui_hdr">Antarmuka HDR</string>
+    <string name="settings_ui_hdr_auto">Otomatis</string>
+    <string name="settings_ui_hdr_default">Antarmuka: SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">Antarmuka: SDR. Antarmuka HDR hanya tersedia dengan “Resolusi antarmuka: Default sistem”. Output video tetap independen.</string>
+    <string name="settings_ui_hdr_failed">Antarmuka: HDR dinonaktifkan setelah terjadi kesalahan</string>
+    <string name="settings_ui_hdr_force">Selalu HDR</string>
+    <string name="settings_ui_hdr_hint">Otomatis menyesuaikan antarmuka dengan pemutaran HDR. Selalu HDR menggunakan HDR pada layar yang didukung; Selalu SDR menonaktifkan HDR antarmuka.</string>
+    <string name="settings_ui_hdr_requested">Antarmuka: HDR diminta</string>
+    <string name="settings_ui_hdr_requested_reported">Antarmuka: HDR diminta · headroom layar yang dilaporkan %1$.2f× · gain UI %2$.2f× (HDMI belum diverifikasi)</string>
+    <string name="settings_ui_hdr_requested_unknown">Antarmuka: HDR diminta · headroom layar tidak diketahui</string>
+    <string name="settings_ui_hdr_sdr">Selalu SDR</string>
+</resources>

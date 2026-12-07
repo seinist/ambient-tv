@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">기기 및 네트워크</string>
+    <string name="settings_network_devices">휴대전화 및 TV</string>
+    <string name="settings_network_receiver">UPnP 수신기</string>
+    <string name="settings_network_wake">서버 및 Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">MAC 주소 및 깨우기 설정입니다. 프로필을 선택하면 활성 서버가 변경됩니다.</string>
+    <string name="settings_network_link">네트워크 설정</string>
+    <string name="settings_network_routes">이 시스템에 WireGuard 사용</string>
+    <string name="settings_network_wake_now">지금 깨우기</string>
+    <string name="settings_network_receiver_name">네트워크에 표시되는 이름</string>
+    <string name="settings_network_receiver_running">미디어 수신이 활성화되었습니다. 네트워크의 앱이 이 기기를 찾을 수 있습니다.</string>
+    <string name="settings_network_receiver_stopped">미디어 수신이 비활성화되었습니다. 활성화하고 로컬 네트워크 접근을 허용하세요.</string>
+    <string name="settings_network_dlna_hint">검색된 DLNA 서버입니다. Wake-on-LAN이 활성화되면 절전 중인 서버를 깨웁니다.</string>
+    <string name="settings_network_receiving">현재 재생: %1$s</string>
+    <string name="settings_network_receiver_save_hint">미디어 수신 변경 사항은 즉시 적용됩니다. 기기 이름을 적용하려면 저장을 선택하세요.</string>
+    <string name="settings_wake_group_services">서비스: %1$s</string>
+    <string name="settings_wake_mac_conflict">이 서버에 서로 다른 MAC 주소가 저장되어 있습니다: %1$s. 올바른 주소를 입력하거나 모든 서비스에 첫 번째 주소를 사용하세요.</string>
+    <string name="settings_wake_apply_mac">모든 서비스에 %1$s 사용</string>
+    <string name="settings_wake_profiles">활성 서버 프로필</string>
+    <string name="settings_wake_empty">아직 설정된 서버가 없습니다.</string>
+    <string name="settings_wake_nas_details">%1$s: Wake-on-LAN 세부 정보</string>
+    <string name="unreachable_retrying">확인 중…</string>
+    <string name="tvh_unreachable_no_wake">TVHeadend가 응답하지 않습니다. Wake-on-LAN이 설정되지 않았습니다. 서버를 켜고 다시 시도하세요.</string>
+    <string name="tvh_unreachable_wake_failed">깨우기 시도 후에도 TVHeadend가 응답하지 않습니다. 서버가 켜져 있고 네트워크에 연결되어 있는지 확인하세요.</string>
+    <string name="player_server_unreachable_rechecking">서버에 연결할 수 없음 – 다시 확인 중…</string>
+</resources>

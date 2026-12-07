@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">Difuzor</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">Căști</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">Digital (optic)</string>
+    <string name="audio_output_kind_other">Ieșire</string>
+    <string name="audio_route_bitstream_on">Bitstream permis</string>
+    <string name="audio_route_bitstream_planned">Bitstream planificat</string>
+    <string name="audio_route_pcm_planned">PCM planificat</string>
+    <string name="audio_route_pcm_capacity">PCM până la %1$d canale</string>
+    <string name="audio_route_bitstream_off">Bitstream dezactivat</string>
+    <string name="audio_route_forced">(%1$s forțat)</string>
+    <string name="audio_route_output">Rută și plan de ieșire</string>
+    <string name="audio_route_stereo_mix_hint">Planul de ieșire PCM limitează sunetul multicanal la stereo.</string>
+    <string name="notice_audio_eac3_conversion">Serverul multimedia convertește pista audio selectată în E-AC3 5.1. Videoclipul nu este recodificat.</string>
+    <string name="audio_route_output_plan">Plan de ieșire</string>
+    <string name="audio_route_bitstream_unconfirmed">Planificat (neconfirmat)</string>
+</resources>

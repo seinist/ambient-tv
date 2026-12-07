@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_gamepad_osd_title">Μενού παιχνιδιού στην TV</string>
+    <string name="companion_gamepad_busy">Περίμενε…</string>
+    <string name="companion_gamepad_background">Άνοιξε το Ambient TV στην τηλεόραση για να συνεχίσεις.</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">Nahoru</string>
+    <string name="input_artwork_down">Dolů</string>
+    <string name="input_artwork_left">Vlevo</string>
+    <string name="input_artwork_right">Vpravo</string>
+    <string name="input_artwork_space">Mezerník</string>
+    <string name="input_artwork_power">Napájení</string>
+    <string name="input_artwork_menu">Nabídka</string>
+    <string name="input_artwork_home">Domů</string>
+    <string name="input_artwork_back">Zpět</string>
+    <string name="input_artwork_play_pause">Přehrát/pozastavit</string>
+    <string name="input_artwork_red">Červená</string>
+    <string name="input_artwork_green">Zelená</string>
+    <string name="input_artwork_yellow">Žlutá</string>
+    <string name="input_artwork_blue">Modrá</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">تمرير الصوت المحيطي غير متاح</string>
+    <string name="fallback_audio_bitstream">لم يقبل المستقبل الصوت الأصلي؛ يجري التشغيل بصيغة PCM.</string>
+    <string name="fallback_audio_ac3_title">فشل تحويل Dolby</string>
+    <string name="fallback_audio_ac3">يُرسل الصوت بصيغة PCM متعددة القنوات بدلًا من ذلك.</string>
+    <string name="fallback_audio_stereo_title">تم تبديل الصوت إلى استريو</string>
+    <string name="fallback_audio_stereo">تعذر فتح الإخراج متعدد القنوات؛ يجري التشغيل بصوت استريو.</string>
+    <string name="fallback_audio_channels_title">تم ضبط عدد القنوات</string>
+    <string name="fallback_audio_channels">عدد القنوات المفروض غير ممكن هنا؛ تُتبع إعدادات الجهاز.</string>
+    <string name="fallback_video_route_title">تم تغيير مسار الصورة</string>
+    <string name="fallback_video_route">فشل مسار GPU المباشر؛ يُستخدم المسار المتوافق.</string>
+    <string name="fallback_vulkan_decode_title">فك الترميز عبر Vulkan غير متاح</string>
+    <string name="fallback_vulkan_decode">يتولى مفكك الترميز العتادي المهمة؛ تبقى جودة الصورة كما هي.</string>
+    <string name="fallback_vulkan_output_title">إخراج Vulkan غير متاح</string>
+    <string name="fallback_hdr_title">تم ضبط معالجة HDR</string>
+    <string name="fallback_hdr">مسار HDR المختار غير مناسب لهذه الشاشة؛ البديل نشط.</string>
+    <string name="fallback_svp_reduced_title">تم تقليل تنعيم الحركة</string>
+    <string name="fallback_svp_paused_title">تم إيقاف تنعيم الحركة مؤقتًا</string>
+    <string name="fallback_svp_paused">لم يستطع الجهاز مجاراة سرعة المعالجة؛ يجري التشغيل دون إطارات وسيطة.</string>
+    <string name="fallback_game_transport_title">نقل إطارات متوافق</string>
+    <string name="fallback_game_transport">لا تدعم هذه النواة المسار المباشر؛ يُستخدم نسخ الإطارات.</string>
+    <string name="fallback_game_vulkan_title">لم يبدأ Vulkan</string>
+    <string name="fallback_game_vulkan">تستمر اللعبة باستخدام OpenGL ES بدلًا منه.</string>
+</resources>

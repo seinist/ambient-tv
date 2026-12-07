@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general_design">डिज़ाइन और रंग</string>
+    <string name="settings_section_general_display_size">आकार और स्क्रीन के किनारे</string>
+    <string name="settings_section_general_app_start">ऐप की शुरुआत</string>
+    <string name="settings_section_general_performance">प्रदर्शन</string>
+    <string name="settings_section_general_artwork">चित्र और रोशनी</string>
+    <string name="settings_section_general_background_video">बैकग्राउंड वीडियो</string>
+    <string name="settings_section_general_activation">शुरू करने का समय</string>
+    <string name="settings_section_general_motif_quality">दृश्य और गुणवत्ता</string>
+    <string name="settings_section_general_clock_date">घड़ी और तारीख</string>
+    <string name="settings_section_general_brightness">चमक</string>
+    <string name="settings_section_general_clock_display">डिस्प्ले और प्रारूप</string>
+    <string name="settings_section_general_playback">प्लेबैक के दौरान</string>
+    <string name="settings_section_general_subtitle_selection">स्वचालित चयन</string>
+    <string name="settings_section_general_subtitle_languages">भाषाएँ</string>
+    <string name="settings_section_general_subtitle_look">दिखावट</string>
+    <string name="settings_section_general_subtitle_online">ऑनलाइन सबटाइटल</string>
+    <string name="settings_section_general_skipping">छोड़ना</string>
+    <string name="settings_section_general_next_title">अगला शीर्षक</string>
+    <string name="settings_section_general_autoplay">स्वचालित प्लेबैक</string>
+    <string name="settings_section_general_sleep">स्लीप और शटडाउन</string>
+    <string name="settings_section_general_slideshow">स्लाइडशो</string>
+    <string name="settings_section_general_photo_order">चयन और क्रम</string>
+    <string name="settings_section_general_overlays">स्क्रीन पर जानकारी</string>
+    <string name="settings_section_general_presets">प्रीसेट और ट्रांज़िशन</string>
+    <string name="settings_section_general_quality_output">गुणवत्ता और आउटपुट</string>
+    <string name="settings_section_general_home_sources">सामग्री और स्रोत</string>
+    <string name="settings_section_general_history">इतिहास</string>
+    <string name="settings_section_general_export">सेटिंग्स एक्सपोर्ट करें</string>
+    <string name="settings_section_general_restore">सेटिंग्स बहाल करें</string>
+    <string name="settings_section_general_app_updates">ऐप और अपडेट</string>
+    <string name="settings_section_general_notifications_display">सूचना प्रदर्शन</string>
+    <string name="settings_section_general_connection">खाता और कनेक्शन</string>
+    <string name="settings_section_general_trailer_behavior">प्लेबैक और भाषा</string>
+    <string name="settings_section_general_sound_general">सामान्य</string>
+    <string name="settings_section_general_sound_event">हर इवेंट के लिए समायोजन</string>
+    <string name="settings_section_general_transfer">इम्पोर्ट और एक्सपोर्ट</string>
+    <string name="settings_section_general_renderer">प्लेयर और प्रोफ़ाइल</string>
+    <string name="settings_section_general_display">डिस्प्ले और रीफ़्रेश दर</string>
+    <string name="settings_section_general_audio_language">ऑडियो भाषा</string>
+    <string name="settings_section_general_preset_filter">प्रीसेट चयन</string>
+</resources>

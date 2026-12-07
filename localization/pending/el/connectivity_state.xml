@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_waiting_for_vpn">Αναμονή για VPN</string>
+    <string name="notice_waiting_for_network">Αναμονή για δίκτυο</string>
+    <string name="notice_wake_cancelled">Η προσπάθεια αφύπνισης ακυρώθηκε</string>
+    <string name="notice_vpn_failed_reason">Αποτυχία σύνδεσης VPN: %1$s</string>
+</resources>

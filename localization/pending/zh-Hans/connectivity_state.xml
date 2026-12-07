@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_waiting_for_vpn">正在等待 VPN</string>
+    <string name="notice_waiting_for_network">正在等待网络</string>
+    <string name="notice_wake_cancelled">已取消唤醒尝试</string>
+    <string name="notice_vpn_failed_reason">VPN 连接失败：%1$s</string>
+</resources>

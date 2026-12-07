@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">เชื่อมต่อกับทีวี</string>
+    <string name="companion_pair_phone">จับคู่โทรศัพท์</string>
+    <string name="companion_tv_only_hint">เปิด Companion บนโทรศัพท์และสแกนรหัส QR ทีวีเครื่องนี้รับการเชื่อมต่อและไม่ค้นหาทีวีเครื่องอื่น</string>
+    <string name="companion_role_required">ไม่รองรับบทบาทของอุปกรณ์ อัปเดตแอปบนทั้งสองอุปกรณ์และเชื่อมต่อโทรศัพท์กับทีวี</string>
+</resources>

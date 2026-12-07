@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">Πού θέλεις να γίνει η αναπαραγωγή;</string>
+    <string name="companion_play_on">Αναπαραγωγή στο %1$s · Συνδεδεμένο</string>
+    <string name="companion_reconnect_play">%1$s · Επανασύνδεση και αναπαραγωγή</string>
+    <string name="companion_starting_on">Έναρξη αναπαραγωγής στο %1$s…</string>
+    <string name="companion_playing_on">Αναπαραγωγή στο %1$s</string>
+    <string name="companion_start_failed">Η τηλεόραση δεν μπόρεσε να ξεκινήσει την αναπαραγωγή. Έλεγξε τη σύνδεση και αν αυτή η πηγή έχει ρυθμιστεί στην τηλεόραση. Δοκίμασε ξανά ή κάνε αναπαραγωγή σε αυτό το τηλέφωνο.</string>
+    <string name="companion_target_start_timeout">Η τηλεόραση δεν επιβεβαίωσε την αναπαραγωγή. Έλεγξε αν υπάρχει παράθυρο επιβεβαίωσης ή σφάλμα αναπαραγωγής στην τηλεόραση πριν δοκιμάσεις ξανά.</string>
+    <string name="companion_source_phone_only">Αυτό το περιεχόμενο είναι διαθέσιμο μόνο σε αυτό το τηλέφωνο.</string>
+    <string name="companion_paired">%1$s · Συζευγμένο</string>
+    <string name="companion_mute">Σίγαση</string>
+    <string name="companion_unmute">Επαναφορά έντασης</string>
+    <string name="companion_target_source_missing">Αυτή η πηγή πολυμέσων δεν είναι διαθέσιμη στην τηλεόραση. Ρύθμισέ την εκεί ή κάνε αναπαραγωγή σε αυτό το τηλέφωνο.</string>
+    <string name="companion_choose_device">Επιλογή συσκευής αναπαραγωγής</string>
+    <string name="companion_play_here">Αναπαραγωγή σε αυτό το τηλέφωνο</string>
+</resources>

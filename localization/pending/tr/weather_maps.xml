@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_maps_access_denied">Sağlayıcı bu haritaya erişime izin vermiyor. Hava durumu ayarlarından başka bir sağlayıcı seçin veya daha sonra tekrar deneyin.</string>
+    <string name="weather_maps_base_missing">Temel harita kullanılamıyor. Hava durumu görüntüsü yine de gösteriliyor.</string>
+    <string name="weather_maps_choose_hint">Hava durumu ayarlarından bu harita için bir sağlayıcı seçin. Burada yalnızca seçtiğiniz sağlayıcı gösterilir.</string>
+    <string name="weather_maps_choose_provider">Harita sağlayıcısı</string>
+    <string name="weather_maps_coverage_missing">Radar kapsamı kontrol edilemedi. Boş bir alan kuru hava anlamına gelmeyebilir.</string>
+    <string name="weather_maps_daily_time">Günlük görüntü: %1$s (UTC)</string>
+    <string name="weather_maps_dwd_description">DWD radar yansıtıcılığı · Almanya ve yakın bölgeler · 5 dakikalık görüntüler. Kapsamda boşluklar olabilir.</string>
+    <string name="weather_maps_eumetsat_description">Küresel jeostatik kızılötesi kompozit · 3 saatlik görüntüler. Kutup bölgelerinde ve uydu kenarlarında boşluklar olabilir.</string>
+    <string name="weather_maps_frame_time">Görüntü: %1$s</string>
+    <string name="weather_maps_full_legend">Sağlayıcı renk göstergesi</string>
+    <string name="weather_maps_image_description">%2$s yakınındaki %1$s hava durumu haritası. İşaretçi, görünür alandaysa kayıtlı konumu gösterir.</string>
+    <string name="weather_maps_legend_samples">Radar yansıtıcılığı (dBZ) · seçili renk değerleri</string>
+    <string name="weather_maps_loading">Harita yükleniyor…</string>
+    <string name="weather_maps_nasa_description">NOAA-20 görünür renk günlük mozaiği (UTC). Günlük uydu görüntülerinde gece dahil boşluklar olabilir.</string>
+    <string name="weather_maps_network_disabled">Hava durumu devre dışı. Haritaları yüklemek için ayarlardan hava durumunu etkinleştirin.</string>
+    <string name="weather_maps_next">Sonra</string>
+    <string name="weather_maps_no_coverage">Bu sağlayıcının bu harita alanı için verisi yok. Haritayı kaydırın veya hava durumu ayarlarından başka bir sağlayıcı seçin.</string>
+    <string name="weather_maps_offline">İnternet bağlantısı yok. Kayıtlı görüntüler özgün zamanlarıyla görünür kalır. Yeni görüntüleri yüklemek için yeniden bağlanıp yenileyin.</string>
+    <string name="weather_maps_pause">Duraklat</string>
+    <string name="weather_maps_play">Oynat</string>
+    <string name="weather_maps_previous">Önce</string>
+    <string name="weather_maps_rainviewer_description">Geçmiş radar · en fazla 2 saat. Koyu alanlarda radar kapsamı yoktur; kapsam maskesi kesintileri gecikmeli yansıtabilir.</string>
+    <string name="weather_maps_rate_limited">Sağlayıcı beklememizi istedi. Kayıtlı görüntüler kullanılabilir kalır; daha sonra tekrar deneyin veya hava durumu ayarlarından başka bir sağlayıcı seçin.</string>
+    <string name="weather_maps_retry">Yenile</string>
+    <string name="weather_maps_stored">Kayıtlı / eski veriler</string>
+    <string name="weather_maps_unavailable">Seçilen sağlayıcı şu anda kullanılamıyor. Kayıtlı görüntüler görünür kalır. Tekrar deneyin veya hava durumu ayarlarından başka bir sağlayıcı seçin.</string>
+    <string name="weather_maps_width">Harita genişliği: merkezde yaklaşık %1$d km</string>
+    <string name="weather_maps_zoom_in">Yakınlaştır</string>
+    <string name="weather_maps_zoom_out">Uzaklaştır</string>
+    <string name="weather_player_eumetsat_product">Kızılötesi uydu görüntüsü</string>
+    <string name="weather_player_frame_counter">Görüntü %1$d/%2$d</string>
+    <string name="weather_player_frame_error">Bu harita görüntüsü yüklenemedi veya çözülemedi. Tekrar deneyin.</string>
+    <string name="weather_player_fullscreen">Hava durumu oynatıcısını aç</string>
+    <string name="weather_player_info">Bilgi</string>
+    <string name="weather_player_manifest">Harita zaman çizelgesi güncellendi: %1$s</string>
+    <string name="weather_player_nasa_product">Görünür uydu görüntüsü · NOAA-20 VIIRS</string>
+    <string name="weather_player_product">Ürün: %1$s</string>
+    <string name="weather_player_radar_product">Yağış radarı / yansıtıcılık</string>
+    <string name="weather_player_repeat">Tekrarla</string>
+    <string name="weather_player_zoom">Yakınlaştırma düzeyi %1$d</string>
+</resources>

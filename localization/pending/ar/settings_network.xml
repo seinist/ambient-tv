@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">الأجهزة والشبكة</string>
+    <string name="settings_network_devices">الهاتف والتلفزيون</string>
+    <string name="settings_network_receiver">مستقبِل UPnP</string>
+    <string name="settings_network_wake">الخوادم وWake-on-LAN</string>
+    <string name="settings_network_wake_hint">عناوين MAC وإعدادات الإيقاظ؛ يؤدي اختيار ملف تعريف إلى تبديل الخادم النشط.</string>
+    <string name="settings_network_link">إعدادات الشبكة</string>
+    <string name="settings_network_routes">استخدام WireGuard لهذه الأنظمة</string>
+    <string name="settings_network_wake_now">الإيقاظ الآن</string>
+    <string name="settings_network_receiver_name">الاسم الظاهر على الشبكة</string>
+    <string name="settings_network_receiver_running">استقبال الوسائط نشط. يمكن للتطبيقات على شبكتك العثور على هذا الجهاز.</string>
+    <string name="settings_network_receiver_stopped">استقبال الوسائط غير نشط. فعّله واسمح بالوصول إلى الشبكة المحلية.</string>
+    <string name="settings_network_dlna_hint">خوادم DLNA المكتشفة. عند تفعيل Wake-on-LAN تُوقظ الخوادم النائمة.</string>
+    <string name="settings_network_receiving">التشغيل الحالي: %1$s</string>
+    <string name="settings_network_receiver_save_hint">تُطبّق تغييرات استقبال الوسائط فورًا. اختر حفظ لتطبيق اسم الجهاز.</string>
+    <string name="settings_wake_group_services">الخدمات: %1$s</string>
+    <string name="settings_wake_mac_conflict">حُفظت عناوين MAC مختلفة لهذا الخادم: %1$s. أدخل العنوان الصحيح أو استخدم الأول لجميع الخدمات.</string>
+    <string name="settings_wake_apply_mac">استخدام %1$s لجميع الخدمات</string>
+    <string name="settings_wake_profiles">ملفات تعريف الخوادم النشطة</string>
+    <string name="settings_wake_empty">لم تُضبط أي خوادم بعد.</string>
+    <string name="settings_wake_nas_details">%1$s: تفاصيل Wake-on-LAN</string>
+    <string name="unreachable_retrying">جارٍ التحقق…</string>
+    <string name="tvh_unreachable_no_wake">لا يستجيب TVHeadend. لم يُضبط Wake-on-LAN؛ شغّل الخادم وحاول مجددًا.</string>
+    <string name="tvh_unreachable_wake_failed">لا يستجيب TVHeadend حتى بعد محاولة إيقاظه. تحقق من تشغيل الخادم واتصاله بالشبكة.</string>
+    <string name="player_server_unreachable_rechecking">الخادم غير قابل للوصول – جارٍ التحقق مجددًا…</string>
+</resources>

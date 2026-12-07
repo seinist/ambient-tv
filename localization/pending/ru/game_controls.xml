@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_controls_combo">Сочетание кнопок для игрового меню</string>
+    <string name="game_controls_combo_hint">Нажмите кнопки одновременно на одном контроллере. Это работает, даже если Android резервирует кнопку «Домой» для своего главного экрана.</string>
+    <string name="game_controls_combo_l1_r1">L1 + R1</string>
+    <string name="game_controls_combo_l1_r1_start">L1 + R1 + Start</string>
+    <string name="game_controls_combo_l3_r3">L3 + R3</string>
+    <string name="game_controls_combo_off">Выкл.</string>
+    <string name="game_controls_combo_start_select">Start + Select</string>
+    <string name="game_controls_companion_mapping_hint">Выберите игровую кнопку или действие меню, затем нажмите кнопку на изображении телефона.</string>
+    <string name="game_controls_dpad_stick">Крестовина также управляет левым стиком</string>
+    <string name="game_controls_dpad_stick_hint">Для 3D-игр с пультом или клавиатурой, у которых нет стика.</string>
+    <string name="game_controls_explanation">Одним игроком могут управлять несколько устройств.</string>
+    <string name="game_controls_fast_forward">Ускорение вкл./выкл.</string>
+    <string name="game_controls_listening">Нажмите кнопку на этом устройстве…</string>
+    <string name="game_controls_menu">Открыть игровое меню</string>
+    <string name="game_controls_menu_hold">Открыть игровое меню (удержание)</string>
+    <string name="game_controls_no_devices">Контроллер, клавиатура или пульт не найдены.</string>
+    <string name="game_controls_players">Игроки</string>
+    <string name="game_controls_port_auto">Автоматически</string>
+    <string name="game_controls_port_off">Не назначено</string>
+    <string name="game_controls_port_player">Игрок %1$d</string>
+    <string name="game_controls_rewind">Перемотка назад (удержание)</string>
+    <string name="retro_button_a">A (правая)</string>
+    <string name="retro_button_b">B (нижняя)</string>
+    <string name="retro_button_down">Крестовина вниз</string>
+    <string name="retro_button_l">L</string>
+    <string name="retro_button_l2">L2</string>
+    <string name="retro_button_l3">L3 (нажатие левого стика)</string>
+    <string name="retro_button_left">Крестовина влево</string>
+    <string name="retro_button_r">R</string>
+    <string name="retro_button_r2">R2</string>
+    <string name="retro_button_r3">R3 (нажатие правого стика)</string>
+    <string name="retro_button_right">Крестовина вправо</string>
+    <string name="retro_button_select">Select</string>
+    <string name="retro_button_start">Start</string>
+    <string name="retro_button_up">Крестовина вверх</string>
+    <string name="retro_button_x">X (верхняя)</string>
+    <string name="retro_button_y">Y (левая)</string>
+    <string name="retro_kind_companion">Телефон как контроллер</string>
+    <string name="retro_kind_gamepad">Контроллер</string>
+    <string name="retro_kind_keyboard">Клавиатура</string>
+    <string name="retro_kind_remote">Пульт</string>
+</resources>

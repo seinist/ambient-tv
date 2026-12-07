@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">Zdroj není dostupný · zobrazuje se uložený obsah</string>
+    <string name="browse_playback_unavailable">Tento zdroj není dostupný. Přehrávání nelze zahájit.</string>
+    <string name="browse_item_removed">Tato položka již není dostupná.</string>
+</resources>

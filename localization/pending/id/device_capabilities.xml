@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">Kemampuan perangkat</string>
+    <string name="device_caps_hint">Kemampuan perangkat ini untuk video dan gim. Aplikasi menyembunyikan fitur yang tidak didukung; Otomatis hanya memilih yang dapat berjalan di sini.</string>
+    <string name="device_caps_checking">Memeriksa…</string>
+    <string name="device_caps_video">Video</string>
+    <string name="device_caps_audio">Audio</string>
+    <string name="device_caps_games">Gim</string>
+    <string name="device_caps_decoder_software">%1$s: hanya dekode perangkat lunak</string>
+    <string name="device_caps_decoder_hw">%1$s: perangkat keras, %2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s: perangkat keras, %2$s, 10-bit</string>
+    <string name="device_caps_decoder_4k60">hingga 4K pada 60 fps</string>
+    <string name="device_caps_decoder_4k">hingga 4K (60 fps tidak dinyatakan oleh perangkat)</string>
+    <string name="device_caps_decoder_below_4k">di bawah 4K</string>
+    <string name="device_caps_dolby_vision">Dekoder Dolby Vision: %1$s</string>
+    <string name="device_caps_yes">ada</string>
+    <string name="device_caps_no">tidak ada</string>
+    <string name="device_caps_display">Layar: %1$s · hingga %2$s Hz</string>
+    <string name="device_caps_no_hdr">tanpa HDR</string>
+    <string name="device_caps_vulkan_output">Keluaran Vulkan (MPV): %1$s</string>
+    <string name="device_caps_available">tersedia</string>
+    <string name="device_caps_unavailable">tidak tersedia</string>
+    <string name="device_caps_vulkan_decode_yes">Dekode Vulkan: tersedia</string>
+    <string name="device_caps_vulkan_decode_no">Dekode Vulkan: tidak didukung perangkat – dekoder perangkat keras mengambil alih</string>
+    <string name="device_caps_zero_copy_yes">Zero-Copy dengan Vulkan: memungkinkan</string>
+    <string name="device_caps_zero_copy_no">Zero-Copy dengan Vulkan: tidak memungkinkan – frame disalin</string>
+    <string name="device_caps_vulkan_checking">Memeriksa Vulkan…</string>
+    <string name="device_caps_audio_live">Diperiksa kembali setiap pemutaran karena soundbar atau receiver dapat dinyalakan kemudian.</string>
+    <string name="device_caps_abi64">Perangkat 64-bit: semua core memungkinkan</string>
+    <string name="device_caps_abi32">Perangkat 32-bit: beberapa core tidak tersedia</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">Vulkan %1$s untuk gim: tersedia</string>
+    <string name="device_caps_game_vulkan_no">Vulkan untuk gim: tidak tersedia – gim menggunakan OpenGL ES</string>
+    <string name="device_caps_check_again">Periksa kembali</string>
+</resources>

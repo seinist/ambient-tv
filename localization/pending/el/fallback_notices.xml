@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Η άμεση διέλευση ήχου surround δεν είναι διαθέσιμη</string>
+    <string name="fallback_audio_bitstream">Ο δέκτης δεν δέχτηκε τον αρχικό ήχο· αναπαραγωγή ως PCM.</string>
+    <string name="fallback_audio_ac3_title">Αποτυχία μετατροπής Dolby</string>
+    <string name="fallback_audio_ac3">Ο ήχος αποστέλλεται ως πολυκάναλο PCM.</string>
+    <string name="fallback_audio_stereo_title">Ο ήχος άλλαξε σε στερεοφωνικό</string>
+    <string name="fallback_audio_stereo">Δεν άνοιξε η πολυκάναλη έξοδος· στερεοφωνική αναπαραγωγή.</string>
+    <string name="fallback_audio_channels_title">Προσαρμόστηκε ο αριθμός καναλιών</string>
+    <string name="fallback_audio_channels">Ο επιβεβλημένος αριθμός καναλιών δεν είναι δυνατός εδώ· χρησιμοποιείται η ρύθμιση της συσκευής.</string>
+    <string name="fallback_video_route_title">Άλλαξε η διαδρομή εικόνας</string>
+    <string name="fallback_video_route">Η άμεση διαδρομή GPU απέτυχε· χρησιμοποιείται η συμβατή διαδρομή.</string>
+    <string name="fallback_vulkan_decode_title">Η αποκωδικοποίηση Vulkan δεν είναι διαθέσιμη</string>
+    <string name="fallback_vulkan_decode">Αναλαμβάνει ο αποκωδικοποιητής υλικού· η ποιότητα εικόνας παραμένει ίδια.</string>
+    <string name="fallback_vulkan_output_title">Η έξοδος Vulkan δεν είναι διαθέσιμη</string>
+    <string name="fallback_hdr_title">Προσαρμόστηκε η επεξεργασία HDR</string>
+    <string name="fallback_hdr">Η επιλεγμένη διαδρομή HDR δεν ταιριάζει σε αυτήν την οθόνη· ενεργή εναλλακτική.</string>
+    <string name="fallback_svp_reduced_title">Μειώθηκε η εξομάλυνση κίνησης</string>
+    <string name="fallback_svp_paused_title">Η εξομάλυνση κίνησης τέθηκε σε παύση</string>
+    <string name="fallback_svp_paused">Η συσκευή δεν μπόρεσε να ακολουθήσει τον ρυθμό· αναπαραγωγή χωρίς ενδιάμεσα καρέ.</string>
+    <string name="fallback_game_transport_title">Συμβατή μεταφορά καρέ</string>
+    <string name="fallback_game_transport">Αυτός ο πυρήνας δεν υποστηρίζει την άμεση διαδρομή· χρησιμοποιείται αντιγραφή καρέ.</string>
+    <string name="fallback_game_vulkan_title">Το Vulkan δεν ξεκίνησε</string>
+    <string name="fallback_game_vulkan">Το παιχνίδι συνεχίζεται με OpenGL ES.</string>
+</resources>

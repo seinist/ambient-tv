@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dlna_title">DLNA</string>
+    <string name="dlna_explanation">Znajdź serwery multimedialne w sieci lokalnej i dodaj te, które chcesz przeglądać.</string>
+    <string name="dlna_search">Szukaj serwerów DLNA</string>
+    <string name="dlna_saved_servers">Zapisane serwery</string>
+    <string name="dlna_found_servers">Znalezione serwery</string>
+    <string name="dlna_no_servers_found">Nie znaleziono nowych serwerów DLNA.</string>
+    <string name="dlna_notification_search_failed">Wyszukiwanie serwerów DLNA nie powiodło się</string>
+    <string name="dlna_notification_browse_failed">Nie można wczytać folderu DLNA</string>
+    <string name="dlna_remove">Usuń %1$s</string>
+    <string name="dlna_remove_confirm">Usunąć %1$s z paska bocznego i skasować lokalny postęp odtwarzania?</string>
+    <string name="dlna_servers">Serwery</string>
+    <string name="dlna_root">Multimedia</string>
+    <string name="dlna_empty">Ten folder nie zawiera multimediów do odtworzenia ani podfolderów.</string>
+    <string name="settings_page_dlna_hint">Serwery multimedialne DLNA i UPnP w sieci lokalnej</string>
+    <string name="dlna_view_hint">Wybierz sposób wyświetlania multimediów.</string>
+    <string name="dlna_loading_more">Wczytywanie kolejnych elementów…</string>
+    <string name="dlna_page_failed">Nie można wczytać kolejnych elementów.</string>
+</resources>

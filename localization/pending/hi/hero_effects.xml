@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">ध्रुवीय प्रकाश</string>
+    <string name="settings_home_hero_cinema">सिनेमा की रोशनी</string>
+    <string name="settings_home_hero_prism">प्रिज़्म</string>
+    <string name="settings_home_hero_dusk">साँझ</string>
+    <string name="settings_home_hero_ember">अंगार</string>
+    <string name="settings_home_hero_tide">ज्वार</string>
+    <string name="settings_home_hero_focus">फ़ोकस</string>
+    <string name="settings_home_hero_moon">चाँदनी</string>
+    <string name="settings_home_hero_mist">धुंध</string>
+    <string name="settings_home_hero_candle">मोमबत्ती की रोशनी</string>
+    <string name="settings_home_hero_stardust">तारों की धूल</string>
+    <string name="settings_home_hero_projector">प्रोजेक्टर</string>
+    <string name="settings_home_hero_breath">रंगों की धड़कन</string>
+</resources>

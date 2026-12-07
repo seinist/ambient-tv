@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">Această conversie necesită MPV. Alege aici doar PCM sau serverul multimedia.</string>
+    <string name="audio_vlc_pcm_limit_fallback">VLC nu poate limita această ieșire la 5.1. Stereo respectă limita.</string>
+    <string name="audio_pcm_channels">Canale PCM</string>
+    <string name="audio_pcm_channels_hint">Doar pentru sunetul convertit, nu pentru ieșirea directă.</string>
+    <string name="audio_channel_mix">Mixarea canalelor / downmix</string>
+    <string name="audio_ac3_no_route">Indisponibil. Ieșirea trebuie să accepte formatul.</string>
+    <string name="audio_ac3_no_passthrough">Necesită ieșire directă. Setează ieșirea audio la Automat.</string>
+    <string name="audio_ac3_multichannel_pcm">Sunetul multicanal rămâne neschimbat. Conversia se aplică sunetului stereo.</string>
+    <string name="audio_ac3_no_encoder">Transcodarea AC3 nu este disponibilă cu playerele instalate.</string>
+</resources>

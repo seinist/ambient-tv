@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connection_address">Indirizzo IPv4 della TV nella rete remota</string>
+    <string name="companion_connection_broadcast">Indirizzo IPv4 di broadcast (vuoto: automatico)</string>
+    <string name="companion_connection_detected_mac">Ricarica l’indirizzo MAC salvato</string>
+    <string name="companion_connection_failed">Impostazioni di connessione o test non riusciti per %1$s</string>
+    <string name="companion_connection_invalid">Controlla l’indirizzo IPv4 privato, l’indirizzo MAC e le porte.</string>
+    <string name="companion_connection_mac">Indirizzo MAC (automatico se disponibile)</string>
+    <string name="companion_connection_port">Porta della TV (vuoto: %1$d)</string>
+    <string name="companion_connection_save">Salva connessione</string>
+    <string name="companion_connection_saved">Impostazioni di connessione salvate per %1$s</string>
+    <string name="companion_connection_settings">Impostazioni di connessione della TV</string>
+    <string name="companion_connection_test">Salva e prova la connessione</string>
+    <string name="companion_connection_test_wake">Salva e prova la riattivazione</string>
+    <string name="companion_connection_vpn">Connessione tramite WireGuard…</string>
+    <string name="companion_connection_vpn_hint">Connettiti da questo telefono alla TV nella rete remota. La TV non ha bisogno di una propria VPN. Esegui prima l’associazione in locale.</string>
+    <string name="companion_connection_vpn_permission">Consenti connessione VPN</string>
+    <string name="companion_connection_vpn_toggle">Usa WireGuard integrato</string>
+    <string name="companion_connection_wake_hint">Solo su richiesta di connessione esplicita. Richiede il supporto del dispositivo e della rete; per la riattivazione tramite VPN devono essere consentiti i broadcast instradati.</string>
+    <string name="companion_connection_wake_port">Porta UDP per WOL</string>
+    <string name="companion_connection_wake_toggle">Riattiva con Wake-on-LAN se necessario</string>
+    <string name="companion_connection_waking">Riattivazione della TV e attesa del ricevitore…</string>
+    <string name="companion_launch_permission">L’avvio automatico dell’app non è disponibile. Attiva il ricevitore e l’autorizzazione di sovrapposizione ad altre app nelle impostazioni della TV.</string>
+    <string name="companion_launch_timeout">L’app della TV non è stata pronta in tempo. Controlla l’avvio automatico nelle impostazioni della TV.</string>
+    <string name="companion_receiver_background">Consenti ai dispositivi associati di avviare questa app TV</string>
+    <string name="companion_receiver_hint">Mantiene il ricevitore disponibile in background e dopo il riavvio della TV. Per aprire l’app è necessaria l’autorizzazione di sovrapposizione ad altre app.</string>
+    <string name="companion_receiver_ready">Pronto per le richieste di riproduzione dai dispositivi associati</string>
+    <string name="companion_wake_failed">Impossibile inviare il pacchetto di riattivazione a %1$s</string>
+    <string name="companion_wake_sent">Segnale di riattivazione inviato a %1$s.</string>
+</resources>

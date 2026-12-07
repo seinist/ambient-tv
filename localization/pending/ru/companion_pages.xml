@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_advanced">Дополнительно</string>
+    <string name="companion_connect">Подключить</string>
+    <string name="companion_detail_connection">Подключение</string>
+    <string name="companion_detail_connection_hint">VPN, порт и Wake-on-LAN для этого телевизора. Нужно, только если он не находится автоматически или его нужно пробуждать.</string>
+    <string name="companion_details">Подробности</string>
+    <string name="companion_empty_body">Один раз выполните сопряжение этого телефона с телевизором. После этого вы сможете управлять им, отправлять на него медиа и переносить настройки.</string>
+    <string name="companion_empty_title">Сопряжённых телевизоров пока нет</string>
+    <string name="companion_overview_connected">Подключено к %1$s</string>
+    <string name="companion_overview_disconnected">Не подключено</string>
+    <string name="companion_overview_paired_count">Сопряжённых телевизоров: %1$d</string>
+    <string name="companion_pair_tv">Сопряжение с телевизором</string>
+    <string name="companion_pairing_cant_scan">Не удаётся отсканировать? Введите код</string>
+    <string name="companion_pairing_compare_title">Сравните коды</string>
+    <string name="companion_pairing_done">Готово</string>
+    <string name="companion_pairing_done_body">Теперь вы можете управлять телевизором, отправлять на него медиа и переносить настройки.</string>
+    <string name="companion_pairing_done_title">Сопряжено с %1$s</string>
+    <string name="companion_pairing_failed">Не удалось выполнить сопряжение. Создайте новый код на телевизоре и повторите попытку.</string>
+    <string name="companion_pairing_found">Найдено: %1$s</string>
+    <string name="companion_pairing_more">Другие варианты</string>
+    <string name="companion_pairing_next_scan">Далее: отсканируйте QR-код</string>
+    <string name="companion_pairing_no_tv_found">Телевизор пока не найден. Открыт ли на телевизоре экран «Сопряжение телефона» и подключены ли оба устройства к одной сети Wi-Fi?</string>
+    <string name="companion_pairing_prepare_body">Откройте Ambient TV на телевизоре: Настройки › Устройства и сеть › Сопряжение телефона › «Сопряжение телефона». На телевизоре появятся QR-код и код. Оба устройства должны быть подключены к одной сети Wi-Fi.</string>
+    <string name="companion_pairing_prepare_title">Начните сопряжение на телевизоре</string>
+    <string name="companion_pairing_scan_title">Отсканируйте QR-код на телевизоре</string>
+    <string name="companion_pairing_step">Шаг %1$d из 3</string>
+    <string name="companion_pairing_title">Сопряжение с телевизором</string>
+    <string name="companion_pairing_wait_tv">Ожидание подтверждения на телевизоре…</string>
+    <string name="companion_qr_expires">Действителен ещё %1$s</string>
+    <string name="companion_qr_renew">Создать новый код</string>
+    <string name="companion_tv_controlled">%1$s управляет этим телевизором</string>
+    <string name="companion_tv_no_phones">Сопряжённых телефонов пока нет.</string>
+    <string name="companion_tv_paired_phones">Сопряжённые телефоны</string>
+    <string name="companion_tv_status_off">Приём выключен — телефоны не могут подключиться. «Сопряжение телефона» включает его.</string>
+    <string name="companion_tv_status_on">Приём включён · Сопряжённых телефонов: %1$d</string>
+</resources>

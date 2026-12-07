@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">Nerede oynatmak istersiniz?</string>
+    <string name="companion_play_on">%1$s üzerinde oynat · Bağlı</string>
+    <string name="companion_reconnect_play">%1$s · Yeniden bağlan ve oynat</string>
+    <string name="companion_starting_on">%1$s üzerinde oynatma başlatılıyor…</string>
+    <string name="companion_playing_on">%1$s üzerinde oynatılıyor</string>
+    <string name="companion_start_failed">TV oynatmayı başlatamadı. Bağlantıyı ve bu kaynağın TV’de yapılandırılıp yapılandırılmadığını kontrol edin. Tekrar deneyin veya bu telefonda oynatın.</string>
+    <string name="companion_target_start_timeout">TV oynatmayı onaylamadı. Tekrar denemeden önce TV’de onay iletişim kutusu veya oynatma hatası olup olmadığını kontrol edin.</string>
+    <string name="companion_source_phone_only">Bu içerik yalnızca bu telefonda kullanılabilir.</string>
+    <string name="companion_paired">%1$s · Eşleştirildi</string>
+    <string name="companion_mute">Sesi kapat</string>
+    <string name="companion_unmute">Ses düzeyini geri yükle</string>
+    <string name="companion_target_source_missing">Bu medya kaynağı TV’de kullanılamıyor. Orada yapılandırın veya bu telefonda oynatın.</string>
+    <string name="companion_choose_device">Oynatma cihazını seç</string>
+    <string name="companion_play_here">Bu telefonda oynat</string>
+</resources>

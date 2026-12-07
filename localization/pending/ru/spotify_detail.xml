@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Популярные треки</string>
+    <string name="spotify_kind_album">Альбом</string>
+    <string name="spotify_kind_playlist">Плейлист</string>
+    <string name="spotify_kind_artist">Исполнитель</string>
+    <string name="settings_fanart_api_key">Ключ API fanart.tv (необязательно)</string>
+    <string name="settings_fanart_api_key_hint">Широкоформатные фоны для страниц исполнителей Spotify с fanart.tv. Бесплатный ключ на fanart.tv/get-an-api-key. Без ключа используется библиотека сервера или размытая обложка.</string>
+    <string name="diagnostics_share_network">Поделиться по сети</string>
+    <string name="diagnostics_share_title">Скачать журнал</string>
+    <string name="diagnostics_share_hint">Откройте этот адрес на телефоне или ПК в той же сети (или отсканируйте код), чтобы скачать журнал. Он доступен 10 минут или до закрытия этого окна.</string>
+    <string name="diagnostics_share_stop">Прекратить общий доступ</string>
+    <string name="diagnostics_share_ready">Журнал можно скачать в домашней сети.</string>
+    <string name="diagnostics_share_no_network">Нет сети Wi-Fi/Ethernet: общий доступ к журналу невозможен.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d трек</item>
+        <item quantity="few">%d трека</item>
+        <item quantity="many">%d треков</item>
+        <item quantity="other">%d трека</item>
+    </plurals>
+</resources>

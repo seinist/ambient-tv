@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">環繞音效直通無法使用</string>
+    <string name="fallback_audio_bitstream">擴大機不接受原始音訊，正在以 PCM 播放。</string>
+    <string name="fallback_audio_ac3_title">Dolby 轉換失敗</string>
+    <string name="fallback_audio_ac3">改為傳送多聲道 PCM 音訊。</string>
+    <string name="fallback_audio_stereo_title">音訊已切換為立體聲</string>
+    <string name="fallback_audio_stereo">無法開啟多聲道輸出，正在以立體聲播放。</string>
+    <string name="fallback_audio_channels_title">聲道數已調整</string>
+    <string name="fallback_audio_channels">此處無法使用強制指定的聲道數，改用裝置設定。</string>
+    <string name="fallback_video_route_title">畫面路徑已變更</string>
+    <string name="fallback_video_route">GPU 直接路徑失敗，正在使用相容路徑。</string>
+    <string name="fallback_vulkan_decode_title">Vulkan 解碼無法使用</string>
+    <string name="fallback_vulkan_decode">硬體解碼器接手，畫面品質保持不變。</string>
+    <string name="fallback_vulkan_output_title">Vulkan 輸出無法使用</string>
+    <string name="fallback_hdr_title">HDR 處理已調整</string>
+    <string name="fallback_hdr">所選 HDR 路徑不適合此顯示器，已啟用替代路徑。</string>
+    <string name="fallback_svp_reduced_title">動態平滑程度已降低</string>
+    <string name="fallback_svp_paused_title">動態平滑已暫停</string>
+    <string name="fallback_svp_paused">裝置效能不足，正在播放不含中間影格的原始影片。</string>
+    <string name="fallback_game_transport_title">相容影格傳輸</string>
+    <string name="fallback_game_transport">此核心不支援直接路徑，正在使用影格複製。</string>
+    <string name="fallback_game_vulkan_title">Vulkan 未能啟動</string>
+    <string name="fallback_game_vulkan">遊戲改用 OpenGL ES 繼續執行。</string>
+</resources>

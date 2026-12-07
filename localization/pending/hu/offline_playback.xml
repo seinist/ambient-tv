@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">Kapcsolat ellenőrzése</string>
+    <string name="offline_playback_checking_message">Lejátszás előkészítése…</string>
+    <string name="offline_playback_locked">A forrás nem érhető el</string>
+    <string name="offline_playback_auth">Jelentkezz be újra itt: %1$s.</string>
+    <string name="offline_playback_login">Bejelentkezés</string>
+    <string name="offline_playback_unavailable">%1$s jelenleg nem érhető el.</string>
+</resources>

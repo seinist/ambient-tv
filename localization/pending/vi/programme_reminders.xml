@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="programme_reminder_play">Phát ngay</string>
+    <string name="programme_reminder_snooze">Nhắc sau 5 phút</string>
+    <string name="programme_reminder_manage">Quản lý lời nhắc</string>
+    <string name="programme_reminder_empty">Không có lời nhắc</string>
+    <string name="programme_reminder_status_due">Đến giờ nhắc</string>
+    <string name="programme_reminder_smarttube">Lời nhắc SmartTube</string>
+    <string name="programme_reminder_scheduled_hint">Đã đến giờ bắt đầu theo lịch; kiểm tra khả dụng khi yêu cầu phát.</string>
+    <string name="programme_reminder_home">Hiện lời nhắc trên Trang chủ</string>
+    <string name="programme_reminder_row">Đã lên lịch</string>
+    <string name="programme_reminder_ready">Sẵn sàng phát</string>
+    <string name="programme_reminder_auto_play">Tự động phát</string>
+    <string name="programme_reminder_auto_play_hint">Bắt đầu khi xác nhận khả dụng trong lúc ứng dụng đang mở. Nếu nhiều lời nhắc đến hạn, sẽ hỏi trước.</string>
+    <string name="schedule_playback">Lên lịch</string>
+    <string name="schedule_edit">Chỉnh sửa lịch</string>
+    <string name="schedule_save">Lưu lịch</string>
+    <string name="schedule_today">Hôm nay</string>
+    <string name="schedule_tomorrow">Ngày mai</string>
+    <string name="schedule_date">Ngày</string>
+    <string name="schedule_hour">Giờ</string>
+    <string name="schedule_minute">Phút</string>
+    <string name="schedule_restart">Bắt đầu từ đầu</string>
+    <string name="schedule_weekly">Lặp lại hàng tuần</string>
+    <string name="schedule_duration">Thời lượng phát dự kiến</string>
+    <string name="schedule_end">Kết thúc dự kiến: %1$s</string>
+    <string name="schedule_conflict">Trùng với lịch khác. Các lượt bắt đầu tự động sẽ không chạy đồng thời.</string>
+    <string name="schedule_future">Chọn thời điểm trong tương lai.</string>
+    <string name="schedule_failed">Chưa lưu lịch. Nguồn hoặc tài khoản đã thay đổi, hoặc bộ nhớ đã đầy.</string>
+    <string name="schedule_remind_end">Nhắc khi kết thúc phiên chơi</string>
+    <string name="schedule_session_end_title">Đã hết thời gian chơi dự kiến: %1$s</string>
+</resources>

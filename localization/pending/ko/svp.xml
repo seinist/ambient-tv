@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">최대 성능</string>
+    <string name="image_svp_locked">저전력 모드에서는 꺼집니다. 선택 사항은 저장됩니다.</string>
+    <string name="settings_svp_available">모션 보간(SVP) 사용 가능</string>
+    <string name="settings_svp_available_hint">끄면 플레이어에서 숨겨집니다. 켜도 플레이어의 스위치와 충분한 성능이 필요합니다.</string>
+</resources>

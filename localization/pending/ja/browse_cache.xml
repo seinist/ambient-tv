@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">ソースを利用できません · 保存済みコンテンツを表示中</string>
+    <string name="browse_playback_unavailable">このソースは利用できません。再生を開始できません。</string>
+    <string name="browse_item_removed">この項目は利用できなくなりました。</string>
+</resources>

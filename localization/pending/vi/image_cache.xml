@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">Bộ nhớ hình ảnh</string>
+    <string name="settings_image_cache_hint">Dung lượng bộ nhớ dành cho ảnh bìa. Tăng dung lượng giúp giữ nhiều ảnh đã tải hơn khi cuộn ngược lại.</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">Tự động (%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">Giá trị quá lớn có thể khiến ứng dụng không ổn định trên TV cấu hình yếu.</string>
+    <string name="settings_image_cache_usage">Đang dùng: %1$d trên %2$d MB</string>
+    <string name="settings_card_images_1080">Ảnh bìa 1080p</string>
+    <string name="settings_card_images_1080_hint">Trên màn hình 4K, giữ số ảnh bìa trong bộ nhớ nhiều gấp tối đa bốn lần. Ảnh bìa sẽ kém sắc nét hơn một chút.</string>
+</resources>

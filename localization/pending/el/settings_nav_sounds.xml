@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Ήχοι μενού</string>
+    <string name="settings_nav_sounds_page_hint">Ήχοι μενού, ένταση και επεξεργαστής ήχων</string>
+    <string name="settings_nav_sounds_draft_hint">Οι αλλαγές αποθηκεύονται μαζί με τις ρυθμίσεις σου. Η προεπισκόπηση λειτουργεί ακόμη και αν οι ήχοι μενού είναι απενεργοποιημένοι.</string>
+</resources>

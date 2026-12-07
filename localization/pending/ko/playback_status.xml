@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_this_tv">이 TV</string>
+    <string name="playback_status_playing">재생 중</string>
+    <string name="playback_status_paused">일시 정지됨</string>
+    <string name="playback_status_loading">불러오는 중…</string>
+    <string name="playback_status_error">재생 오류</string>
+    <string name="playback_status_idle">재생 중인 항목 없음</string>
+    <string name="playback_status_on_device">%1$s · %2$s</string>
+    <string name="playback_open">재생 열기</string>
+</resources>

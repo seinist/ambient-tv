@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">Vuelve a conectarte para reproducir y acceder a las grabaciones.</string>
+    <string name="offline_browse_no_cache_title">Aún no se ha cargado contenido</string>
+    <string name="offline_browse_no_cache_body">Vuelve a conectarte para cargar contenido.</string>
+    <string name="offline_browse_section_unavailable">Contenido no disponible en este momento</string>
+    <string name="offline_browse_section_unavailable_body">Vuelve a conectarte para cargar esta sección.</string>
+    <string name="offline_browse_programme_unavailable">Información del programa no disponible</string>
+    <string name="offline_browse_search_unavailable">No se pudo buscar en algunas fuentes</string>
+    <string name="offline_browse_actions_unavailable">Vuelve a conectarte para realizar cambios.</string>
+    <string name="offline_browse_action_unconfirmed">Cambio sin confirmar. Actualiza antes de volver a intentarlo.</string>
+</resources>

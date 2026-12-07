@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">Экран</string>
+    <string name="moonlight_display_refresh">Согласовать частоту обновления экрана</string>
+    <string name="moonlight_display_output">Физический вывод изображения</string>
+    <string name="moonlight_display_system">Системное значение по умолчанию</string>
+    <string name="moonlight_display_stream">Автоматически · разрешение потока</string>
+    <string name="moonlight_display_full">Автоматически · полное разрешение экрана</string>
+    <string name="moonlight_display_performance">Автоматически · производительность (до 1080p)</string>
+    <string name="moonlight_display_double">Предпочитать удвоенную частоту обновления</string>
+    <string name="moonlight_display_off">Выкл.</string>
+    <string name="moonlight_display_on">Вкл.</string>
+    <string name="moonlight_display_unavailable">Сохранённый режим недоступен</string>
+    <string name="moonlight_display_hint">Применяется при следующем подключении. Разрешение и частота кадров потока не изменяются. Для неподдерживаемых режимов безопасно выбирается запасной вариант; при выходе восстанавливается предыдущая настройка экрана.</string>
+    <string name="moonlight_display_switching">Настройка экрана…</string>
+    <string name="moonlight_display_fallback">Запрошенный режим экрана недоступен; используется текущий вывод.</string>
+    <string name="moonlight_display_actual">Вывод изображения: %1$s</string>
+    <string name="moonlight_display_source">Запрошенный поток: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">Неизвестно</string>
+</resources>

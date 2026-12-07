@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">Yukarı</string>
+    <string name="input_artwork_down">Aşağı</string>
+    <string name="input_artwork_left">Sol</string>
+    <string name="input_artwork_right">Sağ</string>
+    <string name="input_artwork_space">Boşluk</string>
+    <string name="input_artwork_power">Güç</string>
+    <string name="input_artwork_menu">Menü</string>
+    <string name="input_artwork_home">Ana ekran</string>
+    <string name="input_artwork_back">Geri</string>
+    <string name="input_artwork_play_pause">Oynat/duraklat</string>
+    <string name="input_artwork_red">Kırmızı</string>
+    <string name="input_artwork_green">Yeşil</string>
+    <string name="input_artwork_yellow">Sarı</string>
+    <string name="input_artwork_blue">Mavi</string>
+</resources>

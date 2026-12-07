@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">Hierna</string>
+    <string name="next_up_panel_autoplay">Automatisch afspelen</string>
+    <string name="next_up_panel_on">Aan</string>
+    <string name="next_up_panel_off">Uit</string>
+    <string name="next_up_panel_dialog">Dialoogvenster tonen</string>
+    <string name="next_up_panel_style">Indeling</string>
+    <string name="next_up_panel_style_classic">Klassiek</string>
+    <string name="next_up_panel_style_minimal">Minimalistisch</string>
+</resources>

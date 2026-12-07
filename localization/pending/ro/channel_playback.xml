@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">Memorat pentru acest canal.</string>
+    <string name="channel_renderer_default">Valoare implicită globală: %1$s</string>
+    <string name="channel_renderer_saved">Salvat pentru acest canal: %1$s</string>
+    <string name="channel_renderer_live_preset">Presetare TV în direct: %1$s</string>
+    <string name="channel_renderer_video_preset">Presetare video generală după lățime: %1$s</string>
+    <string name="channel_renderer_manual">Selecție manuală: %1$s</string>
+    <string name="channel_renderer_recovery">Alternativă după eroarea de redare: %1$s</string>
+    <string name="channel_renderer_dv">Protecție Dolby Vision: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV indisponibil. Renderer activ: %1$s</string>
+</resources>

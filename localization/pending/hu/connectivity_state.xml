@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_waiting_for_vpn">Várakozás a VPN-re</string>
+    <string name="notice_waiting_for_network">Várakozás a hálózatra</string>
+    <string name="notice_wake_cancelled">Ébresztési kísérlet megszakítva</string>
+    <string name="notice_vpn_failed_reason">VPN-kapcsolat sikertelen: %1$s</string>
+</resources>

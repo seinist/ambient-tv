@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">어디에서 재생할까요?</string>
+    <string name="companion_play_on">%1$s에서 재생 · 연결됨</string>
+    <string name="companion_reconnect_play">%1$s · 다시 연결하고 재생</string>
+    <string name="companion_starting_on">%1$s에서 재생 시작 중…</string>
+    <string name="companion_playing_on">%1$s에서 재생 중</string>
+    <string name="companion_start_failed">TV에서 재생을 시작할 수 없습니다. 연결 상태와 TV에 이 소스가 설정되어 있는지 확인하세요. 다시 시도하거나 이 휴대전화에서 재생하세요.</string>
+    <string name="companion_target_start_timeout">TV가 재생을 확인하지 않았습니다. 다시 시도하기 전에 TV에 확인 대화 상자 또는 재생 오류가 있는지 확인하세요.</string>
+    <string name="companion_source_phone_only">이 콘텐츠는 이 휴대전화에서만 사용할 수 있습니다.</string>
+    <string name="companion_paired">%1$s · 페어링됨</string>
+    <string name="companion_mute">음소거</string>
+    <string name="companion_unmute">음량 복원</string>
+    <string name="companion_target_source_missing">이 미디어 소스를 TV에서 사용할 수 없습니다. TV에서 설정하거나 이 휴대전화에서 재생하세요.</string>
+    <string name="companion_choose_device">재생 기기 선택</string>
+    <string name="companion_play_here">이 휴대전화에서 재생</string>
+</resources>

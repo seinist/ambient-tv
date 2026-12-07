@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_advanced">Gelişmiş</string>
+    <string name="companion_connect">Bağlan</string>
+    <string name="companion_detail_connection">Bağlantı</string>
+    <string name="companion_detail_connection_hint">Bu TV için VPN, bağlantı noktası ve Wake-on-LAN. Yalnızca TV otomatik olarak bulunamadığında veya uyandırılması gerektiğinde gerekir.</string>
+    <string name="companion_details">Ayrıntılar</string>
+    <string name="companion_empty_body">Bu telefonu TV’nizle bir kez eşleştirin. Ardından TV’yi kontrol edebilir, ona medya gönderebilir ve ayarları aktarabilirsiniz.</string>
+    <string name="companion_empty_title">Henüz eşleştirilmiş TV yok</string>
+    <string name="companion_overview_connected">%1$s cihazına bağlı</string>
+    <string name="companion_overview_disconnected">Bağlı değil</string>
+    <string name="companion_overview_paired_count">Eşleştirilmiş TV’ler: %1$d</string>
+    <string name="companion_pair_tv">TV eşleştir</string>
+    <string name="companion_pairing_cant_scan">Tarayamıyor musunuz? Kodu girin</string>
+    <string name="companion_pairing_compare_title">Kodları karşılaştırın</string>
+    <string name="companion_pairing_done">Bitti</string>
+    <string name="companion_pairing_done_body">Artık TV’yi kontrol edebilir, ona medya gönderebilir ve ayarları aktarabilirsiniz.</string>
+    <string name="companion_pairing_done_title">%1$s ile eşleştirildi</string>
+    <string name="companion_pairing_failed">Eşleştirme başarısız oldu. TV’de yeni bir kod oluşturup tekrar deneyin.</string>
+    <string name="companion_pairing_found">Bulundu: %1$s</string>
+    <string name="companion_pairing_more">Diğer seçenekler</string>
+    <string name="companion_pairing_next_scan">Sonraki: QR kodunu tarayın</string>
+    <string name="companion_pairing_no_tv_found">Henüz TV bulunamadı. TV’de “Telefonu eşleştir” açık mı ve her iki cihaz aynı Wi-Fi ağında mı?</string>
+    <string name="companion_pairing_prepare_body">TV’de Ambient TV’yi açın: Ayarlar › Cihazlar ve ağ › Telefonu eşleştir › “Telefonu eşleştir”. TV ardından bir QR kodu ve bir kod gösterir. Her iki cihaz da aynı Wi-Fi ağında olmalıdır.</string>
+    <string name="companion_pairing_prepare_title">TV’de eşleştirmeyi başlatın</string>
+    <string name="companion_pairing_scan_title">TV’deki QR kodunu tarayın</string>
+    <string name="companion_pairing_step">Adım %1$d / 3</string>
+    <string name="companion_pairing_title">TV eşleştir</string>
+    <string name="companion_pairing_wait_tv">TV’de onay bekleniyor…</string>
+    <string name="companion_qr_expires">%1$s boyunca geçerli</string>
+    <string name="companion_qr_renew">Yeni kod oluştur</string>
+    <string name="companion_tv_controlled">%1$s bu TV’yi kontrol ediyor</string>
+    <string name="companion_tv_no_phones">Henüz eşleştirilmiş telefon yok.</string>
+    <string name="companion_tv_paired_phones">Eşleştirilmiş telefonlar</string>
+    <string name="companion_tv_status_off">Alma kapalı – telefonlar bağlanamaz. “Telefonu eşleştir” bunu açar.</string>
+    <string name="companion_tv_status_on">Alma açık · Eşleştirilmiş telefonlar: %1$d</string>
+</resources>

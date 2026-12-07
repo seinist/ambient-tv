@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">Posun v přehrávání</string>
+    <string name="settings_playback_section_pause">Po pozastavení</string>
+    <string name="settings_playback_section_resume">Pokračování</string>
+    <string name="settings_playback_scope_global">Platí pro veškeré přehrávání.</string>
+    <string name="settings_playback_scope_defaults">Globální výchozí hodnoty</string>
+    <string name="settings_playback_scope_current">Aktuální přehrávání</string>
+    <string name="settings_playback_scope_remember">Zapamatovat změny pro: %1$s</string>
+    <string name="settings_playback_scope_live_width">Platí pro živou televizi se zvolenou šířkou zdrojového obrazu.</string>
+    <string name="settings_playback_section_controls">Ovládání</string>
+    <string name="settings_playback_section_streaming">Streamování a vyrovnávací paměť</string>
+    <string name="settings_playback_section_renderer">Vykreslování a výstup</string>
+    <string name="settings_playback_section_device_profile">Zařízení a profil</string>
+    <string name="settings_playback_section_profile_scope">Profil a rozsah</string>
+    <string name="settings_playback_section_audio_output">Výstup a kanály</string>
+    <string name="settings_playback_section_audio_sync">Synchronizace</string>
+    <string name="settings_playback_section_audio_formats">Formáty a kompatibilita</string>
+    <string name="settings_playback_section_audio_mix">Kanály a míchání</string>
+    <string name="settings_playback_section_audio_dynamics">Hlasitost a dynamika</string>
+    <string name="settings_playback_section_profile_actions">Akce profilu</string>
+    <string name="settings_playback_profile_type">Typ profilu</string>
+    <string name="settings_playback_timeshift_size">Velikost vyrovnávací paměti</string>
+    <string name="settings_playback_live_functions">Funkce živé televize</string>
+</resources>

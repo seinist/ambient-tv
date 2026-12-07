@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_profile_actions">播放预设</string>
+    <string name="playback_profile_auto_title">已为此视频记住。</string>
+    <string name="playback_profile_cascade_hint">已保存设置的最高层级优先。</string>
+    <string name="playback_profile_failed">无法应用或保存设置</string>
+    <string name="playback_profile_global_plain">播放设置</string>
+    <string name="playback_profile_includes">将为此视频记住声音、画面和滤镜。</string>
+    <string name="playback_profile_load">载入</string>
+    <string name="playback_profile_loaded">已载入保存的音频和视频设置</string>
+    <string name="playback_profile_not_saved">未保存</string>
+    <string name="playback_profile_reset">重置</string>
+    <string name="playback_profile_resolution_unavailable">分辨率配置不可用：视频宽度未知或为预告片</string>
+    <string name="playback_profile_save">保存</string>
+    <string name="playback_profile_save_all">为所有视频保存</string>
+    <string name="playback_profile_saved_all">已为所有视频保存音频和视频设置</string>
+    <string name="playback_profile_saved_resolution">已为此视频宽度保存音频和视频设置</string>
+    <string name="playback_profile_section_cascade">顺序</string>
+    <string name="playback_profile_section_live_width">直播电视 · 宽度 %1$s</string>
+    <string name="playback_profile_section_width">宽度 %1$s</string>
+    <string name="playback_profile_section_width_unknown">宽度</string>
+    <string name="playback_profile_summary">音频、视频和播放器</string>
+    <string name="playback_profile_supplies">当前配置：%1$s</string>
+    <string name="playback_profile_title_unavailable">仅适用于本次播放。</string>
+    <string name="playback_profile_unavailable">播放就绪后可用</string>
+    <string name="playback_scope_channel">此频道</string>
+    <string name="playback_scope_collection">合集“%1$s”</string>
+    <string name="playback_scope_episode">仅此集</string>
+    <string name="playback_scope_movie">仅此电影</string>
+    <string name="playback_scope_remember_here">在此记住</string>
+    <string name="playback_scope_remembering">已在此保存</string>
+    <string name="playback_scope_season">本季所有剧集</string>
+    <string name="playback_scope_series">本剧所有剧集</string>
+    <string name="playback_scope_switched">记住以下范围的更改：%1$s。%2$s</string>
+    <string name="playback_scope_switched_broad">本次会话中所做的更改现在也适用于该范围。</string>
+    <string name="playback_scope_switched_title">新的更改仅适用于此视频。</string>
+    <string name="playback_scope_title">仅此视频</string>
+</resources>

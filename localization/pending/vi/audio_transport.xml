@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">Quá trình chuyển đổi này cần MPV. Tại đây, hãy chọn chỉ PCM hoặc máy chủ đa phương tiện.</string>
+    <string name="audio_vlc_pcm_limit_fallback">VLC không thể giới hạn đầu ra này ở 5.1. Âm thanh nổi giữ đúng giới hạn.</string>
+    <string name="audio_pcm_channels">Kênh PCM</string>
+    <string name="audio_pcm_channels_hint">Chỉ áp dụng cho âm thanh đã chuyển đổi, không áp dụng cho đầu ra trực tiếp.</string>
+    <string name="audio_channel_mix">Trộn kênh / giảm số kênh</string>
+    <string name="audio_ac3_no_route">Không khả dụng. Đầu ra phải hỗ trợ định dạng.</string>
+    <string name="audio_ac3_no_passthrough">Cần đầu ra trực tiếp. Đặt đầu ra âm thanh thành Tự động.</string>
+    <string name="audio_ac3_multichannel_pcm">Âm thanh đa kênh được giữ nguyên. Chuyển đổi áp dụng cho âm thanh nổi.</string>
+    <string name="audio_ac3_no_encoder">Các trình phát đã cài đặt không hỗ trợ chuyển mã AC3.</string>
+</resources>

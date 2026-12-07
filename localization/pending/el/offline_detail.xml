@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">Απαιτείται σύνδεση</string>
+    <string name="offline_detail_connection_description">Συνδέσου ξανά για αναπαραγωγή και περισσότερες λεπτομέρειες.</string>
+    <string name="offline_detail_retry">Δοκιμή ξανά</string>
+    <string name="offline_detail_checking">Έλεγχος σύνδεσης…</string>
+    <string name="offline_detail_waking">Αφύπνιση…</string>
+    <string name="offline_detail_wake_description">Ο διακομιστής βρίσκεται σε αναστολή. Αφύπνισέ τον για αναπαραγωγή και περισσότερες λεπτομέρειες.</string>
+</resources>

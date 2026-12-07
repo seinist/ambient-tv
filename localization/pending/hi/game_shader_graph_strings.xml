@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">इस फ़िल्टर के लिए नेटिव Vulkan आउटपुट चाहिए। सक्रिय होने तक मूल चित्र दिखाया जाता है।</string>
+    <string name="game_shader_hdr_guided">प्रयोगात्मक HDR-निर्देशित पुनर्निर्माण। मूल HDR रंग अलग संदर्भ बने रहते हैं; मॉडल को सीधे HDR पर प्रशिक्षित नहीं किया गया है।</string>
+    <string name="game_shader_pack_pixel_accurate">पिक्सेल-सटीक स्केलिंग</string>
+    <string name="game_shader_pack_pixel_art">पिक्सेल आर्ट अपस्केलर</string>
+    <string name="game_shader_pack_general">सामान्य और 3D अपस्केलर</string>
+    <string name="game_shader_pack_neural">न्यूरल अपस्केलर</string>
+    <string name="game_shader_pack_interpolation">इंटरपोलेशन</string>
+    <string name="game_shader_pack_classic">क्लासिक पिक्सेल फ़िल्टर</string>
+    <string name="game_shader_pack_vulkan_only">केवल Vulkan</string>
+    <string name="game_shader_pack_optional">वैकल्पिक</string>
+    <string name="game_shader_pack_test_output">Vulkan आउटपुट जाँचें</string>
+    <string name="game_shader_pack_test_output_hint">फ़ुलस्क्रीन आउटपुट चालू करने से पहले चुने गए फ़िल्टर को जाँचने के लिए गेम फिर शुरू करें।</string>
+    <string name="game_shader_pack_use_native">Vulkan आउटपुट इस्तेमाल करें</string>
+    <string name="game_shader_pack_use_native_hint">प्लेबैक फिर शुरू होने पर सत्यापित नेटिव फ़िल्टर फ़ुलस्क्रीन में दिखाता है।</string>
+    <string name="game_shader_pack_native_unavailable">मौजूदा फ़िल्टर और डिस्प्ले सेटिंग्स के लिए नेटिव आउटपुट उपलब्ध नहीं है।</string>
+</resources>

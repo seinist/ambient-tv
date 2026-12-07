@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">À suivre</string>
+    <string name="next_up_panel_autoplay">Lecture automatique</string>
+    <string name="next_up_panel_on">Activée</string>
+    <string name="next_up_panel_off">Désactivée</string>
+    <string name="next_up_panel_dialog">Afficher la boîte de dialogue</string>
+    <string name="next_up_panel_style">Disposition</string>
+    <string name="next_up_panel_style_classic">Classique</string>
+    <string name="next_up_panel_style_minimal">Minimaliste</string>
+</resources>

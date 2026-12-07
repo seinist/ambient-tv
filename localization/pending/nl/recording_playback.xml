@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">Opname afspelen</string>
+    <string name="live_recording_playback_failed">De opname loopt door. Afspelen tijdens opnemen is niet beschikbaar. MPEG-TS en toestemming voor het afspelen van opnamen zijn vereist.</string>
+    <string name="live_recording_seek_failed">Kon niet naar een positie in de opname gaan.</string>
+    <string name="tvh_recording_started">Opname gestart</string>
+</resources>

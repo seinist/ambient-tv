@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">Ez a szűrő natív Vulkan-kimenetet igényel. Aktiválásáig az eredeti kép jelenik meg.</string>
+    <string name="game_shader_hdr_guided">Kísérleti HDR-vezérelt rekonstrukció. Az eredeti HDR-színek külön referenciaként megmaradnak; a modellt nem natívan HDR-adatokon tanították.</string>
+    <string name="game_shader_pack_pixel_accurate">Pixelpontos skálázás</string>
+    <string name="game_shader_pack_pixel_art">Pixelgrafika-felskálázók</string>
+    <string name="game_shader_pack_general">Általános és 3D-felskálázók</string>
+    <string name="game_shader_pack_neural">Neurális felskálázók</string>
+    <string name="game_shader_pack_interpolation">Interpoláció</string>
+    <string name="game_shader_pack_classic">Klasszikus pixelszűrők</string>
+    <string name="game_shader_pack_vulkan_only">Csak Vulkan</string>
+    <string name="game_shader_pack_optional">Opcionális</string>
+    <string name="game_shader_pack_test_output">Vulkan-kimenet tesztelése</string>
+    <string name="game_shader_pack_test_output_hint">Folytasd a játékot a kiválasztott szűrő teszteléséhez, mielőtt bekapcsolod a teljes képernyős kimenetet.</string>
+    <string name="game_shader_pack_use_native">Vulkan-kimenet használata</string>
+    <string name="game_shader_pack_use_native_hint">A lejátszás folytatásakor teljes képernyőn jeleníti meg az ellenőrzött natív szűrőt.</string>
+    <string name="game_shader_pack_native_unavailable">A natív kimenet nem érhető el az aktuális szűrővel és kijelzőbeállításokkal.</string>
+</resources>

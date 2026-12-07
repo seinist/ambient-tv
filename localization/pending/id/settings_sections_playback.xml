@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">Mencari posisi pemutaran</string>
+    <string name="settings_playback_section_pause">Setelah dijeda</string>
+    <string name="settings_playback_section_resume">Melanjutkan</string>
+    <string name="settings_playback_scope_global">Berlaku untuk semua pemutaran.</string>
+    <string name="settings_playback_scope_defaults">Default global</string>
+    <string name="settings_playback_scope_current">Pemutaran saat ini</string>
+    <string name="settings_playback_scope_remember">Ingat perubahan untuk: %1$s</string>
+    <string name="settings_playback_scope_live_width">Berlaku untuk TV langsung dengan lebar sumber yang dipilih.</string>
+    <string name="settings_playback_section_controls">Kontrol</string>
+    <string name="settings_playback_section_streaming">Streaming dan penyanggaan</string>
+    <string name="settings_playback_section_renderer">Perender dan keluaran</string>
+    <string name="settings_playback_section_device_profile">Perangkat dan profil</string>
+    <string name="settings_playback_section_profile_scope">Profil dan cakupan</string>
+    <string name="settings_playback_section_audio_output">Keluaran dan saluran</string>
+    <string name="settings_playback_section_audio_sync">Sinkronisasi</string>
+    <string name="settings_playback_section_audio_formats">Format dan kompatibilitas</string>
+    <string name="settings_playback_section_audio_mix">Saluran dan pencampuran</string>
+    <string name="settings_playback_section_audio_dynamics">Volume dan dinamika</string>
+    <string name="settings_playback_section_profile_actions">Tindakan profil</string>
+    <string name="settings_playback_profile_type">Jenis profil</string>
+    <string name="settings_playback_timeshift_size">Ukuran buffer</string>
+    <string name="settings_playback_live_functions">Fitur TV langsung</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">Radio</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">Biblioteci muzicale</string>
+    <string name="car_audio_favorites">Favorite</string>
+    <string name="car_audio_recent">Redate recent</string>
+    <string name="car_audio_popular">Populare</string>
+    <string name="car_audio_home">Acasă</string>
+    <string name="car_audio_liked">Melodii apreciate</string>
+    <string name="car_audio_playlists">Liste de redare</string>
+    <string name="car_audio_albums">Albume</string>
+    <string name="car_audio_artists">Artiști</string>
+    <string name="car_audio_storage">DLNA și fișiere</string>
+    <string name="car_audio_more">Mai multe…</string>
+    <string name="car_audio_all">Toate posturile</string>
+    <string name="car_audio_genres">Genuri</string>
+    <string name="car_audio_countries">Țări</string>
+    <string name="car_audio_languages">Limbi</string>
+    <string name="car_audio_iptv_radio">Radio IPTV</string>
+    <string name="car_audio_tvh_radio">Radio TVHeadend</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">Audio</string>
+    <string name="car_audio_telegram_channels">Canale</string>
+</resources>

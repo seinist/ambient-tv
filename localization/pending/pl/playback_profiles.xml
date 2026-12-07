@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_profile_actions">Ustawienia wstępne odtwarzania</string>
+    <string name="playback_profile_auto_title">Zapamiętane dla tego wideo.</string>
+    <string name="playback_profile_cascade_hint">Pierwszeństwo ma najwyższy poziom z zapisanym ustawieniem.</string>
+    <string name="playback_profile_failed">Nie udało się zastosować ani zapisać ustawień</string>
+    <string name="playback_profile_global_plain">Ustawienia odtwarzania</string>
+    <string name="playback_profile_includes">Dźwięk, obraz i filtry są zapamiętywane dla tego wideo.</string>
+    <string name="playback_profile_load">Wczytaj</string>
+    <string name="playback_profile_loaded">Wczytano zapisane ustawienia dźwięku i obrazu</string>
+    <string name="playback_profile_not_saved">Nie zapisano</string>
+    <string name="playback_profile_reset">Resetuj</string>
+    <string name="playback_profile_resolution_unavailable">Profil rozdzielczości niedostępny: nieznana szerokość wideo lub zwiastun</string>
+    <string name="playback_profile_save">Zapisz</string>
+    <string name="playback_profile_save_all">Zapisz dla wszystkich wideo</string>
+    <string name="playback_profile_saved_all">Zapisano ustawienia dźwięku i obrazu dla wszystkich wideo</string>
+    <string name="playback_profile_saved_resolution">Zapisano ustawienia dźwięku i obrazu dla tej szerokości wideo</string>
+    <string name="playback_profile_section_cascade">Kolejność</string>
+    <string name="playback_profile_section_live_width">Telewizja na żywo · szerokość %1$s</string>
+    <string name="playback_profile_section_width">Szerokość %1$s</string>
+    <string name="playback_profile_section_width_unknown">Szerokość</string>
+    <string name="playback_profile_summary">Dźwięk, obraz i odtwarzacz</string>
+    <string name="playback_profile_supplies">Aktywny profil: %1$s</string>
+    <string name="playback_profile_title_unavailable">Dotyczy tylko tego odtwarzania.</string>
+    <string name="playback_profile_unavailable">Dostępne, gdy odtwarzanie będzie gotowe</string>
+    <string name="playback_scope_channel">Ten kanał</string>
+    <string name="playback_scope_collection">Kolekcja „%1$s”</string>
+    <string name="playback_scope_episode">Tylko ten odcinek</string>
+    <string name="playback_scope_movie">Tylko ten film</string>
+    <string name="playback_scope_remember_here">Zapamiętaj tutaj</string>
+    <string name="playback_scope_remembering">Zapisywane tutaj</string>
+    <string name="playback_scope_season">Wszystkie odcinki tego sezonu</string>
+    <string name="playback_scope_series">Wszystkie odcinki tego serialu</string>
+    <string name="playback_scope_switched">Zapamiętuj zmiany dla: %1$s. %2$s</string>
+    <string name="playback_scope_switched_broad">Zmiany wprowadzone podczas tej sesji obowiązują teraz także dla tego wyboru.</string>
+    <string name="playback_scope_switched_title">Nowe zmiany dotyczą tylko tego wideo.</string>
+    <string name="playback_scope_title">Tylko to wideo</string>
+</resources>

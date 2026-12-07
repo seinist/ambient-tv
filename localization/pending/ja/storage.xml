@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">保存先</string>
+    <string name="settings_page_storage_hint">キャッシュ、データベース、ゲームライブラリを外部ドライブに保存</string>
+    <string name="settings_storage_intro">内部ストレージの空き容量が少なくなった場合、再構築可能な大容量データを外部ドライブ（USB メモリ、USB ディスク、SD カード）に保存できます。設定、ログイン状態、ゲームのセーブデータ、視聴進捗は内部に残ります。</string>
+    <string name="settings_storage_location">ドライブ</string>
+    <string name="settings_storage_no_drive">外部ドライブが接続されていません。USB メモリまたは SD カードを接続し、このページを開き直してください。</string>
+    <string name="settings_storage_internal">内部ストレージ（空き %1$s）</string>
+    <string name="settings_storage_internal_short">内部ストレージ</string>
+    <string name="settings_storage_drive">%1$s（空き %2$s）</string>
+    <string name="settings_storage_drive_generic">外部ドライブ</string>
+    <string name="settings_storage_groups">移動するデータ</string>
+    <string name="settings_storage_groups_hint">ゲームライブラリには取得したメタデータが含まれます。ドライブに保存すると、再インストール後にゲームの読み込みやメタデータ取得をやり直す必要がなくなります。</string>
+    <string name="settings_storage_group_caches">キャッシュとデータベース（画像、番組表、閲覧キャッシュ、音声タグ、IPTV）</string>
+    <string name="settings_storage_group_games">ゲームライブラリと ROM キャッシュ</string>
+    <string name="settings_storage_app_folder_hint">「すべてのファイルへのアクセス」権限がない場合、データはドライブ上のアプリフォルダーに保存され、アンインストール時に削除されます。権限がある場合は「AmbientTV」フォルダーに保存され、保持されます。</string>
+    <string name="settings_storage_existing">ドライブ上のデータ</string>
+    <string name="settings_storage_existing_hint">ドライブに Ambient TV のデータが既にあります（最終使用：%1$s）。</string>
+    <string name="settings_storage_existing_use">既存のデータを使用</string>
+    <string name="settings_storage_existing_replace">現在のデータで上書き</string>
+    <string name="settings_storage_current">現在：%1$s、使用量：%2$s</string>
+    <string name="settings_storage_missing">選択したドライブが見つかりません。Ambient TV は内部ストレージで動作しています。ドライブ上のデータは変更されません。</string>
+    <string name="settings_storage_apply">適用して再起動</string>
+    <string name="settings_storage_restart_hint">Ambient TV が再起動し、データが開かれる前に移動します。</string>
+    <string name="storage_drive_removed">Ambient TV のデータがあるドライブが取り外されました。再接続してください。それまでは一部のコンテンツを読み込めません。</string>
+</resources>

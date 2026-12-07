@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_caps_title">डिवाइस की क्षमताएँ</string>
+    <string name="device_caps_hint">यह डिवाइस वीडियो और गेम में क्या कर सकता है। ऐप असमर्थित सुविधाएँ छिपाता है; स्वचालित मोड केवल यहाँ काम करने वाली सुविधाएँ चुनता है।</string>
+    <string name="device_caps_checking">जाँच हो रही है…</string>
+    <string name="device_caps_video">वीडियो</string>
+    <string name="device_caps_audio">ऑडियो</string>
+    <string name="device_caps_games">गेम</string>
+    <string name="device_caps_decoder_software">%1$s: केवल सॉफ़्टवेयर डिकोडिंग</string>
+    <string name="device_caps_decoder_hw">%1$s: हार्डवेयर, %2$s</string>
+    <string name="device_caps_decoder_hw_10bit">%1$s: हार्डवेयर, %2$s, 10-बिट</string>
+    <string name="device_caps_decoder_4k60">60 fps पर 4K तक</string>
+    <string name="device_caps_decoder_4k">4K तक (डिवाइस ने 60 fps घोषित नहीं किया)</string>
+    <string name="device_caps_decoder_below_4k">4K से कम</string>
+    <string name="device_caps_dolby_vision">Dolby Vision डिकोडर: %1$s</string>
+    <string name="device_caps_yes">मौजूद</string>
+    <string name="device_caps_no">मौजूद नहीं</string>
+    <string name="device_caps_display">डिस्प्ले: %1$s · %2$s Hz तक</string>
+    <string name="device_caps_no_hdr">HDR नहीं</string>
+    <string name="device_caps_vulkan_output">Vulkan आउटपुट (MPV): %1$s</string>
+    <string name="device_caps_available">उपलब्ध</string>
+    <string name="device_caps_unavailable">उपलब्ध नहीं</string>
+    <string name="device_caps_vulkan_decode_yes">Vulkan डिकोडिंग: उपलब्ध</string>
+    <string name="device_caps_vulkan_decode_no">Vulkan डिकोडिंग: डिवाइस पर समर्थित नहीं – हार्डवेयर डिकोडर काम संभालेगा</string>
+    <string name="device_caps_zero_copy_yes">Vulkan के साथ Zero-Copy: संभव</string>
+    <string name="device_caps_zero_copy_no">Vulkan के साथ Zero-Copy: संभव नहीं – फ़्रेम कॉपी होंगे</string>
+    <string name="device_caps_vulkan_checking">Vulkan की जाँच हो रही है…</string>
+    <string name="device_caps_audio_live">हर प्लेबैक पर फिर जाँच होती है, क्योंकि साउंडबार या रिसीवर बाद में चालू हो सकता है।</string>
+    <string name="device_caps_abi64">64-बिट डिवाइस: सभी कोर संभव</string>
+    <string name="device_caps_abi32">32-बिट डिवाइस: कुछ कोर उपलब्ध नहीं</string>
+    <string name="device_caps_gles">OpenGL ES %1$s</string>
+    <string name="device_caps_game_vulkan_yes">गेम के लिए Vulkan %1$s: उपलब्ध</string>
+    <string name="device_caps_game_vulkan_no">गेम के लिए Vulkan: उपलब्ध नहीं – गेम OpenGL ES इस्तेमाल करते हैं</string>
+    <string name="device_caps_check_again">फिर जाँचें</string>
+</resources>

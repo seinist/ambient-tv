@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">Фильтры изображения отключены для Dolby Vision, чтобы сохранить нативную обработку и динамические метаданные.</string>
+    <string name="image_media3_source_hdr">Текущие фильтры изображения Media3 поддерживают SDR. Для HDR-видео они остаются выключенными.</string>
+    <string name="image_media3_source_protected">Эта видеодорожка защищена DRM. Эффекты изображения недоступны.</string>
+    <string name="image_media3_source_unknown_color">Не удалось определить цветовой формат SDR. Эффекты изображения остаются выключенными.</string>
+    <string name="image_media3_source_waiting">Ожидание сведений о видеодорожке для проверки доступных эффектов изображения.</string>
+    <string name="image_media3_effects_failed">Эффекты изображения отключены после ошибки. Выбранные фильтры сохранены.</string>
+    <string name="image_media3_filter_budget_detail">%1$s пропущен: %2$d × %3$d при примерно %4$s кадр/с создаёт слишком высокую нагрузку для этого фильтра.</string>
+    <string name="image_media3_scaler_fallback">%1$s: для этого видео используется %3$s вместо %2$s. Выбранная настройка сохранена.</string>
+    <string name="image_media3_reconstruction_reduced">SSimSuperRes неактивен при этой нагрузке видео. Выбранная настройка сохранена.</string>
+    <string name="image_media3_antiring_reduced">Подавление ореолов: выбрано %1$d%%, применено %2$d%% с %3$s.</string>
+    <string name="image_media3_sigmoid_reduced">Сигмоидальное масштабирование недоступно при текущей обработке изображения. Ваш выбор сохранён.</string>
+    <string name="image_media3_stage_not_applied">%1$s неактивен для этого видео. Выбранная настройка сохранена.</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">Шумоподавление</string>
+</resources>

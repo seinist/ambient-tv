@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">Doar PCM</string>
+    <string name="player_local_audio_failed">Sunetul nu poate fi redat local cu playerele disponibile și acest format video. Încearcă altă pistă audio sau schimbă ieșirea audio. Nu s-a solicitat transcodarea pe server.</string>
+    <string name="player_video_compatibility_failed">Videoclipul nu a putut fi redat local, iar fluxul compatibil al serverului a eșuat sau nu este disponibil.</string>
+    <string name="notice_audio_ac3_conversion">Serverul media convertește pista audio selectată în AC3; videoclipul poate fi copiat fără recodare.</string>
+    <string name="notice_audio_local_ac3_conversion">Se convertește sunetul în AC3 pe acest dispozitiv pentru ieșirea curentă.</string>
+    <string name="notice_audio_aac_conversion">AC3 nu este disponibil sau a eșuat. Se încearcă un flux audio AAC compatibil.</string>
+    <string name="notice_audio_conversion_failed">Conversia audio a eșuat. Încearcă altă pistă sau încearcă din nou; AAC este oferit când este disponibil.</string>
+    <string name="player_audio_ac3_failed">Sunetul AC3 nu a putut fi redat. Încearcă AAC sau selectează altă pistă audio.</string>
+    <string name="player_audio_conversion_failed">Fluxul audio compatibil nu a putut fi creat. Încearcă altă pistă sau încearcă din nou.</string>
+    <string name="player_try_aac">Încearcă AAC</string>
+</resources>

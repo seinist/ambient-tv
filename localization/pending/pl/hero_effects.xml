@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">Zorza</string>
+    <string name="settings_home_hero_cinema">Światło kinowe</string>
+    <string name="settings_home_hero_prism">Pryzmat</string>
+    <string name="settings_home_hero_dusk">Zmierzch</string>
+    <string name="settings_home_hero_ember">Żar</string>
+    <string name="settings_home_hero_tide">Przypływ</string>
+    <string name="settings_home_hero_focus">Skupienie</string>
+    <string name="settings_home_hero_moon">Blask księżyca</string>
+    <string name="settings_home_hero_mist">Mgła</string>
+    <string name="settings_home_hero_candle">Blask świec</string>
+    <string name="settings_home_hero_stardust">Gwiezdny pył</string>
+    <string name="settings_home_hero_projector">Projektor</string>
+    <string name="settings_home_hero_breath">Pulsowanie kolorów</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">ประสิทธิภาพสูงสุด</string>
+    <string name="image_svp_locked">ปิดในโหมดประหยัดพลังงาน ตัวเลือกของคุณยังคงถูกบันทึกไว้</string>
+    <string name="settings_svp_available">สามารถใช้การปรับการเคลื่อนไหวให้ลื่นไหล (SVP)</string>
+    <string name="settings_svp_available_hint">เมื่อปิดจะซ่อนตัวเลือกในเครื่องเล่น เมื่อเปิดยังต้องใช้สวิตช์ในเครื่องเล่นและมีประสิทธิภาพเพียงพอ</string>
+</resources>

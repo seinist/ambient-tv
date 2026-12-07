@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Максимальная производительность</string>
+    <string name="image_svp_locked">Отключено в режиме энергосбережения. Ваш выбор сохранён.</string>
+    <string name="settings_svp_available">Сглаживание движения (SVP) доступно</string>
+    <string name="settings_svp_available_hint">При отключении параметр скрывается в плеере. При включении всё равно необходимы переключатель в плеере и достаточная производительность.</string>
+</resources>

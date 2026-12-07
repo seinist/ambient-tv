@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_output_kind_speaker">Luidspreker</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_hdmi_arc">HDMI ARC</string>
+    <string name="audio_output_kind_hdmi_earc">HDMI eARC</string>
+    <string name="audio_output_kind_headphones">Hoofdtelefoon</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB</string>
+    <string name="audio_output_kind_optical">Digitaal (optisch)</string>
+    <string name="audio_output_kind_other">Uitvoer</string>
+    <string name="audio_route_bitstream_on">Bitstream toegestaan</string>
+    <string name="audio_route_bitstream_planned">Bitstream gepland</string>
+    <string name="audio_route_pcm_planned">PCM gepland</string>
+    <string name="audio_route_pcm_capacity">PCM tot %1$d kanalen</string>
+    <string name="audio_route_bitstream_off">Bitstream uit</string>
+    <string name="audio_route_forced">(%1$s geforceerd)</string>
+    <string name="audio_route_output">Uitvoerroute en plan</string>
+    <string name="audio_route_stereo_mix_hint">Het PCM-uitvoerplan beperkt meerkanaalsaudio tot stereo.</string>
+    <string name="notice_audio_eac3_conversion">De mediaserver converteert het geselecteerde audiospoor naar E-AC3 5.1. De video wordt niet opnieuw gecodeerd.</string>
+    <string name="audio_route_output_plan">Uitvoerplan</string>
+    <string name="audio_route_bitstream_unconfirmed">Gepland (niet bevestigd)</string>
+</resources>

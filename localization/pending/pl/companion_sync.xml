@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Prześlij dane</string>
+    <string name="sync_no_devices">Brak sparowanych urządzeń. Najpierw sparuj oba urządzenia.</string>
+    <string name="sync_accounts">Tylko konta i źródła</string>
+    <string name="sync_all">Ustawienia + konta i źródła</string>
+    <string name="sync_sounds">Tylko dźwięki menu</string>
+    <string name="sync_select_all">Wszystko oprócz WireGuard</string>
+    <string name="sync_select_none">Odznacz wszystko</string>
+    <string name="sync_save_first">Najpierw zapisz oczekujące ustawienia. Przesyłana jest zapisana konfiguracja.</string>
+    <string name="sync_waiting">Oczekiwanie na potwierdzenie na urządzeniu odbierającym.</string>
+    <string name="sync_profiles_omitted">Profile obrazu tytułów i seriali były zbyt duże do przesłania i pozostały na tym urządzeniu; odbiorca zachowuje własne.</string>
+    <string name="sync_another">Kolejny transfer</string>
+</resources>

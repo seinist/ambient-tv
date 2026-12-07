@@ -110,6 +110,7 @@ import com.ambient.tv.ui.navigation.ReportSidebarContentReady
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.animatedFocusBorder
 import com.ambient.tv.ui.theme.animatedFocusSurface
+import com.ambient.tv.util.localizedDatePattern
 import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -1384,5 +1385,8 @@ private fun RecordingDialog(
 private fun formatTime(epochSeconds: Long): String = DateTimeFormatter.ofPattern("HH:mm")
     .withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(epochSeconds))
 
-private fun formatDateTime(epochSeconds: Long): String = DateTimeFormatter.ofPattern("EEE dd.MM. HH:mm")
-    .withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(epochSeconds))
+private fun formatDateTime(epochSeconds: Long): String {
+    val locale = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT)
+    return DateTimeFormatter.ofPattern(localizedDatePattern(locale, "EEEddMMHHmm", "EEE dd.MM. HH:mm"), locale)
+        .withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(epochSeconds))
+}

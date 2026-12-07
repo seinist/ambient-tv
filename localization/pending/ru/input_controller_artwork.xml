@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Иллюстрации контроллеров</string>
+    <string name="input_controller_artwork_credit">Иллюстрации контроллеров — Киран Маккланг (Kieran McClung).</string>
+    <string name="input_controller_artwork_details">Источник, изменения и лицензия</string>
+    <string name="input_controller_artwork_modifications">Исходные контуры SVG преобразованы в векторы Android с обрезанными полями, сохранёнными пропорциями и цветами темы.</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_tv">Tv kiezen</string>
+    <string name="companion_add_tv">Nog een tv koppelen</string>
+    <string name="companion_change_tv">Ander apparaat kiezen</string>
+    <string name="sync_loading">Instellingen laden…</string>
+    <string name="sync_save_reload">Openstaande instellingen opslaan</string>
+    <string name="sync_send_action">Overdragen</string>
+    <string name="sync_retry_connection">Opnieuw verbinden</string>
+    <string name="sync_content_label">Wat wil je overdragen?</string>
+    <string name="sync_preferences">Alleen instellingen</string>
+    <string name="sync_preferences_hint">Draagt uiterlijk, taal, afspeelvoorkeuren en menugeluiden over. Accounts, bronnen en aanmeldingen blijven ongewijzigd.</string>
+    <string name="sync_accounts_hint">Kies de accounts en netwerkbronnen die je op het ontvangende apparaat wilt toevoegen of bijwerken.</string>
+    <string name="sync_confirmation_hint">Houd Ambient TV op beide apparaten geopend. Bevestig de import op de tv.</string>
+    <string name="sync_wireguard_hint">WireGuard is geselecteerd. Gebruik niet tegelijkertijd dezelfde VPN-sleutel op beide apparaten.</string>
+    <string name="sync_credentials_on">Bevat wachtwoorden en sleutels (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, Monogram-API). Het ontvangende apparaat vraagt om bevestiging.</string>
+    <string name="sync_credentials_off">Zonder wachtwoorden of sleutels. IPTV-toegang vereist deze optie.</string>
+    <string name="sync_sessions_on">De ontvanger wordt aangemeld bij Plex, Jellyfin, Emby, SmartTube en Spotify. Meld je daar afzonderlijk aan bij Telegram (Monogram).</string>
+    <string name="sync_sessions_off">Zonder aanmeldsessies: meld je opnieuw aan op de ontvanger.</string>
+    <string name="companion_include_sessions">Aanmeldsessies opnemen</string>
+    <string name="sync_more_options">Meer opties</string>
+    <string name="sync_reload">Huidige instellingen opnieuw laden</string>
+    <string name="companion_setup_phone">Tv-afstandsbediening en koppeling</string>
+    <string name="companion_setup_tv">Instellen met je telefoon</string>
+    <string name="sync_phone_to_tv_only">Overdracht is alleen mogelijk van telefoon naar tv. Begin op je telefoon en bevestig hier op de tv.</string>
+</resources>

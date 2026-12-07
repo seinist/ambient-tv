@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Najpopularniejsze utwory</string>
+    <string name="spotify_kind_album">Album</string>
+    <string name="spotify_kind_playlist">Lista odtwarzania</string>
+    <string name="spotify_kind_artist">Wykonawca</string>
+    <string name="settings_fanart_api_key">Klucz API fanart.tv (opcjonalny)</string>
+    <string name="settings_fanart_api_key_hint">Panoramiczne tła stron wykonawców Spotify z fanart.tv. Bezpłatny klucz na fanart.tv/get-an-api-key. Bez niego używana jest biblioteka serwera lub rozmyta okładka.</string>
+    <string name="diagnostics_share_network">Udostępnij w sieci</string>
+    <string name="diagnostics_share_title">Pobieranie dziennika</string>
+    <string name="diagnostics_share_hint">Otwórz ten adres na telefonie lub komputerze w tej samej sieci (lub zeskanuj kod), aby pobrać dziennik. Jest dostępny przez 10 minut lub do zamknięcia tego okna.</string>
+    <string name="diagnostics_share_stop">Zakończ udostępnianie</string>
+    <string name="diagnostics_share_ready">Dziennik można pobrać w sieci domowej.</string>
+    <string name="diagnostics_share_no_network">Brak sieci Wi-Fi/Ethernet: nie można udostępnić dziennika.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d utwór</item>
+        <item quantity="few">%d utwory</item>
+        <item quantity="many">%d utworów</item>
+        <item quantity="other">%d utworu</item>
+    </plurals>
+</resources>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_advanced">Avancé</string>
+    <string name="companion_connect">Connecter</string>
+    <string name="companion_detail_connection">Connexion</string>
+    <string name="companion_detail_connection_hint">VPN, port et Wake-on-LAN pour ce téléviseur. Nécessaire uniquement s’il n’est pas trouvé automatiquement ou s’il doit être réveillé.</string>
+    <string name="companion_details">Détails</string>
+    <string name="companion_empty_body">Associez une fois ce téléphone à votre téléviseur. Vous pourrez ensuite le contrôler, lui envoyer des médias et transférer des paramètres.</string>
+    <string name="companion_empty_title">Aucun téléviseur associé</string>
+    <string name="companion_overview_connected">Connecté à %1$s</string>
+    <string name="companion_overview_disconnected">Non connecté</string>
+    <string name="companion_overview_paired_count">Téléviseurs associés : %1$d</string>
+    <string name="companion_pair_tv">Associer un téléviseur</string>
+    <string name="companion_pairing_cant_scan">Impossible de scanner ? Saisissez le code</string>
+    <string name="companion_pairing_compare_title">Comparez les codes</string>
+    <string name="companion_pairing_done">Terminé</string>
+    <string name="companion_pairing_done_body">Vous pouvez maintenant contrôler le téléviseur, lui envoyer des médias et transférer des paramètres.</string>
+    <string name="companion_pairing_done_title">Associé à %1$s</string>
+    <string name="companion_pairing_failed">Échec de l’association. Créez un nouveau code sur le téléviseur et réessayez.</string>
+    <string name="companion_pairing_found">Trouvé : %1$s</string>
+    <string name="companion_pairing_more">Plus d’options</string>
+    <string name="companion_pairing_next_scan">Étape suivante : scannez le code QR</string>
+    <string name="companion_pairing_no_tv_found">Aucun téléviseur trouvé pour l’instant. « Associer le téléphone » est-il ouvert sur le téléviseur et les deux appareils sont-ils sur le même Wi-Fi ?</string>
+    <string name="companion_pairing_prepare_body">Ouvrez Ambient TV sur le téléviseur : Paramètres › Appareils et réseau › Associer le téléphone › « Associer le téléphone ». Le téléviseur affiche alors un code QR et un code. Les deux appareils doivent être sur le même Wi-Fi.</string>
+    <string name="companion_pairing_prepare_title">Lancez l’association sur le téléviseur</string>
+    <string name="companion_pairing_scan_title">Scannez le code QR affiché sur le téléviseur</string>
+    <string name="companion_pairing_step">Étape %1$d sur 3</string>
+    <string name="companion_pairing_title">Associer un téléviseur</string>
+    <string name="companion_pairing_wait_tv">En attente de confirmation sur le téléviseur…</string>
+    <string name="companion_qr_expires">Valable encore %1$s</string>
+    <string name="companion_qr_renew">Créer un nouveau code</string>
+    <string name="companion_tv_controlled">%1$s contrôle ce téléviseur</string>
+    <string name="companion_tv_no_phones">Aucun téléphone associé.</string>
+    <string name="companion_tv_paired_phones">Téléphones associés</string>
+    <string name="companion_tv_status_off">Réception désactivée – les téléphones ne peuvent pas se connecter. « Associer le téléphone » l’active.</string>
+    <string name="companion_tv_status_on">Réception active · Téléphones associés : %1$d</string>
+</resources>

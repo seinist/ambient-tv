@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Controllerweergave</string>
+    <string name="input_device_model_hint">Pas de afbeelding en knoplabels aan voor %1$s.</string>
+    <string name="input_device_model_auto">Automatisch: %1$s</string>
+    <string name="input_device_model_generic">Generieke controller</string>
+    <string name="input_device_model_xbox">Xbox-familie</string>
+    <string name="input_device_model_playstation">PlayStation-familie</string>
+    <string name="input_device_model_nintendo">Nintendo-familie</string>
+    <string name="input_device_phone_offline">Gekoppeld · offline</string>
+    <string name="input_device_phone_connected">Verbonden</string>
+    <string name="input_device_phone_active">Actief · speler %1$d</string>
+    <string name="input_device_connect_phone">Telefoon verbinden</string>
+    <string name="input_device_no_controller">Verbind een apparaat of koppel een telefoon om knoppen toe te wijzen.</string>
+    <string name="input_device_touch_available">Geen extern apparaat verbonden.</string>
+</resources>

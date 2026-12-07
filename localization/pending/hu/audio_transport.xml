@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">Ehhez a konverzióhoz MPV szükséges. Itt válaszd a csak PCM vagy a médiaszerver lehetőséget.</string>
+    <string name="audio_vlc_pcm_limit_fallback">A VLC nem tudja ezt a kimenetet 5.1-re korlátozni. A sztereó betartja a korlátot.</string>
+    <string name="audio_pcm_channels">PCM-csatornák</string>
+    <string name="audio_pcm_channels_hint">Csak a konvertált hangra vonatkozik, a közvetlen kimenetre nem.</string>
+    <string name="audio_channel_mix">Csatornakeverés / downmix</string>
+    <string name="audio_ac3_no_route">Nem érhető el. A kimenetnek támogatnia kell a formátumot.</string>
+    <string name="audio_ac3_no_passthrough">Közvetlen kimenet szükséges. Állítsd a hangkimenetet Automatikusra.</string>
+    <string name="audio_ac3_multichannel_pcm">A többcsatornás hang változatlan marad. A konverzió a sztereóra vonatkozik.</string>
+    <string name="audio_ac3_no_encoder">Az AC3-átkódolás nem érhető el a telepített lejátszókkal.</string>
+</resources>

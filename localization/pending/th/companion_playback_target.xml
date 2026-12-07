@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">คุณต้องการเล่นที่ไหน?</string>
+    <string name="companion_play_on">เล่นบน %1$s · เชื่อมต่อแล้ว</string>
+    <string name="companion_reconnect_play">%1$s · เชื่อมต่ออีกครั้งและเล่น</string>
+    <string name="companion_starting_on">กำลังเริ่มเล่นบน %1$s…</string>
+    <string name="companion_playing_on">กำลังเล่นบน %1$s</string>
+    <string name="companion_start_failed">ทีวีไม่สามารถเริ่มเล่นได้ ตรวจสอบการเชื่อมต่อและการตั้งค่าแหล่งที่มานี้บนทีวี ลองอีกครั้งหรือเล่นบนโทรศัพท์เครื่องนี้</string>
+    <string name="companion_target_start_timeout">ทีวียังไม่ได้ยืนยันการเล่น ตรวจสอบว่ามีกล่องโต้ตอบยืนยันหรือข้อผิดพลาดในการเล่นบนทีวีก่อนลองอีกครั้ง</string>
+    <string name="companion_source_phone_only">เนื้อหานี้ใช้ได้เฉพาะบนโทรศัพท์เครื่องนี้</string>
+    <string name="companion_paired">%1$s · จับคู่แล้ว</string>
+    <string name="companion_mute">ปิดเสียง</string>
+    <string name="companion_unmute">คืนค่าระดับเสียง</string>
+    <string name="companion_target_source_missing">แหล่งสื่อนี้ไม่พร้อมใช้งานบนทีวี ตั้งค่าบนทีวีหรือเล่นบนโทรศัพท์เครื่องนี้</string>
+    <string name="companion_choose_device">เลือกอุปกรณ์สำหรับเล่น</string>
+    <string name="companion_play_here">เล่นบนโทรศัพท์เครื่องนี้</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Adatok átvitele</string>
+    <string name="sync_no_devices">Még nincsenek párosított eszközök. Először párosítsd a két eszközt.</string>
+    <string name="sync_accounts">Csak fiókok és források</string>
+    <string name="sync_all">Beállítások + fiókok és források</string>
+    <string name="sync_sounds">Csak menühangok</string>
+    <string name="sync_select_all">Minden, kivéve WireGuard</string>
+    <string name="sync_select_none">Kijelölések törlése</string>
+    <string name="sync_save_first">Először mentsd a függőben lévő beállításokat. A mentett konfiguráció kerül átvitelre.</string>
+    <string name="sync_waiting">Várakozás a fogadó eszköz megerősítésére.</string>
+    <string name="sync_profiles_omitted">A címek és sorozatok képprofiljai túl nagyok voltak az átvitelhez, így ezen az eszközön maradtak; a fogadó eszköz megtartja a sajátjait.</string>
+    <string name="sync_another">Újabb átvitel</string>
+</resources>

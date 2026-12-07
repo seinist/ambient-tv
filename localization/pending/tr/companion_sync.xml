@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Veri aktar</string>
+    <string name="sync_no_devices">Henüz eşleştirilmiş cihaz yok. Önce iki cihazı eşleştirin.</string>
+    <string name="sync_accounts">Yalnızca hesaplar ve kaynaklar</string>
+    <string name="sync_all">Ayarlar + hesaplar ve kaynaklar</string>
+    <string name="sync_sounds">Yalnızca menü sesleri</string>
+    <string name="sync_select_all">WireGuard dışında tümü</string>
+    <string name="sync_select_none">Tüm seçimleri kaldır</string>
+    <string name="sync_save_first">Önce bekleyen ayarlarınızı kaydedin. Kaydedilen yapılandırma aktarılır.</string>
+    <string name="sync_waiting">Alıcı cihazda onay bekleniyor.</string>
+    <string name="sync_profiles_omitted">İçerik ve dizi görüntü profilleri aktarım için fazla büyüktü ve bu cihazda kaldı; alıcı cihaz kendi profillerini korur.</string>
+    <string name="sync_another">Başka bir aktarım</string>
+</resources>

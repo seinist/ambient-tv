@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Zero-Copy tercih et (deneysel)</string>
+    <string name="frame_transport_hint">Oynatma açıldığında uygulanır. Otomatik mod, cihaz destekliyorsa Vulkan ile SDR videoyu ve SVP’yi GPU’da tutar (Zero-Copy). Uyumlu Vulkan RGB işleme 4K’ya kadar çalışabilir; uyumsuz biçimler, CPU filtreleri ve CPU tarama giderme Copy-back kullanır; shader filtreleri GPU’da çalışır. Açıkça yapılan seçim SVP aktarım ayarını geçersiz kılar. SVP’nin kendi çözünürlük sınırı vardır.</string>
+    <string name="frame_transport_active_resident">GPU’da kalan kod çözücü ve filtre kareleri</string>
+    <string name="frame_transport_active_copy">Etkin kare aktarımı: Copy-back</string>
+    <string name="frame_transport_svp_override">Kare aktarımı Çıkış bölümünden seçilir.</string>
+    <string name="frame_transport_vlc_hint">VLC, mevcut olduğunda desteklenen donanım arabelleği yolunu kullanır. Copy-back bu yolu kapatır. Yerel HDR çıkışı ve desteklenmeyen biçimler uyumlu yollarını korur.</string>
+    <string name="frame_transport_media3_gpu">Media3: GPU yüzeyi başlatıldı; kare aktarımını oynatıcı yönetir.</string>
+    <string name="frame_transport_media3_auto">Media3: otomatik yüzey aktarımı; elle Copy-back seçeneği yok.</string>
+    <string name="frame_transport_gpu_denoise">Gürültü azaltma · GPU / CPU alternatifi</string>
+    <string name="frame_transport_rgb_chroma_idle">Görüntü bu yolda RGB olarak gelir: renk bileşeni ölçekleme ve filtreleri etkisizdir; parlaklık filtreleri doğrudan GPU’da çalışır.</string>
+</resources>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_abort">Annuler</string>
+    <string name="companion_accounts_only">Comptes uniquement</string>
+    <string name="companion_accounts_settings">Comptes + paramètres</string>
+    <string name="companion_add_accounts">Ajouter les comptes</string>
+    <string name="companion_backup_applied">Paramètres appliqués : %1$s</string>
+    <string name="companion_backup_declined">Transfert des paramètres refusé ou expiré : %1$s</string>
+    <string name="companion_backup_failed">Échec du transfert des paramètres. Vérifiez la sauvegarde, la connexion et les modifications enregistrées.</string>
+    <string name="companion_backup_received">Paramètres reçus de %1$s – confirmation requise sur l’appareil destinataire</string>
+    <string name="companion_backup_restored">Copie de récupération locale restaurée.</string>
+    <string name="companion_backup_sent">Transféré vers %1$s – en attente de confirmation sur l’appareil destinataire</string>
+    <string name="companion_backup_wait">Arrêtez la lecture et enregistrez les paramètres en attente avant l’importation. Confirmez ensuite à nouveau.</string>
+    <string name="companion_choose_backup">Choisir le fichier de sauvegarde</string>
+    <string name="companion_control_active">Contrôle à distance : %1$s</string>
+    <string name="companion_control_failed">Saisie impossible. Vérifiez le champ actif sur le téléviseur, une confirmation en attente ou une autre télécommande active.</string>
+    <string name="companion_control_started">Contrôle à distance démarré : %1$s</string>
+    <string name="companion_control_stopped">Contrôle à distance terminé : %1$s</string>
+    <string name="companion_control_unavailable">Contrôle non accordé. Expéditeur actif : %1$s</string>
+    <string name="companion_credentials_preserved">Sans identifiants. Les identifiants existants de l’appareil sont conservés ; les nouveaux comptes peuvent nécessiter une connexion.</string>
+    <string name="companion_credentials_received">Inclut les identifiants autorisés. Les identifiants manquants pour des comptes identiques sont conservés sur l’appareil destinataire.</string>
+    <string name="companion_current_settings">Paramètres actuellement enregistrés</string>
+    <string name="companion_delete_character">Supprimer le caractère</string>
+    <string name="companion_end_control">Arrêter le contrôle</string>
+    <string name="companion_enter">Valider</string>
+    <string name="companion_import_cancelled">Refusé ou expiré. Rien n’a été importé.</string>
+    <string name="companion_import_counts">%1$d comptes de serveurs multimédias · %2$d sources réseau/DLNA\nLes connexions Spotify et YouTube restent propres à chaque appareil.</string>
+    <string name="companion_import_done">Appliqué sur l’appareil destinataire.</string>
+    <string name="companion_import_safety">Les autres comptes de cet appareil sont conservés. Arrêtez d’abord la lecture et enregistrez les modifications en attente. Confirmez sur l’appareil destinataire.</string>
+    <string name="companion_import_sender">De %1$s</string>
+    <string name="companion_import_title">Paramètres reçus</string>
+    <string name="companion_include_credentials">Inclure les mots de passe et les clés</string>
+    <string name="companion_include_hardware">Remplacer aussi les paramètres d’affichage, audio et de l’appareil</string>
+    <string name="companion_insert_text">Insérer du texte</string>
+    <string name="companion_overwrite">Remplacer</string>
+    <string name="companion_overwrite_accounts">Remplacer les comptes existants</string>
+    <string name="companion_overwrite_question">Remplacer les paramètres existants ?</string>
+    <string name="companion_remote_control">Télécommande</string>
+    <string name="companion_remote_target">Contrôle de : %1$s</string>
+    <string name="companion_restore_action">Restaurer</string>
+    <string name="companion_restore_backup">Restaurer les paramètres précédents du téléviseur</string>
+    <string name="companion_restore_hint">Restaure les paramètres et les identifiants d’avant la dernière importation à distance. Les modifications actuelles seront remplacées. Les associations sont conservées.</string>
+    <string name="companion_selected_backup">Fichier de sauvegarde sélectionné</string>
+    <string name="companion_take_control">Demander le contrôle</string>
+    <string name="companion_transfer_running">Transfert sécurisé en cours…</string>
+    <string name="companion_type_text">Texte pour le champ actif du téléviseur</string>
+</resources>

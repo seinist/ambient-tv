@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">Surse și rețea</string>
+    <string name="settings_system_tunnel_import">Importă configurația</string>
+    <string name="settings_system_tunnel_status">Tunel și stare</string>
+    <string name="settings_system_server_account">Servere și autentificare</string>
+    <string name="settings_system_connection_start">Conexiune și pornire</string>
+    <string name="settings_system_library_display">Bibliotecă și aspect</string>
+    <string name="settings_system_server_access">Server și acces</string>
+    <string name="settings_system_menu_home">Meniu și ecran principal</string>
+    <string name="settings_system_live_playback">Redare TV în direct</string>
+    <string name="settings_system_account_setup">Cont și configurare</string>
+    <string name="settings_system_device_playback">Dispozitiv și redare</string>
+    <string name="settings_system_menu_display">Meniu și aspect</string>
+    <string name="settings_system_playback">Redare</string>
+    <string name="settings_system_menu_start">Meniu și secțiune inițială</string>
+    <string name="settings_system_video_quality">Calitate video</string>
+    <string name="settings_system_network_buffer">Rețea și buffer</string>
+    <string name="settings_system_account_devices">Cont și asocierea dispozitivelor</string>
+    <string name="settings_system_sources_devices">Surse și dispozitive</string>
+    <string name="settings_system_wake_servers">Trezește serverele</string>
+    <string name="settings_system_wake_behaviour">Comportament Wake-on-LAN</string>
+    <string name="settings_system_receiver_identity">Receptor și numele dispozitivului</string>
+    <string name="settings_system_receiver_access">Acces și expeditori de încredere</string>
+    <string name="settings_system_connection_pairing">Conexiune și asociere</string>
+    <string name="settings_system_receiver_background">Receptor și pornire în fundal</string>
+    <string name="settings_system_connection_network">Conexiune și rețea</string>
+    <string name="settings_system_wake_device">Trezește acest dispozitiv</string>
+    <string name="settings_system_paired_tvs">Televizoare asociate</string>
+    <string name="settings_system_device_management">Gestionează dispozitivul</string>
+    <string name="settings_system_playlists_sources">Liste de redare și surse</string>
+    <string name="settings_system_source">Sursă</string>
+    <string name="settings_system_programme_guide">Ghid de programe</string>
+    <string name="settings_system_connection_options">Opțiuni de conexiune</string>
+</resources>

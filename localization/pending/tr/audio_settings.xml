@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">Doğrudan aktarım (passthrough)</string>
+    <string name="audio_profile_hdmi">HDMI (TV veya alıcı)</string>
+    <string name="audio_profile_reason_hdmi">Ses bu cihazdan HDMI üzerinden çıkar. Android bağlı cihazın TV mi alıcı mı olduğunu ayırt edemez; HDMI profili her ikisi için geçerlidir. Biçimler ve kanallar her zaman bağlı cihazdan alınır.</string>
+    <string name="audio_profile_reason_arc">Ses HDMI ARC veya eARC üzerinden ses çubuğuna veya alıcıya gider. Biçimler ve kanallar bu cihazdan alınır.</string>
+    <string name="audio_profile_reason_speaker">Ses TV hoparlörlerinden çalınır.</string>
+    <string name="audio_profile_reason_personal">Ses kulaklığa veya Bluetooth üzerinden gider.</string>
+    <string name="audio_profile_reason_mixed">TV profili uygulanır. Biçimler ve kanallar mevcut çıkıştan alınır.</string>
+    <string name="audio_unsupported">Desteklenmeyen ses</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">Medya sunucusu</string>
+    <string name="audio_unsupported_hint">Çıkışın doğrudan çalamadığı ses için.</string>
+</resources>

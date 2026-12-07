@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">Τερματισμός παιχνιδιού</string>
+    <string name="game_rewind">Επαναφορά προς τα πίσω</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f δευτ.</string>
+    <string name="game_rewind_hold">Κράτησε πατημένο για επαναφορά προς τα πίσω</string>
+    <string name="game_rewind_timeline_live">Τώρα</string>
+    <string name="game_rewind_timeline_back">Πριν από %1$.1f δευτ.</string>
+    <string name="game_reset_failed">Δεν ήταν δυνατή η επανεκκίνηση του παιχνιδιού</string>
+    <string name="game_netplay_synchronizing">Συγχρονισμός κατάστασης παιχνιδιού…</string>
+</resources>

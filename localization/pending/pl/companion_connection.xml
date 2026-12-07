@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connection_address">Adres IPv4 telewizora w sieci zdalnej</string>
+    <string name="companion_connection_broadcast">Adres rozgłoszeniowy IPv4 (puste: automatycznie)</string>
+    <string name="companion_connection_detected_mac">Wczytaj ponownie zapisany adres MAC</string>
+    <string name="companion_connection_failed">Ustawienia połączenia lub test dla %1$s nie powiodły się</string>
+    <string name="companion_connection_invalid">Sprawdź prywatny adres IPv4, adres MAC i porty.</string>
+    <string name="companion_connection_mac">Adres MAC (automatycznie, jeśli dostępny)</string>
+    <string name="companion_connection_port">Port telewizora (puste: %1$d)</string>
+    <string name="companion_connection_save">Zapisz połączenie</string>
+    <string name="companion_connection_saved">Zapisano ustawienia połączenia dla %1$s</string>
+    <string name="companion_connection_settings">Ustawienia połączenia z telewizorem</string>
+    <string name="companion_connection_test">Zapisz i przetestuj połączenie</string>
+    <string name="companion_connection_test_wake">Zapisz i przetestuj wybudzanie</string>
+    <string name="companion_connection_vpn">Łączenie przez WireGuard…</string>
+    <string name="companion_connection_vpn_hint">Połącz się z tego telefonu z telewizorem w sieci zdalnej. Telewizor nie potrzebuje własnego VPN. Najpierw sparuj urządzenia lokalnie.</string>
+    <string name="companion_connection_vpn_permission">Zezwól na połączenie VPN</string>
+    <string name="companion_connection_vpn_toggle">Używaj wbudowanego WireGuard</string>
+    <string name="companion_connection_wake_hint">Tylko przy jawnym żądaniu połączenia. Wymaga obsługi przez urządzenie i sieć; do wybudzania przez VPN muszą być dozwolone trasowane pakiety rozgłoszeniowe.</string>
+    <string name="companion_connection_wake_port">Port UDP WOL</string>
+    <string name="companion_connection_wake_toggle">W razie potrzeby wybudzaj przez Wake-on-LAN</string>
+    <string name="companion_connection_waking">Wybudzanie telewizora i oczekiwanie na odbiornik…</string>
+    <string name="companion_launch_permission">Automatyczne uruchamianie aplikacji jest niedostępne. Włącz odbiornik i uprawnienie do wyświetlania nad innymi aplikacjami w ustawieniach telewizora.</string>
+    <string name="companion_launch_timeout">Aplikacja na telewizorze nie była gotowa na czas. Sprawdź automatyczne uruchamianie w ustawieniach telewizora.</string>
+    <string name="companion_receiver_background">Zezwalaj sparowanym urządzeniom na uruchamianie tej aplikacji na telewizorze</string>
+    <string name="companion_receiver_hint">Utrzymuje odbiornik dostępny w tle i po ponownym uruchomieniu telewizora. Otwieranie aplikacji wymaga uprawnienia do wyświetlania nad innymi aplikacjami.</string>
+    <string name="companion_receiver_ready">Gotowy na żądania odtwarzania ze sparowanych urządzeń</string>
+    <string name="companion_wake_failed">Nie udało się wysłać pakietu wybudzającego do %1$s</string>
+    <string name="companion_wake_sent">Wysłano sygnał wybudzenia do %1$s.</string>
+</resources>

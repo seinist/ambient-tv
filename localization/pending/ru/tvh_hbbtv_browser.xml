@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">Приложения HbbTV, обнаруженные TVHeadend, можно открывать без предварительного запуска ТВ-потока. Некоторым всё же нужен телеканал: при необходимости используйте «Смотреть канал» и кнопку HbbTV в плеере.</string>
+    <string name="tvh_hbbtv_browse_empty">Для этих каналов приложения HbbTV не обнаружены. Проверьте метаданные TVHeadend и обновите данные.</string>
+    <string name="tvh_hbbtv_watch_channel">Смотреть канал</string>
+    <string name="settings_tvh_htsp_port">Порт HTSP (обнаружение HbbTV)</string>
+</resources>

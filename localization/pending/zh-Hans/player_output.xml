@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_mpv_hdr_passthrough">HDR 下，锐化、去色带和部分缩放器会生效。</string>
+    <string name="player_output_hdr_direct">HDR 直接输出到电视。滤镜已关闭。</string>
+    <string name="player_output_hdr_gpu_active">HDR 图像处理已启用。请检查电视的 HDR 模式。</string>
+    <string name="player_output_hdr_gpu_checking">电视尚未切换到 HDR。</string>
+    <string name="player_output_hdr_gpu_display_not_switched">HDR 正在不经 GPU 图像处理输出。</string>
+    <string name="player_output_hdr_gpu_display_switched">已启用通过 GPU 处理 HDR。</string>
+    <string name="player_output_hdr_gpu_display_waiting">电视尚未切换到 HDR。</string>
+    <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision 始终直接输出到电视。</string>
+    <string name="player_output_hdr_gpu_no_effects">没有匹配的滤镜时，HDR 直接输出到电视。</string>
+    <string name="player_output_hdr_gpu_not_confirmed">HDR 正在不经 GPU 图像处理输出。</string>
+    <string name="player_output_hdr_gpu_not_hdr10">此视频不是 HDR10，将正常播放。</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">HDR 正在不经 GPU 图像处理输出。</string>
+    <string name="player_output_hdr_gpu_output_direct">已选择 HDR 直接输出。</string>
+    <string name="player_output_hdr_gpu_overload">HDR 正在不经 GPU 图像处理输出。</string>
+    <string name="player_output_hdr_gpu_reduced">在低功耗模式下，HDR 直接输出到电视。</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">HDR 正在不经 GPU 图像处理输出。</string>
+    <string name="player_output_hdr_gpu_swapchain">HDR 正在不经 GPU 图像处理输出。</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">HDR 正在不经 GPU 图像处理输出。</string>
+    <string name="player_output_restart">切换时视频会短暂重新开始。</string>
+    <string name="player_output_restart_live">切换时频道会短暂重新开始。</string>
+    <string name="settings_mpv_hdr_gpu">通过 GPU 处理 HDR</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">选择滤镜后，HDR 将在 GPU 上处理。直接输出会在不使用图像滤镜的情况下发送 HDR。</string>
+    <string name="settings_mpv_hdr_gpu_hint">在 GPU 上处理 HDR，以便图像滤镜保持生效。关闭：HDR 直接输出。</string>
+    <string name="settings_mpv_zero_copy_locked">零拷贝在之前的一次播放中失败，已对受影响的视频暂时停用。</string>
+    <string name="settings_mpv_zero_copy_reset">解除锁定</string>
+    <string name="settings_mpv_zero_copy_reset_done">下次播放时将再次尝试零拷贝。</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_cadence">Каденция вывода</string>
+    <string name="player_cadence_double">Удвоенная частота кадров</string>
+    <string name="player_cadence_pulldown">Pulldown 3:2</string>
+</resources>

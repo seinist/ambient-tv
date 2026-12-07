@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_audio_radio">Radio</string>
+    <string name="car_audio_spotify">Spotify</string>
+    <string name="car_audio_music_libraries">Thư viện nhạc</string>
+    <string name="car_audio_favorites">Yêu thích</string>
+    <string name="car_audio_recent">Đã phát gần đây</string>
+    <string name="car_audio_popular">Phổ biến</string>
+    <string name="car_audio_home">Trang chủ</string>
+    <string name="car_audio_liked">Bài hát đã thích</string>
+    <string name="car_audio_playlists">Danh sách phát</string>
+    <string name="car_audio_albums">Album</string>
+    <string name="car_audio_artists">Nghệ sĩ</string>
+    <string name="car_audio_storage">DLNA và tệp</string>
+    <string name="car_audio_more">Thêm…</string>
+    <string name="car_audio_all">Tất cả đài</string>
+    <string name="car_audio_genres">Thể loại</string>
+    <string name="car_audio_countries">Quốc gia</string>
+    <string name="car_audio_languages">Ngôn ngữ</string>
+    <string name="car_audio_iptv_radio">Radio IPTV</string>
+    <string name="car_audio_tvh_radio">Radio TVHeadend</string>
+    <string name="car_audio_telegram">Telegram</string>
+    <string name="car_audio_telegram_audio">Âm thanh</string>
+    <string name="car_audio_telegram_channels">Kênh</string>
+</resources>

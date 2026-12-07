@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_scalefx">ScaleFX</string>
+    <string name="game_shader_scalefx_hint">Сглаживает кривые и диагонали пиксельной графики; более требовательный</string>
+    <string name="game_shader_sabr">SABR v3</string>
+    <string name="game_shader_sabr_hint">Сглаживает диагональные края, сохраняя детали пиксельной графики</string>
+    <string name="game_shader_xbr_lv2">xBR Level 2</string>
+    <string name="game_shader_xbr_lv2_hint">Сглаживает углы и диагональные линии в 2D-играх</string>
+    <string name="game_shader_xbrz">xBRZ Freescale</string>
+    <string name="game_shader_xbrz_hint">Тонкое сглаживание краёв при любом размере изображения</string>
+    <string name="game_shader_2xsal">2xSaL</string>
+    <string name="game_shader_2xsal_hint">Классическое мягкое масштабирование со смешиванием краёв пикселей</string>
+    <string name="game_shader_super_2xsai">Super 2xSaI</string>
+    <string name="game_shader_super_2xsai_hint">Классическое сглаживание спрайтов и текстурных фонов</string>
+    <string name="game_shader_super_eagle">SuperEagle</string>
+    <string name="game_shader_super_eagle_hint">Скруглённые края пикселей для более мягкого 2D-изображения</string>
+    <string name="game_shader_scalehq2x">ScaleHQ 2x</string>
+    <string name="game_shader_scalehq2x_hint">Сглаживает мелкие пиксельные узоры, сохраняя чёткие контуры</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Tárolási hely</string>
+    <string name="settings_page_storage_hint">Helyezd a gyorsítótárakat, adatbázisokat és játékkönyvtárat külső meghajtóra</string>
+    <string name="settings_storage_intro">A nagy, újraépíthető adatok külső meghajtón (USB-pendrive, USB-lemez, SD-kártya) tárolhatók, ha fogy a belső tárhely. A beállítások, bejelentkezések, játékmentések és megtekintési előrehaladás belül maradnak.</string>
+    <string name="settings_storage_location">Meghajtó</string>
+    <string name="settings_storage_no_drive">Nincs csatlakoztatott külső meghajtó. Csatlakoztass USB-pendrive-ot vagy SD-kártyát, majd nyisd meg újra ezt az oldalt.</string>
+    <string name="settings_storage_internal">Belső tárhely (%1$s szabad)</string>
+    <string name="settings_storage_internal_short">belső tárhely</string>
+    <string name="settings_storage_drive">%1$s (%2$s szabad)</string>
+    <string name="settings_storage_drive_generic">Külső meghajtó</string>
+    <string name="settings_storage_groups">Áthelyezendő adatok</string>
+    <string name="settings_storage_groups_hint">A játékkönyvtár az összegyűjtött metaadatokat tartalmazza. A meghajtón tárolva újratelepítés után nem kell ismét beolvasni a játékokat és begyűjteni a metaadatokat.</string>
+    <string name="settings_storage_group_caches">Gyorsítótárak és adatbázisok (képek, műsorújság, böngészési gyorsítótár, hangcímkék, IPTV)</string>
+    <string name="settings_storage_group_games">Játékkönyvtár és ROM-gyorsítótár</string>
+    <string name="settings_storage_app_folder_hint">A „Hozzáférés az összes fájlhoz” engedély nélkül az adatok a meghajtón lévő alkalmazásmappában vannak, és eltávolításkor törlődnek. Az engedéllyel az „AmbientTV” mappában maradnak.</string>
+    <string name="settings_storage_existing">Adatok a meghajtón</string>
+    <string name="settings_storage_existing_hint">A meghajtón már vannak Ambient TV-adatok (utolsó használat: %1$s).</string>
+    <string name="settings_storage_existing_use">Meglévő adatok használata</string>
+    <string name="settings_storage_existing_replace">Felülírás az aktuális adatokkal</string>
+    <string name="settings_storage_current">Jelenleg: %1$s, használatban %2$s</string>
+    <string name="settings_storage_missing">A kiválasztott meghajtó hiányzik. Az Ambient TV a belső tárhelyről fut; a meghajtón lévő adatok érintetlenek maradnak.</string>
+    <string name="settings_storage_apply">Alkalmazás és újraindítás</string>
+    <string name="settings_storage_restart_hint">Az Ambient TV újraindul, és megnyitás előtt áthelyezi az adatokat.</string>
+    <string name="storage_drive_removed">Eltávolították az Ambient TV adatait tartalmazó meghajtót. Csatlakoztasd újra; addig egyes tartalmak nem tölthetők be.</string>
+</resources>

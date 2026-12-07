@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">A képszűrők Dolby Vision esetén kikapcsolnak a natív feldolgozás és a dinamikus metaadatok megőrzése érdekében.</string>
+    <string name="image_media3_source_hdr">A jelenlegi Media3 képszűrők az SDR-t támogatják. HDR-videónál kikapcsolva maradnak.</string>
+    <string name="image_media3_source_protected">Ez a videósáv DRM-védett. A képeffektusok nem érhetők el.</string>
+    <string name="image_media3_source_unknown_color">Az SDR színformátum nem volt felismerhető. A képeffektusok kikapcsolva maradnak.</string>
+    <string name="image_media3_source_waiting">Várakozás a videósáv adataira az elérhető képeffektusok ellenőrzéséhez.</string>
+    <string name="image_media3_effects_failed">Hiba után a képeffektusok kikapcsoltak. A kiválasztott szűrők megmaradtak.</string>
+    <string name="image_media3_filter_budget_detail">%1$s kihagyva: a %2$d × %3$d becsült %4$s fps mellett túl nagy terhelés ehhez a szűrőhöz.</string>
+    <string name="image_media3_scaler_fallback">%1$s: ennél a videónál %3$s használata %2$s helyett. A kiválasztott beállítás megmarad.</string>
+    <string name="image_media3_reconstruction_reduced">Az SSimSuperRes inaktív ennél a videóterhelésnél. A kiválasztott beállítás megmarad.</string>
+    <string name="image_media3_antiring_reduced">Kontúrhalók csökkentése: kiválasztva %1$d%%, alkalmazva %2$d%% ezzel: %3$s.</string>
+    <string name="image_media3_sigmoid_reduced">A szigmoid felskálázás nem érhető el a jelenlegi képfeldolgozás mellett. A választásod megmarad.</string>
+    <string name="image_media3_stage_not_applied">%1$s inaktív ennél a videónál. A kiválasztott beállítás megmarad.</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">Zajcsökkentés</string>
+</resources>

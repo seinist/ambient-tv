@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · δοκιμή</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · δοκιμή</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · δοκιμή</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">Επιλογές</string>
+    <string name="game_info_diagnostics">Λεπτομέρειες απόδοσης και HDR</string>
+    <string name="game_info_diagnostics_hint">Έλεγχος Vulkan και εξόδου HDR</string>
+    <string name="game_picture_effect">Πρόσθετο εφέ</string>
+    <string name="game_picture_effect_hint">Εφαρμόζεται στην αρχική εικόνα πριν από το φίλτρο, για παράδειγμα χρωματικό σήμα με Sharp Bilinear ή πλέγμα LCD</string>
+    <string name="game_picture_effect_none">Κανένα</string>
+    <string name="game_picture_hdr_steps">Με είσοδο HDR10 ενεργοποιείται και η έξοδος HDR του πυρήνα. Για πραγματικό σήμα HDR στην τηλεόραση, δοκίμασε την εγγενή έξοδο στις Πληροφορίες → Λεπτομέρειες απόδοσης και HDR· χωρίς αυτή η εικόνα μετατρέπεται σε SDR.</string>
+    <string name="game_picture_integer_auto">Αυτόματα</string>
+    <string name="game_picture_integer_auto_hint">Ακέραιοι συντελεστές μόνο όταν το περιθώριο παραμένει μικρό, όπως σε οθόνες 4K· αλλιώς η εικόνα γεμίζει την οθόνη</string>
+    <string name="game_picture_integer_off">Ανενεργό</string>
+    <string name="game_picture_integer_on">Πάντα</string>
+    <string name="game_picture_scope_game_hint">Φίλτρο, ένταση, σχήμα και κλιμάκωση εφαρμόζονται μόνο σε αυτό το παιχνίδι</string>
+    <string name="game_picture_sdr_to_hdr">SDR ως HDR</string>
+    <string name="game_picture_sdr_to_hdr_hint">Για όλα τα παιχνίδια σε τηλεοράσεις HDR· το παιχνίδι επανεκκινείται. Το λευκό SDR χρησιμοποιεί την επιλεγμένη φωτεινότητα, όπως βίντεο SDR σε HDR.</string>
+    <string name="game_picture_sdr_to_hdr_switch">Έξοδος παιχνιδιών σε HDR10</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">Αυτή η συσκευή δεν προσφέρει επιφάνεια HDR10 για OpenGL ES· η εικόνα παραμένει SDR.</string>
+    <string name="game_reset_confirm_hint">Η πρόοδος από την τελευταία αποθήκευση διατηρείται για ανάκτηση.</string>
+    <string name="game_reset_confirm_title">Έναρξη του παιχνιδιού από την αρχή;</string>
+    <string name="game_shader_recommended">Ταιριάζει σε αυτό το σύστημα</string>
+    <string name="game_touch_companion">Χειριστήριο τηλεφώνου</string>
+    <string name="games_bios_import">Προσθήκη υλικολογισμικού</string>
+    <string name="games_bios_import_hint">Άνοιξε τον φάκελο με τα αρχεία BIOS και επίλεξε «Εισαγωγή δεδομένων παιχνιδιών». Τα αρχεία ελέγχονται αυτόματα.</string>
+    <string name="games_bios_remove">Επιλογή για αφαίρεση</string>
+    <string name="games_remove_confirm">Αφαίρεση του %1$s;</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">Kaynak kullanılamıyor · kayıtlı içerik gösteriliyor</string>
+    <string name="browse_playback_unavailable">Bu kaynak kullanılamıyor. Oynatma başlatılamaz.</string>
+    <string name="browse_item_removed">Bu öğe artık kullanılamıyor.</string>
+</resources>

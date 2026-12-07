@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">Gamepad</string>
+    <string name="companion_gamepad_title">Pengontrol gim</string>
+    <string name="companion_gamepad_back">Kembali ke remote TV</string>
+    <string name="companion_gamepad_player">Pemain %1$d · Terhubung</string>
+    <string name="companion_gamepad_menu">Menu gim</string>
+    <string name="companion_gamepad_no_game">Mulai gim di TV.</string>
+    <string name="companion_gamepad_not_claimed">Belum ada pemain yang ditetapkan. Periksa penetapan pemain di TV.</string>
+    <string name="companion_gamepad_paused">Gim dijeda. Lanjutkan dari menu gim.</string>
+    <string name="companion_gamepad_claim">Hubungkan pengontrol</string>
+    <string name="companion_gamepad_input_pad">Gamepad</string>
+    <string name="companion_gamepad_input_touch">Sentuh / stilus</string>
+    <string name="companion_gamepad_input_mouse">Tetikus</string>
+    <string name="companion_gamepad_input_gun">Pistol cahaya</string>
+    <string name="companion_gamepad_region_full">Bingkai penuh</string>
+    <string name="companion_gamepad_region_lower">Layar bawah</string>
+    <string name="companion_gamepad_region_upper">Layar atas</string>
+    <string name="companion_gamepad_region_left">Layar kiri</string>
+    <string name="companion_gamepad_region_right">Layar kanan</string>
+    <string name="companion_gamepad_motion_on">Gerakan aktif</string>
+    <string name="companion_gamepad_motion_off">Gerakan nonaktif</string>
+    <string name="companion_gamepad_reload">Isi ulang</string>
+    <string name="companion_gamepad_touch_hint">Ketuk atau seret untuk mengontrol gim</string>
+    <string name="companion_gamepad_mouse_hint">Seret untuk bergerak · Ketuk untuk mengeklik</string>
+    <string name="companion_gamepad_gun_hint">Bidik dan ketuk untuk menembak</string>
+</resources>

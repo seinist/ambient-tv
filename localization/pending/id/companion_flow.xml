@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_tv">Pilih TV</string>
+    <string name="companion_add_tv">Pasangkan TV lain</string>
+    <string name="companion_change_tv">Pilih perangkat lain</string>
+    <string name="sync_loading">Memuat pengaturan…</string>
+    <string name="sync_save_reload">Simpan pengaturan yang tertunda</string>
+    <string name="sync_send_action">Transfer</string>
+    <string name="sync_retry_connection">Hubungkan kembali</string>
+    <string name="sync_content_label">Apa yang ingin Anda transfer?</string>
+    <string name="sync_preferences">Hanya pengaturan</string>
+    <string name="sync_preferences_hint">Mentransfer tampilan, bahasa, preferensi pemutaran, dan suara menu. Akun, sumber, serta sesi masuk tetap sama.</string>
+    <string name="sync_accounts_hint">Pilih akun dan sumber jaringan yang akan ditambahkan atau diperbarui pada perangkat penerima.</string>
+    <string name="sync_confirmation_hint">Biarkan Ambient TV terbuka pada kedua perangkat. Konfirmasi impor pada TV.</string>
+    <string name="sync_wireguard_hint">WireGuard dipilih. Jangan gunakan kunci VPN yang sama pada kedua perangkat secara bersamaan.</string>
+    <string name="sync_credentials_on">Mencakup kata sandi dan kunci (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, API Monogram). Perangkat penerima meminta konfirmasi.</string>
+    <string name="sync_credentials_off">Tanpa kata sandi atau kunci. Akses IPTV memerlukan opsi ini diaktifkan.</string>
+    <string name="sync_sessions_on">Perangkat penerima masuk ke Plex, Jellyfin, Emby, SmartTube, dan Spotify. Telegram (Monogram) memerlukan masuk secara terpisah di perangkat tersebut.</string>
+    <string name="sync_sessions_off">Tanpa sesi masuk: masuk kembali di perangkat penerima.</string>
+    <string name="companion_include_sessions">Sertakan sesi masuk</string>
+    <string name="sync_more_options">Opsi lainnya</string>
+    <string name="sync_reload">Muat ulang pengaturan saat ini</string>
+    <string name="companion_setup_phone">Remote TV dan pemasangan</string>
+    <string name="companion_setup_tv">Siapkan dengan ponsel Anda</string>
+    <string name="sync_phone_to_tv_only">Transfer hanya tersedia dari ponsel ke TV. Mulai dari ponsel dan konfirmasi di TV ini.</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">ตำแหน่งจัดเก็บ</string>
+    <string name="settings_page_storage_hint">เก็บแคช ฐานข้อมูล และคลังเกมไว้ในไดรฟ์ภายนอก</string>
+    <string name="settings_storage_intro">ข้อมูลขนาดใหญ่ที่สร้างใหม่ได้สามารถเก็บในไดรฟ์ภายนอก (แฟลชไดรฟ์ USB ดิสก์ USB การ์ด SD) เมื่อพื้นที่ภายในเหลือน้อย การตั้งค่า การลงชื่อเข้าใช้ เซฟเกม และความคืบหน้าการรับชมยังอยู่ในพื้นที่ภายใน</string>
+    <string name="settings_storage_location">ไดรฟ์</string>
+    <string name="settings_storage_no_drive">ไม่ได้เชื่อมต่อไดรฟ์ภายนอก เสียบแฟลชไดรฟ์ USB หรือการ์ด SD แล้วเปิดหน้านี้อีกครั้ง</string>
+    <string name="settings_storage_internal">พื้นที่จัดเก็บภายใน (ว่าง %1$s)</string>
+    <string name="settings_storage_internal_short">พื้นที่จัดเก็บภายใน</string>
+    <string name="settings_storage_drive">%1$s (ว่าง %2$s)</string>
+    <string name="settings_storage_drive_generic">ไดรฟ์ภายนอก</string>
+    <string name="settings_storage_groups">สิ่งที่จะย้าย</string>
+    <string name="settings_storage_groups_hint">คลังเกมมีข้อมูลเมตาที่รวบรวมไว้ การเก็บบนไดรฟ์ช่วยให้ไม่ต้องสแกนเกมและรวบรวมข้อมูลเมตาใหม่หลังติดตั้งแอปอีกครั้ง</string>
+    <string name="settings_storage_group_caches">แคชและฐานข้อมูล (ภาพ คู่มือรายการ แคชการเรียกดู แท็กเสียง IPTV)</string>
+    <string name="settings_storage_group_games">คลังเกมและแคช ROM</string>
+    <string name="settings_storage_app_folder_hint">หากไม่มีสิทธิ์ “เข้าถึงไฟล์ทั้งหมด” ข้อมูลจะอยู่ในโฟลเดอร์แอปบนไดรฟ์และถูกลบเมื่อถอนการติดตั้ง หากมีสิทธิ์ ข้อมูลจะอยู่ในโฟลเดอร์ “AmbientTV” และเก็บไว้</string>
+    <string name="settings_storage_existing">ข้อมูลบนไดรฟ์</string>
+    <string name="settings_storage_existing_hint">ไดรฟ์มีข้อมูล Ambient TV อยู่แล้ว (ใช้ล่าสุด: %1$s)</string>
+    <string name="settings_storage_existing_use">ใช้ข้อมูลเดิม</string>
+    <string name="settings_storage_existing_replace">เขียนทับด้วยข้อมูลปัจจุบัน</string>
+    <string name="settings_storage_current">ปัจจุบัน: %1$s ใช้พื้นที่ %2$s</string>
+    <string name="settings_storage_missing">ไม่พบไดรฟ์ที่เลือก Ambient TV ทำงานจากพื้นที่จัดเก็บภายใน โดยไม่แก้ไขข้อมูลบนไดรฟ์</string>
+    <string name="settings_storage_apply">ใช้และเริ่มใหม่</string>
+    <string name="settings_storage_restart_hint">Ambient TV จะเริ่มใหม่และย้ายข้อมูลก่อนเปิดใช้งานข้อมูล</string>
+    <string name="storage_drive_removed">ไดรฟ์ที่มีข้อมูล Ambient TV ถูกถอดออก เสียบกลับเข้าไปใหม่ ระหว่างนี้จะโหลดเนื้อหาบางส่วนไม่ได้</string>
+</resources>

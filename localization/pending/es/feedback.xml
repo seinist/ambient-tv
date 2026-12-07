@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">Acceso denegado. Comprueba tu cuenta y permisos.</string>
+    <string name="feedback_connection_hint">Comprueba el servidor y la conexión de red y vuelve a intentarlo.</string>
+    <string name="feedback_retry_hint">No se pudo completar la operación. Vuelve a intentarlo.</string>
+    <string name="feedback_recording_failed">Error en la acción de grabación</string>
+    <string name="feedback_live_load_failed">No se pudo cargar la TV en directo</string>
+    <string name="feedback_live_partial">Algunos datos de TV en directo no están disponibles</string>
+    <string name="feedback_live_partial_hint">Los canales y grabaciones disponibles siguen siendo accesibles. Actualiza para intentar obtener los datos que faltan.</string>
+    <string name="feedback_source_removed">Este servidor ya no está configurado. Selecciona otro servidor.</string>
+    <string name="feedback_folder_added">Carpeta añadida</string>
+    <string name="feedback_folder_updated">Carpeta actualizada</string>
+    <string name="feedback_source_removed_success">Fuente eliminada</string>
+    <string name="feedback_server_added">Servidor añadido</string>
+    <string name="feedback_server_removed">Servidor eliminado</string>
+    <string name="feedback_settings_save_failed">No se pudieron guardar los ajustes</string>
+    <string name="feedback_import_refresh_warning">Ajustes importados. No se pudieron actualizar algunos servicios. Vuelve a abrir la aplicación para aplicar todos los cambios.</string>
+    <string name="feedback_playback_command_failed">Error en el comando de reproducción</string>
+</resources>

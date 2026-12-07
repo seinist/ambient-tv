@@ -87,6 +87,14 @@ class LibraryViewOptionsTest {
         assertEquals(libraryAlphabetLetters(ascending).reversed(), libraryAlphabetLetters(descending))
     }
 
+    @Test fun kanaAndHangulTitlesFormOneRunPerRailLetter() {
+        val items = listOf(item("カメラ"), item("さくら"), item("かぞく"), item("한강"), item("Bravo"), item("ガイド"), item("하늘"))
+        val ascending = applyLibraryViewOptions(items, SectionSort.TITLE, SectionSortOrder.ASCENDING, LibraryFilters())
+        val letters = ascending.mapNotNull { libraryIndexLetter(it.title) }
+        assertEquals(listOf('B', 'か', 'か', 'か', 'さ', 'ㅎ', 'ㅎ'), letters)
+        assertEquals(listOf('B', 'か', 'さ', 'ㅎ'), libraryAlphabetLetters(ascending))
+    }
+
     @Test fun selectedAlphabetLetterFollowsLastFocusedTileNotFirstVisibleTile() {
         val items = listOf(item("80s"), item("Bravo"), item("Zulu"))
         assertEquals('B', libraryFocusedAlphabetLetter(items, "Bravo"))

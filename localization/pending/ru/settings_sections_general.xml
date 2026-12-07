@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general_design">Оформление и цвета</string>
+    <string name="settings_section_general_display_size">Размер и края экрана</string>
+    <string name="settings_section_general_app_start">Запуск приложения</string>
+    <string name="settings_section_general_performance">Производительность</string>
+    <string name="settings_section_general_artwork">Изображения и подсветка</string>
+    <string name="settings_section_general_background_video">Фоновое видео</string>
+    <string name="settings_section_general_activation">Когда запускать</string>
+    <string name="settings_section_general_motif_quality">Сцена и качество</string>
+    <string name="settings_section_general_clock_date">Часы и дата</string>
+    <string name="settings_section_general_brightness">Яркость</string>
+    <string name="settings_section_general_clock_display">Отображение и формат</string>
+    <string name="settings_section_general_playback">Во время воспроизведения</string>
+    <string name="settings_section_general_subtitle_selection">Автоматический выбор</string>
+    <string name="settings_section_general_subtitle_languages">Языки</string>
+    <string name="settings_section_general_subtitle_look">Внешний вид</string>
+    <string name="settings_section_general_subtitle_online">Онлайн-субтитры</string>
+    <string name="settings_section_general_skipping">Пропуск</string>
+    <string name="settings_section_general_next_title">Следующее видео</string>
+    <string name="settings_section_general_autoplay">Автовоспроизведение</string>
+    <string name="settings_section_general_sleep">Сон и выключение</string>
+    <string name="settings_section_general_slideshow">Слайд-шоу</string>
+    <string name="settings_section_general_photo_order">Выбор и порядок</string>
+    <string name="settings_section_general_overlays">Информация на экране</string>
+    <string name="settings_section_general_presets">Предустановки и переходы</string>
+    <string name="settings_section_general_quality_output">Качество и вывод</string>
+    <string name="settings_section_general_home_sources">Контент и источники</string>
+    <string name="settings_section_general_history">История</string>
+    <string name="settings_section_general_export">Экспорт настроек</string>
+    <string name="settings_section_general_restore">Восстановление настроек</string>
+    <string name="settings_section_general_app_updates">Приложение и обновления</string>
+    <string name="settings_section_general_notifications_display">Отображение уведомлений</string>
+    <string name="settings_section_general_connection">Учётная запись и подключение</string>
+    <string name="settings_section_general_trailer_behavior">Воспроизведение и язык</string>
+    <string name="settings_section_general_sound_general">Общие</string>
+    <string name="settings_section_general_sound_event">Настройка по событиям</string>
+    <string name="settings_section_general_transfer">Импорт и экспорт</string>
+    <string name="settings_section_general_renderer">Плеер и профили</string>
+    <string name="settings_section_general_display">Экран и частота обновления</string>
+    <string name="settings_section_general_audio_language">Язык звука</string>
+    <string name="settings_section_general_preset_filter">Выбор предустановки</string>
+</resources>

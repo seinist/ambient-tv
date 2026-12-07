@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">नेटिव प्रोसेसिंग और डायनैमिक मेटाडेटा बनाए रखने के लिए Dolby Vision में चित्र फ़िल्टर बंद रहते हैं।</string>
+    <string name="image_media3_source_hdr">मौजूदा Media3 चित्र फ़िल्टर SDR का समर्थन करते हैं। HDR वीडियो के लिए वे बंद रहते हैं।</string>
+    <string name="image_media3_source_protected">यह वीडियो ट्रैक DRM से सुरक्षित है। इसके लिए चित्र इफ़ेक्ट उपलब्ध नहीं हैं।</string>
+    <string name="image_media3_source_unknown_color">SDR रंग फ़ॉर्मैट का पता नहीं चला। चित्र इफ़ेक्ट बंद रहते हैं।</string>
+    <string name="image_media3_source_waiting">उपलब्ध चित्र इफ़ेक्ट जाँचने के लिए वीडियो ट्रैक के विवरण की प्रतीक्षा है।</string>
+    <string name="image_media3_effects_failed">त्रुटि के बाद चित्र इफ़ेक्ट बंद किए गए। आपके फ़िल्टर चयन सुरक्षित हैं।</string>
+    <string name="image_media3_filter_budget_detail">%1$s छोड़ा गया: अनुमानित %4$s fps पर %2$d × %3$d इस फ़िल्टर के लिए बहुत भारी है।</string>
+    <string name="image_media3_scaler_fallback">%1$s: इस वीडियो के लिए %2$s की जगह %3$s इस्तेमाल हो रहा है। चुनी गई सेटिंग सुरक्षित है।</string>
+    <string name="image_media3_reconstruction_reduced">इस वीडियो के लोड पर SSimSuperRes निष्क्रिय है। चुनी गई सेटिंग सुरक्षित है।</string>
+    <string name="image_media3_antiring_reduced">रिंगिंग कम करना: चयनित %1$d%%, %3$s के साथ लागू %2$d%%।</string>
+    <string name="image_media3_sigmoid_reduced">मौजूदा चित्र प्रोसेसिंग के साथ सिग्मॉइड अपस्केलिंग उपलब्ध नहीं है। आपका चयन सुरक्षित है।</string>
+    <string name="image_media3_stage_not_applied">इस वीडियो के लिए %1$s निष्क्रिय है। चुनी गई सेटिंग सुरक्षित है।</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">नॉइज़ घटाना</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">显示的设置</string>
+    <string name="settings_level_simple">简单</string>
+    <string name="settings_level_advanced">高级</string>
+    <string name="settings_level_expert">专家</string>
+</resources>

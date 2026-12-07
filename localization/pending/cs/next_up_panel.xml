@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_up_panel_section">Následuje</string>
+    <string name="next_up_panel_autoplay">Automatické přehrávání</string>
+    <string name="next_up_panel_on">Zapnuto</string>
+    <string name="next_up_panel_off">Vypnuto</string>
+    <string name="next_up_panel_dialog">Zobrazit dialog</string>
+    <string name="next_up_panel_style">Rozložení</string>
+    <string name="next_up_panel_style_classic">Klasické</string>
+    <string name="next_up_panel_style_minimal">Minimalistické</string>
+</resources>

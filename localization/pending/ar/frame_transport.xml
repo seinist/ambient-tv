@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">تفضيل Zero-Copy (تجريبي)</string>
+    <string name="frame_transport_hint">يُطبق عند فتح التشغيل. يُبقي الوضع التلقائي فيديو SDR وSVP على GPU عبر Vulkan (Zero-Copy) إذا كان الجهاز يدعم ذلك. يمكن أن تصل معالجة RGB المتوافقة مع Vulkan إلى 4K؛ وتستخدم التنسيقات غير المتوافقة ومرشحات CPU وإزالة التشابك عبر CPU مسار Copy-back؛ وتعمل مرشحات التظليل على GPU. يتجاوز الاختيار الصريح إعداد نقل SVP. لدى SVP حد دقة خاص به.</string>
+    <string name="frame_transport_active_resident">إطارات مفكك الترميز والمرشحات المقيمة على GPU</string>
+    <string name="frame_transport_active_copy">نقل الإطارات النشط: Copy-back</string>
+    <string name="frame_transport_svp_override">يُحدد نقل الإطارات ضمن الإخراج.</string>
+    <string name="frame_transport_vlc_hint">يستخدم VLC مسار مخزن الأجهزة المدعوم عند توفره. يعطّل Copy-back هذا المسار. يحتفظ إخراج HDR الأصلي والتنسيقات غير المدعومة بمساراتها المتوافقة.</string>
+    <string name="frame_transport_media3_gpu">Media3: تمت تهيئة سطح GPU؛ يدير المشغل نقل الإطارات.</string>
+    <string name="frame_transport_media3_auto">Media3: نقل تلقائي عبر السطح؛ لا يوجد مفتاح Copy-back يدوي.</string>
+    <string name="frame_transport_gpu_denoise">إزالة الضوضاء · GPU / بديل CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">تصل الصورة بصيغة RGB عبر هذا المسار: لا يؤثر تحجيم الألوان ومرشحات التلوّن؛ تعمل مرشحات الإضاءة مباشرة على GPU.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">전역 기본값</string>
+    <string name="moonlight_profile_scope">설정 대상</string>
+    <string name="moonlight_profile_override">개별 프로필 사용</string>
+    <string name="moonlight_profile_override_hint">이 PC의 전역 기본값을 재정의합니다. 변경 사항은 다음 연결부터 적용됩니다.</string>
+</resources>

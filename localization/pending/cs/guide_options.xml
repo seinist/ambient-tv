@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_options">Možnosti programového průvodce</string>
+    <string name="guide_options_hint">Kombinujte typ kanálu, příjem a skupiny. Chybějící informace se zobrazují jako Neznámé.</string>
+    <string name="guide_sort_number">Číslo kanálu</string>
+    <string name="guide_sort_name">Název</string>
+    <string name="guide_kind">Typ kanálu</string>
+    <string name="guide_tv">TV</string>
+    <string name="guide_radio">Rádio</string>
+    <string name="guide_unknown">Neznámé</string>
+    <string name="guide_access">Příjem</string>
+    <string name="guide_fta">Volně dostupné vysílání (FTA)</string>
+    <string name="guide_encrypted">Kódované</string>
+    <string name="guide_group">Skupina kanálů</string>
+    <string name="guide_category">Kategorie</string>
+    <string name="guide_hbbtv">HbbTV</string>
+    <string name="guide_epg">Programová data</string>
+    <string name="guide_all_channels">Všechny kanály</string>
+    <string name="guide_with_epg">Pouze s programovými daty</string>
+    <string name="guide_no_matches">Žádné kanály neodpovídají těmto filtrům</string>
+    <string name="guide_count">Počet kanálů: %1$d</string>
+    <string name="guide_az">A–Z</string>
+    <string name="guide_no_programme">Žádná programová data</string>
+    <string name="guide_options_filtered">%1$s (%2$d)</string>
+</resources>

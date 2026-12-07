@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">실시간 TV · 너비별 오디오 및 동영상</string>
+    <string name="live_profiles_hint">원본 너비에 따라 실시간 채널에 별도의 기본값을 설정합니다. 다음 채널 시작 시 적용됩니다.</string>
+    <string name="live_profiles_resolution">원본 너비 · 모든 높이</string>
+    <string name="live_profiles_section">설정</string>
+    <string name="live_profiles_edit_renderer">편집할 렌더러 설정</string>
+    <string name="live_profiles_inherited">실시간 TV 사전 설정 없음: 이 너비의 일반 사전 설정을 사용하고, 없으면 전역 기본값을 사용합니다.</string>
+    <string name="live_profiles_active">이 너비의 별도 실시간 TV 사전 설정이 저장되어 있습니다.</string>
+    <string name="live_profiles_reset">이 너비의 일반 사전 설정 사용</string>
+</resources>

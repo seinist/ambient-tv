@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">Pemutaran rekaman</string>
+    <string name="live_recording_playback_failed">Perekaman berlanjut. Pemutaran saat perekaman tidak tersedia. MPEG-TS dan izin pemutaran rekaman diperlukan.</string>
+    <string name="live_recording_seek_failed">Tidak dapat mencari posisi dalam rekaman.</string>
+    <string name="tvh_recording_started">Perekaman dimulai</string>
+</resources>

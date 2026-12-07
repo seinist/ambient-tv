@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Térhangzás közvetlen továbbítása nem érhető el</string>
+    <string name="fallback_audio_bitstream">Az erősítő nem fogadta az eredeti hangot; lejátszás PCM-ként.</string>
+    <string name="fallback_audio_ac3_title">Dolby-konverzió sikertelen</string>
+    <string name="fallback_audio_ac3">A hang ehelyett többcsatornás PCM-ként kerül továbbításra.</string>
+    <string name="fallback_audio_stereo_title">A hang sztereóra váltott</string>
+    <string name="fallback_audio_stereo">A többcsatornás kimenet nem nyitható meg; sztereó lejátszás.</string>
+    <string name="fallback_audio_channels_title">Csatornaszám módosítva</string>
+    <string name="fallback_audio_channels">A kényszerített csatornaszám itt nem lehetséges; az eszköz beállítása érvényesül.</string>
+    <string name="fallback_video_route_title">Képfeldolgozási útvonal módosítva</string>
+    <string name="fallback_video_route">A közvetlen GPU-útvonal sikertelen; kompatibilis útvonal használata.</string>
+    <string name="fallback_vulkan_decode_title">Vulkan-dekódolás nem érhető el</string>
+    <string name="fallback_vulkan_decode">A hardveres dekóder átveszi a feladatot; a képminőség változatlan.</string>
+    <string name="fallback_vulkan_output_title">Vulkan-kimenet nem érhető el</string>
+    <string name="fallback_hdr_title">HDR-feldolgozás módosítva</string>
+    <string name="fallback_hdr">A választott HDR-útvonal nem megfelelő ehhez a kijelzőhöz; az alternatíva aktív.</string>
+    <string name="fallback_svp_reduced_title">Mozgássimítás csökkentve</string>
+    <string name="fallback_svp_paused_title">Mozgássimítás szünetel</string>
+    <string name="fallback_svp_paused">Az eszköz nem tudta tartani a tempót; lejátszás köztes képkockák nélkül.</string>
+    <string name="fallback_game_transport_title">Kompatibilis képkockaátvitel</string>
+    <string name="fallback_game_transport">Ez a mag nem támogatja a közvetlen útvonalat; képkockamásolás használata.</string>
+    <string name="fallback_game_vulkan_title">A Vulkan nem indult el</string>
+    <string name="fallback_game_vulkan">A játék OpenGL ES használatával folytatódik.</string>
+</resources>

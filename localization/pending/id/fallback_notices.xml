@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fallback_audio_bitstream_title">Passthrough surround tidak tersedia</string>
+    <string name="fallback_audio_bitstream">Receiver tidak menerima audio asli; diputar sebagai PCM.</string>
+    <string name="fallback_audio_ac3_title">Konversi Dolby gagal</string>
+    <string name="fallback_audio_ac3">Audio dikirim sebagai PCM multisaluran sebagai gantinya.</string>
+    <string name="fallback_audio_stereo_title">Audio dialihkan ke stereo</string>
+    <string name="fallback_audio_stereo">Keluaran multisaluran tidak dapat dibuka; diputar dalam stereo.</string>
+    <string name="fallback_audio_channels_title">Jumlah saluran disesuaikan</string>
+    <string name="fallback_audio_channels">Jumlah saluran yang dipaksakan tidak memungkinkan di sini; mengikuti pengaturan perangkat.</string>
+    <string name="fallback_video_route_title">Jalur gambar diubah</string>
+    <string name="fallback_video_route">Jalur GPU langsung gagal; menggunakan jalur yang kompatibel.</string>
+    <string name="fallback_vulkan_decode_title">Dekode Vulkan tidak tersedia</string>
+    <string name="fallback_vulkan_decode">Dekoder perangkat keras mengambil alih; kualitas gambar tetap sama.</string>
+    <string name="fallback_vulkan_output_title">Keluaran Vulkan tidak tersedia</string>
+    <string name="fallback_hdr_title">Pemrosesan HDR disesuaikan</string>
+    <string name="fallback_hdr">Jalur HDR yang dipilih tidak sesuai untuk layar ini; alternatif aktif.</string>
+    <string name="fallback_svp_reduced_title">Penghalusan gerakan dikurangi</string>
+    <string name="fallback_svp_paused_title">Penghalusan gerakan dijeda</string>
+    <string name="fallback_svp_paused">Perangkat tidak mampu mengikuti; pemutaran tanpa frame perantara.</string>
+    <string name="fallback_game_transport_title">Transfer frame yang kompatibel</string>
+    <string name="fallback_game_transport">Core ini tidak mendukung jalur langsung; menggunakan salinan frame.</string>
+    <string name="fallback_game_vulkan_title">Vulkan tidak dapat dimulai</string>
+    <string name="fallback_game_vulkan">Gim berlanjut dengan OpenGL ES sebagai gantinya.</string>
+</resources>

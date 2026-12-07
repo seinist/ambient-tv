@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">Afbeeldingsgeheugen</string>
+    <string name="settings_image_cache_hint">Geheugenruimte voor hoesafbeeldingen. Meer ruimte houdt meer afbeeldingen geladen als je terug scrolt.</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">Automatisch (%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">Zeer hoge waarden kunnen de app op minder krachtige tv’s instabiel maken.</string>
+    <string name="settings_image_cache_usage">In gebruik: %1$d van %2$d MB</string>
+    <string name="settings_card_images_1080">Hoesafbeeldingen in 1080p</string>
+    <string name="settings_card_images_1080_hint">Houdt op 4K-schermen tot vier keer zoveel hoesafbeeldingen in het geheugen. De afbeeldingen zijn iets minder scherp.</string>
+</resources>

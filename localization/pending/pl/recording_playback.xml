@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">Odtwarzanie nagrania</string>
+    <string name="live_recording_playback_failed">Nagrywanie trwa. Odtwarzanie w trakcie nagrywania jest niedostępne. Wymagane są MPEG-TS i uprawnienie do odtwarzania nagrań.</string>
+    <string name="live_recording_seek_failed">Nie można przewinąć nagrania.</string>
+    <string name="tvh_recording_started">Rozpoczęto nagrywanie</string>
+</resources>

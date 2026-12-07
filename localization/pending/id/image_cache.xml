@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">Memori gambar</string>
+    <string name="settings_image_cache_hint">Ruang memori untuk gambar sampul. Ruang lebih besar mempertahankan lebih banyak gambar saat menggulir kembali.</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">Otomatis (%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">Nilai yang terlalu besar dapat membuat aplikasi tidak stabil pada TV berkinerja rendah.</string>
+    <string name="settings_image_cache_usage">Digunakan: %1$d dari %2$d MB</string>
+    <string name="settings_card_images_1080">Gambar sampul 1080p</string>
+    <string name="settings_card_images_1080_hint">Pada layar 4K, mempertahankan hingga empat kali lebih banyak sampul dalam memori. Sampul menjadi sedikit kurang tajam.</string>
+</resources>

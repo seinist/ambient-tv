@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">Cihazlar ve ağ</string>
+    <string name="settings_network_devices">Telefon ve TV</string>
+    <string name="settings_network_receiver">UPnP alıcısı</string>
+    <string name="settings_network_wake">Sunucular ve Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">MAC adresleri ve uyandırma ayarları; profil seçmek etkin sunucuyu değiştirir.</string>
+    <string name="settings_network_link">Ağ ayarları</string>
+    <string name="settings_network_routes">Bu sistemler için WireGuard kullan</string>
+    <string name="settings_network_wake_now">Şimdi uyandır</string>
+    <string name="settings_network_receiver_name">Ağda görünen ad</string>
+    <string name="settings_network_receiver_running">Medya alımı etkin. Ağınızdaki uygulamalar bu cihazı bulabilir.</string>
+    <string name="settings_network_receiver_stopped">Medya alımı etkin değil. Etkinleştirin ve yerel ağ erişimine izin verin.</string>
+    <string name="settings_network_dlna_hint">Keşfedilen DLNA sunucuları. Wake-on-LAN etkinse uyuyan sunucular uyandırılır.</string>
+    <string name="settings_network_receiving">Mevcut oynatma: %1$s</string>
+    <string name="settings_network_receiver_save_hint">Medya alımı değişiklikleri hemen uygulanır. Cihaz adını uygulamak için Kaydet’i seçin.</string>
+    <string name="settings_wake_group_services">Hizmetler: %1$s</string>
+    <string name="settings_wake_mac_conflict">Bu sunucu için farklı MAC adresleri kayıtlı: %1$s. Doğru adresi girin veya ilkini tüm hizmetler için kullanın.</string>
+    <string name="settings_wake_apply_mac">Tüm hizmetler için %1$s kullan</string>
+    <string name="settings_wake_profiles">Etkin sunucu profilleri</string>
+    <string name="settings_wake_empty">Henüz sunucu yapılandırılmadı.</string>
+    <string name="settings_wake_nas_details">%1$s: Wake-on-LAN ayrıntıları</string>
+    <string name="unreachable_retrying">Kontrol ediliyor…</string>
+    <string name="tvh_unreachable_no_wake">TVHeadend yanıt vermiyor. Wake-on-LAN yapılandırılmamış; sunucuyu açıp tekrar deneyin.</string>
+    <string name="tvh_unreachable_wake_failed">TVHeadend uyandırma denemesinden sonra bile yanıt vermiyor. Sunucunun açık ve ağa bağlı olduğunu kontrol edin.</string>
+    <string name="player_server_unreachable_rechecking">Sunucuya ulaşılamıyor – yeniden kontrol ediliyor…</string>
+</resources>

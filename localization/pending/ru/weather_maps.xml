@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_maps_access_denied">Поставщик не разрешает доступ к этой карте. Выберите другого поставщика в настройках погоды или повторите попытку позже.</string>
+    <string name="weather_maps_base_missing">Базовая карта недоступна. Погодное изображение по-прежнему отображается.</string>
+    <string name="weather_maps_choose_hint">Выберите поставщика для этой карты в настройках погоды. Здесь отображается только выбранный поставщик.</string>
+    <string name="weather_maps_choose_provider">Поставщик карты</string>
+    <string name="weather_maps_coverage_missing">Не удалось проверить зону покрытия радара. Пустая область не обязательно означает отсутствие осадков.</string>
+    <string name="weather_maps_daily_time">Суточный снимок: %1$s (UTC)</string>
+    <string name="weather_maps_dwd_description">Радарная отражаемость DWD · Германия и прилегающие территории · снимки каждые 5 минут. В покрытии возможны пробелы.</string>
+    <string name="weather_maps_eumetsat_description">Глобальный геостационарный инфракрасный композит · снимки каждые 3 часа. В полярных областях и на краях обзора спутников возможны пробелы.</string>
+    <string name="weather_maps_frame_time">Снимок: %1$s</string>
+    <string name="weather_maps_full_legend">Цветовая легенда поставщика</string>
+    <string name="weather_maps_image_description">Карта погоды %1$s около %2$s. Маркер показывает сохранённое место, если оно попадает в область просмотра.</string>
+    <string name="weather_maps_legend_samples">Радарная отражаемость (dBZ) · избранные значения цвета</string>
+    <string name="weather_maps_loading">Загрузка карты…</string>
+    <string name="weather_maps_nasa_description">Суточная мозаика NOAA-20 в видимых цветах (UTC). В суточных спутниковых снимках возможны пробелы, в том числе ночью.</string>
+    <string name="weather_maps_network_disabled">Погода отключена. Чтобы загружать карты, включите погоду в настройках.</string>
+    <string name="weather_maps_next">Позже</string>
+    <string name="weather_maps_no_coverage">У этого поставщика нет данных для этой области карты. Сдвиньте карту или выберите другого поставщика в настройках погоды.</string>
+    <string name="weather_maps_offline">Нет подключения к интернету. Сохранённые снимки остаются видны с исходным временем. Подключитесь и обновите, чтобы загрузить новые снимки.</string>
+    <string name="weather_maps_pause">Пауза</string>
+    <string name="weather_maps_play">Воспроизвести</string>
+    <string name="weather_maps_previous">Раньше</string>
+    <string name="weather_maps_rainviewer_description">Прошедшие данные радара · до 2 часов. В тёмных областях нет покрытия радаром; маска покрытия может отражать сбои с задержкой.</string>
+    <string name="weather_maps_rate_limited">Поставщик попросил подождать. Сохранённые снимки остаются доступны; повторите попытку позже или выберите другого поставщика в настройках погоды.</string>
+    <string name="weather_maps_retry">Обновить</string>
+    <string name="weather_maps_stored">Сохранённые / более старые данные</string>
+    <string name="weather_maps_unavailable">Выбранный поставщик сейчас недоступен. Сохранённые снимки остаются видны. Повторите попытку или выберите другого поставщика в настройках погоды.</string>
+    <string name="weather_maps_width">Ширина карты: около %1$d км в центре</string>
+    <string name="weather_maps_zoom_in">Увеличить</string>
+    <string name="weather_maps_zoom_out">Уменьшить</string>
+    <string name="weather_player_eumetsat_product">Инфракрасный спутниковый снимок</string>
+    <string name="weather_player_frame_counter">Снимок %1$d из %2$d</string>
+    <string name="weather_player_frame_error">Не удалось загрузить или декодировать этот снимок карты. Повторите попытку.</string>
+    <string name="weather_player_fullscreen">Открыть погодный плеер</string>
+    <string name="weather_player_info">Информация</string>
+    <string name="weather_player_manifest">Временная шкала карты обновлена: %1$s</string>
+    <string name="weather_player_nasa_product">Спутниковый снимок в видимом диапазоне · NOAA-20 VIIRS</string>
+    <string name="weather_player_product">Продукт: %1$s</string>
+    <string name="weather_player_radar_product">Радар осадков / отражаемость</string>
+    <string name="weather_player_repeat">Повтор</string>
+    <string name="weather_player_zoom">Масштаб %1$d</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">Kayıt oynatma</string>
+    <string name="live_recording_playback_failed">Kayıt devam ediyor. Kayıt sırasında oynatma kullanılamıyor. MPEG-TS ve kayıt oynatma izni gerekir.</string>
+    <string name="live_recording_seek_failed">Kayıtta ileri veya geri sarılamadı.</string>
+    <string name="tvh_recording_started">Kayıt başladı</string>
+</resources>

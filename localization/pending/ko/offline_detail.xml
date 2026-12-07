@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">연결 필요</string>
+    <string name="offline_detail_connection_description">재생하고 자세한 정보를 보려면 다시 연결하세요.</string>
+    <string name="offline_detail_retry">다시 시도</string>
+    <string name="offline_detail_checking">연결 확인 중…</string>
+    <string name="offline_detail_waking">깨우는 중…</string>
+    <string name="offline_detail_wake_description">서버가 절전 상태입니다. 재생하고 자세한 정보를 보려면 서버를 깨우세요.</string>
+</resources>

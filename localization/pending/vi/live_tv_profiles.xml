@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">TV trực tiếp · Âm thanh và video theo chiều rộng</string>
+    <string name="live_profiles_hint">Mặc định riêng cho các kênh trực tiếp theo chiều rộng nguồn; áp dụng khi bắt đầu kênh lần tới.</string>
+    <string name="live_profiles_resolution">Chiều rộng nguồn · chiều cao bất kỳ</string>
+    <string name="live_profiles_section">Cài đặt</string>
+    <string name="live_profiles_edit_renderer">Cài đặt trình kết xuất cần chỉnh sửa</string>
+    <string name="live_profiles_inherited">Không có cài đặt sẵn TV trực tiếp: sử dụng cài đặt sẵn thông thường cho chiều rộng này hoặc mặc định chung.</string>
+    <string name="live_profiles_active">Đã lưu cài đặt sẵn TV trực tiếp riêng cho chiều rộng này.</string>
+    <string name="live_profiles_reset">Dùng cài đặt sẵn thông thường cho chiều rộng này</string>
+</resources>

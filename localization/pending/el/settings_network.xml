@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_network">Συσκευές και δίκτυο</string>
+    <string name="settings_network_devices">Τηλέφωνο και TV</string>
+    <string name="settings_network_receiver">Δέκτης UPnP</string>
+    <string name="settings_network_wake">Διακομιστές και Wake-on-LAN</string>
+    <string name="settings_network_wake_hint">Διευθύνσεις MAC και ρυθμίσεις αφύπνισης· η επιλογή προφίλ αλλάζει τον ενεργό διακομιστή.</string>
+    <string name="settings_network_link">Ρυθμίσεις δικτύου</string>
+    <string name="settings_network_routes">Χρήση WireGuard για αυτά τα συστήματα</string>
+    <string name="settings_network_wake_now">Αφύπνιση τώρα</string>
+    <string name="settings_network_receiver_name">Όνομα ορατό στο δίκτυο</string>
+    <string name="settings_network_receiver_running">Η λήψη πολυμέσων είναι ενεργή. Οι εφαρμογές στο δίκτυό σου μπορούν να βρουν αυτή τη συσκευή.</string>
+    <string name="settings_network_receiver_stopped">Η λήψη πολυμέσων είναι ανενεργή. Ενεργοποίησέ την και επέτρεψε την πρόσβαση στο τοπικό δίκτυο.</string>
+    <string name="settings_network_dlna_hint">Εντοπισμένοι διακομιστές DLNA. Με ενεργό Wake-on-LAN, οι διακομιστές σε αναστολή αφυπνίζονται.</string>
+    <string name="settings_network_receiving">Τρέχουσα αναπαραγωγή: %1$s</string>
+    <string name="settings_network_receiver_save_hint">Οι αλλαγές στη λήψη πολυμέσων εφαρμόζονται αμέσως. Επίλεξε Αποθήκευση για εφαρμογή του ονόματος της συσκευής.</string>
+    <string name="settings_wake_group_services">Υπηρεσίες: %1$s</string>
+    <string name="settings_wake_mac_conflict">Έχουν αποθηκευτεί διαφορετικές διευθύνσεις MAC για αυτόν τον διακομιστή: %1$s. Εισήγαγε τη σωστή διεύθυνση ή χρησιμοποίησε την πρώτη για όλες τις υπηρεσίες.</string>
+    <string name="settings_wake_apply_mac">Χρήση %1$s για όλες τις υπηρεσίες</string>
+    <string name="settings_wake_profiles">Ενεργά προφίλ διακομιστών</string>
+    <string name="settings_wake_empty">Δεν έχουν ρυθμιστεί ακόμη διακομιστές.</string>
+    <string name="settings_wake_nas_details">%1$s: λεπτομέρειες Wake-on-LAN</string>
+    <string name="unreachable_retrying">Έλεγχος…</string>
+    <string name="tvh_unreachable_no_wake">Το TVHeadend δεν ανταποκρίνεται. Το Wake-on-LAN δεν έχει ρυθμιστεί – ενεργοποίησε τον διακομιστή και δοκίμασε ξανά.</string>
+    <string name="tvh_unreachable_wake_failed">Το TVHeadend δεν ανταποκρίνεται ούτε μετά από προσπάθεια αφύπνισης. Έλεγξε ότι ο διακομιστής είναι ενεργός και συνδεδεμένος στο δίκτυο.</string>
+    <string name="player_server_unreachable_rechecking">Μη προσβάσιμος διακομιστής – νέος έλεγχος…</string>
+</resources>

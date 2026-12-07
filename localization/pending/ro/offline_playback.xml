@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">Se verifică conexiunea</string>
+    <string name="offline_playback_checking_message">Se pregătește redarea…</string>
+    <string name="offline_playback_locked">Sursă indisponibilă</string>
+    <string name="offline_playback_auth">Autentifică-te din nou la %1$s.</string>
+    <string name="offline_playback_login">Autentificare</string>
+    <string name="offline_playback_unavailable">%1$s este momentan indisponibil.</string>
+</resources>

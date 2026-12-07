@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">TV în direct · Audio și video după lățime</string>
+    <string name="live_profiles_hint">Valori implicite separate pentru canalele în direct după lățimea sursei; se aplică la următoarea pornire a unui canal.</string>
+    <string name="live_profiles_resolution">Lățimea sursei · orice înălțime</string>
+    <string name="live_profiles_section">Setări</string>
+    <string name="live_profiles_edit_renderer">Setări renderer de editat</string>
+    <string name="live_profiles_inherited">Fără presetare TV în direct: se folosește presetarea obișnuită pentru această lățime sau valorile implicite globale.</string>
+    <string name="live_profiles_active">Este salvată o presetare TV în direct separată pentru această lățime.</string>
+    <string name="live_profiles_reset">Folosește presetarea obișnuită pentru această lățime</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Latar belakang Beranda di semua layar</string>
+    <string name="settings_home_background_everywhere_hint">Menampilkan efek Beranda di belakang layar lain juga; nonaktif dalam mode kinerja rendah.</string>
+    <string name="settings_focus_artwork_backdrop">Latar belakang gambar konten</string>
+    <string name="settings_focus_artwork_backdrop_hint">Menampilkan gambar judul yang sedang difokuskan di belakang Beranda, pustaka, dan YouTube.</string>
+</resources>

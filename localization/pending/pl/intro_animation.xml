@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">Animacja uruchamiania</string>
+    <string name="settings_intro_animation_hint">Do 5 sekund przy uruchamianiu, w Twoich kolorach. Połączenia są nawiązywane w tle.</string>
+    <string name="settings_intro_off">Wyłączona</string>
+    <string name="settings_intro_bloom">Pole światła</string>
+    <string name="settings_intro_horizon">Świt</string>
+    <string name="settings_intro_signature">Sygnatura</string>
+    <string name="settings_intro_prism">Pryzmat</string>
+    <string name="settings_intro_preview">Podgląd</string>
+    <string name="intro_skip_hint">Naciśnij dowolny klawisz, aby kontynuować</string>
+    <string name="intro_skip_touch_hint">Dotknij, aby kontynuować</string>
+</resources>

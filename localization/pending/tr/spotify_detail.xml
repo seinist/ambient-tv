@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Popüler parçalar</string>
+    <string name="spotify_kind_album">Albüm</string>
+    <string name="spotify_kind_playlist">Oynatma listesi</string>
+    <string name="spotify_kind_artist">Sanatçı</string>
+    <string name="settings_fanart_api_key">fanart.tv API anahtarı (isteğe bağlı)</string>
+    <string name="settings_fanart_api_key_hint">Spotify sanatçı sayfaları için fanart.tv’den geniş arka planlar. Ücretsiz anahtar: fanart.tv/get-an-api-key. Anahtar yoksa sunucu kitaplığı veya bulanık kapak kullanılır.</string>
+    <string name="diagnostics_share_network">Ağda paylaş</string>
+    <string name="diagnostics_share_title">Günlüğü indir</string>
+    <string name="diagnostics_share_hint">Günlüğü indirmek için bu adresi aynı ağdaki bir telefonda veya bilgisayarda açın (ya da kodu tarayın). 10 dakika boyunca veya bu ekranı kapatana kadar kullanılabilir.</string>
+    <string name="diagnostics_share_stop">Paylaşımı durdur</string>
+    <string name="diagnostics_share_ready">Günlük ev ağından indirilebilir.</string>
+    <string name="diagnostics_share_no_network">Wi-Fi/Ethernet ağı yok: günlük paylaşılamaz.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d parça</item>
+        <item quantity="other">%d parça</item>
+    </plurals>
+</resources>

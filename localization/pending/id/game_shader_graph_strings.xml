@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">Filter ini memerlukan keluaran Vulkan native. Hingga aktif, gambar asli ditampilkan.</string>
+    <string name="game_shader_hdr_guided">Rekonstruksi eksperimental berpanduan HDR. Warna HDR asli tetap menjadi referensi terpisah; model ini tidak dilatih secara native dengan HDR.</string>
+    <string name="game_shader_pack_pixel_accurate">Penskalaan akurat piksel</string>
+    <string name="game_shader_pack_pixel_art">Peningkat resolusi seni piksel</string>
+    <string name="game_shader_pack_general">Peningkat resolusi umum dan 3D</string>
+    <string name="game_shader_pack_neural">Peningkat resolusi neural</string>
+    <string name="game_shader_pack_interpolation">Interpolasi</string>
+    <string name="game_shader_pack_classic">Filter piksel klasik</string>
+    <string name="game_shader_pack_vulkan_only">Hanya Vulkan</string>
+    <string name="game_shader_pack_optional">Opsional</string>
+    <string name="game_shader_pack_test_output">Uji keluaran Vulkan</string>
+    <string name="game_shader_pack_test_output_hint">Lanjutkan gim untuk menguji filter yang dipilih sebelum mengaktifkan keluaran layar penuh.</string>
+    <string name="game_shader_pack_use_native">Gunakan keluaran Vulkan</string>
+    <string name="game_shader_pack_use_native_hint">Menampilkan filter native terverifikasi dalam layar penuh saat pemutaran dilanjutkan.</string>
+    <string name="game_shader_pack_native_unavailable">Keluaran native tidak tersedia dengan filter dan pengaturan layar saat ini.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Desempenho máximo</string>
+    <string name="image_svp_locked">Desativado no modo de baixo consumo. Sua escolha permanece salva.</string>
+    <string name="settings_svp_available">Suavização de movimento (SVP) disponível</string>
+    <string name="settings_svp_available_hint">Desativar oculta a opção no player. Ativar ainda exige a opção do player e desempenho suficiente.</string>
+</resources>

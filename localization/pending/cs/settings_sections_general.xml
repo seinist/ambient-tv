@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general_design">Vzhled a barvy</string>
+    <string name="settings_section_general_display_size">Velikost a okraje obrazovky</string>
+    <string name="settings_section_general_app_start">Spuštění aplikace</string>
+    <string name="settings_section_general_performance">Výkon</string>
+    <string name="settings_section_general_artwork">Obrázky a osvětlení</string>
+    <string name="settings_section_general_background_video">Video na pozadí</string>
+    <string name="settings_section_general_activation">Kdy spustit</string>
+    <string name="settings_section_general_motif_quality">Scéna a kvalita</string>
+    <string name="settings_section_general_clock_date">Hodiny a datum</string>
+    <string name="settings_section_general_brightness">Jas</string>
+    <string name="settings_section_general_clock_display">Zobrazení a formát</string>
+    <string name="settings_section_general_playback">Během přehrávání</string>
+    <string name="settings_section_general_subtitle_selection">Automatický výběr</string>
+    <string name="settings_section_general_subtitle_languages">Jazyky</string>
+    <string name="settings_section_general_subtitle_look">Vzhled</string>
+    <string name="settings_section_general_subtitle_online">Online titulky</string>
+    <string name="settings_section_general_skipping">Přeskakování</string>
+    <string name="settings_section_general_next_title">Další titul</string>
+    <string name="settings_section_general_autoplay">Automatické přehrávání</string>
+    <string name="settings_section_general_sleep">Spánek a vypnutí</string>
+    <string name="settings_section_general_slideshow">Prezentace snímků</string>
+    <string name="settings_section_general_photo_order">Výběr a pořadí</string>
+    <string name="settings_section_general_overlays">Informace na obrazovce</string>
+    <string name="settings_section_general_presets">Předvolby a přechody</string>
+    <string name="settings_section_general_quality_output">Kvalita a výstup</string>
+    <string name="settings_section_general_home_sources">Obsah a zdroje</string>
+    <string name="settings_section_general_history">Historie</string>
+    <string name="settings_section_general_export">Exportovat nastavení</string>
+    <string name="settings_section_general_restore">Obnovit nastavení</string>
+    <string name="settings_section_general_app_updates">Aplikace a aktualizace</string>
+    <string name="settings_section_general_notifications_display">Zobrazení oznámení</string>
+    <string name="settings_section_general_connection">Účet a připojení</string>
+    <string name="settings_section_general_trailer_behavior">Přehrávání a jazyk</string>
+    <string name="settings_section_general_sound_general">Obecné</string>
+    <string name="settings_section_general_sound_event">Doladění podle události</string>
+    <string name="settings_section_general_transfer">Import a export</string>
+    <string name="settings_section_general_renderer">Přehrávač a profily</string>
+    <string name="settings_section_general_display">Obrazovka a obnovovací frekvence</string>
+    <string name="settings_section_general_audio_language">Jazyk zvuku</string>
+    <string name="settings_section_general_preset_filter">Výběr předvolby</string>
+</resources>

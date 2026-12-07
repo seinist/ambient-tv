@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connection_address">Alamat IPv4 TV di jaringan jarak jauh</string>
+    <string name="companion_connection_broadcast">Alamat IPv4 broadcast (kosong: otomatis)</string>
+    <string name="companion_connection_detected_mac">Muat ulang alamat MAC tersimpan</string>
+    <string name="companion_connection_failed">Pengaturan koneksi atau pengujian gagal untuk %1$s</string>
+    <string name="companion_connection_invalid">Periksa alamat IPv4 privat, alamat MAC, dan port.</string>
+    <string name="companion_connection_mac">Alamat MAC (otomatis jika tersedia)</string>
+    <string name="companion_connection_port">Port TV (kosong: %1$d)</string>
+    <string name="companion_connection_save">Simpan koneksi</string>
+    <string name="companion_connection_saved">Pengaturan koneksi disimpan untuk %1$s</string>
+    <string name="companion_connection_settings">Pengaturan koneksi TV</string>
+    <string name="companion_connection_test">Simpan dan uji koneksi</string>
+    <string name="companion_connection_test_wake">Simpan dan uji pembangunan</string>
+    <string name="companion_connection_vpn">Menghubungkan melalui WireGuard…</string>
+    <string name="companion_connection_vpn_hint">Hubungkan ponsel ini ke TV di jaringan jarak jauh. TV tidak memerlukan VPN sendiri. Pasangkan secara lokal terlebih dahulu.</string>
+    <string name="companion_connection_vpn_permission">Izinkan koneksi VPN</string>
+    <string name="companion_connection_vpn_toggle">Gunakan WireGuard internal</string>
+    <string name="companion_connection_wake_hint">Hanya saat ada permintaan koneksi eksplisit. Memerlukan dukungan perangkat dan jaringan; broadcast yang dirutekan harus diizinkan untuk membangunkan melalui VPN.</string>
+    <string name="companion_connection_wake_port">Port UDP WOL</string>
+    <string name="companion_connection_wake_toggle">Bangunkan dengan Wake-on-LAN jika perlu</string>
+    <string name="companion_connection_waking">Membangunkan TV dan menunggu penerima…</string>
+    <string name="companion_launch_permission">Peluncuran aplikasi otomatis tidak tersedia. Aktifkan penerima dan izin tampil di atas aplikasi lain di pengaturan TV.</string>
+    <string name="companion_launch_timeout">Aplikasi TV tidak siap tepat waktu. Periksa peluncuran otomatis di pengaturan TV.</string>
+    <string name="companion_receiver_background">Izinkan perangkat yang dipasangkan meluncurkan aplikasi TV ini</string>
+    <string name="companion_receiver_hint">Biarkan penerima tetap tersedia di latar belakang dan setelah TV dinyalakan ulang. Membuka aplikasi memerlukan izin tampil di atas aplikasi lain.</string>
+    <string name="companion_receiver_ready">Siap menerima permintaan pemutaran dari perangkat yang dipasangkan</string>
+    <string name="companion_wake_failed">Tidak dapat mengirim paket pembangun ke %1$s</string>
+    <string name="companion_wake_sent">Sinyal pembangun dikirim ke %1$s.</string>
+</resources>

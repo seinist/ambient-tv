@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_profile_actions">Afspeelvoorinstellingen</string>
+    <string name="playback_profile_auto_title">Onthouden voor deze video.</string>
+    <string name="playback_profile_cascade_hint">Het hoogste niveau met een opgeslagen instelling heeft voorrang.</string>
+    <string name="playback_profile_failed">Instellingen kunnen niet worden toegepast of opgeslagen</string>
+    <string name="playback_profile_global_plain">Afspeelinstellingen</string>
+    <string name="playback_profile_includes">Geluid, beeld en filters worden voor deze video onthouden.</string>
+    <string name="playback_profile_load">Laden</string>
+    <string name="playback_profile_loaded">Opgeslagen audio- en video-instellingen geladen</string>
+    <string name="playback_profile_not_saved">Niet opgeslagen</string>
+    <string name="playback_profile_reset">Herstellen</string>
+    <string name="playback_profile_resolution_unavailable">Resolutieprofiel niet beschikbaar: onbekende videobreedte of trailer</string>
+    <string name="playback_profile_save">Opslaan</string>
+    <string name="playback_profile_save_all">Opslaan voor alle video’s</string>
+    <string name="playback_profile_saved_all">Audio- en video-instellingen opgeslagen voor alle video’s</string>
+    <string name="playback_profile_saved_resolution">Audio- en video-instellingen opgeslagen voor deze videobreedte</string>
+    <string name="playback_profile_section_cascade">Volgorde</string>
+    <string name="playback_profile_section_live_width">Live-tv · breedte %1$s</string>
+    <string name="playback_profile_section_width">Breedte %1$s</string>
+    <string name="playback_profile_section_width_unknown">Breedte</string>
+    <string name="playback_profile_summary">Audio, video en speler</string>
+    <string name="playback_profile_supplies">Actief profiel: %1$s</string>
+    <string name="playback_profile_title_unavailable">Geldt alleen voor deze weergave.</string>
+    <string name="playback_profile_unavailable">Beschikbaar zodra het afspelen gereed is</string>
+    <string name="playback_scope_channel">Deze zender</string>
+    <string name="playback_scope_collection">Collectie ‘%1$s’</string>
+    <string name="playback_scope_episode">Alleen deze aflevering</string>
+    <string name="playback_scope_movie">Alleen deze film</string>
+    <string name="playback_scope_remember_here">Hier onthouden</string>
+    <string name="playback_scope_remembering">Hier opgeslagen</string>
+    <string name="playback_scope_season">Alle afleveringen van dit seizoen</string>
+    <string name="playback_scope_series">Alle afleveringen van deze serie</string>
+    <string name="playback_scope_switched">Wijzigingen onthouden voor: %1$s. %2$s</string>
+    <string name="playback_scope_switched_broad">Wijzigingen tijdens deze sessie gelden nu ook voor die selectie.</string>
+    <string name="playback_scope_switched_title">Nieuwe wijzigingen gelden alleen voor deze video.</string>
+    <string name="playback_scope_title">Alleen deze video</string>
+</resources>
