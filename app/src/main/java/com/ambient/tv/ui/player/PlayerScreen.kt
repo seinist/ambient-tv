@@ -190,7 +190,12 @@ fun PlayerScreen(
                         BackgroundPlaybackSession.failSourceReplacement(snapshot.generation, state.message)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    val outputStuck = PlayerOutputRecovery.outputStuck
+                    val outputStuck = rememberOutputStuck()
+                    if (outputStuck) {
+                        // Only a new process ends a hung native player for certain.
+                        val restartContext = androidx.compose.ui.platform.LocalContext.current
+                        LaunchedEffect(Unit) { PlayerOutputRecovery.restartSoon(restartContext) }
+                    }
                     Text(if (outputStuck) stringResource(R.string.player_output_stuck)
                         else state.message.ifBlank { stringResource(R.string.player_error) }, color = Color.White, fontSize = 18.sp)
                     // Retry first: after a short outage it is the action people want. A stuck native

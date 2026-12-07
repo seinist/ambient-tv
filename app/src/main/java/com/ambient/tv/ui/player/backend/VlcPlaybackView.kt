@@ -1356,6 +1356,7 @@ class VlcPlaybackController(
             // Do not hand the new player a Surface until the old native owner retires.
             pendingAttachView = view
             val retirement = nativeAudioReleases.beginRelease()
+            armVlcRetirementDeadline(retirement)
             pendingSeekHandler.postDelayed({
                 if (!released && dvRetirementPending && !retirement.isDone) {
                     restartStopFailed = true
@@ -1558,6 +1559,7 @@ class VlcPlaybackController(
         // endless reopen state, and never free or restart a player still
         // owned by that native thread. Keep the future for release() to join.
         val stopOwnership = nativeAudioReleases.beginRelease()
+        armVlcRetirementDeadline(stopOwnership)
         pendingSeekHandler.postDelayed({
             if (!released && restartStop === stop && player === stopping && !stop.isDone) {
                 restartStopFailed = true
@@ -1772,6 +1774,7 @@ class VlcPlaybackController(
             restartStop = retirement
             rebuildRetirement = retirement
             val rebuildOwnership = nativeAudioReleases.beginRelease()
+            armVlcRetirementDeadline(rebuildOwnership)
             pendingSeekHandler.postDelayed({
                 if (!released && restartStop === retirement && !retirement.isDone) {
                     restartStopFailed = true
@@ -3092,6 +3095,7 @@ class VlcPlaybackController(
         renderCheckTask?.let(renderCheckHandler::removeCallbacks)
         renderCheckTask = null
         val audioRelease = nativeAudioReleases.beginRelease()
+        armVlcRetirementDeadline(audioRelease)
         fun cleanup(action: () -> Unit) {
             runCatching(action).onFailure { Timber.w(it, "VLC ancillary release failed") }
         }
@@ -3483,4 +3487,13 @@ internal fun vlcSvpUseful(sourceFps: Double?, targetFps: Number?): Boolean {
     val target = targetFps?.toDouble() ?: return true
     val source = sourceFps ?: return true
     return target > source * 1.01
+}
+
+/** A hung VLC stop/release must not block playback silently forever (see the gate). */
+private fun armVlcRetirementDeadline(release: java.util.concurrent.CompletableFuture<Unit>) {
+    val main = android.os.Handler(android.os.Looper.getMainLooper())
+    armRecoverableRetirementDeadline(nativeAudioReleases, release, delay = { ms, block -> main.postDelayed({ block() }, ms) }) {
+        Timber.e("VLC native teardown still running after %d ms; playback blocked until it returns or the app restarts",
+            VLC_RETIREMENT_LIMIT_MS)
+    }
 }

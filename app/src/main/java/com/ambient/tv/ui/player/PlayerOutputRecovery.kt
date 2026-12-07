@@ -11,6 +11,25 @@ import com.ambient.tv.ui.player.backend.nativeAudioReleases
  * (see AudioOutputReleaseGate). Every later engine start is then refused on purpose, so the
  * only real remedy is a fresh process: these helpers detect that state and restart the app.
  */
+/** How long the notice stays before the app restarts by itself. */
+internal const val STUCK_RESTART_DELAY_MS = 4_000L
+
+/**
+ * [PlayerOutputRecovery.outputStuck] for Compose. The state changes on a native deadline, not
+ * through Compose state, so an open error screen polls it.
+ */
+@androidx.compose.runtime.Composable
+internal fun rememberOutputStuck(): Boolean {
+    val stuck = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(PlayerOutputRecovery.outputStuck) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            stuck.value = PlayerOutputRecovery.outputStuck
+            kotlinx.coroutines.delay(500L)
+        }
+    }
+    return stuck.value
+}
+
 object PlayerOutputRecovery {
     /** True once a native teardown could not be confirmed; playback stays blocked until restart. */
     val outputStuck: Boolean get() = nativeAudioReleases.hasUncertainOwnership()
@@ -31,6 +50,23 @@ object PlayerOutputRecovery {
                 }, 1_000L)
             }
         })
+    }
+
+    private var restartScheduled = false
+
+    /**
+     * A hung native player cannot be ended inside the process; only ending the process frees
+     * it for certain. Called where playback was refused because of it: the app says so and
+     * restarts by itself after [STUCK_RESTART_DELAY_MS], unless the teardown returned meanwhile.
+     */
+    fun restartSoon(context: Context) {
+        if (restartScheduled) return
+        restartScheduled = true
+        val app = context.applicationContext
+        Handler(Looper.getMainLooper()).postDelayed({
+            restartScheduled = false
+            if (outputStuck) restartApp(app)
+        }, STUCK_RESTART_DELAY_MS)
     }
 
     /** Relaunches the app's start screen in a new task, then ends this process. */
