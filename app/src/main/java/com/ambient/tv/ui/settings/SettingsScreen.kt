@@ -1254,19 +1254,20 @@ fun SettingsScreen(
                                             onCheckedChange = viewModel::onNextUpOverlayEnabledChanged,
                                         )
                                         TvSettingRow(
+                                            level = com.ambient.tv.ui.common.settingRowLevel("next-up:minimal"),
                                             title = stringResource(R.string.settings_next_up_minimal),
                                             body = stringResource(R.string.settings_next_up_minimal_hint),
                                             checked = uiState.nextUpMinimalEnabled,
                                             onCheckedChange = viewModel::onNextUpMinimalEnabledChanged,
                                         )
-                                        SettingsSelect(label = stringResource(R.string.settings_next_up_credits_delay), description = stringResource(R.string.settings_next_up_credits_delay_hint), options = listOf(0, 5, 10, 15, 30).map { seconds ->
+                                        SettingsSelect(level = com.ambient.tv.ui.common.settingRowLevel("next-up:credits-delay"), label = stringResource(R.string.settings_next_up_credits_delay), description = stringResource(R.string.settings_next_up_credits_delay_hint), options = listOf(0, 5, 10, 15, 30).map { seconds ->
                                             SettingsSelectOption(
                                                 text = if (seconds == 0) stringResource(R.string.credits_skip_off) else stringResource(R.string.settings_next_up_seconds, seconds),
                                                 selected = uiState.nextUpCreditsDelaySeconds == seconds,
                                                 onClick = { viewModel.onNextUpCreditsDelaySecondsChanged(seconds) },
                                             )
                                         })
-                                        SettingsSelect(label = stringResource(R.string.settings_next_up_lead_time), options = buildList {
+                                        SettingsSelect(level = com.ambient.tv.ui.common.settingRowLevel("next-up:lead-time"), label = stringResource(R.string.settings_next_up_lead_time), options = buildList {
                                             listOf(10, 20, 30, 60).forEach { seconds ->
                                                 add(SettingsSelectOption(
                                                     text = stringResource(R.string.settings_next_up_seconds, seconds),
@@ -1289,7 +1290,7 @@ fun SettingsScreen(
                                             onCheckedChange = viewModel::onNextUpAutoplayCollectionsChanged,
                                         )
                                         if (uiState.nextUpAutoplayEpisodes || uiState.nextUpAutoplayCollections) {
-                                            SettingsSelect(label = stringResource(R.string.settings_next_up_still_watching), options = buildList {
+                                            SettingsSelect(level = com.ambient.tv.ui.common.settingRowLevel("next-up:still-watching"), label = stringResource(R.string.settings_next_up_still_watching), options = buildList {
                                                 listOf(0, 2, 3, 5).forEach { advances ->
                                                     add(SettingsSelectOption(
                                                         text = if (advances == 0) stringResource(R.string.settings_next_up_off)
@@ -1302,6 +1303,7 @@ fun SettingsScreen(
                                         }
                                         if ((uiState.nextUpAutoplayEpisodes || uiState.nextUpAutoplayCollections) && uiState.nextUpStillWatchingEpisodes > 0) {
                                             SettingsSelect(
+                                                level = com.ambient.tv.ui.common.settingRowLevel("next-up:confirmation-timeout"),
                                                 label = stringResource(R.string.settings_next_up_confirmation_timeout),
                                                 options = listOf(10, 30, 60, 120, 0).map { seconds ->
                                                     SettingsSelectOption(
@@ -1341,7 +1343,7 @@ fun SettingsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     if (!handheldUi) TvSleepStandbySettings()
-                                    SettingsSelect(label = stringResource(R.string.settings_sleep_warning), options = AppPreferences.SLEEP_WARNING_VALUES.map { minutes ->
+                                    SettingsSelect(level = com.ambient.tv.ui.common.settingRowLevel("next-up:sleep-warning"), label = stringResource(R.string.settings_sleep_warning), options = AppPreferences.SLEEP_WARNING_VALUES.map { minutes ->
                                         SettingsSelectOption(
                                             text = if (minutes == 0) stringResource(R.string.settings_next_up_off)
                                             else stringResource(R.string.settings_sleep_minutes, minutes),

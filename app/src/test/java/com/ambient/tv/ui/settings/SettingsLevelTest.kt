@@ -55,4 +55,15 @@ class SettingsLevelTest {
             assertEquals(row, SettingsLevel.SIMPLE, com.ambient.tv.ui.common.playbackRowLevel(row))
         }
     }
+
+    @Test
+    fun leveledRowsStayReachableAndUnlistedRowsAreSimple() {
+        com.ambient.tv.ui.common.settingRowLevels.forEach { (row, level) ->
+            assertFalse(row, SettingsLevel.SIMPLE.shows(level))
+            assertTrue(row, SettingsLevel.EXPERT.shows(com.ambient.tv.ui.common.settingRowLevel(row)))
+        }
+        listOf("next-up:enabled", "seek:jump", "page:new-row").forEach { row ->
+            assertEquals(row, SettingsLevel.SIMPLE, com.ambient.tv.ui.common.settingRowLevel(row))
+        }
+    }
 }
