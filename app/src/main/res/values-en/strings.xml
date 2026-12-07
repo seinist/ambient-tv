@@ -547,7 +547,7 @@
     <string name="settings_library_title">Library</string>
     <string name="settings_advanced_title">Advanced</string>
     <string name="settings_advanced_developer_pointer">Spotify client ID</string>
-    <string name="settings_advanced_developer_pointer_body">The Spotify client ID is under Streaming › Spotify › Spotify account.</string>
+    <string name="settings_advanced_developer_pointer_body">The Spotify client ID is under Sources › Spotify › Spotify account.</string>
     <string name="settings_advanced_open_spotify_developer">Open Spotify › Spotify account</string>
     <string name="settings_tvh_title">TVHeadend</string>
     <string name="settings_tvh_enable">Enable TVHeadend</string>
@@ -966,7 +966,7 @@
     <string name="spotify_visual_spectrum">Spectrum</string>
     <string name="player_stop">Stop</string>
     <string name="player_exit_fullscreen">Minimize (keep playing)</string>
-    <string name="spotify_auth_client_id_missing">A Spotify client ID is needed to sign in. Create your own (see the Spotify guide in the README) and enter it under Streaming › Spotify › Spotify account in Settings.</string>
+    <string name="spotify_auth_client_id_missing">A Spotify client ID is needed to sign in. Create your own (see the Spotify guide in the README) and enter it under Sources › Spotify › Spotify account in Settings.</string>
     <string name="spotify_auth_cancelled">Spotify sign-in was cancelled: %1$s</string>
     <string name="spotify_auth_state_mismatch">Spotify OAuth state does not match.</string>
     <string name="spotify_auth_code_missing">Spotify did not return an authorization code.</string>
@@ -1047,7 +1047,7 @@
     <string name="tvh_test_vpn">The WireGuard tunnel for TVHeadend failed: %1$s</string>
     <string name="tvh_test_permission">Access to the local network is not allowed (Android permission).</string>
     <string name="tvh_test_other">Test failed: %1$s</string>
-    <string name="settings_spotify_client_missing_build">A Spotify client ID is required to sign in. Create your own (see the Spotify guide in the README) and enter it under Streaming › Spotify › Spotify account.</string>
+    <string name="settings_spotify_client_missing_build">A Spotify client ID is required to sign in. Create your own (see the Spotify guide in the README) and enter it under Sources › Spotify › Spotify account.</string>
     <string name="settings_spotify_client_override_active">Your own Spotify client ID is in use.</string>
     <string name="settings_spotify_client_override_hint">Required to sign in, free at developer.spotify.com.</string>
     <string name="settings_submenu_items">Submenu items</string>

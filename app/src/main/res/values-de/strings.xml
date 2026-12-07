@@ -554,7 +554,7 @@
     <string name="settings_library_title">Mediathek</string>
     <string name="settings_advanced_title">Erweitert</string>
     <string name="settings_advanced_developer_pointer">Spotify-Client-ID</string>
-    <string name="settings_advanced_developer_pointer_body">Die Spotify-Client-ID liegt unter Streaming › Spotify › Spotify-Konto.</string>
+    <string name="settings_advanced_developer_pointer_body">Die Spotify-Client-ID liegt unter Quellen › Spotify › Spotify-Konto.</string>
     <string name="settings_advanced_open_spotify_developer">Zu Spotify › Spotify-Konto</string>
     <string name="settings_tvh_title">TVHeadend</string>
     <string name="settings_tvh_enable">TVHeadend aktivieren</string>
@@ -974,7 +974,7 @@
     <string name="spotify_visual_spectrum">Spektrum</string>
     <string name="player_stop">Stop</string>
     <string name="player_exit_fullscreen">Minimieren (weiterspielen)</string>
-    <string name="spotify_auth_client_id_missing">Für die Anmeldung fehlt eine Spotify-Client-ID. Erstelle eine eigene (siehe Spotify-Anleitung in der README) und trage sie in den Einstellungen unter Streaming › Spotify › Spotify-Konto ein.</string>
+    <string name="spotify_auth_client_id_missing">Für die Anmeldung fehlt eine Spotify-Client-ID. Erstelle eine eigene (siehe Spotify-Anleitung in der README) und trage sie in den Einstellungen unter Quellen › Spotify › Spotify-Konto ein.</string>
     <string name="spotify_auth_cancelled">Spotify-Anmeldung abgebrochen: %1$s</string>
     <string name="spotify_auth_state_mismatch">Spotify OAuth-State stimmt nicht überein.</string>
     <string name="spotify_auth_code_missing">Spotify hat keinen Authorization Code geliefert.</string>
@@ -1055,7 +1055,7 @@
     <string name="tvh_test_vpn">WireGuard-Tunnel für TVHeadend fehlgeschlagen: %1$s</string>
     <string name="tvh_test_permission">Zugriff auf das lokale Netzwerk ist nicht erlaubt (Android-Berechtigung).</string>
     <string name="tvh_test_other">Test fehlgeschlagen: %1$s</string>
-    <string name="settings_spotify_client_missing_build">Für die Kontoanmeldung fehlt eine Spotify-Client-ID. Erstelle eine eigene (siehe Spotify-Anleitung in der README) und trage sie unter Streaming › Spotify › Spotify-Konto ein.</string>
+    <string name="settings_spotify_client_missing_build">Für die Kontoanmeldung fehlt eine Spotify-Client-ID. Erstelle eine eigene (siehe Spotify-Anleitung in der README) und trage sie unter Quellen › Spotify › Spotify-Konto ein.</string>
     <string name="settings_spotify_client_override_active">Deine eigene Spotify-Client-ID wird verwendet.</string>
     <string name="settings_spotify_client_override_hint">Für die Anmeldung nötig, kostenlos auf developer.spotify.com.</string>
     <string name="settings_submenu_items">Untermenü-Einträge</string>
