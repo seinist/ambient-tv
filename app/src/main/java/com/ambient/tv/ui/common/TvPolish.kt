@@ -441,6 +441,15 @@ private class ArtworkRequestContinuity {
 /** Recent memory-cache keys per artwork model, one index per loader; see [ArtworkMemoryKeyIndex]. */
 private val CardArtworkKeys = ArtworkMemoryKeyIndex()
 
+/** Main thread: a card's memory entry warmed ahead of composition (ArtworkAhead). */
+internal fun rememberCardArtworkKey(model: Any, key: coil3.memory.MemoryCache.Key) {
+    CardArtworkKeys.remember(model, key)
+}
+
+/** Main thread: the remembered card memory key of [model] that [isCached] still accepts. */
+internal fun cardArtworkKey(model: Any, isCached: (coil3.memory.MemoryCache.Key) -> Boolean): coil3.memory.MemoryCache.Key? =
+    CardArtworkKeys.cachedKey(model, isCached)
+
 /** Called on the composition dispatcher by the bounded Monogram ahead decoder. */
 internal fun rememberPrefetchedMonogramArtwork(model: String, key: coil3.memory.MemoryCache.Key) {
     CardArtworkKeys.remember(model, key)
@@ -643,6 +652,8 @@ fun ArtworkImage(
     val cap1080 = !backdrop && density > CARD_IMAGE_1080_DENSITY &&
         remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context).cardImages1080 }
     val cardSize = remember(cap1080, density) { if (cap1080) CardImage1080SizeResolver(density) else null }
+    // Browse cards tell their view's ahead loader what size its warm requests must decode at.
+    val artworkAhead = LocalArtworkAhead.current.takeIf { staggerUncached && !backdrop && contentScale == ContentScale.Crop }
     val monogramDecodeHint = LocalMonogramDecodeHint.current.takeIf {
         sharpModel != null && !backdrop && !cap1080 && contentScale == ContentScale.Crop && headers.isEmpty()
     }
@@ -739,6 +750,9 @@ fun ArtworkImage(
                 modifier = Modifier.fillMaxSize().then(cardSize?.modifier() ?: Modifier)
                     .then(if (monogramDecodeHint != null) Modifier.onSizeChanged {
                         monogramDecodeHint.record(it, constrainDecode)
+                    } else Modifier)
+                    .then(if (artworkAhead != null) Modifier.onSizeChanged {
+                        artworkAhead.recordCard(it.width, it.height, cap1080, density, constrainDecode)
                     } else Modifier),
                 onLoading = { loading = !shownFromMemory; fadeBackground = false; failed = false },
                 onSuccess = {
