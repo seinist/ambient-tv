@@ -580,10 +580,14 @@ private fun SearchRows(
                 val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
                 RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
                 BrowseFocusRow(rowKey) {
-                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = mediaTileStyle, showDescription = false, onClick = { onItemClick(item.ratingKey) }, onFocused = { onFocused(item) }, requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) || (requestInitialResultFocus && item.ratingKey == firstMediaKey))
                     }
+                }
                 }
                 }
             }
@@ -597,10 +601,14 @@ private fun SearchRows(
                 val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
                 RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
                 BrowseFocusRow(rowKey) {
-                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = mediaTileStyle, showDescription = false, onClick = { onItemClick(item.ratingKey) }, onFocused = { onFocused(item) }, requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) || (requestInitialResultFocus && plexGroups.isEmpty() && item.ratingKey == firstMediaKey))
                     }
+                }
                 }
                 }
             }
@@ -614,10 +622,14 @@ private fun SearchRows(
                 val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
                 RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
                 BrowseFocusRow(rowKey) {
-                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = mediaTileStyle, showDescription = false, onClick = { onItemClick(item.ratingKey) }, onFocused = { onFocused(item) }, requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) || (requestInitialResultFocus && plexGroups.isEmpty() && jellyfinGroups.isEmpty() && item.ratingKey == firstMediaKey))
                     }
+                }
                 }
                 }
             }
@@ -631,13 +643,17 @@ private fun SearchRows(
                 val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
                 RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
                 BrowseFocusRow(rowKey) {
-                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = mediaTileStyle, showDescription = false, onClick = { onItemClick(item.ratingKey) },
                             onFocused = { onFocused(item) },
                             requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) ||
                                 (requestInitialResultFocus && item.ratingKey == firstMediaKey))
                     }
+                }
                 }
                 }
             }
@@ -684,13 +700,17 @@ private fun SearchRows(
                 val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
                 RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
                 BrowseFocusRow(rowKey) {
-                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = mediaTileStyle, showDescription = false, onClick = { onItemClick(item.ratingKey) },
                             onFocused = { onFocused(item) },
                             requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) ||
                                 (requestInitialResultFocus && plexGroups.isEmpty() && jellyfinGroups.isEmpty() && embyGroups.isEmpty() && item.ratingKey == firstMediaKey))
                     }
+                }
                 }
                 }
             }
@@ -704,7 +724,10 @@ private fun SearchRows(
                 val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
                 RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
                 BrowseFocusRow(rowKey) {
-                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         // Telegram previews are video frames and covers, not posters.
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = MediaTileStyle.LANDSCAPE, showDescription = false, onClick = { onItemClick(item.ratingKey) },
@@ -712,6 +735,7 @@ private fun SearchRows(
                             requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) ||
                                 (requestInitialResultFocus && item.ratingKey == firstMediaKey))
                     }
+                }
                 }
                 }
             }
@@ -919,7 +943,9 @@ private fun YouTubeSearchRow(youtubeItems: List<YouTubeItem>, onClick: (String) 
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SearchGroupTitle(MediaSystem.YOUTUBE, R.string.search_videos)
         BrowseFocusRow(rowKey) {
-        LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+        val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+        com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { youtubeItems.getOrNull(it)?.imageUrl }) {
+        LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
             items(youtubeItems, key = { it.videoId }) { item ->
                 var focused by remember(item.videoId) { mutableStateOf(false) }
                 com.ambient.tv.ui.youtube.YouTubeLocalPreparation(item.videoId,
@@ -962,6 +988,7 @@ private fun YouTubeSearchRow(youtubeItems: List<YouTubeItem>, onClick: (String) 
                     }
                 }
             }
+        }
         }
         }
     }
@@ -1016,7 +1043,9 @@ private fun SpotifySearchRow(type: SpotifyEntityType, items: List<SpotifyBrowseI
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SearchGroupTitle(MediaSystem.SPOTIFY, titleRes)
         BrowseFocusRow(rowKey) {
-        LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+        val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+        com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { items.getOrNull(it)?.artworkUrl }) {
+        LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
             items(items, key = { "${it.type}:${it.id}" }) { item ->
                 var focused by remember(item.type, item.id) { mutableStateOf(false) }
                 val cardShape = RoundedCornerShape(10.dp)
@@ -1049,6 +1078,7 @@ private fun SpotifySearchRow(type: SpotifyEntityType, items: List<SpotifyBrowseI
                     }
                 }
             }
+        }
         }
         }
     }

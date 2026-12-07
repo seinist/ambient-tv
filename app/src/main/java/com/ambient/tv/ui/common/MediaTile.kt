@@ -138,6 +138,16 @@ fun mediaTileImageUrl(item: MediaItem, style: MediaTileStyle): String? = when {
     else -> item.landscapeArtUrl
 }
 
+/**
+ * The artwork a [MediaTile] of [item] in [style] shows, for [ArtworkAheadScope]. Null for Telegram
+ * cards, whose sharp thumbnails have their own bounded decoder.
+ */
+internal fun mediaTileAheadArtwork(item: MediaItem, style: MediaTileStyle, handheld: Boolean): String? = when {
+    isMonogramMediaTile(item) -> null
+    isGameHomeTile(item) -> mediaTileImageUrl(item, MediaTileStyle.POSTER)
+    else -> mediaTileImageUrl(item, resolveMediaTileStyle(style, item.type, handheld))
+}
+
 internal fun mediaTileGameCoverRatio(item: MediaItem): Float? {
     if (!isGameHomeTile(item)) return null
     if (item.ratingKey.startsWith(com.ambient.tv.ui.home.MOONLIGHT_HOME_ITEM_PREFIX))

@@ -154,6 +154,10 @@ fun PhotoBrowserScreen(
         restoreInitialTarget = focusFolder != folder,
     )
     SideEffect { focusFolder = folder }
+    // The grid's slots in order (null: a month header), for loading thumbnails ahead.
+    val gridEntries = remember(state.timeline, state.timelineGroups, state.entries) {
+        if (state.timeline) state.timelineGroups.flatMap { listOf<PhotoEntry?>(null) + it.entries } else state.entries
+    }
     val focusSlots = remember(state.timeline, state.timelineGroups, state.entries) {
         buildList {
             var index = 0
@@ -281,7 +285,7 @@ fun PhotoBrowserScreen(
                         onAction = viewModel::retry,
                     )
                     visible.isEmpty() -> com.ambient.tv.ui.common.BrowseStatusPanel(stringResource(R.string.photos_empty))
-                    else -> LazyVerticalGrid(
+                    else -> com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { gridEntries.getOrNull(it)?.thumbModel() }) { LazyVerticalGrid(
                         columns = GridCells.Adaptive(220.dp),
                         state = gridState,
                         modifier = Modifier.fillMaxSize().pageContentUp(focusChain) {
@@ -315,7 +319,7 @@ fun PhotoBrowserScreen(
                                 PhotoTile(entry, Modifier.focusRequester(requester(entry.id))) { open(entry) }
                             }
                         }
-                    }
+                    } }
                 }
             }
             if (showOptions) {

@@ -139,11 +139,15 @@ fun ContentRow(
         ContentRowHeader(row.title, row.id, headerFocused)
         BrowseFocusRow(row.id) {
             CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalScrollSpec) {
+                val (aheadFocus, aheadActive) = rememberRowAheadActive(rowState)
+                ArtworkAheadScope(rowState, aheadActive, modelAt = { index ->
+                    row.items.getOrNull(index)?.let { mediaTileAheadArtwork(it, row.style, handheld) }
+                }) {
                 LazyRow(
                     state = rowState,
                     contentPadding = PaddingValues(horizontal = screenGutter()),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.containRowFocusExit(),
+                    modifier = Modifier.containRowFocusExit().then(aheadFocus),
                 ) {
                     items(row.items, key = { it.ratingKey }, contentType = {
                         resolveMediaTileStyle(row.style, it.type, handheld)
@@ -160,6 +164,7 @@ fun ContentRow(
                             onInfo = onItemInfo?.let { info -> { info(item) } },
                         )
                     }
+                }
                 }
             }
         }

@@ -598,6 +598,7 @@ fun RadioScreen(
                         ) {
                             com.ambient.tv.ui.common.SoftViewChange(state.viewMode, Modifier.fillMaxSize().then(playbackReturn.modifier)) {
                                 if (state.viewMode == RadioViewMode.GRID) {
+                                    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, maxSteps = 1, modelAt = { state.stations.getOrNull(it)?.artworkUrl?.takeIf(String::isNotBlank) }) {
                                     TvLazyVerticalGrid(
                                         columns = deviceDensityGridCells(state.gridColumns, 160.dp, 8),
                                         modifier = Modifier.fillMaxSize()
@@ -645,6 +646,7 @@ fun RadioScreen(
                                                 RadioEndPlaceholder(Modifier.width(deviceDp(190.dp, 160.dp)))
                                             }
                                         }
+                                    }
                                     }
                                 } else {
                                     RadioStationList(
@@ -1185,6 +1187,7 @@ private fun RadioStationList(
     val paginationPulse = if (loadingMore &&
         !com.ambient.tv.ui.performance.LocalPerformanceProfile.current.reducedEffects
     ) com.ambient.tv.ui.common.rememberSharedPulse(com.ambient.tv.ui.common.SharedArtworkPulse) else null
+    com.ambient.tv.ui.common.ArtworkAheadScope(state, maxSteps = 1, modelAt = { stations.getOrNull(it)?.artworkUrl?.takeIf(String::isNotBlank) }) {
     TvLazyColumn(
         allowUpExit = true,
         focusActionsOnRight = false,
@@ -1302,6 +1305,7 @@ private fun RadioStationList(
                 RadioListPlaceholder(isFacet = false, rowScale = rowScale, pulse = paginationPulse)
             }
         }
+    }
     }
 }
 

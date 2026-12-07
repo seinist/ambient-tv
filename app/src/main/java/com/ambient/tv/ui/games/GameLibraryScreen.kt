@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.flow.firstOrNull
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -570,6 +571,8 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
         ) {
             if (list) {
                 RegisterBrowseFocusList(listState, gameIds)
+                val listAhead = rememberGameAheadArtwork(landscape)
+                com.ambient.tv.ui.common.ArtworkAheadScope(listState, modelAt = { listAhead(games.getOrNull(it)) }) {
                 TvLazyColumn(modifier = Modifier.weight(1f).fillMaxHeight(),
                     state = listState, focusActionsOnRight = false, allowUpExit = true,
                     verticalArrangement = Arrangement.spacedBy((9f * 7 / listRows).coerceIn(6f, 16f).dp)) {
@@ -585,6 +588,7 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
                                 Modifier.focusRequester(firstFocus) else Modifier,
                         )
                     }
+                }
                 }
             } else if (rows || cinematic) {
                 // As on Home, each console has a horizontal row with its own lazy
@@ -634,6 +638,8 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
                 }
             } else {
                 RegisterBrowseFocusGrid(gridState, gameIds)
+                val gridAhead = rememberGameAheadArtwork(landscape)
+                com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { gridAhead(games.getOrNull(it)) }) {
                 TvLazyVerticalGrid(
                     columns = when {
                         wall && landscape -> deviceGridCells((gridColumns + 2).coerceIn(6, 14), 144.dp)
@@ -660,6 +666,7 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
                                 Modifier.focusRequester(firstFocus) else Modifier,
                         )
                     }
+                }
                 }
             }
         }
@@ -1086,8 +1093,11 @@ internal fun <T : GameBrowseItem> GameLibraryCoverRow(
         // and the tile's own padding before applying the usual artwork width limits.
         val maxArtworkWidth = (maxWidth - GameRowHorizontalPadding * 2 - GameTileContentPadding * 2)
             .coerceAtLeast(1.dp)
+        val rowAhead = rememberGameAheadArtwork(landscape)
+        val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+        com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { rowAhead(games.getOrNull(it)) }) {
         LazyRow(
-            modifier = Modifier.fillMaxWidth().focusGroup(),
+            modifier = Modifier.fillMaxWidth().focusGroup().then(aheadFocus),
             state = rowState,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(horizontal = GameRowHorizontalPadding, vertical = 5.dp),
@@ -1097,6 +1107,7 @@ internal fun <T : GameBrowseItem> GameLibraryCoverRow(
                     .coerceIn(84.dp, 360.dp).coerceAtMost(maxArtworkWidth)
                 itemContent(game, Modifier.width(stageWidth + GameTileContentPadding * 2), stageWidth / artworkHeight)
             }
+        }
         }
     }
 }
@@ -1281,6 +1292,32 @@ internal fun GameCenteredCardTitle(title: String, modifier: Modifier = Modifier)
         Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = style,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
+}
+
+/**
+ * The artwork a [GameTile]/[GameListEntry] of [game] shows, for ArtworkAheadScope: the hydrated
+ * library card if its window already holds it, the live artwork if the source publishes one.
+ * Covers are local files, so this only decodes ahead; an unhydrated card is skipped.
+ */
+private suspend fun gameBrowseAheadArtwork(
+    game: GameBrowseItem?,
+    landscape: Boolean,
+    window: com.ambient.tv.games.library.GameLibraryBrowseWindow?,
+    source: GameArtworkSource?,
+): Any? {
+    val base = game ?: return null
+    val item = (base as? com.ambient.tv.games.library.GameLibraryBrowseIndexEntry)
+        ?.let { entry -> window?.current(entry.fileId)?.takeIf(entry::matches) ?: return null } ?: base
+    if (landscape) (item as? LocalGameBrowseItem)?.backdropModel?.let { return it }
+    val live = source?.let { kotlinx.coroutines.withTimeoutOrNull(300) { it.artwork(item.fileId).firstOrNull() } }
+    return live?.cover ?: item.coverModel
+}
+
+@Composable
+private fun rememberGameAheadArtwork(landscape: Boolean): suspend (GameBrowseItem?) -> Any? {
+    val window = LocalGameLibraryBrowseWindow.current
+    val source = LocalGameArtworkSource.current
+    return remember(landscape, window, source) { { game -> gameBrowseAheadArtwork(game, landscape, window, source) } }
 }
 
 @Composable
