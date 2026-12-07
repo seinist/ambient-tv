@@ -20,6 +20,8 @@ internal object MpvNativeFeatures {
     const val PLANES_RESIDENT = "mpv-planes-resident"
     /** "mediacodec-svp-half-vulkan": RGB zero-copy at half width/height for SVP on slow GPUs. */
     const val SVP_HALF_RESIDENT = "mpv-svp-half-resident"
+    /** vf_ambientsvp accepts `seamless=1|2` (hold the start; 2 also pipelines the host path). */
+    const val SVP_SEAMLESS = "mpv-svp-seamless"
     const val DOVI_RESIDENT = "mpv-dovi-resident"
     const val DOVI_FEL_RESIDENT = "mpv-dovi-fel-resident"
     const val DOVI_AV1_RESIDENT = "mpv-dovi-av1-resident"

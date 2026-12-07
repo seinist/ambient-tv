@@ -122,12 +122,31 @@ internal fun mpvSvpFilter(
     width: Int? = null,
     height: Int? = null,
     hardwareResident: Boolean = false,
+    /** [SvpOptions.seamless] as the native filter may apply it now (see [svpSeamlessLevel]). */
+    seamless: Int = 0,
 ): String? {
     if (mode !in setOf("auto", "light", "balanced", "quality", "adaptive")) return null
     val run = svpDecision(sourceFps, displayFps, options, width, height) as? SvpDecision.Run ?: return null
     return "ambientsvp=source=${run.source}:fps=${run.target}:preset=${svpPreset(mode)}:${svpNativeOptions(options, ":")}" +
-        if (hardwareResident && svpResidentRequested(options, width, height)) ":hwresident=1" else ""
+        (if (hardwareResident && svpResidentRequested(options, width, height)) ":hwresident=1" else "") +
+        if (seamless in 1..2) ":seamless=$seamless" else ""
 }
+
+/**
+ * The seamless level the filter gets. The native filter must know the option; a live or
+ * unseekable stream cannot be restarted at the attach point, and holding its video there
+ * would let the audio run ahead, so it keeps the old start.
+ */
+internal fun svpSeamlessLevel(options: SvpOptions, nativeSupported: Boolean, restartable: Boolean): Int =
+    if (nativeSupported && restartable) options.normalized().seamless else 0
+
+/**
+ * A seamless filter holds the first picture until SVP delivers. That only hides the start
+ * when the player is waiting for video anyway: before its first picture or during a seek.
+ * Attached in running playback it needs a restart at the current position.
+ */
+internal fun svpSeamlessNeedsRestart(before: String?, after: String?, awaitingStart: Boolean, seeking: Boolean): Boolean =
+    after != null && after != before && ":seamless=" in after && !awaitingStart && !seeking
 
 /**
  * Integer display divisors preserve display cadence, including fractional refresh rates.
@@ -174,6 +193,7 @@ internal fun svpProbeOptions(options: SvpOptions): SvpOptions = SvpOptions(
     rateDivisor = options.rateDivisor, backend = options.backend, threads = options.threads,
     maxHeight = options.maxHeight, filmOnly = options.filmOnly, hardwareResident = options.hardwareResident,
     copyBackChosen = options.copyBackChosen, hdrTwoPass = options.hdrTwoPass,
+    seamless = options.seamless,
 ).normalized()
 
 /**
@@ -289,6 +309,11 @@ internal object SvpSessionMemory {
     }
 
     fun qualityHeld(key: String?): Boolean = key != null && key in qualityPassed
+
+    /** Verdicts kept across app starts (seamless start only): newline-separated keys, newest last. */
+    fun storedKeys(stored: String): List<String> = stored.split('\n').filter(String::isNotBlank)
+    fun storedWith(stored: String, key: String): String = (storedKeys(stored) - key + key).takeLast(32).joinToString("\n")
+    fun storedWithout(stored: String, key: String): String = (storedKeys(stored) - key).joinToString("\n")
     fun rememberQuality(key: String?) {
         if (key == null) return
         synchronized(qualityPassed) {
@@ -299,4 +324,26 @@ internal object SvpSessionMemory {
     fun forgetQuality(key: String?) { if (key != null) qualityPassed.remove(key) }
 
     internal fun resetForTest() { qualityPassed.clear() }
+}
+
+/**
+ * Diagnostics: pairs the request of a start or seek with mpv's playback restart, so the log
+ * can say how long the player waited for its first picture.
+ */
+internal class SvpRestartMarks(private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() }) {
+    data class Mark(val kind: String, val waitMs: Long, val restartedAtMs: Long)
+    private var requestedAtMs = 0L
+    private var requestedKind: String? = null
+
+    /** The first request of a burst counts: repeated seeks before a restart are one wait. */
+    @Synchronized fun requested(kind: String) {
+        if (requestedKind == null) { requestedAtMs = now(); requestedKind = kind }
+    }
+
+    /** [fallbackKind] names a restart nobody announced here (the file's own start). */
+    @Synchronized fun restarted(atMs: Long, fallbackKind: String): Mark {
+        val mark = Mark(requestedKind ?: fallbackKind, if (requestedKind == null) -1L else atMs - requestedAtMs, atMs)
+        requestedKind = null
+        return mark
+    }
 }

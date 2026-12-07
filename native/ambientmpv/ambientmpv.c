@@ -207,7 +207,7 @@ static const AVOption *mediacodec_option(const char *name) {
 JNIEXPORT jstring JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env, jobject thiz) {
     (void)thiz;
-    char features[384] = "";
+    char features[512] = "";
     const AVOption *dv = mediacodec_option("dolbyvision");
     // ffmpeg-dolby-vision-routing.patch widens the 0..1 bool to an int 0..2.
     if (dv && dv->type == AV_OPT_TYPE_INT && dv->max >= 2) strncat(features, "ffmpeg-dv-routing,", sizeof(features) - strlen(features) - 1);
@@ -228,6 +228,9 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env
     if (planes && *planes == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_submit_planes") &&
         decoder_option("hevc_mediacodec", "ambient_raw_hdrplus"))
         strncat(features, "mpv-hdrplus-resident,", sizeof(features) - strlen(features) - 1);
+    const int *seamless = mpv ? dlsym(mpv, "ambient_mpv_svp_seamless") : NULL;
+    if (!seamless) seamless = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_seamless");
+    if (seamless && *seamless == 1) strncat(features, "mpv-svp-seamless,", sizeof(features) - strlen(features) - 1);
     const int *half = mpv ? dlsym(mpv, "ambient_mpv_svp_half_resident") : NULL;
     if (!half) half = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_half_resident");
     if (half && *half == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_half_output"))
