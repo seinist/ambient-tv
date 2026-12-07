@@ -82,6 +82,19 @@ data class ConnectivityOverview(
 }
 
 internal val MEDIA_SYSTEMS = listOf("plex", "jellyfin", "emby", "tvheadend")
+/**
+ * Reachable servers out of all, for the one-line summary of the network panel; null when the
+ * line would say nothing new (no server, or a single one whose row already names its state).
+ */
+internal fun ConnectivityOverview.serverSummary(): Pair<Int, Int>? {
+    val ready = servers.count { it.phase == ServerPhase.READY }
+    return when {
+        servers.isEmpty() -> null
+        servers.size == 1 && ready == 0 -> null
+        else -> ready to servers.size
+    }
+}
+
 internal val OFFLINE_PHASES = setOf(ServerPhase.ASLEEP, ServerPhase.OFFLINE, ServerPhase.HOME_ONLY, ServerPhase.WAITING_VPN)
 
 /** Everything [buildConnectivityOverview] needs, gathered without Android types. */

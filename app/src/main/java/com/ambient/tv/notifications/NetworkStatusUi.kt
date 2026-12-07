@@ -62,6 +62,7 @@ import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.data.local.ClockSettings
 import com.ambient.tv.connectivity.ConnectivityOverview
+import com.ambient.tv.connectivity.serverSummary
 import com.ambient.tv.connectivity.NetworkAttention
 import com.ambient.tv.connectivity.NetworkOverview
 import com.ambient.tv.connectivity.NetworkTransport
@@ -401,7 +402,11 @@ internal fun NetworkPanelContent(
                 NetworkPanelPage.History -> stringResource(R.string.network_history)
                 is NetworkPanelPage.Server -> server?.name.orEmpty()
             },
-            subtitle = if (page == NetworkPanelPage.Overview) null else stringResource(R.string.network_panel_title),
+            // Overview: one line that sums up the servers; sub-pages name the panel they belong to.
+            subtitle = if (page == NetworkPanelPage.Overview) overview.serverSummary()?.let { (ready, total) ->
+                if (ready == total) stringResource(R.string.network_summary_all)
+                else stringResource(R.string.network_summary_some, ready, total)
+            } else stringResource(R.string.network_panel_title),
             onBack = if (page == NetworkPanelPage.Overview) onClose else back,
             onOutsideTap = onClose,
             closeInsteadOfBack = page == NetworkPanelPage.Overview,
