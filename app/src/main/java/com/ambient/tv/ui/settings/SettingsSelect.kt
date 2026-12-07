@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.settings
 
 import androidx.compose.runtime.Composable
+import com.ambient.tv.ui.common.describesSetting
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -29,14 +30,19 @@ internal fun SettingsSelect(
     label: String = "",
     description: String? = null,
     icon: ImageVector? = null,
+    /** Settings level from which this select is shown. */
+    level: com.ambient.tv.ui.common.SettingsLevel = com.ambient.tv.ui.common.SettingsLevel.SIMPLE,
 ) {
+    if (level != com.ambient.tv.ui.common.SettingsLevel.SIMPLE && !com.ambient.tv.ui.common.rememberSettingsLevel().shows(level)) return
+    val describedBelow = com.ambient.tv.ui.common.settingDescriptionHosted()
     val selected = options.withIndex().filter { it.value.selected }
     val value = when {
         selected.isEmpty() -> stringResource(R.string.settings_select_placeholder)
         selected.size == 1 -> selected.single().value.text
         else -> stringResource(R.string.settings_select_count, selected.size)
     }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier = modifier.describesSetting(description),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
         PlayerDropUpSelector(
             label = label,
             icon = icon,
@@ -52,6 +58,6 @@ internal fun SettingsSelect(
             dropUp = false,
             onSelected = { key -> options.getOrNull(key.toInt())?.takeIf { it.enabled }?.onClick?.invoke() },
         )
-        description?.takeIf(String::isNotBlank)?.let { SettingsHint(it) }
+        if (!describedBelow) description?.takeIf(String::isNotBlank)?.let { SettingsHint(it) }
     }
 }

@@ -864,6 +864,7 @@ private fun RightSidePanelChrome(
             .then(if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.systemBars.only(androidx.compose.foundation.layout.WindowInsetsSides.Vertical)) else Modifier)
             .padding(start = deviceDp(28.dp, 16.dp), end = 24.dp, top = deviceDp(26.dp, 16.dp), bottom = deviceDp(16.dp, 12.dp)),
     ) {
+        val panelDescription = if (handheld) null else remember { SettingDescriptionState() }
         OverlayAccentStrip()
         Spacer(Modifier.height(tokens.itemGap))
         Text(
@@ -906,6 +907,7 @@ private fun RightSidePanelChrome(
                 LocalScrollListActionFocus provides if (footerStart != null && !handheld) footerStartFocus else footerFocus,
                 LocalPanelLeadingFooter provides if (footerStart != null && !handheld) enterLeadingFooter else null,
                 LocalSettingsPresentation provides SettingsPresentation.Panel,
+                LocalSettingDescription provides panelDescription,
             ) { body() }
             OverlayEdgeFades(canScrollBackward, canScrollForward)
             if (scrollbar != null) {
@@ -919,6 +921,8 @@ private fun RightSidePanelChrome(
                 }
             }
         }
+        // Description of the focused setting (TV and tablets; phones keep it under the row).
+        panelDescription?.let { SettingDescriptionField(it) }
         OverlayHairline()
         // Keep both controls side by side even on a narrow handset. The wrapping
         // selected value absorbs width pressure; FlowRow could otherwise move Back down.
@@ -1035,13 +1039,19 @@ fun RightPanelChoice(
     leading: (@Composable () -> Unit)? = null,
     /** Extra lines under the subtitle, such as a reason in the problem colour. */
     details: (@Composable ColumnScope.() -> Unit)? = null,
+    /** What the choice does, for the panel's description field (the subtitle stays the row's state). */
+    description: String? = null,
+    /** Settings level from which this row is shown. */
+    level: SettingsLevel = SettingsLevel.SIMPLE,
 ) {
+    if (level != SettingsLevel.SIMPLE && !rememberSettingsLevel().shows(level)) return
     val uiSounds = LocalUiSoundPlayer.current
     val activate = com.ambient.tv.ui.sound.rememberUiSoundAction(enabled = enabled, onClick = onClick)
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(LocalUiTokens.current.controlRadius)
     Row(
         modifier = modifier.panelContentReturn()
+            .describesSetting(description)
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) uiSounds?.playFocus() }
             .menuFocusMotion(focused, focusedScale = 1.006f)
             .then(if (LocalPlayerChromeState.current != null) Modifier.appOsdControlSurface(

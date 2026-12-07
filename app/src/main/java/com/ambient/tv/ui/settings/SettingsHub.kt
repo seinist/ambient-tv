@@ -1010,8 +1010,17 @@ internal fun SettingsHub(
                                 if (landingQuery != null) searchLandingQuery = null
                                 if (externalItemKey != null) shortcutItemKey = null
                             }
-                            content(current, listState, panelModifier,
-                                { scope.launch { requestPanelContentFocus() } }, ::requestExit)
+                            // The focused setting's description below the list (TV and tablets).
+                            val pageDescription = if (handheld) null else remember { com.ambient.tv.ui.common.SettingDescriptionState() }
+                            CompositionLocalProvider(com.ambient.tv.ui.common.LocalSettingDescription provides pageDescription) {
+                                Column(panelModifier) {
+                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                        content(current, listState, Modifier.fillMaxSize(),
+                                            { scope.launch { requestPanelContentFocus() } }, ::requestExit)
+                                    }
+                                    pageDescription?.let { com.ambient.tv.ui.common.SettingDescriptionField(it) }
+                                }
+                            }
                             }
                         }
                     }
