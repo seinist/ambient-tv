@@ -301,9 +301,10 @@ fun MpvVideoSurface(
     LaunchedEffect(controller) {
         var pendingAspect: Float? = null
         var pendingCount = 0
+        val sizeFilter = StableVideoSize()
         while (true) {
             val candidate = controller.videoAspectRatio()?.takeIf { it.isFinite() && it in 0.25f..4f }
-            parseVideoSize(controller.videoSize())?.let { sourceVideoSize = it }
+            sizeFilter.offer(parseVideoSize(controller.videoSize()))?.let { sourceVideoSize = it }
             if (candidate != null) {
                 val current = sourceAspectRatio
                 if (current == null) {
@@ -591,4 +592,29 @@ internal fun parseVideoSize(text: String?): Pair<Int, Int>? {
     val width = parts[0].trim().toIntOrNull() ?: return null
     val height = parts[1].trim().toIntOrNull() ?: return null
     return (width to height).takeIf { width > 0 && height > 0 }
+}
+
+/**
+ * Source size for the "Video" render target. The first size is taken at once; a change must be
+ * seen on [CONFIRMATIONS] samples in a row, so a decoder flush or reconfiguration that briefly
+ * reports other dimensions does not reallocate the GPU buffer. Null samples keep the last size.
+ */
+internal class StableVideoSize {
+    private var accepted: Pair<Int, Int>? = null
+    private var pending: Pair<Int, Int>? = null
+    private var count = 0
+
+    /** The size to use after this sample, or null while none is known yet. */
+    fun offer(sample: Pair<Int, Int>?): Pair<Int, Int>? {
+        if (sample == null || sample == accepted) {
+            if (sample != null) { pending = null; count = 0 }
+            return accepted
+        }
+        if (accepted == null) { accepted = sample; return sample }
+        if (sample == pending) count++ else { pending = sample; count = 1 }
+        if (count >= CONFIRMATIONS) { accepted = sample; pending = null; count = 0 }
+        return accepted
+    }
+
+    private companion object { const val CONFIRMATIONS = 3 }
 }

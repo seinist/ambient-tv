@@ -44,6 +44,18 @@ class VideoResolutionRenderTargetTest {
         assertEquals("Video 1920×1080", gpuRenderResolutionLabel(true, false, 1920, 1080, videoResolution = true))
     }
 
+    @Test fun transientDecoderSizesDoNotResizeTheBuffer() {
+        val filter = com.ambient.tv.ui.player.backend.StableVideoSize()
+        assertEquals(null, filter.offer(null))
+        assertEquals(1920 to 1080, filter.offer(1920 to 1080))
+        assertEquals(1920 to 1080, filter.offer(1280 to 720))
+        assertEquals(1920 to 1080, filter.offer(null))
+        assertEquals(1920 to 1080, filter.offer(1920 to 1080))
+        assertEquals(1920 to 1080, filter.offer(1280 to 720))
+        assertEquals(1920 to 1080, filter.offer(1280 to 720))
+        assertEquals(1280 to 720, filter.offer(1280 to 720))
+    }
+
     @Test fun engineVideoSizeParses() {
         assertEquals(1920 to 1080, parseVideoSize("1920×1080"))
         assertNull(parseVideoSize(null))
