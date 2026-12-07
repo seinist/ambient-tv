@@ -891,8 +891,9 @@ internal fun SettingsHub(
                                 items(visibleEntries, key = { it.first.name }) { (category, title, hint) ->
                                     val summary = settingsPageSummary(category, state)
                                     // A search hit above the chosen level says so; it still opens.
-                                    val levelNote = if (search && !settingsLevel.shows(category.level))
-                                        stringResource(R.string.settings_level) + ": " + stringResource(category.level.labelRes) else null
+                                    val hitLevel = if (search) settingsSearchLevel(category, query) else category.level
+                                    val levelNote = if (search && !settingsLevel.shows(hitLevel))
+                                        stringResource(R.string.settings_level) + ": " + stringResource(hitLevel.labelRes) else null
                                     val subtitle = listOfNotNull(summary, hint, levelNote).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n").ifBlank { null }
                                     SettingsHubRow(title, subtitle, category == lastPage && !panelHasFocus, Icons.Filled.ChevronRight,
                                         modifier = Modifier.focusRequester(pageFocus.getValue(category)), onClick = { openPage(category) })
@@ -1016,7 +1017,7 @@ internal fun SettingsHub(
                                 if (landingQuery != null) searchLandingQuery = null
                                 if (externalItemKey != null) shortcutItemKey = null
                             }
-                            // The focused setting's description below the list (TV and tablets).
+                            // The focused setting's description below the list (TV; handheld rows keep their own text).
                             val pageDescription = if (handheld) null else remember { com.ambient.tv.ui.common.SettingDescriptionState() }
                             CompositionLocalProvider(com.ambient.tv.ui.common.LocalSettingDescription provides pageDescription) {
                                 Column(panelModifier) {

@@ -270,6 +270,16 @@ typealias SettingsExitGuard = (action: () -> Unit) -> Unit
 
 
 /** Semantic destinations survive inserted section headings and conditional settings. */
+/** The level a search hit needs: the page's, or the higher level of the row the query points at. */
+internal fun settingsSearchLevel(category: SettingsCategory, query: String): com.ambient.tv.ui.common.SettingsLevel {
+    val row = when (settingsSearchTargetKey(category, query)) {
+        "playback:test-duration" -> com.ambient.tv.ui.common.playbackRowLevel("test-duration")
+        "playback:renderer" -> com.ambient.tv.ui.common.playbackRowLevel("player")
+        else -> com.ambient.tv.ui.common.SettingsLevel.SIMPLE
+    }
+    return maxOf(category.level, row)
+}
+
 internal fun settingsSearchTargetKey(category: SettingsCategory, query: String): String? {
     val q = query.lowercase()
     if (q.isBlank()) return null

@@ -66,4 +66,12 @@ class SettingsLevelTest {
             assertEquals(row, SettingsLevel.SIMPLE, com.ambient.tv.ui.common.settingRowLevel(row))
         }
     }
+
+    @Test
+    fun searchHitNamesTheLevelOfTheRowItPointsAt() {
+        assertEquals(SettingsLevel.EXPERT, settingsSearchLevel(SettingsCategory.PLAYBACK, "prüfdauer"))
+        assertEquals(SettingsLevel.ADVANCED, settingsSearchLevel(SettingsCategory.PLAYBACK, "mpv"))
+        assertEquals(SettingsLevel.SIMPLE, settingsSearchLevel(SettingsCategory.PLAYBACK, "zurück"))
+        assertEquals(SettingsLevel.EXPERT, settingsSearchLevel(SettingsCategory.ADVANCED, "anything"))
+    }
 }
