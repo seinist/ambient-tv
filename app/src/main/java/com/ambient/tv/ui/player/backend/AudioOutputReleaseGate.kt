@@ -43,12 +43,29 @@ private fun CompletableFuture<Unit>.uncertain(): Boolean = isCompletedExceptiona
 /** A new native output must not open while an earlier owner is still closing. */
 internal class AudioOutputReleaseGate {
     private val pending = mutableListOf<CompletableFuture<Unit>>()
+    /** Teardowns past their deadline that have not returned (see [markOverdue]). */
+    private val overdue = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<CompletableFuture<Unit>, Boolean>())
 
     /** Finished entries leave the gate, except uncertain native destruction. */
     @Synchronized fun beginRelease(): CompletableFuture<Unit> = CompletableFuture<Unit>().also {
-        pending.removeAll { entry -> entry.isDone && !entry.uncertain() }
+        prune()
         pending.add(it)
     }
+
+    private fun prune() {
+        overdue.removeAll { it.isDone }
+        pending.removeAll { entry -> entry.isDone && !entry.uncertain() }
+    }
+
+    /**
+     * A teardown that is still running after its deadline counts as stuck: the app treats the
+     * output as unusable and recovers by restarting. Unlike a failed destruction this is not
+     * final. If the native call returns after all, the entry completes and the block lifts.
+     */
+    @Synchronized fun markOverdue(entry: CompletableFuture<Unit>): Boolean =
+        !entry.isDone && pending.any { it === entry } && overdue.add(entry)
+
+    @Synchronized fun isOverdue(entry: CompletableFuture<Unit>): Boolean = !entry.isDone && entry in overdue
 
     /**
      * The releases a new owner waits for. Entries that are already finished (ordinary failures included) are
@@ -57,20 +74,23 @@ internal class AudioOutputReleaseGate {
      */
     @Synchronized fun snapshot(): PreviousRelease {
         val entries = pending.toList()
-        pending.removeAll { it.isDone && !it.uncertain() }
-        return PreviousRelease(entries)
+        prune()
+        return PreviousRelease(entries, ::isOverdue)
     }
 
     @Synchronized internal fun pendingCount(): Int = pending.size
-    @Synchronized fun hasUncertainOwnership(): Boolean = pending.any { it.uncertain() }
+    @Synchronized fun hasUncertainOwnership(): Boolean = pending.any { it.uncertain() || (!it.isDone && it in overdue) }
 }
 
 /** The previous owners' teardown as seen by one starting owner. */
-internal class PreviousRelease(private val entries: List<CompletableFuture<Unit>>) {
+internal class PreviousRelease(
+    private val entries: List<CompletableFuture<Unit>>,
+    private val overdue: (CompletableFuture<Unit>) -> Boolean = { false },
+) {
     val future: CompletableFuture<Void> = CompletableFuture.allOf(*entries.toTypedArray())
     val isDone: Boolean get() = future.isDone
     val failed: Boolean get() = entries.any { it.isCompletedExceptionally }
-    val blocked: Boolean get() = entries.any { it.uncertain() }
+    val blocked: Boolean get() = entries.any { it.uncertain() || overdue(it) }
     val failure: Throwable? get() = entries.firstNotNullOfOrNull { entry ->
         if (!entry.isCompletedExceptionally) null
         else runCatching { entry.join(); null }.exceptionOrNull()?.let { it.cause ?: it }
@@ -85,6 +105,12 @@ internal class PreviousRelease(private val entries: List<CompletableFuture<Unit>
     fun whenSettled(limitMs: Long = PREVIOUS_RELEASE_LIMIT_MS, delay: (Long, () -> Unit) -> Unit,
         onSettled: (PreviousReleaseOutcome) -> Unit) {
         val fired = AtomicBoolean(false)
+        // A teardown already past its deadline is not worth another full wait.
+        if (!isDone && blocked) {
+            fired.set(true)
+            onSettled(PreviousReleaseOutcome.BLOCKED)
+            return
+        }
         future.whenComplete { _, _ ->
             if (fired.compareAndSet(false, true))
                 onSettled(requireNotNull(previousReleaseOutcome(true, failed, 0L, limitMs, blocked)))
@@ -123,6 +149,35 @@ internal fun armNativeRetirementDeadline(
                     "Native player teardown did not finish within $limitMs ms", "")
             }
             onQuarantine()
+        }
+    }
+}
+
+/**
+ * VLC's stop waits for the network and the decoder and regularly takes several seconds, so its
+ * teardown gets a longer deadline than a new player's patience ([PREVIOUS_RELEASE_LIMIT_MS]).
+ */
+internal const val VLC_RETIREMENT_LIMIT_MS = 30_000L
+
+/**
+ * Bounds a teardown whose native call may still return: past [limitMs] it is marked overdue
+ * (see [AudioOutputReleaseGate.markOverdue]) so the app can recover by restarting, and the
+ * mark lifts by itself if the call returns later. [release] is never completed from here.
+ */
+internal fun armRecoverableRetirementDeadline(
+    gate: AudioOutputReleaseGate,
+    release: CompletableFuture<Unit>,
+    limitMs: Long = VLC_RETIREMENT_LIMIT_MS,
+    delay: (Long, () -> Unit) -> Unit,
+    onOverdue: () -> Unit = {},
+) {
+    delay(limitMs) {
+        if (gate.markOverdue(release)) {
+            runCatching {
+                com.ambient.tv.diagnostics.CrashReports.recordIncident("player_hang",
+                    "Native player teardown did not finish within $limitMs ms", "")
+            }
+            onOverdue()
         }
     }
 }

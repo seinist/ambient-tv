@@ -182,4 +182,56 @@ class AudioOutputReleaseGateTest {
         assertTrue(gate.snapshot().blocked)
     }
 
+
+    @Test fun overdueTeardownBlocksPlaybackUntilItReturns() {
+        val gate = AudioOutputReleaseGate()
+        val timers = Timers()
+        val hanging = gate.beginRelease()
+        var reported = 0
+        armRecoverableRetirementDeadline(gate, hanging, delay = timers.delay) { reported++ }
+        assertFalse(gate.hasUncertainOwnership())
+        timers.fire()
+        assertEquals(1, reported)
+        assertTrue(gate.hasUncertainOwnership())
+        // A new start does not wait another full limit for a teardown already past its deadline.
+        var outcome: PreviousReleaseOutcome? = null
+        gate.snapshot().whenSettled(delay = timers.delay) { outcome = it }
+        assertEquals(PreviousReleaseOutcome.BLOCKED, outcome)
+        assertTrue(timers.scheduled.isEmpty())
+        // The native call returns after all: the block lifts without an app restart.
+        hanging.complete(Unit)
+        assertFalse(gate.hasUncertainOwnership())
+        val next = gate.snapshot()
+        assertTrue(next.isDone)
+        assertFalse(next.blocked)
+        assertEquals(0, gate.pendingCount())
+    }
+
+    @Test fun teardownThatFinishedInTimeIsNeverMarkedOverdue() {
+        val gate = AudioOutputReleaseGate()
+        val timers = Timers()
+        val release = gate.beginRelease()
+        var reported = 0
+        armRecoverableRetirementDeadline(gate, release, delay = timers.delay) { reported++ }
+        release.complete(Unit)
+        timers.fire()
+        assertEquals(0, reported)
+        assertFalse(gate.hasUncertainOwnership())
+        assertFalse(gate.markOverdue(release))
+    }
+
+    @Test fun startAlreadyWaitingStillTimesOutWhenTheTeardownBecomesOverdueLater() {
+        val gate = AudioOutputReleaseGate()
+        val waitTimers = Timers()
+        val hanging = gate.beginRelease()
+        var outcome: PreviousReleaseOutcome? = null
+        val waiting = gate.snapshot()
+        waiting.whenSettled(delay = waitTimers.delay) { outcome = it }
+        assertNull(outcome)
+        waitTimers.fire()
+        assertEquals(PreviousReleaseOutcome.TIMED_OUT, outcome)
+        assertTrue(gate.markOverdue(hanging))
+        assertTrue(waiting.blocked)
+        assertTrue(gate.hasUncertainOwnership())
+    }
 }

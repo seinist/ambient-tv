@@ -1463,6 +1463,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
                 "playback:output-stuck", R.string.player_output_stuck,
                 kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
             ))
+            com.ambient.tv.ui.player.PlayerOutputRecovery.restartSoon(context)
             BackgroundPlaybackSession.stop()
             return@LaunchedEffect
         }
@@ -1889,6 +1890,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
                 "playback:output-stuck", R.string.player_output_stuck,
                 kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
             ))
+            com.ambient.tv.ui.player.PlayerOutputRecovery.restartSoon(context)
             BackgroundPlaybackSession.stop()
             return@LaunchedEffect
         }

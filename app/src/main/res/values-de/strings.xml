@@ -2001,7 +2001,7 @@
     <string name="next_up_keep_watching">Weiter ansehen (Zurück)</string>
     <string name="audio_output_release_pending">Vorheriger Player wird beendet…</string>
     <string name="audio_output_release_failed">Der vorherige Player konnte nicht beendet werden.</string>
-    <string name="player_output_stuck">Ein Player hat sich nicht sauber beendet. Nach einem Neustart der App funktioniert die Wiedergabe wieder.</string>
+    <string name="player_output_stuck">Ein Player hat sich nicht beendet. Die App startet gleich neu, danach funktioniert die Wiedergabe wieder.</string>
     <string name="player_restart_app">App neu starten</string>
     <string name="diagnostics_crash_kind_player_hang">Player reagiert nicht mehr</string>
     <string name="audio_output_config_failed">Die Audio-Ausgabe konnte nicht eingerichtet werden.</string>
