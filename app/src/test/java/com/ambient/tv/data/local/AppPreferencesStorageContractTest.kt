@@ -139,7 +139,7 @@ class AppPreferencesStorageContractTest {
         boolean(AppPreferences::youtubeHideLiveInSubscriptions, "youtube_hide_live_subscriptions", false)
         boolean(AppPreferences::youtubeDeArrow, "youtube_dearrow", false)
         boolean(AppPreferences::youtubeSponsorBlockShowSegments, "youtube_sponsorblock_show_segments", true)
-        boolean(AppPreferences::youtubeSubtitlesEnabled, "youtube_subtitles_enabled", true)
+        boolean(AppPreferences::youtubeSubtitlesEnabled, "youtube_subtitles_enabled", false)
         boolean(AppPreferences::youtubeAutoplayNextEnabled, "youtube_autoplay_next_enabled", false)
         boolean(AppPreferences::nextUpEnabled, "next_up_enabled", true)
         boolean(AppPreferences::nextUpAutoplayEpisodes, "next_up_autoplay_episodes", false)
