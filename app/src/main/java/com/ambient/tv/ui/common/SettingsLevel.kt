@@ -89,6 +89,7 @@ internal val settingRowLevels: Map<String, SettingsLevel> = mapOf(
     "audio:unsupported" to SettingsLevel.ADVANCED,
     "audio:mix-details" to SettingsLevel.ADVANCED,
     "audio:replaygain" to SettingsLevel.ADVANCED,
+    "video:frame-handoff" to SettingsLevel.EXPERT,
 )
 
 internal fun settingRowLevel(id: String): SettingsLevel = settingRowLevels[id] ?: SettingsLevel.SIMPLE

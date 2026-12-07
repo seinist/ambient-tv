@@ -311,12 +311,14 @@ internal fun Media3RenderOverloadDialog(
 /** Readable names for mpv's tone-mapping curves instead of the raw option keys. */
 @Composable
 internal fun MpvFrameTransportChoice(value: String, vlc: Boolean = false, changed: (String) -> Unit) {
-    ImageChoice(R.string.svp_transport, value, listOf(
-        "auto" to stringResource(R.string.player_automatic),
-        "resident" to stringResource(R.string.frame_transport_prefer_resident),
-        "copy" to stringResource(R.string.svp_transport_standard),
-    ), changed = changed)
-    ImageHint(stringResource(if (vlc) R.string.frame_transport_vlc_hint else R.string.frame_transport_hint))
+    // Frame handoff is fine tuning: Expert only; the stored value keeps applying.
+    com.ambient.tv.ui.common.SettingLevelGate(com.ambient.tv.ui.common.settingRowLevel("video:frame-handoff")) {
+        DescribedImageChoice(R.string.svp_transport, value, listOf(
+            "auto" to stringResource(R.string.player_automatic),
+            "resident" to stringResource(R.string.frame_transport_prefer_resident),
+            "copy" to stringResource(R.string.svp_transport_standard),
+        ), stringResource(if (vlc) R.string.frame_transport_vlc_hint else R.string.frame_transport_hint), changed)
+    }
 }
 
 @Composable
