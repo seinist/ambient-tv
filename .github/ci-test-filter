@@ -1,3 +1,2 @@
-com.ambient.tv.ui.player.*
-com.ambient.tv.data.local.*
-com.ambient.tv.companion.*
+com.ambient.tv.data.local.SettingsPreferenceCoverageTest
+com.ambient.tv.ui.player.backend.SvpSeamlessPolicyTest
