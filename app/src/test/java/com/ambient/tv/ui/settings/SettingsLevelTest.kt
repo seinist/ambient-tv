@@ -43,4 +43,16 @@ class SettingsLevelTest {
         assertEquals(SettingsLevel.ADVANCED, videoSectionLevel("output"))
         assertEquals(SettingsLevel.EXPERT, SettingsLevel.fromKey("unknown"))
     }
+
+    @Test
+    fun playerPageRowsStayReachableAndEverydayRowsStaySimple() {
+        com.ambient.tv.ui.common.playbackLeveledRows.forEach { row ->
+            val level = com.ambient.tv.ui.common.playbackRowLevel(row)
+            assertFalse(row, SettingsLevel.SIMPLE.shows(level))
+            assertTrue(row, SettingsLevel.EXPERT.shows(level))
+        }
+        listOf("back", "performance", "saved", "display-adjustment", "osd", "anything-new").forEach { row ->
+            assertEquals(row, SettingsLevel.SIMPLE, com.ambient.tv.ui.common.playbackRowLevel(row))
+        }
+    }
 }

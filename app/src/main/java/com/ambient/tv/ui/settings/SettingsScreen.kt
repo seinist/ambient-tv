@@ -378,6 +378,7 @@ fun SettingsScreen(
             }
             val scrollbarContentFocus = remember { FocusRequester() }
             val itemIndex = LocalSettingsItemIndex.current
+            val rowLevel = com.ambient.tv.ui.common.rememberSettingsLevel()
             val listOverflow = listState.canScrollForward || listState.canScrollBackward
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
@@ -890,6 +891,8 @@ fun SettingsScreen(
                         }
 
                         SettingsCategory.PLAYBACK -> {
+                            // Rows by level, as in Kodi: a hidden row keeps its value.
+                            val rows = { row: String -> rowLevel.shows(com.ambient.tv.ui.common.playbackRowLevel(row)) }
                             item { SettingsSubheader(stringResource(R.string.settings_section_general_playback), firstInContent = true) }
                             item(key = "playback:back") { PlayerBackSettingsGroup() }
                             item { SettingsSubheader(stringResource(R.string.settings_section_general_performance)) }
@@ -904,7 +907,7 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                            item(key = "playback:test-duration") {
+                            if (rows("test-duration")) item(key = "playback:test-duration") {
                                 SettingsSelect(label = stringResource(R.string.settings_frame_drop_duration), description = stringResource(R.string.settings_frame_drop_duration_hint), options = listOf(0, 2, 5, 6, 10, 15, 30, 60).map { seconds ->
                                     SettingsSelectOption(
                                         text = if (seconds == 0) stringResource(R.string.player_automatic) else stringResource(R.string.unit_seconds, seconds),
@@ -913,7 +916,7 @@ fun SettingsScreen(
                                     )
                                 })
                             }
-                            item {
+                            if (rows("check")) item {
                                 SettingsSingleAction(
                                     text = stringResource(R.string.settings_check_playback),
                                     onClick = viewModel::checkPlaybackPerformance,
@@ -922,8 +925,8 @@ fun SettingsScreen(
                                 )
                             }
 
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_renderer)) }
-                            item(key = "playback:renderer") {
+                            if (rows("player")) item { SettingsSubheader(stringResource(R.string.settings_section_general_renderer)) }
+                            if (rows("player")) item(key = "playback:renderer") {
                                 SettingsGroup {
                                     SettingsSelect(
                                         label = stringResource(R.string.settings_playback_backend),
@@ -948,7 +951,7 @@ fun SettingsScreen(
                                     SettingsPageLink(SettingsCategory.IMAGE, "player-gpu-output", R.string.settings_gpu_output_link)
                                 }
                             }
-                            item {
+                            if (rows("overview")) item {
                                 SettingsNavigationRow(
                                     title = stringResource(R.string.settings_playback_overview),
                                     onClick = { playbackOverview = viewModel.savedPlaybackOverview() },
@@ -998,29 +1001,33 @@ fun SettingsScreen(
                                             }
                                         })
                                         TvSettingRow(
+                                            level = com.ambient.tv.ui.common.playbackRowLevel("display-notifications"),
                                             title = stringResource(R.string.settings_display_change_notifications),
                                             body = stringResource(R.string.settings_display_change_notifications_hint),
                                             checked = uiState.displayChangeNotificationsEnabled,
                                             onCheckedChange = viewModel::onDisplayChangeNotificationsChanged,
                                         )
                                         TvSettingRow(
+                                            level = com.ambient.tv.ui.common.playbackRowLevel("display-double"),
                                             title = stringResource(R.string.settings_display_allow_double),
                                             checked = uiState.allowDoubleRefreshRate,
                                             onCheckedChange = viewModel::onAllowDoubleRefreshRateChanged,
                                         )
-                                        if (uiState.allowDoubleRefreshRate) HighRefreshDoublingRow(uiState, viewModel)
+                                        if (uiState.allowDoubleRefreshRate && rows("display-double")) HighRefreshDoublingRow(uiState, viewModel)
                                         TvSettingRow(
+                                            level = com.ambient.tv.ui.common.playbackRowLevel("display-3-2"),
                                             title = stringResource(R.string.settings_display_allow_3_2),
                                             checked = uiState.allowThreeTwoPulldown,
                                             onCheckedChange = viewModel::onAllowThreeTwoPulldownChanged,
                                         )
                                         TvSettingRow(
+                                            level = com.ambient.tv.ui.common.playbackRowLevel("display-sync"),
                                             title = stringResource(R.string.settings_display_sync_playback),
                                             body = stringResource(R.string.settings_display_sync_playback_hint),
                                             checked = uiState.syncPlaybackToDisplay,
                                             onCheckedChange = viewModel::onSyncPlaybackToDisplayChanged,
                                         )
-                                        if (com.ambient.tv.ui.player.displaySwitchPauseVisible(supportedDisplayModes.size,
+                                        if (rows("display-pause") && com.ambient.tv.ui.player.displaySwitchPauseVisible(supportedDisplayModes.size,
                                                 uiState.displayRefreshAdjustmentKey, uiState.preferredDisplayModeKey)) {
                                             com.ambient.tv.ui.player.DisplaySwitchPauseSlider(
                                                 valueMs = uiState.displaySwitchPauseMs,
@@ -1029,7 +1036,7 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
-                                item {
+                                if (rows("display-mode")) item {
                                     SettingsGroup {
                                         SettingsSelect(
                                             label = stringResource(R.string.settings_display_mode_title),
@@ -1063,7 +1070,7 @@ fun SettingsScreen(
                                         if (supportedDisplayModes.isEmpty()) {
                                             Text(stringResource(R.string.settings_display_modes_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         } else {
-                                            SettingsSelect(label = stringResource(R.string.settings_display_modes_allowed), description = stringResource(R.string.settings_display_modes_allowed_hint), multiple = true, options = buildList {
+                                            SettingsSelect(level = com.ambient.tv.ui.common.playbackRowLevel("display-modes-allowed"), label = stringResource(R.string.settings_display_modes_allowed), description = stringResource(R.string.settings_display_modes_allowed_hint), multiple = true, options = buildList {
                                                 run {
                                                     add(SettingsSelectOption(
                                                         text = stringResource(R.string.settings_display_modes_all),
@@ -1090,7 +1097,7 @@ fun SettingsScreen(
                             }
                             item { TvSettingRow(stringResource(R.string.settings_auto_display_version), stringResource(R.string.settings_auto_display_version_hint), uiState.autoSelectDisplayVersion, viewModel::onAutoSelectDisplayVersionToggled) }
                             item { PlayerOsdSettingsGroup() }
-                            item { NetworkBufferSettingsGroup() }
+                            if (rows("network-buffer")) item { NetworkBufferSettingsGroup() }
                         }
 
                         SettingsCategory.LIVE_TV -> {

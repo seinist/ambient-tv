@@ -52,6 +52,23 @@ fun rememberSettingsLevel(): SettingsLevel {
     return SettingsLevels.current(preferences)
 }
 
+/**
+ * Rows of the "Standard-Player" settings page by level. Simple keeps the everyday choices (back
+ * behaviour, performance mode, saved settings, refresh rate matching, OSD); Advanced adds the
+ * player choice, its check and the display mode; Expert adds the fine tuning. Unknown rows are
+ * Simple, so a row never disappears by accident.
+ */
+internal fun playbackRowLevel(row: String): SettingsLevel = when (row) {
+    "check", "player", "overview", "display-notifications", "display-double", "display-mode", "network-buffer" ->
+        SettingsLevel.ADVANCED
+    "test-duration", "display-3-2", "display-sync", "display-pause", "display-modes-allowed" -> SettingsLevel.EXPERT
+    else -> SettingsLevel.SIMPLE
+}
+
+/** Every row [playbackRowLevel] assigns above Simple; the test keeps them reachable. */
+internal val playbackLeveledRows = listOf("check", "player", "overview", "display-notifications", "display-double",
+    "display-mode", "network-buffer", "test-duration", "display-3-2", "display-sync", "display-pause", "display-modes-allowed")
+
 /** Areas of the player's video panel: what a level shows. */
 internal fun videoSectionLevel(key: String): SettingsLevel = when (key) {
     "scaling", "motion" -> SettingsLevel.SIMPLE
