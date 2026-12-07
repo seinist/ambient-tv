@@ -1742,6 +1742,7 @@ fun SettingsScreen(
                                                 stringResource(when (it.kind) {
                                                     "crash_native" -> R.string.diagnostics_crash_kind_native
                                                     "anr" -> R.string.diagnostics_crash_kind_anr
+                                                    "player_hang" -> R.string.diagnostics_crash_kind_player_hang
                                                     else -> R.string.diagnostics_crash_kind_crash
                                                 }),
                                                 it.headline.ifBlank { "–" })

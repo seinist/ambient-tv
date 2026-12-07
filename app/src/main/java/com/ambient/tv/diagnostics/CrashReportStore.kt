@@ -106,6 +106,29 @@ internal class CrashReportStore(private val dir: File) {
         return written
     }
 
+    /**
+     * A non-fatal incident that must survive with the optional log switched off, e.g. a player whose
+     * native teardown hung. Stored like an exit record, so it shows up in "Last crash" and exports.
+     */
+    fun writeIncident(timeMs: Long, kind: String, description: String, details: String, header: String) {
+        runBestEffort {
+            dir.mkdirs()
+            val text = buildString {
+                appendLine("Ambient TV crash report")
+                appendLine("Kind: $kind")
+                appendLine("Time: ${formatTime(timeMs)} ($timeMs)")
+                appendLine("Description: ${description.take(500)}")
+                appendLine()
+                append(header.trimEnd()).appendLine()
+                appendLine()
+                appendLine("Trace:")
+                appendLine(details.ifBlank { "(unavailable)" })
+            }
+            dir.resolve("exit-$timeMs-$kind.txt").writeText(redactDiagnostic(text).take(MAX_FILE_CHARS))
+            exitFiles().drop(MAX_EXIT_RECORDS).forEach(File::delete)
+        }
+    }
+
     /** Newest exit already written to the diagnostic log (all reasons, not only crashes). */
     fun lastLoggedExitMs(): Long = runCatching { dir.resolve(LOGGED_STATE).readText().trim().toLong() }.getOrDefault(0L)
 

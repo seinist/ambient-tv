@@ -1456,6 +1456,16 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
             com.ambient.tv.notifications.notifyStreamHttpError("youtube", playback.title, httpStatus)
             return@LaunchedEffect
         }
+        if (com.ambient.tv.ui.player.PlayerOutputRecovery.outputStuck) {
+            // Every engine is refused until the app restarts; do not hop to Media3.
+            com.ambient.tv.diagnostics.DiagnosticLog.warn("playback", "YouTube VLC failed with a stuck native output: $message")
+            com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                "playback:output-stuck", R.string.player_output_stuck,
+                kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+            ))
+            BackgroundPlaybackSession.stop()
+            return@LaunchedEffect
+        }
         com.ambient.tv.diagnostics.DiagnosticLog.warn("playback", "YouTube VLC failed; trying Media3: $message")
         com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
             "playback:backend-switch", R.string.notice_switched_to_media3, subject = "VLC",
@@ -1870,6 +1880,16 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
             if (onStreamHttpError(httpStatus)) return@LaunchedEffect
             BackgroundPlaybackSession.stop()
             com.ambient.tv.notifications.notifyStreamHttpError("youtube", playback.title, httpStatus)
+            return@LaunchedEffect
+        }
+        if (com.ambient.tv.ui.player.PlayerOutputRecovery.outputStuck) {
+            // Every engine is refused until the app restarts; do not hop to Media3.
+            com.ambient.tv.diagnostics.DiagnosticLog.warn("playback", "YouTube MPV failed with a stuck native output: $message")
+            com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                "playback:output-stuck", R.string.player_output_stuck,
+                kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+            ))
+            BackgroundPlaybackSession.stop()
             return@LaunchedEffect
         }
         com.ambient.tv.diagnostics.DiagnosticLog.warn("playback", "YouTube MPV failed; trying Media3: $message")

@@ -38,6 +38,16 @@ object CrashReports {
         store.writeUncaught(System.currentTimeMillis(), thread.name, error, header, playback, CrashBreadcrumbs.snapshot())
     }
 
+    /** Always on, independent of the optional log (see [CrashReportStore.writeIncident]). */
+    fun recordIncident(kind: String, description: String, details: String) {
+        val store = store ?: return
+        val header = runCatching { DiagnosticLog.deviceSummary() }.getOrDefault("")
+        val playback = runCatching { playbackDescription() }.getOrDefault("unknown")
+        store.writeIncident(System.currentTimeMillis(), kind, description,
+            "Playback: $playback\n\n$details\n\nRecent events:\n" + CrashBreadcrumbs.snapshot().joinToString("\n").ifEmpty { "(none)" },
+            header)
+    }
+
     private fun collectExitReasons(context: Context, header: String) {
         if (Build.VERSION.SDK_INT < 30) return
         val store = store ?: return

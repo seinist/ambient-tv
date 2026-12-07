@@ -2117,6 +2117,9 @@
     <string name="next_up_keep_watching">Keep watching (Back)</string>
     <string name="audio_output_release_pending">Closing the previous player…</string>
     <string name="audio_output_release_failed">The previous player could not be closed.</string>
+    <string name="player_output_stuck">A player did not close properly. Playback will work again after restarting the app.</string>
+    <string name="player_restart_app">Restart app</string>
+    <string name="diagnostics_crash_kind_player_hang">Player stopped responding</string>
     <string name="audio_output_config_failed">The audio output could not be configured.</string>
     <string name="settings_display_allow_high_double">Allow 100/120 Hz (50→100, 60→120 Hz)</string>
     <string name="settings_display_allow_high_double_hint">Only without 50/60 Hz. Demanding at 4K.</string>

@@ -117,6 +117,11 @@ internal fun armNativeRetirementDeadline(
     delay(limitMs) {
         if (release.completeExceptionally(NativeOutputReleaseUncertain(
                 java.util.concurrent.TimeoutException("Native retirement exceeded ${limitMs}ms")))) {
+            // Persist even with the optional log off: afterwards playback is blocked until restart.
+            runCatching {
+                com.ambient.tv.diagnostics.CrashReports.recordIncident("player_hang",
+                    "Native player teardown did not finish within $limitMs ms", "")
+            }
             onQuarantine()
         }
     }

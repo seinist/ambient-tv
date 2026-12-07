@@ -139,7 +139,7 @@ object DiagnosticLog {
         }
     }
 
-    private fun deviceSummary(): String {
+    internal fun deviceSummary(): String {
         val context = appContext
         val version = runCatching {
             val info = context!!.packageManager.getPackageInfo(context.packageName, 0)

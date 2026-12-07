@@ -1755,6 +1755,12 @@ class PlayerViewModel @Inject constructor(
 
     fun reportPlaybackError(message: String, cause: Throwable? = null) {
         if (changingItem) return
+        // Every engine is refused while a native teardown is unconfirmed: hopping between
+        // MPV, Media3 and VLC cannot succeed, so stop at a recoverable error screen.
+        if (PlayerOutputRecovery.outputStuck) {
+            _uiState.value = PlayerUiState.Error(context.getString(R.string.player_output_stuck))
+            return
+        }
         val current = _uiState.value as? PlayerUiState.Ready
         if (current != null && message.trim() == "MPV: -13" && "mpv" !in localDvFallbackBackends &&
             restoreOriginalForNative(current, "mpv", current.startPositionMs, allowCompatibleDolbyVision = true)) return
