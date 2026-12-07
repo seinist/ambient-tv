@@ -84,6 +84,11 @@ internal val settingRowLevels: Map<String, SettingsLevel> = mapOf(
     "seek:watched-threshold" to SettingsLevel.ADVANCED,
     "seek:ignore-end" to SettingsLevel.EXPERT,
     "live-tv:timeshift-size" to SettingsLevel.ADVANCED,
+    // Audio profiles (settings page and player panel share the editor).
+    "audio:pcm-channels" to SettingsLevel.ADVANCED,
+    "audio:unsupported" to SettingsLevel.ADVANCED,
+    "audio:mix-details" to SettingsLevel.ADVANCED,
+    "audio:replaygain" to SettingsLevel.ADVANCED,
 )
 
 internal fun settingRowLevel(id: String): SettingsLevel = settingRowLevels[id] ?: SettingsLevel.SIMPLE
