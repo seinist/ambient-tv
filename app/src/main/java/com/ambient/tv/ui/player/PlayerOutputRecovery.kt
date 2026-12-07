@@ -15,6 +15,24 @@ object PlayerOutputRecovery {
     /** True once a native teardown could not be confirmed; playback stays blocked until restart. */
     val outputStuck: Boolean get() = nativeAudioReleases.hasUncertainOwnership()
 
+    /**
+     * Leaving the app does not end the process while the playback service holds it, so a stuck
+     * output would survive "closing" the app. Once the whole app is in the background with a stuck
+     * output, end the process: the next start is then a fresh one that can play again.
+     */
+    fun install() {
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {
+                if (!outputStuck) return
+                timber.log.Timber.w("App left with a stuck player output; ending the process")
+                Handler(Looper.getMainLooper()).postDelayed({
+                    if (outputStuck && !androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
+                            .isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) Runtime.getRuntime().exit(0)
+                }, 1_000L)
+            }
+        })
+    }
+
     /** Relaunches the app's start screen in a new task, then ends this process. */
     fun restartApp(context: Context) {
         val app = context.applicationContext

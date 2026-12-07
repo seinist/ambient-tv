@@ -231,6 +231,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
     override fun onCreate() = StartupTrace.section("startup: application create") {
         StartupTrace.section("startup: application injection") { super.onCreate() }
         com.ambient.tv.data.local.StorageVolumeWatcher.register(this)
+        com.ambient.tv.ui.player.PlayerOutputRecovery.install()
         // Clean private abandoned two-pass media after process death. The
         // directory lock prevents another live process losing its source.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
