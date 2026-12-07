@@ -1,7 +1,8 @@
 # MPV frame transport
 
-The Output panel and MPV image defaults expose Automatic, Prefer Zero-Copy
-(experimental), and Standard (Copy-back). The serialized MPV image options
+The Output panel and MPV image defaults expose the setting as “Frame handoff” with
+Automatic, Prefer direct (experimental; zero-copy) and Copy (standard; copy-back).
+Below, “Prefer Zero-Copy” and “Copy-back” name these two choices. The serialized MPV image options
 carry the preference; existing profiles keep Automatic. It takes effect on
 a new playback open. The actual decoder path is reported independently.
 

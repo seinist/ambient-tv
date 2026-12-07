@@ -530,7 +530,7 @@
     <string name="settings_playback_overview_antiring">Edge halos</string>
     <string name="settings_playback_overview_sigmoid">Sigmoid</string>
     <string name="settings_playback_overview_picture">Brightness / contrast / saturation / gamma</string>
-    <string name="settings_playback_overview_tone_mapping">Tone mapping</string>
+    <string name="settings_playback_overview_tone_mapping">HDR adaptation</string>
     <string name="settings_playback_overview_dither">Dithering depth</string>
     <string name="settings_playback_overview_software">Software processing</string>
     <string name="settings_playback_overview_enabled">Filter enabled</string>
@@ -1241,7 +1241,7 @@
     <string name="audio_sound">Sound</string>
     <string name="audio_equalizer">Equalizer</string>
     <string name="audio_track_preferences">Track preferences</string>
-    <string name="audio_prefer_bitstream">Force passthrough</string>
+    <string name="audio_prefer_bitstream">Force pass-through</string>
     <string name="audio_delay">Audio delay</string>
     <string name="audio_reset_delay">Reset to 0 ms</string>
     <string name="audio_delay_hint">Plus: sound later. Minus: earlier.</string>
@@ -1281,7 +1281,7 @@
     <string name="audio_maintain_volume">Keep downmix volume</string>
     <string name="audio_channels_51">5.1</string>
     <string name="audio_channels_71">7.1</string>
-    <string name="audio_mode_passthrough">Planned output: passthrough</string>
+    <string name="audio_mode_passthrough">Planned output: passed through</string>
     <string name="audio_mode_dts_core">Planned output: DTS core</string>
     <string name="audio_mode_local_ac3">Planned output: local AC3</string>
     <string name="audio_mode_pcm">Planned output: PCM</string>
@@ -1629,9 +1629,9 @@
     <string name="player_nerd_av_sync">A/V sync</string>
     <string name="player_nerd_cache_speed">Cache speed</string>
     <string name="player_nerd_upscaler">Upscaler</string>
-    <string name="player_nerd_chroma_scaler">Chroma scaler</string>
+    <string name="player_nerd_chroma_scaler">Colour scaling</string>
     <string name="player_nerd_downscaler">Downscaler</string>
-    <string name="player_nerd_deband_configured">Deband (configured)</string>
+    <string name="player_nerd_deband_configured">Smooth colour banding (configured)</string>
     <string name="player_nerd_deinterlace_configured">Deinterlace (configured)</string>
     <string name="player_nerd_video_filters">Video filters</string>
     <string name="player_nerd_deinterlacer">Deinterlacer</string>

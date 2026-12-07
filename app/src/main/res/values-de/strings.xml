@@ -534,7 +534,7 @@
     <string name="settings_playback_overview_antiring">Kantensäume</string>
     <string name="settings_playback_overview_sigmoid">Sigmoid</string>
     <string name="settings_playback_overview_picture">Helligkeit / Kontrast / Sättigung / Gamma</string>
-    <string name="settings_playback_overview_tone_mapping">Tonemapping</string>
+    <string name="settings_playback_overview_tone_mapping">HDR-Anpassung</string>
     <string name="settings_playback_overview_dither">Dithering-Tiefe</string>
     <string name="settings_playback_overview_software">Softwareverarbeitung</string>
     <string name="settings_playback_overview_enabled">Filter aktiviert</string>
@@ -1247,7 +1247,7 @@
     <string name="audio_sound">Klang</string>
     <string name="audio_equalizer">Equalizer</string>
     <string name="audio_track_preferences">Spurvorlieben</string>
-    <string name="audio_prefer_bitstream">Passthrough erzwingen</string>
+    <string name="audio_prefer_bitstream">Durchreichen erzwingen</string>
     <string name="audio_delay">Audioverzögerung</string>
     <string name="audio_reset_delay">Auf 0 ms setzen</string>
     <string name="audio_delay_hint">Plus: Ton später. Minus: früher.</string>
@@ -1287,7 +1287,7 @@
     <string name="audio_maintain_volume">Downmix-Lautstärke halten</string>
     <string name="audio_channels_51">5.1</string>
     <string name="audio_channels_71">7.1</string>
-    <string name="audio_mode_passthrough">Geplante Ausgabe: Passthrough</string>
+    <string name="audio_mode_passthrough">Geplante Ausgabe: durchgereicht</string>
     <string name="audio_mode_dts_core">Geplante Ausgabe: DTS-Kern</string>
     <string name="audio_mode_local_ac3">Geplante Ausgabe: lokales AC3</string>
     <string name="audio_mode_pcm">Geplante Ausgabe: PCM</string>
@@ -1635,9 +1635,9 @@
     <string name="player_nerd_av_sync">A/V-Sync</string>
     <string name="player_nerd_cache_speed">Cache-Geschwindigkeit</string>
     <string name="player_nerd_upscaler">Upscaler</string>
-    <string name="player_nerd_chroma_scaler">Chroma-Scaler</string>
+    <string name="player_nerd_chroma_scaler">Farbskalierung</string>
     <string name="player_nerd_downscaler">Downscaler</string>
-    <string name="player_nerd_deband_configured">Deband (konfiguriert)</string>
+    <string name="player_nerd_deband_configured">Farbstufen glätten (konfiguriert)</string>
     <string name="player_nerd_deinterlace_configured">Deinterlace (konfiguriert)</string>
     <string name="player_nerd_video_filters">Videofilter</string>
     <string name="player_nerd_deinterlacer">Deinterlacer</string>
@@ -2407,7 +2407,7 @@
     <string name="game_library_scan_progress">%1$d von %2$d gefundenen Dateien geprüft</string>
     <string name="game_library_scan_cancel">Einlesen abbrechen</string>
     <string name="svp_transport">Bildübergabe</string>
-    <string name="svp_transport_standard">Standard (Copy-back)</string>
+    <string name="svp_transport_standard">Kopie (Standard)</string>
     <string name="svp_transport_resident">Hardware-resident (Zero-Copy, experimentell)</string>
     <string name="svp_transport_hint">Für unterstützte Vulkan-Hardware, bis 1080p (4K mit HDR10+ Zweipass). Unterstützt SDR und geeignete 10-Bit-HDR10-/HLG-Videos, mit MPV auch HDR10+ und Dolby Vision. Ungeeignete Videos behalten ihre Originalbilder.</string>
     <string name="game_library_change_system">Systemzuordnung ändern</string>
