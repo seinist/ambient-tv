@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.common
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
 import com.ambient.tv.ui.theme.SelectionIndicator
 import com.ambient.tv.network.artworkRefreshRevision
 import com.ambient.tv.network.artworkNetworkAccess
@@ -45,6 +47,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -466,7 +470,12 @@ internal fun rememberArtworkAddress(
 ): com.ambient.tv.network.MediaArtworkAddress? {
     val url = model as? String ?: return null
     if (refresh == null) return null
-    val address = remember(url, headers, refresh) { mutableStateOf(refresh.address(url, headers)) }
+    val address = remember(url, headers, refresh) {
+        val initial = refresh.address(url, headers)
+        // Source settings can change an HTTP address's account identity, but
+        // cannot turn a local file/content/Monogram model into an HTTP URL.
+        if (initial == null && url.toHttpUrlOrNull() == null) null else mutableStateOf(initial)
+    } ?: return null
     LaunchedEffect(url, headers, refresh) {
         // StateFlow replays the current version, including changes between the initial
         // lookup and collector start. The resolver itself verifies the source version.
@@ -717,7 +726,10 @@ fun ArtworkImage(
             if (progressivePreview != null && showProgressiveArtworkPreview(loadAdmitted, loading, fadeBackground, failed)) {
                 ArtworkImage(progressivePreview, title, Modifier.matchParentSize(), contentScale,
                     alignment = alignment, crossfadeOnLoad = false, cacheOnly = cacheOnly)
-            } else if (loadAdmitted && placeholder && (loading || fadeBackground)) PulsingArtworkPlaceholder()
+            } else if (placeholder && (loading || fadeBackground || !loadAdmitted)) {
+                // Waiting for admission must not expose the focused card's underlying surface.
+                PulsingArtworkPlaceholder(animatePulse = loadAdmitted)
+            }
             if (request != null) com.ambient.tv.ui.display.HdrArtworkImage(
                 model = request,
                 contentDescription = title,
@@ -920,20 +932,13 @@ fun CrossfadeBackdropImage(
 }
 
 @Composable
-internal fun PulsingArtworkPlaceholder() {
-    // Sparsam stays a flat fill and never touches the pulse clock.
-    val animate = !LocalPerformanceProfile.current.reducedEffects
+internal fun PulsingArtworkPlaceholder(animatePulse: Boolean = true) {
+    // Match the grid skeleton curve; deferred requests and Sparsam remain static.
+    val animate = animatePulse && !LocalPerformanceProfile.current.reducedEffects
     val pulse = if (animate) rememberSharedPulse(SharedArtworkPulse) else null
-    val fill = MaterialTheme.colorScheme.surfaceVariant
     Box(
         Modifier.fillMaxSize()
-            .graphicsLayer {
-                // Updating this RenderNode keeps the pulse visible through cached parent
-                // layers without re-recording the whole Home list on every animation frame.
-                alpha = pulse?.value ?: 1f
-                compositingStrategy = CompositingStrategy.ModulateAlpha
-            }
-            .drawBehind { drawRect(fill) },
+            .artworkSkeletonPlate { pulse?.value ?: SkeletonPulseCurve.REST_ALPHA },
     )
 }
 
@@ -1112,13 +1117,14 @@ fun StatePanel(
     centered: Boolean = false,
     phase: com.ambient.tv.notifications.FeedbackPhase? = null,
     actionLoading: Boolean = false,
+    actionModifier: Modifier = Modifier,
 ) {
     // Callers often hand in fillMaxSize/fillMaxWidth for placement; the panel itself only takes
     // the width its text needs and wraps long text at a readable line length.
     Box(modifier, contentAlignment = Alignment.Center) {
         FeedbackContent(
             title = title, body = body, phase = phase, modifier = Modifier.widthIn(max = if (centered) 520.dp else 620.dp), layout = FeedbackLayout.PAGE,
-            actionLabel = actionLabel, onAction = onAction,
+            actionLabel = actionLabel, onAction = onAction, actionModifier = actionModifier,
             secondaryActionLabel = secondaryActionLabel, onSecondaryAction = onSecondaryAction,
             requestActionFocus = onAction != null && actionLabel != null,
             icon = icon, centered = centered, actionLoading = actionLoading,
@@ -1153,8 +1159,7 @@ private fun headerKeyAction(icon: ImageVector?): com.ambient.tv.ui.keyboard.KeyA
  * Compact control for tabs, filters and page-header actions (see [PageHeader]).
  *
  * [loading] marks the chip's own action as running: it keeps its look and focus, ignores clicks
- * and shows a spinner in the icon slot. [loadingOnlyAfterClick] leaves the Reload icon still
- * during automatic entry/cache loads, and shows progress only for a click initiated here.
+ * and shows a spinner in the icon slot, including automatic entry/cache refreshes.
  *
  * [iconOnly] is a handheld layout hint for page-header actions (sign in, search, view, and the
  * same kind of toolbar button on other screens). Phones drop the label and keep [text] as the
@@ -1171,20 +1176,9 @@ fun TvChip(
     iconOnly: Boolean = false,
     leadingContent: (@Composable () -> Unit)? = null,
     textMaxLines: Int = Int.MAX_VALUE,
-    /** For Reload, automatic entry/cache work must not animate the action icon. */
-    loadingOnlyAfterClick: Boolean = false,
     onClick: () -> Unit,
 ) {
-    var clickStartedLoad by remember { mutableStateOf(false) }
-    val showLoading = loading && (!loadingOnlyAfterClick || clickStartedLoad)
-    LaunchedEffect(loadingOnlyAfterClick, loading, clickStartedLoad) {
-        if (!loadingOnlyAfterClick) clickStartedLoad = false
-        else if (clickStartedLoad && !loading) {
-            // A no-op action cannot arm an unrelated background refresh later on.
-            androidx.compose.runtime.withFrameNanos { }
-            if (!loading) clickStartedLoad = false
-        }
-    }
+    val showLoading = loading
     val clickable = enabled && !loading
     // Selected can still point to the old category during an asynchronous refresh.
     // Retain the exact chip the user confirmed rather than restoring the first chip.
@@ -1198,7 +1192,6 @@ fun TvChip(
     } else modifier
     val uiSounds = LocalUiSoundPlayer.current
     val activate = rememberUiSoundAction(enabled = clickable) {
-        if (loadingOnlyAfterClick) clickStartedLoad = true
         onClick()
     }
     // A page header's Refresh/View/Search answers its key binding on every page alike.
@@ -1302,7 +1295,7 @@ fun TvChip(
         modifier = chipModifier
             // 52dp total TV target, 48dp visible chrome: the previous 44dp pill
             // looked shrunken beside the header clock and regular action buttons.
-            .sizeIn(minHeight = 52.dp * uiScale)
+            .sizeIn(minHeight = TvChipTargetHeight * uiScale)
             .padding(2.dp)
             .menuFocusMotion(focused, focusedScale = 1.01f)
             .onPreviewKeyEvent { event ->
@@ -1355,6 +1348,32 @@ fun TvChip(
                 }
             }
         }
+    }
+}
+
+/**
+ * A slot exactly as tall as a TV [TvChip] (same target, chrome, padding and label line), with
+ * [content] centred in it. Controls beside header chips that are not chips themselves (the
+ * network icon) sit on the chips' centre line with it, whatever the font metrics are.
+ */
+@Composable
+fun TvChipLineSlot(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    val uiScale = rememberUhdScale()
+    Box(modifier.sizeIn(minHeight = TvChipTargetHeight * uiScale), contentAlignment = Alignment.Center) {
+        // Invisible strut built like the chip: 2dp inset, 48dp chrome, 9dp padding around a label line.
+        Box(Modifier.padding(2.dp).sizeIn(minHeight = 48.dp * uiScale), contentAlignment = Alignment.Center) {
+            Text(
+                "Ag",
+                maxLines = 1,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(vertical = 9.dp * uiScale)
+                    .heightIn(min = 20.dp * uiScale)
+                    .width(0.dp)
+                    .alpha(0f)
+                    .clearAndSetSemantics { },
+            )
+        }
+        content()
     }
 }
 
@@ -1855,7 +1874,7 @@ fun TvActionButton(
         // Surface itself clips its slot. Matching its interaction shape to the frame avoids
         // truncating anti-aliased border pixels at the rounded corners.
         shape = ClickableSurfaceDefaults.shape(shape = buttonShape),
-        modifier = modifier
+        modifier = modifier.panelContentReturn()
             .dialogButtonFocus(visuallyEnabled || focused)
             .sizeIn(minHeight = 48.dp * uiScale)
             .padding(2.dp)
@@ -1935,6 +1954,11 @@ fun TvActionButton(
  *    press wraps, so holding Down does not circle through a short list endlessly.
  * 4. [footerFocus]: D-pad Right with nothing further right jumps to the footer's last button
  *    (Back/Close/Cancel). The footer group should cancel Right exits so the walk stops there.
+ *    [rightBoundaryAction] opts a host into contained horizontal navigation and explicit
+ *    right-edge routing, bypassing the legacy right-to-last-action shortcut.
+ *    [downBoundaryAction] handles a fresh press at the bottom instead of wrapping.
+ *    A fully composed body with wrapping disabled transfers synchronously; lazy callers
+ *    can still retry after layout. Descendant key handlers keep priority.
  * Uses [onKeyEvent], so children that handle Up/Down/Right themselves (open selectors, text
  * fields, steppers) keep priority.
  *
@@ -1956,6 +1980,8 @@ fun Modifier.tvModalFocus(
     allowUpExit: Boolean = false,
     wrapVerticalFocus: Boolean = true,
     wrapOnRepeat: Boolean = true,
+    rightBoundaryAction: (() -> Boolean)? = null,
+    downBoundaryAction: (() -> Boolean)? = null,
 ): Modifier = composed {
     val focusManager = LocalFocusManager.current
     val linearVertical = LocalLinearSettingsFocus.current && !com.ambient.tv.ui.mobile.LocalHandheldUi.current
@@ -2054,9 +2080,29 @@ fun Modifier.tvModalFocus(
             // target (and back). Only an external focus departure cancels an ongoing wrap.
             if (!it.hasFocus && !changingFocus) wrapJob?.cancel()
         }
+        .onPreviewKeyEvent { event ->
+            // A pending boundary move must not run after the user chose another direction,
+            // activated a row, or opened a child popup. Observe even keys consumed by children.
+            if ((rightBoundaryAction != null || downBoundaryAction != null) &&
+                event.type == KeyEventType.KeyDown &&
+                event.key != Key.DirectionUp && event.key != Key.DirectionDown) {
+                wrapJob?.cancel()
+            }
+            false
+        }
         .onKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
             if (wrapping && (event.key == Key.DirectionUp || event.key == Key.DirectionDown)) return@onKeyEvent true
+            if (rightBoundaryAction != null &&
+                (event.key == Key.DirectionRight || event.key == Key.DirectionLeft)) {
+                wrapJob?.cancel()
+                // An explicit panel body owns both lateral edges. Left must not escape
+                // diagonally into the footer or behind the drawer.
+                val right = event.key == Key.DirectionRight
+                if (moveInside(if (right) FocusDirection.Right else FocusDirection.Left) ||
+                    (right && event.nativeKeyEvent.repeatCount == 0 && rightBoundaryAction())) uiSounds?.playFocus()
+                return@onKeyEvent true
+            }
             if (event.key == Key.DirectionRight && footerFocus != null) {
                 if (focusManager.moveFocus(FocusDirection.Right)) {
                     uiSounds?.playFocus()
@@ -2087,7 +2133,16 @@ fun Modifier.tvModalFocus(
                 uiSounds?.playFocus()
                 return@onKeyEvent true
             }
-            val held = !wrapOnRepeat && event.nativeKeyEvent.repeatCount > 0
+            val freshPress = event.nativeKeyEvent.repeatCount == 0
+            // Explicit body-to-footer routing is used by fully composed panel bodies,
+            // not lazy lists. The failed contained search above is already definitive.
+            // Transfer in this key-down, so a following key is handled by the actual
+            // new owner even when Android dispatches both before the next frame.
+            if (downBoundaryAction != null && scrollPastEmptyEdge == null && !wrapVerticalFocus) {
+                if (direction == FocusDirection.Down && freshPress && downBoundaryAction()) uiSounds?.playFocus()
+                return@onKeyEvent true
+            }
+            val held = !wrapOnRepeat && !freshPress
             wrapping = true
             wrapJob = scope.launch {
                 try {
@@ -2108,6 +2163,10 @@ fun Modifier.tvModalFocus(
                             uiSounds?.playFocus()
                             return@launch
                         }
+                    }
+                    if (direction == FocusDirection.Down && downBoundaryAction != null) {
+                        if (freshPress && downBoundaryAction()) uiSounds?.playFocus()
+                        return@launch
                     }
                     if (allowUpExit && direction == FocusDirection.Up && focusUpExit()) return@launch
                     if (!wrapVerticalFocus || held) return@launch

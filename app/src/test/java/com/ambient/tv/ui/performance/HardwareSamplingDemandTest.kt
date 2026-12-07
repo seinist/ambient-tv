@@ -54,4 +54,22 @@ class HardwareSamplingDemandTest {
         assertFalse(hardwareMediaMetricsRequested(true) { false })
         assertFalse(hardwareMediaMetricsRequested(false) { true })
     }
+
+    @Test fun mediaDemandMatchesOnlyDisplayedMetrics() {
+        val selected = setOf("appCpu", "output", "target", "dropped", "buffer", "audioBitrate", "processing")
+        val video = mediaPerformanceDemand(2, true, true, selected::contains)
+        assertEquals(setOf("output", "target", "dropped", "buffer", "audioBitrate", "processing"), video.metrics)
+        assertTrue(video.frameCounters)
+        assertTrue(video.frameWindow)
+        assertFalse(video.media3Events)
+        val dedicatedFps = mediaPerformanceDemand(2, true, false, selected::contains)
+        assertEquals(setOf("dropped", "buffer", "audioBitrate", "processing"), dedicatedFps.metrics)
+        assertTrue(dedicatedFps.frameCounters)
+        assertFalse(dedicatedFps.frameWindow)
+        val audio = mediaPerformanceDemand(2, false, true, selected::contains)
+        assertEquals(setOf("buffer", "audioBitrate"), audio.metrics)
+        assertFalse(audio.frameCounters)
+        assertFalse(mediaPerformanceDemand(0, true, false) { true }.hasMetrics)
+    }
+
 }

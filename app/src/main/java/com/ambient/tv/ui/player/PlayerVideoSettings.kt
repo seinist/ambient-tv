@@ -46,8 +46,13 @@ data class PlayerVideoSettings(
     }
 }
 
+/** Process-local account epoch; all other providers retain their existing playback identity. */
+internal fun youtubePlaybackAccountEpoch(metadata: PlaybackMetadata?): Long? =
+    (metadata?.takeIf { it.source == "youtube" }?.resumeState as? com.ambient.tv.youtube.YouTubePlayback)?.accountStateVersion
+
 internal fun sameVideoSettingsPlayback(a: PlaybackMetadata?, b: PlaybackMetadata?): Boolean =
-    a != null && b != null && a.route == b.route && a.source == b.source && a.mediaId == b.mediaId
+    a != null && b != null && a.route == b.route && a.source == b.source && a.mediaId == b.mediaId &&
+        youtubePlaybackAccountEpoch(a) == youtubePlaybackAccountEpoch(b)
 
 /** MPV runtime detection belongs only to MPV; VLC uses its controller's metadata/base layer policy. */
 internal fun playerVideoOutputNativeHdr(backend: String, metadataSource: HdrStandard?,

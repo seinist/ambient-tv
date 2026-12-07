@@ -3,6 +3,8 @@ package com.ambient.tv.data.local
 import com.ambient.tv.games.library.GameLibraryViewModes
 import android.content.SharedPreferences
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import androidx.core.content.edit
 import com.ambient.tv.domain.model.ServerProfile
 import com.ambient.tv.domain.model.JellyfinServerProfile
@@ -195,11 +197,12 @@ class AppPreferences @Inject constructor(
 
     /** Device-local incarnations of file sources; never part of settings backup/TV sync. */
     internal val filePlaybackScopes: Map<String, String>
-        get() = runCatching {
-            decodeCached("file_playback_scopes", prefs.getString("file_playback_scopes", "{}") ?: "{}") {
-                json.decodeFromString<Map<String, String>>(it)
-            }
-        }.getOrDefault(emptyMap())
+        get() = runCatching { decodeFilePlaybackScopes(prefs.getString("file_playback_scopes", "{}") ?: "{}") }
+            .getOrDefault(emptyMap())
+
+    internal fun decodeFilePlaybackScopes(raw: String): Map<String, String> = runCatching {
+        decodeCached("file_playback_scopes", raw) { json.decodeFromString<Map<String, String>>(it) }
+    }.getOrDefault(emptyMap())
 
     /** Seed old installations without treating their existing sources as newly imported ones. */
     internal fun ensureFilePlaybackScopes(): Map<String, String> = synchronized(fileSourceLock) {
@@ -260,44 +263,56 @@ class AppPreferences @Inject constructor(
             }
         }
 
+    /** Decode exactly the captured raw catalog inputs, including during a concurrent import. */
+    internal fun decodeGameLibraryOverrides(raw: String): List<com.ambient.tv.games.library.GamePortableState> =
+        runCatching { json.decodeFromString<List<com.ambient.tv.games.library.GamePortableState>>(raw) }
+            .getOrDefault(emptyList()).distinctBy { it.sourceId to it.path }.takeLast(5000)
+            .map { it.copy(metadata = it.metadata?.bounded()) }
+
     /** Portable user changes; scanner metadata and ROM payloads remain on each device. */
     var gameLibraryOverrides: List<com.ambient.tv.games.library.GamePortableState>
-        get() = runCatching {
-            json.decodeFromString<List<com.ambient.tv.games.library.GamePortableState>>(
-                prefs.getString("game_library_overrides", "[]") ?: "[]")
-        }.getOrDefault(emptyList()).distinctBy { it.sourceId to it.path }.takeLast(5000)
-            .map { it.copy(metadata = it.metadata?.bounded()) }
-        set(value) = prefs.edit {
-            putString("game_library_overrides", json.encodeToString(
-                value.distinctBy { it.sourceId to it.path }.takeLast(5000)
-                    .map { it.copy(metadata = it.metadata?.bounded()) }))
+        get() = runCatching { decodeGameLibraryOverrides(prefs.getString("game_library_overrides", "[]") ?: "[]") }
+            .getOrDefault(emptyList())
+        set(value) = synchronized(fileSourceLock) {
+            prefs.edit {
+                putString("game_library_overrides", json.encodeToString(
+                    value.distinctBy { it.sourceId to it.path }.takeLast(5000)
+                        .map { it.copy(metadata = it.metadata?.bounded()) }))
+            }
         }
+
+    internal fun decodeGameLibraryFolders(raw: String): List<com.ambient.tv.games.library.GameLibraryFolder> =
+        runCatching { json.decodeFromString<List<com.ambient.tv.games.library.GameLibraryFolder>>(raw) }
+            .getOrDefault(emptyList()).take(200)
 
     /** Game collections refer to existing FileSource IDs: never duplicate NAS logins/WOL. */
     var gameLibraryFolders: List<com.ambient.tv.games.library.GameLibraryFolder>
-        get() = runCatching {
-            json.decodeFromString<List<com.ambient.tv.games.library.GameLibraryFolder>>(
-                prefs.getString("game_library_folders", "[]") ?: "[]")
-        }.getOrDefault(emptyList()).take(200)
-        set(value) = prefs.edit { putString("game_library_folders", json.encodeToString(value.take(200))) }
+        get() = runCatching { decodeGameLibraryFolders(prefs.getString("game_library_folders", "[]") ?: "[]") }
+            .getOrDefault(emptyList())
+        set(value) = synchronized(fileSourceLock) {
+            prefs.edit { putString("game_library_folders", json.encodeToString(value.take(200))) }
+        }
+
+    internal fun decodeFileSources(raw: String): List<com.ambient.tv.data.files.FileSource> = runCatching {
+        decodeCached("file_sources", raw) {
+            java.util.Collections.unmodifiableList(json.decodeFromString<List<com.ambient.tv.data.files.FileSource>>(it)
+                .mapNotNull { source -> runCatching { source.validated() }.getOrNull() }.distinctBy { source -> source.id }.take(50))
+        }
+    }.getOrDefault(emptyList())
 
     var fileSources: List<com.ambient.tv.data.files.FileSource>
-        get() = runCatching {
-            decodeCached("file_sources", prefs.getString("file_sources", "[]")!!) {
-                java.util.Collections.unmodifiableList(json.decodeFromString<List<com.ambient.tv.data.files.FileSource>>(it)
-                    .mapNotNull { source -> runCatching { source.validated() }.getOrNull() }.distinctBy { source -> source.id }.take(50))
-            }
-        }.getOrDefault(emptyList())
+        get() = runCatching { decodeFileSources(prefs.getString("file_sources", "[]") ?: "[]") }
+            .getOrDefault(emptyList())
         set(value) = synchronized(fileSourceLock) {
             val next = value.map { it.validated() }.distinctBy { it.id }.take(50)
             val previous = fileSources.associateBy { it.id }
-            val reusable = next.filter { previous[it.id]?.sameLocation(it) == true }.map { it.id }.toSet()
+            val reusable = next.filter { previous[it.id]?.sameAccessIdentity(it) == true }.map { it.id }.toSet()
             val oldScopes = filePlaybackScopes
             val scopes = next.associate { source -> source.id to (
                 oldScopes[source.id]?.takeIf { source.id in reusable && it.isNotBlank() } ?: UUID.randomUUID().toString()
             ) }
-            // A source ID can survive an edit/import while its NAS/share/root changes. Never
-            // apply the old path's favorite or playback position to a different filesystem.
+            // A source ID can survive an edit/import while its root, principal or peer changes.
+            // Never apply old favorites, resume points or game state to a different access identity.
             val favorites = if (prefs.contains("file_favorites")) runCatching {
                 json.decodeFromString<List<com.ambient.tv.data.files.FileEntry>>(prefs.getString("file_favorites", "[]")!!)
             }.getOrNull()?.filter { it.sourceId in reusable }?.takeLast(300) else null
@@ -472,8 +487,13 @@ class AppPreferences @Inject constructor(
 
     var radioEnabled: Boolean by booleanPref(KEY_RADIO_ENABLED, false)
 
+    /** Serialize host replacement with pairing admission/commit. Never hold across network I/O. */
+    internal val moonlightHostLock = Any()
+
     /** Experimental Moonlight host addresses only; TLS keys/certificates stay device-local. */
-    var moonlightEnabled: Boolean by booleanPref("moonlight_enabled", false)
+    var moonlightEnabled: Boolean
+        get() = prefs.getBoolean("moonlight_enabled", false)
+        set(value) = synchronized(moonlightHostLock) { prefs.edit { putBoolean("moonlight_enabled", value) } }
 
     var moonlightHosts: List<com.ambient.tv.moonlight.MoonlightHost>
         get() = runCatching {
@@ -482,9 +502,11 @@ class AppPreferences @Inject constructor(
         }.getOrDefault(emptyList())
             .mapNotNull { runCatching { it.validated() }.getOrNull() }
             .distinctBy { it.host to it.port }.take(16)
-        set(value) = prefs.edit {
-            putString("moonlight_hosts", json.encodeToString(value.map { it.validated() }
-                .distinctBy { it.host to it.port }.take(16)))
+        set(value) = synchronized(moonlightHostLock) {
+            prefs.edit {
+                putString("moonlight_hosts", json.encodeToString(value.map { it.validated() }
+                    .distinctBy { it.host to it.port }.take(16)))
+            }
         }
 
     /** Streaming resolution, FPS, bitrate, codec and audio; no auth material. */
@@ -507,7 +529,7 @@ class AppPreferences @Inject constructor(
                     runCatching { id to profile.validated() }.getOrNull()
                 }.toMap()
         }.getOrDefault(emptyMap())
-        set(value) {
+        set(value) = synchronized(moonlightHostLock) {
             val ids = moonlightHosts.map { it.id }.toSet()
             val validated = value.filterKeys { it in ids }.mapValues { it.value.validated() }
             prefs.edit { putString("moonlight_host_profiles", json.encodeToString(validated)) }
@@ -515,13 +537,12 @@ class AppPreferences @Inject constructor(
 
     fun moonlightProfileFor(hostId: String) = moonlightHostProfiles[hostId] ?: moonlightStreamProfile
 
-    fun setMoonlightHostProfile(hostId: String, profile: com.ambient.tv.moonlight.MoonlightStreamProfile?) {
-        require(moonlightHosts.any { it.id == hostId })
-        synchronized(prefs) {
+    fun setMoonlightHostProfile(hostId: String, profile: com.ambient.tv.moonlight.MoonlightStreamProfile?) =
+        synchronized(moonlightHostLock) {
+            require(moonlightHosts.any { it.id == hostId })
             moonlightHostProfiles = if (profile == null) moonlightHostProfiles - hostId
                 else moonlightHostProfiles + (hostId to profile.validated())
         }
-    }
 
     var moonlightLibraryView: String
         get() = prefs.getString("moonlight_library_view", "grid")?.takeIf { it in setOf("grid", "list", "rows") } ?: "grid"
@@ -550,6 +571,41 @@ class AppPreferences @Inject constructor(
 
     fun resetMoonlightDeviceId() = synchronized(prefs) {
         prefs.edit { remove("moonlight_device_id") }
+    }
+
+    /** Device-local identity binding; deliberately absent from portable settings backups. */
+    internal val rommIdentityLock = Any()
+    internal val rommIdentityRevision = MutableStateFlow(0L)
+
+    internal fun notifyRommIdentityChanged() { rommIdentityRevision.update { it + 1L } }
+
+    internal fun initializeRommLegacyNamespaceOwner(candidate: () -> Pair<String, String?>): String = synchronized(rommIdentityLock) {
+        val key = "romm_legacy_namespace_owner_v2"
+        prefs.getString(key, null)?.let { return@synchronized it }
+        val (owner, endpointToReauthenticate) = candidate()
+        // Persist the legacy owner and any endpoint/admission correction together,
+        // before any account replacement. Never leave a credential enabled for
+        // an endpoint interpreted differently by the upgraded client.
+        val previousEndpoint = rommServerUrl
+        val previousMode = rommAuthMode
+        val editor = prefs.edit().putString(key, owner)
+        if (endpointToReauthenticate != null) {
+            editor.putString("romm_server_url", endpointToReauthenticate.trimEnd('/'))
+            editor.putString("romm_auth_mode", "")
+        }
+        if (!editor.commit()) {
+            // SharedPreferences can update memory even when the disk commit fails.
+            // Roll back the complete candidate so the next attempt binds the same
+            // original identity rather than an already cleared admission.
+            prefs.edit().remove(key).apply {
+                if (endpointToReauthenticate != null) {
+                    putString("romm_server_url", previousEndpoint)
+                    putString("romm_auth_mode", previousMode)
+                }
+            }.apply()
+            throw java.io.IOException("Could not persist the RomM legacy namespace owner")
+        }
+        owner
     }
 
     /** RomM game server (Settings › RomM). Its secret (token or password) lives in TokenStore. */
@@ -978,6 +1034,12 @@ class AppPreferences @Inject constructor(
     var svpExplicitChoice: Boolean by booleanPref(KEY_SVP_EXPLICIT_CHOICE, false)
 
     /**
+     * Device state, not a setting: SVP quality presets that already held on this device (see
+     * SvpSessionMemory), so a seamless start begins at the final preset after an app restart too.
+     */
+    var svpQualityHeldKeys: String by stringPref("svp_quality_held_keys", "")
+
+    /**
      * The user picked an MPV scaler, chroma/downscaler, sigmoid or deband value in an image menu.
      * From then on the cheap defaults ([com.ambient.tv.ui.performance.PerformanceProfile.mpvCheapDefaults])
      * no longer replace these fields, so Lanczos or Deband can be chosen deliberately even though
@@ -1217,12 +1279,25 @@ class AppPreferences @Inject constructor(
             awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
 
+    /** Subscribe before the first read; unrelated preference writes do not wake Moonlight. */
+    internal fun moonlightConfigurationChanges(): kotlinx.coroutines.flow.Flow<Unit> =
+        kotlinx.coroutines.flow.callbackFlow {
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == null || key == "moonlight_enabled" || key == "moonlight_hosts") trySend(Unit)
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            trySend(Unit)
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+
     /** Subscribe before the first read so enable/import cannot race the startup guide gate. */
     internal fun tvheadendConfigurationChanges(): kotlinx.coroutines.flow.Flow<Unit> =
         kotlinx.coroutines.flow.callbackFlow {
             val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
                 when (key) {
-                    null, KEY_TVH_ENABLED, KEY_TVH_HOST, KEY_TVH_LOGIN_STATE, KEY_TVH_LOGIN_VERIFIED -> trySend(Unit)
+                    null, KEY_TVH_ENABLED, KEY_TVH_HOST, KEY_TVH_LOGIN_STATE, KEY_TVH_LOGIN_VERIFIED,
+                    KEY_TVH_PORT, KEY_TVH_HTSP_PORT, KEY_TVH_HTTPS, KEY_TVH_USERNAME,
+                    KEY_METADATA_LANGUAGE -> trySend(Unit)
                     else -> Unit
                 }
             }
@@ -1657,13 +1732,42 @@ class AppPreferences @Inject constructor(
         } ?: emptyMap()
         set(value) { titlePrefs.edit { putString("video_scope_choices_v1", json.encodeToString(value)) } }
 
+    /** Only renderer selection inputs, not unrelated settings/progress writes.
+     * Raw snapshots are private and never leave preferences or appear in playback diagnostics.
+     * Comparing the values also catches imports/resets that bypass individual setters.
+     */
+    private data class RendererPolicyInputs(
+        val backend: String,
+        val title: String?,
+        val scoped: String?,
+        val resolution: String?,
+    )
+    private var rendererPolicyInputs: RendererPolicyInputs? = null
+    private var rendererPolicyRevision = 0L
+
+    @Synchronized
+    internal fun rendererPolicyVersion(): Long {
+        val inputs = RendererPolicyInputs(playbackBackendKey,
+            titlePrefs.getString("title_video_settings_v1", null),
+            titlePrefs.getString("scoped_video_settings_v1", null),
+            prefs.getString("resolution_video_profiles_width_v2", null)
+                ?: prefs.getString("resolution_video_profiles_v1", null))
+        if (inputs != rendererPolicyInputs) {
+            rendererPolicyInputs = inputs
+            rendererPolicyRevision++
+        }
+        return rendererPolicyRevision
+    }
+
     /** Width presets use a new storage key; preserve v1 so collapsed height variants can be recovered. */
     var resolutionVideoProfiles: Map<String, ResolutionVideoProfile>
         get() {
             val current = prefs.getString("resolution_video_profiles_width_v2", null)
             val raw = current ?: prefs.getString("resolution_video_profiles_v1", null) ?: return emptyMap()
             val profiles = runCatching {
-                VideoResolutionClass.migrateProfiles(json.decodeFromString<Map<String, ResolutionVideoProfile>>(raw))
+                decodeCached("resolution_video_profiles_width_v2", raw) {
+                    VideoResolutionClass.migrateProfiles(json.decodeFromString<Map<String, ResolutionVideoProfile>>(it))
+                }
             }.getOrNull() ?: return emptyMap()
             if (current == null) prefs.edit { putString("resolution_video_profiles_width_v2", json.encodeToString(profiles)) }
             return profiles

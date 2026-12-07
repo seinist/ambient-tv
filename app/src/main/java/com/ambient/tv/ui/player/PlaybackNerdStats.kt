@@ -13,6 +13,12 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.ambient.tv.ui.performance.rememberPlaybackDiagnosticsScope
+import com.ambient.tv.ui.performance.isCurrentRenderer
+import com.ambient.tv.ui.performance.readOwnedPlaybackSample
 import com.ambient.tv.data.local.Nnedi3QualityCatalog
 import java.util.Locale
 
@@ -106,35 +112,43 @@ fun rememberMedia3NerdStats(player: ExoPlayer, enabled: Boolean): Media3NerdStat
         }
     }
 
-    LaunchedEffect(player, enabled) {
-        if (!enabled) return@LaunchedEffect
-        while (isActive) {
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (shared.lastPollMs != Long.MIN_VALUE && now - shared.lastPollMs in 0L until 700L) {
-                delay(750L)
-                continue
+    // Keep the inexpensive analytics listener for decoder discovery, but do
+    // not run the optional counter loop on a background or retired renderer.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val session = if (enabled) rememberPlaybackDiagnosticsScope() else null
+    LaunchedEffect(player, enabled, lifecycle, session) {
+        if (!enabled || session?.canSample != true) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val handle = Media3PlaybackHandle.forPlayer(player)
+            if (handle == null || !session.isCurrentRenderer(handle)) return@repeatOnLifecycle
+            while (isActive && session.isCurrentRenderer(handle)) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (shared.lastPollMs != Long.MIN_VALUE && now - shared.lastPollMs in 0L until 700L) {
+                    delay(750L)
+                    continue
+                }
+                shared.lastPollMs = now
+                val sample = readOwnedPlaybackSample({ session.isCurrentRenderer(handle) }, handle::reopenGeneration) {
+                    val videoCounters = handle.readUiVideoCounters()?.counters
+                    val audioCounters = player.audioDecoderCounters
+                    audioCounters?.ensureUpdated()
+                    val surface = player.surfaceSize
+                    shared.stats.copy(
+                        bufferDurationMs = player.totalBufferedDuration.takeIf { it >= 0L },
+                        renderedVideoFrames = videoCounters?.rendered,
+                        droppedVideoFrames = videoCounters?.dropped,
+                        skippedVideoFrames = videoCounters?.skipped,
+                        maxConsecutiveDroppedFrames = videoCounters?.maxConsecutiveDropped,
+                        videoDecoderInitCount = videoCounters?.decoderInitCount,
+                        audioDecoderInitCount = audioCounters?.decoderInitCount,
+                        averageVideoProcessingOffsetUs = videoCounters?.averageProcessingOffsetUs,
+                        surfaceSize = if (surface.width > 0 && surface.height > 0) "${surface.width}×${surface.height}" else null,
+                    )
+                }
+                if (!session.isCurrentRenderer(handle)) break
+                if (sample != null) shared.stats = sample
+                delay(750)
             }
-            shared.lastPollMs = now
-            val videoCounters = player.videoDecoderCounters
-            val audioCounters = player.audioDecoderCounters
-            videoCounters?.ensureUpdated()
-            audioCounters?.ensureUpdated()
-            val surface = player.surfaceSize
-            shared.stats = shared.stats.copy(
-                bufferDurationMs = player.totalBufferedDuration.takeIf { it >= 0L },
-                renderedVideoFrames = videoCounters?.renderedOutputBufferCount,
-                droppedVideoFrames = videoCounters?.droppedBufferCount,
-                skippedVideoFrames = videoCounters?.skippedOutputBufferCount,
-                maxConsecutiveDroppedFrames = videoCounters?.maxConsecutiveDroppedBufferCount,
-                videoDecoderInitCount = videoCounters?.decoderInitCount,
-                audioDecoderInitCount = audioCounters?.decoderInitCount,
-                averageVideoProcessingOffsetUs = videoCounters?.let { counters ->
-                    val count = counters.videoFrameProcessingOffsetCount
-                    if (count > 0) counters.totalVideoFrameProcessingOffsetUs / count else null
-                },
-                surfaceSize = if (surface.width > 0 && surface.height > 0) "${surface.width}×${surface.height}" else null,
-            )
-            delay(750)
         }
     }
     return shared.stats

@@ -59,14 +59,15 @@ data class TelegramChannelPage(val items: List<TelegramChannel>, val nextCursor:
  * An optional, separately licensed native module may install its authorized client here. */
 class TelegramTransferPriority(foreground: Boolean) {
     private val lock = Any()
-    @Volatile var foreground = foreground
-        private set
+    private val foregroundState = MutableStateFlow(foreground)
+    val foreground: Boolean get() = foregroundState.value
+    internal val foregroundChanges: kotlinx.coroutines.flow.StateFlow<Boolean> get() = foregroundState
     private var promoteNative: (() -> Unit)? = null
     private var promoteAdmission: (() -> Unit)? = null
 
     fun promote(): Unit = synchronized(lock) {
         if (!foreground) {
-            foreground = true
+            foregroundState.value = true
             promoteAdmission?.invoke()
             promoteNative?.invoke()
         }
@@ -625,7 +626,6 @@ class TelegramRepository @Inject constructor(
     private companion object {
         const val MONOGRAM_LOCAL_MEDIA_SOURCE = "monogram-mtproto"
         const val RESUME_MAX_ENTRIES = 200
-        const val BACKGROUND_POLL_MS = 150L
         /** Background work never starves: it starts at the latest after this. */
         const val BACKGROUND_MAX_WAIT_MS = 15_000L
     }
@@ -714,21 +714,14 @@ class TelegramRepository @Inject constructor(
      * player) is interactive; Home's Monogram rows are background work. Background work starts
      * only while no interactive request runs, so a Home refresh never delays opening a page.
      */
-    private val interactiveRequests = java.util.concurrent.atomic.AtomicInteger()
+    private val interactiveRequests = TelegramInteractiveDemand()
 
-    private suspend fun <T> interactive(block: suspend () -> T): T {
-        interactiveRequests.incrementAndGet()
-        try { return block() } finally { interactiveRequests.decrementAndGet() }
-    }
+    private suspend fun <T> interactive(block: suspend () -> T): T =
+        interactiveRequests.track(block)
 
-    /** Waits (bounded) until no interactive request runs. */
-    private suspend fun awaitInteractiveIdle(shouldWait: () -> Boolean = { true }) {
-        var waitedMs = 0L
-        while (shouldWait() && interactiveRequests.get() > 0 && waitedMs < BACKGROUND_MAX_WAIT_MS) {
-            kotlinx.coroutines.delay(BACKGROUND_POLL_MS)
-            waitedMs += BACKGROUND_POLL_MS
-        }
-    }
+    /** Home keeps its bounded wait; thumbnail promotion can wake it immediately. */
+    private suspend fun awaitInteractiveIdle(priority: TelegramTransferPriority? = null) =
+        interactiveRequests.awaitIdle(BACKGROUND_MAX_WAIT_MS, priority?.foregroundChanges)
 
     suspend fun channelsPage(cursor: String? = null, limit: Int = 60): TelegramChannelPage =
         interactive { loadChannelsPage(cursor, limit) }
@@ -1024,12 +1017,16 @@ class TelegramRepository @Inject constructor(
                 launch {
                     for (index in lane until targets.size step lanes) {
                         val item = targets[index]
-                        prefetchPermits.withPermit {
-                            if (!sameAccount(selected, identity, generation)) return@launch
-                            // Join an existing visible request too: if the visible card is
-                            // disposed before the download finishes, the viewport still owns it.
-                            thumbnailFile(item.chatId, item.messageId, speculative = true, expectedGeneration = generation,
-                                target = if (item.messageId == 0) 320 else target)
+                        if (!sameAccount(selected, identity, generation)) return@launch
+                        com.ambient.tv.data.browse.BrowseWorkBudget.awaitIdleThenRun {
+                            prefetchPermits.withPermit {
+                                if (sameAccount(selected, identity, generation)) {
+                                    // Revocation drops only this optional waiter. A visible
+                                    // card sharing the native request keeps its ownership.
+                                    thumbnailFile(item.chatId, item.messageId, speculative = true, expectedGeneration = generation,
+                                        target = if (item.messageId == 0) 320 else target)
+                                }
+                            }
                         }
                     }
                 }
@@ -1050,16 +1047,29 @@ class TelegramRepository @Inject constructor(
             selected.cachedThumbnail(chatId, messageId, target)?.let { return it.takeIf { valid() } }
             val key = "$generation:$chatId:$messageId:$revision:$target"
             if (thumbnailMisses.isRecent(key)) return null
-            if (!priority.foreground) awaitInteractiveIdle { !priority.foreground }
-            thumbnailPermits.withPermit(priority) {
-                if (!valid() || thumbnailMisses.isRecent(key)) null else {
-                    val result = selected.thumbnail(chatId, messageId, priority, target)
-                    // Only an ordinary null result, never a cancelled request or thrown
-                    // network/FLOOD_WAIT error. Retry shortly, and always prefer a disk hit.
-                    if (result == null && valid()) thumbnailMisses.record(key)
-                    result
+            if (!priority.foreground) awaitInteractiveIdle(priority)
+            // Speculative viewport images do not take native slots while playback, gaming
+            // or input owns the budget. A real card joining the flight bypasses this wait.
+            var result: String?
+            do {
+                if (!priority.foreground) {
+                    com.ambient.tv.data.browse.BrowseWorkBudget.awaitIdleOr(priority.foregroundChanges)
                 }
-            }
+                var retry = false
+                result = thumbnailPermits.withPermit(priority) {
+                    if (!valid() || thumbnailMisses.isRecent(key)) null
+                    else if (!priority.foreground && !com.ambient.tv.data.browse.BrowseWorkBudget.idle()) {
+                        retry = true
+                        null
+                    } else {
+                        val image = selected.thumbnail(chatId, messageId, priority, target)
+                        // Only ordinary misses, never deferred/cancelled work, are cached.
+                        if (image == null && valid()) thumbnailMisses.record(key)
+                        image
+                    }
+                }
+            } while (retry)
+            result
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) { null }

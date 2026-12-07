@@ -1,8 +1,10 @@
 package com.ambient.tv.moonlight
 
 import android.content.Context
+import android.net.Network
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
@@ -19,35 +21,36 @@ data class MoonlightDiscoveredHost(val name: String, val host: String, val port:
  */
 class MoonlightDiscovery @Inject constructor(@ApplicationContext context: Context) {
     private val manager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
+    private data class ServiceKey(val name: String, val network: Network?)
 
     @Suppress("DEPRECATION")
     fun browse(): Flow<MoonlightDiscoveredHost> = callbackFlow {
-        val pending = ArrayDeque<NsdServiceInfo>()
-        var resolving = false
-        var closed = false
+        val pending = MoonlightDiscoveryQueue<ServiceKey, NsdServiceInfo>(64)
+
+        fun key(info: NsdServiceInfo): ServiceKey? {
+            if (!info.serviceType.trimEnd('.').equals("_nvstream._tcp", ignoreCase = true)) return null
+            return ServiceKey(info.serviceName, if (Build.VERSION.SDK_INT >= 33) info.network else null)
+        }
 
         fun next() {
-            val target = synchronized(pending) {
-                if (closed || resolving) null else pending.removeFirstOrNull()?.also { resolving = true }
-            } ?: return
-            val resolution = runCatching {
-                manager.resolveService(target, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
-                        synchronized(pending) { resolving = false }
-                        next()
-                    }
-                    override fun onServiceResolved(result: NsdServiceInfo) {
-                        val address = result.host?.hostAddress
-                        val valid = address?.let { MoonlightHostAddress.normalize(it, result.port) }
-                        if (valid != null) trySend(MoonlightDiscoveredHost(result.serviceName.take(128), valid, result.port))
-                        synchronized(pending) { resolving = false }
-                        next()
-                    }
-                })
-            }
-            if (resolution.isFailure) {
-                synchronized(pending) { resolving = false }
-                next()
+            // Synchronous resolver failures must not recurse through the pending queue.
+            while (true) {
+                val ticket = pending.take() ?: return
+                val resolution = runCatching {
+                    manager.resolveService(ticket.value, object : NsdManager.ResolveListener {
+                        override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                            if (pending.complete(ticket)) next()
+                        }
+                        override fun onServiceResolved(result: NsdServiceInfo) {
+                            val address = result.host?.hostAddress
+                            val valid = address?.let { MoonlightHostAddress.normalize(it, result.port) }
+                            if (pending.complete(ticket) {
+                                if (valid != null) trySend(MoonlightDiscoveredHost(result.serviceName.take(128), valid, result.port))
+                            }) next()
+                        }
+                    })
+                }
+                if (resolution.isSuccess || !pending.complete(ticket)) return
             }
         }
 
@@ -58,13 +61,10 @@ class MoonlightDiscovery @Inject constructor(@ApplicationContext context: Contex
                 close(IOException("Moonlight discovery unavailable (" + errorCode + ")"))
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) { close() }
-            override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
+            override fun onServiceLost(serviceInfo: NsdServiceInfo) { key(serviceInfo)?.let(pending::lost) }
             override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                if (!serviceInfo.serviceType.trimEnd('.').equals("_nvstream._tcp", ignoreCase = true)) return
-                synchronized(pending) {
-                    if (!closed && pending.size < 64) pending.addLast(serviceInfo)
-                }
-                next()
+                val identity = key(serviceInfo) ?: return
+                if (pending.offer(identity, serviceInfo)) next()
             }
         }
         try {
@@ -73,7 +73,7 @@ class MoonlightDiscovery @Inject constructor(@ApplicationContext context: Contex
             close(error)
         }
         awaitClose {
-            synchronized(pending) { closed = true; pending.clear() }
+            pending.close()
             runBestEffort { manager.stopServiceDiscovery(listener) }
         }
     }

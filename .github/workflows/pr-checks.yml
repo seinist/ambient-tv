@@ -147,6 +147,7 @@ jobs:
       - name: Script checks
         run: |
           bash -n build.sh
+          python3 scripts/test_game_catalog_lookup_migration.py
           python3 -m unittest discover -s scripts/tests -p 'test_*.py'
           python3 -m unittest discover -s scripts -p 'test_instrument_libretro_trace.py'
           python3 -m unittest discover -s scripts -p 'test_libretro_perf_tools.py'

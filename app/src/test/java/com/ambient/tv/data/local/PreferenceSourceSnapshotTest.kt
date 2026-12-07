@@ -49,6 +49,34 @@ class PreferenceSourceSnapshotTest {
         assertFalse(preferences.jellyfinServerProfiles.single().authenticated)
     }
 
+    @Test fun sourceScopeDoesNotFollowAnotherPrincipalOrPinnedPeer() {
+        val prefs = AppPreferences(memoryPreferences())
+        val smb = FileSource(id = "nas", name = "NAS", kind = "smb", host = "nas.local",
+            share = "Games", username = "me", domain = "HOME")
+        val webdav = smb.copy(kind = "webdav", port = 443, share = "/Games", secure = true)
+        val sftp = webdav.copy(kind = "sftp", port = 22, serverKey = "SHA256:" + "a".repeat(43))
+        val nfs = smb.copy(kind = "nfs", port = 2049, share = "/Games")
+        for ((old, replacement) in listOf(smb to smb.copy(username = "other"),
+            smb to smb.copy(domain = "OTHER"), smb to smb.copy(guest = true),
+            webdav to webdav.copy(secure = false), sftp to sftp.copy(serverKey = "SHA256:" + "b".repeat(43)),
+            nfs to nfs.copy(nfsUid = 1000), nfs to nfs.copy(nfsGid = 1000))) {
+            prefs.fileSources = listOf(old)
+            val scope = prefs.filePlaybackScopes.getValue(old.id)
+            prefs.gameLibraryFolders = listOf(com.ambient.tv.games.library.GameLibraryFolder(
+                id = "folder", sourceId = old.id, path = "SNES", systemId = "snes"))
+            prefs.gameLibraryOverrides = listOf(com.ambient.tv.games.library.GamePortableState(
+                old.id, "SNES/game.sfc", favorite = true))
+            prefs.fileSources = listOf(old.copy(name = "Renamed", wolWaitSeconds = 120))
+            assertEquals(scope, prefs.filePlaybackScopes.getValue(old.id))
+            assertEquals(1, prefs.gameLibraryFolders.size)
+            assertEquals(1, prefs.gameLibraryOverrides.size)
+            prefs.fileSources = listOf(replacement)
+            assertNotEquals(scope, prefs.filePlaybackScopes.getValue(old.id))
+            assertTrue(prefs.gameLibraryFolders.isEmpty())
+            assertTrue(prefs.gameLibraryOverrides.isEmpty())
+        }
+    }
+
     @Test fun validatedFileSourcesAreReusedWithoutMutatingPriorSnapshots() {
         val raw = memoryPreferences()
         val preferences = AppPreferences(raw)

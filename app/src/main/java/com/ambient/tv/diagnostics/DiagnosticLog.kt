@@ -62,7 +62,6 @@ object DiagnosticLog {
         setEnabled(enabled)
         CrashReports.init(app, ::deviceSummary)
         installCrashHandler()
-        SystemConditionLog.start(app)
     }
 
     fun setEnabled(value: Boolean) {
@@ -75,6 +74,7 @@ object DiagnosticLog {
             verboseUntilMs = 0L
             enabled = false
         }
+        MainThreadStallWatchdog.refresh()
         com.ambient.tv.ui.player.backend.MpvNativeLogRelay.refresh()
     }
 
@@ -139,7 +139,7 @@ object DiagnosticLog {
         }
     }
 
-    private fun deviceSummary(): String {
+    internal fun deviceSummary(): String {
         val context = appContext
         val version = runCatching {
             val info = context!!.packageManager.getPackageInfo(context.packageName, 0)

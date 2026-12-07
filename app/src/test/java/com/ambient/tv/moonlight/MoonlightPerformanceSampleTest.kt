@@ -26,6 +26,14 @@ class MoonlightPerformanceSampleTest {
         assertEquals(2L, sample.discardedOutput)
     }
 
+    @Test fun unknownVideoQueueStaysDistinctFromMeasuredZero() {
+        val a = state(1_000_000_000, 100, 0, 90, 80)
+        val b = state(2_000_000_000, 160, 0, 150, 140)
+        assertEquals(-1, requireNotNull(moonlightPerformanceSample(a, b, owner)).pendingVideo)
+        val measured = b.copy(metrics = b.metrics.copy(pendingVideoFrames = 0))
+        assertEquals(0, requireNotNull(moonlightPerformanceSample(a, measured, owner)).pendingVideo)
+    }
+
     @Test fun missingCallbackEvidenceIsNotZeroFps() {
         val a = state(1_000_000_000, 100, 0, 90, 0)
         val b = state(2_000_000_000, 160, 0, 150, 0)

@@ -22,7 +22,20 @@ typedef struct {
     int (*enabled)(void);
     int (*prepare_start)(const AmbientSvpConfig *, AmbientSvpPrepare **);
     int (*prepare_poll)(AmbientSvpPrepare *, AmbientSvp **);
+    int (*prepare_start_warm)(const AmbientSvpConfig *, AmbientSvpPrepare **);
+    int (*prepare_step)(AmbientSvpPrepare *, int64_t, void *, AmbientSvpFill, AmbientSvp **);
+    void (*prepare_discontinuity)(AmbientSvpPrepare *);
     void (*prepare_cancel)(AmbientSvpPrepare *);
+    /* Optional pipelined front end: all present or pipe_wrap is NULL. */
+    AmbientSvpPipe *(*pipe_wrap)(AmbientSvp **, void (*)(void *), void *);
+    void (*pipe_destroy)(AmbientSvpPipe *);
+    int (*pipe_room)(const AmbientSvpPipe *);
+    int (*pipe_push_fill)(AmbientSvpPipe *, int64_t, void *, AmbientSvpFill);
+    int (*pipe_peek)(AmbientSvpPipe *);
+    int (*pipe_take)(AmbientSvpPipe *, void *, AmbientSvpVisit, int64_t *, int *);
+    int (*pipe_drain)(AmbientSvpPipe *);
+    int (*pipe_reset)(AmbientSvpPipe *);
+    int (*pipe_stats)(const AmbientSvpPipe *, AmbientSvpStats *, int *);
 } SvpApi;
 static inline int svp_load(SvpApi *api) {
     int flags = RTLD_NOW | RTLD_LOCAL;
@@ -47,10 +60,30 @@ static inline int svp_load(SvpApi *api) {
     api->receive_visit = dlsym(api->lib, "ambient_svp_receive_visit");
     api->push_ahardwarebuffer = dlsym(api->lib, "ambient_svp_push_ahardwarebuffer");
     api->receive_ahardwarebuffer = dlsym(api->lib, "ambient_svp_receive_ahardwarebuffer");
+    api->pipe_wrap = dlsym(api->lib, "ambient_svp_pipe_wrap");
+    api->pipe_destroy = dlsym(api->lib, "ambient_svp_pipe_destroy");
+    api->pipe_room = dlsym(api->lib, "ambient_svp_pipe_room");
+    api->pipe_push_fill = dlsym(api->lib, "ambient_svp_pipe_push_fill");
+    api->pipe_peek = dlsym(api->lib, "ambient_svp_pipe_peek");
+    api->pipe_take = dlsym(api->lib, "ambient_svp_pipe_take");
+    api->pipe_drain = dlsym(api->lib, "ambient_svp_pipe_drain");
+    api->pipe_reset = dlsym(api->lib, "ambient_svp_pipe_reset");
+    api->pipe_stats = dlsym(api->lib, "ambient_svp_pipe_stats");
+    if (!api->pipe_destroy || !api->pipe_room || !api->pipe_push_fill || !api->pipe_peek ||
+        !api->pipe_take || !api->pipe_drain || !api->pipe_reset || !api->pipe_stats)
+        api->pipe_wrap = NULL;
 #if defined(__ANDROID__) && defined(RTLD_NODELETE)
     api->prepare_start = dlsym(api->lib, "ambient_svp_prepare_start");
     api->prepare_poll = dlsym(api->lib, "ambient_svp_prepare_poll");
     api->prepare_cancel = dlsym(api->lib, "ambient_svp_prepare_cancel");
+    api->prepare_start_warm = dlsym(api->lib, "ambient_svp_prepare_start_warm");
+    api->prepare_step = dlsym(api->lib, "ambient_svp_prepare_step");
+    api->prepare_discontinuity = dlsym(api->lib, "ambient_svp_prepare_discontinuity");
+    if (!api->prepare_start_warm || !api->prepare_step || !api->prepare_cancel ||
+        !api->prepare_start || !api->prepare_poll) {
+        api->prepare_start_warm = NULL;
+        api->prepare_step = NULL;
+    }
     if (!api->prepare_start || !api->prepare_poll || !api->prepare_cancel) {
         api->prepare_start = NULL;
         api->prepare_poll = NULL;
@@ -66,8 +99,17 @@ static inline void svp_cancel_preparation(SvpApi *api, AmbientSvpPrepare **job) 
 }
 /* 1 ready, 0 pending, -1 error. Older engines retain synchronous creation. */
 static inline int svp_prepare_engine(SvpApi *api, const AmbientSvpConfig *cfg,
-        AmbientSvpPrepare **job, AmbientSvp **engine) {
-    if (!api->prepare_start || cfg->backend == 1) {
+        AmbientSvpPrepare **job, AmbientSvp **engine, int64_t pts, void *context, AmbientSvpFill fill) {
+    if (api->prepare_start_warm && api->prepare_step && fill) {
+        if (!*job) {
+            int rc = api->prepare_start_warm(cfg, job);
+            if (rc <= 0) return rc;
+        }
+        int rc = api->prepare_step(*job, pts, context, fill, engine);
+        if (rc != 0) svp_cancel_preparation(api, job);
+        return rc;
+    }
+    if (!api->prepare_start) {
         *engine = api->create(cfg);
         return *engine ? 1 : -1;
     }

@@ -158,6 +158,13 @@ private data class AmbientPaletteDesign(
 
 private val LocalAmbientPaletteDesign = staticCompositionLocalOf<AmbientPaletteDesign?> { null }
 
+/** Skeleton artwork uses the original dark theme colors, not HDR-lifted surfaces. */
+@Composable
+internal fun sdrArtworkSkeletonColors(): Pair<Color, Color> {
+    val design = LocalAmbientPaletteDesign.current
+    return (design?.background ?: AppBackground) to (design?.raised ?: AppSurfaceRaised)
+}
+
 /**
  * A known SDR popup keeps its existing SDR design without resetting the owning
  * Activity's HDR mode or video conversion. Retain the conservative global

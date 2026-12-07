@@ -1,5 +1,10 @@
 package com.ambient.tv.moonlight
 
+// Keep physical and touchscreen-emulated mouse buttons independent of each
+// other and of the four authenticated Companion ports (sources 2 through 5).
+internal const val MOONLIGHT_MOUSE_SOURCE_PHYSICAL = 0
+internal const val MOONLIGHT_MOUSE_SOURCE_LOCAL_TOUCH = 1
+
 /** Called only within the session input gate. Keep independent input sources from releasing each other. */
 internal class MoonlightInputOwnership {
     private val mouseSources = Array(5) { mutableSetOf<Int>() }

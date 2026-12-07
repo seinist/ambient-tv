@@ -46,6 +46,7 @@ class MpvPlaybackController(
     val hdrGpuPassthrough: Boolean = false,
     zeroCopyScope: String? = null,
     expectedLibraryVideo: Boolean = false,
+    internal val startupTraceNs: Long = 0L,
 ) : PlaybackHandle, VideoPresentationTarget, SubtitleDelayTarget, com.ambient.tv.ui.player.FrameStepTarget {
     val audioSession = AudioSession(videoImagePreferences(context), "mpv", audioPassthroughEnabled, audioOnly = audioOnly)
     private val main = Handler(Looper.getMainLooper())
@@ -148,6 +149,9 @@ class MpvPlaybackController(
                 Timber.w(report)
                 com.ambient.tv.diagnostics.DiagnosticLog.warn("playback", report)
                 com.ambient.tv.diagnostics.CrashBreadcrumbs.add("mpv", report)
+                // Heavy picture processing that stalls the player is reset for every later
+                // start now, even if this player still closes cleanly afterwards.
+                com.ambient.tv.ui.player.PlaybackProcessingGuard.onPlayerStalled(context, "mpv")
             }
             backendUnresponsive = stalled
             val fast = openingPhase || playIntent || pendingSeek.isPending || stalled ||
@@ -195,6 +199,8 @@ class MpvPlaybackController(
             if (released) return@submit
             val outcome = ownerReady.getNow(PreviousReleaseOutcome.TIMED_OUT) ?: PreviousReleaseOutcome.TIMED_OUT
             val waited = SystemClock.elapsedRealtime() - createdAt
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "release_gate_settled", startupTraceNs,
+                "outcome=$outcome stage_ms=$waited")
             com.ambient.tv.diagnostics.CrashBreadcrumbs.add("mpv", "previous player $outcome after $waited ms")
             when (outcome) {
                 PreviousReleaseOutcome.BLOCKED, PreviousReleaseOutcome.TIMED_OUT -> {
@@ -212,7 +218,7 @@ class MpvPlaybackController(
             engine = MpvPlaybackEngine(context, audioSession, worker, {
                 main.post { if (!released && BackgroundPlaybackSession.owns(this)) PlaybackOutputTransition.begin(context) }
             }, url, initialStartPositionMs, headers, audioPassthroughEnabled, videoOutputMode,
-                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep, zeroCopyScope, expectedLibraryVideo, preparationState)
+                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep, zeroCopyScope, expectedLibraryVideo, preparationState, startupTraceNs)
             ownerStep.mark("initialize:first_sample")
             sample()
         }
@@ -259,10 +265,14 @@ class MpvPlaybackController(
         val generation = player.mediaInfoGeneration
         if (mpvMediaInfoChanged(sampledMediaInfoGeneration, generation)) queries.values.forEach { it.sampled = 0L }
         sampledMediaInfoGeneration = generation
-        for ((key, query) in queries) {
-            if (now - query.requested <= 2_500L && (query.sampled == 0L || now - query.sampled >= query.spacing)) {
-                sampledValues[key] = query.read(player)
-                query.sampled = now
+        // The independently demanded cadence/SVP getters can nest the same native reads.
+        // Scope sharing to these read-only owner queries, never status/watchdogs or commands.
+        player.sampleTelemetry {
+            for ((key, query) in queries) {
+                if (now - query.requested <= 2_500L && (query.sampled == 0L || now - query.sampled >= query.spacing)) {
+                    sampledValues[key] = query.read(player)
+                    query.sampled = now
+                }
             }
         }
         val next = MpvEngineState(
@@ -278,7 +288,7 @@ class MpvPlaybackController(
             hdrGpuFailure = player.hdrGpuFailure, sourceSdrConfirmed = player.sourceSdrConfirmed,
             dolbyVisionDetected = player.dolbyVisionDetected, hdrPassthroughVulkan = player.hdrPassthroughVulkan,
             hdrPassthroughConfirmed = player.hdrPassthroughConfirmed, hdrDisplaySwitched = player.hdrDisplaySwitched,
-            overloadDropPercent = player.overloadDropPercent, renderOverloaded = player.renderOverloaded, svpWarmingUp = player.svpWarmingUp, svpReadyCount = player.svpReadyCount, svpPreparing = player.svpPreparing, canReduceAfterOverload = player.canReduceAfterOverload,
+            overloadDropPercent = player.overloadDropPercent, renderOverloaded = player.renderOverloaded, canReduceAfterOverload = player.canReduceAfterOverload,
             overloadContinueSignature = player.overloadContinueSignature, renderCheckSignature = player.renderCheckSignature,
             mediaInfoGeneration = player.mediaInfoGeneration, reopenGeneration = player.reopenGeneration,
             restoredOutputAudioSelection = player.restoredOutputAudioSelection,
@@ -359,12 +369,6 @@ class MpvPlaybackController(
     val hdrDisplaySwitched get() = state.hdrDisplaySwitched.takeIf { hdrPassthroughConfirmed }
     val overloadDropPercent get() = state.overloadDropPercent
     val renderOverloaded get() = state.renderOverloaded
-    /** SVP start-up window while playing: the player shows a short hint instead of judging drops. */
-    val svpWarmingUp get() = state.svpWarmingUp && state.wantsToPlay
-    /** Increases each time SVP finished settling and passed its first check. */
-    val svpReadyCount get() = state.svpReadyCount
-    /** SVP pre-roll: the picture is covered until SVP reports it settled. */
-    val svpPreparing get() = state.svpPreparing
     val canReduceAfterOverload get() = state.canReduceAfterOverload
     private var acceptedOverloadSignature: String? = null
     val overloadContinueSignature get() = acceptedOverloadSignature ?: state.overloadContinueSignature
@@ -690,7 +694,7 @@ class MpvPlaybackController(
     fun outputPixelFormat(): String? = read("outputPixelFormat", null, 750L) { outputPixelFormat() }
     fun activeVideoFilters(): String? = read("activeVideoFilters", null, 750L) { activeVideoFilters() }
     fun activeDeinterlace(): String? = read("activeDeinterlace", null, 750L) { activeDeinterlace() }
-    fun svpStatus(): String? = read("svpStatus", null, 750L) { svpStatus() }
+    fun svpStatus(): String? = formatSvpStatus(svpState())
     fun svpState(): SvpState? = read("svpState", null, 750L) { svpState() }
     fun activeScaler(): String? = read("activeScaler", null, 750L) { activeScaler() }
     fun activeUpscaling(): Boolean? = read("activeUpscaling", null, 750L) { activeUpscaling() }
@@ -748,9 +752,6 @@ private data class MpvEngineState(
     val hdrDisplaySwitched: Boolean? = null,
     val overloadDropPercent: Double? = null,
     val renderOverloaded: Boolean = false,
-    val svpWarmingUp: Boolean = false,
-    val svpReadyCount: Int = 0,
-    val svpPreparing: Boolean = false,
     val canReduceAfterOverload: Boolean = false,
     val overloadContinueSignature: String? = null,
     val renderCheckSignature: String? = null,

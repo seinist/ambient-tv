@@ -240,16 +240,21 @@ fun DetailScreen(
             is DetailUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 BrowseFocusHoldEntry(false)
                 ReportSidebarContentReady(true)
+                val retryFocus = remember { FocusRequester() }
+                BrowseFocusContentIdentity("detail-error:${viewModel.focusScope}", restoreInitialTarget = true)
+                BrowseFocusInitialTarget("detail:retry")
                 StatePanel(
                     title = stringResource(R.string.detail_load_failed),
                     body = state.messageRes?.let { stringResource(it) } ?: state.message.ifBlank { stringResource(R.string.error_generic) },
                     actionLabel = stringResource(R.string.offline_detail_retry),
                     onAction = viewModel::retryConnection,
                     actionLoading = viewModel.connectionRetrying.collectAsState().value,
+                    actionModifier = Modifier.browseFocusTarget("detail:retry").focusRequester(retryFocus),
                 )
                 PageUtilityBar(
                     onBack = onBack,
                     onSettings = onOpenSettings,
+                    onDown = { runCatching { retryFocus.requestFocus() }.getOrDefault(false) },
                     leftNavigatesBack = false,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
@@ -393,6 +398,11 @@ internal fun LockedDetailPreview(
     BrowseFocusContentIdentity("locked-detail:${item.ratingKey}", restoreInitialTarget = true)
     BrowseFocusInitialTarget("detail:retry")
     val focus = remember(item.ratingKey) { FocusRequester() }
+    val wakeFocus = remember(item.ratingKey) { FocusRequester() }
+    val backFocus = remember(item.ratingKey) { FocusRequester() }
+    val lastAction = remember(item.ratingKey) { object { var target = focus } }
+    fun actionFocus(requester: FocusRequester): Modifier = Modifier.focusRequester(requester)
+        .onFocusChanged { if (it.isFocused) lastAction.target = requester }
     val handheld = LocalHandheldUi.current
     val active = isActiveNavigationDestination()
     val pending = com.ambient.tv.ui.navigation.LocalSidebarContentPending.current
@@ -465,10 +475,10 @@ internal fun LockedDetailPreview(
                             if (playReady) {
                                 if (playWhenReady) TvActionButton(stringResource(R.string.detail_play_when_ready_cancel),
                                     onCancelPlayWhenReady, icon = Icons.Filled.Close,
-                                    modifier = Modifier.browseFocusTarget("detail:retry").focusRequester(focus))
+                                    modifier = Modifier.browseFocusTarget("detail:retry").then(actionFocus(focus)))
                                 else TvActionButton(stringResource(R.string.detail_play_when_ready),
-                                    { onPlayWhenReady?.invoke() }, icon = Icons.Filled.PlayArrow,
-                                    modifier = Modifier.browseFocusTarget("detail:retry").focusRequester(focus))
+                                    onPlayWhenReady, icon = Icons.Filled.PlayArrow,
+                                    modifier = Modifier.browseFocusTarget("detail:retry").then(actionFocus(focus)))
                             }
                             TvActionButton(
                                 text = stringResource(when {
@@ -479,16 +489,23 @@ internal fun LockedDetailPreview(
                                 }),
                                 onClick = onRetry, loading = checking,
                                 icon = if (wake) Icons.Filled.PowerSettingsNew else Icons.Filled.Refresh,
-                                modifier = if (playReady) Modifier.browseFocusTarget("detail:wake")
-                                    else Modifier.browseFocusTarget("detail:retry").focusRequester(focus),
+                                modifier = if (playReady) Modifier.browseFocusTarget("detail:wake").then(actionFocus(wakeFocus))
+                                    else Modifier.browseFocusTarget("detail:retry").then(actionFocus(focus)),
                             )
-                            TvActionButton(stringResource(R.string.back), onBack, modifier = Modifier.browseFocusTarget("detail:back"))
+                            TvActionButton(stringResource(R.string.back), onBack, modifier = Modifier.browseFocusTarget("detail:back").then(actionFocus(backFocus)))
                         }
                     }
                 }
             }
         }
         PageUtilityBar(onBack = onBack, onSettings = onOpenSettings, requestInitialFocus = false,
+            onDown = {
+                // The network icon may be far from the reconnect card. Restore a real action,
+                // falling back to the primary action if WOL changed the available controls.
+                runCatching { lastAction.target.requestFocus() }.getOrDefault(false) ||
+                    runCatching { focus.requestFocus() }.getOrDefault(false) ||
+                    runCatching { backFocus.requestFocus() }.getOrDefault(false)
+            },
             leftNavigatesBack = false, modifier = Modifier.align(Alignment.TopCenter))
     }
 }
@@ -1194,6 +1211,7 @@ internal fun DetailContent(
             onDown = {
                 rememberFocused(null)
                 if (heroHasFocusTarget) focusContentFromUtility() else enterPrimaryPending = true
+                true // The row may need layout before the accepted request completes.
             },
             requestInitialFocus = requestUtilityFocus,
             leftNavigatesBack = false,

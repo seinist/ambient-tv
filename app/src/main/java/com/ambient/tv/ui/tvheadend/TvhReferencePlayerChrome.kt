@@ -308,8 +308,7 @@ fun BoxScope.TvhReferencePlayerChrome(
             if (source.isLive && recordingPlayback) MetaBadge(stringResource(R.string.live_recording_playback), emphasized = true)
             if (source.isLive && shifted) MetaBadge(stringResource(R.string.timeshift_behind, formatTvhChromeDuration(behindMs)), emphasized = true)
             else if (source.isLive && !recordingPlayback) MetaBadge(stringResource(R.string.tvh_live).uppercase(), emphasized = true)
-            svpBadge?.let { MetaBadge(it, emphasized = true) }
-            com.ambient.tv.ui.player.PlayerStreamBadges(mediaBadges)
+            com.ambient.tv.ui.player.PlayerStreamBadges(mediaBadges, hasVideo = onOpenVisualizer == null, svpLabel = svpBadge)
             audioBadge?.let { MetaBadge(it) }
         }
 

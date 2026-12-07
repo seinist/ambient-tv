@@ -57,12 +57,16 @@ class MoonlightAudioTrackRenderer internal constructor(
     @Volatile private var snapshot = MoonlightAudioMetrics()
     private val audioTimestamp = android.media.AudioTimestamp()
     private var timestampBacked = false
-    @Volatile private var queueReductionMs = 0
+    @Volatile private var queueAdvice = MoonlightAudioQueueAdvice()
     private val nominalBudgetMs get() = when (pacing) { "latency" -> 35; "smooth" -> 80; else -> 55 }
-    private val appliedQueueReductionMs get() = if (nativeQueuedMs >= 0) queueReductionMs else 0
+    private val appliedQueueReductionMs get() = queueAdvice.applied(audioGeneration, nativeQueuedMs)
     private val targetBudgetMs get() = (nominalBudgetMs - appliedQueueReductionMs).coerceAtLeast(25)
 
-    internal fun setQueueReduction(ms: Int) { queueReductionMs = ms.coerceIn(0, 20) }
+    // The metrics worker must not take the PCM owner's lock. Publish the exact
+    // sampled generation with its recommendation as one immutable value.
+    internal fun setQueueReduction(ms: Int, generation: Long) {
+        queueAdvice = MoonlightAudioQueueAdvice(generation, ms)
+    }
 
     override fun setup(configuration: MoonBridge.AudioConfiguration, sampleRate: Int, samplesPerFrame: Int): Int =
         lock.withLock {
@@ -242,9 +246,13 @@ class MoonlightAudioTrackRenderer internal constructor(
                         // sink-recovery path replaces the inconsistent AudioTrack.
                         lastQueueSample = now
                         timestampBacked = false
-                        queueReductionMs = 0
+                        // A discontinuous clock ends the previous evidence epoch
+                        // even if the same AudioTrack recovers on the next sample.
+                        if (invalidHeadSamples == 0) audioGeneration++
+                        queueAdvice = MoonlightAudioQueueAdvice()
                         snapshot = snapshot.copy(estimatedQueuedMs = null, nativeQueuedMs = -1,
-                            sampledAtNanos = 0L, timestampBacked = false, queueReductionMs = 0)
+                            sampledAtNanos = 0L, timestampBacked = false, queueReductionMs = 0,
+                            audioGeneration = audioGeneration)
                         lostSamples.addAndGet(length.toLong())
                         discardPending()
                         if (++invalidHeadSamples >= 2) handleWriteError(AudioTrack.ERROR_DEAD_OBJECT)
@@ -506,7 +514,7 @@ class MoonlightAudioTrackRenderer internal constructor(
         playbackAdvancing = false
         nativeQueuedMs = -1
         timestampBacked = false
-        queueReductionMs = 0
+        queueAdvice = MoonlightAudioQueueAdvice()
     }
 
     private fun publishSnapshot(t: AudioTrack, sampledAt: Long = 0L) {

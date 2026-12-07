@@ -74,10 +74,16 @@ class Media3PlaybackHandle(
     }
     private val hdrSurfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
-            if (surfaceView?.holder === holder) resetHdrFrameEvidence()
+            if (surfaceView?.holder === holder) {
+                uiVideoCounterCache.clear()
+                resetHdrFrameEvidence()
+            }
         }
         override fun surfaceDestroyed(holder: SurfaceHolder) {
-            if (surfaceView?.holder === holder) resetHdrFrameEvidence()
+            if (surfaceView?.holder === holder) {
+                uiVideoCounterCache.clear()
+                resetHdrFrameEvidence()
+            }
         }
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
     }
@@ -90,6 +96,7 @@ class Media3PlaybackHandle(
     private var released = false
     private var frameDropGeneration = 0
     private var frameDropCounters: DecoderCounters? = null
+    private val uiVideoCounterCache = Media3UiVideoCounterCache()
     private var audioSyncCounters: DecoderCounters? = null
     private val frameTimeline = Media3AudioProcessing.session(player)?.media3Frames ?: Media3FrameTimeline()
     private var frameStepCursorUs: Long? = null
@@ -98,13 +105,49 @@ class Media3PlaybackHandle(
     }
 
     /** A polling window must not bridge a short seek, pause or decoder replacement. */
-    internal fun frameDropSampleGeneration(): Int {
-        val counters = if (released) null else player.videoDecoderCounters
+    internal fun frameDropSampleGeneration(): Int =
+        syncFrameDropCounters(if (released) null else player.videoDecoderCounters)
+
+    private fun syncFrameDropCounters(counters: DecoderCounters?): Int {
         if (frameDropCounters !== counters) {
             frameDropCounters = counters
             frameDropGeneration++
+            uiVideoCounterCache.clear()
         }
         return frameDropGeneration
+    }
+
+    /** Optional UI diagnostics only. Safety checks deliberately take independent fresh reads. */
+    internal fun readUiVideoCounters(allowReuse: Boolean = true): Media3UiVideoCounterSample? {
+        if (released) return null
+        val counters = player.videoDecoderCounters
+        val generation = syncFrameDropCounters(counters)
+        if (counters == null) return null
+        return uiVideoCounterCache.read(counters, generation, SystemClock::elapsedRealtime, allowReuse) {
+            captureMedia3UiVideoCounters(counters)
+        }
+    }
+
+    internal fun sampleUiFrameDrops(): FrameDropReading {
+        if (released) return FrameDropReading(
+            realtimeMs = SystemClock.elapsedRealtime(), generation = frameDropSampleGeneration(),
+        )
+        val status = status()
+        // FPS history needs its own fresh timestamp: a 50 ms older Nerd sample could
+        // shorten a 500 ms interval below frameDropWindow's minimum.
+        val sample = readUiVideoCounters(allowReuse = false) ?: return FrameDropReading(
+            realtimeMs = SystemClock.elapsedRealtime(), generation = frameDropSampleGeneration(),
+        )
+        return FrameDropReading(
+            dropped = sample.counters.dropped.toLong(),
+            rendered = sample.counters.rendered.toLong(),
+            positionMs = status.positionMs,
+            playing = status.playing && !status.ended && status.error == null,
+            fps = player.videoFormat?.frameRate?.toDouble(),
+            speed = player.playbackParameters.speed.toDouble(),
+            realtimeMs = sample.sampledAtMs,
+            generation = sample.generation,
+        )
     }
 
     override val usesRendererScaling: Boolean
@@ -165,6 +208,8 @@ class Media3PlaybackHandle(
             hdrOutput.discontinuity()
         }
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            frameDropGeneration++
+            uiVideoCounterCache.clear()
             resetHdrFrameEvidence()
             frameStepCursorUs = null
             frameTimeline.clear()
@@ -182,6 +227,7 @@ class Media3PlaybackHandle(
             if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) resetHdrFrameEvidence()
         }
         override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            uiVideoCounterCache.clear()
             if (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) resetHdrFrameEvidence()
         }
     }
@@ -194,6 +240,7 @@ class Media3PlaybackHandle(
     internal fun attachVideoView(view: SurfaceView) {
         if (surfaceView !== view) {
             surfaceView?.holder?.removeCallback(hdrSurfaceCallback)
+            uiVideoCounterCache.clear()
             resetHdrFrameEvidence()
             surfaceView = view
             view.holder.addCallback(hdrSurfaceCallback)
@@ -204,6 +251,7 @@ class Media3PlaybackHandle(
         if (surfaceView !== view) return
         surfaceView?.holder?.removeCallback(hdrSurfaceCallback)
         surfaceView = null
+        uiVideoCounterCache.clear()
         resetHdrFrameEvidence()
         frameStepCursorUs = null
         frameTimeline.clear()
@@ -397,6 +445,9 @@ class Media3PlaybackHandle(
         }
         cleanup { detachVideoOutput() }
         released = true
+        uiVideoCounterCache.clear()
+        frameDropGeneration++
+        frameDropCounters = null
         cleanup { Media3GaplessQueue.released(player) }
         cleanup { Media3ResumePrimer.release(player) }
         cleanup { player.removeListener(conversionListener) }
@@ -435,6 +486,20 @@ class Media3PlaybackHandle(
     }
 }
 
+
+/** Copy the optional UI fields once after Media3 publishes its decoder counters. */
+internal fun captureMedia3UiVideoCounters(counters: DecoderCounters): Media3UiVideoCounters {
+    counters.ensureUpdated()
+    return Media3UiVideoCounters(
+        rendered = counters.renderedOutputBufferCount,
+        dropped = counters.droppedBufferCount,
+        skipped = counters.skippedOutputBufferCount,
+        maxConsecutiveDropped = counters.maxConsecutiveDroppedBufferCount,
+        decoderInitCount = counters.decoderInitCount,
+        processingOffsetUs = counters.totalVideoFrameProcessingOffsetUs,
+        processingOffsetCount = counters.videoFrameProcessingOffsetCount,
+    )
+}
 
 /** Media3 1.11.1 reports an internal release timeout synchronously via
  * Player.Listener.onPlayerError and then returns normally. Never infer

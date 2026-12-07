@@ -1,5 +1,9 @@
 package com.ambient.tv.ui.games
 
+import com.ambient.tv.domain.model.GameBrowseItem
+import com.ambient.tv.games.library.GameCoverFormats
+import com.ambient.tv.games.library.gameIndexLetter
+
 /** Stable item identity wins over an index, which is only a fallback after removal. */
 internal fun gameBrowseFocusIndex(size: Int, exactIndex: Int?, rememberedIndex: Int?): Int {
     if (size <= 0) return -1
@@ -29,4 +33,41 @@ internal inline fun <T> gameBrowseFocusedItem(
         return items.getOrNull(index)
     }
     return items.firstOrNull { id(it) == focusedId }
+}
+
+/** Precomputed on the catalog worker, not during the first large Compose layout. */
+class GameBrowseNavigationIndex internal constructor(
+    val ids: List<String>,
+    val positions: Map<String, Int>,
+    val alphabet: Map<Char, Int>,
+    val previewRatio: Float,
+)
+
+internal fun gameBrowseNavigationIndex(items: List<GameBrowseItem>, section: String,
+    checkpoint: () -> Unit = {}): GameBrowseNavigationIndex {
+    val ids = ArrayList<String>(items.size)
+    val positions = HashMap<String, Int>(items.size)
+    val alphabet = LinkedHashMap<Char, Int>()
+    val ratios = FloatArray(items.size)
+    items.forEachIndexed { index, game ->
+        if (index and 255 == 0) checkpoint()
+        ids += game.fileId
+        positions[game.fileId] = index
+        alphabet.putIfAbsent(gameIndexLetter(game.title), index)
+        ratios[index] = game.coverAspectRatio
+    }
+    checkpoint()
+    val ratio = if (ratios.isEmpty()) GameCoverFormats.aspectRatio(section, "") else {
+        ratios.sort()
+        ratios[ratios.size / 2]
+    }
+    checkpoint()
+    return GameBrowseNavigationIndex(ids, positions, alphabet, ratio)
+}
+
+internal fun gameBrowseMedianRatio(items: List<GameBrowseItem>, section: String): Float {
+    if (items.isEmpty()) return GameCoverFormats.aspectRatio(section, "")
+    val ratios = FloatArray(items.size) { items[it].coverAspectRatio }
+    ratios.sort()
+    return ratios[ratios.size / 2]
 }

@@ -42,10 +42,17 @@ import com.ambient.tv.ui.player.backend.MpvPlaybackController
 import com.ambient.tv.ui.player.backend.VlcPlaybackController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.ambient.tv.ui.performance.isCurrentRenderer
 import java.text.NumberFormat
 import java.util.Locale
 
 internal fun readFrameDrops(handle: PlaybackHandle?): FrameDropReading {
+    // VLC shares the watchdog's counter snapshot and avoids full audio/network metadata reads.
+    if (handle is VlcPlaybackController) return handle.sampleFrameDropReading()
+    if (handle is Media3PlaybackHandle) return handle.sampleUiFrameDrops()
     val status = handle?.status() ?: return FrameDropReading()
     val playing = status.playing && !status.ended && status.error == null
     val reading = when (handle) {
@@ -57,33 +64,9 @@ internal fun readFrameDrops(handle: PlaybackHandle?): FrameDropReading {
             estimated = true,
             speed = handle.currentSpeed().toDouble(),
         )
-        is VlcPlaybackController -> handle.runtimeStats()?.let {
-            FrameDropReading(
-                dropped = it.lostPictures?.toLong(),
-                // Some MediaTek devices never count displayed pictures with MediaCodec direct
-                // rendering; decoded pictures then stand in instead of reporting -fps.
-                rendered = (it.displayedPictures?.takeIf { n -> n > 0 } ?: it.decodedVideo)?.toLong(),
-                positionMs = status.positionMs, playing = playing && handle.frameDropSampleReady(),
-                fps = handle.targetVideoFps(it.videoFps), speed = handle.currentSpeed().toDouble(),
-            )
-        } ?: FrameDropReading()
-        is Media3PlaybackHandle -> handle.player.videoDecoderCounters?.let {
-            it.ensureUpdated()
-            FrameDropReading(
-                dropped = it.droppedBufferCount.toLong(), rendered = it.renderedOutputBufferCount.toLong(),
-                positionMs = status.positionMs, playing = playing,
-                fps = handle.player.videoFormat?.frameRate?.toDouble(),
-                speed = handle.player.playbackParameters.speed.toDouble(),
-            )
-        } ?: FrameDropReading()
         else -> FrameDropReading()
     }
-    val generation = when (handle) {
-        is Media3PlaybackHandle -> handle.frameDropSampleGeneration()
-        is VlcPlaybackController -> handle.frameDropSampleGeneration()
-        else -> handle.reopenGeneration()
-    }
-    return reading.copy(realtimeMs = android.os.SystemClock.elapsedRealtime(), generation = generation)
+    return reading.copy(realtimeMs = android.os.SystemClock.elapsedRealtime(), generation = handle.reopenGeneration())
 }
 
 /** Shared short-lived reading on the player looper, scoped to the player chrome. */
@@ -91,6 +74,8 @@ internal class SharedFrameDropSource {
     private var owner = java.lang.ref.WeakReference<PlaybackHandle>(null)
     private var sample: FrameDropReading? = null
     private var sampledAt = Long.MIN_VALUE
+    private var sessionGeneration = Long.MIN_VALUE
+    private val audio = PlaybackAudioSampleCache()
     var overlayVisible by mutableStateOf(false)
     var overlayBottomPx by mutableIntStateOf(0)
     var overlayBounds by mutableStateOf<IntRect?>(null)
@@ -98,18 +83,54 @@ internal class SharedFrameDropSource {
     fun read(handle: PlaybackHandle?): FrameDropReading {
         val now = android.os.SystemClock.elapsedRealtime()
         val cached = sample
-        val generation = when (handle) {
-            is Media3PlaybackHandle -> handle.frameDropSampleGeneration()
-            is VlcPlaybackController -> handle.frameDropSampleGeneration()
-            else -> handle?.reopenGeneration()
+        val session = BackgroundPlaybackSession.snapshot.value.generation
+        val generation = handle?.let(::diagnosticsGeneration)
+        if (handle != null && owner.get() === handle && sessionGeneration == session &&
+            cached != null && cached.generation == generation && now - sampledAt in 0L until 500L) return cached
+        val fresh = readFrameDrops(handle)
+        if (session != BackgroundPlaybackSession.snapshot.value.generation ||
+            generation != handle?.let(::diagnosticsGeneration)) {
+            sample = null
+            return FrameDropReading()
         }
-        if (handle != null && owner.get() === handle && cached != null && cached.generation == generation &&
-            now - sampledAt in 0L until 500L) return cached
-        return readFrameDrops(handle).also {
-            owner = java.lang.ref.WeakReference<PlaybackHandle>(handle)
-            sample = it
-            sampledAt = now
+        owner = java.lang.ref.WeakReference<PlaybackHandle>(handle)
+        sessionGeneration = session
+        sample = fresh
+        sampledAt = now
+        return fresh
+    }
+
+    private fun diagnosticsGeneration(handle: PlaybackHandle): Int = when (handle) {
+        is Media3PlaybackHandle -> handle.frameDropSampleGeneration()
+        is VlcPlaybackController -> handle.frameDropSampleGeneration()
+        else -> handle.reopenGeneration()
+    }
+
+    /** The codec badge and Hardware card reuse only the fields they actually requested. */
+    fun readAudio(handle: PlaybackHandle, codec: Boolean, bitrate: Boolean): PlaybackAudioSample {
+        val session = BackgroundPlaybackSession.snapshot.value.generation
+        val generation = diagnosticsGeneration(handle)
+        val result = audio.read(handle, session, generation, android.os.SystemClock.elapsedRealtime(), codec, bitrate) { needCodec, needBitrate ->
+            when (handle) {
+                is Media3PlaybackHandle -> handle.player.audioFormat.let { format ->
+                    PlaybackAudioSample(if (needCodec) format?.sampleMimeType else null,
+                        if (needBitrate) format?.bitrate?.toLong()?.takeIf { it > 0L } else null)
+                }
+                is MpvPlaybackController -> PlaybackAudioSample(
+                    if (needCodec) handle.audioCodec() else null,
+                    if (needBitrate) handle.audioBitrateBitsPerSecond() else null)
+                is VlcPlaybackController -> handle.performanceStats(audioCodec = needCodec, audioBitrate = needBitrate).let {
+                    PlaybackAudioSample(it?.audioCodec, it?.audioBitrateBitsPerSecond)
+                }
+                else -> PlaybackAudioSample()
+            }
         }
+        if (session != BackgroundPlaybackSession.snapshot.value.generation ||
+            generation != diagnosticsGeneration(handle)) {
+            audio.clear()
+            return PlaybackAudioSample()
+        }
+        return result
     }
 }
 
@@ -146,11 +167,11 @@ internal fun frameDropBarColor(dropPercent: Double?): Color {
  */
 @Composable
 internal fun PlaybackFrameDropOverlay(visible: Boolean) {
-    val playback by BackgroundPlaybackSession.snapshot.collectAsState()
+    val playback = com.ambient.tv.ui.performance.rememberPlaybackDiagnosticsScope()
     val handle = BackgroundPlaybackSession.activeHandle()
     val session = playbackProfileAudio(handle)
     val visibility = remember { MutableTransitionState(false) }
-    val supported = playback.metadata?.hasVideo == true && session?.audioOnly != true &&
+    val supported = playback.canSample && playback.hasVideo && session?.audioOnly != true &&
         (handle is MpvPlaybackController || handle is VlcPlaybackController || handle is Media3PlaybackHandle)
     // The host also exists without a playback session. Do not initialize diagnostics (or
     // resolve application preferences) in that case; retain only an already-running fade.
@@ -168,21 +189,34 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
         frameSource.overlayVisible = true
         onDispose { frameSource.overlayVisible = false; frameSource.overlayBottomPx = 0; frameSource.overlayBounds = null }
     }
-    var targetFps by remember(handle) { mutableStateOf<Double?>(null) }
-    var lastReading by remember(handle) { mutableStateOf<FrameDropReading?>(null) }
-    var smoothed by remember(handle) { mutableStateOf<FrameDropSample?>(null) }
+    var targetFps by remember(handle, playback.generation) { mutableStateOf<Double?>(null) }
+    var lastReading by remember(handle, playback.generation) { mutableStateOf<FrameDropReading?>(null) }
+    var smoothed by remember(handle, playback.generation) { mutableStateOf<FrameDropSample?>(null) }
     val interval = prefs.statisticsCardInterval("drops", 1000L)
-    val history = remember(handle, frameSource, interval) { FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, interval) }
+    val history = remember(handle, playback.generation, frameSource, interval) { FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, interval) }
     var historyVersion by remember(history) { mutableIntStateOf(0) }
-    LaunchedEffect(history) {
-        smoothed = null
-        while (isActive) {
-            val current = frameSource.read(handle)
-            lastReading = current
-            smoothed = smoothFrameDrop(smoothed, history.record(current))
-            historyVersion++
-            targetFps = current.targetFps
-            delay(interval)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(history, visibility.targetState, playback, lifecycle) {
+        if (!visibility.targetState) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // Do not infer a rate across a hidden or background interval. Keep the graph's
+            // bounded historical samples, but start a new measurement window on resume.
+            history.breakWindow()
+            val resumedAt = android.os.SystemClock.elapsedRealtime()
+            smoothed = null
+            lastReading = null
+            targetFps = null
+            while (isActive && playback.isCurrentRenderer(handle)) {
+                val current = frameSource.read(handle)
+                if (!playback.isCurrentRenderer(handle)) break
+                if (current.realtimeMs >= resumedAt) {
+                    lastReading = current
+                    smoothed = smoothFrameDrop(smoothed, history.record(current))
+                    historyVersion++
+                    targetFps = current.targetFps
+                }
+                delay(interval)
+            }
         }
     }
     // Retain the same raw bounded history even with graphs off, so enabling a graph
@@ -289,7 +323,10 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val value = if (numericUnit != null) latest?.percent?.let { (if (estimated) "≈" else "") + String.format(locale, "%.2f %s", it, numericUnit) } ?: "—"
         else if (milliseconds) latest?.percent?.let { String.format(locale, "%.1f ms", it) } ?: "—"
         else (if (estimated && latest.percent != null) "≈" else "") + formatFramePercent(latest?.percent, locale)
-    BoxWithConstraints {
+    val inheritedPlacement = LocalStatisticsGraphPagePlacement.current
+    val ownPlacement = remember { StatisticsGraphPagePlacement() }
+    val pagePlacement = inheritedPlacement ?: ownPlacement
+    BoxWithConstraints(modifier = if (inheritedPlacement == null) Modifier.then(ownPlacement) else Modifier) {
     if (maxHeight < 72.dp || maxWidth < 120.dp) {
         Text((heading ?: stringResource(R.string.player_frame_drop_history_title, (windowMs / 1000).toInt())) + " · " + value,
             color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2)
@@ -308,18 +345,10 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
         val peakForScale = if (prefs.statisticsGraphAutoScale(graphCard.key)) peak else maxOf(peak, 100.0)
         (kotlin.math.ceil(maxOf(peakForScale, minimum) / 10.0) * 10.0).coerceAtLeast(10.0)
     } else performanceGraphCeiling(peak, utilization, prefs.statisticsGraphAutoScale(graphCard.key))
-    val graphNow = remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     val hasSamples = remember(points) { points.any { it.percent != null } }
-    // No lifecycle subscription/frame clock for static graphs or compact text-only cards.
-    if (smoothScroll && hasSamples) {
-        val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-        val lifecycleState by lifecycle.currentStateFlow.collectAsState()
-        LaunchedEffect(lifecycle, lifecycleState) {
-            if (lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) while (isActive) {
-                withFrameNanos { graphNow.longValue = android.os.SystemClock.elapsedRealtime() }
-            }
-        }
-    }
+    // All eligible graphs share one draw-time frame timestamp. Static/compact graphs
+    // have no clock lease, and a paused consumer keeps its own last timestamp.
+    val graphNow = rememberStatisticsGraphFrameTime(smoothScroll && hasSamples && pagePlacement.placed.value)
     val density = LocalDensity.current
     val dashed = remember(density) { with(density) { PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())) } }
     val colors = remember(points, utilization, milliseconds, targetMs, numericUnit) {

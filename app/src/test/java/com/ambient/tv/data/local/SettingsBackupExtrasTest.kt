@@ -225,6 +225,27 @@ class SettingsBackupExtrasTest {
         assertNotEquals(source.moonlightDeviceId, target.moonlightDeviceId)
     }
 
+    @Test fun restoreRevokesOnlyChangedMoonlightPairingOwners() {
+        val changed = com.ambient.tv.moonlight.MoonlightHost("changed", "old.local", 47989)
+        val retained = com.ambient.tv.moonlight.MoonlightHost("retained", "same.local", 47989)
+        val target = configured().apply {
+            moonlightEnabled = true
+            moonlightHosts = listOf(changed, retained)
+        }
+        val trust = com.ambient.tv.moonlight.MoonlightHostTrust(memoryPreferences())
+        val changedEpoch = trust.epoch(changed.id)
+        val retainedEpoch = trust.epoch(retained.id)
+        val source = configured().apply {
+            moonlightEnabled = true
+            moonlightHosts = listOf(changed.copy(host = "new.local"), retained)
+        }
+        SettingsBackupManager(target, TokenStore(memoryPreferences(), target), null, moonlightTrust = trust)
+            .importJson(manager(source).exportJson())
+        assertEquals(source.moonlightHosts, target.moonlightHosts)
+        assertTrue(trust.epoch(changed.id) > changedEpoch)
+        assertEquals(retainedEpoch, trust.epoch(retained.id))
+    }
+
     @Test fun invalidMoonlightHostsRejectBeforeChangingSettings() {
         val target = configured().apply { moonlightEnabled = false }
         val invalid = """{"schemaVersion":85,"exportedAtEpochMs":0,

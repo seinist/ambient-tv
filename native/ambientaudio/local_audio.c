@@ -10,9 +10,9 @@
 /* One context per decoder worker. JNI callers serialize access and recreate on seek. */
 typedef struct Output {
     struct Output *next;
-    uint8_t *data;
     int size;
     int64_t pts;
+    uint8_t data[];
 } Output;
 enum { MAX_OUTPUT_BYTES = 4*1024*1024, MAX_INPUT_BYTES = 16*1024*1024, MAX_CHANNELS = 8 };
 typedef struct {
@@ -36,7 +36,7 @@ typedef struct {
 static Audio *ctx(jlong h) { return (Audio *)(intptr_t)h; }
 static void close_audio(Audio *a) {
     if (!a) return;
-    while (a->head) { Output *o=a->head; a->head=o->next; av_free(o->data); av_free(o); }
+    while (a->head) { Output *o=a->head; a->head=o->next; av_free(o); }
     avcodec_free_context(&a->decoder); avcodec_free_context(&a->encoder);
     av_frame_free(&a->decoded_frame); av_frame_free(&a->encoder_frame);
     av_packet_free(&a->input_packet); av_packet_free(&a->encoded_packet);
@@ -47,10 +47,13 @@ static void close_audio(Audio *a) {
 }
 static int enqueue(Audio *a, const uint8_t *data, int size, int64_t pts) {
     if (size <= 0 || size > MAX_OUTPUT_BYTES - a->queued_bytes) return AVERROR(ENOMEM);
-    Output *o=av_mallocz(sizeof(*o));
+    /* The payload is only copied out, never passed to a codec or resampler.
+     * One allocation owns the node and its immutable bytes; the size cap above
+     * bounds the addition on both 32- and 64-bit ABIs. */
+    Output *o=av_malloc(sizeof(*o)+(size_t)size);
     if (!o) return AVERROR(ENOMEM);
-    o->data=av_memdup(data,size);
-    if (!o->data) { av_free(o); return AVERROR(ENOMEM); }
+    o->next=NULL;
+    memcpy(o->data,data,size);
     o->size=size; o->pts=pts;
     if (a->tail) a->tail->next=o; else a->head=o;
     a->tail=o; a->queued_bytes+=size;
@@ -312,7 +315,7 @@ JNIEXPORT jint JNICALL JNI(send)(JNIEnv *env,jclass cls,jlong handle,jobject buf
 static void consume_output(Audio *a) {
     Output *o=a->head;
     a->read_pts=o->pts; a->head=o->next; if (!a->head) a->tail=NULL;
-    a->queued_bytes-=o->size; av_free(o->data); av_free(o);
+    a->queued_bytes-=o->size; av_free(o);
 }
 JNIEXPORT jint JNICALL JNI(pendingOutputSize)(JNIEnv *env,jclass cls,jlong handle) {
     Audio *a=ctx(handle);

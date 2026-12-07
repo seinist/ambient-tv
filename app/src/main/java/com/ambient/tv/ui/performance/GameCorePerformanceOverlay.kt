@@ -117,7 +117,10 @@ internal fun GameCorePerformanceControls(activationOnly: Boolean = false, inSett
 
 /** Counts completed core runs, not EGL swaps or display presents. Pause/seek/FF invalidate the window. */
 @Composable
-internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: Any, avoidBottom: Boolean = false, drawerOpen: Boolean = false) {
+internal fun BoxScope.GameCorePerformanceOverlay(
+    running: Boolean, sessionKey: Any, avoidBottom: Boolean = false, drawerOpen: Boolean = false,
+    rateBadgeRequested: Boolean = false, onRateSample: (Double?) -> Unit = {},
+) {
     val context = LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
     val mode = prefs.gameFrameDiagnosticsMode
@@ -129,25 +132,29 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val pacingRequested = prefs.statisticsCardEnabled("pacing", performance || mode in 1..2) &&
         (pacingSelection.hasMetrics || prefs.statisticsGraphMode("pacing", if (mode in 1..2) 3 else 0) != 0)
     val transportRequested = prefs.statisticsCardEnabled("transport", performance) && (transportSelection.hasMetrics || prefs.statisticsGraphMode("transport", 0) != 0)
-    if ((!gameRequested && !pacingRequested && !transportRequested) || !LocalPerformanceOsdAllowed.current) return
+    val diagnosticsRequested = (gameRequested || pacingRequested || transportRequested) && LocalPerformanceOsdAllowed.current
+    if (!diagnosticsRequested && !rateBadgeRequested) return
+    val reportRate by rememberUpdatedState(onRateSample)
+    val reportRateEnabled by rememberUpdatedState(rateBadgeRequested)
     // Only the transport card consumes this telemetry. Other requested cards need no collector.
-    val transport = if (transportRequested) GameFrameTransportTelemetry.snapshot.collectAsState().value
+    val transport = if (diagnosticsRequested && transportRequested) GameFrameTransportTelemetry.snapshot.collectAsState().value
         else GameFrameTransportTelemetry.snapshot.value
     var sample by remember(sessionKey) { mutableStateOf<GameCoreSample?>(null) }
     var audioSample by remember(sessionKey) { mutableStateOf<GameAudioSample?>(null) }
-    val collectAudio by rememberUpdatedState(gameRequested && listOf("audioFormat", "audioQueue", "audioDrops", "audioTiming").any { selection.shows(it) })
-    val collectAudioTiming by rememberUpdatedState(gameRequested && selection.shows("audioTiming"))
+    val collectAudio by rememberUpdatedState(diagnosticsRequested && gameRequested && listOf("audioFormat", "audioQueue", "audioDrops", "audioTiming").any { selection.shows(it) })
+    val collectAudioTiming by rememberUpdatedState(diagnosticsRequested && gameRequested && selection.shows("audioTiming"))
     var timing by remember(sessionKey) { mutableStateOf<CoreFrameIntervalStats?>(null) }
     val history = remember(sessionKey) { GameCoreHistory() }
     var historyVersion by remember(history) { mutableIntStateOf(0) }
     var autoVisible by remember(sessionKey) { mutableStateOf(false) }
-    val collectDetailedTiming by rememberUpdatedState(selection.shows("low") || selection.shows("p99"))
-    val interval by rememberUpdatedState(minOf(if (mode == 1) minOf(1000L, prefs.statisticsCardInterval("game")) else prefs.statisticsCardInterval("game"),
+    val collectDetailedTiming by rememberUpdatedState(diagnosticsRequested && (selection.shows("low") || selection.shows("p99")))
+    val interval by rememberUpdatedState(if (!diagnosticsRequested) 1000L else minOf(if (mode == 1) minOf(1000L, prefs.statisticsCardInterval("game")) else prefs.statisticsCardInterval("game"),
         if (transportRequested && prefs.statisticsGraphMode("transport", 0) != 0) prefs.statisticsCardInterval("transport", 1000L) else Long.MAX_VALUE))
-    LaunchedEffect(sessionKey, running, drawerOpen) {
+    LaunchedEffect(sessionKey, running, drawerOpen, diagnosticsRequested, rateBadgeRequested) {
         // Game playback is paused by its settings menu. Keep the last valid measurement
         // across the pause before opening the drawer, without polling or inventing new FPS samples during pause.
         if (running) {
+            if (reportRateEnabled) reportRate(null)
             sample = null
             audioSample = null
             timing = null
@@ -189,6 +196,11 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 val next = counter?.let { gameCoreSample(prior, it, maxOf(2500L, interval + 1000L)) }
                 previous = if (rateChanged) null else counter
                 sample = next
+                if (reportRateEnabled) reportRate(next?.fps)
+                if (!diagnosticsRequested) {
+                    delay(interval)
+                    continue
+                }
                 audioSample = if (collectAudio) runCatching {
                     gameAudioSample(LibretroDroid.getGameAudioTelemetry())
                 }.getOrNull() else null
@@ -221,7 +233,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             runBestEffort { LibretroDroid.setCorePerformanceEnabled(false) }
         }
     }
-    if (!running && !drawerOpen) return
+    if (!diagnosticsRequested || (!running && !drawerOpen)) return
     val current = sample ?: return
     val legacyGraphMode = when(mode) { 1 -> 4; 2 -> 3; else -> 0 }
     val coreGraphMode = prefs.statisticsGraphMode("game", legacyGraphMode)
@@ -319,7 +331,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         if (showGraph) {
             val graphHeight = minOf(if (windowHeightDp < 540) 48.dp else 104.dp, prefs.statisticsGraphHeight("game").dp)
             for (graph in coreGraphs) key(graph) {
-                Box(Modifier.width(cardWidth)) {
+                com.ambient.tv.ui.player.StatisticsGraphPageBox(Modifier.width(cardWidth)) {
                     val series = remember(history, historyVersion, graph) {
                         history.points(if (graph == "deficit") GameCoreGraph.DEFICIT else GameCoreGraph.INTERVAL)
                     }
@@ -389,7 +401,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             if (pacingGraph) {
                 val graphHeight = minOf(if (windowHeightDp < 540) 48.dp else 104.dp, prefs.statisticsGraphHeight("pacing").dp)
                 for (graph in pacingGraphs) key(graph) {
-                    Box(Modifier.width(width)) {
+                    com.ambient.tv.ui.player.StatisticsGraphPageBox(Modifier.width(width)) {
                         val series = remember(history, historyVersion, graph) {
                             history.points(if (graph == "late") GameCoreGraph.PACING else GameCoreGraph.WSI)
                         }

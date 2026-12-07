@@ -10,12 +10,16 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.allowRgb565
 import okio.Path.Companion.toOkioPath
 import coil3.memory.MemoryCache
+import com.ambient.tv.ui.performance.ForegroundTrimMemoryCache
+import com.ambient.tv.ui.performance.ArtworkCacheOwners
+import com.ambient.tv.ui.performance.ProcessMemoryReclaim
 import dagger.hilt.android.HiltAndroidApp
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Provider
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.di.SharedOkHttp
+import com.ambient.tv.diagnostics.StartupTrace
 import com.ambient.tv.network.MediaImageAuthInterceptor
 import com.ambient.tv.network.MediaArtworkDiskCacheInterceptor
 import com.ambient.tv.spotify.SpotifyRepository
@@ -37,8 +41,10 @@ fun backdropImageLoader(context: Context): coil3.ImageLoader =
 
 @HiltAndroidApp
 class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
-    override fun attachBaseContext(base: Context) {
+    override fun attachBaseContext(base: Context) = StartupTrace.section("startup: application attach") {
         super.attachBaseContext(UiLocaleContext.wrap(base))
+        // Providers and Hilt can construct storage clients before Application.onCreate.
+        StartupTrace.section("startup: app storage") { com.ambient.tv.data.local.AppStorage.init(base) }
     }
 
     @Inject lateinit var onlineServiceAvailability: com.ambient.tv.data.browse.OnlineServiceAvailability
@@ -52,11 +58,13 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
     @Inject lateinit var resumeConnectivityMonitor: ResumeConnectivityMonitor
     @Inject lateinit var dlnaRenderer: com.ambient.tv.renderer.DlnaRenderer
     @Inject lateinit var youTubeTvLink: com.ambient.tv.youtube.YouTubeTvLink
-    @Inject lateinit var mediaImageAuthInterceptor: MediaImageAuthInterceptor
-    @Inject lateinit var mediaArtworkDiskCacheInterceptor: MediaArtworkDiskCacheInterceptor
-    @Inject lateinit var mediaArtworkRefresh: com.ambient.tv.network.MediaArtworkRefresh
-    @Inject lateinit var mediaArtworkNetworkAccess: com.ambient.tv.network.MediaArtworkNetworkAccess
-    @Inject lateinit var mediaArtworkNetworkInterceptor: com.ambient.tv.network.MediaArtworkNetworkInterceptor
+    @Inject lateinit var mediaImageAuthInterceptor: Provider<MediaImageAuthInterceptor>
+    @Inject lateinit var mediaArtworkDiskCacheInterceptor: Provider<MediaArtworkDiskCacheInterceptor>
+    @Inject lateinit var mediaArtworkRefreshProvider: Provider<com.ambient.tv.network.MediaArtworkRefresh>
+    val mediaArtworkRefresh get() = mediaArtworkRefreshProvider.get()
+    @Inject lateinit var mediaArtworkNetworkAccessProvider: Provider<com.ambient.tv.network.MediaArtworkNetworkAccess>
+    val mediaArtworkNetworkAccess get() = mediaArtworkNetworkAccessProvider.get()
+    @Inject lateinit var mediaArtworkNetworkInterceptor: Provider<com.ambient.tv.network.MediaArtworkNetworkInterceptor>
     @Inject lateinit var performanceProfileResolver: PerformanceProfileResolver
     @Inject lateinit var gameLibraryWork: Provider<com.ambient.tv.ui.games.GameLibraryWork>
     @Inject lateinit var gamePackageUpdates: Provider<com.ambient.tv.games.GamePackageUpdates>
@@ -82,7 +90,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         OkHttpClient.Builder()
             .connectionPool(sharedConnectionPool)
             .dispatcher(sharedDispatcher)
-            .addInterceptor(mediaImageAuthInterceptor)
+            .addInterceptor(mediaImageAuthInterceptor.get())
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             // Artwork tokens stay on their server even when it redirects elsewhere.
@@ -108,13 +116,26 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
      * the shared cache, and the cards then reloaded visibly on the way back.
      */
     override fun newImageLoader(context: coil3.PlatformContext): coil3.ImageLoader =
-        buildImageLoader(com.ambient.tv.ui.performance.imageMemoryCacheBudgetBytes(systemLowRamDevice(), totalMemoryBytes(), preferences.imageCacheMb))
+        buildImageLoader(backdrop = false)
 
     val backdropImageLoader: coil3.ImageLoader by lazy {
-        buildImageLoader(com.ambient.tv.ui.performance.backdropMemoryCacheBudgetBytes(systemLowRamDevice(), totalMemoryBytes(), preferences.imageCacheMb))
+        buildImageLoader(backdrop = true)
     }
 
-    private fun buildImageLoader(memoryCacheBytes: Long): coil3.ImageLoader {
+    // Only constructed caches are reachable here. Memory callbacks and settings must
+    // not initialize Coil, disk storage, providers or the other lazy loader.
+    private val artworkCaches = ArtworkCacheOwners<ForegroundTrimMemoryCache>()
+
+    private fun newArtworkMemoryCache(backdrop: Boolean): ForegroundTrimMemoryCache =
+        artworkCaches.create(backdrop, { preferences.imageCacheMb }) { chosen ->
+            val lowRam = systemLowRamDevice()
+            val total = totalMemoryBytes()
+            val bytes = if (backdrop) com.ambient.tv.ui.performance.backdropMemoryCacheBudgetBytes(lowRam, total, chosen)
+                else com.ambient.tv.ui.performance.imageMemoryCacheBudgetBytes(lowRam, total, chosen)
+            ForegroundTrimMemoryCache(MemoryCache.Builder().maxSizeBytes(bytes).build()) { lastTrimLevel }
+        }
+
+    private fun buildImageLoader(backdrop: Boolean): coil3.ImageLoader {
         val lowRam = isLowRamDevice()
         return coil3.ImageLoader.Builder(this)
             .apply {
@@ -124,19 +145,13 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
                     decoderCoroutineContext(artworkDecoderDispatcher)
                 }
             }
-            .memoryCache {
-                com.ambient.tv.ui.performance.ForegroundTrimMemoryCache(
-                    MemoryCache.Builder()
-                        .maxSizeBytes(memoryCacheBytes)
-                        .build(),
-                ) { lastTrimLevel }
-            }
+            .memoryCache { newArtworkMemoryCache(backdrop) }
             .diskCache { imageDiskCache }
             .allowRgb565(lowRam || performanceProfileResolver.current().constrainImageDecodeSize)
             .components {
                 // Coil 3 has no built-in network loading; the shared client keeps auth headers.
-                add(mediaArtworkNetworkInterceptor)
-                add(mediaArtworkDiskCacheInterceptor)
+                add(mediaArtworkNetworkInterceptor.get())
+                add(mediaArtworkDiskCacheInterceptor.get())
                 add(OkHttpNetworkFetcherFactory(callFactory = { imageClient }))
                 add(com.ambient.tv.data.photos.FileImageKeyer())
                 add(com.ambient.tv.data.photos.FileImageFetcher.Factory { filesPhotoSource.get() })
@@ -157,23 +172,45 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
     override fun onTrimMemory(level: Int) {
         // Set before super: Application.onTrimMemory dispatches to Coil's registered callback.
         lastTrimLevel = level
-        com.ambient.tv.diagnostics.SystemConditionLog.trimMemory(level)
-        if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            Timber.i("Memory warning in foreground: level=%d, artwork cache %d/%d KiB", level,
-                (coil3.SingletonImageLoader.get(this).memoryCache?.size ?: 0L) / 1024L,
-                (coil3.SingletonImageLoader.get(this).memoryCache?.maxSize ?: 0L) / 1024L)
+        dispatchMemoryPressure(level)
+        if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN &&
+            com.ambient.tv.diagnostics.DiagnosticLog.enabled) {
+            val (cards, backdrops) = artworkCaches.snapshot()
+            Timber.i("Memory warning: level=%d, card cache %d/%d KiB, backdrop cache %d/%d KiB", level,
+                (cards?.size ?: 0L) / 1024L, (cards?.maxSize ?: 0L) / 1024L,
+                (backdrops?.size ?: 0L) / 1024L, (backdrops?.maxSize ?: 0L) / 1024L)
         }
         super.onTrimMemory(level)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        // Older devices may deliver only this callback. Release cache references,
+        // never the active painters or any native resource leases.
+        val level = android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE
+        lastTrimLevel = level
+        dispatchMemoryPressure(level)
+        val (cards, backdrops) = artworkCaches.snapshot()
+        cards?.trimToSize(0)
+        backdrops?.trimToSize(0)
+        super.onLowMemory()
+    }
+
+    private fun dispatchMemoryPressure(level: Int) {
+        com.ambient.tv.data.browse.BrowseWorkBudget.onMemoryTrim(level)
+        ProcessMemoryReclaim.registry.onTrim(level)
+        com.ambient.tv.diagnostics.SystemConditionLog.trimMemory(level)
     }
 
     /** Applies the card memory chosen in Settings (0 = automatic) to both running loaders. */
     fun applyImageCacheMb(chosenMb: Int) {
         val lowRam = systemLowRamDevice()
         val total = totalMemoryBytes()
-        (coil3.SingletonImageLoader.get(this).memoryCache as? com.ambient.tv.ui.performance.ForegroundTrimMemoryCache)
-            ?.resize(com.ambient.tv.ui.performance.imageMemoryCacheBudgetBytes(lowRam, total, chosenMb))
-        (backdropImageLoader.memoryCache as? com.ambient.tv.ui.performance.ForegroundTrimMemoryCache)
-            ?.resize(com.ambient.tv.ui.performance.backdropMemoryCacheBudgetBytes(lowRam, total, chosenMb))
+        artworkCaches.resizeExisting(chosenMb) { cache, backdrop ->
+            val bytes = if (backdrop) com.ambient.tv.ui.performance.backdropMemoryCacheBudgetBytes(lowRam, total, chosenMb)
+                else com.ambient.tv.ui.performance.imageMemoryCacheBudgetBytes(lowRam, total, chosenMb)
+            cache.resize(bytes)
+        }
     }
 
     /** Automatic card budget of this device, shown next to the choices in Settings. */
@@ -191,24 +228,35 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
     /** Decode format and effects only; the cache budgets above do not follow this classification. */
     private fun isLowRamDevice(): Boolean = systemLowRamDevice() || performanceProfileResolver.isLowEndDevice()
 
-    override fun onCreate() {
-        super.onCreate()
-        // Resolve the data folder (internal or external drive) and move/adopt the data before
-        // anything opens a database or the image cache.
-        com.ambient.tv.data.local.AppStorage.init(this)
+    override fun onCreate() = StartupTrace.section("startup: application create") {
+        StartupTrace.section("startup: application injection") { super.onCreate() }
         com.ambient.tv.data.local.StorageVolumeWatcher.register(this)
+        com.ambient.tv.ui.player.PlayerOutputRecovery.install()
         // Clean private abandoned two-pass media after process death. The
         // directory lock prevents another live process losing its source.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-            runBestEffort { com.ambient.tv.ui.player.backend.HdrSceneStorage.initialize(java.io.File(noBackupFilesDir, "hdr-scene")) }
+            // A device that has never used two-pass HDR has no abandoned snapshots.
+            // First actual use initializes and locks the same directory on demand.
+            val directory = java.io.File(noBackupFilesDir, "hdr-scene")
+            if (directory.isDirectory) runBestEffort {
+                com.ambient.tv.ui.player.backend.HdrSceneStorage.initialize(directory)
+            }
         }
         if (BuildConfig.DEBUG || BuildConfig.LOGCAT_DIAGNOSTICS) {
             Timber.plant(Timber.DebugTree())
         }
         // Optional file log for release builds; plants its own Timber tree (Settings → Diagnostics).
         com.ambient.tv.diagnostics.DiagnosticLog.init(this, preferences.diagnosticLogEnabled)
-        // Main-thread hangs (e.g. while a game stops) are logged with the main thread's stack.
-        com.ambient.tv.diagnostics.MainThreadStallWatchdog.start()
+        // Storage resolves in attachBaseContext, before any tree exists; report its outcome now.
+        com.ambient.tv.data.local.AppStorage.drainStartupNotes().forEach { (priority, message) ->
+            Timber.tag("storage").log(priority, "%s", message)
+        }
+        // Heavy picture processing that stalled the previous process is reset before anything plays.
+        com.ambient.tv.ui.player.PlaybackProcessingGuard.announceReset(com.ambient.tv.ui.player.PlaybackProcessingGuard.recoverAfterCrash(this, preferences))
+        // One thermal listener feeds optional-work admission even with logging disabled.
+        com.ambient.tv.diagnostics.SystemConditionLog.start(
+            this, com.ambient.tv.data.browse.BrowseWorkBudget::onThermalStatus,
+        )
         // Device benchmarking from adb; registered only in LOGCAT_DIAGNOSTICS builds.
         com.ambient.tv.diagnostics.DiagnosticImageReceiver.register(this)
         // Written into a crash report; engine and source only, never URLs or titles.
@@ -234,12 +282,23 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         }
         onlineServiceAvailability.start()
         resumeConnectivityMonitor.start()
-        if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable) moonlightPreloader.get().start()
+        if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable) {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                // Do not construct the trust/catalog/artwork provider graph for an unused
+                // feature. Late enable, pairing and settings restore use the same gate.
+                startConfiguredProvider(
+                    configurationChanges = preferences.moonlightConfigurationChanges(),
+                    configured = { preferences.hasMoonlightHosts },
+                    start = { moonlightPreloader.get().start() },
+                )
+            }
+        }
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             awaitStartupGuideAdmission(
                 configurationChanges = preferences.tvheadendConfigurationChanges(),
                 configured = { preferences.isTvheadendConfigured },
                 idle = com.ambient.tv.data.browse.BrowseWorkBudget::idle,
+                awaitIdle = { com.ambient.tv.data.browse.BrowseWorkBudget.awaitIdleOr() },
             )
             tvheadendGuideRepository.get().startGuideSync()
         }
@@ -266,7 +325,9 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             kotlinx.coroutines.delay(45_000)
             try {
-                gamePackageUpdates.get().check()?.let { com.ambient.tv.notifications.notifyGamePackageUpdates(it) }
+                gamePackageUpdates.get().checkWhenIdle()?.let { com.ambient.tv.notifications.notifyGamePackageUpdates(it) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 Timber.w(error, "Game package update check failed")
             }

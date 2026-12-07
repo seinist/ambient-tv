@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <libavutil/rational.h>
 #include <libavutil/buffer.h>
 #include <libavutil/version.h>
@@ -27,9 +28,13 @@
 #define SVP_MPV_RESIDENT 0
 #endif
 
-struct opts { double fps, source; int preset, backend, threads, artifacts, scene, algo, block, overlap, pel, search, hwresident; int hdr_pass; char *hdr_plan,*hdr_cache,*hdr_key; };
+struct opts { double fps, source; int preset, backend, threads, artifacts, scene, algo, block, overlap, pel, search, hwresident; int hdr_pass, seamless; char *hdr_plan,*hdr_cache,*hdr_key; };
 struct priv {
     struct opts *opts; SvpApi api; AmbientSvp *engine;
+    /* seamless=2: the engine runs on its own thread behind this pipeline (then engine is NULL). */
+    AmbientSvpPipe *pipe;
+    /* The pipeline is finishing its queued pictures before the ordinary path takes over. */
+    bool pipe_retiring;
     AmbientSvpPrepare *preparation;
     struct mp_image *reference; uint8_t *buffer; size_t bytes;
     struct mp_image_pool *output_pool;
@@ -37,6 +42,7 @@ struct priv {
     unsigned output_pool_count;
 #if SVP_MPV_RESIDENT
     struct svp_vk_mpv *vk;
+    struct svp_vk_prepare *vk_preparation;
     struct svp_fel_schedule fel;
     bool vk_disabled;
 #endif
@@ -48,11 +54,40 @@ struct priv {
     SvpRetry retry;
     /* Resident generated-frame count at the last reset; "settled" counts from here. */
     uint64_t settle_base;
+    /* seamless=1: the pending CPU preparation was started without warm-up originals. */
+    bool prep_cold;
+    /* seamless=1: monotonic start of the current hold (0: none) and its expiry. */
+    int64_t hold_since; bool hold_expired;
+    /* seamless: still on the first picture since creation or a seek. Only there the player
+     * waits for video; a later rebuild (new geometry, recovery) must not freeze playback. */
+    bool restart_open, restart_seen; double restart_pts;
 };
 enum { PASS_NONE, PASS_FORMAT, PASS_UNAVAILABLE, PASS_TIMING, PASS_ERROR, PASS_STARTING };
 
 __attribute__((visibility("default"))) int mpv_ambient_svp_abi(void);
 int mpv_ambient_svp_abi(void) { return AMBIENTSVP_ABI; }
+/* Marker: this filter understands seamless=1 (libambientmpv reports "mpv-svp-seamless"). */
+__attribute__((visibility("default"))) extern const int ambient_mpv_svp_seamless;
+const int ambient_mpv_svp_seamless = 1;
+
+/*
+ * seamless=1 hides the engine start instead of presenting originals next to it. While the
+ * engine is being built the first picture after a start or seek is put back unread, so the
+ * player keeps waiting for video (no audio runs ahead, nothing plays at the source cadence)
+ * and the engine then interpolates from that very picture. The wait is polled in short
+ * slices on the filter thread and bounded: after SVP_HOLD_MAX_NS the old behaviour
+ * (originals pass through until the engine is ready) takes over, so a slow or failing
+ * preparation can never stall playback. The caller attaches the filter only at a restart
+ * point (before the first picture or followed by an exact seek).
+ */
+#define SVP_HOLD_MAX_NS INT64_C(2500000000)
+#define SVP_HOLD_SLICE_NS 4000000L
+static int64_t svp_mono_ns(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC, &t)) return 0;
+    return (int64_t)t.tv_sec * INT64_C(1000000000) + t.tv_nsec;
+}
+static void svp_hold_end(struct priv *p) { p->hold_since = 0; }
 
 /* Lifetime count of frames the resident path generated; 0 without it. */
 static uint64_t svp_generated_frames(struct priv *p) {
@@ -66,10 +101,13 @@ static void reset(struct mp_filter *f) {
     struct priv *p = f->priv;
     p->settle_base = svp_generated_frames(p);
 #if SVP_MPV_RESIDENT
+    svp_vk_cancel_prepare(&p->vk_preparation);
     svp_vk_reset_history(p->vk);
     svp_fel_reset(&p->fel);
 #endif
     svp_cancel_preparation(&p->api, &p->preparation);
+    if (p->pipe) p->api.pipe_destroy(p->pipe);
+    p->pipe = NULL; p->pipe_retiring = false;
     if (p->engine) p->api.destroy(p->engine);
     p->engine = NULL; mp_image_unrefp(&p->reference);
     free(p->buffer); p->buffer = NULL; p->bytes = 0;
@@ -84,13 +122,36 @@ static void reset(struct mp_filter *f) {
 static void seek_reset(struct mp_filter *f) {
     struct priv *p = f->priv;
     p->settle_base = svp_generated_frames(p);
+    p->hold_since = 0; p->hold_expired = false;
+    p->restart_open = true; p->restart_seen = false;
 #if SVP_MPV_RESIDENT
     svp_vk_reset_history(p->vk);
     svp_fel_reset(&p->fel);
     p->vk_disabled = false;
 #endif
+    // Setup owns no decoder pictures. A seek invalidates copied CPU
+    // history, not compatible shader/device resources. The next picture
+    // still checks geometry and device identity before claiming the job.
+    bool preparing = p->preparation != NULL;
+#if SVP_MPV_RESIDENT
+    preparing = preparing || p->vk_preparation != NULL;
+#endif
     AmbientSvpStats stats = {0};
-    if (p->engine && !p->bypass && p->api.enabled()
+    if (preparing && !p->engine && !p->bypass && p->api.lib && p->api.enabled()) {
+        if (p->preparation && p->api.prepare_start_warm) {
+            if (p->api.prepare_discontinuity) p->api.prepare_discontinuity(p->preparation);
+            else svp_cancel_preparation(&p->api, &p->preparation);
+        }
+        mp_image_unrefp(&p->reference);
+        p->eof = false;
+        p->passthrough = PASS_STARTING;
+    } else if (p->pipe && !p->bypass && p->api.enabled()
+        && !p->api.pipe_stats(p->pipe, &stats, &(int){0}) && !stats.bypass_reason
+        && !p->api.pipe_reset(p->pipe)) {
+        mp_image_unrefp(&p->reference);
+        p->eof = false;
+        p->passthrough = PASS_NONE;
+    } else if (p->engine && !p->bypass && p->api.enabled()
         && !p->api.stats(p->engine, &stats) && !stats.bypass_reason
         && !p->api.reset(p->engine)) {
         mp_image_unrefp(&p->reference);
@@ -243,8 +304,107 @@ static bool receive(struct mp_filter *f) {
     mp_pin_in_write(f->ppins[1], MAKE_FRAME(MP_FRAME_VIDEO, out));
     return true;
 }
+static void svp_pipe_wake(void *filter) { mp_filter_wakeup(filter); }
+/* The pipeline failed: release it and pass originals through until the next reset. */
+static void pipe_failed(struct mp_filter *f) {
+    struct priv *p = f->priv;
+    reset(f); p->bypass = true; p->passthrough = PASS_ERROR;
+    MP_WARN(f, "SVP pipeline failed; passing through until reset\n");
+}
+/*
+ * seamless=2, host path. Finished pictures are taken from the pipeline when the player
+ * wants one; source pictures are handed over whenever the pipeline has room, also ahead of
+ * demand, so the worker builds a small reserve. The worker wakes this filter for every
+ * result and every consumed input, so returning without progress never stalls.
+ */
+static void process_pipe(struct mp_filter *f) {
+    struct priv *p = f->priv;
+    if (mp_pin_in_needs_data(f->ppins[1])) {
+        int next = p->api.pipe_peek(p->pipe);
+        if (next < 0) { pipe_failed(f); mp_filter_internal_mark_progress(f); return; }
+        if (next == 2) {
+            int64_t ignored; int original;
+            p->api.pipe_take(p->pipe, NULL, visit_output, &ignored, &original);
+            if (p->eof) { p->eof = false; mp_pin_in_write(f->ppins[1], MP_EOF_FRAME); return; }
+            if (p->pipe_retiring) reset(f);
+            mp_filter_internal_mark_progress(f); return;
+        }
+        if (next == 1 && p->reference) {
+            struct mp_image *out = output_image(p);
+            if (!out) { pipe_failed(f); mp_filter_internal_mark_progress(f); return; }
+            struct svp_output_context dst = {out, false};
+            int64_t pts; int original = 0;
+            if (p->api.pipe_take(p->pipe, &dst, visit_output, &pts, &original) != 1 || !dst.filled) {
+                talloc_free(out); pipe_failed(f); mp_filter_internal_mark_progress(f); return;
+            }
+            mp_image_copy_attributes(out, p->reference);
+            out->pts = pts / 1000000.0;
+            out->pkt_duration = 1.0 / (original ? p->opts->source : p->opts->fps);
+            mp_pin_in_write(f->ppins[1], MAKE_FRAME(MP_FRAME_VIDEO, out));
+        }
+    }
+    // After the end of the stream nothing more is read until the drain marker arrived.
+    if (p->eof || p->pipe_retiring || !p->api.pipe_room(p->pipe)) return;
+    struct mp_frame frame = mp_pin_out_read(f->ppins[0]);
+    if (!frame.type) return;
+    if (frame.type == MP_FRAME_EOF) {
+        if (p->api.pipe_drain(p->pipe)) { pipe_failed(f); mp_pin_out_unread(f->ppins[0], frame); }
+        else p->eof = true;
+        mp_filter_internal_mark_progress(f); return;
+    }
+    struct mp_image *img = frame.type == MP_FRAME_VIDEO ? frame.data : NULL;
+    if (!img || img->w != p->width || img->h != p->height || !supported(img) || !p->api.enabled()) {
+        // Another format, a non-video frame or the gate closed: finish what the pipeline
+        // still holds in order, then let the ordinary path decide about this frame.
+        mp_pin_out_unread(f->ppins[0], frame);
+        if (p->api.pipe_drain(p->pipe)) pipe_failed(f);
+        else p->pipe_retiring = true;
+        mp_filter_internal_mark_progress(f); return;
+    }
+    int r = p->api.pipe_push_fill(p->pipe, llround(img->pts * 1000000.0), img, fill_input);
+    if (r == -2) { mp_pin_out_unread(f->ppins[0], frame); return; }
+    if (r != 0) { mp_pin_out_unread(f->ppins[0], frame); pipe_failed(f); mp_filter_internal_mark_progress(f); return; }
+    mp_image_unrefp(&p->reference); p->reference = img;
+    mp_filter_internal_mark_progress(f);
+}
+/* True: the picture was put back and the filter runs again shortly. False: not holding
+ * (option off, or the bound was reached) and the caller presents the original as before. */
+static bool svp_hold(struct mp_filter *f, struct mp_frame frame) {
+    struct priv *p = f->priv;
+    if (!p->opts->seamless || p->hold_expired || !p->restart_open) return false;
+    int64_t now = svp_mono_ns();
+    if (!now) { p->hold_expired = true; return false; }
+    if (!p->hold_since) p->hold_since = now;
+    if (now - p->hold_since > SVP_HOLD_MAX_NS) {
+        p->hold_expired = true; p->hold_since = 0;
+        MP_WARN(f, "SVP seamless start exceeded its bound; presenting originals until ready\n");
+        return false;
+    }
+    p->passthrough = PASS_STARTING;
+    mp_pin_out_unread(f->ppins[0], frame);
+    nanosleep(&(struct timespec){0, SVP_HOLD_SLICE_NS}, NULL);
+    mp_filter_internal_mark_progress(f);
+    return true;
+}
+/* CPU engine preparation. seamless=1 starts it without warm-up originals, because none are
+ * presented while it runs; a started job keeps its kind until it is claimed or cancelled. */
+static int prepare_cpu(struct priv *p, const AmbientSvpConfig *cfg, struct mp_image *img) {
+    if (!p->preparation)
+        p->prep_cold = p->opts->seamless && !p->hold_expired && p->api.prepare_start && p->api.prepare_poll;
+    if (!p->prep_cold)
+        return svp_prepare_engine(&p->api, cfg, &p->preparation, &p->engine,
+            llround(img->pts * 1000000.0), img, fill_input);
+    if (!p->preparation) {
+        int rc = p->api.prepare_start(cfg, &p->preparation);
+        if (rc <= 0) return rc;
+    }
+    int rc = p->api.prepare_poll(p->preparation, &p->engine);
+    if (rc != 0) svp_cancel_preparation(&p->api, &p->preparation);
+    return rc;
+}
 static void process(struct mp_filter *f) {
     struct priv *p = f->priv;
+    if (p->pipe) { process_pipe(f); return; }
     if (!mp_pin_in_needs_data(f->ppins[1])) return;
 #if SVP_MPV_RESIDENT
     if(p->api.lib && !p->api.enabled() && p->fel.previous){
@@ -310,14 +470,23 @@ static void process(struct mp_filter *f) {
         p->eof = true; mp_filter_internal_mark_progress(f); return;
     }
     if (frame.type != MP_FRAME_VIDEO) {
-        if (frame.type == MP_FRAME_EOF) svp_cancel_preparation(&p->api, &p->preparation);
+        if (frame.type == MP_FRAME_EOF) {
+            svp_cancel_preparation(&p->api, &p->preparation);
+#if SVP_MPV_RESIDENT
+            svp_vk_cancel_prepare(&p->vk_preparation);
+#endif
+        }
         mp_pin_in_write(f->ppins[1], frame); return;
     }
     struct mp_image *img = frame.data;
+    // A held picture is read again with the same timestamp; any other one ends the restart.
+    if (!p->restart_seen) { p->restart_seen = true; p->restart_pts = img->pts; }
+    else if (img->pts != p->restart_pts) p->restart_open = false;
 #if SVP_MPV_RESIDENT
     if(p->opts->hwresident&&!p->bypass&&p->api.lib&&p->api.enabled()&&
         svp_fel_eligible(img)&&!(p->vk&&p->vk->previous)){
         if(p->engine || p->preparation)reset(f);
+        svp_vk_cancel_prepare(&p->vk_preparation);
         AmbientSvpQuality quality={.preset=p->opts->preset,.block=p->opts->block,.overlap=p->opts->overlap,
             .pel=p->opts->pel,.search=p->opts->search,.artifacts=p->opts->artifacts,.scene=p->opts->scene,
             .algorithm=p->opts->algo};
@@ -357,7 +526,20 @@ static void process(struct mp_filter *f) {
             AmbientSvpQuality quality={.preset=p->opts->preset,.block=p->opts->block,.overlap=p->opts->overlap,
                 .pel=p->opts->pel,.search=p->opts->search,.artifacts=p->opts->artifacts,.scene=p->opts->scene,
                 .algorithm=p->opts->algo};
-            p->vk=svp_vk_new_admitted(p->api.lib,img,resident_mode,p->opts->source,p->opts->fps,&quality);
+            // The explicit HDR analysis pass must capture every source frame.
+            // Ordinary playback can keep presenting originals while setup runs.
+            if(p->opts->hdr_pass) {
+                p->vk=svp_vk_new_admitted(p->api.lib,img,resident_mode,p->opts->source,p->opts->fps,&quality);
+            } else {
+                int prepared=svp_vk_prepare_admitted(&p->vk_preparation,&p->vk,p->api.lib,img,
+                    resident_mode,p->opts->source,p->opts->fps,&quality);
+                if(prepared==0){
+                    if(svp_hold(f,frame))return;
+                    p->passthrough=PASS_STARTING;
+                    mp_pin_in_write(f->ppins[1],frame);return;
+                }
+                svp_hold_end(p);
+            }
             if(p->vk&&p->opts->hdr_pass&&!svp_vk_scene_open(p->vk,p->api.lib,img,&quality,p->opts->hdr_pass,
                 p->opts->hdr_plan,p->opts->hdr_cache,p->opts->hdr_key)){
                 svp_vk_scene_signal_abort(p->opts->hdr_cache);
@@ -376,6 +558,7 @@ static void process(struct mp_filter *f) {
         p->vk_disabled = true;
         MP_WARN(f, "SVP native Vulkan path unavailable; using existing transfer/passthrough\n");
     }
+    svp_vk_cancel_prepare(&p->vk_preparation);
     if (p->vk && p->vk->previous) {
         // Preserve the last source frame at a transition/failure. Put the
         // new frame back so the existing path can handle it next time.
@@ -422,11 +605,13 @@ static void process(struct mp_filter *f) {
         AmbientSvpConfig cfg = {AMBIENTSVP_ABI, img->w, img->h, src.num, src.den, dst.num, dst.den,
             p->opts->preset, p->opts->backend, p->opts->threads, p->opts->artifacts, p->opts->scene, p->opts->algo, p->opts->block, p->opts->overlap, p->opts->pel, p->opts->search};
         p->width = img->w; p->height = img->h; p->bytes = (size_t)img->w * img->h * 3 / 2;
-        int prepared = svp_prepare_engine(&p->api, &cfg, &p->preparation, &p->engine);
+        int prepared = prepare_cpu(p, &cfg, img);
         if (prepared == 0) {
+            if (svp_hold(f, frame)) return;
             p->passthrough = PASS_STARTING;
             mp_pin_in_write(f->ppins[1], frame); return;
         }
+        svp_hold_end(p);
         const bool legacy_buffer = !p->api.push_fill || !p->api.receive_visit;
         p->buffer = p->engine && legacy_buffer ? malloc(p->bytes) : NULL;
         if (!p->engine || (legacy_buffer && !p->buffer)) {
@@ -436,6 +621,17 @@ static void process(struct mp_filter *f) {
         }
         p->passthrough = PASS_NONE;
         MP_INFO(f, "Open-SVPFlow %dx%d %.6f -> %.6f\n", img->w, img->h, p->opts->source, p->opts->fps);
+        if (p->opts->seamless == 2 && !p->opts->hwresident && p->api.pipe_wrap) {
+            p->pipe = p->api.pipe_wrap(&p->engine, svp_pipe_wake, f);
+            if (p->pipe) {
+                // The worker owns the engine now; this picture is its first input.
+                free(p->buffer); p->buffer = NULL;
+                MP_INFO(f, "SVP pipelined on its own thread\n");
+                mp_pin_out_unread(f->ppins[0], frame);
+                mp_filter_internal_mark_progress(f); return;
+            }
+            if (!p->engine) { pipe_failed(f); mp_pin_in_write(f->ppins[1], frame); return; }
+        }
     }
     int64_t pts = llround(img->pts * 1000000.0);
     int r;
@@ -445,7 +641,13 @@ static void process(struct mp_filter *f) {
         r = p->api.push(p->engine, p->buffer, p->bytes, pts);
     }
     if (r == -3) {
-        reset(f); svp_retry_gap(&p->retry); p->passthrough = PASS_TIMING;
+        // A PTS gap invalidates history, not compatible shader/device resources.
+        AmbientSvpStats stats = {0};
+        if (!p->api.stats(p->engine,&stats) && !stats.bypass_reason && !p->api.reset(p->engine)) {
+            mp_image_unrefp(&p->reference);
+            p->eof = false;
+        } else reset(f);
+        svp_retry_gap(&p->retry); p->passthrough = PASS_TIMING;
         MP_WARN(f, "SVP timing gap #%d; passing through for %d frames, then retrying\n", p->retry.gaps, p->retry.cooldown);
         mp_pin_in_write(f->ppins[1], frame); return;
     }
@@ -455,6 +657,7 @@ static void process(struct mp_filter *f) {
         mp_pin_in_write(f->ppins[1], frame); return;
     }
     svp_retry_frame_ok(&p->retry);
+    p->passthrough = PASS_NONE;
     mp_image_unrefp(&p->reference); p->reference = img;
     mp_filter_internal_mark_progress(f);
 }
@@ -462,7 +665,9 @@ static bool command(struct mp_filter *f, struct mp_filter_command *cmd) {
     struct priv *p = f->priv;
     if (cmd->type != MP_FILTER_COMMAND_GET_META) return false;
     struct mp_tags *tags = talloc_zero(NULL, struct mp_tags);
-    AmbientSvpStats s = {0}; if (p->engine) p->api.stats(p->engine, &s);
+    AmbientSvpStats s = {0}; int pipe_settled = 0;
+    if (p->pipe) p->api.pipe_stats(p->pipe, &s, &pipe_settled);
+    else if (p->engine) p->api.stats(p->engine, &s);
     bool resident = false;
 #if SVP_MPV_RESIDENT
     resident = (p->vk && p->vk->previous && !p->vk_disabled) || p->fel.previous;
@@ -484,7 +689,7 @@ static bool command(struct mp_filter *f, struct mp_filter_command *cmd) {
     }
 #endif
     /* bypass: engine reason only (1 overload, 2 gate, 3 engine error); passthrough: adapter reason. */
-    mp_tags_set_str(tags, "bypass", talloc_asprintf(tags, "%u", p->engine ? s.bypass_reason : 0u));
+    mp_tags_set_str(tags, "bypass", talloc_asprintf(tags, "%u", p->engine || p->pipe ? s.bypass_reason : 0u));
     mp_tags_set_str(tags, "passthrough", talloc_asprintf(tags, "%d", p->passthrough));
     /* settled: interpolation runs warm since start/seek. The engine decides on its own budget;
      * the resident path once two output-seconds were generated. 0 for engines without it. */
@@ -494,6 +699,8 @@ static bool command(struct mp_filter *f, struct mp_filter_command *cmd) {
             uint64_t generated = svp_generated_frames(p);
             settled = generated >= p->settle_base && p->opts->fps > 0
                 && generated - p->settle_base >= (uint64_t)(2.0 * p->opts->fps);
+        } else if (p->pipe) {
+            settled = pipe_settled == 1;
         } else if (p->engine && p->api.settled) {
             settled = p->api.settled(p->engine) == 1;
         }
@@ -513,6 +720,7 @@ static struct mp_filter *create(struct mp_filter *parent, void *options) {
     struct priv *p = f->priv; p->opts = talloc_steal(p, options); svp_load(&p->api);
     p->output_pool = mp_image_pool_new(p);
     p->download_pool = mp_image_pool_new(p);
+    p->restart_open = true;
     mp_filter_add_pin(f, MP_PIN_IN, "in"); mp_filter_add_pin(f, MP_PIN_OUT, "out"); return f;
 }
 #define OPT_BASE_STRUCT struct opts
@@ -529,6 +737,7 @@ static const m_option_t options[] = {
     {"search", OPT_INT(search), M_RANGE(0, 3)},
     {"hwresident", OPT_INT(hwresident), M_RANGE(0, 1)},
     {"hdr-pass", OPT_INT(hdr_pass), M_RANGE(0, 2)},
+    {"seamless", OPT_INT(seamless), M_RANGE(0, 2)},
     {"hdr-plan", OPT_STRING(hdr_plan)}, {"hdr-cache", OPT_STRING(hdr_cache)}, {"hdr-key", OPT_STRING(hdr_key)},
     {0}
 };

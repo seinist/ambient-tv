@@ -14,11 +14,9 @@ internal fun BrowseScrollBudget(state: ScrollableState) {
     LaunchedEffect(state) {
         snapshotFlow { state.isScrollInProgress }.collectLatest { scrolling ->
             if (scrolling) {
-                BrowseWorkBudget.scrolling.incrementAndGet()
-                BrowseWorkBudget.interact()
+                BrowseWorkBudget.beginScroll()
                 try { awaitCancellation() } finally {
-                    BrowseWorkBudget.scrolling.decrementAndGet()
-                    BrowseWorkBudget.interact()
+                    BrowseWorkBudget.endScroll()
                 }
             }
         }

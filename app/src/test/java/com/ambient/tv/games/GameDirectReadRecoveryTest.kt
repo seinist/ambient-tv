@@ -97,6 +97,49 @@ class GameDirectReadRecoveryTest {
         cache.release(b)
     }
 
+    @Test fun lookupProbeNeverRekeysStoredEntriesAndPreservesLru() {
+        for (limit in 1..16) {
+            val cache = GameDirectReadCache(4096, limit)
+            val buffers = IdentityHashMap<ByteArray, Boolean>()
+            val owner = Any()
+            val other = Any()
+            val media = Media(buffers, 4096, 1, 32L * 4096)
+            val second = Media(buffers, 4096, 51, 32L * 4096)
+            val out = ByteArray(64)
+            fun read(key: Any, source: Media, offset: Long) {
+                check(cache.read(key, source, source.size, offset, out, out.size) == out.size)
+                check(out.indices.all { out[it] == source.expected(offset + it) })
+            }
+            repeat(limit) { read(owner, media, it * 4096L) }
+            val initial = media.calls
+            // Alternate hits across all keys while mutating the reusable probe.
+            repeat(12) {
+                for (i in 0 until limit) read(owner, media, i * 4096L + 17)
+            }
+            check(media.calls == initial)
+            read(owner, media, 0)
+            read(other, second, 0)
+            val before = media.calls
+            if (limit > 1) {
+                read(owner, media, 0)
+                check(media.calls == before)
+                // The original second-oldest window, not the refreshed first, was evicted.
+                read(owner, media, 4096)
+                check(media.calls == before + 1)
+            } else {
+                read(owner, media, 0)
+                check(media.calls == before + 1)
+            }
+            cache.release(owner)
+            media.generation++
+            read(owner, media, 0)
+            check(media.calls == before + 2)
+            cache.release(owner)
+            cache.release(other)
+            check(buffers.size <= limit + 2) // release may retire and replace buffers
+        }
+    }
+
     @Test fun tailAtLongMaxAndZeroLengthKeepTheBoundedReadContract() {
         val media = Media(IdentityHashMap(), 777, 3, Long.MAX_VALUE)
         val windows = GameReadWindows(media, 4096, 2)

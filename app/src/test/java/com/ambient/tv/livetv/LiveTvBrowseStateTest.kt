@@ -36,6 +36,26 @@ class LiveTvBrowseStateTest {
         assertSame(changed, state.dashboard)
     }
 
+    @Test fun completeGuideRetiresOldHomeEvidenceButNotANewerPublication() {
+        val state = LiveTvBrowseState()
+        fun event(id: String) = LiveTvProgramme(id, "channel", "Channel", id,
+            startEpochSeconds = 100L, stopEpochSeconds = 200L)
+        val old = event("old")
+        val newer = event("new")
+        state.rememberNowEvents(listOf(old))
+        val before = state.homeNowRevision
+        assertSame(old, state.programmePair("channel", 150).first)
+        state.update(dashboard(), LiveTvCapabilities(), completeGuideHomeRevision = before)
+        assertNull(state.programmePair("channel", 150).first)
+        state.rememberNowEvents(listOf(old))
+        val started = state.homeNowRevision
+        state.rememberNowEvents(listOf(newer))
+        state.update(dashboard(), LiveTvCapabilities(), completeGuideHomeRevision = started)
+        assertSame(newer, state.programmePair("channel", 150).first)
+        state.update(dashboard(listOf("EPG: stored fallback")), LiveTvCapabilities(), savedView = true)
+        assertSame(newer, state.programmePair("channel", 150).first)
+    }
+
     @Test fun sourceStatesAndChannelScrollPositionsStayIndependent() {
         val first = LiveTvBrowseState()
         val second = LiveTvBrowseState()

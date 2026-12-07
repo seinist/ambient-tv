@@ -237,11 +237,20 @@ class LiveTvReminderStore @Inject constructor(@ApplicationContext private val co
         return saved
     }
 
-    private companion object {
-        const val KEY = "reminders"
-        val lock = Any()
-        val shared = MutableStateFlow<List<LiveTvReminder>>(emptyList())
-        val sharedHomeVisible = MutableStateFlow(true)
+    internal companion object {
+        private const val KEY = "reminders"
+        private val lock = Any()
+        private val shared = MutableStateFlow<List<LiveTvReminder>>(emptyList())
+        private val sharedHomeVisible = MutableStateFlow(true)
+
+        /** Settings backup: whether the reminders row shows on Home. */
+        fun homeVisible(context: Context): Boolean =
+            context.getSharedPreferences("live_tv_reminders", Context.MODE_PRIVATE).getBoolean("home_visible", true)
+
+        fun restoreHomeVisible(context: Context, visible: Boolean) {
+            context.getSharedPreferences("live_tv_reminders", Context.MODE_PRIVATE).edit().putBoolean("home_visible", visible).apply()
+            sharedHomeVisible.value = visible
+        }
     }
 }
 

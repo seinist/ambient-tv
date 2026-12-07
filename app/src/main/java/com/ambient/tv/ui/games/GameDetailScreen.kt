@@ -135,6 +135,7 @@ fun GameDetailScreen(
                 title = stringResource(R.string.game_detail_title),
                 body = state.error ?: stringResource(R.string.game_detail_missing),
                 actionLabel = stringResource(R.string.back), onAction = onBack,
+                actionModifier = Modifier.focusRequester(primaryFocus),
                 modifier = Modifier.fillMaxSize())
             else -> {
                 val game = state.game!!
@@ -206,7 +207,7 @@ fun GameDetailScreen(
             onBack = onBack,
             // The game's gear opens the library's metadata settings.
             onSettings = { settingsOpen = true },
-            onDown = if (state.game != null) ({ runBestEffort { primaryFocus.requestFocus() } }) else null,
+            onDown = if (!state.loading) ({ runCatching { primaryFocus.requestFocus() }.getOrDefault(false) }) else null,
             leftNavigatesBack = false,
             modifier = Modifier.align(Alignment.TopCenter),
         )

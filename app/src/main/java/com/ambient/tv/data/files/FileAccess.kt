@@ -56,23 +56,25 @@ class FileAccess @Inject constructor(
     private val sftp = SftpAccess()
 
     /**
-     * The caller prepares the source once, then owns an independent SMB2/3 or NFSv3 lease.
+     * The caller prepares the source once, then owns an independent SMB2/3 or NFSv3/v4 lease.
      * Other protocols preserve the existing Files transport and security checks.
      */
-    fun gameScanSession(source: FileSource): GameScanFileSession {
+    fun gameScanSession(source: FileSource): GameScanFileSession = gameScanSession(source, null)
+
+    internal fun gameScanSession(source: FileSource, nfsOwner: NfsScanSocketOwner?): GameScanFileSession {
         store.withCurrentSource(source) { Unit }
         val smbLease = if (source.kind == "smb" && source.smbVersion == 2)
             smb2.ScanSession(source, store.password(source)) else null
         val nfsLease = try {
             if (source.kind == "nfs" && source.nfsVersion == 3)
-                nfs.ScanSession(source) else null
+                nfs.ScanSession(source, nfsOwner) else null
         } catch (error: Throwable) {
             smbLease?.close()
             throw error
         }
         val nfs4Lease = try {
             if (source.kind == "nfs" && source.nfsVersion == 4)
-                nfs.v4ScanSession(source) else null
+                nfs.v4ScanSession(source, nfsOwner) else null
         } catch (error: Throwable) {
             try { smbLease?.close() } finally { nfsLease?.close() }
             throw error
@@ -85,7 +87,9 @@ class FileAccess @Inject constructor(
                 store.withCurrentSource(source) { Unit }
                 val result = when {
                     smbLease != null -> observedIO(source) { smbLease.list(path, limit, accept) }
-                    else -> this@FileAccess.list(source, path, limit, accept)
+                    nfsLease != null -> observedIO(source) { nfsLease.list(path, limit, accept) }
+                    nfs4Lease != null -> observedIO(source) { nfs4Lease.list(path, limit, accept) }
+                    else -> return this@FileAccess.list(source, path, limit, accept)
                 }
                 return result.copy(entries = result.entries.sortedWith(
                     compareBy<FileEntry> { !it.directory }

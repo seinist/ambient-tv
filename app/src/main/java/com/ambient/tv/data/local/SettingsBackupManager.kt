@@ -371,6 +371,9 @@ class SettingsBackupManager @Inject constructor(
                 preferences.gameLibraryFolders.filter { it.sourceId in ids },
                 preferences.gameLibraryOverrides.filter { it.sourceId in ids })
         }
+        val (moonlightEnabled, moonlightHosts, moonlightHostProfiles) = synchronized(preferences.moonlightHostLock) {
+            Triple(preferences.moonlightEnabled, preferences.moonlightHosts, preferences.moonlightHostProfiles)
+        }
         val backup = SettingsBackup(
             trailersEnabled = preferences.trailersEnabled,
             trailerLanguage = preferences.trailerLanguage,
@@ -683,6 +686,10 @@ class SettingsBackupManager @Inject constructor(
                     viewTransitionStyleKey = preferences.viewTransitionStyleKey,
                     mousePointerHideSeconds = preferences.mousePointerHideSeconds,
                     liveTvReminderAutoSwitch = context?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.autoSwitch(it) },
+                    youtubeReminderAutoSwitch = context?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.autoSwitch(it, youtube = true) },
+                    youtubeReminderLeadMinutes = context?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.leadMinutes(it, youtube = true) },
+                    liveTvRemindersOnHome = context?.let { com.ambient.tv.livetv.LiveTvReminderStore.homeVisible(it) },
+                    playbackBookmarks = runCatching { com.ambient.tv.ui.player.PlaybackBookmarks.backupJson(preferences.playbackBookmarksJson) }.getOrNull(),
                     autoUpdateCheck = context?.let { com.ambient.tv.update.AppUpdater.automaticUpdatesEnabled(it) },
                     projectmFavorites = context?.let { com.ambient.tv.ui.common.projectm.ProjectMFavorites(it).all().toSortedSet() },
                     keyBindings = preferences.keyBindings,
@@ -712,15 +719,18 @@ class SettingsBackupManager @Inject constructor(
                     rommEnabled = preferences.rommEnabled,
                     rommServerUrl = preferences.rommServerUrl.takeIf(String::isNotBlank),
                     rommUsername = preferences.rommUsername.takeIf(String::isNotBlank),
-                    moonlightEnabled = preferences.moonlightEnabled,
-                    moonlightHosts = preferences.moonlightHosts,
-                    moonlightHostProfiles = preferences.moonlightHostProfiles,
+                    moonlightEnabled = moonlightEnabled,
+                    moonlightHosts = moonlightHosts,
+                    moonlightHostProfiles = moonlightHostProfiles,
                     serverNames = preferences.serverNames,
                     networkIconMode = preferences.networkIconMode,
                     wolRetryCounts = preferences.wolRetryCounts,
                 ),
-                credentials = if (includeCredentials) tokenStore.exportGameMetadataCredentials()?.let {
-                    CredentialSettingsExtras(gameMetadata = it)
+                credentials = if (includeCredentials) {
+                    val gameMetadata = tokenStore.exportGameMetadataCredentials()
+                    // Built-in keys of a private build never leave the device.
+                    val fanart = tokenStore.fanartApiKey?.takeIf { it.isNotBlank() && BuiltInKeys.fanartApiKey == null }
+                    if (gameMetadata != null || fanart != null) CredentialSettingsExtras(gameMetadata = gameMetadata, fanartApiKey = fanart) else null
                 } else null,
             ),
         )
@@ -740,6 +750,9 @@ class SettingsBackupManager @Inject constructor(
         }
         backup.fileSources.filter { it.kind in com.ambient.tv.data.files.FileKinds.ALL }.forEach { it.validated() }
         backup.extras?.portable?.moonlightStreamProfile?.validated()
+        backup.extras?.portable?.playbackBookmarks?.let { require(it.length <= 256 * 1024) { "Bookmarks too large" } }
+        backup.extras?.portable?.youtubeReminderLeadMinutes?.let { require(it in 0..15) }
+        backup.extras?.credentials?.fanartApiKey?.let { require(it.length in 1..256) }
         backup.extras?.connections?.moonlightHostProfiles?.let { profiles ->
             require(profiles.size <= 16 && profiles.keys.all { com.ambient.tv.moonlight.validMoonlightHostId(it) })
             profiles.values.forEach { it.validated() }
@@ -828,10 +841,8 @@ class SettingsBackupManager @Inject constructor(
         val dlnaServers = backup.dlnaServers.map { it.validated() }.distinctBy { it.udn }.take(30)
         synchronized(preferences.fileSourceLock) {
             val previous = preferences.fileSources.associateBy { it.id }
-            fun sameAccount(source: com.ambient.tv.data.files.FileSource) = previous[source.id]?.let { old ->
-                old.kind == source.kind && old.host.equals(source.host, ignoreCase = true) &&
-                    old.port == source.port && old.share == source.share && old.username == source.username
-            } == true
+            fun sameAccount(source: com.ambient.tv.data.files.FileSource) =
+                previous[source.id]?.sameCredentialIdentity(source) == true
             // Keep a local password/key only for the very same share and account when the backup has none.
             val keptIds = fileSources.filter { source ->
                 source.usesPassword && backup.smbPasswords[source.id] == null && sameAccount(source)
@@ -839,8 +850,11 @@ class SettingsBackupManager @Inject constructor(
             val keptKeyIds = fileSources.filter { source ->
                 source.kind == com.ambient.tv.data.files.FileKinds.SFTP && backup.sshKeys[source.id] == null && sameAccount(source)
             }.map { it.id }.toSet()
-            previous.keys.filterNot { it in keptIds }.forEach { tokenStore.setSmbPassword(it, null) }
-            previous.keys.filterNot { it in keptKeyIds }.forEach { tokenStore.setSshKey(it, null) }
+            // New IDs can still have orphaned local secrets from an interrupted older import.
+            // Only a confirmed previous identity is eligible for implicit credential reuse.
+            val affectedIds = previous.keys + fileSources.map { it.id }
+            affectedIds.filterNot { it in keptIds }.forEach { tokenStore.setSmbPassword(it, null) }
+            affectedIds.filterNot { it in keptKeyIds }.forEach { tokenStore.setSshKey(it, null) }
             preferences.fileSources = fileSources
             // Restore the entire source-linked game graph inside the same source lock.
             // A concurrent source edit cannot redirect incoming paths to a different share
@@ -1235,6 +1249,9 @@ class SettingsBackupManager @Inject constructor(
             }
         }
         backup.extras?.credentials?.gameMetadata?.let(tokenStore::importGameMetadataCredentials)
+        backup.extras?.credentials?.fanartApiKey?.takeIf { it.isNotBlank() && BuiltInKeys.fanartApiKey == null }?.let {
+            tokenStore.fanartApiKey = it.trim().take(256)
+        }
     }
 
     private fun applyExtras(extras: SettingsBackupExtras?) {
@@ -1321,8 +1338,17 @@ class SettingsBackupManager @Inject constructor(
             }
             context?.let { appContext ->
                 settings.liveTvReminderAutoSwitch?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.setAutoSwitch(appContext, it) }
+                settings.youtubeReminderAutoSwitch?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.setAutoSwitch(appContext, it, youtube = true) }
+                settings.youtubeReminderLeadMinutes?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.setLeadMinutes(appContext, it, youtube = true) }
+                settings.liveTvRemindersOnHome?.let { com.ambient.tv.livetv.LiveTvReminderStore.restoreHomeVisible(appContext, it) }
                 settings.autoUpdateCheck?.let { com.ambient.tv.update.AppUpdater.restoreAutomaticUpdates(appContext, it) }
                 settings.projectmFavorites?.let { com.ambient.tv.ui.common.projectm.ProjectMFavorites(appContext).replace(it) }
+            }
+        }
+        extras?.portable?.playbackBookmarks?.let { raw ->
+            runCatching { com.ambient.tv.ui.player.PlaybackBookmarks.backupJson(raw) }.getOrNull()?.let {
+                preferences.playbackBookmarksJson = it
+                com.ambient.tv.ui.player.PlaybackBookmarks.markChanged()
             }
         }
         extras?.device?.let { settings ->
@@ -1340,40 +1366,50 @@ class SettingsBackupManager @Inject constructor(
         extras?.connections?.networkIconMode?.let { preferences.networkIconMode = it }
         extras?.connections?.wolRetryCounts?.let { preferences.wolRetryCounts = it }
         extras?.connections?.let { connections ->
-            connections.rommServerUrl?.let { url ->
-                // A sign-in belongs to its server: another address needs this device to sign in again.
-                if (!com.ambient.tv.romm.RommKeys.sameAddress(url, preferences.rommServerUrl)) preferences.rommAuthMode = ""
-                preferences.rommServerUrl = url
+            val rommIdentityChanged = synchronized(preferences.rommIdentityLock) {
+                if (connections.rommServerUrl != null || connections.rommUsername != null) {
+                    com.ambient.tv.romm.initializeRommLegacyNamespace(preferences, tokenStore)
+                }
+                val endpointChanged = connections.rommServerUrl?.let {
+                    !com.ambient.tv.romm.RommKeys.sameAddress(it, preferences.rommServerUrl)
+                } == true
+                val accountChanged = connections.rommUsername?.let { it.trim() != preferences.rommUsername } == true
+                val enabledChanged = connections.rommEnabled?.let { it != preferences.rommEnabled } == true
+                // Clear the credential's admission before replacing either identity field.
+                if (endpointChanged || accountChanged) preferences.rommAuthMode = ""
+                connections.rommServerUrl?.let { preferences.rommServerUrl = it }
+                connections.rommUsername?.let { preferences.rommUsername = it }
+                connections.rommEnabled?.let { preferences.rommEnabled = it }
+                endpointChanged || accountChanged || enabledChanged
             }
-            connections.rommUsername?.let { name ->
-                // ... and to its account: another user's name would file this account's data under theirs.
-                if (!name.equals(preferences.rommUsername, ignoreCase = true)) preferences.rommAuthMode = ""
-                preferences.rommUsername = name
-            }
-            connections.rommEnabled?.let { preferences.rommEnabled = it }
-            connections.moonlightHosts?.let { profiles ->
-                val restored = profiles.map { it.validated() }.distinctBy { it.host to it.port }.take(16)
-                val old = preferences.moonlightHosts.associateBy { it.id }
-                val next = restored.associateBy { it.id }
-                // Never carry trust across a removed, newly restored or redirected host ID.
-                (old.keys + next.keys).forEach { id ->
-                    val before = old[id]
-                    val after = next[id]
-                    if (before == null || after == null || before.host != after.host || before.port != after.port) {
-                        moonlightTrust?.clear(id)
-                        moonlightStore?.clearHost(id)
+            if (rommIdentityChanged) preferences.notifyRommIdentityChanged()
+            // A pairing may be in flight while an imported host ID is redirected.
+            // Retire its trust epoch and replace its profile under one admission lock.
+            synchronized(preferences.moonlightHostLock) {
+                connections.moonlightHosts?.let { profiles ->
+                    val restored = profiles.map { it.validated() }.distinctBy { it.host to it.port }.take(16)
+                    val old = preferences.moonlightHosts.associateBy { it.id }
+                    val next = restored.associateBy { it.id }
+                    // Never carry trust across a removed, newly restored or redirected host ID.
+                    (old.keys + next.keys).forEach { id ->
+                        val before = old[id]
+                        val after = next[id]
+                        if (before == null || after == null || before.host != after.host || before.port != after.port) {
+                            moonlightTrust?.clear(id)
+                            moonlightStore?.clearHost(id)
+                        }
                     }
+                    val retainedProfiles = preferences.moonlightHostProfiles.filterKeys { id ->
+                        val before = old[id]
+                        val after = next[id]
+                        before != null && after != null && before.host == after.host && before.port == after.port
+                    }
+                    preferences.moonlightHosts = restored
+                    preferences.moonlightHostProfiles = retainedProfiles
                 }
-                val retainedProfiles = preferences.moonlightHostProfiles.filterKeys { id ->
-                    val before = old[id]
-                    val after = next[id]
-                    before != null && after != null && before.host == after.host && before.port == after.port
-                }
-                preferences.moonlightHosts = restored
-                preferences.moonlightHostProfiles = retainedProfiles
+                connections.moonlightHostProfiles?.let { preferences.moonlightHostProfiles = it }
+                connections.moonlightEnabled?.let { preferences.moonlightEnabled = it }
             }
-            connections.moonlightHostProfiles?.let { preferences.moonlightHostProfiles = it }
-            connections.moonlightEnabled?.let { preferences.moonlightEnabled = it }
         }
     }
 

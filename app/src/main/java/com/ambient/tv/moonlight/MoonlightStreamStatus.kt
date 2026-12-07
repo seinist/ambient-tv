@@ -90,7 +90,7 @@ data class MoonlightStreamMetrics(
     val rttMs: Int? = null, val rttVarianceMs: Int? = null,
     val outputFps: Double = 0.0,
     val presentedFps: Double = 0.0,
-    val pendingVideoFrames: Int = 0,
+    val pendingVideoFrames: Int = -1, // Unknown until a successful native queue sample.
     val networkPoor: Boolean = false,
     val inputDispatchP95Ms: Int? = null,
     val pendingInputs: Int = 0,

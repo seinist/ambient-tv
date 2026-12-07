@@ -56,7 +56,6 @@ import com.ambient.tv.ui.common.rowColumnFocusWrapRight
 import com.ambient.tv.ui.common.containRowFocusExit
 import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.player.LocalVisibleBackgroundVideo
-import com.ambient.tv.util.runBestEffort
 
 /** Titled horizontal strip below the detail hero. */
 @Composable
@@ -211,6 +210,7 @@ fun YouTubeDetailScreen(
                 body = state.error,
                 actionLabel = stringResource(R.string.home_retry),
                 onAction = viewModel::load,
+                actionModifier = Modifier.focusRequester(primaryFocusRequester),
                 modifier = Modifier.fillMaxSize(),
             )
             else -> {
@@ -328,7 +328,8 @@ fun YouTubeDetailScreen(
         PageUtilityBar(
             onBack = onBack,
             onSettings = onOpenSettings,
-            onDown = if (!state.loading && state.metadata != null && !state.offline) ({ runBestEffort { primaryFocusRequester.requestFocus() } }) else null,
+            onDown = if (!state.loading && (state.metadata == null || !state.offline))
+                ({ runCatching { primaryFocusRequester.requestFocus() }.getOrDefault(false) }) else null,
             requestInitialFocus = state.loading || (state.metadata != null && state.offline),
             leftNavigatesBack = false,
             modifier = Modifier.align(Alignment.TopCenter),

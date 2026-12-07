@@ -205,7 +205,7 @@ class RowColumnFocus(initialMemory: Map<String, String> = emptyMap()) {
             activeTarget?.coordinates?.isAttached == false && activeRow == request.rowKey &&
             activeItem == request.sourceItemKey && focusGeneration == request.focusGeneration
         val sourceDisposedByScroll = afterScroll && activeTarget == null && focused == null &&
-            focusedRow == request.rowKey && memory[request.rowKey] == request.sourceItemKey &&
+            focusedRow == request.rowKey && rememberedItem(request.rowKey) == request.sourceItemKey &&
             focusGeneration == request.focusGeneration + 1
         if (!onSource && !sourceDetachedByScroll && !sourceDisposedByScroll) return null
         val handle = handles[request.rowKey]?.takeIf { it === request.rowHandle } ?: return null

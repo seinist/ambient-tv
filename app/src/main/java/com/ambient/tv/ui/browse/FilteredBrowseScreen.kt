@@ -88,6 +88,8 @@ import com.ambient.tv.ui.common.pageHeaderTop
 import com.ambient.tv.ui.common.rememberFilterFocusState
 import com.ambient.tv.ui.common.SkeletonTile
 import com.ambient.tv.ui.common.skeletonPulseAlpha
+import com.ambient.tv.ui.common.artworkSkeletonPlate
+import com.ambient.tv.ui.common.skeletonLayerAlpha
 import com.ambient.tv.ui.common.StatePanel
 import com.ambient.tv.ui.common.TvChip
 import com.ambient.tv.ui.common.sortDirectionOptions
@@ -221,7 +223,6 @@ fun FilteredBrowseScreen(
                             icon = Icons.Filled.Refresh,
                             iconOnly = true,
                             loading = refreshing || state is FilteredBrowseUiState.Loading,
-                            loadingOnlyAfterClick = true,
                             onClick = { filterFocusState.keepControls(); if (contentUnconfirmed) retrySource(); viewModel.refresh() },
                         )
                         if (loaded != null) ViewOptionsChip(
@@ -383,7 +384,7 @@ private fun FilteredBrowseLoadingList() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.width(166.dp).aspectRatio(16f / 9f).clip(shape)
-                    .then(Modifier.skeletonPulseAlpha(pulse)).background(fill, shape))
+                    .artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) })
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.fillMaxWidth(.65f).height(18.dp).skeletonPulseAlpha(pulse).background(fill, shape))
                     Box(Modifier.fillMaxWidth(.36f).height(12.dp).skeletonPulseAlpha(pulse).background(fill, shape))

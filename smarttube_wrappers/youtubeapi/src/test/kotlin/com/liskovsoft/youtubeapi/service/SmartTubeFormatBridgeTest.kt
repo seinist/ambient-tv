@@ -35,6 +35,38 @@ class SmartTubeFormatBridgeTest {
         }
     }
 
+    @Test fun successfulScanPromotesItsClientButInvalidatedScanCannotPromote() {
+        val type = FormatInfoWrapper::class.java
+        val clientFields = listOf("mActualClient", "mNextClient").map { type.getDeclaredField(it).apply { isAccessible = true } }
+        val previous = clientFields.map { it.get(null) }
+        val data = MediaServiceData.instance()
+        val stored = data.clientType
+        val generation = type.getDeclaredField("formatGeneration").apply { isAccessible = true }.get(null) as AtomicLong
+        val clients = type.getDeclaredField("CLIENT_LIST").apply { isAccessible = true }.get(null) as Array<*>
+        val samsung = clients.filterIsInstance<Pair<*, *>>().first { it.first == AppClient.TV_SAMSUNG }
+        val tv = clients.filterIsInstance<Pair<*, *>>().first { it.first == AppClient.TV }
+        val promote = type.getDeclaredMethod("persistRecentTypeIfNeeded", Pair::class.java,
+            MediaItemFormatInfo::class.java, Long::class.javaPrimitiveType).apply { isAccessible = true }
+        val playable = Proxy.newProxyInstance(MediaItemFormatInfo::class.java.classLoader, arrayOf(MediaItemFormatInfo::class.java)) { _, method, _ ->
+            when (method.name) { "isUnplayable" -> false; else -> null }
+        }
+        try {
+            clientFields.forEach { it.set(null, tv) }
+            val old = generation.get()
+            promote.invoke(FormatInfoWrapper, samsung, playable, old)
+            assertEquals(AppClient.TV_SAMSUNG, FormatInfoWrapper.getActualClient())
+            manager.invalidateFormatCache()
+            promote.invoke(FormatInfoWrapper, tv, playable, old)
+            assertEquals(AppClient.TV_SAMSUNG, FormatInfoWrapper.getActualClient())
+            promote.invoke(FormatInfoWrapper, tv, playable, generation.get())
+            assertEquals(AppClient.TV, FormatInfoWrapper.getActualClient())
+        } finally {
+            data.clientType = stored
+            clientFields.zip(previous).forEach { (field, value) -> field.set(null, value) }
+            manager.invalidateFormatCache()
+        }
+    }
+
     @Test fun invalidationDropsTheCachedFormatAndRejectsAnInFlightWrite() {
         val type = FormatInfoWrapper::class.java
         val generation = type.getDeclaredField("formatGeneration").apply { isAccessible = true }.get(null) as AtomicLong

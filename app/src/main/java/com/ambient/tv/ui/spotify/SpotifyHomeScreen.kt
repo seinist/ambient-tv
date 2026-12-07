@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.ambient.tv.ui.common.artworkSkeletonPlate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -171,7 +172,6 @@ fun SpotifyHomeScreen(
             TvChip(stringResource(R.string.action_now_playing), modifier = Modifier.focusRequester(nowPlayingFocusRequester), icon = Icons.Default.PlayArrow, iconOnly = true, onClick = onNowPlaying)
             TvChip(stringResource(R.string.action_reload), icon = Icons.Filled.Refresh,
                 iconOnly = true, loading = state.loading || state.refreshing,
-                loadingOnlyAfterClick = true,
                 enabled = state.webAuthorized && !state.authBusy,
                 onClick = { initialContentFocusPending = false; viewModel.reload() })
         }) {
@@ -301,10 +301,11 @@ private fun spotifyFocusId(item: SpotifyBrowseItem): String = "${item.type}:${it
 
 @Composable
 private fun SpotifyHomeSkeleton() {
+    val pulse = com.ambient.tv.ui.common.rememberSkeletonPulseOrNull()
     LazyVerticalGrid(columns = GridCells.Adaptive(deviceDp(190.dp, 144.dp)), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         items(12) {
             Column(Modifier.width(deviceDp(190.dp, 160.dp)).padding(10.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.62f)))
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).artworkSkeletonPlate { com.ambient.tv.ui.common.skeletonLayerAlpha(pulse?.value) })
                 Box(Modifier.fillMaxWidth(.76f).height(14.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.55f), RoundedCornerShape(999.dp)))
                 // SpotifyTile has no separate 44 dp action button: that old fake button made
                 // every placeholder noticeably taller than the tile after its first load.

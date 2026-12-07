@@ -21,17 +21,20 @@ const TIMESTAMP_QUERIES:u32=3+2*MAX_PHASES as u32;
 /// every 10 s on Android; never read back before the pair's fence signaled.
 mod gpu_timing{
     use std::time::{Duration,Instant};
+    const REPORT_LIMIT:u32=360;
     #[derive(Default)]
     pub(super) struct Acc{pairs:u32,frames:u32,motion:f64,quality:f64,synthesis:f64,max_pair:f64,since:Option<Instant>,reports:u32}
     impl Acc{
+        pub(super) fn finished(&self)->bool{self.reports>=REPORT_LIMIT}
         /// Stage durations in milliseconds for one retired pair.
         pub(super) fn record(&mut self,motion:f64,quality:f64,synthesis:f64,frames:u32)->Option<String>{
+            if self.finished(){return None;}
             let now=Instant::now();
             let since=*self.since.get_or_insert(now);
             self.pairs+=1;self.frames+=frames;self.motion+=motion;self.quality+=quality;self.synthesis+=synthesis;
             self.max_pair=self.max_pair.max(motion+quality+synthesis);
             let elapsed=now.duration_since(since);
-            if elapsed<Duration::from_secs(10)||self.reports>=360{return None;}
+            if elapsed<Duration::from_secs(10){return None;}
             let pairs=f64::from(self.pairs);
             let busy=(self.motion+self.quality+self.synthesis)/elapsed.as_secs_f64();
             let line=format!("SVP GPU timing over {:.1} s: {} pairs, {} synthesized frames; motion={:.2} quality={:.2} ms/pair, \
@@ -47,6 +50,17 @@ mod gpu_timing{
         crate::mediacodec_reader::log_timing(line);
         #[cfg(not(target_os="android"))]
         let _=line;
+    }
+    #[test]
+    fn exhausted_report_budget_does_not_accumulate(){
+        let mut a=Acc{reports:REPORT_LIMIT-1,..Acc::default()};
+        a.since=Some(Instant::now()-Duration::from_secs(11));
+        assert!(a.record(1.0,2.0,3.0,2).is_some());
+        assert!(a.finished());
+        let since=a.since;
+        for _ in 0..10000{assert!(a.record(1.0,2.0,3.0,u32::MAX).is_none());}
+        assert_eq!((a.pairs,a.frames,a.motion,a.quality,a.synthesis),(0,0,0.0,0.0,0.0));
+        assert_eq!(a.since,since);
     }
     #[test]
     fn reports_averages_once_per_interval(){
@@ -579,16 +593,17 @@ fn timestamp_config(instance:&ash::Instance,physical:vk::PhysicalDevice,limits:&
 struct DiskPipelineCache{device:ash::Device,cache:vk::PipelineCache,key:String,loaded:Vec<u8>}
 impl DiskPipelineCache{
     const SLOT:&'static str="resident";
-    fn open(instance:&ash::Instance,physical:vk::PhysicalDevice,device:&ash::Device)->Self{
-        let p=unsafe{instance.get_physical_device_properties(physical)};
+    fn driver_key(p:&vk::PhysicalDeviceProperties)->String{
         let uuid:String=p.pipeline_cache_uuid.iter().map(|b|format!("{b:02x}")).collect();
-        let key=format!("resident:{:08x}:{:08x}:{:08x}:{uuid}",p.vendor_id,p.device_id,p.driver_version);
-        let loaded=crate::pipeline_cache::load_slot(Self::SLOT,&key).unwrap_or_default();
+        format!("resident:{:08x}:{:08x}:{:08x}:{uuid}",p.vendor_id,p.device_id,p.driver_version)
+    }
+    fn open(device:&ash::Device,key:&str)->Self{
+        let loaded=crate::pipeline_cache::load_slot(Self::SLOT,key).unwrap_or_default();
         let create=|data:&[u8]|unsafe{device.create_pipeline_cache(&vk::PipelineCacheCreateInfo::default().initial_data(data),None)};
         // Optional acceleration: a rejected blob or a failed cache never blocks compilation.
         let cache=create(&loaded).or_else(|_|if loaded.is_empty(){Err(vk::Result::ERROR_UNKNOWN)}else{create(&[])})
             .unwrap_or(vk::PipelineCache::null());
-        Self{device:device.clone(),cache,key,loaded}
+        Self{device:device.clone(),cache,key:key.to_owned(),loaded}
     }
     fn handle(&self)->vk::PipelineCache{self.cache}
     /// Write back only when the driver added binaries (first run, new driver).
@@ -602,10 +617,20 @@ impl DiskPipelineCache{
 impl Drop for DiskPipelineCache{
     fn drop(&mut self){unsafe{self.device.destroy_pipeline_cache(self.cache,None);}}
 }
+#[cfg(test)]
+#[test]
+fn resident_pipeline_cache_key_preserves_driver_identity(){
+    let mut p=vk::PhysicalDeviceProperties::default();
+    p.vendor_id=0x13b5;p.device_id=0x1234;p.driver_version=0x12345678;
+    p.pipeline_cache_uuid=[0xab;16];
+    let key=DiskPipelineCache::driver_key(&p);
+    assert_eq!(key,"resident:000013b5:00001234:12345678:abababababababababababababababab");
+    p.vendor_id+=1;assert_ne!(DiskPipelineCache::driver_key(&p),key);p.vendor_id-=1;
+    p.device_id+=1;assert_ne!(DiskPipelineCache::driver_key(&p),key);p.device_id-=1;
+    p.driver_version+=1;assert_ne!(DiskPipelineCache::driver_key(&p),key);p.driver_version-=1;
+    p.pipeline_cache_uuid[15]^=1;assert_ne!(DiskPipelineCache::driver_key(&p),key);
+}
 impl Pipeline{
-    fn new(device:&ash::Device,types:&[vk::DescriptorType],words:&[u32],entry:&std::ffi::CStr)->Result<Self>{
-        Self::new_cached(device,vk::PipelineCache::null(),types,words,entry)
-    }
     fn new_cached(device:&ash::Device,cache:vk::PipelineCache,types:&[vk::DescriptorType],words:&[u32],entry:&std::ffi::CStr)->Result<Self>{
         let mut p=Self{device:device.clone(),set:vk::DescriptorSetLayout::null(),
             layout:vk::PipelineLayout::null(),pipeline:vk::Pipeline::null()};
@@ -666,6 +691,41 @@ impl Pipeline{
 struct PairResources{
     device:ash::Device,pool:vk::DescriptorPool,field:vk::Buffer,
     memory:vk::DeviceMemory,sets:Vec<vk::DescriptorSet>,queries:vk::QueryPool,
+}
+impl PairResources {
+    fn new(c:&Core)->Result<Self>{
+        let mut resources=Self{device:c.device.clone(),pool:vk::DescriptorPool::null(),
+            field:vk::Buffer::null(),memory:vk::DeviceMemory::null(),sets:Vec::new(),queries:vk::QueryPool::null()};
+        // Optional diagnostics: a pool that cannot be created disables timing for this pair.
+        if c.timestamps.is_some()&&!c.timing_finished.load(Ordering::Acquire){
+            resources.queries=unsafe{c.device.create_query_pool(&vk::QueryPoolCreateInfo::default()
+                .query_type(vk::QueryType::TIMESTAMP).query_count(TIMESTAMP_QUERIES),None)}.unwrap_or(vk::QueryPool::null());
+        }
+        let d=&c.device;
+        unsafe{
+            resources.field=d.create_buffer(&vk::BufferCreateInfo::default().size(c.field_size)
+                .usage(vk::BufferUsageFlags::STORAGE_BUFFER|vk::BufferUsageFlags::TRANSFER_SRC|vk::BufferUsageFlags::TRANSFER_DST).sharing_mode(vk::SharingMode::EXCLUSIVE),None).map_err(err)?;
+            let req=d.get_buffer_memory_requirements(resources.field);
+            let memory_type=c.memory.required(req.memory_type_bits,vk::MemoryPropertyFlags::DEVICE_LOCAL)
+                .ok_or("no device-local motion field memory")?;
+            resources.memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
+                .memory_type_index(memory_type),None).map_err(err)?;
+            d.bind_buffer_memory(resources.field,resources.memory,0).map_err(err)?;
+            let extra=u32::from(c.quality.is_some());
+            let pool_sizes=[
+                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(2+6*MAX_PHASES as u32+6*extra),
+                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1+MAX_PHASES as u32+extra),
+                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_IMAGE).descriptor_count(MAX_PHASES as u32*raw_planes(c.mode) as u32),
+            ];
+            resources.pool=d.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1+MAX_PHASES as u32+extra)
+                .pool_sizes(&pool_sizes),None).map_err(err)?;
+            let mut layouts=[c.synthesis.set;MAX_PHASES+2];layouts[0]=c.motion.set;
+            if let Some((q,_,_))=&c.quality{layouts[MAX_PHASES+1]=q.set;}
+            resources.sets=d.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(resources.pool)
+                .set_layouts(&layouts[..MAX_PHASES+1+extra as usize])).map_err(err)?;
+        }
+        Ok(resources)
+    }
 }
 impl Drop for PairResources{
     fn drop(&mut self){unsafe{
@@ -794,10 +854,11 @@ struct Core{
     adjacent_hits:AtomicU32,
     lost:AtomicBool,
     stats_supported:bool,
+    pipeline_cache_key:String,
     stats:Mutex<Option<Arc<StatsPipelines>>>,stats_idle:Mutex<Vec<StatsJob>>,
     /// Nanoseconds per timestamp tick and valid-bit mask; None without
     /// timestampComputeAndGraphics.
-    timestamps:Option<(f64,u64)>,timing:Mutex<gpu_timing::Acc>,
+    timestamps:Option<(f64,u64)>,timing:Mutex<gpu_timing::Acc>,timing_finished:AtomicBool,
 }
 pub struct VulkanResident(Arc<Core>);
 #[cfg(target_os="android")]
@@ -896,35 +957,12 @@ impl VulkanPair{
             p.queries=std::mem::replace(&mut cached.queries,vk::QueryPool::null());
             return Ok(p);
         }
-        // Optional diagnostics: a pool that cannot be created disables timing for this pair.
-        if p.core.timestamps.is_some(){
-            p.queries=unsafe{p.core.device.create_query_pool(&vk::QueryPoolCreateInfo::default()
-                .query_type(vk::QueryType::TIMESTAMP).query_count(TIMESTAMP_QUERIES),None)}.unwrap_or(vk::QueryPool::null());
-        }
-        let c=&p.core;
-        let d=&c.device;
-        unsafe{
-            p.field=d.create_buffer(&vk::BufferCreateInfo::default().size(c.field_size)
-                .usage(vk::BufferUsageFlags::STORAGE_BUFFER|vk::BufferUsageFlags::TRANSFER_SRC|vk::BufferUsageFlags::TRANSFER_DST).sharing_mode(vk::SharingMode::EXCLUSIVE),None).map_err(err)?;
-            let req=d.get_buffer_memory_requirements(p.field);
-            let memory_type=c.memory.required(req.memory_type_bits,vk::MemoryPropertyFlags::DEVICE_LOCAL)
-                .ok_or("no device-local motion field memory")?;
-            p.memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
-                .memory_type_index(memory_type),None).map_err(err)?;
-            d.bind_buffer_memory(p.field,p.memory,0).map_err(err)?;
-            let extra=u32::from(c.quality.is_some());
-            let pool_sizes=[
-                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(2+6*MAX_PHASES as u32+6*extra),
-                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1+MAX_PHASES as u32+extra),
-                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_IMAGE).descriptor_count(MAX_PHASES as u32*raw_planes(c.mode) as u32),
-            ];
-            p.pool=d.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1+MAX_PHASES as u32+extra)
-                .pool_sizes(&pool_sizes),None).map_err(err)?;
-            let mut layouts=[c.synthesis.set;MAX_PHASES+2];layouts[0]=c.motion.set;
-            if let Some((q,_,_))=&c.quality{layouts[MAX_PHASES+1]=q.set;}
-            p.sets=d.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(p.pool)
-                .set_layouts(&layouts[..MAX_PHASES+1+extra as usize])).map_err(err)?;
-        }
+        let mut resources=PairResources::new(&p.core)?;
+        p.pool=std::mem::replace(&mut resources.pool,vk::DescriptorPool::null());
+        p.field=std::mem::replace(&mut resources.field,vk::Buffer::null());
+        p.memory=std::mem::replace(&mut resources.memory,vk::DeviceMemory::null());
+        p.sets=std::mem::take(&mut resources.sets);
+        p.queries=std::mem::replace(&mut resources.queries,vk::QueryPool::null());
         Ok(p)
     }
     // Called only after successful fence retirement or explicit cancellation
@@ -951,7 +989,7 @@ impl VulkanPair{
         });
     }
     unsafe fn stamp(&self,query:u32){
-        if self.queries==vk::QueryPool::null()||query>=TIMESTAMP_QUERIES{return;}
+        if self.core.timing_finished.load(Ordering::Acquire)||self.queries==vk::QueryPool::null()||query>=TIMESTAMP_QUERIES{return;}
         unsafe{
             if self.stamped.load(Ordering::Relaxed)==0{
                 self.core.device.cmd_reset_query_pool(self.command,self.queries,0,TIMESTAMP_QUERIES);
@@ -962,6 +1000,7 @@ impl VulkanPair{
     }
     /// After the pair's fence signaled: fold its stage times into the log.
     fn collect_timing(&self){
+        if self.core.timing_finished.load(Ordering::Acquire){return;}
         let Some((period,mask))=self.core.timestamps else{return;};
         let phases=self.phases.min(MAX_PHASES) as u32;
         let count=3+2*phases;
@@ -971,8 +1010,12 @@ impl VulkanPair{
             vk::QueryResultFlags::TYPE_64)}.is_err(){return;}
         let ms=|a:u64,b:u64|(b.wrapping_sub(a)&mask) as f64*period/1e6;
         let synthesis=(0..phases as usize).map(|i|ms(ticks[3+2*i],ticks[4+2*i])).sum();
-        let line=self.core.timing.lock().unwrap_or_else(|e|e.into_inner())
-            .record(ms(ticks[0],ticks[1]),ms(ticks[1],ticks[2]),synthesis,phases);
+        let line={
+            let mut timing=self.core.timing.lock().unwrap_or_else(|e|e.into_inner());
+            let line=timing.record(ms(ticks[0],ticks[1]),ms(ticks[1],ticks[2]),synthesis,phases);
+            if timing.finished(){self.core.timing_finished.store(true,Ordering::Release);}
+            line
+        };
         if let Some(line)=line{gpu_timing::log(line);}
     }
     // One driver call per descriptor set, with stack-backed write
@@ -1197,7 +1240,8 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
         if !f.optimal_tiling_features.contains(needed){return Err("resident image format unsupported".into());}
     }
     let started=std::time::Instant::now();create_stage(started,"begin");
-    let disk=DiskPipelineCache::open(instance,physical,&device);
+    let pipeline_cache_key=DiskPipelineCache::driver_key(&properties);
+    let disk=DiskPipelineCache::open(&device,&pipeline_cache_key);
     let cache=disk.handle();
     let motion_words=if let Some(t)=tuning{tuned_motion_spirv_stride(mode,t,if arm{2}else{1})?}
         else if properties.vendor_id==VENDOR_ARM{sparse_motion_spirv(mode)?}
@@ -1238,9 +1282,9 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
             limits.max_storage_buffer_range>=100001*4*3&&
             u64::from(limits.max_storage_buffer_range)>=4*(3*100001+u64::from(width.div_ceil(5))*u64::from(height.div_ceil(5))+1)&&
             (width.div_ceil(5)*height.div_ceil(5)).div_ceil(256)<=limits.max_compute_work_group_count[0],
-        stats:Mutex::new(None),stats_idle:Mutex::new(Vec::new()),
+        pipeline_cache_key,stats:Mutex::new(None),stats_idle:Mutex::new(Vec::new()),
         timestamps:timestamp_config(instance,physical,&limits),
-        timing:Mutex::new(gpu_timing::Acc::default()),
+        timing:Mutex::new(gpu_timing::Acc::default()),timing_finished:AtomicBool::new(false),
         #[cfg(test)]
         held_hits:AtomicU32::new(0),
         #[cfg(test)]
@@ -1356,6 +1400,54 @@ pub unsafe extern "C" fn ambient_svp_vk_create_quality(instance:vk::Instance,phy
         }
         p
     })).unwrap_or(ptr::null_mut())
+}
+/// Optional startup allocation. No images, commands or queues are submitted.
+/// Only an idle engine may be prepared; callers serialize with all other use.
+/// Flags: 1 = precompile HDR statistics, 2 = prepare held command storage.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_vk_prewarm(s:*const VulkanResident,family:u32,flags:u32)->i32{
+    if s.is_null()||flags&!3!=0{return -1;}
+    catch_unwind(AssertUnwindSafe(||{
+        let core=unsafe{&(*s).0};
+        if core.lost.load(Ordering::Acquire)||core.in_flight.load(Ordering::Acquire)!=0||
+            core.aux_in_flight.load(Ordering::Acquire)!=0{return -1;}
+        // Bound speculative storage to one batch (three for extended analysis).
+        // Avoid allocating several maximum-size fields on low-memory devices.
+        let desired=if core.algorithm.load(Ordering::Acquire)==23{3}else{1};
+        let count=desired.min((8*1024*1024/core.field_size.max(1)).max(1) as usize);
+        let mut idle=core.idle.lock().unwrap_or_else(|e|e.into_inner());
+        while idle.len()<count{
+            let Ok(resources)=PairResources::new(core)else{break;};
+            idle.push(resources);
+        }
+        let pairs_ready=!idle.is_empty();
+        drop(idle);
+        let mut ok=pairs_ready;
+        if flags&2!=0{
+            match HeldCommands::acquire(core,family){
+                Ok(commands)=>commands.recycle(core),
+                Err(_)=>ok=false,
+            }
+        }
+        if flags&1!=0&&core.stats_supported{
+            let mut slot=core.stats.lock().unwrap_or_else(|e|e.into_inner());
+            if slot.is_none(){
+                // Explicit idle preparation is already admitted for this
+                // source. Extend the existing bounded resident cache here,
+                // never add disk I/O to StatsJob's lazy frame-time path.
+                let disk=DiskPipelineCache::open(&core.device,&core.pipeline_cache_key);
+                match StatsPipelines::new_cached(core,disk.handle()){
+                    Ok(pipelines)=>{
+                        disk.persist();
+                        *slot=Some(Arc::new(pipelines));
+                    },
+                    Err(_)=>ok=false,
+                }
+            }
+        }
+        // Best effort: partial allocations are valid reusable resources.
+        if ok{0}else{-1}
+    })).unwrap_or(-1)
 }
 // Null entries are padding, or views not reached before a driver failure.
 // Cleanup stays explicit: submitted views must survive until fence retirement.
@@ -2912,6 +3004,15 @@ mod gpu_tests{
             let engine=ambient_svp_vk_create(instance.handle(),physical,d.handle(),
                 Some(entry.static_fn().get_instance_proc_addr),w,h);
             assert!(!engine.is_null(),"native resident initialization failed");
+            assert_eq!(ambient_svp_vk_prewarm(std::ptr::null(),family,0),-1);
+            assert_eq!(ambient_svp_vk_prewarm(engine,family,4),-1);
+            assert_eq!(ambient_svp_vk_prewarm(engine,family,2),0);
+            let warm_field={let idle=(&*engine).0.idle.lock().unwrap();assert_eq!(idle.len(),1);idle[0].field};
+            let warm_command={let idle=(&*engine).0.held_idle.lock().unwrap();assert_eq!(idle.len(),1);idle[0].cmd};
+            assert_eq!(ambient_svp_vk_prewarm(engine,family,2),0);
+            assert_eq!((&*engine).0.idle.lock().unwrap()[0].field,warm_field);
+            assert_eq!((&*engine).0.held_idle.lock().unwrap()[0].cmd,warm_command);
+            assert!((&*engine).0.stats.lock().unwrap().is_none());
             let pool=d.create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(family)
                 .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER),None).unwrap();
             let cmd=d.allocate_command_buffers(&vk::CommandBufferAllocateInfo::default().command_pool(pool)
@@ -2960,6 +3061,8 @@ mod gpu_tests{
             let b=VulkanPicture{y:images[1].view,u:images[3].view,v:images[4].view,nv12:0,chroma_location:2};
             let pair=ambient_svp_vk_begin(engine,cmd,&a,&b);
             assert!(!pair.is_null());
+            assert_eq!((*pair).field,warm_field);
+            assert_eq!(ambient_svp_vk_prewarm(engine,family,2),-1);
             assert_eq!(ambient_svp_vk_release(pair),-1);
             assert_eq!(ambient_svp_vk_render(pair,0.5,3,a.y),-1);
             assert_eq!(ambient_svp_vk_render(pair,f32::NAN,3,images[5].view),-1);
@@ -3116,6 +3219,13 @@ mod gpu_tests{
                     Some(entry.static_fn().get_instance_proc_addr),w,h,mode,&tune)}else{ambient_svp_vk_create_format(instance.handle(),physical,d.handle(),
                     Some(entry.static_fn().get_instance_proc_addr),w,h,mode)};
                 assert!(!engine.is_null(),"high depth resident mode {mode}");
+                // The same real HDR output tests below now consume the
+                // precompiled statistics pipelines on the prepared path.
+                assert_eq!(ambient_svp_vk_prewarm(engine,family,1),0);
+                let warm_stats=(&*engine).0.stats.lock().unwrap().as_ref().unwrap().clone();
+                assert_eq!(ambient_svp_vk_prewarm(engine,family,1),0);
+                assert!(Arc::ptr_eq(&warm_stats,(&*engine).0.stats.lock().unwrap().as_ref().unwrap()));
+                drop(warm_stats);
                 let input_format=if mode==3{vk::Format::R16G16B16A16_SFLOAT}else{vk::Format::R16_UNORM};
                 let high=[
                     image(&d,&props,w,h,input_format,src),
@@ -3211,6 +3321,12 @@ mod gpu_tests{
                             let mut boxes=[[0u32;4];3];
                             assert_eq!(ambient_svp_vk_hdr_read_rectangles(pair,0,boxes.as_mut_ptr(),3),1);
                             assert_eq!(boxes,windows.map(|window|window.rect));
+                            let mut gradients=[[0.0f32;4];3];
+                            assert_eq!(ambient_svp_vk_hdr_read_affine(pair,0,gradients.as_mut_ptr(),3),1);
+                            let mut ellipses=[[0u32;3];3];
+                            assert_eq!(ambient_svp_vk_hdr_read_ellipses(pair,0,ellipses.as_mut_ptr(),3),1);
+                            assert_eq!(ellipses,[[0,0,0],[4,2,0],[4,2,90]]);
+                            assert!((&*pair).hdr_jobs[0].as_ref().unwrap().has_cached_summary());
                         }else{
                             assert_eq!(ambient_svp_vk_hdr_read(pair,0,stats.as_mut_ptr(),1),1);
                             let mut measured=SceneResult::default();
@@ -3349,7 +3465,11 @@ mod gpu_tests{
                     Some(entry.static_fn().get_instance_proc_addr),pw,ph,3);
                 assert!(!engine.is_null());
                 let input=image(&d,&props,pw,ph,vk::Format::R16G16B16A16_SFLOAT,src);
-                let output=image(&d,&props,pw,ph,vk::Format::R16G16B16A16_SFLOAT,out);
+                // The recycled statistics descriptor must follow the actual new
+                // output view, not the previous pair's now unrelated image.
+                let outputs=[
+                    image(&d,&props,pw,ph,vk::Format::R16G16B16A16_SFLOAT,out),
+                    image(&d,&props,pw,ph,vk::Format::R16G16B16A16_SFLOAT,out)];
                 let picture=rgb(input.view);
                 let size=u64::from(pw)*u64::from(ph)*8;
                 assert!(size<=readback_capacity);
@@ -3357,7 +3477,7 @@ mod gpu_tests{
                     .aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1))
                     .image_extent(vk::Extent3D{width:pw,height:ph,depth:1})];
                 let window=HdrWindow{rect:[0,0,pw,ph],count:3,percentages:[1,50,99,0,0,0,0,0,0,0,0,0,0,0,0]};
-                for cycle in 0..2 {
+                for (cycle,output) in outputs.iter().enumerate() {
                     let mapped=d.map_memory(readback_memory,0,size,vk::MemoryMapFlags::empty()).unwrap();
                     let pixels=std::slice::from_raw_parts_mut(mapped.cast::<u16>(),(size/2) as usize);
                     for y in 0..ph{for x in 0..pw{
@@ -3377,9 +3497,9 @@ mod gpu_tests{
                     transition(&d,cmd,input.image,vk::ImageLayout::TRANSFER_DST_OPTIMAL,vk::ImageLayout::GENERAL,
                         vk::AccessFlags::TRANSFER_WRITE,vk::AccessFlags::SHADER_READ,
                         vk::PipelineStageFlags::TRANSFER,vk::PipelineStageFlags::COMPUTE_SHADER);
-                    transition(&d,cmd,output.image,if cycle==0{vk::ImageLayout::UNDEFINED}else{vk::ImageLayout::GENERAL},
-                        vk::ImageLayout::GENERAL,if cycle==0{vk::AccessFlags::empty()}else{vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE},
-                        vk::AccessFlags::SHADER_WRITE,if cycle==0{vk::PipelineStageFlags::TOP_OF_PIPE}else{vk::PipelineStageFlags::COMPUTE_SHADER},
+                    transition(&d,cmd,output.image,vk::ImageLayout::UNDEFINED,
+                        vk::ImageLayout::GENERAL,vk::AccessFlags::empty(),
+                        vk::AccessFlags::SHADER_WRITE,vk::PipelineStageFlags::TOP_OF_PIPE,
                         vk::PipelineStageFlags::COMPUTE_SHADER);
                     let pair=ambient_svp_vk_begin(engine,cmd,&picture,&picture);
                     assert!(!pair.is_null());
@@ -3389,7 +3509,15 @@ mod gpu_tests{
                     d.queue_submit(queue,&[vk::SubmitInfo::default().command_buffers(&[cmd])],fence).unwrap();
                     assert_eq!(ambient_svp_vk_seal(pair,fence),0);
                     d.wait_for_fences(&[fence],true,fixture_wait).unwrap();
-                    let f=(&*pair).hdr_jobs[0].as_ref().unwrap().scene_frame().unwrap();
+                    let stats=(&*pair).hdr_jobs[0].as_ref().unwrap();
+                    assert_eq!(stats.descriptor_write_count,if cycle==0{5}else{2});
+                    assert!(!stats.has_cached_summary());
+                    let f=stats.scene_frame().unwrap();
+                    assert!(stats.has_cached_summary());
+                    let mut compact=HdrResult::default();
+                    assert_eq!(ambient_svp_vk_hdr_read(pair,0,&mut compact,1),1);
+                    assert_eq!(compact.maxscl,f.maxscl);
+                    assert_eq!(compact.pixels,pw*ph);
                     let bright=if cycle==0{23*ph}else{0};
                     assert_eq!(f.bins[100000],bright);
                     assert_eq!(f.bins[0],pw*ph-bright);
@@ -3403,7 +3531,7 @@ mod gpu_tests{
                     assert_eq!((&*engine).0.stats_idle.lock().unwrap().len(),1);
                 }
                 ambient_svp_vk_destroy(engine);
-                for img in [input,output]{d.destroy_image_view(img.view,None);d.destroy_image(img.image,None);d.free_memory(img.memory,None);}
+                for img in std::iter::once(input).chain(outputs){d.destroy_image_view(img.view,None);d.destroy_image(img.image,None);d.free_memory(img.memory,None);}
             }
             // Raw YUV transport for a downstream Dolby Vision reshaper:
             // verify exact endpoint packing and a fractional chroma/luma

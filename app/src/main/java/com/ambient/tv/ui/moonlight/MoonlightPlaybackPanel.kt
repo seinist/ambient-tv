@@ -16,7 +16,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ambient.tv.moonlight.MoonlightClipboardWire
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.runtime.getValue
@@ -214,12 +213,13 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                         val scope = rememberCoroutineScope()
                         var feedback by remember(generation) { mutableStateOf<Int?>(null) }
                         var busy by remember(generation) { mutableStateOf(false) }
-                        val access = remember(generation) { com.ambient.tv.moonlight.MoonlightClipboardConsent() }
+                        val access = remember(generation) { com.ambient.tv.moonlight.MoonlightClipboardActions() }
                         val reception by rememberUpdatedState(onClipboardReception)
                         fun foreground() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && view.hasWindowFocus()
                         DisposableEffect(lifecycle, view, generation) {
                             fun revoke() {
-                                access.request(false)
+                                access.revoke()
+                                busy = false
                                 reception(generation, false)
                                 feedback = null
                             }
@@ -254,15 +254,12 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                                     if (text == null) feedback = R.string.moonlight_clipboard_invalid
                                     else {
                                         busy = true
-                                        val action = access.request(true)
-                                        scope.launch {
-                                            try {
-                                                if (foreground() && access.isCurrent(action)) {
-                                                    val sent = onSendClipboard(generation, text)
-                                                    if (foreground() && access.isCurrent(action))
-                                                        feedback = if (sent) R.string.moonlight_clipboard_sent else R.string.moonlight_clipboard_invalid
-                                                }
-                                            } finally { busy = false }
+                                        access.start(scope, finished = { busy = false }) { current ->
+                                            if (foreground() && current()) {
+                                                val sent = onSendClipboard(generation, text)
+                                                if (foreground() && current())
+                                                    feedback = if (sent) R.string.moonlight_clipboard_sent else R.string.moonlight_clipboard_invalid
+                                            }
                                         }
                                     }
                                 }
@@ -287,25 +284,22 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                             onClick = {
                                 if (foreground() && !busy) {
                                     busy = true
-                                    val action = access.request(true)
-                                    scope.launch {
-                                        try {
-                                            val text = if (foreground() && access.isCurrent(action)) onTakeClipboard(generation) else null
-                                            if (foreground() && access.isCurrent(action)) {
-                                                feedback = if (text == null) R.string.moonlight_clipboard_empty
-                                                else {
-                                                    val copied = runCatching {
-                                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                            ?: error("No clipboard")
-                                                        val clip = ClipData.newPlainText("Moonlight", text)
-                                                        if (android.os.Build.VERSION.SDK_INT >= 33) clip.description.extras =
-                                                            android.os.PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
-                                                        clipboard.setPrimaryClip(clip)
-                                                    }.isSuccess
-                                                    if (copied) R.string.moonlight_clipboard_copied else R.string.moonlight_clipboard_empty
-                                                }
+                                    access.start(scope, finished = { busy = false }) { current ->
+                                        val text = if (foreground() && current()) onTakeClipboard(generation) else null
+                                        if (foreground() && current()) {
+                                            feedback = if (text == null) R.string.moonlight_clipboard_empty
+                                            else {
+                                                val copied = runCatching {
+                                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                        ?: error("No clipboard")
+                                                    val clip = ClipData.newPlainText("Moonlight", text)
+                                                    if (android.os.Build.VERSION.SDK_INT >= 33) clip.description.extras =
+                                                        android.os.PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+                                                    clipboard.setPrimaryClip(clip)
+                                                }.isSuccess
+                                                if (copied) R.string.moonlight_clipboard_copied else R.string.moonlight_clipboard_empty
                                             }
-                                        } finally { busy = false }
+                                        }
                                     }
                                 }
                             },
@@ -350,7 +344,8 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                             })))
                         if (metrics.presentedFpsKnown) RightPanelInfoRow(stringResource(R.string.moonlight_stats_presented, metrics.presentedFps))
                         RightPanelInfoRow(stringResource(R.string.moonlight_stats_drops, video.missing, video.dropped))
-                        RightPanelInfoRow(stringResource(R.string.moonlight_stats_video_queue, metrics.pendingVideoFrames))
+                        if (metrics.pendingVideoFrames >= 0)
+                            RightPanelInfoRow(stringResource(R.string.moonlight_stats_video_queue, metrics.pendingVideoFrames))
                         RightPanelInfoRow(stringResource(R.string.moonlight_stats_latency_p95,
                             video.assemblyP95Ms?.toString() ?: "–", video.releaseP95Ms?.toString() ?: "–",
                             video.presentationP95Ms?.toString() ?: "–"))

@@ -139,4 +139,35 @@ class MoonlightTouchMouseTest {
         assertEquals(2f / 3f, moonlightHostCardRatio(listOf(.75f, .67f, 1f)))
         assertEquals(1f, moonlightHostCardRatio(listOf(Float.NaN, 1.05f)))
     }
+
+    @Test fun orphanUpAfterCancelCannotClick() {
+        val (mouse, sink, timers) = mouse()
+        mouse.down(0, 10f, 10f, 1000L, 400, 200)
+        mouse.cancel()
+        mouse.up(0, 1100L)
+        mouse.up(7, 1150L)
+        assertEquals(listOf("pos 10,10"), sink.events)
+        assertTrue(timers.pending.isEmpty())
+    }
+
+    @Test fun newDownReleasesInterruptedDragBeforeMovingCursor() {
+        val (mouse, sink, _) = mouse()
+        mouse.down(0, 10f, 10f, 0L, 400, 200)
+        mouse.move(mapOf(0 to (60f to 10f)), 400, 200)
+        mouse.down(0, 90f, 20f, 300L, 400, 200)
+        mouse.up(0, 400L)
+        assertEquals(listOf("pos 10,10", "down 1", "pos 60,10", "up 1",
+            "pos 90,20", "down 1", "up 1"), sink.events)
+    }
+
+    @Test fun lateTimerForPreviousGestureCannotRightClickReusedPointerId() {
+        val (mouse, sink, timers) = mouse()
+        mouse.down(0, 10f, 10f, 0L, 400, 200)
+        val stale = timers.pending.single()
+        mouse.cancel()
+        mouse.down(0, 20f, 20f, 300L, 400, 200)
+        stale()
+        mouse.up(0, 400L)
+        assertEquals(listOf("pos 10,10", "pos 20,20", "down 1", "up 1"), sink.events)
+    }
 }

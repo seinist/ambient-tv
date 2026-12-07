@@ -94,6 +94,8 @@ import com.ambient.tv.ui.common.MediaArtworkWithStreamIcons
 import com.ambient.tv.ui.common.StatePanel
 import com.ambient.tv.ui.common.SkeletonRow
 import com.ambient.tv.ui.common.skeletonPulseAlpha
+import com.ambient.tv.ui.common.artworkSkeletonPlate
+import com.ambient.tv.ui.common.skeletonLayerAlpha
 import com.ambient.tv.ui.common.PageHeader
 import com.ambient.tv.ui.common.LocalFilterFocusState
 import com.ambient.tv.ui.common.ViewOption
@@ -133,7 +135,7 @@ private val LocalSearchInitialResultKey = androidx.compose.runtime.staticComposi
 fun SearchScreen(
     onItemClick: (String) -> Unit,
     onYouTubeClick: (String) -> Unit,
-    onSpotifyClick: (SpotifyBrowseItem) -> Unit,
+    onSpotifyClick: (SpotifyBrowseItem, Long) -> Unit,
     onMoonlightClick: (String, Int) -> Unit = { _, _ -> },
     onMoonlightDetails: (String, Int) -> Unit = onMoonlightClick,
     onTvheadendChannelClick: (TvhChannel) -> Unit,
@@ -154,6 +156,10 @@ fun SearchScreen(
     }
     val preparedReturn = remember(storedState, playbackReturn) { prepareSearchPlaybackReturn(storedState, playbackReturn) }
     val uiState = preparedReturn?.state ?: storedState
+    // Bind each tile callback to the account that supplied that composition's results.
+    val guardedSpotifyClick: (SpotifyBrowseItem) -> Unit = { item ->
+        viewModel.selectSpotifyResult(item, uiState.spotifyResultAccountGeneration, uiState.resultResetRevision, onSpotifyClick)
+    }
     val filterFocusState = rememberFilterFocusState(viewModel)
     // Capture once for this content identity. Ordinary focus only updates session memory.
     val resultFocus = remember(viewModel, uiState.query, uiState.selectedSources, uiState.viewMode,
@@ -317,7 +323,7 @@ fun SearchScreen(
                                 resultFocus,
                                 onItemClick,
                                 onYouTubeClick,
-                                onSpotifyClick,
+                                guardedSpotifyClick,
                                 onMoonlightClick,
                                 onMoonlightDetails,
                                 { station -> viewModel.playRadio(station, onRadioStarted) },
@@ -330,7 +336,7 @@ fun SearchScreen(
                                 resultFocus,
                                 onItemClick,
                                 onYouTubeClick,
-                                onSpotifyClick,
+                                guardedSpotifyClick,
                                 onMoonlightClick,
                                 onMoonlightDetails,
                                 { station -> viewModel.playRadio(station, onRadioStarted) },
@@ -841,7 +847,7 @@ private fun SearchLoadingSquareRow(title: String, system: MediaSystem) {
                     verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
-                        .skeletonPulseAlpha(pulse).background(fill, shape))
+                        .artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) })
                     Box(Modifier.fillMaxWidth(.78f).height(17.dp)
                         .skeletonPulseAlpha(pulse).background(fill, RoundedCornerShape(5.dp)))
                     Box(Modifier.fillMaxWidth(.56f).height(12.dp)
@@ -878,7 +884,7 @@ private fun SearchLoadingList(title: String, system: MediaSystem) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.width(artWidth).aspectRatio(if (artwork == SearchLoadingArtwork.SQUARE) 1f else 16f / 9f)
-                    .clip(shape).skeletonPulseAlpha(pulse).background(fill, shape))
+                    .clip(shape).artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) })
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.fillMaxWidth(.72f).height(18.dp).skeletonPulseAlpha(pulse).background(fill, shape))
                     Box(Modifier.fillMaxWidth(.44f).height(12.dp).skeletonPulseAlpha(pulse).background(fill, shape))
@@ -916,6 +922,8 @@ private fun YouTubeSearchRow(youtubeItems: List<YouTubeItem>, onClick: (String) 
         LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
             items(youtubeItems, key = { it.videoId }) { item ->
                 var focused by remember(item.videoId) { mutableStateOf(false) }
+                com.ambient.tv.ui.youtube.YouTubeLocalPreparation(item.videoId,
+                    focused && !item.isChannel && !item.isUpcoming, item.isLive)
                 val cardShape = RoundedCornerShape(10.dp)
                 Surface(onClick = { onClick(item.videoId) }, colors = transparentSurfaceColors(), scale = noSurfaceScale(), shape = ClickableSurfaceDefaults.shape(shape = cardShape), modifier = initialFocusModifier((requestInitialFocus && item == youtubeItems.firstOrNull()) || initialKey == "search:youtube:${item.videoId}").width(250.dp).rowColumnFocusTarget(rowFocus, rowKey, "search:youtube:${item.videoId}").browseFocusTarget("search:youtube:${item.videoId}").mediaFocusMotion(focused).activateOnTvKey { onClick(item.videoId) }.onFocusChanged {
                     focused = it.isFocused

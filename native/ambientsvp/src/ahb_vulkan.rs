@@ -41,34 +41,16 @@ pub static ambient_svp_ahb_half_output:i32=1;
 /// (claim, import incl. cache, output, fences, record+queue submit). Logged
 /// every 240 jobs through the bounded reader log channel.
 mod stage_timing{
-    use std::sync::Mutex;
-    use std::time::Duration;
-    #[derive(Default)]
-    struct Acc{jobs:u32,claim:Duration,import:Duration,output:Duration,fences:Duration,submit:Duration,
-        max_import:Duration,max_submit:Duration,hits:u32,misses:u32,reports:u32}
-    static ACC:Mutex<Option<Acc>>=Mutex::new(None);
-    fn with(f:impl FnOnce(&mut Acc)){
-        if let Ok(mut g)=ACC.lock(){f(g.get_or_insert_with(Acc::default));}
-    }
-    pub(super) fn record_cache(hit:bool){with(|a|if hit{a.hits+=1}else{a.misses+=1});}
+    use crate::ahb_timing::StageTiming;
+    use std::time::{Duration,Instant};
+    static TIMING:StageTiming=StageTiming::new();
+    pub(super) fn start()->Option<Instant>{TIMING.start()}
+    pub(super) fn record_cache(hit:bool){TIMING.record_cache(hit);}
     pub(super) fn record_new(claim:Duration,import:Duration,output:Duration,fences:Duration){
-        with(|a|{a.claim+=claim;a.import+=import;a.output+=output;a.fences+=fences;a.max_import=a.max_import.max(import);});
+        TIMING.record_new(claim,import,output,fences);
     }
     pub(super) fn record_submit(submit:Duration){
-        with(|a|{
-            a.jobs+=1;a.submit+=submit;a.max_submit=a.max_submit.max(submit);
-            if a.jobs>=240 && a.reports<20{
-                let n=f64::from(a.jobs);
-                let ms=|d:Duration|d.as_secs_f64()*1000.0/n;
-                let line=format!("AHB job timing over {} jobs: claim={:.2} import={:.2} (max {:.2}) output={:.2} \
-                    fences={:.2} record+submit={:.2} (max {:.2}) ms; source cache hits={} misses={}",
-                    a.jobs,ms(a.claim),ms(a.import),a.max_import.as_secs_f64()*1000.0,ms(a.output),ms(a.fences),
-                    ms(a.submit),a.max_submit.as_secs_f64()*1000.0,a.hits,a.misses);
-                let reports=a.reports+1;
-                *a=Acc{reports,..Acc::default()};
-                crate::mediacodec_reader::log_timing(line);
-            }
-        });
+        if let Some(line)=TIMING.record_submit(submit){crate::mediacodec_reader::log_timing(line);}
     }
 }
 fn err(e:vk::Result)->String{format!("Vulkan result {}",e.as_raw())}
@@ -1024,20 +1006,22 @@ impl Job{
             wait:vk::Semaphore::null(),signal:vk::Semaphore::null(),wait_active:false,signal_exported:false,
             frame:None,completed:false,recyclable:false,commands_reset:false,consumers:AtomicU32::new(0),
             half_output:destination.is_some_and(|dst|!raw&&dst.half(info))};
-        let t0=std::time::Instant::now();
+        let t0=stage_timing::start();
         unsafe{AHardwareBuffer_acquire(j.buffer)};
         let identity=j.core.source_identity(j.buffer)?;
         j.core.claim_source(identity)?;
         j.source_identity=Some(identity);
-        let t1=std::time::Instant::now();
+        let t1=t0.map(|_|std::time::Instant::now());
         j.import()?;
-        let t2=std::time::Instant::now();
+        let t2=t0.map(|_|std::time::Instant::now());
         if let Some(dst)=destination{j.output=dst.image;j.output_view=dst.view;}
         else{j.create_output()?;}
-        let t3=std::time::Instant::now();
+        let t3=t0.map(|_|std::time::Instant::now());
         j.fences(frame.acquire_fd)?;
-        let t4=std::time::Instant::now();
-        stage_timing::record_new(t1-t0,t2-t1,t3-t2,t4-t3);
+        if let (Some(t0),Some(t1),Some(t2),Some(t3))=(t0,t1,t2,t3){
+            let t4=std::time::Instant::now();
+            stage_timing::record_new(t1-t0,t2-t1,t3-t2,t4-t3);
+        }
         Ok(j)
     }
     pub(crate) fn picture(&self)->Option<(vk::Device,vk::Queue,u32,u32,vk::ImageView)>{
@@ -1481,10 +1465,10 @@ unsafe fn submit_impl(importer:*const Importer,frame:*mut *mut Frame,mode:u32,
             }
         };
         let mut j=Box::new(j);
-        let recorded=std::time::Instant::now();
+        let recorded=stage_timing::start();
         let submitted=j.record_submit();
-        stage_timing::record_submit(recorded.elapsed());
         if let Err(e)=submitted{
+            if let Some(recorded)=recorded{stage_timing::record_submit(recorded.elapsed());}
             crate::mediacodec_reader::log_reject(format!("AHB submit recording failed (mode={mode}): {e}"));
             return -4;
         }
@@ -1494,7 +1478,10 @@ unsafe fn submit_impl(importer:*const Importer,frame:*mut *mut Frame,mode:u32,
         unsafe{*frame=ptr::null_mut();}
         let raw=Box::into_raw(j);
         unsafe{*out=raw;}
+        let elapsed=recorded.map(|start|start.elapsed());
         unsafe{(&mut *raw).finish_producer();}
+        // Timing is optional and cannot interrupt transfer of a submitted lease.
+        if let Some(elapsed)=elapsed{stage_timing::record_submit(elapsed);}
         0
     })).unwrap_or_else(|_|if unsafe{(*out).is_null()}{-4}else{0})
 }

@@ -1,6 +1,6 @@
 package com.ambient.tv.ui.player.backend
 
-private fun svpRate(value: Double): String =
+internal fun svpRate(value: Double): String =
     String.format(java.util.Locale.US, "%.3f", value).trimEnd('0').trimEnd('.')
 
 /**

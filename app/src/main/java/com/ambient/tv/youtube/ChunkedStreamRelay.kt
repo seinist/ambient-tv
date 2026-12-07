@@ -7,10 +7,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
-import java.util.concurrent.Callable
-import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
-import java.util.concurrent.Future
 import kotlin.concurrent.thread
 import okhttp3.Call
 import okhttp3.OkHttpClient
@@ -27,7 +24,30 @@ data class RelayTransferTiming(
     val sentBytes: Long,
     val headersMs: Long?,
     val firstBodyMs: Long?,
+    /** Zero for unrelated, expired or ambiguous registration associations. */
+    val launchStartedNs: Long = 0L,
 )
+
+internal data class RelayStartupRequestTrace(
+    val launchStartedNs: Long,
+    val openedAtNs: Long,
+    val headOnly: Boolean,
+    val attempt: Int = 1,
+    val rangeStart: Long = 0L,
+)
+
+/** A relay URL is reusable. Never attribute a shared URL to the wrong launch. */
+internal class RelayLaunchAssociation(initial: Long) {
+    private var launch = initial
+    private var ambiguous = false
+    @Synchronized fun note(next: Long) {
+        if (next == 0L || ambiguous) return
+        if (launch != 0L && launch != next) { ambiguous = true; launch = 0L }
+        else launch = next
+    }
+    @Synchronized fun active(now: Long): Long =
+        launch.takeIf { it != 0L && now - it in 0L..30_000_000_000L } ?: 0L
+}
 
 /**
  * Loopback HTTP relay for players with their own network stack (VLC, MPV).
@@ -54,7 +74,7 @@ class ChunkedStreamRelay(
     private val onUpstreamStatus: (Int) -> Unit = {},
     private val onTransferTiming: (RelayTransferTiming) -> Unit = {},
 ) {
-    private data class Key(val url: String, val headers: Map<String, String>)
+    private data class Key(val url: String, val headers: Map<String, String>, val renewalScope: Long?)
 
     /**
      * A registered stream. [url] starts as the registered URL and is replaced when [refresh]
@@ -64,7 +84,9 @@ class ChunkedStreamRelay(
         val key: Key,
         val refresh: ((String) -> String?)?,
         val onTerminalHttpStatus: (Int) -> Unit,
+        launchStartedNs: Long,
     ) {
+        val launchAssociation = RelayLaunchAssociation(launchStartedNs)
         @Volatile var url: String = key.url
         val headers: Map<String, String> get() = key.headers
         private var refreshedAtNs: Long? = null
@@ -92,7 +114,7 @@ class ChunkedStreamRelay(
     private var listener: ServerSocket? = null
 
     /**
-     * Relay URL for [url]; the same upstream URL and headers always map to the same relay URL.
+     * Relay URL for [url]; the same upstream URL, headers and renewal scope map to the same relay URL.
      * [refresh] (blocking, called on a relay thread) returns a fresh URL for the same stream when
      * upstream rejects the current one as expired (403/410).
      */
@@ -100,20 +122,24 @@ class ChunkedStreamRelay(
     fun register(
         url: String, headers: Map<String, String>,
         onTerminalHttpStatus: (Int) -> Unit = {},
+        launchStartedNs: Long = 0L,
+        renewalScope: Long? = null,
         refresh: ((String) -> String?)? = null,
     ): String {
         val server = listener?.takeUnless { it.isClosed } ?: start()
-        val key = Key(url, headers)
+        // Freeze the caller's header policy: mutable maps must not change a
+        // registered stream or invalidate its hash-map identity.
+        val key = Key(url, headers.toMap(), renewalScope)
         val token = tokens[key] ?: (UUID.randomUUID().toString().replace("-", "") +
             UUID.randomUUID().toString().replace("-", "")).also { token ->
             tokens[key] = token
-            entries[token] = Entry(key, refresh, onTerminalHttpStatus)
+            entries[token] = Entry(key, refresh, onTerminalHttpStatus, launchStartedNs)
             while (entries.size > maxEntries) {
                 val eldest = entries.keys.first()
                 entries.remove(eldest)?.let { tokens.remove(it.key) }
             }
         }
-        val _ = entries[token] // touch: recently used entries survive longest
+        entries[token]?.launchAssociation?.note(launchStartedNs) // touch and associate without changing relay identity
         return "http://127.0.0.1:${server.localPort}/$token"
     }
 
@@ -185,22 +211,32 @@ class ChunkedStreamRelay(
         private val start = range?.first ?: 0L
         private var end: Long? = range?.second
         private var position = start
+        private var representationLength: Long? = null
+        // One lazily allocated buffer per player transfer, not per upstream range.
+        private val copyBuffer by lazy(LazyThreadSafetyMode.NONE) { ByteArray(64 * 1024) }
         private var answered = false
         private var bodyStarted = false
         private var headersMs: Long? = null
         private var firstBodyMs: Long? = null
         private var upstreamRequests = 0
         private var failures = 0
+        private var retryDelayMs = 0L
         private var prefetch: Prefetch? = null
         private val openedAt = System.nanoTime()
+        private val launchStartedNs = entry.launchAssociation.active(openedAt)
 
         fun run() {
             try {
                 while (true) {
+                    // The preceding response.use has finished before any backoff.
+                    if (retryDelayMs > 0L) {
+                        Thread.sleep(retryDelayMs)
+                        retryDelayMs = 0L
+                    }
                     val last = end
-                    if (last != null && position > last) break
+                    if (position == Long.MAX_VALUE || (last != null && position > last)) break
                     val size = if (answered) chunkBytes else firstChunkBytes
-                    val chunkEnd = minOf(last ?: Long.MAX_VALUE, position + size - 1)
+                    val chunkEnd = boundedRangeEnd(position, size, last)
                     val response = try {
                         takePrefetch(position) ?: client.newCall(upstream(position, chunkEnd)).execute()
                     } catch (_: java.io.IOException) {
@@ -223,18 +259,21 @@ class ChunkedStreamRelay(
 
         /** Streams one upstream response. */
         private fun handle(response: Response, chunkEnd: Long): Step {
-            if (response.code == 206) {
-                // Validate the first range too. Otherwise a stale/wrong range is relabelled
-                // with the requested offset and corrupts the demuxer immediately after seek.
-                val upstreamStart = response.header("Content-Range")
-                    ?.takeIf { it.startsWith("bytes ", ignoreCase = true) }?.substringAfter(' ')
-                    ?.substringBefore('-')?.trim()?.toLongOrNull()
-                if (upstreamStart == null || upstreamStart != position) {
+            val partial = if (response.code == 206) {
+                val parsed = RelayContentRange.parse(response.header("Content-Range"))
+                val length = response.body.contentLength()
+                // Validate the entire interval before relabelling or forwarding bytes.
+                if (parsed == null || parsed.start != position || parsed.end > chunkEnd ||
+                    (length >= 0L && length != parsed.length) ||
+                    (representationLength != null && parsed.total != null && parsed.total != representationLength) ||
+                    (representationLength?.let { parsed.end >= it } == true)) {
                     if (retry()) return Step.CONTINUE
                     if (!answered) status(output, 502, "Invalid Upstream Range") else flush()
                     return Step.STOP
                 }
-            }
+                if (representationLength == null) representationLength = parsed.total
+                parsed
+            } else null
             if (!answered) {
                 if (response.code == 200) {
                     // Upstream ignores ranges: pass the whole body through unchanged. Without
@@ -256,12 +295,12 @@ class ChunkedStreamRelay(
                 }
                 if (response.code != 206) {
                     onUpstreamStatus(response.code)
-                    if (recoverable(response) && retry()) return Step.CONTINUE
+                    if (retryHttp(response)) return Step.CONTINUE
                     entry.onTerminalHttpStatus(response.code)
                     status(output, response.code, response.message.ifBlank { "Upstream Error" })
                     return Step.STOP
                 }
-                val total = response.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
+                val total = partial!!.total
                 if (total != null) end = minOf(end ?: (total - 1), total - 1)
                 val head = StringBuilder()
                 if (range != null) {
@@ -286,7 +325,7 @@ class ChunkedStreamRelay(
                 if (response.code != 206) {
                     onUpstreamStatus(response.code)
                     // A 5xx is retried; an expired link (403/410) is renewed, then resumed.
-                    if (recoverable(response) && retry()) return Step.CONTINUE
+                    if (retryHttp(response)) return Step.CONTINUE
                     entry.onTerminalHttpStatus(response.code)
                     flush()
                     return Step.STOP
@@ -296,33 +335,44 @@ class ChunkedStreamRelay(
             // connected for a moment: it is then under way while the rest streams, while short
             // probing reads (VLC walks every MP4 fragment and hangs up within milliseconds) never
             // fetch ahead. Bytes alone are no signal: socket buffers absorb them unread.
-            val next = end?.let { last -> if (chunkEnd < last) (chunkEnd + 1) to minOf(last, chunkEnd + chunkBytes) else null }
+            val interval = partial!!
+            // A later response may supply a total omitted by the first response.
+            representationLength?.let { total -> end = minOf(end ?: (total - 1), total - 1) }
+            val next = end?.let { last ->
+                if (interval.end < last) (interval.end + 1) to boundedRangeEnd(interval.end + 1, chunkBytes, last)
+                else null
+            }
             val body = response.body.byteStream()
             val before = position
             try {
-                copy(body, prefetchAt = before + (chunkEnd - before + 1) / 2, next = next)
+                copy(body, prefetchAt = before + interval.length / 2, next = next, limit = interval.length)
             } catch (_: UpstreamFailed) {
                 return if (retry()) Step.CONTINUE else Step.STOP
             }
+            // Chunked HTTP bodies can end cleanly before their declared range ends.
+            // Resume at the exact next byte instead of treating a truncated body as EOF.
+            if (position - before != interval.length) return if (retry()) Step.CONTINUE else Step.STOP
             failures = 0
-            if (position == before) return Step.STOP
-            // Unknown total length: a short chunk is the end of the stream.
-            if (end == null) return if (position - before < chunkEnd - before + 1) Step.COMPLETE else Step.CONTINUE
+            // Preserve the existing unknown-total short-range EOF convention.
+            if (end == null && interval.end < chunkEnd) return Step.COMPLETE
             return Step.CONTINUE
         }
 
-        /** 5xx: try again. 403/410: googlevideo links expire after hours; renew it via [Entry.refresh]. */
-        private fun recoverable(response: Response): Boolean = when (response.code) {
-            in 500..599 -> true
-            // The URL this request was built from: googlevideo often redirects to another host.
-            403 -> {
-                // A transient CDN rejection does not necessarily produce a different signed
-                // URL. Retry the same byte with bounded backoff even when renewal is unchanged.
-                entry.renew(response.request.tag(String::class.java) ?: response.request.url.toString())
-                true
-            }
-            410 -> entry.renew(response.request.tag(String::class.java) ?: response.request.url.toString())
-            else -> false
+        /**
+         * Release the rejected response before a possibly blocking format renewal.
+         * A genuinely fresh URL needs no artificial backoff; unchanged 403 and
+         * 5xx still use the existing bounded exponential delay.
+         */
+        private fun retryHttp(response: Response): Boolean {
+            val code = response.code
+            if (code !in 500..599 && code != 403 && code != 410) return false
+            // The URL this request was built from: googlevideo may redirect.
+            val failedUrl = response.request.tag(String::class.java) ?: response.request.url.toString()
+            response.close()
+            if (code in 500..599) return retry()
+            if (failures >= MAX_RETRIES) return false
+            val renewed = entry.renew(failedUrl)
+            return if (renewed || code == 403) retry(immediate = renewed) else false
         }
 
         private fun upstream(from: Long, to: Long): Request {
@@ -333,6 +383,12 @@ class ChunkedStreamRelay(
         private fun upstreamRequest(current: String, from: Long, to: Long): Request {
             upstreamRequests++
             return Request.Builder().url(current).tag(String::class.java, current).apply {
+                // Include bounded startup retries (e.g. expired signed URL), but not
+                // subsequent ranges or prefetch after the response has been opened.
+                if (launchStartedNs != 0L && !answered) {
+                    tag(RelayStartupRequestTrace::class.java,
+                        RelayStartupRequestTrace(launchStartedNs, openedAt, headOnly, upstreamRequests, from))
+                }
                 entry.headers.forEach { (name, value) -> header(name, value) }
                 header("Accept-Encoding", "identity")
                 header("Range", "bytes=$from-$to")
@@ -352,13 +408,13 @@ class ChunkedStreamRelay(
             return pending.await()
         }
 
-        /** Counts a failure; true (after a short backoff) while another attempt is allowed. */
-        private fun retry(): Boolean {
+        /** Reserve a bounded retry; wait only after the current response has been closed. */
+        private fun retry(immediate: Boolean = false): Boolean {
             prefetch?.cancel()
             prefetch = null
             failures++
             if (failures > MAX_RETRIES) return false
-            Thread.sleep(RETRY_BACKOFF_MS shl (failures - 1))
+            retryDelayMs = if (immediate) 0L else RETRY_BACKOFF_MS shl (failures - 1)
             return true
         }
 
@@ -366,17 +422,21 @@ class ChunkedStreamRelay(
          * Copies the body, advancing [position]; upstream read and player write errors are told
          * apart. Past [prefetchAt] the [next] range is requested.
          */
-        private fun copy(body: InputStream, prefetchAt: Long = Long.MAX_VALUE, next: Pair<Long, Long>? = null) {
-            val buffer = ByteArray(64 * 1024)
+        private fun copy(body: InputStream, prefetchAt: Long = Long.MAX_VALUE, next: Pair<Long, Long>? = null,
+            limit: Long = Long.MAX_VALUE) {
+            val buffer = copyBuffer
+            var remaining = limit
             var prefetched = next == null
-            while (true) {
-                val read = try { body.read(buffer) } catch (error: java.io.IOException) { throw UpstreamFailed(error) }
+            while (remaining > 0) {
+                val read = try { body.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt()) }
+                    catch (error: java.io.IOException) { throw UpstreamFailed(error) }
                 if (read < 0) return
                 if (read == 0) continue
                 write(buffer, read)
                 // Do not hold a small init box/audio packet until the 64 KiB output fills.
                 // Flush only the first packet; retain batching for steady-state throughput.
                 position += read
+                remaining -= read
                 if (!bodyStarted) {
                     flush()
                     bodyStarted = true
@@ -398,7 +458,7 @@ class ChunkedStreamRelay(
         private fun reportTiming(stage: String) {
             // Observability must never interrupt delivery or replace the original exception.
             runBestEffort { onTransferTiming(RelayTransferTiming(stage, openedAt, start, headOnly,
-                upstreamRequests, position - start, headersMs, firstBodyMs)) }
+                upstreamRequests, position - start, headersMs, firstBodyMs, launchStartedNs)) }
         }
     }
 
@@ -409,19 +469,28 @@ class ChunkedStreamRelay(
 
     /** An upstream range requested ahead of time on [prefetcher]. */
     private inner class Prefetch(val from: Long, private val call: Call) {
-        private val future: Future<Response> = prefetcher.submit(Callable { call.execute() })
+        private val response = RelayPrefetchResult<Response>()
+
+        init {
+            prefetcher.execute {
+                // Publication owns the response until await transfers ownership. A
+                // cancellation racing with execute's return closes the late response.
+                try { response.publish(call.execute()) }
+                catch (error: Exception) { response.fail(error) }
+            }
+        }
 
         fun await(): Response = try {
-            future.get()
-        } catch (error: ExecutionException) {
-            throw (error.cause as? java.io.IOException) ?: java.io.IOException(error.cause)
+            response.await()
+        } catch (error: java.io.IOException) {
+            cancel()
+            throw error
         }
 
         fun cancel() {
+            // Mark the response abandoned before cancelling the underlying call.
+            response.cancel()
             call.cancel()
-            future.cancel(false)
-            // A response that already arrived must be closed to give its connection back.
-            if (future.isDone && !future.isCancelled) runBestEffort { future.get().close() }
         }
     }
 
@@ -466,8 +535,9 @@ class ChunkedStreamRelay(
             val start = spec.substringBefore('-').trim().toLongOrNull() ?: return null
             val endText = spec.substringAfter('-', "").trim()
             val end = if (endText.isEmpty()) null else endText.toLongOrNull() ?: return null
-            if (start < 0 || (end != null && end < start)) return null
-            return start to end
+            if (start < 0 || start == Long.MAX_VALUE || (end != null && end < start)) return null
+            // The final representable byte index is MAX_VALUE - 1.
+            return start to end?.coerceAtMost(Long.MAX_VALUE - 1)
         }
     }
 }

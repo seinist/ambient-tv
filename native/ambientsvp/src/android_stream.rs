@@ -586,10 +586,13 @@ impl Stream{
             ambient_svp_vk_create_quality(owner.instance.handle(),owner.physical,owner.d().handle(),get,width,height,format,&q)
         }else{ambient_svp_vk_create_format(owner.instance.handle(),owner.physical,owner.d().handle(),get,width,height,format)}};
         if resident.is_null(){unsafe{ambient_svp_ahb_importer_destroy(importer)};return Err("resident device rejected geometry".into());}
+        // Preallocate private motion fields while the decoder displays originals.
+        unsafe{ambient_svp_vk_prewarm(resident,owner.family,0);}
+        let first_commands=BatchCommands::new(owner.clone()).ok();
         // Preflight real compositor-format output before consuming frames.
         let mut s=Self{owner,importer,resident,width,height,mode,previous:ptr::null_mut(),older:ptr::null_mut(),
             lookahead:ptr::null_mut(),extended,retired:Vec::new(),
-            batches:Vec::with_capacity(MAX_BATCHES),idle_commands:Vec::with_capacity(MAX_BATCHES),preflight:None,
+            batches:Vec::with_capacity(MAX_BATCHES),idle_commands:first_commands.into_iter().collect(),preflight:None,
             output_pool:Arc::new(Mutex::new(OutputPool::default())),output_bytes_hint:0};
         match DisplayImage::new(s.owner.clone(),width,height,None,mode!=0,vk::Semaphore::null()){
             Ok(img)=>{
@@ -717,6 +720,52 @@ pub unsafe extern "C" fn ambient_svp_android_stream_create_quality(width:u32,hei
     catch_unwind(AssertUnwindSafe(||Stream::new(width,height,mode,Some(unsafe{*quality}))
         .map_or(ptr::null_mut(),|s|Box::into_raw(Box::new(s))))).unwrap_or(ptr::null_mut())
 }
+// The preparation worker owns an empty stream until a nonblocking claim.
+// No decoder picture, fence or player callback crosses the thread boundary.
+// Vulkan objects are not thread-affine; after handoff all calls are serialized
+// by the filter, just like the synchronous constructor. Use an owned pointer
+// token because Stream contains raw native handles, not shared Rust references.
+pub struct StreamPrepare(std::sync::mpsc::Receiver<usize>);
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_android_stream_prepare_start(width:u32,height:u32,mode:u32,
+    quality:*const ResidentOptions,out:*mut *mut StreamPrepare)->i32{
+    if out.is_null(){return -1;}
+    unsafe{*out=ptr::null_mut();}
+    if quality.is_null()||width<32||height<32||(width|height)&1!=0
+        ||u64::from(width)*u64::from(height)>1920*1080||!matches!(mode,0|4|6){return -1;}
+    let quality=unsafe{*quality};
+    let Some(slot)=crate::async_prepare::Slot::acquire() else{return 0;};
+    let (send,receive)=std::sync::mpsc::sync_channel(0);
+    if std::thread::Builder::new().name("svp-android-prepare".into()).spawn(move||{
+        let _slot=slot;
+        unsafe{libc::setpriority(libc::PRIO_PROCESS,0,5);}
+        let stream=unsafe{ambient_svp_android_stream_create_quality(width,height,mode,&quality)};
+        if send.send(stream as usize).is_err()&&!stream.is_null(){
+            // Cancellation never waits for GPU setup or destroys it on playback.
+            unsafe{ambient_svp_android_stream_destroy(stream)};
+        }
+    }).is_err(){return -1;}
+    unsafe{*out=Box::into_raw(Box::new(StreamPrepare(receive)));}
+    1
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_android_stream_prepare_poll(job:*mut StreamPrepare,out:*mut *mut Stream)->i32{
+    if job.is_null()||out.is_null(){return -1;}
+    unsafe{*out=ptr::null_mut();}
+    match unsafe{&*job}.0.try_recv(){
+        Ok(token) if token!=0=>{unsafe{*out=token as *mut Stream;}1},
+        Err(std::sync::mpsc::TryRecvError::Empty)=>0,
+        _=>-1,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_android_stream_prepare_cancel(job:*mut StreamPrepare){
+    if !job.is_null(){unsafe{drop(Box::from_raw(job));}}
+}
+
 /// Extra source-picture reference transferred unconditionally via callback.
 /// On failure, caller still owns its ORIGINAL picture reference for fallback.
 #[unsafe(no_mangle)]

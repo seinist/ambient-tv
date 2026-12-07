@@ -45,6 +45,38 @@ class Media3ShaderLutCacheTest {
         }
     }
 
+    @Test fun criticalTrimDoesNotWaitForLoadOrRepublishOldGeneration() {
+        val registry = com.ambient.tv.ui.performance.MemoryReclaimRegistry { 0L }
+        val cache = Media3ShaderResourceCache<String, Any>(registry)
+        val pool = Executors.newSingleThreadExecutor()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val old = Any()
+        try {
+            val load = pool.submit<Any?> {
+                cache.getOrLoad("shader") {
+                    entered.countDown()
+                    check(release.await(5, TimeUnit.SECONDS))
+                    old
+                }
+            }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            // Trim must complete even though parsing is blocked. Required parsing
+            // remains serialized to avoid two large simultaneous CPU allocations.
+            registry.onTrim(80)
+            release.countDown()
+            assertSame(old, load.get(5, TimeUnit.SECONDS))
+            val fresh = Any()
+            assertSame(fresh, cache.getOrLoad("shader") { fresh })
+            assertSame(fresh, cache.getOrLoad("shader") { error("old generation republished") })
+            registry.onTrim(80)
+            assertSame(fresh, cache.getOrLoad("shader") { error("duplicate warning evicted active data") })
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+        }
+    }
+
     @Test fun catalogKernelPackedLutsAreByteIdenticalAndReused() {
         for (kernel in MEDIA3_KERNELS.values) {
             val reference = media3RavuLutPlanes(media3KernelLut(kernel))

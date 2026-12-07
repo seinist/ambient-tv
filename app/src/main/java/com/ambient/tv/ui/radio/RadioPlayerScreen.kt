@@ -571,7 +571,8 @@ internal data class RadioOsdModel(
                     MetaBadge(systemName(MediaSystem.RADIO), emphasized = true)
                     MetaBadge("LIVE", emphasized = true)
                     station?.codec?.takeIf { it.isNotBlank() }?.let { MetaBadge(it) }
-                    station?.bitrateKbps?.let { MetaBadge("$it kbps") }
+                                         com.ambient.tv.ui.player.PlaybackRateBadge(hasVideo = false,
+                         audioFallbackBits = station?.bitrateKbps?.toLong()?.times(1000L))
                     station?.countryCode?.takeIf { it.isNotBlank() }?.let { MetaBadge(it) }
                     station?.localizedLanguageNames(
                         LocalContext.current.resources.configuration.locales[0],

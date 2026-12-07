@@ -41,6 +41,8 @@ class PlexRepository @Inject constructor(
 ) : MediaRepository {
     init { cache.configurePersistence(disk) { scopes.forProvider("plex") } }
     override suspend fun restoreCache() = cache.restore()
+    override suspend fun restoreLibraryHeaders() = cache.restoreLibraryHeaders()
+    override suspend fun restoreHomeCache(previewLimit: Int) = cache.restoreHome(previewLimit)
     override fun refreshCaches() = cache.expire()
     override fun cachedSectionPreview(sectionKey: String, sort: String, limit: Int) = cache.sectionPreview("$sectionKey|$sort|$limit", Long.MAX_VALUE)
     override fun cachedChildren(ratingKey: String) = cache.children(ratingKey, Long.MAX_VALUE)
@@ -76,11 +78,11 @@ class PlexRepository @Inject constructor(
         return result
     }
 
-    override suspend fun getIdentity(): Result<PlexServerIdentity> = cache.withGeneration {
+    override suspend fun getIdentity(): Result<PlexServerIdentity> = cache.withGeneration(cacheKeys = emptySet()) {
         suspendResult { api.getIdentity().container.toDomain() }
     }
 
-    override suspend fun getLibrarySections(): Result<List<LibrarySection>> = cache.withGeneration {
+    override suspend fun getLibrarySections(): Result<List<LibrarySection>> = cache.withGeneration(cacheKeys = setOf("libraries")) {
         cache.freshLibrarySections(LIBRARY_SECTIONS_TTL_MS)?.let { return@withGeneration Result.success(it) }
         libraryMutex.withLock {
             cache.freshLibrarySections(LIBRARY_SECTIONS_TTL_MS)?.let { return@withLock Result.success(it) }
@@ -129,9 +131,9 @@ class PlexRepository @Inject constructor(
             .flatMap { it.parts }.flatMap { it.streams }
             .firstOrNull { it.streamType == PLEX_LYRICS_STREAM && it.id != null }?.id
             ?: return@suspendResult null
-        val raw = runCatching { api.getStreamFile(streamId).use { it.string() } }.getOrNull()
+        val raw = suspendResult { api.getStreamFile(streamId).use { it.string() } }.getOrNull()
         raw?.let { com.ambient.tv.data.lyrics.parsePlexLyrics(it) }
-            ?: runCatching { api.getStreamFile(streamId, format = "xml").use { it.string() } }.getOrNull()
+            ?: suspendResult { api.getStreamFile(streamId, format = "xml").use { it.string() } }.getOrNull()
                 ?.let { com.ambient.tv.data.lyrics.parsePlexLyrics(it) }
     }
 
@@ -541,7 +543,7 @@ class PlexRepository @Inject constructor(
         }
 
     private suspend fun <T> mutate(block: suspend kotlinx.coroutines.CoroutineScope.() -> Result<T>): Result<T> =
-        browseReconnects.get().withMutation("plex") { cache.withGeneration(block) }
+        browseReconnects.get().withMutation("plex") { cache.withGeneration(block = block) }
 
     override suspend fun markWatched(ratingKey: String): Result<Unit> = mutate {
         forEachLinked(ratingKey, { key -> api.markWatched(ratingKey = key) }) { done ->

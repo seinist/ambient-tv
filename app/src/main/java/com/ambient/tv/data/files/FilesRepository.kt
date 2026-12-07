@@ -53,7 +53,7 @@ class FilesRepository @Inject constructor(
                     }
                 }
             }) else null
-        val cover = if (entry.audio) runCatching {
+        val cover = if (entry.audio) suspendResult {
             MusicFolder.cover(access.list(source, parentFolder(source, path) { access.root(source) }, limit = 500, accept = { it.image }).entries)
         }.getOrNull() else null
         store.awaitReady()
@@ -89,16 +89,16 @@ class FilesRepository @Inject constructor(
         } }
     }
     /** Same folder first, then a Subs/Subtitles folder; each listing is one request to the source. */
-    private suspend fun findSidecarSubtitles(source: FileSource, path: String, videoName: String): List<SidecarSubtitle> = runCatching {
+    private suspend fun findSidecarSubtitles(source: FileSource, path: String, videoName: String): List<SidecarSubtitle> = suspendResult {
         val folder = parentFolder(source, path) { access.root(source) }
         val accept: (FileEntry) -> Boolean = SidecarSubtitles::isSubtitle
         val here = access.list(source, folder, limit = 2000, accept = accept).entries
         val found = SidecarSubtitles.match(videoName, here).toMutableList()
         here.firstOrNull { it.directory && it.name.lowercase() in SidecarSubtitles.folderNames }?.let { subs ->
-            val inSubs = runCatching { access.list(source, subs.path, limit = 500, accept = accept).entries }.getOrDefault(emptyList())
+            val inSubs = suspendResult { access.list(source, subs.path, limit = 500, accept = accept).entries }.getOrDefault(emptyList())
             found += SidecarSubtitles.match(videoName, inSubs)
             inSubs.firstOrNull { it.directory && it.name.equals(SidecarSubtitles.baseName(videoName), ignoreCase = true) }?.let { own ->
-                val perTitle = runCatching { access.list(source, own.path, limit = 200, accept = accept).entries }.getOrDefault(emptyList())
+                val perTitle = suspendResult { access.list(source, own.path, limit = 200, accept = accept).entries }.getOrDefault(emptyList())
                 found += SidecarSubtitles.match(videoName, perTitle, wholeFolder = true)
             }
         }

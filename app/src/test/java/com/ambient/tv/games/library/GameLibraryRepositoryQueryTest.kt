@@ -142,6 +142,260 @@ class GameLibraryRepositoryQueryTest {
                 if (favorite) 1 else 0, played, manual, verified, 2, 7, "12345678", 1))
     }
 
+    @Test fun configurationRetiredDuringIndexCaptureIsNotStampedOrPublished() = runBlocking {
+        seed("one")
+        val original = GamePortableState("nas", "Games/SNES/one.sfc", title = "Before", favorite = false)
+        val replacement = original.copy(title = "After", favorite = true)
+        preferences.gameLibraryOverrides = listOf(original)
+        var retire = true
+        val racingPrefs = object : android.content.SharedPreferences by prefs {
+            override fun getAll(): MutableMap<String, *> {
+                val captured = prefs.all.toMutableMap()
+                if (retire) {
+                    retire = false
+                    preferences.gameLibraryOverrides = listOf(replacement)
+                }
+                return captured
+            }
+        }
+        val library = GameLibraryRepository(context, racingPrefs, files, preferences, access, wake)
+        val snapshot = library.browseSnapshot(GameLibraryQuery())
+        assertFalse(retire)
+        val card = snapshot.cards!!.single()
+        assertEquals("After", card.title)
+        assertTrue(card.favorite)
+        assertEquals(library.revisionSnapshot(), snapshot.revision)
+        val signature = gameQueryDigest(listOf(GameLibraryQueryIndex.POLICY_VERSION.toString(),
+            snapshot.revision.folders, snapshot.revision.overrides, snapshot.revision.sourceScopes, "nas"))
+        raw().use { assertEquals(signature, GameLibraryQueryIndex.signature(it)) }
+        assertEquals(card, library.browseWindowCards(listOf(card.fileId), snapshot.revision, snapshot.titleStyle)!!.single())
+    }
+
+    @Test fun manualMetadataEditPreservesImportedTitleFavoriteAndPlayTime() {
+        seed("one", favorite = false, played = 1L, manual = "Local title")
+        val incoming = GamePortableState("nas", "Games/SNES/one.sfc",
+            title = "Incoming", favorite = true, lastPlayed = 123L)
+        preferences.gameLibraryOverrides = listOf(incoming)
+        val library = repository()
+        val manual = GameMetadata(title = "Metadata edit", lockedFields = setOf("title"))
+        assertTrue(library.saveMetadata(library.metadataTicket("one")!!, manual, manual = true))
+        val saved = preferences.gameLibraryOverrides.single()
+        assertEquals(incoming, saved.copy(metadata = null))
+        assertEquals("Metadata edit", saved.metadata?.title)
+        val game = library.game("one")!!
+        assertEquals("Incoming", game.title)
+        assertTrue(game.favorite)
+        assertEquals(123L, game.lastPlayed)
+    }
+
+    @Test fun sourceRestoreDuringManualEditCannotOverwriteIncomingPortableChoices() {
+        seed("one")
+        val incoming = GamePortableState("nas", "Games/SNES/one.sfc",
+            title = "Incoming", favorite = false, lastPlayed = 123L,
+            metadata = GameMetadata(title = "Incoming metadata"))
+        var retire = false
+        lateinit var writable: SQLiteDatabase
+        val racingPrefs = object : android.content.SharedPreferences by prefs {
+            override fun getString(key: String?, defValue: String?): String? {
+                // At the write's revision check, simulate a restore that won admission
+                // immediately before this caller. The outer SQL edit is still provisional.
+                if (retire && key == "game_library_folders" && writable.inTransaction()) {
+                    retire = false
+                    preferences.fileSources = listOf(preferences.fileSources.single().copy(username = "replacement"))
+                    preferences.gameLibraryFolders = listOf(root, child)
+                    preferences.gameLibraryOverrides = listOf(incoming)
+                }
+                return prefs.getString(key, defValue)
+            }
+        }
+        val library = GameLibraryRepository(context, racingPrefs, files, preferences, access, wake)
+        assertFalse(library.game("one")!!.favorite)
+        val helper = library.javaClass.getDeclaredField("db").apply { isAccessible = true }
+            .get(library) as android.database.sqlite.SQLiteOpenHelper
+        writable = helper.writableDatabase
+        retire = true
+        assertThrows(java.io.IOException::class.java) { library.setFavorite("one", true) }
+        assertFalse(retire)
+        assertEquals(listOf(incoming), preferences.gameLibraryOverrides)
+        assertNull(library.game("one"))
+        assertEquals(listOf(incoming), preferences.gameLibraryOverrides)
+    }
+
+    @Test fun retiredSourceCannotPublishArtworkOrLookupStatusDuringTransaction() {
+        for (artwork in listOf(true, false)) {
+            // Use a fresh catalog for each operation and the real staged-image path.
+            if (!artwork) prepareLegacyDatabaseAndConfiguredSources()
+            seed("one")
+            var retire = false
+            lateinit var writable: SQLiteDatabase
+            val racingPrefs = object : android.content.SharedPreferences by prefs {
+                override fun getString(key: String?, defValue: String?): String? {
+                    if (retire && key == "game_library_folders" && writable.inTransaction()) {
+                        retire = false
+                        preferences.fileSources = listOf(preferences.fileSources.single().copy(username = "replacement"))
+                        preferences.gameLibraryFolders = listOf(root, child)
+                    }
+                    return prefs.getString(key, defValue)
+                }
+            }
+            val library = GameLibraryRepository(context, racingPrefs, files, preferences, access, wake)
+            val ticket = library.metadataTicket("one")!!
+            val helper = library.javaClass.getDeclaredField("db").apply { isAccessible = true }
+                .get(library) as android.database.sqlite.SQLiteOpenHelper
+            writable = helper.writableDatabase
+            try {
+                retire = true
+                if (artwork) {
+                    val staged = library.artworkFiles.stage(imageBytes().inputStream())
+                    assertFalse(library.setArtwork(ticket, GameArtworkKind.COVER, staged))
+                    assertFalse(staged.file.exists())
+                    writable.rawQuery("SELECT COUNT(*) FROM game_artwork WHERE file_id='one'", null).use {
+                        assertTrue(it.moveToFirst())
+                        assertEquals(0, it.getInt(0))
+                    }
+                } else {
+                    assertFalse(library.saveLookupStatus(ticket, "libretro", "old-owner", "not_found", Long.MAX_VALUE))
+                    writable.rawQuery("SELECT COUNT(*) FROM game_metadata_checks WHERE file_id='one'", null).use {
+                        assertTrue(it.moveToFirst())
+                        assertEquals(0, it.getInt(0))
+                    }
+                }
+                assertFalse(retire)
+            } finally {
+                helper.close()
+            }
+        }
+    }
+
+    @Test fun nestedOverrideProjectionIsNotCachedAcrossOuterRollback() {
+        seed("one")
+        val library = repository()
+        val before = library.game("one")!!
+        // Use the repository's own SQLite connection so Android nests the transaction
+        // on this thread, exactly as editGame and persistGameMetadata do.
+        val helper = library.javaClass.getDeclaredField("db").apply { isAccessible = true }
+            .get(library) as android.database.sqlite.SQLiteOpenHelper
+        val writable = helper.writableDatabase
+        val originalSignature = GameLibraryQueryIndex.signature(writable)
+        val incoming = GamePortableState("nas", "Games/SNES/one.sfc", title = "Imported", favorite = true)
+        writable.beginTransaction()
+        try {
+            preferences.gameLibraryOverrides = listOf(incoming)
+            assertEquals("Imported", library.game("one")!!.title)
+            assertNotEquals(originalSignature, GameLibraryQueryIndex.signature(writable))
+            // Deliberately omit setTransactionSuccessful: the inner repair is provisional.
+        } finally { writable.endTransaction() }
+        assertEquals(originalSignature, GameLibraryQueryIndex.signature(writable))
+        assertFalse(before.favorite)
+        // The preferences survived the aborted SQL write. The next read must repair the
+        // projection, not reuse an in-memory marker from the rolled-back inner transaction.
+        assertEquals("Imported", library.game("one")!!.title)
+        assertTrue(library.game("one")!!.favorite)
+        assertNotEquals(originalSignature, GameLibraryQueryIndex.signature(writable))
+    }
+
+    @Test fun nestedCommitCannotReuseThePreviousConfigurationAfterPreferenceReversal() {
+        seed("one")
+        val library = repository()
+        val before = library.game("one")!!
+        val helper = library.javaClass.getDeclaredField("db").apply { isAccessible = true }
+            .get(library) as android.database.sqlite.SQLiteOpenHelper
+        val writable = helper.writableDatabase
+        writable.beginTransaction()
+        try {
+            preferences.gameLibraryOverrides = listOf(GamePortableState("nas", "Games/SNES/one.sfc",
+                title = "Provisional", favorite = true))
+            assertEquals("Provisional", library.game("one")!!.title)
+            preferences.gameLibraryOverrides = emptyList()
+            writable.setTransactionSuccessful()
+        } finally { writable.endTransaction() }
+        val restored = library.game("one")!!
+        assertEquals(before.title, restored.title)
+        assertEquals(before.favorite, restored.favorite)
+    }
+
+    @Test fun structuralRepairCannotDeleteArtworkInsideAnUncommittedOuterWrite() {
+        seed("one")
+        val library = repository()
+        assertTrue(library.setArtwork(library.metadataTicket("one")!!, GameArtworkKind.COVER,
+            library.artworkFiles.stage(imageBytes().inputStream()), pinned = true))
+        val cover = File(library.artworkPath("one", GameArtworkKind.COVER)!!)
+        val helper = library.javaClass.getDeclaredField("db").apply { isAccessible = true }
+            .get(library) as android.database.sqlite.SQLiteOpenHelper
+        val writable = helper.writableDatabase
+        writable.beginTransaction()
+        try {
+            preferences.gameLibraryFolders = emptyList()
+            assertThrows(java.io.IOException::class.java) { library.reconcile() }
+            assertTrue(cover.exists())
+        } finally { writable.endTransaction() }
+        preferences.gameLibraryFolders = listOf(root, child)
+        assertNotNull(library.game("one"))
+        assertTrue(cover.exists())
+        assertEquals(cover.absolutePath, library.artworkPath("one", GameArtworkKind.COVER))
+        // At the actual top-level removal, ordinary cleanup still releases the copy.
+        preferences.gameLibraryFolders = emptyList()
+        library.reconcile()
+        assertNull(library.game("one"))
+        assertFalse(cover.exists())
+    }
+
+    @Test fun versionTwelveAddsMissingLookupIndexesWithoutRebuildingTheProjection() =
+        verifyVersionTwelveLookupMigration(alreadyIndexed = false)
+
+    @Test fun versionTwelveRetiresRedundantSourceIndexWithoutRebuildingTheProjection() =
+        verifyVersionTwelveLookupMigration(alreadyIndexed = true)
+
+    private fun verifyVersionTwelveLookupMigration(alreadyIndexed: Boolean) {
+        seed("shared", folder = "root", favorite = true)
+        seed("shared", folder = "snes", favorite = true)
+        seed("second")
+        val before = repository().games()
+        val signature = raw().use { db ->
+            val saved = GameLibraryQueryIndex.signature(db)
+            if (!alreadyIndexed) {
+                db.execSQL("DROP INDEX game_entries_file")
+                db.execSQL("DROP INDEX game_entries_source_path")
+            }
+            db.execSQL("CREATE INDEX game_entries_source ON game_entries(source_id)")
+            db.version = 12
+            saved
+        }
+        val library = repository()
+        assertEquals(before, library.games())
+        raw().use { db ->
+            assertEquals(13, db.version)
+            assertEquals(signature, GameLibraryQueryIndex.signature(db))
+            val indexes = db.rawQuery("PRAGMA index_list(game_entries)", null).use { rows ->
+                buildSet { while (rows.moveToNext()) add(rows.getString(1)) }
+            }
+            assertTrue("game_entries_file" in indexes)
+            assertTrue("game_entries_source_path" in indexes)
+            assertFalse("game_entries_source" in indexes)
+            fun plan(sql: String, args: Array<String>) =
+                db.rawQuery("EXPLAIN QUERY PLAN $sql", args).use { rows ->
+                    buildList { while (rows.moveToNext()) add(rows.getString(3)) }.joinToString(" ")
+                }
+            assertTrue(plan("SELECT folder_id FROM game_entries WHERE file_id=?",
+                arrayOf("shared")).contains("game_entries_file"))
+            assertTrue(plan("SELECT DISTINCT file_id FROM game_entries WHERE source_id=? AND path=?",
+                arrayOf("nas", "Games/SNES/shared.sfc")).contains("game_entries_source_path"))
+            db.rawQuery("SELECT folder_id FROM game_entries WHERE file_id=? ORDER BY folder_id",
+                arrayOf("shared")).use { rows ->
+                val memberships = buildList { while (rows.moveToNext()) add(rows.getString(0)) }
+                assertEquals(listOf("root", "snes"), memberships)
+            }
+        }
+        library.setFavorite("shared", false)
+        raw().use { db ->
+            db.rawQuery("SELECT favorite FROM game_entries WHERE file_id=?",
+                arrayOf("shared")).use { rows ->
+                assertEquals(2, rows.count)
+                while (rows.moveToNext()) assertEquals(0, rows.getInt(0))
+            }
+        }
+    }
+
     @Test fun duplicateFolderShowsExistingAssignmentInsteadOfSuggestingRetry() {
         val library = repository()
         val error = runCatching { library.addFolder(files.sources().single(), root.path, root.systemId) }
@@ -218,7 +472,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(listOf("other"), library.games(GameLibraryQuery(section = "gba")).map { it.fileId })
         assertTrue(library.games(GameLibraryQuery(section = "favorites")).isEmpty())
         raw().use { db ->
-            assertEquals(11, db.version)
+            assertEquals(13, db.version)
             db.rawQuery("SELECT revision FROM game_dat_versions WHERE system_id='snes'", null).use {
                 assertTrue(it.moveToFirst()); assertEquals(7L, it.getLong(0))
             }
@@ -228,12 +482,91 @@ class GameLibraryRepositoryQueryTest {
         }
     }
 
+    @Test fun largeBrowseSnapshotPreservesAllPositionsAndHydratesOnlyBoundedWindows() = runBlocking {
+        raw().use { database ->
+            database.beginTransaction()
+            try {
+                repeat(620) { n ->
+                    val id = "rom-${n.toString().padStart(4, '0')}"
+                    val filename = "Game ${n % 37} (${if (n % 2 == 0) "Japan" else "USA"}).sfc"
+                    database.execSQL("""INSERT INTO game_entries(folder_id,file_id,source_id,path,filename,system_id,
+                        internal_title,file_size,modified,favorite,last_played,manual_title,verified_title,probe_version,
+                        dat_version,archive_crc,dat_checked) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        arrayOf<Any?>(child.id, id, "nas", "Games/SNES/$id/$filename", filename, "snes",
+                            "Name ${n % 37}", 100, 123, if (n % 3 == 0) 1 else 0, (n % 7).toLong(),
+                            null, null, 2, 7, "12345678", 1))
+                }
+                database.setTransactionSuccessful()
+            } finally { database.endTransaction() }
+        }
+        val library = repository()
+        val preferred = listOf("rom-0619", "rom-0500", "removed", "rom-0619")
+        for (style in listOf("auto", "internal", "filename")) {
+            library.setTitleStyle(style)
+            for (sort in listOf("name", "system", "recent")) for (descending in listOf(false, true)) {
+                val query = GameLibraryQuery(sort = sort, descending = descending)
+                val full = library.browseCards(query)
+                val snapshot = library.browseSnapshot(query, preferred)
+                val index = checkNotNull(snapshot.index)
+                assertNull(snapshot.cards)
+                assertEquals(full.map { it.fileId }, index.map { it.fileId })
+                assertTrue(index.zip(full).all { (entry, card) -> entry.matches(card) })
+                assertEquals(GAME_BROWSE_WINDOW_LIMIT, snapshot.initialCards.size)
+                assertTrue(snapshot.initialCards.any { it.fileId == "rom-0619" })
+                assertTrue(snapshot.initialCards.any { it.fileId == "rom-0500" })
+                val ids = index.drop(450).take(GAME_BROWSE_QUERY_BATCH).map { it.fileId }
+                val before = library.readQueryCount
+                val window = checkNotNull(library.browseWindowCards(ids, snapshot.revision, snapshot.titleStyle))
+                assertEquals(before + 1, library.readQueryCount)
+                assertEquals(full.filter { it.fileId in ids }.toSet(), window.toSet())
+            }
+        }
+        val smallSelection = library.browseSnapshot(GameLibraryQuery(search = "Game 36"))
+        assertTrue(smallSelection.entries.isNotEmpty())
+        assertNotNull(smallSelection.cards)
+        assertNull(smallSelection.index)
+        val old = library.browseSnapshot(GameLibraryQuery())
+        library.setFavorite("rom-0001", true)
+        assertNull(library.browseWindowCards(listOf("rom-0001"), old.revision, old.titleStyle))
+    }
+
+    @Test fun compactBrowseCardsMatchFullRecordsForEveryOrderAndFilter() = runBlocking {
+        seed("a", filename = "Mario (Japan).sfc", title = "Same", favorite = true, played = 80, manual = "Älpha")
+        seed("b", filename = "Mario (USA).sfc", title = "Same", played = 80, manual = "älpha")
+        seed("c", filename = "100%_Zelda.sfc", title = "Other", favorite = true, played = 10)
+        seed("d", filename = "Tetris.sfc", title = "Σigma")
+        seed("d", folder = "root", filename = "Tetris.sfc", title = "Overlapping")
+        seed("e", folder = "root", system = "gba", filename = "Game.gba", title = "Game")
+        val library = repository()
+        for (style in listOf("auto", "internal", "filename")) {
+            library.setTitleStyle(style)
+            for (section in listOf("all", "favorites", "recent", "snes", "gba")) {
+                for (sort in listOf("name", "recent", "system")) for (descending in listOf(false, true)) {
+                    for (search in listOf("", "mario", "%_", "Ä", "σ", "no result")) {
+                        val query = GameLibraryQuery(section = section, sort = sort,
+                            descending = descending, search = search)
+                        val full = library.games(query)
+                        val cards = library.browseCards(query)
+                        assertEquals(full.map { it.fileId }, cards.map { it.fileId })
+                        assertEquals(full.map { game -> GameLibraryBrowseCard(
+                            game.fileId, game.systemId, game.title, game.filename, game.favorite,
+                            game.metadataYear, game.coverPath, game.backdropPath, game.metadataRegion,
+                            game.coverAspectRatio,
+                        ) }, cards)
+                    }
+                }
+            }
+        }
+        assertEquals(library.game("a"), library.browseGame("a"))
+        assertNull(library.browseGame("missing"))
+    }
+
     @Test fun migrationMakesExistingDatTitlesSearchableWithoutSourceAccess() {
         val library = repository()
         assertEquals(listOf("Verified DAT name"), library.searchDatTitles("snes", "verified_datname"))
         assertTrue(library.searchDatTitles("gba", "verified").isEmpty())
         raw().use { db ->
-            assertEquals(11, db.version)
+            assertEquals(13, db.version)
             db.rawQuery("SELECT search_title FROM game_dat_entries", null).use { rows ->
                 assertTrue(rows.moveToFirst())
                 assertEquals("verifieddatname", rows.getString(0))
@@ -548,7 +881,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals("Super Mario World (USA)", oldLibrary.game("automatic")!!.verifiedTitle)
         assertEquals("INTERNAL NAME", oldLibrary.game("automatic")!!.title)
         raw().use { db ->
-            assertEquals(11, db.version)
+            assertEquals(13, db.version)
             // Reproduce the persisted display policy from the release before this repair.
             GameLibraryQueryIndex.signature(db, gameQueryDigest(listOf("3",
                 prefs.getString("game_library_folders", "[]").orEmpty(),
@@ -1432,7 +1765,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals("Online title", library.game("one")!!.title)
         assertEquals(1995, library.game("one")!!.metadataYear)
         assertEquals("Full description", library.metadata("one")!!.summary)
-        raw().use { assertEquals(11, it.version) }
+        raw().use { assertEquals(13, it.version) }
     }
 
     @Test fun metadataLocksAndCanonicalIdentitySurviveTitleAndFavoriteEdits() {
@@ -1539,7 +1872,7 @@ class GameLibraryRepositoryQueryTest {
         val revision = library.revisions.value
         assertEquals(0, library.backfillCoverGeometry { error("An already checked cover must not be reopened") })
         assertEquals(revision, library.revisions.value)
-        raw().use { assertEquals(11, it.version) }
+        raw().use { assertEquals(13, it.version) }
     }
 
     private fun pendingGeometry(fileId: String) = raw().use { db ->
@@ -1804,6 +2137,42 @@ class GameLibraryRepositoryQueryTest {
         }
     }
 
+    @Test fun failedIndexRepairKeepsPreviousSqlRevisionAndRetiresObservedRemoval() {
+        seed("shared", folder = "root")
+        seed("shared")
+        seed("child-only")
+        val library = repository()
+        val before = library.games()
+        val signature = raw().use { GameLibraryQueryIndex.signature(it) }
+        val origin = library.folderToken("snes")!!
+        raw().use {
+            it.execSQL("""CREATE TRIGGER reject_query_rebuild BEFORE INSERT ON game_query
+                BEGIN SELECT RAISE(ABORT, 'test rebuild failure'); END""")
+        }
+        try {
+            preferences.gameLibraryFolders = listOf(root)
+            assertThrows(android.database.sqlite.SQLiteException::class.java) { library.reconcile() }
+            raw().use { db ->
+                assertEquals(signature, GameLibraryQueryIndex.signature(db))
+                db.rawQuery("SELECT COUNT(*) FROM game_entries", null).use {
+                    assertTrue(it.moveToFirst()); assertEquals(3, it.getInt(0))
+                }
+                db.rawQuery("SELECT COUNT(*) FROM game_query", null).use {
+                    assertTrue(it.moveToFirst()); assertEquals(2, it.getInt(0))
+                }
+            }
+        } finally {
+            raw().use { it.execSQL("DROP TRIGGER reject_query_rebuild") }
+        }
+        preferences.gameLibraryFolders = listOf(root, child)
+        assertEquals(before, library.games())
+        assertNotEquals(origin, library.folderToken("snes"))
+        preferences.gameLibraryFolders = listOf(root)
+        library.reconcile()
+        assertEquals(listOf("shared"), library.games().map { it.fileId })
+        assertEquals("root", library.game("shared")!!.folderId)
+    }
+
     @Test fun removedThenReaddedFolderRejectsAnOldResultEvenWithTheSameRomVersion() {
         seed("one")
         val library = repository()
@@ -1849,6 +2218,25 @@ class GameLibraryRepositoryQueryTest {
         assertNull(library.game("one"))
         assertNull(library.metadata("one"))
         assertFalse(library.saveMetadata(changedRom, GameMetadata(title = "Wrong source")))
+    }
+
+    @Test fun replacedSourceRetiresOldRowsButPreservesNewPortableChoicesBeforeScan() {
+        seed("one")
+        val library = repository()
+        val old = library.metadataTicket("one")!!
+        val source = preferences.fileSources.single()
+        preferences.fileSources = listOf(source.copy(username = "another-account"))
+        preferences.gameLibraryFolders = listOf(root, child)
+        val incoming = GamePortableState("nas", "Games/SNES/one.sfc",
+            title = "Restored title", favorite = true, lastPlayed = 123L,
+            metadata = GameMetadata(title = "Restored metadata"))
+        preferences.gameLibraryOverrides = listOf(incoming)
+        library.reconcile()
+        assertNull(library.game("one"))
+        assertFalse(library.saveMetadata(old, GameMetadata(title = "Retired account")))
+        assertEquals(listOf(incoming), preferences.gameLibraryOverrides)
+        assertTrue(repository().games().isEmpty())
+        assertEquals(listOf(incoming), preferences.gameLibraryOverrides)
     }
 
     @Test fun pinsAreProtectedAndNegativeLookupsAreFingerprintAndExpiryScoped() {
@@ -2257,8 +2645,8 @@ class GameLibraryRepositoryQueryTest {
             val first = model().also { firstOwner.put("games", it); it.section("snes") }
             priority.update(firstCard, "one", visible = true, focused = true)
             val displayed = withTimeout(10_000) { first.state.first { state ->
-                state.games.singleOrNull()?.coverPath?.let { File(it).isFile } == true
-            } }.games.single()
+                state.localBrowseCards.orEmpty().singleOrNull()?.coverPath?.let { File(it).isFile } == true
+            } }.localBrowseCards.orEmpty().single()
             val previousPath = displayed.coverPath!!
             assertEquals("Known game", displayed.title)
             assertEquals(listOf(reference), requests.toList())
@@ -2270,8 +2658,8 @@ class GameLibraryRepositoryQueryTest {
             priority.update(secondCard, "one", visible = true, focused = true)
             val second = model().also { secondOwner.put("games", it); it.section("snes") }
             val restored = withTimeout(10_000) { second.state.first { state ->
-                state.games.singleOrNull()?.coverPath?.let { it != previousPath && File(it).isFile } == true
-            } }.games.single()
+                state.localBrowseCards.orEmpty().singleOrNull()?.coverPath?.let { it != previousPath && File(it).isFile } == true
+            } }.localBrowseCards.orEmpty().single()
             assertEquals(listOf(reference, reference), requests.toList())
             assertEquals("Known game", restored.title)
             assertEquals(stored, library.metadata("one"))
@@ -2367,7 +2755,7 @@ class GameLibraryRepositoryQueryTest {
 
             model.favorite(library.game("01-valid")!!)
             val reloaded = withTimeout(10_000) { model.state.first { state ->
-                state.games.any { it.fileId == "01-valid" && it.favorite }
+                state.localBrowseCards.orEmpty().any { it.fileId == "01-valid" && it.favorite }
             } }
             assertEquals(warning, reloaded.error)
 
@@ -2397,7 +2785,7 @@ class GameLibraryRepositoryQueryTest {
             model.section("snes")
             val loaded = withTimeout(10_000) { model.state.first { it.ready } }
             assertNull(loaded.error)
-            assertEquals(listOf("one"), loaded.games.map { it.fileId })
+            assertEquals(listOf("one"), loaded.localBrowseCards.orEmpty().map { it.fileId })
             val reads = library.readQueryCount
             assertEquals(1L, reads)
 
@@ -2411,7 +2799,7 @@ class GameLibraryRepositoryQueryTest {
             assertEquals(reads, library.readQueryCount)
 
             model.query("missing")
-            val searched = withTimeout(10_000) { model.state.first { it.query == "missing" && it.games.isEmpty() } }
+            val searched = withTimeout(10_000) { model.state.first { it.query == "missing" && it.localBrowseCards.orEmpty().isEmpty() } }
             assertNull(searched.error)
             assertEquals(reads + 1, library.readQueryCount)
         } finally {

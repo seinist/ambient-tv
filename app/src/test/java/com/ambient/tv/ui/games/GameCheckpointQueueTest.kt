@@ -1,9 +1,7 @@
 package com.ambient.tv.ui.games
 
-import java.util.concurrent.Executors
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
@@ -16,10 +14,12 @@ class GameCheckpointQueueTest {
     private val auto = GameCheckpointTarget(null, "game", GameCheckpointTarget.Part.AUTO)
     private val sram = auto.copy(part = GameCheckpointTarget.Part.SRAM)
 
+    private fun newWriter() = ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
+
     private fun <T> GameCheckpointQueue.capture(write: (T) -> Unit) =
         reserve<T>(setOf(auto)) { value, _ -> write(value) }
     @Test fun laterCompletedExitCaptureCannotOvertakeEarlierBackgroundCapture() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             val writes = mutableListOf<String>()
             val queue = GameCheckpointQueue(executor)
@@ -34,7 +34,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun resetAfterBackgroundCaptureCannotResurrectOldAutoState() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             var saved: String? = null
             val queue = GameCheckpointQueue(executor)
@@ -47,7 +47,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun slowCaptureReportsIncompleteThenRecoversWhenRendererFinishes() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             var written = false
             val queue = GameCheckpointQueue(executor, captureTimeoutMs = 20, barrierTimeoutMs = 2_000)
@@ -63,7 +63,7 @@ class GameCheckpointQueueTest {
 
 
     @Test fun lateBackgroundCaptureCannotUndoResetAfterTimeout() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             var saved: String? = null
             val queue = GameCheckpointQueue(executor, captureTimeoutMs = 20, barrierTimeoutMs = 2_000)
@@ -77,7 +77,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun rejectedGlQueueDoesNotLeaveNewGameWaitingForCapture() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             val queue = GameCheckpointQueue(executor, barrierTimeoutMs = 2_000)
             val capture = queue.capture<String> { error("must not save a failed capture") }
@@ -89,7 +89,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun lateCapturePreservesSramAndOtherGamesAcrossAutoReset() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             val queue = GameCheckpointQueue(executor, captureTimeoutMs = 10, barrierTimeoutMs = 2000)
             val remoteAuto = auto.copy(serverKey = "0123456789ab")
@@ -109,7 +109,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun captureWithoutAutoDoesNotSuppressOlderAuto() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             val queue = GameCheckpointQueue(executor, captureTimeoutMs = 10, barrierTimeoutMs = 2000)
             val writes = mutableMapOf<GameCheckpointTarget, String>()
@@ -129,7 +129,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun failedResetFencesOldAutoAndIsReportedOnceEvenIfLoggerThrows() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             val failure = IllegalStateException("reset failed")
             val queue = GameCheckpointQueue(executor, captureTimeoutMs = 10, barrierTimeoutMs = 2000,
@@ -146,7 +146,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun completedLateCaptureQueuedBehindReadBarrierStillPersists() {
-        val executor = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, LinkedBlockingQueue())
+        val executor = newWriter()
         val unblock = CountDownLatch(1)
         try {
             val queue = GameCheckpointQueue(executor, captureTimeoutMs = 10, barrierTimeoutMs = 2000)
@@ -171,7 +171,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun failedWriteStillRetiresReservationAndFencesItsTarget() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             val failure = IllegalStateException("disk error")
             val queue = GameCheckpointQueue(executor, captureTimeoutMs = 10, barrierTimeoutMs = 2000)
@@ -192,7 +192,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun partialNativeCaptureFailureStillWritesValidSiblingAndDoesNotFenceAbsentFile() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             val queue = GameCheckpointQueue(executor, captureTimeoutMs = 10, barrierTimeoutMs = 2000)
             val writes = mutableMapOf<GameCheckpointTarget, Int>()
@@ -221,7 +221,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun emptyRecentSramCannotFenceOlderNonemptySram() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             val queue = GameCheckpointQueue(executor, captureTimeoutMs = 10, barrierTimeoutMs = 2000)
             var saved: Int? = null
@@ -242,7 +242,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun randomizedLateCapturesAndMutationsKeepNewestActualWritePerTarget() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             val queue = GameCheckpointQueue(executor, captureTimeoutMs = 0, barrierTimeoutMs = 2000)
             val targets = (0 until 8).flatMap { index ->
@@ -281,7 +281,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun unrelatedUnfinishedCaptureDoesNotBlockAnotherNamespace() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             val queue = GameCheckpointQueue(executor, captureTimeoutMs = 60_000, barrierTimeoutMs = 200)
             val old = queue.capture<String> { }
@@ -295,8 +295,48 @@ class GameCheckpointQueueTest {
         } finally { executor.shutdownNow() }
     }
 
+    @Test fun readyIndependentWritesPassAnUnfinishedNativeCapture() {
+        val executor = newWriter()
+        try {
+            val queue = GameCheckpointQueue(executor, captureTimeoutMs = 60_000, barrierTimeoutMs = 2_000)
+            val other = auto.copy(saveKey = "other")
+            val remote = auto.copy(serverKey = "0123456789ab")
+            val writes = mutableMapOf<GameCheckpointTarget, String>()
+            val old = queue.capture<String> { writes[auto] = it }
+            // Same target still waits; unrelated ready capture and mutation must not.
+            queue.execute(auto) { writes[auto] = "reset" }
+            queue.execute(other) { writes[other] = "other" }
+            val recent = queue.reserve<String>(setOf(remote)) { value, _ -> writes[remote] = value }
+            recent.complete("remote")
+            queue.awaitPendingWrites(setOf(other, remote))
+            assertTrue(old.pending)
+            assertEquals(mapOf(other to "other", remote to "remote"), writes)
+            old.complete("background")
+            queue.awaitPendingWrites()
+            assertEquals(mapOf(auto to "reset", other to "other", remote to "remote"), writes)
+            assertTrue(executor.queue.isEmpty()) // no obsolete capture deadline task retained
+        } finally { executor.shutdownNow() }
+    }
+
+    @Test fun deadlineAdmitsOverlappingMutationWithoutAnotherSubmission() {
+        val executor = newWriter()
+        try {
+            val queue = GameCheckpointQueue(executor, captureTimeoutMs = 50, barrierTimeoutMs = 2_000)
+            val reset = CountDownLatch(1)
+            var oldWritten = false
+            val old = queue.capture<String> { oldWritten = true }
+            queue.execute(auto) { reset.countDown() }
+            assertTrue(reset.await(2, TimeUnit.SECONDS))
+            assertTrue(old.pending)
+            old.complete("obsolete")
+            queue.awaitPendingWrites()
+            assertFalse(oldWritten)
+            assertTrue(executor.queue.isEmpty())
+        } finally { executor.shutdownNow() }
+    }
+
     @Test fun scopedFailureIsRetainedForItsOwnNamespaceOnly() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             val queue = GameCheckpointQueue(executor, barrierTimeoutMs = 2000)
             val error = IllegalStateException("disk error")
@@ -312,7 +352,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun scopedBarrierWaitsForLateCapturePersistenceNotJustNativeCompletion() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         val writing = CountDownLatch(1)
         val unblock = CountDownLatch(1)
         try {
@@ -336,7 +376,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun interruptedScopedBarrierDoesNotCancelCaptureOrPoisonNextStart() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             val queue = GameCheckpointQueue(executor, captureTimeoutMs = 60_000, barrierTimeoutMs = 2000)
             val capture = queue.capture<String> { }
@@ -358,7 +398,7 @@ class GameCheckpointQueueTest {
     }
 
     @Test fun boundedFailureRegistryReportsOverflowWithoutRemovingTrackedFailures() {
-        val executor = Executors.newSingleThreadExecutor()
+        val executor = newWriter()
         try {
             val queue = GameCheckpointQueue(executor, barrierTimeoutMs = 2000)
             val errors = List(257) { IllegalStateException("failure-$it") }

@@ -315,9 +315,27 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         scheduleUpdate()
     }
 
+    /** Ten seconds of actual playback with the effect chain: it does not stall this device. */
+    private var processingGuardPlayed = 0
+    private val processingGuardRelease = object : Runnable {
+        override fun run() {
+            if (released) return
+            if (playerRef.get()?.isPlaying == true) processingGuardPlayed++
+            if (processingGuardPlayed >= 10) PlaybackProcessingGuard.disarm(appContext, "media3")
+            else handler.postDelayed(this, 1_000L)
+        }
+    }
+
+    private fun armProcessingGuardRelease() {
+        handler.removeCallbacks(processingGuardRelease)
+        processingGuardPlayed = 0
+        handler.postDelayed(processingGuardRelease, 1_000L)
+    }
+
     private fun releaseFrom(player: ExoPlayer) {
         if (released) return
         released = true
+        PlaybackProcessingGuard.disarm(appContext, "media3")
         renderWatchdog.close()
         resetRenderSample()
         chainPlanning.clear()
@@ -472,6 +490,9 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
             Media3ChainTransition.UPDATE -> player.setVideoEffects(effects)
         }
         effectsActive = enabled && effects.isNotEmpty()
+        // A GPU effect chain that stalls the device must not lock the app on every later start.
+        PlaybackProcessingGuard.arm(appContext, "media3", if (effectsActive) PlaybackProcessingGuard.media3HeavyFields(gated) else emptyMap())
+        if (effectsActive) armProcessingGuardRelease() else handler.removeCallbacks(processingGuardRelease)
         scalerInChain = scaler
         integratedSharpening = when {
             !effectsActive -> null
@@ -497,6 +518,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         appliedStages = emptyList()
         restartWithEffects(player, emptyList())
         effectsActive = false
+        PlaybackProcessingGuard.disarm(appContext, "media3")
         scalerInChain = null
         integratedSharpening = null
         filterBudgetExclusions = emptyList()

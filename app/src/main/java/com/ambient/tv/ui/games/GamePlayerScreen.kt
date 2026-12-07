@@ -2112,9 +2112,13 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 mediaPlayback = false, gaming = true, draw = (!menuOpen || panel != null) && !stateDialogOpen,
                 avoidBottom = avoidTouchArea,
             )
+            var lastCoreFps by remember(retroView) { mutableStateOf<Double?>(null) }
+            val rateBadgeRequested = com.ambient.tv.ui.player.playerTechBadgesVisible()
             GameCorePerformanceOverlay(
                 running = running && !activeRewinding && !fastForward && coreReady,
                 sessionKey = retroView, avoidBottom = avoidTouchArea, drawerOpen = panel != null,
+                rateBadgeRequested = rateBadgeRequested,
+                onRateSample = { lastCoreFps = it },
             )
             GamePlayerMenuOverlay(menuOpen = menuOpen, panelOpen = panel != null) {
                 ReferencePlayerOverlayBackground()
@@ -2159,6 +2163,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     PlayerTechBadgeRow {
                         MetaBadge("libretro", emphasized = true)
                         MetaBadge(core.name)
+                        com.ambient.tv.ui.player.osdFpsLabel(lastCoreFps)?.let {
+                            MetaBadge("$it · ${stringResource(R.string.statistics_last_sample)}")
+                        }
                         MetaBadge(stringResource(if (session.coreSource in com.ambient.tv.games.GameCoreSource.regular)
                             session.coreSource.titleRes() else session.coreSource.experimentTitle))
                         if (game.direct) MetaBadge(stringResource(R.string.game_direct_source))

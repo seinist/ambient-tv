@@ -8,6 +8,7 @@ internal suspend fun loadTvhEpgPages(
     startEpochSeconds: Long,
     stopEpochSeconds: Long,
     channelId: String?,
+    onFirstPage: (suspend (List<JsonObject>) -> Unit)? = null,
     request: suspend (Map<String, String>) -> JsonElement,
 ): List<JsonObject> {
     val pageSize = 3000
@@ -37,6 +38,7 @@ internal suspend fun loadTvhEpgPages(
         offset += page.size
         check(offset <= 150_000 && (total == null || offset <= total)) { "Invalid TVHeadend EPG page count." }
         check(page.isNotEmpty() || total == null || offset == total) { "TVHeadend EPG pagination ended early." }
+        if (before == 0) onFirstPage?.invoke(page)
         if (total != null && offset == total || total == null && page.size < pageSize) break
     }
     return rows.values.toList()

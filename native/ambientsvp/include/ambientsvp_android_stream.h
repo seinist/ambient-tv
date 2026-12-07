@@ -24,6 +24,15 @@ AmbientSvpAndroidStream *ambient_svp_android_stream_create_format(uint32_t,uint3
  * using the new input as future lookahead. On EOF, reset and present
  * the two caller-owned delayed originals in order instead of drain. */
 AmbientSvpAndroidStream *ambient_svp_android_stream_create_quality(uint32_t,uint32_t,uint32_t,const AmbientSvpQuality *);
+/* Optional preparation of an empty resident stream. Start: 1 queued,
+ * 0 busy (retry), -1 failure. Poll: 1 claimed, 0 pending, -1 failure.
+ * Cancel/release the job exactly once, including after a claim. No source
+ * pictures or player callbacks are retained. The library must stay mapped
+ * until a cancelled worker retires (Android RTLD_NODELETE). */
+typedef struct StreamPrepare AmbientSvpAndroidPrepare;
+int ambient_svp_android_stream_prepare_start(uint32_t,uint32_t,uint32_t,const AmbientSvpQuality *,AmbientSvpAndroidPrepare **);
+int ambient_svp_android_stream_prepare_poll(AmbientSvpAndroidPrepare *,AmbientSvpAndroidStream **);
+void ambient_svp_android_stream_prepare_cancel(AmbientSvpAndroidPrepare *);
 /* Borrow the existing decoder buffer; acquire_fd remains caller-owned.
  * Transfer an ADDITIONAL source-picture token to the callback, even on
  * ordinary failure. Callback takes ownership of any returned sync_file.

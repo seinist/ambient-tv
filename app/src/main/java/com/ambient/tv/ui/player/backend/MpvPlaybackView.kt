@@ -116,6 +116,7 @@ fun rememberMpvPlaybackController(
     knownAudioCodec: String? = null,
     /** A recovered signed live URL may be unchanged, but still needs a fresh decoder. */
     refreshToken: Int = 0,
+    startupTraceNs: Long = 0L,
 ): MpvPlaybackController? {
     var retainedController by remember { mutableStateOf<MpvPlaybackController?>(null) }
     if (com.ambient.tv.ui.player.LocalPlayerChangingItem.current && retainedController != null) return retainedController
@@ -186,7 +187,8 @@ fun rememberMpvPlaybackController(
     } else mpvHdrGpuOutputMode(hdrGpu, settings.mpvOutput, hdrFailure)
     val hdrGpuPassthrough = hdrGpu.gpu
     val nativeHdr = !softwareDvAv1 && nativeHdrSurfacePreferred(declaredHdr, displayHdr) && !hdrGpuPassthrough
-    val key = listOf(url, startPositionMs, headers, audioPassthroughEnabled, outputMode, decoderMode, networkCache, nativeHdr, hdrGpuPassthrough, refreshToken)
+    val key = listOf(url, startPositionMs, headers, audioPassthroughEnabled, outputMode, decoderMode, networkCache, nativeHdr, hdrGpuPassthrough, refreshToken,
+        (metadata?.resumeState as? com.ambient.tv.youtube.YouTubePlayback)?.accountStateVersion)
     val controller = remember(metadata?.route, key) {
         runCatching {
             val previous = (BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController)
@@ -204,7 +206,8 @@ fun rememberMpvPlaybackController(
                 reopeningTimeshift = previous?.url == url,
                 broadcastSource = metadata?.isLive == true || metadata?.liveTvSourceId != null,
                 hdrGpuPassthrough = hdrGpuPassthrough, zeroCopyScope = zeroCopyScope,
-                expectedLibraryVideo = ready?.let { com.ambient.tv.ui.player.libraryVideoExpected(it.mediaType, it.videoCodec) } == true).also {
+                expectedLibraryVideo = ready?.let { com.ambient.tv.ui.player.libraryVideoExpected(it.mediaType, it.videoCodec) } == true,
+                startupTraceNs = startupTraceNs).also {
                 it.saveImageDefaults = saveDefaults
                 restoreOutputState?.invoke(it)
                 if (previous == null) (title?.mpvDeinterlaceMode ?: resolution?.mpvDeinterlaceMode)?.let { mode ->

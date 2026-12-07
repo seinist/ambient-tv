@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -190,6 +191,28 @@ class ChunkedStreamRelayTest {
         }
     }
 
+    @Test fun `identical source under different account epochs cannot reuse renewal callbacks`() {
+        val expired = "http://127.0.0.1:${upstream.address.port}/expired"
+        val first = java.util.concurrent.atomic.AtomicInteger()
+        val second = java.util.concurrent.atomic.AtomicInteger()
+        val old = relay.register(expired, emptyMap(), renewalScope = 1L, refresh = {
+            first.incrementAndGet()
+            null
+        })
+        val current = relay.register(expired, emptyMap(), renewalScope = 2L, refresh = {
+            second.incrementAndGet()
+            source
+        })
+        assertTrue(old != current)
+        assertEquals(old, relay.register(expired, emptyMap(), renewalScope = 1L))
+        get(old).use { assertEquals(403, it.code) }
+        assertEquals(1, first.get())
+        assertEquals(0, second.get())
+        get(current).use { assertArrayEquals(payload, it.body.bytes()) }
+        assertEquals(1, first.get())
+        assertEquals(1, second.get())
+    }
+
     @Test fun `same upstream maps to the same relay url and unknown paths are refused`() {
         val first = relay.register(source, mapOf("A" to "1"))
         assertEquals(first, relay.register(source, mapOf("A" to "1")))
@@ -297,5 +320,147 @@ class ChunkedStreamRelayTest {
         assertEquals(fresh, youtubeRenewedUrl(pathStyle, listOf("https://r2.googlevideo.com/videoplayback/id/abc/itag/140/sig/x", fresh)))
         val same = "https://a.googlevideo.com/videoplayback?itag=140&sig=s"
         assertEquals(same, youtubeRenewedUrl(same, listOf(same)))
+    }
+
+    @Test fun `expired response body is released before renewal begins`() {
+        val closed = CountDownLatch(1)
+        val tracking = OkHttpClient.Builder().addInterceptor { chain ->
+            val response = chain.proceed(chain.request())
+            if (response.code != 403) response else {
+                val original = response.body
+                val tracked = object : okhttp3.ResponseBody() {
+                    private val buffered = object : okio.ForwardingSource(original.source()) {
+                        override fun close() {
+                            try { super.close() } finally { closed.countDown() }
+                        }
+                    }.buffer()
+                    override fun contentType() = original.contentType()
+                    override fun contentLength() = original.contentLength()
+                    override fun source() = buffered
+                }
+                response.newBuilder().body(tracked).build()
+            }
+        }.build()
+        val watched = ChunkedStreamRelay(tracking, chunkBytes = 4_000)
+        val renewalSawClosed = java.util.concurrent.atomic.AtomicBoolean()
+        val url = watched.register(source.replace("/videoplayback", "/expired"), emptyMap()) {
+            renewalSawClosed.set(closed.count == 0L)
+            source
+        }
+        get(url).use { assertArrayEquals(payload, it.body.bytes()) }
+        assertTrue(renewalSawClosed.get())
+    }
+
+    @Test fun `oversized upstream range is rejected before downstream headers`() {
+        val attempts = java.util.concurrent.atomic.AtomicInteger()
+        upstream.createContext("/oversized") { exchange ->
+            val end = if (attempts.getAndIncrement() == 0) 500 else 99
+            exchange.responseHeaders.add("Content-Range", "bytes 0-$end/${payload.size}")
+            exchange.sendResponseHeaders(206, end + 1L)
+            exchange.responseBody.use { it.write(payload, 0, end + 1) }
+        }
+        val url = relay.register(source.replace("/videoplayback", "/oversized"), emptyMap())
+        get(url, "bytes=0-99").use {
+            assertEquals(206, it.code)
+            assertArrayEquals(payload.copyOfRange(0, 100), it.body.bytes())
+        }
+        assertEquals(2, attempts.get())
+    }
+
+    @Test fun `short chunked body resumes from exact offset`() {
+        val offsets = Collections.synchronizedList(mutableListOf<Long>())
+        upstream.createContext("/short-chunked") { exchange ->
+            val (start, requestedEnd) = ChunkedStreamRelay.parseRange(exchange.requestHeaders.getFirst("Range"))!!
+            val end = minOf(requestedEnd ?: 99L, 99L)
+            offsets += start
+            exchange.responseHeaders.add("Content-Range", "bytes $start-$end/${payload.size}")
+            exchange.sendResponseHeaders(206, 0)
+            exchange.responseBody.use { body ->
+                val length = if (start == 0L) 17 else (end - start + 1).toInt()
+                body.write(payload, start.toInt(), length)
+            }
+        }
+        val url = relay.register(source.replace("/videoplayback", "/short-chunked"), emptyMap())
+        get(url, "bytes=0-99").use { assertArrayEquals(payload.copyOfRange(0, 100), it.body.bytes()) }
+        assertEquals(listOf(0L, 17L), offsets.toList())
+    }
+
+    @Test fun `partial responses never forward bytes beyond declared interval`() {
+        upstream.createContext("/overlong-body") { exchange ->
+            exchange.responseHeaders.add("Content-Range", "bytes 0-99/${payload.size}")
+            exchange.sendResponseHeaders(206, 0)
+            exchange.responseBody.use { it.write(payload, 0, 200) }
+        }
+        val url = relay.register(source.replace("/videoplayback", "/overlong-body"), emptyMap())
+        // HTTP clients stop reading at Content-Length; inspect the full wire response.
+        val uri = java.net.URI(url)
+        java.net.Socket(uri.host, uri.port).use { socket ->
+            socket.soTimeout = 5_000
+            socket.getOutputStream().apply {
+                write("GET ${uri.rawPath} HTTP/1.1\r\nHost: ${uri.host}\r\nRange: bytes=0-99\r\nConnection: close\r\n\r\n".toByteArray())
+                flush()
+            }
+            val raw = socket.getInputStream().readBytes()
+            val separator = raw.toString(Charsets.ISO_8859_1).indexOf("\r\n\r\n")
+            assertTrue(separator >= 0)
+            assertArrayEquals(payload.copyOfRange(0, 100), raw.copyOfRange(separator + 4, raw.size))
+        }
+    }
+
+    @Test fun `content range parsing rejects invalid bounds and overflow`() {
+        assertEquals(RelayContentRange(0, 99, 100), RelayContentRange.parse("bytes 0-99/100"))
+        assertEquals(RelayContentRange(5, 9, null), RelayContentRange.parse("bytes 5-9/*"))
+        assertNull(RelayContentRange.parse("bytes 10-9/100"))
+        assertNull(RelayContentRange.parse("bytes 0-100/100"))
+        assertNull(RelayContentRange.parse("bytes 0-99/nope"))
+        assertNull(RelayContentRange.parse("bytes 0-${Long.MAX_VALUE}/*"))
+        assertNull(ChunkedStreamRelay.parseRange("bytes=${Long.MAX_VALUE}-"))
+        assertEquals(0L to (Long.MAX_VALUE - 1), ChunkedStreamRelay.parseRange("bytes=0-${Long.MAX_VALUE}"))
+        assertEquals(Long.MAX_VALUE - 1, boundedRangeEnd(Long.MAX_VALUE - 10, 4_000, null))
+    }
+
+    @Test fun `redirected expired url renews original signed url and preserves byte range`() {
+        val redirects = java.util.concurrent.atomic.AtomicInteger()
+        upstream.createContext("/redirect-expired") { exchange ->
+            redirects.incrementAndGet()
+            exchange.responseHeaders.add("Location", "/expired")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        val original = source.replace("/videoplayback", "/redirect-expired")
+        val renewed = Collections.synchronizedList(mutableListOf<String>())
+        val url = relay.register(original, mapOf("X-Test" to "redirected")) { failed ->
+            renewed += failed
+            source
+        }
+        get(url, "bytes=100-199").use { response ->
+            assertEquals(206, response.code)
+            assertArrayEquals(payload.copyOfRange(100, 200), response.body.bytes())
+        }
+        assertEquals(1, redirects.get())
+        assertEquals(listOf(original), renewed.toList())
+        assertEquals(listOf("bytes=100-199"), seenRanges.toList())
+        assertEquals(listOf("redirected"), seenHeaders.toList())
+    }
+
+    @Test fun `concurrent streams preserve independent frozen header policies`() {
+        val audio = payload.copyOfRange(0, 100)
+        val video = payload.copyOfRange(100, 200)
+        val headers = mutableMapOf("X-Test" to "audio", "X-Policy" to "original")
+        val first = relay.register(source, headers)
+        headers["X-Test"] = "video"
+        val second = relay.register(source, headers)
+        headers["X-Test"] = "unexpected"
+        assertTrue(first != second)
+        assertEquals(first, relay.register(source, mapOf("X-Test" to "audio", "X-Policy" to "original")))
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val a = executor.submit(Callable { get(first, "bytes=0-99").use { it.body.bytes() } })
+            val v = executor.submit(Callable { get(second, "bytes=100-199").use { it.body.bytes() } })
+            assertArrayEquals(audio, a.get(5, TimeUnit.SECONDS))
+            assertArrayEquals(video, v.get(5, TimeUnit.SECONDS))
+            assertEquals(listOf("audio", "video"), seenHeaders.toList().sortedBy { it ?: "" })
+            assertEquals(listOf("bytes=0-99", "bytes=100-199"), seenRanges.toList().sortedBy { it ?: "" })
+        } finally { executor.shutdownNow() }
     }
 }

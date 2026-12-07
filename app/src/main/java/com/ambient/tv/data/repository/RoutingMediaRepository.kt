@@ -45,6 +45,11 @@ class RoutingMediaRepository @Inject constructor(
         launch { emby.restoreCache() }
         Unit
     }
+    // Like getLibrarySections/getOnDeck, the unqualified Home route belongs to Plex.
+    override suspend fun restoreLibraryHeaders() = plex.restoreLibraryHeaders()
+    override suspend fun restoreHomeCache(previewLimit: Int) = plex.restoreHomeCache(previewLimit)
+    override suspend fun restoreCacheFor(ratingKey: String) = forId(ratingKey).restoreCache()
+
     override fun refreshCaches() { plex.refreshCaches(); jellyfin.refreshCaches(); emby.refreshCaches() }
     override fun cachedSectionPreview(sectionKey: String, sort: String, limit: Int) = forId(sectionKey).cachedSectionPreview(sectionKey, sort, limit)
     override fun cachedChildren(ratingKey: String) = forId(ratingKey).cachedChildren(ratingKey)

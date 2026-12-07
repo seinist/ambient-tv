@@ -192,6 +192,7 @@ fun HomeScreen(
     onOpenRelevantSettings: (String) -> Unit = { onOpenSettings() },
     /** Game details remain reachable when the primary selection starts playback. */
     onGameInfo: ((String) -> Unit)? = null,
+    onStartupReady: (() -> Unit)? = null,
 ) {
     val browseSession = com.ambient.tv.ui.common.BrowseStartupFocusSessions.generation
     val viewModelSession = remember(viewModel) { browseSession }
@@ -265,6 +266,9 @@ fun HomeScreen(
         is HomeUiState.Loaded -> state.initialFocusTarget == HomeInitialFocusTarget.RESOLVING ||
             (state.loading && state.rowKeys.isEmpty())
         else -> false
+    }
+    if (onStartupReady != null && activeDestination && !parkInitialFocus) {
+        androidx.compose.runtime.SideEffect(onStartupReady)
     }
     com.ambient.tv.ui.common.BrowseFocusContentIdentity((uiState as? HomeUiState.Loaded)?.playbackReturnRevision ?: 0,
         restoreInitialTarget = true)
@@ -580,7 +584,7 @@ private fun RowScope.OverviewActions(
     optionsModifier: Modifier,
 ) {
     com.ambient.tv.ui.common.TvChip(stringResource(R.string.nav_home), icon = Icons.Filled.Home, iconOnly = true, onClick = onOpenHome)
-    com.ambient.tv.ui.common.TvChip(stringResource(R.string.action_reload), icon = Icons.Filled.Refresh, iconOnly = true, loading = refreshing, loadingOnlyAfterClick = true, onClick = onRefresh)
+    com.ambient.tv.ui.common.TvChip(stringResource(R.string.action_reload), icon = Icons.Filled.Refresh, iconOnly = true, loading = refreshing, onClick = onRefresh)
     com.ambient.tv.ui.common.TvChip(stringResource(R.string.action_view), modifier = optionsModifier, icon = Icons.Filled.Tune, iconOnly = true, onClick = onOpenOptions)
 }
 

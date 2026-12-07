@@ -123,10 +123,17 @@ private fun LiveTvTimeshiftControls() {
         )
         Text(stringResource(R.string.player_live_tv_buffer_hint), style = MaterialTheme.typography.bodySmall)
     }
+    // Only the Go Live control needs the moving playback clock. The surrounding
+    // settings and recording controls must not be invalidated by position ticks.
+    if (buffer != null) LiveTvGoLiveButton(changingChannel)
+}
+
+@Composable
+private fun LiveTvGoLiveButton(changingChannel: Boolean) {
     val playback by BackgroundPlaybackSession.snapshot.collectAsState()
     val canGoLive = jumpToLiveAvailable(playback.metadata?.isLive == true, playback.status.positionMs)
     val navigation = LocalPlayerPanelNavigation.current
-    if (buffer != null) TvActionButton(
+    TvActionButton(
         text = stringResource(R.string.timeshift_go_live),
         icon = Icons.Filled.LiveTv,
         enabled = canGoLive && !changingChannel,

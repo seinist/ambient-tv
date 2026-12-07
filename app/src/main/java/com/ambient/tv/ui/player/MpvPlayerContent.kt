@@ -399,8 +399,8 @@ internal fun MpvPlayerContent(
                         hdrLabel = formatHdrMetadata(state.videoDynamicRange, state.videoProfile),
                         hasVideo = snapshot.videoSize != null,
                     )
-                    formatNerdFps(snapshot.containerFps)?.let { MetaBadge(it) }
-                    SvpBadge(snapshot.svpState)
+                    PlaybackRateBadge(hasVideo = !audioOnlyContent, nominalFps = snapshot.containerFps,
+                        audioFallbackBits = snapshot.audioBitrateBitsPerSecond, handle = controller, svp = snapshot.svpState)
                     snapshot.videoCodec?.let { MetaBadge(playerCodecLabel(it)) }
                     snapshot.audioCodec?.let { MetaBadge(playerCodecLabel(it)) }
                     audioOutputBadge(controller.audioSession, state.serverAudioConversionCodec)?.let { MetaBadge(it) }

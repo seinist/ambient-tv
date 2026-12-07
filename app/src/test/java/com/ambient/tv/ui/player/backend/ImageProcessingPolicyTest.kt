@@ -576,6 +576,8 @@ class ImageProcessingPolicyTest {
         assertEquals("cas", defaults.stored.sharpening)
         assertTrue(defaults.persisted)
         assertNull(mpvUpscalerAfterHeavyFailure(MpvImageOptions(scaler = "lanczos"), stored))
+        // EWA kernels are built in but as heavy: an overload steps them to Lanczos too.
+        assertEquals("lanczos", mpvUpscalerAfterHeavyFailure(MpvImageOptions(scaler = "ewa_lanczos4sharpest"), stored)!!.live.scaler)
         // A chosen shader upscaler applies under Sparsam too; overload falls back as above.
         assertEquals("artcnn32", effectiveMpvImageOptions(live, reducedEffects = true).scaler)
         assertEquals("bilinear", effectiveMpvImageOptions(MpvImageOptions(), reducedEffects = true).scaler)

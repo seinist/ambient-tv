@@ -184,6 +184,15 @@ if ! git -C "$FFMPEG_DIR" apply --check "${ffmpeg_patches[@]}" 2>/dev/null; then
     fi
   done
 fi
+# prepare_mpv_ffmpeg.sh also edits these files in place (dovi/woven/weave stages) and re-applies
+# them after checkout. When the revision changes, restore them so the checkout is not blocked.
+if [[ "$(git -C "$FFMPEG_DIR" rev-parse HEAD)" != "$(git -C "$FFMPEG_DIR" rev-parse "$ffmpeg_target^{commit}")" ]]; then
+  for f in configure libavcodec/dovi_rpudec.c libavcodec/h264_parser.c libavcodec/hevc/parser.c \
+           libavcodec/hevc/sei.c libavcodec/hevc/sei.h libavfilter/vf_interlace_vulkan.c \
+           libavfilter/vulkan/interlace.comp.glsl; do
+    git -C "$FFMPEG_DIR" cat-file -e "HEAD:$f" 2>/dev/null && git -C "$FFMPEG_DIR" checkout HEAD -- "$f"
+  done
+fi
 git -C "$FFMPEG_DIR" checkout --detach "$ffmpeg_target"
 FFMPEG_COMMIT="$(git -C "$FFMPEG_DIR" rev-parse HEAD)"
 
@@ -269,9 +278,9 @@ for arch in $MPV_ANDROID_ABIS; do
     x86_64) install_arch x86_64 x86_64 x86_64-linux-android ;;
   esac
 done
-if [[ "$MPV_ANDROID_ABIS" == "arm64 armv7l x86 x86_64" ]]; then
-  printf 'mpv_android_ref=%s\nffmpeg_ref=%s\nffmpeg_commit=%s\n' "$MPV_ANDROID_REF" "$FFMPEG_REF" "$FFMPEG_COMMIT" > "$ROOT_DIR/app/src/main/jniLibs/.mpv-version"
-fi
+# Each ABI's .mpv-runtime receipt pins the FFmpeg commit, so stale ABIs left from an
+# earlier, wider build are still rejected; partial (e.g. arm-only) builds may update this.
+printf 'mpv_android_ref=%s\nffmpeg_ref=%s\nffmpeg_commit=%s\n' "$MPV_ANDROID_REF" "$FFMPEG_REF" "$FFMPEG_COMMIT" > "$ROOT_DIR/app/src/main/jniLibs/.mpv-version"
 
 # Rendering and decoding support must survive the next normal native rebuild.
 if [[ "${MPV_ENABLE_VULKAN:-1}" == 1 ]]; then

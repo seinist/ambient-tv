@@ -1,13 +1,34 @@
 package com.ambient.tv.ui.player
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
+import com.ambient.tv.ui.performance.MemoryReclaimRegistry
+import com.ambient.tv.ui.performance.ProcessMemoryReclaim
+import com.ambient.tv.ui.performance.ReclaimPressure
 
 /** Cache successful CPU-side resource loads only; never retain GL context-owned handles. */
-internal class Media3ShaderResourceCache<K : Any, V : Any> {
-    private val values = ConcurrentHashMap<K, V>()
+internal class Media3ShaderResourceCache<K : Any, V : Any>(
+    memory: MemoryReclaimRegistry = ProcessMemoryReclaim.registry,
+) {
+    private val generation = AtomicReference(ConcurrentHashMap<K, V>())
+    private val loadLock = Any()
 
-    fun getOrLoad(key: K, load: () -> V?): V? = values[key] ?: synchronized(values) {
-        values[key] ?: load()?.also { values[key] = it }
+    init {
+        memory.register(this) { owner, pressure ->
+            if (pressure == ReclaimPressure.CRITICAL) owner.generation.set(ConcurrentHashMap())
+        }
+    }
+
+    fun getOrLoad(key: K, load: () -> V?): V? {
+        // Current upload callers hold their immutable CPU data. A pressure callback
+        // detaches the cache generation without waiting for parsing or GPU upload.
+        // An in-flight load can only fill its own retired map.
+        return generation.get()[key] ?: synchronized(loadLock) {
+            // Preserve the original single parser/upload-data producer even across
+            // pressure generations. Trim itself never waits for this monitor.
+            val values = generation.get()
+            values[key] ?: load()?.also { values[key] = it }
+        }
     }
 }
 

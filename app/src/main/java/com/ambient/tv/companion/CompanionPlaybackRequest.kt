@@ -18,7 +18,12 @@ internal data class CompanionPlaybackRequest(
     val starting: Boolean = false,
     val device: String = "",
     val error: Int? = null,
-)
+    /** Admits a short, non-suspending action while the original provider owner is current. */
+    val admit: (() -> Unit) -> Boolean = { action -> action(); true },
+    val identity: Any = Any(),
+) {
+    fun isCurrent(): Boolean = admit {}
+}
 
 internal fun companionStartConfirmed(request: CompanionMedia, frame: CompanionFrame, requestId: String = ""): Boolean {
     if (!frame.playbackActive || frame.phase != "playing") return false

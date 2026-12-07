@@ -25,7 +25,6 @@ import com.ambient.tv.data.radio.RadioStation
 import com.ambient.tv.ui.common.*
 import com.ambient.tv.ui.mobile.deviceDp
 import com.ambient.tv.ui.theme.screenGutter
-import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.CancellationException
 
 @Composable
@@ -88,6 +87,7 @@ fun RadioStationDetailScreen(
                 body = error,
                 actionLabel = stringResource(R.string.back),
                 onAction = onBack,
+                actionModifier = Modifier.focusRequester(primaryFocus),
                 modifier = Modifier.fillMaxSize(),
             )
             else -> {
@@ -168,7 +168,7 @@ fun RadioStationDetailScreen(
         PageUtilityBar(
             onBack = onBack,
             onSettings = onOpenSettings,
-            onDown = if (!loading && station != null) ({ runBestEffort { primaryFocus.requestFocus() } }) else null,
+            onDown = if (!loading) ({ runCatching { primaryFocus.requestFocus() }.getOrDefault(false) }) else null,
             leftNavigatesBack = false,
             modifier = Modifier.align(Alignment.TopCenter),
         )

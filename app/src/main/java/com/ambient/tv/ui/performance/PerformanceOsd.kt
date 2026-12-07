@@ -365,7 +365,7 @@ internal fun BoxScope.PerformanceOsd(
             CompositionLocalProvider(com.ambient.tv.ui.player.LocalStatisticsGraphCard provides StatisticsCardKind.MOONLIGHT,
                 com.ambient.tv.ui.player.LocalStatisticsEngineIssuesOnly provides (streamMode == 4)) {
                 selectedKeys.forEach { graph -> key(graph) {
-                    Box(Modifier.width(minOf(240.dp, streamPlacement.maxWidth))) { externalGraphContent?.invoke(graph) }
+                    com.ambient.tv.ui.player.StatisticsGraphPageBox(Modifier.width(minOf(240.dp, streamPlacement.maxWidth))) { externalGraphContent?.invoke(graph) }
                 } }
             }
         }
@@ -374,21 +374,22 @@ internal fun BoxScope.PerformanceOsd(
     val level = selection.collectionLevel
     val needsMedia = mediaPlayback && !gaming && externalContent == null &&
         hardwareMediaMetricsRequested(hardwareVisible, selection::shows)
-    val handle = if (needsMedia) {
-        val playback by BackgroundPlaybackSession.snapshot.collectAsState()
-        if (playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
-    } else null
+    val playback = if (needsMedia) rememberPlaybackDiagnosticsScope() else null
+    val handle = if (playback?.canSample == true) BackgroundPlaybackSession.activeHandle() else null
     val session = playbackProfileAudio(handle)
     val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp().value.toInt() }
         .takeIf { it > 0 } ?: configuration.screenHeightDp
     val heightBudget = performanceHeightBudget(windowHeight, avoidBottom)
     if (heightBudget < 80) return
-    val hasVideo = session?.audioOnly != true && BackgroundPlaybackSession.snapshot.value.metadata?.hasVideo == true
+    val hasVideo = session?.audioOnly != true && playback?.hasVideo == true
     val threadGraphsEnabled = threadVisible && prefs.statisticsGraphMode("threads", 0) != 0
     val interval = minOf(prefs.statisticsCardInterval("hardware"),
         if (coreVisible && prefs.statisticsGraphMode("cores", 0) != 0) prefs.statisticsCardInterval("cores", 1000L) else Long.MAX_VALUE,
         if (threadVisible && prefs.statisticsGraphMode("threads", 0) != 0) prefs.statisticsCardInterval("threads", 1000L) else Long.MAX_VALUE)
-    val media = rememberMediaPerformance(handle, level, hasVideo, interval)
+    val showMediaFps = hasVideo && session?.showFpsOverlay != true && session?.performanceHint != true
+    val mediaDemand = mediaPerformanceDemand(level, hasVideo, showMediaFps, selection::shows)
+    val media = rememberMediaPerformance(handle, level, hasVideo,
+        prefs.statisticsCardInterval("hardware"), mediaDemand, playback)
     val demand = remember(hardwareVisible, selection, collectGraphs, coreVisible, threadVisible) {
         hardwareSamplingDemand(hardwareVisible, selection::shows, collectGraphs, coreVisible, threadVisible)
     }
@@ -449,7 +450,7 @@ internal fun BoxScope.PerformanceOsd(
         if (selection.shows("appRam")) PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
         if (externalContent != null && !streaming) externalContent(level)
         else MediaPerformanceLines(media, level,
-            showFps = hasVideo && session?.showFpsOverlay != true && session?.performanceHint != true,
+            showFps = showMediaFps,
             hasVideo = hasVideo, visible = selection::shows)
         if (level >= 1) {
             if (selection.shows("systemCpu")) current.counters.systemCpu?.let { PerformanceLine(stringResource(R.string.performance_osd_system_cpu), percent(it)) }
@@ -470,7 +471,7 @@ internal fun BoxScope.PerformanceOsd(
             val points = history[metric].orEmpty()
             if (points.any { it.percent != null } &&
                 (hardwareGraphMode != 4 || (points.lastOrNull()?.percent ?: 0.0) >= 90.0)) {
-                Box(Modifier.width(minOf(240.dp, placement.maxWidth))) {
+                com.ambient.tv.ui.player.StatisticsGraphPageBox(Modifier.width(minOf(240.dp, placement.maxWidth))) {
                     PlaybackFrameDropHistory(points, Locale.getDefault(), performanceMetricLabel(metric), utilization = true,
                         graphHeight = if (heightBudget < 300) 48.dp else 104.dp, card = StatisticsCardKind.HARDWARE)
                 }
@@ -531,6 +532,14 @@ internal fun BoxScope.PerformanceOsd(
         }
     }
 }
+/** Collect only diagnostics ownership/format changes, never position or status ticks. */
+@Composable
+internal fun rememberPlaybackDiagnosticsScope(): PlaybackDiagnosticsScope {
+    val source = BackgroundPlaybackSession.snapshot
+    val scopes = remember(source) { source.diagnosticsScopes() }
+    return scopes.collectAsState(initial = source.value.diagnosticsScope()).value
+}
+
 /** Unsupported dedicated-engine choices fall back locally, without rewriting shared preferences. */
 internal fun performanceGraphSelection(requested: String, supported: List<String>): String =
     requested.takeIf { it in supported } ?: "app_cpu"

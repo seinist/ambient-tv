@@ -49,8 +49,15 @@ internal class MoonlightLatencyHistogram {
         counts.incrementAndGet(low)
     }
     fun snapshot(): List<Long> = List(limits.size) { counts.get(it) }
-    fun p95Ms(): Int? {
-        val snapshot = LongArray(limits.size) { counts.get(it) }
+    /** Percentile and raw buckets must describe the very same observation. */
+    data class Sample(val buckets: List<Long>, val p95Ms: Int?)
+    fun sample(): Sample {
+        val buckets = snapshot()
+        return Sample(buckets, percentile95(buckets))
+    }
+    fun p95Ms(): Int? = sample().p95Ms
+
+    private fun percentile95(snapshot: List<Long>): Int? {
         val total = snapshot.sum()
         if (total == 0L) return null
         val threshold = total - total / 20L

@@ -66,6 +66,12 @@ if [[ "${1:-}" == "--toolchain-hash" ]]; then
 fi
 SOURCE_HASH="$(VLC_EXPERIMENTAL_AHB="$EXPERIMENTAL_AHB" bash "$0" --hash)"
 TOOLCHAIN_HASH="$(VLC_EXPERIMENTAL_AHB="$EXPERIMENTAL_AHB" bash "$0" --toolchain-hash)"
+# The output AAR is shared by all VLC build identities, so serialize the
+# full build, including explicit VLC_BUILD_ROOT and CI packaging.
+mkdir -p "$ROOT/.native"
+[[ ! -L "$ROOT/.native/vlc-build.lock" ]] || { echo "Invalid VLC cache lock" >&2; exit 1; }
+exec {VLC_CACHE_LOCK_FD}>>"$ROOT/.native/vlc-build.lock"
+flock -x "$VLC_CACHE_LOCK_FD"
 # A native-link receipt is opt-in and is never an AAR success marker.
 if [[ -n "${VLC_NATIVE_LINK_RECEIPT:-}" ]]; then
     [[ "$EXPERIMENTAL_AHB" == 1 ]] || { echo "Native-link receipt requires experimental build" >&2; exit 1; }
@@ -91,8 +97,43 @@ if [[ -f "$JNI/.ambient-toolchain-hash" && "$(<"$JNI/.ambient-toolchain-hash")" 
     echo "VLC build root contains a different toolchain; use a fresh VLC_BUILD_ROOT" >&2
     exit 1
 fi
+# Remember explicit roots that happen to use a managed-looking name, before
+# cloning into them. Later default builds must not evict caller-owned trees.
+if [[ -n "${VLC_BUILD_ROOT:-}" && ! -L "$ROOT/.native" ]]; then
+    python3 "$ROOT/scripts/native_cache.py" protect --root "$ROOT/.native" \
+        --active "$JNI" --lock-fd "$VLC_CACHE_LOCK_FD"
+fi
+# CI may consume native trees after this script returns. Explicit custom
+# roots are caller-owned, and are never automatically pruned.
+manage_native_cache() {
+    [[ -z "${CI:-}" && -z "${VLC_BUILD_ROOT:-}" && "${AMBIENT_NATIVE_CACHE_AUTO:-1}" == 1 ]] || return 0
+    [[ ! -L "$JNI" ]] || return 0
+    python3 "$ROOT/scripts/native_cache.py" prune --root "$ROOT/.native" \
+        --active "$JNI" --lock-fd "$VLC_CACHE_LOCK_FD" ||
+        echo "Warning: native cache maintenance skipped" >&2
+}
+mark_native_cache_used() {
+    if [[ -z "${VLC_BUILD_ROOT:-}" && -d "$JNI" && ! -L "$JNI" && ! -L "$JNI/.ambient-cache-last-used" ]]; then
+        touch "$JNI/.ambient-cache-last-used" || echo "Warning: cache timestamp not updated" >&2
+    fi
+}
+manage_download_cache() {
+    [[ -z "${CI:-}" && -z "${VLC_BUILD_ROOT:-}" && "${AMBIENT_NATIVE_CACHE_AUTO:-1}" == 1 &&
+       "${AMBIENT_NATIVE_DOWNLOAD_CACHE:-1}" == 1 && ! -L "$JNI" ]] || return 0
+    python3 "$ROOT/scripts/vlc_download_cache.py" "$1" --root "$ROOT/.native" \
+        --active "$JNI" --lock-fd "$VLC_CACHE_LOCK_FD" ||
+        echo "Warning: verified VLC download cache skipped" >&2
+}
+mark_native_cache_used
+manage_native_cache
 export ANDROID_NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$HOME/Android/Sdk/ndk/30.0.16248370}}"
 export MAKEFLAGS="-j${NATIVE_JOBS:-8}"
+# Reuse compiler objects between source-keyed local trees. The existing
+# wrapper validates the compiler and inputs and bounds each component.
+if [[ -z "${CI:-}" && -z "${VLC_BUILD_ROOT:-}" && ! -v AMBIENT_VLC_CCACHE_ROOT &&
+      "${AMBIENT_NATIVE_CACHE_AUTO:-1}" == 1 ]] && command -v ccache >/dev/null; then
+    export AMBIENT_VLC_CCACHE_ROOT="$ROOT/.native/vlc-ccache"
+fi
 if [[ -n "${AMBIENT_VLC_CCACHE_ROOT:-}" ]]; then
     command -v ccache >/dev/null
     export AMBIENT_VLC_CCACHE_ROOT="$(mkdir -p "$AMBIENT_VLC_CCACHE_ROOT"; cd "$AMBIENT_VLC_CCACHE_ROOT"; pwd)"
@@ -184,6 +225,12 @@ fi
 ffmpeg_commit="$(sed -n 's/^FFMPEG_COMMIT=//p' "$ROOT/gradle/external-versions.properties")"
 [[ "$ffmpeg_commit" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid FFmpeg commit' >&2; exit 1; }
 sed -i "s/^FFMPEG_HASH=.*/FFMPEG_HASH=$ffmpeg_commit/" "$JNI/vlc/contrib/src/ffmpeg/rules.mak"
+# download_git fetches release/<major.minor>; derive it from the pinned tag (n9.1 -> 9.1, rev 0).
+ffmpeg_ref="$(sed -n 's/^FFMPEG_REF=//p' "$ROOT/gradle/external-versions.properties")"
+[[ "$ffmpeg_ref" =~ ^n([0-9]+\.[0-9]+)(\.([0-9]+))?$ ]] || { echo "Invalid FFmpeg ref: $ffmpeg_ref" >&2; exit 1; }
+sed -i -e "s/^FFMPEG_MAJVERSION := .*/FFMPEG_MAJVERSION := ${BASH_REMATCH[1]}/" \
+       -e "s/^FFMPEG_REVISION := .*/FFMPEG_REVISION := ${BASH_REMATCH[3]:-0}/" \
+       "$JNI/vlc/contrib/src/ffmpeg/rules.mak"
 # Both renderers use exactly the same pinned upstream optimization.
 cp "$ROOT/native/ambientmpv/patches/ffmpeg-image-copy-packed.patch" "$JNI/vlc/contrib/src/ffmpeg/ambient-image-copy-packed.patch"
 python3 - "$JNI/vlc/contrib/src/ffmpeg/rules.mak" <<'PY'
@@ -249,6 +296,8 @@ PY
     printf '%s\n' "$SOURCE_HASH" > "$JNI/.ambient-source-hash"
     printf '%s\n' "$TOOLCHAIN_HASH" > "$JNI/.ambient-toolchain-hash"
 fi
+# Seed only after staging the exact pinned contrib checksum manifests.
+manage_download_cache seed
 export EXTRA_PARAMS="--enable-vulkan --enable-libplacebo"
 export PATH="$JNI/vlc/extras/tools/build/bin:$PATH"
 # Some distributions install gettext without autopoint. Only its generated shell
@@ -335,3 +384,7 @@ if [[ "$INSTALL_APP" == 1 ]]; then
 else
     echo "Built isolated experimental AHB AAR; app/libs unchanged"
 fi
+
+manage_download_cache publish
+mark_native_cache_used
+manage_native_cache

@@ -2000,9 +2000,10 @@
     <string name="settings_next_up_credits_delay_hint">Countdown im Abspann. Zurück bricht ab.</string>
     <string name="next_up_keep_watching">Weiter ansehen (Zurück)</string>
     <string name="audio_output_release_pending">Vorheriger Player wird beendet…</string>
-    <string name="player_svp_warmup">Bewegungsglättung wird vorbereitet …</string>
-    <string name="player_svp_ready">Bewegungsglättung aktiv</string>
     <string name="audio_output_release_failed">Der vorherige Player konnte nicht beendet werden.</string>
+    <string name="player_output_stuck">Ein Player hat sich nicht sauber beendet. Nach einem Neustart der App funktioniert die Wiedergabe wieder.</string>
+    <string name="player_restart_app">App neu starten</string>
+    <string name="diagnostics_crash_kind_player_hang">Player reagiert nicht mehr</string>
     <string name="audio_output_config_failed">Die Audio-Ausgabe konnte nicht eingerichtet werden.</string>
     <string name="settings_display_allow_high_double">100/120 Hz erlauben (50→100, 60→120 Hz)</string>
     <string name="settings_display_allow_high_double_hint">Nur ohne 50/60 Hz. Braucht bei 4K viel Leistung.</string>

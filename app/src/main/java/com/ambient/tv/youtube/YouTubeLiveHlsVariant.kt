@@ -1,10 +1,14 @@
 package com.ambient.tv.youtube
 
+import com.ambient.tv.diagnostics.DiagnosticLog
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -44,6 +48,15 @@ internal fun selectYouTubeLiveHlsVariant(master: String, base: HttpUrl, maxHeigh
     return pool.maxBy { it.bandwidth }.url
 }
 
+/** Bound bytes before allocating a full playlist string, including chunked responses. */
+internal fun boundedYouTubePlaylist(response: okhttp3.Response, maxBytes: Int): String? {
+    require(maxBytes > 0)
+    val length = response.body.contentLength()
+    if (length > maxBytes.toLong()) return null
+    val peek = response.peekBody(maxBytes.toLong() + 1L)
+    return peek.use { if (it.contentLength() > maxBytes.toLong()) null else it.string() }
+}
+
 private val liveManifestClient by lazy {
     OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
@@ -52,22 +65,61 @@ private val liveManifestClient by lazy {
         .build()
 }
 
+/** A refreshed live source must bypass the initial manifest lookup, even for an identical URL. */
+internal fun shouldResolveYouTubeLiveVariant(
+    initialUri: String?, currentUri: String, initialGeneration: Int, currentGeneration: Int,
+): Boolean = initialUri != null && initialUri == currentUri && initialGeneration == currentGeneration
+
+private data class LivePlaylistSelection(val variant: String?, val window: String? = null)
+
+/** Consume and close the bounded response on the HTTP worker; cancel the call, not just its waiter. */
+private suspend fun awaitLivePlaylist(
+    call: Call, maxHeight: Int, summarizeWindow: Boolean, maxBytes: Int = 512_000,
+): LivePlaylistSelection? = suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation { call.cancel() }
+    if (!continuation.isActive) return@suspendCancellableCoroutine
+    call.enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) {
+            continuation.resumeWith(Result.failure(e))
+        }
+
+        override fun onResponse(call: Call, response: Response) {
+            val result = try {
+                val selection = response.use {
+                    if (!continuation.isActive) throw CancellationException()
+                    // Do not select a variant from a syntactically valid but partial manifest.
+                    if (it.code != 200 || it.header("Content-Range") != null) return@use null
+                    val playlist = boundedYouTubePlaylist(it, maxBytes) ?: return@use null
+                    if (!continuation.isActive) throw CancellationException()
+                    val variant = selectYouTubeLiveHlsVariant(playlist, it.request.url, maxHeight)
+                    LivePlaylistSelection(variant,
+                        if (summarizeWindow && variant == null) describeYouTubeLiveWindow(playlist) else null)
+                }
+                Result.success(selection)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            continuation.resumeWith(result)
+        }
+    })
+}
+
 /** Best effort: any failure, timeout or unexpected playlist keeps the original [masterUrl]. */
-internal suspend fun resolveYouTubeLiveMpvUrl(masterUrl: String, headers: Map<String, String>, maxHeight: Int): String {
+internal suspend fun resolveYouTubeLiveMpvUrl(
+    masterUrl: String, headers: Map<String, String>, maxHeight: Int,
+    client: OkHttpClient = liveManifestClient,
+): String {
     val base = masterUrl.toHttpUrlOrNull() ?: return masterUrl
     return try {
-        withTimeoutOrNull(5_000L) {
-            withContext(Dispatchers.IO) {
-                val request = Request.Builder().url(base).apply {
-                    headers.forEach { (name, value) -> if (name.isNotBlank() && value.isNotBlank()) header(name, value) }
-                }.build()
-                liveManifestClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use null
-                    val body = response.body.string().takeIf { it.length <= 512_000 } ?: return@use null
-                    selectYouTubeLiveHlsVariant(body, response.request.url, maxHeight)
-                }
-            }
-        } ?: masterUrl
+        val result = withTimeoutOrNull(5_000L) {
+            val request = Request.Builder().url(base).apply {
+                headers.forEach { (name, value) -> if (name.isNotBlank() && value.isNotBlank()) header(name, value) }
+            }.build()
+            awaitLivePlaylist(client.newCall(request), maxHeight, DiagnosticLog.verbose)
+        }
+        // Reuse a media playlist already fetched; no second request on the startup path.
+        result?.window?.let { DiagnosticLog.info("playback", "YouTube live window $it") }
+        result?.variant ?: masterUrl
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
@@ -83,36 +135,36 @@ internal fun describeYouTubeLiveWindow(playlist: String): String? {
     val lines = playlist.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
     if (lines.firstOrNull() != "#EXTM3U") return null
     val durations = lines.filter { it.startsWith("#EXTINF:") }
-        .mapNotNull { it.substringAfter(':').substringBefore(',').trim().toDoubleOrNull() }
+        .mapNotNull { it.substringAfter(':').substringBefore(',').trim().toDoubleOrNull()?.takeIf { n -> n.isFinite() && n >= 0.0 } }
     if (durations.isEmpty()) return null
     fun tag(name: String) = lines.firstOrNull { it.startsWith("$name:") }?.substringAfter(':')?.trim()
-    return "segments=${durations.size} window_s=${durations.sum().toLong()} target_s=${tag("#EXT-X-TARGETDURATION") ?: "?"}" +
-        " first_sequence=${tag("#EXT-X-MEDIA-SEQUENCE") ?: "?"} type=${tag("#EXT-X-PLAYLIST-TYPE") ?: "none"}" +
+    fun numericTag(name: String) = tag(name)?.toLongOrNull()?.takeIf { it >= 0L }
+    val type = tag("#EXT-X-PLAYLIST-TYPE")?.takeIf { it == "EVENT" || it == "VOD" } ?: "none"
+    return "segments=${durations.size} window_s=${durations.sum().toLong()} target_s=${numericTag("#EXT-X-TARGETDURATION") ?: "?"}" +
+        " first_sequence=${numericTag("#EXT-X-MEDIA-SEQUENCE") ?: "?"} type=$type" +
         " ended=${lines.any { it == "#EXT-X-ENDLIST" }} dated=${lines.any { it.startsWith("#EXT-X-PROGRAM-DATE-TIME:") }}"
 }
 
-/** Diagnostics only, best effort and off the playback path: one line about the live window. */
+/**
+ * Optional post-start DVR diagnostics. The caller waits for playback readiness; recheck verbose
+ * mode here so normal playback never downloads a playlist for logging. A retired renderer's
+ * coroutine cancels the HTTP call, and only bounded, numeric/enum summaries reach the log.
+ */
 internal suspend fun logYouTubeLiveWindow(mediaPlaylistUrl: String, headers: Map<String, String>) {
+    if (!DiagnosticLog.verbose) return
     val url = mediaPlaylistUrl.toHttpUrlOrNull() ?: return
     val summary = try {
         withTimeoutOrNull(5_000L) {
-            withContext(Dispatchers.IO) {
-                val request = Request.Builder().url(url).apply {
-                    headers.forEach { (name, value) -> if (name.isNotBlank() && value.isNotBlank()) header(name, value) }
-                }.build()
-                liveManifestClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use "http=${response.code}"
-                    val body = response.body.string().takeIf { it.length <= 4_000_000 } ?: return@use "too large"
-                    describeYouTubeLiveWindow(body) ?: "not a media playlist"
-                }
-            }
-        } ?: "timeout"
+            val request = Request.Builder().url(url).apply {
+                headers.forEach { (name, value) -> if (name.isNotBlank() && value.isNotBlank()) header(name, value) }
+            }.build()
+            awaitLivePlaylist(liveManifestClient.newCall(request), maxHeight = 0,
+                summarizeWindow = true, maxBytes = 4_000_000)?.window
+        }
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (error: Exception) {
-        "failed ${error.javaClass.simpleName}"
+    } catch (_: Exception) {
+        null
     }
-    // The URL itself carries access tokens; only its playlist kind is of interest.
-    val kind = Regex("/playlist_type/([A-Za-z]+)").find(url.encodedPath)?.groupValues?.get(1) ?: "?"
-    com.ambient.tv.diagnostics.DiagnosticLog.info("playback", "YouTube live window $summary url_type=$kind")
+    if (DiagnosticLog.verbose && summary != null) DiagnosticLog.info("playback", "YouTube live window $summary")
 }

@@ -190,9 +190,17 @@ fun PlayerScreen(
                         BackgroundPlaybackSession.failSourceReplacement(snapshot.generation, state.message)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(state.message.ifBlank { stringResource(R.string.player_error) }, color = Color.White, fontSize = 18.sp)
-                    // Retry first: after a short outage it is the action people want.
+                    val outputStuck = PlayerOutputRecovery.outputStuck
+                    Text(if (outputStuck) stringResource(R.string.player_output_stuck)
+                        else state.message.ifBlank { stringResource(R.string.player_error) }, color = Color.White, fontSize = 18.sp)
+                    // Retry first: after a short outage it is the action people want. A stuck native
+                    // output refuses every engine until the process ends, so restarting comes first then.
                     com.ambient.tv.ui.mobile.DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (outputStuck) {
+                            val context = androidx.compose.ui.platform.LocalContext.current
+                            TvActionButton(text = stringResource(R.string.player_restart_app),
+                                onClick = { PlayerOutputRecovery.restartApp(context) })
+                        }
                         if (viewModel.canTryAacAudioFallback()) {
                             TvActionButton(text = stringResource(R.string.player_try_aac), onClick = viewModel::tryAacAudioFallback)
                         }
@@ -1646,7 +1654,8 @@ private fun PlaybackMediaFlags(state: PlayerUiState.Ready, player: ExoPlayer, ru
                 ?: formatHdrMetadata(state.videoDynamicRange, state.videoProfile),
             hasVideo = format != null,
         )
-        formatNerdFps(format?.frameRate?.toDouble())?.let { PlayerMediaFlag(Icons.Filled.Movie, it) }
+        PlaybackRateBadge(hasVideo = format != null, nominalFps = format?.frameRate?.toDouble(),
+            audioFallbackBits = runtime.audioFormat?.bitrate?.toLong())
         state.videoCodec?.takeIf { it.isNotBlank() }?.let { PlayerMediaFlag(Icons.Filled.Movie, playerCodecLabel(it)) }
         state.audioCodec?.takeIf { it.isNotBlank() }?.let { codec ->
             val channels = runtime.audioFormat?.channelCount?.takeIf { it > 0 }?.let(::formatChannelCount)

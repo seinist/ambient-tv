@@ -117,6 +117,30 @@ public final class LocalAudioWorkerCheck {
         System.out.println("PASS: fixed direct output pool, backpressure, reuse and held-buffer ownership");
     }
 
+    private static void idleOutputPolling(byte[] input, Format format) throws Exception {
+        LocalAudioDecoder decoder=new LocalAudioDecoder("eac3",format,2,false);
+        try {
+            // Exercise the empty-poll path on Android without desktop-only
+            // management APIs; the first real packet must still wake the worker.
+            for(int i=0;i<64;i++) {
+                if(decoder.dequeueOutputBuffer()!=null) throw new AssertionError("Unexpected idle output");
+                Thread.sleep(2);
+            }
+            DecoderInputBuffer packet=decoder.dequeueInputBuffer();
+            if(packet==null) throw new AssertionError("No input after idle polling");
+            packet.ensureSpaceForWrite(2560);
+            packet.data.put(input,0,2560); packet.flip();
+            packet.timeUs=123000L;
+            decoder.queueInputBuffer(packet);
+            SimpleDecoderOutputBuffer output=awaitOutput(decoder);
+            try {
+                if(output.timeUs!=123000L || output.data.remaining()!=6144)
+                    throw new AssertionError("Wrong output after idle polling");
+            } finally { output.release(); }
+        } finally { decoder.release(); }
+        System.out.println("PASS: empty output polling and subsequent packet wakeup");
+    }
+
     private static void workerCapacity(Format format) throws Exception {
         LocalAudioDecoder[] decoders=new LocalAudioDecoder[4];
         try {
@@ -141,6 +165,7 @@ public final class LocalAudioWorkerCheck {
         byte[] input=Files.readAllBytes(Paths.get(args[0]));
         Format format=new Format.Builder().setSampleMimeType("audio/eac3").setChannelCount(6).setSampleRate(48000).build();
         workerCapacity(format);
+        idleOutputPolling(input,format);
         pcmSeekSuffix(input,format);
         pooledOutputOwnership(input,format);
         LocalAudioDecoder decoder=new LocalAudioDecoder("eac3",format,6,true);

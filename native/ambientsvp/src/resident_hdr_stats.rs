@@ -2,11 +2,46 @@
 //! GPU resident. The owner pair's actual submission fence governs lifetime.
 use super::{Core,Pipeline,Result,err,spirv};
 use ash::vk;
-use std::sync::Arc;
+use std::sync::{Arc,Mutex};
 const BINS:u64=100001;
 const STRIDE:usize=76;
 const MAX_WINDOWS:usize=3;
 type SummaryRows=[u32;STRIDE*MAX_WINDOWS];
+
+// A retired submission's fixed summary is immutable until its job is
+// recycled. Serialize host mapping, keep only the compact rows, and retry
+// on mapping failure. The fence proof remains with the public ABI callers.
+#[derive(Default)]
+struct SummaryReadCache{rows:Mutex<Option<SummaryRows>>}
+impl SummaryReadCache{
+    fn read(&self,load:impl FnOnce()->Result<SummaryRows>)->Result<SummaryRows>{
+        let mut rows=self.rows.lock().unwrap_or_else(|e|e.into_inner());
+        if let Some(value)=*rows{return Ok(value);}
+        let value=load()?;
+        *rows=Some(value);
+        Ok(value)
+    }
+    fn clear(&mut self){
+        *self.rows.get_mut().unwrap_or_else(|e|e.into_inner())=None;
+    }
+}
+#[cfg(test)]
+#[test]
+fn summary_cache_reuses_only_successful_reads_until_recycled(){
+    let mut cache=SummaryReadCache::default();
+    let mut calls=0;
+    for generation in 0..100u32{
+        cache.clear();
+        assert!(cache.read(||{calls+=1;Err("map failed".into())}).is_err());
+        let first=cache.read(||{calls+=1;Ok([generation;STRIDE*MAX_WINDOWS])}).unwrap();
+        for _ in 0..8{
+            assert_eq!(cache.read(||panic!("unexpected repeat mapping")).unwrap(),first);
+        }
+        assert_eq!(first[0],generation);
+        assert_eq!(first[STRIDE*MAX_WINDOWS-1],generation);
+    }
+    assert_eq!(calls,200);
+}
 const SHADER:&str=include_str!("resident_hdr_stats.wgsl");
 const UNIFORM:&str="@group(0) @binding(3) var<uniform> params:vec4u;";
 #[repr(C)]
@@ -76,17 +111,20 @@ fn pq_table()->&'static Vec<u32>{
 pub(super) struct StatsPipelines{collect:Pipeline,reduce:Pipeline,track:Pipeline,proxy:Pipeline,bright:Pipeline,scanlines:Pipeline,pq:Buffer}
 impl StatsPipelines{
     pub(super) fn new(core:&Core)->Result<Self>{
+        Self::new_cached(core,vk::PipelineCache::null())
+    }
+    pub(super) fn new_cached(core:&Core,cache:vk::PipelineCache)->Result<Self>{
         let types=[vk::DescriptorType::SAMPLED_IMAGE,vk::DescriptorType::STORAGE_BUFFER,vk::DescriptorType::STORAGE_BUFFER,vk::DescriptorType::STORAGE_BUFFER,vk::DescriptorType::STORAGE_BUFFER];
         let table=pq_table();
         let pq=Buffer::new(core,(table.len()*4) as u64,vk::BufferUsageFlags::STORAGE_BUFFER,
             vk::MemoryPropertyFlags::HOST_VISIBLE|vk::MemoryPropertyFlags::HOST_COHERENT)?;
         unsafe{let mapped=pq.map()?;std::ptr::copy_nonoverlapping(table.as_ptr(),mapped,table.len());pq.device.unmap_memory(pq.memory);}
-        Ok(Self{pq,collect:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"collect")?.as_ref(),c"collect")?,
-            reduce:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"summarize")?.as_ref(),c"summarize")?,
-            track:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"track")?.as_ref(),c"track")?,
-            proxy:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"bright_proxy")?.as_ref(),c"bright_proxy")?,
-            bright:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"bright_reduce")?.as_ref(),c"bright_reduce")?,
-            scanlines:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"ellipse_scanlines")?.as_ref(),c"ellipse_scanlines")?})
+        Ok(Self{pq,collect:Pipeline::new_cached(&core.device,cache,&types,spirv(SHADER,UNIFORM,"collect")?.as_ref(),c"collect")?,
+            reduce:Pipeline::new_cached(&core.device,cache,&types,spirv(SHADER,UNIFORM,"summarize")?.as_ref(),c"summarize")?,
+            track:Pipeline::new_cached(&core.device,cache,&types,spirv(SHADER,UNIFORM,"track")?.as_ref(),c"track")?,
+            proxy:Pipeline::new_cached(&core.device,cache,&types,spirv(SHADER,UNIFORM,"bright_proxy")?.as_ref(),c"bright_proxy")?,
+            bright:Pipeline::new_cached(&core.device,cache,&types,spirv(SHADER,UNIFORM,"bright_reduce")?.as_ref(),c"bright_reduce")?,
+            scanlines:Pipeline::new_cached(&core.device,cache,&types,spirv(SHADER,UNIFORM,"ellipse_scanlines")?.as_ref(),c"ellipse_scanlines")?})
     }
 }
 struct Buffer{device:ash::Device,buffer:vk::Buffer,memory:vk::DeviceMemory,size:u64}
@@ -170,16 +208,24 @@ fn fill_ellipse_spans(rect:[u32;4],center:[u32;2],axes:[u32;3],height:u32,spans:
         spans[2*y as usize+1]=hi;
     }
 }
-// The active histogram vectors are allocated before the Vulkan mapping.
+// Reserve the final histogram storage before mapping. Do not initialize
+// 400004 bytes per window only to overwrite every word immediately.
 fn scene_histogram_storage(count:usize)->[Vec<u32>;MAX_WINDOWS]{
-    std::array::from_fn(|i|if i<count{vec![0;BINS as usize]}else{Vec::new()})
+    std::array::from_fn(|i|if i<count{Vec::with_capacity(BINS as usize)}else{Vec::new()})
 }
-// Caller guarantees that mapped points to BINS*windows.len() readable u32s
-// and that each destination has BINS entries. The GPU fence has retired.
-unsafe fn copy_scene_histograms(mapped:*const u32,windows:&mut[Vec<u32>]){
-    for (i,bins) in windows.iter_mut().enumerate(){
-        unsafe{std::ptr::copy_nonoverlapping(mapped.add(i*BINS as usize),bins.as_mut_ptr(),BINS as usize);}
+// The caller has retired the GPU fence and scoped the coherent mapping.
+// Validate all capacities and lengths first: extend_from_slice can neither
+// allocate nor read beyond the mapping, and initializes every returned word.
+fn copy_scene_histograms(mapped:&[u32],windows:&mut[Vec<u32>])->Result<()>{
+    let words=BINS as usize;
+    if !(1..=MAX_WINDOWS).contains(&windows.len())||mapped.len()!=words*windows.len()||
+        windows.iter().any(|b|!b.is_empty()||b.capacity()<words){
+        return Err("invalid scene histogram storage".into());
     }
+    for (bins,source) in windows.iter_mut().zip(mapped.chunks_exact(words)){
+        bins.extend_from_slice(source);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -189,7 +235,11 @@ fn scene_histograms_copy_directly_into_independent_window_storage(){
         let source:Vec<u32>=(0..BINS as usize*count).map(|i|i as u32).collect();
         let mut bins=scene_histogram_storage(count);
         let pointers:[*const u32;MAX_WINDOWS]=std::array::from_fn(|i|bins[i].as_ptr());
-        unsafe{copy_scene_histograms(source.as_ptr(),&mut bins[..count]);}
+        assert!(bins.iter().all(Vec::is_empty));
+        assert!(copy_scene_histograms(&source[..source.len()-1],&mut bins[..count]).is_err());
+        assert!(bins.iter().all(Vec::is_empty));
+        copy_scene_histograms(&source,&mut bins[..count]).unwrap();
+        assert!(copy_scene_histograms(&source,&mut bins[..count]).is_err());
         for (i,bin) in bins.iter_mut().enumerate(){
             if i>=count{assert!(bin.is_empty());continue;}
             let owned=std::mem::take(bin);
@@ -198,6 +248,11 @@ fn scene_histograms_copy_directly_into_independent_window_storage(){
             assert!(bin.is_empty());
         }
     }
+    let source=vec![7;BINS as usize*2];
+    let mut invalid=[Vec::with_capacity(BINS as usize),Vec::new()];
+    assert!(copy_scene_histograms(&source,&mut invalid).is_err());
+    assert!(invalid.iter().all(Vec::is_empty));
+    assert!(copy_scene_histograms(&[],&mut []).is_err());
 }
 
 // Keep the exact revision-2 serialized word order and FNV-1a hash.
@@ -326,6 +381,9 @@ pub(super) struct StatsJob{
     // CPU-only scratch follows the fence-retired statistics job. It is never
     // used as a Vulkan resource or shared with another in-flight job.
     config_scratch:Vec<u32>,
+    summary_read_cache:SummaryReadCache,
+    #[cfg(test)]
+    pub(super) descriptor_write_count:usize,
 }
 impl Drop for StatsJob{
     fn drop(&mut self){unsafe{self.device.destroy_descriptor_pool(self.pool,None);}}
@@ -378,6 +436,9 @@ impl StatsJob{
                 .map(|i|idle.swap_remove(i))
         };
         let mut s=if let Some(mut cached)=cached{
+            // The recycled buffer is about to be written by a different
+            // submission, even when its geometry and allocation are identical.
+            cached.summary_read_cache.clear();
             cached.windows.clear();cached.windows.extend_from_slice(windows);
             cached.tracking=tracking.is_some();cached.affine=tracking.is_some_and(|t|t.2);
             cached.scanlines=has_spans&&!static_spans;
@@ -393,7 +454,9 @@ impl StatsJob{
             Self{device:core.device.clone(),pool:vk::DescriptorPool::null(),hist,summary,scene_hist,windows:windows.to_vec(),
                 pipelines,set:vk::DescriptorSet::null(),tracking:tracking.is_some(),affine:tracking.is_some_and(|t|t.2),
                 scanlines:has_spans&&!static_spans,width:core.width,height:core.height,step:core.tuning.map_or(16,super::ResidentTuning::step),dispatch_tracking,
-                config_scratch:Vec::new()}
+                config_scratch:Vec::new(),summary_read_cache:SummaryReadCache::default(),
+                #[cfg(test)]
+                descriptor_write_count:0}
         };
         let config=reset_config_scratch(&mut s.config_scratch,STRIDE*windows.len()+span_words);
         for (i,w) in windows.iter().enumerate(){
@@ -425,7 +488,8 @@ impl StatsJob{
             let sizes=[
                 vk::DescriptorPoolSize::default().ty(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(1),
                 vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(4)];
-            if s.pool==vk::DescriptorPool::null(){
+            let fresh=s.pool==vk::DescriptorPool::null();
+            if fresh{
                 s.pool=s.device.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes),None).map_err(err)?;
                 s.set=s.device.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(s.pool)
                     .set_layouts(&[s.pipelines.collect.set])).map_err(err)?[0];
@@ -435,13 +499,20 @@ impl StatsJob{
             let o=[vk::DescriptorBufferInfo::default().buffer(s.summary.buffer).range(s.summary.size)];
             let motion=[vk::DescriptorBufferInfo::default().buffer(field).range(core.field_size)];
             let lut=[vk::DescriptorBufferInfo::default().buffer(s.pipelines.pq.buffer).range(s.pipelines.pq.size)];
-            s.device.update_descriptor_sets(&[
+            // A recycled job keeps its own descriptor set, histogram, summary and
+            // the same Arc-owned PQ table. Only the borrowed output and motion
+            // resources may have changed. Rewrite those unconditionally.
+            let writes=[
                 vk::WriteDescriptorSet::default().dst_set(s.set).dst_binding(0).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&image),
+                vk::WriteDescriptorSet::default().dst_set(s.set).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&motion),
                 vk::WriteDescriptorSet::default().dst_set(s.set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&h),
                 vk::WriteDescriptorSet::default().dst_set(s.set).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&o),
-                vk::WriteDescriptorSet::default().dst_set(s.set).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&motion),
                 vk::WriteDescriptorSet::default().dst_set(s.set).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&lut),
-            ],&[]);
+            ];
+            let count=if fresh{writes.len()}else{2};
+            s.device.update_descriptor_sets(&writes[..count],&[]);
+            #[cfg(test)]
+            {s.descriptor_write_count=count;}
         }
         Ok(s)
     }
@@ -513,9 +584,7 @@ impl StatsJob{
         }
     }
     pub(super) fn cut_flag(&self)->Result<bool>{
-        let p=self.summary.map()?;
-        let flag=unsafe{*p.add(74)};
-        unsafe{self.device.unmap_memory(self.summary.memory);}
+        let flag=self.summary_rows()?[74];
         if flag>1{return Err("invalid GPU cut flag".into());}
         Ok(flag==1)
     }
@@ -527,24 +596,33 @@ impl StatsJob{
     // statistics. This is a replay consistency check, not authentication.
     pub(super) fn geometry_signature(&self)->Result<u64>{
         // Callers check the submission fence before reaching this readback.
-        // Hash and validate in place; no full summary/scanline staging Vec.
+        // Single-window geometry has no scanline suffix. Multi-window hashes
+        // still validate every actual span, directly from mapped memory.
+        if self.windows.len()==1{
+            return geometry_signature_rows(self.width,self.height,&self.windows,&self.summary_rows()?);
+        }
+        let _mapping_guard=self.summary_read_cache.rows.lock().unwrap_or_else(|e|e.into_inner());
         unsafe{self.summary.with_read_words(|rows|
             geometry_signature_rows(self.width,self.height,&self.windows,rows))}
     }
-    // Every statistics job has at most three windows. Copy only their
-    // fixed-size rows, not optional scanline data, and keep them on the stack.
+    // Every statistics job has at most three windows. Share a copy of their
+    // fixed rows across the separate readback ABI calls; never cache spans.
     fn summary_rows(&self)->Result<SummaryRows>{
         let count=self.windows.len();
         if !(1..=MAX_WINDOWS).contains(&count){return Err("invalid HDR summary count".into());}
         let len=STRIDE*count;
         if self.summary.size<(len*4) as u64{return Err("short HDR summary".into());}
-        let mut rows=[0u32;STRIDE*MAX_WINDOWS];
-        unsafe{
-            let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,rows.as_mut_ptr(),len);
-            self.device.unmap_memory(self.summary.memory);
-        }
-        Ok(rows)
+        self.summary_read_cache.read(||unsafe{
+            self.summary.with_read_words(|mapped|{
+                let mut rows=[0u32;STRIDE*MAX_WINDOWS];
+                rows[..len].copy_from_slice(&mapped[..len]);
+                Ok(rows)
+            })
+        })
+    }
+    #[cfg(test)]
+    pub(super) fn has_cached_summary(&self)->bool{
+        self.summary_read_cache.rows.lock().unwrap_or_else(|e|e.into_inner()).is_some()
     }
     pub(super) fn scene_frames(&self)->Result<Vec<SceneWindowFrame>>{
         let hist=self.scene_hist.as_ref().ok_or("scene capture not recorded")?;
@@ -556,11 +634,9 @@ impl StatsJob{
         // cloning its individual slices. No allocation while memory is mapped.
         let mut bins=scene_histogram_storage(count);
         let mut output=Vec::with_capacity(count);
-        unsafe{
-            let mapped=hist.map()?;
-            copy_scene_histograms(mapped,&mut bins[..count]);
-            self.device.unmap_memory(hist.memory);
-        }
+        // The guard unmaps even on a validation error. No initialization,
+        // allocation or intermediate staging vector while the memory is mapped.
+        unsafe{hist.with_read_words(|mapped|copy_scene_histograms(mapped,&mut bins[..count]))?;}
         for (i,w) in self.windows.iter().enumerate(){
         let row=&rows[i*STRIDE..(i+1)*STRIDE];
         let bins=std::mem::take(&mut bins[i]);

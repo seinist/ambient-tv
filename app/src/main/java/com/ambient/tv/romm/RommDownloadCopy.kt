@@ -31,6 +31,7 @@ internal fun copyRommDownload(
         // Probe one byte at the boundary, but never write beyond the verified budget.
         val requested = minOf(buffer.size.toLong(), maxOf(1L, remaining)).toInt()
         val count = input.read(buffer, 0, requested)
+        checkActive()
         if (count == -1) break
         if (count !in 1..requested) throw IOException("Invalid or stalled download read")
         if (count.toLong() > remaining) throw IOException("File exceeds declared size or available space")
@@ -42,7 +43,10 @@ internal fun copyRommDownload(
                 reported = percent
                 onProgress((written.toDouble() / total).toFloat().coerceIn(0f, 1f))
             }
-        } else onProgress(null)
+        } else if (reported == -1) {
+            reported = 0
+            onProgress(null)
+        }
     }
     checkActive()
     if (written == 0L) throw IOException("Empty download")

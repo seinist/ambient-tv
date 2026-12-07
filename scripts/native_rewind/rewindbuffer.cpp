@@ -66,9 +66,36 @@ size_t RewindBuffer::varintSize(uint64_t value) {
     return size;
 }
 
-size_t RewindBuffer::encodedSize(const uint8_t* data, size_t size) const {
-    size_t result = 0;
+// Only the first unchanged run is shared between the sizing and encoding passes.
+// A mismatching block is examined word by word; no hash or sampled comparison
+// can skip changed bytes. This keeps late changes cheap without adding a full
+// comparison pass to mixed states.
+size_t RewindBuffer::unchangedPrefix(const uint8_t* data, size_t size) const {
+    constexpr size_t blockBytes = 4096;
+    // Dense states often differ immediately; avoid even a block comparison.
+    if (!sameWord(latest.get(), data, wordSize(0, size))) return 0;
     size_t offset = 0;
+    while (size - offset >= blockBytes &&
+           std::memcmp(latest.get() + offset, data + offset, blockBytes) == 0) {
+        offset += blockBytes;
+    }
+    if (offset == size) return size;
+    if (size - offset < blockBytes &&
+        std::memcmp(latest.get() + offset, data + offset, size - offset) == 0) return size;
+    while (offset < size && sameWord(latest.get() + offset, data + offset, wordSize(offset, size))) {
+        offset += wordSize(offset, size);
+    }
+    return offset;
+}
+
+uint64_t RewindBuffer::unchangedHeader(size_t bytes) {
+    return static_cast<uint64_t>(bytes / WORD_BYTES + (bytes % WORD_BYTES != 0)) << 1;
+}
+
+size_t RewindBuffer::encodedSize(const uint8_t* data, size_t size, size_t prefix) const {
+    size_t result = prefix ? varintSize(unchangedHeader(prefix)) : 0;
+    if (result >= size) return size;
+    size_t offset = prefix;
     while (offset < size) {
         const size_t begin = offset;
         const bool literal = !sameWord(latest.get() + offset, data + offset, wordSize(offset, size));
@@ -111,8 +138,9 @@ void RewindBuffer::writeVarint(uint64_t value) {
     writeBytes(encoded, size);
 }
 
-void RewindBuffer::encode(const uint8_t* data, size_t size) {
-    size_t offset = 0;
+void RewindBuffer::encode(const uint8_t* data, size_t size, size_t prefix) {
+    if (prefix) writeVarint(unchangedHeader(prefix));
+    size_t offset = prefix;
     while (offset < size) {
         const size_t begin = offset;
         const bool literal = !sameWord(latest.get() + offset, data + offset, wordSize(offset, size));
@@ -239,7 +267,9 @@ bool RewindBuffer::push(const uint8_t* data, size_t size, uint64_t frameSpan) {
         return true;
     }
 
-    const size_t compressedSize = size == latestSize ? encodedSize(data, size) : latestSize;
+    const size_t prefix = size == latestSize ? unchangedPrefix(data, size) : 0;
+    const bool identical = prefix == size;
+    const size_t compressedSize = size == latestSize ? encodedSize(data, size, prefix) : latestSize;
     const bool raw = compressedSize >= latestSize;
     const size_t length = raw ? latestSize : compressedSize;
     while (recordCount != 0 &&
@@ -252,11 +282,11 @@ bool RewindBuffer::push(const uint8_t* data, size_t size, uint64_t frameSpan) {
     if (index >= recordCapacity) index -= recordCapacity;
     records[index] = Record{writeOffset, length, latestSize, frameSpan, raw};
     if (raw) writeBytes(latest.get(), latestSize);
-    else encode(data, size);
+    else encode(data, size, prefix);
     usedBytes += length;
     historyFrames += frameSpan;
     ++recordCount;
-    std::memcpy(latest.get(), data, size);
+    if (!identical) std::memcpy(latest.get(), data, size);
     latestSize = size;
     return true;
 }

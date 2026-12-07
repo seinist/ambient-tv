@@ -13,6 +13,27 @@ internal fun readRommAssetBytes(
     require(maxBytes in 1..Int.MAX_VALUE.toLong())
     checkActive()
     if (declaredLength < -1 || declaredLength > maxBytes) throw IOException("Invalid asset length")
+    // Small known-length assets can be read directly into their final array.
+    // Keep chunked growth for large/untrusted lengths so a truncated response
+    // cannot force a large up-front allocation solely through its header.
+    if (declaredLength in 1L..(1024L * 1024)) {
+        val result = ByteArray(declaredLength.toInt())
+        var offset = 0
+        while (offset < result.size) {
+            checkActive()
+            val requested = minOf(64 * 1024, result.size - offset)
+            val count = input.read(result, offset, requested)
+            checkActive()
+            if (count == -1) throw IOException("Incomplete asset response")
+            if (count !in 1..requested) throw IOException("Invalid asset stream read")
+            offset += count
+        }
+        checkActive()
+        val extra = input.read(ByteArray(1), 0, 1)
+        checkActive()
+        if (extra != -1) throw IOException("Asset exceeds declared length or size limit")
+        return result
+    }
     val limit = if (declaredLength >= 0) declaredLength else maxBytes
     val chunks = ArrayList<ByteArray>()
     var total = 0

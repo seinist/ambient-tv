@@ -4,12 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.data.radio.RadioBrowserRepository
+import com.ambient.tv.data.radio.RADIO_BROWSER_CALL_TIMEOUT_MS
 import com.ambient.tv.data.radio.RadioSearchPage
 import com.ambient.tv.data.radio.RadioFacet
 import com.ambient.tv.data.radio.RadioStation
 import com.ambient.tv.data.browse.BrowseWorkBudget
-import com.ambient.tv.data.browse.BrowseLoadCoordinator
-import com.ambient.tv.data.browse.BrowseLoadPriority
 import com.ambient.tv.util.suspendResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -90,7 +89,7 @@ internal const val RADIO_FACET_LIMIT = 150
  * them: without a bound the page could show its loading state for minutes. After the deadline
  * the page shows its normal error state, which can be retried.
  */
-internal const val RADIO_LOAD_TIMEOUT_MS = 25_000L
+internal const val RADIO_LOAD_TIMEOUT_MS = RADIO_BROWSER_CALL_TIMEOUT_MS
 
 internal suspend fun <T : Any> radioLoadWithinDeadline(
     timeoutMs: Long = RADIO_LOAD_TIMEOUT_MS,
@@ -178,7 +177,6 @@ class RadioViewModel @Inject constructor(
     private val preferences: AppPreferences,
     private val playbackLauncher: RadioPlaybackLauncher,
     private val playbackQueue: RadioPlaybackQueue,
-    private val loadCoordinator: BrowseLoadCoordinator,
 ) : ViewModel() {
     private val _state = MutableStateFlow(RadioUiState(
         visibleSections = radioVisibleSections(preferences.radioSubmenuKeys),
@@ -502,7 +500,7 @@ class RadioViewModel @Inject constructor(
         focusLoadStationId = stationId
         focusLoadJob = viewModelScope.launch {
             delay(RADIO_FOCUS_SETTLE_MS)
-            while (BrowseWorkBudget.scrolling.get() > 0) delay(50)
+            BrowseWorkBudget.awaitScrollIdle()
             val latest = _state.value
             val latestFocusedId = focusedStationId ?: return@launch
             val latestIndex = stationIndex.indexOf(latest.stations, latestFocusedId)
@@ -577,14 +575,12 @@ class RadioViewModel @Inject constructor(
             if (cached?.fresh == true && !forceRefresh) return@launch
             suspendResult {
                 radioLoadWithinDeadline {
-                loadCoordinator.request("radio", "view:facets:${section.key}:$forceRefresh", BrowseLoadPriority.VISIBLE) {
-                when (section) {
-                    RadioSection.GENRES -> repository.tags(RADIO_FACET_LIMIT, forceRefresh)
-                    RadioSection.COUNTRIES -> repository.countries(RADIO_FACET_LIMIT, forceRefresh)
-                    RadioSection.LANGUAGES -> repository.languages(RADIO_FACET_LIMIT, forceRefresh)
-                    else -> emptyList()
-                }
-                }
+                    when (section) {
+                        RadioSection.GENRES -> repository.tags(RADIO_FACET_LIMIT, forceRefresh)
+                        RadioSection.COUNTRIES -> repository.countries(RADIO_FACET_LIMIT, forceRefresh)
+                        RadioSection.LANGUAGES -> repository.languages(RADIO_FACET_LIMIT, forceRefresh)
+                        else -> emptyList()
+                    }
                 }
             }.onSuccess { facets ->
                 if (_state.value.section == section && _state.value.selectedFacet == null) {
@@ -674,19 +670,17 @@ class RadioViewModel @Inject constructor(
 
             suspendResult {
                 radioLoadWithinDeadline {
-                loadCoordinator.request("radio", "view:stations:${section.key}:${facet?.id}:$query:$offset:$pageLimit:$descending:$forceRefresh", BrowseLoadPriority.VISIBLE) {
-                if (popular) {
-                    val stations = repository.popular(POPULAR_LIMIT, forceRefresh)
-                    RadioSearchPage(stations, offset = 0, limit = POPULAR_LIMIT, hasMore = false)
-                } else repository.search(
-                    query = query,
-                    countryCode = facet?.id.takeIf { section == RadioSection.COUNTRIES },
-                    language = facet?.id.takeIf { section == RadioSection.LANGUAGES },
-                    tag = facet?.id.takeIf { section == RadioSection.GENRES },
-                    offset = offset, limit = pageLimit, order = "name", reverse = descending,
-                    forceRefresh = forceRefresh,
-                )
-                }
+                    if (popular) {
+                        val stations = repository.popular(POPULAR_LIMIT, forceRefresh)
+                        RadioSearchPage(stations, offset = 0, limit = POPULAR_LIMIT, hasMore = false)
+                    } else repository.search(
+                        query = query,
+                        countryCode = facet?.id.takeIf { section == RadioSection.COUNTRIES },
+                        language = facet?.id.takeIf { section == RadioSection.LANGUAGES },
+                        tag = facet?.id.takeIf { section == RadioSection.GENRES },
+                        offset = offset, limit = pageLimit, order = "name", reverse = descending,
+                        forceRefresh = forceRefresh,
+                    )
                 }
             }.onSuccess { page ->
                 publish(page)

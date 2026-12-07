@@ -62,8 +62,9 @@ class MoonlightLibraryStore @Inject constructor(
 
     @ConsistentCopyVisibility
     data class Request internal constructor(val hostId: String, val identity: String, val revision: Long)
-    fun beginRequest(hostId: String): Request? = synchronized(lock) {
+    fun beginRequest(hostId: String, expectedIdentity: String? = null): Request? = synchronized(lock) {
         val identity = trust.identity(hostId) ?: return null
+        if (expectedIdentity != null && identity != expectedIdentity) return null
         val revision = ++sequence
         requestIds[hostId] = revision
         Request(hostId, identity, revision)
@@ -137,6 +138,10 @@ class MoonlightLibraryStore @Inject constructor(
         val identity = trust.identity(hostId) ?: return false
         val probe = online[hostId] ?: return false
         moonlightProbeFresh(identity, probe.first, probe.second, android.os.SystemClock.elapsedRealtime())
+    }
+
+    internal fun proofStamp(hostId: String): Long? = synchronized(lock) {
+        online[hostId]?.takeIf { it.first == trust.identity(hostId) }?.second
     }
 
     fun markOnline(request: Request, runningAppId: Int? = null): Boolean = synchronized(lock) {

@@ -146,7 +146,8 @@ internal fun Modifier.appBackgroundDrawing(
 fun PageUtilityBar(
     onBack: () -> Unit,
     onSettings: () -> Unit,
-    onDown: (() -> Unit)? = null,
+    /** True when focus moved or an explicit asynchronous content-entry request was accepted. */
+    onDown: (() -> Boolean)? = null,
     requestInitialFocus: Boolean = false,
     leftNavigatesBack: Boolean = true,
     modifier: Modifier = Modifier,
@@ -196,7 +197,9 @@ fun PageUtilityBar(
             iconOnly = true,
             onClick = onBack,
         )
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Top) {
+        // Phone: Settings, network icon and clock share one centre line like the row around them.
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End,
+            verticalAlignment = if (handheld) Alignment.CenterVertically else Alignment.Top) {
             TvChip(
                 stringResource(R.string.nav_settings),
                 modifier = Modifier.testTag("utility-header-settings").focusRequester(settingsFocus).downAction(onDown),
@@ -226,11 +229,14 @@ fun Modifier.leftKeyAction(action: () -> Unit): Modifier = onPreviewKeyEvent { e
     }
 }
 
-private fun Modifier.downAction(onDown: (() -> Unit)?): Modifier =
+private fun Modifier.downAction(onDown: (() -> Boolean)?): Modifier =
     if (onDown == null) this else onPreviewKeyEvent { event ->
-        if (event.key != Key.DirectionDown) false else {
-            if (event.type == KeyEventType.KeyDown) onDown()
-            true
+        if (event.key != Key.DirectionDown) false else when (event.type) {
+            // A disappearing action must not trap the remote in the utility bar. Let Compose
+            // search for another visible focus target if the explicit request could not move.
+            KeyEventType.KeyDown -> onDown()
+            KeyEventType.KeyUp -> true
+            else -> false
         }
     }
 
@@ -242,6 +248,9 @@ private fun Modifier.downAction(onDown: (() -> Unit)?): Modifier =
  */
 /** Distance of a TV page header from the screen top, where the clock and Home's floating clock sit too. */
 val PageHeaderTopTv = 24.dp
+
+/** Focus target height of a TV header chip; the network icon centres itself in a slot this tall. */
+val TvChipTargetHeight = 52.dp
 
 /** Consistent visible gap between the last TV header action and the clock/weather widget. */
 internal val HeaderActionClockGapTv = 20.dp

@@ -556,6 +556,28 @@ internal class BrowseFocusReturnState(
     fun requestContentFocus(target: BrowseFocusKey): Boolean? =
         requestFocusInternal(contentOnly = true, requested = target)
 
+    /**
+     * Escape for an entry that keeps answering "still laying out" (null): a prepared tile that
+     * never became focusable (its row was replaced or hidden meanwhile) must not trap the remote
+     * outside the content. Drops that preparation and enters the remembered tile if it is on
+     * screen, otherwise the top-most visible content tile.
+     */
+    fun recoverContentEntry(): Boolean {
+        if (!active || holdEntry) return false
+        preparation?.cancel()
+        preparation = null
+        prepared = null
+        val visible = targets.keys.filter { it.key.content && it.visible }
+        val remembered = lastContentKey
+        val target = visible.firstOrNull { it.key == remembered }
+            ?: visible.minWithOrNull(compareBy<Target>(
+                { it.coordinates?.boundsInWindow()?.top ?: Float.MAX_VALUE },
+                { it.coordinates?.boundsInWindow()?.left ?: Float.MAX_VALUE },
+            ))
+            ?: return false
+        return runCatching { target.requester.requestFocus() }.getOrDefault(false)
+    }
+
     /** null means the tile is being laid out; true means focus moved synchronously. */
     private fun requestFocusInternal(contentOnly: Boolean, requested: BrowseFocusKey? = null): Boolean? {
         if (!active) return false
@@ -1024,18 +1046,30 @@ private fun RegisterBrowseFocusCollection(
 @Composable
 internal fun Modifier.downIntoBrowseContent(): Modifier {
     val contentFocus = LocalBrowseFocusReturnState.current ?: return this
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var hasFocus by remember { mutableStateOf(false) }
     var pendingDown by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // Never leave the remote stuck here: the remembered entry, then any visible tile, then
+    // the ordinary downward search.
+    fun recover() {
+        pendingDown = 0
+        if (!contentFocus.recoverContentEntry()) {
+            val _ = runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+        }
+    }
     LaunchedEffect(pendingDown, hasFocus) {
         if (pendingDown == 0 || !hasFocus) return@LaunchedEffect
         repeat(16) {
             withFrameNanos { }
             if (!hasFocus) return@LaunchedEffect
             when (contentFocus.requestContentFocus()) {
-                true, false -> return@LaunchedEffect
+                true -> { pendingDown = 0; return@LaunchedEffect }
+                false -> { recover(); return@LaunchedEffect }
                 null -> Unit
             }
         }
+        // The prepared tile never became focusable (row replaced or hidden meanwhile).
+        if (hasFocus) recover()
     }
     return this
         .onFocusChanged { hasFocus = it.hasFocus }
@@ -1045,10 +1079,12 @@ internal fun Modifier.downIntoBrowseContent(): Modifier {
                 return@onPreviewKeyEvent false
             }
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
+            // A second Down while an earlier one still waits: the entry is stuck, recover now.
+            if (pendingDown > 0) { recover(); return@onPreviewKeyEvent true }
             when (contentFocus.requestContentFocus()) {
                 true -> { pendingDown = 0; true }
                 null -> { pendingDown++; true }
-                false -> false
+                false -> if (contentFocus.recoverContentEntry()) true else false
             }
         }
 }

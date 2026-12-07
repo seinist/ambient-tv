@@ -81,8 +81,10 @@ private:
 
     // A run covers consecutive eight-byte words (and possibly the final partial
     // word). Low header bit: 0=unchanged, 1=XOR literal; other bits: word count.
-    size_t encodedSize(const uint8_t* data, size_t size) const;
-    void encode(const uint8_t* data, size_t size);
+    size_t unchangedPrefix(const uint8_t* data, size_t size) const;
+    static uint64_t unchangedHeader(size_t bytes);
+    size_t encodedSize(const uint8_t* data, size_t size, size_t prefix) const;
+    void encode(const uint8_t* data, size_t size, size_t prefix);
     bool decode(const Record& record);
     /** Apply [record] to target, which holds its successor state of targetSize bytes. */
     bool decodeInto(const Record& record, uint8_t* target, size_t targetSize) const;

@@ -24,12 +24,15 @@ mod vulkan_submit;
 mod vulkan_idle_pool;
 #[cfg(all(target_os="android",feature="vulkan"))]
 mod mediacodec_reader;
+#[cfg(all(feature="vulkan",any(test,target_os="android")))]
+mod ahb_timing;
 #[cfg(all(target_os="android",feature="vulkan"))]
 mod ahb_vulkan;
 #[cfg(all(target_os="android",feature="vulkan"))]
 mod android_stream;
 #[cfg(feature = "vulkan")]
 mod pipeline_cache;
+pub mod pipelined;
 // Experimental reusable exact metric; not a replacement for the upstream analyser.
 #[cfg(feature = "vulkan")]
 pub mod motion;
@@ -86,6 +89,8 @@ mod worker_tests {
 }
 static ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static INTERPOLATED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+// Emitted target-cadence ticks, including intentional copies of static scenes.
+static HOST_TARGET_OUTPUTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static GPU_FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// Process-wide count of engines that became settled; players without per-engine access compare it.
 static SETTLED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -245,6 +250,7 @@ pub struct AmbientSvp {
     last_output: Option<i64>,
     window_cost_us: u64,
     window_inputs: u32,
+    window_output_base: u64,
     slow_windows: u32,
     slow_inputs: u32,
     /// Temporal history is filled and a full source-second after the first ran on budget
@@ -262,6 +268,10 @@ pub struct AmbientSvp {
 
 impl AmbientSvp {
     pub fn new(c: Config) -> Result<Self, String> {
+        Self::new_inner(c, false)
+    }
+
+    fn new_inner(c: Config, background: bool) -> Result<Self, String> {
         if c.abi != AMBIENTSVP_ABI
             || c.width < 32
             || c.height < 32
@@ -298,6 +308,14 @@ impl AmbientSvp {
             .thread_name(|index| format!("svp-worker-{index}"))
             .build()
             .map_err(|e| e.to_string())?;
+        // The persistent analysis pool must retain its normal priority.
+        // Lower only the disposable preparation thread, after spawning it.
+        #[cfg(target_os = "android")]
+        if background {
+            unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 5); }
+        }
+        #[cfg(not(target_os = "android"))]
+        let _ = background;
         // Start automatic mode conservatively. No architecture-wide AVX/NEON requirement.
         let preset = if c.preset == 0 || c.preset == ADAPTIVE_PRESET { 1 } else { c.preset };
         let pel = if c.pel != 0 { c.pel } else if preset == 3 { 2 } else { 1 };
@@ -385,6 +403,7 @@ impl AmbientSvp {
             last_output: None,
             window_cost_us: 0,
             window_inputs: 0,
+            window_output_base: 0,
             slow_windows: 0,
             slow_inputs: 0,
             settled: false,
@@ -430,6 +449,23 @@ impl AmbientSvp {
             if let Output::Gpu(job) = fixture.smoother.prepare_gpu(output) {
                 if gpu.warm_pipelines(&job).is_err() { break; }
             }
+        }
+    }
+
+    // Allocate and touch a small number of full-size input buffers while
+    // originals are still passing through. No fake frames, timestamps,
+    // motion vectors or lifetime counters enter the production history.
+    #[cfg(any(test, target_os = "android"))]
+    fn prewarm_input_storage(&mut self) {
+        const STARTUP_BYTES: usize = 16 * 1024 * 1024;
+        let len = self.frame_len();
+        let count = (STARTUP_BYTES / len).min(3);
+        for _ in 0..count {
+            let mut frame = Vec::new();
+            if frame.try_reserve_exact(len).is_err() { break; }
+            if frame.capacity() > STARTUP_BYTES.saturating_sub(self.recycled_frames.bytes) { break; }
+            frame.resize(len,128);
+            self.recycle_frame(frame);
         }
     }
 
@@ -490,6 +526,9 @@ impl AmbientSvp {
         self.eof = false;
         // The history is empty again; the warm budget below keeps re-settling short.
         self.settled = false;
+        // Readiness must be established by this timeline's output, not by
+        // historical novel pictures or by frames queued before a seek.
+        self.window_output_base = self.stats.output_frames;
         // A vout flush is a timeline reset, not a new performance session.
         // Retain lifetime counters, the cost budget and any safety bypass so
         // repeated late-frame flushes cannot defeat overload protection.
@@ -705,16 +744,21 @@ impl AmbientSvp {
         // A full source-second window amortizes multi-output synthesis and analysis.
         // Two slow windows are required; initial shader setup is excluded.
         if self.stats.bypass_reason == 0 && self.window_inputs as i64 * self.source_time(1) >= 1_000_000 {
-            if self.stats.input_frames > (self.window_inputs * 2) as u64
+            if self.stats.input_frames >= (self.window_inputs * 2) as u64
                 && self.window_cost_us > 850_000
             {
                 self.slow_windows += 1;
+                self.settled = false;
             } else {
                 self.slow_windows = 0;
             }
-            // Not the setup window: a later full second on budget that already interpolated.
+            // A static scene may legitimately produce no novel pixels. Require
+            // actual target-cadence output in this window, not lifetime novelty.
+            // Lookahead costs up to a few source ticks; a full later window
+            // must still have delivered more output ticks than source inputs.
+            let cadence = self.stats.output_frames.saturating_sub(self.window_output_base);
             if self.slow_windows == 0 && self.stats.input_frames >= (self.window_inputs * 2) as u64
-                && self.stats.interpolated_frames > 0
+                && cadence > u64::from(self.window_inputs)
             {
                 if !self.settled { SETTLED.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
                 self.settled = true;
@@ -724,6 +768,7 @@ impl AmbientSvp {
             let window_cost = self.window_cost_us;
             self.window_inputs = 0;
             self.window_cost_us = 0;
+            self.window_output_base = self.stats.output_frames;
             if let Some(age) = self.recovery_probation.as_mut() {
                 *age += 1;
                 if *age >= ADAPTIVE_RECOVERY_PROBATION { self.recovery_probation = None; }
@@ -739,6 +784,57 @@ impl AmbientSvp {
                 }
             }
         }
+        Ok(())
+    }
+
+    // Warm-up originals were already sent to the player. Keep their real
+    // motion history, but advance the output clock without emitting or
+    // counting any of those ticks. The next output must be strictly newer.
+    #[cfg(any(test, target_os = "android"))]
+    fn prime_source(&mut self, data: &[u8], pts: i64) -> Result<(), i32> {
+        if let Err(code) = self.push(data, pts) {
+            if code != -3 { return Err(code); }
+            self.reset().map_err(|_| -1)?;
+            self.push(data, pts)?;
+        }
+        let origin = self.origin.ok_or(-1)?;
+        // At most five output ticks per input plus rounding tolerance.
+        // Never iterate over a discontinuous or unbounded timestamp.
+        let mut skipped = 0;
+        while origin.checked_add((self.output as i128 * 1_000_000 * self.config.target_den as i128
+            / self.config.target_num as i128) as i64).ok_or(-1)? <= pts {
+            self.output += 1;
+            skipped += 1;
+            if skipped > 8 { return Err(-3); }
+        }
+        self.last_output = Some(pts);
+        Ok(())
+    }
+
+    #[cfg(any(test, target_os = "android"))]
+    fn claim_primed(&mut self, last_forwarded: Option<i64>, next_pts: i64) -> Result<(), String> {
+        let expected = self.origin.and_then(|origin| origin.checked_add(self.source_time(self.input)));
+        let contiguous = self.input > 0 && self.last_output == last_forwarded
+            && expected.is_some_and(|pts| (i128::from(pts)-i128::from(next_pts)).abs()
+                <= i128::from((self.source_time(1)/4).max(3000)))
+            && last_forwarded.is_some_and(|pts| next_pts > pts);
+        // If decoding ran ahead, or a gap/seek intervened, only carry the
+        // prepared resources forward. Never output obsolete source pictures.
+        if (!contiguous && self.input > 0) || self.stats.bypass_reason != 0 {
+            self.reset()?;
+        }
+        // Preparation work is not presented output or a playback sample.
+        self.stats.input_frames = 0;
+        self.stats.output_frames = 0;
+        self.stats.interpolated_frames = 0;
+        self.stats.analysis_us = 0;
+        self.stats.synthesis_us = 0;
+        self.window_cost_us = 0;
+        self.window_inputs = 0;
+        self.window_output_base = 0;
+        self.slow_windows = 0;
+        self.slow_inputs = 0;
+        self.settled = false;
         Ok(())
     }
 
@@ -958,6 +1054,7 @@ impl AmbientSvp {
         }
         self.output += 1;
         self.stats.output_frames += 1;
+        HOST_TARGET_OUTPUTS.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
         self.last_output = Some(pts);
         let keep = self.smoother.plan(self.output)[0].saturating_sub(3);
         while self.frames.first_key_value().is_some_and(|(key, _)| *key < keep) {
@@ -1040,6 +1137,10 @@ pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_interpola
     INTERPOLATED.load(std::sync::atomic::Ordering::Relaxed) as i64
 }
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_hostTargetOutputs(
+    _: *mut std::ffi::c_void, _: *mut std::ffi::c_void,
+) -> i64 { HOST_TARGET_OUTPUTS.load(std::sync::atomic::Ordering::Relaxed) as i64 }
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_settledCount(
     _env: *mut std::ffi::c_void,
     _class: *mut std::ffi::c_void,
@@ -1070,8 +1171,9 @@ pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_enabled(
 }
 
 // A single background preparation slot bounds CPU/GPU work during rapid
-// filter toggles. Only configuration crosses the thread boundary; no player
-// references, frames, or callbacks are retained. The rendezvous channel keeps
+// filter toggles. Only configuration and optional owned packed source bytes
+// cross the thread boundary; no player references or callbacks are retained.
+// The rendezvous channel keeps
 // an unclaimed engine on the worker so cancellation never destroys it on the
 // playback thread. Android adapters keep this library mapped (RTLD_NODELETE).
 #[cfg(any(test, target_os = "android"))]
@@ -1079,31 +1181,101 @@ mod async_prepare {
     use super::*;
     use std::sync::{atomic::{AtomicBool, Ordering}, mpsc};
     static BUSY: AtomicBool = AtomicBool::new(false);
-    pub struct Prepare(pub mpsc::Receiver<Option<AmbientSvp>>);
-    struct Slot;
+    pub struct Prepare(pub mpsc::Receiver<Option<AmbientSvp>>, Option<WarmState>);
+    struct WarmState {
+        buffers: mpsc::Receiver<Vec<u8>>,
+        sources: mpsc::SyncSender<(Vec<u8>, i64)>,
+        last_forwarded: Option<i64>,
+        invalidated: bool,
+    }
+    impl Prepare {
+        pub(super) fn invalidate(&mut self) {
+            if let Some(warm)=self.1.as_mut() { warm.invalidated=true; }
+        }
+        pub(super) fn step(&mut self, pts: i64, fill: impl FnOnce(&mut [u8]) -> bool)
+            -> Result<Option<AmbientSvp>, ()> {
+            let warm = self.1.as_mut().ok_or(())?;
+            match self.0.try_recv() {
+                Ok(Some(mut engine)) => {
+                    engine.claim_primed(if warm.invalidated { None } else { warm.last_forwarded }, pts)
+                        .map_err(|_| ())?;
+                    return Ok(Some(engine));
+                }
+                Err(mpsc::TryRecvError::Empty) => (),
+                _ => return Err(()),
+            }
+            // Only copy when the worker has supplied an already allocated
+            // buffer. At most one outstanding copy; no wait or allocation
+            // is required on the adapter thread.
+            if !warm.invalidated {
+                if let Ok(mut buffer) = warm.buffers.try_recv() {
+                    if fill(&mut buffer) { let _ = warm.sources.try_send((buffer, pts)); }
+                }
+            }
+            warm.last_forwarded = Some(pts);
+            Ok(None)
+        }
+    }
+
+    fn prime(engine: &mut AmbientSvp, buffers: mpsc::SyncSender<Vec<u8>>,
+        sources: mpsc::Receiver<(Vec<u8>,i64)>) -> Result<(), ()> {
+        // Three contiguous originals cover pairwise and extended lookahead.
+        // At most six offers, no more than half a second waiting per offer.
+        for _ in 0..6 {
+            let mut buffer = engine.recycled_frames.pop().unwrap_or_default();
+            if buffer.try_reserve_exact(engine.frame_len().saturating_sub(buffer.len())).is_err() { break; }
+            buffer.resize(engine.frame_len(), 0);
+            if buffers.send(buffer).is_err() { return Err(()); }
+            let (buffer,pts) = match sources.recv_timeout(std::time::Duration::from_millis(500)) {
+                Ok(input) => input,
+                Err(mpsc::RecvTimeoutError::Timeout) => break,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(()),
+            };
+            let result = engine.prime_source(&buffer,pts);
+            engine.recycle_frame(buffer);
+            if result.is_err() { engine.reset().map_err(|_| ())?; break; }
+            if engine.input >= 3 || engine.stats.bypass_reason != 0 { break; }
+        }
+        Ok(())
+    }
+    pub(crate) struct Slot;
     impl Drop for Slot {
         fn drop(&mut self) { BUSY.store(false, Ordering::Release); }
     }
+    impl Slot {
+        pub(crate) fn acquire() -> Option<Self> {
+            BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).ok().map(|_| Self)
+        }
+    }
 
     pub fn start(config: Config) -> Result<Option<Prepare>, ()> {
-        if BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
-            return Ok(None);
-        }
+        spawn(config,false)
+    }
+    pub(super) fn start_warm(config: Config) -> Result<Option<Prepare>, ()> {
+        spawn(config,true)
+    }
+    fn spawn(config: Config, warm: bool) -> Result<Option<Prepare>, ()> {
+        let Some(slot) = Slot::acquire() else { return Ok(None); };
         let (send, receive) = mpsc::sync_channel(0);
-        let slot = Slot;
+        let (buffer_tx, buffer_rx) = mpsc::sync_channel(1);
+        let (source_tx, source_rx) = mpsc::sync_channel(1);
         // The closure owns Slot even on spawn failure, so capacity is restored.
         std::thread::Builder::new().name("svp-prepare".into()).spawn(move || {
             let _slot = slot;
             let result = catch_unwind(AssertUnwindSafe(|| {
-                let mut engine = AmbientSvp::new(config).ok()?;
+                let mut engine = AmbientSvp::new_inner(config, true).ok()?;
+                engine.prewarm_input_storage();
                 #[cfg(feature = "vulkan")]
                 engine.warm_initial_pipelines();
+                if warm { prime(&mut engine,buffer_tx,source_rx).ok()?; }
                 Some(engine)
             })).ok().flatten();
             // Cancelled receiver -> drop any completed GPU on this worker.
             let _ = send.send(result);
         }).map_err(|_| ())?;
-        Ok(Some(Prepare(receive)))
+        Ok(Some(Prepare(receive, warm.then_some(WarmState {
+            buffers: buffer_rx, sources: source_tx, last_forwarded: None, invalidated: false,
+        }))))
     }
 
     #[cfg(test)]
@@ -1125,6 +1297,52 @@ mod async_prepare {
         let engine = prepared.0.recv_timeout(std::time::Duration::from_secs(10)).unwrap().unwrap();
         assert_eq!(engine.stats().input_frames,0);
         assert_eq!(engine.stats().backend,1);
+        assert_eq!(engine.stats().output_frames,0);
+        assert_eq!(engine.recycled_frames.frames.len(),3);
+        assert!(engine.recycled_frames.bytes <= 16*1024*1024);
+        assert!(engine.frames.is_empty() && engine.previous.is_none() && engine.origin.is_none());
+        let deadline=Instant::now()+std::time::Duration::from_secs(10);
+        let mut live = loop {
+            if let Some(job)=start_warm(c).unwrap(){break job;}
+            assert!(Instant::now()<deadline,"legacy worker did not retire");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+        let mut n=0i64;
+        let mut copied=0;
+        let deadline=Instant::now()+std::time::Duration::from_secs(10);
+        let prepared=loop {
+            assert!(Instant::now()<deadline,"warm worker did not hand off");
+            let pts=n*1_000_000/24;
+            if let Some(engine)=live.step(pts,|dst|{dst.fill(128);copied+=1;true}).unwrap(){break engine;}
+            n+=1;
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        assert!((1..=6).contains(&copied));
+        assert_eq!(prepared.stats().output_frames,0);
+        assert_eq!(prepared.stats().input_frames,0);
+        // Keep the worker alive through a seek, but never claim any
+        // motion history from before the discontinuity.
+        let deadline=Instant::now()+std::time::Duration::from_secs(10);
+        let mut flushed=loop {
+            if let Some(job)=start_warm(c).unwrap(){break job;}
+            assert!(Instant::now()<deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+        let mut n=0i64;
+        let mut invalidated=false;
+        let claimed=loop {
+            assert!(Instant::now()<deadline);
+            let mut offered=false;
+            if let Some(engine)=flushed.step(n*1_000_000/24,|dst|{
+                assert!(!invalidated,"copy after seek invalidation");
+                dst.fill(128);offered=true;true
+            }).unwrap(){break engine;}
+            if offered {flushed.invalidate();invalidated=true;}
+            n+=1;
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        assert!(invalidated);
+        assert!(claimed.input==0 && claimed.frames.is_empty());
     }
 }
 
@@ -1142,6 +1360,51 @@ pub unsafe extern "C" fn ambient_svp_prepare_start(
         Ok(None) => 0,
         Err(()) => -1,
     })).unwrap_or(-1)
+}
+
+/// Optional live-source preparation. Frames offered by step are copied into
+/// an owned worker buffer; the caller continues presenting the original.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_prepare_start_warm(
+    c: *const Config, out: *mut *mut async_prepare::Prepare,
+) -> i32 {
+    if out.is_null() || c.is_null() || ambient_svp_enabled()==0 { return -1; }
+    unsafe { *out = std::ptr::null_mut(); }
+    catch_unwind(AssertUnwindSafe(|| match async_prepare::start_warm(unsafe { *c }) {
+        Ok(Some(job)) => { unsafe { *out = Box::into_raw(Box::new(job)); } 1 },
+        Ok(None) => 0,
+        Err(()) => -1,
+    })).unwrap_or(-1)
+}
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_prepare_step(
+    job: *mut async_prepare::Prepare, pts: i64, context: *mut std::ffi::c_void,
+    fill: Option<unsafe extern "C" fn(*mut std::ffi::c_void,*mut u8,usize)->i32>,
+    out: *mut *mut AmbientSvp,
+) -> i32 {
+    if job.is_null() || out.is_null() || fill.is_none() || ambient_svp_enabled()==0 { return -1; }
+    unsafe { *out = std::ptr::null_mut(); }
+    catch_unwind(AssertUnwindSafe(|| {
+        match unsafe { &mut *job }.step(pts, |buffer|
+            unsafe { fill.unwrap()(context,buffer.as_mut_ptr(),buffer.len()) == 0 }) {
+            Ok(Some(engine)) => { unsafe { *out = Box::into_raw(Box::new(engine)); } 1 },
+            Ok(None) => 0,
+            Err(()) => -1,
+        }
+    })).unwrap_or(-1)
+}
+
+/// A flush invalidates copied source history but does not interrupt an
+/// in-flight compilation on a compatible device. Claim returns empty history.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_prepare_discontinuity(job:*mut async_prepare::Prepare) {
+    if !job.is_null() {
+        let _=catch_unwind(AssertUnwindSafe(||unsafe{(&mut *job).invalidate()}));
+    }
 }
 
 /// Nonblocking claim. The caller cancels/releases the preparation handle
@@ -1313,6 +1576,114 @@ pub unsafe extern "C" fn ambient_svp_receive_visit(
             Err(_) => -1,
         }
     })).unwrap_or(-1)
+}
+
+/// Optional pipelined front end (see `pipelined`). Takes over `*engine` and clears it; on
+/// failure returns null and `*engine` stays a valid engine (its address may have changed).
+/// `wake` is called from the worker thread whenever the adapter should look again and must
+/// be thread-safe; `context` must outlive the pipeline.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_wrap(
+    engine: *mut *mut AmbientSvp,
+    wake: Option<pipelined::Wake>,
+    context: *mut std::ffi::c_void,
+) -> *mut pipelined::Pipelined {
+    if engine.is_null() || unsafe { (*engine).is_null() } { return std::ptr::null_mut(); }
+    catch_unwind(AssertUnwindSafe(|| {
+        let owned = unsafe { *Box::from_raw(*engine) };
+        unsafe { *engine = std::ptr::null_mut(); }
+        match pipelined::Pipelined::new(owned, wake, context) {
+            Ok(pipe) => Box::into_raw(Box::new(pipe)),
+            Err(owned) => {
+                unsafe { *engine = Box::into_raw(Box::new(owned)); }
+                std::ptr::null_mut()
+            }
+        }
+    })).unwrap_or(std::ptr::null_mut())
+}
+
+/// Joins the worker and releases the engine.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_destroy(pipe: *mut pipelined::Pipelined) {
+    if !pipe.is_null() {
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(pipe) })));
+    }
+}
+
+/// 1 when another source picture can be handed over now, else 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_room(pipe: *const pipelined::Pipelined) -> i32 {
+    if pipe.is_null() { return 0; }
+    i32::from(unsafe { &*pipe }.room())
+}
+
+/// 0 accepted, -2 no room yet, -1 failed. The writer follows `ambient_svp_push_fill`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_push_fill(
+    pipe: *mut pipelined::Pipelined,
+    pts: i64,
+    context: *mut std::ffi::c_void,
+    fill: Option<unsafe extern "C" fn(*mut std::ffi::c_void, *mut u8, usize) -> i32>,
+) -> i32 {
+    if pipe.is_null() || fill.is_none() { return -1; }
+    catch_unwind(AssertUnwindSafe(|| unsafe { &mut *pipe }.push_filled(pts, |dst|
+        unsafe { fill.unwrap()(context, dst.as_mut_ptr(), dst.len()) == 0 }))).unwrap_or(-1)
+}
+
+/// What is next, without consuming it: 1 a picture, 2 the drain marker, 0 nothing yet, -1 failed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_peek(pipe: *mut pipelined::Pipelined) -> i32 {
+    if pipe.is_null() { return -1; }
+    catch_unwind(AssertUnwindSafe(|| unsafe { &mut *pipe }.peek())).unwrap_or(-1)
+}
+
+/// Consumes what peek reported: 1 a picture was visited (`*bypass` 1 for an original passed on
+/// by a bypassed engine), 2 the drain marker, -1 otherwise.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_take(
+    pipe: *mut pipelined::Pipelined,
+    context: *mut std::ffi::c_void,
+    visit: Option<unsafe extern "C" fn(*mut std::ffi::c_void, *const u8, usize)>,
+    pts: *mut i64,
+    bypass: *mut i32,
+) -> i32 {
+    if pipe.is_null() || pts.is_null() || bypass.is_null() || visit.is_none() { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let pipe = unsafe { &mut *pipe };
+        match pipe.peek() {
+            1 => match pipe.take(|data| unsafe { visit.unwrap()(context, data.as_ptr(), data.len()) }) {
+                Some((p, original)) => { unsafe { *pts = p; *bypass = i32::from(original); } 1 }
+                None => -1,
+            },
+            2 => { let _ = pipe.take(|_| ()); 2 }
+            _ => -1,
+        }
+    })).unwrap_or(-1)
+}
+
+/// End of stream: remaining pictures follow, then the drain marker. 0 ok, -1 failed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_drain(pipe: *mut pipelined::Pipelined) -> i32 {
+    if pipe.is_null() { return -1; }
+    catch_unwind(AssertUnwindSafe(|| if unsafe { &mut *pipe }.drain() { 0 } else { -1 })).unwrap_or(-1)
+}
+
+/// Seek: nothing produced before this call is delivered after it. 0 ok, -1 replace the pipeline.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_reset(pipe: *mut pipelined::Pipelined) -> i32 {
+    if pipe.is_null() { return -1; }
+    catch_unwind(AssertUnwindSafe(|| if unsafe { &mut *pipe }.reset() { 0 } else { -1 })).unwrap_or(-1)
+}
+
+/// The worker's last published statistics; `*settled` as `ambient_svp_settled`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_stats(
+    pipe: *const pipelined::Pipelined, stats: *mut Stats, settled: *mut i32,
+) -> i32 {
+    if pipe.is_null() || stats.is_null() || settled.is_null() { return -1; }
+    let (current, warm) = unsafe { &*pipe }.stats();
+    unsafe { *stats = current; *settled = i32::from(warm); }
+    0
 }
 
 /// 1 once the engine has settled after start or reset (see `AmbientSvp::settled`), else 0;
@@ -2020,6 +2391,85 @@ mod settled_tests {
         let mut raw = vec![128u8; (w * h * 3 / 2) as usize];
         for y in 0..h { for x in 0..w { raw[(y * w + x) as usize] = (((x + n * 2) * 7 + y * 3) % 251) as u8; } }
         raw
+    }
+
+    #[test]
+    fn primed_handoff_never_replays_source_timestamps() {
+        for (target,algo) in [(48,13),(60,13),(60,23)] {
+            let c = Config {
+                abi: AMBIENTSVP_ABI, width: 96, height: 66,
+                source_num: 24, source_den: 1, target_num: target, target_den: 1,
+                preset: 1, backend: 1, threads: 1, artifacts: 0, scene: 0,
+                algo, block: 16, overlap: 1, pel: 1, search: 1,
+            };
+            let mut engine = AmbientSvp::new(c).unwrap();
+            let origin = 9_000_000;
+            let source_pts = |n: u32| origin + i64::from(n)*1_000_000/24;
+            for n in 0..3 {
+                engine.prime_source(&moving(&c,n),source_pts(n)).unwrap();
+            }
+            assert_eq!(engine.stats().output_frames,0);
+            let floor = source_pts(2);
+            engine.claim_primed(Some(floor),source_pts(3)).unwrap();
+            assert_eq!(engine.input,3);
+            assert_eq!(engine.stats().input_frames,0);
+            assert_eq!(engine.stats().output_frames,0);
+            let mut out = vec![0;engine.frame_len()];
+            let mut last = floor;
+            let mut emitted = 0;
+            for n in 3..20 {
+                engine.push(&moving(&c,n),source_pts(n)).unwrap();
+                while let Some(pts)=engine.receive(&mut out,false).unwrap() {
+                    assert!(pts>last,"duplicate or backwards output {pts} <= {last}");
+                    if emitted==0 {
+                        let first_tick=(1..20i64).map(|k|origin+k*1_000_000/i64::from(target))
+                            .find(|pts|*pts>floor).unwrap();
+                        assert_eq!(pts,first_tick);
+                    }
+                    last=pts;emitted+=1;
+                }
+            }
+            assert!(emitted>10);
+            // A missed source while the worker was busy must not replay old
+            // history, even if the current timestamp itself looks valid.
+            let mut stale=AmbientSvp::new(c).unwrap();
+            for n in 0..3 {stale.prime_source(&moving(&c,n),source_pts(n)).unwrap();}
+            stale.claim_primed(Some(source_pts(3)),source_pts(4)).unwrap();
+            assert_eq!(stale.input,0);
+            assert!(stale.frames.is_empty());
+            let mut first=None;
+            for n in 4..8 {
+                stale.push(&moving(&c,n),source_pts(n)).unwrap();
+                while let Some(pts)=stale.receive(&mut out,false).unwrap() { if first.is_none(){first=Some(pts);} }
+            }
+            assert_eq!(first,Some(source_pts(4)));
+        }
+    }
+
+    #[test]
+    fn static_source_settles_without_claiming_novel_pixels() {
+        let c = Config {
+            abi: AMBIENTSVP_ABI, width: 96, height: 66,
+            source_num: 24, source_den: 1, target_num: 48, target_den: 1,
+            preset: 1, backend: 1, threads: 1, artifacts: 0, scene: 0,
+            algo: 13, block: 16, overlap: 1, pel: 1, search: 1,
+        };
+        let mut engine = AmbientSvp::new(c).unwrap();
+        let source = vec![128u8; engine.frame_len()];
+        let mut out = vec![0; engine.frame_len()];
+        for n in 0..96i64 {
+            engine.push(&source,n*1_000_000/24).unwrap();
+            while engine.receive(&mut out,false).unwrap().is_some() {}
+        }
+        assert_eq!(engine.stats().interpolated_frames,0);
+        assert!(engine.settled());
+        engine.reset().unwrap();
+        assert!(!engine.settled());
+        for n in 0..30i64 {
+            engine.push(&source,n*1_000_000/24).unwrap();
+            while engine.receive(&mut out,false).unwrap().is_some() {}
+        }
+        assert!(engine.settled());
     }
 
     #[test]

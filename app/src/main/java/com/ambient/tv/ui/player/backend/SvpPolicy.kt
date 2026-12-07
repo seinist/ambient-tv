@@ -122,12 +122,31 @@ internal fun mpvSvpFilter(
     width: Int? = null,
     height: Int? = null,
     hardwareResident: Boolean = false,
+    /** [SvpOptions.seamless] as the native filter may apply it now (see [svpSeamlessLevel]). */
+    seamless: Int = 0,
 ): String? {
     if (mode !in setOf("auto", "light", "balanced", "quality", "adaptive")) return null
     val run = svpDecision(sourceFps, displayFps, options, width, height) as? SvpDecision.Run ?: return null
     return "ambientsvp=source=${run.source}:fps=${run.target}:preset=${svpPreset(mode)}:${svpNativeOptions(options, ":")}" +
-        if (hardwareResident && svpResidentRequested(options, width, height)) ":hwresident=1" else ""
+        (if (hardwareResident && svpResidentRequested(options, width, height)) ":hwresident=1" else "") +
+        if (seamless in 1..2) ":seamless=$seamless" else ""
 }
+
+/**
+ * The seamless level the filter gets. The native filter must know the option; a live or
+ * unseekable stream cannot be restarted at the attach point, and holding its video there
+ * would let the audio run ahead, so it keeps the old start.
+ */
+internal fun svpSeamlessLevel(options: SvpOptions, nativeSupported: Boolean, restartable: Boolean): Int =
+    if (nativeSupported && restartable) options.normalized().seamless else 0
+
+/**
+ * A seamless filter holds the first picture until SVP delivers. That only hides the start
+ * when the player is waiting for video anyway: before its first picture or during a seek.
+ * Attached in running playback it needs a restart at the current position.
+ */
+internal fun svpSeamlessNeedsRestart(before: String?, after: String?, awaitingStart: Boolean, seeking: Boolean): Boolean =
+    after != null && after != before && ":seamless=" in after && !awaitingStart && !seeking
 
 /**
  * Integer display divisors preserve display cadence, including fractional refresh rates.
@@ -174,6 +193,7 @@ internal fun svpProbeOptions(options: SvpOptions): SvpOptions = SvpOptions(
     rateDivisor = options.rateDivisor, backend = options.backend, threads = options.threads,
     maxHeight = options.maxHeight, filmOnly = options.filmOnly, hardwareResident = options.hardwareResident,
     copyBackChosen = options.copyBackChosen, hdrTwoPass = options.hdrTwoPass,
+    seamless = options.seamless,
 ).normalized()
 
 /**
@@ -224,4 +244,106 @@ internal fun mpvSvpInterpolationIntended(
     !modeOn || overloaded || hdr -> false
     !decided || waitingForDisplayRate -> true
     else -> inChain && runtimeReason != SvpInactiveReason.FORMAT && runtimeReason != SvpInactiveReason.OVERLOAD
+}
+
+/** Rates closer than this (relative) are the same cadence; mpv and Android report e.g. 59.94 vs 59.94006. */
+internal const val SVP_RATE_HOLD_TOLERANCE = 0.0005
+
+private fun svpFilterParams(filter: String): Map<String, String>? {
+    val body = filter.removePrefix("ambientsvp=").takeIf { it != filter } ?: return null
+    return body.split(':').associate { part ->
+        val i = part.indexOf('=')
+        if (i < 0) part to "" else part.substring(0, i) to part.substring(i + 1)
+    }
+}
+
+/**
+ * Which plex-svp filter to keep in the chain. Replacing the filter destroys its engine, so the
+ * next frames run without interpolation until a new one has warmed up: visible as a stutter.
+ *
+ * [held] stays attached while the plan only *looks* different because its inputs are briefly
+ * unknown ([inputsTransient]: seeking, no video params/geometry/rate yet), or because the same
+ * source or display rate was read through another path with a rounding difference. A real
+ * change (preset, options, other cadence, HDR detected, SVP turned off) uses [fresh].
+ */
+internal fun mpvSvpHeldFilter(held: String?, fresh: String?, inputsTransient: Boolean): String? {
+    if (held == null || fresh == held) return fresh
+    if (fresh == null) return if (inputsTransient) held else null
+    val a = svpFilterParams(held) ?: return fresh
+    val b = svpFilterParams(fresh) ?: return fresh
+    for (key in a.keys + b.keys) {
+        val x = a[key]
+        val y = b[key]
+        if (x == y) continue
+        when (key) {
+            "source", "fps" -> {
+                val xd = x?.toDoubleOrNull() ?: return fresh
+                val yd = y?.toDoubleOrNull() ?: return fresh
+                if (kotlin.math.abs(xd - yd) > maxOf(xd, yd) * SVP_RATE_HOLD_TOLERANCE) return fresh
+            }
+            // Resident admission without known geometry is provisional; keep the running transport.
+            "hwresident" -> if (!inputsTransient) return fresh
+            else -> return fresh
+        }
+    }
+    return held
+}
+
+/**
+ * Process-wide SVP knowledge that outlives one player: the next episode, a NextUp start or
+ * "next" builds a new MPV instance. A quality preset that already held for the same cadence,
+ * size and probe options starts directly at quality instead of light-then-swap (each swap
+ * rebuilds the filter and warms up again). Overload handling still applies and forgets it.
+ */
+internal object SvpSessionMemory {
+    private val qualityPassed = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
+    fun qualityKey(frameTransport: String, options: SvpOptions, sourceFps: Double?, targetFps: Double?,
+                   width: Int?, height: Int?): String? {
+        val source = sourceFps?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+        val target = targetFps?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+        val w = width?.takeIf { it > 0 } ?: return null
+        val h = height?.takeIf { it > 0 } ?: return null
+        return "$frameTransport|${svpProbeOptions(options)}|${"%.2f".format(java.util.Locale.ROOT, source)}" +
+            "|${"%.2f".format(java.util.Locale.ROOT, target)}|${w}x$h"
+    }
+
+    fun qualityHeld(key: String?): Boolean = key != null && key in qualityPassed
+
+    /** Verdicts kept across app starts (seamless start only): newline-separated keys, newest last. */
+    fun storedKeys(stored: String): List<String> = stored.split('\n').filter(String::isNotBlank)
+    fun storedWith(stored: String, key: String): String = (storedKeys(stored) - key + key).takeLast(32).joinToString("\n")
+    fun storedWithout(stored: String, key: String): String = (storedKeys(stored) - key).joinToString("\n")
+    fun rememberQuality(key: String?) {
+        if (key == null) return
+        synchronized(qualityPassed) {
+            if (qualityPassed.size >= 32) qualityPassed.remove(qualityPassed.first())
+            qualityPassed.add(key)
+        }
+    }
+    fun forgetQuality(key: String?) { if (key != null) qualityPassed.remove(key) }
+
+    internal fun resetForTest() { qualityPassed.clear() }
+}
+
+/**
+ * Diagnostics: pairs the request of a start or seek with mpv's playback restart, so the log
+ * can say how long the player waited for its first picture.
+ */
+internal class SvpRestartMarks(private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() }) {
+    data class Mark(val kind: String, val waitMs: Long, val restartedAtMs: Long)
+    private var requestedAtMs = 0L
+    private var requestedKind: String? = null
+
+    /** The first request of a burst counts: repeated seeks before a restart are one wait. */
+    @Synchronized fun requested(kind: String) {
+        if (requestedKind == null) { requestedAtMs = now(); requestedKind = kind }
+    }
+
+    /** [fallbackKind] names a restart nobody announced here (the file's own start). */
+    @Synchronized fun restarted(atMs: Long, fallbackKind: String): Mark {
+        val mark = Mark(requestedKind ?: fallbackKind, if (requestedKind == null) -1L else atMs - requestedAtMs, atMs)
+        requestedKind = null
+        return mark
+    }
 }
