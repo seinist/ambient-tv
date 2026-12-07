@@ -411,6 +411,8 @@ private fun BrowseGrid(state: FilteredBrowseUiState.Loaded, onClick: (String) ->
         }
     }
     val uhdScale = rememberUhdScale()
+    val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { state.items.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, com.ambient.tv.ui.common.MediaTileStyle.POSTER, aheadHandheld) } }) {
     LazyVerticalGrid(
         state = gridState, modifier = Modifier.overlayLazyGridScrollbar(gridState, gutter = screenGutter()), columns = GridCells.Adaptive(deviceDp(184.dp, 144.dp) * uhdScale), contentPadding = PaddingValues(screenGutter(), 14.dp, screenGutter(), 36.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -424,6 +426,7 @@ private fun BrowseGrid(state: FilteredBrowseUiState.Loaded, onClick: (String) ->
                 requestInitialFocus = itemIndex == index,
             )
         }
+    }
     }
 }
 
@@ -445,6 +448,7 @@ private fun BrowseList(state: FilteredBrowseUiState.Loaded, onClick: (String) ->
             runBestEffort { requester.requestFocus() }
         }
     }
+    com.ambient.tv.ui.common.ArtworkAheadScope(listState, modelAt = { state.items.getOrNull(it)?.landscapeArtUrl }) {
     LazyColumn(allowUpExit = true, state = listState, modifier = Modifier.overlayLazyScrollbar(listState, gutter = screenGutter()), contentPadding = PaddingValues(screenGutter(), 14.dp, screenGutter(), 36.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         itemsIndexed(state.items, key = { _, it -> it.ratingKey }) { _, item ->
             var isFocused by remember(item.ratingKey) { mutableStateOf(false) }
@@ -484,5 +488,6 @@ private fun BrowseList(state: FilteredBrowseUiState.Loaded, onClick: (String) ->
                 }
             }
         }
+    }
     }
 }

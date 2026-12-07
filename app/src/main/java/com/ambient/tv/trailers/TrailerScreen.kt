@@ -465,6 +465,9 @@ private fun TrailerGrid(entries: List<TrailerEntry>, mode: TrailerViewMode, colu
                 layout.totalItemsCount > 0 && lastVisible >= layout.totalItemsCount - maxOf(5, layout.visibleItemsInfo.size / 2)
         }.distinctUntilChanged().collect { nearEnd -> if (nearEnd) onLoadMore() }
     }
+    val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+    val aheadStyle = if (mode == TrailerViewMode.POSTER) MediaTileStyle.POSTER else MediaTileStyle.LANDSCAPE
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { entries.getOrNull(it)?.let { entry -> com.ambient.tv.ui.common.mediaTileAheadArtwork(entry.toMediaItem(), aheadStyle, aheadHandheld) } }) {
     LazyVerticalGrid(columns = if (mode == TrailerViewMode.POSTER) deviceDensityGridCells(columns) else deviceDensityGridCells(landscapeGridColumns(columns), 260.dp, 4),
         state = gridState, contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(entries, key = { it.key }) { entry ->
@@ -473,6 +476,7 @@ private fun TrailerGrid(entries: List<TrailerEntry>, mode: TrailerViewMode, colu
                 requestInitialFocus = entry.key == entries[selectedIndex].key, showDescription = mode == TrailerViewMode.POSTER, fillCell = true)
         }
         item(key = "trailer-paging", span = { GridItemSpan(maxLineSpan) }) { TrailerPagingFooter(state, onLoadMore) }
+    }
     }
 }
 
@@ -852,6 +856,8 @@ fun TrailerSearchItem.toMediaItem() = MediaItem(
 @Composable
 private fun TrailerVideoRow(videos: List<TrailerVideo>, onPlay: (String) -> Unit, focus: FocusRequester,
     focusKey: String?, state: LazyListState, onFocused: (String) -> Unit) {
+    val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+    com.ambient.tv.ui.common.ArtworkAheadScope(state, modelAt = { videos.getOrNull(it)?.let { video -> com.ambient.tv.ui.common.mediaTileAheadArtwork(video.toMediaItem(), MediaTileStyle.LANDSCAPE, aheadHandheld) } }) {
     LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         items(videos, key = { it.key }) { video ->
             MediaTile(item = video.toMediaItem(), style = MediaTileStyle.LANDSCAPE, onClick = { onPlay(video.key) },
@@ -859,6 +865,7 @@ private fun TrailerVideoRow(videos: List<TrailerVideo>, onPlay: (String) -> Unit
                 onFocused = { onFocused("trailer-video:${video.key}") },
                 showDescription = false)
         }
+    }
     }
 }
 

@@ -93,7 +93,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -378,15 +377,7 @@ import androidx.lifecycle.repeatOnLifecycle
                     // A retained destination can still hold the old saved Lazy state. A new
                     // playback return or feed change gets new states with their correct initial indices.
                     key(state.feed, state.returnFocusRevision) {
-                    // One ahead loader per view: its warm requests decode at this view's card size.
-                    val aheadContext = androidx.compose.ui.platform.LocalContext.current
-                    val artworkAhead = remember(state.viewMode, browseSectioned) {
-                        com.ambient.tv.ui.common.ArtworkAhead(aheadContext)
-                    }
-                    CompositionLocalProvider(
-                        LocalYouTubeViewportContinuation provides viewportContinuation,
-                        com.ambient.tv.ui.common.LocalArtworkAhead provides artworkAhead,
-                    ) {
+                    CompositionLocalProvider(LocalYouTubeViewportContinuation provides viewportContinuation) {
                     Content(
                         rows = visibleRows,
                         // A feed is sectioned from its FIRST partial emission, not only once
@@ -664,7 +655,8 @@ private fun Content(
                 itemKeys = itemKeys)
             KeepYouTubeLeadingInsertVisible(gridState, itemKeys)
             ObserveYouTubeGridViewport(null, gridState)
-            YouTubeArtworkAhead(gridState, videos)
+            val deArrow = rememberYouTubeDeArrow()
+            com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { youtubeCardArtwork(videos.getOrNull(it), deArrow) }) {
             LazyVerticalGrid(
                 deviceVideoGridCells((gridColumns + 2).coerceIn(6, 14)),
                 Modifier.fillMaxSize(),
@@ -680,6 +672,7 @@ private fun Content(
                         onFocused = { onItemFocused(null, item.videoId) },
                     )
                 }
+            }
             }
         }
         YouTubeViewMode.CINEMATIC -> Cinematic(videos, click, initialFocusRequester, focusTarget, onItemFocused)
@@ -832,9 +825,10 @@ private fun RowMode(
         KeepYouTubeLeadingInsertVisible(rowState, itemKeys)
         RegisterRowColumnFocus(rowFocus, rowId, rowState, itemKeys)
         ObserveYouTubeListViewport(rowId, rowState)
-        val (aheadFocus, aheadActive) = rememberRowAheadActive(rowState)
-        YouTubeArtworkAhead(rowState, row.items, aheadActive)
         CompositionLocalProvider(LocalBringIntoViewSpec provides TvBringIntoViewSpec) {
+        val deArrow = rememberYouTubeDeArrow()
+        val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+        com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { youtubeCardArtwork(row.items.getOrNull(it), deArrow) }) {
         LazyRow(
             state = rowState,
             modifier = aheadFocus,
@@ -850,6 +844,7 @@ private fun RowMode(
                 )
             }
             if (loadingMore) rowEndPlaceholders(rowId, Modifier.width(cardWidth), showText = true)
+        }
         }
         }
     }
@@ -874,7 +869,8 @@ private fun LandscapeGrid(
     )
     KeepYouTubeLeadingInsertVisible(gridState, itemKeys)
     ObserveYouTubeGridViewport(null, gridState)
-    YouTubeArtworkAhead(gridState, items)
+    val deArrow = rememberYouTubeDeArrow()
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { youtubeCardArtwork(items.getOrNull(it), deArrow) }) {
     LazyVerticalGrid(
     columns = deviceDensityGridCells(landscapeGridColumns(gridColumns), 260.dp, 4),
     modifier = Modifier.fillMaxSize(),
@@ -889,6 +885,7 @@ private fun LandscapeGrid(
             focusRequester = if (item.videoId == focusTarget.itemId) initialFocusRequester else null,
             onFocused = { onItemFocused(null, item.videoId) },
         )
+    }
     }
     }
 }
@@ -913,7 +910,8 @@ private fun ListMode(
     )
     KeepYouTubeLeadingInsertVisible(listState, itemKeys)
     ObserveYouTubeListViewport(null, listState)
-    YouTubeArtworkAhead(listState, items)
+    val deArrow = rememberYouTubeDeArrow()
+    com.ambient.tv.ui.common.ArtworkAheadScope(listState, modelAt = { youtubeCardArtwork(items.getOrNull(it), deArrow) }) {
     LazyColumn(
         allowUpExit = true,
         modifier = Modifier.fillMaxSize(),
@@ -930,6 +928,7 @@ private fun ListMode(
             )
             }
         }
+    }
     }
 }
 
@@ -950,7 +949,9 @@ private fun SectionedYouTubeList(
     KeepYouTubeLeadingInsertVisible(listState, motionKeys) { motionKeys.indexOf("youtube-list:${it.row}:${it.item}") }
     RegisterBrowseFocusSections(listState, remember(rows) { rows.map { row -> row.id to row.items.map { it.videoId } } })
     ObserveYouTubeListViewport(null, listState, remember(rows) { youtubeViewportItemKeys(rows, "youtube-list") })
-    YouTubeArtworkAhead(listState, remember(rows) { youtubeSectionedLazyItems(rows) })
+    val deArrow = rememberYouTubeDeArrow()
+    val lazyItems = remember(rows) { youtubeSectionedLazyItems(rows) }
+    com.ambient.tv.ui.common.ArtworkAheadScope(listState, modelAt = { youtubeCardArtwork(lazyItems.getOrNull(it), deArrow) }) {
     LazyColumn(
         allowUpExit = true,
         modifier = Modifier.fillMaxSize(),
@@ -983,6 +984,7 @@ private fun SectionedYouTubeList(
                 }
             }
         }
+    }
     }
 }
 
@@ -1077,7 +1079,9 @@ private fun SectionedYouTubeWall(
     KeepYouTubeLeadingInsertVisible(gridState, motionKeys) { motionKeys.indexOf("youtube-wall:${it.row}:${it.item}") }
     RegisterBrowseFocusSections(gridState, remember(rows) { rows.map { row -> row.id to row.items.map { it.videoId } } })
     ObserveYouTubeGridViewport(null, gridState, remember(rows) { youtubeViewportItemKeys(rows, "youtube-wall") })
-    YouTubeArtworkAhead(gridState, remember(rows) { youtubeSectionedLazyItems(rows) })
+    val deArrow = rememberYouTubeDeArrow()
+    val lazyItems = remember(rows) { youtubeSectionedLazyItems(rows) }
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { youtubeCardArtwork(lazyItems.getOrNull(it), deArrow) }) {
     LazyVerticalGrid(
         columns = deviceVideoGridCells((gridColumns + 2).coerceIn(6, 14)),
         modifier = Modifier.fillMaxSize(),
@@ -1113,6 +1117,7 @@ private fun SectionedYouTubeWall(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1125,6 +1130,7 @@ private fun Cinematic(
 ) {
     if (items.isEmpty()) return
     val hero = rememberYouTubeCinematicHero(items, focusTarget.itemId)
+    YouTubeBackdropAhead(items, hero)
     val rowFocus = rememberRowColumnFocus()
     val itemKeys = remember(items) { items.map { it.videoId } }
     val rowState = com.ambient.tv.ui.common.rememberBrowseListState(
@@ -1136,7 +1142,6 @@ private fun Cinematic(
     RegisterRowColumnFocus(rowFocus, "youtube-cinematic", rowState, itemKeys)
     KeepYouTubeLeadingInsertVisible(rowState, itemKeys)
     ObserveYouTubeListViewport(null, rowState)
-    YouTubeArtworkAhead(rowState, items)
     BoxWithConstraints(Modifier.fillMaxSize().rowColumnFocusWrapRight(rowFocus)) {
         val tileWidth = youtubeCinematicTileWidth((maxHeight - 30.dp).coerceAtLeast(0.dp), landscapeCardWidth())
         if (!com.ambient.tv.ui.common.LocalHomeBackgroundVisible.current && com.ambient.tv.ui.common.LocalFocusArtworkBackdrop.current) {
@@ -1146,6 +1151,8 @@ private fun Cinematic(
         Column(Modifier.fillMaxSize().padding(top = 30.dp), verticalArrangement = Arrangement.SpaceBetween) {
             YouTubeCinematicMetadata(hero, MaterialTheme.typography.displaySmall,
                 Modifier.padding(horizontal = screenGutter()).fillMaxWidth(.62f))
+            val deArrow = rememberYouTubeDeArrow()
+            com.ambient.tv.ui.common.ArtworkAheadScope(rowState, modelAt = { youtubeCardArtwork(items.getOrNull(it), deArrow) }) {
             LazyRow(
                 state = rowState,
                 modifier = Modifier.containRowFocusExit(),
@@ -1163,6 +1170,7 @@ private fun Cinematic(
                         },
                     )
                 }
+            }
             }
         }
     }
@@ -1281,6 +1289,7 @@ private fun YouTubeCinematicSection(
 ) {
     if (row.items.isEmpty()) return
     val hero = rememberYouTubeCinematicHero(row.items, focusTarget.itemId.takeIf { focusTarget.rowId == rowId })
+    YouTubeBackdropAhead(row.items, hero)
     val handheld = LocalHandheldUi.current
     BrowseFocusRow(rowId) {
     Column(Modifier.fillMaxWidth().then(if (handheld) Modifier else Modifier.fillMaxHeight())) {
@@ -1305,9 +1314,10 @@ private fun YouTubeCinematicSection(
                 KeepYouTubeLeadingInsertVisible(rowState, itemKeys)
                 RegisterRowColumnFocus(rowFocus, rowId, rowState, itemKeys)
                 ObserveYouTubeListViewport(rowId, rowState)
-                val (aheadFocus, aheadActive) = rememberRowAheadActive(rowState)
-                YouTubeArtworkAhead(rowState, row.items, aheadActive)
                 CompositionLocalProvider(LocalBringIntoViewSpec provides TvBringIntoViewSpec) {
+                val deArrow = rememberYouTubeDeArrow()
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { youtubeCardArtwork(row.items.getOrNull(it), deArrow) }) {
                 LazyRow(
                     state = rowState,
                     modifier = aheadFocus,
@@ -1330,6 +1340,7 @@ private fun YouTubeCinematicSection(
                     if (loadingMore) rowEndPlaceholders(rowId, placeholderModifier, showText = false)
                 }
                 }
+                }
             }
         }
     }
@@ -1345,6 +1356,13 @@ private fun rememberYouTubeCinematicHero(items: List<YouTubeItem>, initialId: St
             ?: items.firstOrNull { it.videoId == initialId } ?: items.first()
     }
     return hero
+}
+
+/** The next hero's backdrop ahead of the move (BackdropAheadEffect); reads the hero state here only. */
+@Composable
+private fun YouTubeBackdropAhead(items: List<YouTubeItem>, hero: State<YouTubeItem>) {
+    val index by remember(items, hero) { derivedStateOf { items.indexOfFirst { it.videoId == hero.value.videoId } } }
+    com.ambient.tv.ui.common.BackdropAheadEffect(index) { items.getOrNull(it)?.let { item -> item.backgroundUrl ?: item.imageUrl } }
 }
 
 /** Read live hero state only in the small consumers, keeping list setup out of focus changes. */
@@ -1769,8 +1787,8 @@ private fun deArrowItem(item: YouTubeItem, branding: com.ambient.tv.youtube.DeAr
     )
 
 /**
- * The artwork a [Card] of [item] shows. With DeArrow, the lookup runs here as well, so the card
- * also gets its community title in its first frame instead of switching it after appearing.
+ * The artwork a [Card] of [item] shows (ArtworkAheadScope). With DeArrow the lookup runs here as
+ * well, so the card also has its community title in its first frame instead of switching it.
  */
 private suspend fun youtubeCardArtwork(item: YouTubeItem?, deArrow: Boolean): String? {
     if (item == null) return null
@@ -1780,34 +1798,12 @@ private suspend fun youtubeCardArtwork(item: YouTubeItem?, deArrow: Boolean): St
     return deArrowItem(item, branding).imageUrl
 }
 
-/** [ArtworkAheadEffect] for a lazy list whose item [index] shows [items]`[index]` (null: header). */
 @Composable
-private fun YouTubeArtworkAhead(state: androidx.compose.foundation.lazy.LazyListState, items: List<YouTubeItem?>, active: Boolean = true) {
+private fun rememberYouTubeDeArrow(): Boolean {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val deArrow = remember { com.ambient.tv.ui.player.videoImagePreferences(context).youtubeDeArrow }
-    com.ambient.tv.ui.common.ArtworkAheadEffect(state, active) { youtubeCardArtwork(items.getOrNull(it), deArrow) }
-}
-
-/** The same for a grid or wall. */
-@Composable
-private fun YouTubeArtworkAhead(state: androidx.compose.foundation.lazy.grid.LazyGridState, items: List<YouTubeItem?>) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val deArrow = remember { com.ambient.tv.ui.player.videoImagePreferences(context).youtubeDeArrow }
-    com.ambient.tv.ui.common.ArtworkAheadEffect(state) { youtubeCardArtwork(items.getOrNull(it), deArrow) }
+    return remember { com.ambient.tv.ui.player.videoImagePreferences(context).youtubeDeArrow }
 }
 
 /** Lazy items of a sectioned list/wall: one header (null) before each section's cards. */
 private fun youtubeSectionedLazyItems(rows: List<YouTubeRow>): List<YouTubeItem?> =
     rows.flatMap { listOf<YouTubeItem?>(null) + it.items }
-
-/** A row inside a column of rows: only the row being navigated (focused or scrolled) loads ahead. */
-@Composable
-private fun rememberRowAheadActive(state: androidx.compose.foundation.lazy.LazyListState): Pair<Modifier, Boolean> {
-    var focused by remember(state) { mutableStateOf(false) }
-    var scrolled by remember(state) { mutableStateOf(false) }
-    LaunchedEffect(state) {
-        snapshotFlow { state.isScrollInProgress }.first { it }
-        scrolled = true
-    }
-    return Modifier.onFocusChanged { focused = it.hasFocus } to (focused || scrolled)
-}

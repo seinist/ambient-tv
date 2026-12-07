@@ -211,7 +211,7 @@ fun SpotifyHomeScreen(
                     title = com.ambient.tv.ui.common.systemString(com.ambient.tv.ui.common.MediaSystem.SPOTIFY, R.string.spotify_empty),
                 )
             }
-            else -> LazyVerticalGrid(columns = GridCells.Adaptive(deviceDp(190.dp, 144.dp)), modifier = Modifier.fillMaxSize().then(playbackReturn.modifier).overlayLazyGridScrollbar(gridState).pageContentUp(focusChain).focusGroup(), state = gridState, contentPadding = PaddingValues(bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            else -> com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { state.items.getOrNull(it)?.artworkUrl }) { LazyVerticalGrid(columns = GridCells.Adaptive(deviceDp(190.dp, 144.dp)), modifier = Modifier.fillMaxSize().then(playbackReturn.modifier).overlayLazyGridScrollbar(gridState).pageContentUp(focusChain).focusGroup(), state = gridState, contentPadding = PaddingValues(bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(state.items, key = { "${it.type}:${it.id}" }) { item ->
                     SpotifyTile(
                         item,
@@ -221,7 +221,7 @@ fun SpotifyHomeScreen(
                         modifier = if (spotifyFocusId(item) == focusItemId) Modifier.focusRequester(firstItemFocusRequester) else Modifier,
                     )
                 }
-            }
+            } }
         }
     }
 }

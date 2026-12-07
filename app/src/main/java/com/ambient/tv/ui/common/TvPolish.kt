@@ -653,7 +653,7 @@ fun ArtworkImage(
         remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context).cardImages1080 }
     val cardSize = remember(cap1080, density) { if (cap1080) CardImage1080SizeResolver(density) else null }
     // Browse cards tell their view's ahead loader what size its warm requests must decode at.
-    val artworkAhead = LocalArtworkAhead.current.takeIf { staggerUncached && !backdrop && contentScale == ContentScale.Crop }
+    val artworkAhead = LocalArtworkAhead.current.takeIf { staggerUncached && !backdrop }
     val monogramDecodeHint = LocalMonogramDecodeHint.current.takeIf {
         sharpModel != null && !backdrop && !cap1080 && contentScale == ContentScale.Crop && headers.isEmpty()
     }

@@ -346,6 +346,11 @@ fun DlnaBrowserScreen(onPlay: (String) -> Unit, onManage: () -> Unit, onBack: ()
                 val columns = GridCells.Fixed(columnCount)
                 val pulse = if (emptyPending) com.ambient.tv.ui.common.rememberSkeletonPulseOrNull() else null
                 SoftViewChange(state.viewMode, Modifier.fillMaxSize()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                com.ambient.tv.ui.common.ArtworkAheadScope(contentGrid, modelAt = { index ->
+                    if (emptyPending || state.viewMode == DlnaViewMode.LIST) null
+                    else nodes.getOrNull(index)?.let { com.ambient.tv.ui.common.mediaTileAheadArtwork(it.toMediaItem(), style, aheadHandheld) }
+                }) {
                 LazyVerticalGrid(
                     columns = columns,
                     state = contentGrid,
@@ -387,6 +392,7 @@ fun DlnaBrowserScreen(onPlay: (String) -> Unit, onManage: () -> Unit, onBack: ()
                             }
                         }
                     }
+                }
                 }
                 }
                 if (nodes.isEmpty() && !emptyPending && state.error == null) {

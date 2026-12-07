@@ -1137,6 +1137,8 @@ private fun RecommendationListPage(
     val restoreIndex = recommendationItemLayoutIndex(state.recommendationRows, restoreRowId, initialKey)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = restoreIndex)
     RegisterBrowseFocusSections(listState, remember(state.recommendationRows) { state.recommendationRows.map { it.id to it.items.map { item -> item.ratingKey } } })
+    val aheadItems = remember(state.recommendationRows) { state.recommendationRows.flatMap { listOf<MediaItem?>(null) + it.items } }
+    com.ambient.tv.ui.common.ArtworkAheadScope(listState, modelAt = { aheadItems.getOrNull(it)?.let { item -> sectionArtwork(item, poster) } }) {
     LazyColumn(
         allowUpExit = true,
         state = listState,
@@ -1168,6 +1170,7 @@ private fun RecommendationListPage(
                 }
             }
         }
+    }
     }
 }
 
@@ -1268,6 +1271,8 @@ private fun RecommendationWallPage(
     val restoreIndex = recommendationItemLayoutIndex(state.recommendationRows, restoreRowId, initialKey)
     val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = restoreIndex)
     RegisterBrowseFocusSections(gridState, remember(state.recommendationRows) { state.recommendationRows.map { it.id to it.items.map { item -> item.ratingKey } } })
+    val aheadItems = remember(state.recommendationRows) { state.recommendationRows.flatMap { listOf<MediaItem?>(null) + it.items } }
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { aheadItems.getOrNull(it)?.let { item -> sectionArtwork(item, poster) } }) {
     LazyVerticalGrid(
         state = gridState,
         columns = deviceGridCells(wallColumns, if (poster) 96.dp else 144.dp),
@@ -1298,6 +1303,7 @@ private fun RecommendationWallPage(
                 }
             }
         }
+    }
     }
 }
 
@@ -1581,6 +1587,7 @@ private fun RecommendationCinematicSection(
     val heroArtwork = hero.landscapeBackdropUrl
     val sampledAccent = rememberArtworkAccent(heroArtwork)
     val heroAccent = if (LocalAccentModeKey.current == "artwork") sampledAccent else MaterialTheme.colorScheme.primary
+    com.ambient.tv.ui.common.BackdropAheadEffect(remember(row.items, hero) { row.items.indexOf(hero) }) { row.items.getOrNull(it)?.landscapeBackdropUrl }
     val handheld = LocalHandheldUi.current
     val itemKeys = remember(row.items) { row.items.map { it.ratingKey } }
     val restoreIndex = remember(itemKeys, focusedKey) { itemKeys.indexOf(focusedKey).coerceAtLeast(0) }
@@ -1592,9 +1599,11 @@ private fun RecommendationCinematicSection(
         Box(Modifier.fillMaxWidth().then(if (handheld) Modifier.height(deviceHeroHeight(500.dp, 390.dp)) else Modifier.weight(1f))) {
             CinematicHeroBackdrop(artworkUrl = heroArtwork, title = hero.title, accent = heroAccent, fadeBottom = true)
             CinematicHeroContent(hero = hero, poster = poster, infoWidthFraction = 0.72f, showStreamProperties = false) { tileWidth ->
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { row.items.getOrNull(it)?.let { item -> cinematicTileArtwork(item, poster, handheld) } }) {
                 LazyRow(
                     state = rowState,
-                    modifier = Modifier.containRowFocusExit(),
+                    modifier = Modifier.containRowFocusExit().then(aheadFocus),
                     contentPadding = cinematicTileRowPadding(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -1609,6 +1618,7 @@ private fun RecommendationCinematicSection(
                             modifier = Modifier.rowColumnFocusTarget(rowFocus, row.id, item.ratingKey),
                         )
                     }
+                }
                 }
             }
         }
@@ -1676,6 +1686,14 @@ private fun CinematicHeroContent(
  * Poster tiles in the cinematic row are covers without a caption: the hero already shows the
  * title. On TV they match Plex's poster size; the summary gives up lines when height runs short.
  */
+/** The artwork of a library list/wall entry ([StylishMediaList], [InfoList], [WallTile]), for ArtworkAheadScope. */
+private fun sectionArtwork(item: MediaItem, poster: Boolean): String? = if (poster) item.posterArtUrl else item.landscapeArtUrl
+
+/** The artwork a [CinematicTile] shows. */
+private fun cinematicTileArtwork(item: MediaItem, poster: Boolean, handheld: Boolean): String? =
+    if (poster) item.posterArtUrl
+    else com.ambient.tv.ui.common.mediaTileAheadArtwork(item, MediaTileStyle.LANDSCAPE, handheld)
+
 @Composable
 private fun CinematicTile(
     item: MediaItem,
@@ -1758,6 +1776,8 @@ private fun LibraryGrid(
                 onVisibleLetterChanged(state.items.getOrNull(index)?.let { libraryIndexLetter(it.title) })
             }
     }
+    val aheadHandheld = LocalHandheldUi.current
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { state.items.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, MediaTileStyle.POSTER, aheadHandheld) } }) {
     LazyVerticalGrid(
         state = gridState,
         modifier = Modifier.overlayLazyGridScrollbar(gridState, gutter = deviceDp(52.dp, 16.dp), enabled = !LocalAlphabetBarShown.current),
@@ -1776,6 +1796,7 @@ private fun LibraryGrid(
                 requestInitialFocus = restorePending && restoreKey != null && index == restoreIndex,
             )
         }
+    }
     }
 }
 
@@ -1829,6 +1850,7 @@ private fun StylishMediaList(
     }
     val uhdScale = rememberUhdScale()
     val rowScale = (7f / visibleRows.coerceIn(4, 10)).coerceIn(0.72f, 1.75f) * uhdScale
+    com.ambient.tv.ui.common.ArtworkAheadScope(listState, modelAt = { items.getOrNull(it)?.let { item -> sectionArtwork(item, poster) } }) {
     LazyColumn(allowUpExit = true, state = listState, modifier = Modifier.overlayLazyScrollbar(listState, gutter = screenGutter(), enabled = !LocalAlphabetBarShown.current), contentPadding = PaddingValues(screenGutter(), 12.dp, screenGutter(), 36.dp), verticalArrangement = Arrangement.spacedBy(8.dp * rowScale)) {
         itemsIndexed(items, key = { _, it -> it.ratingKey }) { _, item ->
             var isFocused by remember(item.ratingKey) { mutableStateOf(false) }
@@ -1879,6 +1901,7 @@ private fun StylishMediaList(
             }
         }
     }
+    }
 }
 
 
@@ -1911,6 +1934,8 @@ private fun LandscapeGrid(
             }
         }
     }
+    val aheadHandheld = LocalHandheldUi.current
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { items.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, MediaTileStyle.LANDSCAPE, aheadHandheld) } }) {
     LazyVerticalGrid(
         state = gridState,
         modifier = Modifier.overlayLazyGridScrollbar(gridState, gutter = deviceDp(52.dp, 16.dp), enabled = !LocalAlphabetBarShown.current),
@@ -1930,6 +1955,7 @@ private fun LandscapeGrid(
                 requestInitialFocus = restorePending && restoreKey != null && index == restoreIndex,
             )
         }
+    }
     }
 }
 
@@ -1981,6 +2007,7 @@ private fun InfoList(
     }
 
     Row(Modifier.fillMaxSize().padding(horizontal = screenGutter(), vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        com.ambient.tv.ui.common.ArtworkAheadScope(listState, modelAt = { items.getOrNull(it)?.let { item -> sectionArtwork(item, poster) } }) {
         LazyColumn(
             allowUpExit = true,
             state = listState,
@@ -2038,6 +2065,7 @@ private fun InfoList(
                     }
                 }
             }
+        }
         }
         if (poster) {
             // Poster beside the details: a 2:3 cover on top would push the text below the fold.
@@ -2116,6 +2144,7 @@ private fun WallGrid(
             onVisibleLetterChanged(items.getOrNull(index)?.let { libraryIndexLetter(it.title) })
         }
     }
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { items.getOrNull(it)?.let { item -> sectionArtwork(item, poster) } }) {
     LazyVerticalGrid(
         state = gridState,
         columns = deviceGridCells(wallColumns, if (poster) 96.dp else 144.dp),
@@ -2152,6 +2181,7 @@ private fun WallGrid(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -2174,9 +2204,12 @@ private fun CinematicView(
     val heroArtwork = hero.landscapeBackdropUrl
     val sampledAccent = rememberArtworkAccent(heroArtwork)
     val heroAccent = if (LocalAccentModeKey.current == "artwork") sampledAccent else MaterialTheme.colorScheme.primary
+    com.ambient.tv.ui.common.BackdropAheadEffect(remember(items, hero) { items.indexOf(hero) }) { items.getOrNull(it)?.landscapeBackdropUrl }
     Box(Modifier.fillMaxSize().rowColumnFocusWrapRight(rowFocus)) {
         CinematicHeroBackdrop(artworkUrl = heroArtwork, title = hero.title, accent = heroAccent)
         CinematicHeroContent(hero = hero, poster = poster, infoWidthFraction = 0.58f, showStreamProperties = true) { tileWidth ->
+            val aheadHandheld = LocalHandheldUi.current
+            com.ambient.tv.ui.common.ArtworkAheadScope(rowState, modelAt = { items.getOrNull(it)?.let { item -> cinematicTileArtwork(item, poster, aheadHandheld) } }) {
             LazyRow(
                 state = rowState,
                 modifier = Modifier.containRowFocusExit(),
@@ -2194,6 +2227,7 @@ private fun CinematicView(
                         modifier = Modifier.rowColumnFocusTarget(rowFocus, "cinematic-library", item.ratingKey),
                     )
                 }
+            }
             }
         }
     }
