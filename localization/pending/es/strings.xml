@@ -1047,7 +1047,6 @@
     <string name="settings_appearance_title">Aspecto</string>
     <string name="settings_area_app">Aplicación y datos</string>
     <string name="settings_area_home">Pantalla de inicio</string>
-    <string name="settings_area_picture">Imagen y sonido</string>
     <string name="settings_area_playback">Reproductor</string>
     <string name="settings_area_start">Apariencia</string>
     <string name="settings_youtube_subtitles_hint">Solo para SmartTube, independiente del ajuste general de subtítulos. Muestra los subtítulos en tu idioma cuando el vídeo los tiene. En el panel del reproductor se pueden seguir cambiando para cada vídeo.</string>

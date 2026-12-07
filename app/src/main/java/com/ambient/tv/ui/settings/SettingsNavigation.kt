@@ -51,15 +51,21 @@ internal class SettingsSearchLanding {
     }
 }
 
+/**
+ * Areas by what the user wants to do: look, Home, the three source
+ * areas, everything about playback, games and input, and the device itself.
+ */
 internal enum class SettingsArea(val titleRes: Int) {
     START(R.string.settings_area_start),
     HOME(R.string.settings_area_home),
     SYSTEMS(R.string.settings_area_systems),
     TELEVISION(R.string.settings_area_television),
     STREAMING(R.string.settings_area_streaming),
-    PICTURE(R.string.settings_area_picture),
+    /** Player, picture, sound, subtitles, skipping, live TV, photos and the visualizer. */
     PLAYBACK(R.string.settings_area_playback),
-    NETWORK(R.string.settings_area_network),
+    /** Games and every input mapping (menus, playback, games). */
+    CONTROLS(R.string.settings_area_controls),
+    /** Devices and network, storage, backup, notifications, diagnostics and About. */
     APP(R.string.settings_area_app),
 }
 
@@ -102,7 +108,7 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
     /** Media-card activation behavior (formerly titled Navigation). */
     MEDIA_SELECTION(SettingsArea.HOME, R.string.settings_media_selection_title, R.string.settings_page_media_selection_hint),
     SCREENSAVER(SettingsArea.START, R.string.settings_screensaver_title, R.string.settings_page_screensaver_hint),
-    NAV_SOUNDS(SettingsArea.HOME, R.string.settings_nav_sounds_title, R.string.settings_nav_sounds_page_hint),
+    NAV_SOUNDS(SettingsArea.START, R.string.settings_nav_sounds_title, R.string.settings_nav_sounds_page_hint),
     /** Plex system page (legacy enum name NETWORK kept as fromKey alias). */
     PLEX(SettingsArea.SYSTEMS, R.string.settings_network_title, R.string.settings_page_network_hint),
     JELLYFIN(SettingsArea.SYSTEMS, R.string.settings_jellyfin_title, R.string.settings_page_jellyfin_hint),
@@ -120,23 +126,23 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
     TRAILERS(SettingsArea.STREAMING, R.string.trailers_title, R.string.trailers_setup_hint),
     /** M3U playlists with XMLTV guides; offered as a setup card until a playlist is saved. */
     IPTV(SettingsArea.TELEVISION, R.string.iptv_title, R.string.iptv_settings_hint),
-    COMPANION(SettingsArea.NETWORK, R.string.settings_network_devices, R.string.settings_companion_hint),
-    RECEIVER(SettingsArea.NETWORK, R.string.settings_network_receiver, R.string.renderer_settings_hint),
+    COMPANION(SettingsArea.APP, R.string.settings_network_devices, R.string.settings_companion_hint),
+    RECEIVER(SettingsArea.APP, R.string.settings_network_receiver, R.string.renderer_settings_hint),
     /** WireGuard tunnel page (legacy enum name VPN kept as fromKey alias). */
-    WIREGUARD(SettingsArea.NETWORK, R.string.settings_vpn_title, R.string.settings_page_vpn_hint),
-    WAKE(SettingsArea.NETWORK, R.string.settings_network_wake, R.string.settings_network_wake_hint),
+    WIREGUARD(SettingsArea.APP, R.string.settings_vpn_title, R.string.settings_page_vpn_hint),
+    WAKE(SettingsArea.APP, R.string.settings_network_wake, R.string.settings_network_wake_hint),
     PLAYBACK(SettingsArea.PLAYBACK, R.string.settings_player_page_title, R.string.settings_page_playback_hint),
-    LIVE_TV(SettingsArea.TELEVISION, R.string.settings_live_tv_title, R.string.settings_page_live_tv_hint),
-    IMAGE(SettingsArea.PICTURE, R.string.settings_hub_image, R.string.settings_page_image_hint),
-    AUDIO(SettingsArea.PICTURE, R.string.settings_hub_audio, R.string.settings_page_audio_hint),
-    SUBTITLES(SettingsArea.PICTURE, R.string.subtitle_policy_title, R.string.settings_page_subtitles_hint),
+    IMAGE(SettingsArea.PLAYBACK, R.string.settings_hub_image, R.string.settings_page_image_hint),
+    AUDIO(SettingsArea.PLAYBACK, R.string.settings_hub_audio, R.string.settings_page_audio_hint),
+    SUBTITLES(SettingsArea.PLAYBACK, R.string.subtitle_policy_title, R.string.settings_page_subtitles_hint),
     /** Seek jump distance. */
     SEEK(SettingsArea.PLAYBACK, R.string.settings_seek_page_title, R.string.settings_page_seek_hint),
     NEXT_UP(SettingsArea.PLAYBACK, R.string.settings_skipping_title, R.string.settings_page_next_up_hint),
-    VISUALIZER(SettingsArea.PICTURE, R.string.settings_audio_visualizer, R.string.settings_page_visualizer_hint),
+    LIVE_TV(SettingsArea.PLAYBACK, R.string.settings_live_tv_title, R.string.settings_page_live_tv_hint),
+    VISUALIZER(SettingsArea.PLAYBACK, R.string.settings_audio_visualizer, R.string.settings_page_visualizer_hint),
     PHOTOS(SettingsArea.PLAYBACK, R.string.settings_photos_title, R.string.settings_page_photos_hint),
     /** Games (libretro): BIOS files, loaded cores, game copy cache. */
-    GAMES(SettingsArea.PLAYBACK, R.string.games_settings_title, R.string.games_settings_hint),
+    GAMES(SettingsArea.CONTROLS, R.string.games_settings_title, R.string.games_settings_hint),
     NOTIFICATIONS(SettingsArea.APP, R.string.notice_history, R.string.notice_history_hint),
     TRANSFER(SettingsArea.APP, R.string.settings_companion_transfer, R.string.settings_companion_transfer_hint),
     BACKUP(SettingsArea.APP, R.string.settings_backup_title, R.string.settings_page_backup_hint),
@@ -144,11 +150,11 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
     STORAGE(SettingsArea.APP, R.string.settings_storage_title, R.string.settings_page_storage_hint),
     DIAGNOSTICS(SettingsArea.APP, R.string.settings_diagnostics_title, R.string.settings_page_diagnostics_hint),
     /** Remote/keyboard keys the user put actions on (ui.keyboard.KeyBindings). */
-    KEY_BINDINGS(SettingsArea.APP, R.string.input_mapping_ui_title, R.string.input_mapping_ui_hint),
+    KEY_BINDINGS(SettingsArea.CONTROLS, R.string.input_mapping_ui_title, R.string.input_mapping_ui_hint),
     /** Game controllers: navigation, sticks and button layout (ui.gamepad). */
-    CONTROLLER(SettingsArea.APP, R.string.input_mapping_player_title, R.string.input_mapping_player_hint),
+    CONTROLLER(SettingsArea.CONTROLS, R.string.input_mapping_player_title, R.string.input_mapping_player_hint),
     /** Players and key layouts of controllers, keyboards and remotes in games (ui.gamepad.retro). */
-    GAME_CONTROLS(SettingsArea.APP, R.string.input_mapping_games_title, R.string.input_mapping_games_hint),
+    GAME_CONTROLS(SettingsArea.CONTROLS, R.string.input_mapping_games_title, R.string.input_mapping_games_hint),
     /** Pointer page; Spotify developer client ID lives on the Spotify system page. */
     ADVANCED(SettingsArea.APP, R.string.settings_advanced_title, R.string.settings_page_advanced_hint),
     ABOUT(SettingsArea.APP, R.string.settings_about_title, R.string.settings_page_about_hint),

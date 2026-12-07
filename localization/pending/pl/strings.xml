@@ -907,7 +907,6 @@
     <string name="settings_appearance_title">Wygląd i styl</string>
     <string name="settings_area_app">Aplikacja i dane</string>
     <string name="settings_area_home">Ekran główny</string>
-    <string name="settings_area_picture">Obraz i dźwięk</string>
     <string name="settings_area_playback">Odtwarzacz</string>
     <string name="settings_area_start">Wygląd</string>
     <string name="settings_area_streaming">Streaming</string>

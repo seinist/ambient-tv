@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_area_network">Eszközök és hálózat</string>
     <string name="settings_network_devices">Telefon és tévé</string>
     <string name="settings_network_receiver">UPnP-vevő</string>
     <string name="settings_network_wake">Kiszolgálók és Wake-on-LAN</string>

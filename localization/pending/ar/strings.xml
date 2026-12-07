@@ -1047,7 +1047,6 @@
     <string name="settings_appearance_title">الشكل والمظهر</string>
     <string name="settings_area_app">التطبيق والبيانات</string>
     <string name="settings_area_home">الشاشة الرئيسية</string>
-    <string name="settings_area_picture">الصورة والصوت</string>
     <string name="settings_area_playback">المشغل</string>
     <string name="settings_area_start">المظهر</string>
     <string name="image_sparsam_override">وضع الأداء المنخفض نشط. تعمل الإعدادات الافتراضية غير المعدّلة بأقل حمل (تحجيم ثنائي الخطية، دون إزالة التدرج المتقطع)؛ ويُطبق كل ما تختاره. يبقى استيفاء الحركة متوقفًا.</string>

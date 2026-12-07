@@ -837,7 +837,6 @@
     <string name="settings_appearance_title">Görünüm ve his</string>
     <string name="settings_area_app">Uygulama ve veriler</string>
     <string name="settings_area_home">Ana ekran</string>
-    <string name="settings_area_picture">Görüntü ve ses</string>
     <string name="settings_area_playback">Oynatıcı</string>
     <string name="settings_area_start">Görünüm</string>
     <string name="settings_playback_overview_hdmi">HDMI</string>

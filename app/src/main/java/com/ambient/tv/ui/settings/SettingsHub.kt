@@ -675,7 +675,7 @@ internal fun SettingsHub(
         if (pendingExit == null && state.statusMessage == null) operationFeedback?.let {
             OperationFeedbackContent(it, Modifier.fillMaxWidth())
         }
-        if (area.groupsMediaSources() || area == SettingsArea.NETWORK) {
+        if (area.groupsMediaSources() || area == SettingsArea.APP) {
             com.ambient.tv.ui.common.LocalNetworkPermissionSetting(onGranted = viewModel::refreshPageAfterPermissionGrant)
         }
         if (showAreaTabs) {
@@ -1139,10 +1139,9 @@ private fun areaIcon(area: SettingsArea): ImageVector = when (area) {
     SettingsArea.SYSTEMS -> Icons.Filled.Storage
     SettingsArea.TELEVISION -> Icons.Filled.LiveTv
     SettingsArea.STREAMING -> Icons.Filled.SmartDisplay
-    SettingsArea.PICTURE -> Icons.Filled.Tune
     SettingsArea.PLAYBACK -> Icons.Filled.PlayArrow
-    SettingsArea.NETWORK -> Icons.Filled.SettingsEthernet
-    SettingsArea.APP -> Icons.Filled.Info
+    SettingsArea.CONTROLS -> Icons.Filled.SportsEsports
+    SettingsArea.APP -> Icons.Filled.Settings
 }
 
 /**

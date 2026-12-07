@@ -767,7 +767,6 @@
     <string name="settings_appearance_title">Внешний вид</string>
     <string name="settings_area_app">Приложение и данные</string>
     <string name="settings_area_home">Главная страница</string>
-    <string name="settings_area_picture">Изображение и звук</string>
     <string name="settings_area_playback">Плеер</string>
     <string name="settings_area_start">Оформление</string>
     <string name="settings_resolve_mac">Найти MAC-адрес</string>

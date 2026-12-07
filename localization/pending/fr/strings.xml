@@ -907,7 +907,6 @@
     <string name="settings_appearance_title">Apparence</string>
     <string name="settings_area_app">Application et données</string>
     <string name="settings_area_home">Accueil</string>
-    <string name="settings_area_picture">Image et son</string>
     <string name="settings_area_playback">Lecteur</string>
     <string name="settings_area_start">Affichage</string>
     <string name="settings_area_streaming">Streaming</string>

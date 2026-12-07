@@ -907,7 +907,6 @@
     <string name="settings_appearance_title">外觀與風格</string>
     <string name="settings_area_app">應用程式與資料</string>
     <string name="settings_area_home">首頁</string>
-    <string name="settings_area_picture">影像與音效</string>
     <string name="settings_area_playback">播放器</string>
     <string name="settings_area_start">外觀</string>
     <string name="settings_area_streaming">串流</string>

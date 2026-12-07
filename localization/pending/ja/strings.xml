@@ -837,7 +837,6 @@
     <string name="settings_appearance_title">外観と操作感</string>
     <string name="settings_area_app">アプリとデータ</string>
     <string name="settings_area_home">ホーム画面</string>
-    <string name="settings_area_picture">映像と音声</string>
     <string name="settings_area_playback">プレーヤー</string>
     <string name="settings_area_start">外観</string>
     <string name="settings_emby_base_path">ベースパス（任意。例：/emby）</string>

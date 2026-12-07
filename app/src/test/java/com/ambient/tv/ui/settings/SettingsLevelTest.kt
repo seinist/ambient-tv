@@ -30,10 +30,8 @@ class SettingsLevelTest {
         assertFalse(SettingsLevel.ADVANCED.shows(SettingsCategory.DIAGNOSTICS.level))
         SettingsCategory.entries.forEach { assertTrue(it.name, SettingsLevel.EXPERT.shows(it.level)) }
         assertEquals(SettingsArea.entries.toList(), settingsAreasFor(SettingsLevel.EXPERT))
-        // Simple drops areas without any page of its own, never the source areas.
-        val simple = settingsAreasFor(SettingsLevel.SIMPLE)
-        assertFalse(SettingsArea.NETWORK in simple)
-        assertTrue(simple.containsAll(listOf(SettingsArea.START, SettingsArea.SYSTEMS, SettingsArea.TELEVISION, SettingsArea.STREAMING)))
+        // Every area has at least one page for Simple; the source areas always stay.
+        assertEquals(SettingsArea.entries.toList(), settingsAreasFor(SettingsLevel.SIMPLE))
     }
 
     @Test fun videoPanelAreasFollowTheLevel() {

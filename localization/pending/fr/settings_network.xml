@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_area_network">Appareils et réseau</string>
     <string name="settings_network_devices">Téléphone et TV</string>
     <string name="settings_network_receiver">Récepteur UPnP</string>
     <string name="settings_network_wake">Serveurs et Wake-on-LAN</string>

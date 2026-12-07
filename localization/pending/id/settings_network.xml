@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_area_network">Perangkat dan jaringan</string>
     <string name="settings_network_devices">Ponsel dan TV</string>
     <string name="settings_network_receiver">Penerima UPnP</string>
     <string name="settings_network_wake">Server dan Wake-on-LAN</string>

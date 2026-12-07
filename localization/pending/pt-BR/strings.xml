@@ -907,7 +907,6 @@
     <string name="settings_appearance_title">Visual</string>
     <string name="settings_area_app">Aplicativo e dados</string>
     <string name="settings_area_home">Tela inicial</string>
-    <string name="settings_area_picture">Imagem e som</string>
     <string name="settings_area_playback">Player</string>
     <string name="settings_area_start">Aparência</string>
     <string name="settings_emby_base_path">Caminho base (opcional, ex.: /emby)</string>

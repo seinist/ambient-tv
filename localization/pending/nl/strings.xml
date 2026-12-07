@@ -907,7 +907,6 @@
     <string name="settings_appearance_title">Uiterlijk</string>
     <string name="settings_area_app">App &amp; gegevens</string>
     <string name="settings_area_home">Startscherm</string>
-    <string name="settings_area_picture">Beeld &amp; geluid</string>
     <string name="settings_area_playback">Speler</string>
     <string name="settings_area_start">Weergave</string>
     <string name="settings_area_streaming">Streaming</string>
