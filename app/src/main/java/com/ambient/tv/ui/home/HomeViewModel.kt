@@ -2205,6 +2205,8 @@ class HomeViewModel @Inject constructor(
                                 val visible = if (youtubeContentCache.revision() == revision)
                                     youtubeContentCache.replace(cacheKey, rows, revision,
                                         preferIncomingOrder = definition.contentKey == "home" && mode == HomeYouTubeLoadMode.EXPLICIT) else rows
+                                // The YouTube screen opens on these tiles instead of loading the same feed again.
+                                if (rows.any { it.items.isNotEmpty() }) com.ambient.tv.ui.youtube.YouTubeFreshThisRun.preloaded(cacheKey)
                                 val selected = homeYouTubeSourceRow(visible, HOME_ROW_LIMIT)
                                 // A successful empty feed removes expired Home tiles. A failed
                                 // refresh keeps the previously shown cached source instead.

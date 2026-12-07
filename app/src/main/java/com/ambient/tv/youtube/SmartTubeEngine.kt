@@ -171,6 +171,8 @@ class SmartTubeEngine @Inject constructor(
      * token check (the network part of a cold start). Runs only when YouTube is enabled and
      * online; no feed, metadata or video request. A later visit then only waits for its feed.
      */
+    val browseEngineStarted: Boolean get() = initializedManager != null
+
     suspend fun prewarmBrowse() {
         if (!available || !appPreferences.youtubeEnabled || initializedManager != null) return
         if (onlineServices.state.value.internetUnavailable) return

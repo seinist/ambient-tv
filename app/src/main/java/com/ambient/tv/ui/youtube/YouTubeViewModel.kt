@@ -105,6 +105,7 @@ class YouTubeViewModel @Inject constructor(
     private val contentCache: YouTubeContentCache,
     private val playbackContext: YouTubeBrowsePlaybackContext,
     private val loadCoordinator: BrowseLoadCoordinator,
+    private val warmFeeds: YouTubeWarmFeeds,
 ) : ViewModel() {
     /** Set on the channel page route: the screen shows that channel instead of a feed. */
     private val channelId: String? = savedStateHandle.get<String>("channelId")?.takeIf(String::isNotBlank)
@@ -899,6 +900,9 @@ class YouTubeViewModel @Inject constructor(
     private fun refreshSnapshot(key: String, preserveExtent: Boolean): List<YouTubeRow> =
         _uiState.value.rows.takeIf { preserveExtent && displayedContentKey == key }.orEmpty()
 
+    /** The first feed load of this screen has logged how it opened. */
+    private var entryLogged = false
+
     private fun beginContentLoad(): Long {
         engine.requestPlaybackWarmup()
         rowPublisher.cancelPending()
@@ -946,6 +950,13 @@ class YouTubeViewModel @Inject constructor(
         // First opening since the app started: the cache is from an earlier run. Show loading
         // and then the fresh list, not the old list followed by a completely different one.
         val coldOpen = !keepVisible && previousRows.isEmpty() && YouTubeFreshThisRun.first(requestedKey)
+        // A load that the app start already began for this feed is taken over, not repeated.
+        val warmFlight = if (coldOpen) warmFeeds.claim(requestedKey) else null
+        if (!coldOpen && !manual && !keepVisible && previousRows.isEmpty() && !entryLogged) {
+            Timber.tag("youtube-rows").i("YouTube open %s: %d rows shown at once (loaded earlier this start)",
+                requestedKey, contentCache.get(requestedKey)?.size ?: 0)
+        }
+        entryLogged = true
         val generation = beginContentLoad()
         // Diagnostics for the first opening: where the wait goes (engine, account, feed).
         val loadStarted = System.nanoTime()
@@ -1039,12 +1050,12 @@ class YouTubeViewModel @Inject constructor(
                             }
                         }
                     } else loadCoordinator.request("youtube", "view-feed:${selectedFeed.key}:$cacheRevision:$generation", BrowseLoadPriority.VISIBLE) {
-                        engine.feed(selectedFeed.key) { partial ->
+                        youtubeColdFeed(warmFlight.takeIf { cacheKey == requestedKey }, cacheRevision, onRows = { partial ->
                             partialRows = partial
                             if ((refreshRows.isEmpty() && !(selectedFeed == YouTubeFeed.HOME && coldStale != null)) || streamingFeed) {
                                 showRows(cacheKey, partial, cacheRevision, generation, preferIncomingOrder)
                             }
-                        }
+                        }) { onRows -> engine.feed(selectedFeed.key, onRows) }
                     }
                     // MediaServiceCore can report an empty Home feed while its services are still
                     // warming up on the first app start. A manual refresh then works immediately,
@@ -1072,9 +1083,10 @@ class YouTubeViewModel @Inject constructor(
                         val now = System.nanoTime()
                         fun ms(from: Long, to: Long) = if (from == 0L || to == 0L) -1L else (to - from) / 1_000_000
                         timber.log.Timber.tag("youtube-rows").i(
-                            "YouTube first open %s: %d rows in %d ms (engine+feeds %d, account %d, feed %d)",
+                            "YouTube first open %s: %d rows in %d ms (engine+feeds %d, account %d, feed %d%s)",
                             cacheKey, rows.size, ms(loadStarted, now), ms(loadStarted, supportedAt),
-                            ms(supportedAt, signedAt), ms(signedAt, now))
+                            ms(supportedAt, signedAt), ms(signedAt, now),
+                            if (warmFlight != null) ", joined the start load" else "")
                     }
                     YouTubeFreshThisRun.loaded(cacheKey)
                     // An empty private Home even after its bounded retry is not evidence that
@@ -1249,6 +1261,21 @@ private const val SECTION_PREFETCH_ROWS = 3
 /** Categories loaded fresh since this app process started (a cold start empties it). */
 internal object YouTubeFreshThisRun {
     private val loaded = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    fun first(key: String): Boolean = key !in loaded
+    private val preloaded = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private fun now() = android.os.SystemClock.elapsedRealtime()
+
+    /**
+     * True until the YouTube screen has loaded [key] itself. A load made ahead of the visit (app
+     * start, Home row) counts only while it is recent: an app left open for hours opens on a
+     * fresh list again, not on the tiles of that earlier load.
+     */
+    fun first(key: String, nowMs: Long = now()): Boolean =
+        key !in loaded && preloaded[key].let { it == null || nowMs - it >= PRELOAD_FRESH_MS }
     fun loaded(key: String) { loaded += key }
+    fun preloaded(key: String, nowMs: Long = now()) { preloaded[key] = nowMs }
+
+    @androidx.annotation.VisibleForTesting
+    fun resetForTest() { loaded.clear(); preloaded.clear() }
+
+    const val PRELOAD_FRESH_MS = 15 * 60_000L
 }

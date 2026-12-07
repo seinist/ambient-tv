@@ -245,7 +245,7 @@ open class MainActivity : ComponentActivity() {
     @Inject lateinit var launcherOpenerLazy: dagger.Lazy<com.ambient.tv.launcher.LauncherOpener>
     private val launcherOpener get() = launcherOpenerLazy.get()
     @Inject lateinit var appUpdaterLazy: dagger.Lazy<com.ambient.tv.update.AppUpdater>
-    @Inject lateinit var smartTubeEngineLazy: dagger.Lazy<com.ambient.tv.youtube.SmartTubeEngine>
+    @Inject lateinit var youTubeStartWarmupLazy: dagger.Lazy<com.ambient.tv.ui.youtube.YouTubeStartWarmup>
     private val appUpdater get() = appUpdaterLazy.get()
     @Inject lateinit var recordingNotificationsLazy: dagger.Lazy<com.ambient.tv.notifications.RecordingNotifications>
     private val recordingNotifications get() = recordingNotificationsLazy.get()
@@ -1037,15 +1037,14 @@ open class MainActivity : ComponentActivity() {
                 appUpdater.onAppStart()
             }
         }
-        // SmartTube's cold engine start (services, stored account, token check) used to happen
-        // on the first YouTube visit. Do it once Home has settled, so that visit only waits for
-        // its feed. Speculative: only with YouTube enabled, never during a game.
+        // SmartTube's cold engine start and the feed YouTube opens with used to wait for the
+        // first YouTube visit. Start both right after the first frame: going straight to YouTube
+        // is the case that matters, so no quiet period. Only with YouTube enabled, never in a game.
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 if (!appPreferences.youtubeEnabled) return@repeatOnLifecycle
                 com.ambient.tv.data.browse.BrowseWorkBudget.awaitFirstUiFrame()
-                com.ambient.tv.data.browse.BrowseWorkBudget.awaitQuietWindow(quietMs = 3_000L, maxWaitMs = 20_000L)
-                if (!com.ambient.tv.ui.gamepad.GameInputRouting.active) smartTubeEngineLazy.get().prewarmBrowse()
+                if (!com.ambient.tv.ui.gamepad.GameInputRouting.active) youTubeStartWarmupLazy.get().start()
             }
         }
         PointerVisibility.configure(appPreferences.mousePointerHideSeconds)
