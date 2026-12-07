@@ -295,12 +295,15 @@ fun MpvVideoSurface(
 ) {
     val presentation by controller.videoPresentation.collectAsState()
     var sourceAspectRatio by remember(controller, sourceAspectRatioHint) { mutableStateOf(sourceAspectRatioHint) }
+    // Render resolution "Video": the GPU buffer follows the decoder's picture size.
+    var sourceVideoSize by remember(controller) { mutableStateOf<Pair<Int, Int>?>(null) }
     val appVisible by com.ambient.tv.ui.player.rememberAppVisible()
     LaunchedEffect(controller) {
         var pendingAspect: Float? = null
         var pendingCount = 0
         while (true) {
             val candidate = controller.videoAspectRatio()?.takeIf { it.isFinite() && it in 0.25f..4f }
+            parseVideoSize(controller.videoSize())?.let { sourceVideoSize = it }
             if (candidate != null) {
                 val current = sourceAspectRatio
                 if (current == null) {
@@ -345,6 +348,7 @@ fun MpvVideoSurface(
             )
             view.presentation = presentation
             view.sourceAspectRatio = sourceAspectRatio
+            view.renderVideoSize = sourceVideoSize
             view.ambientBackdrop = com.ambient.tv.ui.player.AmbientVideoBackdrop.active
             view.videoSurface.applyUiHdrHeadroom(hdrHeadroom)
         },
@@ -580,3 +584,11 @@ internal fun mpvStartSize(started: Pair<Int, Int>?, current: Pair<Int, Int>?): P
 /** [metadata] with the size the start key uses; unchanged when no size is known. */
 internal fun mpvProfileMetadata(metadata: com.ambient.tv.ui.player.PlaybackMetadata, size: Pair<Int, Int>?) =
     if (size == null) metadata else metadata.copy(sourceWidth = size.first, sourceHeight = size.second)
+
+/** "1920×1080" as reported by the engine; null for anything else. */
+internal fun parseVideoSize(text: String?): Pair<Int, Int>? {
+    val parts = text?.split('×')?.takeIf { it.size == 2 } ?: return null
+    val width = parts[0].trim().toIntOrNull() ?: return null
+    val height = parts[1].trim().toIntOrNull() ?: return null
+    return (width to height).takeIf { width > 0 && height > 0 }
+}

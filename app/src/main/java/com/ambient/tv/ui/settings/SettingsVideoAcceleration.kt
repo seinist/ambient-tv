@@ -245,6 +245,7 @@ private fun GpuOutputPreferenceSettings(backend: String, state: SettingsUiState,
             AppPreferences.GPU_RENDER_AUTO to R.string.renderer_render_resolution_auto,
             AppPreferences.GPU_RENDER_PANEL to R.string.renderer_render_resolution_panel,
             AppPreferences.GPU_RENDER_UI to R.string.renderer_render_resolution_ui,
+            AppPreferences.GPU_RENDER_VIDEO to R.string.renderer_render_resolution_video,
         )
         val shownResolution = state.gpuRenderResolutionKey.takeIf { selected -> resolutionChoices.any { it.first == selected } }
             ?: AppPreferences.GPU_RENDER_AUTO
@@ -255,12 +256,22 @@ private fun GpuOutputPreferenceSettings(backend: String, state: SettingsUiState,
         ImageHint(stringResource(when (shownResolution) {
             AppPreferences.GPU_RENDER_PANEL -> R.string.renderer_render_resolution_panel_hint
             AppPreferences.GPU_RENDER_UI -> R.string.renderer_render_resolution_ui_hint
+            AppPreferences.GPU_RENDER_VIDEO -> R.string.renderer_render_resolution_video_hint
             else -> when (backend) {
                 "mpv", "vlc" -> R.string.renderer_render_resolution_auto_vulkan_hint
                 else -> R.string.renderer_render_resolution_auto_hint
             }
         }))
         ImageHint(stringResource(R.string.settings_defaults_hint))
+        val testContext = androidx.compose.ui.platform.LocalContext.current
+        TvActionButton(stringResource(R.string.pq_test_open), {
+            runCatching {
+                testContext.startActivity(android.content.Intent(testContext,
+                    com.ambient.tv.ui.display.PictureProcessingTestActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        })
+        ImageHint(stringResource(R.string.pq_test_open_hint))
         if (backend == "mpv") {
             Text(stringResource(R.string.renderer_sdr_curve),
                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)

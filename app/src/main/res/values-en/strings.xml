@@ -2129,6 +2129,7 @@
     <string name="renderer_render_resolution_auto">Auto</string>
     <string name="renderer_render_resolution_panel">Screen resolution</string>
     <string name="renderer_render_resolution_ui">Interface resolution</string>
+    <string name="renderer_render_resolution_video">Video resolution</string>
     <string name="renderer_sdr_curve">SDR curve</string>
     <string name="renderer_sdr_curve_auto">Auto</string>
     <string name="renderer_sdr_curve_gamma22">Gamma 2.2</string>

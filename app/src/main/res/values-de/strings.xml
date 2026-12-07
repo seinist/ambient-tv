@@ -2013,6 +2013,7 @@
     <string name="renderer_render_resolution_auto">Auto</string>
     <string name="renderer_render_resolution_panel">Bildschirmauflösung</string>
     <string name="renderer_render_resolution_ui">Oberflächenauflösung</string>
+    <string name="renderer_render_resolution_video">Videoauflösung</string>
     <string name="renderer_sdr_curve">SDR-Kurve</string>
     <string name="renderer_sdr_curve_auto">Auto</string>
     <string name="renderer_sdr_curve_gamma22">Gamma 2.2</string>

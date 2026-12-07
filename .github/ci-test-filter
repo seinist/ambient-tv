@@ -1,0 +1,5 @@
+com.ambient.tv.ui.player.VideoResolutionRenderTargetTest
+com.ambient.tv.ui.player.VideoRenderTargetTest
+com.ambient.tv.ui.player.backend.GpuFramedropWashoutPolicyTest
+com.ambient.tv.ui.settings.*
+com.ambient.tv.data.local.*

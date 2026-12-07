@@ -487,7 +487,8 @@ internal fun MpvPlayerContent(
                         add(stringResource(R.string.player_nerd_render_resolution) to
                             gpuRenderResolutionLabel(true, controller.gpuRenderAtPanel,
                                 renderSize?.first, renderSize?.second,
-                                windowResolution = renderTarget == VideoRenderTargetMode.WINDOW))
+                                windowResolution = renderTarget == VideoRenderTargetMode.WINDOW,
+                                videoResolution = renderTarget == VideoRenderTargetMode.VIDEO))
                         add(stringResource(R.string.player_nerd_sdr_curve) to
                             com.ambient.tv.ui.player.backend.mpvSdrSurfaceLabel(controller.sdrSurfaceDataSpace))
                     }

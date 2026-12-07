@@ -3,6 +3,7 @@
     <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan nutzt die Bildschirmauflösung. Bei anderen GPU-Ausgaben richtet sich die Auflösung nach Gerät und Bildverarbeitung.</string>
     <string name="renderer_render_resolution_panel_hint">Bildfilter und Skalierung in Bildschirmauflösung.</string>
     <string name="renderer_render_resolution_ui_hint">Bildfilter und Skalierung in Auflösung der App-Oberfläche.</string>
+    <string name="renderer_render_resolution_video_hint">Bildfilter laufen in der Auflösung des Videos, das Hochskalieren übernimmt der Fernseher. Deutlich weniger GPU-Last. Gilt für MPV; Untertitel werden ebenfalls in dieser Auflösung gezeichnet.</string>
     <string name="renderer_mpv_output_auto_hint">Wählt die Videoausgabe passend zu Decoder, Gerät und Bildverarbeitung.</string>
     <string name="renderer_vlc_output_auto_hint">Nutzt die Android-Ausgabe; bei Bildverarbeitung und passender Unterstützung Vulkan.</string>
     <string name="renderer_output_direct_hint">Bevorzugt Androids direkte Videofläche.</string>
@@ -50,4 +51,11 @@
     <string name="settings_accent_style_velvet_hint">In der Mitte tief, an allen Rändern vom Licht gestreift.</string>
     <string name="settings_accent_style_filigree_hint">Feiner doppelter Rand, die Fläche bleibt fast neutral.</string>
     <string name="settings_accent_style_anodized_hint">Mattes Aluminium mit feinen Haarlinien.</string>
+    <string name="pq_test_open">Bildverarbeitung des Fernsehers testen</string>
+    <string name="pq_test_open_hint">Zeigt ein bewegtes Testbild im Videoformat und im Grafikformat. So siehst du, ob Schärfe, Rauschminderung und Bewegungsglättung des Fernsehers auch auf Bilder wirken, die die App selbst berechnet.</string>
+    <string name="pq_test_mode_video">Modus: Videoformat (YUV), wie vom Decoder</string>
+    <string name="pq_test_mode_graphics">Modus: Grafikformat (RGB), wie vom GPU-Renderer</string>
+    <string name="pq_test_instructions">OK wechselt den Modus, Zurück beendet. Stelle am Fernseher Schärfe, Rauschminderung und Bewegungsglättung um und vergleiche beide Modi: Balken oben für Bewegung, feine Linien in der Mitte für Schärfe, Korn unten für Rauschen.</string>
+    <string name="pq_test_video_unsupported">Dieses Gerät nimmt das Videoformat auf dieser Fläche nicht an. OK wechselt ins Grafikformat.</string>
+    <string name="pq_test_failed">Das Testbild konnte nicht angezeigt werden.</string>
 </resources>
