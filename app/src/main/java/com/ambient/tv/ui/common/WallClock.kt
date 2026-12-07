@@ -240,7 +240,7 @@ fun ClockWeatherDisplay(
         Box(modifier, contentAlignment = Alignment.TopEnd) { weatherContent() }
         return
     }
-    when (settings.resolvedWeatherLayout()) {
+    when (settings.resolvedWeatherLayout(tv = !LocalHandheldUi.current)) {
         ClockSettings.WEATHER_LAYOUT_INTEGRATED ->
             AmbientClock(settings, modifier, dateTrailing = weatherContent)
         ClockSettings.WEATHER_LAYOUT_LEFT, ClockSettings.WEATHER_LAYOUT_RIGHT -> {

@@ -1909,7 +1909,7 @@ class AppPreferences @Inject constructor(
      * SmartTube's own subtitle switch, independent of the app-wide subtitle mode (whose default
      * is off): on shows captions in the viewer's language, off hides them for SmartTube only.
      */
-    var youtubeSubtitlesEnabled: Boolean by booleanPref(KEY_YOUTUBE_SUBTITLES, true)
+    var youtubeSubtitlesEnabled: Boolean by booleanPref(KEY_YOUTUBE_SUBTITLES, false)
 
     var youtubeAutoplayNextEnabled: Boolean by booleanPref(KEY_YOUTUBE_AUTOPLAY_NEXT, false)
 

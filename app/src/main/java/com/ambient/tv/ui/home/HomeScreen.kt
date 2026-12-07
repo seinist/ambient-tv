@@ -2027,7 +2027,7 @@ internal fun HomeHero(
                     if (clockCorner) {
                         // Still centred on the metadata, so only the height shrinks to stay under the clock.
                         val reserve = homeClockReserve(com.ambient.tv.ui.common.LocalClockSettings.current,
-                            com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader)
+                            com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader, tv = !LocalHandheldUi.current)
                         (heroHeight - HomeHeroFadeTail - reserve * 2).coerceIn(48.dp, deviceDp(160.dp, 120.dp))
                     } else deviceDp(160.dp, 120.dp),
                 ),
@@ -2364,7 +2364,7 @@ private val HomeHeroMinHeight = 190.dp
 internal val HomeRowsLift = 30.dp
 
 // Top of the screen the floating home clock covers, its padding included.
-private fun homeClockReserve(clock: com.ambient.tv.data.local.ClockSettings, weatherVisible: Boolean): Dp {
+private fun homeClockReserve(clock: com.ambient.tv.data.local.ClockSettings, weatherVisible: Boolean, tv: Boolean): Dp {
     val twoLines = !clock.dateBeside && clock.date != com.ambient.tv.data.local.ClockSettings.DATE_OFF
     val clockHeight = when (clock.size) {
         com.ambient.tv.data.local.ClockSettings.SIZE_SMALL -> if (twoLines) 64.dp else 52.dp
@@ -2372,7 +2372,7 @@ private fun homeClockReserve(clock: com.ambient.tv.data.local.ClockSettings, wea
         else -> if (twoLines) 72.dp else 58.dp
     }
     if (!weatherVisible) return clockHeight
-    return when (clock.resolvedWeatherLayout()) {
+    return when (clock.resolvedWeatherLayout(tv = tv)) {
         com.ambient.tv.data.local.ClockSettings.WEATHER_LAYOUT_ABOVE,
         com.ambient.tv.data.local.ClockSettings.WEATHER_LAYOUT_BELOW -> clockHeight + 38.dp
         com.ambient.tv.data.local.ClockSettings.WEATHER_LAYOUT_INTEGRATED ->
