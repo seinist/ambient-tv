@@ -178,7 +178,8 @@ fun UnifiedBackendPlayerPanel(
     val advancedLevel = settingsLevel.shows(com.ambient.tv.ui.common.SettingsLevel.ADVANCED)
     // Native canSeekNow is not necessarily observable. Preserve the existing raw tick
     // refresh on the two pages that display this capability, not every open panel.
-    val needsSeekSettings = playerPanelNeedsSeekSettings(panel, advancedLevel)
+    // Seeking and resuming are everyday settings: listed at every level.
+    val needsSeekSettings = playerPanelNeedsSeekSettings(panel, advanced = true)
     val seekSettings = if (needsSeekSettings) {
         remember(preferences) {
             preferences.changes().map { preferences.seekPlaybackSettings() }.distinctUntilChanged()
@@ -280,7 +281,7 @@ fun UnifiedBackendPlayerPanel(
             if (isLive) {
                 LiveTvPlayerPanelEntry(onOpen = { onPanelChange(UnifiedPlayerPanel.LIVE_TV) })
             }
-            if (canConfigureSeek && advancedLevel) {
+            if (canConfigureSeek) {
                 PlayerPanelEntry(
                     icon = Icons.Filled.Replay,
                     title = stringResource(R.string.settings_seek_page_title),
@@ -296,7 +297,8 @@ fun UnifiedBackendPlayerPanel(
                     onClick = { onPanelChange(UnifiedPlayerPanel.TOOLS) },
                 )
             }
-            if (hasVideo && settingsLevel == com.ambient.tv.ui.common.SettingsLevel.EXPERT) {
+            // Saved settings (per video, season, series, width) are listed at every level.
+            if (hasVideo) {
                 PlayerPanelEntry(
                     icon = Icons.Filled.Save,
                     title = stringResource(R.string.playback_profile_actions),

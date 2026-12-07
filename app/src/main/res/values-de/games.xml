@@ -344,7 +344,7 @@
     <string name="game_shader_vhs_hint">Farbversatz, Rauschen und Zeilenflimmern (mittlere Last)</string>
     <string name="game_shader_film_grain">Filmkorn</string>
     <string name="game_shader_film_grain_hint">Dezentes animiertes Filmkorn (sehr geringe Last)</string>
-    <string name="game_shader_deband">Banding reduzieren</string>
+    <string name="game_shader_deband">Farbstufen glätten</string>
     <string name="game_shader_deband_hint">Glattere Farbverläufe (geringe Last)</string>
     <string name="game_shader_color_boost">Farben verstärken</string>
     <string name="game_shader_color_boost_hint">Dezent erhöhte Farbsättigung (geringe Last)</string>

@@ -25,9 +25,12 @@ class SettingsLevelTest {
     @Test fun simpleShowsWhatPlaybackNeedsAndExpertEverything() {
         assertTrue(SettingsLevel.SIMPLE.shows(SettingsCategory.LANGUAGE.level))
         assertTrue(SettingsLevel.SIMPLE.shows(SettingsCategory.SUBTITLES.level))
-        assertFalse(SettingsLevel.SIMPLE.shows(SettingsCategory.PLAYBACK.level))
-        assertTrue(SettingsLevel.ADVANCED.shows(SettingsCategory.PLAYBACK.level))
-        assertFalse(SettingsLevel.ADVANCED.shows(SettingsCategory.DIAGNOSTICS.level))
+        // Everyday pages are listed for Simple; their rows carry their own level.
+        listOf(SettingsCategory.PLAYBACK, SettingsCategory.WIREGUARD, SettingsCategory.STORAGE, SettingsCategory.BACKUP)
+            .forEach { assertTrue(it.name, SettingsLevel.SIMPLE.shows(it.level)) }
+        assertFalse(SettingsLevel.SIMPLE.shows(SettingsCategory.IMAGE.level))
+        assertTrue(SettingsLevel.ADVANCED.shows(SettingsCategory.DIAGNOSTICS.level))
+        assertFalse(SettingsLevel.ADVANCED.shows(SettingsCategory.ADVANCED.level))
         SettingsCategory.entries.forEach { assertTrue(it.name, SettingsLevel.EXPERT.shows(it.level)) }
         assertEquals(SettingsArea.entries.toList(), settingsAreasFor(SettingsLevel.EXPERT))
         // Every area has at least one page for Simple; the source areas always stay.
@@ -37,7 +40,7 @@ class SettingsLevelTest {
     @Test fun videoPanelAreasFollowTheLevel() {
         assertEquals(SettingsLevel.SIMPLE, videoSectionLevel("scaling"))
         assertEquals(SettingsLevel.ADVANCED, videoSectionLevel("filters"))
-        assertEquals(SettingsLevel.EXPERT, videoSectionLevel("output"))
+        assertEquals(SettingsLevel.ADVANCED, videoSectionLevel("output"))
         assertEquals(SettingsLevel.EXPERT, SettingsLevel.fromKey("unknown"))
     }
 }

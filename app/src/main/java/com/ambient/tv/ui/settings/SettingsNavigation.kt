@@ -73,20 +73,15 @@ internal enum class SettingsArea(val titleRes: Int) {
 internal fun SettingsArea.groupsMediaSources(): Boolean = this == SettingsArea.SYSTEMS
 
 /**
- * The settings level a page belongs to. Simple: language, look, signing in to sources, Home,
- * subtitles. Expert: picture processing, diagnostics and other specialist pages. The rest is
- * Advanced.
+ * The lowest settings level at which a page is listed. Most pages are listed for Simple and show
+ * fewer rows there (rows carry their own level, as in Kodi); a page is Advanced or Expert only
+ * when everything on it is.
  */
-internal val SettingsCategory.level: com.ambient.tv.ui.common.SettingsLevel get() = when {
-    isMediaSource() -> com.ambient.tv.ui.common.SettingsLevel.SIMPLE
-    this in setOf(SettingsCategory.LANGUAGE, SettingsCategory.APPEARANCE, SettingsCategory.HOME,
-        SettingsCategory.SUBTITLES, SettingsCategory.NOTIFICATIONS, SettingsCategory.ABOUT, SettingsCategory.WEATHER,
-        SettingsCategory.CONTROLLER, SettingsCategory.KEY_BINDINGS, SettingsCategory.GAME_CONTROLS) ->
-        com.ambient.tv.ui.common.SettingsLevel.SIMPLE
-    this in setOf(SettingsCategory.IMAGE, SettingsCategory.VISUALIZER, SettingsCategory.WIREGUARD,
-        SettingsCategory.DIAGNOSTICS, SettingsCategory.STORAGE, SettingsCategory.ADVANCED) ->
-        com.ambient.tv.ui.common.SettingsLevel.EXPERT
-    else -> com.ambient.tv.ui.common.SettingsLevel.ADVANCED
+internal val SettingsCategory.level: com.ambient.tv.ui.common.SettingsLevel get() = when (this) {
+    SettingsCategory.ADVANCED -> com.ambient.tv.ui.common.SettingsLevel.EXPERT
+    SettingsCategory.IMAGE, SettingsCategory.VISUALIZER, SettingsCategory.RECEIVER, SettingsCategory.DIAGNOSTICS ->
+        com.ambient.tv.ui.common.SettingsLevel.ADVANCED
+    else -> com.ambient.tv.ui.common.SettingsLevel.SIMPLE
 }
 
 /** Areas with at least one page at [level]; source areas always stay (their systems and the add row). */

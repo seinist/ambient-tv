@@ -55,6 +55,6 @@ fun rememberSettingsLevel(): SettingsLevel {
 /** Areas of the player's video panel: what a level shows. */
 internal fun videoSectionLevel(key: String): SettingsLevel = when (key) {
     "scaling", "motion" -> SettingsLevel.SIMPLE
-    "renderer", "filters", "color" -> SettingsLevel.ADVANCED
-    else -> SettingsLevel.EXPERT
+    // Output (display mode, HDR, frame handoff) joins the engine areas; its expert rows carry their own level.
+    else -> SettingsLevel.ADVANCED
 }

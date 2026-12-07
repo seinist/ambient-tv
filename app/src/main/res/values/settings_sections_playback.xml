@@ -20,6 +20,6 @@
     <string name="settings_playback_section_audio_dynamics">Volume &amp; dynamics</string>
     <string name="settings_playback_section_profile_actions">Profile actions</string>
     <string name="settings_playback_profile_type">Profile type</string>
-    <string name="settings_playback_timeshift_size">Buffer size</string>
+    <string name="settings_playback_timeshift_size">Buffer</string>
     <string name="settings_playback_live_functions">Live TV features</string>
 </resources>

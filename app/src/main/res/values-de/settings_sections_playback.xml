@@ -20,6 +20,6 @@
     <string name="settings_playback_section_audio_dynamics">Lautstärke &amp; Dynamik</string>
     <string name="settings_playback_section_profile_actions">Profilaktionen</string>
     <string name="settings_playback_profile_type">Profilart</string>
-    <string name="settings_playback_timeshift_size">Puffergröße</string>
+    <string name="settings_playback_timeshift_size">Puffer</string>
     <string name="settings_playback_live_functions">Live-TV-Funktionen</string>
 </resources>
