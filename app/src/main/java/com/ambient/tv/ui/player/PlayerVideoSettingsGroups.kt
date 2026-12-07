@@ -180,10 +180,12 @@ internal fun PlayerVideoSettingsGroups(
             PlayerSdrToHdrControl()
             SettingsSectionHeader(stringResource(R.string.image_category))
         }
+        val origins = rememberVideoSettingOrigins()
         available.forEach { (key, title) ->
             com.ambient.tv.ui.common.PlayerPanelEntry(
                 icon = videoSectionIcon(key),
                 title = stringResource(title),
+                origin = origins?.let { videoSettingOriginLabel(videoSectionOrigin(key, it), isLive) },
                 value = videoSectionSummary(key, handle, rendererKey, media3Processing?.options,
                     upscalerApplies = visible?.upscaler == true ||
                         (handle is MpvPlaybackController && handle.supportsGpuFilters),

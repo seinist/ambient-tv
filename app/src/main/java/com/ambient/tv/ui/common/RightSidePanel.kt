@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import androidx.compose.ui.platform.testTag
 import com.ambient.tv.R
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.sound.LocalUiSoundPlayer
@@ -1043,6 +1044,8 @@ fun RightPanelChoice(
     description: String? = null,
     /** Settings level from which this row is shown. */
     level: SettingsLevel = SettingsLevel.SIMPLE,
+    /** Where the shown value is stored when it is not the general default ("Video", "Series", "Width"). */
+    origin: String? = null,
 ) {
     if (level != SettingsLevel.SIMPLE && !rememberSettingsLevel().shows(level)) return
     val uiSounds = LocalUiSoundPlayer.current
@@ -1074,6 +1077,11 @@ fun RightPanelChoice(
                 MarqueeTitle(it, focused, color = MaterialTheme.colorScheme.onSurfaceVariant, style = LocalTextStyle.current.copy(fontSize = 13.sp))
             }
             details?.invoke(this)
+        }
+        origin?.takeIf { it.isNotBlank() }?.let {
+            Text(it, maxLines = 1, color = MaterialTheme.colorScheme.primary,
+                style = LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                modifier = Modifier.testTag("setting-origin"))
         }
         val endIcon = trailingIcon ?: Icons.Filled.Check.takeIf { selected }
         if (endIcon != null) {

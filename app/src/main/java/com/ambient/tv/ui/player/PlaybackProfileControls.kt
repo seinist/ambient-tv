@@ -364,3 +364,37 @@ internal fun <T> stickyDuringRestart(current: T?, last: T?, expired: Boolean = f
     last != null && !expired -> StickyValue(last, pending = true)
     else -> StickyValue(null, pending = false)
 }
+
+/** Where each group of the playing title's settings currently comes from; null outside playback. */
+@Composable
+internal fun rememberVideoSettingOrigins(): VideoSettingOrigins? {
+    val context = LocalContext.current
+    val metadata = LocalPlaybackMetadata.current ?: return null
+    val revision by TitleVideoSettingsStore.revision.collectAsState()
+    return remember(context, metadata, revision) {
+        videoSettingOrigins(TitleVideoSettingsStore.layerValues(context, metadata), ResolutionVideoProfileStore.load(context, metadata))
+    }
+}
+
+/**
+ * The origin of one area of the video panel. Filters and colour are saved together as the picture;
+ * Scaling also holds format and zoom, which are not part of it, so it names no origin.
+ */
+internal fun videoSectionOrigin(section: String, origins: VideoSettingOrigins): VideoSettingOrigin = when (section) {
+    "renderer" -> origins.renderer
+    "motion" -> origins.deinterlace
+    "output" -> origins.output
+    "filters", "color" -> origins.picture
+    else -> VideoSettingOrigin.DEFAULT
+}
+
+/** Short label beside a value; the general default gets none, so a default panel stays quiet. */
+@Composable
+internal fun videoSettingOriginLabel(origin: VideoSettingOrigin, live: Boolean): String? = when (origin) {
+    VideoSettingOrigin.TITLE -> stringResource(if (live) R.string.setting_origin_channel else R.string.setting_origin_title)
+    VideoSettingOrigin.SEASON -> stringResource(R.string.setting_origin_season)
+    VideoSettingOrigin.SERIES -> stringResource(R.string.setting_origin_series)
+    VideoSettingOrigin.COLLECTION -> stringResource(R.string.setting_origin_collection)
+    VideoSettingOrigin.RESOLUTION -> stringResource(R.string.setting_origin_resolution)
+    VideoSettingOrigin.DEFAULT -> null
+}

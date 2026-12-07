@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Short label beside a player setting: where its value is stored when it is not the general default. -->
+    <string name="setting_origin_title">Video</string>
+    <string name="setting_origin_channel">Sender</string>
+    <string name="setting_origin_season">Staffel</string>
+    <string name="setting_origin_series">Serie</string>
+    <string name="setting_origin_collection">Sammlung</string>
+    <string name="setting_origin_resolution">Breite</string>
+</resources>
