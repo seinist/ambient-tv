@@ -615,7 +615,8 @@ internal fun SettingsHub(
             // The TV overview has an Einstellungsumfang control; phones need the same
             // discoverable choice, but below the narrow header so it cannot crowd Search.
             // A tap cycles Einfach -> Erweitert -> Experte, shared with playback panels.
-            if (page == null && !addingSystems) TvChip(
+            // On pages too: the level decides which rows a page shows.
+            if (!addingSystems && !search) TvChip(
                 stringResource(R.string.settings_level) + ": " + stringResource(settingsLevel.labelRes),
                 icon = Icons.Filled.Tune,
             ) {
@@ -655,8 +656,9 @@ internal fun SettingsHub(
                         } else false
                     },
                     icon = Icons.Filled.Search, iconOnly = true) { openSearch() }
-                // Simple / Advanced / Expert: OK steps to the next level.
-                if (page == null) TvChip(
+                // Simple / Advanced / Expert: OK steps to the next level. Shown on pages as well,
+                // where the level decides which rows are listed (as in Kodi).
+                if (!addingSystems) TvChip(
                     stringResource(R.string.settings_level) + ": " + stringResource(settingsLevel.labelRes),
                     icon = Icons.Filled.Tune,
                 ) {
@@ -887,7 +889,10 @@ internal fun SettingsHub(
                             } else {
                                 items(visibleEntries, key = { it.first.name }) { (category, title, hint) ->
                                     val summary = settingsPageSummary(category, state)
-                                    val subtitle = listOfNotNull(summary, hint).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n").ifBlank { null }
+                                    // A search hit above the chosen level says so; it still opens.
+                                    val levelNote = if (search && !settingsLevel.shows(category.level))
+                                        stringResource(R.string.settings_level) + ": " + stringResource(category.level.labelRes) else null
+                                    val subtitle = listOfNotNull(summary, hint, levelNote).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n").ifBlank { null }
                                     SettingsHubRow(title, subtitle, category == lastPage && !panelHasFocus, Icons.Filled.ChevronRight,
                                         modifier = Modifier.focusRequester(pageFocus.getValue(category)), onClick = { openPage(category) })
                                 }
