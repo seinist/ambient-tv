@@ -11,7 +11,7 @@ class SettingsNavigationTest {
     @Test fun settingsAreasFollowTheRailOrderAndKeepEveryPage() {
         assertEquals(
             listOf(
-                SettingsArea.START, SettingsArea.HOME, SettingsArea.SYSTEMS,
+                SettingsArea.OVERVIEW, SettingsArea.START, SettingsArea.HOME, SettingsArea.SYSTEMS,
                 SettingsArea.PLAYBACK, SettingsArea.CONTROLS, SettingsArea.APP,
             ),
             SettingsArea.entries,
@@ -389,5 +389,22 @@ class SettingsNavigationTest {
         assertNull(settingsShortcutWakeTarget("plex"))
         assertNull(settingsShortcutWakeTarget("wake:unknown"))
         assertNull(settingsShortcutWakeTarget(null))
+    }
+
+    @Test fun overviewListsSetUpSourcesAndStatePagesWithoutMovingThem() {
+        // Each overview page keeps its own area and is listed in both.
+        settingsOverviewPages.forEach {
+            assertTrue(it.name, it.listedIn(SettingsArea.OVERVIEW))
+            assertTrue(it.name, it.listedIn(it.area))
+            assertFalse(it.name, it.area == SettingsArea.OVERVIEW)
+        }
+        assertTrue(showsInAreaIndex(SettingsCategory.PLEX, SettingsArea.OVERVIEW, listed = true))
+        assertFalse(showsInAreaIndex(SettingsCategory.PLEX, SettingsArea.OVERVIEW, listed = false))
+        assertFalse(showsInAreaIndex(SettingsCategory.APPEARANCE, SettingsArea.OVERVIEW, listed = false))
+        // Sources first, then the state pages in their fixed order.
+        assertTrue(settingsOverviewOrder(SettingsCategory.SPOTIFY) < settingsOverviewOrder(SettingsCategory.WAKE))
+        assertTrue(settingsOverviewOrder(SettingsCategory.WAKE) < settingsOverviewOrder(SettingsCategory.ABOUT))
+        // No page belongs to the overview alone: every page still has its area.
+        assertTrue(SettingsCategory.entries.none { it.area == SettingsArea.OVERVIEW })
     }
 }

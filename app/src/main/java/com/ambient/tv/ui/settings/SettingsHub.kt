@@ -152,7 +152,7 @@ internal fun SettingsHub(
         }
     }
     val initialNav = remember(initialPage) { settingsEntryNav(initialPage) }
-    var area by rememberSaveable(initialCategoryKey) { mutableStateOf(initialPage?.area ?: SettingsArea.START) }
+    var area by rememberSaveable(initialCategoryKey) { mutableStateOf(initialPage?.area ?: SettingsArea.OVERVIEW) }
     var page by rememberSaveable(initialCategoryKey) { mutableStateOf(initialNav.page) }
     var search by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -305,7 +305,8 @@ internal fun SettingsHub(
             addingSystems = false
             addOriginAreaName = null
         }
-        area = resolved.area
+        // A page opened from the overview returns to the overview.
+        if (!(area == SettingsArea.OVERVIEW && resolved.listedIn(area))) area = resolved.area
         settlingPageFocus = true
         page = resolved
         lastPage = resolved
@@ -442,7 +443,7 @@ internal fun SettingsHub(
     }.sortedBy { (category, _, _) ->
         if (search) {
             if (category.isMediaSource() && sourceConfigured(category, state)) 0 else 1
-        } else category.ordinal
+        } else if (area == SettingsArea.OVERVIEW) settingsOverviewOrder(category) else category.ordinal
     }
     val visibleEntries = entries
     // One logo catalog for every source area. Configured systems stay on their own area index.
@@ -538,7 +539,7 @@ internal fun SettingsHub(
                     runBestEffort { areaFocus.getValue(area).requestFocus() }
                 }
             }
-            lastPage?.area == area -> {
+            lastPage?.listedIn(area) == true -> {
                 if (focusLastPage()) return@LaunchedEffect
                 runBestEffort { areaFocus.getValue(area).requestFocus() }
             }
@@ -736,7 +737,7 @@ internal fun SettingsHub(
                                     if (event.nativeKeyEvent.repeatCount == 0) uiSounds?.playSelect()
                                     if (area != target) selectArea(target)
                                     scope.launch {
-                                        if (lastPage?.area == target && focusLastPage()) return@launch
+                                        if (lastPage?.listedIn(target) == true && focusLastPage()) return@launch
                                         requestPanelContentFocus()
                                     }
                                     true
@@ -747,7 +748,7 @@ internal fun SettingsHub(
                             }, onClick = {
                                 selectArea(target)
                                 scope.launch {
-                                    if (lastPage?.area == target && focusLastPage()) return@launch
+                                    if (lastPage?.listedIn(target) == true && focusLastPage()) return@launch
                                     requestPanelContentFocus()
                                 }
                             })
@@ -1139,6 +1140,7 @@ private fun HandheldSettingsExitSheet(
 }
 
 private fun areaIcon(area: SettingsArea): ImageVector = when (area) {
+    SettingsArea.OVERVIEW -> Icons.Filled.Dashboard
     SettingsArea.START -> Icons.Filled.Palette
     SettingsArea.HOME -> Icons.Filled.Home
     SettingsArea.SYSTEMS -> Icons.Filled.Storage
@@ -1184,8 +1186,9 @@ internal fun SettingsCategory.isMediaSource(): Boolean = settingsSystem(this) !=
 
 /** A source area hides systems that are not set up yet. Live TV and every other page stay listed. */
 internal fun showsInAreaIndex(category: SettingsCategory, area: SettingsArea, listed: Boolean): Boolean {
-    if (category.area != area) return false
-    if (!area.groupsMediaSources() || !category.isMediaSource()) return true
+    if (!category.listedIn(area)) return false
+    if (!category.isMediaSource()) return true
+    // Sources appear only once set up, in the Sources area and in the overview.
     return listed
 }
 

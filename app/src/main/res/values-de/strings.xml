@@ -1375,6 +1375,7 @@
     <string name="settings_recent_tv_cleared">TV-Senderverlauf gelöscht.</string>
     <string name="player_sleep_input_hint">Jeder Tastendruck startet neu.</string>
     <string name="player_sleep_action_hint">Beendet die Wiedergabe, nicht den Fernseher.</string>
+    <string name="settings_area_overview">Übersicht</string>
     <string name="settings_area_start">Aussehen</string>
     <string name="settings_area_home">Startseite &amp; Mediathek</string>
     <string name="settings_area_systems">Quellen</string>

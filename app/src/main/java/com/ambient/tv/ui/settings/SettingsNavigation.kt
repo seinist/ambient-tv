@@ -55,6 +55,8 @@ internal class SettingsSearchLanding {
  * Areas by what the user wants to do: look, Home, sources, everything about playback, games and input, and the device itself.
  */
 internal enum class SettingsArea(val titleRes: Int) {
+    /** Entry: the set-up sources and the pages that show a state (network, storage, backup, updates). */
+    OVERVIEW(R.string.settings_area_overview),
     START(R.string.settings_area_start),
     HOME(R.string.settings_area_home),
     /** Every source in one list: media servers, live TV, streaming services and game servers. */
@@ -90,8 +92,23 @@ internal val SettingsCategory.level: com.ambient.tv.ui.common.SettingsLevel get(
 /** Areas with at least one page at [level]; source areas always stay (their systems and the add row). */
 internal fun settingsAreasFor(level: com.ambient.tv.ui.common.SettingsLevel): List<SettingsArea> =
     SettingsArea.entries.filter { area ->
-        area.groupsMediaSources() || SettingsCategory.entries.any { it.area == area && level.shows(it.level) }
+        area == SettingsArea.OVERVIEW || area.groupsMediaSources() ||
+            SettingsCategory.entries.any { it.area == area && level.shows(it.level) }
     }
+
+/** Pages the overview lists after the set-up sources, in this order; each also stays in its own area. */
+internal val settingsOverviewPages = listOf(
+    SettingsCategory.WAKE, SettingsCategory.WIREGUARD, SettingsCategory.COMPANION, SettingsCategory.STORAGE,
+    SettingsCategory.BACKUP, SettingsCategory.NOTIFICATIONS, SettingsCategory.ABOUT,
+)
+
+/** True when [area]'s index lists [category]: its own area, or the overview for sources and state pages. */
+internal fun SettingsCategory.listedIn(area: SettingsArea): Boolean =
+    this.area == area || (area == SettingsArea.OVERVIEW && (isMediaSource() || this in settingsOverviewPages))
+
+/** Order of the overview: sources first (declaration order), then [settingsOverviewPages]. */
+internal fun settingsOverviewOrder(category: SettingsCategory): Int =
+    settingsOverviewPages.indexOf(category).let { if (it >= 0) SettingsCategory.entries.size + it else category.ordinal }
 
 /** Declaration order is the display order within each area. */
 internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, val hintRes: Int) {
