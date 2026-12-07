@@ -1809,6 +1809,12 @@ fun SettingsScreen(
                             item { AboutMoonlightLogoCard() }
                         }
                     }
+                    // Rows above the chosen level: say so at the end of the page, so nothing seems missing.
+                    selectedCategory.hiddenRowsLevel(rowLevel)?.let { more ->
+                        item(key = "level:more-rows") {
+                            com.ambient.tv.ui.common.SettingsHint(stringResource(R.string.settings_level_more_rows, stringResource(more.labelRes)))
+                        }
+                    }
                 }
                   }
                 if (listOverflow) {

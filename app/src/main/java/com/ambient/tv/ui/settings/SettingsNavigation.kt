@@ -270,6 +270,21 @@ typealias SettingsExitGuard = (action: () -> Unit) -> Unit
 
 
 /** Semantic destinations survive inserted section headings and conditional settings. */
+/** The lowest level that shows rows this page hides at [level]; null when the page is complete. */
+internal fun SettingsCategory.hiddenRowsLevel(level: com.ambient.tv.ui.common.SettingsLevel): com.ambient.tv.ui.common.SettingsLevel? {
+    val prefix = when (this) {
+        SettingsCategory.NEXT_UP -> "next-up:"
+        SettingsCategory.SEEK -> "seek:"
+        SettingsCategory.AUDIO -> "audio:"
+        SettingsCategory.LIVE_TV -> "live-tv:"
+        else -> null
+    }
+    val rows = if (this == SettingsCategory.PLAYBACK) {
+        com.ambient.tv.ui.common.playbackLeveledRows.map { com.ambient.tv.ui.common.playbackRowLevel(it) }
+    } else com.ambient.tv.ui.common.settingRowLevels.filterKeys { prefix != null && it.startsWith(prefix) }.values
+    return rows.filterNot { level.shows(it) }.minOrNull()
+}
+
 /** The level a search hit needs: the page's, or the higher level of the row the query points at. */
 internal fun settingsSearchLevel(category: SettingsCategory, query: String): com.ambient.tv.ui.common.SettingsLevel {
     val row = when (settingsSearchTargetKey(category, query)) {

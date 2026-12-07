@@ -74,4 +74,14 @@ class SettingsLevelTest {
         assertEquals(SettingsLevel.SIMPLE, settingsSearchLevel(SettingsCategory.PLAYBACK, "zurück"))
         assertEquals(SettingsLevel.EXPERT, settingsSearchLevel(SettingsCategory.ADVANCED, "anything"))
     }
+
+    @Test
+    fun pageNamesTheNextLevelWhileRowsAreHidden() {
+        assertEquals(SettingsLevel.ADVANCED, SettingsCategory.PLAYBACK.hiddenRowsLevel(SettingsLevel.SIMPLE))
+        assertEquals(SettingsLevel.EXPERT, SettingsCategory.PLAYBACK.hiddenRowsLevel(SettingsLevel.ADVANCED))
+        assertEquals(SettingsLevel.ADVANCED, SettingsCategory.AUDIO.hiddenRowsLevel(SettingsLevel.SIMPLE))
+        assertEquals(null, SettingsCategory.AUDIO.hiddenRowsLevel(SettingsLevel.ADVANCED))
+        assertEquals(null, SettingsCategory.LANGUAGE.hiddenRowsLevel(SettingsLevel.SIMPLE))
+        SettingsCategory.entries.forEach { assertEquals(it.name, null, it.hiddenRowsLevel(SettingsLevel.EXPERT)) }
+    }
 }
