@@ -1926,8 +1926,6 @@
     <string name="player_stream_mode">Modo de transmisión</string>
     <string name="player_stretch">Estirar</string>
     <string name="player_subtitles_off">Subtítulos desactivados</string>
-    <string name="player_svp_ready">Suavizado de movimiento activo</string>
-    <string name="player_svp_warmup">Preparando el suavizado de movimiento…</string>
     <string name="player_tech_badges">Barra de reproductor y códec</string>
     <string name="player_teletext">Teletexto</string>
     <string name="player_teletext_erase">Borrar dígito</string>

@@ -70,4 +70,5 @@
     <string name="performance_osd_title">效能疊加資訊</string>
     <string name="performance_osd_top_left">左上</string>
     <string name="performance_osd_top_right">右上</string>
+    <string name="performance_show_now">立即顯示</string>
 </resources>

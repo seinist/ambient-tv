@@ -14,7 +14,6 @@
     <string name="network_action_check">Periksa lagi</string>
     <string name="network_action_check_all">Periksa semua</string>
     <string name="network_action_server_settings">Pengaturan server</string>
-    <string name="network_action_settings">Pengaturan jaringan</string>
     <string name="network_detail_address">Alamat: %1$s</string>
     <string name="network_detail_mac">MAC: %1$s</string>
     <string name="network_detail_route_direct">Rute: langsung</string>
@@ -25,8 +24,6 @@
     <string name="network_internet_missing">Tidak ada internet · YouTube, radio, dan cuaca dijeda</string>
     <string name="network_internet_ok">Internet dapat dijangkau</string>
     <string name="network_panel_title">Jaringan</string>
-    <string name="network_section_connection">Koneksi</string>
-    <string name="network_section_internet">Layanan internet</string>
     <string name="network_section_servers">Server</string>
     <string name="network_server_asleep">Tidur</string>
     <string name="network_server_checking">Memeriksa …</string>

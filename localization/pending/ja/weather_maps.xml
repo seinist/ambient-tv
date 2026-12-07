@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_maps_access_denied">プロバイダーがこのマップへのアクセスを許可していません。天気の設定で別のプロバイダーを選択するか、しばらくしてからもう一度お試しください。</string>
+    <string name="weather_maps_base_missing">ベースマップを利用できません。天気画像は引き続き表示されます。</string>
+    <string name="weather_maps_choose_hint">天気の設定でこのマップのプロバイダーを選択してください。ここには選択したプロバイダーのみが表示されます。</string>
+    <string name="weather_maps_choose_provider">マッププロバイダー</string>
+    <string name="weather_maps_coverage_missing">レーダーの観測範囲を確認できませんでした。空白の領域が必ずしも晴天を意味するわけではありません。</string>
+    <string name="weather_maps_daily_time">日次画像：%1$s（UTC）</string>
+    <string name="weather_maps_dwd_description">DWD レーダー反射強度 · ドイツと周辺地域 · 5 分ごとの画像。観測範囲に欠落がある場合があります。</string>
+    <string name="weather_maps_eumetsat_description">全球の静止衛星赤外合成画像 · 3 時間ごとの画像。極地や衛星の端に欠落がある場合があります。</string>
+    <string name="weather_maps_frame_time">画像：%1$s</string>
+    <string name="weather_maps_full_legend">プロバイダーの色の凡例</string>
+    <string name="weather_maps_image_description">%2$s 付近の %1$s 天気マップ。表示範囲内にある場合、マーカーは保存した地点を示します。</string>
+    <string name="weather_maps_legend_samples">レーダー反射強度（dBZ）· 主な色の値</string>
+    <string name="weather_maps_loading">マップを読み込み中…</string>
+    <string name="weather_maps_nasa_description">NOAA-20 可視光の日次モザイク（UTC）。日次の衛星画像には、夜間を含め欠落がある場合があります。</string>
+    <string name="weather_maps_network_disabled">天気が無効になっています。マップを読み込むには設定で天気を有効にしてください。</string>
+    <string name="weather_maps_next">後へ</string>
+    <string name="weather_maps_no_coverage">このプロバイダーにはこのマップ領域のデータがありません。マップを移動するか、天気の設定で別のプロバイダーを選択してください。</string>
+    <string name="weather_maps_offline">インターネットに接続されていません。保存済みの画像は元の時刻のまま表示されます。新しい画像を読み込むには、再接続して更新してください。</string>
+    <string name="weather_maps_pause">一時停止</string>
+    <string name="weather_maps_play">再生</string>
+    <string name="weather_maps_previous">前へ</string>
+    <string name="weather_maps_rainviewer_description">過去のレーダー · 最大 2 時間。暗い領域はレーダーの観測範囲外です。観測範囲マスクは障害の反映が遅れる場合があります。</string>
+    <string name="weather_maps_rate_limited">プロバイダーから待機を求められました。保存済みの画像は引き続き利用できます。しばらくしてからもう一度お試しいただくか、天気の設定で別のプロバイダーを選択してください。</string>
+    <string name="weather_maps_retry">更新</string>
+    <string name="weather_maps_stored">保存済み / 古いデータ</string>
+    <string name="weather_maps_unavailable">選択したプロバイダーは現在利用できません。保存済みの画像は引き続き表示されます。もう一度お試しいただくか、天気の設定で別のプロバイダーを選択してください。</string>
+    <string name="weather_maps_width">マップの幅：中心で約 %1$d km</string>
+    <string name="weather_maps_zoom_in">拡大</string>
+    <string name="weather_maps_zoom_out">縮小</string>
+    <string name="weather_player_eumetsat_product">赤外衛星画像</string>
+    <string name="weather_player_frame_counter">画像 %1$d/%2$d</string>
+    <string name="weather_player_frame_error">このマップ画像を読み込みまたはデコードできませんでした。もう一度お試しください。</string>
+    <string name="weather_player_fullscreen">天気プレーヤーを開く</string>
+    <string name="weather_player_info">情報</string>
+    <string name="weather_player_manifest">マップのタイムラインを更新：%1$s</string>
+    <string name="weather_player_nasa_product">可視衛星画像 · NOAA-20 VIIRS</string>
+    <string name="weather_player_product">プロダクト：%1$s</string>
+    <string name="weather_player_radar_product">降水レーダー / 反射強度</string>
+    <string name="weather_player_repeat">リピート</string>
+    <string name="weather_player_zoom">ズームレベル %1$d</string>
+</resources>

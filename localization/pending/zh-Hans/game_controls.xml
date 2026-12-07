@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_controls_combo">游戏菜单组合键</string>
+    <string name="game_controls_combo_hint">同时按下同一控制器上的这些按键。即使 Android 将主页键保留给主屏幕，此方式也有效。</string>
+    <string name="game_controls_combo_l1_r1">L1 + R1</string>
+    <string name="game_controls_combo_l1_r1_start">L1 + R1 + Start</string>
+    <string name="game_controls_combo_l3_r3">L3 + R3</string>
+    <string name="game_controls_combo_off">关闭</string>
+    <string name="game_controls_combo_start_select">Start + Select</string>
+    <string name="game_controls_companion_mapping_hint">选择一个游戏按键或菜单操作，然后点按手机示意图上的按键。</string>
+    <string name="game_controls_dpad_stick">方向键同时控制左摇杆</string>
+    <string name="game_controls_dpad_stick_hint">适用于使用遥控器或键盘（无摇杆）玩 3D 游戏。</string>
+    <string name="game_controls_explanation">多台设备可以控制同一名玩家。</string>
+    <string name="game_controls_fast_forward">开启/关闭快进</string>
+    <string name="game_controls_listening">请按下此设备上的按键…</string>
+    <string name="game_controls_menu">打开游戏菜单</string>
+    <string name="game_controls_menu_hold">打开游戏菜单（长按）</string>
+    <string name="game_controls_no_devices">未找到控制器、键盘或遥控器。</string>
+    <string name="game_controls_players">玩家</string>
+    <string name="game_controls_port_auto">自动</string>
+    <string name="game_controls_port_off">未分配</string>
+    <string name="game_controls_port_player">玩家 %1$d</string>
+    <string name="game_controls_rewind">倒带（长按）</string>
+    <string name="retro_button_a">A（右）</string>
+    <string name="retro_button_b">B（下）</string>
+    <string name="retro_button_down">方向键下</string>
+    <string name="retro_button_l">L</string>
+    <string name="retro_button_l2">L2</string>
+    <string name="retro_button_l3">L3（按下左摇杆）</string>
+    <string name="retro_button_left">方向键左</string>
+    <string name="retro_button_r">R</string>
+    <string name="retro_button_r2">R2</string>
+    <string name="retro_button_r3">R3（按下右摇杆）</string>
+    <string name="retro_button_right">方向键右</string>
+    <string name="retro_button_select">Select</string>
+    <string name="retro_button_start">Start</string>
+    <string name="retro_button_up">方向键上</string>
+    <string name="retro_button_x">X（上）</string>
+    <string name="retro_button_y">Y（左）</string>
+    <string name="retro_kind_companion">手机控制器</string>
+    <string name="retro_kind_gamepad">控制器</string>
+    <string name="retro_kind_keyboard">键盘</string>
+    <string name="retro_kind_remote">遥控器</string>
+</resources>

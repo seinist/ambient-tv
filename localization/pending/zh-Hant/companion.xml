@@ -70,4 +70,20 @@
     <string name="companion_share_unsupported">請只分享一個 YouTube 連結或直接的 HTTP(S) 媒體連結，例如 MP4、M3U8、MP3 或 FLAC。不支援網頁和本機檔案。</string>
     <string name="companion_start_timeout">播放未能及時開始。</string>
     <string name="companion_switch_server_confirm">切換並播放</string>
+    <string name="companion_switch_server_message">手機想播放來自 %1$s 的標題，但它不是此電視目前使用的伺服器。</string>
+    <string name="companion_switch_server_title">要切換伺服器嗎？</string>
+    <string name="companion_target_removed">此電視目標已不再配對。請重新配對。</string>
+    <string name="companion_this_phone">輸出：這支手機</string>
+    <string name="companion_unavailable">無法使用區域網路。請檢查網路權限與 Wi-Fi 或乙太網路。</string>
+    <string name="companion_unpair">取消配對</string>
+    <string name="companion_unpair_confirm_body">之後必須重新配對此裝置。</string>
+    <string name="companion_unpair_confirm_title">要取消與 %1$s 的配對嗎？</string>
+    <string name="companion_unreachable_notice">無法連線至 %1$s。請開啟裝置並開啟 Ambient TV，或在連線設定中設定 Wake-on-LAN/VPN。</string>
+    <string name="sync_direction_from_tv">電視 → 手機</string>
+    <string name="sync_no_connectable">無法連線至任何電視。請開啟電視、開啟 Ambient TV 並啟用「允許此電視上的連線」，或在連線設定中設定 Wake-on-LAN/VPN。</string>
+    <string name="sync_reason_connecting">正在等待連線…</string>
+    <string name="sync_reason_no_accounts">請至少選取一個帳戶</string>
+    <string name="sync_reason_no_accounts_found">這支手機上未設定任何帳戶或網路來源。若要傳送設定，請選擇「僅設定」。</string>
+    <string name="sync_reason_pick">請先選擇裝置</string>
+    <string name="sync_tv_no_phone">未連接手機。請在手機上開啟「遙控器」並選擇此電視。</string>
 </resources>

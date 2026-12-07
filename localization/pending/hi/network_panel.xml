@@ -14,7 +14,6 @@
     <string name="network_action_check">फिर से जाँचें</string>
     <string name="network_action_check_all">सभी जाँचें</string>
     <string name="network_action_server_settings">सर्वर सेटिंग्स</string>
-    <string name="network_action_settings">नेटवर्क सेटिंग्स</string>
     <string name="network_detail_address">पता: %1$s</string>
     <string name="network_detail_mac">MAC: %1$s</string>
     <string name="network_detail_route_direct">रूट: सीधा</string>
@@ -25,8 +24,6 @@
     <string name="network_internet_missing">इंटरनेट नहीं · YouTube, रेडियो और मौसम रुके हुए हैं</string>
     <string name="network_internet_ok">इंटरनेट पहुँच योग्य</string>
     <string name="network_panel_title">नेटवर्क</string>
-    <string name="network_section_connection">कनेक्शन</string>
-    <string name="network_section_internet">इंटरनेट सेवाएँ</string>
     <string name="network_section_servers">सर्वर</string>
     <string name="network_server_asleep">स्लीप में</string>
     <string name="network_server_checking">जाँच हो रही है…</string>

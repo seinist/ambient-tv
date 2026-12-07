@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_maps_access_denied">Penyedia tidak mengizinkan akses ke peta ini. Pilih penyedia lain di pengaturan cuaca atau coba lagi nanti.</string>
+    <string name="weather_maps_base_missing">Peta dasar tidak tersedia. Gambar cuaca tetap ditampilkan.</string>
+    <string name="weather_maps_choose_hint">Pilih penyedia untuk peta ini di pengaturan cuaca. Hanya penyedia yang Anda pilih yang ditampilkan di sini.</string>
+    <string name="weather_maps_choose_provider">Penyedia peta</string>
+    <string name="weather_maps_coverage_missing">Cakupan radar tidak dapat diperiksa. Area kosong belum tentu berarti cuaca kering.</string>
+    <string name="weather_maps_daily_time">Gambar harian: %1$s (UTC)</string>
+    <string name="weather_maps_dwd_description">Reflektivitas radar DWD · Jerman dan sekitarnya · gambar per 5 menit. Cakupan dapat memiliki celah.</string>
+    <string name="weather_maps_eumetsat_description">Komposit inframerah geostasioner global · gambar per 3 jam. Area kutub dan tepi satelit dapat memiliki celah.</string>
+    <string name="weather_maps_frame_time">Gambar: %1$s</string>
+    <string name="weather_maps_full_legend">Legenda warna penyedia</string>
+    <string name="weather_maps_image_description">Peta cuaca %1$s di sekitar %2$s. Penanda menunjukkan lokasi tersimpan jika berada dalam tampilan.</string>
+    <string name="weather_maps_legend_samples">Reflektivitas radar (dBZ) · nilai warna terpilih</string>
+    <string name="weather_maps_loading">Memuat peta…</string>
+    <string name="weather_maps_nasa_description">Mozaik harian warna tampak NOAA-20 (UTC). Citra satelit harian dapat memiliki celah, termasuk pada malam hari.</string>
+    <string name="weather_maps_network_disabled">Cuaca dinonaktifkan. Aktifkan cuaca di pengaturan untuk memuat peta.</string>
+    <string name="weather_maps_next">Lebih baru</string>
+    <string name="weather_maps_no_coverage">Penyedia ini tidak memiliki data untuk area peta ini. Geser peta atau pilih penyedia lain di pengaturan cuaca.</string>
+    <string name="weather_maps_offline">Tidak ada koneksi internet. Gambar tersimpan tetap terlihat dengan waktu aslinya. Sambungkan kembali dan segarkan untuk memuat gambar baru.</string>
+    <string name="weather_maps_pause">Jeda</string>
+    <string name="weather_maps_play">Putar</string>
+    <string name="weather_maps_previous">Lebih awal</string>
+    <string name="weather_maps_rainviewer_description">Radar sebelumnya · hingga 2 jam. Area gelap tidak memiliki cakupan radar; masker cakupan mungkin tertinggal saat terjadi gangguan.</string>
+    <string name="weather_maps_rate_limited">Penyedia meminta kami untuk menunggu. Gambar tersimpan tetap tersedia; coba lagi nanti atau pilih penyedia lain di pengaturan cuaca.</string>
+    <string name="weather_maps_retry">Segarkan</string>
+    <string name="weather_maps_stored">Data tersimpan / lama</string>
+    <string name="weather_maps_unavailable">Penyedia yang dipilih saat ini tidak tersedia. Gambar tersimpan tetap terlihat. Coba lagi atau pilih penyedia lain di pengaturan cuaca.</string>
+    <string name="weather_maps_width">Lebar peta: sekitar %1$d km di bagian tengah</string>
+    <string name="weather_maps_zoom_in">Perbesar</string>
+    <string name="weather_maps_zoom_out">Perkecil</string>
+    <string name="weather_player_eumetsat_product">Citra satelit inframerah</string>
+    <string name="weather_player_frame_counter">Gambar %1$d dari %2$d</string>
+    <string name="weather_player_frame_error">Gambar peta ini tidak dapat dimuat atau didekode. Coba lagi.</string>
+    <string name="weather_player_fullscreen">Buka pemutar cuaca</string>
+    <string name="weather_player_info">Informasi</string>
+    <string name="weather_player_manifest">Linimasa peta diperbarui: %1$s</string>
+    <string name="weather_player_nasa_product">Citra satelit tampak · NOAA-20 VIIRS</string>
+    <string name="weather_player_product">Produk: %1$s</string>
+    <string name="weather_player_radar_product">Radar curah hujan / reflektivitas</string>
+    <string name="weather_player_repeat">Ulangi</string>
+    <string name="weather_player_zoom">Tingkat zoom %1$d</string>
+</resources>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_abort">取消</string>
+    <string name="companion_accounts_only">仅账户</string>
+    <string name="companion_accounts_settings">账户 + 设置</string>
+    <string name="companion_add_accounts">添加账户</string>
+    <string name="companion_backup_applied">已应用设置：%1$s</string>
+    <string name="companion_backup_declined">设置传输被拒绝或已过期：%1$s</string>
+    <string name="companion_backup_failed">设置传输失败。请检查备份、连接和已保存的更改。</string>
+    <string name="companion_backup_received">已收到来自 %1$s 的设置，需要在接收设备上确认</string>
+    <string name="companion_backup_restored">已恢复本地恢复副本。</string>
+    <string name="companion_backup_sent">已传输到 %1$s，正在等待接收设备确认</string>
+    <string name="companion_backup_wait">导入前请停止播放并保存待处理的设置，然后再次确认。</string>
+    <string name="companion_choose_backup">选择备份文件</string>
+    <string name="companion_control_active">遥控：%1$s</string>
+    <string name="companion_control_failed">无法输入。请检查电视上的焦点输入框、待处理的确认或其他正在控制的设备。</string>
+    <string name="companion_control_started">已开始遥控：%1$s</string>
+    <string name="companion_control_stopped">已结束遥控：%1$s</string>
+    <string name="companion_control_unavailable">未获得控制权。当前控制方：%1$s</string>
+    <string name="companion_credentials_preserved">不含凭据。设备上现有的凭据会保留；新账户可能需要登录。</string>
+    <string name="companion_credentials_received">包含已批准的凭据。相同账户缺失的凭据会在接收设备上保留。</string>
+    <string name="companion_current_settings">当前已保存的设置</string>
+    <string name="companion_delete_character">删除字符</string>
+    <string name="companion_end_control">结束控制</string>
+    <string name="companion_enter">确认</string>
+    <string name="companion_import_cancelled">已拒绝或已过期。未导入任何内容。</string>
+    <string name="companion_import_counts">%1$d 个媒体服务器账户 · %2$d 个网络/DLNA 来源\nSpotify 和 YouTube 登录仅保留在各自设备上。</string>
+    <string name="companion_import_done">已在接收设备上应用。</string>
+    <string name="companion_import_safety">此设备上的其他账户会保留。请先停止播放并保存待处理的编辑，然后在接收设备上确认。</string>
+    <string name="companion_import_sender">来自 %1$s</string>
+    <string name="companion_import_title">已收到设置</string>
+    <string name="companion_include_credentials">包含密码和密钥</string>
+    <string name="companion_include_hardware">同时覆盖显示、音频和设备设置</string>
+    <string name="companion_insert_text">插入文本</string>
+    <string name="companion_overwrite">覆盖</string>
+    <string name="companion_overwrite_accounts">覆盖现有账户</string>
+    <string name="companion_overwrite_question">要覆盖现有设置吗？</string>
+    <string name="companion_remote_control">遥控</string>
+    <string name="companion_remote_target">正在控制：%1$s</string>
+    <string name="companion_restore_action">恢复</string>
+    <string name="companion_restore_backup">恢复之前的电视设置</string>
+    <string name="companion_restore_hint">恢复上次远程导入之前的设置和凭据。当前更改将被替换。配对会保留。</string>
+    <string name="companion_selected_backup">已选择的备份文件</string>
+    <string name="companion_take_control">请求控制</string>
+    <string name="companion_transfer_running">正在安全传输…</string>
+    <string name="companion_type_text">输入到电视焦点输入框的文本</string>
+</resources>

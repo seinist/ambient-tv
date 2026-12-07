@@ -14,7 +14,6 @@
     <string name="network_action_check">Проверить снова</string>
     <string name="network_action_check_all">Проверить все</string>
     <string name="network_action_server_settings">Настройки сервера</string>
-    <string name="network_action_settings">Настройки сети</string>
     <string name="network_detail_address">Адрес: %1$s</string>
     <string name="network_detail_mac">MAC: %1$s</string>
     <string name="network_detail_route_direct">Маршрут: напрямую</string>
@@ -25,8 +24,6 @@
     <string name="network_internet_missing">Нет интернета · YouTube, радио и погода приостановлены</string>
     <string name="network_internet_ok">Интернет доступен</string>
     <string name="network_panel_title">Сеть</string>
-    <string name="network_section_connection">Подключение</string>
-    <string name="network_section_internet">Интернет-сервисы</string>
     <string name="network_section_servers">Серверы</string>
     <string name="network_server_asleep">Спит</string>
     <string name="network_server_checking">Проверка…</string>

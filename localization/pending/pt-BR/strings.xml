@@ -2136,8 +2136,6 @@
     <string name="player_stream_mode">Modo de transmissão</string>
     <string name="player_stretch">Esticar</string>
     <string name="player_subtitles_off">Legendas desativadas</string>
-    <string name="player_svp_ready">Suavização de movimento ativa</string>
-    <string name="player_svp_warmup">Preparando a suavização de movimento…</string>
     <string name="player_tech_badges">Faixa de player e codec</string>
     <string name="player_teletext">Teletexto</string>
     <string name="player_teletext_erase">Apagar dígito</string>

@@ -14,7 +14,6 @@
     <string name="network_action_check">重新檢查</string>
     <string name="network_action_check_all">全部檢查</string>
     <string name="network_action_server_settings">伺服器設定</string>
-    <string name="network_action_settings">網路設定</string>
     <string name="network_detail_address">位址：%1$s</string>
     <string name="network_detail_mac">MAC：%1$s</string>
     <string name="network_detail_route_direct">路由：直接</string>
@@ -25,8 +24,6 @@
     <string name="network_internet_missing">沒有網際網路 · YouTube、廣播和天氣暫停</string>
     <string name="network_internet_ok">網際網路可連線</string>
     <string name="network_panel_title">網路</string>
-    <string name="network_section_connection">連線</string>
-    <string name="network_section_internet">網際網路服務</string>
     <string name="network_section_servers">伺服器</string>
     <string name="network_server_asleep">休眠中</string>
     <string name="network_server_checking">正在檢查…</string>

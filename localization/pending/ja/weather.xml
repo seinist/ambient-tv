@@ -70,4 +70,14 @@
     <string name="weather_temperature">気温</string>
     <string name="weather_thunderstorm">雷雨</string>
     <string name="weather_thunderstorm_hail">雷雨（ひょうを伴う）</string>
+    <string name="weather_title">天気</string>
+    <string name="weather_today">今日</string>
+    <string name="weather_tomorrow">明日</string>
+    <string name="weather_unavailable">現在、天気情報を利用できません</string>
+    <string name="weather_unavailable_hint">後でもう一度お試しいただくか、天気の設定で別の地域を選択してください。</string>
+    <string name="weather_units">単位</string>
+    <string name="weather_unknown">天気の説明はありません</string>
+    <string name="weather_updated">更新：%1$s</string>
+    <string name="weather_uv_index">UV 指数</string>
+    <string name="weather_wind">風</string>
 </resources>

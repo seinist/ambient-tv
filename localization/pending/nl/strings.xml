@@ -2066,8 +2066,6 @@
     <string name="player_stream_mode">Streammodus</string>
     <string name="player_stretch">Uitrekken</string>
     <string name="player_subtitles_off">Ondertiteling uit</string>
-    <string name="player_svp_ready">Bewegingsvervloeiing actief</string>
-    <string name="player_svp_warmup">Bewegingsvervloeiing voorbereiden…</string>
     <string name="player_tech_badges">Balk met speler en codec</string>
     <string name="player_teletext">Teletekst</string>
     <string name="player_teletext_erase">Cijfer wissen</string>

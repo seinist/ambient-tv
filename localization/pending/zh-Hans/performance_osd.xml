@@ -70,4 +70,5 @@
     <string name="performance_osd_title">性能叠加层</string>
     <string name="performance_osd_top_left">左上</string>
     <string name="performance_osd_top_right">右上</string>
+    <string name="performance_show_now">立即显示</string>
 </resources>

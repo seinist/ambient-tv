@@ -70,4 +70,14 @@
     <string name="weather_temperature">温度</string>
     <string name="weather_thunderstorm">雷暴</string>
     <string name="weather_thunderstorm_hail">雷暴伴有冰雹</string>
+    <string name="weather_title">天气</string>
+    <string name="weather_today">今天</string>
+    <string name="weather_tomorrow">明天</string>
+    <string name="weather_unavailable">天气信息暂不可用</string>
+    <string name="weather_unavailable_hint">请稍后重试，或在天气设置中选择其他地点。</string>
+    <string name="weather_units">单位</string>
+    <string name="weather_unknown">无天气描述</string>
+    <string name="weather_updated">更新时间：%1$s</string>
+    <string name="weather_uv_index">紫外线指数</string>
+    <string name="weather_wind">风</string>
 </resources>

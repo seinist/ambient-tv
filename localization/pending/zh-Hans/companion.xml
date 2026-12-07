@@ -70,4 +70,20 @@
     <string name="companion_share_unsupported">请仅分享一个 YouTube 链接或直接的 HTTP(S) 媒体链接，例如 MP4、M3U8、MP3 或 FLAC。不支持网页和本地文件。</string>
     <string name="companion_start_timeout">播放未能及时开始。</string>
     <string name="companion_switch_server_confirm">切换并播放</string>
+    <string name="companion_switch_server_message">手机要播放来自 %1$s 的标题，但它不是此电视上的当前服务器。</string>
+    <string name="companion_switch_server_title">切换服务器？</string>
+    <string name="companion_target_removed">此电视目标已不再配对。请重新配对。</string>
+    <string name="companion_this_phone">输出：此手机</string>
+    <string name="companion_unavailable">本地网络不可用。请检查网络权限以及 Wi-Fi 或以太网。</string>
+    <string name="companion_unpair">取消配对</string>
+    <string name="companion_unpair_confirm_body">之后需要重新配对该设备。</string>
+    <string name="companion_unpair_confirm_title">取消与 %1$s 的配对？</string>
+    <string name="companion_unreachable_notice">无法连接 %1$s。请将其开机并打开 Ambient TV，或在连接设置中设置 Wake-on-LAN/VPN。</string>
+    <string name="sync_direction_from_tv">电视 → 手机</string>
+    <string name="sync_no_connectable">无法连接任何电视。请打开电视和 Ambient TV，并启用“允许连接此电视”，或在连接设置中设置 Wake-on-LAN/VPN。</string>
+    <string name="sync_reason_connecting">正在等待连接…</string>
+    <string name="sync_reason_no_accounts">请至少选择一个账户</string>
+    <string name="sync_reason_no_accounts_found">此手机上尚未设置任何账户或网络来源。如需发送设置，请选择“仅设置”。</string>
+    <string name="sync_reason_pick">请先选择设备</string>
+    <string name="sync_tv_no_phone">未连接手机。请在手机上打开“遥控器”并选择此电视。</string>
 </resources>

@@ -2066,8 +2066,6 @@
     <string name="player_stream_mode">Mode de flux</string>
     <string name="player_stretch">Étirer</string>
     <string name="player_subtitles_off">Sous-titres désactivés</string>
-    <string name="player_svp_ready">Fluidification des mouvements active</string>
-    <string name="player_svp_warmup">Préparation de la fluidification des mouvements…</string>
     <string name="player_tech_badges">Bandeau lecteur et codec</string>
     <string name="player_teletext">Télétexte</string>
     <string name="player_teletext_erase">Effacer le chiffre</string>

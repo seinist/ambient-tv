@@ -14,7 +14,6 @@
     <string name="network_action_check">重新检查</string>
     <string name="network_action_check_all">全部检查</string>
     <string name="network_action_server_settings">服务器设置</string>
-    <string name="network_action_settings">网络设置</string>
     <string name="network_detail_address">地址：%1$s</string>
     <string name="network_detail_mac">MAC：%1$s</string>
     <string name="network_detail_route_direct">路由：直连</string>
@@ -25,8 +24,6 @@
     <string name="network_internet_missing">无互联网 · YouTube、电台和天气已暂停</string>
     <string name="network_internet_ok">互联网可访问</string>
     <string name="network_panel_title">网络</string>
-    <string name="network_section_connection">连接</string>
-    <string name="network_section_internet">互联网服务</string>
     <string name="network_section_servers">服务器</string>
     <string name="network_server_asleep">休眠中</string>
     <string name="network_server_checking">正在检查…</string>
@@ -70,4 +67,18 @@
     <string name="settings_network_icon_issues">仅在出现问题时</string>
     <string name="settings_network_icon_off">关闭</string>
     <string name="settings_server_name">名称</string>
+    <string name="settings_server_name_hint">留空：使用媒体服务器报告的名称。</string>
+    <string name="settings_server_vpn">通过 VPN 访问</string>
+    <string name="settings_server_wait_default">默认（%1$d 秒）</string>
+    <string name="settings_server_wait_hint">应用唤醒此服务器后等待它的时长。在此期间会重复发送唤醒数据包。</string>
+    <string name="settings_server_wake_manual">仅手动</string>
+    <string name="settings_server_wake_needs_mac">请先输入 MAC 地址。</string>
+    <string name="settings_server_wake_open">当我打开其中的内容时</string>
+    <string name="settings_server_wake_rule">唤醒</string>
+    <string name="settings_server_wake_rule_hint">适用于此服务器上的所有服务。由一个服务发起的唤醒由所有服务共享。</string>
+    <string name="settings_server_wake_start">应用启动时</string>
+    <string name="settings_wol_wait">唤醒时最长等待时间</string>
+    <string name="settings_wol_wait_all">唤醒时默认等待时间</string>
+    <string name="settings_wol_wait_hint">应用等待已唤醒服务器的时长。在此期间会重复发送唤醒数据包。</string>
+    <string name="settings_wol_wait_value">%1$d 秒</string>
 </resources>

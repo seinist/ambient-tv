@@ -70,4 +70,5 @@
     <string name="notice_waking">正在透過 Wake-on-LAN 喚醒伺服器…</string>
     <string name="notice_watched">已標示為已觀看</string>
     <string name="notice_watched_not_saved">無法在伺服器上標示為已觀看</string>
+    <string name="wg_test_ok">WireGuard 測試成功：伺服器已回應交握</string>
 </resources>

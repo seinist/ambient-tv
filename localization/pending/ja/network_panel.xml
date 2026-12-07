@@ -14,7 +14,6 @@
     <string name="network_action_check">再確認</string>
     <string name="network_action_check_all">すべて確認</string>
     <string name="network_action_server_settings">サーバー設定</string>
-    <string name="network_action_settings">ネットワーク設定</string>
     <string name="network_detail_address">アドレス：%1$s</string>
     <string name="network_detail_mac">MAC：%1$s</string>
     <string name="network_detail_route_direct">経路：直接</string>
@@ -25,8 +24,6 @@
     <string name="network_internet_missing">インターネットなし · YouTube、ラジオ、天気は一時停止中</string>
     <string name="network_internet_ok">インターネットに接続できます</string>
     <string name="network_panel_title">ネットワーク</string>
-    <string name="network_section_connection">接続</string>
-    <string name="network_section_internet">インターネットサービス</string>
     <string name="network_section_servers">サーバー</string>
     <string name="network_server_asleep">スリープ中</string>
     <string name="network_server_checking">確認中…</string>

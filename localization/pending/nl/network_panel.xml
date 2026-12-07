@@ -14,7 +14,6 @@
     <string name="network_action_check">Opnieuw controleren</string>
     <string name="network_action_check_all">Alles controleren</string>
     <string name="network_action_server_settings">Serverinstellingen</string>
-    <string name="network_action_settings">Netwerkinstellingen</string>
     <string name="network_detail_address">Adres: %1$s</string>
     <string name="network_detail_mac">MAC: %1$s</string>
     <string name="network_detail_route_direct">Route: direct</string>
@@ -25,8 +24,6 @@
     <string name="network_internet_missing">Geen internet · YouTube, radio en weer gepauzeerd</string>
     <string name="network_internet_ok">Internet bereikbaar</string>
     <string name="network_panel_title">Netwerk</string>
-    <string name="network_section_connection">Verbinding</string>
-    <string name="network_section_internet">Internetdiensten</string>
     <string name="network_section_servers">Servers</string>
     <string name="network_server_asleep">Slaapt</string>
     <string name="network_server_checking">Controleren…</string>

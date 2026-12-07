@@ -2066,8 +2066,6 @@
     <string name="player_stream_mode">Modalità stream</string>
     <string name="player_stretch">Allunga</string>
     <string name="player_subtitles_off">Sottotitoli disattivati</string>
-    <string name="player_svp_ready">Fluidificazione del movimento attiva</string>
-    <string name="player_svp_warmup">Preparazione della fluidificazione del movimento…</string>
     <string name="player_tech_badges">Barra lettore e codec</string>
     <string name="player_teletext">Televideo</string>
     <string name="player_teletext_erase">Cancella cifra</string>

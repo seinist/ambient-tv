@@ -1996,8 +1996,6 @@
     <string name="player_stream_mode">Tryb strumienia</string>
     <string name="player_stretch">Rozciągnij</string>
     <string name="player_subtitles_off">Napisy wyłączone</string>
-    <string name="player_svp_ready">Wygładzanie ruchu aktywne</string>
-    <string name="player_svp_warmup">Przygotowywanie wygładzania ruchu…</string>
     <string name="player_tech_badges">Pasek odtwarzacza i kodeków</string>
     <string name="player_teletext">Telegazeta</string>
     <string name="player_teletext_erase">Usuń cyfrę</string>

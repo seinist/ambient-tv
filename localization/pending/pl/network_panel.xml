@@ -14,7 +14,6 @@
     <string name="network_action_check">Sprawdź ponownie</string>
     <string name="network_action_check_all">Sprawdź wszystko</string>
     <string name="network_action_server_settings">Ustawienia serwera</string>
-    <string name="network_action_settings">Ustawienia sieci</string>
     <string name="network_detail_address">Adres: %1$s</string>
     <string name="network_detail_mac">MAC: %1$s</string>
     <string name="network_detail_route_direct">Trasa: bezpośrednia</string>
@@ -25,8 +24,6 @@
     <string name="network_internet_missing">Brak internetu · YouTube, radio i pogoda wstrzymane</string>
     <string name="network_internet_ok">Internet osiągalny</string>
     <string name="network_panel_title">Sieć</string>
-    <string name="network_section_connection">Połączenie</string>
-    <string name="network_section_internet">Usługi internetowe</string>
     <string name="network_section_servers">Serwery</string>
     <string name="network_server_asleep">Uśpiony</string>
     <string name="network_server_checking">Sprawdzanie…</string>

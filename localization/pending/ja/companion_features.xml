@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_abort">キャンセル</string>
+    <string name="companion_accounts_only">アカウントのみ</string>
+    <string name="companion_accounts_settings">アカウントと設定</string>
+    <string name="companion_add_accounts">アカウントを追加</string>
+    <string name="companion_backup_applied">設定を適用しました：%1$s</string>
+    <string name="companion_backup_declined">設定の転送が拒否されたか、期限切れになりました：%1$s</string>
+    <string name="companion_backup_failed">設定を転送できませんでした。バックアップ、接続、保存した変更を確認してください。</string>
+    <string name="companion_backup_received">%1$s から設定を受信しました。受信側の端末で確認が必要です</string>
+    <string name="companion_backup_restored">ローカルの復元用コピーを復元しました。</string>
+    <string name="companion_backup_sent">%1$s に転送しました。受信側の端末での確認を待っています</string>
+    <string name="companion_backup_wait">インポートする前に再生を停止し、未保存の設定を保存してください。その後、もう一度確認してください。</string>
+    <string name="companion_choose_backup">バックアップファイルを選択</string>
+    <string name="companion_control_active">リモート操作：%1$s</string>
+    <string name="companion_control_failed">入力できません。テレビでフォーカスされている入力欄、確認待ちの操作、または他の操作中の端末を確認してください。</string>
+    <string name="companion_control_started">リモート操作を開始しました：%1$s</string>
+    <string name="companion_control_stopped">リモート操作を終了しました：%1$s</string>
+    <string name="companion_control_unavailable">操作権限が付与されていません。現在の送信元：%1$s</string>
+    <string name="companion_credentials_preserved">認証情報は含まれません。端末の既存の認証情報は保持されます。新しいアカウントではログインが必要になる場合があります。</string>
+    <string name="companion_credentials_received">承認された認証情報を含みます。同じアカウントで不足している認証情報は、受信側の端末で保持されます。</string>
+    <string name="companion_current_settings">現在保存されている設定</string>
+    <string name="companion_delete_character">1 文字削除</string>
+    <string name="companion_end_control">操作を終了</string>
+    <string name="companion_enter">決定</string>
+    <string name="companion_import_cancelled">拒否されたか、期限切れになりました。何もインポートされていません。</string>
+    <string name="companion_import_counts">メディアサーバーアカウント %1$d 件 · ネットワーク/DLNA ソース %2$d 件\nSpotify と YouTube のログインは端末内にのみ保持されます。</string>
+    <string name="companion_import_done">受信側の端末で適用しました。</string>
+    <string name="companion_import_safety">この端末の他のアカウントは保持されます。先に再生を停止し、未保存の編集内容を保存してください。受信側の端末で確認してください。</string>
+    <string name="companion_import_sender">送信元：%1$s</string>
+    <string name="companion_import_title">設定を受信しました</string>
+    <string name="companion_include_credentials">パスワードとキーを含める</string>
+    <string name="companion_include_hardware">表示、音声、端末の設定も上書きする</string>
+    <string name="companion_insert_text">テキストを挿入</string>
+    <string name="companion_overwrite">上書き</string>
+    <string name="companion_overwrite_accounts">既存のアカウントを上書き</string>
+    <string name="companion_overwrite_question">既存の設定を上書きしますか？</string>
+    <string name="companion_remote_control">リモート操作</string>
+    <string name="companion_remote_target">操作中：%1$s</string>
+    <string name="companion_restore_action">復元</string>
+    <string name="companion_restore_backup">以前のテレビ設定を復元</string>
+    <string name="companion_restore_hint">最後のリモートインポート前の設定と認証情報を復元します。現在の変更は置き換えられます。ペアリングは保持されます。</string>
+    <string name="companion_selected_backup">選択したバックアップファイル</string>
+    <string name="companion_take_control">操作をリクエスト</string>
+    <string name="companion_transfer_running">安全に転送しています…</string>
+    <string name="companion_type_text">テレビでフォーカスされている入力欄へのテキスト</string>
+</resources>

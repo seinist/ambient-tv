@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_mpv_hdr_passthrough">HDR では、シャープ化、デバンド、一部のスケーラーが適用されます。</string>
+    <string name="player_output_hdr_direct">HDR はテレビに直接出力されます。フィルターはオフです。</string>
+    <string name="player_output_hdr_gpu_active">HDR 画像処理が有効です。テレビの HDR モードを確認してください。</string>
+    <string name="player_output_hdr_gpu_checking">テレビはまだ HDR に切り替わっていません。</string>
+    <string name="player_output_hdr_gpu_display_not_switched">HDR は GPU 画像処理なしで出力されます。</string>
+    <string name="player_output_hdr_gpu_display_switched">GPU による HDR が有効です。</string>
+    <string name="player_output_hdr_gpu_display_waiting">テレビはまだ HDR に切り替わっていません。</string>
+    <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision は常にテレビに直接出力されます。</string>
+    <string name="player_output_hdr_gpu_no_effects">該当するフィルターがない場合、HDR はテレビに直接出力されます。</string>
+    <string name="player_output_hdr_gpu_not_confirmed">HDR は GPU 画像処理なしで出力されます。</string>
+    <string name="player_output_hdr_gpu_not_hdr10">この動画は HDR10 ではないため、通常どおり再生されます。</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">HDR は GPU 画像処理なしで出力されます。</string>
+    <string name="player_output_hdr_gpu_output_direct">HDR の直接出力が選択されています。</string>
+    <string name="player_output_hdr_gpu_overload">HDR は GPU 画像処理なしで出力されます。</string>
+    <string name="player_output_hdr_gpu_reduced">省電力モードでは、HDR はテレビに直接出力されます。</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">HDR は GPU 画像処理なしで出力されます。</string>
+    <string name="player_output_hdr_gpu_swapchain">HDR は GPU 画像処理なしで出力されます。</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">HDR は GPU 画像処理なしで出力されます。</string>
+    <string name="player_output_restart">切り替えると動画が一時的に再起動します。</string>
+    <string name="player_output_restart_live">切り替えるとチャンネルが一時的に再起動します。</string>
+    <string name="settings_mpv_hdr_gpu">GPU による HDR</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">フィルターを選択すると HDR は GPU で処理されます。直接出力では画像フィルターなしで HDR を送信します。</string>
+    <string name="settings_mpv_hdr_gpu_hint">HDR を GPU で処理し、画像フィルターを有効なままにします。オフ：HDR を直接出力します。</string>
+    <string name="settings_mpv_zero_copy_locked">以前の再生で Zero-Copy が失敗したため、該当する動画では一時的に無効になっています。</string>
+    <string name="settings_mpv_zero_copy_reset">ロックを解除</string>
+    <string name="settings_mpv_zero_copy_reset_done">次回の再生時に Zero-Copy を再試行します。</string>
+</resources>

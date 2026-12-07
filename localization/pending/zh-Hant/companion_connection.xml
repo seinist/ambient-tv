@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connection_address">遠端網路中電視的 IPv4 位址</string>
+    <string name="companion_connection_broadcast">廣播 IPv4 位址（留空：自動）</string>
+    <string name="companion_connection_detected_mac">重新載入已儲存的 MAC 位址</string>
+    <string name="companion_connection_failed">%1$s 的連線設定或測試失敗</string>
+    <string name="companion_connection_invalid">請檢查私人 IPv4 位址、MAC 位址與連接埠。</string>
+    <string name="companion_connection_mac">MAC 位址（可用時自動取得）</string>
+    <string name="companion_connection_port">電視連接埠（留空：%1$d）</string>
+    <string name="companion_connection_save">儲存連線</string>
+    <string name="companion_connection_saved">已儲存 %1$s 的連線設定</string>
+    <string name="companion_connection_settings">電視連線設定</string>
+    <string name="companion_connection_test">儲存並測試連線</string>
+    <string name="companion_connection_test_wake">儲存並測試喚醒</string>
+    <string name="companion_connection_vpn">正在透過 WireGuard 連線…</string>
+    <string name="companion_connection_vpn_hint">從這支手機連線至遠端網路中的電視。電視不需要自己的 VPN。請先在本機完成配對。</string>
+    <string name="companion_connection_vpn_permission">允許 VPN 連線</string>
+    <string name="companion_connection_vpn_toggle">使用內建 WireGuard</string>
+    <string name="companion_connection_wake_hint">僅在明確要求連線時執行。需要裝置與網路支援；VPN 喚醒須允許路由廣播。</string>
+    <string name="companion_connection_wake_port">WOL UDP 連接埠</string>
+    <string name="companion_connection_wake_toggle">必要時以 Wake-on-LAN 喚醒</string>
+    <string name="companion_connection_waking">正在喚醒電視並等待接收器…</string>
+    <string name="companion_launch_permission">無法自動啟動應用程式。請在電視設定中啟用接收器與「顯示在其他應用程式上層」權限。</string>
+    <string name="companion_launch_timeout">電視應用程式未能及時就緒。請在電視設定中檢查自動啟動。</string>
+    <string name="companion_receiver_background">允許已配對的裝置啟動此電視應用程式</string>
+    <string name="companion_receiver_hint">讓接收器在背景及電視重新啟動後保持可用。開啟應用程式需要「顯示在其他應用程式上層」權限。</string>
+    <string name="companion_receiver_ready">已準備好接收來自已配對裝置的播放要求</string>
+    <string name="companion_wake_failed">無法傳送喚醒封包至 %1$s</string>
+    <string name="companion_wake_sent">已傳送喚醒訊號至 %1$s。</string>
+</resources>

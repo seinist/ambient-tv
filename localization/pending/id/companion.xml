@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_switch_server_message">Ponsel ingin memutar judul dari %1$s, yang bukan server aktif di TV ini.</string>
+    <string name="companion_switch_server_title">Ganti server?</string>
+    <string name="companion_target_removed">Target TV ini tidak lagi dipasangkan. Pasangkan kembali.</string>
+    <string name="companion_this_phone">Output: Ponsel ini</string>
+    <string name="companion_unavailable">Jaringan lokal tidak tersedia. Periksa izin jaringan dan Wi-Fi atau Ethernet.</string>
+    <string name="companion_unpair">Lepaskan pasangan</string>
+    <string name="companion_unpair_confirm_body">Setelah itu, perangkat harus dipasangkan lagi.</string>
+    <string name="companion_unpair_confirm_title">Lepaskan pasangan %1$s?</string>
+    <string name="companion_unreachable_notice">%1$s tidak dapat dijangkau. Nyalakan dan buka Ambient TV, atau siapkan Wake-on-LAN/VPN di pengaturan koneksi.</string>
+    <string name="sync_direction_from_tv">TV → Ponsel</string>
+    <string name="sync_no_connectable">Tidak ada TV yang dapat dijangkau. Nyalakan TV, buka Ambient TV, dan aktifkan “Izinkan koneksi pada TV ini” – atau siapkan Wake-on-LAN/VPN di pengaturan koneksi.</string>
+    <string name="sync_reason_connecting">Menunggu koneksi…</string>
+    <string name="sync_reason_no_accounts">Pilih setidaknya satu akun</string>
+    <string name="sync_reason_no_accounts_found">Belum ada akun atau sumber jaringan yang disiapkan di ponsel ini. Untuk mengirim pengaturan, pilih “Hanya pengaturan”.</string>
+    <string name="sync_reason_pick">Pilih perangkat terlebih dahulu</string>
+    <string name="sync_tv_no_phone">Tidak ada ponsel yang terhubung. Buka “Remote” di ponsel dan pilih TV ini.</string>
+</resources>

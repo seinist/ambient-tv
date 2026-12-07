@@ -14,7 +14,6 @@
     <string name="network_action_check">التحقق مجددًا</string>
     <string name="network_action_check_all">التحقق من الكل</string>
     <string name="network_action_server_settings">إعدادات الخادم</string>
-    <string name="network_action_settings">إعدادات الشبكة</string>
     <string name="network_detail_address">العنوان: %1$s</string>
     <string name="network_detail_mac">MAC: %1$s</string>
     <string name="network_detail_route_direct">المسار: مباشر</string>
@@ -25,8 +24,6 @@
     <string name="network_internet_missing">لا يوجد إنترنت · يتوقف YouTube والراديو والطقس مؤقتًا</string>
     <string name="network_internet_ok">الإنترنت متاح</string>
     <string name="network_panel_title">الشبكة</string>
-    <string name="network_section_connection">الاتصال</string>
-    <string name="network_section_internet">خدمات الإنترنت</string>
     <string name="network_section_servers">الخوادم</string>
     <string name="network_server_asleep">في وضع السكون</string>
     <string name="network_server_checking">جارٍ التحقق…</string>

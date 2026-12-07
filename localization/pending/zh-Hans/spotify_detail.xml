@@ -12,4 +12,7 @@
     <string name="diagnostics_share_stop">停止共享</string>
     <string name="diagnostics_share_ready">可在家庭网络中下载日志。</string>
     <string name="diagnostics_share_no_network">无 Wi-Fi/Ethernet 网络：无法共享日志。</string>
+    <plurals name="spotify_track_count">
+        <item quantity="other">%d 首曲目</item>
+    </plurals>
 </resources>

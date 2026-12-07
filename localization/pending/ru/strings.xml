@@ -1576,8 +1576,6 @@
     <string name="player_stream_mode">Режим потока</string>
     <string name="player_stretch">Растянуть</string>
     <string name="player_subtitles_off">Субтитры выкл.</string>
-    <string name="player_svp_ready">Сглаживание движения активно</string>
-    <string name="player_svp_warmup">Подготовка сглаживания движения…</string>
     <string name="player_tech_badges">Панель плеера и кодеков</string>
     <string name="player_teletext">Телетекст</string>
     <string name="player_teletext_erase">Удалить цифру</string>

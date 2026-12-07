@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_accent_gesture">光線動態</string>
+    <string name="settings_accent_gesture_breath">呼吸</string>
+    <string name="settings_accent_gesture_breath_hint">邊框與表面呼吸一次。</string>
+    <string name="settings_accent_gesture_brushed">髮絲光帶</string>
+    <string name="settings_accent_gesture_brushed_hint">一道柔和光帶沿著細緻髮絲紋向下移動。</string>
+    <string name="settings_accent_gesture_engraving">雕刻光</string>
+    <string name="settings_accent_gesture_engraving_hint">掠過的光線顯現細緻的雕刻波紋。</string>
+    <string name="settings_accent_gesture_flash">閃光</string>
+    <string name="settings_accent_gesture_flash_hint">一道快速而細窄的閃光。</string>
+    <string name="settings_accent_gesture_glint">邊緣閃光</string>
+    <string name="settings_accent_gesture_glint_hint">一道閃光沿著上緣掠過。</string>
+    <string name="settings_accent_gesture_gloss">光澤滑移</string>
+    <string name="settings_accent_gesture_gloss_hint">一道細窄光痕沿著上方反光滑過。</string>
+    <string name="settings_accent_gesture_halo">光環</string>
+    <string name="settings_accent_gesture_halo_hint">項目周圍的光環輕柔脈動。</string>
+    <string name="settings_accent_gesture_iridescence">虹彩</string>
+    <string name="settings_accent_gesture_iridescence_hint">強調色的相鄰色調沿著邊框流轉。</string>
+    <string name="settings_accent_gesture_lamp">燈光反射</string>
+    <string name="settings_accent_gesture_lamp_hint">柔和的燈光反射沿著頂部游移。</string>
+    <string name="settings_accent_gesture_material">配合材質</string>
+    <string name="settings_accent_gesture_material_hint">每種材質使用各自的動態，此處為：%1$s。</string>
+    <string name="settings_accent_gesture_nap">絲絨撫光</string>
+    <string name="settings_accent_gesture_nap_hint">先暗後亮地掃過，宛如撫過絲絨。</string>
+    <string name="settings_accent_gesture_sheen">光暈流動</string>
+    <string name="settings_accent_gesture_sheen_hint">一道寬而柔和的微光滑過。</string>
+    <string name="settings_accent_gesture_smoke">煙霧薄紗</string>
+    <string name="settings_accent_gesture_smoke_hint">一層柔和、無邊的薄紗飄過。</string>
+    <string name="settings_accent_gesture_spark">邊緣火花</string>
+    <string name="settings_accent_gesture_spark_hint">一顆火花沿著邊框繞行一圈。</string>
+    <string name="settings_accent_gesture_sparkle">閃爍</string>
+    <string name="settings_accent_gesture_sparkle_hint">邊角與平面依序閃爍。</string>
+    <string name="settings_accent_motion">強調色動畫</string>
+    <string name="settings_accent_motion_ambient">環境</string>
+    <string name="settings_accent_motion_ambient_hint">在使用中的元素上呈現柔和材質效果，間隔較長。</string>
+    <string name="settings_accent_motion_focus">聚焦時</string>
+    <string name="settings_accent_motion_focus_hint">聚焦時及開啟播放列時呈現一次細微的材質效果。</string>
+    <string name="settings_accent_motion_off">關閉</string>
+    <string name="settings_accent_motion_off_hint">不使用額外的材質動畫。</string>
+    <string name="settings_accent_motion_unavailable">在「介面 → 最高效能」下啟用。您的選擇會保留。</string>
+</resources>

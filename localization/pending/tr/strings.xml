@@ -1926,8 +1926,6 @@
     <string name="player_stream_mode">Akış modu</string>
     <string name="player_stretch">Uzat</string>
     <string name="player_subtitles_off">Altyazılar kapalı</string>
-    <string name="player_svp_ready">Hareket yumuşatma etkin</string>
-    <string name="player_svp_warmup">Hareket yumuşatma hazırlanıyor…</string>
     <string name="player_tech_badges">Oynatıcı ve codec şeridi</string>
     <string name="player_teletext">Teletekst</string>
     <string name="player_teletext_erase">Rakamı sil</string>

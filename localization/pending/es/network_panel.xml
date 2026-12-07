@@ -14,7 +14,6 @@
     <string name="network_action_check">Volver a comprobar</string>
     <string name="network_action_check_all">Comprobar todo</string>
     <string name="network_action_server_settings">Ajustes del servidor</string>
-    <string name="network_action_settings">Ajustes de red</string>
     <string name="network_detail_address">Dirección: %1$s</string>
     <string name="network_detail_mac">MAC: %1$s</string>
     <string name="network_detail_route_direct">Ruta: directa</string>
@@ -25,8 +24,6 @@
     <string name="network_internet_missing">Sin internet · YouTube, la radio y el tiempo se detienen</string>
     <string name="network_internet_ok">Internet accesible</string>
     <string name="network_panel_title">Red</string>
-    <string name="network_section_connection">Conexión</string>
-    <string name="network_section_internet">Servicios de internet</string>
     <string name="network_section_servers">Servidores</string>
     <string name="network_server_asleep">En reposo</string>
     <string name="network_server_checking">Comprobando…</string>
