@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -54,7 +56,7 @@ import kotlinx.coroutines.sync.withPermit
  * One instance per lazy layout ([ArtworkAheadScope]); its [ArtworkImage]s record the decode size of
  * their cards, so a warm request produces the very memory entry a card of that layout asks for.
  */
-internal class ArtworkAhead(context: Context) {
+internal class ArtworkAhead(context: Context, private val parent: ArtworkAhead? = null) {
     private val app = context.applicationContext as? AmbientTvApplication
     private val lowRam = context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
     val steps: Int = if (lowRam) 1 else 2
@@ -85,6 +87,8 @@ internal class ArtworkAhead(context: Context) {
         }
         sized = true
         this.rgb565 = rgb565
+        // A column of rows warms the next row with the size its rows' cards decode at.
+        parent?.record(widthPx, heightPx, rgb565)
     }
 
     /** Main thread. Loads [model] as a card of this view would and indexes the memory entry. */
@@ -132,6 +136,9 @@ internal class ArtworkAhead(context: Context) {
 
 internal val LocalArtworkAhead = staticCompositionLocalOf<ArtworkAhead?> { null }
 
+/** Only [ArtworkAheadRows]: the row scopes inside report their card size to it. */
+private val LocalArtworkAheadRows = staticCompositionLocalOf<ArtworkAhead?> { null }
+
 /** Decode size a card requests: the measured size, or its 1080p projection (Settings › Appearance). */
 internal fun ArtworkAhead.recordCard(widthPx: Int, heightPx: Int, cap1080: Boolean, density: Float, rgb565: Boolean) {
     if (!cap1080) return record(widthPx, heightPx, rgb565)
@@ -166,7 +173,8 @@ private class AheadDirection {
 @Composable
 private fun rememberArtworkAhead(): ArtworkAhead {
     val context = LocalContext.current
-    return remember(context) { ArtworkAhead(context) }
+    val parent = LocalArtworkAheadRows.current
+    return remember(context, parent) { ArtworkAhead(context, parent) }
 }
 
 /**
@@ -179,7 +187,8 @@ private fun rememberArtworkAhead(): ArtworkAhead {
 @Composable
 internal fun ArtworkAheadScope(
     state: LazyListState,
-    active: Boolean = true,
+    /** Read only inside the effect: a row's focus changes must not recompose the row. */
+    active: State<Boolean> = AlwaysAhead,
     /** Small, cheap artwork (station logos) needs fewer steps. */
     maxSteps: Int = 2,
     modelAt: suspend (Int) -> Any?,
@@ -188,7 +197,44 @@ internal fun ArtworkAheadScope(
     val ahead = rememberArtworkAhead()
     val resolve = rememberUpdatedState(modelAt)
     LaunchedEffect(state, ahead, active, maxSteps) {
-        if (!active) return@LaunchedEffect
+        val direction = AheadDirection()
+        snapshotFlow {
+            val info = state.layoutInfo
+            val visible = info.visibleItemsInfo
+            if (!active.value || visible.isEmpty() || !ahead.sized) null
+            else Triple(visible.first().index, visible.last().index, info.totalItemsCount)
+        }.distinctUntilChanged().collectLatest { range ->
+            if (range == null) return@collectLatest
+            val (first, last, total) = range
+            val step = direction.update(first)
+            awaitArtworkAheadQuiet(state)
+            ahead.warmAll(artworkAheadIndices(first, last, total, step, minOf(ahead.steps, maxSteps), 1)) {
+                resolve.value(it)
+            }
+        }
+    }
+    CompositionLocalProvider(LocalArtworkAhead provides ahead, content = content)
+}
+
+/**
+ * A vertical column of horizontal rows whose cards all have one size (SmartTube rows): after a
+ * vertical move has settled, the first [cardsPerRow] cards of the next row in the direction of
+ * movement are loaded, so that row enters with its pictures instead of dark placeholders.
+ * The rows inside keep their own [ArtworkAheadScope]; their cards report their size here too.
+ * [rowModels] resolves a lazy index of the column to the artwork of that row's cards, in order.
+ */
+@Composable
+internal fun ArtworkAheadRows(
+    state: LazyListState,
+    cardsPerRow: Int,
+    rowModels: (Int) -> List<Any?>?,
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val ahead = remember(context) { ArtworkAhead(context) }
+    val resolve = rememberUpdatedState(rowModels)
+    val cards = rememberUpdatedState(cardsPerRow)
+    LaunchedEffect(state, ahead) {
         val direction = AheadDirection()
         snapshotFlow {
             val info = state.layoutInfo
@@ -198,12 +244,16 @@ internal fun ArtworkAheadScope(
         }.distinctUntilChanged().collectLatest { range ->
             if (range == null) return@collectLatest
             val (first, last, total) = range
-            ahead.warmAll(artworkAheadIndices(first, last, total, direction.update(first), minOf(ahead.steps, maxSteps), 1)) {
-                resolve.value(it)
+            val step = direction.update(first)
+            awaitArtworkAheadQuiet(state)
+            for (row in artworkAheadIndices(first, last, total, step, steps = 1, span = 1)) {
+                val models = resolve.value(row)?.take(cards.value.coerceAtLeast(1)) ?: continue
+                ahead.warmAll(models.indices.toList()) { models[it] }
             }
         }
     }
-    CompositionLocalProvider(LocalArtworkAhead provides ahead, content = content)
+    // Not LocalArtworkAhead: only the rows' own scopes record, and forward to this one.
+    CompositionLocalProvider(LocalArtworkAheadRows provides ahead, content = content)
 }
 
 /** The same for a lazy grid or wall: [ArtworkAhead.steps] grid lines in the direction of movement. */
@@ -226,7 +276,9 @@ internal fun ArtworkAheadScope(
         }.distinctUntilChanged().collectLatest { range ->
             if (range == null) return@collectLatest
             val (first, last, total, columns) = range
-            ahead.warmAll(artworkAheadIndices(first, last, total, direction.update(first), minOf(ahead.steps, maxSteps), columns)) {
+            val step = direction.update(first)
+            awaitArtworkAheadQuiet(state)
+            ahead.warmAll(artworkAheadIndices(first, last, total, step, minOf(ahead.steps, maxSteps), columns)) {
                 resolve.value(it)
             }
         }
@@ -234,17 +286,39 @@ internal fun ArtworkAheadScope(
     CompositionLocalProvider(LocalArtworkAhead provides ahead, content = content)
 }
 
-/** A row inside a column of rows: only the row being navigated (focused or scrolled) loads ahead. */
+/**
+ * A row inside a column of rows: only the row being navigated (focused or scrolled) loads ahead.
+ * The state is handed to [ArtworkAheadScope] unread, so moving between rows recomposes nothing.
+ */
 @Composable
-internal fun rememberRowAheadActive(state: LazyListState): Pair<Modifier, Boolean> {
-    var focused by remember(state) { mutableStateOf(false) }
-    var scrolled by remember(state) { mutableStateOf(false) }
+internal fun rememberRowAheadActive(state: LazyListState): Pair<Modifier, State<Boolean>> {
+    val focused = remember(state) { mutableStateOf(false) }
+    val scrolled = remember(state) { mutableStateOf(false) }
     LaunchedEffect(state) {
         snapshotFlow { state.isScrollInProgress }.first { it }
-        scrolled = true
+        scrolled.value = true
     }
-    return Modifier.onFocusChanged { focused = it.hasFocus } to (focused || scrolled)
+    val modifier = remember(state) {
+        Modifier.onFocusChanged { if (focused.value != it.hasFocus) focused.value = it.hasFocus }
+    }
+    val active = remember(state) { derivedStateOf { focused.value || scrolled.value } }
+    return modifier to active
 }
+
+private val AlwaysAhead: State<Boolean> = object : State<Boolean> { override val value = true }
+
+/**
+ * Ahead requests start once navigation has settled. During a held D-pad or a running scroll
+ * animation the frame budget belongs to the visible cards (BrowseArtworkStartLimiter); the next
+ * move cancels the wait. A paced move still finds the next cards in memory.
+ */
+private suspend fun awaitArtworkAheadQuiet(state: androidx.compose.foundation.gestures.ScrollableState? = null) {
+    // Not every lazy layout reports its scroll animation to BrowseWorkBudget: wait for its own too.
+    state?.let { scrollable -> snapshotFlow { scrollable.isScrollInProgress }.first { !it } }
+    com.ambient.tv.data.browse.BrowseWorkBudget.awaitQuietWindow(ARTWORK_AHEAD_QUIET_MS, Long.MAX_VALUE)
+}
+
+internal const val ARTWORK_AHEAD_QUIET_MS = 120L
 
 /**
  * Cinematic views: the full-screen backdrop of the card the next move will focus (one image, in
@@ -268,6 +342,7 @@ internal fun BackdropAheadEffect(focusedIndex: Int, modelAt: suspend (Int) -> An
         val step = direction.update(focusedIndex)
         // Only once the hero itself had its turn: rapid moves cancel this.
         delay(BACKDROP_AHEAD_DELAY_MS)
+        awaitArtworkAheadQuiet()
         val model = resolve.value(focusedIndex + step) ?: return@LaunchedEffect
         warmBackdrop(context, model, screen, rgb565)
     }
