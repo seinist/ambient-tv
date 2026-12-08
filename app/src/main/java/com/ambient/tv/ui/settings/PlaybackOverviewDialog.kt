@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,10 +56,15 @@ internal fun PlaybackOverviewDialog(snapshot: PlaybackOverviewSnapshot, onDismis
         widthFraction = 0.72f,
         maxWidth = 920.dp,
     ) {
-        OverviewSection(stringResource(R.string.settings_playback_overview_global)) {
+        // Groups as cards: player, screen, live TV, then the filters and audio per player.
+        OverviewSection(stringResource(R.string.settings_playback_overview_renderer)) {
             OverviewLine(stringResource(R.string.settings_playback_overview_video_renderer), rendererName(snapshot.playbackBackend))
             OverviewLine(stringResource(R.string.settings_playback_overview_live_renderer), rendererName(snapshot.liveBackend))
-            if (displayModeSwitchingAvailable) {
+            OverviewLine("MPV · ${stringResource(R.string.settings_playback_overview_output)}", snapshot.mpvOutput)
+            OverviewLine("MPV · ${stringResource(R.string.settings_playback_overview_decoder)}", snapshot.mpvDecoder)
+            OverviewLine("VLC · ${stringResource(R.string.settings_playback_overview_output)}", snapshot.vlcOutput)
+        }
+        if (displayModeSwitchingAvailable) OverviewSection(stringResource(R.string.settings_display_mode_title)) {
                 OverviewLine(stringResource(R.string.settings_display_mode_title), when (snapshot.displayMode) {
                     AppPreferences.DISPLAY_MODE_AUTO_CONTENT -> stringResource(R.string.settings_display_mode_auto_content)
                     AppPreferences.DISPLAY_MODE_AUTO_DISPLAY -> stringResource(R.string.settings_display_mode_auto_display)
@@ -71,10 +77,8 @@ internal fun PlaybackOverviewDialog(snapshot: PlaybackOverviewSnapshot, onDismis
                     AppPreferences.DISPLAY_REFRESH_START_STOP -> stringResource(R.string.settings_display_adjustment_start_stop)
                     else -> stringResource(R.string.settings_display_adjustment_off)
                 })
-            }
-            OverviewLine("MPV · ${stringResource(R.string.settings_playback_overview_output)}", snapshot.mpvOutput)
-            OverviewLine("MPV · ${stringResource(R.string.settings_playback_overview_decoder)}", snapshot.mpvDecoder)
-            OverviewLine("VLC · ${stringResource(R.string.settings_playback_overview_output)}", snapshot.vlcOutput)
+        }
+        OverviewSection(stringResource(R.string.settings_live_tv_title)) {
             OverviewLine(stringResource(R.string.settings_playback_overview_live_deinterlace), snapshot.liveDeinterlaceMode)
             OverviewLine("VLC · ${stringResource(R.string.settings_playback_overview_deinterlace_filter)}", snapshot.liveVlcDeinterlaceFilter)
             OverviewLine("MPV · ${stringResource(R.string.settings_playback_overview_deinterlace_filter)}", snapshot.liveMpvDeinterlaceFilter)
@@ -97,8 +101,15 @@ internal fun PlaybackOverviewDialog(snapshot: PlaybackOverviewSnapshot, onDismis
 
 @Composable
 private fun OverviewSection(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    // One card per group, like the statistics: title in the accent colour, label/value lines below.
+    Column(
+        Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .35f),
+                androidx.compose.foundation.shape.RoundedCornerShape(com.ambient.tv.ui.common.LocalUiTokens.current.controlRadius))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         content()
     }
 }
@@ -113,7 +124,7 @@ private fun OverviewLine(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        Text(value, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }
 

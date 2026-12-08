@@ -5,4 +5,8 @@
     <string name="settings_level_advanced">Advanced</string>
     <string name="settings_level_expert">Expert</string>
     <string name="settings_level_more_rows">More settings at “%1$s”</string>
+    <string name="settings_add_group_media_servers">Media servers</string>
+    <string name="settings_add_group_tv">TV</string>
+    <string name="settings_add_group_streaming">Streaming &amp; radio</string>
+    <string name="settings_add_group_games_files">Games &amp; files</string>
 </resources>

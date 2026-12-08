@@ -768,7 +768,9 @@ private fun GamesCoreBuildsDialog(
         },
     ) {
         if (current == null) {
-            SettingsHint(stringResource(R.string.games_core_builds_hint))
+            val buildsHint = stringResource(R.string.games_core_builds_hint)
+            // TV: the explanation shows with the focused build; phones keep it on top.
+            if (!com.ambient.tv.ui.common.settingDescriptionHosted()) SettingsHint(buildsHint)
             builds.forEach { build ->
                 val size = if (build in loaded)
                     android.text.format.Formatter.formatShortFileSize(context, cores.file(core, build).length()) else null
@@ -780,11 +782,19 @@ private fun GamesCoreBuildsDialog(
                         size,
                     ).joinToString(" · "),
                     enabled = !downloading,
+                    description = buildsHint,
                     onClick = { selected = build },
                 )
             }
         } else {
-            SettingsHint(state(current))
+            // The build's state as a status line: update, current, missing or unknown.
+            com.ambient.tv.ui.common.StatusLine(state(current), when {
+                current !in loaded -> com.ambient.tv.ui.common.StatusTone.INFO
+                updates[current] == true -> com.ambient.tv.ui.common.StatusTone.WARNING
+                updates[current] == false -> com.ambient.tv.ui.common.StatusTone.OK
+                current in GameCoreSource.publicVariants && current in updates -> com.ambient.tv.ui.common.StatusTone.WARNING
+                else -> com.ambient.tv.ui.common.StatusTone.INFO
+            })
             val signedOffered = current in GameCoreSource.publicVariants
             val canFetch = current == GameCoreSource.BUILDBOT || (signedOffered && entry.channel().available)
             when {
