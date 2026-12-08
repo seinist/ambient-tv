@@ -1493,7 +1493,7 @@ internal class MpvPlaybackEngine(
             shaderRetryAfterMs = 0L
         }
         // An explicit edit needs a new probe; automatic refreshes keep the safety verdict.
-        if (next.svp != imageOptions.svp || next.svpMode != imageOptions.svpMode || next.frameTransport != imageOptions.frameTransport) {
+        if (next.svp.copy(profileId = null) != imageOptions.svp.copy(profileId = null) || next.svpMode != imageOptions.svpMode || next.frameTransport != imageOptions.frameTransport) {
             svpOverloaded = false
             // A detail-only edit would repeat the identical light probe (and a second filter
             // rebuild after it); a verdict that already passed stays valid for it.
