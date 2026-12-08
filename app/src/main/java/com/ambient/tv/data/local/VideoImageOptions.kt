@@ -153,8 +153,10 @@ data class SvpOptions(
     /**
      * How SVP's start is handled (MPV): 0 as before (originals play while the engine is built,
      * then it switches), 1 seamless (start and seek wait until SVP delivers), 2 seamless with a
-     * reserve (SVP and the decoder also run on their own threads). Needs the native filter
-     * feature; without it this reads as 0.
+     * reserve (SVP and the decoder also run on their own threads), 3 warm-up in the background
+     * (like 2, but playback starts at once with originals while SVP runs along on the same
+     * pictures, then it switches without a pause). Needs the native filter feature; without it
+     * this reads as 0, and 3 as 2 where only the older feature exists.
      */
     val seamless: Int = 0,
 ) {
@@ -172,7 +174,7 @@ data class SvpOptions(
         threads = threads.takeIf { it in 0..8 } ?: 0,
         maxHeight = maxHeight.takeIf { it in SVP_MAX_HEIGHTS } ?: 1080,
         processingScale = processingScale.takeIf { it in 0..2 } ?: 0,
-        seamless = seamless.takeIf { it in 0..2 } ?: 0,
+        seamless = seamless.takeIf { it in 0..3 } ?: 0,
     )
 
     /** Analysis values that differ from the preset: the UI shows "custom". */

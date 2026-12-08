@@ -129,7 +129,7 @@ internal fun mpvSvpFilter(
     val run = svpDecision(sourceFps, displayFps, options, width, height) as? SvpDecision.Run ?: return null
     return "ambientsvp=source=${run.source}:fps=${run.target}:preset=${svpPreset(mode)}:${svpNativeOptions(options, ":")}" +
         (if (hardwareResident && svpResidentRequested(options, width, height)) ":hwresident=1" else "") +
-        if (seamless in 1..2) ":seamless=$seamless" else ""
+        if (seamless in 1..3) ":seamless=$seamless" else ""
 }
 
 /**
@@ -137,8 +137,28 @@ internal fun mpvSvpFilter(
  * unseekable stream cannot be restarted at the attach point, and holding its video there
  * would let the audio run ahead, so it keeps the old start.
  */
-internal fun svpSeamlessLevel(options: SvpOptions, nativeSupported: Boolean, restartable: Boolean): Int =
-    if (nativeSupported && restartable) options.normalized().seamless else 0
+internal fun svpSeamlessLevel(
+    options: SvpOptions,
+    nativeSupported: Boolean,
+    restartable: Boolean,
+    /** The filter also knows 3 (warm-up behind originals); otherwise 3 runs as 2. */
+    warmSupported: Boolean = false,
+): Int {
+    if (!nativeSupported || !restartable) return 0
+    val level = options.normalized().seamless
+    return if (level == 3 && !warmSupported) 2 else level
+}
+
+/**
+ * Whether [filter] holds the first picture after its creation: 1 and 2, and 3 on the resident
+ * Vulkan path, which has no warm-up behind originals. 3 on the host path never holds.
+ */
+internal fun svpSeamlessHolds(filter: String): Boolean =
+    when (Regex(":seamless=(\\d)").find(filter)?.groupValues?.get(1)) {
+        "1", "2" -> true
+        "3" -> ":hwresident=1" in filter
+        else -> false
+    }
 
 /**
  * A seamless filter holds the first picture until SVP delivers. That only hides the start
@@ -146,7 +166,7 @@ internal fun svpSeamlessLevel(options: SvpOptions, nativeSupported: Boolean, res
  * Attached in running playback it needs a restart at the current position.
  */
 internal fun svpSeamlessNeedsRestart(before: String?, after: String?, awaitingStart: Boolean, seeking: Boolean): Boolean =
-    after != null && after != before && ":seamless=" in after && !awaitingStart && !seeking
+    after != null && after != before && svpSeamlessHolds(after) && !awaitingStart && !seeking
 
 /**
  * Integer display divisors preserve display cadence, including fractional refresh rates.

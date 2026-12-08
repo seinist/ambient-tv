@@ -135,6 +135,8 @@ internal fun SvpMainPage(
     autoResident: Boolean = false,
     /** MPV with a native filter that knows the seamless start ([SvpOptions.seamless]). */
     seamlessAvailable: Boolean = false,
+    /** The filter also offers the warm-up behind originals ([SvpOptions.seamless] 3). */
+    seamlessWarmAvailable: Boolean = false,
     onOpenAdvanced: () -> Unit,
 ) {
     if (unavailable == SvpInactiveReason.ENGINE) {
@@ -184,9 +186,11 @@ internal fun SvpMainPage(
                 0 to stringResource(R.string.player_off),
                 1 to stringResource(R.string.svp_seamless_on),
                 2 to stringResource(R.string.svp_seamless_buffered),
-            ), stringResource(when (o.seamless) {
+            ) + if (seamlessWarmAvailable) listOf(3 to stringResource(R.string.svp_seamless_warm)) else emptyList(),
+            stringResource(when (o.seamless) {
                 1 -> R.string.svp_seamless_on_hint
                 2 -> R.string.svp_seamless_buffered_hint
+                3 -> if (seamlessWarmAvailable) R.string.svp_seamless_warm_hint else R.string.svp_seamless_buffered_hint
                 else -> R.string.svp_seamless_off_hint
             })) { change(mode, o.copy(seamless = it)) }
         }

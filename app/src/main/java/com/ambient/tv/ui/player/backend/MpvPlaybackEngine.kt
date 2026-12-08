@@ -802,9 +802,9 @@ internal class MpvPlaybackEngine(
         setOption("force-window", "no")
         setOption("idle", "yes")
         setOption("keep-open", "yes")
-        if (initialImageOptions.normalized().let { it.svpMode != "off" && it.svp.seamless == 2 } &&
+        if (initialImageOptions.normalized().let { it.svpMode != "off" && it.svp.seamless in 2..3 } &&
             MpvNativeFeatures.SVP_SEAMLESS in MpvNativeFeatures.current && svpAllowed(context)) {
-            // Seamless with reserve: decoding gets its own thread so it runs beside SVP.
+            // Seamless with reserve and warm-up: decoding gets its own thread so it runs beside SVP.
             setOption("vd-queue-enable", "yes")
             setOption("vd-queue-max-samples", "6")
         }
@@ -2610,7 +2610,8 @@ internal class MpvPlaybackEngine(
     /** [svpSeamlessLevel] for this player: needs the native option and a source that can restart. */
     private fun svpSeamless(options: com.ambient.tv.data.local.SvpOptions): Int = svpSeamlessLevel(options,
         nativeSupported = MpvNativeFeatures.SVP_SEAMLESS in MpvNativeFeatures.current,
-        restartable = !liveStream && getPropertyString("seekable") != "no")
+        restartable = !liveStream && getPropertyString("seekable") != "no",
+        warmSupported = MpvNativeFeatures.SVP_SEAMLESS_WARM in MpvNativeFeatures.current)
 
     /**
      * A seamless plex-svp was attached while playback already runs (SVP switched on, the
@@ -2650,9 +2651,13 @@ internal class MpvPlaybackEngine(
                 if (settledAfterMs < 0 && getPropertyString("vf-metadata/plex-svp/settled") == "1")
                     settledAfterMs = SystemClock.elapsedRealtime() - mark.restartedAtMs
             }
-            Timber.i("%s MPV SVP restart kind=%s seamless=%s wait_ms=%d settled_ms=%d originals=%s " +
+            // seamless=3: how long originals ran while SVP warmed up, and how it ended
+            // (1 settled, 2 bound reached, 0 ended by the stream; -1 no warm-up).
+            val warmMs = if (level == "3") getPropertyString("vf-metadata/plex-svp/warm-ms")?.toLongOrNull() ?: -1L else -1L
+            val warmEnd = if (level == "3") getPropertyString("vf-metadata/plex-svp/warm-end")?.toIntOrNull() ?: -1 else -1
+            Timber.i("%s MPV SVP restart kind=%s seamless=%s wait_ms=%d settled_ms=%d warm_ms=%d warm_end=%d originals=%s " +
                 "dropped=%d decoder_dropped=%d delayed=%d mistimed=%d transport=%s",
-                HDR_AUDIT_TAG, mark.kind, level, mark.waitMs, settledAfterMs, originalsSeen,
+                HDR_AUDIT_TAG, mark.kind, level, mark.waitMs, settledAfterMs, warmMs, warmEnd, originalsSeen,
                 count("frame-drop-count") - drops, count("decoder-frame-drop-count") - decoderDrops,
                 count("vo-delayed-frame-count") - delayed, count("mistimed-frame-count") - mistimed,
                 getPropertyString("vf-metadata/plex-svp/transport"))

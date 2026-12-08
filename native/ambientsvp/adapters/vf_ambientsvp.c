@@ -61,6 +61,16 @@ struct priv {
     /* seamless: still on the first picture since creation or a seek. Only there the player
      * waits for video; a later rebuild (new geometry, recovery) must not freeze playback. */
     bool restart_open, restart_seen; double restart_pts;
+    /* seamless=3: originals are presented while the pipelined engine warms up on the very same
+     * pictures (see process_warm). warm_queue holds originals handed to the engine but not yet
+     * presented; warm_last is the timestamp (us) of the last presented one. */
+    bool warming, warm_flush, warm_has_last;
+    int64_t warm_since, warm_last;
+    struct mp_image *warm_queue[4]; int warm_count;
+    /* Finished pictures at or before this timestamp were shown as originals: dropped. */
+    bool skip_armed; int64_t skip_through;
+    /* Diagnostics: duration (ms) of the last warm-up and whether it ended warm (1) or timed out (2). */
+    int64_t warm_ms; int warm_end;
 };
 enum { PASS_NONE, PASS_FORMAT, PASS_UNAVAILABLE, PASS_TIMING, PASS_ERROR, PASS_STARTING };
 
@@ -68,7 +78,8 @@ __attribute__((visibility("default"))) int mpv_ambient_svp_abi(void);
 int mpv_ambient_svp_abi(void) { return AMBIENTSVP_ABI; }
 /* Marker: this filter understands seamless=1 (libambientmpv reports "mpv-svp-seamless"). */
 __attribute__((visibility("default"))) extern const int ambient_mpv_svp_seamless;
-const int ambient_mpv_svp_seamless = 1;
+/* 2: also seamless=3 (warm up in the background behind originals). */
+const int ambient_mpv_svp_seamless = 2;
 
 /*
  * seamless=1 hides the engine start instead of presenting originals next to it. While the
@@ -97,8 +108,49 @@ static uint64_t svp_generated_frames(struct priv *p) {
     (void) p;
     return 0;
 }
+/*
+ * seamless=3 ("warm up in the background"), host path behind the pipeline of seamless=2.
+ * Playback never waits: while the engine is prepared originals pass through as with 0, and
+ * once the pipeline runs, every source picture is handed to it and also presented unchanged.
+ * Finished pictures at or before the last presented original are dropped. When the engine has
+ * settled without bypass, a reserve of source pictures is queued and the next interpolated
+ * picture after the last original is ready, presentation switches to the pipeline at that
+ * picture: no repeated, missing or waited-for picture. After SVP_WARM_MAX_NS it switches
+ * anyway (the pipeline then decides itself, like seamless=2). The same after every seek.
+ */
+#define SVP_WARM_AHEAD 3
+#define SVP_WARM_MAX_NS INT64_C(6000000000)
+static void warm_clear(struct priv *p) {
+    for (int i = 0; i < p->warm_count; i++) mp_image_unrefp(&p->warm_queue[i]);
+    p->warm_count = 0;
+    p->warming = p->warm_flush = p->warm_has_last = false;
+}
+static bool warm_supported(struct priv *p) {
+    return p->opts->seamless == 3 && p->api.pipe_peek_pts && !p->opts->hwresident;
+}
+static void warm_begin(struct priv *p) {
+    warm_clear(p);
+    p->skip_armed = false;
+    if (!warm_supported(p)) return;
+    p->warming = true;
+    p->warm_since = svp_mono_ns();
+    p->passthrough = PASS_STARTING;
+}
+static void discard_output(void *context, const uint8_t *data, size_t len) {
+    (void) context; (void) data; (void) len;
+}
+/* Drops finished pictures at or before `through`. 0 ok, -1 the pipeline failed. */
+static int pipe_skip_through(struct priv *p, int64_t through) {
+    int64_t pts; int original;
+    while (p->api.pipe_peek_pts(p->pipe, &pts) == 1 && pts <= through) {
+        if (p->api.pipe_take(p->pipe, NULL, discard_output, &pts, &original) != 1) return -1;
+    }
+    return p->api.pipe_peek(p->pipe) < 0 ? -1 : 0;
+}
+
 static void reset(struct mp_filter *f) {
     struct priv *p = f->priv;
+    warm_clear(p); p->skip_armed = false;
     p->settle_base = svp_generated_frames(p);
 #if SVP_MPV_RESIDENT
     svp_vk_cancel_prepare(&p->vk_preparation);
@@ -121,6 +173,8 @@ static void reset(struct mp_filter *f) {
  * resources. A bypassed engine keeps the old explicit-seek retry behavior. */
 static void seek_reset(struct mp_filter *f) {
     struct priv *p = f->priv;
+    // Originals queued before the seek are never presented after it.
+    warm_clear(p); p->skip_armed = false;
     p->settle_base = svp_generated_frames(p);
     p->hold_since = 0; p->hold_expired = false;
     p->restart_open = true; p->restart_seen = false;
@@ -151,6 +205,8 @@ static void seek_reset(struct mp_filter *f) {
         mp_image_unrefp(&p->reference);
         p->eof = false;
         p->passthrough = PASS_NONE;
+        // seamless=3: after a seek, originals again until the engine is warm.
+        warm_begin(p);
     } else if (p->engine && !p->bypass && p->api.enabled()
         && !p->api.stats(p->engine, &stats) && !stats.bypass_reason
         && !p->api.reset(p->engine)) {
@@ -311,6 +367,77 @@ static void pipe_failed(struct mp_filter *f) {
     reset(f); p->bypass = true; p->passthrough = PASS_ERROR;
     MP_WARN(f, "SVP pipeline failed; passing through until reset\n");
 }
+/* seamless=3: switch now? The engine is warm (or the bound passed), the reserve is queued and
+ * the next finished picture follows the last presented original. */
+static bool warm_ready(struct priv *p) {
+    int64_t pts;
+    if (!p->warm_has_last || p->api.pipe_peek_pts(p->pipe, &pts) != 1 || pts <= p->warm_last) return false;
+    int64_t elapsed = svp_mono_ns() - p->warm_since;
+    if (elapsed > SVP_WARM_MAX_NS) { p->warm_end = 2; return true; }
+    AmbientSvpStats stats = {0}; int settled = 0;
+    if (p->api.pipe_stats(p->pipe, &stats, &settled) || !settled || stats.bypass_reason) return false;
+    if (p->warm_count < SVP_WARM_AHEAD) return false;
+    p->warm_end = 1;
+    return true;
+}
+static void warm_finish(struct mp_filter *f, const char *why) {
+    struct priv *p = f->priv;
+    p->warm_ms = (svp_mono_ns() - p->warm_since) / 1000000;
+    if (p->warm_has_last) { p->skip_armed = true; p->skip_through = p->warm_last; }
+    MP_INFO(f, "SVP warm-up %s after %lld ms; presenting interpolation\n", why, (long long)p->warm_ms);
+    warm_clear(p);
+    p->passthrough = PASS_NONE;
+}
+/* seamless=3 while warming (see warm_begin). */
+static void process_warm(struct mp_filter *f) {
+    struct priv *p = f->priv;
+    if (mp_pin_in_needs_data(f->ppins[1])) {
+        if (p->warm_has_last && pipe_skip_through(p, p->warm_last)) {
+            pipe_failed(f); mp_filter_internal_mark_progress(f); return;
+        }
+        if (!p->warm_flush && warm_ready(p)) {
+            warm_finish(f, p->warm_end == 1 ? "settled" : "bound reached");
+            mp_filter_internal_mark_progress(f); return;
+        }
+        if (p->warm_count) {
+            struct mp_image *original = p->warm_queue[0];
+            memmove(p->warm_queue, p->warm_queue + 1, sizeof(p->warm_queue[0]) * --p->warm_count);
+            p->warm_last = llround(original->pts * 1000000.0); p->warm_has_last = true;
+            mp_pin_in_write(f->ppins[1], MAKE_FRAME(MP_FRAME_VIDEO, original));
+            mp_filter_internal_mark_progress(f); return;
+        }
+        if (p->warm_flush) {
+            // Every original handed over was presented; the ordinary pipeline path continues.
+            p->warm_end = 0;
+            warm_finish(f, "ended by the stream");
+            mp_filter_internal_mark_progress(f); return;
+        }
+    }
+    if (p->warm_flush || p->eof || p->pipe_retiring) return;
+    while (p->warm_count < SVP_WARM_AHEAD && p->api.pipe_room(p->pipe)) {
+        struct mp_frame frame = mp_pin_out_read(f->ppins[0]);
+        if (!frame.type) return;
+        struct mp_image *img = frame.type == MP_FRAME_VIDEO ? frame.data : NULL;
+        if (!img || img->w != p->width || img->h != p->height || !supported(img) || !p->api.enabled()) {
+            // End of stream, another format or the gate closed: present what is queued, then
+            // the ordinary pipeline path handles this frame.
+            mp_pin_out_unread(f->ppins[0], frame);
+            p->warm_flush = true;
+            mp_filter_internal_mark_progress(f); return;
+        }
+        struct mp_image *original = mp_image_new_ref(img);
+        if (!original) { mp_pin_out_unread(f->ppins[0], frame); p->warm_flush = true; mp_filter_internal_mark_progress(f); return; }
+        int r = p->api.pipe_push_fill(p->pipe, llround(img->pts * 1000000.0), img, fill_input);
+        if (r == -2) { mp_image_unrefp(&original); mp_pin_out_unread(f->ppins[0], frame); return; }
+        if (r != 0) {
+            mp_image_unrefp(&original); mp_pin_out_unread(f->ppins[0], frame);
+            pipe_failed(f); mp_filter_internal_mark_progress(f); return;
+        }
+        mp_image_unrefp(&p->reference); p->reference = img;
+        p->warm_queue[p->warm_count++] = original;
+        mp_filter_internal_mark_progress(f);
+    }
+}
 /*
  * seamless=2, host path. Finished pictures are taken from the pipeline when the player
  * wants one; source pictures are handed over whenever the pipeline has room, also ahead of
@@ -319,7 +446,14 @@ static void pipe_failed(struct mp_filter *f) {
  */
 static void process_pipe(struct mp_filter *f) {
     struct priv *p = f->priv;
+    if (p->warming) { process_warm(f); return; }
     if (mp_pin_in_needs_data(f->ppins[1])) {
+        if (p->skip_armed) {
+            // The first pictures after a warm-up: those already shown as originals are dropped.
+            int64_t pts;
+            if (pipe_skip_through(p, p->skip_through)) { pipe_failed(f); mp_filter_internal_mark_progress(f); return; }
+            if (p->api.pipe_peek_pts(p->pipe, &pts) == 1 || p->api.pipe_peek(p->pipe) == 2) p->skip_armed = false;
+        }
         int next = p->api.pipe_peek(p->pipe);
         if (next < 0) { pipe_failed(f); mp_filter_internal_mark_progress(f); return; }
         if (next == 2) {
@@ -369,9 +503,11 @@ static void process_pipe(struct mp_filter *f) {
 }
 /* True: the picture was put back and the filter runs again shortly. False: not holding
  * (option off, or the bound was reached) and the caller presents the original as before. */
-static bool svp_hold(struct mp_filter *f, struct mp_frame frame) {
+static bool svp_hold(struct mp_filter *f, struct mp_frame frame, bool resident) {
     struct priv *p = f->priv;
-    if (!p->opts->seamless || p->hold_expired || !p->restart_open) return false;
+    // seamless=3 never holds on the host path; the resident path has no warm-up and holds like 2.
+    bool holds = p->opts->seamless == 1 || p->opts->seamless == 2 || (p->opts->seamless == 3 && resident);
+    if (!holds || p->hold_expired || !p->restart_open) return false;
     int64_t now = svp_mono_ns();
     if (!now) { p->hold_expired = true; return false; }
     if (!p->hold_since) p->hold_since = now;
@@ -390,7 +526,8 @@ static bool svp_hold(struct mp_filter *f, struct mp_frame frame) {
  * presented while it runs; a started job keeps its kind until it is claimed or cancelled. */
 static int prepare_cpu(struct priv *p, const AmbientSvpConfig *cfg, struct mp_image *img) {
     if (!p->preparation)
-        p->prep_cold = p->opts->seamless && !p->hold_expired && p->api.prepare_start && p->api.prepare_poll;
+        p->prep_cold = (p->opts->seamless == 1 || p->opts->seamless == 2) && !p->hold_expired &&
+            p->api.prepare_start && p->api.prepare_poll;
     if (!p->prep_cold)
         return svp_prepare_engine(&p->api, cfg, &p->preparation, &p->engine,
             llround(img->pts * 1000000.0), img, fill_input);
@@ -534,7 +671,7 @@ static void process(struct mp_filter *f) {
                 int prepared=svp_vk_prepare_admitted(&p->vk_preparation,&p->vk,p->api.lib,img,
                     resident_mode,p->opts->source,p->opts->fps,&quality);
                 if(prepared==0){
-                    if(svp_hold(f,frame))return;
+                    if(svp_hold(f,frame,true))return;
                     p->passthrough=PASS_STARTING;
                     mp_pin_in_write(f->ppins[1],frame);return;
                 }
@@ -607,7 +744,7 @@ static void process(struct mp_filter *f) {
         p->width = img->w; p->height = img->h; p->bytes = (size_t)img->w * img->h * 3 / 2;
         int prepared = prepare_cpu(p, &cfg, img);
         if (prepared == 0) {
-            if (svp_hold(f, frame)) return;
+            if (svp_hold(f, frame, false)) return;
             p->passthrough = PASS_STARTING;
             mp_pin_in_write(f->ppins[1], frame); return;
         }
@@ -621,12 +758,13 @@ static void process(struct mp_filter *f) {
         }
         p->passthrough = PASS_NONE;
         MP_INFO(f, "Open-SVPFlow %dx%d %.6f -> %.6f\n", img->w, img->h, p->opts->source, p->opts->fps);
-        if (p->opts->seamless == 2 && !p->opts->hwresident && p->api.pipe_wrap) {
+        if ((p->opts->seamless == 2 || p->opts->seamless == 3) && !p->opts->hwresident && p->api.pipe_wrap) {
             p->pipe = p->api.pipe_wrap(&p->engine, svp_pipe_wake, f);
             if (p->pipe) {
                 // The worker owns the engine now; this picture is its first input.
                 free(p->buffer); p->buffer = NULL;
                 MP_INFO(f, "SVP pipelined on its own thread\n");
+                warm_begin(p);
                 mp_pin_out_unread(f->ppins[0], frame);
                 mp_filter_internal_mark_progress(f); return;
             }
@@ -691,6 +829,10 @@ static bool command(struct mp_filter *f, struct mp_filter_command *cmd) {
     /* bypass: engine reason only (1 overload, 2 gate, 3 engine error); passthrough: adapter reason. */
     mp_tags_set_str(tags, "bypass", talloc_asprintf(tags, "%u", p->engine || p->pipe ? s.bypass_reason : 0u));
     mp_tags_set_str(tags, "passthrough", talloc_asprintf(tags, "%d", p->passthrough));
+    /* seamless=3: 1 while originals are shown during the warm-up; duration and end of the last one. */
+    mp_tags_set_str(tags, "warming", p->warming ? "1" : "0");
+    mp_tags_set_str(tags, "warm-ms", talloc_asprintf(tags, "%lld", (long long)p->warm_ms));
+    mp_tags_set_str(tags, "warm-end", talloc_asprintf(tags, "%d", p->warm_end));
     /* settled: interpolation runs warm since start/seek. The engine decides on its own budget;
      * the resident path once two output-seconds were generated. 0 for engines without it. */
     int settled = 0;
@@ -737,7 +879,7 @@ static const m_option_t options[] = {
     {"search", OPT_INT(search), M_RANGE(0, 3)},
     {"hwresident", OPT_INT(hwresident), M_RANGE(0, 1)},
     {"hdr-pass", OPT_INT(hdr_pass), M_RANGE(0, 2)},
-    {"seamless", OPT_INT(seamless), M_RANGE(0, 2)},
+    {"seamless", OPT_INT(seamless), M_RANGE(0, 3)},
     {"hdr-plan", OPT_STRING(hdr_plan)}, {"hdr-cache", OPT_STRING(hdr_cache)}, {"hdr-key", OPT_STRING(hdr_key)},
     {0}
 };

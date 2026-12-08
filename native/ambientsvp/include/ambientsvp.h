@@ -105,6 +105,8 @@ void ambient_svp_pipe_destroy(AmbientSvpPipe *);
 int ambient_svp_pipe_room(const AmbientSvpPipe *);
 int ambient_svp_pipe_push_fill(AmbientSvpPipe *, int64_t pts_us, void *context, AmbientSvpFill);
 int ambient_svp_pipe_peek(AmbientSvpPipe *);
+/* 1 and *pts_us when a finished picture is next (it stays queued); otherwise as pipe_peek. */
+int ambient_svp_pipe_peek_pts(AmbientSvpPipe *, int64_t *pts_us);
 int ambient_svp_pipe_take(AmbientSvpPipe *, void *context, AmbientSvpVisit, int64_t *pts_us, int *bypass);
 int ambient_svp_pipe_drain(AmbientSvpPipe *);
 int ambient_svp_pipe_reset(AmbientSvpPipe *);

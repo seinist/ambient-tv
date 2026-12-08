@@ -1637,6 +1637,20 @@ pub unsafe extern "C" fn ambient_svp_pipe_peek(pipe: *mut pipelined::Pipelined) 
     catch_unwind(AssertUnwindSafe(|| unsafe { &mut *pipe }.peek())).unwrap_or(-1)
 }
 
+/// 1 and `*pts` when a finished picture is next (it stays queued), else what peek reports
+/// (0 nothing yet, 2 the drain marker, -1 failed).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_peek_pts(pipe: *mut pipelined::Pipelined, pts: *mut i64) -> i32 {
+    if pipe.is_null() || pts.is_null() { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let pipe = unsafe { &mut *pipe };
+        match pipe.peek_pts() {
+            Some(next) => { unsafe { *pts = next; } 1 }
+            None => pipe.peek(),
+        }
+    })).unwrap_or(-1)
+}
+
 /// Consumes what peek reported: 1 a picture was visited (`*bypass` 1 for an original passed on
 /// by a bypassed engine), 2 the drain marker, -1 otherwise.
 #[unsafe(no_mangle)]

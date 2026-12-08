@@ -277,6 +277,16 @@ impl Pipelined {
         }
     }
 
+    /// The timestamp of the next finished picture, without consuming it (seamless=3 warm-up:
+    /// pictures already presented as originals are dropped, the next one is kept).
+    pub fn peek_pts(&mut self) -> Option<i64> {
+        if self.peek() != 1 { return None; }
+        match &self.head {
+            Some(Output::Frame { pts, .. }) => Some(*pts),
+            _ => None,
+        }
+    }
+
     /// Consumes what `peek` reported. A picture is visited once; returns (pts, bypass).
     pub fn take(&mut self, visit: impl FnOnce(&[u8])) -> Option<(i64, bool)> {
         match self.head.take() {
@@ -465,6 +475,51 @@ mod tests {
         expected.extend(serial(&c, 40..48));
         assert_eq!(expected.iter().map(|e| e.0).collect::<Vec<_>>(), all.iter().map(|e| e.0).collect::<Vec<_>>());
         assert!(all.windows(2).all(|pair| pair[0].0 < pair[1].0), "timestamps went backwards");
+    }
+
+    /// seamless=3 warm-up: pictures up to the last presented original are skipped by looking at
+    /// their timestamp first; what follows is exactly the synchronous engine's output from there.
+    #[test]
+    fn warm_up_skips_by_timestamp_and_continues_seamlessly() {
+        let c = config(60);
+        let expected = serial(&c, 0..30);
+        let mut pipe = Pipelined::new(AmbientSvp::new(c).unwrap(), None, std::ptr::null_mut()).ok().unwrap();
+        let through = pts(11);
+        let mut kept: Vec<(i64, Vec<u8>)> = Vec::new();
+        for n in 0..30u32 {
+            let source = picture(&c, n);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            loop {
+                // Drop what was already shown as an original; keep everything after it.
+                while let Some(next) = pipe.peek_pts() {
+                    if next <= through {
+                        let (taken, _) = pipe.take(|_| ()).unwrap();
+                        assert_eq!(taken, next, "peek_pts must name the picture take consumes");
+                    } else {
+                        let mut copy = Vec::new();
+                        let (taken, _) = pipe.take(|data| copy.extend_from_slice(data)).unwrap();
+                        assert_eq!(taken, next);
+                        kept.push((taken, copy));
+                    }
+                }
+                match pipe.push_filled(pts(n), |dst| { dst.copy_from_slice(&source); true }) {
+                    0 => break,
+                    -2 => std::thread::sleep(std::time::Duration::from_millis(1)),
+                    code => panic!("push failed {code}"),
+                }
+                assert!(std::time::Instant::now() < deadline, "pipeline stalled");
+            }
+        }
+        finish(&mut pipe, &mut kept);
+        let after: Vec<_> = expected.into_iter().filter(|(p, _)| *p > through).collect();
+        assert!(!after.is_empty());
+        assert_eq!(kept.len(), after.len());
+        for ((a, x), (b, y)) in kept.iter().zip(after.iter()) {
+            assert_eq!(a, b);
+            assert!(x == y, "picture at {a} differs");
+        }
+        // Nothing queued: peek_pts reports no picture and leaves the pipeline usable.
+        assert_eq!(pipe.peek_pts(), None);
     }
 
     #[test]

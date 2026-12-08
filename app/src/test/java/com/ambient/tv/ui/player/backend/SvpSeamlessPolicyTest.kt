@@ -43,6 +43,29 @@ class SvpSeamlessPolicyTest {
         assertFalse(svpSeamlessNeedsRestart(null, plain, awaitingStart = false, seeking = false))
     }
 
+    @Test fun warmUpLevelNeedsItsOwnFeatureAndNeverHoldsOnTheHostPath() {
+        assertEquals(filter(0) + ":seamless=3", filter(3))
+        assertEquals(3, SvpOptions(seamless = 3).normalized().seamless)
+        val warm = SvpOptions(seamless = 3)
+        assertEquals(3, svpSeamlessLevel(warm, nativeSupported = true, restartable = true, warmSupported = true))
+        // An engine module without the warm-up runs it as "seamless with buffer".
+        assertEquals(2, svpSeamlessLevel(warm, nativeSupported = true, restartable = true, warmSupported = false))
+        assertEquals(0, svpSeamlessLevel(warm, nativeSupported = true, restartable = false, warmSupported = true))
+
+        val host = filter(3)
+        val resident = mpvSvpFilter("balanced", 23.976, 59.94, SvpOptions(hardwareResident = true), 1920, 1080,
+            hardwareResident = true, seamless = 3)!!
+        assertTrue(":hwresident=1" in resident)
+        assertFalse(svpSeamlessHolds(host))
+        assertTrue(svpSeamlessHolds(resident))
+        assertTrue(svpSeamlessHolds(filter(1)) && svpSeamlessHolds(filter(2)))
+        assertFalse(svpSeamlessHolds(filter(0)))
+        // Originals play during the warm-up: attaching it in running playback needs no restart.
+        assertFalse(svpSeamlessNeedsRestart(filter(0), host, awaitingStart = false, seeking = false))
+        // The resident path has no warm-up and holds like level 2.
+        assertTrue(svpSeamlessNeedsRestart(null, resident, awaitingStart = false, seeking = false))
+    }
+
     @Test fun changingTheLevelReplacesTheHeldFilter() {
         assertEquals(filter(1), mpvSvpHeldFilter(filter(0), filter(1), inputsTransient = false))
         assertEquals(filter(1), mpvSvpHeldFilter(filter(0), filter(1), inputsTransient = true))
