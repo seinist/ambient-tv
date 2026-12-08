@@ -787,9 +787,8 @@ private fun RightSidePanelChrome(
     val tokens = LocalUiTokens.current
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     // Handheld: the panel floats clear of menu and system bars, so all its corners are rounded.
-    val panelShape = if (handheld) RoundedCornerShape(topStart = tokens.panelRadius, bottomStart = tokens.panelRadius,
-        topEnd = tokens.panelRadius, bottomEnd = tokens.panelRadius)
-    else RoundedCornerShape(topStart = tokens.panelRadius, bottomStart = tokens.panelRadius)
+    // The panel floats on TV and phones alike, so all its corners are rounded.
+    val panelShape = RoundedCornerShape(tokens.panelRadius)
     // A nested drawer owns its own focus regions even when it shares the parent's View.
     // Do not let its header/footer register as controls in an enclosing panel or browse page.
     androidx.compose.runtime.CompositionLocalProvider(
@@ -805,7 +804,9 @@ private fun RightSidePanelChrome(
     Column(
         modifier = modifier
             .fillWindowHeight(handheldGap = 12.dp)
-            .then(if (handheld) Modifier.padding(end = 8.dp) else Modifier)
+            // TV floats the panel like the phone does: 16 dp clear of the screen edges, all corners
+            // rounded. The panel's own width is unchanged.
+            .then(if (handheld) Modifier.padding(end = 8.dp) else Modifier.padding(top = 16.dp, bottom = 16.dp, end = 16.dp))
             .fillMaxHeight()
             .width(panelWidth(width))
             .onPlaced { if (standalone) standaloneMotion.entranceGate.markPlaced() }
@@ -817,7 +818,9 @@ private fun RightSidePanelChrome(
                 val progress = if (playerPanelMotion.active) playerPanelMotion.panelProgress.value
                     else standaloneMotion.progress.value
                 val reduced = if (playerPanelMotion.active) playerPanelMotion.reducedEffects else reducedEffects
-                translationX = size.width * com.ambient.tv.ui.player.playerPanelDrawerTranslationFraction(progress, reduced)
+                // Slide out past the screen edge including the panel's edge gap, so no sliver stays visible.
+                val edgeGap = (if (handheld) 8.dp else 16.dp).toPx()
+                translationX = (size.width + edgeGap) * com.ambient.tv.ui.player.playerPanelDrawerTranslationFraction(progress, reduced)
                 alpha = com.ambient.tv.ui.player.playerPanelDrawerAlpha(progress, reduced)
             }
             .background(overlayPanelBrush(), panelShape)
@@ -866,14 +869,7 @@ private fun RightSidePanelChrome(
             .padding(start = deviceDp(28.dp, 16.dp), end = 24.dp, top = deviceDp(26.dp, 16.dp), bottom = deviceDp(16.dp, 12.dp)),
     ) {
         val panelDescription = if (handheld) null else remember { SettingDescriptionState() }
-        OverlayAccentStrip()
-        Spacer(Modifier.height(tokens.itemGap))
-        Text(
-            title,
-            style = MaterialTheme.typography.headlineSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        OverlayTitle(title, maxLines = 1)
         subtitle?.takeIf { it.isNotBlank() }?.let {
             Spacer(Modifier.height(tokens.compactGap))
             Text(

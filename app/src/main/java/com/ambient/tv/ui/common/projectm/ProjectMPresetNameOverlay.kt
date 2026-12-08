@@ -56,7 +56,7 @@ internal fun ProjectMPresetNameOverlay(
         val shape = RoundedCornerShape(16.dp)
         Row(
             modifier = Modifier.widthIn(max = 480.dp)
-                .background(Color(0xDD10141C), shape)
+                .background(com.ambient.tv.ui.common.AppOverlayColors.surface.copy(alpha = 0.87f), shape)
                 .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),

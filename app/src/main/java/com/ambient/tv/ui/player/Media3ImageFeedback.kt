@@ -23,19 +23,19 @@ internal fun media3SourceRestrictionText(reason: Media3ImageSourceRestriction?):
 internal fun Media3ImageProcessingFeedback(processing: Media3ImageProcessing, showActive: Boolean = false) {
     if (!processing.options.enabled) return
     if (processing.effectsFailed) {
-        ImageHint(stringResource(R.string.image_media3_effects_failed))
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.ERROR, stringResource(R.string.image_media3_effects_failed))
         return
     }
     processing.sourceRestriction?.let {
-        ImageHint(media3SourceRestrictionText(it))
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, media3SourceRestrictionText(it))
         return
     }
-    if (showActive && processing.effectsActive) ImageHint(stringResource(R.string.image_media3_active))
+    if (showActive && processing.effectsActive) ImageStatus(com.ambient.tv.ui.common.StatusTone.OK, stringResource(R.string.image_media3_active))
 
     val exclusions = processing.filterBudgetExclusions
     val locale = LocalConfiguration.current.locales[0]
     for (excluded in exclusions) {
-        ImageHint(stringResource(R.string.image_media3_filter_budget_detail,
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.image_media3_filter_budget_detail,
             media3StageLabel(excluded.stage), excluded.width, excluded.height,
             formatFrameTargetFps(excluded.frameRate.toDouble(), locale)))
     }
@@ -46,45 +46,45 @@ internal fun Media3ImageProcessingFeedback(processing: Media3ImageProcessing, sh
             is Media3Stage.Scale -> {
                 val applied = reduction.applied as? Media3Stage.Scale
                 if (applied == null) {
-                    ImageHint(stringResource(R.string.image_media3_stage_not_applied, media3StageLabel(requested)))
+                    ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.image_media3_stage_not_applied, media3StageLabel(requested)))
                     continue
                 }
                 if (requested.scaler != applied.scaler) {
-                    ImageHint(stringResource(R.string.image_media3_scaler_fallback,
+                    ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.image_media3_scaler_fallback,
                         stringResource(R.string.player_upscaler), media3ScalerLabel(requested.scaler),
                         media3ScalerLabel(applied.scaler)))
                 }
                 if (requested.superResolution && !applied.superResolution) {
-                    ImageHint(stringResource(R.string.image_media3_reconstruction_reduced))
+                    ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.image_media3_reconstruction_reduced))
                 }
                 if (requested.antiring != applied.antiring) {
-                    ImageHint(stringResource(R.string.image_media3_antiring_reduced,
+                    ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.image_media3_antiring_reduced,
                         requested.antiring, applied.antiring, media3ScalerLabel(applied.scaler)))
                 }
                 val requestedSigmoid = requested.sigmoid && requested.scaler in MEDIA3_SIGMOID_SCALERS
                 val appliedSigmoid = applied.sigmoid && applied.scaler in MEDIA3_SIGMOID_SCALERS
                 if (requestedSigmoid && !appliedSigmoid) {
-                    ImageHint(stringResource(R.string.image_media3_sigmoid_reduced))
+                    ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.image_media3_sigmoid_reduced))
                 }
             }
             is Media3Stage.Downscale -> {
                 val applied = reduction.applied as? Media3Stage.Downscale
                 if (applied == null) {
-                    ImageHint(stringResource(R.string.image_media3_stage_not_applied, media3StageLabel(requested)))
+                    ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.image_media3_stage_not_applied, media3StageLabel(requested)))
                     continue
                 }
                 if (requested.scaler != applied.scaler) {
-                    ImageHint(stringResource(R.string.image_media3_scaler_fallback,
+                    ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.image_media3_scaler_fallback,
                         stringResource(R.string.image_downscaler), media3DownscalerLabel(requested.scaler),
                         media3DownscalerLabel(applied.scaler)))
                 }
                 if (requested.antiring != applied.antiring) {
-                    ImageHint(stringResource(R.string.image_media3_antiring_reduced,
+                    ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.image_media3_antiring_reduced,
                         requested.antiring, applied.antiring, media3DownscalerLabel(applied.scaler)))
                 }
             }
             else -> if (reduction.applied == null) {
-                ImageHint(stringResource(R.string.image_media3_stage_not_applied, media3StageLabel(requested)))
+                ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.image_media3_stage_not_applied, media3StageLabel(requested)))
             }
         }
     }

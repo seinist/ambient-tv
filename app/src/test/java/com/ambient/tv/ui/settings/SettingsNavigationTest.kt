@@ -407,4 +407,12 @@ class SettingsNavigationTest {
         // No page belongs to the overview alone: every page still has its area.
         assertTrue(SettingsCategory.entries.none { it.area == SettingsArea.OVERVIEW })
     }
+
+    @Test
+    fun addCatalogGroupsOfferEverySystemExactlyOnce() {
+        val grouped = addSystemGroups().flatMap { it.second }
+        org.junit.Assert.assertEquals(com.ambient.tv.ui.common.MediaSystem.addOrder.toSet(), grouped.toSet())
+        org.junit.Assert.assertEquals(grouped.size, grouped.toSet().size)
+        org.junit.Assert.assertTrue(addSystemGroups().all { it.second.isNotEmpty() || it.first != 0 })
+    }
 }

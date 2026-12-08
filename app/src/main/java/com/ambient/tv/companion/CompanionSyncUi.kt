@@ -142,17 +142,19 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
     }
     val canSend = directionAllowed && supported && !locked && !loading && !failed && !dirty && source != null && (mode != "accounts" || accountIds.isNotEmpty())
     AppDialog(title = stringResource(if (navSnapshot != null) R.string.nav_sync_title else R.string.sync_title),
+        hint = if (!sent) stringResource(R.string.sync_confirmation_hint) else null,
         maxWidth = 680.dp, maxHeightFraction = .94f, onDismiss = onDismiss, footer = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                reason?.let { Text(stringResource(it)) }
-                if (sent && profilesOmitted) Text(stringResource(R.string.sync_profiles_omitted))
+                // Why Transfer is unavailable, and what was left out, as status lines above the buttons.
+                reason?.let { com.ambient.tv.ui.common.StatusLine(stringResource(it), com.ambient.tv.ui.common.StatusTone.WARNING) }
+                if (sent && profilesOmitted) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.sync_profiles_omitted))
                 if (dirty && manager.saveSettingsBeforeTransfer != null) {
                     TvActionButton(stringResource(R.string.sync_save_reload), {
                         failed = manager.saveSettingsBeforeTransfer?.invoke { reload() } != true
                     }, fillWidth = true)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TvActionButton(stringResource(R.string.companion_close), onDismiss)
+                // The shared footer rule: Transfer first, Close on the right (full width on phones).
+                com.ambient.tv.ui.common.DialogFooterRow(Modifier.fillMaxWidth()) {
                     TvActionButton(stringResource(R.string.sync_send_action), {
                         val snapshot = source ?: return@TvActionButton
                         val result = runCatching {
@@ -165,7 +167,8 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
                                 monogram = if (includeAccounts) MONOGRAM_CHOICE in accountIds else snapshot.telegramEnabled); failed = !sent
                         }
                             .onFailure { failed = true }
-                    }, enabled = canSend, selected = canSend, modifier = Modifier.weight(1f))
+                    }, enabled = canSend, selected = canSend)
+                    TvActionButton(stringResource(R.string.companion_close), onDismiss)
                 }
             }
         }) {
@@ -187,14 +190,20 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
             }
             if (connecting || loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
             if (!sent) {
-                Text(stringResource(R.string.sync_confirmation_hint))
+                val modeHint = @Composable { key: String -> stringResource(if (key == "preferences") R.string.sync_preferences_hint
+                    else if (key == "nav_sounds") R.string.nav_sync_hint else R.string.sync_accounts_hint) }
                 if (navSnapshot == null) {
-                    Text(stringResource(R.string.sync_content_label), style = androidx.tv.material3.MaterialTheme.typography.titleMedium)
+                    com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.sync_content_label))
+                    // One choice row per scope; its explanation shows in the description field while focused.
                     listOf("preferences" to R.string.sync_preferences, "accounts" to R.string.sync_accounts, "settings" to R.string.sync_all).forEach { (key, label) ->
-                        TvActionButton(stringResource(label), { mode = key; failed = false }, selected = mode == key, enabled = !locked, fillWidth = true)
+                        com.ambient.tv.ui.common.RightPanelChoice(text = stringResource(label), selected = mode == key,
+                            onClick = { mode = key; failed = false }, enabled = !locked, description = modeHint(key),
+                            modifier = Modifier.fillMaxWidth())
                     }
                 }
-                Text(stringResource(if (mode == "preferences") R.string.sync_preferences_hint else if (mode == "nav_sounds") R.string.nav_sync_hint else R.string.sync_accounts_hint))
+                // The choice rows explain themselves (description field on TV, under the row on phones);
+                // the sounds-only transfer has no choice row, so its explanation stays here.
+                if (navSnapshot != null || mode == "nav_sounds") Text(modeHint(mode))
                 if (includeAccounts) {
                     // The account list opens on request; its button shows how many are included.
                     TvActionButton(stringResource(R.string.sync_accounts_selected, accountIds.size, choices.size),
@@ -209,7 +218,7 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
                                 onCheckedChange = { checked -> selected = (if (checked) accountIds + choice.key else accountIds - choice.key).toList() })
                         }
                     }
-                    if (WIREGUARD_CHOICE in accountIds) Text(stringResource(R.string.sync_wireguard_hint))
+                    if (WIREGUARD_CHOICE in accountIds) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.sync_wireguard_hint), com.ambient.tv.ui.common.StatusTone.WARNING)
                     // What is sent stays visible; each explanation belongs to its switch.
                     TvSettingRow(title = stringResource(R.string.companion_include_sessions),
                         body = stringResource(if (sessions) R.string.sync_sessions_on else R.string.sync_sessions_off),

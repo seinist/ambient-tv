@@ -104,10 +104,13 @@ internal fun FeedbackContent(
     centered: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
+    // The shared status tones: empty stays muted, warnings amber, errors red, done green.
     val statusColor = when (phase) {
         FeedbackPhase.ERROR -> colors.error
-        FeedbackPhase.WARNING -> colors.onSurfaceVariant
-        else -> colors.primary
+        FeedbackPhase.WARNING -> AppStatusColors.warning
+        FeedbackPhase.INFO -> AppStatusColors.info
+        FeedbackPhase.SUCCESS -> AppStatusColors.ok
+        null -> colors.onSurfaceVariant
     }
     val leadingIcon = when (phase) {
         FeedbackPhase.SUCCESS -> Icons.Default.CheckCircle
@@ -150,7 +153,8 @@ internal fun FeedbackContent(
     }
     Column(responsiveBounds.then(modifier).then(surface).semantics { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(if (handheldPage != null) 8.dp else 12.dp)) {
-        if (page && centered) {
+        // Every page state uses one stacked card: symbol in a circle, title, one sentence, one action.
+        if (page) {
             Column(
                 // Do not stretch short "no stations" messages into full-width cards on phones.
                 if (handheldPage != null) Modifier else Modifier.fillMaxWidth(),
@@ -160,16 +164,15 @@ internal fun FeedbackContent(
                 leadingIcon?.let { image ->
                     Box(
                         Modifier.size(handheldPage?.iconFrameDp?.dp ?: 64.dp)
-                            .background(statusColor.copy(alpha = .12f),
-                                RoundedCornerShape(if (handheldPage != null) 14.dp else 20.dp)),
+                            .background(colors.surfaceVariant.copy(alpha = .8f), androidx.compose.foundation.shape.CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(image, contentDescription = null, tint = statusColor,
                             modifier = Modifier.size(handheldPage?.iconDp?.dp ?: 34.dp))
                     }
                 }
-                Text(title, style = titleStyle, color = colors.onSurface,
-                    textAlign = TextAlign.Center)
+                Text(title, style = titleStyle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                    color = colors.onSurface, textAlign = TextAlign.Center)
                 body?.takeIf(String::isNotBlank)?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                         textAlign = TextAlign.Center)
@@ -190,11 +193,12 @@ internal fun FeedbackContent(
             }
         }
         if (onAction != null && actionLabel != null || onSecondaryAction != null && secondaryActionLabel != null) {
-            Box(if (page && centered) Modifier.fillMaxWidth() else Modifier,
-                contentAlignment = if (page && centered) Alignment.Center else Alignment.CenterStart) {
+            Box(if (page) Modifier.fillMaxWidth() else Modifier,
+                contentAlignment = if (page) Alignment.Center else Alignment.CenterStart) {
                 DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // The page's one action is the prominent one; a second action stays plain.
                 if (onAction != null && actionLabel != null) TvActionButton(actionLabel, onAction,
-                    loading = actionLoading,
+                    loading = actionLoading, prominent = page,
                     modifier = actionModifier.then(if (requestActionFocus) Modifier.focusRequester(focus) else Modifier))
                 if (onSecondaryAction != null && secondaryActionLabel != null) TvActionButton(secondaryActionLabel, onSecondaryAction)
                 }

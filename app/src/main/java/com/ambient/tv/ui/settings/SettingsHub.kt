@@ -450,18 +450,27 @@ internal fun SettingsHub(
     val visibleEntries = entries
     val connectivity by com.ambient.tv.connectivity.NetworkOverview.state.collectAsState()
     // One logo catalog for every source area. Configured systems stay on their own area index.
-    val addableSystems = com.ambient.tv.ui.common.MediaSystem.addOrder.mapNotNull { system ->
-        SettingsCategory.entries.firstOrNull { settingsSystem(it) == system }
-    }.filter { !systemListed(it, state) }
+    // The logo catalog in groups by kind (media servers, TV, streaming & radio, games & files).
+    val addableGroups = addSystemGroups().map { (title, systems) ->
+        title to systems.mapNotNull { system -> SettingsCategory.entries.firstOrNull { settingsSystem(it) == system } }
+            .filter { !systemListed(it, state) }
+    }.filter { it.second.isNotEmpty() }
+    val addableSystems = addableGroups.flatMap { it.second }
     val showsAddRow = !search && !addingSystems && area.groupsMediaSources()
 
     // LazyColumn index of a category row, or of its card row on the logo catalog.
     val cardColumns = if (handheld) 1 else 2
     fun indexOfPage(category: SettingsCategory?): Int {
         if (addingSystems) {
-            val card = addableSystems.indexOf(category)
-            if (card < 0) return -1
-            return card / cardColumns
+            // One header item per group, then its card rows.
+            var index = 0
+            addableGroups.forEach { (_, group) ->
+                index++
+                val card = group.indexOf(category)
+                if (card >= 0) return index + card / cardColumns
+                index += (group.size + cardColumns - 1) / cardColumns
+            }
+            return -1
         }
         return visibleEntries.indexOfFirst { it.first == category }
     }
@@ -877,7 +886,9 @@ internal fun SettingsHub(
                                 if (addableSystems.isEmpty()) {
                                     item(key = "add-systems-empty") { Text(stringResource(R.string.settings_add_system_empty)) }
                                 }
-                                items(addableSystems.chunked(cardColumns), key = { row -> "add-" + row.joinToString { it.name } }) { row ->
+                                addableGroups.forEach { (groupTitle, group) ->
+                                item(key = "add-group-$groupTitle") { com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(groupTitle)) }
+                                items(group.chunked(cardColumns), key = { row -> "add-" + row.joinToString { it.name } }) { row ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         row.forEach { category ->
                                             com.ambient.tv.ui.setup.SetupSystemCard(
@@ -889,6 +900,7 @@ internal fun SettingsHub(
                                         }
                                         if (row.size == 1 && !handheld) Spacer(Modifier.weight(1f))
                                     }
+                                }
                                 }
                             } else {
                                 items(visibleEntries, key = { it.first.name }) { (category, title, hint) ->
@@ -1369,3 +1381,23 @@ private class FocusedRectProbe {
         override fun onDetach() { if (probe.node === target) probe.node = null }
     }
 }
+
+/** The catalog's groups in display order; a system missing in this build is skipped. */
+internal fun addSystemGroups(): List<Pair<Int, List<com.ambient.tv.ui.common.MediaSystem>>> {
+    val offered = com.ambient.tv.ui.common.MediaSystem.addOrder
+    fun of(vararg keys: com.ambient.tv.ui.common.MediaSystem) = keys.filter { it in offered }
+    val groups = listOf(
+        R.string.settings_add_group_media_servers to of(com.ambient.tv.ui.common.MediaSystem.PLEX,
+            com.ambient.tv.ui.common.MediaSystem.JELLYFIN, com.ambient.tv.ui.common.MediaSystem.EMBY, com.ambient.tv.ui.common.MediaSystem.DLNA),
+        R.string.settings_add_group_tv to of(com.ambient.tv.ui.common.MediaSystem.TVHEADEND, com.ambient.tv.ui.common.MediaSystem.IPTV),
+        R.string.settings_add_group_streaming to of(com.ambient.tv.ui.common.MediaSystem.YOUTUBE, com.ambient.tv.ui.common.MediaSystem.TELEGRAM,
+            com.ambient.tv.ui.common.MediaSystem.SPOTIFY, com.ambient.tv.ui.common.MediaSystem.RADIO, com.ambient.tv.ui.common.MediaSystem.TRAILERS),
+        R.string.settings_add_group_games_files to of(com.ambient.tv.ui.common.MediaSystem.ROMM, com.ambient.tv.ui.common.MediaSystem.MOONLIGHT,
+            com.ambient.tv.ui.common.MediaSystem.FILES),
+    )
+    // Anything offered but not grouped above still appears, at the end of the last group.
+    val grouped = groups.flatMap { it.second }.toSet()
+    val rest = offered.filter { it !in grouped }
+    return if (rest.isEmpty()) groups else groups.dropLast(1) + (groups.last().first to groups.last().second + rest)
+}
+

@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.settings
 
 import com.ambient.tv.livetv.initializeTimeshiftStorage
+import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -148,9 +149,10 @@ private fun IptvSourceDialog(source: IptvSource, existing: Boolean, viewModel: I
     if (confirmDelete) AppDialog(
         onDismiss = { confirmDelete = false },
         title = stringResource(R.string.iptv_delete_title, source.name),
+        captureInitialFocus = false,
         footer = {
-            TvActionButton(stringResource(R.string.files_cancel), { confirmDelete = false })
             TvActionButton(stringResource(R.string.iptv_delete), { viewModel.remove(source.id); confirmDelete = false; onDismiss() })
+            TvActionButton(stringResource(R.string.files_cancel), { confirmDelete = false }, modifier = Modifier.initialDialogFocus())
         },
     )
 }

@@ -398,13 +398,13 @@ private fun GameMetadataFieldsDialog(
         hint = stringResource(R.string.game_edit_lock_hint),
         maxWidth = 900.dp, maxHeightFraction = .92f,
         footer = {
-            TvActionButton(stringResource(R.string.files_cancel), onClick = onBack)
             TvActionButton(stringResource(R.string.files_save), enabled = validYear && !state.busy,
                 onClick = {
                     val edited = value.copy(year = year.trim().toIntOrNull(),
                         genres = genres.split(',').map(String::trim).filter(String::isNotBlank)).bounded()
                     onSave(edited, locks)
                 })
+            TvActionButton(stringResource(R.string.files_cancel), onClick = onBack)
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

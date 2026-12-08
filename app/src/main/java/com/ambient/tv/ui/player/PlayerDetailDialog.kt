@@ -72,7 +72,6 @@ import com.ambient.tv.ui.common.DetailPrimaryMetaRow
 import com.ambient.tv.ui.common.DetailSummary
 import com.ambient.tv.ui.common.DetailTagline
 import com.ambient.tv.ui.common.LocalPlayerPanelNavigation
-import com.ambient.tv.ui.common.OverlayAccentStrip
 import com.ambient.tv.ui.common.OverlayEdgeFades
 import com.ambient.tv.ui.common.OverlayScrollbar
 import com.ambient.tv.ui.common.PlayerIconButton
@@ -354,8 +353,6 @@ internal fun PlayerDetailDialog(
                 // Back would otherwise move focus to the player's root and leave the dialog open.
                 .dispatchBackOnRelease(),
         ) {
-            OverlayAccentStrip()
-            Spacer(Modifier.height(tokens.itemGap))
             // Only the description/metadata column scrolls. Artwork stays pinned at the
             // left on TV and landscape; on a narrow phone it stays above the text viewport.
             // The footer remains outside this viewport, so Close is always accessible.

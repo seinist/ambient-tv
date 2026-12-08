@@ -575,7 +575,7 @@ internal fun PerformanceLine(label: String, value: String) {
 private fun PerformanceLoadBar(value: Double, modifier: Modifier = Modifier.width(100.dp)) {
     Canvas(modifier.height(3.dp)) {
         drawRect(Color.White.copy(alpha = 0.18f))
-        drawRect(if (value >= 90) Color(0xFFEF5350) else if (value >= 60) Color(0xFFFFB74D) else Color(0xFF81C995),
+        drawRect(if (value >= 90) com.ambient.tv.ui.common.AppStatusColors.error else if (value >= 60) com.ambient.tv.ui.common.AppStatusColors.warning else com.ambient.tv.ui.common.AppStatusColors.ok,
             size = Size(size.width * (value / 100).coerceIn(0.0, 1.0).toFloat(), size.height))
     }
 }

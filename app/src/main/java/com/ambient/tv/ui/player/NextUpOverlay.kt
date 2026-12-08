@@ -156,7 +156,7 @@ internal fun NextUpOverlay(
     Column(
         modifier = modifier
             .then(if (handheld) Modifier.widthIn(max = 560.dp).fillMaxWidth() else Modifier.width(560.dp))
-            .background(Color(0xF216181B), shape)
+            .background(com.ambient.tv.ui.common.AppOverlayColors.surface, shape)
             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
             .padding(if (handheld) 14.dp else 20.dp),
         verticalArrangement = Arrangement.spacedBy(if (handheld) 10.dp else 14.dp),
@@ -304,7 +304,7 @@ private fun MinimalNextUpCard(
     }
     Column(
         modifier = modifier.widthIn(max = if (handheld) 400.dp else 560.dp).fillMaxWidth()
-            .background(Color(0xF216181B), shape)
+            .background(com.ambient.tv.ui.common.AppOverlayColors.surface, shape)
             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
             .padding(if (handheld) 14.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),

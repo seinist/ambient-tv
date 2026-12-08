@@ -139,10 +139,10 @@ internal fun rememberSharedFrameDropSource(): SharedFrameDropSource =
     LocalPlayerChromeState.current?.frameDropSource ?: remember { SharedFrameDropSource() }
 
 private val frameDropColorStops = listOf(
-    0.0 to Color(0xFF66BB6A),
+    0.0 to com.ambient.tv.ui.common.AppStatusColors.ok,
     0.5 to Color(0xFFA5D66B),
-    2.0 to Color(0xFFFFB74D),
-    FRAME_DROP_WATCHDOG_PERCENT to Color(0xFFEF5350),
+    2.0 to com.ambient.tv.ui.common.AppStatusColors.warning,
+    FRAME_DROP_WATCHDOG_PERCENT to com.ambient.tv.ui.common.AppStatusColors.error,
 )
 
 /** Green while (almost) every frame is shown, through amber to red at the watchdog threshold. */
@@ -352,7 +352,7 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val density = LocalDensity.current
     val dashed = remember(density) { with(density) { PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())) } }
     val colors = remember(points, utilization, milliseconds, targetMs, numericUnit) {
-        points.map { point -> point.percent?.let { if (numericUnit != null) Color(0xFF81C995) else if (milliseconds) frameDropBarColor(((it - (targetMs ?: it)) / (targetMs ?: 1.0) * 100).coerceAtLeast(0.0)) else if (utilization) Color(0xFF81C995) else frameDropBarColor(it) } }
+        points.map { point -> point.percent?.let { if (numericUnit != null) com.ambient.tv.ui.common.AppStatusColors.ok else if (milliseconds) frameDropBarColor(((it - (targetMs ?: it)) / (targetMs ?: 1.0) * 100).coerceAtLeast(0.0)) else if (utilization) com.ambient.tv.ui.common.AppStatusColors.ok else frameDropBarColor(it) } }
     }
     val axisColor = Color.White.copy(alpha = 0.6f)
     val axisFormat = remember(locale, numericUnit) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = if (numericUnit != null) 2 else 0; isGroupingUsed = false } }
@@ -386,7 +386,7 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
             }
             if (milliseconds && targetMs != null && targetMs in 0.0..ceiling) {
                 val y = bottom - (targetMs / ceiling).toFloat() * plotHeightPx
-                drawLine(Color(0xFF81C995).copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = dashed)
+                drawLine(com.ambient.tv.ui.common.AppStatusColors.ok.copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = dashed)
             }
             val latestTime = points.lastOrNull()?.realtimeMs ?: return@Canvas
             val now = if (smoothScroll) maxOf(latestTime, graphNow.longValue) else latestTime

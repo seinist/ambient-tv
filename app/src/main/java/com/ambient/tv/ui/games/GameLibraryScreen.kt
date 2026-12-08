@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.games
 
 import android.content.ActivityNotFoundException
+import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -441,14 +442,15 @@ fun GameLibraryScreen(
             onDismiss = { removing = null },
             title = stringResource(R.string.game_folder_remove_title),
             hint = stringResource(R.string.game_folder_remove_hint),
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), onClick = { removing = null })
                 TvActionButton(stringResource(R.string.game_library_remove), onClick = {
                     model.remove(folder)
                     removing = null
                     managerPage = GameLibraryManagerPage.HOME
                     selectedFolderId = null
                 })
+                TvActionButton(stringResource(R.string.files_cancel), onClick = { removing = null }, modifier = Modifier.initialDialogFocus())
             },
         ) {
             Text(folder.path.ifBlank {
@@ -714,14 +716,15 @@ private fun GameNameDatabasePage(
         AppDialog(
             onDismiss = { selected = null },
             title = selectedSystem.name,
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), onClick = { selected = null })
                 if (GameNameDatabases.files(selectedSystem.id).isNotEmpty()) {
                     TvActionButton(stringResource(R.string.game_name_databases_update), enabled = ready,
                         onClick = { selected = null; onLoad(selectedSystem.id, false) })
                 }
                 TvActionButton(stringResource(R.string.game_library_remove), enabled = ready,
                     onClick = { confirmRemove = true })
+                TvActionButton(stringResource(R.string.files_cancel), onClick = { selected = null }, modifier = Modifier.initialDialogFocus())
             },
         ) { Text(status(selectedSystem.id)) }
     }
@@ -730,14 +733,15 @@ private fun GameNameDatabasePage(
             onDismiss = { confirmRemove = false; removeAll = false; selected = null },
             title = stringResource(R.string.game_name_databases_remove_title),
             hint = stringResource(R.string.game_name_databases_remove_hint),
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), onClick = {
-                    confirmRemove = false; removeAll = false; selected = null
-                })
                 TvActionButton(stringResource(R.string.game_library_remove), enabled = ready, onClick = {
                     onRemove(if (removeAll) null else selectedSystem?.id)
                     confirmRemove = false; removeAll = false; selected = null
                 })
+                TvActionButton(stringResource(R.string.files_cancel), onClick = {
+                    confirmRemove = false; removeAll = false; selected = null
+                }, modifier = Modifier.initialDialogFocus())
             },
         ) {
             Text(if (removeAll) stringResource(R.string.game_name_databases_remove_all) else selectedSystem?.name.orEmpty())
