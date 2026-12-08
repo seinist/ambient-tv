@@ -84,7 +84,7 @@ private fun CompanionStatusCard(state: CompanionState) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(stringResource(state.connectionStage ?: R.string.companion_connecting), style = MaterialTheme.typography.bodySmall)
             } else if (state.connectionError.isNotBlank()) {
-                Text(stringResource(R.string.companion_connect_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                com.ambient.tv.ui.common.StatusLine(stringResource(R.string.companion_connect_failed), com.ambient.tv.ui.common.StatusTone.ERROR)
             }
             state.sendingTo?.let { Text(stringResource(R.string.companion_sending, it), style = MaterialTheme.typography.bodySmall) }
         }

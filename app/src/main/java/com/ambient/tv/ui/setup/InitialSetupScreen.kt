@@ -185,9 +185,9 @@ fun InitialSetupScreen(
                 }
             }
             if (state.youtubeLoading || state.youtubeSignInCode != null) TvActionButton(stringResource(R.string.settings_link_cancel), ::cancelLogin)
-            state.youtubeErrorRes?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-            state.youtubeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (!state.youtubeAvailable) Text(stringResource(R.string.setup_youtube_unavailable), color = MaterialTheme.colorScheme.error)
+            state.youtubeErrorRes?.let { com.ambient.tv.ui.common.StatusLine(stringResource(it), com.ambient.tv.ui.common.StatusTone.ERROR) }
+            state.youtubeError?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR) }
+            if (!state.youtubeAvailable) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.setup_youtube_unavailable), com.ambient.tv.ui.common.StatusTone.ERROR)
             TvActionButton(stringResource(R.string.back), { viewModel.cancelYouTubeSignIn(); youtubeStep = false }, modifier = Modifier.focusRequester(backFocus))
         }
     }

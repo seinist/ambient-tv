@@ -58,11 +58,7 @@ internal fun SettingsVideoAcceleration(state: SettingsUiState, model: SettingsVi
         if (backend in setOf("mpv", "vlc", "media3")) GpuOutputPreferenceSettings(backend, state, model)
         if (com.ambient.tv.ui.player.sparsamGpuOutputHeadsUp(backend == "mpv", state.mpvVideoOutputModeKey,
                 com.ambient.tv.ui.performance.LocalPerformanceProfile.current.gateExpensiveVideoVisuals)) {
-            Text(
-                androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.player_output_sparsam_gpu),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
+            com.ambient.tv.ui.common.StatusLine(androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.player_output_sparsam_gpu), com.ambient.tv.ui.common.StatusTone.ERROR)
         }
     }
 }

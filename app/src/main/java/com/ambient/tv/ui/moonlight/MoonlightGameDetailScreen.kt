@@ -120,7 +120,7 @@ fun MoonlightGameDetailScreen(
                     }
                 }
                 if (state.errors[hostId] == "quit_failed") item("error") {
-                    Text(stringResource(R.string.moonlight_remote_quit_failed), color = MaterialTheme.colorScheme.error)
+                    com.ambient.tv.ui.common.StatusLine(stringResource(R.string.moonlight_remote_quit_failed), com.ambient.tv.ui.common.StatusTone.ERROR)
                 }
             }
         }

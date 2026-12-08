@@ -281,8 +281,7 @@ private fun OnlineSubtitleDialog(viewModel: OnlineSubtitlesViewModel, info: Subt
         }
         when {
             state.searching -> Text(stringResource(R.string.online_subtitles_searching), style = MaterialTheme.typography.bodySmall)
-            state.error != null -> Text(stringResource(state.error!!) + (state.errorDetail?.let { " ($it)" } ?: ""),
-                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            state.error != null -> com.ambient.tv.ui.common.StatusLine(stringResource(state.error!!) + (state.errorDetail?.let { " ($it)" } ?: ""), com.ambient.tv.ui.common.StatusTone.ERROR)
             state.results?.isEmpty() == true -> Text(stringResource(R.string.online_subtitles_none), style = MaterialTheme.typography.bodySmall)
         }
         state.results.orEmpty().take(60).forEach { subtitle ->

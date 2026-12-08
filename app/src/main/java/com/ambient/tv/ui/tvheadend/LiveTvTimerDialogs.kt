@@ -115,8 +115,7 @@ internal fun LiveTvTimerEditDialog(
             TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
-        if (connectionRequired) Text(stringResource(R.string.offline_browse_actions_unavailable),
-            style = MaterialTheme.typography.bodyMedium)
+        if (connectionRequired) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.offline_browse_actions_unavailable), com.ambient.tv.ui.common.StatusTone.WARNING)
         val beforeLabel = if (before == 0 && zeroIsServerDefault) stringResource(R.string.tvh_padding_default)
             else stringResource(R.string.tvh_padding_minutes, before)
         val afterLabel = if (after == 0 && zeroIsServerDefault) stringResource(R.string.tvh_padding_default)
@@ -199,7 +198,6 @@ internal fun LiveTvConfirmDialog(
             TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = (Modifier.focusRequester(initialFocus)).dialogFooterStart())
         },
     ) {
-        if (connectionRequired) Text(stringResource(R.string.offline_browse_actions_unavailable),
-            style = MaterialTheme.typography.bodyMedium)
+        if (connectionRequired) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.offline_browse_actions_unavailable), com.ambient.tv.ui.common.StatusTone.WARNING)
     }
 }

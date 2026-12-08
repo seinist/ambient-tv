@@ -830,7 +830,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         com.ambient.tv.BuildConfig.SPOTIFY_QR_REDIRECT_URI.takeIf(String::isNotBlank)?.let { qrRedirect ->
                             Text(stringResource(R.string.settings_spotify_qr_redirect, qrRedirect), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        uiState.spotifyAuthError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                        uiState.spotifyAuthError?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR) }
                         SettingsActionRow {
                             TvActionButton(
                                 text = if (uiState.spotifyWebAuthorized) stringResource(R.string.action_sign_out) else stringResource(R.string.action_sign_in),
@@ -956,13 +956,13 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         }
                     }
                     uiState.youtubeAuthErrorRes?.let { res ->
-                        Text(stringResource(res), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        com.ambient.tv.ui.common.StatusLine(stringResource(res), com.ambient.tv.ui.common.StatusTone.ERROR)
                     }
                     uiState.youtubeAuthError?.let { error ->
-                        Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        com.ambient.tv.ui.common.StatusLine(error, com.ambient.tv.ui.common.StatusTone.ERROR)
                     }
                     if (!uiState.youtubeAvailable) {
-                        Text(stringResource(R.string.setup_youtube_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        com.ambient.tv.ui.common.StatusLine(stringResource(R.string.setup_youtube_unavailable), com.ambient.tv.ui.common.StatusTone.ERROR)
                     }
                 }
             }
@@ -1250,11 +1250,7 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
             // Read on every recomposition: a re-import changes the stored key, not necessarily the summary.
             val keyMissing = viewModel.wireGuardPrivateKeyMissing()
             if (keyMissing) {
-                Text(
-                    stringResource(R.string.wg_key_missing),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
+                com.ambient.tv.ui.common.StatusLine(stringResource(R.string.wg_key_missing), com.ambient.tv.ui.common.StatusTone.ERROR)
             }
             if (uiState.wireGuardSummary.isBlank() || keyMissing) {
                 // Import: paste or load a file. Hidden once a complete tunnel is stored; remove it to import another.
@@ -1616,7 +1612,7 @@ private fun YouTubeTvLinkSection(viewModel: SettingsViewModel) {
                 Text(stringResource(R.string.youtube_link_code_instructions), style = MaterialTheme.typography.bodyLarge)
                 when (val value = code) {
                     null -> Text(stringResource(R.string.youtube_link_code_loading), style = MaterialTheme.typography.bodyMedium)
-                    "" -> Text(stringResource(R.string.youtube_link_code_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    "" -> com.ambient.tv.ui.common.StatusLine(stringResource(R.string.youtube_link_code_failed), com.ambient.tv.ui.common.StatusTone.ERROR)
                     else -> Text(value.replace('-', ' '), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
                 }
             }

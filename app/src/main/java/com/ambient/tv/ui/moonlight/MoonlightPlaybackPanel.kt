@@ -396,8 +396,7 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                     Text(stringResource(R.string.moonlight_quit_confirm_hint),
                         style = MaterialTheme.typography.bodyMedium)
                     if (remoteQuitError) {
-                        Text(stringResource(R.string.moonlight_remote_quit_failed),
-                            color = MaterialTheme.colorScheme.error)
+                        com.ambient.tv.ui.common.StatusLine(stringResource(R.string.moonlight_remote_quit_failed), com.ambient.tv.ui.common.StatusTone.ERROR)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TvActionButton(

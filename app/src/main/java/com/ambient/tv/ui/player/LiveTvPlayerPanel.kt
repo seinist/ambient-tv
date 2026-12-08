@@ -176,9 +176,6 @@ private fun LiveTvRecordingControls() {
             modifier = Modifier.playerPanelFocusKey("live-tv:record"),
             onClick = recording.record,
         )
-        if (!recording.available && !changingChannel) Text(
-            stringResource(R.string.player_live_tv_record_unavailable),
-            style = MaterialTheme.typography.bodySmall,
-        )
+        if (!recording.available && !changingChannel) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.player_live_tv_record_unavailable), com.ambient.tv.ui.common.StatusTone.WARNING)
     }
 }

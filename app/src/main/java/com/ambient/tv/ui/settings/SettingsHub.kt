@@ -1085,7 +1085,7 @@ internal fun SettingsHub(
                     }, modifier = Modifier.focusRequester(dialogFocus).dialogFooterStart())
                 },
             ) {
-                state.statusMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                state.statusMessage?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR) }
                 operationFeedback?.let { OperationFeedbackContent(it, Modifier.fillMaxWidth()) }
             }
         }

@@ -124,7 +124,7 @@ fun RommSettingsSection(
             }
         }
         state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        state.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        state.error?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR) }
         SettingsSubheader(stringResource(R.string.romm_data_title))
         Text(stringResource(R.string.romm_data_hint), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)

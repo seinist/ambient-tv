@@ -221,7 +221,7 @@ private fun WakeGroupCard(group: WakeHostGroup, viewModel: SettingsViewModel, ui
                 inputFormatter = { com.ambient.tv.wol.formatMacAddressInput(it) },
                 label = stringResource(R.string.settings_mac_label), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), modifier = Modifier.focusRequester(macFocus).fillMaxWidth())
             if (mac.isNotBlank() && !isUsableWakeMac(mac)) {
-                Text(stringResource(R.string.settings_status_mac_invalid), color = MaterialTheme.colorScheme.error)
+                com.ambient.tv.ui.common.StatusLine(stringResource(R.string.settings_status_mac_invalid), com.ambient.tv.ui.common.StatusTone.ERROR)
             }
             if (group.macConflict) {
                 Text(stringResource(R.string.settings_wake_mac_conflict, group.macs.joinToString(", ")))
