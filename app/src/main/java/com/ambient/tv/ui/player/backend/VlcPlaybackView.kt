@@ -1490,7 +1490,15 @@ class VlcPlaybackController(
         restoreVideoTrackWhenSurfaceIsReady(view)
     }
 
-    fun detach(view: SurfaceView) {
+    fun detach(view: SurfaceView) = detach(view, releasing = false)
+
+    /**
+     * [releasing]: the player is about to be stopped. Disabling the video track first is then
+     * pointless (stop tears the vout down) and harmful: libVLC removes the video ES
+     * asynchronously, and on a paused player its decoder waits for pictures the paused vout
+     * never returns, so the following native stop never finishes (seen on MediaTek TVs).
+     */
+    private fun detach(view: SurfaceView, releasing: Boolean) {
         if (pendingAttachView === view) pendingAttachView = null
         if (released || attachedView !== view) return
         if (!hdrSceneReattaching && (hdrSceneSession != null || hdrSceneJob != null)) cancelHdrScenePass()
@@ -1506,9 +1514,10 @@ class VlcPlaybackController(
         if (!nativeCommandsBlocked()) {
             val videoTrack = trackAccess.videoTrack
             videoTrack.takeIf { it >= 0 }?.let { detachedVideoTrack = it }
-            Timber.i("AV-AUDIT VLC detach track=%d", videoTrack)
+            Timber.i("AV-AUDIT VLC detach track=%d releasing=%s playing=%s", videoTrack, releasing,
+                runCatching { player.isPlaying }.getOrNull())
             // Disable vout before its surface disappears; audio and demuxing keep running.
-            player.setVideoTrackEnabled(false)
+            if (!releasing) player.setVideoTrackEnabled(false)
         }
         // Detach on ordinary asynchronous stop, but never enter the JNI
         // owner again after an uncertain native timeout.
@@ -3104,7 +3113,10 @@ class VlcPlaybackController(
         cleanup { closeTimedMetadataReceiver() }
         // Rebuild detached this exact player before handing it to the worker.
         // Never acquire its synchronized Java monitor while release is running.
-        if (ownedRebuild == null) cleanup { detachVideoOutput() }
+        if (ownedRebuild == null) cleanup {
+            pendingAttachView = null
+            attachedView?.let { detach(it, releasing = true) }
+        }
         released = true
         invalidateGeometry(reset = true, closed = true)
         pendingAttachView = null
@@ -3115,10 +3127,10 @@ class VlcPlaybackController(
             cleanup { player.setEventListener(null) }
             cleanup { player.vlcVout.removeCallback(surfaceCallback) }
         }
-        // Drop the upstream connection first: a renderer hand-off must not leave the old live
-        // subscription open while the next engine connects.
-        cleanup { authProxy?.close() }
-        cleanup { audioAuthProxy?.close() }
+        // The upstream connection is dropped right after the native stop (below), never before:
+        // closing the relay under a running input left libVLC's stop waiting on its reader.
+        // A hung stop still closes it, so a live subscription never outlives the hand-off.
+        val retiringProxies = listOfNotNull(authProxy, audioAuthProxy)
         val retiringPlayer = player
         val retiringLibVlc = libVlc
         val retiringScenes = retiredHdrScenes.toList()
@@ -3141,11 +3153,16 @@ class VlcPlaybackController(
                         inFlightStop.join()
                         retiringPlayer.setEventListener(null)
                         retiringPlayer.vlcVout.removeCallback(surfaceCallback)
-                    } else if (!retiringPlayer.isReleased) VlcNativeRetirement.stop(retiringPlayer, retiringLibVlc)
+                    } else if (!retiringPlayer.isReleased) {
+                        try { VlcNativeRetirement.stop(retiringPlayer, retiringLibVlc) }
+                        finally { retiringProxies.forEach { p -> runCatching { p.close() } } }
+                    }
                     if (!retiringPlayer.isReleased) VlcNativeRetirement.release(retiringPlayer, retiringLibVlc)
                     VlcNativeRetirement.releaseLibrary(retiringPlayer, retiringLibVlc) { libVlcRelease.releaseWhenIdle(retiringLibVlc) }
                 }
             }
+            // Rebuild/in-flight paths stopped the player without the block above.
+            retiringProxies.forEach { p -> runCatching { p.close() } }
             closed.onSuccess {
                 retiringScenes.forEach { runBestEffort { it.cleanup() } }
                 audioRelease.complete(Unit)
