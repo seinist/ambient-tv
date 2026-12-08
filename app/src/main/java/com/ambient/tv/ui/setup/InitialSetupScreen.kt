@@ -102,6 +102,7 @@ fun InitialSetupScreen(
             BrandMark(size = 40.dp, contentDescription = null)
             BrandWordmark(height = 20.dp)
         }
+        SetupSteps(current = if (youtubeStep || telegramStep) 1 else 0)
         Text(stringResource(if (youtubeStep) R.string.setup_youtube_title else R.string.setup_welcome), style = MaterialTheme.typography.headlineLarge)
         Text(stringResource(if (youtubeStep) R.string.setup_youtube_intro else R.string.setup_intro),
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -256,9 +257,39 @@ fun SetupCompleteScreen(onStart: () -> Unit, onAddSource: () -> Unit) {
     val setupScroll = rememberScrollState()
     Column(Modifier.fillMaxSize().padding(LocalUiTokens.current.screenPadding).wrapVerticalScrollFocus(setupScroll).verticalScroll(setupScroll),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        SetupSteps(current = 2)
         Text(stringResource(R.string.setup_ready_title), style = MaterialTheme.typography.headlineLarge)
         Text(stringResource(R.string.setup_ready_body), style = MaterialTheme.typography.bodyLarge)
         TvActionButton(stringResource(R.string.setup_start), onStart, selected = true, modifier = Modifier.focusRequester(focus))
         TvActionButton(stringResource(R.string.setup_add_source), onAddSource)
     }
 }
+
+/**
+ * Where the setup stands: choose a system, sign in, done. The same step marks as the stepped
+ * dialogs (number, current step highlighted, finished steps ticked). Not focusable.
+ */
+@Composable
+internal fun SetupSteps(current: Int) {
+    val labels = listOf(R.string.setup_step_choose, R.string.setup_step_sign_in, R.string.setup_step_done)
+    Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        labels.forEachIndexed { index, label ->
+            val done = index < current
+            val active = index == current
+            val scheme = MaterialTheme.colorScheme
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(24.dp).background(
+                        if (active) scheme.primary else scheme.surfaceVariant, androidx.compose.foundation.shape.CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (done) "✓" else (index + 1).toString(), style = MaterialTheme.typography.labelMedium,
+                        color = if (active) scheme.onPrimary else if (done) com.ambient.tv.ui.common.AppStatusColors.ok else scheme.onSurfaceVariant)
+                }
+                Text(stringResource(label), style = MaterialTheme.typography.labelLarge,
+                    color = if (active) scheme.onSurface else scheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+

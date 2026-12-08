@@ -9,4 +9,7 @@
     <string name="settings_add_group_tv">TV</string>
     <string name="settings_add_group_streaming">Streaming &amp; radio</string>
     <string name="settings_add_group_games_files">Games &amp; files</string>
+    <string name="setup_step_choose">Choose a system</string>
+    <string name="setup_step_sign_in">Sign in</string>
+    <string name="setup_step_done">Done</string>
 </resources>
