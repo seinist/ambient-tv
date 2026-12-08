@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="frame_transport_prefer_resident">Zero-Copy bevorzugen (experimentell)</string>
+    <string name="frame_transport_prefer_resident">Direkt bevorzugen (experimentell)</string>
     <string name="frame_transport_hint">Gilt beim erneuten Öffnen der Wiedergabe. Automatisch hält SDR-Video und SVP bei Vulkan auf der GPU (Zero-Copy), wenn das Gerät es kann. Geeignete Vulkan-RGB-Verarbeitung ist bis 4K möglich. Ungeeignete Formate, CPU-Filter und Deinterlacing auf der CPU verwenden Copy-back; Shader-Filter laufen auf der GPU. Eine feste Auswahl hat Vorrang vor dem SVP-Bildtransport. Für SVP gilt eine eigene Auflösungsgrenze.</string>
-    <string name="frame_transport_active_resident">GPU-residente Decoder- und Filterframes</string>
-    <string name="frame_transport_active_copy">Aktiver Bildtransport: Copy-back</string>
-    <string name="frame_transport_svp_override">Der Bildtransport wird unter Ausgabe ausgewählt.</string>
+    <string name="frame_transport_active_resident">Aktive Bildübergabe: direkt (Bilder bleiben auf der GPU)</string>
+    <string name="frame_transport_active_copy">Aktive Bildübergabe: Kopie</string>
+    <string name="frame_transport_svp_override">Die Bildübergabe wird unter Ausgabe gewählt.</string>
     <string name="frame_transport_vlc_hint">VLC nutzt die unterstützte HardwareBuffer-Ausgabe, falls verfügbar. Copy-back deaktiviert diesen Pfad. Native HDR-Ausgabe und ungeeignete Formate behalten ihre kompatiblen Ausgabepfade.</string>
     <string name="frame_transport_media3_gpu">Media3: GPU-Oberfläche initialisiert; der Player steuert den Bildtransport.</string>
     <string name="frame_transport_media3_auto">Media3: automatischer Bildtransport; keine manuelle Copy-back-Auswahl.</string>

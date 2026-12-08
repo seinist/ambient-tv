@@ -190,7 +190,7 @@ fun ViewOptionsPanel(
         if (sorts.isNotEmpty() || filters.isNotEmpty() || filterGroups.isNotEmpty()) {
             RightPanelDivider()
             RightPanelChoice(stringResource(R.string.library_filter_bar), filterBar.shown, { focus?.keepControls(); filterBar.set(!filterBar.shown) },
-                Modifier.fillMaxWidth(), subtitle = stringResource(R.string.library_filter_bar_hint))
+                Modifier.fillMaxWidth(), description = stringResource(R.string.library_filter_bar_hint))
         }
         // The visible bar owns sort and filters; the panel takes them back only when it is hidden.
         if (filterBar.shown) return@RightSidePanel

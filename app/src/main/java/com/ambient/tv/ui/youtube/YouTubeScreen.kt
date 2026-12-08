@@ -738,6 +738,12 @@ private fun SectionedYouTubeContent(
             }
             val glideRows = !LocalPerformanceProfile.current.reducedEffects
             val verticalScrollSpec = if (LocalHandheldUi.current) LocalBringIntoViewSpec.current else ExplicitRowScrollSpec
+            // The row below (or above) enters with its pictures: one extra card covers a partly visible one.
+            val rowsDeArrow = rememberYouTubeDeArrow()
+            val cardsPerRow = smartTubeVisibleLandscapeColumns(gridColumns) + 1
+            com.ambient.tv.ui.common.ArtworkAheadRows(listState, cardsPerRow, rowModels = { index ->
+                rows.getOrNull(index)?.items?.take(cardsPerRow)?.map { youtubeRowEntryArtwork(it, rowsDeArrow) }
+            }) {
             CompositionLocalProvider(LocalBringIntoViewSpec provides verticalScrollSpec) {
                 LazyColumn(
                     allowUpExit = true,
@@ -781,6 +787,7 @@ private fun SectionedYouTubeContent(
                         }
                     }
                 }
+            }
             }
         }
         YouTubeViewMode.LIST -> SectionedYouTubeList(rows, listRows, click, detailed = false, initialFocusRequester, focusTarget, onItemFocused)
@@ -1795,6 +1802,16 @@ private suspend fun youtubeCardArtwork(item: YouTubeItem?, deArrow: Boolean): St
     if (!deArrow || item.isChannel) return item.imageUrl
     val branding = com.ambient.tv.youtube.DeArrow.cached(item.videoId)
         ?: com.ambient.tv.youtube.DeArrow.branding(item.videoId) ?: return item.imageUrl
+    return deArrowItem(item, branding).imageUrl
+}
+
+/**
+ * The artwork a row card shows without a network lookup: DeArrow's cached branding only. A row
+ * that is not entered yet must not start DeArrow requests for all its cards.
+ */
+private fun youtubeRowEntryArtwork(item: YouTubeItem, deArrow: Boolean): String? {
+    if (!deArrow || item.isChannel) return item.imageUrl
+    val branding = com.ambient.tv.youtube.DeArrow.cached(item.videoId) ?: return item.imageUrl
     return deArrowItem(item, branding).imageUrl
 }
 

@@ -718,12 +718,15 @@ fun PlayerPanelEntry(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     trailingIcon: ImageVector? = null,
+    /** Where the area's values are stored when not the general default (RightPanelChoice.origin). */
+    origin: String? = null,
 ) {
     val navigation = LocalPlayerPanelNavigation.current
     val originKey = "entry:$title"
     RightPanelChoice(
         text = title,
         subtitle = value,
+        origin = origin,
         icon = icon,
         trailingIcon = trailingIcon,
         selected = false,

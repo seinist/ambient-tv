@@ -147,7 +147,7 @@ internal fun PlayerVideoSettingsGroups(
         settingsLevel.shows(com.ambient.tv.ui.common.videoSectionLevel(key)) && when (key) {
             // Without the engine's rows these two areas need their own controls to be worth listing.
             "scaling" -> engineRows || hasPresentationControls
-            "motion" -> hasPlaybackControls || (svpEntryVisible && settingsLevel == com.ambient.tv.ui.common.SettingsLevel.EXPERT)
+            "motion" -> hasPlaybackControls || (svpEntryVisible && engineRows)
             else -> true
         }
     }
@@ -180,10 +180,12 @@ internal fun PlayerVideoSettingsGroups(
             PlayerSdrToHdrControl()
             SettingsSectionHeader(stringResource(R.string.image_category))
         }
+        val origins = rememberVideoSettingOrigins()
         available.forEach { (key, title) ->
             com.ambient.tv.ui.common.PlayerPanelEntry(
                 icon = videoSectionIcon(key),
                 title = stringResource(title),
+                origin = origins?.let { videoSettingOriginLabel(videoSectionOrigin(key, it), isLive) },
                 value = videoSectionSummary(key, handle, rendererKey, media3Processing?.options,
                     upscalerApplies = visible?.upscaler == true ||
                         (handle is MpvPlaybackController && handle.supportsGpuFilters),
@@ -227,7 +229,7 @@ internal fun PlayerVideoSettingsGroups(
         }
         if (activeSection == "motion") {
             // SVP gets its own level; playback speed stays directly under Motion.
-            if (svpEntryVisible && settingsLevel == com.ambient.tv.ui.common.SettingsLevel.EXPERT) {
+            if (svpEntryVisible && engineRows) {
                 SettingsHint(playbackProfileScopeSummary())
                 SvpPanelEntry(handle) { onOpenSubPage?.invoke("svp") }
             }

@@ -90,4 +90,6 @@
     <string name="network_section_events">Recent events</string>
     <string name="network_server_events_empty">No events for this server in this session.</string>
     <string name="network_section_details">Details</string>
+    <string name="network_summary_all">All servers reachable</string>
+    <string name="network_summary_some">%1$d of %2$d servers reachable</string>
 </resources>

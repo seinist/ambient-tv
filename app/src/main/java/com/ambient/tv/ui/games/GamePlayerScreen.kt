@@ -2437,7 +2437,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 listOf(false, true).forEach { vulkan ->
                                     GamePanelChoice(
                                         text = stringResource(if (vulkan) R.string.game_picture_graphics_vulkan else R.string.game_picture_graphics_gles),
-                                        subtitle = stringResource(R.string.game_picture_graphics_hint, core.name),
+                                        description = stringResource(R.string.game_picture_graphics_hint, core.name),
                                         selected = settings.vulkan(core) == vulkan,
                                         onClick = {
                                             GameSettings.update { it.withVulkan(core, vulkan) }
@@ -2596,7 +2596,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 } else if (transferSupported && nativePictureSupported) {
                                     GamePanelChoice(
                                         text = stringResource(R.string.game_shader_pack_test_output),
-                                        subtitle = stringResource(R.string.game_shader_pack_test_output_hint),
+                                        description = stringResource(R.string.game_shader_pack_test_output_hint),
                                         selected = nativeSdrDiagnostic,
                                         enabled = !netplay.busy && !exiting && nativeOutputEligible &&
                                             GameShaderPackPicturePolicy.diagnosticChangeReady(!nativeSdrDiagnostic, nativeSlangPending),
@@ -2615,7 +2615,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     if (nativeSdrDiagnostic || nativeSdrFullscreenRequested) {
                                         GamePanelChoice(
                                             text = stringResource(R.string.game_shader_pack_use_native),
-                                            subtitle = stringResource(R.string.game_shader_pack_use_native_hint),
+                                            description = stringResource(R.string.game_shader_pack_use_native_hint),
                                             selected = nativeSdrFullscreenRequested,
                                             enabled = !exiting && (nativeSdrFullscreenRequested || available),
                                             onClick = { nativeSdrFullscreenRequested = !nativeSdrFullscreenRequested },
@@ -2741,7 +2741,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GamePanelHeading(stringResource(R.string.game_picture_sdr_to_hdr))
                                 GamePanelChoice(
                                     text = stringResource(R.string.game_picture_sdr_to_hdr_switch),
-                                    subtitle = stringResource(R.string.game_picture_sdr_to_hdr_hint),
+                                    description = stringResource(R.string.game_picture_sdr_to_hdr_hint),
                                     selected = settings.sdrToHdr,
                                     enabled = !netplay.busy && !exiting,
                                     onClick = {
@@ -2862,7 +2862,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 val own = settings.gameCoreOptions(core, game.saveKey)
                                 if (own.isNotEmpty()) GamePanelChoice(
                                     text = stringResource(R.string.game_core_game_reset),
-                                    subtitle = stringResource(R.string.game_core_game_reset_hint),
+                                    description = stringResource(R.string.game_core_game_reset_hint),
                                     selected = false,
                                     onClick = {
                                         val forAll = settings.coreOptions(core)
@@ -2873,7 +2873,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 val forAll = settings.coreOptions(core)
                                 if (forAll.isNotEmpty()) GamePanelChoice(
                                     text = stringResource(R.string.game_core_options_reset),
-                                    subtitle = stringResource(R.string.game_core_options_reset_hint),
+                                    description = stringResource(R.string.game_core_options_reset_hint),
                                     selected = false,
                                     onClick = {
                                         val gameOwn = settings.gameCoreOptions(core, game.saveKey)
@@ -2883,7 +2883,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 )
                                 GamePanelChoice(
                                     text = stringResource(R.string.game_core_remove),
-                                    subtitle = stringResource(R.string.game_core_remove_hint),
+                                    description = stringResource(R.string.game_core_remove_hint),
                                     selected = false,
                                     onClick = { removeCoreConfirmOpen = true },
                                 )
@@ -2896,7 +2896,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GamePanelHeading(stringResource(R.string.game_touch_layout))
                                 GamePanelChoice(
                                     text = stringResource(R.string.game_touch_controls),
-                                    subtitle = stringResource(R.string.game_touch_controls_hint),
+                                    description = stringResource(R.string.game_touch_controls_hint),
                                     selected = touchControls,
                                     onClick = { GameSettings.update { it.withTouchControls(system, !touchControls) } },
                                 )
@@ -3092,7 +3092,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             GamePanelInfo(stringResource(R.string.game_info_core_source))
                             if (toneMap == GameHdrToneMap.SCRGB) GamePanelChoice(
                                 text = stringResource(R.string.game_fp16_export),
-                                subtitle = stringResource(R.string.game_fp16_export_hint),
+                                description = stringResource(R.string.game_fp16_export_hint),
                                 selected = false,
                                 enabled = loaded && hdrInputConfirmed && !fp16ExportBusy && !destroyed && !exiting && !netplay.busy,
                                 onClick = {
@@ -3123,7 +3123,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             // Renderer and HDR details are opt-in, like the video "Stats for nerds".
                             if (core.hardware && core.supportsVulkan) GamePanelChoice(
                                 text = stringResource(R.string.game_info_diagnostics),
-                                subtitle = stringResource(R.string.game_info_diagnostics_hint),
+                                description = stringResource(R.string.game_info_diagnostics_hint),
                                 selected = false,
                                 trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 onClick = gamePanels::openDiagnostics,

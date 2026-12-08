@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="playback_profile_actions">Playback presets</string>
+    <string name="playback_profile_actions">Saved settings</string>
     <string name="playback_profile_saved_resolution">Audio and video settings saved for this video width</string>
     <string name="playback_profile_loaded">Saved audio and video settings loaded</string>
     <string name="playback_profile_failed">Settings could not be applied or saved</string>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="playback_profile_actions">Wiedergabe-Presets</string>
+    <string name="playback_profile_actions">Gespeicherte Einstellungen</string>
     <string name="playback_profile_saved_resolution">Ton- und Bildeinstellungen für diese Videobreite gespeichert</string>
     <string name="playback_profile_loaded">Gespeicherte Ton- und Bildeinstellungen geladen</string>
     <string name="playback_profile_failed">Einstellungen konnten nicht angewendet oder gespeichert werden</string>

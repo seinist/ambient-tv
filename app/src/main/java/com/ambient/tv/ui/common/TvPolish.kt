@@ -1666,7 +1666,10 @@ fun TvSettingRow(
     enabled: Boolean = true,
     /** Optional identity of the item this switch shows or hides; the row owns its interaction. */
     leadingContent: (@Composable () -> Unit)? = null,
+    /** Settings level from which this row is shown (SettingLevelGate). */
+    level: SettingsLevel = SettingsLevel.SIMPLE,
 ) {
+    if (level != SettingsLevel.SIMPLE && !rememberSettingsLevel().shows(level)) return
     val uiSounds = LocalUiSoundPlayer.current
     val toggle = rememberUiSoundAction(enabled = enabled,
         kind = if (checked) com.ambient.tv.ui.sound.UiSound.TOGGLE_OFF else com.ambient.tv.ui.sound.UiSound.TOGGLE_ON,
@@ -1716,6 +1719,8 @@ fun TvSettingRow(
     val uiScale = rememberUhdScale()
     val tokens = LocalUiTokens.current
     val settingRowShape = remember(tokens.controlRadius) { RoundedCornerShape(tokens.controlRadius) }
+    // With a description field on this surface the focused row's text is shown there.
+    val describedBelow = settingDescriptionHosted()
     Surface(
         onClick = toggle,
         colors = transparentSurfaceColors(),
@@ -1724,6 +1729,7 @@ fun TvSettingRow(
         shape = ClickableSurfaceDefaults.shape(shape = settingRowShape),
         modifier = modifier
             .padding(2.dp)
+            .describesSetting(body.takeIf { enabled })
             .activateOnTvKey(enabled, onClick = toggle)
             .onFocusChanged {
                 focused = it.isFocused
@@ -1746,7 +1752,7 @@ fun TvSettingRow(
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge)
-                body?.takeIf { it.isNotBlank() && (focused || !enabled) }?.let {
+                body?.takeIf { it.isNotBlank() && ((focused && !describedBelow) || !enabled) }?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

@@ -25,21 +25,63 @@ class SettingsLevelTest {
     @Test fun simpleShowsWhatPlaybackNeedsAndExpertEverything() {
         assertTrue(SettingsLevel.SIMPLE.shows(SettingsCategory.LANGUAGE.level))
         assertTrue(SettingsLevel.SIMPLE.shows(SettingsCategory.SUBTITLES.level))
-        assertFalse(SettingsLevel.SIMPLE.shows(SettingsCategory.PLAYBACK.level))
-        assertTrue(SettingsLevel.ADVANCED.shows(SettingsCategory.PLAYBACK.level))
-        assertFalse(SettingsLevel.ADVANCED.shows(SettingsCategory.DIAGNOSTICS.level))
+        // Everyday pages are listed for Simple; their rows carry their own level.
+        listOf(SettingsCategory.PLAYBACK, SettingsCategory.WIREGUARD, SettingsCategory.STORAGE, SettingsCategory.BACKUP)
+            .forEach { assertTrue(it.name, SettingsLevel.SIMPLE.shows(it.level)) }
+        assertFalse(SettingsLevel.SIMPLE.shows(SettingsCategory.IMAGE.level))
+        assertTrue(SettingsLevel.ADVANCED.shows(SettingsCategory.DIAGNOSTICS.level))
+        assertFalse(SettingsLevel.ADVANCED.shows(SettingsCategory.ADVANCED.level))
         SettingsCategory.entries.forEach { assertTrue(it.name, SettingsLevel.EXPERT.shows(it.level)) }
         assertEquals(SettingsArea.entries.toList(), settingsAreasFor(SettingsLevel.EXPERT))
-        // Simple drops areas without any page of its own, never the source areas.
-        val simple = settingsAreasFor(SettingsLevel.SIMPLE)
-        assertFalse(SettingsArea.NETWORK in simple)
-        assertTrue(simple.containsAll(listOf(SettingsArea.START, SettingsArea.SYSTEMS, SettingsArea.TELEVISION, SettingsArea.STREAMING)))
+        // Every area has at least one page for Simple; the source areas always stay.
+        assertEquals(SettingsArea.entries.toList(), settingsAreasFor(SettingsLevel.SIMPLE))
     }
 
     @Test fun videoPanelAreasFollowTheLevel() {
         assertEquals(SettingsLevel.SIMPLE, videoSectionLevel("scaling"))
         assertEquals(SettingsLevel.ADVANCED, videoSectionLevel("filters"))
-        assertEquals(SettingsLevel.EXPERT, videoSectionLevel("output"))
+        assertEquals(SettingsLevel.ADVANCED, videoSectionLevel("output"))
         assertEquals(SettingsLevel.EXPERT, SettingsLevel.fromKey("unknown"))
+    }
+
+    @Test
+    fun playerPageRowsStayReachableAndEverydayRowsStaySimple() {
+        com.ambient.tv.ui.common.playbackLeveledRows.forEach { row ->
+            val level = com.ambient.tv.ui.common.playbackRowLevel(row)
+            assertFalse(row, SettingsLevel.SIMPLE.shows(level))
+            assertTrue(row, SettingsLevel.EXPERT.shows(level))
+        }
+        listOf("back", "performance", "saved", "display-adjustment", "osd", "anything-new").forEach { row ->
+            assertEquals(row, SettingsLevel.SIMPLE, com.ambient.tv.ui.common.playbackRowLevel(row))
+        }
+    }
+
+    @Test
+    fun leveledRowsStayReachableAndUnlistedRowsAreSimple() {
+        com.ambient.tv.ui.common.settingRowLevels.forEach { (row, level) ->
+            assertFalse(row, SettingsLevel.SIMPLE.shows(level))
+            assertTrue(row, SettingsLevel.EXPERT.shows(com.ambient.tv.ui.common.settingRowLevel(row)))
+        }
+        listOf("next-up:enabled", "seek:jump", "page:new-row").forEach { row ->
+            assertEquals(row, SettingsLevel.SIMPLE, com.ambient.tv.ui.common.settingRowLevel(row))
+        }
+    }
+
+    @Test
+    fun searchHitNamesTheLevelOfTheRowItPointsAt() {
+        assertEquals(SettingsLevel.EXPERT, settingsSearchLevel(SettingsCategory.PLAYBACK, "prüfdauer"))
+        assertEquals(SettingsLevel.ADVANCED, settingsSearchLevel(SettingsCategory.PLAYBACK, "mpv"))
+        assertEquals(SettingsLevel.SIMPLE, settingsSearchLevel(SettingsCategory.PLAYBACK, "zurück"))
+        assertEquals(SettingsLevel.EXPERT, settingsSearchLevel(SettingsCategory.ADVANCED, "anything"))
+    }
+
+    @Test
+    fun pageNamesTheNextLevelWhileRowsAreHidden() {
+        assertEquals(SettingsLevel.ADVANCED, SettingsCategory.PLAYBACK.hiddenRowsLevel(SettingsLevel.SIMPLE))
+        assertEquals(SettingsLevel.EXPERT, SettingsCategory.PLAYBACK.hiddenRowsLevel(SettingsLevel.ADVANCED))
+        assertEquals(SettingsLevel.ADVANCED, SettingsCategory.AUDIO.hiddenRowsLevel(SettingsLevel.SIMPLE))
+        assertEquals(null, SettingsCategory.AUDIO.hiddenRowsLevel(SettingsLevel.ADVANCED))
+        assertEquals(null, SettingsCategory.LANGUAGE.hiddenRowsLevel(SettingsLevel.SIMPLE))
+        SettingsCategory.entries.forEach { assertEquals(it.name, null, it.hiddenRowsLevel(SettingsLevel.EXPERT)) }
     }
 }

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_area_network">裝置與網路</string>
     <string name="settings_network_devices">手機和電視</string>
     <string name="settings_network_receiver">UPnP 接收器</string>
     <string name="settings_network_wake">伺服器與 Wake-on-LAN</string>

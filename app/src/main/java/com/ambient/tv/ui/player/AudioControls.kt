@@ -177,25 +177,25 @@ internal fun AudioProfileEditor(
                 if (forceOffered) add("force" to stringResource(R.string.audio_prefer_bitstream))
             }
             val selectedOutput = displayedAudioOutput(o, sourcePassthrough)
-            ImageChoice(R.string.audio_output, selectedOutput, outputs) { change(withAudioOutput(o, it)) }
-            ImageHint(stringResource(when (selectedOutput) {
+            DescribedImageChoice(R.string.audio_output, selectedOutput, outputs, stringResource(when (selectedOutput) {
                 "pcm" -> R.string.audio_output_pcm_hint
                 "force" -> R.string.audio_output_force_hint
                 else -> R.string.audio_output_auto_hint
-            }))
+            })) { change(withAudioOutput(o, it)) }
             if (!flatLive) {
                 ImageHint(stringResource(R.string.settings_audio_source_hint))
                 ImageHint(stringResource(R.string.settings_passthrough_visualizer_hint))
             }
-            ImageChoice(R.string.audio_pcm_channels, displayedPcmChannels(o), buildList {
+            com.ambient.tv.ui.common.SettingLevelGate(com.ambient.tv.ui.common.settingRowLevel("audio:pcm-channels")) {
+            DescribedImageChoice(R.string.audio_pcm_channels, displayedPcmChannels(o), buildList {
                 add("0" to stringResource(R.string.player_automatic))
                 add("2" to "2.0")
                 if (backend != "vlc") {
                     add("6" to "5.1")
                     add("8" to "7.1")
                 }
-            }) { change(withPcmChannels(o, it)) }
-            ImageHint(stringResource(R.string.audio_pcm_channels_hint))
+            }, stringResource(R.string.audio_pcm_channels_hint)) { change(withPcmChannels(o, it)) }
+            }
             SettingsSectionHeader(stringResource(R.string.settings_playback_section_audio_sync))
             PlayerDropUpSelector(stringResource(R.string.audio_delay), "${o.delayMs} ms",
                 listOf("-100" to "−100 ms", "-25" to "−25 ms", "0" to stringResource(R.string.audio_reset_delay), "+25" to "+25 ms", "+100" to "+100 ms"),
@@ -228,6 +228,7 @@ internal fun AudioProfileEditor(
                 else -> null
             }
             val unsupported = displayedUnsupportedAudio(o)
+            com.ambient.tv.ui.common.SettingLevelGate(com.ambient.tv.ui.common.settingRowLevel("audio:unsupported")) {
             ImageChoice(R.string.audio_unsupported, unsupported, buildList {
                 add("auto" to stringResource(R.string.player_automatic))
                 if (ac3Unavailable == null || unsupported == "ac3") add("ac3" to stringResource(R.string.audio_unsupported_ac3))
@@ -237,6 +238,7 @@ internal fun AudioProfileEditor(
             }) { change(withUnsupportedAudio(o, it)) }
             ImageHint(stringResource(R.string.audio_unsupported_hint))
             if (unsupported == "ac3" && ac3Unavailable != null) ImageHint(stringResource(ac3Unavailable))
+            }
             val planned = actualPlan ?: planAudioOutput(o, sourceCodec, route, backend, sourcePassthrough,
                 rejectedCodecs = rejectedCodecs, sourceChannels = sourceChannels)
             if (sourceCodec != null) ImageHint(outputModeLabel(planned.mode))
@@ -262,12 +264,14 @@ internal fun AudioProfileEditor(
                     SettingsSectionHeader(stringResource(R.string.settings_playback_section_audio_mix))
                     val modes = if (backend == "vlc") listOf("auto", "stereo") else visibleChannelModes(forcedRoute)
                     ImageChoice(R.string.audio_channel_mix, o.channels, modes.map { it to channelLabel(it) }) { change(o.copy(channels = it)) }
+                    com.ambient.tv.ui.common.SettingLevelGate(com.ambient.tv.ui.common.settingRowLevel("audio:mix-details")) {
                     if (!suspended && backend != "vlc" && upmixRowVisible(o.pcmChannels(route.pcmChannels), o.channels)) {
-                        ImageChoice(R.string.audio_upmix, if (o.upmix) "on" else "off", imageOnOff()) { change(o.copy(upmix = it == "on")) }
-                        ImageHint(stringResource(R.string.audio_upmix_hint))
+                        DescribedImageChoice(R.string.audio_upmix, if (o.upmix) "on" else "off", imageOnOff(),
+                            stringResource(R.string.audio_upmix_hint)) { change(o.copy(upmix = it == "on")) }
                     }
                     if (!suspended && backend != "vlc") ImageChoice(R.string.audio_maintain_volume, if (o.maintainDownmixVolume) "on" else "off", imageOnOff()) {
                         change(o.copy(maintainDownmixVolume = it == "on"))
+                    }
                     }
                 }
                 if ((liveVisibility?.night ?: supportsNight) || !dspSuspended) {
@@ -284,11 +288,10 @@ internal fun AudioProfileEditor(
                 ) { change(o.copy(dialogue = it)) }
                 if (!dspSuspended) ImageHint(stringResource(R.string.audio_dialogue_hint))
                 if (backend != "vlc" && !dspSuspended) ImageChoice(R.string.audio_normalize, if (o.normalize) "on" else "off", imageOnOff()) { change(o.copy(normalize = it == "on")) }
-                if (backend == "mpv" && !dspSuspended) {
-                    ImageChoice(R.string.audio_replaygain, o.replayGain, listOf(
+                if (backend == "mpv" && !dspSuspended) com.ambient.tv.ui.common.SettingLevelGate(com.ambient.tv.ui.common.settingRowLevel("audio:replaygain")) {
+                    DescribedImageChoice(R.string.audio_replaygain, o.replayGain, listOf(
                         "off" to stringResource(R.string.player_off), "track" to stringResource(R.string.audio_replay_track), "album" to "Album",
-                    )) { change(o.copy(replayGain = it)) }
-                    ImageHint(stringResource(R.string.audio_replaygain_hint))
+                    ), stringResource(R.string.audio_replaygain_hint)) { change(o.copy(replayGain = it)) }
                 }
                 if (backend == "vlc") ImageHint(stringResource(R.string.audio_vlc_effects_hint))
             } else {

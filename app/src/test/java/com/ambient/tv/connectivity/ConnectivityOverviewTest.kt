@@ -132,4 +132,26 @@ class ConnectivityOverviewTest {
         assertEquals(machine, overview.servers.first().machine)
         assertFalse(overview.servers.last().phase == ServerPhase.ASLEEP)
     }
+
+    @Test
+    fun serverSummaryCountsReachableServersAndStaysSilentWhenARowSaysItAll() {
+        fun server(id: String, phase: ServerPhase) =
+            ServerStatus(machine = id, name = id, host = id, mac = null, phase = phase, services = emptyList(), viaVpn = false)
+        org.junit.Assert.assertNull(ConnectivityOverview().serverSummary())
+        org.junit.Assert.assertNull(ConnectivityOverview(servers = listOf(server("a", ServerPhase.ASLEEP))).serverSummary())
+        assertEquals(1 to 1, ConnectivityOverview(servers = listOf(server("a", ServerPhase.READY))).serverSummary())
+        assertEquals(1 to 3, ConnectivityOverview(servers = listOf(server("a", ServerPhase.READY),
+            server("b", ServerPhase.OFFLINE), server("c", ServerPhase.WAKING))).serverSummary())
+    }
+
+    @Test
+    fun servicePhaseFindsATrackedSourceAndIgnoresUnknownOnes() {
+        val overview = ConnectivityOverview(servers = listOf(ServerStatus(machine = "nas", name = "NAS", host = "nas", mac = null,
+            phase = ServerPhase.READY, viaVpn = false, services = listOf(
+                ServiceStatus("plex", ServerPhase.READY), ServiceStatus("emby", ServerPhase.OFFLINE), ServiceStatus("romm", ServerPhase.UNKNOWN)))))
+        assertEquals(ServerPhase.READY, overview.servicePhase("plex"))
+        assertEquals(ServerPhase.OFFLINE, overview.servicePhase("emby"))
+        org.junit.Assert.assertNull(overview.servicePhase("romm"))
+        org.junit.Assert.assertNull(overview.servicePhase("jellyfin"))
+    }
 }

@@ -22,8 +22,8 @@
     <string name="device_caps_unavailable">not available</string>
     <string name="device_caps_vulkan_decode_yes">Vulkan decoding: available</string>
     <string name="device_caps_vulkan_decode_no">Vulkan decoding: not supported by the device – the hardware decoder takes over</string>
-    <string name="device_caps_zero_copy_yes">Zero-copy with Vulkan: possible</string>
-    <string name="device_caps_zero_copy_no">Zero-copy with Vulkan: not possible – frames are copied</string>
+    <string name="device_caps_zero_copy_yes">Direct frame handoff with Vulkan: possible</string>
+    <string name="device_caps_zero_copy_no">Direct frame handoff with Vulkan: not possible – frames are copied</string>
     <string name="device_caps_vulkan_checking">Checking Vulkan…</string>
     <string name="device_caps_audio_live">Checked again for every playback, because a soundbar or receiver may be switched on later.</string>
     <string name="device_caps_abi64">64-bit device: all cores possible</string>

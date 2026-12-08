@@ -137,11 +137,13 @@ internal fun GamePanelChoice(
     trailingIcon: ImageVector? = null,
     enabled: Boolean = true,
     focusKey: String = "game-entry:$text",
+    /** What the row does, for the panel's description field; [subtitle] stays the row's state. */
+    description: String? = null,
 ) {
     if (!enabled) return
     val navigation = LocalPlayerPanelNavigation.current
     RightPanelChoice(
-        text = text, selected = selected, icon = icon, subtitle = subtitle,
+        text = text, selected = selected, icon = icon, subtitle = subtitle, description = description,
         trailingIcon = trailingIcon,
         modifier = modifier.playerPanelFocusKey(focusKey),
         onClick = { navigation?.fromOrigin(focusKey, root = false, onClick) ?: onClick() },

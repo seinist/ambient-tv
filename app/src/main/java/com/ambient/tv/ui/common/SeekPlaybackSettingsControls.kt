@@ -58,7 +58,7 @@ internal fun SeekPlaybackSettingsControls(
                     icon = Icons.Filled.Replay,
                     onChanged = onPauseRewindChanged,
                 )
-                if (settings.pauseRewindSeconds > 0) {
+                if (settings.pauseRewindSeconds > 0) SettingLevelGate(settingRowLevel("seek:min-pause")) {
                     SeekPlaybackOption(
                         title = stringResource(R.string.settings_pause_rewind_min_pause),
                         description = stringResource(R.string.settings_pause_rewind_min_pause_hint),
@@ -82,21 +82,21 @@ internal fun SeekPlaybackSettingsControls(
                     icon = Icons.Filled.Replay,
                     onChanged = onResumeRewindChanged,
                 )
-                PercentPlaybackOption(
+                SettingLevelGate(settingRowLevel("seek:watched-threshold")) { PercentPlaybackOption(
                     title = stringResource(R.string.settings_watched_threshold),
                     description = stringResource(R.string.settings_watched_threshold_hint),
                     value = settings.watchedThresholdPercent,
                     options = WATCHED_THRESHOLD_PERCENT,
                     onChanged = onWatchedThresholdChanged,
-                )
-                PercentPlaybackOption(
+                ) }
+                SettingLevelGate(settingRowLevel("seek:ignore-end")) { PercentPlaybackOption(
                     title = stringResource(R.string.settings_resume_ignore_end),
                     description = stringResource(R.string.settings_resume_ignore_end_hint),
                     value = settings.resumeIgnoreEndPercent,
                     options = RESUME_IGNORE_END_PERCENT,
                     zeroLabel = stringResource(R.string.player_off),
                     onChanged = onResumeIgnoreEndChanged,
-                )
+                ) }
             }
         }
     }

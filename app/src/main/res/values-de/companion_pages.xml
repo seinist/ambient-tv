@@ -3,7 +3,7 @@
     <string name="companion_pairing_title">TV koppeln</string>
     <string name="companion_pairing_step">Schritt %1$d von 3</string>
     <string name="companion_pairing_prepare_title">Kopplung am TV starten</string>
-    <string name="companion_pairing_prepare_body">Öffne Ambient TV auf dem TV: Einstellungen › Geräte &amp; Netzwerk › Handy koppeln › „Handy koppeln“. Der TV zeigt dann einen QR-Code und einen Code. Beide Geräte müssen im selben WLAN sein.</string>
+    <string name="companion_pairing_prepare_body">Öffne Ambient TV auf dem TV: Einstellungen › System › Handy koppeln › „Handy koppeln“. Der TV zeigt dann einen QR-Code und einen Code. Beide Geräte müssen im selben WLAN sein.</string>
     <string name="companion_pairing_found">Gefunden: %1$s</string>
     <string name="companion_pairing_next_scan">Weiter: QR-Code scannen</string>
     <string name="companion_pairing_scan_title">QR-Code am TV scannen</string>
