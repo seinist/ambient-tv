@@ -1801,7 +1801,15 @@ internal class MpvPlaybackEngine(
      */
     private fun applyGpuRenderPath(o: MpvImageOptions, sharpen: String, sdr: Boolean, hdr: Boolean,
         property: (String, String, String?) -> Unit) {
-        if (configuredVo != "gpu") return
+        if (configuredVo != "gpu") {
+            // Never leave vo=gpu's tuning behind for another renderer in this engine.
+            if (gpuRenderPathLabel != null) {
+                trySetProperty("fbo-format", "auto")
+                trySetProperty("gpu-dumb-mode", "auto")
+                gpuRenderPathLabel = null
+            }
+            return
+        }
         val path = mpvGpuRenderPath(
             vo = configuredVo,
             sourceWidth = getPropertyDouble("video-params/dw", 0.0).toInt(),
