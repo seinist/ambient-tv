@@ -24,6 +24,8 @@ internal fun LazyListScope.foldedSettingsSections(
     open: Set<String>,
     onToggle: (String) -> Unit,
     index: SettingsItemIndex,
+    /** The values of a closed section in one line, by its heading's string id; null shows none. */
+    summary: @Composable (Int) -> String? = { null },
     content: LazyListScope.() -> Unit,
 ) {
     val delegate = this
@@ -67,8 +69,10 @@ internal fun LazyListScope.foldedSettingsSections(
             entry.heading -> {
                 val expanded = section in open
                 delegate.item(key = section) {
+                    val title = checkNotNull(foldedSectionTitle(section))
                     com.ambient.tv.ui.common.SettingsNavigationRow(
-                        title = stringResource(checkNotNull(foldedSectionTitle(section))),
+                        title = stringResource(title),
+                        summary = summary(title),
                         trailingIcon = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                         onClick = { onToggle(section) },
                     )

@@ -398,7 +398,7 @@ fun SettingsScreen(
                    // Playback pages: the first section open, later ones closed until opened.
                    foldedSettingsSections(openSections.toSet(), { key ->
                        openSections = if (key in openSections) openSections - key else openSections + key
-                   }, itemIndex) {
+                   }, itemIndex, summary = { title -> playbackSectionSummary(title, uiState) }) {
                     when (selectedCategory) {
                         SettingsCategory.NAV_SOUNDS -> Unit // Full-page editor above.
                         SettingsCategory.WEATHER -> Unit // Full-page weather settings above.
@@ -2739,5 +2739,42 @@ private fun PlaybackPageTabs(selected: SettingsCategory) {
                 selected = page == selected,
             )
         }
+    }
+}
+
+/** One line for a closed playback section: its main values, as the settings inside it show them. */
+@Composable
+private fun playbackSectionSummary(titleRes: Int, ui: SettingsUiState): String? {
+    val on = stringResource(R.string.player_on)
+    val off = stringResource(R.string.player_off)
+    val autoLanguage = stringResource(R.string.settings_language_auto)
+    // As the language choice names them: "auto" is Automatic, "none" (no fallback) adds nothing.
+    fun language(key: String): String = when (key) {
+        "", "none" -> ""
+        "auto" -> autoLanguage
+        else -> java.util.Locale.forLanguageTag(key).getDisplayLanguage(java.util.Locale.getDefault()).ifBlank { key.uppercase() }
+    }
+    return when (titleRes) {
+        R.string.settings_section_general_performance -> performanceModeLabel(ui.playbackPerformanceModeKey)
+        R.string.settings_section_general_renderer -> com.ambient.tv.ui.player.rendererLabel(ui.playbackBackendKey)
+        R.string.settings_auto_pip_title -> if (ui.autoPictureInPicture) on else off
+        R.string.settings_section_general_display -> stringResource(R.string.settings_display_adjustment_title) + ": " +
+            stringResource(when (ui.displayRefreshAdjustmentKey) {
+                "always" -> R.string.settings_display_adjustment_always
+                "start_stop" -> R.string.settings_display_adjustment_start_stop
+                "start" -> R.string.settings_display_adjustment_start
+                else -> R.string.settings_display_adjustment_off
+            })
+        R.string.settings_section_general_subtitle_languages ->
+            listOf(language(ui.subtitleLanguageKey), language(ui.subtitleFallbackLanguageKey)).filter { it.isNotBlank() }
+                .joinToString(" · ").ifBlank { autoLanguage }
+        R.string.settings_section_general_next_title -> if (ui.nextUpEnabled) on else off
+        R.string.settings_section_general_sleep -> stringResource(R.string.settings_sleep_auto_start) + ": " + when (ui.sleepAutoStartKey) {
+            AppPreferences.SLEEP_AUTO_START_OFF -> off
+            AppPreferences.SLEEP_AUTO_START_END -> stringResource(R.string.settings_sleep_end_item)
+            AppPreferences.SLEEP_AUTO_START_INACTIVITY -> stringResource(R.string.settings_sleep_inactivity, 60)
+            else -> ui.sleepAutoStartKey.toIntOrNull()?.let { stringResource(R.string.settings_sleep_minutes, it) } ?: off
+        }
+        else -> null
     }
 }
