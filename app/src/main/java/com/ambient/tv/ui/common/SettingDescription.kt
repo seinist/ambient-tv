@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
@@ -83,7 +82,10 @@ fun Modifier.describesSetting(description: String?): Modifier = composed {
 @Composable
 fun settingDescriptionHosted(): Boolean = LocalSettingDescription.current != null
 
-/** The field itself: up to three lines, a fixed minimum height while the surface has descriptions. */
+/**
+ * The field itself: a fixed minimum height while the surface has descriptions, and as many lines
+ * as the text needs. A description is never cut off: the list above scrolls and gives way.
+ */
 @Composable
 fun SettingDescriptionField(state: SettingDescriptionState, modifier: Modifier = Modifier) {
     if (!state.used) return
@@ -96,8 +98,6 @@ fun SettingDescriptionField(state: SettingDescriptionState, modifier: Modifier =
             state.text.orEmpty(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -1018,7 +1018,8 @@ internal fun SettingsHub(
                                 if (externalItemKey != null) shortcutItemKey = null
                             }
                             // The focused setting's description below the list (TV; handheld rows keep their own text).
-                            val pageDescription = if (handheld) null else remember { com.ambient.tv.ui.common.SettingDescriptionState() }
+                            // Per page: a page without descriptions does not inherit the previous page's reserved field.
+                            val pageDescription = if (handheld) null else remember(current) { com.ambient.tv.ui.common.SettingDescriptionState() }
                             CompositionLocalProvider(com.ambient.tv.ui.common.LocalSettingDescription provides pageDescription) {
                                 Column(panelModifier) {
                                     Box(Modifier.weight(1f).fillMaxWidth()) {
