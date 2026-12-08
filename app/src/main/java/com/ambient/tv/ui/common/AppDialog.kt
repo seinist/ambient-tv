@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusDirection
@@ -403,7 +404,7 @@ internal fun DialogFooterRow(modifier: Modifier = Modifier, content: @Composable
  * confirmation), so a destructive or replacing action is never one OK press away. The dialog
  * passes captureInitialFocus = false so its own first-item focus does not race this one.
  */
-fun Modifier.initialDialogFocus(): Modifier = androidx.compose.ui.composed {
+fun Modifier.initialDialogFocus(): Modifier = composed {
     val requester = remember { FocusRequester() }
     LaunchedEffect(requester) {
         // Dialog windows attach a few frames late; retry briefly like the modal focus does.

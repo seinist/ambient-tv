@@ -60,7 +60,7 @@ fun StatusLine(text: String, tone: StatusTone = StatusTone.INFO, modifier: Modif
     Row(
         modifier
             .fillMaxWidth()
-            .background(color.copy(alpha = .12f), RoundedCornerShape(LocalUiTokens.current.controlRadius))
+            .background(color.copy(alpha = .12f), RoundedCornerShape(com.ambient.tv.ui.theme.LocalUiTokens.current.controlRadius))
             .padding(horizontal = 12.dp, vertical = 9.dp)
             .testTag("status-line"),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

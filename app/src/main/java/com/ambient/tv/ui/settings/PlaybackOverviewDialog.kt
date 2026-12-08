@@ -105,7 +105,7 @@ private fun OverviewSection(title: String, content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .35f),
-                androidx.compose.foundation.shape.RoundedCornerShape(com.ambient.tv.ui.common.LocalUiTokens.current.controlRadius))
+                androidx.compose.foundation.shape.RoundedCornerShape(com.ambient.tv.ui.theme.LocalUiTokens.current.controlRadius))
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
