@@ -875,13 +875,15 @@ internal data class MpvGpuRenderPath(val singlePass: Boolean, val compactInterme
  * keeping colour conversion, tone mapping, the target curve and dithering. Without scaling
  * the scaler kernels, sigmoid and linear light have no effect, so the only features it drops
  * are chroma upsampling (hence zero-copy or an already bilinear choice), deband, sharpening,
- * user shaders and a 3D LUT. It engages only when none of those is in use.
+ * user shaders and a 3D LUT. It engages only when none of those is in use, and only for SDR
+ * output: HDR tone mapping keeps its peak measurement on the normal route.
  *
  * Compact intermediates (rgb10_a2 instead of rgba16f, half the memory traffic): Mali GPUs do
  * not compress rgba16f render targets. 10-bit fixed point holds an SDR picture in its own
  * gamma exactly enough for an 8-bit output, but not linear light (shadow banding) or HDR
- * values above 1, and user shaders store signed intermediates. So only SDR output without
- * linear-light scaling and without shaders.
+ * values above 1, and user shaders store signed intermediates. Fixed point also clips the
+ * overshoot of a sharp chroma upscaler or the input of sharpening a pass earlier than float.
+ * So only SDR output without linear-light scaling, shaders, sharpening or chroma upscaling.
  */
 internal fun mpvGpuRenderPath(
     vo: String,
@@ -901,8 +903,9 @@ internal fun mpvGpuRenderPath(
     if (vo != "gpu" || otherRendererWork || shaders.isNotEmpty()) return MpvGpuRenderPath(false, false)
     val known = minOf(sourceWidth, sourceHeight, surfaceWidth, surfaceHeight) > 0
     val nativeSize = known && sourceWidth == surfaceWidth && sourceHeight == surfaceHeight
-    val singlePass = nativeSize && (zeroCopyFrames || options.chromaScaler == "bilinear") &&
-        options.deband == "off" && (sharpen.toDoubleOrNull() ?: 1.0) == 0.0
+    val plainChroma = zeroCopyFrames || options.chromaScaler == "bilinear"
+    val noSharpen = (sharpen.toDoubleOrNull() ?: 1.0) == 0.0
+    val singlePass = nativeSize && sdrOutput && plainChroma && options.deband == "off" && noSharpen
     val scale = if (known) mpvFittedScale(sourceWidth.toDouble(), sourceHeight.toDouble(), surfaceWidth, surfaceHeight)
         else Double.POSITIVE_INFINITY
     val linearLight = when {
@@ -911,5 +914,5 @@ internal fun mpvGpuRenderPath(
         scale < 1.0 / MPV_ANY_UPSCALE_SCALE -> linearDownscaling
         else -> false
     }
-    return MpvGpuRenderPath(singlePass, maliGpu && sdrOutput && !linearLight)
+    return MpvGpuRenderPath(singlePass, maliGpu && sdrOutput && !linearLight && plainChroma && noSharpen)
 }

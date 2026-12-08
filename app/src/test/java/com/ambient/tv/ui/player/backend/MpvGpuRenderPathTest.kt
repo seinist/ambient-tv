@@ -33,8 +33,8 @@ class MpvGpuRenderPathTest {
         assertEquals("auto", p.fboFormat)
         // Scaler kernels and sigmoid are idle at 1:1, so the user's quality choices do not block it.
         assertTrue(path(options = MpvImageOptions(deband = "off")).singlePass)
-        // HDR tone mapping and dithering are kept by mpv's single pass.
-        assertTrue(path(sdr = false).singlePass)
+        // HDR tone mapping keeps the normal route (peak measurement).
+        assertFalse(path(sdr = false).singlePass)
     }
 
     @Test fun anythingSinglePassWouldDropKeepsTheNormalRoute() {
@@ -68,5 +68,9 @@ class MpvGpuRenderPathTest {
         assertEquals("auto", path(source = 1920 to 1080, other = true).fboFormat)
         assertEquals("auto", path(source = 1920 to 1080, vo = "gpu-next").fboFormat)
         assertEquals("auto", path(source = 0 to 0).fboFormat)
+        // Fixed point would clip a sharp chroma upscaler's overshoot or sharpening input earlier.
+        assertEquals("auto", path(options = plain.copy(chromaScaler = "lanczos"), source = 1920 to 1080, zeroCopy = false).fboFormat)
+        assertEquals("rgb10_a2", path(options = plain.copy(chromaScaler = "lanczos"), source = 1920 to 1080).fboFormat)
+        assertEquals("auto", path(source = 1920 to 1080, sharpen = "0.2").fboFormat)
     }
 }
