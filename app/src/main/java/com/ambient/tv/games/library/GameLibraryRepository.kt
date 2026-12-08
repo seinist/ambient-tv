@@ -259,10 +259,17 @@ private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, com.ambi
         if (oldVersion < 14) {
             createDatFacts(db)
             // Older upgrades created both tables with the current columns above.
-            if (oldVersion >= 6) GameMetadataStorage.addGenresColumn(db)
-            if (oldVersion >= 5) GameLibraryQueryIndex.addCategoryColumn(db)
+            if (oldVersion >= 6 && !hasColumn(db, "game_metadata", "genres")) GameMetadataStorage.addGenresColumn(db)
+            if (oldVersion >= 5 && !hasColumn(db, "game_query", "metadata_category")) GameLibraryQueryIndex.addCategoryColumn(db)
         }
     }
+
+    private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
+        db.rawQuery("PRAGMA table_info($table)", null).use { rows ->
+            var found = false
+            while (rows.moveToNext()) if (rows.getString(1) == column) found = true
+            found
+        }
 }
 
 @Singleton
