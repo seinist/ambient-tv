@@ -199,7 +199,7 @@ fun GameDetailScreen(
                             stringResource(R.string.game_detail_no_summary)
                         }, maxLines = Int.MAX_VALUE)
                     }
-                    item("more") { GameDetailCredits(game, state.metadata) }
+                    item("more") { GameDetailCredits(game, state.metadata, state.franchise) }
                 }
             }
         }
@@ -274,7 +274,10 @@ private fun GameDetailInformation(
         DetailPrimaryMetaRow(buildList {
             (metadata.year ?: game.metadataYear)?.let { add(it.toString()) }
             metadata.players.takeIf(String::isNotBlank)?.let { add(stringResource(R.string.game_detail_players, it)) }
-            metadata.region.takeIf(String::isNotBlank)?.let(::add)
+            com.ambient.tv.games.metadata.gameRegionLabel(metadata.region)?.let(::add)
+            com.ambient.tv.games.metadata.GameCategories.primary(metadata.genres)
+                ?.takeIf { it != com.ambient.tv.games.metadata.GameCategory.OTHER }
+                ?.let { add(stringResource(it.label)) }
         }, item = null)
         DetailGenres(metadata.genres)
         DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -303,13 +306,14 @@ private fun GameDetailInformation(
 }
 
 @Composable
-private fun GameDetailCredits(game: LibraryGame, metadata: GameMetadata) {
+private fun GameDetailCredits(game: LibraryGame, metadata: GameMetadata, franchise: String? = null) {
     val uriHandler = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(stringResource(R.string.detail_more_info), style = MaterialTheme.typography.titleMedium)
         if (metadata.developer.isNotBlank()) Text(stringResource(R.string.game_detail_developer, metadata.developer))
         if (metadata.publisher.isNotBlank()) Text(stringResource(R.string.game_detail_publisher, metadata.publisher))
-        if (metadata.region.isNotBlank()) Text(stringResource(R.string.game_detail_region, metadata.region))
+        franchise?.let { Text(stringResource(R.string.game_detail_franchise, it)) }
+        com.ambient.tv.games.metadata.gameRegionLabel(metadata.region)?.let { Text(stringResource(R.string.game_detail_region, it)) }
         Text(stringResource(R.string.game_detail_file, game.filename), style = MaterialTheme.typography.bodySmall)
         if (metadata.provider.isNotBlank()) {
             Text(stringResource(R.string.game_detail_source, gameMetadataProviderName(metadata.provider)),

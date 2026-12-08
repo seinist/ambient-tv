@@ -196,12 +196,12 @@ internal fun gameLibrarySql(
         GameLibraryProjection.FULL -> """g.folder_id,g.file_id,g.source_id,g.path,g.filename,g.system_id,
             q.title_$style,g.internal_title,g.file_size,g.modified,q.favorite,q.last_played,
             q.custom_title,g.verified_title,q.metadata_title,q.metadata_year,q.cover_path,q.backdrop_path,
-            q.cover_width,q.cover_height,q.metadata_region,q.metadata_platform,g.dat_version"""
+            q.cover_width,q.cover_height,q.metadata_region,q.metadata_platform,g.dat_version,q.metadata_category"""
         GameLibraryProjection.BROWSE -> """q.file_id,q.system_id,q.title_$style,g.filename,
             q.favorite,q.metadata_year,q.cover_path,q.backdrop_path,q.cover_width,q.cover_height,
-            q.metadata_region,q.metadata_platform"""
+            q.metadata_region,q.metadata_platform,q.metadata_category"""
         GameLibraryProjection.INDEX -> """q.file_id,q.system_id,q.title_$style,g.filename,
-            q.favorite,q.metadata_year,q.cover_width,q.cover_height,q.metadata_region,q.metadata_platform"""
+            q.favorite,q.metadata_year,q.cover_width,q.cover_height,q.metadata_region,q.metadata_platform,q.metadata_category"""
     }
     return GameLibrarySql("""SELECT $columns
         FROM game_query q JOIN game_entries g ON g.folder_id=q.folder_id AND g.file_id=q.file_id

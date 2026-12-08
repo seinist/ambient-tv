@@ -109,4 +109,21 @@
     <string name="games_storage_metadata_reset_hint">Automatisch geladene Informationen werden entfernt. Manuelle Zuordnungen, Bearbeitungen, Bilder, ROMs und Spielstände bleiben erhalten.</string>
     <string name="games_storage_metadata_refresh">Spielinformationen aktualisieren</string>
     <string name="games_storage_core_variant">Installiert · %1$s · Entfernen</string>
+    <string name="game_category_action">Action</string>
+    <string name="game_category_platform">Jump ’n’ Run</string>
+    <string name="game_category_adventure">Abenteuer</string>
+    <string name="game_category_rpg">Rollenspiele</string>
+    <string name="game_category_shooter">Shooter</string>
+    <string name="game_category_fighting">Kampfspiele</string>
+    <string name="game_category_racing">Rennspiele</string>
+    <string name="game_category_sports">Sport</string>
+    <string name="game_category_puzzle">Denkspiele</string>
+    <string name="game_category_strategy">Strategie</string>
+    <string name="game_category_simulation">Simulation</string>
+    <string name="game_category_party">Party- &amp; Brettspiele</string>
+    <string name="game_category_music">Musik &amp; Rhythmus</string>
+    <string name="game_category_educational">Lernspiele</string>
+    <string name="game_category_other">Weitere Spiele</string>
+    <string name="game_category_none">Noch ohne Kategorie</string>
+    <string name="game_detail_franchise">Reihe: %1$s</string>
 </resources>

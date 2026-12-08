@@ -201,6 +201,77 @@ object GameRomDatReader {
         return count
     }
 
+    /** One record of a libretro metadata DAT (metadat/genre, developer, ...): a value per ROM. */
+    data class Fact(val crc32: String?, val title: String?, val value: String)
+
+    /**
+     * libretro's per-field metadata DATs (clrmamepro): `game ( comment "Title" genre "Sports"
+     * rom ( crc 05FBB855 ) )`. [field] is the value key (genre, developer, users, ...).
+     * Bounded like [parse]; records without a value or identity are skipped.
+     */
+    fun parseFacts(input: InputStream, field: String, receive: (Fact) -> Unit): Int {
+        val limited = GameDatInput(input, MAX_XML_BYTES)
+        val decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPLACE)
+            .onUnmappableCharacter(CodingErrorAction.REPLACE)
+        val tokens = ClrMameProTokens(BufferedReader(InputStreamReader(limited, decoder)))
+        val wanted = field.lowercase(Locale.ROOT)
+        val blocks = ArrayDeque<String>()
+        var title: String? = null
+        var value: String? = null
+        val crcs = ArrayList<String>()
+        var count = 0
+        var token = tokens.next()
+        while (token != null) {
+            when (token) {
+                ClrMameProTokens.OPEN -> { blocks.addLast(""); token = tokens.next() }
+                ClrMameProTokens.CLOSE -> {
+                    val closed = blocks.removeLastOrNull() ?: throw IOException("Unexpected closing parenthesis in DAT")
+                    if (closed in GAME_BLOCKS && blocks.isEmpty()) {
+                        val v = value?.trim()?.takeIf { it.isNotEmpty() && it.length <= 256 }
+                        val t = title?.trim()?.takeIf(::validTitle)
+                        if (v != null) {
+                            if (crcs.isEmpty() && t != null) { receive(Fact(null, t, v)); count++ }
+                            for (crc in crcs.distinct()) {
+                                if (++count > MAX_ENTRIES) throw IOException("DAT contains too many entries")
+                                receive(Fact(crc, t, v))
+                            }
+                        }
+                        title = null; value = null; crcs.clear()
+                    }
+                    token = tokens.next()
+                }
+                else -> {
+                    val key = token.text.lowercase(Locale.ROOT)
+                    val next = tokens.next()
+                    if (next == ClrMameProTokens.OPEN) {
+                        if (blocks.size > MAX_DEPTH) throw IOException("DAT nesting too deep")
+                        blocks.addLast(when {
+                            token.quoted -> ""
+                            blocks.isEmpty() && key in GAME_BLOCKS -> key
+                            blocks.lastOrNull() in GAME_BLOCKS && key == "rom" -> "rom"
+                            else -> ""
+                        })
+                        token = tokens.next()
+                    } else if (next == null || next == ClrMameProTokens.CLOSE || token.quoted) {
+                        token = next
+                    } else {
+                        when (blocks.lastOrNull()) {
+                            in GAME_BLOCKS -> when (key) {
+                                "comment", "name" -> if (title == null || key == "comment") title = next.text
+                                wanted -> value = next.text
+                            }
+                            "rom" -> if (key == "crc") next.text.trim().uppercase(Locale.ROOT)
+                                .takeIf { it.matches(CRC) }?.let(crcs::add)
+                        }
+                        token = tokens.next()
+                    }
+                }
+            }
+        }
+        return count
+    }
+
     private val GAME_BLOCKS = setOf("game", "machine")
     private val TOP_LEVEL_BLOCKS = GAME_BLOCKS + setOf("clrmamepro", "header")
     private val CRC = Regex("[0-9A-F]{8}")

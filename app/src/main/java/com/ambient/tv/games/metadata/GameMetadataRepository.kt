@@ -202,11 +202,14 @@ class GameMetadataRepository @Inject constructor(
 
     suspend fun detail(fileId: String): GameMetadata? = withContext(Dispatchers.IO) {
         val game = library.game(fileId) ?: return@withContext null
-        val stored = library.metadata(fileId) ?: GameMetadata(title = game.title)
+        val stored = (library.metadata(fileId) ?: GameMetadata(title = game.title)).withDatFacts(library.datFacts(fileId))
         game.customTitle?.takeIf(String::isNotBlank)?.let { title ->
             stored.copy(title = title, lockedFields = stored.lockedFields + "title")
         } ?: stored
     }
+
+    /** Series and similar libretro values that have no field in [GameMetadata]. */
+    suspend fun datFacts(fileId: String) = library.datFacts(fileId)
 
     suspend fun search(game: LibraryGame, query: String, provider: String,
                        artworkKind: GameArtworkKind? = null): List<GameMetadataCandidate> =
@@ -562,6 +565,7 @@ class GameMetadataRepository @Inject constructor(
                     if (files.isNotEmpty()) {
                         names += library.importDats(system, files)
                         loaded += system
+                        loadDatFacts(system, staging)
                     }
                     files.forEach(File::delete)
                 }
@@ -569,6 +573,34 @@ class GameMetadataRepository @Inject constructor(
                 NameDatabaseResult(loaded, names)
             } finally { staging.deleteRecursively() }
         } }
+
+    /**
+     * Genre, developer, publisher, series, players and year from libretro's metadata DATs.
+     * Optional: a missing or broken file never fails the name catalog it belongs to.
+     */
+    private suspend fun loadDatFacts(system: String, staging: File) {
+        val staged = mutableListOf<File>()
+        try {
+            val byField = linkedMapOf<String, List<File>>()
+            for ((folder, paths) in GameNameDatabases.factFiles(system)) {
+                val key = GameNameDatabases.factFields.first { it.first == folder }.second
+                val files = paths.mapIndexedNotNull { part, path ->
+                    File(staging, "$system-$folder-$part.dat").also(staged::add).takeIf {
+                        try { providers.downloadNameDatabase(path, it) }
+                        catch (error: IOException) { timber.log.Timber.w(error, "Game %s facts unavailable for %s", folder, system); false }
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                if (files.isNotEmpty()) byField[key] = files
+            }
+            // Also with nothing upstream: the import marks the system as checked.
+            library.importDatFacts(system, byField)
+        } catch (error: IOException) {
+            timber.log.Timber.w(error, "Game metadata facts not imported for %s", system)
+        } catch (error: IllegalArgumentException) {
+            timber.log.Timber.w(error, "Invalid game metadata facts for %s", system)
+        } finally { staged.forEach(File::delete) }
+    }
 
     suspend fun removeNameDatabases(systemId: String?) = nameDatabaseLock.withLock {
         val systems = systemId?.let { listOf(it) } ?: library.datCatalogSizes().keys.sorted()
@@ -585,9 +617,18 @@ class GameMetadataRepository @Inject constructor(
             val options = settings.options()
             if (!options.enabled || automatic && !options.automatic) return@withContext emptySet()
             val loaded = linkedSetOf<String>()
+            val withFacts = library.datFactSystems()
             for (system in systems.distinct().filter { GameNameDatabases.files(it).isNotEmpty() }) {
                 currentCoroutineContext().ensureActive()
-                try { loaded += loadNameDatabases(listOf(system), onlyMissing = true).systemIds }
+                try {
+                    loaded += loadNameDatabases(listOf(system), onlyMissing = true).systemIds
+                    // Catalogs loaded before metadata DATs existed get their facts once.
+                    if (system !in loaded && system !in withFacts && system in library.datCatalogSizes().keys)
+                        nameDatabaseLock.withLock {
+                            val staging = File(context.cacheDir, "game-facts-${java.util.UUID.randomUUID()}")
+                            if (staging.mkdirs()) try { loadDatFacts(system, staging) } finally { staging.deleteRecursively() }
+                        }
+                }
                 catch (error: IOException) {
                     timber.log.Timber.w(error, "Game name catalog unavailable for %s", system)
                 } catch (error: IllegalArgumentException) {
