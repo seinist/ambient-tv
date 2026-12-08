@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.files
 
 import androidx.compose.foundation.horizontalScroll
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.*
@@ -114,7 +115,7 @@ internal fun NetworkSourceDialog(
             TvActionButton(stringResource(R.string.files_test), { tested = current; onTest(form, password, keepPassword, keyForForm) },
                 enabled = !saving, loading = testing)
             TvActionButton(stringResource(R.string.files_save), { tested = current; onSave(form, password, keepPassword, keyForForm) }, enabled = !testing, loading = saving)
-            TvActionButton(stringResource(R.string.files_cancel), onDismiss)
+            TvActionButton(stringResource(R.string.files_cancel), onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
         if (!networkOnly) {
@@ -283,7 +284,7 @@ internal fun NetworkSourceDialog(
                     val key = draft.trim()
                     if (com.ambient.tv.data.files.looksLikePrivateKey(key)) { sshKey = key; keyRejected = false; keyPaste = null } else keyRejected = true
                 }, enabled = draft.isNotBlank())
-                TvActionButton(stringResource(R.string.files_cancel), { keyPaste = null })
+                TvActionButton(stringResource(R.string.files_cancel), { keyPaste = null }, modifier = Modifier.dialogFooterStart())
             },
         ) {
             TvTextField(draft, { keyPaste = it.take(com.ambient.tv.data.files.SSH_KEY_LIMIT) }, stringResource(R.string.files_ssh_key_paste),

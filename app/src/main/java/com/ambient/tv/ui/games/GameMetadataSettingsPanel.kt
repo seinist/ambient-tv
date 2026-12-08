@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.games
 
 import androidx.compose.foundation.layout.Arrangement
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -84,7 +85,7 @@ internal fun GameMetadataSettingsDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.game_metadata_settings_title),
         footer = {
-            TvActionButton(stringResource(R.string.settings_link_cancel), onDismiss)
+            TvActionButton(stringResource(R.string.settings_link_cancel), onDismiss, modifier = Modifier.dialogFooterStart())
             TvActionButton(stringResource(R.string.item_edit_save), onClick = {
                 if (onSave(options, credentials)) onDismiss() else invalid = true
             }, prominent = true)

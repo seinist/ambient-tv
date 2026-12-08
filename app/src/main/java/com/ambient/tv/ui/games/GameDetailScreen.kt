@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.games
 
 import androidx.activity.compose.BackHandler
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -245,7 +246,7 @@ fun GameDetailScreen(
                     confirmFresh = false
                     onPlayFresh(game)
                 })
-                TvActionButton(stringResource(R.string.files_cancel), onClick = { confirmFresh = false }, modifier = Modifier.initialDialogFocus())
+                TvActionButton(stringResource(R.string.files_cancel), onClick = { confirmFresh = false }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
             },
             content = null,
         )

@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.settings
 
 import com.ambient.tv.livetv.initializeTimeshiftStorage
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -123,7 +124,7 @@ private fun IptvSourceDialog(source: IptvSource, existing: Boolean, viewModel: I
             TvActionButton(stringResource(R.string.files_test), { invalid = !viewModel.test(form) }, loading = testing == source.id, enabled = testing == null)
             TvActionButton(stringResource(R.string.files_save), { if (viewModel.save(form)) onDismiss() else invalid = true })
             if (existing) TvActionButton(stringResource(R.string.iptv_delete), { confirmDelete = true })
-            TvActionButton(stringResource(R.string.files_cancel), onDismiss)
+            TvActionButton(stringResource(R.string.files_cancel), onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
         SettingsSubheader(stringResource(R.string.settings_system_source))
@@ -152,7 +153,7 @@ private fun IptvSourceDialog(source: IptvSource, existing: Boolean, viewModel: I
         captureInitialFocus = false,
         footer = {
             TvActionButton(stringResource(R.string.iptv_delete), { viewModel.remove(source.id); confirmDelete = false; onDismiss() })
-            TvActionButton(stringResource(R.string.files_cancel), { confirmDelete = false }, modifier = Modifier.initialDialogFocus())
+            TvActionButton(stringResource(R.string.files_cancel), { confirmDelete = false }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
         },
     )
 }

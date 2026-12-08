@@ -358,17 +358,17 @@ internal fun Modifier.horizontalFocusBleed(bleed: Dp): Modifier = if (bleed <= 0
 /** Marks a footer control that sits on the left: Back. See [DialogFooterRow]. */
 private object DialogFooterStartData
 
-/** Puts this footer control on the left side of a dialog footer (Back); everything else sits right. */
+/** Puts this footer control on the left side of a dialog footer (Back, Cancel); Next, Save, Close etc. sit right. */
 fun Modifier.dialogFooterStart(): Modifier = this.then(object : androidx.compose.ui.layout.ParentDataModifier {
     override fun androidx.compose.ui.unit.Density.modifyParentData(parentData: Any?): Any = DialogFooterStartData
 })
 
 /**
- * The one footer layout of every dialog. Back ([dialogFooterStart]) sits on the left; Next,
- * Save, Close, Cancel and every other action sit on the right, main action first. Phones use the
- * full width: two controls share one row equally (Back on the left), three or more stack (main
- * action on top, Back at the bottom). The composition order, and so the focus order, is unchanged:
- * Back stays the last button, only its place moves.
+ * The one footer layout of every dialog. Back and Cancel ([dialogFooterStart]) sit on the left;
+ * Next, Save, Close and every other action sit on the right, main action first. Phones use the
+ * full width: two controls share one row equally (Back/Cancel on the left), three or more stack
+ * (main action on top, Back/Cancel at the bottom). The composition order, and so the focus order,
+ * is unchanged: the dismissing button stays the last one, only its place moves.
  */
 @Composable
 internal fun DialogFooterRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
@@ -405,7 +405,7 @@ internal fun DialogFooterRow(modifier: Modifier = Modifier, content: @Composable
                     var y = 0
                     placeables.forEach { p -> p.place(0, y); y += p.height + gap }
                 } else {
-                    // Two in a row: Back on the left, the action on the right.
+                    // Two in a row: Back/Cancel on the left, the action on the right.
                     val ordered = placeables.indices.sortedBy { if (start[it]) 0 else 1 }
                     var x = 0
                     ordered.forEach { i -> val p = placeables[i]; p.place(x, (height - p.height) / 2); x += p.width + gap }

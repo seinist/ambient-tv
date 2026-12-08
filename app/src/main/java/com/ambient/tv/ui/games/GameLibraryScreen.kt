@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.games
 
 import android.content.ActivityNotFoundException
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -450,7 +451,7 @@ fun GameLibraryScreen(
                     managerPage = GameLibraryManagerPage.HOME
                     selectedFolderId = null
                 })
-                TvActionButton(stringResource(R.string.files_cancel), onClick = { removing = null }, modifier = Modifier.initialDialogFocus())
+                TvActionButton(stringResource(R.string.files_cancel), onClick = { removing = null }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
             },
         ) {
             Text(folder.path.ifBlank {
@@ -724,7 +725,7 @@ private fun GameNameDatabasePage(
                 }
                 TvActionButton(stringResource(R.string.game_library_remove), enabled = ready,
                     onClick = { confirmRemove = true })
-                TvActionButton(stringResource(R.string.files_cancel), onClick = { selected = null }, modifier = Modifier.initialDialogFocus())
+                TvActionButton(stringResource(R.string.files_cancel), onClick = { selected = null }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
             },
         ) { Text(status(selectedSystem.id)) }
     }
@@ -741,7 +742,7 @@ private fun GameNameDatabasePage(
                 })
                 TvActionButton(stringResource(R.string.files_cancel), onClick = {
                     confirmRemove = false; removeAll = false; selected = null
-                }, modifier = Modifier.initialDialogFocus())
+                }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
             },
         ) {
             Text(if (removeAll) stringResource(R.string.game_name_databases_remove_all) else selectedSystem?.name.orEmpty())

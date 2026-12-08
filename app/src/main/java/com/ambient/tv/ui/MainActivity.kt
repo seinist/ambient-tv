@@ -1,6 +1,7 @@
 package com.ambient.tv.ui
 
 import androidx.core.view.doOnPreDraw
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.diagnostics.StartupTrace
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -2110,7 +2111,7 @@ private fun AmbientTvApp(
                             .onFailure { companionVm.manager.notice(R.string.companion_play_failed, error = true) }
                     }
                 })
-                com.ambient.tv.ui.common.TvActionButton(androidx.compose.ui.res.stringResource(R.string.files_cancel), onClick = { companionServerSwitch = null })
+                com.ambient.tv.ui.common.TvActionButton(androidx.compose.ui.res.stringResource(R.string.files_cancel), onClick = { companionServerSwitch = null }, modifier = Modifier.dialogFooterStart())
             },
         )
     }

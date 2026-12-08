@@ -4,12 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * One footer rule for every dialog: Back on the left, the main action first on the right, Cancel /
- * Close last; Back stays the last button in code (focus order), only its place moves. A confirmation that must start on Cancel keeps it on the
- * right and takes the first focus with [initialDialogFocus].
+ * One footer rule for every dialog: Back and Cancel on the left, Next / Save / Close and the other
+ * actions on the right. The dismissing button stays the last one in code (focus order), only its place
+ * moves. A confirmation that must start on Cancel takes the first focus with [initialDialogFocus].
  */
 class DialogFooterRuleTest {
-    private val dismissKeys = setOf("back", "files_cancel", "common_back", "companion_close", "action_close")
+    private val dismissKeys = setOf("back", "files_cancel", "player_cancel", "settings_link_cancel", "common_back", "companion_close", "action_close")
 
     @Test
     fun backOrCancelIsTheLastFooterButton() {
@@ -30,11 +30,11 @@ class DialogFooterRuleTest {
         assertEquals("Footers with Back/Cancel not last", emptyList<String>(), offenders)
     }
 
-    /** Back is always shown on the left of a dialog footer ([dialogFooterStart]); all else sits right. */
+    /** Back and Cancel are always shown on the left of a dialog footer ([dialogFooterStart]); Next, Save, Close etc. sit right. */
     @Test
-    fun backSitsOnTheLeft() {
+    fun backAndCancelSitOnTheLeft() {
         val root = listOf(java.io.File("src/main/java"), java.io.File("app/src/main/java")).first { it.isDirectory }
-        val back = Regex("""TvActionButton\(\s*(?:text\s*=\s*)?stringResource\(R\.string\.(?:back|common_back)\)""")
+        val back = Regex("""TvActionButton\(\s*(?:text\s*=\s*)?(?:[\w.]*\.)?stringResource\(R\.string\.(?:back|common_back|files_cancel|player_cancel|settings_link_cancel)\)""")
         val offenders = mutableListOf<String>()
         root.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
             val source = file.readText()
@@ -49,7 +49,7 @@ class DialogFooterRuleTest {
                 }
             }
         }
-        assertEquals("Back buttons not marked for the left side", emptyList<String>(), offenders)
+        assertEquals("Back/Cancel buttons not marked for the left side", emptyList<String>(), offenders)
     }
 
     /** Length of the call starting at the beginning of [text], up to its closing parenthesis. */

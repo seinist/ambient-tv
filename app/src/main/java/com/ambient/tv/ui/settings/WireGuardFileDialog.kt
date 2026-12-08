@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.settings
 
 import android.content.Intent
+import com.ambient.tv.ui.common.dialogFooterStart
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -175,7 +176,7 @@ internal fun TextFileImportDialog(
         captureInitialFocus = false,
         onDismissRequest = ::goUp,
         footer = {
-            TvActionButton(stringResource(R.string.files_cancel), onDismiss)
+            TvActionButton(stringResource(R.string.files_cancel), onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
         if (current == null) {

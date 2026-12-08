@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.settings
 
 import com.ambient.tv.youtube.preferenceKey
+import com.ambient.tv.ui.common.dialogFooterStart
 
 import com.ambient.tv.ui.mobile.DeviceActionRow
 import androidx.compose.foundation.layout.Arrangement
@@ -409,6 +410,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                                     TvActionButton(
                                         text = stringResource(R.string.settings_link_cancel),
                                         onClick = viewModel::cancelJellyfinQuickConnect,
+                                        modifier = Modifier.dialogFooterStart(),
                                     )
                                 },
                             ) {
@@ -551,6 +553,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                                     TvActionButton(
                                         text = stringResource(R.string.settings_link_cancel),
                                         onClick = viewModel::cancelEmbyConnect,
+                                        modifier = Modifier.dialogFooterStart(),
                                     )
                                 },
                             )
@@ -1164,7 +1167,7 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
             captureInitialFocus = false,
             footer = {
                 TvActionButton(stringResource(R.string.wg_remove), { confirmRemove = false; viewModel.removeWireGuardConfig() })
-                TvActionButton(stringResource(R.string.files_cancel), { confirmRemove = false }, Modifier.focusRequester(cancelFocus))
+                TvActionButton(stringResource(R.string.files_cancel), { confirmRemove = false }, Modifier.focusRequester(cancelFocus).dialogFooterStart())
             },
         )
     }

@@ -91,7 +91,7 @@ private fun GamesRemoveDialog(title: String, onDismiss: () -> Unit, onConfirm: (
         captureInitialFocus = false,
         footer = {
             TvActionButton(stringResource(R.string.saved_profiles_delete), onClick = onConfirm)
-            TvActionButton(stringResource(R.string.files_cancel), onClick = onDismiss, modifier = Modifier.initialDialogFocus())
+            TvActionButton(stringResource(R.string.files_cancel), onClick = onDismiss, modifier = Modifier.initialDialogFocus().dialogFooterStart())
         },
         content = null,
     )
@@ -507,7 +507,7 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     confirmBuildbot = null
                     download(core, GameCoreSource.BUILDBOT)
                 })
-                TvActionButton(stringResource(R.string.back), onClick = { confirmBuildbot = null }, modifier = (Modifier.initialDialogFocus()).dialogFooterStart())
+                TvActionButton(stringResource(R.string.back), onClick = { confirmBuildbot = null }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
             },
         )
     }

@@ -45,7 +45,7 @@ fun PlaybackConnectionDialog(
             if (failure?.authRequired == true && !busy)
                 TvActionButton(stringResource(R.string.offline_playback_login), onClick = onLogin)
             TvActionButton(stringResource(R.string.home_retry), onClick = onRetry, loading = busy)
-            TvActionButton(stringResource(R.string.files_cancel), onClick = onCancel)
+            TvActionButton(stringResource(R.string.files_cancel), onClick = onCancel, modifier = Modifier.dialogFooterStart())
         },
     )
 }

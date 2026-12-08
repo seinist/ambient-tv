@@ -1,6 +1,7 @@
 package com.ambient.tv.companion
 
 import androidx.compose.material3.*
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -48,7 +49,7 @@ internal fun CompanionPlaybackTargetDialog(manager: CompanionManager, state: Com
         title = stringResource(R.string.companion_choose_playback),
         footer = {
             TvActionButton(stringResource(R.string.files_cancel), manager::cancelPlaybackRequest,
-                enabled = !selection.starting)
+                enabled = !selection.starting, modifier = Modifier.dialogFooterStart())
         },
     ) {
         if (selection.title.isNotBlank()) Text(selection.title, style = MaterialTheme.typography.titleMedium)
