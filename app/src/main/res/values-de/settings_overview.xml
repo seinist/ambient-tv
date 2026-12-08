@@ -7,4 +7,6 @@
     <string name="settings_source_tab_connection">Verbindung</string>
     <string name="settings_source_tab_content">Inhalte &amp; Startseite</string>
     <string name="settings_source_tab_playback">Wiedergabe</string>
+    <string name="settings_area_summary_sources">%1$d eingerichtet</string>
+    <string name="settings_area_summary_offline">%1$s offline</string>
 </resources>
