@@ -560,16 +560,15 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
             }
         }
     }
-    if (touchOptionsOpen) AlertDialog(
-        onDismissRequest = { touchOptionsOpen = false },
-        modifier = Modifier.pointerIdleVisibility(),
-        title = { Text(stringResource(R.string.game_touch_customize)) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            com.ambient.tv.ui.games.GameCoreInputActions(coreActions, touchPresentation)
-            GameTouchOptions(info?.systemId, touchGameKey, gameInheritedVariant = inheritedVariant)
-        } },
-        confirmButton = { TextButton(onClick = { touchOptionsOpen = false }) { Text(stringResource(android.R.string.ok)) } },
-    )
+    // The touch layout options open in the app's dialog (frame, title, footer rule) like every other dialog.
+    if (touchOptionsOpen) com.ambient.tv.ui.common.AppDialog(
+        onDismiss = { touchOptionsOpen = false },
+        title = stringResource(R.string.game_touch_customize),
+        footer = { com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.companion_close), { touchOptionsOpen = false }) },
+    ) {
+        com.ambient.tv.ui.games.GameCoreInputActions(coreActions, touchPresentation)
+        GameTouchOptions(info?.systemId, touchGameKey, gameInheritedVariant = inheritedVariant)
+    }
 }
 
 /** Bounded renewals keep the primary player's held rewind alive, never a toggle. */

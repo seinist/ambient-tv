@@ -80,7 +80,7 @@ fun SleepTimerWarningOverlay(touch: Boolean) {
     ) {
         androidx.compose.foundation.layout.Row(
             androidx.compose.ui.Modifier
-                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.78f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                .background(com.ambient.tv.ui.common.AppOverlayColors.surface, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
@@ -91,9 +91,7 @@ fun SleepTimerWarningOverlay(touch: Boolean) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = androidx.compose.ui.graphics.Color.White,
             )
-            if (touch) androidx.compose.material3.TextButton(onClick = { BackgroundPlaybackSession.extendSleepTimer() }) {
-                androidx.compose.material3.Text(stringResource(R.string.sleep_extend_30))
-            }
+            if (touch) com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.sleep_extend_30), { BackgroundPlaybackSession.extendSleepTimer() })
         }
     }
 }

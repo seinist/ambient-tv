@@ -185,8 +185,7 @@ fun GameDetailScreen(
                         }
                     }
                     state.error?.let { error -> item("error") {
-                        Text(error, color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyMedium)
+                        com.ambient.tv.ui.common.StatusLine(error, com.ambient.tv.ui.common.StatusTone.ERROR)
                     } }
                     if (state.busy) item("working") {
                         Text(stringResource(R.string.player_loading), style = MaterialTheme.typography.bodySmall)

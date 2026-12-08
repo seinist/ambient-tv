@@ -76,7 +76,7 @@ internal fun BackupPassphraseDialog(
             else -> null
         }
         problem?.let {
-            Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            com.ambient.tv.ui.common.StatusLine(stringResource(it), com.ambient.tv.ui.common.StatusTone.ERROR)
         }
     }
 }

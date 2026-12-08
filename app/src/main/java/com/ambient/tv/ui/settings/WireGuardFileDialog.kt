@@ -192,7 +192,7 @@ internal fun TextFileImportDialog(
                 )
             }
             if (accessMissing) {
-                Text(stringResource(R.string.wg_file_access_needed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                com.ambient.tv.ui.common.StatusLine(stringResource(R.string.wg_file_access_needed), com.ambient.tv.ui.common.StatusTone.ERROR)
             }
             sources.forEach { item ->
                 TvActionButton(
@@ -214,7 +214,7 @@ internal fun TextFileImportDialog(
             TvActionButton(stringResource(R.string.files_back), ::goUp, Modifier.focusRequester(first), fillWidth = true)
             when {
                 loading -> Text(stringResource(R.string.files_connecting), style = MaterialTheme.typography.bodySmall)
-                failed -> Text(stringResource(R.string.files_connection_error), color = MaterialTheme.colorScheme.error)
+                failed -> com.ambient.tv.ui.common.StatusLine(stringResource(R.string.files_connection_error), com.ambient.tv.ui.common.StatusTone.ERROR)
                 entries.isEmpty() -> Text(emptyText, style = MaterialTheme.typography.bodySmall)
             }
             entries.forEach { entry ->

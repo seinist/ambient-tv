@@ -198,8 +198,7 @@ internal fun GameMetadataEditor(
                         Text(stringResource(R.string.player_loading), style = MaterialTheme.typography.bodySmall)
                     }
                     state.error?.let { error -> item("error") {
-                        Text(error, color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall)
+                        com.ambient.tv.ui.common.StatusLine(error, com.ambient.tv.ui.common.StatusTone.ERROR)
                     } }
                     if (state.searchCompleted && choices.isEmpty() && !state.searching) item("empty") {
                         Text(stringResource(if (imageKind == null) R.string.game_edit_no_matches else R.string.game_edit_no_artwork),
@@ -412,13 +411,13 @@ private fun GameMetadataFieldsDialog(
             field("title", value.title, R.string.game_edit_title, false) { value = value.copy(title = it.take(256)) }
             field("summary", value.summary, R.string.game_edit_summary, true) { value = value.copy(summary = it.take(16_000)) }
             field("year", year, R.string.game_edit_year, false) { year = it.take(5) }
-            if (!validYear) Text(stringResource(R.string.game_edit_year_invalid), color = MaterialTheme.colorScheme.error)
+            if (!validYear) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.game_edit_year_invalid), com.ambient.tv.ui.common.StatusTone.ERROR)
             field("genres", genres, R.string.game_edit_genres, false) { genres = it.take(1600) }
             field("developer", value.developer, R.string.game_edit_developer, false) { value = value.copy(developer = it.take(256)) }
             field("publisher", value.publisher, R.string.game_edit_publisher, false) { value = value.copy(publisher = it.take(256)) }
             field("players", value.players, R.string.game_edit_players, false) { value = value.copy(players = it.take(80)) }
             field("region", value.region, R.string.game_edit_region, false) { value = value.copy(region = it.take(80)) }
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            state.error?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR) }
         }
     }
 }

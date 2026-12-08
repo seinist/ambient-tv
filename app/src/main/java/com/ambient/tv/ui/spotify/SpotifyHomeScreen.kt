@@ -181,12 +181,12 @@ fun SpotifyHomeScreen(
             Text("$webStatus  •  $connectStatus", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!state.nativeAvailable) {
-            Text(stringResource(R.string.spotify_native_missing), color = MaterialTheme.colorScheme.error)
+            com.ambient.tv.ui.common.StatusLine(stringResource(R.string.spotify_native_missing), com.ambient.tv.ui.common.StatusTone.ERROR)
         }
         val browseError = state.errorRes?.let { stringResource(it) } ?: state.error
         // Keep refresh failures as a small banner only when cached tiles remain visible.
         if (state.items.isNotEmpty()) browseError?.let {
-            Text(it, color = MaterialTheme.colorScheme.error)
+            com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR)
         }
         when {
             state.awaitingInitialContent(expectedSectionKey) -> SpotifyHomeSkeleton()

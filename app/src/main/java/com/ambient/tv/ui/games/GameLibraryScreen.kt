@@ -320,8 +320,7 @@ fun GameLibraryScreen(
                     .pageFocusStage(controls.focusChain, PageFocusLevel.SEARCH_LOWER, controls.searchFocus))
             GameLibrarySortBar(state, controls, onSort = model::sort, onSortDescending = model::sortDescending)
             state.error?.let { error ->
-                Text(error, color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall)
+                com.ambient.tv.ui.common.StatusLine(error, com.ambient.tv.ui.common.StatusTone.ERROR)
             }
             if (!sectionReady) {
                 Text(stringResource(R.string.player_loading), style = MaterialTheme.typography.bodyMedium)
@@ -755,7 +754,7 @@ private fun GameNameDatabasePage(
             com.ambient.tv.ui.common.SettingsHint(gameNameCatalogSummary(state))
         }
         state.error?.let { error -> item(key = "catalog-error") {
-            Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            com.ambient.tv.ui.common.StatusLine(error, com.ambient.tv.ui.common.StatusTone.ERROR)
         } }
         state.message?.let { message -> item(key = "catalog-message") { com.ambient.tv.ui.common.SettingsHint(message) } }
         if (state.scanning) item(key = "catalog-progress") {
@@ -836,9 +835,7 @@ private fun GameFolderManager(
     onAddLocal: () -> Unit,
     onCloseSource: () -> Unit,
 ) {
-    if (state.error != null) Text(state.error,
-        color = MaterialTheme.colorScheme.error,
-        style = MaterialTheme.typography.bodySmall)
+    if (state.error != null) com.ambient.tv.ui.common.StatusLine(state.error, com.ambient.tv.ui.common.StatusTone.ERROR)
     if (choosingSystem) {
         com.ambient.tv.ui.settings.SettingsSubheader(stringResource(R.string.game_library_select_system), firstInContent = true)
         TvLazyColumn(modifier = Modifier.fillMaxSize(),
@@ -1026,7 +1023,7 @@ private fun GameFolderManager(
                 onClick = onWake, icon = Icons.Filled.PowerSettingsNew)
         }
     }
-    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    state.error?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR) }
     if (state.browsing) Text(stringResource(R.string.player_loading),
         style = MaterialTheme.typography.bodySmall)
     TvLazyColumn(modifier = Modifier.fillMaxSize(),

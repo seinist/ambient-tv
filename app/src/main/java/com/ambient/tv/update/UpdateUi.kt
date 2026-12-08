@@ -125,7 +125,7 @@ private fun UpdateDialog(updater: AppUpdater, dismiss: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium)
         if (state.checking) Text(stringResource(R.string.update_checking))
         if (state.checked && offer == null && state.error == null) Text(stringResource(R.string.update_current))
-        state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        state.error?.let { com.ambient.tv.ui.common.StatusLine(stringResource(it), com.ambient.tv.ui.common.StatusTone.ERROR) }
         if (offer != null) {
             Text(stringResource(R.string.update_details, offer.displayVersion,
                 android.text.format.Formatter.formatShortFileSize(context, offer.apk.size)),

@@ -536,7 +536,7 @@ private fun TrailerListItem(entry: TrailerEntry, rowScale: Float, onClick: () ->
 @Composable
 private fun TrailerPagingFooter(state: TrailerFeedUi, onLoadMore: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (state.partialFailure) Text(stringResource(R.string.trailers_partial_failure), color = MaterialTheme.colorScheme.error)
+        if (state.partialFailure) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.trailers_partial_failure), com.ambient.tv.ui.common.StatusTone.ERROR)
         when {
             state.loadingMore -> SkeletonRow("", style = MediaTileStyle.LANDSCAPE, itemCount = 4)
             state.nextError != null -> TrailerErrorPanel(state.nextError, onLoadMore, compact = true)
@@ -830,8 +830,7 @@ private fun TrailerErrorPanel(error: Throwable?, onRetry: () -> Unit, compact: B
         else -> R.string.trailers_failed
     })
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp)) {
-        Text(if (remaining > 0) "$message ${stringResource(R.string.trailers_retry_seconds, remaining)}" else message,
-            color = MaterialTheme.colorScheme.error)
+        com.ambient.tv.ui.common.StatusLine(if (remaining > 0) "$message ${stringResource(R.string.trailers_retry_seconds, remaining)}" else message, com.ambient.tv.ui.common.StatusTone.ERROR)
         TvActionButton(stringResource(R.string.trailers_retry), onRetry, enabled = remaining == 0L)
     }
 }

@@ -91,7 +91,7 @@ fun MoonlightSettingsSection(
                 if (page == "quality") MoonlightStreamSettingsSection(profile, update, includeDisplay = false)
                 else MoonlightDisplaySettingsSection(profile, update)
             }
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            state.error?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR) }
             return@Column
         }
         SettingsSubheader(stringResource(R.string.moonlight_hosts))
@@ -194,7 +194,7 @@ fun MoonlightSettingsSection(
                 enabled = !state.pairingBusy && !state.resetBusy && state.loadingAppsId == null, loading = state.resetBusy)
         }
         state.error?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR)
         }
     }
     forgetHost?.let { host ->

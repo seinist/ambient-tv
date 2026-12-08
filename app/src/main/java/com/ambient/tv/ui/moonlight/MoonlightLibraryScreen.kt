@@ -119,8 +119,7 @@ fun MoonlightLibraryScreen(
             if (searchVisible) TvTextField(searchText, { searchText = it.take(150) }, stringResource(R.string.action_search),
                 Modifier.fillMaxWidth().pageFocusStage(controls.focusChain, PageFocusLevel.SEARCH_LOWER, controls.searchFocus))
             GameLibrarySortBar(library, controls, model::sort, model::sortDescending)
-            if (state.errors.values.any { it == "identity" }) Text(stringResource(R.string.moonlight_identity_changed),
-                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (state.errors.values.any { it == "identity" }) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.moonlight_identity_changed), com.ambient.tv.ui.common.StatusTone.ERROR)
             when {
                 !state.ready -> StatePanel(title = stringResource(R.string.player_loading), modifier = Modifier.weight(1f).fillMaxWidth())
                 sectionHosts.isEmpty() -> StatePanel(

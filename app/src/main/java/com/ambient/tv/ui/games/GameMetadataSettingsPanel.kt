@@ -217,8 +217,7 @@ internal fun GameMetadataSettingsDialog(
                         style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (invalid) Text(stringResource(R.string.game_metadata_settings_invalid), color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall)
+            if (invalid) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.game_metadata_settings_invalid), com.ambient.tv.ui.common.StatusTone.ERROR)
         }
     }
 }

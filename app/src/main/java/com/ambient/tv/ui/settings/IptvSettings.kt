@@ -136,7 +136,7 @@ private fun IptvSourceDialog(source: IptvSource, existing: Boolean, viewModel: I
         Text(stringResource(R.string.iptv_epg_hint), style = MaterialTheme.typography.bodySmall)
         SettingsSubheader(stringResource(R.string.settings_system_connection_options))
         TvTextField(userAgent, { userAgent = it.take(256) }, stringResource(R.string.iptv_user_agent), Modifier.fillMaxWidth())
-        if (invalid) Text(stringResource(R.string.iptv_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (invalid) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.iptv_invalid), com.ambient.tv.ui.common.StatusTone.ERROR)
         result?.takeIf { it.sourceId == source.id }?.let { r ->
             val text = when {
                 r.ok -> stringResource(R.string.iptv_test_ok, r.channels) + " · " +

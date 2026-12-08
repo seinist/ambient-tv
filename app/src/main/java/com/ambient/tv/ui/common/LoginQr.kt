@@ -161,11 +161,7 @@ fun LoginLinkPanel(payload: String, modifier: Modifier = Modifier, code: String?
                 fillWidth = true,
             )
             if (noBrowser) {
-                Text(
-                    stringResource(R.string.login_link_no_browser),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
+                com.ambient.tv.ui.common.StatusLine(stringResource(R.string.login_link_no_browser), com.ambient.tv.ui.common.StatusTone.ERROR)
             }
         }
     }

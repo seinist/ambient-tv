@@ -256,7 +256,7 @@ fun PhotoBrowserScreen(
                         style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (state.refreshFailed) Text(stringResource(R.string.photos_error), color = MaterialTheme.colorScheme.error)
+                if (state.refreshFailed) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.photos_error), com.ambient.tv.ui.common.StatusTone.ERROR)
                 // The timeline needs a date index, which only the media servers provide.
                 // Do not register an empty chip row for Files: its Up path goes straight to the header.
                 if (timelineAvailable) {

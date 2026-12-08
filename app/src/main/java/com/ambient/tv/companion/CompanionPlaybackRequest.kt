@@ -58,7 +58,7 @@ internal fun CompanionPlaybackTargetDialog(manager: CompanionManager, state: Com
             Text(stringResource(R.string.companion_starting_on, selection.device))
             if (!state.online) state.connectionStage?.let { Text(stringResource(it)) }
         } else {
-            selection.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+            selection.error?.let { com.ambient.tv.ui.common.StatusLine(stringResource(it), com.ambient.tv.ui.common.StatusTone.ERROR) }
             TvActionButton(stringResource(R.string.companion_play_here), manager::playRequestLocally, fillWidth = true)
             if (selection.media == null) Text(stringResource(R.string.companion_source_phone_only))
             state.paired.forEach { peer ->

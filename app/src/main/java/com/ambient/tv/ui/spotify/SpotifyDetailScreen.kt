@@ -333,7 +333,7 @@ private fun SpotifyDetailHero(
                 state.description?.takeIf { it.isNotBlank() }?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
-                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                state.error?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val focus = Modifier.focusRequester(primaryFocus).browseFocusTarget(SPOTIFY_PRIMARY_FOCUS)
                         .onFocusChanged { if (it.isFocused) onActionFocused() }

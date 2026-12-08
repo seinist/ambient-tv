@@ -530,8 +530,9 @@ fun TelegramScreen(
                                         color = MaterialTheme.colorScheme.primary)
                                 }
                                 channelError?.let {
+                                    // Compact line under the channel title: the status colour, not a full status row.
                                     Text(it, style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error)
+                                        color = com.ambient.tv.ui.common.AppStatusColors.error)
                                 }
                             }
                         }
