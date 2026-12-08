@@ -1089,6 +1089,8 @@ internal fun SettingsHub(
                                     if (current == SettingsCategory.WAKE) viewModel.wakeTargetKey(state, it)
                                     else settingsSearchTargetKey(current, it)
                                 }
+                                // A row on another tab of a source page: open that tab first.
+                                if (itemIndex.revealTab(targetKey)) repeat(3) { withFrameNanos { } }
                                 val scrollTo = itemIndex.landingPosition(
                                     targetKey, requested = landingQuery != null || externalItemKey != null,
                                 )

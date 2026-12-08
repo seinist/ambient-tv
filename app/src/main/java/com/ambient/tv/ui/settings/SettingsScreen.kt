@@ -381,6 +381,7 @@ fun SettingsScreen(
             val scrollbarContentFocus = remember { FocusRequester() }
             val itemIndex = LocalSettingsItemIndex.current
             val rowLevel = com.ambient.tv.ui.common.rememberSettingsLevel()
+            var sourceTab by androidx.compose.runtime.saveable.rememberSaveable(selectedCategory) { mutableStateOf<SourceTab?>(null) }
             val listOverflow = listState.canScrollForward || listState.canScrollBackward
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
@@ -880,16 +881,19 @@ fun SettingsScreen(
                         SettingsCategory.RADIO,
                         SettingsCategory.YOUTUBE,
                         SettingsCategory.TELEGRAM -> {
-                            settingsSystemCategoryItems(
-                                category = selectedCategory,
-                                handheldUi = handheldUi,
-                                uiState = uiState,
-                                viewModel = viewModel,
-                                focusContent = focusContent,
-                                requestExit = requestExit,
-                                onOpenFiles = onOpenFiles,
-                                onOpenDlna = onOpenDlna,
-                            )
+                            // A source page shows its sections as tabs (connection, content, playback).
+                            sourcePageTabs(sourceTab, { sourceTab = it }, itemIndex) {
+                                settingsSystemCategoryItems(
+                                    category = selectedCategory,
+                                    handheldUi = handheldUi,
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    focusContent = focusContent,
+                                    requestExit = requestExit,
+                                    onOpenFiles = onOpenFiles,
+                                    onOpenDlna = onOpenDlna,
+                                )
+                            }
                         }
 
                         SettingsCategory.PLAYBACK -> {
