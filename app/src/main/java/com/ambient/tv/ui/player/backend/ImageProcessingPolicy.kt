@@ -926,3 +926,46 @@ internal fun mpvGpuRenderPath(
     }
     return MpvGpuRenderPath(singlePass, maliGpu && sdrOutput && !linearLight && plainChroma && noSharpen)
 }
+
+/** What actually runs of the chosen MPV deband. [reason] names why it was left out. */
+internal data class MpvDebandPlan(val deband: String, val range: Int, val reason: String?)
+
+private val MPV_HIGH_DEPTH_FORMAT = Regex("""p0[1-9][0-9]|p[2-4]1[0-6]|p(9|1[0-6])(le|be)?$|y21[0-6]|xv3[06]|x2[rb]g[rb]10|gbrap?1[0-6]|rgba?(48|64)""")
+
+/** A pixel format or codec profile that proves at least 10 bits per sample; unknown is not. */
+internal fun mpvHighBitDepthSource(pixelFormats: List<String?>, codecProfile: String?): Boolean {
+    if (pixelFormats.any { it != null && MPV_HIGH_DEPTH_FORMAT.containsMatchIn(it.trim().lowercase()) }) return true
+    val profile = codecProfile?.trim()?.lowercase() ?: return false
+    // HEVC/H.264 "Main 10", "High 10", "Main 12", "Rext"-style "4:2:2 10"; VP9 profiles 2 and 3.
+    return Regex("""\b1[0-6]\b|main ?1[0-6]|high ?1[0-6]""").containsMatchIn(profile) ||
+        profile == "profile 2" || profile == "profile 3"
+}
+
+/**
+ * Deband is the most expensive single pass on weak GPUs (Mali-G57: 7.8 ms of a 14.5 ms 1080p
+ * frame, 28 ms for a 4K source drawn at 1080p), because it runs at source resolution and
+ * reads five scattered samples per pixel.
+ *
+ * - 10-bit and deeper sources (including every PQ/HLG source) are left out: deband targets the
+ *   coarse steps of 8-bit material.
+ * - [lowEndGpu]: a source drawn at half size or less is left out (4K on a 1080p buffer pays
+ *   four times the work for a picture that is averaged down anyway), and the search radius
+ *   is 8 instead of 16 pixels, which keeps the scattered reads in the texture cache.
+ */
+internal fun mpvDebandPlan(
+    chosen: String,
+    highBitDepthSource: Boolean,
+    hdrSource: Boolean,
+    lowEndGpu: Boolean,
+    sourceWidth: Int,
+    sourceHeight: Int,
+    surfaceWidth: Int,
+    surfaceHeight: Int,
+): MpvDebandPlan {
+    val range = if (lowEndGpu) 8 else 16
+    if (chosen == "off") return MpvDebandPlan("off", range, null)
+    if (highBitDepthSource || hdrSource) return MpvDebandPlan("off", range, "high-bit-depth")
+    val scale = mpvFittedScale(sourceWidth.toDouble(), sourceHeight.toDouble(), surfaceWidth, surfaceHeight)
+    if (lowEndGpu && scale <= 0.5) return MpvDebandPlan("off", range, "downscaled")
+    return MpvDebandPlan(chosen, range, null)
+}
