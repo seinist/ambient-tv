@@ -20,6 +20,7 @@ import com.ambient.tv.data.local.ResolutionVideoProfile
 import com.ambient.tv.data.local.TitleVideoSettings
 import com.ambient.tv.data.local.VideoResolutionClass
 import com.ambient.tv.notifications.*
+import com.ambient.tv.ui.common.describesSetting
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.SettingsActionRow
 import com.ambient.tv.ui.common.SettingsHint
@@ -114,7 +115,11 @@ internal fun PlaybackProfileControls(
     var revision by remember { mutableIntStateOf(0) }
     // Store changes made while the panel is open (polling capture, other panels) refresh the layers.
     val storeRevision by TitleVideoSettingsStore.revision.collectAsState()
-    ImageHint(stringResource(R.string.playback_profile_includes))
+    // TV: the standing explanations move to the panel's description field and appear with the
+    // button they explain; without a field (handheld) they stay in place. The state lines stay.
+    val described = com.ambient.tv.ui.common.settingDescriptionHosted()
+    val includesHint = stringResource(R.string.playback_profile_includes)
+    if (!described || handle == null) ImageHint(includesHint)
     if (handle == null) {
         ImageHint(stringResource(R.string.playback_profile_unavailable))
         return
@@ -136,9 +141,10 @@ internal fun PlaybackProfileControls(
     val switchingLabel = stringResource(R.string.player_nerd_switching)
     @Composable
     fun ProfileButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, fillWidth: Boolean = false,
-        selected: Boolean = false, focusId: String = text) {
+        selected: Boolean = false, focusId: String = text, description: String? = null) {
         TvActionButton(text = rendererTransitionValue(text, !pending, switchingLabel), onClick = onClick,
-            modifier = modifier.playerPanelFocusKey("action:$focusId"), enabled = enabled, selected = selected, fillWidth = fillWidth, loading = pending)
+            modifier = modifier.playerPanelFocusKey("action:$focusId").describesSetting(description),
+            enabled = enabled, selected = selected, fillWidth = fillWidth, loading = pending)
     }
     // The saved preset that applies: this width, a similar one, or for live TV the general width preset.
     val appliedResolutionKey = remember(resolutionKey, revision, storeRevision) {
@@ -171,8 +177,9 @@ internal fun PlaybackProfileControls(
         } else applyPlaybackProfile(context, metadata, handle, titleProfile, resolutionProfile)
     }
     // Automatic memory and "remember changes for" first: they decide what the next episode gets.
-    if (titleKey != null) ImageHint(stringResource(if (metadata?.isLive == true) R.string.channel_profile_auto else R.string.playback_profile_auto_title))
-    else ImageHint(stringResource(R.string.playback_profile_title_unavailable))
+    val autoHint = stringResource(if (metadata?.isLive == true) R.string.channel_profile_auto else R.string.playback_profile_auto_title)
+    if (titleKey == null) ImageHint(stringResource(R.string.playback_profile_title_unavailable))
+    else if (!described) ImageHint(autoHint)
     val scopes = remember(titleKey, revision, storeRevision) { TitleVideoSettingsStore.layerValues(context, metadata) }
     val episode = metadata?.videoScope?.episode == true
     val movie = metadata?.videoScope != null && !episode
@@ -180,10 +187,12 @@ internal fun PlaybackProfileControls(
     // Destructive actions need a second press on the same button.
     var confirm by remember(titleKey) { mutableStateOf<String?>(null) }
     @Composable
-    fun ConfirmButton(id: String, text: String, modifier: Modifier = Modifier, enabled: Boolean = true, action: () -> Unit) {
+    fun ConfirmButton(id: String, text: String, modifier: Modifier = Modifier, enabled: Boolean = true, description: String? = null,
+        action: () -> Unit) {
         val confirming = confirm == id
         ProfileButton(text = if (confirming) stringResource(R.string.saved_profiles_delete_confirm) else text, enabled = enabled,
-            onClick = { if (confirming) { confirm = null; action() } else confirm = id }, modifier = modifier, focusId = id)
+            onClick = { if (confirming) { confirm = null; action() } else confirm = id }, modifier = modifier, focusId = id,
+            description = description)
     }
     fun reapply() = apply(TitleVideoSettingsStore.load(context, metadata), ResolutionVideoProfileStore.load(context, metadata))
 
@@ -202,7 +211,8 @@ internal fun PlaybackProfileControls(
     fun supplies(origin: VideoSettingOrigin): String? = originParts.filter { it.first == origin }
         .takeIf { it.isNotEmpty() }?.joinToString(", ") { it.second }?.let { suppliesFormat.format(it) }
     ProfileSection(stringResource(R.string.playback_profile_section_cascade))
-    ImageHint(stringResource(R.string.playback_profile_cascade_hint))
+    val cascadeHint = stringResource(R.string.playback_profile_cascade_hint)
+    if (!described) ImageHint(cascadeHint)
 
     if (titleKey != null) {
         val target = remember(titleKey, revision, storeRevision) { TitleVideoSettingsStore.rememberLayer(context, metadata) }
@@ -220,7 +230,7 @@ internal fun PlaybackProfileControls(
             ProfileRow(name, summary, supplies(layer.scope.origin)) {
                 if (selectable) ProfileButton(
                     text = stringResource(if (active) R.string.playback_scope_remembering else R.string.playback_scope_remember_here),
-                    selected = active, focusId = "remember:${layer.key}",
+                    selected = active, focusId = "remember:${layer.key}", description = "$autoHint $cascadeHint",
                     onClick = {
                         if (active) return@ProfileButton
                         TitleVideoSettingsStore.setRememberLayer(context, metadata, layer)
@@ -229,7 +239,7 @@ internal fun PlaybackProfileControls(
                             if (layer.scope == VideoSettingsScope.TITLE) switchedTitle else switchedBroad))
                     })
                 ConfirmButton("scope:${layer.key}", stringResource(R.string.playback_profile_reset),
-                    enabled = stored != null) {
+                    enabled = stored != null, description = cascadeHint) {
                     perform {
                         if (layer.scope == VideoSettingsScope.TITLE) TitleVideoSettingsStore.forget(context, metadata)
                         else TitleVideoSettingsStore.forgetScope(context, layer)
@@ -259,16 +269,16 @@ internal fun PlaybackProfileControls(
             perform(R.string.playback_profile_saved_resolution) {
                 check(ResolutionVideoProfileStore.save(context, metadata, handle) != null)
             }
-        }, focusId = "width:save")
+        }, focusId = "width:save", description = "$includesHint $cascadeHint")
         ProfileButton(text = stringResource(R.string.playback_profile_load), enabled = resolution != null, onClick = {
             perform(R.string.playback_profile_loaded) {
                 TitleVideoSettingsStore.clearProfileOverrides(context, metadata)
                 apply(null, resolution)
             }
-        }, focusId = "width:load")
+        }, focusId = "width:load", description = cascadeHint)
         // Live TV only resets its own preset; an inherited general width preset is managed in Settings.
         ConfirmButton("width", stringResource(R.string.playback_profile_reset),
-            enabled = appliedResolutionKey != null && (!live || appliedResolutionKey.startsWith("live:"))) {
+            enabled = appliedResolutionKey != null && (!live || appliedResolutionKey.startsWith("live:")), description = cascadeHint) {
             perform {
                 appliedResolutionKey?.let { ResolutionVideoProfileStore.forget(context, it) }
                 reapply()
@@ -284,7 +294,7 @@ internal fun PlaybackProfileControls(
             perform(R.string.playback_profile_saved_all) {
                 check(ResolutionVideoProfileStore.save(context, metadata, handle, global = true) != null)
             }
-        }, focusId = "global:save")
+        }, focusId = "global:save", description = "$includesHint $cascadeHint")
     }
 }
 
