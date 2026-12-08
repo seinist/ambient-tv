@@ -64,13 +64,20 @@ class ArtworkAheadRecompositionTest {
         assertEquals(settled.toList(), rowCompositions.toList())
     }
 
-    @Test fun rowCardsReportTheirSizeToTheColumnOfRows() {
+    @Test fun rowCardsReportTheirSizePerClassToTheColumnOfRows() {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
         val column = ArtworkAhead(context)
-        val row = ArtworkAhead(context, parent = column)
-        assertTrue(!column.sized)
-        row.record(320, 180, rgb565 = false)
-        assertTrue(row.sized)
-        assertTrue(column.sized)
+        val posters = ArtworkAhead(context, parent = column, parentKey = "poster")
+        val landscape = ArtworkAhead(context, parent = column, parentKey = "landscape")
+        assertEquals(0, column.sizeClasses)
+        posters.record(200, 300, rgb565 = false)
+        landscape.record(320, 180, rgb565 = false)
+        landscape.record(160, 90, rgb565 = false)
+        assertTrue(posters.sized && landscape.sized)
+        assertEquals(2, column.sizeClasses)
+        assertEquals(AheadSize(200, 300, false), column.sizeOf("poster"))
+        // The larger card of a class wins: its bitmap serves the smaller cards too.
+        assertEquals(AheadSize(320, 180, false), column.sizeOf("landscape"))
+        assertEquals(null, column.sizeOf("square"))
     }
 }

@@ -741,8 +741,9 @@ private fun SectionedYouTubeContent(
             // The row below (or above) enters with its pictures: one extra card covers a partly visible one.
             val rowsDeArrow = rememberYouTubeDeArrow()
             val cardsPerRow = smartTubeVisibleLandscapeColumns(gridColumns) + 1
-            com.ambient.tv.ui.common.ArtworkAheadRows(listState, cardsPerRow, rowModels = { index ->
+            com.ambient.tv.ui.common.ArtworkAheadRows(listState, rowModels = { index ->
                 rows.getOrNull(index)?.items?.take(cardsPerRow)?.map { youtubeRowEntryArtwork(it, rowsDeArrow) }
+                    ?.let { com.ambient.tv.ui.common.AheadRowModels(Unit, it) }
             }) {
             CompositionLocalProvider(LocalBringIntoViewSpec provides verticalScrollSpec) {
                 LazyColumn(

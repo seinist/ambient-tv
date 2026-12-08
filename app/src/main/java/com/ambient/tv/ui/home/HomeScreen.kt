@@ -796,6 +796,10 @@ internal fun LibraryContent(
         androidx.compose.runtime.key(state.playbackReturnRevision) {
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = state.rowKeys.indexOf(focusSnapshot.rowId).coerceAtLeast(0))
         com.ambient.tv.ui.common.BrowseStartupViewport(listState, state.rowKeys, followFirstItem)
+        com.ambient.tv.ui.common.ArtworkAheadRows(listState, rowModels = { index ->
+            state.rowKeys.getOrNull(index)?.let { key -> state.rows.firstOrNull { it.id == key } }
+                ?.let { homeRowEntryArtwork(it, startIndex = 0, handheld = true) }
+        }) {
         LazyColumn(
             allowUpExit = true,
             state = listState,
@@ -854,6 +858,7 @@ internal fun LibraryContent(
                     }
                 }
             }
+        }
         }
         }
         return
@@ -1155,6 +1160,14 @@ internal fun LibraryContent(
                 }
             }
         }
+        // The row the next vertical move brings in loads its visible cards ahead.
+        com.ambient.tv.ui.common.ArtworkAheadRows(rowListState, rowModels = { index ->
+            val physicalKey = cyclicRows.getOrNull(index) ?: return@ArtworkAheadRows null
+            val row = state.rows.firstOrNull { it.id == physicalKey.logical } ?: return@ArtworkAheadRows null
+            val remembered = columnFocus.rememberedItem(physicalKey)
+            val start = (row.items.indexOfFirst { it.ratingKey == remembered } - 1).coerceAtLeast(0)
+            homeRowEntryArtwork(row, start, handheld = false)
+        }) {
         CompositionLocalProvider(
             LocalBringIntoViewSpec provides ExplicitRowScrollSpec,
             com.ambient.tv.ui.common.LocalHeroRowTiles provides true,
@@ -1361,6 +1374,7 @@ internal fun LibraryContent(
                     }
                 }
             }
+        }
         }
 
         HomeHero(
@@ -2640,4 +2654,24 @@ private fun ConnectionErrorContent(message: String, onRetry: () -> Unit, onOpenS
         onSecondaryAction = onOpenSettings,
 
     )
+}
+
+/**
+ * The cards a Home media row shows when it scrolls in, from [startIndex] (ArtworkAheadRows).
+ * Its size class is the row's style, as ContentRow reports it; one extra card covers a partly
+ * visible one.
+ */
+internal fun homeRowEntryArtwork(
+    row: com.ambient.tv.ui.common.ContentRowData,
+    startIndex: Int,
+    handheld: Boolean,
+): com.ambient.tv.ui.common.AheadRowModels {
+    val wide = row.style == MediaTileStyle.LANDSCAPE || row.style == MediaTileStyle.EPISODE ||
+        row.style == MediaTileStyle.CONTINUE
+    val count = when {
+        handheld -> if (wide) 3 else 4
+        else -> if (wide) 6 else 9
+    }
+    return com.ambient.tv.ui.common.AheadRowModels(row.style, row.items.drop(startIndex).take(count)
+        .map { com.ambient.tv.ui.common.mediaTileAheadArtwork(it, row.style, handheld) })
 }
