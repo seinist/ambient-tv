@@ -201,8 +201,9 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
                             modifier = Modifier.fillMaxWidth())
                     }
                 }
-                // Phones (no description field) and the sounds-only transfer keep the chosen scope's explanation here.
-                if (navSnapshot != null || !com.ambient.tv.ui.common.settingDescriptionHosted()) Text(modeHint(mode))
+                // The choice rows explain themselves (description field on TV, under the row on phones);
+                // the sounds-only transfer has no choice row, so its explanation stays here.
+                if (navSnapshot != null || mode == "nav_sounds") Text(modeHint(mode))
                 if (includeAccounts) {
                     // The account list opens on request; its button shows how many are included.
                     TvActionButton(stringResource(R.string.sync_accounts_selected, accountIds.size, choices.size),

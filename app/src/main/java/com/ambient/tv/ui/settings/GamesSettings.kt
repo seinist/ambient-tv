@@ -768,9 +768,10 @@ private fun GamesCoreBuildsDialog(
         },
     ) {
         if (current == null) {
-            val buildsHint = stringResource(R.string.games_core_builds_hint)
-            // TV: the explanation shows with the focused build; phones keep it on top.
-            if (!com.ambient.tv.ui.common.settingDescriptionHosted()) SettingsHint(buildsHint)
+            // TV: the explanation shows with the focused build; phones keep it once on top.
+            val hosted = com.ambient.tv.ui.common.settingDescriptionHosted()
+            val buildsHint = stringResource(R.string.games_core_builds_hint).takeIf { hosted }
+            if (!hosted) SettingsHint(stringResource(R.string.games_core_builds_hint))
             builds.forEach { build ->
                 val size = if (build in loaded)
                     android.text.format.Formatter.formatShortFileSize(context, cores.file(core, build).length()) else null
