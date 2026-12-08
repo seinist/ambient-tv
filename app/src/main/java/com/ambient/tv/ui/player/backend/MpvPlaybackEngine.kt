@@ -1758,7 +1758,8 @@ internal class MpvPlaybackEngine(
         }
         // vo=gpu: mpv's unsharp mask, also on a tone-mapped HDR source. gpu-next ignores it,
         // so Light/Medium run as CAS there (see mpvSharpeningShader).
-        property("sharpen", mpvBuiltinSharpen(o.sharpening, o.scaler, sdr || hdr, gpuNext))
+        val sharpen = mpvBuiltinSharpen(o.sharpening, o.scaler, sdr || hdr, gpuNext)
+        property("sharpen", sharpen)
         property("brightness", if (sdr) o.brightness.toString() else "0")
         property("contrast", if (sdr) o.contrast.toString() else "0")
         property("saturation", if (sdr) o.saturation.toString() else "0")
@@ -1783,9 +1784,40 @@ internal class MpvPlaybackEngine(
         property("dither-depth", o.ditherDepth, "auto")
         property("interpolation", "no")
         property("video-sync", currentVideoSync())
+        applyGpuRenderPath(o, sharpen, sdr, hdr, ::property)
         if (shieldSoftwareDecode) warnings += MPV_SHIELD_SOFTWARE_WARNING
         imageOptionWarnings = warnings.distinct()
         armRenderCheck()
+    }
+
+    private var gpuRenderPathLabel: String? = null
+    private var lastImageHwdec: String? = null
+
+    /**
+     * vo=gpu only: single pass for a picture already at output size, compact intermediates on
+     * Mali ([mpvGpuRenderPath]). Never changes what reaches the screen, only how it gets there.
+     */
+    private fun applyGpuRenderPath(o: MpvImageOptions, sharpen: String, sdr: Boolean, hdr: Boolean,
+        property: (String, String, String?) -> Unit) {
+        if (configuredVo != "gpu") return
+        val path = mpvGpuRenderPath(
+            vo = configuredVo,
+            sourceWidth = getPropertyDouble("video-params/dw", 0.0).toInt(),
+            sourceHeight = getPropertyDouble("video-params/dh", 0.0).toInt(),
+            surfaceWidth = surfaceWidth, surfaceHeight = surfaceHeight,
+            zeroCopyFrames = getPropertyString("hwdec-current")?.trim() == "mediacodec",
+            options = o, sharpen = sharpen, shaders = loadedShaderKeys,
+            sdrOutput = sdr && !hdr && !hdrPassthroughActive,
+            otherRendererWork = sdrToHdr.engaged || deinterlaceGpu || hdrPassthroughActive,
+            maliGpu = VideoAccelerationRuntime.current(context).device.device.contains("Mali", ignoreCase = true),
+            linearDownscaling = getPropertyString("linear-downscaling")?.trim() != "no",
+        )
+        property("fbo-format", path.fboFormat, "auto")
+        property("gpu-dumb-mode", path.dumbMode, "auto")
+        if (path.label != gpuRenderPathLabel) {
+            gpuRenderPathLabel = path.label
+            Timber.i("%s MPV GPU render path=%s", HDR_AUDIT_TAG, path.label)
+        }
     }
 
     private var shaderRouteLogJob: Job? = null
@@ -2791,9 +2823,12 @@ internal class MpvPlaybackEngine(
             svpTargetFps, svpWidth, svpHeight)
         val geometryChanged = lastImageGeometry.update(sdrTransfer, decodedWidth, decodedHeight,
             geometrySurfaceWidth, geometrySurfaceHeight)
+        // vo=gpu: the single-pass route depends on zero-copy, which the decoder settles late.
+        val renderHwdec = if (configuredVo == "gpu") getPropertyString("hwdec-current")?.trim() else null
+        val renderHwdecChanged = renderHwdec != lastImageHwdec
         if (transfer != lastImageTransfer || upscaling != lastImageUpscaling ||
             lumaEligible != lastLumaShaderEligible || svpSignatureChanged ||
-            geometryChanged ||
+            geometryChanged || renderHwdecChanged ||
             ((imageApplyStale || nativeShaderRefreshRequired || transferProfileChanged) &&
                 imageUpdateJob?.isActive != true &&
                 SystemClock.elapsedRealtime() >= shaderRetryAfterMs)
@@ -2801,6 +2836,7 @@ internal class MpvPlaybackEngine(
             lastImageTransfer = transfer
             lastImageUpscaling = upscaling
             lastLumaShaderEligible = lumaEligible
+            lastImageHwdec = renderHwdec
             updateImageOptions(imageOptions)
         }
     }

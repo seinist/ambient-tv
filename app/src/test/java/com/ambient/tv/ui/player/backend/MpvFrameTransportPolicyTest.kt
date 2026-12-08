@@ -37,8 +37,19 @@ class MpvFrameTransportPolicyTest {
         assertEquals(MPV_ZERO_COPY_HWDEC, plan.hwdec)
         // Remembered failures (title or device) arrive as supported = false: copy-back stays.
         assertFalse(mc.withFrameTransport(auto, supported = false, hdr = false, autoResident = true).residentInterop)
-        // HDR, HDR10+ and Dolby Vision keep their established routes unless resident is chosen.
+        // Static HDR10/HLG stays on the GPU only as raw planes (exact YCbCr, no driver conversion).
         assertFalse(mc.withFrameTransport(auto, true, true, staticHdrAllowed = true, autoResident = true).residentInterop)
+        mc.withFrameTransport(auto, true, true, staticHdrAllowed = true, planesSupported = true, autoResident = true).let {
+            assertTrue(it.residentInterop)
+            assertTrue(it.residentPlanes)
+            assertEquals(MPV_ZERO_COPY_HWDEC, it.hwdec)
+        }
+        assertFalse(mc.withFrameTransport(auto, true, true, planesSupported = true, autoResident = true).residentInterop)
+        assertFalse(mc.withFrameTransport(auto, false, true, staticHdrAllowed = true, planesSupported = true, autoResident = true).residentInterop)
+        assertFalse(mc.withFrameTransport(auto, true, true, staticHdrAllowed = true, planesSupported = true).residentInterop)
+        assertFalse(mc.withFrameTransport(auto.copy(svpMode = "balanced"), true, true, staticHdrAllowed = true,
+            planesSupported = true, autoResident = true).residentInterop)
+        // HDR10+ and Dolby Vision keep their established routes unless resident is chosen.
         assertFalse(mc.withFrameTransport(auto, true, true, planesSupported = true, hdr10Plus = true,
             hdr10PlusSupported = true, autoResident = true).residentInterop)
         assertFalse(mc.withFrameTransport(auto, true, true, planesSupported = true, dovi = true,

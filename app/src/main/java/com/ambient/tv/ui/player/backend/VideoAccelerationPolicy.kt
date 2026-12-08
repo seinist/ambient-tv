@@ -172,17 +172,22 @@ internal fun MpvAccelerationPlan.withFrameTransport(
         return copy(preserveDynamicMetadata = true)
     // Auto: an SDR picture on Vulkan with MediaCodec stays on the GPU when the native
     // import is available; otherwise every frame is copied through system memory
-    // (slow at 4K). HDR keeps its established routes unless resident is chosen.
+    // (slow at 4K). Static HDR10/HLG takes it only as raw planes: mpv then converts the exact
+    // decoded YCbCr itself, as on copy-back, instead of the driver's RGB conversion. Dynamic
+    // HDR keeps its established routes unless resident is chosen.
+    val autoStaticHdrPlanes = o.frameTransport == "auto" && autoResident && hdr && staticHdrAllowed &&
+        planesSupported && !hdr10Plus && !dovi
     val residentRequested = o.frameTransport == "resident" ||
-        o.frameTransport == "auto" && autoResident && !hdr && !hdr10Plus && !dovi
+        o.frameTransport == "auto" && autoResident && !hdr && !hdr10Plus && !dovi || autoStaticHdrPlanes
     val eligible = residentRequested && supported &&
         vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed || hdr10Plus && planesSupported && hdr10PlusSupported || dovi && planesSupported && doviSupported) && o.svpMode == "off"
-    val requiresPlanes = (preferDeinterlacePlanes && planesSupported) || hdr10Plus || dovi || !mpvRgbResidentChromaCompatible(o) || mpvStartupRequiresCopyBack(o)
+    val requiresPlanes = (preferDeinterlacePlanes && planesSupported) || hdr10Plus || dovi || autoStaticHdrPlanes ||
+        !mpvRgbResidentChromaCompatible(o) || mpvStartupRequiresCopyBack(o)
     val raw = eligible && planesSupported && requiresPlanes
     // Plane shaders prefer raw planes where the device has them (exact LUMA/CHROMA passes); without
     // them the RGB plane stays resident (luma twins run, chroma hooks idle) instead of copying every
     // frame. Dynamic HDR metadata and CPU filters still need planes or copy-back.
-    val planesMandatory = hdr10Plus || dovi || mpvStartupRequiresCpuFrames(o)
+    val planesMandatory = hdr10Plus || dovi || autoStaticHdrPlanes || mpvStartupRequiresCpuFrames(o)
     val dynamic = dovi || hdr10Plus
     if (o.frameTransport == "resident" && gpu && dynamic &&
         !(raw && (!dovi || doviSupported) && (!hdr10Plus || hdr10PlusSupported))) {
