@@ -840,9 +840,7 @@
     <string name="settings_refresh_off">Desactivada</string>
     <string name="settings_refresh_seconds">%1$d s</string>
     <string name="settings_remove_server">Eliminar servidor</string>
-    <string name="settings_area_streaming">Streaming</string>
     <string name="settings_area_systems">Servidores multimedia</string>
-    <string name="settings_area_television">Televisión</string>
     <string name="settings_assets_title">Imágenes multimedia</string>
     <string name="settings_audio_shared">Los perfiles TV, HDMI y Auriculares se aplican a todos los reproductores y solo muestran las opciones adecuadas.</string>
     <string name="settings_audio_source_hint">Los efectos se desactivan con la salida de audio directa.</string>
@@ -1047,7 +1045,6 @@
     <string name="settings_appearance_title">Aspecto</string>
     <string name="settings_area_app">Aplicación y datos</string>
     <string name="settings_area_home">Pantalla de inicio</string>
-    <string name="settings_area_picture">Imagen y sonido</string>
     <string name="settings_area_playback">Reproductor</string>
     <string name="settings_area_start">Apariencia</string>
     <string name="settings_youtube_subtitles_hint">Solo para SmartTube, independiente del ajuste general de subtítulos. Muestra los subtítulos en tu idioma cuando el vídeo los tiene. En el panel del reproductor se pueden seguir cambiando para cada vídeo.</string>

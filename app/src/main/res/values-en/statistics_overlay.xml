@@ -21,7 +21,7 @@
     <string name="statistics_frame_interval">Frame interval</string>
     <string name="statistics_low_fps">1% low FPS</string>
     <string name="statistics_p99">P99 and maximum</string>
-    <string name="statistics_transport">Image transport</string>
+    <string name="statistics_transport">Frame handoff</string>
     <string name="statistics_bridge_copies">Bridge copies</string>
     <string name="statistics_gles_draws">GLES draws per second</string>
     <string name="statistics_wsi_accepted">WSI accepted</string>

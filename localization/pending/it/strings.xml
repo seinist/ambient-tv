@@ -840,9 +840,7 @@
     <string name="settings_home_radio_facet_none">Nessuna voce disponibile.</string>
     <string name="settings_home_radio_facet_pick">Radio Browser: scegli %1$s</string>
     <string name="settings_home_remove">Rimuovi</string>
-    <string name="settings_area_streaming">Streaming</string>
     <string name="settings_area_systems">Media server</string>
-    <string name="settings_area_television">Televisione</string>
     <string name="settings_assets_title">Immagini dei contenuti</string>
     <string name="settings_audio_shared">I profili TV, HDMI e cuffie valgono per tutti i player e mostrano solo le opzioni pertinenti.</string>
     <string name="settings_audio_source_hint">Con l’uscita audio diretta gli effetti sono disattivati.</string>
@@ -977,7 +975,6 @@
     <string name="settings_appearance_title">Aspetto e stile</string>
     <string name="settings_area_app">App e dati</string>
     <string name="settings_area_home">Schermata Home</string>
-    <string name="settings_area_picture">Immagine e audio</string>
     <string name="settings_area_playback">Player</string>
     <string name="settings_area_start">Aspetto</string>
     <string name="settings_youtube_subtitles_hint">Solo SmartTube, indipendente dall’impostazione dei sottotitoli dell’app. Mostra i sottotitoli nella tua lingua se il video li ha. Il pannello del player può comunque cambiarli per ogni video.</string>

@@ -4,9 +4,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NetworkSettingsPolicyTest {
-    @Test fun networkFunctionsHaveTheirOwnAreaAndMediaSourcesStayUnderSystems() {
+    @Test fun networkFunctionsLiveUnderSystemAndMediaSourcesStayUnderSystems() {
         listOf(SettingsCategory.COMPANION, SettingsCategory.RECEIVER, SettingsCategory.WIREGUARD, SettingsCategory.WAKE)
-            .forEach { assertEquals(SettingsArea.NETWORK, it.area) }
+            .forEach { assertEquals(SettingsArea.APP, it.area) }
         assertEquals(SettingsArea.SYSTEMS, SettingsCategory.DLNA.area)
         assertEquals(SettingsArea.SYSTEMS, SettingsCategory.FILES.area)
         assertEquals(SettingsArea.APP, SettingsCategory.TRANSFER.area)

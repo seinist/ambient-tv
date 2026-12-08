@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_area_network">อุปกรณ์และเครือข่าย</string>
     <string name="settings_network_devices">โทรศัพท์และทีวี</string>
     <string name="settings_network_receiver">ตัวรับ UPnP</string>
     <string name="settings_network_wake">เซิร์ฟเวอร์และ Wake-on-LAN</string>

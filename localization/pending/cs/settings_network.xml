@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_area_network">Zařízení a síť</string>
     <string name="settings_network_devices">Telefon a TV</string>
     <string name="settings_network_receiver">Přijímač UPnP</string>
     <string name="settings_network_wake">Servery a Wake-on-LAN</string>

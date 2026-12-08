@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="audio_passthrough">Passthrough</string>
+    <string name="audio_passthrough">Pass audio through</string>
     <string name="audio_profile_hdmi">HDMI (TV or receiver)</string>
     <string name="audio_profile_reason_hdmi">Audio leaves this device over HDMI. Android cannot tell whether a TV or a receiver is connected, so the HDMI profile applies to both. Formats and channels always come from the connected device.</string>
     <string name="audio_profile_reason_arc">Audio goes to a soundbar or receiver over HDMI ARC or eARC. Formats and channels come from that device.</string>

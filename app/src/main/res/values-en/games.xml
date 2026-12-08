@@ -344,7 +344,7 @@
     <string name="game_shader_vhs_hint">Chromatic offsets, fine noise and line jitter (medium)</string>
     <string name="game_shader_film_grain">Film grain</string>
     <string name="game_shader_film_grain_hint">Subtle animated grain (very light)</string>
-    <string name="game_shader_deband">Deband</string>
+    <string name="game_shader_deband">Smooth colour banding</string>
     <string name="game_shader_deband_hint">Smoother color gradients (light)</string>
     <string name="game_shader_color_boost">Color boost</string>
     <string name="game_shader_color_boost_hint">Gentle saturation increase (light)</string>

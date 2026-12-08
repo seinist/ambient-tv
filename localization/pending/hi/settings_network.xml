@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_area_network">डिवाइस और नेटवर्क</string>
     <string name="settings_network_devices">फ़ोन और टीवी</string>
     <string name="settings_network_receiver">UPnP रिसीवर</string>
     <string name="settings_network_wake">सर्वर और Wake-on-LAN</string>

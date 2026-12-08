@@ -43,6 +43,7 @@ internal fun LiveTvExtrasSettingsGroup(showRecording: Boolean = true, viewModel:
                 },
             )
             SettingsSelect(
+                level = com.ambient.tv.ui.common.settingRowLevel("live-tv:timeshift-size"),
                 label = stringResource(R.string.settings_playback_timeshift_size),
                 description = stringResource(R.string.timeshift_storage_hint),
                 options = AppPreferences.LIVE_TIMESHIFT_SIZES.filter { it > 0 }.map { megabytes ->

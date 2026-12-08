@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.settings
 
+import com.ambient.tv.connectivity.servicePhase
+import com.ambient.tv.connectivity.labelRes
 import com.ambient.tv.ui.theme.animatedFocusSurface
 import com.ambient.tv.ui.common.withTvFocusInsets
 import com.ambient.tv.ui.common.TvTextFieldFocus
@@ -152,7 +154,7 @@ internal fun SettingsHub(
         }
     }
     val initialNav = remember(initialPage) { settingsEntryNav(initialPage) }
-    var area by rememberSaveable(initialCategoryKey) { mutableStateOf(initialPage?.area ?: SettingsArea.START) }
+    var area by rememberSaveable(initialCategoryKey) { mutableStateOf(initialPage?.area ?: SettingsArea.OVERVIEW) }
     var page by rememberSaveable(initialCategoryKey) { mutableStateOf(initialNav.page) }
     var search by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -305,7 +307,8 @@ internal fun SettingsHub(
             addingSystems = false
             addOriginAreaName = null
         }
-        area = resolved.area
+        // A page opened from the overview returns to the overview.
+        if (!(area == SettingsArea.OVERVIEW && resolved.listedIn(area))) area = resolved.area
         settlingPageFocus = true
         page = resolved
         lastPage = resolved
@@ -442,9 +445,10 @@ internal fun SettingsHub(
     }.sortedBy { (category, _, _) ->
         if (search) {
             if (category.isMediaSource() && sourceConfigured(category, state)) 0 else 1
-        } else category.ordinal
+        } else if (area == SettingsArea.OVERVIEW) settingsOverviewOrder(category) else category.ordinal
     }
     val visibleEntries = entries
+    val connectivity by com.ambient.tv.connectivity.NetworkOverview.state.collectAsState()
     // One logo catalog for every source area. Configured systems stay on their own area index.
     val addableSystems = com.ambient.tv.ui.common.MediaSystem.addOrder.mapNotNull { system ->
         SettingsCategory.entries.firstOrNull { settingsSystem(it) == system }
@@ -538,7 +542,7 @@ internal fun SettingsHub(
                     runBestEffort { areaFocus.getValue(area).requestFocus() }
                 }
             }
-            lastPage?.area == area -> {
+            lastPage?.listedIn(area) == true -> {
                 if (focusLastPage()) return@LaunchedEffect
                 runBestEffort { areaFocus.getValue(area).requestFocus() }
             }
@@ -615,7 +619,8 @@ internal fun SettingsHub(
             // The TV overview has an Einstellungsumfang control; phones need the same
             // discoverable choice, but below the narrow header so it cannot crowd Search.
             // A tap cycles Einfach -> Erweitert -> Experte, shared with playback panels.
-            if (page == null && !addingSystems) TvChip(
+            // On pages too: the level decides which rows a page shows.
+            if (!addingSystems && !search) TvChip(
                 stringResource(R.string.settings_level) + ": " + stringResource(settingsLevel.labelRes),
                 icon = Icons.Filled.Tune,
             ) {
@@ -655,8 +660,9 @@ internal fun SettingsHub(
                         } else false
                     },
                     icon = Icons.Filled.Search, iconOnly = true) { openSearch() }
-                // Simple / Advanced / Expert: OK steps to the next level.
-                if (page == null) TvChip(
+                // Simple / Advanced / Expert: OK steps to the next level. Shown on pages as well,
+                // where the level decides which rows are listed (as in Kodi).
+                if (!addingSystems) TvChip(
                     stringResource(R.string.settings_level) + ": " + stringResource(settingsLevel.labelRes),
                     icon = Icons.Filled.Tune,
                 ) {
@@ -675,7 +681,7 @@ internal fun SettingsHub(
         if (pendingExit == null && state.statusMessage == null) operationFeedback?.let {
             OperationFeedbackContent(it, Modifier.fillMaxWidth())
         }
-        if (area.groupsMediaSources() || area == SettingsArea.NETWORK) {
+        if (area.groupsMediaSources() || area == SettingsArea.APP) {
             com.ambient.tv.ui.common.LocalNetworkPermissionSetting(onGranted = viewModel::refreshPageAfterPermissionGrant)
         }
         if (showAreaTabs) {
@@ -734,7 +740,7 @@ internal fun SettingsHub(
                                     if (event.nativeKeyEvent.repeatCount == 0) uiSounds?.playSelect()
                                     if (area != target) selectArea(target)
                                     scope.launch {
-                                        if (lastPage?.area == target && focusLastPage()) return@launch
+                                        if (lastPage?.listedIn(target) == true && focusLastPage()) return@launch
                                         requestPanelContentFocus()
                                     }
                                     true
@@ -745,7 +751,7 @@ internal fun SettingsHub(
                             }, onClick = {
                                 selectArea(target)
                                 scope.launch {
-                                    if (lastPage?.area == target && focusLastPage()) return@launch
+                                    if (lastPage?.listedIn(target) == true && focusLastPage()) return@launch
                                     requestPanelContentFocus()
                                 }
                             })
@@ -886,8 +892,15 @@ internal fun SettingsHub(
                                 }
                             } else {
                                 items(visibleEntries, key = { it.first.name }) { (category, title, hint) ->
-                                    val summary = settingsPageSummary(category, state)
-                                    val subtitle = listOfNotNull(summary, hint).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n").ifBlank { null }
+                                    // A source names its sign-in state and, where the connection is tracked, its live state.
+                                    val livePhase = sourceServiceKey(category)?.let(connectivity::servicePhase)
+                                    val summary = listOfNotNull(settingsPageSummary(category, state),
+                                        livePhase?.let { stringResource(it.labelRes()) }).joinToString(" · ").ifBlank { null }
+                                    // A search hit above the chosen level says so; it still opens.
+                                    val hitLevel = if (search) settingsSearchLevel(category, query) else category.level
+                                    val levelNote = if (search && !settingsLevel.shows(hitLevel))
+                                        stringResource(R.string.settings_level) + ": " + stringResource(hitLevel.labelRes) else null
+                                    val subtitle = listOfNotNull(summary, hint, levelNote).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n").ifBlank { null }
                                     SettingsHubRow(title, subtitle, category == lastPage && !panelHasFocus, Icons.Filled.ChevronRight,
                                         modifier = Modifier.focusRequester(pageFocus.getValue(category)), onClick = { openPage(category) })
                                 }
@@ -1010,8 +1023,18 @@ internal fun SettingsHub(
                                 if (landingQuery != null) searchLandingQuery = null
                                 if (externalItemKey != null) shortcutItemKey = null
                             }
-                            content(current, listState, panelModifier,
-                                { scope.launch { requestPanelContentFocus() } }, ::requestExit)
+                            // The focused setting's description below the list (TV; handheld rows keep their own text).
+                            // Per page: a page without descriptions does not inherit the previous page's reserved field.
+                            val pageDescription = if (handheld) null else remember(current) { com.ambient.tv.ui.common.SettingDescriptionState() }
+                            CompositionLocalProvider(com.ambient.tv.ui.common.LocalSettingDescription provides pageDescription) {
+                                Column(panelModifier) {
+                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                        content(current, listState, Modifier.fillMaxSize(),
+                                            { scope.launch { requestPanelContentFocus() } }, ::requestExit)
+                                    }
+                                    pageDescription?.let { com.ambient.tv.ui.common.SettingDescriptionField(it) }
+                                }
+                            }
                             }
                         }
                     }
@@ -1125,15 +1148,13 @@ private fun HandheldSettingsExitSheet(
 }
 
 private fun areaIcon(area: SettingsArea): ImageVector = when (area) {
+    SettingsArea.OVERVIEW -> Icons.Filled.Dashboard
     SettingsArea.START -> Icons.Filled.Palette
     SettingsArea.HOME -> Icons.Filled.Home
     SettingsArea.SYSTEMS -> Icons.Filled.Storage
-    SettingsArea.TELEVISION -> Icons.Filled.LiveTv
-    SettingsArea.STREAMING -> Icons.Filled.SmartDisplay
-    SettingsArea.PICTURE -> Icons.Filled.Tune
     SettingsArea.PLAYBACK -> Icons.Filled.PlayArrow
-    SettingsArea.NETWORK -> Icons.Filled.SettingsEthernet
-    SettingsArea.APP -> Icons.Filled.Info
+    SettingsArea.CONTROLS -> Icons.Filled.SportsEsports
+    SettingsArea.APP -> Icons.Filled.Settings
 }
 
 /**
@@ -1173,8 +1194,9 @@ internal fun SettingsCategory.isMediaSource(): Boolean = settingsSystem(this) !=
 
 /** A source area hides systems that are not set up yet. Live TV and every other page stay listed. */
 internal fun showsInAreaIndex(category: SettingsCategory, area: SettingsArea, listed: Boolean): Boolean {
-    if (category.area != area) return false
-    if (!area.groupsMediaSources() || !category.isMediaSource()) return true
+    if (!category.listedIn(area)) return false
+    if (!category.isMediaSource()) return true
+    // Sources appear only once set up, in the Sources area and in the overview.
     return listed
 }
 
@@ -1235,6 +1257,16 @@ internal fun homeRowSourceAddable(system: String, contentKey: String, state: Set
 /** True when a Home row of this type is already in the editor list (enabled or disabled). */
 internal fun homeRowAlreadyPresent(system: String, contentKey: String, state: SettingsUiState): Boolean =
     state.homeRows.any { it.system == system && it.contentKey == contentKey }
+
+/** Connectivity key of a source whose server connection is tracked live; null for the others. */
+internal fun sourceServiceKey(category: SettingsCategory): String? = when (category) {
+    SettingsCategory.PLEX -> "plex"
+    SettingsCategory.JELLYFIN -> "jellyfin"
+    SettingsCategory.EMBY -> "emby"
+    SettingsCategory.TVHEADEND -> "tvheadend"
+    SettingsCategory.ROMM -> "romm"
+    else -> null
+}
 
 @Composable
 private fun settingsPageSummary(category: SettingsCategory, state: SettingsUiState): String? {

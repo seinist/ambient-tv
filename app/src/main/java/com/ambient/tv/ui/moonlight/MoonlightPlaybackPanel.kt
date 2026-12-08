@@ -102,13 +102,13 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                     RightPanelSectionTitle(stringResource(R.string.moonlight_player_settings))
                     RightPanelChoice(
                         text = stringResource(R.string.moonlight_quality_title),
-                        subtitle = stringResource(R.string.moonlight_player_apply_next),
+                        description = stringResource(R.string.moonlight_player_apply_next),
                         selected = false,
                         onClick = { onPage(MoonlightPlaybackPage.QUALITY) },
                     )
                     RightPanelChoice(
                         text = stringResource(R.string.moonlight_display_title),
-                        subtitle = stringResource(R.string.moonlight_player_apply_next),
+                        description = stringResource(R.string.moonlight_player_apply_next),
                         selected = false,
                         onClick = { onPage(MoonlightPlaybackPage.DISPLAY) },
                     )
@@ -126,7 +126,7 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                     }
                     RightPanelChoice(
                         text = stringResource(R.string.moonlight_player_input),
-                        subtitle = stringResource(R.string.moonlight_player_input_hint),
+                        description = stringResource(R.string.moonlight_player_input_hint),
                         selected = false,
                         enabled = status.phase == com.ambient.tv.moonlight.MoonlightStreamPhase.STREAMING,
                         onClick = { onPage(MoonlightPlaybackPage.TEXT) },

@@ -840,9 +840,7 @@
     <string name="settings_home_radio_facet_none">لا توجد إدخالات متاحة.</string>
     <string name="settings_home_radio_facet_pick">اختيار %1$s من Radio Browser</string>
     <string name="settings_home_remove">إزالة</string>
-    <string name="settings_area_streaming">البث</string>
     <string name="settings_area_systems">خوادم الوسائط</string>
-    <string name="settings_area_television">التلفزيون</string>
     <string name="settings_assets_title">صور الوسائط</string>
     <string name="settings_audio_shared">تنطبق ملفات التلفزيون وHDMI وسماعات الرأس على كل المشغلات، وتعرض فقط الخيارات المناسبة.</string>
     <string name="settings_audio_source_hint">تكون التأثيرات متوقفة مع الإخراج المباشر للصوت.</string>
@@ -1047,7 +1045,6 @@
     <string name="settings_appearance_title">الشكل والمظهر</string>
     <string name="settings_area_app">التطبيق والبيانات</string>
     <string name="settings_area_home">الشاشة الرئيسية</string>
-    <string name="settings_area_picture">الصورة والصوت</string>
     <string name="settings_area_playback">المشغل</string>
     <string name="settings_area_start">المظهر</string>
     <string name="image_sparsam_override">وضع الأداء المنخفض نشط. تعمل الإعدادات الافتراضية غير المعدّلة بأقل حمل (تحجيم ثنائي الخطية، دون إزالة التدرج المتقطع)؛ ويُطبق كل ما تختاره. يبقى استيفاء الحركة متوقفًا.</string>

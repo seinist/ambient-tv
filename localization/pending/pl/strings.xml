@@ -907,12 +907,9 @@
     <string name="settings_appearance_title">Wygląd i styl</string>
     <string name="settings_area_app">Aplikacja i dane</string>
     <string name="settings_area_home">Ekran główny</string>
-    <string name="settings_area_picture">Obraz i dźwięk</string>
     <string name="settings_area_playback">Odtwarzacz</string>
     <string name="settings_area_start">Wygląd</string>
-    <string name="settings_area_streaming">Streaming</string>
     <string name="settings_area_systems">Serwery multimediów</string>
-    <string name="settings_area_television">Telewizja</string>
     <string name="settings_assets_title">Grafiki multimediów</string>
     <string name="settings_audio_shared">Profile Telewizor, HDMI i Słuchawki dotyczą każdego odtwarzacza i pokazują tylko pasujące opcje.</string>
     <string name="settings_audio_source_hint">Przy bezpośrednim wyjściu audio efekty są wyłączone.</string>

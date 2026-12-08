@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_area_network">الأجهزة والشبكة</string>
     <string name="settings_network_devices">الهاتف والتلفزيون</string>
     <string name="settings_network_receiver">مستقبِل UPnP</string>
     <string name="settings_network_wake">الخوادم وWake-on-LAN</string>

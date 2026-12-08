@@ -18,9 +18,9 @@ class DeblockLabelResourceTest {
     @Test fun deblockLabelIsLocalizedAndContainsNoTemplatePlaceholder() {
         val context = RuntimeEnvironment.getApplication()
         for ((locale, expected) in listOf(
-            "de" to "Entblocken",
-            "en" to "Deblocking",
-            "fr" to "Deblocking", // Default resources are the English fallback.
+            "de" to "Blockartefakte",
+            "en" to "Block artefacts",
+            "fr" to "Block artefacts", // Default resources are the English fallback.
         )) {
             val config = Configuration(context.resources.configuration).apply {
                 setLocale(Locale.forLanguageTag(locale))
