@@ -384,13 +384,26 @@ internal fun DialogFooterRow(modifier: Modifier = Modifier, content: @Composable
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val placeables = measurables.map { it.measure(loose) }
             val height = placeables.maxOfOrNull { it.height } ?: 0
-            layout(width, height) {
+            val startPlaceables = placeables.filterIndexed { i, _ -> start[i] }
+            val endPlaceables = placeables.filterIndexed { i, _ -> !start[i] }
+            fun rowWidth(items: List<androidx.compose.ui.layout.Placeable>) =
+                items.sumOf { it.width } + gap * (items.size - 1).coerceAtLeast(0)
+            val startWidth = rowWidth(startPlaceables)
+            val endWidth = rowWidth(endPlaceables)
+            // Too wide for one line (long labels, large UI scale): the actions keep their line on
+            // the right and Back/Cancel moves below them on the left, instead of overlapping.
+            val twoLines = startPlaceables.isNotEmpty() && endPlaceables.isNotEmpty() && startWidth + gap * 2 + endWidth > width
+            val endHeight = endPlaceables.maxOfOrNull { it.height } ?: 0
+            val startHeight = startPlaceables.maxOfOrNull { it.height } ?: 0
+            val totalHeight = if (twoLines) endHeight + gap + startHeight else height
+            layout(width, totalHeight) {
+                val startTop = if (twoLines) endHeight + gap else 0
+                val startLine = if (twoLines) startHeight else height
+                val endLine = if (twoLines) endHeight else height
                 var left = 0
-                placeables.forEachIndexed { i, p -> if (start[i]) { p.place(left, (height - p.height) / 2); left += p.width + gap } }
-                val endPlaceables = placeables.filterIndexed { i, _ -> !start[i] }
-                val endWidth = endPlaceables.sumOf { it.width } + gap * (endPlaceables.size - 1).coerceAtLeast(0)
-                var x = width - endWidth
-                placeables.forEachIndexed { i, p -> if (!start[i]) { p.place(x, (height - p.height) / 2); x += p.width + gap } }
+                startPlaceables.forEach { p -> p.place(left, startTop + (startLine - p.height) / 2); left += p.width + gap }
+                var x = (width - endWidth).coerceAtLeast(0)
+                endPlaceables.forEach { p -> p.place(x, (endLine - p.height) / 2); x += p.width + gap }
             }
         } else {
             val gap = 10.dp.roundToPx()
