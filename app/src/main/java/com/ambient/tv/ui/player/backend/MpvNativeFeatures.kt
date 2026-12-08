@@ -22,6 +22,8 @@ internal object MpvNativeFeatures {
     const val SVP_HALF_RESIDENT = "mpv-svp-half-resident"
     /** vf_ambientsvp accepts `seamless=1|2` (hold the start; 2 also pipelines the host path). */
     const val SVP_SEAMLESS = "mpv-svp-seamless"
+    /** vf_ambientsvp also accepts `seamless=3`: originals play while SVP warms up behind them. */
+    const val SVP_SEAMLESS_WARM = "mpv-svp-seamless-warm"
     const val DOVI_RESIDENT = "mpv-dovi-resident"
     const val DOVI_FEL_RESIDENT = "mpv-dovi-fel-resident"
     const val DOVI_AV1_RESIDENT = "mpv-dovi-av1-resident"

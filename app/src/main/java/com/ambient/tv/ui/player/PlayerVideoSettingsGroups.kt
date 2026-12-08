@@ -421,6 +421,8 @@ private fun MpvVideoGroups(
             controller::svpState, options.frameTransport, autoResident = true,
             seamlessAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_SEAMLESS in
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
+            seamlessWarmAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_SEAMLESS_WARM in
+                com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             onOpenAdvanced = onOpenSvpAdvanced)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }

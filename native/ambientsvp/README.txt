@@ -1907,7 +1907,7 @@ engines in the same process do not create another Vulkan synthesis
 device, which bounds the leak to the devices already active when the
 GPU stalled (normally one).
 
-Seamless start (mpv filter option seamless=0|1|2, default 0)
+Seamless start (mpv filter option seamless=0|1|2|3, default 0)
 ------------------------------------------------------------
 0 keeps the behaviour above: originals pass through while the engine is
 prepared, then interpolation takes over.
@@ -1925,3 +1925,14 @@ tests (equal timestamps and pictures, reset, timestamp gap, drop with a full
 queue). The resident Vulkan path is unchanged by 2. Neither level has been
 measured on a device yet; the app logs wait, settle time and lost frames per
 start/seek for that comparison.
+3 (warm up in the background) uses the pipeline of 2 but never holds the host
+path: originals pass through while the engine is prepared, then every source
+picture is handed to the pipeline and also presented unchanged, and finished
+pictures at or before the last presented original are dropped (located with
+ambient_svp_pipe_peek_pts). Once the engine has settled without bypass, three
+source pictures are queued ahead and the next finished picture follows the
+last original, presentation switches to the pipeline there; after 6 s it
+switches anyway. The same after every seek. Metadata: warming, warm-ms and
+warm-end (1 settled, 2 bound reached, 0 ended by the stream). The resident
+Vulkan path has no warm-up and holds like 2. libambientmpv reports
+"mpv-svp-seamless-warm" when the filter knows 3 (ambient_mpv_svp_seamless 2).
