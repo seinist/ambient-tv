@@ -137,3 +137,12 @@ internal fun StepSummaryRow(title: String, value: String, onChange: (() -> Unit)
         if (onChange != null) TvActionButton(stringResource(R.string.wizard_change), onChange, enabled = enabled)
     }
 }
+
+/**
+ * Width of a stepped dialog: on a TV the step list needs room beside the fields, so the card is
+ * wider than an ordinary dialog; phones keep their usual full-width card.
+ */
+@Composable
+internal fun stepDialogWidthFraction(): Float? = if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) null else 0.8f
+
+internal val StepDialogMaxWidth = 900.dp

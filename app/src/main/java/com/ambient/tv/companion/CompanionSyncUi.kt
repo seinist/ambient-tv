@@ -150,7 +150,8 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
         accountsReady = mode != "accounts" || accountIds.isNotEmpty())
     AppDialog(title = stringResource(if (navSnapshot != null) R.string.nav_sync_title else R.string.sync_title),
         hint = if (!sent) stringResource(R.string.sync_confirmation_hint) else null,
-        maxWidth = 860.dp, maxHeightFraction = .94f, onDismiss = onDismiss,
+        widthFraction = com.ambient.tv.ui.common.stepDialogWidthFraction(),
+        maxWidth = com.ambient.tv.ui.common.StepDialogMaxWidth, maxHeightFraction = .94f, onDismiss = onDismiss,
         // The Back key goes one step back; after a transfer, and from the first step, it closes.
         onDismissRequest = { if (sent) onDismiss() else com.ambient.tv.ui.common.previousStepOrDismiss(stepIndex, goTo, onDismiss) },
         contentPageKey = stepIndex, footer = {

@@ -112,6 +112,8 @@ internal fun NetworkSourceDialog(
         onDismissRequest = { if (networkOnly) onDismiss() else com.ambient.tv.ui.common.previousStepOrDismiss(stepIndex, { stepIndex = it }, onDismiss) },
         title = if (networkOnly) source.name + " · " + source.host else stringResource(R.string.files_network_source),
         fillHeight = true,
+        widthFraction = if (networkOnly) null else com.ambient.tv.ui.common.stepDialogWidthFraction(),
+        maxWidth = if (networkOnly) androidx.compose.ui.unit.Dp.Unspecified else com.ambient.tv.ui.common.StepDialogMaxWidth,
         contentPageKey = if (networkOnly) null else stepIndex,
         header = {
             if (tested == current && (networkOnly || step == SourceStep.REVIEW)) feedback?.let {
