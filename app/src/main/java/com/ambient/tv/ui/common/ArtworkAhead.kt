@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -179,7 +181,8 @@ private fun rememberArtworkAhead(): ArtworkAhead {
 @Composable
 internal fun ArtworkAheadScope(
     state: LazyListState,
-    active: Boolean = true,
+    /** Read only inside the effect: a row's focus changes must not recompose the row. */
+    active: State<Boolean> = AlwaysAhead,
     /** Small, cheap artwork (station logos) needs fewer steps. */
     maxSteps: Int = 2,
     modelAt: suspend (Int) -> Any?,
@@ -188,17 +191,18 @@ internal fun ArtworkAheadScope(
     val ahead = rememberArtworkAhead()
     val resolve = rememberUpdatedState(modelAt)
     LaunchedEffect(state, ahead, active, maxSteps) {
-        if (!active) return@LaunchedEffect
         val direction = AheadDirection()
         snapshotFlow {
             val info = state.layoutInfo
             val visible = info.visibleItemsInfo
-            if (visible.isEmpty() || !ahead.sized) null
+            if (!active.value || visible.isEmpty() || !ahead.sized) null
             else Triple(visible.first().index, visible.last().index, info.totalItemsCount)
         }.distinctUntilChanged().collectLatest { range ->
             if (range == null) return@collectLatest
             val (first, last, total) = range
-            ahead.warmAll(artworkAheadIndices(first, last, total, direction.update(first), minOf(ahead.steps, maxSteps), 1)) {
+            val step = direction.update(first)
+            awaitArtworkAheadQuiet()
+            ahead.warmAll(artworkAheadIndices(first, last, total, step, minOf(ahead.steps, maxSteps), 1)) {
                 resolve.value(it)
             }
         }
@@ -226,7 +230,9 @@ internal fun ArtworkAheadScope(
         }.distinctUntilChanged().collectLatest { range ->
             if (range == null) return@collectLatest
             val (first, last, total, columns) = range
-            ahead.warmAll(artworkAheadIndices(first, last, total, direction.update(first), minOf(ahead.steps, maxSteps), columns)) {
+            val step = direction.update(first)
+            awaitArtworkAheadQuiet()
+            ahead.warmAll(artworkAheadIndices(first, last, total, step, minOf(ahead.steps, maxSteps), columns)) {
                 resolve.value(it)
             }
         }
@@ -234,17 +240,36 @@ internal fun ArtworkAheadScope(
     CompositionLocalProvider(LocalArtworkAhead provides ahead, content = content)
 }
 
-/** A row inside a column of rows: only the row being navigated (focused or scrolled) loads ahead. */
+/**
+ * A row inside a column of rows: only the row being navigated (focused or scrolled) loads ahead.
+ * The state is handed to [ArtworkAheadScope] unread, so moving between rows recomposes nothing.
+ */
 @Composable
-internal fun rememberRowAheadActive(state: LazyListState): Pair<Modifier, Boolean> {
-    var focused by remember(state) { mutableStateOf(false) }
-    var scrolled by remember(state) { mutableStateOf(false) }
+internal fun rememberRowAheadActive(state: LazyListState): Pair<Modifier, State<Boolean>> {
+    val focused = remember(state) { mutableStateOf(false) }
+    val scrolled = remember(state) { mutableStateOf(false) }
     LaunchedEffect(state) {
         snapshotFlow { state.isScrollInProgress }.first { it }
-        scrolled = true
+        scrolled.value = true
     }
-    return Modifier.onFocusChanged { focused = it.hasFocus } to (focused || scrolled)
+    val modifier = remember(state) {
+        Modifier.onFocusChanged { if (focused.value != it.hasFocus) focused.value = it.hasFocus }
+    }
+    val active = remember(state) { derivedStateOf { focused.value || scrolled.value } }
+    return modifier to active
 }
+
+private val AlwaysAhead: State<Boolean> = object : State<Boolean> { override val value = true }
+
+/**
+ * Ahead requests start once navigation has settled. During a held D-pad or a running scroll
+ * animation the frame budget belongs to the visible cards (BrowseArtworkStartLimiter); the next
+ * move cancels the wait. A paced move still finds the next cards in memory.
+ */
+private suspend fun awaitArtworkAheadQuiet() =
+    com.ambient.tv.data.browse.BrowseWorkBudget.awaitQuietWindow(ARTWORK_AHEAD_QUIET_MS, Long.MAX_VALUE)
+
+internal const val ARTWORK_AHEAD_QUIET_MS = 120L
 
 /**
  * Cinematic views: the full-screen backdrop of the card the next move will focus (one image, in
@@ -268,6 +293,7 @@ internal fun BackdropAheadEffect(focusedIndex: Int, modelAt: suspend (Int) -> An
         val step = direction.update(focusedIndex)
         // Only once the hero itself had its turn: rapid moves cancel this.
         delay(BACKDROP_AHEAD_DELAY_MS)
+        awaitArtworkAheadQuiet()
         val model = resolve.value(focusedIndex + step) ?: return@LaunchedEffect
         warmBackdrop(context, model, screen, rgb565)
     }
