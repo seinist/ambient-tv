@@ -2,6 +2,7 @@ package com.ambient.tv.ui.common
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -137,22 +138,19 @@ fun OfflineBrowsePanel(
     modifier: Modifier = Modifier,
 ) {
     val wake = rememberSourceWakeStatus(systems)
-    if (wake == null) {
-        val overview by NetworkOverview.state.collectAsState()
-        val problem = remember(overview, systems) { sourceProblem(overview, systems) }
-        BrowseStatusPanel(title = title, body = problem ?: body, kind = BrowseStatusKind.INFO,
-            actionLabel = actionLabel, onAction = onAction, modifier = modifier)
-        return
-    }
-    val controls: com.ambient.tv.notifications.NetworkPanelViewModel = hiltViewModel()
+    val overview by NetworkOverview.state.collectAsState()
+    val problem = remember(overview, systems) { sourceProblem(overview, systems) }
+    val cancelWake = wake != null && !wake.starting
+    val controls: com.ambient.tv.notifications.NetworkPanelViewModel? = if (cancelWake) hiltViewModel() else null
+    // One panel for every state, so its button keeps focus while the text and action change
+    // (cancel while waking, the view's own retry otherwise; a starting service cannot be cancelled).
     StatePanel(
-        title = sourceWakeTitle(wake),
-        body = sourceWakeBody(wake),
-        // A starting service cannot be cancelled; it only needs a moment.
-        actionLabel = if (wake.starting) null else stringResource(R.string.home_cancel_wake),
-        onAction = if (wake.starting) null else ({ controls.cancel(wake.server) }),
+        title = wake?.let { sourceWakeTitle(it) } ?: title,
+        body = wake?.let { sourceWakeBody(it) } ?: problem ?: body,
+        actionLabel = if (cancelWake) stringResource(R.string.home_cancel_wake) else actionLabel,
+        onAction = if (cancelWake && wake != null && controls != null) ({ controls.cancel(wake.server) }) else onAction,
         modifier = modifier,
-        icon = Icons.Filled.HourglassEmpty,
+        icon = if (wake != null) Icons.Filled.HourglassEmpty else Icons.Default.Info,
         centered = true,
     )
 }
