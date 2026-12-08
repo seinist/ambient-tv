@@ -157,8 +157,8 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
         contentPageKey = stepIndex, footer = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Why Transfer is unavailable, and what was left out, as status lines above the buttons
-                // (on the device step and the review step, where they decide what happens next).
-                if (step == SyncStep.TARGET || step == SyncStep.REVIEW) {
+                // (not on the content step, where none of them can be fixed).
+                if (step != SyncStep.CONTENT) {
                     reason?.let { com.ambient.tv.ui.common.StatusLine(stringResource(it), com.ambient.tv.ui.common.StatusTone.WARNING) }
                 }
                 if (sent && profilesOmitted) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.sync_profiles_omitted))
