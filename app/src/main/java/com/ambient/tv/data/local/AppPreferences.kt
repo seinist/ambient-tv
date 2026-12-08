@@ -1062,11 +1062,6 @@ class AppPreferences @Inject constructor(
         }
 
     /**
-     * MPV's raw-plane AHB import (Y/UV images) failed on this device, e.g. MediaTek NV21 buffers
-     * that Mali exposes only as an Android external format. Later plans keep zero-copy on the
-     * RGB import instead. Bound to the app version like [mpvZeroCopyFailed]; Settings clears both.
-     */
-    /**
      * Static HDR10/HLG as raw planes on Vulkan ("Automatisch") failed on this device: later plans
      * keep HDR on copy-back. Separate from [mpvRawPlanesFailed] so an HDR-only limit (10-bit
      * planes) does not move SDR plane shaders to the RGB import. Bound to the app version.
@@ -1080,6 +1075,11 @@ class AppPreferences @Inject constructor(
             else remove(KEY_MPV_HDR_PLANES_FAILED_VERSION)
         }
 
+    /**
+     * MPV's raw-plane AHB import (Y/UV images) failed on this device, e.g. MediaTek NV21 buffers
+     * that Mali exposes only as an Android external format. Later plans keep zero-copy on the
+     * RGB import instead. Bound to the app version like [mpvZeroCopyFailed]; Settings clears both.
+     */
     var mpvRawPlanesFailed: Boolean
         get() = mpvZeroCopyLockActive(prefs.getBoolean(KEY_MPV_RAW_PLANES_FAILED, false),
             prefs.getInt(KEY_MPV_RAW_PLANES_FAILED_VERSION, -1), com.ambient.tv.BuildConfig.VERSION_CODE)
