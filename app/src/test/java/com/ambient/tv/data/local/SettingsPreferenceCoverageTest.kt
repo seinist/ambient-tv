@@ -56,6 +56,7 @@ class SettingsPreferenceCoverageTest {
         "tvheadendLoginState" to "Verification of this device's login",
         "tvheadendLoginVerified" to "Legacy login-state alias",
         "videoScopeChoices" to "The player's last editing target, not its saved picture settings",
+        "settingsRecentPages" to "Which settings pages were last changed on this device (overview list), not a setting",
     )
 
     @Test fun everyMutablePreferenceHasAnExplicitBackupDecision() {

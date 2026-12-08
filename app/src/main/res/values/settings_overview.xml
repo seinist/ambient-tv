@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_overview_recent">Recently changed</string>
+    <string name="settings_overview_frequent">Frequently used</string>
+    <string name="settings_sources_filter_all">All · %1$d</string>
+    <string name="settings_sources_filter_group">%1$s · %2$d</string>
+    <string name="settings_source_tab_connection">Connection</string>
+    <string name="settings_source_tab_content">Content &amp; Home</string>
+    <string name="settings_source_tab_playback">Playback</string>
+</resources>
