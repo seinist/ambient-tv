@@ -109,6 +109,8 @@ data class DeviceSettingsExtras(
     val vlcHdrGpuEnabled: Boolean? = null,
     /** projectM HDR wide-gamut look; old/partial backups preserve the receiving device. */
     val projectmHdrVivid: Boolean? = null,
+    /** Own SVP profiles (they hold device tuning); old/partial backups keep this device's list. */
+    val svpProfiles: List<SvpProfile>? = null,
 )
 
 @Serializable

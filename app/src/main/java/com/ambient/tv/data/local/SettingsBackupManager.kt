@@ -226,8 +226,6 @@ data class SettingsBackup(
     val vlcImageOptions: VlcImageOptions? = null,
     val media3ImageOptions: Media3ImageOptions? = null,
     val resolutionVideoProfiles: Map<String, ResolutionVideoProfile> = emptyMap(),
-    /** Own SVP profiles; null in backups made before they existed (keeps this device's list). */
-    val svpProfiles: List<SvpProfile>? = null,
     /** Per-title picture/audio choices since schema 69. */
     val titleVideoSettings: Map<String, TitleVideoSettings> = emptyMap(),
     /** Season/series/collection choices since schema 69. */
@@ -587,7 +585,6 @@ class SettingsBackupManager @Inject constructor(
             vlcImageOptions = preferences.vlcImageOptions,
             media3ImageOptions = preferences.media3ImageOptions,
             resolutionVideoProfiles = preferences.resolutionVideoProfiles,
-            svpProfiles = preferences.svpProfiles,
             titleVideoSettings = preferences.titleVideoSettings,
             scopedVideoSettings = preferences.scopedVideoSettings,
             mpvScalingFilterKey = preferences.mpvScalingFilterKey,
@@ -716,6 +713,7 @@ class SettingsBackupManager @Inject constructor(
                     vlcExperimentalFeaturesEnabled = preferences.vlcExperimentalFeaturesEnabled,
                     vlcHdrGpuEnabled = preferences.vlcHdrGpuEnabled,
                     projectmHdrVivid = preferences.projectmHdrVivid,
+                    svpProfiles = preferences.svpProfiles,
                 ),
                 connections = ConnectionSettingsExtras(
                     tvheadendHtspPort = preferences.tvheadendHtspPort,
@@ -1157,7 +1155,6 @@ class SettingsBackupManager @Inject constructor(
         preferences.vlcImageOptions = backup.vlcImageOptions ?: VlcImageOptions(scaler = backup.vlcScalingFilterKey)
         preferences.media3ImageOptions = backup.media3ImageOptions ?: Media3ImageOptions()
         preferences.resolutionVideoProfiles = VideoResolutionClass.migrateProfiles(backup.resolutionVideoProfiles)
-        backup.svpProfiles?.let { preferences.svpProfiles = it }
         // Title and scoped profiles since schema 69; older backups keep this device's choices.
         if (backup.schemaVersion >= 69) {
             preferences.titleVideoSettings = restorableTitleVideoSettings(backup.titleVideoSettings)
@@ -1356,6 +1353,7 @@ class SettingsBackupManager @Inject constructor(
             }
         }
         extras?.device?.let { settings ->
+            settings.svpProfiles?.let { preferences.svpProfiles = it }
             settings.imageCacheMb?.let {
                 preferences.imageCacheMb = it
                 (context?.applicationContext as? com.ambient.tv.AmbientTvApplication)?.applyImageCacheMb(preferences.imageCacheMb)
