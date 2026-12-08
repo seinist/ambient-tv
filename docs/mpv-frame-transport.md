@@ -49,6 +49,19 @@ GPU load, CPU load, dropped frames, and power on representative devices.
 - Native Vulkan Video already supplies actual YUV planes and preserves supported
   dynamic HDR metadata. The separate raw MediaCodec interop supplies eligible NV12/P010 planes. Its HDR10+ and Dolby Vision profile variants use exact-PTS metadata extracted before MediaCodec submission. Native Vulkan BWDIF supports compatible native Vulkan Video decoding. Imported MediaCodec surfaces are not yet eligible.
 
+## Queue lock scope (Vulkan AHB import)
+
+MPV's Vulkan zero-copy import shares libplacebo's queue. The importer used to run
+under FFmpeg's `lock_queue` for the whole import (AHB import and cache, command
+recording, submit, SYNC_FD export), so libplacebo's own submit and present waited
+for it. A Mali-G57 log showed about 12 ms per frame under the lock and 10–14 ms
+waiting for it. Newer AmbientSVP libraries export
+`ambient_svp_ahb_importer_set_queue_lock`; the MPV adapter registers the same FFmpeg
+lock there and the importer then holds it only around `vkQueueSubmit`. Lock order
+(frame lock, then queue lock) is unchanged. Without the symbol the adapter keeps the
+previous whole-import lock. The `Ambient AHB timing` log line reports
+`scope=submit` or `scope=import`. No device measurement is recorded for this change.
+
 ## Physical test runner
 
 Install matching debug application and instrumentation APKs built with
