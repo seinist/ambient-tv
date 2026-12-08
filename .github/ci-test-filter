@@ -1,0 +1,2 @@
+# Temporary: compile check for the Telegram projectM change (TelegramPlayerScreen.kt); remove before merge.
+com.ambient.tv.ui.common.projectm.ProjectMPresetSelectionTest
