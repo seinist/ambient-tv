@@ -86,7 +86,7 @@ import com.ambient.tv.util.runBestEffort
 val LocalConnectionStatusUi = staticCompositionLocalOf<ConnectionStatusUiState?> { null }
 
 /** Orange for "needs your action", the same in the icon, the panel and the menu dots. */
-internal val NetworkProblemColor = Color(0xFFFFB74D)
+internal val NetworkProblemColor get() = com.ambient.tv.ui.common.AppStatusColors.warning
 
 /** The saved network icon setting, following changes made in Settings at once. */
 @Composable

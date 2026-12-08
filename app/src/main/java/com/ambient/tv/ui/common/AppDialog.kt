@@ -184,6 +184,10 @@ fun AppDialog(
                 }
             }
             val footerButtons = remember { DialogButtonFocusScope(containSingleButton = true) }
+            // The focused row's or button's explanation, once below the content (TV and tablets).
+            // Always provided, so rows in a dialog never report to a settings page behind it;
+            // phones get null and keep each explanation with its row.
+            val dialogDescription = if (handheld) null else remember(contentPageKey) { SettingDescriptionState() }
             Box(Modifier.navigationSoundInput().fillMaxSize()) {
             // The dialog window fills the screen, so Android cannot detect taps outside
             // the visible card. Keep the dismiss target behind the card and its controls.
@@ -242,7 +246,7 @@ fun AppDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                header()
+                CompositionLocalProvider(LocalSettingDescription provides dialogDescription) { header() }
                 Spacer(Modifier.height(scaledTokens.itemGap))
                 if (content != null) {
                     OverlayHairline()
@@ -273,6 +277,7 @@ fun AppDialog(
                                 CompositionLocalProvider(
                                     LocalScrollListActionFocus provides footerFocus,
                                     LocalDialogButtonFocus provides contentButtons,
+                                    LocalSettingDescription provides dialogDescription,
                                 ) { androidx.compose.runtime.key(contentPageKey) { content() } }
                             },
                         )
@@ -291,6 +296,7 @@ fun AppDialog(
                         }
                     }
                 }
+                dialogDescription?.let { SettingDescriptionField(it) }
                 OverlayHairline()
                 DialogFooterRow(
                     modifier = Modifier
@@ -300,7 +306,10 @@ fun AppDialog(
                         .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange() } }
                         .focusGroup(),
                 ) {
-                    CompositionLocalProvider(LocalDialogButtonFocus provides footerButtons) { footer() }
+                    CompositionLocalProvider(
+                        LocalDialogButtonFocus provides footerButtons,
+                        LocalSettingDescription provides dialogDescription,
+                    ) { footer() }
                 }
             }
             }

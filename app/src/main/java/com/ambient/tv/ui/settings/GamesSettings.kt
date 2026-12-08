@@ -172,7 +172,7 @@ internal fun GamesRetroAchievements() {
             TvTextField(user, { user = it }, stringResource(R.string.games_ra_user))
             TvTextField(password, { password = it }, stringResource(R.string.games_ra_password),
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-            error?.let { SettingsHint(it) }
+            error?.let { com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.ERROR, text = it) }
             SettingsActionRow {
                 TvActionButton(
                     text = stringResource(R.string.games_ra_login),
@@ -340,7 +340,7 @@ internal fun GamesShaderPacks(onOpenFiles: () -> Unit) {
                 onClick = onOpenFiles,
             )
         }
-        if (!channel.available) SettingsHint(stringResource(R.string.games_shader_packs_unavailable))
+        if (!channel.available) com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.WARNING, text = stringResource(R.string.games_shader_packs_unavailable))
         if (local != null) {
             SettingsHint(local.content.title)
             SettingsHint(stringResource(R.string.games_shader_packs_local_info,
@@ -352,12 +352,12 @@ internal fun GamesShaderPacks(onOpenFiles: () -> Unit) {
             SettingsHint(stringResource(R.string.games_shader_packs_remote_info, offer.version,
                 offer.revision?.digest?.take(12) ?: "–",
                 android.text.format.Formatter.formatFileSize(context, offer.bytes)))
-            if (current) SettingsHint(stringResource(R.string.games_shader_packs_current))
-            else if (offer.revision == null) SettingsHint(stringResource(R.string.games_shader_packs_legacy))
-            else if (local != null && canInstall) SettingsHint(stringResource(R.string.games_shader_packs_update_available))
-            else if (local != null) SettingsHint(stringResource(R.string.games_shader_packs_no_downgrade))
+            if (current) com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.OK, text = stringResource(R.string.games_shader_packs_current))
+            else if (offer.revision == null) com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.WARNING, text = stringResource(R.string.games_shader_packs_legacy))
+            else if (local != null && canInstall) com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.INFO, text = stringResource(R.string.games_shader_packs_update_available))
+            else if (local != null) com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.WARNING, text = stringResource(R.string.games_shader_packs_no_downgrade))
         }
-        if (checkFailed) SettingsHint(stringResource(if (local != null) R.string.games_shader_packs_check_failed
+        if (checkFailed) com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.ERROR, text = stringResource(if (local != null) R.string.games_shader_packs_check_failed
             else R.string.games_shader_packs_fetch_failed))
         SettingsActionRow {
             TvActionButton(
@@ -597,9 +597,9 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                 if (anyLoaded || updatingAll) R.string.games_cores_update_all_hint else R.string.games_cores_update_all_none,
             ))
             if (pendingUpdates.cores > 0 && !updatingAll)
-                SettingsHint(stringResource(R.string.games_updates_cores, pendingUpdates.cores))
+                com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.INFO, text = stringResource(R.string.games_updates_cores, pendingUpdates.cores))
         }
-        failed?.let { SettingsHint(it) }
+        failed?.let { com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.ERROR, text = it) }
         val ordered = remember(source, onlyCoreId) {
             GameSystems.cores.filter { onlyCoreId == null || it.id == onlyCoreId }
                 .sortedWith(compareBy<GameCore>({ cores.info(it, cores.installedPreferredSource(it, source) ?: source) == null }, { it.name.lowercase() }))
@@ -655,7 +655,7 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     collapsible = onlyCoreId == null,
                 ) {
                     SettingsHint(stringResource(R.string.games_core_summary, systems, core.license))
-                    if (activeSource != null) SettingsHint(stringResource(R.string.games_core_status_active,
+                    if (activeSource != null) com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.INFO, text = stringResource(R.string.games_core_status_active,
                         coreBuildLabel(activeSource)))
                     val status = when {
                         signedSlots.isEmpty() && buildbotLoaded -> R.string.games_core_status_unversioned
@@ -665,7 +665,7 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                         updateState.orEmpty().values.any { it == null } -> R.string.games_core_status_unknown
                         else -> R.string.games_core_status_current
                     }
-                    if (pending.isNotEmpty()) SettingsHint(stringResource(R.string.games_core_status_update,
+                    if (pending.isNotEmpty()) com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.INFO, text = stringResource(R.string.games_core_status_update,
                         pending.map { coreBuildLabel(it) }.joinToString(", ")))
                     else status?.let { SettingsHint(stringResource(it)) }
                     val abiFits = cores.abi?.let { core.supportedAbis.isEmpty() || it in core.supportedAbis } == true
@@ -821,7 +821,7 @@ private fun GamesCoreBuildsDialog(
 private fun GameCoreOptionsSettings(core: GameCore, declared: List<Pair<String, String>>) {
     val settings = GameSettings.state
     if (declared.isEmpty()) {
-        SettingsHint(stringResource(R.string.games_core_options_unknown))
+        com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.INFO, text = stringResource(R.string.games_core_options_unknown))
         return
     }
     val stored = settings.coreOptions(core)
@@ -943,7 +943,7 @@ internal fun GamesCache() {
         val current = bytes
         SettingsHint(if (current == null) stringResource(R.string.player_loading)
             else stringResource(R.string.games_cache_hint, android.text.format.Formatter.formatShortFileSize(context, current)))
-        if (error) SettingsHint(stringResource(R.string.game_error_library))
+        if (error) com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.ERROR, text = stringResource(R.string.game_error_library))
         if ((current ?: 0L) > 0L) SettingsActionRow {
             TvActionButton(stringResource(R.string.games_cache_clear), enabled = !clearing, loading = clearing,
                 onClick = { confirm = true })

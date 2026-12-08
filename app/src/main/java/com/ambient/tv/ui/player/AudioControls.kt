@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.player
 
+import androidx.compose.ui.Modifier
+import com.ambient.tv.ui.common.describesSetting
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.foundation.layout.fillMaxWidth
 import android.media.AudioDeviceCallback
@@ -43,8 +45,8 @@ fun AudioControls(session: AudioSession, section: String? = null, onOpenSection:
         forceStereoPcm = session.forceStereoPcm,
         rejectedCodecs = session.codecRejects.snapshot(),
     )
-    session.warning?.let { ImageHint(stringResource(R.string.audio_rejected, it)) }
-    if (session.outputPlan().pcmLimitFallback) ImageHint(stringResource(R.string.audio_vlc_pcm_limit_fallback))
+    session.warning?.let { ImageStatus(com.ambient.tv.ui.common.StatusTone.ERROR, stringResource(R.string.audio_rejected, it)) }
+    if (session.outputPlan().pcmLimitFallback) ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.audio_vlc_pcm_limit_fallback))
 }
 
 @Composable
@@ -101,15 +103,15 @@ internal fun AudioProfileEditor(
         ImageChoice(R.string.audio_profile, settings.selectedProfile, listOf(
             "auto" to stringResource(R.string.audio_profile_auto),
             "tv" to "TV", "avr" to stringResource(R.string.audio_profile_hdmi), "headphones" to stringResource(R.string.audio_headphones),
-        ), selectProfile)
+        ), changed = selectProfile)
         if (settings.selectedProfile == "auto") {
-            ImageHint(stringResource(R.string.audio_profile_active,
+            ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.audio_profile_active,
                 when (route.profile) {
                     "avr" -> stringResource(R.string.audio_profile_hdmi)
                     "headphones" -> stringResource(R.string.audio_headphones)
                     else -> "TV"
                 }))
-            ImageHint(stringResource(when (audioProfileReason(route)) {
+            ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(when (audioProfileReason(route)) {
                 AudioProfileReason.HDMI -> R.string.audio_profile_reason_hdmi
                 AudioProfileReason.ARC -> R.string.audio_profile_reason_arc
                 AudioProfileReason.SPEAKER -> R.string.audio_profile_reason_speaker
@@ -159,7 +161,7 @@ internal fun AudioProfileEditor(
     } else if (!flatLive) {
         ImageChoice(R.string.audio_category, group, available) { group = it }
     }
-    if (sectionUnavailable) ImageHint(stringResource(R.string.audio_requires_pcm))
+    if (sectionUnavailable) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.audio_requires_pcm))
     val sections = if (sectionUnavailable || (flatLive && panelSection == null && onOpenSection != null)) emptyList() else listOf(activeGroup)
     sections.forEach { section ->
         when (section) {
@@ -167,8 +169,8 @@ internal fun AudioProfileEditor(
             SettingsSectionHeader(stringResource(R.string.settings_playback_section_audio_output))
             val summary = audioRouteSummary(route, o, o.permitsBitstream(sourcePassthrough), sourceChannels,
                 forcedChannelsFailed, rejectedCodecs, plan = actualPlan, forceStereoPcm = forceStereoPcm)
-            ImageHint(stringResource(R.string.audio_route_output) + ": " + audioRouteSummaryText(summary))
-            if (summary.stereoMixHint) ImageHint(stringResource(R.string.audio_route_stereo_mix_hint))
+            ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.audio_route_output) + ": " + audioRouteSummaryText(summary))
+            if (summary.stereoMixHint) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.audio_route_stereo_mix_hint))
             // Media3 checks the sink itself and cannot force formats; MPV and VLC can.
             val forceOffered = backend != "media3" || o.forcesPassthrough()
             val outputs = buildList {
@@ -199,8 +201,9 @@ internal fun AudioProfileEditor(
             SettingsSectionHeader(stringResource(R.string.settings_playback_section_audio_sync))
             PlayerDropUpSelector(stringResource(R.string.audio_delay), "${o.delayMs} ms",
                 listOf("-100" to "−100 ms", "-25" to "−25 ms", "0" to stringResource(R.string.audio_reset_delay), "+25" to "+25 ms", "+100" to "+100 ms"),
-                selectedKey = "0", onSelected = { change(o.copy(delayMs = if (it == "0") 0 else o.delayMs + it.toInt())) })
-            ImageHint(stringResource(R.string.audio_delay_hint))
+                selectedKey = "0", modifier = Modifier.describesSetting(stringResource(R.string.audio_delay_hint)),
+                onSelected = { change(o.copy(delayMs = if (it == "0") 0 else o.delayMs + it.toInt())) })
+            if (!com.ambient.tv.ui.common.settingDescriptionHosted()) ImageHint(stringResource(R.string.audio_delay_hint))
             delayScopeHint?.let { ImageHint(it) }
             SettingsSectionHeader(stringResource(R.string.settings_playback_section_audio_formats))
             if (codecs.isNotEmpty() && liveVisibility?.bitstream != false && o.permitsBitstream(sourcePassthrough)) {
@@ -235,13 +238,12 @@ internal fun AudioProfileEditor(
                 add("pcm" to stringResource(R.string.audio_fallback_pcm))
                 add("server" to stringResource(R.string.audio_unsupported_server))
                 add("off" to stringResource(R.string.player_off))
-            }) { change(withUnsupportedAudio(o, it)) }
-            ImageHint(stringResource(R.string.audio_unsupported_hint))
-            if (unsupported == "ac3" && ac3Unavailable != null) ImageHint(stringResource(ac3Unavailable))
+            }, stringResource(R.string.audio_unsupported_hint)) { change(withUnsupportedAudio(o, it)) }
+            if (unsupported == "ac3" && ac3Unavailable != null) ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(ac3Unavailable))
             }
             val planned = actualPlan ?: planAudioOutput(o, sourceCodec, route, backend, sourcePassthrough,
                 rejectedCodecs = rejectedCodecs, sourceChannels = sourceChannels)
-            if (sourceCodec != null) ImageHint(outputModeLabel(planned.mode))
+            if (sourceCodec != null) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, outputModeLabel(planned.mode))
         }
         "codecs" -> {
             SettingsSectionHeader(stringResource(R.string.settings_playback_section_audio_formats))
@@ -257,9 +259,9 @@ internal fun AudioProfileEditor(
                 rejectedCodecs = rejectedCodecs,
                 sourceChannels = sourceChannels,
             )).let { it.encoded && !it.applyDsp }
-            if (suspended) ImageHint(stringResource(R.string.audio_requires_pcm))
+            if (suspended) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.audio_requires_pcm))
             if (section == "sound") {
-                audioDownmixLabel(sourceChannels, actualPlan ?: planAudioOutput(o, sourceCodec, route, backend, sourcePassthrough, sourceChannels = sourceChannels))?.let { ImageHint(it) }
+                audioDownmixLabel(sourceChannels, actualPlan ?: planAudioOutput(o, sourceCodec, route, backend, sourcePassthrough, sourceChannels = sourceChannels))?.let { ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, it) }
                 if (liveVisibility?.channels ?: true) {
                     SettingsSectionHeader(stringResource(R.string.settings_playback_section_audio_mix))
                     val modes = if (backend == "vlc") listOf("auto", "stereo") else visibleChannelModes(forcedRoute)
@@ -293,7 +295,7 @@ internal fun AudioProfileEditor(
                         "off" to stringResource(R.string.player_off), "track" to stringResource(R.string.audio_replay_track), "album" to "Album",
                     ), stringResource(R.string.audio_replaygain_hint)) { change(o.copy(replayGain = it)) }
                 }
-                if (backend == "vlc") ImageHint(stringResource(R.string.audio_vlc_effects_hint))
+                if (backend == "vlc") ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.audio_vlc_effects_hint))
             } else {
                 ImageChoice(R.string.audio_equalizer, if (o.eqEnabled) "on" else "off", imageOnOff()) { change(o.copy(eqEnabled = it == "on")) }
                 ImageChoice(R.string.audio_eq_preset, "choose", listOf(
@@ -395,7 +397,7 @@ internal fun bitstreamRouteSummary(route: AudioRouteCapabilities, rejected: Set<
 private fun BitstreamRouteHint(route: AudioRouteCapabilities, rejectedCodecs: Set<String>) {
     val summary = bitstreamRouteSummary(route, rejectedCodecs)
     if (summary.confirmed.isEmpty()) {
-        ImageHint(stringResource(R.string.audio_route_none))
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.audio_route_none))
         return
     }
     val text = buildString {
@@ -405,7 +407,7 @@ private fun BitstreamRouteHint(route: AudioRouteCapabilities, rejectedCodecs: Se
             append(stringResource(R.string.audio_route_unconfirmed, summary.unconfirmed.joinToString(" · ", transform = ::codecLabel)))
         }
     }
-    ImageHint(text)
+    ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, text)
 }
 
 @Composable

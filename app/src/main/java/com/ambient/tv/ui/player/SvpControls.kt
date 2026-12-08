@@ -115,8 +115,8 @@ internal fun SvpEntryRow(summary: String, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun SvpChoice(label: Int, value: Int, values: List<Pair<Int, String>>, set: (Int) -> Unit) {
-    ImageChoice(label, value.toString(), values.map { it.first.toString() to it.second }) { set(it.toInt()) }
+private fun SvpChoice(label: Int, value: Int, values: List<Pair<Int, String>>, description: String? = null, set: (Int) -> Unit) {
+    ImageChoice(label, value.toString(), values.map { it.first.toString() to it.second }, description) { set(it.toInt()) }
 }
 
 /**
@@ -138,10 +138,10 @@ internal fun SvpMainPage(
     onOpenAdvanced: () -> Unit,
 ) {
     if (unavailable == SvpInactiveReason.ENGINE) {
-        ImageHint(svpReasonText(unavailable, options))
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, svpReasonText(unavailable, options))
         return
     }
-    if (unavailable == SvpInactiveReason.PERFORMANCE_MODE) ImageHint(stringResource(R.string.image_svp_locked))
+    if (unavailable == SvpInactiveReason.PERFORMANCE_MODE) ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.image_svp_locked))
     val o = options.normalized()
     val context = androidx.compose.ui.platform.LocalContext.current
     val base = stringResource(svpModeLabelRes(if (mode == "off") "balanced" else mode))
@@ -152,7 +152,7 @@ internal fun SvpMainPage(
         "quality" to stringResource(R.string.svp_mode_smooth),
         "adaptive" to stringResource(R.string.svp_mode_adaptive),
         "custom" to if (o.isCustom) stringResource(R.string.svp_mode_custom_of, base) else stringResource(R.string.svp_mode_custom),
-    )) { choice ->
+    ), description = if (mode == "adaptive") stringResource(R.string.svp_adaptive_hint) else null) { choice ->
         val (nextMode, nextOptions) = svpApplyPresetChoice(choice, mode, o)
         // Under playback mode Auto only this explicit pick lets SVP run ([svpModeAllowsInterpolation]).
         videoImagePreferences(context).svpExplicitChoice = nextMode != "off"
@@ -161,34 +161,34 @@ internal fun SvpMainPage(
     }
     // Transport is configurable before enabling SVP, including in the shared
     // handheld player panel. Selecting it must not implicitly start SVP.
+    val resident = o.withFrameTransport(frameTransport, autoResident).hardwareResident
+    val transportHint = if (resident) stringResource(R.string.svp_transport_hint) else null
     if (frameTransport == "auto") ImageChoice(R.string.svp_transport,
         if (o.withFrameTransport("auto", autoResident).hardwareResident) "resident" else "standard", listOf(
         "standard" to stringResource(R.string.svp_transport_standard),
         "resident" to stringResource(R.string.svp_transport_resident),
-    )) { change(mode, o.copy(hardwareResident = it == "resident", copyBackChosen = it == "standard")) }
-    else ImageHint(stringResource(R.string.frame_transport_svp_override))
-    val resident = o.withFrameTransport(frameTransport, autoResident).hardwareResident
-    if (resident) ImageHint(stringResource(R.string.svp_transport_hint))
+    ), transportHint) { change(mode, o.copy(hardwareResident = it == "resident", copyBackChosen = it == "standard")) }
+    else {
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.frame_transport_svp_override))
+        transportHint?.let { ImageHint(it) }
+    }
     if (mode != "off") {
-        if (mode == "adaptive") ImageHint(stringResource(R.string.svp_adaptive_hint))
         if (resident) {
             ImageChoice(R.string.svp_hdr_two_pass, if (o.hdrTwoPass) "on" else "off", listOf(
                 "off" to stringResource(R.string.player_off),
                 "on" to stringResource(R.string.svp_hdr_two_pass_on),
-            )) { change(mode, o.copy(hdrTwoPass = it == "on")) }
-            if (o.hdrTwoPass) ImageHint(stringResource(R.string.svp_hdr_two_pass_hint))
+            ), if (o.hdrTwoPass) stringResource(R.string.svp_hdr_two_pass_hint) else null) { change(mode, o.copy(hdrTwoPass = it == "on")) }
         }
         if (seamlessAvailable) {
             SvpChoice(R.string.svp_seamless, o.seamless, listOf(
                 0 to stringResource(R.string.player_off),
                 1 to stringResource(R.string.svp_seamless_on),
                 2 to stringResource(R.string.svp_seamless_buffered),
-            )) { change(mode, o.copy(seamless = it)) }
-            ImageHint(stringResource(when (o.seamless) {
+            ), stringResource(when (o.seamless) {
                 1 -> R.string.svp_seamless_on_hint
                 2 -> R.string.svp_seamless_buffered_hint
                 else -> R.string.svp_seamless_off_hint
-            }))
+            })) { change(mode, o.copy(seamless = it)) }
         }
         SvpChoice(R.string.svp_target, o.rateDivisor, listOf(
             1 to stringResource(R.string.svp_display_rate),
@@ -221,7 +221,7 @@ internal fun SvpMainPage(
     }
     if (state != null && mode != "off") {
         val live = rememberSvpState(mode to o, state)
-        ImageHint("SVP: " + svpSummary(mode, o, live, unavailable))
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, "SVP: " + svpSummary(mode, o, live, unavailable))
     }
 }
 
@@ -247,10 +247,10 @@ internal fun SvpAdvancedPage(mode: String, options: SvpOptions, change: (String,
         2 to stringResource(R.string.image_medium), 3 to stringResource(R.string.image_strong),
     )) { change(activeMode, o.copy(search = it)) }
     SvpChoice(R.string.svp_processing_scale, o.processingScale, listOf(0 to automatic,
-        1 to stringResource(R.string.svp_processing_scale_full), 2 to stringResource(R.string.svp_processing_scale_half))) {
+        1 to stringResource(R.string.svp_processing_scale_full), 2 to stringResource(R.string.svp_processing_scale_half)),
+        stringResource(R.string.svp_processing_scale_hint)) {
         change(activeMode, o.copy(processingScale = it))
     }
-    ImageHint(stringResource(R.string.svp_processing_scale_hint))
     SvpChoice(R.string.svp_backend, o.backend, listOf(0 to automatic, 1 to "CPU", 2 to "Vulkan")) { change(activeMode, o.copy(backend = it)) }
     SvpChoice(R.string.svp_threads, o.threads, listOf(0 to automatic) + (1..8).map { it to it.toString() }) { change(activeMode, o.copy(threads = it)) }
     ImageHint(stringResource(R.string.svp_advanced_hint))

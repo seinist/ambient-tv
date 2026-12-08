@@ -14,6 +14,7 @@ import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.SettingsSingleAction
 import com.ambient.tv.ui.player.HdrMedia3Hint
 import com.ambient.tv.ui.player.ImageHint
+import com.ambient.tv.ui.player.ImageStatus
 import com.ambient.tv.ui.player.RuntimeCodecSupport
 import com.ambient.tv.ui.player.mpvDecoderLabel
 import com.ambient.tv.ui.player.backend.*
@@ -51,7 +52,7 @@ internal fun SettingsVideoAcceleration(state: SettingsUiState, model: SettingsVi
                     onCheckedChange = model::onVlcHdrGpuChanged,
                 )
                 if (android.os.Build.VERSION.SDK_INT < 34 || (caps.checked && !caps.vlcVulkanOutput))
-                    ImageHint(stringResource(R.string.settings_vlc_hdr_gpu_unavailable))
+                    ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.settings_vlc_hdr_gpu_unavailable))
             }
         }
         if (backend in setOf("mpv", "vlc", "media3")) GpuOutputPreferenceSettings(backend, state, model)
@@ -95,7 +96,7 @@ internal fun RendererVideoSettings(
 ) {
     val renderer = selectedRendererSettingsKey(backend)
     if (renderer == "media3") {
-        ImageHint(stringResource(R.string.renderer_media3_hint))
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.renderer_media3_hint))
         HdrMedia3Hint()
         return
     }
@@ -158,15 +159,15 @@ internal fun RendererVideoSettings(
                 )
                 // Device-level reason; per-title reasons (Dolby Vision, output, failures) show in the player.
                 if (hdrGpu) mpvHdrGpuDeviceReason(caps, hdrDisplay)
-                    ?.let { ImageHint(stringResource(com.ambient.tv.ui.player.mpvHdrGpuReasonRes(it))) }
+                    ?.let { ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(com.ambient.tv.ui.player.mpvHdrGpuReasonRes(it))) }
                 // The factory output "Direkt" does not block HDR über GPU; say so where both meet.
                 if (hdrGpu && output == "direct") ImageHint(stringResource(R.string.settings_mpv_hdr_gpu_direct_hint))
             }
         }
         if (outputAvailable) SettingsGroup(title = stringResource(R.string.renderer_test_title)) {
-            if (checking || !caps.checked) ImageHint(stringResource(R.string.vulkan_checking))
+            if (checking || !caps.checked) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.vulkan_checking))
             if (caps.device.device.isNotBlank()) {
-                ImageHint(stringResource(R.string.renderer_device_result, caps.device.device, vulkanApiLabel(caps.device.version)))
+                ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.renderer_device_result, caps.device.device, vulkanApiLabel(caps.device.version)))
             }
             TestResultLine(R.string.renderer_test_modules, stringResource(when {
                 !caps.checked -> R.string.renderer_not_checked
@@ -178,7 +179,7 @@ internal fun RendererVideoSettings(
                 failed = caps.checked && problem != null)
             // Only a failed preflight explains the requirement; after a pass it read as a contradiction.
             if (caps.checked && problem != null)
-                ImageHint(stringResource(if (mpv) R.string.renderer_mpv_requirements else R.string.renderer_vlc_requirements))
+                ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(if (mpv) R.string.renderer_mpv_requirements else R.string.renderer_vlc_requirements))
             if (mpv) {
                 TestResultLine(R.string.renderer_test_decode, stringResource(when {
                     !caps.checked -> R.string.renderer_not_checked
@@ -187,10 +188,10 @@ internal fun RendererVideoSettings(
                     !caps.mpvVulkanOutput -> R.string.renderer_decoder_needs_output
                     else -> R.string.renderer_decode_profiles_present
                 }))
-                if (caps.mpvVulkanDecode) ImageHint(caps.device.profiles.joinToString(" · ") {
+                if (caps.mpvVulkanDecode) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, caps.device.profiles.joinToString(" · ") {
                     "${it.codec.uppercase()} ${it.bits}-bit ≤ ${it.width}×${it.height}"
                 })
-            } else ImageHint(stringResource(R.string.renderer_vlc_decoder_hint))
+            } else ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.renderer_vlc_decoder_hint))
             TestResultLine(R.string.renderer_test_playback, stringResource(when (evidence.stage) {
                 VulkanPlaybackStage.NOT_TESTED -> R.string.renderer_playback_untested
                 VulkanPlaybackStage.SURFACE_READY -> R.string.renderer_playback_surface
@@ -198,7 +199,7 @@ internal fun RendererVideoSettings(
                 VulkanPlaybackStage.FRAMES_REPORTED -> R.string.renderer_playback_frames
                 VulkanPlaybackStage.FAILED -> R.string.renderer_playback_failed
             }), failed = evidence.stage == VulkanPlaybackStage.FAILED)
-            if (evidence.stage == VulkanPlaybackStage.FAILED) ImageHint(stringResource(when (evidence.reason) {
+            if (evidence.stage == VulkanPlaybackStage.FAILED) ImageStatus(com.ambient.tv.ui.common.StatusTone.ERROR, stringResource(when (evidence.reason) {
                 "surface" -> R.string.vulkan_surface_unavailable
                 "no_video_frames" -> R.string.renderer_no_frames
                 else -> R.string.renderer_runtime_error
@@ -302,7 +303,7 @@ private fun ZeroCopyLockRow(model: SettingsViewModel) {
     var locked by remember { mutableStateOf(model.mpvZeroCopyLocked()) }
     var reset by remember { mutableStateOf(false) }
     if (!locked && !reset) return
-    ImageHint(stringResource(if (locked) R.string.settings_mpv_zero_copy_locked else R.string.settings_mpv_zero_copy_reset_done))
+    ImageStatus(if (locked) com.ambient.tv.ui.common.StatusTone.WARNING else com.ambient.tv.ui.common.StatusTone.OK, stringResource(if (locked) R.string.settings_mpv_zero_copy_locked else R.string.settings_mpv_zero_copy_reset_done))
     // Stays visible after the reset so D-pad focus does not jump away.
     SettingsSingleAction(stringResource(R.string.settings_mpv_zero_copy_reset), onClick = {
         if (locked) {

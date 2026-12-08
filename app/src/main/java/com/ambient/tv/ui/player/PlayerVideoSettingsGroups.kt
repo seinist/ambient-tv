@@ -197,7 +197,7 @@ internal fun PlayerVideoSettingsGroups(
         return
     }
     androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalVideoPanelState provides videoState) {
-        if (sectionPending) ImageHint(stringResource(R.string.player_panel_switching_hint))
+        if (sectionPending) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.player_panel_switching_hint))
         if (activeSection !in setOf("motion", "output")) SettingsHint(playbackProfileScopeSummary())
         if (activeSection == "renderer" && showRenderer && onRendererSelected != null && rendererKey != null) {
             PlayerRendererSelector(rendererKey, onRendererSelected)
@@ -268,7 +268,7 @@ internal fun PlayerRendererSelector(rendererKey: String, onRendererSelected: (St
         },
     )
     if (availability.dolbyVision && !availability.nativeDolbyVisionAllowed) {
-        ImageHint(stringResource(R.string.player_renderer_dolby_vision_only_media3))
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.player_renderer_dolby_vision_only_media3))
     }
     metadata?.liveRendererOrigin?.takeUnless { availability.dolbyVision }?.let { origin ->
         val reason = when (origin) {
@@ -281,10 +281,10 @@ internal fun PlayerRendererSelector(rendererKey: String, onRendererSelected: (St
             com.ambient.tv.ui.tvheadend.LiveRendererOrigin.DOLBY_VISION -> R.string.channel_renderer_dv
             com.ambient.tv.ui.tvheadend.LiveRendererOrigin.UNAVAILABLE -> R.string.channel_renderer_unavailable
         }
-        ImageHint(stringResource(reason, rendererLabel(if (rendererKey == "auto") "media3" else rendererKey)))
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(reason, rendererLabel(if (rendererKey == "auto") "media3" else rendererKey)))
     }
     if (!MpvBackendAvailability.isAvailable) {
-        ImageHint(stringResource(R.string.player_mpv_unavailable_device))
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.player_mpv_unavailable_device))
     }
 }
 
@@ -340,7 +340,7 @@ private fun MpvVideoGroups(
     val preferences = remember(context) { videoImagePreferences(context) }
     val options = controller.imageOptions
     if (section in setOf("scaling", "filters", "svp", "output")) {
-        controller.shieldSoftwareStatus?.let { ImageHint(it) }
+        controller.shieldSoftwareStatus?.let { ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, it) }
     }
     fun change(next: MpvImageOptions) {
         controller.updateImageOptions(next)
@@ -354,8 +354,8 @@ private fun MpvVideoGroups(
         MpvScalingRows(options, visibility.shaderUpscalers, visibility.upscaler, visibility.downscaler,
             { markMpvImageExplicitChoice(preferences); change(it) },
             hdr = visibility.hdrShaders)
-        if (controller.rgbPlaneRoute()) ImageHint(stringResource(R.string.frame_transport_rgb_chroma_idle))
-        upscalerNotNeededHint(scale)?.let { ImageHint(stringResource(it)) }
+        if (controller.rgbPlaneRoute()) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.frame_transport_rgb_chroma_idle))
+        upscalerNotNeededHint(scale)?.let { ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(it)) }
     }
     val showFilters = visibility.deinterlace || visibility.deband || visibility.shaders
     if (section == "filters" && showFilters) {
@@ -389,7 +389,7 @@ private fun MpvVideoGroups(
                     PlayerDropUpSection(stringResource(R.string.image_sharpen_builtin), imageStrengths()),
                     PlayerDropUpSection(stringResource(R.string.image_sharpen_shader), listOf("cas" to "AMD CAS", "adaptive" to "Adaptive Sharpen")),
                 )) { change(options.copy(sharpening = it)) }
-            } else ImageHint(stringResource(if (options.scaler == "nis") R.string.image_nis_integrated_sharpen else R.string.image_fsr_integrated_sharpen))
+            } else ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(if (options.scaler == "nis") R.string.image_nis_integrated_sharpen else R.string.image_fsr_integrated_sharpen))
             // SDR-only cleanup: MPV prefers the GPU luma hook; lavfi is a fallback.
             if (visibility.denoise) {
                 ImageChoice(if (options.frameTransport == "resident") R.string.frame_transport_gpu_denoise else R.string.image_denoise, options.denoise, imageStrengths()) { change(options.copy(denoise = it)) }
@@ -399,7 +399,7 @@ private fun MpvVideoGroups(
             if (!visibility.hdrPassthrough) {
                 ImageChoice(R.string.image_film_grain, options.filmGrain, imageStrengths()) { change(options.copy(filmGrain = it)) }
             }
-            if (visibility.hdrShaders) ImageHint(stringResource(
+            if (visibility.hdrShaders) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(
                 if (visibility.hdrPassthrough) R.string.image_mpv_hdr_passthrough else R.string.image_mpv_hdr_limited))
             // SSimSuperRes is only loaded while upscaling and never on top of FSR/NIS.
             if (!visibility.hdrShaders && mpvSuperResRowVisible(options.scaler, scale)) {
@@ -436,7 +436,7 @@ private fun MpvVideoGroups(
             "copy" -> R.string.frame_transport_active_copy
             else -> null
         }
-        activeTransport?.let { ImageHint(stringResource(it)) }
+        activeTransport?.let { ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(it)) }
         if (visibility.toneMapping) {
             ImageChoice(R.string.image_tonemap, options.toneMapping, toneMappingChoices()) {
                 change(options.copy(toneMapping = it))
@@ -455,7 +455,7 @@ private fun MpvVideoGroups(
         )) { change(options.copy(colorMatrix = it)) }
         PlayerDisplayModeRows()
         if (!controller.sdrImageProcessing && controller.supportsGpuFilters) {
-            ImageHint(stringResource(R.string.image_sdr_only))
+            ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.image_sdr_only))
         }
     }
 }
@@ -565,14 +565,14 @@ private fun VlcVideoGroups(
         )
         // Sparsam forces hardware processing; the CPU filter rows would have no effect.
         if (LocalPerformanceProfile.current.gateExpensiveVideoVisuals) {
-            ImageHint(stringResource(R.string.image_filters_sparsam_hint))
+            ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.image_filters_sparsam_hint))
             SparsamOverrideNotice(showText = false)
         } else ImageChoice(R.string.image_processing, if (options.softwareProcessing) "software" else "hardware", listOf(
             "hardware" to stringResource(R.string.image_vlc_hardware),
             "software" to stringResource(R.string.image_vlc_software),
         )) { change(options.copy(softwareProcessing = it == "software")) }
         if (visibility.denoise) {
-            ImageHint(stringResource(R.string.image_vlc_cpu_hint))
+            ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.image_vlc_cpu_hint))
             ImageChoice(R.string.player_deband, options.deband, imageStrengths()) { change(options.copy(deband = it)) }
             ImageChoice(R.string.image_denoise, options.denoise, imageStrengths()) { change(options.copy(denoise = it)) }
         }
@@ -594,7 +594,7 @@ private fun VlcVideoGroups(
         SettingsHint(playbackProfileScopeSummary())
         MpvFrameTransportChoice(options.frameTransport, vlc = true) { change(options.copy(frameTransport = it)) }
     }
-    if (section == "filters" && controller.imageProcessingFallback) ImageHint(stringResource(R.string.image_vlc_fallback))
+    if (section == "filters" && controller.imageProcessingFallback) ImageStatus(com.ambient.tv.ui.common.StatusTone.ERROR, stringResource(R.string.image_vlc_fallback))
 }
 
 /** "SVP-Bewegungsglättung" row under Motion with the live summary of the current engine. */
@@ -624,7 +624,7 @@ private fun Media3VideoGroups(player: ExoPlayer, section: String) {
     // No master switch, as in MPV: every control is offered and a chosen setting runs.
     val options = processing.options.shown()
     if (section == "output") {
-        ImageHint(stringResource(if (processing.gpuPipelineInitialized) R.string.frame_transport_media3_gpu else R.string.frame_transport_media3_auto))
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(if (processing.gpuPipelineInitialized) R.string.frame_transport_media3_gpu else R.string.frame_transport_media3_auto))
     }
     val visibility = playerPanelVideoVisibility(
         engine = "media3",
@@ -643,7 +643,7 @@ private fun Media3VideoGroups(player: ExoPlayer, section: String) {
         val blocked = media3FiltersUnavailableReason(processing.gpuEffectsSupported, processing.sdrEffectsAllowed,
             LocalPerformanceProfile.current.gateExpensiveVideoVisuals)
         if (blocked != null) {
-            ImageHint(when (blocked) {
+            ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, when (blocked) {
                 Media3FiltersUnavailableReason.DEVICE -> stringResource(R.string.image_media3_device_bypass)
                 Media3FiltersUnavailableReason.PERFORMANCE -> stringResource(R.string.image_filters_sparsam_hint)
                 Media3FiltersUnavailableReason.SOURCE -> media3SourceRestrictionText(processing.sourceRestriction)
@@ -663,7 +663,7 @@ private fun Media3VideoGroups(player: ExoPlayer, section: String) {
         // Same order as MPV: upscaler, downscaler, anti-ringing, sigmoid.
         Media3ScalingRows(options, visibility, ::change)
         if (!visibility.upscaler && !visibility.downscaler) {
-            upscalerNotNeededHint(processing.scaleRelation)?.let { ImageHint(stringResource(it)) }
+            upscalerNotNeededHint(processing.scaleRelation)?.let { ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(it)) }
         }
         Media3ImageProcessingFeedback(processing)
     }
@@ -728,7 +728,7 @@ private fun PanelDeinterlaceRows(
         onSelected = onMode,
     )
     if (mode != "off") DeinterlaceMethodChoice(backend = backend, key = filter, onSelected = onFilter, showHints = false)
-    if (failed) ImageHint(stringResource(R.string.deint_failure))
+    if (failed) ImageStatus(com.ambient.tv.ui.common.StatusTone.ERROR, stringResource(R.string.deint_failure))
 }
 
 /**

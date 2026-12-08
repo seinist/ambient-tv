@@ -16,8 +16,9 @@ import com.ambient.tv.ui.player.backend.MpvPlaybackController
 import com.ambient.tv.ui.player.backend.VlcPlaybackController
 
 @Composable
-internal fun ImageChoice(label: Int, key: String, choices: List<Pair<String, String>>, changed: (String) -> Unit) {
-    ImageChoice(label, key, choices, enabled = true, changed = changed)
+internal fun ImageChoice(label: Int, key: String, choices: List<Pair<String, String>>, description: String? = null,
+    changed: (String) -> Unit) {
+    ImageChoice(label, key, choices, enabled = true, description = description, changed = changed)
 }
 
 @Composable
@@ -26,6 +27,7 @@ internal fun ImageChoice(
     key: String,
     choices: List<Pair<String, String>>,
     enabled: Boolean,
+    description: String? = null,
     changed: (String) -> Unit,
 ) {
     PlayerDropUpSelector(
@@ -34,8 +36,11 @@ internal fun ImageChoice(
         choices,
         key,
         disabledKeys = if (enabled) emptySet() else choices.map { it.first }.toSet(),
+        modifier = androidx.compose.ui.Modifier.describesSetting(description),
         onSelected = changed,
     )
+    // With a description field (TV) the explanation shows while this row is focused.
+    if (description != null && !com.ambient.tv.ui.common.settingDescriptionHosted()) ImageHint(description)
 }
 
 /**
@@ -80,6 +85,11 @@ private fun GroupedImageChoice(
 
 @Composable
 internal fun ImageHint(text: String) = com.ambient.tv.ui.common.SettingsHint(text)
+
+/** A state of the picture or sound path (not an explanation): a status line with symbol and tone. */
+@Composable
+internal fun ImageStatus(tone: com.ambient.tv.ui.common.StatusTone, text: String) =
+    com.ambient.tv.ui.common.StatusLine(text, tone)
 
 @Composable
 internal fun HdrMedia3Hint() = ImageHint(stringResource(R.string.hdr_plays_through_media3))
@@ -147,7 +157,7 @@ internal fun Media3FilterRows(
         ImageChoice(R.string.player_deband, o.deband, imageStrengths()) { change(o.copy(deband = it)) }
     }
     if (sharpen) {
-        if (integratedSharpening == "fsr" || integratedSharpening == "nis") ImageHint(stringResource(
+        if (integratedSharpening == "fsr" || integratedSharpening == "nis") ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(
             if (integratedSharpening == "nis") R.string.image_nis_integrated_sharpen else R.string.image_fsr_integrated_sharpen))
         else GroupedImageChoice(R.string.image_sharpen, o.sharpening, listOf(
             PlayerDropUpSection(stringResource(R.string.image_sharpen_builtin), imageStrengths()),

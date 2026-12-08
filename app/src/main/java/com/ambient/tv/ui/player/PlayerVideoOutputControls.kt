@@ -137,14 +137,14 @@ internal fun PlayerVideoOutputControls(backend: String) {
     ImageHint(stringResource(if (metadata.isLive) R.string.player_output_restart_live else R.string.player_output_restart))
     // An explicit GPU output under Sparsam still renders bilinear without shaders or SVP.
     if (sparsamGpuOutputHeadsUp(mpv, output, com.ambient.tv.ui.performance.LocalPerformanceProfile.current.gateExpensiveVideoVisuals)) {
-        ImageHint(stringResource(R.string.player_output_sparsam_gpu))
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.player_output_sparsam_gpu))
         SparsamOverrideNotice(showText = false)
     }
     if (nativeHdr && !(vlcHdrTargetAvailable && output in setOf("auto", "vulkan") && "vulkan" !in disabledOutputs))
-        ImageHint(stringResource(R.string.player_output_hdr_direct))
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.player_output_hdr_direct))
     // "Als HDR markiert" once mpv and Android tagged the output PQ; the TV's mode only if Android reports it.
-    if (passthroughRunning) ImageHint(stringResource(mpvHdrPassthroughStatusRes(passthroughConfirmed, activeMpv.hdrDisplaySwitched)))
-    hdrGpu.reason?.takeUnless { passthroughRunning || softwareDvAv1 }?.let { ImageHint(stringResource(mpvHdrGpuReasonRes(it))) }
+    if (passthroughRunning) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(mpvHdrPassthroughStatusRes(passthroughConfirmed, activeMpv.hdrDisplaySwitched)))
+    hdrGpu.reason?.takeUnless { passthroughRunning || softwareDvAv1 }?.let { ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(mpvHdrGpuReasonRes(it))) }
 
 }
 

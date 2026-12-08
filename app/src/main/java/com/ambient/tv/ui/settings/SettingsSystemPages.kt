@@ -661,7 +661,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         } else {
                             ImageChoice(R.string.tvh_deinterlace_state, uiState.tvheadendDeinterlaceModeKey, listOf(
                                 "off" to stringResource(R.string.player_off), "auto" to stringResource(R.string.tvh_deinterlace_auto), "on" to stringResource(R.string.player_on),
-                            ), viewModel::onTvheadendDeinterlaceModeChanged)
+                            ), changed = viewModel::onTvheadendDeinterlaceModeChanged)
                             com.ambient.tv.ui.player.DeinterlaceMethodChoice(
                                 backend = uiState.tvheadendPlaybackBackendKey,
                                 key = if (uiState.tvheadendPlaybackBackendKey == "mpv") uiState.tvheadendMpvDeinterlaceFilterKey else uiState.tvheadendDeinterlaceFilterKey,
