@@ -2518,16 +2518,18 @@ private fun adjustedYouTubeSeekTarget(
 
 /** Retained OSD callbacks must not seek the retired decoder during a Next Up hand-over. */
 @Composable
-private fun rememberYouTubeSeekOwner(owner: Any, videoId: String): () -> Boolean {
-    val generation = remember(owner, videoId) { BackgroundPlaybackSession.snapshot.value.generation }
-    return {
-        val session = BackgroundPlaybackSession.snapshot.value
-        val active = BackgroundPlaybackSession.activeHandle()
-        com.ambient.tv.ui.player.playbackSeekOwnerIsCurrent(
-            owner, generation, (active as? Media3PlaybackHandle)?.player ?: active,
-            session.generation, session.replacingSource,
-        )
-    }
+private fun rememberYouTubeSeekOwner(owner: Any, videoId: String): () -> Boolean = {
+    // Ownership is "this engine is the active one and still plays this title". A generation
+    // captured at first composition went stale when the same engine reloaded the title
+    // (quality/stream refresh bumps the session generation without a new controller), and every
+    // later seek was dropped although the right player was on screen.
+    val session = BackgroundPlaybackSession.snapshot.value
+    val active = BackgroundPlaybackSession.activeHandle()
+    val sameTitle = session.metadata?.let { it.source == "youtube" && it.mediaId == videoId } == true
+    com.ambient.tv.ui.player.playbackSeekOwnerIsCurrent(
+        owner, session.generation, (active as? Media3PlaybackHandle)?.player ?: active,
+        session.generation, session.replacingSource,
+    ) && sameTitle
 }
 
 /**
@@ -2556,7 +2558,8 @@ private fun SyncYouTubeSessionSeek(
 private fun logDroppedYouTubeSeek(stage: String, detail: String) {
     val session = BackgroundPlaybackSession.snapshot.value
     com.ambient.tv.diagnostics.DiagnosticLog.warn("seek",
-        "youtube seek dropped at $stage: $detail generation=${session.generation} replacing=${session.replacingSource} backend=${session.backend}")
+        "youtube seek dropped at $stage: $detail generation=${session.generation} replacing=${session.replacingSource} backend=${session.backend} " +
+            "media=${session.metadata?.source}/${session.metadata?.mediaId}")
 }
 
 /** [PlaybackSeekCoordinator.displayedPosition], reporting a target that is given up away from the decoder clock. */
