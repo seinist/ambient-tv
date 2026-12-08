@@ -214,7 +214,10 @@ internal fun SettingsHub(
     val areaTabsState = rememberLazyListState()
     val swipeThreshold = with(LocalDensity.current) { 56.dp.toPx() }
     val layoutDirection = LocalLayoutDirection.current
-    val showAreaTabs = handheld && page == null && !sideIndex
+    // Phone: first the areas with a summary each, then an area's pages, then a page in full screen.
+    var handheldAreaOpen by rememberSaveable(initialCategoryKey) { mutableStateOf(initialPage != null) }
+    val showsAreaList = handheld && !sideIndex && !handheldAreaOpen && page == null && !search && !addingSystems
+    val showAreaTabs = handheld && page == null && !sideIndex && !showsAreaList
     LaunchedEffect(area, showAreaTabs) {
         if (showAreaTabs) areaTabsState.animateScrollToItem(area.ordinal)
     }
@@ -508,7 +511,11 @@ internal fun SettingsHub(
     fun goBack() {
         nestedBack.onBack?.let { it(); return }
         if (!parking) {
-            if (page == null) back()
+            if (page == null) {
+                // Phone: Back from an area's pages returns to the list of areas.
+                if (handheld && !sideIndex && handheldAreaOpen && !search && !addingSystems) handheldAreaOpen = false
+                else back()
+            }
             else {
                 // Keep focus inside Settings while the focused page is removed. Otherwise
                 // automatic focus repair selects the area rail and cancels row restoration.
@@ -931,7 +938,17 @@ internal fun SettingsHub(
                     .then(focusedRect.modifier)
                     .focusGroup()
                 val current = page
-                if (current == null) {
+                if (current == null && showsAreaList) {
+                    LazyColumn(contentPadding = PaddingValues(0.dp).withTvFocusInsets(), modifier = panelModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(settingsAreasFor(settingsLevel), key = { "area-card-" + it.name }) { target ->
+                            SettingsOverviewTile(stringResource(target.titleRes), settingsAreaSummary(target, state, connectivity), null,
+                                selected = false, modifier = Modifier.fillMaxWidth()) {
+                                selectArea(target)
+                                handheldAreaOpen = true
+                            }
+                        }
+                    }
+                } else if (current == null) {
                     val indexOverflow = indexState.canScrollForward || indexState.canScrollBackward
                     Box(Modifier.fillMaxSize()) {
                         LazyColumn(state = indexState, contentPadding = PaddingValues(0.dp).withTvFocusInsets(), modifier = panelModifier.wrapFocusDownToTop(indexState).padding(end = if (indexOverflow) 16.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1537,4 +1554,26 @@ internal fun SettingsOverviewTile(title: String, summary: String?, tone: com.amb
                 maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
     }
+}
+
+/**
+ * One line per area for the phone's list of areas: the first states of its pages, for sources how
+ * many are set up and which are offline.
+ */
+@Composable
+private fun settingsAreaSummary(area: SettingsArea, state: SettingsUiState,
+    connectivity: com.ambient.tv.connectivity.ConnectivityOverview): String? {
+    if (area.groupsMediaSources() || area == SettingsArea.OVERVIEW) {
+        val sources = SettingsCategory.entries.filter { it.isMediaSource() && sourceConfigured(it, state) }
+        val offline = sources.filter { category ->
+            sourceServiceKey(category)?.let(connectivity::servicePhase) == com.ambient.tv.connectivity.ServerPhase.OFFLINE
+        }.map { stringResource(it.titleRes) }
+        return listOfNotNull(
+            stringResource(R.string.settings_area_summary_sources, sources.size),
+            offline.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.settings_area_summary_offline, it.joinToString(", ")) },
+        ).joinToString(" · ")
+    }
+    return SettingsCategory.entries.filter { it.area == area }
+        .mapNotNull { settingsPageSummary(it, state)?.takeIf(String::isNotBlank) }
+        .take(2).joinToString(" · ").ifBlank { null }
 }

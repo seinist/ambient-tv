@@ -7,4 +7,6 @@
     <string name="settings_source_tab_connection">Connection</string>
     <string name="settings_source_tab_content">Content &amp; Home</string>
     <string name="settings_source_tab_playback">Playback</string>
+    <string name="settings_area_summary_sources">%1$d set up</string>
+    <string name="settings_area_summary_offline">%1$s offline</string>
 </resources>
