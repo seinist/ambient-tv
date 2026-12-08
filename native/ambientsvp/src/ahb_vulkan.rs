@@ -527,6 +527,25 @@ struct Core{
     converters:Mutex<ConverterCache>,
     resources:Mutex<Resources>,get_buffer_id:Option<GetBufferId>,
     lost:AtomicBool,
+    /// Optional caller queue lock, taken only around vkQueueSubmit. Unset: the
+    /// caller holds its queue lock around the whole submit call (original contract).
+    queue_lock:std::sync::OnceLock<QueueLock>,
+}
+/// The player's lock for the shared queue (FFmpeg's lock_queue for the importer's
+/// family/index). Import, cache work, recording and the SYNC_FD export only touch
+/// objects owned by the job, so the renderer no longer waits for them.
+#[derive(Clone,Copy)]
+struct QueueLock{ctx:*mut c_void,lock:unsafe extern "C" fn(*mut c_void),unlock:unsafe extern "C" fn(*mut c_void)}
+// The caller guarantees ctx and both functions for the importer's lifetime and
+// that they may be called from any submitting thread.
+unsafe impl Send for QueueLock{}
+unsafe impl Sync for QueueLock{}
+struct QueueGuard(QueueLock);
+impl QueueLock{
+    fn hold(self)->QueueGuard{unsafe{(self.lock)(self.ctx)};QueueGuard(self)}
+}
+impl Drop for QueueGuard{
+    fn drop(&mut self){unsafe{(self.0.unlock)(self.0.ctx)}}
 }
 impl Core{
     fn raw_source_capabilities(&self,format:vk::Format)->Result<RawFormatCaps>{
@@ -809,7 +828,7 @@ unsafe fn make_importer(instance:vk::Instance,physical:vk::PhysicalDevice,device
     let memory=OrdinaryMemoryTypes::new(&memory_properties);
     let converters=Mutex::new(ConverterCache::new(d.clone()));
     Ok(Importer(Arc::new(Core{instance,physical,raw_source_caps:Mutex::new([RawFormatProbe::Unknown;RAW_SOURCE_FORMATS.len()]),device:d,ahb,fd,memory,limits:properties.limits,high_supported,raw8_supported,raw10_supported,queue,family,in_flight:AtomicU32::new(0),max_jobs:AtomicU32::new(MAX_JOBS),idle_commands:Mutex::new(Vec::new()),
-        converters,resources,get_buffer_id:resolve_buffer_id(),lost:AtomicBool::new(false)})))
+        converters,resources,get_buffer_id:resolve_buffer_id(),lost:AtomicBool::new(false),queue_lock:std::sync::OnceLock::new()})))
 }
 
 /// Borrowed player-owned storage image. The caller locks the AVVkFrame,
@@ -1339,7 +1358,9 @@ impl Job{
             let mut submit=vk::SubmitInfo::default().command_buffers(&cmds).signal_semaphores(sync.signals());
             if !sync.waits().is_empty(){submit=submit.wait_semaphores(sync.waits()).wait_dst_stage_mask(&stages[..sync.waits().len()]);}
             if self.destination.is_some(){submit=submit.push_next(&mut timeline);}
-            // Caller owns external synchronization of this exact queue.
+            // External synchronization of this exact queue: the registered lock for the
+            // submit alone, otherwise the caller holds it around the whole call.
+            let _queue=self.core.queue_lock.get().map(|q|q.hold());
             if self.core.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
             d.queue_submit(self.core.queue,&[submit],self.fence).map_err(|e|self.core.vk_error(e))?;
         }
@@ -1396,13 +1417,25 @@ pub unsafe extern "C" fn ambient_svp_ahb_importer_create(instance:vk::Instance,p
     catch_unwind(AssertUnwindSafe(||unsafe{make_importer(instance,physical,device,get_proc,queue,family,enabled,count,ycbcr_enabled)}
         .map_or(ptr::null_mut(),|s|Box::into_raw(Box::new(s))))).unwrap_or(ptr::null_mut())
 }
+/// Registers the caller's queue lock once, before the first submit. From then on the
+/// importer takes it only around vkQueueSubmit, and callers must no longer hold it
+/// around the submit functions (the lock is not recursive). 0 registered, -1 invalid
+/// arguments, -2 already registered. ctx, lock and unlock must outlive the importer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_ahb_importer_set_queue_lock(importer:*const Importer,ctx:*mut c_void,
+    lock:Option<unsafe extern "C" fn(*mut c_void)>,unlock:Option<unsafe extern "C" fn(*mut c_void)>)->i32{
+    let (Some(lock),Some(unlock))=(lock,unlock) else{return -1;};
+    if importer.is_null(){return -1;}
+    match unsafe{&*importer}.0.queue_lock.set(QueueLock{ctx,lock,unlock}){Ok(())=>0,Err(_)=>-2}
+}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ambient_svp_ahb_importer_destroy(importer:*mut Importer){
     if !importer.is_null(){unsafe{drop(Box::from_raw(importer))}}
 }
 /// 0 success (consumes *frame), -2 bounded backpressure, -4 unavailable.
 /// On failure before submission, the caller still owns the original lease.
-/// The queue must be externally synchronized by the caller throughout.
+/// The queue must be externally synchronized by the caller throughout, unless a
+/// lock was registered with ambient_svp_ahb_importer_set_queue_lock.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ambient_svp_ahb_submit(importer:*const Importer,frame:*mut *mut Frame,
     sdr8:u32,out:*mut *mut Job)->i32{
