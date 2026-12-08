@@ -161,8 +161,6 @@ fun MoonlightLibraryScreen(
     }
 }
 
-@Composable
-
 /** Refresh only while this navigation entry is actually resumed; cached data stays visible. */
 @Composable
 internal fun MoonlightRefreshWhileVisible(model: MoonlightLibraryViewModel) {

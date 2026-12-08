@@ -300,6 +300,7 @@ fun SectionScreen(
                 refreshing = refreshing,
                 contentUnconfirmed = contentUnconfirmed,
                 onRetrySource = retrySource,
+                offlineSystems = listOf(source),
                 playbackReturnToken = playbackReturn?.revision?.takeIf { it == state.playbackReturnRevision },
                 sessionFocusForPage = viewModel::currentSessionFocus,
             )
@@ -335,6 +336,8 @@ internal fun SectionContent(
     refreshing: Boolean = false,
     contentUnconfirmed: Boolean = false,
     onRetrySource: () -> Unit = onRefresh,
+    /** Sources whose wake the offline info panel reports. */
+    offlineSystems: List<String> = emptyList(),
     playbackReturnToken: Any? = null,
     /** The screen owns the ViewModel; the reusable content only reads its buffered focus. */
     sessionFocusForPage: (SectionPage) -> com.ambient.tv.ui.common.BrowseFocusSnapshot? = { null },
@@ -559,7 +562,7 @@ internal fun SectionContent(
                                 }
                                 if (contentUnconfirmed && !hasContent && state.libraryFilters.isDefault) {
                                     com.ambient.tv.ui.common.OfflineBrowsePanel(
-                                        systems = listOf(source),
+                                        systems = offlineSystems,
                                         title = stringResource(R.string.offline_browse_section_unavailable),
                                         body = stringResource(R.string.offline_browse_section_unavailable_body),
                                         actionLabel = stringResource(R.string.home_retry), onAction = onRetrySource,
