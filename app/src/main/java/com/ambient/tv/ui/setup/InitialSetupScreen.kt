@@ -274,20 +274,12 @@ internal fun SetupSteps(current: Int) {
     val labels = listOf(R.string.setup_step_choose, R.string.setup_step_sign_in, R.string.setup_step_done)
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
         labels.forEachIndexed { index, label ->
-            val done = index < current
-            val active = index == current
-            val scheme = MaterialTheme.colorScheme
+            val mark = com.ambient.tv.ui.common.stepMark(index, current)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.foundation.layout.Box(
-                    Modifier.size(24.dp).background(
-                        if (active) scheme.primary else scheme.surfaceVariant, androidx.compose.foundation.shape.CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(if (done) "✓" else (index + 1).toString(), style = MaterialTheme.typography.labelMedium,
-                        color = if (active) scheme.onPrimary else if (done) com.ambient.tv.ui.common.AppStatusColors.ok else scheme.onSurfaceVariant)
-                }
+                com.ambient.tv.ui.common.StepBadge(index + 1, mark)
                 Text(stringResource(label), style = MaterialTheme.typography.labelLarge,
-                    color = if (active) scheme.onSurface else scheme.onSurfaceVariant)
+                    color = if (mark == com.ambient.tv.ui.common.StepMark.ACTIVE) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

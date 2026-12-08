@@ -2,7 +2,6 @@
 <resources>
     <string name="companion_choose_tv">Choose a TV</string>
     <string name="companion_add_tv">Pair another TV</string>
-    <string name="companion_change_tv">Choose another device</string>
     <string name="sync_loading">Loading settings …</string>
     <string name="sync_save_reload">Save pending settings</string>
     <string name="sync_send_action">Transfer</string>

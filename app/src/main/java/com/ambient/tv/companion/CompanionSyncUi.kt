@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.ambient.tv.R
+import com.ambient.tv.ui.common.StepFooter
 import com.ambient.tv.data.local.SettingsBackup
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
@@ -59,7 +60,7 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
     var fromFile by remember { mutableStateOf(false) }
     var advanced by rememberSaveable { mutableStateOf(false) }
     var showAccounts by rememberSaveable { mutableStateOf(false) }
-    var changeTarget by rememberSaveable { mutableStateOf(false) }
+    var stepName by rememberSaveable { mutableStateOf(SyncStep.TARGET.name) }
     var attemptedTarget by remember { mutableStateOf<String?>(null) }
     fun reload() {
         scope.launch {
@@ -141,70 +142,96 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
         else -> null
     }
     val canSend = directionAllowed && supported && !locked && !loading && !failed && !dirty && source != null && (mode != "accounts" || accountIds.isNotEmpty())
+    val steps = syncSteps(navSounds = navSnapshot != null, includeAccounts = includeAccounts)
+    val stepIndex = syncStepIndex(steps, SyncStep.valueOf(stepName))
+    val step = steps[stepIndex]
+    val goTo: (Int) -> Unit = { stepName = steps[it.coerceIn(steps.indices)].name }
+    val nextEnabled = !locked && syncStepReady(step, hasTarget = target != null,
+        accountsReady = mode != "accounts" || accountIds.isNotEmpty())
     AppDialog(title = stringResource(if (navSnapshot != null) R.string.nav_sync_title else R.string.sync_title),
         hint = if (!sent) stringResource(R.string.sync_confirmation_hint) else null,
-        maxWidth = 680.dp, maxHeightFraction = .94f, onDismiss = onDismiss, footer = {
+        maxWidth = 860.dp, maxHeightFraction = .94f, onDismiss = onDismiss,
+        // The Back key goes one step back; after a transfer, and from the first step, it closes.
+        onDismissRequest = { if (sent) onDismiss() else com.ambient.tv.ui.common.previousStepOrDismiss(stepIndex, goTo, onDismiss) },
+        contentPageKey = stepIndex, footer = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Why Transfer is unavailable, and what was left out, as status lines above the buttons.
-                reason?.let { com.ambient.tv.ui.common.StatusLine(stringResource(it), com.ambient.tv.ui.common.StatusTone.WARNING) }
+                // Why Transfer is unavailable, and what was left out, as status lines above the buttons
+                // (on the device step and the review step, where they decide what happens next).
+                if (step == SyncStep.TARGET || step == SyncStep.REVIEW) {
+                    reason?.let { com.ambient.tv.ui.common.StatusLine(stringResource(it), com.ambient.tv.ui.common.StatusTone.WARNING) }
+                }
                 if (sent && profilesOmitted) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.sync_profiles_omitted))
                 if (dirty && manager.saveSettingsBeforeTransfer != null) {
                     TvActionButton(stringResource(R.string.sync_save_reload), {
                         failed = manager.saveSettingsBeforeTransfer?.invoke { reload() } != true
                     }, fillWidth = true)
                 }
-                // The shared footer rule: Transfer first, Close on the right (full width on phones).
+                // The shared footer rule: Back/Cancel on the left, Next/Transfer/Close on the right.
                 com.ambient.tv.ui.common.DialogFooterRow(Modifier.fillMaxWidth()) {
-                    TvActionButton(stringResource(R.string.sync_send_action), {
-                        val snapshot = source ?: return@TvActionButton
-                        val result = runCatching {
-                            val chosen = if (includeAccounts) selectSyncAccounts(snapshot, accountIds) else snapshot
-                            CompanionBackupPolicy.prepareWithInfo(chosen, sendCredentials, mode, sendSessions, sourceFields)
-                        }
-                        result.onSuccess {
-                            profilesOmitted = it.profilesOmitted
-                            sent = manager.sendSettings(it.json, mode, sendCredentials, target, sendSessions,
-                                monogram = if (includeAccounts) MONOGRAM_CHOICE in accountIds else snapshot.telegramEnabled); failed = !sent
-                        }
-                            .onFailure { failed = true }
-                    }, enabled = canSend, selected = canSend)
-                    TvActionButton(stringResource(R.string.companion_close), onDismiss)
+                    if (sent) TvActionButton(stringResource(R.string.companion_close), onDismiss)
+                    else StepFooter(stepIndex, steps.size, goTo, onDismiss, nextEnabled) {
+                        TvActionButton(stringResource(R.string.sync_send_action), {
+                            val snapshot = source ?: return@TvActionButton
+                            val result = runCatching {
+                                val chosen = if (includeAccounts) selectSyncAccounts(snapshot, accountIds) else snapshot
+                                CompanionBackupPolicy.prepareWithInfo(chosen, sendCredentials, mode, sendSessions, sourceFields)
+                            }
+                            result.onSuccess {
+                                profilesOmitted = it.profilesOmitted
+                                sent = manager.sendSettings(it.json, mode, sendCredentials, target, sendSessions,
+                                    monogram = if (includeAccounts) MONOGRAM_CHOICE in accountIds else snapshot.telegramEnabled); failed = !sent
+                            }
+                                .onFailure { failed = true }
+                        }, enabled = canSend, selected = canSend)
+                    }
                 }
             }
         }) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (target != null) {
-                Text(target.name, style = androidx.tv.material3.MaterialTheme.typography.titleLarge)
-                CompanionReachabilityLabel(reach[targetId] ?: PeerReachability.UNREACHABLE)
-                if (state.paired.size > 1) TvActionButton(stringResource(R.string.companion_change_tv), { changeTarget = !changeTarget }, enabled = !locked)
-            }
-            if (target == null || changeTarget) state.paired.forEach { peer ->
-                TvActionButton(peer.name, { pickedId = peer.fingerprint; attemptedTarget = null; changeTarget = false },
-                    selected = targetId == peer.fingerprint, enabled = !locked && selectable(peer), fillWidth = true)
-            }
-            com.ambient.tv.ui.common.LocalNetworkPermissionSetting(onGranted = manager::onLocalNetworkPermissionGranted)
-            if (state.paired.isEmpty()) TvActionButton(stringResource(R.string.companion_pair), manager::pairForTransfer, fillWidth = true)
-            if (target != null && !connected && !connecting && !locked && handheld) {
-                TvActionButton(stringResource(R.string.sync_retry_connection), { attemptedTarget = null; manager.discover() }, fillWidth = true)
-                TvActionButton(stringResource(R.string.companion_connection_settings), manager::showConnectionSettings, fillWidth = true)
-            }
-            if (connecting || loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (!sent) {
-                val modeHint = @Composable { key: String -> stringResource(if (key == "preferences") R.string.sync_preferences_hint
-                    else if (key == "nav_sounds") R.string.nav_sync_hint else R.string.sync_accounts_hint) }
-                if (navSnapshot == null) {
-                    com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.sync_content_label))
-                    // One choice row per scope; its explanation shows in the description field while focused.
-                    listOf("preferences" to R.string.sync_preferences, "accounts" to R.string.sync_accounts, "settings" to R.string.sync_all).forEach { (key, label) ->
-                        com.ambient.tv.ui.common.RightPanelChoice(text = stringResource(label), selected = mode == key,
-                            onClick = { mode = key; failed = false }, enabled = !locked, description = modeHint(key),
-                            modifier = Modifier.fillMaxWidth())
+        val modeHint = @Composable { key: String -> stringResource(if (key == "preferences") R.string.sync_preferences_hint
+            else if (key == "nav_sounds") R.string.nav_sync_hint else R.string.sync_accounts_hint) }
+        com.ambient.tv.ui.common.StepScaffold(syncStepLabels(steps), stepIndex) {
+            when (step) {
+                SyncStep.TARGET -> {
+                    // Every paired device with its state; the one transfers go to is marked.
+                    state.paired.forEach { peer ->
+                        TvActionButton(peer.name, { pickedId = peer.fingerprint; attemptedTarget = null },
+                            selected = targetId == peer.fingerprint, enabled = !locked && selectable(peer), fillWidth = true)
+                    }
+                    if (target != null) CompanionReachabilityLabel(reach[targetId] ?: PeerReachability.UNREACHABLE)
+                    com.ambient.tv.ui.common.LocalNetworkPermissionSetting(onGranted = manager::onLocalNetworkPermissionGranted)
+                    if (state.paired.isEmpty()) TvActionButton(stringResource(R.string.companion_pair), manager::pairForTransfer, fillWidth = true)
+                    if (target != null && !connected && !connecting && !locked && handheld) {
+                        TvActionButton(stringResource(R.string.sync_retry_connection), { attemptedTarget = null; manager.discover() }, fillWidth = true)
+                        TvActionButton(stringResource(R.string.companion_connection_settings), manager::showConnectionSettings, fillWidth = true)
+                    }
+                    if (connecting || loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                SyncStep.CONTENT -> {
+                    if (navSnapshot == null) {
+                        com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.sync_content_label))
+                        // One choice row per scope; its explanation shows in the description field while focused.
+                        listOf("preferences" to R.string.sync_preferences, "accounts" to R.string.sync_accounts, "settings" to R.string.sync_all).forEach { (key, label) ->
+                            com.ambient.tv.ui.common.RightPanelChoice(text = stringResource(label), selected = mode == key,
+                                onClick = { mode = key; failed = false }, enabled = !locked, description = modeHint(key),
+                                modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    // The choice rows explain themselves (description field on TV, under the row on phones);
+                    // the sounds-only transfer has no choice row, so its explanation stays here.
+                    if (mode == "nav_sounds") Text(modeHint(mode))
+                    if (navSnapshot == null) {
+                        TvActionButton(stringResource(R.string.sync_more_options), { advanced = !advanced }, selected = advanced, enabled = !locked, fillWidth = true)
+                        if (advanced) {
+                            if (handheld) TvActionButton(stringResource(R.string.sync_sounds), { mode = "nav_sounds" }, selected = mode == "nav_sounds", enabled = !locked, fillWidth = true)
+                            Text(stringResource(if (fromFile) R.string.companion_selected_backup else R.string.companion_current_settings))
+                            TvActionButton(stringResource(R.string.companion_choose_backup), {
+                                runCatching { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { failed = true }
+                            }, enabled = !locked && !loading, fillWidth = true)
+                            TvActionButton(stringResource(R.string.sync_reload), { reload() }, enabled = !locked && !loading, fillWidth = true)
+                        }
                     }
                 }
-                // The choice rows explain themselves (description field on TV, under the row on phones);
-                // the sounds-only transfer has no choice row, so its explanation stays here.
-                if (navSnapshot != null || mode == "nav_sounds") Text(modeHint(mode))
-                if (includeAccounts) {
+                SyncStep.ACCOUNTS -> {
                     // The account list opens on request; its button shows how many are included.
                     TvActionButton(stringResource(R.string.sync_accounts_selected, accountIds.size, choices.size),
                         { showAccounts = !showAccounts }, selected = showAccounts, enabled = !locked, fillWidth = true)
@@ -227,21 +254,76 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
                         body = stringResource(if (credentials) R.string.sync_credentials_on else R.string.sync_credentials_off),
                         checked = credentials, enabled = !locked, onCheckedChange = { credentials = it })
                 }
-                if (navSnapshot == null) {
-                    TvActionButton(stringResource(R.string.sync_more_options), { advanced = !advanced }, selected = advanced, enabled = !locked, fillWidth = true)
-                    if (advanced) {
-                        if (handheld) TvActionButton(stringResource(R.string.sync_sounds), { mode = "nav_sounds" }, selected = mode == "nav_sounds", enabled = !locked, fillWidth = true)
-                        Text(stringResource(if (fromFile) R.string.companion_selected_backup else R.string.companion_current_settings))
-                        TvActionButton(stringResource(R.string.companion_choose_backup), {
-                            runCatching { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { failed = true }
-                        }, enabled = !locked && !loading, fillWidth = true)
-                        TvActionButton(stringResource(R.string.sync_reload), { reload() }, enabled = !locked && !loading, fillWidth = true)
+                SyncStep.REVIEW -> {
+                    val change = { to: SyncStep -> { goTo(steps.indexOf(to)) } }
+                    com.ambient.tv.ui.common.StepSummaryRow(stringResource(R.string.sync_step_target), target?.name ?: "–",
+                        change(SyncStep.TARGET), !locked)
+                    if (SyncStep.CONTENT in steps) {
+                        com.ambient.tv.ui.common.StepSummaryRow(stringResource(R.string.sync_step_content), stringResource(syncModeLabel(mode)),
+                            change(SyncStep.CONTENT), !locked)
+                        com.ambient.tv.ui.common.StepSummaryRow(stringResource(R.string.sync_summary_source),
+                            stringResource(if (fromFile) R.string.companion_selected_backup else R.string.companion_current_settings),
+                            change(SyncStep.CONTENT), !locked)
+                    } else Text(modeHint(mode))
+                    if (SyncStep.ACCOUNTS in steps) {
+                        com.ambient.tv.ui.common.StepSummaryRow(stringResource(R.string.sync_summary_accounts),
+                            stringResource(R.string.sync_summary_count, accountIds.size, choices.size), change(SyncStep.ACCOUNTS), !locked)
+                        com.ambient.tv.ui.common.StepSummaryRow(stringResource(R.string.companion_include_sessions),
+                            stringResource(if (sessions) R.string.sync_summary_included else R.string.sync_summary_not_included),
+                            change(SyncStep.ACCOUNTS), !locked)
+                        com.ambient.tv.ui.common.StepSummaryRow(stringResource(R.string.companion_include_credentials),
+                            stringResource(if (credentials) R.string.sync_summary_included else R.string.sync_summary_not_included),
+                            change(SyncStep.ACCOUNTS), !locked)
+                    }
+                    if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (failed) TvActionButton(stringResource(R.string.sync_reload), { reload() }, fillWidth = true)
+                    if (sent && !state.backupBusy && state.backupStatus != "pending") {
+                        TvActionButton(stringResource(R.string.sync_another), {
+                            sent = false; failed = false; stepName = SyncStep.TARGET.name; if (navSnapshot == null) reload()
+                        }, fillWidth = true)
                     }
                 }
-                if (failed) TvActionButton(stringResource(R.string.sync_reload), { reload() }, fillWidth = true)
-            } else if (!state.backupBusy && state.backupStatus != "pending") {
-                TvActionButton(stringResource(R.string.sync_another), { sent = false; failed = false; if (navSnapshot == null) reload() }, fillWidth = true)
             }
         }
     }
+}
+
+/** The steps of a transfer. Sounds-only transfers skip the content choice; accounts only when they are sent. */
+internal enum class SyncStep { TARGET, CONTENT, ACCOUNTS, REVIEW }
+
+internal fun syncSteps(navSounds: Boolean, includeAccounts: Boolean): List<SyncStep> = buildList {
+    add(SyncStep.TARGET)
+    if (!navSounds) {
+        add(SyncStep.CONTENT)
+        if (includeAccounts) add(SyncStep.ACCOUNTS)
+    }
+    add(SyncStep.REVIEW)
+}
+
+/** Where [current] sits in [steps]; a step that no longer applies falls to the next one that does. */
+internal fun syncStepIndex(steps: List<SyncStep>, current: SyncStep): Int =
+    steps.indexOf(current).takeIf { it >= 0 } ?: steps.indexOfFirst { it.ordinal > current.ordinal }.takeIf { it >= 0 } ?: steps.lastIndex
+
+/** Next needs a device on the first step and at least one account when only accounts are sent. */
+internal fun syncStepReady(step: SyncStep, hasTarget: Boolean, accountsReady: Boolean) = when (step) {
+    SyncStep.TARGET -> hasTarget
+    SyncStep.ACCOUNTS -> accountsReady
+    else -> true
+}
+
+internal fun syncModeLabel(mode: String) = when (mode) {
+    "preferences" -> R.string.sync_preferences
+    "accounts" -> R.string.sync_accounts
+    "nav_sounds" -> R.string.sync_sounds
+    else -> R.string.sync_all
+}
+
+@Composable
+private fun syncStepLabels(steps: List<SyncStep>) = steps.map {
+    stringResource(when (it) {
+        SyncStep.TARGET -> R.string.sync_step_target
+        SyncStep.CONTENT -> R.string.sync_step_content
+        SyncStep.ACCOUNTS -> R.string.sync_step_accounts
+        SyncStep.REVIEW -> R.string.sync_step_review
+    })
 }

@@ -238,14 +238,15 @@ internal class NetworkSettingsAudit(private val instrumentation: Instrumentation
             }
             Thread.sleep(700)
             main { check(!ime.isAcceptingText) { "Opening the NAS editor opened the keyboard" } }
+            // Footer: Cancel on the left; Save, then Test, on the right (Test rightmost).
             repeat(6) {
-                if (focusLabels().none { it.contains(activity.getString(R.string.files_cancel)) }) key(KeyEvent.KEYCODE_DPAD_RIGHT)
+                if (focusLabels().none { it.contains(activity.getString(R.string.files_test)) }) key(KeyEvent.KEYCODE_DPAD_RIGHT)
             }
-            check(focusLabels().any { it.contains(activity.getString(R.string.files_cancel)) }) { "NAS footer unreachable: ${focusLabels()}" }
+            check(focusLabels().any { it.contains(activity.getString(R.string.files_test)) }) { "NAS footer unreachable: ${focusLabels()}" }
             key(KeyEvent.KEYCODE_DPAD_LEFT)
             key(KeyEvent.KEYCODE_DPAD_CENTER)
             main { check(savedSource?.rootPath == source.rootPath && savedSource.host == source.host) { "Network-only save altered the source location" } }
-            log("PASS NAS dialog opens without keyboard; footer Cancel/Save reachable; network save preserves source location")
+            log("PASS NAS dialog opens without keyboard; footer Test/Save reachable; network save preserves source location")
         } catch (failure: Throwable) {
             screenshot("network-failure")
             throw failure

@@ -2,7 +2,6 @@
 <resources>
     <string name="companion_choose_tv">TV auswählen</string>
     <string name="companion_add_tv">Weiteren TV koppeln</string>
-    <string name="companion_change_tv">Anderes Gerät wählen</string>
     <string name="sync_loading">Einstellungen werden geladen …</string>
     <string name="sync_save_reload">Offene Einstellungen speichern</string>
     <string name="sync_send_action">Übertragen</string>
