@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.dlna
 
 import com.ambient.tv.ui.common.collectAsCurrentState
+import com.ambient.tv.ui.common.initialDialogFocus
 import com.ambient.tv.ui.common.BrowseFocusContentIdentity
 import com.ambient.tv.ui.common.BrowseFocusInitialTarget
 import com.ambient.tv.ui.common.RegisterBrowseFocusGrid
@@ -175,12 +176,13 @@ fun DlnaManageScreen(onOpen: (String) -> Unit, onBack: () -> Unit, viewModel: Dl
             onDismiss = { removeServer = null },
             title = server.name,
             hint = stringResource(R.string.dlna_remove_confirm, server.name),
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), { removeServer = null })
                 TvActionButton(stringResource(R.string.dlna_remove, server.name), {
                     removeServer = null
                     viewModel.remove(server)
                 })
+                TvActionButton(stringResource(R.string.files_cancel), { removeServer = null }, modifier = Modifier.initialDialogFocus())
             },
         )
     }

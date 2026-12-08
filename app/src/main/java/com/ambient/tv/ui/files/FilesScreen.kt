@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.files
 
 import com.ambient.tv.ui.common.collectAsCurrentState
+import com.ambient.tv.ui.common.initialDialogFocus
 import com.ambient.tv.ui.common.leftKeyAction
 import com.ambient.tv.ui.common.BrowseFocusKey
 import com.ambient.tv.ui.common.BrowseFocusSlot
@@ -364,14 +365,15 @@ fun FilesScreen(onPlay: (String, Boolean) -> Unit, onBack: () -> Unit, contentAc
             keyChallenge = state.keyChallenge, sshKeys = sshKeys)
     }
     deleteSource?.let { source ->
-        // Cancel is first in the footer so a stray OK never removes the source.
+        // Cancel sits on the right but takes the first focus, so a stray OK never removes the source.
         AppDialog(
             onDismiss = { deleteSource = null },
             title = source.name,
             hint = stringResource(R.string.files_remove_hint),
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), { deleteSource = null })
                 TvActionButton(stringResource(R.string.files_remove_source), { deleteSource = null; viewModel.remove(source) })
+                TvActionButton(stringResource(R.string.files_cancel), { deleteSource = null }, modifier = Modifier.initialDialogFocus())
             },
         )
     }

@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.romm
 
 import androidx.activity.compose.BackHandler
+import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -154,12 +155,13 @@ fun RommGameDetailScreen(
             onDismiss = { confirmFresh = false },
             title = stringResource(R.string.game_reset_confirm_title),
             hint = stringResource(R.string.game_reset_confirm_hint),
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), onClick = { confirmFresh = false })
                 TvActionButton(stringResource(R.string.game_reset), onClick = {
                     confirmFresh = false
                     onPlayFresh(game)
                 })
+                TvActionButton(stringResource(R.string.files_cancel), onClick = { confirmFresh = false }, modifier = Modifier.initialDialogFocus())
             },
             content = null,
         )

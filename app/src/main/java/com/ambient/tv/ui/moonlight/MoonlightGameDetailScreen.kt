@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.moonlight
 
 import androidx.activity.compose.BackHandler
+import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -130,12 +131,13 @@ fun MoonlightGameDetailScreen(
         onDismiss = { showQuitConfirmation = false },
         title = stringResource(R.string.moonlight_quit_confirm_title),
         hint = stringResource(R.string.moonlight_quit_confirm_hint),
+        captureInitialFocus = false,
         footer = {
-            TvActionButton(stringResource(R.string.files_cancel), { showQuitConfirmation = false })
             TvActionButton(stringResource(R.string.moonlight_quit_remote), {
                 showQuitConfirmation = false
                 model.quitRemote(hostId, appId)
             })
+            TvActionButton(stringResource(R.string.files_cancel), { showQuitConfirmation = false }, modifier = Modifier.initialDialogFocus())
         },
         content = null,
     )

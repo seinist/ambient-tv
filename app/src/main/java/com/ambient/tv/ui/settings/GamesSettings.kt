@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
@@ -86,9 +87,10 @@ private fun GamesRemoveDialog(title: String, onDismiss: () -> Unit, onConfirm: (
     com.ambient.tv.ui.common.AppDialog(
         onDismiss = onDismiss,
         title = title,
+        captureInitialFocus = false,
         footer = {
-            TvActionButton(stringResource(R.string.files_cancel), onClick = onDismiss)
             TvActionButton(stringResource(R.string.saved_profiles_delete), onClick = onConfirm)
+            TvActionButton(stringResource(R.string.files_cancel), onClick = onDismiss, modifier = Modifier.initialDialogFocus())
         },
         content = null,
     )
@@ -498,12 +500,13 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
             onDismiss = { confirmBuildbot = null },
             title = stringResource(R.string.game_buildbot_confirm_title),
             hint = stringResource(R.string.game_buildbot_confirm_body, core.name),
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.back), onClick = { confirmBuildbot = null })
                 TvActionButton(stringResource(R.string.game_buildbot_confirm_action), onClick = {
                     confirmBuildbot = null
                     download(core, GameCoreSource.BUILDBOT)
                 })
+                TvActionButton(stringResource(R.string.back), onClick = { confirmBuildbot = null }, modifier = Modifier.initialDialogFocus())
             },
         )
     }

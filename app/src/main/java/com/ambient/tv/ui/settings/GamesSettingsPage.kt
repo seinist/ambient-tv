@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
@@ -156,8 +157,8 @@ internal fun GamesSettingsScreen(
             onDismiss = { storageAction = null },
             title = stringResource(if (action == "artwork") R.string.games_storage_artwork_clear else R.string.games_storage_metadata_reset),
             hint = stringResource(if (action == "artwork") R.string.games_storage_artwork_clear_hint else R.string.games_storage_metadata_reset_hint),
+            captureInitialFocus = false,
             footer = {
-                com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { storageAction = null })
                 com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.game_library_remove), enabled = !storageBusy && !libraryState.scanning, onClick = {
                     storageAction = null
                     storageBusy = true
@@ -171,6 +172,7 @@ internal fun GamesSettingsScreen(
                         finally { storageBusy = false; storageRevision++ }
                     }
                 })
+                com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { storageAction = null }, modifier = Modifier.initialDialogFocus())
             },
         )
     }

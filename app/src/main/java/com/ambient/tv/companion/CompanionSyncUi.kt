@@ -151,8 +151,8 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
                         failed = manager.saveSettingsBeforeTransfer?.invoke { reload() } != true
                     }, fillWidth = true)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TvActionButton(stringResource(R.string.companion_close), onDismiss)
+                // The shared footer rule: Transfer first, Close on the right (full width on phones).
+                com.ambient.tv.ui.common.DialogFooterRow(Modifier.fillMaxWidth()) {
                     TvActionButton(stringResource(R.string.sync_send_action), {
                         val snapshot = source ?: return@TvActionButton
                         val result = runCatching {
@@ -165,7 +165,8 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
                                 monogram = if (includeAccounts) MONOGRAM_CHOICE in accountIds else snapshot.telegramEnabled); failed = !sent
                         }
                             .onFailure { failed = true }
-                    }, enabled = canSend, selected = canSend, modifier = Modifier.weight(1f))
+                    }, enabled = canSend, selected = canSend)
+                    TvActionButton(stringResource(R.string.companion_close), onDismiss)
                 }
             }
         }) {

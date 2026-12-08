@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.detail
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -364,13 +365,14 @@ private fun MatchPage(item: MediaItem, viewModel: ItemEditViewModel, onBack: () 
             onDismiss = { if (!applying) pending = null },
             title = stringResource(R.string.item_edit_apply_match, label),
             hint = stringResource(if (applying) R.string.item_edit_updating else R.string.item_edit_apply_match_body),
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(text = stringResource(R.string.back), onClick = { pending = null }, enabled = !applying)
                 TvActionButton(
                     text = stringResource(R.string.item_edit_apply),
                     onClick = { viewModel.applyMatch(match) { success -> pending = null; onApplied(success) } },
                     loading = applying,
                 )
+                TvActionButton(text = stringResource(R.string.back), onClick = { pending = null }, enabled = !applying, modifier = Modifier.initialDialogFocus())
             },
         )
     }
@@ -497,7 +499,6 @@ private fun FieldsPage(viewModel: ItemEditViewModel, onBack: () -> Unit, onAppli
         maxWidth = 860.dp,
         maxHeightFraction = 0.9f,
         footer = {
-            TvActionButton(text = stringResource(R.string.back), onClick = onBack, enabled = !applying)
             val draft = edited
             TvActionButton(
                 text = stringResource(R.string.item_edit_save),
@@ -505,6 +506,7 @@ private fun FieldsPage(viewModel: ItemEditViewModel, onBack: () -> Unit, onAppli
                 enabled = current != null && draft != null && draft != current && draft[MetadataField.TITLE].isNotBlank(),
                 loading = applying,
             )
+            TvActionButton(text = stringResource(R.string.back), onClick = onBack, enabled = !applying)
         },
     ) {
         val draft = edited

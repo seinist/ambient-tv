@@ -55,7 +55,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.ambient.tv.R
-import com.ambient.tv.ui.mobile.DeviceActionRow
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.mobile.deviceDp
 import com.ambient.tv.ui.mobile.isHandheldLandscape
@@ -293,19 +292,16 @@ fun AppDialog(
                     }
                 }
                 OverlayHairline()
-                DeviceActionRow(
+                DialogFooterRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = scaledTokens.itemGap)
                         .focusRequester(footerFocus)
                         .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange() } }
                         .focusGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = {
-                        CompositionLocalProvider(LocalDialogButtonFocus provides footerButtons) { footer() }
-                    },
-                )
+                ) {
+                    CompositionLocalProvider(LocalDialogButtonFocus provides footerButtons) { footer() }
+                }
             }
             }
             }
@@ -350,3 +346,63 @@ internal fun Modifier.horizontalFocusBleed(bleed: Dp): Modifier = if (bleed <= 0
         val width = (placeable.width - 2 * extra).coerceIn(constraints.minWidth, constraints.maxWidth)
         layout(width, placeable.height) { placeable.place(-extra, 0) }
     })
+
+/**
+ * The one footer layout of every dialog. TV and tablet: right-aligned, main action first, Back or
+ * Cancel last (rightmost). Phone: the full width, two controls share one row equally, three or
+ * more stack in a column (main action on top, Back at the bottom).
+ */
+@Composable
+internal fun DialogFooterRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    if (!com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
+        androidx.compose.foundation.layout.Row(
+            modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { content() }
+        return
+    }
+    // The footer lambdas are RowScope lambdas: a plain Row hands its scope to the custom layout.
+    androidx.compose.foundation.layout.Row(modifier) {
+    val scope = this
+    androidx.compose.ui.layout.Layout({ scope.content() }, Modifier.fillMaxWidth()) { measurables, constraints ->
+        val gap = 10.dp.roundToPx()
+        val width = constraints.maxWidth
+        val placeables = if (measurables.size <= 2) {
+            val each = ((width - gap * (measurables.size - 1).coerceAtLeast(0)) / measurables.size.coerceAtLeast(1)).coerceAtLeast(0)
+            measurables.map { it.measure(constraints.copy(minWidth = each, maxWidth = each, minHeight = 0)) }
+        } else {
+            measurables.map { it.measure(constraints.copy(minWidth = width, maxWidth = width, minHeight = 0)) }
+        }
+        val stacked = placeables.size > 2
+        val height = if (stacked) placeables.sumOf { it.height } + gap * (placeables.size - 1).coerceAtLeast(0)
+            else placeables.maxOfOrNull { it.height } ?: 0
+        layout(width, height) {
+            var x = 0
+            var y = 0
+            placeables.forEach { placeable ->
+                if (stacked) { placeable.place(0, y); y += placeable.height + gap }
+                else { placeable.place(x, (height - placeable.height) / 2); x += placeable.width + gap }
+            }
+        }
+    }
+    }
+}
+
+/**
+ * First focus on this footer control although it sits on the right (Cancel or Back of a
+ * confirmation), so a destructive or replacing action is never one OK press away. The dialog
+ * passes captureInitialFocus = false so its own first-item focus does not race this one.
+ */
+fun Modifier.initialDialogFocus(): Modifier = androidx.compose.ui.composed {
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(requester) {
+        // Dialog windows attach a few frames late; retry briefly like the modal focus does.
+        repeat(12) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (runCatching { requester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+        }
+    }
+    focusRequester(requester)
+}
+

@@ -1163,8 +1163,8 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
             hint = MediaSystem.renamedAll(stringResource(R.string.wg_remove_hint)),
             captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), { confirmRemove = false }, Modifier.focusRequester(cancelFocus))
                 TvActionButton(stringResource(R.string.wg_remove), { confirmRemove = false; viewModel.removeWireGuardConfig() })
+                TvActionButton(stringResource(R.string.files_cancel), { confirmRemove = false }, Modifier.focusRequester(cancelFocus))
             },
         )
     }

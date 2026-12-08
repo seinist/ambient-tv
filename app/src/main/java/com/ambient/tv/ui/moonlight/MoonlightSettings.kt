@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.moonlight
 
 import androidx.compose.foundation.layout.Arrangement
+import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -199,20 +200,22 @@ fun MoonlightSettingsSection(
         AppDialog(onDismiss = { forgetHost = null },
             title = stringResource(R.string.moonlight_forget_pairing),
             hint = stringResource(R.string.moonlight_forget_hint),
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), { forgetHost = null })
                 TvActionButton(stringResource(R.string.moonlight_forget_pairing), {
                     forgetHost = null; model.forgetPairing(host)
                 })
+                TvActionButton(stringResource(R.string.files_cancel), { forgetHost = null }, modifier = Modifier.initialDialogFocus())
             }, content = null)
     }
     if (confirmReset) AppDialog(onDismiss = { confirmReset = false },
         title = stringResource(R.string.moonlight_reset_identity),
         hint = stringResource(R.string.moonlight_reset_hint),
+        captureInitialFocus = false,
         footer = {
-            TvActionButton(stringResource(R.string.files_cancel), { confirmReset = false })
             TvActionButton(stringResource(R.string.moonlight_reset_identity), {
                 confirmReset = false; model.resetClientIdentity()
             })
+            TvActionButton(stringResource(R.string.files_cancel), { confirmReset = false }, modifier = Modifier.initialDialogFocus())
         }, content = null)
 }
