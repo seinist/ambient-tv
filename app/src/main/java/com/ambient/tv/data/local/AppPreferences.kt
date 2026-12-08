@@ -1770,6 +1770,37 @@ class AppPreferences @Inject constructor(
         return rendererPolicyRevision
     }
 
+    /**
+     * Own SVP profiles (see [SvpProfile]). A fresh install starts with the templates; once the
+     * list was stored (also emptied), it is used as is.
+     */
+    var svpProfiles: List<SvpProfile>
+        get() = prefs.getString(KEY_SVP_PROFILES, null)?.let { raw ->
+            runCatching { decodeCached(KEY_SVP_PROFILES, raw) { json.decodeFromString<List<SvpProfile>>(it) } }.getOrNull()
+        }?.map(SvpProfile::normalized)?.distinctBy(SvpProfile::id)?.take(SvpProfile.MAX_PROFILES)
+            ?: SvpProfile.templates
+        set(value) = prefs.edit {
+            putString(KEY_SVP_PROFILES, json.encodeToString(value.map(SvpProfile::normalized).distinctBy(SvpProfile::id)
+                .take(SvpProfile.MAX_PROFILES)))
+        }
+
+    /**
+     * After [id] was updated or deleted: every stored place linked to it (both players, title,
+     * series/season and resolution profiles) takes the profile's current values.
+     */
+    fun relinkSvpProfile(id: String) {
+        val profiles = svpProfiles
+        mpvImageOptions.let { old -> old.relinkedSvp(profiles, id).takeIf { it != old }?.let { mpvImageOptions = it } }
+        vlcImageOptions.let { old -> old.relinkedSvp(profiles, id).takeIf { it != old }?.let { vlcImageOptions = it } }
+        fun TitleVideoSettings.relinked() = copy(mpv = mpv?.relinkedSvp(profiles, id), vlc = vlc?.relinkedSvp(profiles, id))
+        titleVideoSettings.let { old -> old.mapValues { it.value.relinked() }.takeIf { it != old }?.let { titleVideoSettings = it } }
+        scopedVideoSettings.let { old -> old.mapValues { it.value.relinked() }.takeIf { it != old }?.let { scopedVideoSettings = it } }
+        resolutionVideoProfiles.let { old ->
+            old.mapValues { it.value.copy(mpv = it.value.mpv?.relinkedSvp(profiles, id), vlc = it.value.vlc?.relinkedSvp(profiles, id)) }
+                .takeIf { it != old }?.let { resolutionVideoProfiles = it }
+        }
+    }
+
     /** Width presets use a new storage key; preserve v1 so collapsed height variants can be recovered. */
     var resolutionVideoProfiles: Map<String, ResolutionVideoProfile>
         get() {
@@ -3057,6 +3088,7 @@ class AppPreferences @Inject constructor(
         const val KEY_SVP_EXPLICIT_CHOICE = "svp_explicit_choice"
         const val KEY_MPV_IMAGE_EXPLICIT_CHOICE = "mpv_image_explicit_choice"
         const val KEY_MPV_ZERO_COPY_FAILED = "mpv_zero_copy_failed"
+        const val KEY_SVP_PROFILES = "svp_profiles_v1"
         const val KEY_MPV_ZERO_COPY_FAILED_VERSION = "mpv_zero_copy_failed_version"
         const val KEY_MPV_RAW_PLANES_FAILED = "mpv_raw_planes_failed"
         const val KEY_MPV_RAW_PLANES_FAILED_VERSION = "mpv_raw_planes_failed_version"
