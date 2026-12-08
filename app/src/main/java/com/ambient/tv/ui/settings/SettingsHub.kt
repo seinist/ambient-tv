@@ -33,6 +33,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -288,7 +289,7 @@ internal fun SettingsHub(
     var shortcutItemKey by rememberSaveable(initialCategoryKey) {
         mutableStateOf(settingsShortcutItemKey(initialCategoryKey))
     }
-    fun openPage(target: SettingsCategory, fromLink: Boolean = false) {
+    fun openPage(target: SettingsCategory, fromLink: Boolean = false, fromOverview: Boolean = false) {
         nestedBack.onBack = null
         val resolved = when {
             target == SettingsCategory.ADVANCED -> SettingsCategory.SPOTIFY
@@ -309,7 +310,7 @@ internal fun SettingsHub(
             addOriginAreaName = null
         }
         // A page opened from the overview returns to the overview.
-        if (!(area == SettingsArea.OVERVIEW && resolved.listedIn(area))) area = resolved.area
+        if (!(area == SettingsArea.OVERVIEW && (fromOverview || resolved.listedIn(area)))) area = resolved.area
         settlingPageFocus = true
         page = resolved
         lastPage = resolved
@@ -448,7 +449,18 @@ internal fun SettingsHub(
             if (category.isMediaSource() && sourceConfigured(category, state)) 0 else 1
         } else if (area == SettingsArea.OVERVIEW) settingsOverviewOrder(category) else category.ordinal
     }
-    val visibleEntries = entries
+    // Sources: filter chips by kind (media servers, TV, streaming, games & files) when there are several kinds.
+    var sourceFilter by rememberSaveable { mutableStateOf<Int?>(null) }
+    val sourceGroups = if (area.groupsMediaSources() && !search && !addingSystems) {
+        addSystemGroups().map { (title, systems) -> title to entries.filter { settingsSystem(it.first) in systems } }
+            .filter { it.second.isNotEmpty() }
+    } else emptyList()
+    val showsSourceChips = sourceGroups.size > 1
+    val visibleEntries = if (showsSourceChips && sourceFilter != null) {
+        sourceGroups.firstOrNull { it.first == sourceFilter }?.second ?: entries
+    } else entries
+    // The chip row is the first item of the source list.
+    val listOffset = if (showsSourceChips) 1 else 0
     val connectivity by com.ambient.tv.connectivity.NetworkOverview.state.collectAsState()
     // One logo catalog for every source area. Configured systems stay on their own area index.
     // The logo catalog in groups by kind (media servers, TV, streaming & radio, games & files).
@@ -461,6 +473,9 @@ internal fun SettingsHub(
 
     // LazyColumn index of a category row, or of its card row on the logo catalog.
     val cardColumns = if (handheld) 1 else 2
+    // The overview (not a search) shows tiles, then recently changed pages and shortcuts.
+    val overviewTiles = area == SettingsArea.OVERVIEW && !search && !addingSystems
+    val recentPages by viewModel.recentPages.collectAsState()
     fun indexOfPage(category: SettingsCategory?): Int {
         if (addingSystems) {
             // One header item per group, then its card rows.
@@ -473,7 +488,9 @@ internal fun SettingsHub(
             }
             return -1
         }
-        return visibleEntries.indexOfFirst { it.first == category }
+        val position = visibleEntries.indexOfFirst { it.first == category }
+        // The overview shows its pages as tiles, [cardColumns] to a row.
+        return if (position < 0) -1 else if (overviewTiles) position / cardColumns else position + listOffset
     }
     // Back/Left from a page lands on the row or card it was opened from.
     suspend fun focusLastPage(): Boolean {
@@ -511,6 +528,41 @@ internal fun SettingsHub(
     // A sub-page (or the search) shows a visible Back; the Settings start page leaves with the Back key.
     val showBack = page != null || search || addingSystems
 
+    // "Recently changed": a preference written while a page is open counts for that page. Writes in
+    // the first moment after opening (the page restoring its own state) do not.
+    LaunchedEffect(page) {
+        val open = page ?: return@LaunchedEffect
+        val openedAt = android.os.SystemClock.elapsedRealtime()
+        viewModel.settingsPreferenceWrites().collect {
+            if (android.os.SystemClock.elapsedRealtime() - openedAt > RECENT_PAGE_SETTLE_MS) viewModel.noteSettingsPageChanged(open.name)
+        }
+    }
+
+    // Opens the logo catalog: from the source list's add row and from the overview's shortcut.
+    fun startAddSystems() {
+        // Park focus while this row is removed; automatic focus repair
+        // would otherwise select the area rail (areaMenu) and keep it there.
+        if (!parking) {
+            parking = true
+            scope.launch {
+                try {
+                    withFrameNanos { }
+                    runBestEffort { parkFocus.requestFocus() }
+                    openAddCatalog()
+                    indexState.scrollToItem(0)
+                    val first = addableSystems.firstOrNull()
+                    var focused = first == null
+                    repeat(12) {
+                        if (focused) return@repeat
+                        withFrameNanos { }
+                        focused = runCatching { pageFocus.getValue(first!!).requestFocus() }.getOrDefault(false)
+                    }
+                    if (!focused || first == null) requestPanelContentFocus()
+                } finally { parking = false }
+            }
+        }
+    }
+
     LaunchedEffect(navigationKey, areaMenu) {
         if (handheld) return@LaunchedEffect
         // A selected page settles into its first focusable row from the page panel itself.
@@ -547,7 +599,7 @@ internal fun SettingsHub(
             }
             returningFromAdd -> {
                 returningFromAdd = false
-                if (showsAddRow) indexState.scrollToItem(visibleEntries.size)
+                if (showsAddRow) indexState.scrollToItem(visibleEntries.size + listOffset)
                 if (!(showsAddRow && runCatching { addRowFocus.requestFocus() }.getOrDefault(false))) {
                     runBestEffort { areaFocus.getValue(area).requestFocus() }
                 }
@@ -903,7 +955,62 @@ internal fun SettingsHub(
                                     }
                                 }
                                 }
+                            } else if (overviewTiles) {
+                                items(visibleEntries.chunked(cardColumns), key = { row -> "tiles-" + row.joinToString { it.first.name } }) { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        row.forEach { (category, title, hint) ->
+                                            val livePhase = sourceServiceKey(category)?.let(connectivity::servicePhase)
+                                            val summary = listOfNotNull(settingsPageSummary(category, state),
+                                                livePhase?.let { stringResource(it.labelRes()) }).joinToString(" · ").ifBlank { null } ?: hint
+                                            SettingsOverviewTile(title, summary, livePhase?.let(::overviewPhaseTone),
+                                                selected = category == lastPage && !panelHasFocus,
+                                                modifier = Modifier.weight(1f).focusRequester(pageFocus.getValue(category))) { openPage(category) }
+                                        }
+                                        if (row.size < cardColumns) Spacer(Modifier.weight((cardColumns - row.size).toFloat()))
+                                    }
+                                }
+                                // Pages the user last changed something on.
+                                val recent = recentPages.mapNotNull { key -> SettingsCategory.entries.firstOrNull { it.name == key } }
+                                    .filter { settingsLevel.shows(it.level) && (!it.isMediaSource() || systemListed(it, state)) }
+                                if (recent.isNotEmpty()) {
+                                    item(key = "overview-recent-title") { com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.settings_overview_recent)) }
+                                    items(recent, key = { "overview-recent-" + it.name }) { category ->
+                                        SettingsHubRow(stringResource(category.titleRes), stringResource(category.area.titleRes), false, Icons.Filled.History,
+                                            onClick = { openPage(category, fromOverview = true) })
+                                    }
+                                }
+                                // Shortcuts to the pages most people need while watching.
+                                val frequent = settingsFrequentPages.filter { settingsLevel.shows(it.level) }
+                                item(key = "overview-frequent-title") { com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.settings_overview_frequent)) }
+                                items((frequent.map { it.name } + "add").chunked(if (handheld) 2 else 3), key = { "overview-frequent-" + it.joinToString() }) { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEach { key ->
+                                            val category = SettingsCategory.entries.firstOrNull { it.name == key }
+                                            com.ambient.tv.ui.common.TvActionButton(
+                                                text = stringResource(category?.titleRes ?: R.string.settings_add_system),
+                                                onClick = { if (category != null) openPage(category, fromOverview = true) else startAddSystems() },
+                                                modifier = Modifier.weight(1f),
+                                                fillWidth = true,
+                                            )
+                                        }
+                                        repeat((if (handheld) 2 else 3) - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
                             } else {
+                                if (showsSourceChips) item(key = "source-chips") {
+                                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        com.ambient.tv.ui.common.TvActionButton(
+                                            text = stringResource(R.string.settings_sources_filter_all, entries.size),
+                                            onClick = { sourceFilter = null }, selected = sourceFilter == null,
+                                        )
+                                        sourceGroups.forEach { (title, group) ->
+                                            com.ambient.tv.ui.common.TvActionButton(
+                                                text = stringResource(R.string.settings_sources_filter_group, stringResource(title), group.size),
+                                                onClick = { sourceFilter = title }, selected = sourceFilter == title,
+                                            )
+                                        }
+                                    }
+                                }
                                 items(visibleEntries, key = { it.first.name }) { (category, title, hint) ->
                                     // A source names its sign-in state and, where the connection is tracked, its live state.
                                     val livePhase = sourceServiceKey(category)?.let(connectivity::servicePhase)
@@ -937,29 +1044,7 @@ internal fun SettingsHub(
                                             selected = false,
                                             icon = Icons.Filled.Add,
                                             modifier = Modifier.focusRequester(addRowFocus),
-                                            onClick = {
-                                                // Park focus while this row is removed; automatic focus repair
-                                                // would otherwise select the area rail (areaMenu) and keep it there.
-                                                if (!parking) {
-                                                    parking = true
-                                                    scope.launch {
-                                                        try {
-                                                            withFrameNanos { }
-                                                            runBestEffort { parkFocus.requestFocus() }
-                                                            openAddCatalog()
-                                                            indexState.scrollToItem(0)
-                                                            val first = addableSystems.firstOrNull()
-                                                            var focused = first == null
-                                                            repeat(12) {
-                                                                if (focused) return@repeat
-                                                                withFrameNanos { }
-                                                                focused = runCatching { pageFocus.getValue(first!!).requestFocus() }.getOrDefault(false)
-                                                            }
-                                                            if (!focused || first == null) requestPanelContentFocus()
-                                                        } finally { parking = false }
-                                                    }
-                                                }
-                                            },
+                                            onClick = { startAddSystems() },
                                         )
                                     }
                                 }
@@ -1402,3 +1487,52 @@ internal fun addSystemGroups(): List<Pair<Int, List<com.ambient.tv.ui.common.Med
     return if (rest.isEmpty()) groups else groups.dropLast(1) + (groups.last().first to groups.last().second + rest)
 }
 
+/** A page counts as changed only for writes after this long; opening a page may restore its own state. */
+private const val RECENT_PAGE_SETTLE_MS = 800L
+
+/** Overview shortcuts ("Frequently used"), followed by "Add system". */
+internal val settingsFrequentPages = listOf(
+    SettingsCategory.SUBTITLES, SettingsCategory.AUDIO, SettingsCategory.APPEARANCE, SettingsCategory.SCREENSAVER,
+    SettingsCategory.NAV_SOUNDS,
+)
+
+/** Colour of a source's live state on its overview tile. */
+internal fun overviewPhaseTone(phase: com.ambient.tv.connectivity.ServerPhase): com.ambient.tv.ui.common.StatusTone = when (phase) {
+    com.ambient.tv.connectivity.ServerPhase.READY -> com.ambient.tv.ui.common.StatusTone.OK
+    com.ambient.tv.connectivity.ServerPhase.OFFLINE, com.ambient.tv.connectivity.ServerPhase.PROBLEM -> com.ambient.tv.ui.common.StatusTone.ERROR
+    com.ambient.tv.connectivity.ServerPhase.HOME_ONLY, com.ambient.tv.connectivity.ServerPhase.WAITING_VPN -> com.ambient.tv.ui.common.StatusTone.WARNING
+    else -> com.ambient.tv.ui.common.StatusTone.INFO
+}
+
+/** One overview tile: the page, its state in a line and, for a source, a dot in the state colour. */
+@Composable
+internal fun SettingsOverviewTile(title: String, summary: String?, tone: com.ambient.tv.ui.common.StatusTone?, selected: Boolean,
+    modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val uiSounds = LocalUiSoundPlayer.current
+    val activate = com.ambient.tv.ui.sound.rememberUiSoundAction(onClick = onClick)
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    Surface(onClick = activate, colors = transparentSurfaceColors(), scale = noSurfaceScale(), shape = ClickableSurfaceDefaults.shape(shape),
+        modifier = modifier.activateOnTvKey(onClick = activate).onFocusChanged { focused = it.isFocused; if (it.isFocused) uiSounds?.playFocus() }) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 76.dp)
+            .animatedFocusSurface(
+                focused = focused, shape = shape,
+                focusedBackground = MaterialTheme.colorScheme.primary.copy(alpha = 0.17f),
+                unfocusedBackground = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                focusedBorder = MaterialTheme.colorScheme.primary,
+                unfocusedBorder = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.06f),
+                borderWidth = 2.dp,
+                focusBorderMaterial = true,
+                selected = selected,
+            )
+            .padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (tone != null) androidx.compose.foundation.layout.Box(Modifier.size(8.dp)
+                    .background(com.ambient.tv.ui.common.AppStatusColors.of(tone), androidx.compose.foundation.shape.CircleShape))
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+}

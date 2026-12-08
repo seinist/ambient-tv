@@ -193,6 +193,9 @@ class AppPreferences @Inject constructor(
     var screensaverPhotoAlbumKey: String by stringPref("screensaver_photo_album", "")
     var screensaverPhotoAlbumTitle: String by stringPref("screensaver_photo_album_title", "")
 
+    /** Settings pages the user last changed something on, most recent first (comma separated page keys). */
+    var settingsRecentPages: String by stringPref(KEY_SETTINGS_RECENT_PAGES, "")
+
     internal val fileSourceLock = Any()
 
     /** Device-local incarnations of file sources; never part of settings backup/TV sync. */
@@ -1270,6 +1273,14 @@ class AppPreferences @Inject constructor(
     var homeBackgroundEverywhere: Boolean by booleanPref(KEY_HOME_BACKGROUND_EVERYWHERE, false)
 
     var focusArtworkBackdrop: Boolean by booleanPref(KEY_FOCUS_ARTWORK_BACKDROP, true)
+
+    /** Emits the key of every preference write (null when all were cleared). */
+    fun keyChanges(): kotlinx.coroutines.flow.Flow<String?> =
+        kotlinx.coroutines.flow.callbackFlow {
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> trySend(key) }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
 
     /** Emits on every preference write; callers derive and de-duplicate what they care about. */
     fun changes(): kotlinx.coroutines.flow.Flow<Unit> =
@@ -2915,6 +2926,7 @@ class AppPreferences @Inject constructor(
     }
 
     companion object {
+        const val KEY_SETTINGS_RECENT_PAGES = "settings_recent_pages"
         val WAKE_ON_OPEN_SYSTEMS = setOf("plex", "jellyfin", "emby", "tvheadend")
         const val DEFAULT_PORT = 32400
         const val KEY_PLEX_ENABLED = "plex_enabled"
