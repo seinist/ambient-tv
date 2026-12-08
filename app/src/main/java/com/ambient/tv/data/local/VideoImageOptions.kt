@@ -157,6 +157,8 @@ data class SvpOptions(
      * feature; without it this reads as 0.
      */
     val seamless: Int = 0,
+    /** Linked own SVP profile ([SvpProfile.id]); null when the values are not from a profile. */
+    val profileId: String? = null,
 ) {
     fun normalized() = copy(
         rateDivisor = rateDivisor.takeIf { it in 1..3 } ?: 1,
