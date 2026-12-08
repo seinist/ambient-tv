@@ -68,12 +68,6 @@ internal fun SettingsGroupHeader(title: String, modifier: Modifier = Modifier) =
 /** The shell owns this title: embedded controls must not repeat the same page title. */
 @Composable
 internal fun SettingsPageTitle(title: String, modifier: Modifier = Modifier, maxLines: Int = 2) {
-    Text(
-        title,
-        modifier = modifier.semantics { heading() },
-        style = MaterialTheme.typography.headlineSmall,
-        color = MaterialTheme.colorScheme.onSurface,
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-    )
+    // Same title mark as dialogs and side panels.
+    OverlayTitle(title, modifier.semantics { heading() }, MaterialTheme.typography.headlineSmall, maxLines)
 }

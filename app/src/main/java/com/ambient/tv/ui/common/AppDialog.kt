@@ -236,9 +236,7 @@ fun AppDialog(
                     .padding(horizontal = deviceDp(28.dp, 16.dp))
                     .padding(top = deviceDp(28.dp, 16.dp), bottom = deviceDp(16.dp, 12.dp)),
             ) {
-                OverlayAccentStrip()
-                Spacer(Modifier.height(scaledTokens.itemGap))
-                Text(title, style = MaterialTheme.typography.headlineSmall)
+                OverlayTitle(title)
                 if (!hint.isNullOrBlank()) {
                     Spacer(Modifier.height(scaledTokens.compactGap))
                     Text(

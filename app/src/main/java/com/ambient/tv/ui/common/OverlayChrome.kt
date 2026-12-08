@@ -59,27 +59,37 @@ import com.ambient.tv.util.runBestEffort
 
 @Composable
 internal fun overlayPanelBrush(): Brush {
-    val top = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.98f)
-    val bottom = MaterialTheme.colorScheme.surface.copy(alpha = 0.995f)
-    return remember(top, bottom) { Brush.verticalGradient(listOf(top, bottom)) }
+    // One calm, flat surface for dialogs and panels; the accent is kept for focus, the main
+    // action and the title mark ([OverlayTitle]).
+    val surface = MaterialTheme.colorScheme.surface.copy(alpha = 0.995f)
+    return remember(surface) { androidx.compose.ui.graphics.SolidColor(surface) }
 }
 
 @Composable
-internal fun overlayPanelBorder(): Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+internal fun overlayPanelBorder(): Color = Color.White.copy(alpha = 0.08f)
 
 @Composable
 internal fun overlayEdgeFade(): Color = MaterialTheme.colorScheme.surface.copy(alpha = 0.995f)
 
+/**
+ * The title of a dialog, side panel or settings page with its small accent mark in front: the
+ * one place the accent colour appears in the chrome.
+ */
 @Composable
-internal fun OverlayAccentStrip(modifier: Modifier = Modifier) {
-    val tokens = LocalUiTokens.current
-    val accent = MaterialTheme.colorScheme.primary
-    val brush = remember(accent) {
-        Brush.horizontalGradient(listOf(accent, accent.copy(alpha = 0.18f), Color.Transparent))
+internal fun OverlayTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.headlineSmall,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    androidx.compose.foundation.layout.Row(modifier, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
+        androidx.tv.material3.Text(title, style = style, color = MaterialTheme.colorScheme.onSurface, maxLines = maxLines,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
-    val shape = remember(tokens.pillRadius) { RoundedCornerShape(tokens.pillRadius) }
-    Box(modifier.fillMaxWidth().height(3.dp).clip(shape).background(brush))
 }
+
 
 @Composable
 internal fun OverlayHairline(modifier: Modifier = Modifier) {

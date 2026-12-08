@@ -13,7 +13,8 @@ data class UiTokens(
     val compactGap: Dp = 8.dp,
     val cardRadius: Dp = 12.dp,
     val controlRadius: Dp = 10.dp,
-    val panelRadius: Dp = 20.dp,
+    // Outer radius of dialogs and panels; cards 12 and controls 10 sit inside it.
+    val panelRadius: Dp = 16.dp,
     val pillRadius: Dp = 999.dp,
     val focusBorder: Dp = 2.dp,
     val focusElevation: Dp = 10.dp,
