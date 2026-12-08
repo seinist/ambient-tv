@@ -82,5 +82,4 @@
     <string name="svp_profile_delete">Delete “%1$s”</string>
     <string name="svp_profile_limit">At most %1$d own profiles</string>
     <string name="svp_profile_save">Save as profile</string>
->>>>>>> d8637df924151850c96a0d1e961e33fd61a8662e
 </resources>
