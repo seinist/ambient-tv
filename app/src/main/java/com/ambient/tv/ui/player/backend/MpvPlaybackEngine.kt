@@ -128,7 +128,9 @@ internal fun initialMpvAccelerationPlan(
                     nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
                     staticHdrAllowed = svpStaticHdrResident(sourceHdr),
                     planesSupported = MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current &&
-                        !videoImagePreferences(context).mpvRawPlanesFailed,
+                        !videoImagePreferences(context).mpvRawPlanesFailed &&
+                        // Static HDR only uses planes in "Automatisch"; its own lock keeps it on copy-back.
+                        !(sourceHdr in setOf(HdrStandard.HDR10, HdrStandard.HLG) && videoImagePreferences(context).mpvHdrPlanesFailed),
                     hdr10Plus = sourceHdr == HdrStandard.HDR10_PLUS,
                     hdr10PlusSupported = MpvNativeFeatures.HDRPLUS_RESIDENT in MpvNativeFeatures.current,
                     dovi = sourceHdr == HdrStandard.DOLBY_VISION,
@@ -1758,7 +1760,8 @@ internal class MpvPlaybackEngine(
         }
         // vo=gpu: mpv's unsharp mask, also on a tone-mapped HDR source. gpu-next ignores it,
         // so Light/Medium run as CAS there (see mpvSharpeningShader).
-        property("sharpen", mpvBuiltinSharpen(o.sharpening, o.scaler, sdr || hdr, gpuNext))
+        val sharpen = mpvBuiltinSharpen(o.sharpening, o.scaler, sdr || hdr, gpuNext)
+        property("sharpen", sharpen)
         property("brightness", if (sdr) o.brightness.toString() else "0")
         property("contrast", if (sdr) o.contrast.toString() else "0")
         property("saturation", if (sdr) o.saturation.toString() else "0")
@@ -1783,9 +1786,48 @@ internal class MpvPlaybackEngine(
         property("dither-depth", o.ditherDepth, "auto")
         property("interpolation", "no")
         property("video-sync", currentVideoSync())
+        applyGpuRenderPath(o, sharpen, sdr, hdr, ::property)
         if (shieldSoftwareDecode) warnings += MPV_SHIELD_SOFTWARE_WARNING
         imageOptionWarnings = warnings.distinct()
         armRenderCheck()
+    }
+
+    private var gpuRenderPathLabel: String? = null
+    private var lastImageHwdec: String? = null
+
+    /**
+     * vo=gpu only: single pass for a picture already at output size, compact intermediates on
+     * Mali ([mpvGpuRenderPath]). Never changes what reaches the screen, only how it gets there.
+     */
+    private fun applyGpuRenderPath(o: MpvImageOptions, sharpen: String, sdr: Boolean, hdr: Boolean,
+        property: (String, String, String?) -> Unit) {
+        if (configuredVo != "gpu") {
+            // Never leave vo=gpu's tuning behind for another renderer in this engine.
+            if (gpuRenderPathLabel != null) {
+                trySetProperty("fbo-format", "auto")
+                trySetProperty("gpu-dumb-mode", "auto")
+                gpuRenderPathLabel = null
+            }
+            return
+        }
+        val path = mpvGpuRenderPath(
+            vo = configuredVo,
+            sourceWidth = getPropertyDouble("video-params/dw", 0.0).toInt(),
+            sourceHeight = getPropertyDouble("video-params/dh", 0.0).toInt(),
+            surfaceWidth = surfaceWidth, surfaceHeight = surfaceHeight,
+            zeroCopyFrames = getPropertyString("hwdec-current")?.trim() == "mediacodec",
+            options = o, sharpen = sharpen, shaders = loadedShaderKeys,
+            sdrOutput = sdr && !hdr && !hdrPassthroughActive,
+            otherRendererWork = sdrToHdr.engaged || deinterlaceGpu || hdrPassthroughActive,
+            maliGpu = VideoAccelerationRuntime.current(context).device.device.contains("Mali", ignoreCase = true),
+            linearDownscaling = getPropertyString("linear-downscaling")?.trim() != "no",
+        )
+        property("fbo-format", path.fboFormat, "auto")
+        property("gpu-dumb-mode", path.dumbMode, "auto")
+        if (path.label != gpuRenderPathLabel) {
+            gpuRenderPathLabel = path.label
+            Timber.i("%s MPV GPU render path=%s", HDR_AUDIT_TAG, path.label)
+        }
     }
 
     private var shaderRouteLogJob: Job? = null
@@ -2791,9 +2833,12 @@ internal class MpvPlaybackEngine(
             svpTargetFps, svpWidth, svpHeight)
         val geometryChanged = lastImageGeometry.update(sdrTransfer, decodedWidth, decodedHeight,
             geometrySurfaceWidth, geometrySurfaceHeight)
+        // vo=gpu: the single-pass route depends on zero-copy, which the decoder settles late.
+        val renderHwdec = if (configuredVo == "gpu") getPropertyString("hwdec-current")?.trim() else null
+        val renderHwdecChanged = renderHwdec != lastImageHwdec
         if (transfer != lastImageTransfer || upscaling != lastImageUpscaling ||
             lumaEligible != lastLumaShaderEligible || svpSignatureChanged ||
-            geometryChanged ||
+            geometryChanged || renderHwdecChanged ||
             ((imageApplyStale || nativeShaderRefreshRequired || transferProfileChanged) &&
                 imageUpdateJob?.isActive != true &&
                 SystemClock.elapsedRealtime() >= shaderRetryAfterMs)
@@ -2801,6 +2846,7 @@ internal class MpvPlaybackEngine(
             lastImageTransfer = transfer
             lastImageUpscaling = upscaling
             lastLumaShaderEligible = lumaEligible
+            lastImageHwdec = renderHwdec
             updateImageOptions(imageOptions)
         }
     }
@@ -4083,7 +4129,11 @@ internal class MpvPlaybackEngine(
         // Raw planes were only preferred (plane shaders, chroma scaler): when the device cannot
         // import them (MediaTek NV21 is external-format only on Mali), stay zero-copy on the RGB
         // import, where #733's RGB shader twins run, instead of copying every frame back.
-        val planesToRgb = reason == "decoder_negotiation" && acceleration.residentInterop &&
+        // Static HDR took planes for exactness: never fall to the driver's RGB conversion; copy back
+        // instead and keep later HDR there, without locking zero-copy for SDR.
+        val staticHdrPlanes = acceleration.staticHdrPlanes
+        if (staticHdrPlanes && remember) videoImagePreferences(context).mpvHdrPlanesFailed = true
+        val planesToRgb = !staticHdrPlanes && reason == "decoder_negotiation" && acceleration.residentInterop &&
             acceleration.residentPlanes && !preserveDynamicHdr && !wasFieldAudit &&
             !mpvStartupRequiresCpuFrames(imageOptions)
         if (planesToRgb) {
@@ -4115,7 +4165,7 @@ internal class MpvPlaybackEngine(
             return
         }
         // Profile-specific incompatibility must not lock every MediaCodec source.
-        if (remember && !preserveDynamicHdr && !wasFieldAudit) rememberZeroCopyFailure()
+        if (remember && !preserveDynamicHdr && !wasFieldAudit && !staticHdrPlanes) rememberZeroCopyFailure()
         if (remember && !preserveDynamicHdr) com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.VIDEO_ROUTE, url)
         zeroCopyRetried = true
         zeroCopyFrameCheckSinceNs = 0L
@@ -4137,7 +4187,7 @@ internal class MpvPlaybackEngine(
                 deinterlaceRequested || imageOptions.frameTransport == "copy" ||
                     reason in setOf("dynamic_hdr_filter_copyback", "gpu_filter_copyback"))
         } else acceleration.copy(zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false,
-            residentHdr10Plus = false, residentDovi = false, ahbFieldAudit = false, ahbFieldCertified = false)
+            staticHdrPlanes = false, residentHdr10Plus = false, residentDovi = false, ahbFieldAudit = false, ahbFieldCertified = false)
         // Force image options to re-apply to the replacement decoder, even if the source's
         // transfer, scaler gate and surface dimensions are numerically unchanged.
         imageApplyStale = true
