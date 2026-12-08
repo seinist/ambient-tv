@@ -1108,6 +1108,8 @@ internal fun SettingsHub(
                                 }
                                 // A row on another tab of a source page: open that tab first.
                                 if (itemIndex.revealTab(targetKey)) repeat(3) { withFrameNanos { } }
+                                // A row in a closed section of a playback page: open that section first.
+                                if (itemIndex.revealFolded(targetKey)) repeat(3) { withFrameNanos { } }
                                 val scrollTo = itemIndex.landingPosition(
                                     targetKey, requested = landingQuery != null || externalItemKey != null,
                                 )

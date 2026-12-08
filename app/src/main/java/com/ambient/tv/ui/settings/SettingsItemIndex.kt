@@ -19,6 +19,23 @@ internal class SettingsItemIndex {
         selectTab = select
     }
 
+    // Playback pages with closed sections: the section each hidden keyed row is in, and how to open it.
+    private var sectionOfKey: Map<String, String> = emptyMap()
+    private var openSection: ((String) -> Unit)? = null
+
+    fun setFolded(sections: Map<String, String>, open: ((String) -> Unit)?) {
+        sectionOfKey = sections
+        openSection = open
+    }
+
+    /** Opens the closed section holding [key]; true when one was opened. */
+    fun revealFolded(key: String?): Boolean {
+        if (key == null || positions.containsKey(key)) return false
+        val section = sectionOfKey[key] ?: return false
+        openSection?.invoke(section) ?: return false
+        return true
+    }
+
     /** Switches to the tab holding [key] when that row is not shown; true when a switch was made. */
     fun revealTab(key: String?): Boolean {
         if (key == null || positions.containsKey(key)) return false
