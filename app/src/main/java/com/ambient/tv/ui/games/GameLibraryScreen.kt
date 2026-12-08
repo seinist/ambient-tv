@@ -248,12 +248,12 @@ fun GameLibraryScreen(
     val returnedGame = returned?.takeIf { returnReady }?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
     val initialGame = returnedGame ?: fallbackGame
     if (!managing && initialGame != null) com.ambient.tv.ui.common.BrowseFocusInitialTarget(
-        initialGame.fileId, row = if (gameCinematicView(state.view)) "cinematic" else gameCategoryRowKey(initialGame).takeIf { gameRowsView(state.view) },
+        initialGame.fileId, row = if (gameCinematicView(state.view)) "cinematic" else gameLibraryRowKey(initialGame, state.section).takeIf { gameRowsView(state.view) },
     )
     if (!managing) com.ambient.tv.ui.common.BrowseFocusHoldEntry(!sectionReady || (returned != null && !returnReady))
     val playbackReturn = com.ambient.tv.ui.common.rememberBrowsePlaybackReturn(
         event?.revision,
-        returnedGame?.let { com.ambient.tv.ui.common.BrowseFocusKey(if (gameCinematicView(state.view)) "cinematic" else gameCategoryRowKey(it).takeIf { gameRowsView(state.view) }, it.fileId, true) },
+        returnedGame?.let { com.ambient.tv.ui.common.BrowseFocusKey(if (gameCinematicView(state.view)) "cinematic" else gameLibraryRowKey(it, state.section).takeIf { gameRowsView(state.view) }, it.fileId, true) },
     )
     val sections = remember(state.folders, state.systems) {
         listOf("all", "favorites", "recent") +
@@ -338,8 +338,12 @@ fun GameLibraryScreen(
                 CompositionLocalProvider(LocalGameLibraryBrowseWindow provides state.localBrowseWindow) {
                     val categoryTitles = gameCategoryRowTitles()
                     val categoryTitle = remember(categoryTitles) { { key: String -> categoryTitles[key] ?: key } }
+                    // One console: a row per category. All/favourites/recent keep a row per console.
+                    val byCategory = gameRowsByCategory(state.section)
                     GameLibraryGames(
-                        rowKey = ::gameCategoryRowKey, rowTitle = categoryTitle, rowOrder = ::gameCategoryRowOrder,
+                        rowKey = if (byCategory) ::gameCategoryRowKey else ::gameSystemRowKey,
+                        rowTitle = if (byCategory) categoryTitle else ::gameSystemRowTitle,
+                        rowOrder = if (byCategory) ::gameCategoryRowOrder else null,
                         games = games, view = state.view, section = state.section, sortKey = state.sortKey,
                         gridColumns = state.gridColumns, listRows = state.listRows, controls = controls,
                         focusedId = focusedId, onFocused = ::rememberFocus, itemRequests = itemRequests,
@@ -630,8 +634,7 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
                                     artworkSlotAspectRatio = slotRatio,
                                     landscape = landscape,
                                     rowKey = system,
-                                    // Category rows mix consoles; console/platform rows do not.
-                                    showSystem = rowOrder != null && showSystem,
+                                    showSystem = false,
                                     onPlay = { onSelect(game) },
                                     onInfo = { onOpenDetails(game) },
                                     onFocus = { onFocused(game.fileId) },
@@ -1357,7 +1360,16 @@ private fun GameCinematicPreview(game: GameBrowseItem) {
     }
 }
 
-/** Rows of the local library follow the game's category (Home-like rows by genre). */
+/** Inside one console the rows split by category; the mixed sections keep one row per console. */
+internal fun gameRowsByCategory(section: String): Boolean = GameSystems.byId(section) != null
+
+internal fun gameSystemRowKey(game: GameBrowseItem): String = game.systemId
+internal fun gameSystemRowTitle(id: String): String = GameSystems.byId(id)?.name ?: id
+
+internal fun gameLibraryRowKey(game: GameBrowseItem, section: String): String =
+    if (gameRowsByCategory(section)) gameCategoryRowKey(game) else game.systemId
+
+/** Category row key of a game (Home-like rows by genre). */
 internal const val GAME_CATEGORY_ROW_NONE = "uncategorised"
 
 internal fun gameCategoryRowKey(game: GameBrowseItem): String =
