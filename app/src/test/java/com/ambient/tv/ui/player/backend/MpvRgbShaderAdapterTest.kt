@@ -48,6 +48,21 @@ class MpvRgbShaderAdapterTest {
         }
     }
 
+    @Test fun noRgbHookWritesMoreComponentsThanTheRgbPlaneHas() {
+        // mpv rejects such a hook ("overwrite RGB COMPONENTS ... max supported: 3") and skips it;
+        // a skipped combine pass left only the luma in red on MediaTek TVs.
+        for ((key, shader) in MPV_IMAGE_SHADERS) {
+            if (mpvRgbTwin(shader, null) == MpvRgbTwin.NONE) continue
+            val original = raw(shader)
+            val rgb = rgbPart(original, mpvRgbTwinSource(shader, original, null))
+            for (pass in rgb.split(Regex("(?m)^(?=//!HOOK )")).filter { it.startsWith("//!HOOK RGB") }) {
+                if (pass.contains("//!SAVE ")) continue
+                val components = Regex("(?m)^//!COMPONENTS (\\d+)$").find(pass)?.groupValues?.get(1)?.toInt() ?: continue
+                assertTrue("$key: $components components on RGB", components <= 3)
+            }
+        }
+    }
+
     @Test fun inactiveNetworkShrinksTheSaveAndSkipsTheRest() {
         val ravu = MPV_IMAGE_SHADERS.getValue("ravu_lite_r2")
         val rgb = rgbPart(raw(ravu), mpvRgbTwinSource(ravu, raw(ravu), null))
