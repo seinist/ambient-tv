@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.player
 
 import coil3.request.allowHardware
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -406,7 +407,7 @@ private fun ChapterDialog(
         widthFraction = if (handheld) 0.96f else 0.88f,
         maxWidth = 1100.dp,
         footer = {
-            TvActionButton(stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.focusRequester(closeFocus))
+            TvActionButton(stringResource(R.string.back), onClick = onDismiss, modifier = (Modifier.focusRequester(closeFocus)).dialogFooterStart())
         },
     ) {
         LazyRow(state = listState, horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(6.dp)) {

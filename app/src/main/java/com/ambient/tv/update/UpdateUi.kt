@@ -1,6 +1,7 @@
 package com.ambient.tv.update
 
 import android.content.Intent
+import com.ambient.tv.ui.common.dialogFooterStart
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -116,7 +117,7 @@ private fun UpdateDialog(updater: AppUpdater, dismiss: () -> Unit) {
             // The remote's Back key closes the dialog. Keep a button where there is no such key
             // (handheld) or the only other action can be disabled while it works.
             if (com.ambient.tv.ui.mobile.LocalHandheldUi.current || offer == null || state.preparingInstall) {
-                TvActionButton(text = stringResource(R.string.back), onClick = dismiss)
+                TvActionButton(text = stringResource(R.string.back), onClick = dismiss, modifier = Modifier.dialogFooterStart())
             }
         },
         content = {

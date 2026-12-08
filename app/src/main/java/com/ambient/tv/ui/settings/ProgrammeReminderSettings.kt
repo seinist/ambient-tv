@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.settings
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.Text
@@ -51,7 +53,7 @@ internal fun ProgrammeReminderSettings(youtube: Boolean) {
     else if (manage) AppDialog(
         title = stringResource(R.string.programme_reminder_manage),
         onDismiss = { manage = false },
-        footer = { TvActionButton(stringResource(R.string.common_back), { manage = false }) },
+        footer = { TvActionButton(stringResource(R.string.common_back), { manage = false }, modifier = Modifier.dialogFooterStart()) },
     ) {
         val sorted = reminders.sortedBy { it.startEpochSeconds }
         if (sorted.isEmpty()) Text(stringResource(R.string.programme_reminder_empty))

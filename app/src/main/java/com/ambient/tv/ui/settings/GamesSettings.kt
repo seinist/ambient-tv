@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -506,7 +507,7 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     confirmBuildbot = null
                     download(core, GameCoreSource.BUILDBOT)
                 })
-                TvActionButton(stringResource(R.string.back), onClick = { confirmBuildbot = null }, modifier = Modifier.initialDialogFocus())
+                TvActionButton(stringResource(R.string.back), onClick = { confirmBuildbot = null }, modifier = (Modifier.initialDialogFocus()).dialogFooterStart())
             },
         )
     }
@@ -764,7 +765,7 @@ private fun GamesCoreBuildsDialog(
         title = if (current == null) core.name else core.name + " · " + coreBuildLabel(current),
         onDismiss = { if (selected != null) selected = null else onDismiss() },
         footer = {
-            TvActionButton(stringResource(R.string.back), onClick = { if (selected != null) selected = null else onDismiss() })
+            TvActionButton(stringResource(R.string.back), onClick = { if (selected != null) selected = null else onDismiss() }, modifier = Modifier.dialogFooterStart())
         },
     ) {
         if (current == null) {

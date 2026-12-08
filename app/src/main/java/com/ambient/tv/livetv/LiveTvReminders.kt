@@ -1,6 +1,8 @@
 package com.ambient.tv.livetv
 
 import android.app.AlarmManager
+import androidx.compose.ui.Modifier
+import com.ambient.tv.ui.common.dialogFooterStart
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -490,7 +492,7 @@ fun LiveTvReminderPromptDialog(launchBlocked: Boolean = false) {
                 TvActionButton(stringResource(R.string.programme_reminder_snooze), { closeSelection(); store.snooze(reminder.id) })
             }
             TvActionButton(stringResource(R.string.reminder_remove), { closeSelection(); store.remove(reminder.id) })
-            if (!reminder.due) TvActionButton(stringResource(R.string.common_back), closeSelection)
+            if (!reminder.due) TvActionButton(stringResource(R.string.common_back), closeSelection, modifier = Modifier.dialogFooterStart())
         },
     ) {
         if (reminder.youtube && reminder.due) Text(stringResource(

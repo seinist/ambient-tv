@@ -115,7 +115,7 @@ fun AppDialog(
     onDismissRequest: () -> Unit = onDismiss,
     header: @Composable ColumnScope.() -> Unit = {},
     footer: @Composable RowScope.() -> Unit = {
-        TvActionButton(text = stringResource(R.string.back), onClick = onDismiss)
+        TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
     },
     /** A nested settings page changes its content and scroll, not the native dialog window. */
     contentPageKey: Any? = null,
@@ -355,42 +355,61 @@ internal fun Modifier.horizontalFocusBleed(bleed: Dp): Modifier = if (bleed <= 0
         layout(width, placeable.height) { placeable.place(-extra, 0) }
     })
 
+/** Marks a footer control that sits on the left: Back. See [DialogFooterRow]. */
+private object DialogFooterStartData
+
+/** Puts this footer control on the left side of a dialog footer (Back); everything else sits right. */
+fun Modifier.dialogFooterStart(): Modifier = this.then(object : androidx.compose.ui.layout.ParentDataModifier {
+    override fun androidx.compose.ui.unit.Density.modifyParentData(parentData: Any?): Any = DialogFooterStartData
+})
+
 /**
- * The one footer layout of every dialog. TV and tablet: right-aligned, main action first, Back or
- * Cancel last (rightmost). Phone: the full width, two controls share one row equally, three or
- * more stack in a column (main action on top, Back at the bottom).
+ * The one footer layout of every dialog. Back ([dialogFooterStart]) sits on the left; Next,
+ * Save, Close, Cancel and every other action sit on the right, main action first. Phones use the
+ * full width: two controls share one row equally (Back on the left), three or more stack (main
+ * action on top, Back at the bottom). The composition order, and so the focus order, is unchanged:
+ * Back stays the last button, only its place moves.
  */
 @Composable
 internal fun DialogFooterRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    if (!com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
-        androidx.compose.foundation.layout.Row(
-            modifier,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) { content() }
-        return
-    }
+    val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     // The footer lambdas are RowScope lambdas: a plain Row hands its scope to the custom layout.
-    androidx.compose.foundation.layout.Row(modifier) {
+    androidx.compose.foundation.layout.Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     val scope = this
     androidx.compose.ui.layout.Layout({ scope.content() }, Modifier.fillMaxWidth()) { measurables, constraints ->
-        val gap = 10.dp.roundToPx()
         val width = constraints.maxWidth
-        val placeables = if (measurables.size <= 2) {
-            val each = ((width - gap * (measurables.size - 1).coerceAtLeast(0)) / measurables.size.coerceAtLeast(1)).coerceAtLeast(0)
-            measurables.map { it.measure(constraints.copy(minWidth = each, maxWidth = each, minHeight = 0)) }
+        val start = measurables.map { it.parentData === DialogFooterStartData }
+        if (!handheld) {
+            val gap = 8.dp.roundToPx()
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val placeables = measurables.map { it.measure(loose) }
+            val height = placeables.maxOfOrNull { it.height } ?: 0
+            layout(width, height) {
+                var left = 0
+                placeables.forEachIndexed { i, p -> if (start[i]) { p.place(left, (height - p.height) / 2); left += p.width + gap } }
+                val endPlaceables = placeables.filterIndexed { i, _ -> !start[i] }
+                val endWidth = endPlaceables.sumOf { it.width } + gap * (endPlaceables.size - 1).coerceAtLeast(0)
+                var x = width - endWidth
+                placeables.forEachIndexed { i, p -> if (!start[i]) { p.place(x, (height - p.height) / 2); x += p.width + gap } }
+            }
         } else {
-            measurables.map { it.measure(constraints.copy(minWidth = width, maxWidth = width, minHeight = 0)) }
-        }
-        val stacked = placeables.size > 2
-        val height = if (stacked) placeables.sumOf { it.height } + gap * (placeables.size - 1).coerceAtLeast(0)
-            else placeables.maxOfOrNull { it.height } ?: 0
-        layout(width, height) {
-            var x = 0
-            var y = 0
-            placeables.forEach { placeable ->
-                if (stacked) { placeable.place(0, y); y += placeable.height + gap }
-                else { placeable.place(x, (height - placeable.height) / 2); x += placeable.width + gap }
+            val gap = 10.dp.roundToPx()
+            val count = measurables.size
+            val stacked = count > 2
+            val each = if (stacked) width else ((width - gap * (count - 1).coerceAtLeast(0)) / count.coerceAtLeast(1)).coerceAtLeast(0)
+            val placeables = measurables.map { it.measure(constraints.copy(minWidth = each, maxWidth = each, minHeight = 0)) }
+            val height = if (stacked) placeables.sumOf { it.height } + gap * (count - 1).coerceAtLeast(0)
+                else placeables.maxOfOrNull { it.height } ?: 0
+            layout(width, height) {
+                if (stacked) {
+                    var y = 0
+                    placeables.forEach { p -> p.place(0, y); y += p.height + gap }
+                } else {
+                    // Two in a row: Back on the left, the action on the right.
+                    val ordered = placeables.indices.sortedBy { if (start[it]) 0 else 1 }
+                    var x = 0
+                    ordered.forEach { i -> val p = placeables[i]; p.place(x, (height - p.height) / 2); x += p.width + gap }
+                }
             }
         }
     }

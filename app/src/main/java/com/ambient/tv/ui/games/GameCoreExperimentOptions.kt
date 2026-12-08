@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.games
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -132,7 +134,7 @@ private fun CoreSelector(
             else -> core.name + " · " + stringResource(source.titleRes())
         },
         onDismiss = ::back,
-        footer = { TvActionButton(stringResource(R.string.back), onClick = ::back) },
+        footer = { TvActionButton(stringResource(R.string.back), onClick = ::back, modifier = Modifier.dialogFooterStart()) },
     ) {
         when {
             core == null -> {

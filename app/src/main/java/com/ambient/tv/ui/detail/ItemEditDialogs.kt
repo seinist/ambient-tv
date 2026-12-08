@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.detail
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -364,7 +365,7 @@ private fun MatchPage(item: MediaItem, viewModel: ItemEditViewModel, onBack: () 
                     onClick = { viewModel.applyMatch(match) { success -> pending = null; onApplied(success) } },
                     loading = applying,
                 )
-                TvActionButton(text = stringResource(R.string.back), onClick = { pending = null }, enabled = !applying, modifier = Modifier.initialDialogFocus())
+                TvActionButton(text = stringResource(R.string.back), onClick = { pending = null }, enabled = !applying, modifier = (Modifier.initialDialogFocus()).dialogFooterStart())
             },
         )
     }
@@ -498,7 +499,7 @@ private fun FieldsPage(viewModel: ItemEditViewModel, onBack: () -> Unit, onAppli
                 enabled = current != null && draft != null && draft != current && draft[MetadataField.TITLE].isNotBlank(),
                 loading = applying,
             )
-            TvActionButton(text = stringResource(R.string.back), onClick = onBack, enabled = !applying)
+            TvActionButton(text = stringResource(R.string.back), onClick = onBack, enabled = !applying, modifier = Modifier.dialogFooterStart())
         },
     ) {
         val draft = edited

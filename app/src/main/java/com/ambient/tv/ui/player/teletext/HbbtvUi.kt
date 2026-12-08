@@ -3,6 +3,7 @@
 package com.ambient.tv.ui.player.teletext
 
 import com.ambient.tv.ui.display.findUiRenderWindow
+import com.ambient.tv.ui.common.dialogFooterStart
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -124,7 +125,7 @@ internal fun HbbtvHost(channelName: String?, channelKey: String) {
             hint = stringResource(R.string.player_hbbtv_consent),
             footer = {
                 TvActionButton(stringResource(R.string.player_hbbtv_open), { HbbtvUi.accept(context) }, selected = true)
-                TvActionButton(stringResource(R.string.back), HbbtvUi::close)
+                TvActionButton(stringResource(R.string.back), HbbtvUi::close, modifier = Modifier.dialogFooterStart())
             },
         )
     }

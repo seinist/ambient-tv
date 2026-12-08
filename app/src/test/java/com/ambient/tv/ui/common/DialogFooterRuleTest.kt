@@ -4,8 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * One footer rule for every dialog: the main action first, Back / Cancel / Close last (rightmost on
- * TV, at the bottom or right on phones). A confirmation that must start on Cancel keeps it on the
+ * One footer rule for every dialog: Back on the left, the main action first on the right, Cancel /
+ * Close last; Back stays the last button in code (focus order), only its place moves. A confirmation that must start on Cancel keeps it on the
  * right and takes the first focus with [initialDialogFocus].
  */
 class DialogFooterRuleTest {
@@ -28,6 +28,38 @@ class DialogFooterRuleTest {
             }
         }
         assertEquals("Footers with Back/Cancel not last", emptyList<String>(), offenders)
+    }
+
+    /** Back is always shown on the left of a dialog footer ([dialogFooterStart]); all else sits right. */
+    @Test
+    fun backSitsOnTheLeft() {
+        val root = listOf(java.io.File("src/main/java"), java.io.File("app/src/main/java")).first { it.isDirectory }
+        val back = Regex("""TvActionButton\(\s*(?:text\s*=\s*)?stringResource\(R\.string\.(?:back|common_back)\)""")
+        val offenders = mutableListOf<String>()
+        root.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+            val source = file.readText()
+            Regex("""\bfooter\s*=\s*\{""").findAll(source).forEach { match ->
+                val body = lambdaBody(source, match.range.last)
+                back.findAll(body).forEach { call ->
+                    val rest = body.substring(call.range.first).let { it.substring(0, callEnd(it)) }
+                    if ("dialogFooterStart" !in rest) {
+                        val line = source.substring(0, match.range.first).count { it == '\n' } + 1
+                        offenders += "${file.relativeTo(root).path}:$line"
+                    }
+                }
+            }
+        }
+        assertEquals("Back buttons not marked for the left side", emptyList<String>(), offenders)
+    }
+
+    /** Length of the call starting at the beginning of [text], up to its closing parenthesis. */
+    private fun callEnd(text: String): Int {
+        var depth = 0
+        text.forEachIndexed { i, c ->
+            if (c == '(') depth++
+            if (c == ')' && --depth == 0) return i + 1
+        }
+        return text.length
     }
 
     /** The text of the lambda whose opening brace is at [open]. */

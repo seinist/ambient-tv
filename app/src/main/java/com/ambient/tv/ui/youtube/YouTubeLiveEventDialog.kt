@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.youtube
 
 import androidx.compose.runtime.*
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -51,7 +52,7 @@ internal fun YouTubeLiveEventDialog(
                 TvActionButton(text = stringResource(R.string.youtube_live_check), onClick = onRetry)
                 // The remote's Back key closes the dialog; handhelds have no such key.
                 if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
-                    TvActionButton(text = stringResource(R.string.common_back), onClick = onBack)
+                    TvActionButton(text = stringResource(R.string.common_back), onClick = onBack, modifier = Modifier.dialogFooterStart())
                 }
             },
         ) {
