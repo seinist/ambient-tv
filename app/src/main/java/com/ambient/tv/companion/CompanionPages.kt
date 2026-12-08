@@ -137,18 +137,18 @@ internal fun CompanionPairingScreen(manager: CompanionManager) {
             }
             else -> {
                 Text(stringResource(R.string.companion_pairing_scan_title), style = MaterialTheme.typography.headlineSmall)
-                if (failed) Text(stringResource(R.string.companion_pairing_failed), color = MaterialTheme.colorScheme.error)
+                if (failed) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.companion_pairing_failed), com.ambient.tv.ui.common.StatusTone.ERROR)
                 if (!typeCode) {
                     // Keyed so a failed attempt gets a fresh scanner.
                     key(failed) { CompanionQrScanner(onDecoded = { text -> attempted = true; manager.pair(text) }, modifier = Modifier.fillMaxWidth()) }
-                    TextButton({ typeCode = true }) { Text(stringResource(R.string.companion_pairing_cant_scan)) }
+                    TvActionButton(stringResource(R.string.companion_pairing_cant_scan), { typeCode = true }, fillWidth = true)
                 } else {
                     if (found.isEmpty()) Text(stringResource(R.string.companion_pairing_no_tv_found))
                     found.forEach { tv -> CompanionPairWithCode(manager, tv, enabled = !state.busy) }
                     TvActionButton(stringResource(R.string.companion_search), manager::discover, loading = state.searching, fillWidth = true)
-                    TextButton({ typeCode = false }) { Text(stringResource(R.string.companion_scan_qr)) }
+                    TvActionButton(stringResource(R.string.companion_scan_qr), { typeCode = false }, fillWidth = true)
                 }
-                TextButton({ more = !more }) { Text(stringResource(R.string.companion_pairing_more)) }
+                TvActionButton(stringResource(R.string.companion_pairing_more), { more = !more }, selected = more, fillWidth = true)
                 if (more) {
                     TvTextField(invitation, { invitation = it.take(512) }, label = stringResource(R.string.companion_invitation), modifier = Modifier.fillMaxWidth())
                     TvActionButton(stringResource(R.string.companion_pair), { attempted = true; manager.pair(invitation) },

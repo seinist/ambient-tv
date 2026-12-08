@@ -406,11 +406,8 @@ private fun RemotePlayerControls(manager: CompanionManager, state: CompanionStat
                         modifier = Modifier.weight(1f).semantics { contentDescription = volumeLabel })
                 }
             }
-            TextButton(manager::showNowPlaying, Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Tune, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.remote_player_options))
-            }
+            com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.remote_player_options), manager::showNowPlaying,
+                icon = Icons.Default.Tune, fillWidth = true)
         }
     }
 }
