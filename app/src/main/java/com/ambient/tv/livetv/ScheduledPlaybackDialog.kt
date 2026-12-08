@@ -81,9 +81,8 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
                 if (scheduledPlaybackIdentity(context, plan.provider, plan.targetId) == plan.sourceIdentity &&
                     store.putPlan(candidate)) onClose() else error = true
             }, enabled = valid, selected = true)
-            TvActionButton(stringResource(R.string.common_back), onClick = onClose)
-        }) {
-        if (exists) DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // An existing plan's actions sit in the footer too: main action first, Back last.
+            if (exists) {
                 TvActionButton(stringResource(R.string.programme_reminder_play), onClick = {
                     val saved = store.find(entry.id)
                     if (saved != null && scheduledPlaybackIdentity(context, initial.provider, initial.targetId) == initial.sourceIdentity) {
@@ -91,7 +90,10 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
                     } else error = true
                 })
                 TvActionButton(stringResource(R.string.reminder_remove), onClick = { store.remove(entry.id); onClose() })
-        }
+            }
+            TvActionButton(stringResource(R.string.common_back), onClick = onClose)
+        }) {
+        com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.schedule_section_when))
         Text(time.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
             .withLocale(Locale.getDefault())))
         DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -113,6 +115,7 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
         TvActionButton(stringResource(R.string.detail_more_actions), onClick = { showOptions = !showOptions },
             selected = showOptions)
         if (showOptions) {
+            com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.schedule_section_then))
             TvSettingRow(title = stringResource(R.string.programme_reminder_auto_play), checked = plan.automatic,
                 onCheckedChange = { plan = plan.copy(automatic = it) })
             if (!plan.automatic) ScheduleAdjust(stringResource(R.string.reminder_lead_title),
@@ -129,11 +132,12 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
                 { plan = plan.copy(durationMinutes = (plan.durationMinutes - 15).coerceAtLeast(15)) },
                 { plan = plan.copy(durationMinutes = (plan.durationMinutes + 15).coerceAtMost(1440)) })
         }
-        if (plan.durationMinutes > 0) Text(stringResource(R.string.schedule_end,
+        // States as status lines: the expected end, a clash, a past time, a failed save.
+        if (plan.durationMinutes > 0) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.schedule_end,
             time.plusMinutes(plan.durationMinutes.toLong()).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT))))
-        if (conflict) Text(stringResource(R.string.schedule_conflict))
-        if (!valid) Text(stringResource(R.string.schedule_future))
-        if (error) Text(stringResource(R.string.schedule_failed))
+        if (conflict) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.schedule_conflict), com.ambient.tv.ui.common.StatusTone.WARNING)
+        if (!valid) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.schedule_future), com.ambient.tv.ui.common.StatusTone.WARNING)
+        if (error) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.schedule_failed), com.ambient.tv.ui.common.StatusTone.ERROR)
     }
 }
 

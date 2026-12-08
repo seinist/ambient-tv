@@ -243,11 +243,13 @@ private fun EditOverview(item: MediaItem, support: MetadataEditSupport, onBack: 
             if (ArtworkKind.BACKDROP in support.artwork) add(Triple(R.string.item_edit_backdrop, Icons.Filled.Wallpaper, EditPage.Artwork(ArtworkKind.BACKDROP)))
             if (support.fields) add(Triple(R.string.item_edit_fields, Icons.Filled.Edit, EditPage.Fields))
         }
+        // Ordinary settings rows (icon, title, chevron), like every other list of choices.
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             actions.forEachIndexed { index, (label, icon, target) ->
-                DetailContextAction(
-                    text = stringResource(label),
+                com.ambient.tv.ui.common.SettingsNavigationRow(
+                    title = stringResource(label),
                     icon = icon,
+                    description = if (target == EditPage.Match) stringResource(R.string.item_edit_match_hint) else null,
                     onClick = { onOpen(target) },
                     modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
                 )
@@ -272,30 +274,20 @@ private fun VersionsPage(item: MediaItem, allowAll: Boolean, onBack: () -> Unit,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (allowAll) {
-                DetailContextAction(
-                    text = stringResource(R.string.item_edit_versions_all),
+                com.ambient.tv.ui.common.SettingsNavigationRow(
+                    title = stringResource(R.string.item_edit_versions_all),
                     icon = Icons.Filled.LibraryAddCheck,
                     onClick = { onPick(versions.map { it.ratingKey }) },
                     modifier = Modifier.focusRequester(firstFocus),
                 )
             }
             versions.forEachIndexed { index, version ->
-                EditChoiceSurface(
+                com.ambient.tv.ui.common.SettingsNavigationRow(
+                    title = version.fileName ?: stringResource(R.string.item_edit_version_n, index + 1),
+                    summary = version.details,
                     onClick = { onPick(listOf(version.ratingKey)) },
                     modifier = Modifier.fillMaxWidth().then(if (!allowAll && index == 0) Modifier.focusRequester(firstFocus) else Modifier),
-                ) { _ ->
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            version.fileName ?: stringResource(R.string.item_edit_version_n, index + 1),
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        version.details?.let {
-                            Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
+                )
             }
         }
     }
