@@ -141,8 +141,12 @@ internal fun mpvOverloadStep(
  * One lighter step of the MPV picture options after an overload, after sharpening (SVP comes later).
  * Super resolution, then the lavfi denoise/deblock filters, grain and a strong deband.
  * Null when nothing heavy is left; scalers have their own backoff.
+ *
+ * [lowEndGpu]: the stock deband is the last step. On a weak GPU it is the largest single pass
+ * (Mali-G57: about 8 ms of a 1080p frame, 28 ms for a 4K source), so a "reduce" that keeps it
+ * often cannot end the overload. Capable GPUs keep it, as before.
  */
-internal fun mpvImageOptionsAfterOverload(options: MpvImageOptions): MpvImageOptions? {
+internal fun mpvImageOptionsAfterOverload(options: MpvImageOptions, lowEndGpu: Boolean = false): MpvImageOptions? {
     val safe = options.normalized()
     return when {
         safe.superResolution -> safe.copy(superResolution = false)
@@ -150,6 +154,7 @@ internal fun mpvImageOptionsAfterOverload(options: MpvImageOptions): MpvImageOpt
         safe.deblock != "off" -> safe.copy(deblock = "off")
         safe.filmGrain != "off" -> safe.copy(filmGrain = "off")
         safe.deband == "strong" -> safe.copy(deband = MpvImageOptions().deband)
+        lowEndGpu && safe.deband != "off" -> safe.copy(deband = "off")
         else -> null
     }
 }
@@ -516,6 +521,10 @@ internal fun vlcRenderCheckSignature(
  * The controller uses this to restart its dropped-frame sample after a live
  * change. Include filter values, rather than only their labels: changing a
  * denoise preset or an SVP preset must receive a fresh measurement too.
+ *
+ * [lowEndGpu]: the stock deband, scalers and sigmoid count as processing too. They are real GPU
+ * work there; unwatched, a Mali-G57 dropped 42% of a 4K source's frames for minutes without
+ * the overload dialog. On capable GPUs an unmodified session stays unwatched, as before.
  */
 internal fun mpvRenderCheckSignature(
     shaderKeys: List<String>,
@@ -526,6 +535,7 @@ internal fun mpvRenderCheckSignature(
     options: MpvImageOptions,
     /** HDR passthrough on gpu-next: watched even without filters, the direct surface is the fallback. */
     hdrPassthrough: Boolean = false,
+    lowEndGpu: Boolean = false,
 ): String? = buildList {
     if (hdrPassthrough) add("hdr-gpu")
     shaderKeys.forEach { add("shader:$it") }
@@ -539,12 +549,12 @@ internal fun mpvRenderCheckSignature(
     // avoiding a watchdog for an otherwise unmodified Direct Play session.
     val safe = options.normalized()
     val defaults = MpvImageOptions()
-    if (safe.deband != defaults.deband) add("deband:${safe.deband}")
+    if (safe.deband != defaults.deband || lowEndGpu && safe.deband != "off") add("deband:${safe.deband}")
     if (safe.filmGrain != defaults.filmGrain) add("grain:${safe.filmGrain}")
-    if (safe.scaler != defaults.scaler) add("scale:${safe.scaler}")
-    if (safe.chromaScaler != defaults.chromaScaler) add("cscale:${safe.chromaScaler}")
-    if (safe.downscaler != defaults.downscaler) add("dscale:${safe.downscaler}")
-    if (safe.sigmoid != defaults.sigmoid) add("sigmoid:${safe.sigmoid}")
+    if (safe.scaler != defaults.scaler || lowEndGpu && safe.scaler != "bilinear") add("scale:${safe.scaler}")
+    if (safe.chromaScaler != defaults.chromaScaler || lowEndGpu && safe.chromaScaler != "bilinear") add("cscale:${safe.chromaScaler}")
+    if (safe.downscaler != defaults.downscaler || lowEndGpu && safe.downscaler != "bilinear") add("dscale:${safe.downscaler}")
+    if (safe.sigmoid != defaults.sigmoid || lowEndGpu && safe.sigmoid) add("sigmoid:${safe.sigmoid}")
     if (safe.antiring != defaults.antiring) add("antiring:${safe.antiring}")
     if (safe.toneMapping != defaults.toneMapping) add("tone-map:${safe.toneMapping}")
     if (safe.ditherDepth != defaults.ditherDepth) add("dither:${safe.ditherDepth}")

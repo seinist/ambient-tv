@@ -1865,6 +1865,7 @@ internal class MpvPlaybackEngine(
             explicitDeinterlaceFilter = explicitDeinterlaceFilter,
             options = effective,
             hdrPassthrough = hdrPassthroughActive,
+            lowEndGpu = performanceProfile(context).lowEndDevice,
         )
         // Any other filter state ends a "keep watching anyway" for the previous one.
         if (signature != overloadSuspendedSignature) overloadSuspendedSignature = null
@@ -2053,10 +2054,13 @@ internal class MpvPlaybackEngine(
             dropped, fps, bypass, nativeCostUs, sampleSeconds, qualityProbePending(), signature,
         )
         val reducedSharpening = mpvSharpeningAfterOverload(imageOptions.sharpening, loadedShaderKeys)
-        val lighterOptions = mpvImageOptionsAfterOverload(imageOptions)
+        val effective = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context),
+            svpAllowed(context), mpvCheapDefaults(context))
+        // Only a deband that actually runs is worth a "reduce" (cheap defaults may already skip it).
+        val lighterOptions = mpvImageOptionsAfterOverload(imageOptions,
+            lowEndGpu = performanceProfile(context).lowEndDevice && effective.deband != "off")
         val svpActive = "plex-svp" in activeCpuImageFilters
-        val svpQuality = svpActive && effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context),
-            svpAllowed(context), mpvCheapDefaults(context)).svpMode == "quality"
+        val svpQuality = svpActive && effective.svpMode == "quality"
         raiseRenderOverload(com.ambient.tv.ui.player.frameDropPercent(dropped, fps * sampleSeconds),
             when (mpvOverloadStep(svpActive, svpQuality, reducedSharpening != null, lighterOptions != null, hdrPassthroughActive)) {
                 MpvOverloadStep.SVP -> ({ reduceSvpAfterOverload() })

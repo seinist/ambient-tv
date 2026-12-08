@@ -324,6 +324,22 @@ class ImageProcessingPolicyTest {
         assertNotEquals(base, shader)
     }
 
+    @Test fun lowEndGpuWatchesTheStockGpuProcessing() {
+        fun sig(options: MpvImageOptions, lowEnd: Boolean) =
+            mpvRenderCheckSignature(emptyList(), emptyMap(), false, false, null, options, lowEndGpu = lowEnd)
+        // Capable GPUs: an unmodified session stays unwatched.
+        assertNull(sig(MpvImageOptions(), lowEnd = false))
+        // Low-end GPUs: the stock deband, Lanczos/Mitchell and sigmoid are watched.
+        val stock = sig(MpvImageOptions(), lowEnd = true)!!
+        assertTrue("deband:medium" in stock && "scale:lanczos" in stock && "dscale:mitchell" in stock && "sigmoid:true" in stock)
+        // Nothing on the GPU beyond a plain draw: still unwatched there too.
+        val plain = MpvImageOptions(scaler = "bilinear", chromaScaler = "bilinear", downscaler = "bilinear", deband = "off", sigmoid = false)
+        assertEquals(sig(plain, lowEnd = false), sig(plain, lowEnd = true))
+        // A changed option keeps its own entry either way.
+        assertEquals(sig(MpvImageOptions(deband = "strong"), false)!!.split("|").filter { it.startsWith("deband") },
+            sig(MpvImageOptions(deband = "strong"), true)!!.split("|").filter { it.startsWith("deband") })
+    }
+
     @Test fun vlcWatchdogUsesOnlyActiveSoftwareVideoProcessing() {
         assertNull(vlcRenderCheckSignature(VlcImageOptions(), "off", "auto"))
         assertNotNull(vlcRenderCheckSignature(VlcImageOptions(softwareProcessing = true, denoise = "medium"), "off", "auto"))
