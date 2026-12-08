@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="source_wake_title">Waking %1$s</string>
+    <string name="source_wake_body">This view loads by itself as soon as the server answers.</string>
+    <string name="source_wake_body_remaining">At most %1$d s left. This view loads by itself as soon as the server answers.</string>
+    <string name="source_wake_body_attempt">Attempt %1$d of %2$d · at most %3$d s left. This view loads by itself as soon as the server answers.</string>
+    <string name="source_wake_starting_title">%1$s is starting</string>
+    <string name="source_wake_starting_body">The server is awake. This view loads by itself in a moment.</string>
+    <string name="source_wake_header">%1$s · waking</string>
+    <string name="source_wake_header_remaining">%1$s · waking (%2$d s left)</string>
+    <string name="source_wake_header_starting">%1$s · starting</string>
+</resources>

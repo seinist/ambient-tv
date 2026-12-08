@@ -87,13 +87,16 @@ fun rememberOfflineMarkers(failedLiveSources: Set<String> = emptySet()): com.amb
 
 /** Page-header text for [com.ambient.tv.ui.common.LocalPageOfflineStatus]; null when nothing is offline. */
 @Composable
-fun offlineSourcesStatus(sources: List<String>): String? {
+fun offlineSourcesStatus(sources: List<String>): com.ambient.tv.ui.common.PageSourceStatus? {
+    // Always composed (also for an empty list) so the wake state keeps its place in composition.
+    val wake = com.ambient.tv.ui.common.rememberSourceWakeStatus(sources)
     if (sources.isEmpty()) return null
     // map is inline, so the composable systemName() may run in it (joinToString's transform may not).
     val names = sources.distinct().map { source ->
         MediaSystem.fromKey(source)?.let { systemName(it) } ?: source
     }.joinToString(", ")
-    return com.ambient.tv.ui.common.offlineTitle(names)
+    return if (wake != null) com.ambient.tv.ui.common.PageSourceStatus(com.ambient.tv.ui.common.sourceWakeHeader(names, wake), waking = true)
+        else com.ambient.tv.ui.common.PageSourceStatus(com.ambient.tv.ui.common.offlineTitle(names))
 }
 
 @Composable
@@ -128,14 +131,18 @@ fun OfflineSystemPage(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             media?.let { SystemLogo(it, size = 48.dp) }
+            // While its server wakes (or the service starts) the page says so instead of "offline".
+            val wake = com.ambient.tv.ui.common.rememberSourceWakeStatus(listOf(system))
+            val cancelWake = wake != null && !wake.starting
+            val panel: com.ambient.tv.notifications.NetworkPanelViewModel? = if (cancelWake) hiltViewModel() else null
             Text(
-                stringResource(R.string.offline_library_title, name),
+                wake?.let { com.ambient.tv.ui.common.sourceWakeTitle(it) } ?: stringResource(R.string.offline_library_title, name),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
             Text(
-                stringResource(R.string.offline_browse_no_cache_body),
+                wake?.let { com.ambient.tv.ui.common.sourceWakeBody(it) } ?: stringResource(R.string.offline_browse_no_cache_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -145,9 +152,9 @@ fun OfflineSystemPage(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TvActionButton(
-                    text = offlineActionLabel(state),
-                    onClick = onReconnect,
-                    loading = state.retrying,
+                    text = if (cancelWake) stringResource(R.string.home_cancel_wake) else offlineActionLabel(state),
+                    onClick = { if (cancelWake && wake != null && panel != null) panel.cancel(wake.server) else onReconnect() },
+                    loading = state.retrying && !cancelWake,
                     modifier = Modifier
                         .focusRequester(reconnectFocus)
                         .browseFocusTarget("offline:" + system + ":reconnect", content = false)

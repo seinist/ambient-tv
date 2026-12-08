@@ -1,0 +1,4 @@
+com.ambient.tv.ui.common.SourceWakeStatusTest
+com.ambient.tv.ui.common.*
+com.ambient.tv.ui.home.*
+com.ambient.tv.notifications.*

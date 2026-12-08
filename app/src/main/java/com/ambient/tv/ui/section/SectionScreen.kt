@@ -558,11 +558,11 @@ internal fun SectionContent(
                                     SectionPage.COLLECTIONS -> state.collections.isNotEmpty()
                                 }
                                 if (contentUnconfirmed && !hasContent && state.libraryFilters.isDefault) {
-                                    com.ambient.tv.ui.common.BrowseStatusPanel(
+                                    com.ambient.tv.ui.common.OfflineBrowsePanel(
+                                        systems = listOf(source),
                                         title = stringResource(R.string.offline_browse_section_unavailable),
                                         body = stringResource(R.string.offline_browse_section_unavailable_body),
                                         actionLabel = stringResource(R.string.home_retry), onAction = onRetrySource,
-                                        kind = com.ambient.tv.ui.common.BrowseStatusKind.INFO,
                                     )
                                 } else when (state.page) {
                                 SectionPage.RECOMMENDATIONS -> RecommendationsPage(

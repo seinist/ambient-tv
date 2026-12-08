@@ -91,7 +91,10 @@ fun MoonlightLibraryScreen(
     }
     val sectionHosts = state.hosts.filter { !section.startsWith("host:") || "host:" + it.id == section }
     val offline = sectionHosts.filter { it.id in state.pairedHosts && it.id !in state.onlineHosts && (it.id in state.offlineHosts || state.errors[it.id] == "offline") }
-    val offlineStatus = offlineSourcesStatusForMoonlight(offline.map { it.name.ifBlank { it.host } })
+    val offlineStatus = offline.takeIf { it.isNotEmpty() }?.let { hosts ->
+        com.ambient.tv.ui.common.pageSourceStatus(hosts.joinToString(", ") { it.name.ifBlank { it.host } },
+            hosts.map { "moonlight:" + it.id })
+    }
     val library = GameLibraryUiState(section = section, query = state.query, view = state.view,
         gridColumns = state.gridColumns, listRows = state.listRows, sortKey = state.sortKey,
         sortDescending = state.sortDescending, busy = state.loadingHosts.isNotEmpty(), ready = state.ready)
@@ -159,8 +162,6 @@ fun MoonlightLibraryScreen(
 }
 
 @Composable
-private fun offlineSourcesStatusForMoonlight(names: List<String>): String? =
-    names.takeIf { it.isNotEmpty() }?.let { offlineTitle(it.joinToString(", ")) }
 
 /** Refresh only while this navigation entry is actually resumed; cached data stays visible. */
 @Composable
