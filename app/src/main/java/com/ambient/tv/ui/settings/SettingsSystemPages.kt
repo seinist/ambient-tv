@@ -337,92 +337,97 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                 if (uiState.jellyfinConfigured) {
                     item { Text(stringResource(R.string.settings_jellyfin_configured, uiState.jellyfinUsername), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                item {
-                    SettingsSingleAction(
-                        text = stringResource(R.string.action_server_search),
-                        onClick = viewModel::discoverJellyfinServers,
-                        loading = uiState.isDiscoveringJellyfin,
-                    )
-                }
-                if (uiState.discoveredJellyfinServers.isNotEmpty()) {
-                    item { ConnectionListCaption(stringResource(R.string.settings_discovered_servers)) }
-                    itemsIndexed(uiState.discoveredJellyfinServers, key = { _, it -> "discovered-jellyfin-${it.serverId ?: "${it.host}:${it.port}"}" }) { index, server ->
-                        ServerSurface(
-                            title = server.name,
-                            subtitle = "${if (server.useHttps) "https" else "http"}://${server.host}:${server.port}${server.basePath}",
-                            onClick = { viewModel.selectDiscoveredJellyfinServer(server) },
-                            modifier = Modifier.fillMaxWidth().focusFirstDiscovered(index, "jellyfin", uiState, viewModel),
+                // Not signed in: one entry opens the stepped connect dialog. Signed in: the full form
+                // (address, discovery, sign-out, reconnect) as before.
+                item(key = "jellyfin-connect") { MediaServerConnectEntry("jellyfin", uiState, viewModel) }
+                if (uiState.jellyfinConfigured) {
+                    item {
+                        SettingsSingleAction(
+                            text = stringResource(R.string.action_server_search),
+                            onClick = viewModel::discoverJellyfinServers,
+                            loading = uiState.isDiscoveringJellyfin,
                         )
                     }
-                }
-                item(key = "jellyfin-known-server") { KnownServerPicker(currentHost = uiState.jellyfinHost) { viewModel.useKnownServer("jellyfin", it) } }
-                item {
-                    SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TvTextField(value = uiState.jellyfinHost, onValueChange = viewModel::onJellyfinHostChanged, label = stringResource(R.string.settings_host_label), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.jellyfinPort, onValueChange = viewModel::onJellyfinPortChanged, label = stringResource(R.string.settings_port_label), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.jellyfinBasePath, onValueChange = viewModel::onJellyfinBasePathChanged, label = stringResource(R.string.settings_jellyfin_base_path), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvSettingRow(stringResource(R.string.settings_jellyfin_https), stringResource(R.string.settings_jellyfin_https_hint), uiState.jellyfinUseHttps, viewModel::onJellyfinHttpsChanged)
-                            TvTextField(value = uiState.jellyfinUsername, onValueChange = viewModel::onJellyfinUsernameChanged, label = stringResource(R.string.settings_jellyfin_username), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.jellyfinPassword, onValueChange = viewModel::onJellyfinPasswordChanged, label = stringResource(R.string.settings_jellyfin_password), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+                    if (uiState.discoveredJellyfinServers.isNotEmpty()) {
+                        item { ConnectionListCaption(stringResource(R.string.settings_discovered_servers)) }
+                        itemsIndexed(uiState.discoveredJellyfinServers, key = { _, it -> "discovered-jellyfin-${it.serverId ?: "${it.host}:${it.port}"}" }) { index, server ->
+                            ServerSurface(
+                                title = server.name,
+                                subtitle = "${if (server.useHttps) "https" else "http"}://${server.host}:${server.port}${server.basePath}",
+                                onClick = { viewModel.selectDiscoveredJellyfinServer(server) },
+                                modifier = Modifier.fillMaxWidth().focusFirstDiscovered(index, "jellyfin", uiState, viewModel),
+                            )
                         }
                     }
-                }
-                item(key = "jellyfin-sign-in") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SettingsActionRow {
-                            TvActionButton(
-                                text = when {
-                                    uiState.jellyfinAuth.busy && uiState.jellyfinAuth.code == null -> stringResource(R.string.action_signing_in)
-                                    uiState.jellyfinConfigured -> stringResource(R.string.action_sign_out)
-                                    else -> stringResource(R.string.action_sign_in)
-                                },
-                                onClick = if (uiState.jellyfinConfigured) viewModel::signOutJellyfin else viewModel::signInJellyfin,
-                                enabled = uiState.jellyfinAuth.code == null,
-                                loading = uiState.jellyfinAuth.busy && uiState.jellyfinAuth.code == null,
-                            )
-                            if (!uiState.jellyfinConfigured) {
+                    item(key = "jellyfin-known-server") { KnownServerPicker(currentHost = uiState.jellyfinHost) { viewModel.useKnownServer("jellyfin", it) } }
+                    item {
+                        SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TvTextField(value = uiState.jellyfinHost, onValueChange = viewModel::onJellyfinHostChanged, label = stringResource(R.string.settings_host_label), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.jellyfinPort, onValueChange = viewModel::onJellyfinPortChanged, label = stringResource(R.string.settings_port_label), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.jellyfinBasePath, onValueChange = viewModel::onJellyfinBasePathChanged, label = stringResource(R.string.settings_jellyfin_base_path), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvSettingRow(stringResource(R.string.settings_jellyfin_https), stringResource(R.string.settings_jellyfin_https_hint), uiState.jellyfinUseHttps, viewModel::onJellyfinHttpsChanged)
+                                TvTextField(value = uiState.jellyfinUsername, onValueChange = viewModel::onJellyfinUsernameChanged, label = stringResource(R.string.settings_jellyfin_username), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.jellyfinPassword, onValueChange = viewModel::onJellyfinPasswordChanged, label = stringResource(R.string.settings_jellyfin_password), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                    item(key = "jellyfin-sign-in") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SettingsActionRow {
                                 TvActionButton(
-                                    text = if (uiState.jellyfinAuth.code != null) {
-                                        stringResource(R.string.settings_link_cancel)
-                                    } else {
-                                        stringResource(R.string.settings_jellyfin_quick_connect)
+                                    text = when {
+                                        uiState.jellyfinAuth.busy && uiState.jellyfinAuth.code == null -> stringResource(R.string.action_signing_in)
+                                        uiState.jellyfinConfigured -> stringResource(R.string.action_sign_out)
+                                        else -> stringResource(R.string.action_sign_in)
                                     },
-                                    onClick = if (uiState.jellyfinAuth.code != null) {
-                                        viewModel::cancelJellyfinQuickConnect
-                                    } else {
-                                        viewModel::startJellyfinQuickConnect
-                                    },
+                                    onClick = if (uiState.jellyfinConfigured) viewModel::signOutJellyfin else viewModel::signInJellyfin,
+                                    enabled = uiState.jellyfinAuth.code == null,
                                     loading = uiState.jellyfinAuth.busy && uiState.jellyfinAuth.code == null,
                                 )
-                            }
-                            TvActionButton(
-                                text = if (uiState.jellyfinAuth.testing) stringResource(R.string.settings_test_connection_progress) else stringResource(R.string.settings_reconnect_server),
-                                onClick = viewModel::testJellyfinConnection,
-                                enabled = uiState.jellyfinConfigured, loading = uiState.jellyfinAuth.testing,
-                            )
-                        }
-                        uiState.jellyfinAuth.code?.let { code ->
-                            AppDialog(
-                                onDismiss = viewModel::cancelJellyfinQuickConnect,
-                                title = stringResource(R.string.settings_jellyfin_quick_connect),
-                                footer = {
+                                if (!uiState.jellyfinConfigured) {
                                     TvActionButton(
-                                        text = stringResource(R.string.settings_link_cancel),
-                                        onClick = viewModel::cancelJellyfinQuickConnect,
-                                        modifier = Modifier.dialogFooterStart(),
+                                        text = if (uiState.jellyfinAuth.code != null) {
+                                            stringResource(R.string.settings_link_cancel)
+                                        } else {
+                                            stringResource(R.string.settings_jellyfin_quick_connect)
+                                        },
+                                        onClick = if (uiState.jellyfinAuth.code != null) {
+                                            viewModel::cancelJellyfinQuickConnect
+                                        } else {
+                                            viewModel::startJellyfinQuickConnect
+                                        },
+                                        loading = uiState.jellyfinAuth.busy && uiState.jellyfinAuth.code == null,
                                     )
-                                },
-                            ) {
-                                Text(
-                                    stringResource(R.string.settings_jellyfin_quick_connect_hint),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                }
+                                TvActionButton(
+                                    text = if (uiState.jellyfinAuth.testing) stringResource(R.string.settings_test_connection_progress) else stringResource(R.string.settings_reconnect_server),
+                                    onClick = viewModel::testJellyfinConnection,
+                                    enabled = uiState.jellyfinConfigured, loading = uiState.jellyfinAuth.testing,
                                 )
-                                Text(
-                                    code,
-                                    style = MaterialTheme.typography.displaySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                            }
+                            uiState.jellyfinAuth.code?.let { code ->
+                                AppDialog(
+                                    onDismiss = viewModel::cancelJellyfinQuickConnect,
+                                    title = stringResource(R.string.settings_jellyfin_quick_connect),
+                                    footer = {
+                                        TvActionButton(
+                                            text = stringResource(R.string.settings_link_cancel),
+                                            onClick = viewModel::cancelJellyfinQuickConnect,
+                                            modifier = Modifier.dialogFooterStart(),
+                                        )
+                                    },
+                                ) {
+                                    Text(
+                                        stringResource(R.string.settings_jellyfin_quick_connect_hint),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        code,
+                                        style = MaterialTheme.typography.displaySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         }
                     }
@@ -476,87 +481,92 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                 if (uiState.embyConfigured) {
                     item { Text(stringResource(R.string.settings_emby_configured, uiState.embyUsername), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                item {
-                    SettingsSingleAction(
-                        text = stringResource(R.string.action_server_search),
-                        onClick = viewModel::discoverEmbyServers,
-                        loading = uiState.isDiscoveringEmby,
-                    )
-                }
-                if (uiState.discoveredEmbyServers.isNotEmpty()) {
-                    item { ConnectionListCaption(stringResource(R.string.settings_discovered_servers)) }
-                    itemsIndexed(uiState.discoveredEmbyServers, key = { _, it -> "discovered-emby-${it.serverId ?: "${it.host}:${it.port}"}" }) { index, server ->
-                        ServerSurface(
-                            title = server.name,
-                            subtitle = "${if (server.useHttps) "https" else "http"}://${server.host}:${server.port}${server.basePath}",
-                            onClick = { viewModel.selectDiscoveredEmbyServer(server) },
-                            modifier = Modifier.fillMaxWidth().focusFirstDiscovered(index, "emby", uiState, viewModel),
+                // Not signed in: one entry opens the stepped connect dialog. Signed in: the full form
+                // (address, discovery, sign-out, reconnect) as before.
+                item(key = "emby-connect") { MediaServerConnectEntry("emby", uiState, viewModel) }
+                if (uiState.embyConfigured) {
+                    item {
+                        SettingsSingleAction(
+                            text = stringResource(R.string.action_server_search),
+                            onClick = viewModel::discoverEmbyServers,
+                            loading = uiState.isDiscoveringEmby,
                         )
                     }
-                }
-                item(key = "emby-known-server") { KnownServerPicker(currentHost = uiState.embyHost) { viewModel.useKnownServer("emby", it) } }
-                item {
-                    SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TvTextField(value = uiState.embyHost, onValueChange = viewModel::onEmbyHostChanged, label = stringResource(R.string.settings_host_label), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.embyPort, onValueChange = viewModel::onEmbyPortChanged, label = stringResource(R.string.settings_port_label), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.embyBasePath, onValueChange = viewModel::onEmbyBasePathChanged, label = stringResource(R.string.settings_emby_base_path), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvSettingRow(stringResource(R.string.settings_emby_https), stringResource(R.string.settings_emby_https_hint), uiState.embyUseHttps, viewModel::onEmbyHttpsChanged)
-                            TvTextField(value = uiState.embyUsername, onValueChange = viewModel::onEmbyUsernameChanged, label = stringResource(R.string.settings_emby_username), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.embyPassword, onValueChange = viewModel::onEmbyPasswordChanged, label = stringResource(R.string.settings_emby_password), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+                    if (uiState.discoveredEmbyServers.isNotEmpty()) {
+                        item { ConnectionListCaption(stringResource(R.string.settings_discovered_servers)) }
+                        itemsIndexed(uiState.discoveredEmbyServers, key = { _, it -> "discovered-emby-${it.serverId ?: "${it.host}:${it.port}"}" }) { index, server ->
+                            ServerSurface(
+                                title = server.name,
+                                subtitle = "${if (server.useHttps) "https" else "http"}://${server.host}:${server.port}${server.basePath}",
+                                onClick = { viewModel.selectDiscoveredEmbyServer(server) },
+                                modifier = Modifier.fillMaxWidth().focusFirstDiscovered(index, "emby", uiState, viewModel),
+                            )
                         }
                     }
-                }
-                item(key = "emby-sign-in") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SettingsActionRow {
-                            TvActionButton(
-                                text = when {
-                                    uiState.embyAuth.busy && uiState.embyAuth.code == null -> stringResource(R.string.action_signing_in)
-                                    uiState.embyConfigured -> stringResource(R.string.action_sign_out)
-                                    else -> stringResource(R.string.action_sign_in)
-                                },
-                                onClick = if (uiState.embyConfigured) viewModel::signOutEmby else viewModel::signInEmby,
-                                enabled = uiState.embyAuth.code == null,
-                                loading = uiState.embyAuth.busy && uiState.embyAuth.code == null,
-                            )
-                            if (!uiState.embyConfigured) {
+                    item(key = "emby-known-server") { KnownServerPicker(currentHost = uiState.embyHost) { viewModel.useKnownServer("emby", it) } }
+                    item {
+                        SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TvTextField(value = uiState.embyHost, onValueChange = viewModel::onEmbyHostChanged, label = stringResource(R.string.settings_host_label), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.embyPort, onValueChange = viewModel::onEmbyPortChanged, label = stringResource(R.string.settings_port_label), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.embyBasePath, onValueChange = viewModel::onEmbyBasePathChanged, label = stringResource(R.string.settings_emby_base_path), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvSettingRow(stringResource(R.string.settings_emby_https), stringResource(R.string.settings_emby_https_hint), uiState.embyUseHttps, viewModel::onEmbyHttpsChanged)
+                                TvTextField(value = uiState.embyUsername, onValueChange = viewModel::onEmbyUsernameChanged, label = stringResource(R.string.settings_emby_username), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.embyPassword, onValueChange = viewModel::onEmbyPasswordChanged, label = stringResource(R.string.settings_emby_password), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                    item(key = "emby-sign-in") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SettingsActionRow {
                                 TvActionButton(
-                                    text = if (uiState.embyAuth.code != null) {
-                                        stringResource(R.string.settings_link_cancel)
-                                    } else {
-                                        stringResource(R.string.settings_emby_connect_pin)
+                                    text = when {
+                                        uiState.embyAuth.busy && uiState.embyAuth.code == null -> stringResource(R.string.action_signing_in)
+                                        uiState.embyConfigured -> stringResource(R.string.action_sign_out)
+                                        else -> stringResource(R.string.action_sign_in)
                                     },
-                                    onClick = if (uiState.embyAuth.code != null) {
-                                        viewModel::cancelEmbyConnect
-                                    } else {
-                                        viewModel::startEmbyConnect
-                                    },
+                                    onClick = if (uiState.embyConfigured) viewModel::signOutEmby else viewModel::signInEmby,
+                                    enabled = uiState.embyAuth.code == null,
                                     loading = uiState.embyAuth.busy && uiState.embyAuth.code == null,
                                 )
-                            }
-                            TvActionButton(
-                                text = if (uiState.embyAuth.testing) stringResource(R.string.settings_test_connection_progress) else stringResource(R.string.settings_reconnect_server),
-                                onClick = viewModel::testEmbyConnection,
-                                enabled = uiState.embyConfigured,
-                                loading = uiState.embyAuth.testing,
-                            )
-                        }
-                        uiState.embyAuth.code?.let { code ->
-                            com.ambient.tv.ui.common.QrCodeDialog(
-                                title = stringResource(R.string.settings_emby_connect_pin),
-                                hint = stringResource(R.string.settings_emby_connect_pin_hint),
-                                payload = "https://emby.media/pin",
-                                code = code,
-                                onDismiss = viewModel::cancelEmbyConnect,
-                                footer = {
+                                if (!uiState.embyConfigured) {
                                     TvActionButton(
-                                        text = stringResource(R.string.settings_link_cancel),
-                                        onClick = viewModel::cancelEmbyConnect,
-                                        modifier = Modifier.dialogFooterStart(),
+                                        text = if (uiState.embyAuth.code != null) {
+                                            stringResource(R.string.settings_link_cancel)
+                                        } else {
+                                            stringResource(R.string.settings_emby_connect_pin)
+                                        },
+                                        onClick = if (uiState.embyAuth.code != null) {
+                                            viewModel::cancelEmbyConnect
+                                        } else {
+                                            viewModel::startEmbyConnect
+                                        },
+                                        loading = uiState.embyAuth.busy && uiState.embyAuth.code == null,
                                     )
-                                },
-                            )
+                                }
+                                TvActionButton(
+                                    text = if (uiState.embyAuth.testing) stringResource(R.string.settings_test_connection_progress) else stringResource(R.string.settings_reconnect_server),
+                                    onClick = viewModel::testEmbyConnection,
+                                    enabled = uiState.embyConfigured,
+                                    loading = uiState.embyAuth.testing,
+                                )
+                            }
+                            uiState.embyAuth.code?.let { code ->
+                                com.ambient.tv.ui.common.QrCodeDialog(
+                                    title = stringResource(R.string.settings_emby_connect_pin),
+                                    hint = stringResource(R.string.settings_emby_connect_pin_hint),
+                                    payload = "https://emby.media/pin",
+                                    code = code,
+                                    onDismiss = viewModel::cancelEmbyConnect,
+                                    footer = {
+                                        TvActionButton(
+                                            text = stringResource(R.string.settings_link_cancel),
+                                            onClick = viewModel::cancelEmbyConnect,
+                                            modifier = Modifier.dialogFooterStart(),
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -1536,7 +1546,7 @@ internal fun DiscoveredServerButton(server: DiscoveredPlexServer, onClick: () ->
 
 /** Moves DPAD focus onto the first result of a server search that just finished, once. */
 @Composable
-private fun Modifier.focusFirstDiscovered(index: Int, system: String, uiState: SettingsUiState, viewModel: SettingsViewModel): Modifier {
+internal fun Modifier.focusFirstDiscovered(index: Int, system: String, uiState: SettingsUiState, viewModel: SettingsViewModel): Modifier {
     if (index != 0) return this
     val requester = remember { FocusRequester() }
     val pending = uiState.discoveredFocusSystem == system

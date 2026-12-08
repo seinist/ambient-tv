@@ -25,4 +25,13 @@
     <string name="files_summary_off">Aus</string>
     <string name="files_summary_on">An</string>
     <string name="files_summary_wake_auto">An · automatisch wecken</string>
+    <string name="media_connect_title">%1$s verbinden</string>
+    <string name="media_step_server">Server</string>
+    <string name="media_step_login">Anmeldung</string>
+    <string name="media_step_done">Verbunden</string>
+    <string name="media_done">Fertig</string>
+    <string name="media_login_how">Wie möchtest du dich anmelden?</string>
+    <string name="media_login_password">Mit Benutzername und Passwort</string>
+    <string name="media_code_request">Code anfordern</string>
+    <string name="media_code_waiting">Warte auf Bestätigung …</string>
 </resources>
