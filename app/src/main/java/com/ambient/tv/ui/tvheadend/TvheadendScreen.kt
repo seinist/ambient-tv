@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.tvheadend
 
 import com.ambient.tv.ui.common.collectAsCurrentState
+import com.ambient.tv.ui.common.dialogFooterStart
 
 import com.ambient.tv.livetv.LiveTvArt
 import com.ambient.tv.livetv.asGuideThumbnail
@@ -1293,8 +1294,7 @@ private fun EventDialog(
             // The remote's Back key closes the dialog. Keep a button where there is no key
             // (handheld) or nothing else could take the focus.
             val nothingElseFocusable = !connectionRequired && !watchAvailable && !recordActionFocusable
-            if (handheld || nothingElseFocusable) TvActionButton(text = stringResource(R.string.back), onClick = onDismiss,
-                modifier = if (nothingElseFocusable) Modifier.focusRequester(initialFocus) else Modifier)
+            if (handheld || nothingElseFocusable) TvActionButton(text = stringResource(R.string.back), onClick = onDismiss,modifier = (if (nothingElseFocusable) Modifier.focusRequester(initialFocus) else Modifier).dialogFooterStart())
         },
     ) {
         if (connectionRequired) Text(stringResource(R.string.offline_browse_saved_body), style = MaterialTheme.typography.bodyMedium)
@@ -1370,8 +1370,7 @@ private fun RecordingDialog(
             // The remote's Back key closes the dialog; keep a button on handhelds or when
             // nothing else can take the focus.
             val backTakesFocus = !connectionRequired && !actionTakesFocus
-            if (LocalHandheldUi.current || backTakesFocus) TvActionButton(text = stringResource(R.string.back), onClick = onDismiss,
-                modifier = if (backTakesFocus) Modifier.focusRequester(initialFocus) else Modifier)
+            if (LocalHandheldUi.current || backTakesFocus) TvActionButton(text = stringResource(R.string.back), onClick = onDismiss,modifier = (if (backTakesFocus) Modifier.focusRequester(initialFocus) else Modifier).dialogFooterStart())
         },
     ) {
         if (connectionRequired) Text(stringResource(R.string.offline_browse_saved_body), style = MaterialTheme.typography.bodyMedium)

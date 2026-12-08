@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.files
 
 import com.ambient.tv.ui.common.collectAsCurrentState
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.common.initialDialogFocus
 import com.ambient.tv.ui.common.leftKeyAction
 import com.ambient.tv.ui.common.BrowseFocusKey
@@ -373,7 +374,7 @@ fun FilesScreen(onPlay: (String, Boolean) -> Unit, onBack: () -> Unit, contentAc
             captureInitialFocus = false,
             footer = {
                 TvActionButton(stringResource(R.string.files_remove_source), { deleteSource = null; viewModel.remove(source) })
-                TvActionButton(stringResource(R.string.files_cancel), { deleteSource = null }, modifier = Modifier.initialDialogFocus())
+                TvActionButton(stringResource(R.string.files_cancel), { deleteSource = null }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
             },
         )
     }

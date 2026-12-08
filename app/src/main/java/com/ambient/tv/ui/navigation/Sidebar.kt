@@ -3,6 +3,7 @@
 package com.ambient.tv.ui.navigation
 
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.ambient.tv.ui.common.dialogFooterStart
 import kotlinx.coroutines.flow.map
 import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.theme.menuFocusMotion
@@ -1034,7 +1035,7 @@ internal fun SidebarContent(
             hint = stringResource(R.string.settings_exit_app_confirm_hint),
             scrollable = false,
             footer = {
-                TvActionButton(text = stringResource(R.string.settings_link_cancel), onClick = close)
+                TvActionButton(text = stringResource(R.string.settings_link_cancel), onClick = close, modifier = Modifier.dialogFooterStart())
                 TvActionButton(
                     text = stringResource(R.string.settings_exit_app_action),
                     icon = Icons.Filled.PowerSettingsNew,

@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.Modifier
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
@@ -82,7 +84,7 @@ internal fun GameSelectionDialog(
             val hasActions = phase == GameSelectionPhase.OPTIONS || phase == GameSelectionPhase.WAKE ||
                 (phase == GameSelectionPhase.FAILED && state.failure != GameSelectionFailure.MISSING)
             if (com.ambient.tv.ui.mobile.LocalHandheldUi.current || !hasActions) {
-                TvActionButton(stringResource(R.string.back), onClick = onDismiss)
+                TvActionButton(stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
             }
         },
     )

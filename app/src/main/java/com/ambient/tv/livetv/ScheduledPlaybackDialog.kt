@@ -1,6 +1,8 @@
 package com.ambient.tv.livetv
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.Modifier
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.runtime.*
@@ -91,7 +93,7 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
                 })
                 TvActionButton(stringResource(R.string.reminder_remove), onClick = { store.remove(entry.id); onClose() })
             }
-            TvActionButton(stringResource(R.string.common_back), onClick = onClose)
+            TvActionButton(stringResource(R.string.common_back), onClick = onClose, modifier = Modifier.dialogFooterStart())
         }) {
         com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.schedule_section_when))
         Text(time.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)

@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.youtube
 
 import androidx.compose.foundation.layout.Box
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -97,7 +98,7 @@ internal fun YouTubeAccountButton(
                         onSignOut()
                     },
                 )
-                TvActionButton(text = stringResource(R.string.back), onClick = dismiss)
+                TvActionButton(text = stringResource(R.string.back), onClick = dismiss, modifier = Modifier.dialogFooterStart())
             },
         )
     }

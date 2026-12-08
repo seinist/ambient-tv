@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.dlna
 
 import com.ambient.tv.ui.common.collectAsCurrentState
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.common.initialDialogFocus
 import com.ambient.tv.ui.common.BrowseFocusContentIdentity
 import com.ambient.tv.ui.common.BrowseFocusInitialTarget
@@ -182,7 +183,7 @@ fun DlnaManageScreen(onOpen: (String) -> Unit, onBack: () -> Unit, viewModel: Dl
                     removeServer = null
                     viewModel.remove(server)
                 })
-                TvActionButton(stringResource(R.string.files_cancel), { removeServer = null }, modifier = Modifier.initialDialogFocus())
+                TvActionButton(stringResource(R.string.files_cancel), { removeServer = null }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
             },
         )
     }

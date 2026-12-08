@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -172,7 +173,7 @@ internal fun GamesSettingsScreen(
                         finally { storageBusy = false; storageRevision++ }
                     }
                 })
-                com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { storageAction = null }, modifier = Modifier.initialDialogFocus())
+                com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { storageAction = null }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
             },
         )
     }

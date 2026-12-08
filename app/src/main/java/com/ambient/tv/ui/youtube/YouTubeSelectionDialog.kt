@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.youtube
 
 import androidx.compose.runtime.Composable
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -37,7 +38,7 @@ fun YouTubeSelectionDialog(
                 modifier = Modifier.focusRequester(firstFocus),
             )
             TvActionButton(text = stringResource(R.string.media_selection_details), onClick = onDetails)
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss)
+            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
         },
     )
 }

@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.detail
 
 import com.ambient.tv.ui.common.collectAsCurrentState
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.theme.animatedFocusSurface
 import com.ambient.tv.ui.theme.screenGutter
 import com.ambient.tv.ui.mobile.DeviceActionRow
@@ -2018,8 +2019,7 @@ private fun DetailContextMenu(
         footer = {
             TvActionButton(
                 text = stringResource(R.string.back),
-                onClick = onDismiss,
-                modifier = if (busy || !capabilities.hasMenuActions) Modifier.focusRequester(firstFocus) else Modifier,
+                onClick = onDismiss,modifier = (if (busy || !capabilities.hasMenuActions) Modifier.focusRequester(firstFocus) else Modifier).dialogFooterStart(),
             )
         },
     ) {

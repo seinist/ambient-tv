@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.settings
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -66,7 +68,7 @@ internal fun LiveTvProfileDialog(
     AppDialog(onDismiss = onDismiss, title = stringResource(R.string.live_profiles_title),
         hint = stringResource(R.string.live_profiles_hint), fillHeight = true, maxWidth = 920.dp,
         footer = {
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss)
+            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
         SettingsSectionHeader(

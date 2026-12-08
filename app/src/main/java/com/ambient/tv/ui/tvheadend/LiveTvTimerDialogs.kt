@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.tvheadend
 
 import androidx.compose.foundation.layout.Arrangement
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
@@ -111,7 +112,7 @@ internal fun LiveTvTimerEditDialog(
                 enabled = !busy && !retrying,
                 modifier = Modifier.focusRequester(actionFocus),
             )
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss)
+            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
         if (connectionRequired) Text(stringResource(R.string.offline_browse_actions_unavailable),
@@ -195,7 +196,7 @@ internal fun LiveTvConfirmDialog(
                 loading = busy || retrying, enabled = !busy && !retrying,
                 modifier = Modifier.focusRequester(retryFocus))
             // Back first: an accidental double OK must not delete anything.
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.focusRequester(initialFocus))
+            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = (Modifier.focusRequester(initialFocus)).dialogFooterStart())
         },
     ) {
         if (connectionRequired) Text(stringResource(R.string.offline_browse_actions_unavailable),

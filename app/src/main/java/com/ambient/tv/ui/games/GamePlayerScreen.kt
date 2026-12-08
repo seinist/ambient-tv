@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.games
 
 import android.graphics.Bitmap
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.common.initialDialogFocus
 import com.ambient.tv.ui.performance.GameCorePerformanceOverlay
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
@@ -2065,7 +2066,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         focusContinueAfterReset = true
                         resetGame()
                     })
-                    com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { resetConfirmOpen = false }, modifier = Modifier.initialDialogFocus())
+                    com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { resetConfirmOpen = false }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
                 }, content = null,
             )
             if (removeCoreConfirmOpen) com.ambient.tv.ui.common.AppDialog(
@@ -2080,7 +2081,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         message = context.getString(R.string.game_message_core_removed)
                         closePanel()
                     })
-                    com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { removeCoreConfirmOpen = false }, modifier = Modifier.initialDialogFocus())
+                    com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { removeCoreConfirmOpen = false }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
                 }, content = null,
             )
             GameAchievementBanner(achievements.banner, Modifier.align(Alignment.TopCenter).padding(top = 32.dp))

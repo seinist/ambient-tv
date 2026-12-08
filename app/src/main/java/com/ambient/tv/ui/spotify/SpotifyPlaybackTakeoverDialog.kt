@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.spotify
 
 import androidx.compose.runtime.Composable
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,7 +73,7 @@ fun SpotifyPlaybackTakeoverDialog(
                 ),
                 onClick = onSwitchToSpotify,
             )
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss)
+            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
         Text(

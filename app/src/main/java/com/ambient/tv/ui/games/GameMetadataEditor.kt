@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.games
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -404,7 +405,7 @@ private fun GameMetadataFieldsDialog(
                         genres = genres.split(',').map(String::trim).filter(String::isNotBlank)).bounded()
                     onSave(edited, locks)
                 })
-            TvActionButton(stringResource(R.string.files_cancel), onClick = onBack)
+            TvActionButton(stringResource(R.string.files_cancel), onClick = onBack, modifier = Modifier.dialogFooterStart())
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

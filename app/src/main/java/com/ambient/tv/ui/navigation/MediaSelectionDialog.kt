@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.navigation
 
 import androidx.compose.foundation.border
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -88,7 +89,7 @@ fun MediaSelectionDialog(
                 TvActionButton(text = stringResource(R.string.detail_restart), onClick = onRestart)
             }
             TvActionButton(text = stringResource(R.string.media_selection_details), onClick = onDetails)
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss)
+            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(if (narrow) 12.dp else 26.dp), verticalAlignment = Alignment.Top) {

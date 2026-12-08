@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.games
 
 import androidx.compose.animation.AnimatedVisibility
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -314,12 +315,11 @@ internal fun GameStateActionsDialog(
                 // Main action first, Cancel on the right; deleting still starts on Cancel (cancelFocus).
                 GameStateDialogMode.RENAME -> {
                     TvActionButton(stringResource(R.string.files_save), onClick = { onRename(label) }, selected = true)
-                    TvActionButton(stringResource(R.string.files_cancel), onClick = { mode = GameStateDialogMode.ACTIONS })
+                    TvActionButton(stringResource(R.string.files_cancel), onClick = { mode = GameStateDialogMode.ACTIONS }, modifier = Modifier.dialogFooterStart())
                 }
                 GameStateDialogMode.DELETE -> {
                     TvActionButton(stringResource(R.string.saved_profiles_delete), onClick = onDelete)
-                    TvActionButton(stringResource(R.string.files_cancel), onClick = { mode = GameStateDialogMode.ACTIONS },
-                        modifier = Modifier.focusRequester(cancelFocus))
+                    TvActionButton(stringResource(R.string.files_cancel), onClick = { mode = GameStateDialogMode.ACTIONS }, modifier = Modifier.focusRequester(cancelFocus).dialogFooterStart())
                 }
             }
         },

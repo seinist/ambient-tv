@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.settings
 
 import com.ambient.tv.ui.theme.animatedFocusBorder
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.data.local.LanguagePreferences
 import com.ambient.tv.data.radio.radioLanguageDisplayName
@@ -281,6 +282,7 @@ fun SettingsScreen(
                 TvActionButton(
                     text = stringResource(R.string.settings_link_cancel),
                     onClick = viewModel::cancelAccountLinking,
+                    modifier = Modifier.dialogFooterStart(),
                 )
             },
         )
@@ -316,7 +318,7 @@ fun SettingsScreen(
             ),
             scrollable = false,
             captureInitialFocus = true,
-            footer = { TvActionButton(stringResource(R.string.player_cancel), viewModel::cancelPerformanceProbe) },
+            footer = { TvActionButton(stringResource(R.string.player_cancel), viewModel::cancelPerformanceProbe, modifier = Modifier.dialogFooterStart()) },
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(36.dp), strokeWidth = 3.dp)
@@ -1878,6 +1880,7 @@ fun SettingsScreen(
                 TvActionButton(
                     text = stringResource(R.string.settings_link_cancel),
                     onClick = { showExitConfirmation = false },
+                    modifier = Modifier.dialogFooterStart(),
                 )
                 TvActionButton(
                     text = stringResource(R.string.settings_exit_app_action),

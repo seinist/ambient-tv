@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.player
 
 import androidx.compose.foundation.layout.Arrangement
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -268,7 +269,7 @@ private fun OnlineSubtitleDialog(viewModel: OnlineSubtitlesViewModel, info: Subt
         title = stringResource(R.string.online_subtitles_title),
         hint = heading,
         fillHeight = true,
-        footer = { TvActionButton(stringResource(R.string.files_cancel), onDismiss) },
+        footer = { TvActionButton(stringResource(R.string.files_cancel), onDismiss, modifier = Modifier.dialogFooterStart()) },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             defaults.forEach { code ->
