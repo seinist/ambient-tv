@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.player.backend
 
+import com.ambient.tv.util.runBestEffort
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.MediaPlayer
 import java.util.concurrent.FutureTask
@@ -63,7 +64,7 @@ internal object VlcNativeRetirement {
         }.getOrDefault(emptyList())
         threads.forEach { timber.log.Timber.w(it) }
         // The optional log is usually off when this happens: keep the evidence regardless.
-        runCatching {
+        runBestEffort {
             com.ambient.tv.diagnostics.CrashReports.recordIncident("player_hang",
                 "VLC native $operation did not finish within $NATIVE_LIMIT_MS ms (${cause.javaClass.simpleName}: ${cause.message.orEmpty().take(200)})",
                 threads.joinToString("\n"))

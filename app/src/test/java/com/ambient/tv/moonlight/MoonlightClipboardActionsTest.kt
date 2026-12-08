@@ -24,7 +24,7 @@ class MoonlightClipboardActionsTest {
         runCurrent()
         assertTrue(current!!())
         actions.revoke()
-        assertFalse(current!!())
+        assertFalse(current())
         runCurrent()
         assertTrue(cancelled)
         assertFalse(finished)

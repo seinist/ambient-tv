@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.player.backend
 
+import com.ambient.tv.util.runBestEffort
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -144,7 +145,7 @@ internal fun armNativeRetirementDeadline(
         if (release.completeExceptionally(NativeOutputReleaseUncertain(
                 java.util.concurrent.TimeoutException("Native retirement exceeded ${limitMs}ms")))) {
             // Persist even with the optional log off: afterwards playback is blocked until restart.
-            runCatching {
+            runBestEffort {
                 com.ambient.tv.diagnostics.CrashReports.recordIncident("player_hang",
                     "Native player teardown did not finish within $limitMs ms", "")
             }
@@ -173,7 +174,7 @@ internal fun armRecoverableRetirementDeadline(
 ) {
     delay(limitMs) {
         if (gate.markOverdue(release)) {
-            runCatching {
+            runBestEffort {
                 com.ambient.tv.diagnostics.CrashReports.recordIncident("player_hang",
                     "Native player teardown did not finish within $limitMs ms", "")
             }

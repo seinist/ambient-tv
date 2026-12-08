@@ -253,8 +253,11 @@ private fun MediaServerConnectWizard(
                         val username = b.username
                         if (username != null) TvTextField(value = username, onValueChange = b.onUsername, label = stringResource(b.usernameLabel),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                        // TvTextField uses this mask to provide its TV password reveal control.
+                        @Suppress("DEPRECATION")
+                        val passwordMask = PasswordVisualTransformation()
                         TvTextField(value = b.secret, onValueChange = b.onSecret, label = stringResource(b.secretLabel),
-                            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            visualTransformation = passwordMask, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             modifier = Modifier.fillMaxWidth())
                     } else if (!b.codeActive) {
                         TvActionButton(stringResource(R.string.media_code_request), b.startCode, loading = b.codeBusy, fillWidth = true)

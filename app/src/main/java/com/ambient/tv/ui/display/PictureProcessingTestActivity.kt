@@ -19,6 +19,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import com.ambient.tv.R
+import com.ambient.tv.util.runBestEffort
 import timber.log.Timber
 import kotlin.random.Random
 
@@ -106,7 +107,7 @@ class PictureProcessingTestActivity : Activity(), SurfaceHolder.Callback {
         running = false
         writer?.let { thread ->
             thread.interrupt()
-            runCatching { thread.join(2_000) }
+            runBestEffort { thread.join(2_000) }
         }
         writer = null
     }
@@ -123,7 +124,7 @@ class PictureProcessingTestActivity : Activity(), SurfaceHolder.Callback {
         val format = if (yuv) ImageFormat.YUV_420_888 else PixelFormat.RGBA_8888
         var imageWriter: ImageWriter? = null
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) runBestEffort {
                 surface.setFrameRate(FRAME_RATE, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
             }
             imageWriter = ImageWriter.newInstance(surface, 3, format)
@@ -170,7 +171,7 @@ class PictureProcessingTestActivity : Activity(), SurfaceHolder.Callback {
                 main.post { if (!isFinishing) showLabel(message) }
             }
         } finally {
-            runCatching { imageWriter?.close() }
+            runBestEffort { imageWriter?.close() }
         }
     }
 

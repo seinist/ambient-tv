@@ -183,7 +183,7 @@ internal suspend fun waitForService(
 ): ServiceWaitResult {
     val bundled = machine != null && sessions != null
     // Another service or a button is already waking this machine: wait for it like the others.
-    val joinable = bundled && sessions!!.isWaking(machine!!)
+    val joinable = bundled && sessions.isWaking(machine)
     // "Home network only" is a guess from this device's routes; a machine that answered a probe
     // (e.g. through a VPN app) is reachable, so the service is asked after all (log 2026-12-04).
     if (unreachableFromHere && !canWake && !joinable &&
@@ -192,7 +192,7 @@ internal suspend fun waitForService(
     val hostWasOffline = hostHealth() == com.ambient.tv.connectivity.HostHealth.OFFLINE
     if (serviceReady()) return ServiceWaitResult(null, nowMs() + CONNECT_RETRY_GRACE_MS, waited = false)
     val machineUp = machineAwake()
-    if (!machineUp && !canWake && !(bundled && sessions!!.isWaking(machine!!)))
+    if (!machineUp && !canWake && !(bundled && sessions.isWaking(machine)))
         return ServiceWaitResult(ServerConnectionState.Offline, 0L, waited = false)
     // Only a machine this device can wake (MAC set) gets the wake countdown. Without a MAC
     // an awake machine is connected to at once; a slow service start is covered by the
@@ -201,7 +201,7 @@ internal suspend fun waitForService(
         (joinable || hostWasOffline || nowMs() - lastWakeAtMs() in 0 until RECENT_WAKE_MS)
     if (machineUp && !recentlyWoken) return ServiceWaitResult(null, nowMs() + CONNECT_RETRY_GRACE_MS, waited = false)
     if (bundled && !machineUp) return waitForBundledWake(
-        machine = machine!!, sessions = sessions!!, canWake = canWake, serviceReady = serviceReady,
+        machine = machine, sessions = sessions, canWake = canWake, serviceReady = serviceReady,
         machineAwake = machineAwake, send = send, retries = retries, windowMs = windowMs, pollMs = pollMs,
         setState = setState, nowMs = nowMs, onAnswered = onAnswered,
     )

@@ -3155,14 +3155,14 @@ class VlcPlaybackController(
                         retiringPlayer.vlcVout.removeCallback(surfaceCallback)
                     } else if (!retiringPlayer.isReleased) {
                         try { VlcNativeRetirement.stop(retiringPlayer, retiringLibVlc) }
-                        finally { retiringProxies.forEach { p -> runCatching { p.close() } } }
+                        finally { retiringProxies.forEach { p -> runBestEffort { p.close() } } }
                     }
                     if (!retiringPlayer.isReleased) VlcNativeRetirement.release(retiringPlayer, retiringLibVlc)
                     VlcNativeRetirement.releaseLibrary(retiringPlayer, retiringLibVlc) { libVlcRelease.releaseWhenIdle(retiringLibVlc) }
                 }
             }
             // Rebuild/in-flight paths stopped the player without the block above.
-            retiringProxies.forEach { p -> runCatching { p.close() } }
+            retiringProxies.forEach { p -> runBestEffort { p.close() } }
             closed.onSuccess {
                 retiringScenes.forEach { runBestEffort { it.cleanup() } }
                 audioRelease.complete(Unit)

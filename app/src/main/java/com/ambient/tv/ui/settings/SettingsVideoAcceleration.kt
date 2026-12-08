@@ -18,6 +18,7 @@ import com.ambient.tv.ui.player.ImageStatus
 import com.ambient.tv.ui.player.RuntimeCodecSupport
 import com.ambient.tv.ui.player.mpvDecoderLabel
 import com.ambient.tv.ui.player.backend.*
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.launch
 
 @Composable
@@ -262,7 +263,7 @@ private fun GpuOutputPreferenceSettings(backend: String, state: SettingsUiState,
         ImageHint(stringResource(R.string.settings_defaults_hint))
         val testContext = androidx.compose.ui.platform.LocalContext.current
         TvActionButton(stringResource(R.string.pq_test_open), {
-            runCatching {
+            runBestEffort {
                 testContext.startActivity(android.content.Intent(testContext,
                     com.ambient.tv.ui.display.PictureProcessingTestActivity::class.java)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))

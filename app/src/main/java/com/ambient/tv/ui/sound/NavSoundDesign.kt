@@ -253,7 +253,7 @@ internal object NavSoundRenderer {
         for (i in 0 until dryCount) {
             val ms = i * 1000.0 / RATE
             val value = main.sample(ms)
-            if (upper == null || second == null) {
+            if (upper == null) {
                 left[i] = value.toFloat()
                 side?.set(i, main.side.toFloat())
             } else {

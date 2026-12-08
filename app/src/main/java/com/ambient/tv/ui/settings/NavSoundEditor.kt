@@ -211,7 +211,6 @@ internal fun NavSoundEditor(
                         }
                     }
                 }
-                Unit
             }
             val general: @Composable ColumnScope.() -> Unit = {
                 SettingsSubheader(stringResource(R.string.settings_section_general_sound_general))

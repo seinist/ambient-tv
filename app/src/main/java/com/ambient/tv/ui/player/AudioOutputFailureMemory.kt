@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.player
 
 import android.content.Context
+import com.ambient.tv.util.runBestEffort
 
 /**
  * A bitstream that did not start on an output stays avoided on that output for this long. A TV
@@ -75,7 +76,7 @@ internal object AudioOutputFailureMemory {
         if (loaded) return
         synchronized(this) {
             if (loaded) return
-            runCatching { failures.restore(prefs(context).getString(KEY, null), System.currentTimeMillis()) }
+            runBestEffort { failures.restore(prefs(context).getString(KEY, null), System.currentTimeMillis()) }
             loaded = true
         }
     }
@@ -85,7 +86,7 @@ internal object AudioOutputFailureMemory {
         ensureLoaded(context)
         val now = System.currentTimeMillis()
         failures.record(audioOutputSignature(route), key, now)
-        runCatching { prefs(context).edit().putString(KEY, failures.encode(now)).apply() }
+        runBestEffort { prefs(context).edit().putString(KEY, failures.encode(now)).apply() }
     }
 
     fun failed(context: Context, route: AudioRouteCapabilities, codec: String?): Boolean {

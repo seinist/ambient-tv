@@ -125,7 +125,9 @@ private fun sortedGuideRows(rows: List<LiveTvChannel>, options: GuideOptions): L
             val locale = Locale.getDefault()
             // The bucket depends only on the name: compute it once per name, not per comparison.
             val letters = HashMap<String, Int>(rows.size)
-            for (row in rows) letters.getOrPut(row.name) { indexLetterOrder(guideIndexLetter(row.name, locale)) }
+            for (row in rows) {
+                val _ = letters.getOrPut(row.name) { indexLetterOrder(guideIndexLetter(row.name, locale)) }
+            }
             val letter: (LiveTvChannel) -> Int = { letters.getValue(it.name) }
             val primary = if (options.descending) {
                 compareByDescending<LiveTvChannel>(letter).thenByDescending(name)

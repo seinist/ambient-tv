@@ -153,7 +153,9 @@ fun sortLibraryItems(items: List<MediaItem>, sort: SectionSort, order: SectionSo
         // initials and Chinese readings do not follow code-point order of whole titles).
         SectionSort.TITLE -> {
             val buckets = HashMap<String, Int>(items.size)
-            for (item in items) buckets.getOrPut(item.title) { indexLetterOrder(libraryIndexLetter(item.title)) }
+            for (item in items) {
+                val _ = buckets.getOrPut(item.title) { indexLetterOrder(libraryIndexLetter(item.title)) }
+            }
             compareBy<MediaItem> { buckets.getValue(it.title) }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
         }
         SectionSort.YEAR -> compareBy<MediaItem> { it.year ?: Int.MIN_VALUE }
