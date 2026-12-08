@@ -34,4 +34,9 @@
     <string name="media_login_password">Mit Benutzername und Passwort</string>
     <string name="media_code_request">Code anfordern</string>
     <string name="media_code_waiting">Warte auf Bestätigung …</string>
+    <string name="media_login_plex_account">Mit Plex-Konto (Code oder QR)</string>
+    <string name="media_login_token">Mit Zugriffstoken</string>
+    <string name="media_connect_action">Verbinden</string>
+    <string name="media_plex_connected">Bei Plex angemeldet</string>
+    <string name="media_plex_address_optional">Ohne Adresse findet die Anmeldung mit dem Plex-Konto deine Server.</string>
 </resources>

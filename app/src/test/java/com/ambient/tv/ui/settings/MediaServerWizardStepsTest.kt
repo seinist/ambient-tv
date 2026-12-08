@@ -17,6 +17,13 @@ class MediaServerWizardStepsTest {
     }
 
     @Test
+    fun plexNeedsNoAddressForItsAccountAndNoTokenForAServer() {
+        assertTrue(mediaServerStepReady(MediaServerStep.SERVER, "", MediaServerLogin.CODE, "", hostRequired = false, credentialRequired = false))
+        assertFalse(mediaServerStepReady(MediaServerStep.LOGIN, "", MediaServerLogin.PASSWORD, "", hostRequired = false, credentialRequired = false))
+        assertTrue(mediaServerStepReady(MediaServerStep.LOGIN, "192.168.1.20", MediaServerLogin.PASSWORD, "", hostRequired = false, credentialRequired = false))
+    }
+
+    @Test
     fun aSignedInAccountMovesTheSignInStepToTheResult() {
         assertEquals(MediaServerStep.DONE, mediaServerStepAfterSignIn(MediaServerStep.LOGIN, configured = true))
         assertEquals(MediaServerStep.LOGIN, mediaServerStepAfterSignIn(MediaServerStep.LOGIN, configured = false))

@@ -157,77 +157,82 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         )
                     }
                 }
-                item {
-                    SettingsSingleAction(
-                        text = stringResource(R.string.action_server_search),
-                        onClick = viewModel::discoverServers,
-                        loading = uiState.isDiscoveringServers,
-                    )
-                }
-                if (uiState.discoveredServers.isNotEmpty()) {
-                    item { ConnectionListCaption(stringResource(R.string.settings_discovered_servers)) }
-                    itemsIndexed(uiState.discoveredServers, key = { _, it -> "${it.host}:${it.port}" }) { index, server ->
-                        DiscoveredServerButton(
-                            server = server,
-                            onClick = { viewModel.selectDiscoveredServer(server) },
-                            modifier = Modifier.focusFirstDiscovered(index, "plex", uiState, viewModel),
+                // Not signed in: one entry opens the stepped connect dialog. Signed in: the full form
+                // (address, discovery, sign-out) as before.
+                item(key = "plex-connect") { MediaServerConnectEntry("plex", uiState, viewModel) }
+                if (uiState.plexSignedIn || uiState.savedServers.isNotEmpty()) {
+                    item {
+                        SettingsSingleAction(
+                            text = stringResource(R.string.action_server_search),
+                            onClick = viewModel::discoverServers,
+                            loading = uiState.isDiscoveringServers,
                         )
                     }
-                }
-                item(key = "plex-known-server") { KnownServerPicker(currentHost = uiState.host) { viewModel.useKnownServer("plex", it) } }
-                item {
-                    SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TvTextField(value = uiState.host, onValueChange = viewModel::onHostChanged, label = stringResource(R.string.settings_host_label), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.port, onValueChange = viewModel::onPortChanged, label = stringResource(R.string.settings_port_label), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.token, onValueChange = viewModel::onTokenChanged, label = stringResource(R.string.settings_token_label), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                    if (uiState.discoveredServers.isNotEmpty()) {
+                        item { ConnectionListCaption(stringResource(R.string.settings_discovered_servers)) }
+                        itemsIndexed(uiState.discoveredServers, key = { _, it -> "${it.host}:${it.port}" }) { index, server ->
+                            DiscoveredServerButton(
+                                server = server,
+                                onClick = { viewModel.selectDiscoveredServer(server) },
+                                modifier = Modifier.focusFirstDiscovered(index, "plex", uiState, viewModel),
+                            )
                         }
                     }
-                }
-                item {
-                    SettingsGroup {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (uiState.isLinkingAccount) {
-                                Text(stringResource(R.string.settings_link_instructions))
-                                uiState.linkCode?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
-                                    ?: CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                                val qrUrl = uiState.linkQrUrl
-                                val linkCode = uiState.linkCode
-                                if (!qrUrl.isNullOrBlank() && !linkCode.isNullOrBlank()) {
-                                    var dismissedQr by remember(qrUrl) { mutableStateOf(false) }
-                                    if (!dismissedQr) {
-                                        com.ambient.tv.ui.common.QrCodeDialog(
-                                            title = stringResource(R.string.action_sign_in),
-                                            hint = stringResource(R.string.settings_link_instructions),
-                                            payload = qrUrl,
-                                            code = linkCode,
-                                            onDismiss = { dismissedQr = true },
-                                            footer = {
-                                                TvActionButton(
-                                                    text = stringResource(R.string.action_close),
-                                                    onClick = { dismissedQr = true },
-                                                )
-                                            },
-                                        )
+                    item(key = "plex-known-server") { KnownServerPicker(currentHost = uiState.host) { viewModel.useKnownServer("plex", it) } }
+                    item {
+                        SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TvTextField(value = uiState.host, onValueChange = viewModel::onHostChanged, label = stringResource(R.string.settings_host_label), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.port, onValueChange = viewModel::onPortChanged, label = stringResource(R.string.settings_port_label), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.token, onValueChange = viewModel::onTokenChanged, label = stringResource(R.string.settings_token_label), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                    item {
+                        SettingsGroup {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (uiState.isLinkingAccount) {
+                                    Text(stringResource(R.string.settings_link_instructions))
+                                    uiState.linkCode?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
+                                        ?: CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                    val qrUrl = uiState.linkQrUrl
+                                    val linkCode = uiState.linkCode
+                                    if (!qrUrl.isNullOrBlank() && !linkCode.isNullOrBlank()) {
+                                        var dismissedQr by remember(qrUrl) { mutableStateOf(false) }
+                                        if (!dismissedQr) {
+                                            com.ambient.tv.ui.common.QrCodeDialog(
+                                                title = stringResource(R.string.action_sign_in),
+                                                hint = stringResource(R.string.settings_link_instructions),
+                                                payload = qrUrl,
+                                                code = linkCode,
+                                                onDismiss = { dismissedQr = true },
+                                                footer = {
+                                                    TvActionButton(
+                                                        text = stringResource(R.string.action_close),
+                                                        onClick = { dismissedQr = true },
+                                                    )
+                                                },
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            // Keep this action in the same composition slot when linking starts or
-                            // stops. Replacing the entire subtree discarded DPAD focus.
-                            SettingsSingleAction(
-                                text = stringResource(
-                                    when {
-                                        uiState.isLinkingAccount -> R.string.settings_link_cancel
-                                        uiState.plexSignedIn -> R.string.action_sign_out
-                                        else -> R.string.action_sign_in
+                                // Keep this action in the same composition slot when linking starts or
+                                // stops. Replacing the entire subtree discarded DPAD focus.
+                                SettingsSingleAction(
+                                    text = stringResource(
+                                        when {
+                                            uiState.isLinkingAccount -> R.string.settings_link_cancel
+                                            uiState.plexSignedIn -> R.string.action_sign_out
+                                            else -> R.string.action_sign_in
+                                        },
+                                    ),
+                                    onClick = when {
+                                        uiState.isLinkingAccount -> viewModel::cancelAccountLinking
+                                        uiState.plexSignedIn -> viewModel::signOutPlex
+                                        else -> viewModel::startAccountLinking
                                     },
-                                ),
-                                onClick = when {
-                                    uiState.isLinkingAccount -> viewModel::cancelAccountLinking
-                                    uiState.plexSignedIn -> viewModel::signOutPlex
-                                    else -> viewModel::startAccountLinking
-                                },
-                            )
+                                )
+                            }
                         }
                     }
                 }
