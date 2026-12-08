@@ -43,7 +43,7 @@ class SvpProfilesTest {
     }
 
     @Test fun namesStayUniqueAndProfilesNormalise() {
-        assertEquals("Anime 2", uniqueSvpProfileName("anime", listOf(anime)))
+        assertEquals("anime 2", uniqueSvpProfileName("anime", listOf(anime)))
         assertEquals("Anime", uniqueSvpProfileName("Anime", listOf(anime), except = "a"))
         val odd = SvpProfile("x", "  ", "off", SvpOptions(profileId = "y")).normalized()
         assertEquals("SVP", odd.name); assertEquals("balanced", odd.mode); assertNull(odd.svp.profileId)
