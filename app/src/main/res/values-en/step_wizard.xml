@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wizard_step_of">Step %1$d of %2$d · %3$s</string>
+    <string name="wizard_next">Next</string>
+    <string name="wizard_change">Change</string>
+    <string name="sync_step_target">Target device</string>
+    <string name="sync_step_content">Content</string>
+    <string name="sync_step_accounts">Accounts &amp; security</string>
+    <string name="sync_step_review">Review &amp; transfer</string>
+    <string name="sync_summary_source">Source</string>
+    <string name="sync_summary_accounts">Accounts</string>
+    <string name="sync_summary_count">%1$d of %2$d</string>
+    <string name="sync_summary_included">Included</string>
+    <string name="sync_summary_not_included">Not included</string>
+    <string name="files_step_address">Type &amp; address</string>
+    <string name="files_step_login">Sign-in</string>
+    <string name="files_step_connection">Connection &amp; wake-up</string>
+    <string name="files_step_review">Review &amp; save</string>
+    <string name="files_step_address_needed">Enter the server name or IP address to continue.</string>
+    <string name="files_summary_connection">Connection</string>
+    <string name="files_summary_vpn">Via WireGuard</string>
+    <string name="files_summary_direct">Directly in the home network</string>
+    <string name="files_summary_password">password stored</string>
+    <string name="files_summary_key">SSH key</string>
+    <string name="files_summary_off">Off</string>
+    <string name="files_summary_on">On</string>
+    <string name="files_summary_wake_auto">On · wakes automatically</string>
+</resources>

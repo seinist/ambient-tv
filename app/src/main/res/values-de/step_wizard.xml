@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wizard_step_of">Schritt %1$d von %2$d · %3$s</string>
+    <string name="wizard_next">Weiter</string>
+    <string name="wizard_change">Ändern</string>
+    <string name="sync_step_target">Zielgerät</string>
+    <string name="sync_step_content">Inhalt</string>
+    <string name="sync_step_accounts">Konten &amp; Sicherheit</string>
+    <string name="sync_step_review">Prüfen &amp; Übertragen</string>
+    <string name="sync_summary_source">Quelle</string>
+    <string name="sync_summary_accounts">Konten</string>
+    <string name="sync_summary_count">%1$d von %2$d</string>
+    <string name="sync_summary_included">werden mitgesendet</string>
+    <string name="sync_summary_not_included">werden nicht mitgesendet</string>
+    <string name="files_step_address">Art &amp; Adresse</string>
+    <string name="files_step_login">Anmeldung</string>
+    <string name="files_step_connection">Verbindung &amp; Wecken</string>
+    <string name="files_step_review">Prüfen &amp; Speichern</string>
+    <string name="files_step_address_needed">Servernamen oder IP-Adresse eingeben, um fortzufahren.</string>
+    <string name="files_summary_connection">Verbindung</string>
+    <string name="files_summary_vpn">Über WireGuard</string>
+    <string name="files_summary_direct">Direkt im Heimnetz</string>
+    <string name="files_summary_password">Passwort gespeichert</string>
+    <string name="files_summary_key">SSH-Schlüssel</string>
+    <string name="files_summary_off">Aus</string>
+    <string name="files_summary_on">An</string>
+    <string name="files_summary_wake_auto">An · automatisch wecken</string>
+</resources>
