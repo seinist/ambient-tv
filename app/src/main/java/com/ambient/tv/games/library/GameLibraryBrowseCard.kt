@@ -8,6 +8,8 @@ interface LocalGameBrowseItem : GameBrowseItem {
     val metadataRegion: String?
     val coverPath: String?
     val backdropPath: String?
+    /** [com.ambient.tv.games.metadata.GameCategory] key; null until a genre is known. */
+    val metadataCategory: String? get() = null
 }
 
 /**
@@ -25,6 +27,7 @@ data class GameLibraryBrowseCard(
     override val backdropPath: String?,
     override val metadataRegion: String?,
     override val coverAspectRatio: Float,
+    override val metadataCategory: String? = null,
 ) : LocalGameBrowseItem {
     override val coverModel: Any? get() = coverPath?.let(::gameArtworkModel)
 }

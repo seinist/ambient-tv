@@ -27,6 +27,7 @@ import com.ambient.tv.games.metadata.GameMetadata
 import com.ambient.tv.games.metadata.GameNameDatabases
 import com.ambient.tv.games.metadata.GameMetadataProviderIds
 import com.ambient.tv.games.metadata.GameMetadataStorage
+import com.ambient.tv.games.metadata.gameCategoryKey
 import com.ambient.tv.games.metadata.GameMetadataTicket
 import com.ambient.tv.games.metadata.gameArtworkLock
 import com.ambient.tv.games.metadata.withArtwork
@@ -113,6 +114,7 @@ data class LibraryGame(
     val metadataPlatform: String? = null,
     /** Headerless catalog CRC, when it differs from the original ROM checksum. */
     val datCrc: String? = null,
+    override val metadataCategory: String? = null,
 ) : LocalGameBrowseItem {
     override val coverAspectRatio: Float get() = GameCoverFormats.aspectRatio(systemId, filename, metadataRegion, coverWidth, coverHeight, metadataPlatform)
     override val coverModel: Any? get() = coverPath?.let(::gameArtworkModel)
@@ -153,7 +155,15 @@ private val engineDatSystems = setOf("doom", "quake", "quake2")
 private fun datTitleTable(systemId: String): String =
     if (systemId in engineDatSystems) "game_dat_engine_names" else "game_dat_entries"
 
-private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, com.ambient.tv.data.local.AppStorage.database(context, "game_library.db"), null, 13) {
+private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, com.ambient.tv.data.local.AppStorage.database(context, "game_library.db"), null, 14) {
+    /** libretro metadata DATs (genre, developer, ...) by ROM checksum or catalog title. */
+    private fun createDatFacts(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS game_dat_facts (
+            system_id TEXT NOT NULL, crc32 TEXT NOT NULL, title TEXT,
+            genre TEXT, developer TEXT, publisher TEXT, franchise TEXT, users INTEGER, year INTEGER,
+            PRIMARY KEY(system_id,crc32))""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS game_dat_facts_title ON game_dat_facts(system_id,title)")
+    }
     private fun createEngineNames(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE IF NOT EXISTS game_dat_engine_names (
             system_id TEXT NOT NULL, crc32 TEXT NOT NULL, title TEXT NOT NULL, search_title TEXT NOT NULL,
@@ -182,6 +192,7 @@ private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, com.ambi
             system_id TEXT NOT NULL PRIMARY KEY, revision INTEGER NOT NULL, auto_blocked INTEGER NOT NULL DEFAULT 0)""")
         GameLibraryQueryIndex.create(db)
         GameMetadataStorage.create(db)
+        createDatFacts(db)
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
@@ -245,7 +256,20 @@ private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, com.ambi
         // v4 and older create the projection and membership indexes together above.
         // Existing projections may predate the lookup indexes even when their schema is current.
         if (oldVersion in 5..12) GameLibraryQueryIndex.createEntryLookupIndexes(db)
+        if (oldVersion < 14) {
+            createDatFacts(db)
+            // Older upgrades created both tables with the current columns above.
+            if (oldVersion >= 6 && !hasColumn(db, "game_metadata", "genres")) GameMetadataStorage.addGenresColumn(db)
+            if (oldVersion >= 5 && !hasColumn(db, "game_query", "metadata_category")) GameLibraryQueryIndex.addCategoryColumn(db)
+        }
     }
+
+    private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
+        db.rawQuery("PRAGMA table_info($table)", null).use { rows ->
+            var found = false
+            while (rows.moveToNext()) if (rows.getString(1) == column) found = true
+            found
+        }
 }
 
 @Singleton
@@ -585,6 +609,91 @@ class GameLibraryRepository @Inject constructor(
             }
         }
 
+    /** Field → column of [GameIndexDb]'s game_dat_facts. */
+    private val datFactColumns = mapOf("genre" to "genre", "developer" to "developer", "publisher" to "publisher",
+        "franchise" to "franchise", "users" to "users", "releaseyear" to "year")
+
+    /**
+     * libretro metadata DATs of one system ([files]: value key → staged DATs), replacing that
+     * system's facts. Library rows of the system are re-projected so their category follows.
+     */
+    suspend fun importDatFacts(systemId: String, files: Map<String, List<java.io.File>>): Int = scanLock.withLock {
+        require(GameSystems.byId(systemId) != null)
+        kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+            queryLock.withLock catalog@ {
+                val configuration = ensureQueryIndex()
+                val writable = db.writableDatabase
+                writable.beginTransaction()
+                try {
+                    writable.delete("game_dat_facts", "system_id=?", arrayOf(systemId))
+                    // Marks the system as checked even when upstream has no metadata DATs for it.
+                    writable.execSQL("INSERT INTO game_dat_facts(system_id,crc32) VALUES(?,'')", arrayOf(systemId))
+                    var count = 0
+                    for ((field, parts) in files) {
+                        val column = datFactColumns[field] ?: continue
+                        val insert = writable.compileStatement(
+                            "INSERT OR IGNORE INTO game_dat_facts(system_id,crc32,title) VALUES(?,?,?)")
+                        val update = writable.compileStatement(
+                            "UPDATE game_dat_facts SET $column=?,title=COALESCE(title,?) WHERE system_id=? AND crc32=?")
+                        try {
+                            for (file in parts) file.inputStream().use { input ->
+                                count += GameRomDatReader.parseFacts(input, field) { fact ->
+                                    val key = fact.crc32 ?: ("T:" + gameDatSearchKey(fact.title ?: return@parseFacts))
+                                    val value: Any = when (column) {
+                                        "users" -> fact.value.trim().toIntOrNull()?.takeIf { it in 1..64 } ?: return@parseFacts
+                                        "year" -> fact.value.trim().take(4).toIntOrNull()?.takeIf { it in 1950..2100 } ?: return@parseFacts
+                                        else -> fact.value.trim().take(160)
+                                    }
+                                    insert.clearBindings()
+                                    insert.bindString(1, systemId); insert.bindString(2, key)
+                                    if (fact.title == null) insert.bindNull(3) else insert.bindString(3, fact.title)
+                                    insert.executeInsert()
+                                    update.clearBindings()
+                                    if (value is Int) update.bindLong(1, value.toLong()) else update.bindString(1, value as String)
+                                    if (fact.title == null) update.bindNull(2) else update.bindString(2, fact.title)
+                                    update.bindString(3, systemId); update.bindString(4, key)
+                                    update.executeUpdateDelete()
+                                }
+                            }
+                        } finally { insert.close(); update.close() }
+                        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                    }
+                    val affected = writable.rawQuery("SELECT file_id FROM game_entries WHERE system_id=?",
+                        arrayOf(systemId)).use { rows -> buildSet { while (rows.moveToNext()) add(rows.getString(0)) } }
+                    refreshQueryFiles(affected, configuration)
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                    writable.setTransactionSuccessful()
+                    changed()
+                    count
+                } finally { writable.endTransaction() }
+            }
+        }
+    }
+
+    /** Systems whose metadata DATs were loaded (or found missing upstream). */
+    suspend fun datFactSystems(): Set<String> = withContext(Dispatchers.IO) {
+        db.readableDatabase.rawQuery("SELECT DISTINCT system_id FROM game_dat_facts", null).use { rows ->
+            buildSet { while (rows.moveToNext()) add(rows.getString(0)) }
+        }
+    }
+
+    /** Facts known for this ROM by checksum, else by its catalog title; null without any. */
+    suspend fun datFacts(fileId: String): GameDatFacts? = withContext(Dispatchers.IO) {
+        val columns = "f.genre,f.developer,f.publisher,f.franchise,f.users,f.year"
+        fun read(sql: String, args: Array<String>): GameDatFacts? = db.readableDatabase.rawQuery(sql, args).use { r ->
+            if (!r.moveToFirst()) null else GameDatFacts(r.getString(0), r.getString(1), r.getString(2), r.getString(3),
+                if (r.isNull(4)) null else r.getInt(4), if (r.isNull(5)) null else r.getInt(5))
+        }
+        read("""SELECT $columns FROM game_entries g JOIN game_dat_facts f ON f.system_id=g.system_id
+                AND f.crc32=COALESCE(g.archive_crc,g.dat_crc) WHERE g.file_id=? LIMIT 1""", arrayOf(fileId))
+            ?: read("""SELECT $columns FROM game_entries g JOIN game_dat_facts f ON f.system_id=g.system_id
+                AND f.title=g.verified_title WHERE g.file_id=? AND g.verified_title IS NOT NULL LIMIT 1""", arrayOf(fileId))
+            ?: db.readableDatabase.rawQuery("SELECT system_id,verified_title FROM game_entries WHERE file_id=? LIMIT 1",
+                arrayOf(fileId)).use { r -> if (r.moveToFirst() && !r.isNull(1)) r.getString(0) to r.getString(1) else null }
+                ?.let { (system, title) -> read("SELECT $columns FROM game_dat_facts f WHERE f.system_id=? AND f.crc32=?",
+                    arrayOf(system, "T:" + gameDatSearchKey(title))) }
+    }
+
     /** Names in each system's catalog (imported or loaded); systems without one are absent. */
     suspend fun datCatalogSizes(): Map<String, Int> = withContext(Dispatchers.IO) {
         db.readableDatabase.rawQuery("""SELECT system_id,COUNT(*) FROM game_dat_entries
@@ -603,6 +712,7 @@ class GameLibraryRepository @Inject constructor(
 
     suspend fun removeDat(systemId: String) {
         replaceDat(systemId, removing = true) { 0 }
+        withContext(Dispatchers.IO) { db.writableDatabase.delete("game_dat_facts", "system_id=?", arrayOf(systemId)) }
     }
 
     /** Folders holding games of [systemId]: the ones a new name catalog for it changes. */
@@ -878,7 +988,7 @@ class GameLibraryRepository @Inject constructor(
         coverWidth = if (rows.isNull(18)) null else rows.getInt(18),
         coverHeight = if (rows.isNull(19)) null else rows.getInt(19),
         metadataRegion = rows.getString(20), metadataPlatform = rows.getString(21),
-        datVersion = rows.getLong(22),
+        datVersion = rows.getLong(22), metadataCategory = rows.getString(23),
     )
 
     private fun readBrowseCard(rows: Cursor): GameLibraryBrowseCard {
@@ -893,6 +1003,7 @@ class GameLibraryRepository @Inject constructor(
             metadataYear = if (rows.isNull(5)) null else rows.getInt(5),
             coverPath = rows.getString(6), backdropPath = rows.getString(7), metadataRegion = region,
             coverAspectRatio = GameCoverFormats.aspectRatio(system, filename, region, width, height, rows.getString(11)),
+            metadataCategory = rows.getString(12),
         )
     }
 
@@ -907,6 +1018,7 @@ class GameLibraryRepository @Inject constructor(
             filename = filename, favorite = rows.getInt(4) == 1,
             metadataYear = if (rows.isNull(5)) null else rows.getInt(5), metadataRegion = region,
             coverAspectRatio = GameCoverFormats.aspectRatio(system, filename, region, width, height, rows.getString(9)),
+            metadataCategory = rows.getString(10),
         )
     }
 
@@ -1866,7 +1978,11 @@ class GameLibraryRepository @Inject constructor(
         db.readableDatabase.rawQuery("""SELECT g.folder_id,g.file_id,g.source_id,g.path,g.filename,g.system_id,
             g.internal_title,g.file_size,g.modified,g.favorite,g.last_played,g.manual_title,g.verified_title,
             g.probe_version,g.dat_version,g.archive_crc,g.dat_checked,m.title,m.year,c.path,COALESCE(b.path,t.path),
-            c.image_width,c.image_height,m.region,m.platform,g.dat_crc
+            c.image_width,c.image_height,m.region,m.platform,g.dat_crc,m.genres,
+            COALESCE((SELECT f.genre FROM game_dat_facts f WHERE f.system_id=g.system_id
+                    AND f.crc32=COALESCE(g.archive_crc,g.dat_crc) AND f.genre IS NOT NULL),
+                (SELECT f.genre FROM game_dat_facts f WHERE f.system_id=g.system_id AND g.verified_title IS NOT NULL
+                    AND f.title=g.verified_title AND f.genre IS NOT NULL LIMIT 1))
             FROM game_entries g LEFT JOIN game_metadata m ON m.file_id=g.file_id
             LEFT JOIN game_artwork c ON c.file_id=g.file_id AND c.kind='cover'
             LEFT JOIN game_artwork b ON b.file_id=g.file_id AND b.kind='backdrop'
@@ -1901,6 +2017,7 @@ class GameLibraryRepository @Inject constructor(
                     coverHeight = if (cursor.isNull(22)) null else cursor.getInt(22),
                     metadataRegion = cursor.getString(23), metadataPlatform = cursor.getString(24),
                     datCrc = cursor.getString(25),
+                    metadataCategory = gameCategoryKey(cursor.getString(26), cursor.getString(27)),
                 )
                 if (!deduplicate) { consume(game); continue }
                 if (selected?.fileId != game.fileId) {
@@ -2696,3 +2813,9 @@ class GameLibraryRepository @Inject constructor(
 
 /** A folder scan is running; library edits that would race its snapshot are refused. */
 class GameLibraryScanRunningException : java.io.IOException("Game library scan is running")
+
+/** libretro database values for one ROM (any field may be missing). */
+data class GameDatFacts(
+    val genre: String?, val developer: String?, val publisher: String?, val franchise: String?,
+    val users: Int?, val year: Int?,
+)

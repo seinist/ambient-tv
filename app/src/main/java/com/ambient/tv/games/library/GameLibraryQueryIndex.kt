@@ -12,7 +12,7 @@ import android.os.CancellationSignal
 internal object GameLibraryQueryIndex {
     // Bump when title/search/system-label/eligibility rules change, so old projections rebuild without a NAS scan.
     // Repair old projections whose signature could have been stamped from a later configuration.
-    const val POLICY_VERSION = 13
+    const val POLICY_VERSION = 14
 
     fun create(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE game_query (
@@ -25,7 +25,7 @@ internal object GameLibraryQueryIndex {
             search_filename_raw TEXT NOT NULL,projection_stamp TEXT NOT NULL,
             metadata_title TEXT,metadata_year INTEGER,cover_path TEXT,backdrop_path TEXT,
             cover_width INTEGER,cover_height INTEGER,metadata_region TEXT,metadata_platform TEXT,
-            search_mask_low INTEGER,search_mask_high INTEGER)""")
+            search_mask_low INTEGER,search_mask_high INTEGER,metadata_category TEXT)""")
         createSearchMaskIndex(db)
         // Most browsing uses automatic titles. Avoid nine copies of every title/file id in
         // secondary indexes; uncommon internal/filename sorting stays in SQLite.
@@ -135,6 +135,10 @@ internal object GameLibraryQueryIndex {
         db.execSQL("ALTER TABLE game_query ADD COLUMN metadata_platform TEXT")
     }
 
+    fun addCategoryColumn(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE game_query ADD COLUMN metadata_category TEXT")
+    }
+
     fun signature(db: SQLiteDatabase, signal: android.os.CancellationSignal? = null): String? = db.rawQuery(
         "SELECT signature FROM game_query_metadata WHERE id=1", null, signal,
     ).use { if (it.moveToFirst()) it.getString(0) else null }
@@ -180,7 +184,8 @@ internal object GameLibraryQueryIndex {
             game.lastPlayed.toString(), stampField(game.customTitle), folderDepth.toString(), systemName, game.filename,
             stampField(game.metadataTitle), stampField(game.metadataYear?.toString()), stampField(game.coverPath),
             stampField(game.backdropPath), stampField(game.coverWidth?.toString()), stampField(game.coverHeight?.toString()),
-            stampField(game.metadataRegion), stampField(game.metadataPlatform)) + sourceTitles.values + titles.values)
+            stampField(game.metadataRegion), stampField(game.metadataPlatform), stampField(game.metadataCategory)) +
+            sourceTitles.values + titles.values)
         if (checkExisting && db.rawQuery("SELECT projection_stamp FROM game_query WHERE file_id=?",
                 arrayOf(game.fileId)).use { it.moveToFirst() && it.getString(0) == stamp }) return
         val values = ContentValues(29).apply {
@@ -210,6 +215,7 @@ internal object GameLibraryQueryIndex {
             if (game.coverHeight == null) putNull("cover_height") else put("cover_height", game.coverHeight)
             put("metadata_region", game.metadataRegion)
             put("metadata_platform", game.metadataPlatform)
+            put("metadata_category", game.metadataCategory)
             val mask = GameSearchMask.fromKeys(checkNotNull(getAsString("search_auto")), checkNotNull(getAsString("search_internal")),
                 checkNotNull(getAsString("search_filename")), checkNotNull(getAsString("search_filename_raw")))
             put("search_mask_low", mask.low)

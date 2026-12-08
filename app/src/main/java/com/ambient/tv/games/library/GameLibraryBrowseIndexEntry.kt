@@ -13,6 +13,7 @@ data class GameLibraryBrowseIndexEntry(
     override val metadataYear: Int?,
     override val metadataRegion: String?,
     override val coverAspectRatio: Float,
+    override val metadataCategory: String? = null,
 ) : LocalGameBrowseItem {
     override val coverPath: String? get() = null
     override val backdropPath: String? get() = null
@@ -22,7 +23,8 @@ data class GameLibraryBrowseIndexEntry(
     internal fun matches(card: GameLibraryBrowseCard): Boolean =
         fileId == card.fileId && systemId == card.systemId && title == card.title &&
             filename == card.filename && favorite == card.favorite && metadataYear == card.metadataYear &&
-            metadataRegion == card.metadataRegion && coverAspectRatio == card.coverAspectRatio
+            metadataRegion == card.metadataRegion && coverAspectRatio == card.coverAspectRatio &&
+            metadataCategory == card.metadataCategory
 }
 
 internal data class GameLibraryBrowseSnapshot(

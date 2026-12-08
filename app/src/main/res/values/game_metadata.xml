@@ -109,4 +109,21 @@
     <string name="games_storage_metadata_reset_hint">Automatically downloaded information is removed. Manual matches, edits, artwork, ROMs and saved games remain.</string>
     <string name="games_storage_metadata_refresh">Refresh game information</string>
     <string name="games_storage_core_variant">Installed · %1$s · Remove</string>
+    <string name="game_category_action">Action</string>
+    <string name="game_category_platform">Platformers</string>
+    <string name="game_category_adventure">Adventure</string>
+    <string name="game_category_rpg">Role-playing</string>
+    <string name="game_category_shooter">Shooters</string>
+    <string name="game_category_fighting">Fighting</string>
+    <string name="game_category_racing">Racing</string>
+    <string name="game_category_sports">Sports</string>
+    <string name="game_category_puzzle">Puzzle</string>
+    <string name="game_category_strategy">Strategy</string>
+    <string name="game_category_simulation">Simulation</string>
+    <string name="game_category_party">Party &amp; board games</string>
+    <string name="game_category_music">Music &amp; rhythm</string>
+    <string name="game_category_educational">Learning</string>
+    <string name="game_category_other">More games</string>
+    <string name="game_category_none">Not categorised yet</string>
+    <string name="game_detail_franchise">Series: %1$s</string>
 </resources>

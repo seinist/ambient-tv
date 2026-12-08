@@ -65,5 +65,23 @@ internal object GameNameDatabases {
     // the exact registered catalogs, including the engine title catalogs.
     val rootDatFiles: Set<String> = files.values.flatten().filter { it.startsWith("dat/") }.toSet()
 
+    /** libretro's per-field metadata folders and the value key each DAT uses. */
+    val factFields: List<Pair<String, String>> = listOf(
+        "genre" to "genre", "developer" to "developer", "publisher" to "publisher",
+        "franchise" to "franchise", "maxusers" to "users", "releaseyear" to "releaseyear",
+    )
+
+    /**
+     * Metadata DATs for [systemId] (genre, developer, ...), keyed like the name catalogs:
+     * folder → paths. Same console names as the No-Intro/Redump catalogs; a missing file
+     * upstream is simply absent. Engine catalogs (dat/...) have none.
+     */
+    fun factFiles(systemId: String): Map<String, List<String>> {
+        val consoles = files(systemId).filter { it.startsWith("metadat/") }
+            .map { it.substringAfterLast('/') }.distinct()
+        if (consoles.isEmpty()) return emptyMap()
+        return factFields.associate { (folder, _) -> folder to consoles.map { "metadat/$folder/$it" } }
+    }
+
     val systems: Set<String> get() = files.keys
 }

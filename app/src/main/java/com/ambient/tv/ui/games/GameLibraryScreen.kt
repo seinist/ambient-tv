@@ -248,12 +248,12 @@ fun GameLibraryScreen(
     val returnedGame = returned?.takeIf { returnReady }?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
     val initialGame = returnedGame ?: fallbackGame
     if (!managing && initialGame != null) com.ambient.tv.ui.common.BrowseFocusInitialTarget(
-        initialGame.fileId, row = if (gameCinematicView(state.view)) "cinematic" else initialGame.systemId.takeIf { gameRowsView(state.view) },
+        initialGame.fileId, row = if (gameCinematicView(state.view)) "cinematic" else gameLibraryRowKey(initialGame, state.section).takeIf { gameRowsView(state.view) },
     )
     if (!managing) com.ambient.tv.ui.common.BrowseFocusHoldEntry(!sectionReady || (returned != null && !returnReady))
     val playbackReturn = com.ambient.tv.ui.common.rememberBrowsePlaybackReturn(
         event?.revision,
-        returnedGame?.let { com.ambient.tv.ui.common.BrowseFocusKey(if (gameCinematicView(state.view)) "cinematic" else it.systemId.takeIf { gameRowsView(state.view) }, it.fileId, true) },
+        returnedGame?.let { com.ambient.tv.ui.common.BrowseFocusKey(if (gameCinematicView(state.view)) "cinematic" else gameLibraryRowKey(it, state.section).takeIf { gameRowsView(state.view) }, it.fileId, true) },
     )
     val sections = remember(state.folders, state.systems) {
         listOf("all", "favorites", "recent") +
@@ -336,7 +336,14 @@ fun GameLibraryScreen(
                     style = MaterialTheme.typography.bodyMedium)
             } else {
                 CompositionLocalProvider(LocalGameLibraryBrowseWindow provides state.localBrowseWindow) {
+                    val categoryTitles = gameCategoryRowTitles()
+                    val categoryTitle = remember(categoryTitles) { { key: String -> categoryTitles[key] ?: key } }
+                    // One console: a row per category. All/favourites/recent keep a row per console.
+                    val byCategory = gameRowsByCategory(state.section)
                     GameLibraryGames(
+                        rowKey = if (byCategory) ::gameCategoryRowKey else ::gameSystemRowKey,
+                        rowTitle = if (byCategory) categoryTitle else ::gameSystemRowTitle,
+                        rowOrder = if (byCategory) ::gameCategoryRowOrder else null,
                         games = games, view = state.view, section = state.section, sortKey = state.sortKey,
                         gridColumns = state.gridColumns, listRows = state.listRows, controls = controls,
                         focusedId = focusedId, onFocused = ::rememberFocus, itemRequests = itemRequests,
@@ -494,6 +501,8 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
     onFavorite: (T) -> Unit,
     rowKey: (T) -> String = { it.systemId },
     rowTitle: (String) -> String = { GameSystems.byId(it)?.name ?: it },
+    /** Row order; null sorts rows by title (consoles, platforms). */
+    rowOrder: ((String) -> Int)? = null,
     showSystem: Boolean = GameSystems.byId(section) == null,
     gamePositions: Map<String, Int>? = null,
     navigationIndex: GameBrowseNavigationIndex? = null,
@@ -511,9 +520,12 @@ internal fun <T : GameBrowseItem> GameLibraryGames(
     val rows = gameRowsView(view)
     val list = gameListView(view)
     // Layout and refresh-focus recovery share one ordered grouping of the same snapshot.
-    val grouped = remember(games, cinematic, rows, rowKey, rowTitle) {
+    val grouped = remember(games, cinematic, rows, rowKey, rowTitle, rowOrder) {
         if (cinematic) listOf("cinematic" to games)
-        else if (rows) games.groupBy(rowKey).toList().sortedBy { rowTitle(it.first).lowercase(Locale.ROOT) }
+        else if (rows) games.groupBy(rowKey).toList().let { groups ->
+            if (rowOrder != null) groups.sortedWith(compareBy({ rowOrder(it.first) }, { rowTitle(it.first).lowercase(Locale.ROOT) }))
+            else groups.sortedBy { rowTitle(it.first).lowercase(Locale.ROOT) }
+        }
         else emptyList()
     }
     val groupedKeys = remember(grouped, cinematic, gameIds) {
@@ -1255,7 +1267,7 @@ internal fun GameListEntry(
                         game.metadataYear?.toString()).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (detailed && game is LocalGameBrowseItem) Text(listOfNotNull(game.metadataRegion, game.filename).joinToString(" · "),
+                    if (detailed && game is LocalGameBrowseItem) Text(listOfNotNull(com.ambient.tv.games.metadata.gameRegionLabel(game.metadataRegion), game.filename).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -1342,8 +1354,34 @@ private fun GameCinematicPreview(game: GameBrowseItem) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(game.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(game.systemLabel ?: GameSystems.byId(game.systemId)?.name ?: game.systemId,
-                game.metadataYear?.toString(), (game as? LocalGameBrowseItem)?.metadataRegion).joinToString(" · "),
+                game.metadataYear?.toString(), com.ambient.tv.games.metadata.gameRegionLabel((game as? LocalGameBrowseItem)?.metadataRegion)).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium)
         }
     }
+}
+
+/** Inside one console the rows split by category; the mixed sections keep one row per console. */
+internal fun gameRowsByCategory(section: String): Boolean = GameSystems.byId(section) != null
+
+internal fun gameSystemRowKey(game: GameBrowseItem): String = game.systemId
+internal fun gameSystemRowTitle(id: String): String = GameSystems.byId(id)?.name ?: id
+
+internal fun gameLibraryRowKey(game: GameBrowseItem, section: String): String =
+    if (gameRowsByCategory(section)) gameCategoryRowKey(game) else game.systemId
+
+/** Category row key of a game (Home-like rows by genre). */
+internal const val GAME_CATEGORY_ROW_NONE = "uncategorised"
+
+internal fun gameCategoryRowKey(game: GameBrowseItem): String =
+    (game as? com.ambient.tv.games.library.LocalGameBrowseItem)?.metadataCategory ?: GAME_CATEGORY_ROW_NONE
+
+/** Fixed category order; games not yet categorised come last. */
+internal fun gameCategoryRowOrder(key: String): Int =
+    com.ambient.tv.games.metadata.GameCategory.byKey(key)?.ordinal ?: Int.MAX_VALUE
+
+@Composable
+private fun gameCategoryRowTitles(): Map<String, String> {
+    val titles = com.ambient.tv.games.metadata.GameCategory.entries.map { it.key to stringResource(it.label) }
+    val none = stringResource(R.string.game_category_none)
+    return remember(titles, none) { titles.toMap() + (GAME_CATEGORY_ROW_NONE to none) }
 }
