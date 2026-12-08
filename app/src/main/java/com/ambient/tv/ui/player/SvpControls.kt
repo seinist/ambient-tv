@@ -13,6 +13,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.ambient.tv.R
 import com.ambient.tv.data.local.SvpOptions
+import com.ambient.tv.data.local.SvpProfile
+import com.ambient.tv.data.local.applied
+import com.ambient.tv.data.local.svpProfileMatches
+import com.ambient.tv.data.local.uniqueSvpProfileName
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Save
 import com.ambient.tv.data.local.withFrameTransport
 import com.ambient.tv.ui.common.PlayerPanelAction
 import com.ambient.tv.ui.common.PlayerPanelEntry
@@ -31,17 +40,27 @@ internal fun svpModeLabelRes(mode: String): Int = when (mode) {
 }
 
 /** Key shown by the preset selector: "custom" once analysis values deviate from the preset. */
-internal fun svpPresetKey(mode: String, options: SvpOptions): String =
-    if (mode == "off") "off" else if (options.isCustom) "custom" else mode
+internal fun svpPresetKey(mode: String, options: SvpOptions, profiles: List<SvpProfile> = emptyList()): String =
+    if (mode == "off") "off"
+    else options.profileId?.takeIf { id -> profiles.any { it.id == id } }?.let { SVP_PROFILE_CHOICE + it }
+        ?: if (options.isCustom) "custom" else mode
+
+/** Choice key prefix of an own profile in the mode selector. */
+internal const val SVP_PROFILE_CHOICE = "profile:"
 
 /**
  * Applies a preset choice. A preset clears analysis overrides; "custom" keeps them (and
  * turns SVP on with the balanced base when it was off). Returns the new mode and options.
  */
-internal fun svpApplyPresetChoice(choice: String, mode: String, options: SvpOptions): Pair<String, SvpOptions> = when (choice) {
-    "off" -> "off" to options
-    "custom" -> (if (mode == "off") "balanced" else mode) to options
-    else -> choice to options.withoutAnalysisOverrides()
+internal fun svpApplyPresetChoice(
+    choice: String, mode: String, options: SvpOptions, profiles: List<SvpProfile> = emptyList(),
+): Pair<String, SvpOptions> = when {
+    choice.startsWith(SVP_PROFILE_CHOICE) ->
+        profiles.firstOrNull { it.id == choice.removePrefix(SVP_PROFILE_CHOICE) }?.applied() ?: (mode to options)
+    // A fixed preset (or off / custom) ends the link to an own profile.
+    choice == "off" -> "off" to options.copy(profileId = null)
+    choice == "custom" -> (if (mode == "off") "balanced" else mode) to options.copy(profileId = null)
+    else -> choice to options.withoutAnalysisOverrides().copy(profileId = null)
 }
 
 /**
@@ -145,15 +164,22 @@ internal fun SvpMainPage(
     val o = options.normalized()
     val context = androidx.compose.ui.platform.LocalContext.current
     val base = stringResource(svpModeLabelRes(if (mode == "off") "balanced" else mode))
-    ImageChoice(R.string.svp_mode, svpPresetKey(mode, o), listOf(
+    var profileRevision by remember { mutableStateOf(0) }
+    val profiles = remember(profileRevision) { videoImagePreferences(context).svpProfiles }
+    val linked = o.profileId?.let { id -> profiles.firstOrNull { it.id == id } }?.takeIf { mode != "off" }
+    val modified = linked != null && !svpProfileMatches(mode, o, linked)
+    val modifiedLabel = linked?.let { stringResource(R.string.svp_profile_modified, it.name) }
+    ImageChoice(R.string.svp_mode, svpPresetKey(mode, o, profiles), listOf(
         "off" to stringResource(R.string.player_off),
         "light" to stringResource(R.string.svp_mode_light),
         "balanced" to stringResource(R.string.svp_mode_balanced),
         "quality" to stringResource(R.string.svp_mode_smooth),
         "adaptive" to stringResource(R.string.svp_mode_adaptive),
         "custom" to if (o.isCustom) stringResource(R.string.svp_mode_custom_of, base) else stringResource(R.string.svp_mode_custom),
-    ), description = if (mode == "adaptive") stringResource(R.string.svp_adaptive_hint) else null) { choice ->
-        val (nextMode, nextOptions) = svpApplyPresetChoice(choice, mode, o)
+    ) + profiles.sortedBy { it.name.lowercase() }.map { profile ->
+        (SVP_PROFILE_CHOICE + profile.id) to if (profile.id == linked?.id && modified) modifiedLabel!! else profile.name
+    }, description = if (mode == "adaptive") stringResource(R.string.svp_adaptive_hint) else null) { choice ->
+        val (nextMode, nextOptions) = svpApplyPresetChoice(choice, mode, o, profiles)
         // Under playback mode Auto only this explicit pick lets SVP run ([svpModeAllowsInterpolation]).
         videoImagePreferences(context).svpExplicitChoice = nextMode != "off"
         change(nextMode, nextOptions)
@@ -217,7 +243,8 @@ internal fun SvpMainPage(
             onClick = onOpenAdvanced,
         )
         // A button, not a selector; it stays in place so TV focus remains on it after resetting.
-        PlayerPanelAction(Icons.Filled.RestartAlt, stringResource(R.string.svp_reset), onClick = { change(mode, SvpOptions()) })
+        PlayerPanelAction(Icons.Filled.RestartAlt, stringResource(R.string.svp_reset), onClick = { change(mode, SvpOptions(profileId = o.profileId)) })
+        SvpProfileActions(mode, o, base, profiles, linked, modified, change) { profileRevision++ }
     }
     if (state != null && mode != "off") {
         val live = rememberSvpState(mode to o, state)
@@ -254,4 +281,67 @@ internal fun SvpAdvancedPage(mode: String, options: SvpOptions, change: (String,
     SvpChoice(R.string.svp_backend, o.backend, listOf(0 to automatic, 1 to "CPU", 2 to "Vulkan")) { change(activeMode, o.copy(backend = it)) }
     SvpChoice(R.string.svp_threads, o.threads, listOf(0 to automatic) + (1..8).map { it to it.toString() }) { change(activeMode, o.copy(threads = it)) }
     ImageHint(stringResource(R.string.svp_advanced_hint))
+}
+
+/**
+ * Save the current SVP setup as an own profile, or update / rename / delete the linked one.
+ * Name entry opens inline in the same panel.
+ */
+@Composable
+private fun SvpProfileActions(
+    mode: String,
+    options: SvpOptions,
+    baseLabel: String,
+    profiles: List<SvpProfile>,
+    linked: SvpProfile?,
+    modified: Boolean,
+    change: (String, SvpOptions) -> Unit,
+    onProfilesChanged: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember(context) { videoImagePreferences(context) }
+    // null: no editor; "new": name for a new profile; "rename": new name of the linked one.
+    var editing by remember { mutableStateOf<String?>(null) }
+    var name by remember { mutableStateOf("") }
+    fun store(next: List<SvpProfile>, relink: String? = null) {
+        preferences.svpProfiles = next
+        relink?.let(preferences::relinkSvpProfile)
+        onProfilesChanged()
+    }
+    val full = profiles.size >= SvpProfile.MAX_PROFILES
+    if (editing != null) {
+        com.ambient.tv.ui.common.TvTextField(name, { name = it.take(SvpProfile.MAX_NAME) },
+            stringResource(R.string.svp_profile_name))
+        PlayerPanelAction(Icons.Filled.Save, stringResource(R.string.svp_profile_confirm), onClick = {
+            val renaming = editing == "rename" && linked != null
+            val clean = uniqueSvpProfileName(name, profiles, except = linked?.id?.takeIf { renaming })
+            if (renaming) store(profiles.map { if (it.id == linked!!.id) it.copy(name = clean) else it })
+            else if (!full) {
+                val profile = SvpProfile(java.util.UUID.randomUUID().toString(), clean, mode, options).normalized()
+                store(profiles + profile)
+                val (nextMode, nextOptions) = profile.applied()
+                change(nextMode, nextOptions)
+            }
+            editing = null
+        })
+        PlayerPanelAction(Icons.Filled.Close, stringResource(R.string.svp_profile_cancel), onClick = { editing = null })
+        return
+    }
+    if (linked != null) {
+        if (modified) PlayerPanelAction(Icons.Filled.Save, stringResource(R.string.svp_profile_update, linked.name), onClick = {
+            store(profiles.map { if (it.id == linked.id) it.copy(mode = mode, svp = options).normalized() else it }, relink = linked.id)
+        })
+        PlayerPanelAction(Icons.Filled.Edit, stringResource(R.string.svp_profile_rename), onClick = {
+            name = linked.name; editing = "rename"
+        })
+        PlayerPanelAction(Icons.Filled.Delete, stringResource(R.string.svp_profile_delete, linked.name), onClick = {
+            // Every place linked to it falls back to the balanced preset, this player included.
+            store(profiles.filterNot { it.id == linked.id }, relink = linked.id)
+            change("balanced", SvpOptions())
+        })
+    }
+    if (full) ImageHint(stringResource(R.string.svp_profile_limit, SvpProfile.MAX_PROFILES))
+    else PlayerPanelAction(Icons.Filled.Add, stringResource(R.string.svp_profile_save), onClick = {
+        name = uniqueSvpProfileName(linked?.name ?: baseLabel, profiles); editing = "new"
+    })
 }

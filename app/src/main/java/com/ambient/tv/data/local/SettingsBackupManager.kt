@@ -713,6 +713,7 @@ class SettingsBackupManager @Inject constructor(
                     vlcExperimentalFeaturesEnabled = preferences.vlcExperimentalFeaturesEnabled,
                     vlcHdrGpuEnabled = preferences.vlcHdrGpuEnabled,
                     projectmHdrVivid = preferences.projectmHdrVivid,
+                    svpProfiles = preferences.svpProfiles,
                 ),
                 connections = ConnectionSettingsExtras(
                     tvheadendHtspPort = preferences.tvheadendHtspPort,
@@ -1352,6 +1353,7 @@ class SettingsBackupManager @Inject constructor(
             }
         }
         extras?.device?.let { settings ->
+            settings.svpProfiles?.let { preferences.svpProfiles = it }
             settings.imageCacheMb?.let {
                 preferences.imageCacheMb = it
                 (context?.applicationContext as? com.ambient.tv.AmbientTvApplication)?.applyImageCacheMb(preferences.imageCacheMb)
