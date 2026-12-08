@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.settings
 
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.connectivity.servicePhase
 import com.ambient.tv.connectivity.labelRes
 import com.ambient.tv.ui.theme.animatedFocusSurface
@@ -1081,7 +1082,7 @@ internal fun SettingsHub(
                     })
                     TvActionButton(stringResource(R.string.settings_keep_editing), {
                         dismissExitDialog()
-                    }, modifier = Modifier.focusRequester(dialogFocus))
+                    }, modifier = Modifier.focusRequester(dialogFocus).dialogFooterStart())
                 },
             ) {
                 state.statusMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
