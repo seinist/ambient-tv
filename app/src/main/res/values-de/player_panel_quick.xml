@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_quick_change">Schnell ändern</string>
+    <string name="player_quick_audio">Tonspur</string>
+    <string name="player_quick_format">Bildformat</string>
+    <string name="playback_profile_layers_one">Auf 1 Ebene gespeichert</string>
+    <string name="playback_profile_layers_many">Auf %1$d Ebenen gespeichert</string>
+    <string name="playback_profile_remember_section">Behalten oder zurücksetzen</string>
+    <string name="playback_profile_apply_more">Auch übernehmen für …</string>
+    <string name="playback_profile_apply_more_hint">Behält diese Bild- und Tonwerte für die Staffel, die Serie, alle Videos dieser Breite oder als Standard.</string>
+    <string name="playback_profile_reset_title_hint">Vergisst, was für dieses Video gemerkt wurde; danach gelten wieder die Werte von Staffel, Serie, Breite oder Standard. Zum Bestätigen zweimal drücken.</string>
+    <string name="player_section_origin">Werte dieses Bereichs: %1$s</string>
+</resources>

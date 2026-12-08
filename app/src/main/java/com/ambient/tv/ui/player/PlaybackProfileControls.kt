@@ -163,19 +163,8 @@ internal fun PlaybackProfileControls(
             profileNotice(R.string.playback_profile_failed, error = true)
         }
     }
-    fun apply(titleProfile: TitleVideoSettings?, resolutionProfile: ResolutionVideoProfile?) {
-        val preferences = videoImagePreferences(context)
-        // Live profiles: "auto" inherits the Tvheadend default like an unset player (liveRendererOrDefault).
-        val renderer = titleProfile?.rendererKey
-            ?: resolutionProfile?.rendererKey?.takeUnless { metadata?.isLive == true && it == "auto" }
-            ?: if (metadata?.isLive == true) preferences.tvheadendPlaybackBackendKey else preferences.playbackBackendKey
-        // A renderer change restarts through the existing backend selection mechanism.
-        if (com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(renderer).key != playbackProfileRenderer(handle)) {
-            check(onRendererSelected != null)
-            applyPlaybackProfile(context, metadata, handle, titleProfile, resolutionProfile)
-            TitleVideoSettingsStore.withSessionRendererSelection { onRendererSelected(renderer, false) }
-        } else applyPlaybackProfile(context, metadata, handle, titleProfile, resolutionProfile)
-    }
+    fun apply(titleProfile: TitleVideoSettings?, resolutionProfile: ResolutionVideoProfile?) =
+        applyStoredPlaybackProfiles(context, metadata, handle, titleProfile, resolutionProfile, onRendererSelected)
     // Automatic memory and "remember changes for" first: they decide what the next episode gets.
     val autoHint = stringResource(if (metadata?.isLive == true) R.string.channel_profile_auto else R.string.playback_profile_auto_title)
     if (titleKey == null) ImageHint(stringResource(R.string.playback_profile_title_unavailable))
@@ -407,4 +396,69 @@ internal fun videoSettingOriginLabel(origin: VideoSettingOrigin, live: Boolean):
     VideoSettingOrigin.COLLECTION -> stringResource(R.string.setting_origin_collection)
     VideoSettingOrigin.RESOLUTION -> stringResource(R.string.setting_origin_resolution)
     VideoSettingOrigin.DEFAULT -> null
+}
+
+
+/** Applies a title and a width profile to the running player; a renderer change restarts it. */
+internal fun applyStoredPlaybackProfiles(
+    context: Context,
+    metadata: PlaybackMetadata?,
+    handle: PlaybackHandle,
+    titleProfile: TitleVideoSettings?,
+    resolutionProfile: ResolutionVideoProfile?,
+    onRendererSelected: ((String, Boolean) -> Unit)?,
+) {
+    val preferences = videoImagePreferences(context)
+    // Live profiles: "auto" inherits the Tvheadend default like an unset player (liveRendererOrDefault).
+    val renderer = titleProfile?.rendererKey
+        ?: resolutionProfile?.rendererKey?.takeUnless { metadata?.isLive == true && it == "auto" }
+        ?: if (metadata?.isLive == true) preferences.tvheadendPlaybackBackendKey else preferences.playbackBackendKey
+    // A renderer change restarts through the existing backend selection mechanism.
+    if (com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(renderer).key != playbackProfileRenderer(handle)) {
+        check(onRendererSelected != null)
+        applyPlaybackProfile(context, metadata, handle, titleProfile, resolutionProfile)
+        TitleVideoSettingsStore.withSessionRendererSelection { onRendererSelected(renderer, false) }
+    } else applyPlaybackProfile(context, metadata, handle, titleProfile, resolutionProfile)
+}
+
+/** Layers (video … width) holding saved values for the playing title; the playback settings list names the count. */
+@Composable
+internal fun rememberSavedPlaybackLayerCount(): Int {
+    val context = LocalContext.current
+    val metadata = LocalPlaybackMetadata.current
+    val storeRevision by TitleVideoSettingsStore.revision.collectAsState()
+    return remember(metadata, storeRevision) {
+        val titleLayers = if (TitleVideoSettingsStore.key(metadata) == null) 0
+            else TitleVideoSettingsStore.layerValues(context, metadata).count { it.second?.isEmpty == false }
+        titleLayers + (if (ResolutionVideoProfileStore.load(context, metadata) != null) 1 else 0)
+    }
+}
+
+/** True when something is remembered for exactly this video (the narrowest layer). */
+@Composable
+internal fun rememberTitleSettingsStored(): Boolean {
+    val context = LocalContext.current
+    val metadata = LocalPlaybackMetadata.current
+    val storeRevision by TitleVideoSettingsStore.revision.collectAsState()
+    return remember(metadata, storeRevision) {
+        TitleVideoSettingsStore.key(metadata) != null &&
+            TitleVideoSettingsStore.layerValues(context, metadata)
+                .firstOrNull { it.first.scope == VideoSettingsScope.TITLE }?.second?.isEmpty == false
+    }
+}
+
+/**
+ * "Reset" on the Picture page: forgets what was remembered for this video and applies the broader
+ * layers again, exactly as the saved-settings page resets the video layer.
+ */
+internal fun resetTitlePlaybackSettings(context: Context, metadata: PlaybackMetadata?, onRendererSelected: ((String, Boolean) -> Unit)?) {
+    val handle = BackgroundPlaybackSession.activeHandle()?.takeIf { playbackProfileRenderer(it) != null }
+    if (handle == null) { profileNotice(R.string.playback_profile_failed, error = true); return }
+    try {
+        TitleVideoSettingsStore.forget(context, metadata)
+        applyStoredPlaybackProfiles(context, metadata, handle, TitleVideoSettingsStore.load(context, metadata),
+            ResolutionVideoProfileStore.load(context, metadata), onRendererSelected)
+    } catch (_: Exception) {
+        profileNotice(R.string.playback_profile_failed, error = true)
+    }
 }
