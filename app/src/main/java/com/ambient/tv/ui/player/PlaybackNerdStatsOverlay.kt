@@ -623,7 +623,7 @@ private fun NerdOverlaySection(title: String, rows: List<NerdStatsOverlayRow>) {
                 )
                 Text(
                     text = row.value,
-                    color = if (row.warn) Color(0xFFFF8A80) else Color.White.copy(alpha = 0.95f),
+                    color = if (row.warn) com.ambient.tv.ui.common.AppStatusColors.warning else Color.White.copy(alpha = 0.95f),
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = if (row.warn) FontWeight.SemiBold else FontWeight.Normal,

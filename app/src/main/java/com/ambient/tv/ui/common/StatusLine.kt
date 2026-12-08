@@ -30,6 +30,8 @@ object AppStatusColors {
     val info = Color(0xFF7FB2E5)
     val warning = Color(0xFFFFB74D)
     val ok = Color(0xFF63C174)
+    /** Failure colour where no theme is at hand (graphs drawn on the picture). */
+    val error = Color(0xFFEF5350)
 
     @Composable
     fun of(tone: StatusTone): Color = when (tone) {
@@ -71,4 +73,10 @@ fun StatusLine(text: String, tone: StatusTone = StatusTone.INFO, modifier: Modif
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+
+/** One surface for everything laid over the picture: next title, preset names, statistics cards. */
+object AppOverlayColors {
+    val surface = Color(0xF216181B)
 }
