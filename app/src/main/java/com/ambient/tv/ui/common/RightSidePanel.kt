@@ -818,7 +818,9 @@ private fun RightSidePanelChrome(
                 val progress = if (playerPanelMotion.active) playerPanelMotion.panelProgress.value
                     else standaloneMotion.progress.value
                 val reduced = if (playerPanelMotion.active) playerPanelMotion.reducedEffects else reducedEffects
-                translationX = size.width * com.ambient.tv.ui.player.playerPanelDrawerTranslationFraction(progress, reduced)
+                // Slide out past the screen edge including the panel's edge gap, so no sliver stays visible.
+                val edgeGap = (if (handheld) 8.dp else 16.dp).toPx()
+                translationX = (size.width + edgeGap) * com.ambient.tv.ui.player.playerPanelDrawerTranslationFraction(progress, reduced)
                 alpha = com.ambient.tv.ui.player.playerPanelDrawerAlpha(progress, reduced)
             }
             .background(overlayPanelBrush(), panelShape)
