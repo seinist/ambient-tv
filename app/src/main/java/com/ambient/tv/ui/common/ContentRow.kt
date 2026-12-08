@@ -140,7 +140,7 @@ fun ContentRow(
         BrowseFocusRow(row.id) {
             CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalScrollSpec) {
                 val (aheadFocus, aheadActive) = rememberRowAheadActive(rowState)
-                ArtworkAheadScope(rowState, aheadActive, modelAt = { index ->
+                ArtworkAheadScope(rowState, aheadActive, sizeClass = row.style, modelAt = { index ->
                     row.items.getOrNull(index)?.let { mediaTileAheadArtwork(it, row.style, handheld) }
                 }) {
                 LazyRow(

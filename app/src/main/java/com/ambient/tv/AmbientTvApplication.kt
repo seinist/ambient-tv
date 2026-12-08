@@ -76,6 +76,20 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
      * moving through a browse view. Keep Coil's two decoder slots on Android background-priority
      * threads instead of the normal-priority Dispatchers.IO pool.
      */
+    /**
+     * Artwork loaded ahead of the cards (ArtworkAhead) decodes on one background-priority thread of
+     * its own, on TV and phones: visible cards keep their decoder threads, and Compose and the
+     * RenderThread keep the CPU while browsing.
+     */
+    internal val artworkAheadDispatcher by lazy {
+        Executors.newSingleThreadExecutor { work ->
+            Thread({
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                work.run()
+            }, "artwork-ahead").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+    }
+
     private val artworkDecoderDispatcher by lazy {
         Executors.newFixedThreadPool(2) { work ->
             Thread({

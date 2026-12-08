@@ -2,6 +2,7 @@ package com.ambient.tv.ui.common
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import kotlinx.coroutines.async
 
 class ArtworkAheadTest {
     @Test fun rowsAndListsWarmTheNextItemsInTheDirectionOfMovement() {
@@ -24,5 +25,20 @@ class ArtworkAheadTest {
     @Test fun emptyOrInvalidRangesWarmNothing() {
         assertEquals(emptyList<Int>(), artworkAheadIndices(first = -1, last = -1, total = 0, direction = 1, steps = 2, span = 1))
         assertEquals(emptyList<Int>(), artworkAheadIndices(first = 0, last = 3, total = 10, direction = 1, steps = 0, span = 1))
+    }
+
+    @Test fun aNewViewportReplacesQueuedTargetsNearestFirst() = kotlinx.coroutines.runBlocking {
+        val targets = AheadTargets()
+        fun target(id: Int) = AheadTarget { id }
+        targets.replace(listOf(target(1), target(2), target(3)))
+        assertEquals(1, targets.next().model())
+        // The viewport moved on: what was still queued is dropped, the new range comes first.
+        targets.replace(listOf(target(7), target(8)))
+        assertEquals(7, targets.next().model())
+        assertEquals(8, targets.next().model())
+        val waiting = async { targets.next().model() }
+        kotlinx.coroutines.yield()
+        targets.replace(listOf(target(9)))
+        assertEquals(9, waiting.await())
     }
 }

@@ -33,76 +33,119 @@ import coil3.size.Scale
 import com.ambient.tv.AmbientTvApplication
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 /**
- * Card artwork of the next cards in the scroll direction, loaded into the memory cache before the
- * cards are composed. A card whose artwork is already in memory shows it in its first frame;
+ * Card artwork of the next cards in the direction of movement, loaded into the memory cache before
+ * the cards are composed. A card whose artwork is already in memory shows it in its first frame;
  * without this, a card that slides in waits for scrolling to settle and then fades its picture in
  * (see [ArtworkImage]'s staggered admission), which is visible on every move.
  *
- * Composition stays as it is: the lazy layouts' small cache windows (BrowseLazyState) are
- * unchanged, only images are requested ahead. How far ahead depends on the view:
- * - a horizontal row or cinematic strip: [steps] cards in the direction of movement;
- * - a vertical list: [steps] entries;
- * - a grid or wall: [steps] grid lines, i.e. [steps] x columns cards.
- * Low-RAM devices request one step only.
+ * It runs during movement too, without taking frames from the UI:
+ * - at most one ahead request starts per frame and two are in flight per view;
+ * - their decoding runs on one background-priority thread of its own, so visible cards keep the
+ *   regular decoder threads (see AmbientTvApplication.artworkAheadDispatcher);
+ * - a new viewport replaces the queued targets; requests already in flight finish.
+ *
+ * How far ahead depends on the view and on whether it is moving:
+ * - a horizontal row or cinematic strip: 2 cards when settled, 4 while scrolling;
+ * - a vertical list: the same, in entries;
+ * - a grid or wall: 2 grid lines;
+ * - a column of rows ([ArtworkAheadRows]): the visible cards of the next row.
+ * Low-RAM devices go half as far.
  *
  * One instance per lazy layout ([ArtworkAheadScope]); its [ArtworkImage]s record the decode size of
  * their cards, so a warm request produces the very memory entry a card of that layout asks for.
  */
-internal class ArtworkAhead(context: Context, private val parent: ArtworkAhead? = null) {
+internal class ArtworkAhead(
+    context: Context,
+    private val parent: ArtworkAhead? = null,
+    /** Size class this view's cards report to [parent] (rows of different card shapes). */
+    private val parentKey: Any = Unit,
+) {
     private val app = context.applicationContext as? AmbientTvApplication
     private val lowRam = context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
     val steps: Int = if (lowRam) 1 else 2
+    val movingSteps: Int = if (lowRam) 2 else 4
 
-    private var width = 0
-    private var height = 0
+    /** Decode size of this view's cards (largest seen; a larger bitmap serves smaller cards too). */
+    private var size: AheadSize? = null
     /** Becomes true with the first measured card: the effects then warm their current range. */
     var sized by mutableStateOf(false)
         private set
-    private var rgb565 = false
+    /** Column of rows only: card sizes reported by the rows inside, per size class. */
+    private val keyedSizes = HashMap<Any, AheadSize>()
+    /** Changes when a size class appears, so a column re-targets rows it could not size before. */
+    var sizeClasses by mutableStateOf(0)
+        private set
     private val inFlight = HashSet<Any>()
-    // A few parallel requests: a grid step is a whole line of cards.
-    private val parallel = Semaphore(3)
+    private val targets = AheadTargets()
+    private val parallel = Semaphore(2)
 
-    /** Warm the cards at [indices] (nearest first); cancelled as soon as the range moves again. */
-    suspend fun warmAll(indices: List<Int>, modelAt: suspend (Int) -> Any?) = coroutineScope {
-        for (index in indices) launch {
-            parallel.withPermit { modelAt(index)?.let { warm(it) } }
-        }
-    }
-
-    /** Main thread: the decode size of a card in this view (largest seen; a larger bitmap serves smaller cards too). */
+    /** Main thread: the decode size of a card in this view. */
     fun record(widthPx: Int, heightPx: Int, rgb565: Boolean) {
         if (widthPx !in 1..MAX_SIDE || heightPx !in 1..MAX_SIDE) return
-        if (widthPx * heightPx > width * height) {
-            width = widthPx
-            height = heightPx
-        }
+        val current = size
+        val next = if (current == null || widthPx * heightPx > current.width * current.height)
+            AheadSize(widthPx, heightPx, rgb565) else current.copy(rgb565 = rgb565)
+        size = next
         sized = true
-        this.rgb565 = rgb565
-        // A column of rows warms the next row with the size its rows' cards decode at.
-        parent?.record(widthPx, heightPx, rgb565)
+        parent?.recordClass(parentKey, next)
     }
 
-    /** Main thread. Loads [model] as a card of this view would and indexes the memory entry. */
-    suspend fun warm(model: Any, headers: Map<String, String> = emptyMap()) {
+    private fun recordClass(key: Any, cardSize: AheadSize) {
+        val current = keyedSizes[key]
+        if (current != null && cardSize.width * cardSize.height <= current.width * current.height) return
+        keyedSizes[key] = cardSize
+        if (current == null) sizeClasses++
+    }
+
+    /** Main thread: the card size rows of [key] reported, null before one was composed. */
+    fun sizeOf(key: Any): AheadSize? = keyedSizes[key]
+
+    /** Main thread: replace what is still queued; nearest first. */
+    fun target(next: List<AheadTarget>) = targets.replace(next)
+
+    /** Main thread, for the lifetime of the view's effect: starts the queued targets. */
+    suspend fun serve(): Unit = coroutineScope {
+        while (true) {
+            val target = targets.next()
+            parallel.acquire()
+            try {
+                // One start per frame: resolving and building a request stays off busy frames.
+                withFrameNanos { }
+            } catch (cancelled: CancellationException) {
+                parallel.release()
+                throw cancelled
+            }
+            launch {
+                try {
+                    val cardSize = target.size ?: size
+                    if (cardSize != null) target.model()?.let { warm(it, cardSize) }
+                } finally {
+                    parallel.release()
+                }
+            }
+        }
+    }
+
+    /** Main thread. Loads [model] as a card of [cardSize] would and indexes the memory entry. */
+    private suspend fun warm(model: Any, cardSize: AheadSize) {
         val application = app ?: return
         // Telegram's sharp thumbnails have their own bounded decoder (MonogramDecodeHint).
         val url = model as? String
         if (url != null && (url.isBlank() || url.startsWith(com.ambient.tv.data.telegram.MONOGRAM_THUMB_SCHEME + "://"))) return
-        if (width == 0 || !inFlight.add(model)) return
+        if (!inFlight.add(model)) return
         try {
             val loader = SingletonImageLoader.get(application)
             val cache = loader.memoryCache ?: return
             if (cardArtworkKey(model) { cache[it] != null } != null) return
-            val requestHeaders = artworkHeadersForModel(model, headers)
+            val requestHeaders = artworkHeadersForModel(model, emptyMap())
             // Offline/unavailable servers: the card itself decides; never key a blocked request.
             if (url != null && application.mediaArtworkNetworkAccess.blocked(url, requestHeaders)) return
             val address = url?.let { application.mediaArtworkRefresh.address(it, requestHeaders) }
@@ -113,10 +156,11 @@ internal class ArtworkAhead(context: Context, private val parent: ArtworkAhead? 
                 .memoryCacheKeyExtra(com.ambient.tv.network.MEDIA_ARTWORK_HEADERS_EXTRA,
                     com.ambient.tv.network.mediaArtworkHeadersKey(requestHeaders))
                 .requestHeaders(requestHeaders)
-                .size(width, height)
+                .size(cardSize.width, cardSize.height)
                 .precision(Precision.INEXACT)
                 .scale(Scale.FILL)
-                .apply { if (rgb565) bitmapConfig(android.graphics.Bitmap.Config.RGB_565) }
+                .apply { if (cardSize.rgb565) bitmapConfig(android.graphics.Bitmap.Config.RGB_565) }
+                .decoderCoroutineContext(application.artworkAheadDispatcher)
                 .build()
             val result = loader.execute(request) as? SuccessResult ?: return
             result.memoryCacheKey?.let { rememberCardArtworkKey(model, it) }
@@ -125,12 +169,35 @@ internal class ArtworkAhead(context: Context, private val parent: ArtworkAhead? 
         } catch (_: Exception) {
             // Best effort: the card loads normally.
         } finally {
-            inFlight.remove(model)
+            val _ = inFlight.remove(model)
         }
     }
 
     private companion object {
         const val MAX_SIDE = 1600
+    }
+}
+
+internal data class AheadSize(val width: Int, val height: Int, val rgb565: Boolean)
+
+/** One card to load ahead; [size] null means the view's own card size. */
+internal class AheadTarget(val size: AheadSize? = null, val model: suspend () -> Any?)
+
+/** Main thread: what an [ArtworkAhead] loads next. A new viewport replaces the whole queue. */
+internal class AheadTargets {
+    private var pending = ArrayDeque<AheadTarget>()
+    private val signal = Channel<Unit>(Channel.CONFLATED)
+
+    fun replace(next: List<AheadTarget>) {
+        pending = ArrayDeque(next)
+        val _ = signal.trySend(Unit)
+    }
+
+    suspend fun next(): AheadTarget {
+        while (true) {
+            pending.removeFirstOrNull()?.let { return it }
+            signal.receive()
+        }
     }
 }
 
@@ -171,18 +238,19 @@ private class AheadDirection {
 }
 
 @Composable
-private fun rememberArtworkAhead(): ArtworkAhead {
+private fun rememberArtworkAhead(sizeClass: Any = Unit): ArtworkAhead {
     val context = LocalContext.current
     val parent = LocalArtworkAheadRows.current
-    return remember(context, parent) { ArtworkAhead(context, parent) }
+    return remember(context, parent, sizeClass) { ArtworkAhead(context, parent, sizeClass) }
 }
 
 /**
  * Wraps one lazy row/strip or list ([content] holds the LazyRow/LazyColumn using [state]): its
- * cards record their size here, and [ArtworkAhead.steps] items in the direction of movement are
- * warmed. [active] limits it to the row being navigated (focused or scrolled), so the rows a
- * vertical move merely composes do not all request their next cards. [modelAt] resolves an item
- * index of the lazy layout to the artwork its card shows (null for headers and placeholders).
+ * cards record their size here, and the next items in the direction of movement are warmed.
+ * [active] limits it to the row being navigated (focused or scrolled), so the rows a vertical move
+ * merely composes do not all request their next cards. [modelAt] resolves an item index of the
+ * lazy layout to the artwork its card shows (null for headers and placeholders). [sizeClass]
+ * groups rows of one card shape inside an [ArtworkAheadRows].
  */
 @Composable
 internal fun ArtworkAheadScope(
@@ -191,65 +259,67 @@ internal fun ArtworkAheadScope(
     active: State<Boolean> = AlwaysAhead,
     /** Small, cheap artwork (station logos) needs fewer steps. */
     maxSteps: Int = 2,
+    sizeClass: Any = Unit,
     modelAt: suspend (Int) -> Any?,
     content: @Composable () -> Unit,
 ) {
-    val ahead = rememberArtworkAhead()
+    val ahead = rememberArtworkAhead(sizeClass)
     val resolve = rememberUpdatedState(modelAt)
     LaunchedEffect(state, ahead, active, maxSteps) {
+        launch { ahead.serve() }
         val direction = AheadDirection()
         snapshotFlow {
             val info = state.layoutInfo
             val visible = info.visibleItemsInfo
             if (!active.value || visible.isEmpty() || !ahead.sized) null
-            else Triple(visible.first().index, visible.last().index, info.totalItemsCount)
-        }.distinctUntilChanged().collectLatest { range ->
-            if (range == null) return@collectLatest
-            val (first, last, total) = range
-            val step = direction.update(first)
-            awaitArtworkAheadQuiet(state)
-            ahead.warmAll(artworkAheadIndices(first, last, total, step, minOf(ahead.steps, maxSteps), 1)) {
-                resolve.value(it)
-            }
+            else AheadRange(visible.first().index, visible.last().index, info.totalItemsCount, 1, state.isScrollInProgress)
+        }.distinctUntilChanged().collect { range ->
+            if (range == null) return@collect ahead.target(emptyList())
+            val steps = minOf(if (range.moving) ahead.movingSteps else ahead.steps, maxSteps * if (range.moving) 2 else 1)
+            ahead.target(artworkAheadIndices(range.first, range.last, range.total, direction.update(range.first), steps, 1)
+                .map { index -> AheadTarget { resolve.value(index) } })
         }
     }
     CompositionLocalProvider(LocalArtworkAhead provides ahead, content = content)
 }
 
+private data class AheadRange(val first: Int, val last: Int, val total: Int, val span: Int, val moving: Boolean)
+
+/** The cards of one row as [ArtworkAheadRows] loads them: [sizeClass] as the row's scope reports it. */
+internal class AheadRowModels(val sizeClass: Any, val models: List<Any?>)
+
 /**
- * A vertical column of horizontal rows whose cards all have one size (SmartTube rows): after a
- * vertical move has settled, the first [cardsPerRow] cards of the next row in the direction of
- * movement are loaded, so that row enters with its pictures instead of dark placeholders.
- * The rows inside keep their own [ArtworkAheadScope]; their cards report their size here too.
- * [rowModels] resolves a lazy index of the column to the artwork of that row's cards, in order.
+ * A vertical column of horizontal rows: after each vertical move, the cards a row shows when it
+ * enters ([rowModels], in order) of the next row in the direction of movement are loaded, so it
+ * enters with its pictures instead of dark placeholders. The rows inside keep their own
+ * [ArtworkAheadScope] and report their card size here per size class; a row whose class has not
+ * been composed yet is skipped. [rowModels] resolves a lazy index of the column.
  */
 @Composable
 internal fun ArtworkAheadRows(
     state: LazyListState,
-    cardsPerRow: Int,
-    rowModels: (Int) -> List<Any?>?,
+    rowModels: (Int) -> AheadRowModels?,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val ahead = remember(context) { ArtworkAhead(context) }
     val resolve = rememberUpdatedState(rowModels)
-    val cards = rememberUpdatedState(cardsPerRow)
     LaunchedEffect(state, ahead) {
+        launch { ahead.serve() }
         val direction = AheadDirection()
         snapshotFlow {
             val info = state.layoutInfo
             val visible = info.visibleItemsInfo
-            if (visible.isEmpty() || !ahead.sized) null
-            else Triple(visible.first().index, visible.last().index, info.totalItemsCount)
-        }.distinctUntilChanged().collectLatest { range ->
-            if (range == null) return@collectLatest
-            val (first, last, total) = range
+            if (visible.isEmpty() || ahead.sizeClasses == 0) null
+            else Triple(visible.first().index, visible.last().index, info.totalItemsCount) to ahead.sizeClasses
+        }.distinctUntilChanged().collect { snapshot ->
+            val (first, last, total) = snapshot?.first ?: return@collect ahead.target(emptyList())
             val step = direction.update(first)
-            awaitArtworkAheadQuiet(state)
-            for (row in artworkAheadIndices(first, last, total, step, steps = 1, span = 1)) {
-                val models = resolve.value(row)?.take(cards.value.coerceAtLeast(1)) ?: continue
-                ahead.warmAll(models.indices.toList()) { models[it] }
-            }
+            ahead.target(artworkAheadIndices(first, last, total, step, steps = 1, span = 1).flatMap { row ->
+                val entry = resolve.value(row) ?: return@flatMap emptyList()
+                val size = ahead.sizeOf(entry.sizeClass) ?: return@flatMap emptyList()
+                entry.models.filterNotNull().map { model -> AheadTarget(size) { model } }
+            })
         }
     }
     // Not LocalArtworkAhead: only the rows' own scopes record, and forward to this one.
@@ -267,20 +337,17 @@ internal fun ArtworkAheadScope(
     val ahead = rememberArtworkAhead()
     val resolve = rememberUpdatedState(modelAt)
     LaunchedEffect(state, ahead, maxSteps) {
+        launch { ahead.serve() }
         val direction = AheadDirection()
         snapshotFlow {
             val info = state.layoutInfo
             val visible = info.visibleItemsInfo
-            if (visible.isEmpty() || !ahead.sized) null else listOf(visible.first().index, visible.last().index,
-                info.totalItemsCount, visible.maxOf { it.column } + 1)
-        }.distinctUntilChanged().collectLatest { range ->
-            if (range == null) return@collectLatest
-            val (first, last, total, columns) = range
-            val step = direction.update(first)
-            awaitArtworkAheadQuiet(state)
-            ahead.warmAll(artworkAheadIndices(first, last, total, step, minOf(ahead.steps, maxSteps), columns)) {
-                resolve.value(it)
-            }
+            if (visible.isEmpty() || !ahead.sized) null else AheadRange(visible.first().index, visible.last().index,
+                info.totalItemsCount, visible.maxOf { it.column } + 1, moving = false)
+        }.distinctUntilChanged().collect { range ->
+            if (range == null) return@collect ahead.target(emptyList())
+            ahead.target(artworkAheadIndices(range.first, range.last, range.total, direction.update(range.first),
+                minOf(ahead.steps, maxSteps), range.span).map { index -> AheadTarget { resolve.value(index) } })
         }
     }
     CompositionLocalProvider(LocalArtworkAhead provides ahead, content = content)
@@ -307,16 +374,9 @@ internal fun rememberRowAheadActive(state: LazyListState): Pair<Modifier, State<
 
 private val AlwaysAhead: State<Boolean> = object : State<Boolean> { override val value = true }
 
-/**
- * Ahead requests start once navigation has settled. During a held D-pad or a running scroll
- * animation the frame budget belongs to the visible cards (BrowseArtworkStartLimiter); the next
- * move cancels the wait. A paced move still finds the next cards in memory.
- */
-private suspend fun awaitArtworkAheadQuiet(state: androidx.compose.foundation.gestures.ScrollableState? = null) {
-    // Not every lazy layout reports its scroll animation to BrowseWorkBudget: wait for its own too.
-    state?.let { scrollable -> snapshotFlow { scrollable.isScrollInProgress }.first { !it } }
+/** The cinematic backdrop (one full-screen image) still waits for navigation to settle. */
+private suspend fun awaitArtworkAheadQuiet() =
     com.ambient.tv.data.browse.BrowseWorkBudget.awaitQuietWindow(ARTWORK_AHEAD_QUIET_MS, Long.MAX_VALUE)
-}
 
 internal const val ARTWORK_AHEAD_QUIET_MS = 120L
 
