@@ -29,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -374,10 +373,11 @@ internal fun MenuOrderDialog(
                     return@Column
                 }
                 when {
-                    selected.offline -> MenuOrderStatus(Icons.Filled.CloudOff, MaterialTheme.colorScheme.error,
-                        stringResource(R.string.sidebar_status_offline_title), stringResource(R.string.sidebar_status_offline_body))
-                    selected.hidden -> MenuOrderStatus(Icons.Filled.Info, MaterialTheme.colorScheme.onSurfaceVariant,
-                        stringResource(R.string.sidebar_status_hidden_title), stringResource(R.string.sidebar_status_hidden_body))
+                    // The entry's state in the shared status style (title, body, symbol, tone).
+                    selected.offline -> com.ambient.tv.ui.common.StatusLine(stringResource(R.string.sidebar_status_offline_body),
+                        com.ambient.tv.ui.common.StatusTone.WARNING, title = stringResource(R.string.sidebar_status_offline_title))
+                    selected.hidden -> com.ambient.tv.ui.common.StatusLine(stringResource(R.string.sidebar_status_hidden_body),
+                        com.ambient.tv.ui.common.StatusTone.INFO, title = stringResource(R.string.sidebar_status_hidden_title))
                 }
                 if (renamable) TvTextField(
                     value = names[selected.id].orEmpty(),
@@ -570,21 +570,6 @@ private fun MenuOrderOfflineDot(modifier: Modifier) {
         modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
             .padding(1.5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error),
     )
-}
-
-@Composable
-private fun MenuOrderStatus(icon: ImageVector, tint: Color, title: String, body: String) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(LocalUiTokens.current.controlRadius))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)).padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = tint)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
 }
 
 @Composable

@@ -46,7 +46,7 @@ object AppStatusColors {
  * a setting go to the description field (or under the row on phones). Not focusable.
  */
 @Composable
-fun StatusLine(text: String, tone: StatusTone = StatusTone.INFO, modifier: Modifier = Modifier) {
+fun StatusLine(text: String, tone: StatusTone = StatusTone.INFO, modifier: Modifier = Modifier, title: String? = null) {
     if (text.isBlank()) return
     val color = AppStatusColors.of(tone)
     val icon = when (tone) {
@@ -65,6 +65,10 @@ fun StatusLine(text: String, tone: StatusTone = StatusTone.INFO, modifier: Modif
         verticalAlignment = Alignment.Top,
     ) {
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
-        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+        if (title == null) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+        else androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

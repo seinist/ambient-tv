@@ -129,7 +129,7 @@ internal fun NetworkSourceDialog(
         }
         // Without Android 17's local-network permission NSD finds nothing: say so instead of searching forever.
         if (source.host.isBlank() && !com.ambient.tv.util.LocalNetworkAccess.isGranted(context)) {
-            Text(stringResource(R.string.local_network_missing), style = MaterialTheme.typography.bodySmall)
+            com.ambient.tv.ui.common.StatusLine(stringResource(R.string.local_network_missing), com.ambient.tv.ui.common.StatusTone.WARNING)
         } else if (source.host.isBlank()) {
             var discoveryGeneration by remember { mutableIntStateOf(0) }
             com.ambient.tv.ui.common.RefreshOnReconnect(setOf("files")) { discoveryGeneration++ }
@@ -222,7 +222,7 @@ internal fun NetworkSourceDialog(
                 SourceField(R.string.files_username, username, { username = it }, !busy)
                 SourceField(R.string.files_password, password, { password = it; passwordEdited = true }, !busy, secret = true)
                 if (source.host.isNotBlank()) Text(stringResource(R.string.files_password_keep), style = MaterialTheme.typography.bodySmall)
-                if (!edited.secure && username.isNotBlank()) Text(stringResource(R.string.files_webdav_cleartext), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (!edited.secure && username.isNotBlank()) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.files_webdav_cleartext), com.ambient.tv.ui.common.StatusTone.WARNING)
             }
             FileKinds.SFTP -> {
                 SourceField(R.string.files_username, username, { username = it }, !busy)
@@ -252,7 +252,7 @@ internal fun NetworkSourceDialog(
             Text(stringResource(R.string.files_wol_hint), style = MaterialTheme.typography.bodySmall)
             SourceField(R.string.files_mac, mac, { mac = it }, !busy)
             if (mac.isNotBlank() && !isUsableWakeMac(mac)) {
-                Text(stringResource(R.string.settings_status_mac_invalid), color = MaterialTheme.colorScheme.error)
+                com.ambient.tv.ui.common.StatusLine(stringResource(R.string.settings_status_mac_invalid), com.ambient.tv.ui.common.StatusTone.ERROR)
             }
             if (mac.isNotBlank()) {
                 SourceField(R.string.files_broadcast, broadcast, { broadcast = it }, !busy)
@@ -288,7 +288,7 @@ internal fun NetworkSourceDialog(
         ) {
             TvTextField(draft, { keyPaste = it.take(com.ambient.tv.data.files.SSH_KEY_LIMIT) }, stringResource(R.string.files_ssh_key_paste),
                 Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 220.dp), singleLine = false)
-            if (keyRejected) Text(stringResource(R.string.files_ssh_key_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (keyRejected) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.files_ssh_key_invalid), com.ambient.tv.ui.common.StatusTone.ERROR)
         }
     }
 }
@@ -305,7 +305,7 @@ private fun SshKeySection(
         else -> R.string.files_ssh_key_loaded
     }
     Text(stringResource(status), style = MaterialTheme.typography.bodySmall)
-    if (rejected) Text(stringResource(R.string.files_ssh_key_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    if (rejected) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.files_ssh_key_invalid), com.ambient.tv.ui.common.StatusTone.ERROR)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (canImport) TvActionButton(stringResource(R.string.files_ssh_key_load), onBrowse, enabled = !busy)
         TvActionButton(stringResource(R.string.files_ssh_key_paste), onPaste, enabled = !busy)
@@ -328,7 +328,7 @@ private fun ServerKeySection(confirmed: String, challenge: ServerKeyChallenge?, 
             style = MaterialTheme.typography.bodySmall)
         TvActionButton(stringResource(R.string.files_server_key_trust), { onTrust(pending.fingerprint) }, enabled = !busy, fillWidth = true)
     } else if (confirmed.isNotEmpty()) {
-        Text(stringResource(R.string.files_server_key_confirmed, confirmed), style = MaterialTheme.typography.bodySmall)
+        com.ambient.tv.ui.common.StatusLine(stringResource(R.string.files_server_key_confirmed, confirmed), com.ambient.tv.ui.common.StatusTone.OK)
         TvActionButton(stringResource(R.string.files_server_key_reset), onReset, enabled = !busy)
     }
 }
