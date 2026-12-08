@@ -124,8 +124,16 @@ internal fun mpvRgbLumaWrappedSource(source: String, fileName: String, luma: Str
         vec4 hook() { return vec4(dot(HOOKED_tex(HOOKED_pos).rgb, $luma), 0.0, 0.0, 1.0); }
     """.trimIndent()
     val network = passes.map { pass ->
+        // A pass that writes HOOKED itself (no SAVE) carries the luma in .x only. mpv refuses
+        // more than three components on the RGB plane and skips the pass (ArtCNN's
+        // depth-to-space declares four), so such a pass writes one, as on the LUMA plane.
+        val writesHooked = pass.header.none { it.startsWith("//!SAVE ") }
         val header = rgbDesc(pass.header, name).map { line ->
-            if (line == "//!HOOK LUMA") "//!HOOK RGB" else LUMA_TOKEN.replace(line, "HOOKED")
+            when {
+                line == "//!HOOK LUMA" -> "//!HOOK RGB"
+                writesHooked && RGB_OVERSIZED_COMPONENTS.matches(line) -> "//!COMPONENTS 1"
+                else -> LUMA_TOKEN.replace(line, "HOOKED")
+            }
         }
         ShaderBlock(header, pass.body.map { LUMA_TOKEN.replace(it, "HOOKED") }).text()
     }
@@ -134,7 +142,7 @@ internal fun mpvRgbLumaWrappedSource(source: String, fileName: String, luma: Str
         //!BIND HOOKED
         //!BIND $src
         //!WHEN $src.w 1 >
-        //!COMPONENTS 4
+        //!COMPONENTS 3
         //!DESC Ambient TV RGB adapter ($name, combine)$MPV_RGB_DESC_SUFFIX
         vec4 hook() {
             vec4 rgb = ${src}_tex(${src}_pos);
@@ -231,6 +239,8 @@ internal val MPV_CHROMA_ONLY_SHADER_FILES = setOf(
 )
 
 /** Appends the RGB twins to an already materialised (transfer, blend) source. */
+private val RGB_OVERSIZED_COMPONENTS = Regex("""//!COMPONENTS [4-9]""")
+
 internal fun mpvRgbTwinSource(shader: MpvShaderAsset, source: String, profile: MpvCasTransferProfile?): String =
     when (mpvRgbTwin(shader, profile)) {
         MpvRgbTwin.NONE -> source
