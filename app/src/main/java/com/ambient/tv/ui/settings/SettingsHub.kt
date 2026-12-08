@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.settings
 
+import com.ambient.tv.connectivity.servicePhase
+import com.ambient.tv.connectivity.labelRes
 import com.ambient.tv.ui.theme.animatedFocusSurface
 import com.ambient.tv.ui.common.withTvFocusInsets
 import com.ambient.tv.ui.common.TvTextFieldFocus
@@ -446,6 +448,7 @@ internal fun SettingsHub(
         } else if (area == SettingsArea.OVERVIEW) settingsOverviewOrder(category) else category.ordinal
     }
     val visibleEntries = entries
+    val connectivity by com.ambient.tv.connectivity.NetworkOverview.state.collectAsState()
     // One logo catalog for every source area. Configured systems stay on their own area index.
     val addableSystems = com.ambient.tv.ui.common.MediaSystem.addOrder.mapNotNull { system ->
         SettingsCategory.entries.firstOrNull { settingsSystem(it) == system }
@@ -889,7 +892,10 @@ internal fun SettingsHub(
                                 }
                             } else {
                                 items(visibleEntries, key = { it.first.name }) { (category, title, hint) ->
-                                    val summary = settingsPageSummary(category, state)
+                                    // A source names its sign-in state and, where the connection is tracked, its live state.
+                                    val livePhase = sourceServiceKey(category)?.let(connectivity::servicePhase)
+                                    val summary = listOfNotNull(settingsPageSummary(category, state),
+                                        livePhase?.let { stringResource(it.labelRes()) }).joinToString(" · ").ifBlank { null }
                                     // A search hit above the chosen level says so; it still opens.
                                     val hitLevel = if (search) settingsSearchLevel(category, query) else category.level
                                     val levelNote = if (search && !settingsLevel.shows(hitLevel))
@@ -1251,6 +1257,16 @@ internal fun homeRowSourceAddable(system: String, contentKey: String, state: Set
 /** True when a Home row of this type is already in the editor list (enabled or disabled). */
 internal fun homeRowAlreadyPresent(system: String, contentKey: String, state: SettingsUiState): Boolean =
     state.homeRows.any { it.system == system && it.contentKey == contentKey }
+
+/** Connectivity key of a source whose server connection is tracked live; null for the others. */
+internal fun sourceServiceKey(category: SettingsCategory): String? = when (category) {
+    SettingsCategory.PLEX -> "plex"
+    SettingsCategory.JELLYFIN -> "jellyfin"
+    SettingsCategory.EMBY -> "emby"
+    SettingsCategory.TVHEADEND -> "tvheadend"
+    SettingsCategory.ROMM -> "romm"
+    else -> null
+}
 
 @Composable
 private fun settingsPageSummary(category: SettingsCategory, state: SettingsUiState): String? {

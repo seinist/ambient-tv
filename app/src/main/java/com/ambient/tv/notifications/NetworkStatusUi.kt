@@ -63,6 +63,7 @@ import com.ambient.tv.R
 import com.ambient.tv.data.local.ClockSettings
 import com.ambient.tv.connectivity.ConnectivityOverview
 import com.ambient.tv.connectivity.serverSummary
+import com.ambient.tv.connectivity.labelRes
 import com.ambient.tv.connectivity.NetworkAttention
 import com.ambient.tv.connectivity.NetworkOverview
 import com.ambient.tv.connectivity.NetworkTransport
@@ -282,17 +283,9 @@ fun NetworkStatusIcon(
 
 @Composable
 private fun phaseText(server: ServerStatus): String = when (server.phase) {
-    ServerPhase.READY -> stringResource(R.string.network_server_ready)
-    ServerPhase.CHECKING -> stringResource(R.string.network_server_checking)
     ServerPhase.WAKING -> server.wakeRemainingSeconds?.let { stringResource(R.string.network_server_waking_remaining, it) }
         ?: stringResource(R.string.network_server_waking)
-    ServerPhase.STARTING -> stringResource(R.string.network_server_starting)
-    ServerPhase.ASLEEP -> stringResource(R.string.network_server_asleep)
-    ServerPhase.OFFLINE -> stringResource(R.string.network_server_offline)
-    ServerPhase.HOME_ONLY -> stringResource(R.string.network_server_home_only)
-    ServerPhase.WAITING_VPN -> stringResource(R.string.network_server_waiting_vpn)
-    ServerPhase.PROBLEM -> stringResource(R.string.network_server_problem)
-    ServerPhase.UNKNOWN -> stringResource(R.string.network_server_unknown)
+    else -> stringResource(server.phase.labelRes())
 }
 
 @Composable

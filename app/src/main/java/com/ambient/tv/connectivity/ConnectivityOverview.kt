@@ -82,6 +82,25 @@ data class ConnectivityOverview(
 }
 
 internal val MEDIA_SYSTEMS = listOf("plex", "jellyfin", "emby", "tvheadend")
+/** The live state of one source's service (plex, jellyfin, emby, tvheadend, romm ...); null when it is not tracked. */
+internal fun ConnectivityOverview.servicePhase(system: String): ServerPhase? =
+    servers.firstNotNullOfOrNull { server -> server.services.firstOrNull { it.system == system }?.phase }
+        ?.takeUnless { it == ServerPhase.UNKNOWN }
+
+/** The one word for a server state, shared by the network panel and the settings lists. */
+internal fun ServerPhase.labelRes(): Int = when (this) {
+    ServerPhase.READY -> com.ambient.tv.R.string.network_server_ready
+    ServerPhase.CHECKING -> com.ambient.tv.R.string.network_server_checking
+    ServerPhase.WAKING -> com.ambient.tv.R.string.network_server_waking
+    ServerPhase.STARTING -> com.ambient.tv.R.string.network_server_starting
+    ServerPhase.ASLEEP -> com.ambient.tv.R.string.network_server_asleep
+    ServerPhase.OFFLINE -> com.ambient.tv.R.string.network_server_offline
+    ServerPhase.HOME_ONLY -> com.ambient.tv.R.string.network_server_home_only
+    ServerPhase.WAITING_VPN -> com.ambient.tv.R.string.network_server_waiting_vpn
+    ServerPhase.PROBLEM -> com.ambient.tv.R.string.network_server_problem
+    ServerPhase.UNKNOWN -> com.ambient.tv.R.string.network_server_unknown
+}
+
 /**
  * Reachable servers out of all, for the one-line summary of the network panel; null when the
  * line would say nothing new (no server, or a single one whose row already names its state).
