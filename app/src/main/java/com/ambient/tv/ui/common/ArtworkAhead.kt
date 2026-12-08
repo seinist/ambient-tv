@@ -56,7 +56,7 @@ import kotlinx.coroutines.sync.withPermit
  * One instance per lazy layout ([ArtworkAheadScope]); its [ArtworkImage]s record the decode size of
  * their cards, so a warm request produces the very memory entry a card of that layout asks for.
  */
-internal class ArtworkAhead(context: Context) {
+internal class ArtworkAhead(context: Context, private val parent: ArtworkAhead? = null) {
     private val app = context.applicationContext as? AmbientTvApplication
     private val lowRam = context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
     val steps: Int = if (lowRam) 1 else 2
@@ -87,6 +87,8 @@ internal class ArtworkAhead(context: Context) {
         }
         sized = true
         this.rgb565 = rgb565
+        // A column of rows warms the next row with the size its rows' cards decode at.
+        parent?.record(widthPx, heightPx, rgb565)
     }
 
     /** Main thread. Loads [model] as a card of this view would and indexes the memory entry. */
@@ -134,6 +136,9 @@ internal class ArtworkAhead(context: Context) {
 
 internal val LocalArtworkAhead = staticCompositionLocalOf<ArtworkAhead?> { null }
 
+/** Only [ArtworkAheadRows]: the row scopes inside report their card size to it. */
+private val LocalArtworkAheadRows = staticCompositionLocalOf<ArtworkAhead?> { null }
+
 /** Decode size a card requests: the measured size, or its 1080p projection (Settings › Appearance). */
 internal fun ArtworkAhead.recordCard(widthPx: Int, heightPx: Int, cap1080: Boolean, density: Float, rgb565: Boolean) {
     if (!cap1080) return record(widthPx, heightPx, rgb565)
@@ -168,7 +173,8 @@ private class AheadDirection {
 @Composable
 private fun rememberArtworkAhead(): ArtworkAhead {
     val context = LocalContext.current
-    return remember(context) { ArtworkAhead(context) }
+    val parent = LocalArtworkAheadRows.current
+    return remember(context, parent) { ArtworkAhead(context, parent) }
 }
 
 /**
@@ -208,6 +214,46 @@ internal fun ArtworkAheadScope(
         }
     }
     CompositionLocalProvider(LocalArtworkAhead provides ahead, content = content)
+}
+
+/**
+ * A vertical column of horizontal rows whose cards all have one size (SmartTube rows): after a
+ * vertical move has settled, the first [cardsPerRow] cards of the next row in the direction of
+ * movement are loaded, so that row enters with its pictures instead of dark placeholders.
+ * The rows inside keep their own [ArtworkAheadScope]; their cards report their size here too.
+ * [rowModels] resolves a lazy index of the column to the artwork of that row's cards, in order.
+ */
+@Composable
+internal fun ArtworkAheadRows(
+    state: LazyListState,
+    cardsPerRow: Int,
+    rowModels: (Int) -> List<Any?>?,
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val ahead = remember(context) { ArtworkAhead(context) }
+    val resolve = rememberUpdatedState(rowModels)
+    val cards = rememberUpdatedState(cardsPerRow)
+    LaunchedEffect(state, ahead) {
+        val direction = AheadDirection()
+        snapshotFlow {
+            val info = state.layoutInfo
+            val visible = info.visibleItemsInfo
+            if (visible.isEmpty() || !ahead.sized) null
+            else Triple(visible.first().index, visible.last().index, info.totalItemsCount)
+        }.distinctUntilChanged().collectLatest { range ->
+            if (range == null) return@collectLatest
+            val (first, last, total) = range
+            val step = direction.update(first)
+            awaitArtworkAheadQuiet()
+            for (row in artworkAheadIndices(first, last, total, step, steps = 1, span = 1)) {
+                val models = resolve.value(row)?.take(cards.value.coerceAtLeast(1)) ?: continue
+                ahead.warmAll(models.indices.toList()) { models[it] }
+            }
+        }
+    }
+    // Not LocalArtworkAhead: only the rows' own scopes record, and forward to this one.
+    CompositionLocalProvider(LocalArtworkAheadRows provides ahead, content = content)
 }
 
 /** The same for a lazy grid or wall: [ArtworkAhead.steps] grid lines in the direction of movement. */

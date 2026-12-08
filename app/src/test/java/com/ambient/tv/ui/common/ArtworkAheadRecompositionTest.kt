@@ -63,4 +63,14 @@ class ArtworkAheadRecompositionTest {
 
         assertEquals(settled.toList(), rowCompositions.toList())
     }
+
+    @Test fun rowCardsReportTheirSizeToTheColumnOfRows() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        val column = ArtworkAhead(context)
+        val row = ArtworkAhead(context, parent = column)
+        assertTrue(!column.sized)
+        row.record(320, 180, rgb565 = false)
+        assertTrue(row.sized)
+        assertTrue(column.sized)
+    }
 }
