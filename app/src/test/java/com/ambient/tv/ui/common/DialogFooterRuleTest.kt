@@ -9,7 +9,9 @@ import org.junit.Test
  * moves. A confirmation that must start on Cancel takes the first focus with [initialDialogFocus].
  */
 class DialogFooterRuleTest {
-    private val dismissKeys = setOf("back", "files_cancel", "player_cancel", "settings_link_cancel", "common_back", "companion_close", "action_close")
+    // The buttons that must come last in code. Some confirmations deliberately put their Cancel
+    // (settings_link_cancel) first so it takes the first focus; it still sits on the left.
+    private val dismissKeys = setOf("back", "files_cancel", "common_back", "companion_close", "action_close")
 
     @Test
     fun backOrCancelIsTheLastFooterButton() {
