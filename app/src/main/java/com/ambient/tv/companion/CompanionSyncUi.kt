@@ -169,8 +169,7 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
                 }
                 // The shared footer rule: Back/Cancel on the left, Next/Transfer/Close on the right.
                 com.ambient.tv.ui.common.DialogFooterRow(Modifier.fillMaxWidth()) {
-                    if (sent) TvActionButton(stringResource(R.string.companion_close), onDismiss)
-                    else StepFooter(stepIndex, steps.size, goTo, onDismiss, nextEnabled) {
+                    if (!sent) StepFooter(stepIndex, steps.size, goTo, onDismiss, nextEnabled) {
                         TvActionButton(stringResource(R.string.sync_send_action), {
                             val snapshot = source ?: return@TvActionButton
                             val result = runCatching {
@@ -184,7 +183,7 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
                             }
                                 .onFailure { failed = true }
                         }, enabled = canSend, selected = canSend)
-                    }
+                    } else TvActionButton(stringResource(R.string.companion_close), onDismiss)
                 }
             }
         }) {
