@@ -264,7 +264,7 @@ internal fun GameNetplayPanel(
             val id = identity
             GamePanelChoice(
                 text = stringResource(R.string.game_netplay_host),
-                subtitle = stringResource(R.string.game_netplay_host_hint, netplay.deviceName),
+                description = stringResource(R.string.game_netplay_host_hint, netplay.deviceName),
                 selected = false,
                 enabled = id != null,
                 onClick = { id?.let { netplay.host(view, it) } },
