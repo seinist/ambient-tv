@@ -1052,6 +1052,7 @@ fun RightPanelChoice(
     val activate = com.ambient.tv.ui.sound.rememberUiSoundAction(enabled = enabled, onClick = onClick)
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(LocalUiTokens.current.controlRadius)
+    val descriptionHosted = settingDescriptionHosted()
     Row(
         modifier = modifier.panelContentReturn()
             .describesSetting(description)
@@ -1077,6 +1078,10 @@ fun RightPanelChoice(
                 MarqueeTitle(it, focused, color = MaterialTheme.colorScheme.onSurfaceVariant, style = LocalTextStyle.current.copy(fontSize = 13.sp))
             }
             details?.invoke(this)
+            // Without a description field (handheld) the explanation stays with its row, in full.
+            if (!descriptionHosted) description?.takeIf { it.isNotBlank() }?.let {
+                Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = LocalTextStyle.current.copy(fontSize = 13.sp))
+            }
         }
         origin?.takeIf { it.isNotBlank() }?.let {
             Text(it, maxLines = 1, color = MaterialTheme.colorScheme.primary,

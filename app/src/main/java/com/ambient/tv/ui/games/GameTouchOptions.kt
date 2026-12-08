@@ -78,7 +78,7 @@ internal fun GameTouchOptions(systemId: String? = null, gameKey: String? = null,
         )
         RightPanelChoice(
             text = stringResource(R.string.game_touch_button_haptics),
-            subtitle = stringResource(R.string.game_touch_button_haptics_hint),
+            description = stringResource(R.string.game_touch_button_haptics_hint),
             selected = style.buttonHaptics,
             onClick = { update { it.copy(buttonHaptics = !it.buttonHaptics) } },
         )
@@ -131,7 +131,7 @@ internal fun GameTouchOptions(systemId: String? = null, gameKey: String? = null,
             onSelected = { key -> update { it.copy(diagonalSensitivity = key.toInt()) } },
         )
         RightPanelChoice(text = stringResource(R.string.game_touch_hide_gamepad),
-            subtitle = stringResource(R.string.game_touch_hide_gamepad_hint), selected = style.hideOnGamepadInput,
+            description = stringResource(R.string.game_touch_hide_gamepad_hint), selected = style.hideOnGamepadInput,
             onClick = { update { it.copy(hideOnGamepadInput = !it.hideOnGamepadInput) } })
     }
 }
