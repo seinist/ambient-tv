@@ -25,4 +25,18 @@
     <string name="files_summary_off">Off</string>
     <string name="files_summary_on">On</string>
     <string name="files_summary_wake_auto">On · wakes automatically</string>
+    <string name="media_connect_title">Connect %1$s</string>
+    <string name="media_step_server">Server</string>
+    <string name="media_step_login">Sign-in</string>
+    <string name="media_step_done">Connected</string>
+    <string name="media_done">Done</string>
+    <string name="media_login_how">How do you want to sign in?</string>
+    <string name="media_login_password">With user name and password</string>
+    <string name="media_code_request">Get a code</string>
+    <string name="media_code_waiting">Waiting for confirmation …</string>
+    <string name="media_login_plex_account">With a Plex account (code or QR)</string>
+    <string name="media_login_token">With an access token</string>
+    <string name="media_connect_action">Connect</string>
+    <string name="media_plex_connected">Signed in to Plex</string>
+    <string name="media_plex_address_optional">Without an address, signing in with your Plex account finds your servers.</string>
 </resources>
