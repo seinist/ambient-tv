@@ -207,7 +207,7 @@ internal fun ArtworkAheadScope(
             if (range == null) return@collectLatest
             val (first, last, total) = range
             val step = direction.update(first)
-            awaitArtworkAheadQuiet()
+            awaitArtworkAheadQuiet(state)
             ahead.warmAll(artworkAheadIndices(first, last, total, step, minOf(ahead.steps, maxSteps), 1)) {
                 resolve.value(it)
             }
@@ -245,7 +245,7 @@ internal fun ArtworkAheadRows(
             if (range == null) return@collectLatest
             val (first, last, total) = range
             val step = direction.update(first)
-            awaitArtworkAheadQuiet()
+            awaitArtworkAheadQuiet(state)
             for (row in artworkAheadIndices(first, last, total, step, steps = 1, span = 1)) {
                 val models = resolve.value(row)?.take(cards.value.coerceAtLeast(1)) ?: continue
                 ahead.warmAll(models.indices.toList()) { models[it] }
@@ -277,7 +277,7 @@ internal fun ArtworkAheadScope(
             if (range == null) return@collectLatest
             val (first, last, total, columns) = range
             val step = direction.update(first)
-            awaitArtworkAheadQuiet()
+            awaitArtworkAheadQuiet(state)
             ahead.warmAll(artworkAheadIndices(first, last, total, step, minOf(ahead.steps, maxSteps), columns)) {
                 resolve.value(it)
             }
@@ -312,8 +312,11 @@ private val AlwaysAhead: State<Boolean> = object : State<Boolean> { override val
  * animation the frame budget belongs to the visible cards (BrowseArtworkStartLimiter); the next
  * move cancels the wait. A paced move still finds the next cards in memory.
  */
-private suspend fun awaitArtworkAheadQuiet() =
+private suspend fun awaitArtworkAheadQuiet(state: androidx.compose.foundation.gestures.ScrollableState? = null) {
+    // Not every lazy layout reports its scroll animation to BrowseWorkBudget: wait for its own too.
+    state?.let { scrollable -> snapshotFlow { scrollable.isScrollInProgress }.first { !it } }
     com.ambient.tv.data.browse.BrowseWorkBudget.awaitQuietWindow(ARTWORK_AHEAD_QUIET_MS, Long.MAX_VALUE)
+}
 
 internal const val ARTWORK_AHEAD_QUIET_MS = 120L
 
