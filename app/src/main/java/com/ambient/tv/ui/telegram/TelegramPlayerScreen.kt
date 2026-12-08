@@ -629,6 +629,11 @@ private fun TelegramPlaybackContent(
     var media3Player by remember(media.mediaKey, renderer) {
         mutableStateOf<androidx.media3.exoplayer.ExoPlayer?>(null)
     }
+    /**
+     * MPV/VLC of this post. Their audio output feeds projectM natively (the same in-process PCM
+     * tap as the Plex and Live TV players), so audio posts get projectM on every renderer.
+     */
+    var nativeVisualizerController by remember(media.mediaKey, renderer) { mutableStateOf<Any?>(null) }
     val projectMBrowser = com.ambient.tv.ui.common.projectm.rememberProjectMBrowser(audioConfig.categoryKey)
     val snapshotState = BackgroundPlaybackSession.snapshot.collectAsState()
     val presentation by BackgroundPlaybackSession.videoPresentation.collectAsState()
@@ -686,6 +691,10 @@ private fun TelegramPlaybackContent(
                     LaunchedEffect(controller, loopbackUrl) {
                         if (controller == null) onFailure(rendererUnavailable.format("VLC"))
                     }
+                    LaunchedEffect(controller) {
+                        nativeVisualizerController = controller
+                        if (controller != null && media.kind == TelegramMediaKind.AUDIO) controller.audioSession.updateAudioOnly(true)
+                    }
                     // An engine error (no audio output, decoder failure) must end in a message,
                     // not a screen that keeps loading.
                     val engineError = controller?.errorMessage
@@ -701,6 +710,10 @@ private fun TelegramPlaybackContent(
                     )
                     LaunchedEffect(controller, loopbackUrl) {
                         if (controller == null) onFailure(rendererUnavailable.format("MPV"))
+                    }
+                    LaunchedEffect(controller) {
+                        nativeVisualizerController = controller
+                        if (controller != null && media.kind == TelegramMediaKind.AUDIO) controller.audioSession.updateAudioOnly(true)
                     }
                     val engineError = controller?.errorMessage
                     LaunchedEffect(controller, engineError) {
@@ -795,8 +808,24 @@ private fun TelegramPlaybackContent(
                     )
                 }.focusable(),
         ) {
-            // Audio posts: projectM or the spectrum, as in the other players (Media3 only).
+            // Audio posts: projectM or the spectrum, as in the other players. MPV and VLC feed
+            // projectM through their native PCM tap (1 = VLC, 2 = MPV); the spectrum stays Media3's.
             val audioPlayer = media3Player
+            val nativeController = nativeVisualizerController
+            val nativeAudioSource = when (renderer) {
+                "vlc" -> 1
+                "mpv" -> 2
+                else -> 0
+            }
+            if (media.kind == TelegramMediaKind.AUDIO && audioPlayer == null && nativeController != null &&
+                nativeAudioSource != 0 && audioConfig.mode == "projectm" &&
+                com.ambient.tv.ui.common.projectm.ProjectMAvailability.isAvailable
+            ) {
+                androidx.compose.runtime.key(nativeController) {
+                    com.ambient.tv.ui.common.projectm.NativeProjectMVisualizer(
+                        projectMBrowser, nativeAudioSource, controlsVisible, Modifier.fillMaxSize())
+                }
+            }
             if (media.kind == TelegramMediaKind.AUDIO && audioPlayer != null) {
                 val mode = audioConfig.mode
                 when {

@@ -198,6 +198,10 @@ internal fun PlayerVideoSettingsGroups(
     }
     androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalVideoPanelState provides videoState) {
         if (sectionPending) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.player_panel_switching_hint))
+        // Inside an area: where its values come from (this video, season, series, width), as on the area list.
+        rememberVideoSettingOrigins()?.let { videoSettingOriginLabel(videoSectionOrigin(activeSection, it), isLive) }?.let { origin ->
+            ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.player_section_origin, origin))
+        }
         if (activeSection !in setOf("motion", "output")) SettingsHint(playbackProfileScopeSummary())
         if (activeSection == "renderer" && showRenderer && onRendererSelected != null && rendererKey != null) {
             PlayerRendererSelector(rendererKey, onRendererSelected)

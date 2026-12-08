@@ -851,3 +851,68 @@ internal fun effectiveScreensaverQualityKey(qualityKey: String, reducedEffects: 
 internal fun vlcRenderSampleFps(sourceFps: Double?, svpMode: String, targetFps: Double?): Double? =
     (if (svpMode != "off") targetFps else sourceFps)?.takeIf { it.isFinite() && it > 0.0 }
         ?: sourceFps?.takeIf { it.isFinite() && it > 0.0 }
+
+/**
+ * How vo=gpu (OpenGL) renders: mpv's single-pass mode and the format of its intermediate
+ * images. Both only engage where the picture is provably identical to the normal route.
+ */
+internal data class MpvGpuRenderPath(val singlePass: Boolean, val compactIntermediates: Boolean) {
+    val dumbMode: String get() = if (singlePass) "yes" else "auto"
+    val fboFormat: String get() = if (compactIntermediates && !singlePass) "rgb10_a2" else "auto"
+    val label: String get() = when {
+        singlePass -> "single"
+        compactIntermediates -> "rgb10_a2"
+        else -> "default"
+    }
+}
+
+/**
+ * [sourceWidth]x[sourceHeight] is the display size mpv reports for the video, [surfaceWidth]x
+ * [surfaceHeight] the render buffer. [zeroCopyFrames]: the decoder hands mpv an external RGB
+ * texture (hwdec-current=mediacodec), so mpv's chroma scaler has nothing to do.
+ *
+ * Single pass (gpu-dumb-mode=yes): mpv reads the frame and writes the screen in one shader,
+ * keeping colour conversion, tone mapping, the target curve and dithering. Without scaling
+ * the scaler kernels, sigmoid and linear light have no effect, so the only features it drops
+ * are chroma upsampling (hence zero-copy or an already bilinear choice), deband, sharpening,
+ * user shaders and a 3D LUT. It engages only when none of those is in use, and only for SDR
+ * output: HDR tone mapping keeps its peak measurement on the normal route.
+ *
+ * Compact intermediates (rgb10_a2 instead of rgba16f, half the memory traffic): Mali GPUs do
+ * not compress rgba16f render targets. 10-bit fixed point holds an SDR picture in its own
+ * gamma exactly enough for an 8-bit output, but not linear light (shadow banding) or HDR
+ * values above 1, and user shaders store signed intermediates. Fixed point also clips the
+ * overshoot of a sharp chroma upscaler or the input of sharpening a pass earlier than float.
+ * So only SDR output without linear-light scaling, shaders, sharpening or chroma upscaling.
+ */
+internal fun mpvGpuRenderPath(
+    vo: String,
+    sourceWidth: Int,
+    sourceHeight: Int,
+    surfaceWidth: Int,
+    surfaceHeight: Int,
+    zeroCopyFrames: Boolean,
+    options: MpvImageOptions,
+    sharpen: String,
+    shaders: List<String>,
+    sdrOutput: Boolean,
+    otherRendererWork: Boolean,
+    maliGpu: Boolean,
+    linearDownscaling: Boolean,
+): MpvGpuRenderPath {
+    if (vo != "gpu" || otherRendererWork || shaders.isNotEmpty()) return MpvGpuRenderPath(false, false)
+    val known = minOf(sourceWidth, sourceHeight, surfaceWidth, surfaceHeight) > 0
+    val nativeSize = known && sourceWidth == surfaceWidth && sourceHeight == surfaceHeight
+    val plainChroma = zeroCopyFrames || options.chromaScaler == "bilinear"
+    val noSharpen = (sharpen.toDoubleOrNull() ?: 1.0) == 0.0
+    val singlePass = nativeSize && sdrOutput && plainChroma && options.deband == "off" && noSharpen
+    val scale = if (known) mpvFittedScale(sourceWidth.toDouble(), sourceHeight.toDouble(), surfaceWidth, surfaceHeight)
+        else Double.POSITIVE_INFINITY
+    val linearLight = when {
+        !known -> true
+        scale > MPV_ANY_UPSCALE_SCALE -> options.sigmoid
+        scale < 1.0 / MPV_ANY_UPSCALE_SCALE -> linearDownscaling
+        else -> false
+    }
+    return MpvGpuRenderPath(singlePass, maliGpu && sdrOutput && !linearLight && plainChroma && noSharpen)
+}

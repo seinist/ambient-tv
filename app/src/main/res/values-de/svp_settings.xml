@@ -73,4 +73,14 @@
     <string name="svp_seamless_buffered_hint">Nahtlos mit Puffer: wie Nahtlos; zusätzlich laufen SVP und der Decoder in eigenen Threads mit einem kleinen Vorrat fertiger Bilder. Experimentell.</string>
     <string name="svp_seamless_warm">Im Hintergrund vorwärmen</string>
     <string name="svp_seamless_warm_hint">Vorwärmen: Das Video startet sofort mit Originalbildern. SVP rechnet im Hintergrund mit und übernimmt ohne Pause, sobald es eingelaufen ist – auch nach dem Spulen.</string>
+    <string name="svp_profile_modified">%1$s (geändert)</string>
+    <string name="svp_profile_name">Profilname</string>
+    <string name="svp_profile_confirm">Speichern</string>
+    <string name="svp_profile_cancel">Abbrechen</string>
+    <string name="svp_profile_update">„%1$s“ aktualisieren</string>
+    <string name="svp_profile_rename">Profil umbenennen</string>
+    <string name="svp_profile_delete">„%1$s“ löschen</string>
+    <string name="svp_profile_limit">Höchstens %1$d eigene Profile</string>
+    <string name="svp_profile_save">Als Profil speichern</string>
+>>>>>>> d8637df924151850c96a0d1e961e33fd61a8662e
 </resources>

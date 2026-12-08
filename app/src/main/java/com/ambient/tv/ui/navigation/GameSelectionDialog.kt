@@ -60,7 +60,9 @@ internal fun GameSelectionDialog(
         footer = {
             when (phase) {
                 GameSelectionPhase.OPTIONS -> {
-                    TvActionButton(stringResource(R.string.game_detail_play), onClick = onPlay,
+                    // A game played before continues from its last state; "Start over" begins without it.
+                    val played = (state.game?.lastPlayed ?: 0L) > 0L
+                    TvActionButton(stringResource(if (played) R.string.game_continue else R.string.game_detail_play), onClick = onPlay,
                         selected = true, icon = Icons.Filled.PlayArrow)
                     if ((state.game?.lastPlayed ?: 0L) > 0L) TvActionButton(stringResource(R.string.game_reset),
                         onClick = onPlayFresh, icon = Icons.Filled.RestartAlt)
@@ -79,13 +81,19 @@ internal fun GameSelectionDialog(
                 }
                 else -> Unit
             }
-            // The remote's Back key closes the dialog. Keep a button on handhelds and in the
-            // states that offer no other action to focus.
-            val hasActions = phase == GameSelectionPhase.OPTIONS || phase == GameSelectionPhase.WAKE ||
-                (phase == GameSelectionPhase.FAILED && state.failure != GameSelectionFailure.MISSING)
-            if (com.ambient.tv.ui.mobile.LocalHandheldUi.current || !hasActions) {
-                TvActionButton(stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
-            }
+            // Back on the left, as in every dialog.
+            TvActionButton(stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
         },
-    )
+    ) {
+        // Before playing again: when it was last played, so "Continue" says what it continues.
+        val lastPlayed = state.game?.lastPlayed ?: 0L
+        if (phase == GameSelectionPhase.OPTIONS && lastPlayed > 0L) {
+            com.ambient.tv.ui.common.StepSummaryRow(
+                stringResource(R.string.game_selection_last_played),
+                android.text.format.DateUtils.getRelativeTimeSpanString(lastPlayed, System.currentTimeMillis(),
+                    android.text.format.DateUtils.MINUTE_IN_MILLIS).toString(),
+                null,
+            )
+        }
+    }
 }

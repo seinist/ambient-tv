@@ -1,6 +1,9 @@
 package com.ambient.tv.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.layout.Column
@@ -760,6 +763,13 @@ private fun GamesCoreBuildsDialog(
         updates[build] == false -> stringResource(R.string.games_core_status_current)
         else -> stringResource(R.string.games_core_status_unknown)
     }
+    fun buildTone(build: GameCoreSource): com.ambient.tv.ui.common.StatusTone = when {
+        build !in loaded -> com.ambient.tv.ui.common.StatusTone.INFO
+        updates[build] == true -> com.ambient.tv.ui.common.StatusTone.WARNING
+        updates[build] == false -> com.ambient.tv.ui.common.StatusTone.OK
+        build in GameCoreSource.publicVariants && build in updates -> com.ambient.tv.ui.common.StatusTone.WARNING
+        else -> com.ambient.tv.ui.common.StatusTone.INFO
+    }
     val current = selected
     com.ambient.tv.ui.common.AppDialog(
         title = if (current == null) core.name else core.name + " · " + coreBuildLabel(current),
@@ -776,51 +786,51 @@ private fun GamesCoreBuildsDialog(
             builds.forEach { build ->
                 val size = if (build in loaded)
                     android.text.format.Formatter.formatShortFileSize(context, cores.file(core, build).length()) else null
-                SettingsNavigationRow(
-                    title = coreBuildLabel(build),
-                    summary = listOfNotNull(
+                // State as a coloured mark beside the name (current, update, loaded, missing), details below.
+                val tone = buildTone(build)
+                com.ambient.tv.ui.common.RightPanelChoice(
+                    text = coreBuildLabel(build),
+                    subtitle = listOfNotNull(
                         stringResource(R.string.games_core_build_in_use).takeIf { build in loaded && cores.file(core, build).path == activePath },
                         state(build),
                         size,
                     ).joinToString(" · "),
+                    selected = false,
                     enabled = !downloading,
                     description = buildsHint,
+                    leading = {
+                        androidx.compose.foundation.layout.Box(Modifier.size(10.dp).background(
+                            com.ambient.tv.ui.common.AppStatusColors.of(tone), androidx.compose.foundation.shape.CircleShape))
+                    },
                     onClick = { selected = build },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         } else {
             // The build's state as a status line: update, current, missing or unknown.
-            com.ambient.tv.ui.common.StatusLine(state(current), when {
-                current !in loaded -> com.ambient.tv.ui.common.StatusTone.INFO
-                updates[current] == true -> com.ambient.tv.ui.common.StatusTone.WARNING
-                updates[current] == false -> com.ambient.tv.ui.common.StatusTone.OK
-                current in GameCoreSource.publicVariants && current in updates -> com.ambient.tv.ui.common.StatusTone.WARNING
-                else -> com.ambient.tv.ui.common.StatusTone.INFO
-            })
+            com.ambient.tv.ui.common.StatusLine(state(current), buildTone(current))
             val signedOffered = current in GameCoreSource.publicVariants
             val canFetch = current == GameCoreSource.BUILDBOT || (signedOffered && entry.channel().available)
-            when {
-                current !in loaded && canFetch -> SettingsNavigationRow(
-                    title = stringResource(R.string.game_core_load),
-                    enabled = !downloading,
-                    onClick = { selected = null; onLoad(current) },
-                )
-                current == GameCoreSource.BUILDBOT || (signedOffered && updates[current] == true) -> SettingsNavigationRow(
-                    title = stringResource(if (current == GameCoreSource.BUILDBOT) R.string.games_core_update else R.string.games_core_update_now),
-                    enabled = !downloading,
-                    onClick = { selected = null; onLoad(current) },
-                )
+            val canRollback = remember(version, current) { cores.canRollback(core, current) }
+            // The actions of the chosen build side by side (TV) or stacked (phone), the main one first.
+            val actions: @Composable (Modifier) -> Unit = { itemModifier ->
+                when {
+                    current !in loaded && canFetch -> TvActionButton(stringResource(R.string.game_core_load),
+                        onClick = { selected = null; onLoad(current) }, enabled = !downloading, selected = true, modifier = itemModifier)
+                    current == GameCoreSource.BUILDBOT || (signedOffered && updates[current] == true) -> TvActionButton(
+                        stringResource(if (current == GameCoreSource.BUILDBOT) R.string.games_core_update else R.string.games_core_update_now),
+                        onClick = { selected = null; onLoad(current) }, enabled = !downloading, selected = true, modifier = itemModifier)
+                }
+                if (canRollback) TvActionButton(stringResource(R.string.games_core_rollback),
+                    onClick = { selected = null; onRollback(current) }, enabled = !downloading, modifier = itemModifier)
+                if (current in loaded) TvActionButton(stringResource(R.string.game_core_remove),
+                    onClick = { selected = null; onRemove(current) }, enabled = !downloading, modifier = itemModifier)
             }
-            if (remember(version, current) { cores.canRollback(core, current) }) SettingsNavigationRow(
-                title = stringResource(R.string.games_core_rollback),
-                enabled = !downloading,
-                onClick = { selected = null; onRollback(current) },
-            )
-            if (current in loaded) SettingsNavigationRow(
-                title = stringResource(R.string.game_core_remove),
-                enabled = !downloading,
-                onClick = { selected = null; onRemove(current) },
-            )
+            if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
+                androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { actions(Modifier.fillMaxWidth()) }
+            } else {
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions(Modifier) }
+            }
         }
     }
 }

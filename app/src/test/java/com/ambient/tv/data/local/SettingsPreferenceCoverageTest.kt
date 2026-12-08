@@ -48,6 +48,7 @@ class SettingsPreferenceCoverageTest {
         "initialSetupCompleted" to "Setup state",
         "mpvZeroCopyFailed" to "Hardware probe result",
         "mpvRawPlanesFailed" to "Hardware probe result",
+        "mpvHdrPlanesFailed" to "Hardware probe result",
         "svpQualityHeldKeys" to "Hardware probe result",
         "playbackBookmarksJson" to "Viewing history, not settings",
         "plexLoginVerified" to "Verification of this device's login",
@@ -56,6 +57,7 @@ class SettingsPreferenceCoverageTest {
         "tvheadendLoginState" to "Verification of this device's login",
         "tvheadendLoginVerified" to "Legacy login-state alias",
         "videoScopeChoices" to "The player's last editing target, not its saved picture settings",
+        "settingsRecentPages" to "Which settings pages were last changed on this device (overview list), not a setting",
     )
 
     @Test fun everyMutablePreferenceHasAnExplicitBackupDecision() {

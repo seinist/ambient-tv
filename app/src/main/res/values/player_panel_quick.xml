@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_quick_change">Quick change</string>
+    <string name="player_quick_audio">Audio track</string>
+    <string name="player_quick_format">Picture format</string>
+    <string name="playback_profile_layers_one">Saved on 1 level</string>
+    <string name="playback_profile_layers_many">Saved on %1$d levels</string>
+    <string name="playback_profile_remember_section">Keep or reset</string>
+    <string name="playback_profile_apply_more">Also apply to …</string>
+    <string name="playback_profile_apply_more_hint">Keeps these picture and sound values for the season, the series, all videos of this width or as default.</string>
+    <string name="playback_profile_reset_title_hint">Forgets what was remembered for this video; the season, series, width or default values apply again. Press twice to confirm.</string>
+    <string name="player_section_origin">Values of this area: %1$s</string>
+</resources>

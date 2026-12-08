@@ -80,6 +80,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -233,6 +234,22 @@ class SettingsViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+
+    /** Pages the user changed something on, most recent first (Overview: "Recently changed"). */
+    private val _recentPages = MutableStateFlow(parseRecentSettingsPages(appPreferences.settingsRecentPages))
+    val recentPages: StateFlow<List<String>> = _recentPages.asStateFlow()
+
+    /** Preference writes, without the recent-pages list itself, while a settings page is open. */
+    fun settingsPreferenceWrites(): kotlinx.coroutines.flow.Flow<String?> =
+        appPreferences.keyChanges().filter { it != com.ambient.tv.data.local.AppPreferences.KEY_SETTINGS_RECENT_PAGES }
+
+    /** Notes that something on [pageKey] was changed; keeps the newest few. */
+    fun noteSettingsPageChanged(pageKey: String) {
+        val updated = rememberRecentSettingsPage(_recentPages.value, pageKey)
+        if (updated == _recentPages.value) return
+        _recentPages.value = updated
+        appPreferences.settingsRecentPages = updated.joinToString(",")
+    }
     private val savedState = MutableStateFlow(_uiState.value)
     val pendingChanges: StateFlow<Boolean> = combine(_uiState, savedState) { state, saved ->
         state.editableValues() != saved.editableValues()
@@ -2344,11 +2361,12 @@ class SettingsViewModel @Inject constructor(
     }
     fun onMpvSdrCurveChanged(value: String) = _uiState.update { it.copy(mpvSdrCurveKey = value) }
     /** A runtime lock, not a draft setting: cleared at once so the next playback tries zero-copy. */
-    fun mpvZeroCopyLocked(): Boolean = appPreferences.mpvZeroCopyFailed || appPreferences.mpvRawPlanesFailed ||
+    fun mpvZeroCopyLocked(): Boolean = appPreferences.mpvZeroCopyFailed || appPreferences.mpvRawPlanesFailed || appPreferences.mpvHdrPlanesFailed ||
         com.ambient.tv.ui.player.backend.mpvZeroCopyFailures.any()
     fun resetMpvZeroCopyLock() {
         appPreferences.mpvZeroCopyFailed = false
         appPreferences.mpvRawPlanesFailed = false
+        appPreferences.mpvHdrPlanesFailed = false
         com.ambient.tv.ui.player.backend.mpvZeroCopyFailures.clear()
     }
     fun onAllowThreeTwoPulldownChanged(value: Boolean) = _uiState.update { it.copy(allowThreeTwoPulldown = value) }
@@ -3755,3 +3773,13 @@ internal const val AUTOSAVE_DEBOUNCE_MS = 400L
 
 /** Settings backups are a few hundred KB at most; anything far larger is not a backup. */
 private const val MAX_BACKUP_IMPORT_CHARS = 8 * 1024 * 1024
+
+/** How many changed pages the overview lists. */
+internal const val RECENT_SETTINGS_PAGES = 4
+
+internal fun parseRecentSettingsPages(stored: String): List<String> =
+    stored.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(RECENT_SETTINGS_PAGES)
+
+/** [pageKey] moves to the front; the list keeps [RECENT_SETTINGS_PAGES] pages. */
+internal fun rememberRecentSettingsPage(current: List<String>, pageKey: String): List<String> =
+    (listOf(pageKey) + current.filter { it != pageKey }).take(RECENT_SETTINGS_PAGES)

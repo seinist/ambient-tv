@@ -73,4 +73,14 @@
     <string name="svp_seamless_buffered_hint">Seamless with buffer: as Seamless; SVP and the decoder also run on their own threads with a small reserve of finished frames. Experimental.</string>
     <string name="svp_seamless_warm">Warm up in background</string>
     <string name="svp_seamless_warm_hint">Warm-up: the video starts at once with original frames. SVP runs along in the background and takes over without a pause once it has settled, also after seeking.</string>
+    <string name="svp_profile_modified">%1$s (changed)</string>
+    <string name="svp_profile_name">Profile name</string>
+    <string name="svp_profile_confirm">Save</string>
+    <string name="svp_profile_cancel">Cancel</string>
+    <string name="svp_profile_update">Update “%1$s”</string>
+    <string name="svp_profile_rename">Rename profile</string>
+    <string name="svp_profile_delete">Delete “%1$s”</string>
+    <string name="svp_profile_limit">At most %1$d own profiles</string>
+    <string name="svp_profile_save">Save as profile</string>
+>>>>>>> d8637df924151850c96a0d1e961e33fd61a8662e
 </resources>

@@ -193,6 +193,9 @@ class AppPreferences @Inject constructor(
     var screensaverPhotoAlbumKey: String by stringPref("screensaver_photo_album", "")
     var screensaverPhotoAlbumTitle: String by stringPref("screensaver_photo_album_title", "")
 
+    /** Settings pages the user last changed something on, most recent first (comma separated page keys). */
+    var settingsRecentPages: String by stringPref(KEY_SETTINGS_RECENT_PAGES, "")
+
     internal val fileSourceLock = Any()
 
     /** Device-local incarnations of file sources; never part of settings backup/TV sync. */
@@ -1062,6 +1065,20 @@ class AppPreferences @Inject constructor(
         }
 
     /**
+     * Static HDR10/HLG as raw planes on Vulkan ("Automatisch") failed on this device: later plans
+     * keep HDR on copy-back. Separate from [mpvRawPlanesFailed] so an HDR-only limit (10-bit
+     * planes) does not move SDR plane shaders to the RGB import. Bound to the app version.
+     */
+    var mpvHdrPlanesFailed: Boolean
+        get() = mpvZeroCopyLockActive(prefs.getBoolean(KEY_MPV_HDR_PLANES_FAILED, false),
+            prefs.getInt(KEY_MPV_HDR_PLANES_FAILED_VERSION, -1), com.ambient.tv.BuildConfig.VERSION_CODE)
+        set(value) = prefs.edit {
+            putBoolean(KEY_MPV_HDR_PLANES_FAILED, value)
+            if (value) putInt(KEY_MPV_HDR_PLANES_FAILED_VERSION, com.ambient.tv.BuildConfig.VERSION_CODE)
+            else remove(KEY_MPV_HDR_PLANES_FAILED_VERSION)
+        }
+
+    /**
      * MPV's raw-plane AHB import (Y/UV images) failed on this device, e.g. MediaTek NV21 buffers
      * that Mali exposes only as an Android external format. Later plans keep zero-copy on the
      * RGB import instead. Bound to the app version like [mpvZeroCopyFailed]; Settings clears both.
@@ -1270,6 +1287,14 @@ class AppPreferences @Inject constructor(
     var homeBackgroundEverywhere: Boolean by booleanPref(KEY_HOME_BACKGROUND_EVERYWHERE, false)
 
     var focusArtworkBackdrop: Boolean by booleanPref(KEY_FOCUS_ARTWORK_BACKDROP, true)
+
+    /** Emits the key of every preference write (null when all were cleared). */
+    fun keyChanges(): kotlinx.coroutines.flow.Flow<String?> =
+        kotlinx.coroutines.flow.callbackFlow {
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> trySend(key) }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
 
     /** Emits on every preference write; callers derive and de-duplicate what they care about. */
     fun changes(): kotlinx.coroutines.flow.Flow<Unit> =
@@ -1757,6 +1782,37 @@ class AppPreferences @Inject constructor(
             rendererPolicyRevision++
         }
         return rendererPolicyRevision
+    }
+
+    /**
+     * Own SVP profiles (see [SvpProfile]). A fresh install starts with the templates; once the
+     * list was stored (also emptied), it is used as is.
+     */
+    var svpProfiles: List<SvpProfile>
+        get() = prefs.getString(KEY_SVP_PROFILES, null)?.let { raw ->
+            runCatching { decodeCached(KEY_SVP_PROFILES, raw) { json.decodeFromString<List<SvpProfile>>(it) } }.getOrNull()
+        }?.map(SvpProfile::normalized)?.distinctBy(SvpProfile::id)?.take(SvpProfile.MAX_PROFILES)
+            ?: SvpProfile.templates
+        set(value) = prefs.edit {
+            putString(KEY_SVP_PROFILES, json.encodeToString(value.map(SvpProfile::normalized).distinctBy(SvpProfile::id)
+                .take(SvpProfile.MAX_PROFILES)))
+        }
+
+    /**
+     * After [id] was updated or deleted: every stored place linked to it (both players, title,
+     * series/season and resolution profiles) takes the profile's current values.
+     */
+    fun relinkSvpProfile(id: String) {
+        val profiles = svpProfiles
+        mpvImageOptions.let { old -> old.relinkedSvp(profiles, id).takeIf { it != old }?.let { mpvImageOptions = it } }
+        vlcImageOptions.let { old -> old.relinkedSvp(profiles, id).takeIf { it != old }?.let { vlcImageOptions = it } }
+        fun TitleVideoSettings.relinked() = copy(mpv = mpv?.relinkedSvp(profiles, id), vlc = vlc?.relinkedSvp(profiles, id))
+        titleVideoSettings.let { old -> old.mapValues { it.value.relinked() }.takeIf { it != old }?.let { titleVideoSettings = it } }
+        scopedVideoSettings.let { old -> old.mapValues { it.value.relinked() }.takeIf { it != old }?.let { scopedVideoSettings = it } }
+        resolutionVideoProfiles.let { old ->
+            old.mapValues { it.value.copy(mpv = it.value.mpv?.relinkedSvp(profiles, id), vlc = it.value.vlc?.relinkedSvp(profiles, id)) }
+                .takeIf { it != old }?.let { resolutionVideoProfiles = it }
+        }
     }
 
     /** Width presets use a new storage key; preserve v1 so collapsed height variants can be recovered. */
@@ -2915,6 +2971,7 @@ class AppPreferences @Inject constructor(
     }
 
     companion object {
+        const val KEY_SETTINGS_RECENT_PAGES = "settings_recent_pages"
         val WAKE_ON_OPEN_SYSTEMS = setOf("plex", "jellyfin", "emby", "tvheadend")
         const val DEFAULT_PORT = 32400
         const val KEY_PLEX_ENABLED = "plex_enabled"
@@ -3045,8 +3102,11 @@ class AppPreferences @Inject constructor(
         const val KEY_SVP_EXPLICIT_CHOICE = "svp_explicit_choice"
         const val KEY_MPV_IMAGE_EXPLICIT_CHOICE = "mpv_image_explicit_choice"
         const val KEY_MPV_ZERO_COPY_FAILED = "mpv_zero_copy_failed"
+        const val KEY_SVP_PROFILES = "svp_profiles_v1"
         const val KEY_MPV_ZERO_COPY_FAILED_VERSION = "mpv_zero_copy_failed_version"
         const val KEY_MPV_RAW_PLANES_FAILED = "mpv_raw_planes_failed"
+        const val KEY_MPV_HDR_PLANES_FAILED = "mpv_hdr_planes_failed"
+        const val KEY_MPV_HDR_PLANES_FAILED_VERSION = "mpv_hdr_planes_failed_version"
         const val KEY_MPV_RAW_PLANES_FAILED_VERSION = "mpv_raw_planes_failed_version"
         const val GPU_RENDER_AUTO = "auto"
         const val GPU_RENDER_PANEL = "panel"

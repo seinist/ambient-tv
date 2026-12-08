@@ -46,6 +46,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.ambient.tv.R
@@ -156,6 +157,16 @@ fun UnifiedBackendPlayerPanel(
         selection.options.first { it.first == selection.selectedKey }.second
     }.orEmpty()
     val teletextSelected = subtitleSelection?.let { teletextSubtitleChoice(it.selectedKey) != null } == true
+    // One way to pick a subtitle, for the subtitle list and the quick-change tile alike.
+    val selectSubtitle: (String) -> Unit = { key ->
+        val teletextChoice = teletextSubtitleChoice(key)
+        if (teletextChoice != null) {
+            TeletextUi.setSubtitleChoice(context, teletextChoice)
+        } else {
+            com.ambient.tv.ui.player.BackgroundPlaybackSession.manualSubtitleSelection(key)
+            onSubtitleSelected(key)
+        }
+    }
     val toolHandle = com.ambient.tv.ui.player.BackgroundPlaybackSession.activeHandle()
     val toolMetadata = if (panel == UnifiedPlayerPanel.SETTINGS || panel == UnifiedPlayerPanel.TOOLS ||
         panel == UnifiedPlayerPanel.SUBTITLES) {
@@ -229,6 +240,36 @@ fun UnifiedBackendPlayerPanel(
                 )
             },
         ) {
+            // "Quick change": the values changed most while watching; OK steps to the next value,
+            // the full choice stays one level down (Picture, Audio, Subtitles).
+            val scalingLabels = listOf(
+                "fit" to stringResource(R.string.player_fit_screen),
+                "zoom" to stringResource(R.string.player_fill_screen),
+                "stretch" to stringResource(R.string.player_stretch),
+            )
+            val audioTileLabel = stringResource(R.string.player_quick_audio)
+            val subtitleTileLabel = stringResource(R.string.player_subtitles)
+            val formatTileLabel = stringResource(R.string.player_quick_format)
+            val speedTileLabel = stringResource(R.string.player_speed)
+            val defaultTrack = stringResource(R.string.player_default_track)
+            PlayerQuickTiles(buildList {
+                if (showAudio && displayedAudioOptions.size > 1) add(PlayerQuickTile(audioTileLabel,
+                    displayedAudioOptions.firstOrNull { it.first == selectedAudio }?.second ?: defaultTrack) {
+                    onAudioSelected(nextQuickValue(displayedAudioOptions.map { it.first }, selectedAudio))
+                })
+                subtitleSelection?.takeIf { showSubtitles && it.options.size > 1 }?.let { selection ->
+                    add(PlayerQuickTile(subtitleTileLabel, subtitleSummary) {
+                        selectSubtitle(nextQuickValue(selection.options.map { it.first }, selection.selectedKey))
+                    })
+                }
+                if (showVideo && hasVideo && onScalingChanged != null && aspectKey == "auto") add(PlayerQuickTile(formatTileLabel,
+                    scalingLabels.firstOrNull { it.first == scalingKey }?.second ?: scalingLabels.first().second) {
+                    onScalingChanged(nextQuickValue(scalingLabels.map { it.first }, scalingKey))
+                })
+                if (!isLive && onSpeedChanged != null) add(PlayerQuickTile(speedTileLabel, quickSpeedLabel(speed)) {
+                    onSpeedChanged(nextQuickSpeed(speed))
+                })
+            })
             if (showVideo && hasVideo) {
                 PlayerPanelEntry(
                     icon = Icons.Filled.Movie,
@@ -283,10 +324,15 @@ fun UnifiedBackendPlayerPanel(
             }
             // Saved settings (per video, season, series, width) are listed at every level.
             if (hasVideo) {
+                val savedLayers = com.ambient.tv.ui.player.rememberSavedPlaybackLayerCount()
                 PlayerPanelEntry(
                     icon = Icons.Filled.Save,
                     title = stringResource(R.string.playback_profile_actions),
-                    value = stringResource(R.string.playback_profile_summary),
+                    value = when (savedLayers) {
+                        0 -> stringResource(R.string.playback_profile_summary)
+                        1 -> stringResource(R.string.playback_profile_layers_one)
+                        else -> stringResource(R.string.playback_profile_layers_many, savedLayers)
+                    },
                     onClick = { onPanelChange(UnifiedPlayerPanel.CONFIGURATION) },
                 )
             }
@@ -609,6 +655,12 @@ fun UnifiedBackendPlayerPanel(
                     videoExtras()
                 },
             )
+            // Under the picture areas: keep these values for more than this video, or drop what was
+            // remembered for it (the same actions as on the saved-settings page).
+            if (panel == UnifiedPlayerPanel.VIDEO) PictureRememberActions(
+                onApplyMore = { onPanelChange(UnifiedPlayerPanel.CONFIGURATION) },
+                onRendererSelected = onRendererSelected,
+            )
         }
         UnifiedPlayerPanel.AUDIO, UnifiedPlayerPanel.AUDIO_SECTION, UnifiedPlayerPanel.AUDIO_CODECS -> UnifiedPlayerSidePanel(
             title = stringResource(if (panel == UnifiedPlayerPanel.AUDIO) R.string.player_audio
@@ -663,13 +715,7 @@ fun UnifiedBackendPlayerPanel(
                 options = selection.options,
                 selectedKey = selection.selectedKey,
                 onSelected = { key ->
-                    val teletextChoice = teletextSubtitleChoice(key)
-                    if (teletextChoice != null) {
-                        TeletextUi.setSubtitleChoice(context, teletextChoice)
-                    } else {
-                        com.ambient.tv.ui.player.BackgroundPlaybackSession.manualSubtitleSelection(key)
-                        onSubtitleSelected(key)
-                    }
+                    selectSubtitle(key)
                     back()
                 },
             )
@@ -995,3 +1041,78 @@ private fun videoSummary(
     }
 }
 
+/** One quick-change tile: what it sets, its current value, and the step to the next value. */
+private class PlayerQuickTile(val label: String, val value: String, val next: () -> Unit)
+
+/** Two tiles per row at the top of the playback settings ("Quick change"). */
+@Composable
+private fun PlayerQuickTiles(tiles: List<PlayerQuickTile>) {
+    if (tiles.isEmpty()) return
+    RightPanelSectionTitle(stringResource(R.string.player_quick_change))
+    tiles.chunked(2).forEach { row ->
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { tile ->
+                RightPanelChoice(
+                    text = tile.label,
+                    subtitle = tile.value,
+                    selected = false,
+                    onClick = tile.next,
+                    modifier = Modifier.weight(1f).playerPanelFocusKey("quick:${tile.label}"),
+                )
+            }
+            if (row.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+/** The value after [current] in [keys], wrapping round; the first one when [current] is not listed. */
+internal fun nextQuickValue(keys: List<String>, current: String): String {
+    if (keys.isEmpty()) return current
+    val index = keys.indexOf(current)
+    return keys[if (index < 0) 0 else (index + 1) % keys.size]
+}
+
+/** The playback speeds of the Picture page, slowest first. */
+internal val quickSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+
+/** The next faster speed, after the fastest the slowest. */
+internal fun nextQuickSpeed(current: Float): Float =
+    quickSpeeds.firstOrNull { it > current + 0.01f } ?: quickSpeeds.first()
+
+internal fun quickSpeedLabel(speed: Float): String =
+    if (kotlin.math.abs(speed - 1f) < .01f) "1×" else "${speed}×"
+
+/** "Also apply to …" and "Reset" at the end of the picture areas. */
+@Composable
+private fun PictureRememberActions(onApplyMore: () -> Unit, onRendererSelected: ((String, Boolean) -> Unit)?) {
+    val context = LocalContext.current
+    val metadata = com.ambient.tv.ui.player.LocalPlaybackMetadata.current
+    if (com.ambient.tv.ui.player.TitleVideoSettingsStore.key(metadata) == null) return
+    val stored = com.ambient.tv.ui.player.rememberTitleSettingsStored()
+    // Reset drops saved values: a second press on the same button confirms it.
+    var confirmReset by androidx.compose.runtime.remember(metadata) { androidx.compose.runtime.mutableStateOf(false) }
+    RightPanelSectionTitle(stringResource(R.string.playback_profile_remember_section))
+    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TvActionButton(
+            text = stringResource(R.string.playback_profile_apply_more),
+            onClick = onApplyMore,
+            modifier = Modifier.weight(1f).playerPanelFocusKey("picture:apply-more")
+                .describesSetting(stringResource(R.string.playback_profile_apply_more_hint)),
+            fillWidth = true,
+        )
+        TvActionButton(
+            text = stringResource(if (confirmReset) R.string.saved_profiles_delete_confirm else R.string.playback_profile_reset),
+            onClick = {
+                if (!confirmReset) confirmReset = true
+                else {
+                    confirmReset = false
+                    com.ambient.tv.ui.player.resetTitlePlaybackSettings(context, metadata, onRendererSelected)
+                }
+            },
+            enabled = stored,
+            modifier = Modifier.weight(1f).playerPanelFocusKey("picture:reset")
+                .describesSetting(stringResource(R.string.playback_profile_reset_title_hint)),
+            fillWidth = true,
+        )
+    }
+}

@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -346,6 +347,8 @@ fun SettingsScreen(
         Column(modifier = panelModifier, verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.itemGap)) {
             // Handheld already names this page in its toolbar; TV keeps the title in the content pane.
             if (!handheldUi) SettingsPageTitle(settingsCategoryTitle(selectedCategory))
+            // Playback pages as tabs of one page: video, audio, subtitles, skipping, live TV, photos …
+            if (selectedCategory.area == SettingsArea.PLAYBACK) PlaybackPageTabs(selectedCategory)
             if (selectedCategory == SettingsCategory.RECEIVER) {
                 Text(stringResource(R.string.settings_network_receiver_save_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -381,6 +384,8 @@ fun SettingsScreen(
             val scrollbarContentFocus = remember { FocusRequester() }
             val itemIndex = LocalSettingsItemIndex.current
             val rowLevel = com.ambient.tv.ui.common.rememberSettingsLevel()
+            var sourceTab by androidx.compose.runtime.saveable.rememberSaveable(selectedCategory) { mutableStateOf<SourceTab?>(null) }
+            var openSections by androidx.compose.runtime.saveable.rememberSaveable(selectedCategory) { mutableStateOf(emptyList<String>()) }
             val listOverflow = listState.canScrollForward || listState.canScrollBackward
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
@@ -390,6 +395,10 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap),
                 ) {
                   indexedSettingsItems(itemIndex) {
+                   // Playback pages: the first section open, later ones closed until opened.
+                   foldedSettingsSections(openSections.toSet(), { key ->
+                       openSections = if (key in openSections) openSections - key else openSections + key
+                   }, itemIndex, summary = { title -> playbackSectionSummary(title, uiState) }) {
                     when (selectedCategory) {
                         SettingsCategory.NAV_SOUNDS -> Unit // Full-page editor above.
                         SettingsCategory.WEATHER -> Unit // Full-page weather settings above.
@@ -880,24 +889,27 @@ fun SettingsScreen(
                         SettingsCategory.RADIO,
                         SettingsCategory.YOUTUBE,
                         SettingsCategory.TELEGRAM -> {
-                            settingsSystemCategoryItems(
-                                category = selectedCategory,
-                                handheldUi = handheldUi,
-                                uiState = uiState,
-                                viewModel = viewModel,
-                                focusContent = focusContent,
-                                requestExit = requestExit,
-                                onOpenFiles = onOpenFiles,
-                                onOpenDlna = onOpenDlna,
-                            )
+                            // A source page shows its sections as tabs (connection, content, playback).
+                            sourcePageTabs(sourceTab, { sourceTab = it }, itemIndex) {
+                                settingsSystemCategoryItems(
+                                    category = selectedCategory,
+                                    handheldUi = handheldUi,
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    focusContent = focusContent,
+                                    requestExit = requestExit,
+                                    onOpenFiles = onOpenFiles,
+                                    onOpenDlna = onOpenDlna,
+                                )
+                            }
                         }
 
                         SettingsCategory.PLAYBACK -> {
                             // Rows by level, as in Kodi: a hidden row keeps its value.
                             val rows = { row: String -> rowLevel.shows(com.ambient.tv.ui.common.playbackRowLevel(row)) }
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_playback), firstInContent = true) }
+                            item(key = "fold:" + R.string.settings_section_general_playback) { SettingsSubheader(stringResource(R.string.settings_section_general_playback), firstInContent = true) }
                             item(key = "playback:back") { PlayerBackSettingsGroup() }
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_performance)) }
+                            item(key = "fold:" + R.string.settings_section_general_performance) { SettingsSubheader(stringResource(R.string.settings_section_general_performance)) }
                             item {
                                 SettingsGroup {
                                     PerformanceModeSelect(
@@ -927,7 +939,7 @@ fun SettingsScreen(
                                 )
                             }
 
-                            if (rows("player")) item { SettingsSubheader(stringResource(R.string.settings_section_general_renderer)) }
+                            if (rows("player")) item(key = "fold:" + R.string.settings_section_general_renderer) { SettingsSubheader(stringResource(R.string.settings_section_general_renderer)) }
                             if (rows("player")) item(key = "playback:renderer") {
                                 SettingsGroup {
                                     SettingsSelect(
@@ -969,7 +981,7 @@ fun SettingsScreen(
                                 item { Text(stringResource(R.string.player_backend_mpv_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                             if (handheldUi) {
-                                item { SettingsSubheader(stringResource(R.string.settings_auto_pip_title)) }
+                                item(key = "fold:" + R.string.settings_auto_pip_title) { SettingsSubheader(stringResource(R.string.settings_auto_pip_title)) }
                                 item(key = "playback:picture-in-picture") {
                                     SettingsGroup {
                                         TvSettingRow(
@@ -981,7 +993,7 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_display)) }
+                            item(key = "fold:" + R.string.settings_section_general_display) { SettingsSubheader(stringResource(R.string.settings_section_general_display)) }
                             if (supportedDisplayModes.size > 1) {
                                 item {
                                     SettingsGroup {
@@ -1181,7 +1193,7 @@ fun SettingsScreen(
                         SettingsCategory.CLOCK -> clockSettingsItems(uiState.clock, viewModel::onClockChanged, viewModel::setNetworkIconMode)
 
                         SettingsCategory.SUBTITLES -> {
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_selection)) }
+                            item(key = "fold:" + R.string.settings_section_general_subtitle_selection) { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_selection)) }
                             item {
                                 SettingsGroup {
                                     SettingsSelect(label = stringResource(R.string.subtitle_mode), description = stringResource(R.string.subtitle_policy_hint), options = buildList {
@@ -1203,7 +1215,7 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_languages)) }
+                            item(key = "fold:" + R.string.settings_section_general_subtitle_languages) { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_languages)) }
                             item {
                                 SettingsGroup {
                                     SubtitleLanguageChoice(uiState.subtitleLanguageKey, false, viewModel::onSubtitleLanguageChanged)
@@ -1212,7 +1224,7 @@ fun SettingsScreen(
                                 }
                             }
                             subtitleAppearanceItems(uiState.subtitleAppearance, viewModel::onSubtitleAppearanceChanged)
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_online)) }
+                            item(key = "fold:" + R.string.settings_section_general_subtitle_online) { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_online)) }
                             item {
                                 com.ambient.tv.ui.player.OpenSubtitlesSettingsGroup { title, subtitle, body ->
                                     SettingsGroup(title = title, subtitle = subtitle, card = true) { body() }
@@ -1221,7 +1233,7 @@ fun SettingsScreen(
                         }
 
                         SettingsCategory.NEXT_UP -> {
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_skipping)) }
+                            item(key = "fold:" + R.string.settings_section_general_skipping) { SettingsSubheader(stringResource(R.string.settings_section_general_skipping)) }
                             item {
                                 SettingsSelect(label = stringResource(R.string.settings_intro_skip), description = stringResource(R.string.settings_intro_skip_hint), options = listOf(
                                     SettingsSelectOption(text = stringResource(R.string.intro_skip_off), selected = uiState.introSkipMode == "off", onClick = { viewModel.onIntroSkipModeChanged("off") }),
@@ -1236,7 +1248,7 @@ fun SettingsScreen(
                                     SettingsSelectOption(text = stringResource(R.string.credits_skip_auto), selected = uiState.creditsSkipMode == "auto", onClick = { viewModel.onCreditsSkipModeChanged("auto") }),
                                 ))
                             }
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_next_title)) }
+                            item(key = "fold:" + R.string.settings_section_general_next_title) { SettingsSubheader(stringResource(R.string.settings_section_general_next_title)) }
                             item {
                                 SettingsGroup(
                                     title = MediaSystem.renamedAll(stringResource(R.string.settings_next_up_library_group)),
@@ -1320,7 +1332,7 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_sleep)) }
+                            item(key = "fold:" + R.string.settings_section_general_sleep) { SettingsSubheader(stringResource(R.string.settings_section_general_sleep)) }
                             item {
                                 SettingsGroup(
                                     subtitle = stringResource(R.string.settings_sleep_timer_hint),
@@ -1399,7 +1411,7 @@ fun SettingsScreen(
                                 }
                             }
                             if (uiState.audioVisualizerModeKey == "projectm") {
-                                item { SettingsSubheader(stringResource(R.string.settings_section_general_presets)) }
+                                item(key = "fold:" + R.string.settings_section_general_presets) { SettingsSubheader(stringResource(R.string.settings_section_general_presets)) }
                                 item {
                                     SettingsGroup(subtitle = stringResource(R.string.settings_projectm_hint)) {
                                         TvSettingRow(
@@ -1511,7 +1523,7 @@ fun SettingsScreen(
                             if (uiState.plexThemeMusicEnabled || uiState.jellyfinThemeMusicEnabled || uiState.embyThemeMusicEnabled) themeMusicVolumeItems(uiState, viewModel)
                             item { SettingsAudioDefaults(uiState, viewModel) }
                             nightScheduleItems(uiState.nightSchedule, viewModel::onNightScheduleChanged)
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_audio_language)) }
+                            item(key = "fold:" + R.string.settings_section_general_audio_language) { SettingsSubheader(stringResource(R.string.settings_section_general_audio_language)) }
                             item { AudioLanguageChoice(uiState.audioLanguageKey, viewModel::onAudioLanguageChanged) }
                         }
 
@@ -1818,6 +1830,7 @@ fun SettingsScreen(
                         }
                     }
                 }
+                   }
                   }
                 if (listOverflow) {
                     OverlayLazyScrollbar(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight(), contentFocus = scrollbarContentFocus)
@@ -2705,5 +2718,63 @@ private fun ImageCacheSettings() {
             checked = cardImages1080,
             onCheckedChange = { cardImages1080 = it; preferences.cardImages1080 = it },
         )
+    }
+}
+
+/** The pages of the playback area as tabs above each of them; the chosen level decides which exist. */
+@Composable
+private fun PlaybackPageTabs(selected: SettingsCategory) {
+    val level = com.ambient.tv.ui.common.rememberSettingsLevel()
+    val openPage = LocalOpenSettingsPage.current
+    val pages = SettingsCategory.entries.filter { it.area == SettingsArea.PLAYBACK && level.shows(it.level) }
+    if (pages.size < 2) return
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        pages.forEach { page ->
+            com.ambient.tv.ui.common.TvActionButton(
+                text = stringResource(page.titleRes),
+                onClick = { if (page != selected) openPage(page, "") },
+                selected = page == selected,
+            )
+        }
+    }
+}
+
+/** One line for a closed playback section: its main values, as the settings inside it show them. */
+@Composable
+private fun playbackSectionSummary(titleRes: Int, ui: SettingsUiState): String? {
+    val on = stringResource(R.string.player_on)
+    val off = stringResource(R.string.player_off)
+    val autoLanguage = stringResource(R.string.settings_language_auto)
+    // As the language choice names them: "auto" is Automatic, "none" (no fallback) adds nothing.
+    fun language(key: String): String = when (key) {
+        "", "none" -> ""
+        "auto" -> autoLanguage
+        else -> java.util.Locale.forLanguageTag(key).getDisplayLanguage(java.util.Locale.getDefault()).ifBlank { key.uppercase() }
+    }
+    return when (titleRes) {
+        R.string.settings_section_general_performance -> performanceModeLabel(ui.playbackPerformanceModeKey)
+        R.string.settings_section_general_renderer -> com.ambient.tv.ui.player.rendererLabel(ui.playbackBackendKey)
+        R.string.settings_auto_pip_title -> if (ui.autoPictureInPicture) on else off
+        R.string.settings_section_general_display -> stringResource(R.string.settings_display_adjustment_title) + ": " +
+            stringResource(when (ui.displayRefreshAdjustmentKey) {
+                "always" -> R.string.settings_display_adjustment_always
+                "start_stop" -> R.string.settings_display_adjustment_start_stop
+                "start" -> R.string.settings_display_adjustment_start
+                else -> R.string.settings_display_adjustment_off
+            })
+        R.string.settings_section_general_subtitle_languages ->
+            listOf(language(ui.subtitleLanguageKey), language(ui.subtitleFallbackLanguageKey)).filter { it.isNotBlank() }
+                .joinToString(" · ").ifBlank { autoLanguage }
+        R.string.settings_section_general_next_title -> if (ui.nextUpEnabled) on else off
+        R.string.settings_section_general_sleep -> stringResource(R.string.settings_sleep_auto_start) + ": " + when (ui.sleepAutoStartKey) {
+            AppPreferences.SLEEP_AUTO_START_OFF -> off
+            AppPreferences.SLEEP_AUTO_START_END -> stringResource(R.string.settings_sleep_end_item)
+            AppPreferences.SLEEP_AUTO_START_INACTIVITY -> stringResource(R.string.settings_sleep_inactivity, 60)
+            else -> ui.sleepAutoStartKey.toIntOrNull()?.let { stringResource(R.string.settings_sleep_minutes, it) } ?: off
+        }
+        else -> null
     }
 }
