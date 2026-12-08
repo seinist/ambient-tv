@@ -281,22 +281,6 @@ fun UnifiedBackendPlayerPanel(
             if (isLive) {
                 LiveTvPlayerPanelEntry(onOpen = { onPanelChange(UnifiedPlayerPanel.LIVE_TV) })
             }
-            if (canConfigureSeek) {
-                PlayerPanelEntry(
-                    icon = Icons.Filled.Replay,
-                    title = stringResource(R.string.settings_seek_page_title),
-                    value = seekPlaybackSettingsSummary(checkNotNull(seekSettings), resumeCapabilities.pauseRewind, resumeCapabilities.savedResumeRewind),
-                    onClick = { onPanelChange(UnifiedPlayerPanel.SEEK) },
-                )
-            }
-            if (tools.isNotEmpty() && advancedLevel) {
-                PlayerPanelEntry(
-                    icon = Icons.Filled.Build,
-                    title = stringResource(R.string.player_tools),
-                    value = toolsSummary(tools),
-                    onClick = { onPanelChange(UnifiedPlayerPanel.TOOLS) },
-                )
-            }
             // Saved settings (per video, season, series, width) are listed at every level.
             if (hasVideo) {
                 PlayerPanelEntry(
@@ -304,6 +288,19 @@ fun UnifiedBackendPlayerPanel(
                     title = stringResource(R.string.playback_profile_actions),
                     value = stringResource(R.string.playback_profile_summary),
                     onClick = { onPanelChange(UnifiedPlayerPanel.CONFIGURATION) },
+                )
+            }
+            // Sections: picture and sound first (no heading), then how playback runs, the next
+            // title, source extras, and everything else. Every heading has at least one row.
+            val introSkip = segmentSkip?.onIntroModeChanged != null && segmentSkip.hasIntro
+            val creditsSkip = segmentSkip?.onCreditsModeChanged != null && segmentSkip.hasCredits
+            if (canConfigureSeek || introSkip || creditsSkip) RightPanelSectionTitle(stringResource(R.string.player_panel_section_flow))
+            if (canConfigureSeek) {
+                PlayerPanelEntry(
+                    icon = Icons.Filled.Replay,
+                    title = stringResource(R.string.settings_seek_page_title),
+                    value = seekPlaybackSettingsSummary(checkNotNull(seekSettings), resumeCapabilities.pauseRewind, resumeCapabilities.savedResumeRewind),
+                    onClick = { onPanelChange(UnifiedPlayerPanel.SEEK) },
                 )
             }
             segmentSkip?.onIntroModeChanged?.takeIf { segmentSkip.hasIntro }?.let { onChanged ->
@@ -327,6 +324,17 @@ fun UnifiedBackendPlayerPanel(
                 )
             }
             com.ambient.tv.ui.player.LocalNextUpControls.current?.let { nextUp -> NextUpPanelSelectors(nextUp) }
+            settingsExtrasTitle?.let { RightPanelSectionTitle(it) }
+            settingsExtras()
+            RightPanelSectionTitle(stringResource(R.string.player_panel_section_more))
+            if (tools.isNotEmpty() && advancedLevel) {
+                PlayerPanelEntry(
+                    icon = Icons.Filled.Build,
+                    title = stringResource(R.string.player_tools),
+                    value = toolsSummary(tools),
+                    onClick = { onPanelChange(UnifiedPlayerPanel.TOOLS) },
+                )
+            }
             if (showVisualizer && advancedLevel) {
                 PlayerPanelEntry(
                     icon = Icons.Filled.GraphicEq,
@@ -335,8 +343,6 @@ fun UnifiedBackendPlayerPanel(
                     onClick = { onPanelChange(UnifiedPlayerPanel.VISUALIZER) },
                 )
             }
-            settingsExtrasTitle?.let { RightPanelSectionTitle(it) }
-            settingsExtras()
             PlayerOsdInfoPanelEntry(
                 audioSession = audioSession,
                 hasVideo = hasVideo && audioSession?.audioOnly != true,
