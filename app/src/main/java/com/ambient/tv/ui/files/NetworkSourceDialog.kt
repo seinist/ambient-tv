@@ -106,6 +106,14 @@ internal fun NetworkSourceDialog(
     // A new source walks through the steps; an existing one opens on the review step.
     var stepIndex by rememberSaveable(source.id) { mutableIntStateOf(sourceStartStep(source.host.isNotBlank()).ordinal) }
     val step = SourceStep.entries[stepIndex]
+    // A new source checks its connection on reaching the review step, so the result is there
+    // before Save; Test repeats it. Existing sources open on review without contacting the server.
+    LaunchedEffect(step) {
+        if (!networkOnly && step == SourceStep.REVIEW && source.host.isBlank() && tested != current && !busy) {
+            tested = current
+            onTest(form, password, keepPassword, keyForForm)
+        }
+    }
     AppDialog(
         onDismiss = onDismiss,
         // In the steps, the Back key goes one step back; it closes the dialog from the first step.
