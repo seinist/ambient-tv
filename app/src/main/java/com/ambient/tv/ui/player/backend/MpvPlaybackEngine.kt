@@ -128,7 +128,9 @@ internal fun initialMpvAccelerationPlan(
                     nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
                     staticHdrAllowed = svpStaticHdrResident(sourceHdr),
                     planesSupported = MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current &&
-                        !videoImagePreferences(context).mpvRawPlanesFailed,
+                        !videoImagePreferences(context).mpvRawPlanesFailed &&
+                        // Static HDR only uses planes in "Automatisch"; its own lock keeps it on copy-back.
+                        !(sourceHdr in setOf(HdrStandard.HDR10, HdrStandard.HLG) && videoImagePreferences(context).mpvHdrPlanesFailed),
                     hdr10Plus = sourceHdr == HdrStandard.HDR10_PLUS,
                     hdr10PlusSupported = MpvNativeFeatures.HDRPLUS_RESIDENT in MpvNativeFeatures.current,
                     dovi = sourceHdr == HdrStandard.DOLBY_VISION,
@@ -4119,7 +4121,11 @@ internal class MpvPlaybackEngine(
         // Raw planes were only preferred (plane shaders, chroma scaler): when the device cannot
         // import them (MediaTek NV21 is external-format only on Mali), stay zero-copy on the RGB
         // import, where #733's RGB shader twins run, instead of copying every frame back.
-        val planesToRgb = reason == "decoder_negotiation" && acceleration.residentInterop &&
+        // Static HDR took planes for exactness: never fall to the driver's RGB conversion; copy back
+        // instead and keep later HDR there, without locking zero-copy for SDR.
+        val staticHdrPlanes = acceleration.staticHdrPlanes
+        if (staticHdrPlanes && remember) videoImagePreferences(context).mpvHdrPlanesFailed = true
+        val planesToRgb = !staticHdrPlanes && reason == "decoder_negotiation" && acceleration.residentInterop &&
             acceleration.residentPlanes && !preserveDynamicHdr && !wasFieldAudit &&
             !mpvStartupRequiresCpuFrames(imageOptions)
         if (planesToRgb) {
@@ -4151,7 +4157,7 @@ internal class MpvPlaybackEngine(
             return
         }
         // Profile-specific incompatibility must not lock every MediaCodec source.
-        if (remember && !preserveDynamicHdr && !wasFieldAudit) rememberZeroCopyFailure()
+        if (remember && !preserveDynamicHdr && !wasFieldAudit && !staticHdrPlanes) rememberZeroCopyFailure()
         if (remember && !preserveDynamicHdr) com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.VIDEO_ROUTE, url)
         zeroCopyRetried = true
         zeroCopyFrameCheckSinceNs = 0L
@@ -4173,7 +4179,7 @@ internal class MpvPlaybackEngine(
                 deinterlaceRequested || imageOptions.frameTransport == "copy" ||
                     reason in setOf("dynamic_hdr_filter_copyback", "gpu_filter_copyback"))
         } else acceleration.copy(zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false,
-            residentHdr10Plus = false, residentDovi = false, ahbFieldAudit = false, ahbFieldCertified = false)
+            staticHdrPlanes = false, residentHdr10Plus = false, residentDovi = false, ahbFieldAudit = false, ahbFieldCertified = false)
         // Force image options to re-apply to the replacement decoder, even if the source's
         // transfer, scaler gate and surface dimensions are numerically unchanged.
         imageApplyStale = true

@@ -42,8 +42,12 @@ class MpvFrameTransportPolicyTest {
         mc.withFrameTransport(auto, true, true, staticHdrAllowed = true, planesSupported = true, autoResident = true).let {
             assertTrue(it.residentInterop)
             assertTrue(it.residentPlanes)
+            assertTrue(it.staticHdrPlanes)
             assertEquals(MPV_ZERO_COPY_HWDEC, it.hwdec)
         }
+        assertFalse(plan.staticHdrPlanes)
+        assertFalse(mc.withFrameTransport(MpvImageOptions(frameTransport = "resident"), true, true,
+            staticHdrAllowed = true, planesSupported = true, autoResident = true).staticHdrPlanes)
         assertFalse(mc.withFrameTransport(auto, true, true, planesSupported = true, autoResident = true).residentInterop)
         assertFalse(mc.withFrameTransport(auto, false, true, staticHdrAllowed = true, planesSupported = true, autoResident = true).residentInterop)
         assertFalse(mc.withFrameTransport(auto, true, true, staticHdrAllowed = true, planesSupported = true).residentInterop)

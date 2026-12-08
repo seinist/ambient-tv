@@ -1066,6 +1066,20 @@ class AppPreferences @Inject constructor(
      * that Mali exposes only as an Android external format. Later plans keep zero-copy on the
      * RGB import instead. Bound to the app version like [mpvZeroCopyFailed]; Settings clears both.
      */
+    /**
+     * Static HDR10/HLG as raw planes on Vulkan ("Automatisch") failed on this device: later plans
+     * keep HDR on copy-back. Separate from [mpvRawPlanesFailed] so an HDR-only limit (10-bit
+     * planes) does not move SDR plane shaders to the RGB import. Bound to the app version.
+     */
+    var mpvHdrPlanesFailed: Boolean
+        get() = mpvZeroCopyLockActive(prefs.getBoolean(KEY_MPV_HDR_PLANES_FAILED, false),
+            prefs.getInt(KEY_MPV_HDR_PLANES_FAILED_VERSION, -1), com.ambient.tv.BuildConfig.VERSION_CODE)
+        set(value) = prefs.edit {
+            putBoolean(KEY_MPV_HDR_PLANES_FAILED, value)
+            if (value) putInt(KEY_MPV_HDR_PLANES_FAILED_VERSION, com.ambient.tv.BuildConfig.VERSION_CODE)
+            else remove(KEY_MPV_HDR_PLANES_FAILED_VERSION)
+        }
+
     var mpvRawPlanesFailed: Boolean
         get() = mpvZeroCopyLockActive(prefs.getBoolean(KEY_MPV_RAW_PLANES_FAILED, false),
             prefs.getInt(KEY_MPV_RAW_PLANES_FAILED_VERSION, -1), com.ambient.tv.BuildConfig.VERSION_CODE)
@@ -3047,6 +3061,8 @@ class AppPreferences @Inject constructor(
         const val KEY_MPV_ZERO_COPY_FAILED = "mpv_zero_copy_failed"
         const val KEY_MPV_ZERO_COPY_FAILED_VERSION = "mpv_zero_copy_failed_version"
         const val KEY_MPV_RAW_PLANES_FAILED = "mpv_raw_planes_failed"
+        const val KEY_MPV_HDR_PLANES_FAILED = "mpv_hdr_planes_failed"
+        const val KEY_MPV_HDR_PLANES_FAILED_VERSION = "mpv_hdr_planes_failed_version"
         const val KEY_MPV_RAW_PLANES_FAILED_VERSION = "mpv_raw_planes_failed_version"
         const val GPU_RENDER_AUTO = "auto"
         const val GPU_RENDER_PANEL = "panel"

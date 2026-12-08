@@ -92,6 +92,8 @@ data class MpvAccelerationPlan(
     val svpResident: Boolean = false,
     val residentInterop: Boolean = false,
     val residentPlanes: Boolean = false,
+    /** "Automatisch" took static HDR10/HLG resident only because raw planes keep it exact. */
+    val staticHdrPlanes: Boolean = false,
     val residentHdr10Plus: Boolean = false,
     val residentDovi: Boolean = false,
     val forceCopyBack: Boolean = false,
@@ -197,6 +199,7 @@ internal fun MpvAccelerationPlan.withFrameTransport(
             cpuFrames = mpvStartupRequiresCopyBack(o))
     }
     return copy(residentInterop = eligible && (!requiresPlanes || raw || !planesMandatory), residentPlanes = raw,
+        staticHdrPlanes = raw && autoStaticHdrPlanes,
         residentHdr10Plus = raw && hdr10Plus && hdr10PlusSupported, residentDovi = raw && dovi && doviSupported)
 }
 
