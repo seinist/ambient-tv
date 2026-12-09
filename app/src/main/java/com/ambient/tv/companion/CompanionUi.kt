@@ -116,7 +116,7 @@ private fun CompanionDialogsContent(viewModel: CompanionViewModel) {
             footer = {
                 com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.companion_cancel), onClick = { manager.confirm(false) })
                 com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.companion_codes_match),
-                    onClick = { manager.confirm(true) }, selected = true, icon = Icons.Default.Check)
+                    onClick = { manager.confirm(true) }, prominent = true, icon = Icons.Default.Check)
             }) {
                 val device: @Composable () -> Unit = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {

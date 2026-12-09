@@ -51,7 +51,7 @@ private fun CompanionTvOverview(manager: CompanionManager, state: CompanionState
                     color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
             TvActionButton(stringResource(R.string.companion_pair_tv), manager::startPairingFlow,
-                icon = Icons.Default.Add, selected = true)
+                icon = Icons.Default.Add, prominent = true)
         } else {
             CompanionStatusCard(state)
             SettingsSectionHeader(stringResource(R.string.settings_system_paired_tvs))
@@ -110,7 +110,7 @@ private fun CompanionTvDetail(manager: CompanionManager, state: CompanionState, 
             SettingsNavigationRow(stringResource(R.string.playback_open), icon = Icons.Default.PlayArrow, onClick = manager::showNowPlaying)
         } else {
             TvActionButton(stringResource(R.string.companion_connect), { manager.connectRemote(found) },
-                icon = Icons.Default.SettingsRemote, selected = true,
+                icon = Icons.Default.SettingsRemote, prominent = true,
                 enabled = !state.busy && reach.allowsActions(), loading = state.busy && state.target?.fingerprint == peer.fingerprint)
         }
         SettingsNavigationRow(stringResource(R.string.sync_title), icon = Icons.Default.Sync,

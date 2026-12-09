@@ -236,7 +236,7 @@ internal fun NavSoundEditor(
             }
             val sequenceButton: @Composable RowScope.() -> Unit = {
                 TvActionButton(stringResource(if (sequence != null) R.string.nav_editor_stop else R.string.nav_editor_sequence),
-                    playSequence, Modifier.focusRequester(sequenceFocus), selected = true)
+                    playSequence, Modifier.focusRequester(sequenceFocus), prominent = true)
             }
             val packs: @Composable ColumnScope.() -> Unit = {
                 SettingsSubheader(stringResource(R.string.nav_editor_packs))
@@ -290,7 +290,7 @@ internal fun NavSoundEditor(
                     TvActionButton(stringResource(R.string.nav_editor_play), {
                         stop()
                         startPreview(event, design)
-                    }, enabled = design.enabled, selected = true)
+                    }, enabled = design.enabled, prominent = true)
                     TvActionButton(stringResource(R.string.nav_editor_reset), { update(NavSoundDesign.preset(NavSoundDesign.DEFAULT_PRESET, event)) })
                 }
             }

@@ -1282,7 +1282,7 @@ private fun EventDialog(
                 loading = retrying, enabled = !retrying, modifier = Modifier.focusRequester(initialFocus))
             if (watchAvailable) {
                 TvActionButton(text = stringResource(if (playing != null) R.string.playback_open else R.string.tvh_watch),
-                    onClick = { if (playing != null) openCurrent(playing) else onWatch() }, selected = true,
+                    onClick = { if (playing != null) openCurrent(playing) else onWatch() }, prominent = true,
                     modifier = Modifier.focusRequester(initialFocus))
             } else {
                 val focus = if (!busy) Modifier.focusRequester(initialFocus) else Modifier

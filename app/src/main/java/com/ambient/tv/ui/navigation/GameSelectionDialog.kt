@@ -63,7 +63,7 @@ internal fun GameSelectionDialog(
                     // A game played before continues from its last state; "Start over" begins without it.
                     val played = (state.game?.lastPlayed ?: 0L) > 0L
                     TvActionButton(stringResource(if (played) R.string.game_continue else R.string.game_detail_play), onClick = onPlay,
-                        selected = true, icon = Icons.Filled.PlayArrow)
+                        prominent = true, icon = Icons.Filled.PlayArrow)
                     if ((state.game?.lastPlayed ?: 0L) > 0L) TvActionButton(stringResource(R.string.game_reset),
                         onClick = onPlayFresh, icon = Icons.Filled.RestartAlt)
                     TvActionButton(stringResource(R.string.media_selection_details), onClick = onDetails,
@@ -72,8 +72,9 @@ internal fun GameSelectionDialog(
                 GameSelectionPhase.WAKE -> {
                     TvActionButton(stringResource(R.string.home_retry), onClick = onPlay,
                         icon = Icons.Filled.Refresh)
+                    // Waking is what the dialog asks for: the main action.
                     TvActionButton(stringResource(R.string.game_library_wake), onClick = onWake,
-                        icon = Icons.Filled.PowerSettingsNew)
+                        icon = Icons.Filled.PowerSettingsNew, prominent = true)
                 }
                 GameSelectionPhase.FAILED -> if (state.failure != GameSelectionFailure.MISSING) {
                     TvActionButton(stringResource(R.string.home_retry), onClick = onPlay,

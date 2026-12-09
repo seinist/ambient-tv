@@ -82,7 +82,7 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
             TvActionButton(stringResource(R.string.schedule_save), onClick = {
                 if (scheduledPlaybackIdentity(context, plan.provider, plan.targetId) == plan.sourceIdentity &&
                     store.putPlan(candidate)) onClose() else error = true
-            }, enabled = valid, selected = true)
+            }, enabled = valid, prominent = true)
             // An existing plan's actions sit in the footer too: main action first, Back last.
             if (exists) {
                 TvActionButton(stringResource(R.string.programme_reminder_play), onClick = {

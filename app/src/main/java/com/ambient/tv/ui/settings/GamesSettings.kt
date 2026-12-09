@@ -816,10 +816,10 @@ private fun GamesCoreBuildsDialog(
             val actions: @Composable (Modifier) -> Unit = { itemModifier ->
                 when {
                     current !in loaded && canFetch -> TvActionButton(stringResource(R.string.game_core_load),
-                        onClick = { selected = null; onLoad(current) }, enabled = !downloading, selected = true, modifier = itemModifier)
+                        onClick = { selected = null; onLoad(current) }, enabled = !downloading, prominent = true, modifier = itemModifier)
                     current == GameCoreSource.BUILDBOT || (signedOffered && updates[current] == true) -> TvActionButton(
                         stringResource(if (current == GameCoreSource.BUILDBOT) R.string.games_core_update else R.string.games_core_update_now),
-                        onClick = { selected = null; onLoad(current) }, enabled = !downloading, selected = true, modifier = itemModifier)
+                        onClick = { selected = null; onLoad(current) }, enabled = !downloading, prominent = true, modifier = itemModifier)
                 }
                 if (canRollback) TvActionButton(stringResource(R.string.games_core_rollback),
                     onClick = { selected = null; onRollback(current) }, enabled = !downloading, modifier = itemModifier)
