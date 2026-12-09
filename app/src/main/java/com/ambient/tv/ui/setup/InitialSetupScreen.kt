@@ -123,7 +123,7 @@ fun InitialSetupScreen(
             val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
             TvActionButton(stringResource(if (handheld) R.string.companion_setup_phone else R.string.companion_setup_tv),
                 onClick = { if (handheld) companion.manager.showRemoteOrDevices() else companion.manager.showPairing() },
-                selected = true, fillWidth = true)
+                prominent = true, fillWidth = true)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val columns = when { maxWidth >= 800.dp -> 3; maxWidth >= 500.dp -> 2; else -> 1 }
                 val systems = MediaSystem.addOrder
