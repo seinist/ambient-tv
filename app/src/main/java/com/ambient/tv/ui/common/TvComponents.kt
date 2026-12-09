@@ -34,15 +34,24 @@ fun MetaBadge(
     text: String,
     modifier: Modifier = Modifier,
     emphasized: Boolean = false,
+    /** An emphasized badge for something still starting: text and border move between the accent and the plain badge colours. */
+    pulse: Boolean = false,
 ) {
     val shape = ArtworkBadgeShape
-    val foreground = if (emphasized) MaterialTheme.colorScheme.primary else Color.White
+    val accent = MaterialTheme.colorScheme.primary
+    // 0 = accent, 1 = plain, on the app's shared pulse (like a waking server's dot).
+    // Reduced effects: the plain colours stand still.
+    val plain = when {
+        !emphasized || !pulse -> 0f
+        else -> rememberSkeletonPulseOrNull()?.value?.let(::metaBadgePulseMix) ?: 1f
+    }
+    val foreground = if (emphasized) androidx.compose.ui.graphics.lerp(accent, Color.White, plain) else Color.White
     Box(
         modifier = modifier
             .artworkAccentSurface(
                 shape = shape,
-                accent = MaterialTheme.colorScheme.primary,
-                borderColor = if (emphasized) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f) else Color.Transparent,
+                accent = accent,
+                borderColor = if (emphasized) androidx.compose.ui.graphics.lerp(accent.copy(alpha = 0.85f), Color.Transparent, plain) else Color.Transparent,
                 emphasized = emphasized,
             )
             .padding(horizontal = 9.dp, vertical = 4.dp),
@@ -51,6 +60,10 @@ fun MetaBadge(
         Text(text = text, color = foreground, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), maxLines = 1, softWrap = false)
     }
 }
+
+/** The shared pulse value as a [MetaBadge] colour mix: 0 at its low (accent), 1 at its high (plain). */
+internal fun metaBadgePulseMix(pulse: Float): Float =
+    ((pulse - (SkeletonPulseCurve.REST_ALPHA - SkeletonPulseCurve.AMPLITUDE)) / (2f * SkeletonPulseCurve.AMPLITUDE)).coerceIn(0f, 1f)
 
 /** Artwork-corner status icon using the same treatment as the "Watched" badge. */
 @Composable

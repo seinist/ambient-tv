@@ -151,14 +151,13 @@ data class SvpOptions(
     /** GPU-resident processing resolution: 0 automatic (half on slow GPUs), 1 full, 2 half. */
     val processingScale: Int = 0,
     /**
-     * How SVP's start is handled (MPV): 0 as before (originals play while the engine is built,
-     * then it switches), 1 seamless (start and seek wait until SVP delivers), 2 seamless with a
-     * reserve (SVP and the decoder also run on their own threads), 3 warm-up in the background
-     * (like 2, but playback starts at once with originals while SVP runs along on the same
-     * pictures, then it switches without a pause). Needs the native filter feature; without it
-     * this reads as 0, and 3 as 2 where only the older feature exists.
+     * How SVP's start is handled (MPV). Always [SVP_SEAMLESS_WARM] now: playback starts at once
+     * with originals while SVP warms up on the same pictures behind them (decoder and SVP on
+     * their own threads), then it switches without a pause. Older stored levels (0 as before,
+     * 1 hold the start, 2 hold with a reserve) read as the warm-up as well. The native filter
+     * decides what it can do: [com.ambient.tv.ui.player.backend.svpSeamlessLevel].
      */
-    val seamless: Int = 0,
+    val seamless: Int = SVP_SEAMLESS_WARM,
     /** Linked own SVP profile ([SvpProfile.id]); null when the values are not from a profile. */
     val profileId: String? = null,
 ) {
@@ -176,7 +175,7 @@ data class SvpOptions(
         threads = threads.takeIf { it in 0..8 } ?: 0,
         maxHeight = maxHeight.takeIf { it in SVP_MAX_HEIGHTS } ?: 1080,
         processingScale = processingScale.takeIf { it in 0..2 } ?: 0,
-        seamless = seamless.takeIf { it in 0..3 } ?: 0,
+        seamless = SVP_SEAMLESS_WARM,
     )
 
     /** Analysis values that differ from the preset: the UI shows "custom". */
@@ -187,6 +186,8 @@ data class SvpOptions(
 
     companion object {
         val SVP_MAX_HEIGHTS = setOf(720, 1080, 2160)
+        /** The only SVP start: warm-up behind the originals ([seamless]). */
+        const val SVP_SEAMLESS_WARM = 3
     }
 }
 

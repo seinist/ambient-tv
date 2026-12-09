@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * A named SVP setup: the preset base ([mode]) and every SVP value, including the device ones
- * (transport/copy-back, Vulkan/CPU, threads, processing scale, seamless start, HDR two-pass).
+ * (transport/copy-back, Vulkan/CPU, threads, processing scale, HDR two-pass).
  * Image options link to it through [SvpOptions.profileId]; updating a profile rewrites every
  * linked place, so a series or resolution profile follows it.
  */

@@ -50,7 +50,8 @@ internal fun osdVideoRateLabel(nominalFps: Double?, measuredFps: Double? = null)
 
 /**
  * Frame-rate chip of the codec bar. Video shows its own rate (steady, not the live measurement).
- * While SVP interpolates, the SVP chip takes this slot ("SVP 23.976 → 60"). Audio shows its bitrate.
+ * While SVP interpolates, the SVP chip takes this slot ("SVP 23.976 → 60"); while it warms up
+ * the chip pulses between the accent and the plain OSD colour. Audio shows its bitrate.
  */
 @Composable
 internal fun PlaybackRateBadge(
@@ -59,13 +60,11 @@ internal fun PlaybackRateBadge(
     audioFallbackBits: Long? = null,
     handle: PlaybackHandle? = BackgroundPlaybackSession.activeHandle(),
     svp: com.ambient.tv.ui.player.backend.SvpState? = null,
-    /** Precomputed SVP chip text for chromes that receive a label (TVHeadend). */
-    svpLabel: String? = null,
 ) {
-    val svpText = svpLabel ?: com.ambient.tv.ui.player.backend.svpBadgeLabel(svp,
+    val svpText = com.ambient.tv.ui.player.backend.svpBadgeLabel(svp,
         compact = com.ambient.tv.ui.mobile.LocalHandheldUi.current)
     if (hasVideo && svpText != null) {
-        MetaBadge(svpText, emphasized = true)
+        MetaBadge(svpText, emphasized = true, pulse = com.ambient.tv.ui.player.backend.svpBadgeWarming(svp))
         return
     }
     val nominal = nominalFps?.takeIf { it.isFinite() && it > 0.0 }

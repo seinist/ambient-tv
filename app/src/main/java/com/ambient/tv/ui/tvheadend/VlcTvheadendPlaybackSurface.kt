@@ -470,7 +470,7 @@ internal fun VlcTvheadendPlaybackSurface(
                 snapshot.runtimeStats?.audioFormatLabel() ?: selectedAudioLabel,
             ),
             seekJumpMs = seekJumpMs,
-            svpBadge = com.ambient.tv.ui.player.svpBadgeText(snapshot.svpState),
+            svpState = snapshot.svpState,
             audioBadge = com.ambient.tv.ui.player.audioOutputBadge(controller.audioSession),
             onTogglePlayback = BackgroundPlaybackSession::userToggle,
             onSeekBy = { delta -> userSeekBy(delta); controlsVisible = true },

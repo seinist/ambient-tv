@@ -29,12 +29,21 @@ internal fun svpRates(source: Double?, target: Double?): String? {
 }
 
 /**
- * OSD chip while frames are really interpolated; null otherwise, including a transient timing
- * passthrough, so the codec bar never advertises SVP that is not running.
+ * SVP is planned for this source and still warming up (start, after a seek): the originals play
+ * while it starts. The chip shows already and pulses ([svpBadgeLabel]).
+ */
+internal fun svpBadgeWarming(state: SvpState?): Boolean =
+    state?.reason == SvpInactiveReason.STARTING && state.targetFps?.let { it.isFinite() && it > 0.0 } == true
+
+/**
+ * OSD chip while frames are interpolated or SVP warms up for them ([svpBadgeWarming]); null
+ * otherwise, including a transient timing passthrough, so the codec bar never advertises SVP
+ * that is not running or about to.
  * TV: "SVP 23.976 → 60". [compact] (handheld): "SVP 60", the source rate is in the FPS chip.
  */
 internal fun svpBadgeLabel(state: SvpState?, compact: Boolean = false): String? {
-    if (state?.active != true) return null
+    if (state?.active != true && !svpBadgeWarming(state)) return null
+    state ?: return null
     val s = state.sourceFps?.takeIf { it.isFinite() && it > 0.0 }
     val t = state.targetFps?.takeIf { it.isFinite() && it > 0.0 }
     return when {
