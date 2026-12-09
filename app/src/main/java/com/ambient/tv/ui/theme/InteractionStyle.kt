@@ -250,7 +250,8 @@ private fun rememberInteractionColorState(
             fill == ControlFill.PRIMARY -> palette.input.content.copy(alpha = 1f)
             else -> base.outline
         },
-        washOpacity = 0f,
+        // The accent fill carries the chosen accent style (its material), not a flat colour.
+        washOpacity = if (fill == ControlFill.PRIMARY) 1f else 0f,
     )
     val animationSpec = if (animate == false) snap<Color>() else focusColorSpec(focused, osd)
     // Brightness changes must settle together: fading an old HDR surface after its
