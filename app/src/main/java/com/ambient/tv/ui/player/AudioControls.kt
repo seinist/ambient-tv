@@ -103,15 +103,15 @@ internal fun AudioProfileEditor(
         ImageChoice(R.string.audio_profile, settings.selectedProfile, listOf(
             "auto" to stringResource(R.string.audio_profile_auto),
             "tv" to "TV", "avr" to stringResource(R.string.audio_profile_hdmi), "headphones" to stringResource(R.string.audio_headphones),
-        ), changed = selectProfile)
+        ), description = if (flatLive) null else stringResource(R.string.audio_profile_hint), changed = selectProfile)
         if (settings.selectedProfile == "auto") {
+            // One state line: which output is active and why.
             ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.audio_profile_active,
                 when (route.profile) {
                     "avr" -> stringResource(R.string.audio_profile_hdmi)
                     "headphones" -> stringResource(R.string.audio_headphones)
                     else -> "TV"
-                }))
-            ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(when (audioProfileReason(route)) {
+                }) + " · " + stringResource(when (audioProfileReason(route)) {
                 AudioProfileReason.HDMI -> R.string.audio_profile_reason_hdmi
                 AudioProfileReason.ARC -> R.string.audio_profile_reason_arc
                 AudioProfileReason.SPEAKER -> R.string.audio_profile_reason_speaker
@@ -119,8 +119,6 @@ internal fun AudioProfileEditor(
                 AudioProfileReason.MIXED -> R.string.audio_profile_reason_mixed
             }))
         }
-        // Live playback owns title/scope persistence; this hint describes only global defaults.
-        if (!flatLive) ImageHint(stringResource(R.string.audio_profile_hint))
     }
     var group by remember(backend, flatLive) { mutableStateOf("output") }
     val dspSuspended = (actualPlan ?: planAudioOutput(
