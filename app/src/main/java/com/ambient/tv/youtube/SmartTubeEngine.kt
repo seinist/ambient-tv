@@ -475,7 +475,7 @@ class SmartTubeEngine @Inject constructor(
         // of its own, so an empty first page is not yet evidence of an account problem: ask once
         // more, then use the complete observable traversal with its upstream variants.
         if (paged != null && !pagedFailed) {
-            Timber.tag("youtube-rows").w("Home first section page empty; retrying, then the complete Home traversal")
+            Timber.tag("youtube-rows").i("Home first section page empty; retrying, then the complete Home traversal")
             kotlinx.coroutines.delay(EMPTY_HOME_RETRY_DELAY_MS)
             try {
                 pagedHome(onRows)?.takeIf { it.isNotEmpty() }?.let { return it }
@@ -1720,8 +1720,9 @@ class SmartTubeEngine @Inject constructor(
             }
         }
         val safeSummary = summary.withoutUrlQueries().replace('\n', ' ').take(900)
-        android.util.Log.e("AmbientYouTube", safeSummary)
-        Timber.e("AmbientYouTube %s", safeSummary)
+        // Stream diagnostics on every start, not a failure: info level, so real errors stand out.
+        android.util.Log.i("AmbientYouTube", safeSummary)
+        Timber.i("AmbientYouTube %s", safeSummary)
         runBestEffort {
             val file = context.getExternalFilesDir(null)?.resolve("youtube_last_stream.txt") ?: return
             file.writeText(summary.withoutUrlQueries())
