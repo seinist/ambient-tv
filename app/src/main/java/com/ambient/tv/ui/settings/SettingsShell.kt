@@ -2,6 +2,7 @@ package com.ambient.tv.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -266,11 +270,23 @@ internal fun SettingsPrimaryAction(text: String, icon: ImageVector?, modifier: M
 internal fun SettingsSegmentedTabs(labels: List<String>, selectedIndex: Int, modifier: Modifier = Modifier,
     modifierFor: (Int) -> Modifier = { Modifier }, onSelect: (Int) -> Unit) {
     val tray = RoundedCornerShape(LocalUiTokens.current.cardRadius + 2.dp)
+    val requesters = remember(labels.size) { List(labels.size) { FocusRequester() } }
     Box(modifier.fillMaxWidth()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).background(settingsShellCardColor(), tray).padding(4.dp),
+        Row(Modifier.horizontalScroll(rememberScrollState()).background(settingsShellCardColor(), tray).padding(4.dp)
+            // Entering the tabs lands on the open one, not on the first.
+            .focusProperties {
+                onEnter = {
+                    // Only D-pad entry is redirected; a programmatic request lands on its own target.
+                    if (requestedFocusDirection != androidx.compose.ui.focus.FocusDirection.Enter) {
+                        requesters.getOrNull(selectedIndex)?.let { runCatching { it.requestFocus() } }
+                    }
+                }
+            }
+            .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             labels.forEachIndexed { index, label ->
-                SettingsShellSurface({ onSelect(index) }, RoundedCornerShape(LocalUiTokens.current.controlRadius), modifierFor(index),
+                SettingsShellSurface({ onSelect(index) }, RoundedCornerShape(LocalUiTokens.current.controlRadius),
+                    modifierFor(index).focusRequester(requesters[index]),
                     selected = index == selectedIndex, filled = true, fill = MaterialTheme.colorScheme.onSurface,
                     onFill = MaterialTheme.colorScheme.surface, resting = Color.Transparent) {
                     Text(label, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge,

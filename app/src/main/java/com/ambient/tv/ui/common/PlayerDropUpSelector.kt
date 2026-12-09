@@ -355,13 +355,15 @@ private fun PlayerDropUpSelectorImpl(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.55f),
                     style = LocalTextStyle.current.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                 )
-                MarqueeTitle(
-                    value,
-                    focused,
-                    modifier = Modifier.weight(0.8f),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.55f),
-                    style = LocalTextStyle.current.copy(fontSize = 13.sp),
-                )
+                // The value stands at the right edge of the row, next to the arrow.
+                Box(Modifier.weight(0.8f), contentAlignment = Alignment.CenterEnd) {
+                    MarqueeTitle(
+                        value,
+                        focused,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.55f),
+                        style = LocalTextStyle.current.copy(fontSize = 13.sp),
+                    )
+                }
             } else {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (label.isNotBlank()) {
