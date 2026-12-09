@@ -123,7 +123,7 @@ private fun GamePerformanceProfile.hintRes(): Int = when (this) {
 @Composable
 internal fun GamesPlay(includeRumble: Boolean = true) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
-        SettingsHint(stringResource(R.string.games_settings_explanation))
+        com.ambient.tv.ui.common.SettingsPageIntro(stringResource(R.string.games_settings_explanation))
         val settings = GameSettings.state
         val profile = settings.performanceProfile
         SettingsSelect(
@@ -351,7 +351,7 @@ internal fun GamesShaderPacks(onOpenFiles: () -> Unit) {
                 local.content.version, local.content.digest.take(12), local.content.presetCount,
                 android.text.format.Formatter.formatFileSize(context, local.bytes),
                 java.text.DateFormat.getDateInstance().format(java.util.Date(local.installedAt))))
-        } else if (!loading) SettingsHint(stringResource(R.string.games_shader_packs_empty))
+        } else if (!loading) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.games_shader_packs_empty), com.ambient.tv.ui.common.StatusTone.INFO)
         if (offer != null) {
             SettingsHint(stringResource(R.string.games_shader_packs_remote_info, offer.version,
                 offer.revision?.digest?.take(12) ?: "–",
@@ -404,7 +404,7 @@ internal fun GamesShaderPacks(onOpenFiles: () -> Unit) {
                 onClick = { pendingRemoval = true },
             )
         }
-        status?.let { SettingsHint(it) }
+        status?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.INFO) }
     }
 }
 
@@ -671,7 +671,7 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     }
                     if (pending.isNotEmpty()) com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.INFO, text = stringResource(R.string.games_core_status_update,
                         pending.map { coreBuildLabel(it) }.joinToString(", ")))
-                    else status?.let { SettingsHint(stringResource(it)) }
+                    else status?.let { com.ambient.tv.ui.common.StatusLine(stringResource(it), com.ambient.tv.ui.common.StatusTone.INFO) }
                     val abiFits = cores.abi?.let { core.supportedAbis.isEmpty() || it in core.supportedAbis } == true
                     if (activeSource == null) SettingsActionRow {
                         TvActionButton(
@@ -908,7 +908,7 @@ internal fun GamesSystemFiles() {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
         SettingsSubheader(stringResource(R.string.games_system_files))
         SettingsHint(stringResource(R.string.games_system_files_hint))
-        if (files.isEmpty()) SettingsHint(stringResource(R.string.games_system_files_none))
+        if (files.isEmpty()) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.games_system_files_none), com.ambient.tv.ui.common.StatusTone.INFO)
         else SettingsGroup(
             title = stringResource(R.string.games_system_files_count, files.size),
             subtitle = android.text.format.Formatter.formatShortFileSize(context, files.sumOf { it.size }),

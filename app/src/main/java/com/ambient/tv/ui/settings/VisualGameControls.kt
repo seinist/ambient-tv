@@ -226,7 +226,7 @@ internal fun VisualGameControls() {
         )
         physicalController?.let { ControllerModelSettings(it) }
         if (device?.kind == RetroInputKind.COMPANION) {
-            SettingsHint(companionControllerStatus(availability.companion[device.descriptor]))
+            com.ambient.tv.ui.common.StatusLine(companionControllerStatus(availability.companion[device.descriptor]), com.ambient.tv.ui.common.StatusTone.INFO)
         }
         SettingsSelect(
             label = stringResource(R.string.input_mapping_system),
@@ -274,7 +274,7 @@ internal fun VisualGameControls() {
                     onClick = { listening = false; scopeKey = key })
             },
         )
-        if (last == null) SettingsHint(stringResource(R.string.input_mapping_no_game))
+        if (last == null) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.input_mapping_no_game), com.ambient.tv.ui.common.StatusTone.INFO)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (device == null) {
                 Column {

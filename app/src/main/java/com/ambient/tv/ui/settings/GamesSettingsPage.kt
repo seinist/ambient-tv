@@ -404,16 +404,16 @@ internal fun GamesSettingsScreen(
                         if (libraryState.scanning) com.ambient.tv.ui.common.TvActionButton(
                             stringResource(R.string.game_library_scan_cancel), onClick = libraryModel::cancelScan)
                     }
-                    if (storageError) item(key = "games-metadata-storage-error") { SettingsHint(stringResource(R.string.game_error_library)) }
-                    libraryState.error?.let { error -> item(key = "games-metadata-work-error") { SettingsHint(error) } }
-                    libraryState.message?.let { message -> item(key = "games-metadata-work-message") { SettingsHint(message) } }
+                    if (storageError) item(key = "games-metadata-storage-error") { com.ambient.tv.ui.common.StatusLine(stringResource(R.string.game_error_library), com.ambient.tv.ui.common.StatusTone.ERROR) }
+                    libraryState.error?.let { error -> item(key = "games-metadata-work-error") { com.ambient.tv.ui.common.StatusLine(error, com.ambient.tv.ui.common.StatusTone.ERROR) } }
+                    libraryState.message?.let { message -> item(key = "games-metadata-work-message") { com.ambient.tv.ui.common.StatusLine(message, com.ambient.tv.ui.common.StatusTone.INFO) } }
                 }
                 GamesSettingsPage.SYSTEMS -> {
                     item(key = "games-my-systems") {
                         SettingsSubheader(stringResource(R.string.games_settings_my_systems))
                     }
                     if (mySystems.isEmpty()) item(key = "games-no-systems") {
-                        SettingsHint(stringResource(R.string.games_settings_no_assigned))
+                        com.ambient.tv.ui.common.StatusLine(stringResource(R.string.games_settings_no_assigned), com.ambient.tv.ui.common.StatusTone.INFO)
                     }
                     items(mySystems, key = { "assigned:" + it.id }) { current ->
                         GamesSettingsSystemRow(current, coreManager.installedPreferredSource(GameSettings.state.systemCore(current), GameSettings.state.systemCoreSource(current)) != null,

@@ -32,7 +32,7 @@ internal fun SettingsImageDefaults(state: SettingsUiState, model: SettingsViewMo
             description = stringResource(R.string.settings_defaults_renderer_hint) + " " +
                 stringResource(R.string.settings_image_filters_in_player),
         ) { renderer = it }
-        if (renderer == "mpv" && !MpvBackendAvailability.isAvailable) ImageHint(stringResource(R.string.player_backend_mpv_unavailable))
+        if (renderer == "mpv" && !MpvBackendAvailability.isAvailable) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.player_backend_mpv_unavailable), com.ambient.tv.ui.common.StatusTone.WARNING)
         SettingsVideoAcceleration(state, model, renderer)
         SettingsSectionHeader(stringResource(R.string.image_motion))
         TvSettingRow(
@@ -62,7 +62,7 @@ internal fun SettingsAudioDefaults(state: SettingsUiState, model: SettingsViewMo
         ) { renderer = it }
         // Passthrough is chosen per audio profile ("Audio-Ausgabe"); the former global switch
         // only remains as the meaning of untouched "source" profiles.
-        if (renderer == "vlc") ImageHint(stringResource(R.string.settings_audio_vlc_night))
+        if (renderer == "vlc") com.ambient.tv.ui.common.StatusLine(stringResource(R.string.settings_audio_vlc_night), com.ambient.tv.ui.common.StatusTone.INFO)
         val route = rememberAudioRoute()
         AudioProfileEditor(
             settings = state.audioSettings,

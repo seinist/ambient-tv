@@ -102,8 +102,8 @@ internal fun KeyBindingSettings(scopeFilter: KeyBindingScope? = null, deviceKind
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
-        SettingsHint(stringResource(R.string.key_bindings_explanation))
-        message?.let { SettingsHint(it) }
+        com.ambient.tv.ui.common.SettingsPageIntro(stringResource(R.string.key_bindings_explanation))
+        message?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.INFO) }
         KeyBindingScope.entries.filter { scopeFilter == null || it == scopeFilter }.forEach { scope ->
             SettingsSubheader(stringResource(
                 if (scope == KeyBindingScope.GLOBAL) R.string.key_bindings_scope_global else R.string.key_bindings_scope_player,

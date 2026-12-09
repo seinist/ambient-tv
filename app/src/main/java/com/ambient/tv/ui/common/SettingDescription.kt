@@ -35,6 +35,23 @@ class SettingDescriptionState {
     var used by mutableStateOf(false)
         private set
     private var owner: Any? = null
+    /** What the page as a whole is for; shown while the focused row has no description of its own. */
+    var intro by mutableStateOf<String?>(null)
+        private set
+    private var introOwner: Any? = null
+
+    fun showIntro(owner: Any, text: String) {
+        introOwner = owner
+        intro = text
+        used = true
+    }
+
+    fun clearIntro(owner: Any) {
+        if (introOwner === owner) {
+            introOwner = null
+            intro = null
+        }
+    }
 
     fun show(owner: Any, text: String) {
         this.owner = owner
@@ -95,7 +112,7 @@ fun SettingDescriptionField(state: SettingDescriptionState, modifier: Modifier =
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
-            state.text.orEmpty(),
+            (state.text ?: state.intro).orEmpty(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -109,4 +126,23 @@ fun SettingDescriptionField(state: SettingDescriptionState, modifier: Modifier =
 @Composable
 inline fun SettingLevelGate(required: SettingsLevel, content: @Composable () -> Unit) {
     if (required == SettingsLevel.SIMPLE || rememberSettingsLevel().shows(required)) content()
+}
+
+/**
+ * What a page is for, in a sentence: one per page. On a surface with a description field the
+ * sentence lives there (shown whenever the focused row has nothing of its own to say), so the
+ * list starts with its first setting; elsewhere it stays a line above the list.
+ */
+@Composable
+fun SettingsPageIntro(text: String) {
+    val state = LocalSettingDescription.current
+    if (state == null) {
+        SettingsHint(text)
+        return
+    }
+    val owner = remember { Any() }
+    androidx.compose.runtime.DisposableEffect(state, text) {
+        state.showIntro(owner, text)
+        onDispose { state.clearIntro(owner) }
+    }
 }
