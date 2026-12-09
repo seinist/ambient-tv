@@ -87,6 +87,8 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
         }
         if (!handheld) networkPanel(activity)
         dialogs(activity, handheld, viewModel)
+        // Last: needs player state, so a failure here cannot cost the other images.
+        if (!handheld) playerPanel(activity)
     }
 
     /** The network panel with two machines: one ready with two services, one offline that can be woken. */
@@ -166,5 +168,22 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
         settle(2000)
         shot("$mode-dialog-media-server")
         show(activity, handheld) { }
+    }
+
+    /** The playback settings of the player, root level, over a dark picture. */
+    private fun playerPanel(activity: UiCatalogActivity) {
+        show(activity, false) {
+            com.ambient.tv.ui.common.UnifiedBackendPlayerPanel(
+                panel = com.ambient.tv.ui.common.UnifiedPlayerPanel.SETTINGS,
+                onPanelChange = {},
+                hasVideo = true, isLive = false, scalingKey = "fit", aspectKey = "auto", zoomFactor = 1f, speed = 1f,
+                onScalingChanged = {}, onAspectChanged = {}, onZoomChanged = {}, onSpeedChanged = {},
+                audioOptions = listOf("1" to "Deutsch · 5.1", "2" to "English · Stereo"), selectedAudio = "1", onAudioSelected = {},
+                subtitleOptions = listOf("off" to "Off", "1" to "Deutsch"), selectedSubtitle = "off", onSubtitleSelected = {},
+                sleepTimer = com.ambient.tv.ui.player.SleepTimerConfig(), onSleepChanged = {},
+                infoLines = listOf("Video" to "3840 × 2160 · HDR10"),
+            )
+        }
+        shot("tv-panel-player")
     }
 }
