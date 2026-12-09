@@ -617,15 +617,19 @@ internal fun SettingsHub(
                     runBestEffort { areaFocus.getValue(area).requestFocus() }
                 }
             }
+            // The view's own rows already hold the focus (the overview's tiles and rows are not page
+            // cards): it stays where the user put it. Falling back to the area list from here is what
+            // threw the focus out of the overview the moment it arrived.
+            overviewTiles && panelHasFocus -> Unit
             lastPage?.listedIn(area) == true -> {
                 if (focusLastPage()) return@LaunchedEffect
-                runBestEffort { areaFocus.getValue(area).requestFocus() }
+                if (!panelHasFocus) runBestEffort { areaFocus.getValue(area).requestFocus() }
             }
             else -> {
                 indexState.scrollToItem(0)
                 val first = visibleEntries.firstOrNull()?.first
                 val focused = first != null && runCatching { pageFocus.getValue(first).requestFocus() }.getOrDefault(false)
-                if (!focused && !(showsAddRow && runCatching { addRowFocus.requestFocus() }.getOrDefault(false))) {
+                if (!focused && !panelHasFocus && !(showsAddRow && runCatching { addRowFocus.requestFocus() }.getOrDefault(false))) {
                     runBestEffort { areaFocus.getValue(area).requestFocus() }
                 }
             }
