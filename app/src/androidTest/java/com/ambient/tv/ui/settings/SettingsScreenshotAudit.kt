@@ -167,6 +167,20 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
         key(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
         settle(2000)
         shot("$mode-dialog-media-server")
+        // 9: transfer data in steps.
+        show(activity, handheld) {
+            val vm = androidx.lifecycle.viewmodel.compose.viewModel<com.ambient.tv.companion.CompanionViewModel>(activity)
+            com.ambient.tv.companion.CompanionSyncDialog(vm, onDismiss = {})
+        }
+        shot("$mode-dialog-sync")
+        // 11: plan a recording.
+        show(activity, handheld) {
+            com.ambient.tv.ui.tvheadend.LiveTvTimerEditDialog(
+                title = "Tatort", series = true, paddingBefore = 2, paddingAfter = 5, priority = 2, enabled = true,
+                zeroIsServerDefault = true, busy = false, message = null, onSave = {}, onDismiss = {},
+            )
+        }
+        shot("$mode-dialog-plan")
         show(activity, handheld) { }
     }
 
