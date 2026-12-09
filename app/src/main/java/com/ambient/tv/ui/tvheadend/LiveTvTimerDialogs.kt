@@ -96,6 +96,8 @@ internal fun LiveTvTimerEditDialog(
         widthFraction = if (LocalHandheldUi.current) null else 0.5f,
         minWidth = deviceDp(560.dp, 0.dp),
         maxWidth = 760.dp,
+        // Four rows must fit without scrolling.
+        maxHeightFraction = 0.86f,
         footer = {
             TvActionButton(
                 text = stringResource(if (connectionRequired) R.string.home_retry else R.string.tvh_save),
@@ -107,7 +109,7 @@ internal fun LiveTvTimerEditDialog(
                         enabled = active.takeIf { it != enabled },
                     ))
                 },
-                selected = true,
+                prominent = true,
                 loading = busy || retrying,
                 enabled = !busy && !retrying,
                 modifier = Modifier.focusRequester(actionFocus),
