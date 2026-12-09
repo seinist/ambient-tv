@@ -4,6 +4,7 @@ import android.app.Instrumentation
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.tv.material3.MaterialTheme
@@ -85,6 +86,7 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
             shot("$mode-page-$page")
         }
         if (!handheld) networkPanel(activity)
+        dialogs(activity, handheld, viewModel)
     }
 
     /** The network panel with two machines: one ready with two services, one offline that can be woken. */
@@ -127,5 +129,42 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
         }
         settle(3000)
         shot("tv-panel-network")
+    }
+
+    private fun show(activity: UiCatalogActivity, handheld: Boolean, content: @androidx.compose.runtime.Composable () -> Unit) {
+        main {
+            activity.setContent {
+                AmbientTvTheme {
+                    CompositionLocalProvider(
+                        androidx.tv.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+                        com.ambient.tv.ui.mobile.LocalHandheldUi provides handheld,
+                    ) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) { content() } }
+                }
+            }
+        }
+        settle(3000)
+    }
+
+    /** The step dialogs: a network source and a media server, each on its first step. */
+    private fun dialogs(activity: UiCatalogActivity, handheld: Boolean, viewModel: SettingsViewModel) {
+        val mode = if (handheld) "phone" else "tv"
+        show(activity, handheld) {
+            com.ambient.tv.ui.files.NetworkSourceDialog(
+                source = com.ambient.tv.data.files.FileSource(name = "", kind = "smb"),
+                saving = false, testing = false, feedback = null, wireGuardAvailable = true, onDismiss = {},
+                onTest = { _, _, _, _ -> }, onSave = { _, _, _, _ -> },
+            )
+        }
+        shot("$mode-dialog-network-source")
+        show(activity, handheld) {
+            val state = viewModel.uiState.collectAsState().value
+            MediaServerConnectEntry("jellyfin", state, viewModel)
+        }
+        // The entry is the only control: OK opens the wizard.
+        key(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
+        key(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+        settle(2000)
+        shot("$mode-dialog-media-server")
+        show(activity, handheld) { }
     }
 }
