@@ -400,6 +400,20 @@ class PlaybackAuditInstrumentation : Instrumentation() {
                     finish(Activity.RESULT_OK, Bundle().apply { putString("stream", "LIVE TV PROFILE AUDIT PASSED\n$results") })
                     return@thread
                 }
+                arguments.getString("settingsScreens")?.let { mode ->
+                    val activity = startActivitySync(android.content.Intent(targetContext,
+                        com.ambient.tv.ui.catalog.UiCatalogActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        as com.ambient.tv.ui.catalog.UiCatalogActivity
+                    try {
+                        val pages = (arguments.getString("pages") ?: "PLEX,JELLYFIN,TVHEADEND,YOUTUBE,PLAYBACK,SUBTITLES,NEXT_UP,AUDIO,IMAGE,APPEARANCE,GAMES")
+                            .split(',').filter { it.isNotBlank() }
+                        com.ambient.tv.ui.settings.SettingsScreenshotAudit(this, ::log).run(activity, mode == "phone", pages)
+                    } finally {
+                        runOnMainSync { activity.finish() }
+                    }
+                    finish(Activity.RESULT_OK, Bundle().apply { putString("stream", "SETTINGS SCREENS SAVED\n$results") })
+                    return@thread
+                }
                 if (arguments.getString("appearance") == "true") {
                     val activity = startActivitySync(android.content.Intent(targetContext,
                         com.ambient.tv.ui.catalog.UiCatalogActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
