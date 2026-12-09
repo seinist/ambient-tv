@@ -468,6 +468,15 @@ internal fun SettingsHub(
         area.groupsMediaSources() -> 3
         else -> 2
     }
+    // An area's pages as rows of cards; a long area (System) is split into named groups.
+    val indexRows: List<Any> = buildList {
+        visibleEntries.groupBy { settingsPageGroup(it.first).takeIf { !area.groupsMediaSources() } }
+            .toSortedMap(compareBy { it?.ordinal ?: -1 })
+            .forEach { (group, pages) ->
+                if (group != null) add(group)
+                pages.chunked(indexColumns).forEach { add(it) }
+            }
+    }
     val recentPages by viewModel.recentPages.collectAsState()
     fun indexOfPage(category: SettingsCategory?): Int {
         if (addingSystems) {
@@ -487,8 +496,9 @@ internal fun SettingsHub(
             category != null && category.name in recentPages -> 1
             else -> -1
         }
-        val position = visibleEntries.indexOfFirst { it.first == category }
-        return if (position < 0) -1 else position / indexColumns + listOffset
+        if (search) return visibleEntries.indexOfFirst { it.first == category }
+        val position = indexRows.indexOfFirst { row -> row is List<*> && row.any { (it as Triple<*, *, *>).first == category } }
+        return if (position < 0) -1 else position + listOffset
     }
     // Back/Left from a page lands on the row or card it was opened from.
     suspend fun focusLastPage(): Boolean {
@@ -1120,10 +1130,16 @@ internal fun SettingsHub(
                                         stringResource(category.area.titleRes), chevron = true,
                                         modifier = Modifier.focusRequester(pageFocus.getValue(category)),
                                         selected = category == lastPage && !panelHasFocus) { openPage(category) }
-                                } else items(visibleEntries.chunked(indexColumns), key = { row -> "cards-" + row.joinToString { it.first.name } }) { row ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        row.forEach { (category, title, hint) ->
-                                            val cardModifier = Modifier.weight(1f).focusRequester(pageFocus.getValue(category))
+                                } else items(indexRows, key = { row -> if (row is SettingsPageGroup) "group-" + row.name else "cards-" + (row as List<*>).joinToString { (it as Triple<*, *, *>).first.toString() } }) { row ->
+                                    if (row is SettingsPageGroup) {
+                                        SettingsShellLabel(stringResource(row.titleRes), Modifier.padding(start = 4.dp, top = 8.dp))
+                                        return@items
+                                    }
+                                    @Suppress("UNCHECKED_CAST")
+                                    val cards = row as List<Triple<SettingsCategory, String, String>>
+                                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        cards.forEach { (category, title, hint) ->
+                                            val cardModifier = Modifier.weight(1f).fillMaxHeight().focusRequester(pageFocus.getValue(category))
                                             val chosen = category == lastPage && !panelHasFocus
                                             if (area.groupsMediaSources()) {
                                                 // A source names its kind, its sign-in state and, where the connection is tracked, its live state.
@@ -1141,18 +1157,16 @@ internal fun SettingsHub(
                                                     cardModifier, selected = chosen) { openPage(category) }
                                             }
                                         }
-                                        repeat(indexColumns - row.size) { Spacer(Modifier.weight(1f)) }
+                                        repeat(indexColumns - cards.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
                                 if (!search && area == SettingsArea.APP && onRequestAppExit != null) {
                                     item(key = "app-exit") {
-                                        SettingsHubRow(
-                                            title = stringResource(R.string.settings_exit_app_action),
-                                            subtitle = stringResource(R.string.settings_exit_app_hint),
-                                            selected = false,
-                                            icon = Icons.Filled.PowerSettingsNew,
-                                            onClick = onRequestAppExit,
-                                        )
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            SettingsPageCard(stringResource(R.string.settings_exit_app_action),
+                                                stringResource(R.string.settings_exit_app_hint), Modifier.weight(1f), onClick = onRequestAppExit)
+                                            repeat(indexColumns - 1) { Spacer(Modifier.weight(1f)) }
+                                        }
                                     }
                                 }
                                 if (visibleEntries.isEmpty() && !showsAddRow) item { Text(stringResource(R.string.settings_search_empty)) }
@@ -1624,6 +1638,21 @@ internal val settingsFrequentPages = listOf(
     SettingsCategory.SUBTITLES, SettingsCategory.AUDIO, SettingsCategory.APPEARANCE, SettingsCategory.SCREENSAVER,
     SettingsCategory.NAV_SOUNDS,
 )
+
+/** Named groups inside a long area, in display order. */
+internal enum class SettingsPageGroup(val titleRes: Int) {
+    NETWORK(R.string.settings_group_network),
+    DATA(R.string.settings_group_data),
+    APP(R.string.settings_group_app),
+}
+
+/** The group a page of the System area belongs to; null for areas shown as one block. */
+internal fun settingsPageGroup(category: SettingsCategory): SettingsPageGroup? = when (category) {
+    SettingsCategory.COMPANION, SettingsCategory.RECEIVER, SettingsCategory.WIREGUARD, SettingsCategory.WAKE -> SettingsPageGroup.NETWORK
+    SettingsCategory.TRANSFER, SettingsCategory.BACKUP, SettingsCategory.STORAGE -> SettingsPageGroup.DATA
+    SettingsCategory.NOTIFICATIONS, SettingsCategory.DIAGNOSTICS, SettingsCategory.ADVANCED, SettingsCategory.ABOUT -> SettingsPageGroup.APP
+    else -> null
+}
 
 /** Pages a state tile of the overview opens; the sources tile opens the source list instead. */
 internal val settingsOverviewTilePages = listOf(SettingsCategory.COMPANION, SettingsCategory.STORAGE, SettingsCategory.ABOUT)

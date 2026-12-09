@@ -20,4 +20,7 @@
     <string name="settings_overview_update_ready">Update bereit</string>
     <string name="settings_overview_recent_empty">Noch nichts geändert.</string>
     <string name="settings_source_tab_remove">Entfernen</string>
+    <string name="settings_group_network">Netzwerk &amp; Geräte</string>
+    <string name="settings_group_data">Daten &amp; Sicherung</string>
+    <string name="settings_group_app">App</string>
 </resources>

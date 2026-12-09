@@ -106,8 +106,10 @@ internal fun SettingsShellSurface(
         modifier = modifier.semantics { this.selected = selected }.activateOnTvKey(onClick = activate)
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) uiSounds?.playFocus() },
     ) {
+        // Min constraints reach the content, so cards of one row can share a height.
         Box(
-            Modifier.animatedFocusSurface(
+            propagateMinConstraints = true,
+            modifier = Modifier.animatedFocusSurface(
                 focused = focused, shape = shape,
                 focusedBackground = if (solid) fill else scheme.primary.copy(alpha = 0.17f),
                 unfocusedBackground = if (solid) fill else resting,
