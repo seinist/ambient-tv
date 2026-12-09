@@ -193,6 +193,34 @@ fun InitialSetupScreen(
     }
 }
 
+/** What a system is and what its setup needs, in a sentence. */
+internal fun setupSystemDescriptionRes(system: MediaSystem): Int = when (system) {
+    MediaSystem.PLEX -> R.string.setup_desc_plex
+    MediaSystem.TRAILERS -> R.string.trailers_setup_hint
+    MediaSystem.JELLYFIN -> R.string.setup_desc_jellyfin
+    MediaSystem.EMBY -> R.string.setup_desc_emby
+    MediaSystem.TVHEADEND -> R.string.setup_desc_tvheadend
+    MediaSystem.IPTV -> R.string.iptv_settings_hint
+    MediaSystem.YOUTUBE -> R.string.setup_desc_youtube
+    MediaSystem.SPOTIFY -> R.string.setup_desc_spotify
+    MediaSystem.TELEGRAM -> R.string.settings_page_telegram_hint
+    MediaSystem.RADIO -> R.string.setup_desc_radio
+    MediaSystem.DLNA -> R.string.dlna_explanation
+    MediaSystem.ROMM -> R.string.romm_setup_hint
+    MediaSystem.MOONLIGHT -> R.string.moonlight_settings_hint
+    MediaSystem.FILES -> R.string.setup_desc_files
+}
+
+/** The name a system is offered under: the provider's name, also where the screen itself is titled by its content. */
+@Composable
+internal fun setupSystemMarkName(system: MediaSystem): String = when (system) {
+    // TVHeadend keeps tvh_title ("Live TV") for the Live TV screen; only the add-system entry says TVHeadend.
+    MediaSystem.TVHEADEND -> systemName(system, stringResource(R.string.add_system_label_tvheadend))
+    // files_title stays "Files" / "Dateien" for the Files screen; only this entry says SMB and NFS.
+    MediaSystem.FILES -> systemName(system, stringResource(R.string.add_system_label_files))
+    else -> systemName(system)
+}
+
 @Composable
 internal fun SetupSystemCard(system: MediaSystem, modifier: Modifier, onFocused: () -> Unit, selected: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
@@ -203,12 +231,7 @@ internal fun SetupSystemCard(system: MediaSystem, modifier: Modifier, onFocused:
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // The wordmark always names the provider (a bare symbol like Emby's or Spotify's does not).
             // TVHeadend keeps tvh_title ("Live TV") for the Live TV screen; only this add-system row says TVHeadend.
-            val markName = when (system) {
-                MediaSystem.TVHEADEND -> systemName(system, stringResource(R.string.add_system_label_tvheadend))
-                // files_title stays "Files" / "Dateien" for the Files screen; only this card says SMB and NFS.
-                MediaSystem.FILES -> systemName(system, stringResource(R.string.add_system_label_files))
-                else -> systemName(system)
-            }
+            val markName = setupSystemMarkName(system)
             // A fixed header height keeps every card equally tall, whatever the wordmark's own height.
             Box(Modifier.height(28.dp), contentAlignment = Alignment.CenterStart) {
             if (system == MediaSystem.FILES || system == MediaSystem.IPTV) {
@@ -228,22 +251,7 @@ internal fun SetupSystemCard(system: MediaSystem, modifier: Modifier, onFocused:
                 SystemWordmark(system, markName, height = 24.dp)
             }
             }
-            Text(stringResource(when (system) {
-                MediaSystem.PLEX -> R.string.setup_desc_plex
-                MediaSystem.TRAILERS -> R.string.trailers_setup_hint
-                MediaSystem.JELLYFIN -> R.string.setup_desc_jellyfin
-                MediaSystem.EMBY -> R.string.setup_desc_emby
-                MediaSystem.TVHEADEND -> R.string.setup_desc_tvheadend
-                MediaSystem.IPTV -> R.string.iptv_settings_hint
-                MediaSystem.YOUTUBE -> R.string.setup_desc_youtube
-                MediaSystem.SPOTIFY -> R.string.setup_desc_spotify
-                MediaSystem.TELEGRAM -> R.string.settings_page_telegram_hint
-                MediaSystem.RADIO -> R.string.setup_desc_radio
-                MediaSystem.DLNA -> R.string.dlna_explanation
-                MediaSystem.ROMM -> R.string.romm_setup_hint
-                MediaSystem.MOONLIGHT -> R.string.moonlight_settings_hint
-                MediaSystem.FILES -> R.string.setup_desc_files
-            }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(stringResource(setupSystemDescriptionRes(system)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }

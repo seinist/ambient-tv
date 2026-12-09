@@ -459,7 +459,8 @@ internal fun SettingsHub(
     val showsAddRow = !search && !addingSystems && area.groupsMediaSources()
 
     // LazyColumn index of a category row, or of its card row on the logo catalog.
-    val cardColumns = if (handheld) 1 else 2
+    val cardColumns = if (handheld) 1 else 3
+    var focusedAddSystem by rememberSaveable { mutableStateOf<String?>(null) }
     // The overview (not a search) shows tiles, then recently changed pages and shortcuts.
     val overviewTiles = area == SettingsArea.OVERVIEW && !search && !addingSystems
     // An area lists its pages as cards (sources three to a row); a search and phones list rows.
@@ -1027,7 +1028,13 @@ internal fun SettingsHub(
                     }
                 } else if (current == null) {
                     val indexOverflow = indexState.canScrollForward || indexState.canScrollBackward
-                    Box(Modifier.fillMaxSize()) {
+                    // The add catalog explains the focused system once, below the list.
+                    val addDescription = if (addingSystems && !handheld) {
+                        SettingsCategory.entries.firstOrNull { it.name == focusedAddSystem }?.takeIf { it in addableSystems }
+                            ?.let(::settingsSystem)?.let { stringResource(com.ambient.tv.ui.setup.setupSystemDescriptionRes(it)) }
+                    } else null
+                    Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                         LazyColumn(state = indexState, contentPadding = PaddingValues(0.dp).withTvFocusInsets(), modifier = panelModifier.wrapFocusDownToTop(indexState).padding(end = if (indexOverflow) 16.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (addingSystems) {
                                 if (addableSystems.isEmpty()) {
@@ -1036,16 +1043,20 @@ internal fun SettingsHub(
                                 addableGroups.forEach { (groupTitle, group) ->
                                 item(key = "add-group-$groupTitle") { com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(groupTitle)) }
                                 items(group.chunked(cardColumns), key = { row -> "add-" + row.joinToString { it.name } }) { row ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         row.forEach { category ->
-                                            com.ambient.tv.ui.setup.SetupSystemCard(
-                                                settingsSystem(category)!!,
-                                                Modifier.weight(1f).focusRequester(pageFocus.getValue(category)),
-                                                onFocused = {},
+                                            val system = settingsSystem(category)!!
+                                            // What the system is stands once, below the list, for the focused card (phone: on the card).
+                                            SettingsSourceCard(system, com.ambient.tv.ui.setup.setupSystemMarkName(system),
+                                                detail = if (handheld) stringResource(com.ambient.tv.ui.setup.setupSystemDescriptionRes(system)) else null,
+                                                status = null, tone = null,
+                                                modifier = Modifier.weight(1f).fillMaxHeight()
+                                                    .onFocusChanged { if (it.isFocused) focusedAddSystem = category.name }
+                                                    .focusRequester(pageFocus.getValue(category)),
                                                 selected = category == lastPage && !panelHasFocus,
                                             ) { openPage(category) }
                                         }
-                                        if (row.size == 1 && !handheld) Spacer(Modifier.weight(1f))
+                                        repeat(cardColumns - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
                                 }
@@ -1194,6 +1205,11 @@ internal fun SettingsHub(
                                 alpha = fade.value
                             }, contentFocus = contentFocus, actionsFocus = searchButtonFocus)
                         }
+                    }
+                    if (addingSystems && !handheld) Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.CenterStart) {
+                        Text(addDescription.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     }
                 } else {
                     key(current) {
