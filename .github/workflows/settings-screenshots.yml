@@ -102,15 +102,23 @@ jobs:
           files=(screens/settings-screens/*.png)
           if (( ${#files[@]} == 0 )); then echo "no images"; exit 0; fi
           out=$(mktemp -d)
+          target="ci-screens/${GITHUB_REF_NAME//\//-}"
+          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          # The repository forbids force pushes: add a commit to the branch when it exists.
+          if git ls-remote --exit-code --heads "$remote" "$target" > /dev/null; then
+            git clone -q --depth 1 --branch "$target" "$remote" "$out"
+            find "$out" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          else
+            git init -q -b "$target" "$out"
+          fi
           cp "${files[@]}" "$out/"
           cp screens/instrument-*.log "$out/" 2>/dev/null || true
           cd "$out"
-          git init -q -b screens
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -q -m "Settings screens of ${GITHUB_SHA::9} (${GITHUB_REF_NAME})"
-          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "screens:refs/heads/ci-screens/${GITHUB_REF_NAME//\//-}"
+          git commit -q -m "Settings screens of ${GITHUB_SHA::9} (${GITHUB_REF_NAME})" || { echo "images unchanged"; exit 0; }
+          git push -q "$remote" "HEAD:refs/heads/$target"
       - uses: actions/upload-artifact@v5
         if: always()
         with:
