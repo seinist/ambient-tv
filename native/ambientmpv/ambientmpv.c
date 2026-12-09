@@ -213,6 +213,8 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env
     if (dv && dv->type == AV_OPT_TYPE_INT && dv->max >= 2) strncat(features, "ffmpeg-dv-routing,", sizeof(features) - strlen(features) - 1);
     if (mediacodec_option("hw_min_height")) strncat(features, "ffmpeg-sd-software,", sizeof(features) - strlen(features) - 1);
     if (mediacodec_option("color_info")) strncat(features, "ffmpeg-color-info,", sizeof(features) - strlen(features) - 1);
+    // ffmpeg-mediacodec-source-colour.patch: colour from a codec string for a container without it.
+    if (mediacodec_option("source_trc")) strncat(features, "ffmpeg-source-colour,", sizeof(features) - strlen(features) - 1);
     void *mpv = dlopen("libmpv.so", RTLD_NOW | RTLD_NOLOAD);
     const void *egl = mpv ? dlsym(mpv, "ambient_mpv_egl_hdr_surface") : NULL;
     if (!egl) egl = dlsym(RTLD_DEFAULT, "ambient_mpv_egl_hdr_surface");

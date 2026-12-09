@@ -72,4 +72,23 @@ class MpvDecoderOptionsTest {
         val egl = patch("mpv-android-egl-hdr-surface.patch")
         assertTrue(egl.contains("EGL_GL_COLORSPACE_BT2020_PQ_EXT") && egl.contains("EGL_SMPTE2086"))
     }
+
+    @Test fun codecStringColourReachesTheDecoderOnlyWithThePatch() {
+        val patched = setOf(MpvNativeFeatures.SOURCE_COLOUR)
+        assertEquals("source_primaries=9,source_trc=16,source_colorspace=9", mpvDeclaredColourOptions(HdrStandard.HDR10, patched))
+        assertEquals("source_primaries=9,source_trc=18,source_colorspace=9", mpvDeclaredColourOptions(HdrStandard.HLG, patched))
+        assertEquals("", mpvDeclaredColourOptions(HdrStandard.DOLBY_VISION, patched))
+        assertEquals("", mpvDeclaredColourOptions(null, patched))
+        // An older libavcodec rejects unknown options: never send them there.
+        assertEquals("", mpvDeclaredColourOptions(HdrStandard.HDR10, emptySet()))
+    }
+
+    @Test fun sourceColourPatchFollowsTheColourInfoPatch() {
+        val ffmpeg = patches.list()!!.filter { it.startsWith("ffmpeg-") }.sorted()
+        assertTrue(ffmpeg.indexOf("ffmpeg-mediacodec-color-info.patch") < ffmpeg.indexOf("ffmpeg-mediacodec-source-colour.patch"))
+        val source = patch("ffmpeg-mediacodec-source-colour.patch")
+        // Only fills what the stream leaves unspecified, before the keys go to MediaCodec.
+        assertTrue(source.contains("avctx->color_trc == AVCOL_TRC_UNSPECIFIED"))
+        assertTrue(source.indexOf("avctx->color_trc = s->source_trc") < source.indexOf("mediacodec_set_color_info(avctx, format)"))
+    }
 }

@@ -14,6 +14,8 @@ internal object MpvNativeFeatures {
     const val SD_SOFTWARE = "ffmpeg-sd-software"
     /** libavcodec mediacodec `color_info` (ffmpeg-mediacodec-color-info.patch). */
     const val COLOR_INFO = "ffmpeg-color-info"
+    /** libavcodec mediacodec `source_trc` etc. (ffmpeg-mediacodec-source-colour.patch). */
+    const val SOURCE_COLOUR = "ffmpeg-source-colour"
     /** libmpv tags its EGL window surface BT2020_PQ (mpv-android-egl-hdr-surface.patch). */
     const val EGL_HDR_SURFACE = "mpv-egl-hdr-surface"
     const val SVP_RESIDENT = "mpv-svp-resident"

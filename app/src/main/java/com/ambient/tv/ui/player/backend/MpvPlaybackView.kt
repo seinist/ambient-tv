@@ -202,7 +202,10 @@ fun rememberMpvPlaybackController(
             val resumeMs = com.ambient.tv.ui.player.rendererReopenPositionMs(metadata?.isLive == true,
                 previous?.positionMs()?.takeIf { it > 0L } ?: startPositionMs)
             val create = { MpvPlaybackController(context.applicationContext, url, resumeMs, headers, audioPassthroughEnabled, outputMode, imageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdr,
-                liveStream = metadata?.isLive == true, declaredHdr = declaredHdr, audioOnly = metadata?.hasVideo == false, preferOriginalAudio = metadata?.source == "youtube",
+                liveStream = metadata?.isLive == true, declaredHdr = declaredHdr,
+                // YouTube declares HDR from the chosen format's codec string; its WebM may lack it.
+                declaredColourFromCodec = metadata?.source == "youtube" && !softwareDvAv1,
+                audioOnly = metadata?.hasVideo == false, preferOriginalAudio = metadata?.source == "youtube",
                 reopeningTimeshift = previous?.url == url,
                 broadcastSource = metadata?.isLive == true || metadata?.liveTvSourceId != null,
                 hdrGpuPassthrough = hdrGpuPassthrough, zeroCopyScope = zeroCopyScope,

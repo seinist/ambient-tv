@@ -1,0 +1,46 @@
+Ambient TV: source_primaries/source_trc/source_colorspace fill colour the stream leaves unspecified (a
+codec string the caller parsed, e.g. YouTube's vp09.02...16 in a WebM without Colour), before the
+colour-info patch passes it to MediaCodec at configure. Zero (default) changes nothing.
+diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
+index 3d44f4c..168bd65 100644
+--- a/libavcodec/mediacodecdec.c
++++ b/libavcodec/mediacodecdec.c
+@@ -63,6 +63,9 @@ typedef struct MediaCodecContext {
+     int dolbyvision;
+     int color_info;
+     int hw_min_height;
++    int source_primaries;
++    int source_trc;
++    int source_colorspace;
+     // Ref. MediaFormat KEY_OPERATING_RATE
+     int operating_rate;
+ } MediaCodecContext;
+@@ -643,6 +646,15 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
+     if (avctx->codec_type == AVMEDIA_TYPE_VIDEO) {
+         ff_AMediaFormat_setInt32(format, "width", avctx->width);
+         ff_AMediaFormat_setInt32(format, "height", avctx->height);
++        /* Ambient TV: colour the caller knows from elsewhere (a codec string such as YouTube's
++         * vp09.02...16) for a container that does not carry it. Only fills unspecified values,
++         * before the keys go to MediaCodec, so the decoder tags its output and every frame. */
++        if (s->source_primaries && avctx->color_primaries == AVCOL_PRI_UNSPECIFIED)
++            avctx->color_primaries = s->source_primaries;
++        if (s->source_trc && avctx->color_trc == AVCOL_TRC_UNSPECIFIED)
++            avctx->color_trc = s->source_trc;
++        if (s->source_colorspace && avctx->colorspace == AVCOL_SPC_UNSPECIFIED)
++            avctx->colorspace = s->source_colorspace;
+         if (s->color_info)
+             mediacodec_set_color_info(avctx, format);
+     } else {
+@@ -811,6 +823,12 @@ static const AVOption ff_mediacodec_vdec_options[] = {
+                    OFFSET(color_info), AV_OPT_TYPE_BOOL, {.i64 = 1}, 0, 1, VD },
+     { "hw_min_height", "Leave MPEG-2/MPEG-4 Part 2 below this coded height to a software decoder, zero for none",
+                    OFFSET(hw_min_height), AV_OPT_TYPE_INT, {.i64 = 0}, 0, 8192, VD },
++    { "source_primaries", "Colour primaries (AVColorPrimaries) when the stream leaves them unspecified, zero for none",
++                   OFFSET(source_primaries), AV_OPT_TYPE_INT, {.i64 = 0}, 0, AVCOL_PRI_NB - 1, VD },
++    { "source_trc", "Transfer characteristic (AVColorTransferCharacteristic) when the stream leaves it unspecified, zero for none",
++                   OFFSET(source_trc), AV_OPT_TYPE_INT, {.i64 = 0}, 0, AVCOL_TRC_NB - 1, VD },
++    { "source_colorspace", "Matrix (AVColorSpace) when the stream leaves it unspecified, zero for none",
++                   OFFSET(source_colorspace), AV_OPT_TYPE_INT, {.i64 = 0}, 0, AVCOL_SPC_NB - 1, VD },
+     { "delay_flush", "Delay flush until hw output buffers are returned to the decoder",
+                      OFFSET(delay_flush), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
+     { "ndk_codec", "Use MediaCodec from NDK",

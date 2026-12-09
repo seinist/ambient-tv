@@ -166,6 +166,8 @@ internal class MpvPlaybackEngine(
     private val hdrGpuPassthrough: Boolean = false,
     private val liveStream: Boolean = false,
     private val declaredHdr: HdrStandard? = null,
+    /** [declaredHdr] comes from the stream's codec string, not its container ([mpvDeclaredColourOptions]). */
+    private val declaredColourFromCodec: Boolean = false,
     private val audioOnly: Boolean = false,
     private val preferOriginalAudio: Boolean = false,
     reopeningTimeshift: Boolean = false,
@@ -211,6 +213,7 @@ internal class MpvPlaybackEngine(
     private val displayHdrStandards = com.ambient.tv.ui.player.HdrSupport.displayStandards(context)
     // Software DV cannot drive a vendor DV surface; output a deliberately tone-mapped picture.
     private val softwareDv = decoderMode == "software" && declaredHdr == HdrStandard.DOLBY_VISION
+    private val declaredColourOptions = if (declaredColourFromCodec) mpvDeclaredColourOptions(declaredHdr) else ""
     private fun needsHdrToSdr(source: HdrStandard?): Boolean = source != null &&
         (if (softwareDv) !hdrGpuPassthrough else !com.ambient.tv.ui.player.nativeHdrSurfacePreferred(source, displayHdrStandards))
     private var acceleration = initialMpvAccelerationPlan(context, videoOutputMode, decoderMode, initialImageOptions,
@@ -775,7 +778,8 @@ internal class MpvPlaybackEngine(
         // Only a direct display surface may engage native Dolby Vision, decided per display like
         // Kodi; GPU outputs leave SD MPEG-2/MPEG-4 to software instead ([mpvLavcDecoderOptions]).
         val decoderOptions = mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode, display = displayHdrStandards)
-        listOf(decoderOptions, when {
+        if (declaredColourOptions.isNotEmpty()) Timber.i("%s MPV declared colour %s", HDR_AUDIT_TAG, declaredColourOptions)
+        listOf(decoderOptions, declaredColourOptions, when {
             acceleration.ahbFieldAudit -> {
                 val half = java.io.File(context.cacheDir, "ahb-field-half-reference.txt")
                 if (context.packageName.endsWith(".renderaudit") && half.isFile)
@@ -4117,7 +4121,8 @@ internal class MpvPlaybackEngine(
     }
 
     private fun restoreOrdinaryDecoderOptions(): Boolean {
-        val options = mpvLavcDecoderOptions(directSurface = false, display = displayHdrStandards)
+        val options = listOf(mpvLavcDecoderOptions(directSurface = false, display = displayHdrStandards), declaredColourOptions)
+            .filter { it.isNotBlank() }.joinToString(",")
         if (trySetProperty("vd-lavc-o", options)) return true
         Timber.e("MPV could not restore ordinary decoder options; rejecting unsafe reopen")
         failFilterRetirement()
