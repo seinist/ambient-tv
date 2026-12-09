@@ -88,29 +88,34 @@ internal fun CompanionRemoteScreen(manager: CompanionManager, modifier: Modifier
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(manager::hideRemote) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.companion_close)) }
-                Text(stringResource(R.string.companion_remote_target, state.target?.name.orEmpty()),
-                    style = MaterialTheme.typography.titleLarge, maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                // Title and target as on every page of the app: what this is, then what it controls.
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.companion_remote_control), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                    Text(stringResource(R.string.companion_remote_target, state.target?.name.orEmpty()),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
                 IconButton(manager::showPanel) { Icon(Icons.Default.Cast, stringResource(R.string.companion_devices)) }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(if (granted) Icons.Default.CheckCircle else Icons.Default.Info, null,
-                    Modifier.size(18.dp), tint = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(when {
+            // The connection state is a status line, like every other state in the app.
+            com.ambient.tv.ui.common.StatusLine(
+                stringResource(when {
                     !state.online -> R.string.remote_disconnected
                     granted -> R.string.remote_ready
                     else -> R.string.remote_waiting
-                }), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            }
-            PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-                labels.forEachIndexed { index, label ->
-                    Tab(selected = tab == index, onClick = {
-                        focus.clearFocus(); keyboard?.hide()
-                        if (index == 3) manager.showGamepad() else tab = index
-                    }, text = { Text(stringResource(label), maxLines = 1) },
-                        icon = { Icon(icons[index], null, Modifier.size(22.dp)) })
-                }
+                }),
+                when {
+                    !state.online -> com.ambient.tv.ui.common.StatusTone.ERROR
+                    granted -> com.ambient.tv.ui.common.StatusTone.OK
+                    else -> com.ambient.tv.ui.common.StatusTone.INFO
+                },
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            // The same segmented tabs as on the settings pages.
+            com.ambient.tv.ui.settings.SettingsSegmentedTabs(labels.map { stringResource(it) }, tab,
+                Modifier.padding(horizontal = 16.dp)) { index ->
+                focus.clearFocus(); keyboard?.hide()
+                if (index == 3) manager.showGamepad() else tab = index
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -133,12 +138,16 @@ internal fun CompanionRemoteScreen(manager: CompanionManager, modifier: Modifier
                 }
                 RemotePlayerControls(manager, state)
             }
-            // The TV's own back key; leaving this page is the arrow at the top or the system back.
-            RemoteActionButton({ key("back") }, enabled = granted,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 48.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.remote_tv_back))
+            // Foot as in every dialog on a phone: leaving on the left, the TV's own back key on the right.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RemoteActionButton(manager::hideRemote, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.companion_close))
+                }
+                RemoteActionButton({ key("back") }, enabled = granted, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.remote_tv_back))
+                }
             }
         }
     }
@@ -190,9 +199,11 @@ private fun RemoteIconButton(
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val pressed by interactions.collectIsPressedAsState()
-    val foreground = interactionColors(focused, enabled = enabled, animate = false).content
+    // The main control (OK) is filled in the accent colour, like every main action of the app.
+    val fill = if (prominent) com.ambient.tv.ui.theme.ControlFill.PRIMARY else com.ambient.tv.ui.theme.ControlFill.NONE
+    val foreground = com.ambient.tv.ui.theme.controlFillContent(fill, enabled, interactionColors(focused, enabled = enabled, animate = false).content)
     val controlModifier = modifier.appControlSurface(
-        focused = focused, enabled = enabled, shape = shape, prominent = prominent, pressed = pressed,
+        focused = focused, enabled = enabled, shape = shape, prominent = prominent, pressed = pressed, fill = fill,
     )
     val colors = IconButtonDefaults.filledIconButtonColors(
         containerColor = Color.Transparent,
@@ -222,10 +233,11 @@ private fun RemoteActionButton(
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val pressed by interactions.collectIsPressedAsState()
-    val foreground = interactionColors(focused, enabled = enabled, animate = false).content
+    val fill = if (prominent) com.ambient.tv.ui.theme.ControlFill.PRIMARY else com.ambient.tv.ui.theme.ControlFill.NONE
+    val foreground = com.ambient.tv.ui.theme.controlFillContent(fill, enabled, interactionColors(focused, enabled = enabled, animate = false).content)
     val shape = ButtonDefaults.shape
     val controlModifier = modifier.appControlSurface(
-        focused = focused, enabled = enabled, shape = shape, prominent = prominent, pressed = pressed,
+        focused = focused, enabled = enabled, shape = shape, prominent = prominent, pressed = pressed, fill = fill,
     )
     val colors = ButtonDefaults.buttonColors(
         containerColor = Color.Transparent,
