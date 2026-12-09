@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.tv.material3.*
 import com.ambient.tv.R
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.ambient.tv.data.local.HomeRowDefinition
 import com.ambient.tv.data.local.homeSystemReady
 import com.ambient.tv.ui.common.*
@@ -672,6 +674,8 @@ internal fun SettingsHub(
                     .focusGroup(),
             ) {
                 val root = stringResource(R.string.settings_title)
+                val levelName = stringResource(R.string.settings_level)
+                val levelLabel = stringResource(settingsLevel.labelRes)
                 SettingsShellTitle(
                     title = page?.let { settingsCategoryTitle(it) } ?: stringResource(when {
                         addingSystems -> R.string.settings_add_system
@@ -693,26 +697,29 @@ internal fun SettingsHub(
                         true
                     } else false
                 }
-                if (showBack) TvChip(stringResource(R.string.back), modifier = toRail,
-                    icon = Icons.AutoMirrored.Filled.ArrowBack, iconOnly = true) { goBack() }
-                // The overview carries the search as a field of its own; everywhere else it is a header action.
-                if (!overviewTiles) TvChip(stringResource(R.string.action_search), modifier = Modifier.focusRequester(searchButtonFocus)
-                    .onFocusChanged { if (it.isFocused) lastRegionFocus = searchButtonFocus }.then(if (showBack) Modifier else toRail),
-                    icon = Icons.Filled.Search, iconOnly = true) { openSearch() }
+                // Head actions are compact icon buttons; the title keeps the room.
+                @Composable fun headIcon(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) =
+                    TvActionButton("", onClick, modifier.semantics { contentDescription = label }, icon = icon)
+                if (showBack) headIcon(stringResource(R.string.back), Icons.AutoMirrored.Filled.ArrowBack, toRail) { goBack() }
+                // The overview carries the search as a field of its own; everywhere else it is a head action.
+                if (!overviewTiles) headIcon(stringResource(R.string.action_search), Icons.Filled.Search,
+                    Modifier.focusRequester(searchButtonFocus).onFocusChanged { if (it.isFocused) lastRegionFocus = searchButtonFocus }
+                        .then(if (showBack) Modifier else toRail)) { openSearch() }
                 // Simple / Advanced / Expert: OK steps to the next level. Shown on pages as well,
                 // where the level decides which rows are listed (as in Kodi).
-                if (!addingSystems) TvChip(
-                    stringResource(R.string.settings_level) + ": " + stringResource(settingsLevel.labelRes),
-                    modifier = if (overviewTiles) toRail else Modifier,
+                if (!addingSystems) TvActionButton(
+                    stringResource(settingsLevel.labelRes),
+                    {
+                        val levels = com.ambient.tv.ui.common.SettingsLevel.entries
+                        com.ambient.tv.ui.common.SettingsLevels.set(levelPreferences, levels[(settingsLevel.ordinal + 1) % levels.size])
+                    },
+                    (if (overviewTiles) toRail else Modifier).semantics {
+                        contentDescription = levelName + ": " + levelLabel
+                    },
                     icon = Icons.Filled.Tune,
-                ) {
-                    val levels = com.ambient.tv.ui.common.SettingsLevel.entries
-                    com.ambient.tv.ui.common.SettingsLevels.set(levelPreferences, levels[(settingsLevel.ordinal + 1) % levels.size])
-                }
+                )
                 if (area.groupsMediaSources() && page != SettingsCategory.NOTIFICATIONS) {
-                    TvChip(stringResource(R.string.notice_history), icon = Icons.Filled.Notifications, iconOnly = true) {
-                        openPage(SettingsCategory.NOTIFICATIONS)
-                    }
+                    headIcon(stringResource(R.string.notice_history), Icons.Filled.Notifications) { openPage(SettingsCategory.NOTIFICATIONS) }
                 }
                 // The source list's main action sits in its head, not at the end of the list.
                 if (showsAddRow && page == null) SettingsPrimaryAction(stringResource(R.string.settings_add_system), Icons.Filled.Add,
@@ -1745,7 +1752,9 @@ private fun settingsAreaSummary(area: SettingsArea, state: SettingsUiState,
             offline.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.settings_area_summary_offline, it.joinToString(", ")) },
         ).joinToString(" · ")
     }
-    return SettingsCategory.entries.filter { it.area == area }
-        .mapNotNull { settingsPageSummary(it, state)?.takeIf(String::isNotBlank) }
-        .take(2).joinToString(" · ").ifBlank { null }
+    val pages = SettingsCategory.entries.filter { it.area == area }
+    // The first states of its pages; an area without any names what it holds.
+    return pages.mapNotNull { settingsPageSummary(it, state)?.takeIf(String::isNotBlank) }.take(2).joinToString(" · ")
+        .ifBlank { pages.filter { it != SettingsCategory.ADVANCED && it != SettingsCategory.TRANSFER }.take(3).map { stringResource(it.titleRes) }.joinToString(" · ") }
+        .ifBlank { null }
 }

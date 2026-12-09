@@ -42,6 +42,17 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
     fun run(activity: UiCatalogActivity, handheld: Boolean, pages: List<String>) {
         val mode = if (handheld) "phone" else "tv"
         val target = mutableStateOf<String?>(null)
+        // A few sources without accounts, so the source list and a source page have something to show.
+        lateinit var viewModel: SettingsViewModel
+        main {
+            viewModel = androidx.lifecycle.ViewModelProvider(activity)[SettingsViewModel::class.java]
+            viewModel.onYoutubeEnabledChanged(true)
+            viewModel.onRadioEnabledChanged(true)
+            viewModel.onTvheadendEnabledChanged(true)
+            viewModel.onTvheadendHostChanged("192.168.1.30")
+            viewModel.onPlexEnabledChanged(true)
+            viewModel.onHostChanged("192.168.1.20")
+        }
         main {
             activity.setContent {
                 AmbientTvTheme {
@@ -50,7 +61,7 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
                         com.ambient.tv.ui.mobile.LocalHandheldUi provides handheld,
                     ) {
                         key(target.value) {
-                            SettingsScreen(onBack = {}, onDone = {}, initialCategoryKey = target.value)
+                            SettingsScreen(onBack = {}, onDone = {}, initialCategoryKey = target.value, viewModel = viewModel)
                         }
                     }
                 }
