@@ -2,6 +2,7 @@ package com.ambient.tv.ui.settings
 
 import android.app.Instrumentation
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -83,5 +84,48 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
             settle()
             shot("$mode-page-$page")
         }
+        if (!handheld) networkPanel(activity)
+    }
+
+    /** The network panel with two machines: one ready with two services, one offline that can be woken. */
+    private fun networkPanel(activity: UiCatalogActivity) {
+        val ready = com.ambient.tv.connectivity.ServerPhase.READY
+        val offline = com.ambient.tv.connectivity.ServerPhase.OFFLINE
+        val overview = com.ambient.tv.connectivity.ConnectivityOverview(
+            network = com.ambient.tv.connectivity.NetworkStatus(com.ambient.tv.connectivity.NetworkTransport.WIFI, internet = true),
+            vpn = com.ambient.tv.connectivity.VpnStatus(com.ambient.tv.connectivity.VpnPhase.UP, used = true),
+            servers = listOf(
+                com.ambient.tv.connectivity.ServerStatus("nas", "Wohnzimmer-NAS", "192.168.1.20", "AA:BB:CC:DD:EE:FF", ready,
+                    listOf(com.ambient.tv.connectivity.ServiceStatus("plex", ready), com.ambient.tv.connectivity.ServiceStatus("jellyfin", ready)),
+                    viaVpn = false),
+                com.ambient.tv.connectivity.ServerStatus("emby", "Emby-Server", "192.168.1.40", "11:22:33:44:55:66", offline,
+                    listOf(com.ambient.tv.connectivity.ServiceStatus("emby", offline)), viaVpn = true),
+            ),
+        )
+        val controls = object : com.ambient.tv.notifications.NetworkPanelControls {
+            override fun wake(server: com.ambient.tv.connectivity.ServerStatus) = Unit
+            override fun cancel(server: com.ambient.tv.connectivity.ServerStatus) = Unit
+            override fun check(server: com.ambient.tv.connectivity.ServerStatus) = Unit
+            override fun checkAll() = Unit
+            override fun connectVpn() = Unit
+            override fun disconnectVpn() = Unit
+        }
+        main {
+            activity.setContent {
+                AmbientTvTheme {
+                    CompositionLocalProvider(
+                        androidx.tv.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+                        com.ambient.tv.ui.mobile.LocalHandheldUi provides false,
+                    ) {
+                        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                            com.ambient.tv.notifications.NetworkPanelContent(overview, com.ambient.tv.notifications.ConnectivitySnapshot(),
+                                reduced = false, controls = controls, onClose = {})
+                        }
+                    }
+                }
+            }
+        }
+        settle(3000)
+        shot("tv-panel-network")
     }
 }
