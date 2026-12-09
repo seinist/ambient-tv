@@ -725,7 +725,7 @@ private fun coreBuildLabel(build: GameCoreSource): String = when {
 
 /** All builds of one core with their state; a selected build offers load/update, restore and remove. */
 @Composable
-private fun GamesCoreBuildsDialog(
+internal fun GamesCoreBuildsDialog(
     core: GameCore,
     version: Int,
     activePath: String?,

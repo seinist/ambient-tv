@@ -93,6 +93,22 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
             settle()
             shot("$mode-page-$page")
         }
+        // 15: the catalog behind "Add system": sources area, up to the head, along it to the add action.
+        if (!handheld) {
+            main { target.value = "add-catalog" }
+            settle()
+            key(android.view.KeyEvent.KEYCODE_DPAD_LEFT)
+            key(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
+            key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+            repeat(4) { key(android.view.KeyEvent.KEYCODE_DPAD_UP) }
+            repeat(5) { key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT) }
+            shot("tv-add-focus")
+            key(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+            settle()
+            shot("tv-add-catalog")
+            main { target.value = null }
+            settle()
+        }
         if (!handheld) networkPanel(activity)
         dialogs(activity, handheld, viewModel)
         // Last: needs player state, so a failure here cannot cost the other images.
@@ -231,6 +247,30 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
             )
         }
         shot("$mode-dialog-plan")
+        // 16: the playback overview with the saved values.
+        show(activity, handheld) { PlaybackOverviewDialog(viewModel.savedPlaybackOverview(), onDismiss = {}) }
+        shot("$mode-dialog-playback-overview")
+        // 11: plan a playback (a radio station every week).
+        show(activity, handheld) {
+            com.ambient.tv.livetv.ScheduledPlaybackDialog(
+                com.ambient.tv.livetv.LiveTvReminder(
+                    sourceId = "", channelUuid = "", channelName = "Radio", eventId = "plan", title = "Deutschlandfunk",
+                    startEpochSeconds = System.currentTimeMillis() / 1000 + 86400,
+                    plan = com.ambient.tv.livetv.ScheduledPlayback(provider = "radio", targetId = "dlf", sourceIdentity = "radio", weekly = true),
+                ),
+                androidx.compose.runtime.remember { com.ambient.tv.livetv.LiveTvReminderStore(activity.applicationContext) },
+                onClose = {},
+            )
+        }
+        shot("$mode-dialog-scheduled")
+        // 14: the builds of one core.
+        show(activity, handheld) {
+            GamesCoreBuildsDialog(
+                core = com.ambient.tv.games.GameCore("mgba", "mGBA", "MPL-2.0"), version = 0, activePath = null, downloading = false,
+                onDismiss = {}, onLoad = {}, onRollback = {}, onRemove = {},
+            )
+        }
+        shot("$mode-dialog-core-builds")
         show(activity, handheld) { }
     }
 
