@@ -968,12 +968,15 @@ internal fun SettingsHub(
                     }
                     .onKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                        // Right past the last control of a row reaches the header (Search; settings save on change).
+                        // Right past the last control of a row reaches the header: the list's main action
+                        // where it has one (add a source), otherwise Search; settings save on change.
                         if (event.key == Key.DirectionRight) {
                             val moved = if (focusManager.moveFocus(FocusDirection.Right)) {
                                 true
                             } else {
-                                runCatching { searchButtonFocus.requestFocus() }.getOrDefault(false)
+                                (showsAddRow && page == null && !addingSystems && !handheld &&
+                                    runCatching { addRowFocus.requestFocus() }.getOrDefault(false)) ||
+                                    runCatching { searchButtonFocus.requestFocus() }.getOrDefault(false)
                             }
                             if (moved) uiSounds?.playFocus()
                             return@onKeyEvent moved

@@ -93,16 +93,15 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
             settle()
             shot("$mode-page-$page")
         }
-        // 15: the catalog behind "Add system": sources area, up to the head, along it to the add action.
+        // 15: the catalog behind "Add system": sources area, along a row to the add action in the head.
         if (!handheld) {
             main { target.value = "add-catalog" }
             settle()
             key(android.view.KeyEvent.KEYCODE_DPAD_LEFT)
             key(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
             key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
-            repeat(4) { key(android.view.KeyEvent.KEYCODE_DPAD_UP) }
-            shot("tv-add-k0")
-            repeat(4) { key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT); shot("tv-add-k${it + 1}") }
+            // Right past the end of a row reaches the head's main action.
+            repeat(4) { key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT) }
             shot("tv-add-focus")
             key(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
             settle()
