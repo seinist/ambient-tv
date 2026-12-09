@@ -85,16 +85,17 @@ internal fun GameSelectionDialog(
             // Back on the left, as in every dialog.
             TvActionButton(stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
         },
-    ) {
-        // Before playing again: when it was last played, so "Continue" says what it continues.
-        val lastPlayed = state.game?.lastPlayed ?: 0L
-        if (phase == GameSelectionPhase.OPTIONS && lastPlayed > 0L) {
+        // Only a played game has something to show between head and foot; without it the dialog
+        // is head and foot with one line between them.
+        content = if (phase == GameSelectionPhase.OPTIONS && (state.game?.lastPlayed ?: 0L) > 0L) ({
+            val lastPlayed = state.game?.lastPlayed ?: 0L
+            // Before playing again: when it was last played, so "Continue" says what it continues.
             com.ambient.tv.ui.common.StepSummaryRow(
                 stringResource(R.string.game_selection_last_played),
                 android.text.format.DateUtils.getRelativeTimeSpanString(lastPlayed, System.currentTimeMillis(),
                     android.text.format.DateUtils.MINUTE_IN_MILLIS).toString(),
                 null,
             )
-        }
-    }
+        }) else null,
+    )
 }
