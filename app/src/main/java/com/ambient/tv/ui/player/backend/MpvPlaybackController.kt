@@ -38,6 +38,8 @@ class MpvPlaybackController(
     nativeHdrPreferred: Boolean = false,
     liveStream: Boolean = false,
     declaredHdr: com.ambient.tv.ui.player.HdrStandard? = null,
+    /** [declaredHdr] comes from the stream's codec string ([mpvDeclaredColourOptions]). */
+    declaredColourFromCodec: Boolean = false,
     val audioOnly: Boolean = false,
     private val preferOriginalAudio: Boolean = false,
     reopeningTimeshift: Boolean = false,
@@ -218,7 +220,7 @@ class MpvPlaybackController(
             engine = MpvPlaybackEngine(context, audioSession, worker, {
                 main.post { if (!released && BackgroundPlaybackSession.owns(this)) PlaybackOutputTransition.begin(context) }
             }, url, initialStartPositionMs, headers, audioPassthroughEnabled, videoOutputMode,
-                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep, zeroCopyScope, expectedLibraryVideo, preparationState, startupTraceNs)
+                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, declaredColourFromCodec, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep, zeroCopyScope, expectedLibraryVideo, preparationState, startupTraceNs)
             ownerStep.mark("initialize:first_sample")
             sample()
         }

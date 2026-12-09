@@ -2526,11 +2526,20 @@ private fun rememberYouTubeSeekOwner(owner: Any, videoId: String): () -> Boolean
     val session = BackgroundPlaybackSession.snapshot.value
     val active = BackgroundPlaybackSession.activeHandle()
     val sameTitle = session.metadata?.let { it.source == "youtube" && it.mediaId == videoId } == true
-    com.ambient.tv.ui.player.playbackSeekOwnerIsCurrent(
-        owner, session.generation, (active as? Media3PlaybackHandle)?.player ?: active,
-        session.generation, session.replacingSource,
+    val activeOwner = (active as? Media3PlaybackHandle)?.player ?: active
+    val current = com.ambient.tv.ui.player.playbackSeekOwnerIsCurrent(
+        owner, session.generation, activeOwner, session.generation, session.replacingSource,
     ) && sameTitle
+    // Diagnostics for a later "seek dropped" line: which of the conditions failed.
+    youtubeSeekOwnerMismatch = if (current) null else
+        "owner=${owner.javaClass.simpleName}@${Integer.toHexString(System.identityHashCode(owner))} " +
+            "active=${activeOwner?.javaClass?.simpleName}@${activeOwner?.let { Integer.toHexString(System.identityHashCode(it)) }} " +
+            "sameOwner=${owner === activeOwner} title=$videoId sameTitle=$sameTitle"
+    current
 }
+
+/** Why the last seek ownership check failed; main thread only, diagnostics only. */
+private var youtubeSeekOwnerMismatch: String? = null
 
 /**
  * A service-driven SponsorBlock seek supersedes any pending manual target. Without this
@@ -2559,7 +2568,8 @@ private fun logDroppedYouTubeSeek(stage: String, detail: String) {
     val session = BackgroundPlaybackSession.snapshot.value
     com.ambient.tv.diagnostics.DiagnosticLog.warn("seek",
         "youtube seek dropped at $stage: $detail generation=${session.generation} replacing=${session.replacingSource} backend=${session.backend} " +
-            "media=${session.metadata?.source}/${session.metadata?.mediaId}")
+            "media=${session.metadata?.source}/${session.metadata?.mediaId}" +
+            (youtubeSeekOwnerMismatch?.let { " $it" } ?: ""))
 }
 
 /** [PlaybackSeekCoordinator.displayedPosition], reporting a target that is given up away from the decoder clock. */
