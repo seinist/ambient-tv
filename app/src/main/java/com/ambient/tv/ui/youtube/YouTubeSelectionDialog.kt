@@ -34,7 +34,7 @@ fun YouTubeSelectionDialog(
             TvActionButton(
                 text = stringResource(R.string.detail_play),
                 onClick = onPlay,
-                selected = true,
+                prominent = true,
                 modifier = Modifier.focusRequester(firstFocus),
             )
             TvActionButton(text = stringResource(R.string.media_selection_details), onClick = onDetails)

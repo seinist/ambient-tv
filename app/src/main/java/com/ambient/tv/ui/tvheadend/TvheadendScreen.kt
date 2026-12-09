@@ -1361,7 +1361,7 @@ private fun RecordingDialog(
             if (connectionRequired) TvActionButton(text = stringResource(R.string.home_retry), onClick = onRetry,
                 loading = retrying, enabled = !retrying, modifier = Modifier.focusRequester(initialFocus))
             if (finished) {
-                if (canPlay) TvActionButton(text = stringResource(if (playing != null) R.string.playback_open else R.string.tvh_watch), onClick = { if (playing != null) openCurrent(playing) else onPlay() }, selected = true, modifier = Modifier.focusRequester(initialFocus))
+                if (canPlay) TvActionButton(text = stringResource(if (playing != null) R.string.playback_open else R.string.tvh_watch), onClick = { if (playing != null) openCurrent(playing) else onPlay() }, prominent = true, modifier = Modifier.focusRequester(initialFocus))
                 if (canManage) TvActionButton(text = stringResource(R.string.tvh_delete_recording), onClick = onDelete, loading = busy, modifier = if (!canPlay && !busy) Modifier.focusRequester(initialFocus) else Modifier)
             } else {
                 if (canEdit) TvActionButton(text = stringResource(R.string.tvh_edit), onClick = onEdit, enabled = !busy, modifier = if (!busy) Modifier.focusRequester(initialFocus) else Modifier)

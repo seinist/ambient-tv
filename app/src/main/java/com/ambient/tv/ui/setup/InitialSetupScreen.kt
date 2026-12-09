@@ -268,7 +268,7 @@ fun SetupCompleteScreen(onStart: () -> Unit, onAddSource: () -> Unit) {
         SetupSteps(current = 2)
         Text(stringResource(R.string.setup_ready_title), style = MaterialTheme.typography.headlineLarge)
         Text(stringResource(R.string.setup_ready_body), style = MaterialTheme.typography.bodyLarge)
-        TvActionButton(stringResource(R.string.setup_start), onStart, selected = true, modifier = Modifier.focusRequester(focus))
+        TvActionButton(stringResource(R.string.setup_start), onStart, prominent = true, modifier = Modifier.focusRequester(focus))
         TvActionButton(stringResource(R.string.setup_add_source), onAddSource)
     }
 }

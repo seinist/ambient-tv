@@ -1614,7 +1614,7 @@ private fun YouTubeTvLinkSection(viewModel: SettingsViewModel) {
         AppDialog(
             onDismiss = { showCode = false },
             title = stringResource(R.string.youtube_link_code_title),
-            footer = { TvActionButton(stringResource(R.string.settings_home_genre_done), { showCode = false }, selected = true) },
+            footer = { TvActionButton(stringResource(R.string.settings_home_genre_done), { showCode = false }, prominent = true) },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.youtube_link_code_instructions), style = MaterialTheme.typography.bodyLarge)

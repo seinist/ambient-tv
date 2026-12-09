@@ -124,7 +124,7 @@ internal fun HbbtvHost(channelName: String?, channelKey: String) {
             title = stringResource(R.string.player_hbbtv),
             hint = stringResource(R.string.player_hbbtv_consent),
             footer = {
-                TvActionButton(stringResource(R.string.player_hbbtv_open), { HbbtvUi.accept(context) }, selected = true)
+                TvActionButton(stringResource(R.string.player_hbbtv_open), { HbbtvUi.accept(context) }, prominent = true)
                 TvActionButton(stringResource(R.string.back), HbbtvUi::close, modifier = Modifier.dialogFooterStart())
             },
         )

@@ -80,7 +80,7 @@ fun ServerSelectScreen(
             DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvActionButton(text = stringResource(R.string.server_manage), onClick = onSettings, modifier = if (state.servers.isEmpty()) Modifier.focusRequester(initialFocus) else Modifier)
                 state.servers.firstOrNull { it.id == state.activeServerId }?.let {
-                    TvActionButton(text = stringResource(R.string.server_use_last), onClick = onContinue, selected = true)
+                    TvActionButton(text = stringResource(R.string.server_use_last), onClick = onContinue, prominent = true)
                 }
             }
         }

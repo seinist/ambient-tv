@@ -239,7 +239,7 @@ internal fun MpvRenderOverloadDialog(
             if (controller.canReduceAfterOverload) {
                 com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_reduce), controller::reduceAfterOverload)
             }
-            com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_continue), ::resume, selected = true)
+            com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_continue), ::resume, prominent = true)
         },
     )
 }
@@ -277,7 +277,7 @@ internal fun VlcRenderOverloadDialog(
             if (controller.canReduceAfterOverload) {
                 com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_reduce), controller::reduceAfterOverload)
             }
-            com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_continue), ::resume, selected = true)
+            com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_continue), ::resume, prominent = true)
         },
     )
 }
@@ -313,7 +313,7 @@ internal fun Media3RenderOverloadDialog(
             if (processing.canReduceAfterOverload) {
                 com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_reduce), processing::reduceAfterOverload)
             }
-            com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_continue), ::resume, selected = true)
+            com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_continue), ::resume, prominent = true)
         },
     )
 }

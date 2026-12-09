@@ -43,7 +43,7 @@ fun SleepTimerPromptDialog() {
         onDismiss = {},
         title = stringResource(R.string.sleep_prompt_title),
         footer = {
-            TvActionButton(stringResource(R.string.sleep_prompt_continue), { BackgroundPlaybackSession.continueAfterSleep(rearm = false) }, selected = true)
+            TvActionButton(stringResource(R.string.sleep_prompt_continue), { BackgroundPlaybackSession.continueAfterSleep(rearm = false) }, prominent = true)
             if (config.minutes > 0) {
                 TvActionButton(
                     stringResource(R.string.sleep_prompt_rearm, config.minutes),

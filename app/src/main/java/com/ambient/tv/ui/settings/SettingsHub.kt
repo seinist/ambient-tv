@@ -733,8 +733,8 @@ internal fun SettingsHub(
                     headIcon(stringResource(R.string.notice_history), Icons.Filled.Notifications) { openPage(SettingsCategory.NOTIFICATIONS) }
                 }
                 // The source list's main action sits in its head, not at the end of the list.
-                if (showsAddRow && page == null) SettingsPrimaryAction(stringResource(R.string.settings_add_system), Icons.Filled.Add,
-                    Modifier.focusRequester(addRowFocus)) { startAddSystems() }
+                if (showsAddRow && page == null) TvActionButton(stringResource(R.string.settings_add_system), { startAddSystems() },
+                    Modifier.focusRequester(addRowFocus), icon = Icons.Filled.Add, prominent = true)
             }
         }
         val statusBlock: @Composable () -> Unit = {
@@ -1110,9 +1110,9 @@ internal fun SettingsHub(
                                             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 frequent.forEach { category ->
-                                                    SettingsPill(stringResource(category.titleRes)) { openPage(category, fromOverview = true) }
+                                                    TvChip(stringResource(category.titleRes)) { openPage(category, fromOverview = true) }
                                                 }
-                                                SettingsPill(stringResource(R.string.settings_add_system)) { startAddSystems() }
+                                                TvChip(stringResource(R.string.settings_add_system), icon = Icons.Filled.Add) { startAddSystems() }
                                             }
                                         }
                                     }
@@ -1125,9 +1125,9 @@ internal fun SettingsHub(
                             } else {
                                 if (showsSourceChips) item(key = "source-chips") {
                                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        SettingsPill(stringResource(R.string.settings_sources_filter_all, entries.size), selected = sourceFilter == null) { sourceFilter = null }
+                                        TvChip(stringResource(R.string.settings_sources_filter_all, entries.size), selected = sourceFilter == null) { sourceFilter = null }
                                         sourceGroups.forEach { (title, group) ->
-                                            SettingsPill(stringResource(R.string.settings_sources_filter_group, stringResource(title), group.size),
+                                            TvChip(stringResource(R.string.settings_sources_filter_group, stringResource(title), group.size),
                                                 selected = sourceFilter == title) { sourceFilter = title }
                                         }
                                     }
@@ -1396,7 +1396,7 @@ private fun HandheldSettingsExitSheet(
                 TvActionButton(
                     text = stringResource(R.string.settings_keep_editing),
                     onClick = onKeepEditing,
-                    selected = true,
+                    prominent = true,
                 )
                 TvActionButton(
                     text = stringResource(R.string.settings_discard),

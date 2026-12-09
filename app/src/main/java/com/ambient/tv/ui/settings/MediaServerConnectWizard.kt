@@ -197,13 +197,13 @@ private fun MediaServerConnectWizard(
             val ready = mediaServerStepReady(step, b.host, login, b.username ?: b.secret, b.hostRequired, b.credentialRequired)
             when (step) {
                 MediaServerStep.SERVER -> TvActionButton(stringResource(R.string.wizard_next), { stepIndex = MediaServerStep.LOGIN.ordinal },
-                    enabled = ready, selected = ready)
+                    enabled = ready, prominent = ready)
                 MediaServerStep.LOGIN -> if (login == MediaServerLogin.PASSWORD) {
                     TvActionButton(stringResource(if (b.signInBusy) R.string.action_signing_in else b.signInLabel),
                         { b.signIn(); if (b.closeAfterSignIn) onDismiss() },
-                        enabled = ready && !b.codeActive, loading = b.signInBusy, selected = ready)
+                        enabled = ready && !b.codeActive, loading = b.signInBusy, prominent = ready)
                 }
-                MediaServerStep.DONE -> TvActionButton(stringResource(R.string.media_done), onDismiss, selected = true)
+                MediaServerStep.DONE -> TvActionButton(stringResource(R.string.media_done), onDismiss, prominent = true)
             }
             when (step) {
                 MediaServerStep.SERVER -> TvActionButton(stringResource(R.string.files_cancel), close, modifier = Modifier.dialogFooterStart())

@@ -115,7 +115,7 @@ internal fun androidx.compose.foundation.layout.RowScope.StepFooter(
     finish: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     if (current < count - 1) {
-        TvActionButton(stringResource(R.string.wizard_next), { onStep(current + 1) }, enabled = nextEnabled, selected = nextEnabled)
+        TvActionButton(stringResource(R.string.wizard_next), { onStep(current + 1) }, enabled = nextEnabled, prominent = nextEnabled)
     } else {
         finish()
     }

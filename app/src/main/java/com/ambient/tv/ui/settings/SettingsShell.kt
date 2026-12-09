@@ -236,34 +236,6 @@ internal fun SettingsValueRow(title: String, value: String?, note: String?, modi
     }
 }
 
-/** A pill: a shortcut, or a filter that is filled in the content colour while chosen. */
-@Composable
-internal fun SettingsPill(text: String, modifier: Modifier = Modifier, selected: Boolean = false, icon: ImageVector? = null,
-    onClick: () -> Unit) {
-    SettingsShellSurface(onClick, RoundedCornerShape(LocalUiTokens.current.pillRadius), modifier, selected = selected, filled = true,
-        fill = MaterialTheme.colorScheme.onSurface, onFill = MaterialTheme.colorScheme.surface,
-        resting = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) Icon(icon, null, Modifier.size(16.dp))
-            Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1)
-        }
-    }
-}
-
-/** The main action of a view in its header ("Add system"): filled with the accent colour. */
-@Composable
-internal fun SettingsPrimaryAction(text: String, icon: ImageVector?, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    SettingsShellSurface(onClick, RoundedCornerShape(LocalUiTokens.current.cardRadius), modifier, selected = true, filled = true) {
-        Row(Modifier.heightIn(min = 36.dp).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) Icon(icon, null, Modifier.size(16.dp))
-            Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-    }
-}
-
 /**
  * Tabs of a page as one segmented control: a tray with the chosen tab filled in the content colour.
  * [modifierFor] lets the caller attach a focus requester to a tab.

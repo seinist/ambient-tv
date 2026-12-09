@@ -211,7 +211,7 @@ private fun CompanionDialogsContent(viewModel: CompanionViewModel) {
         if (handheld) CompanionShareTargetChooser(manager, state)
         else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             com.ambient.tv.ui.common.LocalNetworkPermissionSetting(onGranted = manager::onLocalNetworkPermissionGranted)
-            TvActionButton(stringResource(R.string.companion_pair_phone), manager::openPairing, selected = true, fillWidth = true)
+            TvActionButton(stringResource(R.string.companion_pair_phone), manager::openPairing, prominent = true, fillWidth = true)
             state.paired.forEach { peer -> CompanionPeerRow(manager, peer) { mod -> Text(peer.name, modifier = mod) } }
         }
     }
@@ -224,7 +224,7 @@ private fun CompanionShareTargetChooser(manager: CompanionManager, state: Compan
         com.ambient.tv.ui.common.LocalNetworkPermissionSetting(onGranted = manager::onLocalNetworkPermissionGranted)
         if (state.paired.isEmpty()) {
             Text(stringResource(R.string.companion_empty_title))
-            TvActionButton(stringResource(R.string.companion_pair_tv), manager::startPairingFlow, selected = true, fillWidth = true)
+            TvActionButton(stringResource(R.string.companion_pair_tv), manager::startPairingFlow, prominent = true, fillWidth = true)
         }
         state.paired.forEach { peer ->
             val reach = rememberReachability(manager, peer)

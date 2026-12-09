@@ -170,7 +170,7 @@ private fun PairingCompare(manager: CompanionManager, prompt: CompanionPrompt) {
             fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, textAlign = TextAlign.Center)
     }
     Text(stringResource(R.string.companion_confirm_body), style = MaterialTheme.typography.bodyMedium)
-    TvActionButton(stringResource(R.string.companion_codes_match), { manager.confirm(true) }, icon = Icons.Default.Check, selected = true, fillWidth = true)
+    TvActionButton(stringResource(R.string.companion_codes_match), { manager.confirm(true) }, icon = Icons.Default.Check, prominent = true, fillWidth = true)
     TvActionButton(stringResource(R.string.companion_cancel), { manager.confirm(false) }, fillWidth = true)
 }
 
