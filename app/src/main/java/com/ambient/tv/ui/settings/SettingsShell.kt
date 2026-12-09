@@ -333,6 +333,21 @@ internal fun SettingsPageCard(title: String, summary: String?, modifier: Modifie
     }
 }
 
+/** The head of a source page: its live state in words and the actions that concern the connection. */
+@Composable
+internal fun SettingsSourceHead(status: String, tone: StatusTone?, modifier: Modifier = Modifier,
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    val shape = RoundedCornerShape(LocalUiTokens.current.panelRadius)
+    Row(modifier.fillMaxWidth().settingsShellFrame(settingsShellCardColor(), settingsShellHairline(), shape)
+        .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (tone != null) Box(Modifier.size(9.dp).background(AppStatusColors.of(tone), CircleShape))
+        Text(status, Modifier.weight(1f).heightIn(min = 32.dp).padding(vertical = 7.dp), style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        actions()
+    }
+}
+
 /** A hairline frame around a block that is not focusable itself (the head of a source page). */
 internal fun Modifier.settingsShellFrame(fill: Color, line: Color, shape: Shape): Modifier =
     background(fill, shape).border(1.dp, line, shape)

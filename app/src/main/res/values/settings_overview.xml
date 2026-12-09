@@ -19,4 +19,5 @@
     <string name="settings_overview_tile_app">App</string>
     <string name="settings_overview_update_ready">Update ready</string>
     <string name="settings_overview_recent_empty">Nothing changed yet.</string>
+    <string name="settings_source_tab_remove">Remove</string>
 </resources>

@@ -882,6 +882,30 @@ internal fun SettingsHub(
                         .onFocusChanged { if (it.isFocused) lastRegionFocus = searchButtonFocus }) { openSearch() }
                     Spacer(Modifier.height(14.dp))
                 }
+                // A set-up source opens with its live state and the connection action, above its tabs.
+                page?.takeIf { it.isMediaSource() && sourceConfigured(it, state) }?.let { source ->
+                    val livePhase = sourceServiceKey(source)?.let(connectivity::servicePhase)
+                    val status = listOfNotNull(livePhase?.let { stringResource(it.labelRes()) }, settingsPageSummary(source, state))
+                        .distinct().joinToString(" · ")
+                    if (status.isNotBlank()) {
+                        SettingsSourceHead(status, livePhase?.let(::overviewPhaseTone)) {
+                            val reconnect = stringResource(R.string.settings_reconnect_server)
+                            val busy = stringResource(R.string.settings_test_connection_progress)
+                            when (source) {
+                                SettingsCategory.PLEX -> TvActionButton(if (state.isTestingConnection) busy else reconnect,
+                                    viewModel::testConnection, loading = state.isTestingConnection)
+                                SettingsCategory.JELLYFIN -> TvActionButton(if (state.jellyfinAuth.testing) busy else reconnect,
+                                    viewModel::testJellyfinConnection, loading = state.jellyfinAuth.testing)
+                                SettingsCategory.EMBY -> TvActionButton(if (state.embyAuth.testing) busy else reconnect,
+                                    viewModel::testEmbyConnection, loading = state.embyAuth.testing)
+                                SettingsCategory.TVHEADEND -> TvActionButton(if (state.isTestingTvheadend) busy else reconnect,
+                                    viewModel::testTvheadendConnection, loading = state.isTestingTvheadend)
+                                else -> Unit
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
                 val panelModifier = Modifier.fillMaxSize()
                     .graphicsLayer {
                         // Fade the rows themselves. An offscreen buffer of the whole panel is unnecessary.

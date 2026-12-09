@@ -238,16 +238,6 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                 }
                 item(key = "plex-network-section") { SettingsSubheader(stringResource(R.string.settings_system_connection_start)) }
                 item { TvSettingRow(stringResource(R.string.settings_plex_https), stringResource(R.string.settings_plex_https_hint), uiState.plexUseHttps, viewModel::onPlexHttpsChanged) }
-                // Connection test right below address and sign-in, before Wake-on-LAN.
-                item {
-                    SettingsActionRow {
-                        TvActionButton(
-                            text = if (uiState.isTestingConnection) stringResource(R.string.settings_test_connection_progress) else stringResource(R.string.settings_reconnect_server),
-                            onClick = viewModel::testConnection,
-                            loading = uiState.isTestingConnection,
-                        )
-                    }
-                }
                 item { SettingsPageLink(SettingsCategory.WAKE, "plex-network", R.string.settings_network_link) }
                 item { TvSettingRow(stringResource(R.string.settings_choose_server_startup), stringResource(R.string.settings_choose_server_startup_hint), uiState.chooseServerOnStartup, viewModel::onChooseServerOnStartupToggled) }
                 uiState.plexDirectSuggestion?.let { suggestion ->
@@ -405,11 +395,6 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                                         loading = uiState.jellyfinAuth.busy && uiState.jellyfinAuth.code == null,
                                     )
                                 }
-                                TvActionButton(
-                                    text = if (uiState.jellyfinAuth.testing) stringResource(R.string.settings_test_connection_progress) else stringResource(R.string.settings_reconnect_server),
-                                    onClick = viewModel::testJellyfinConnection,
-                                    enabled = uiState.jellyfinConfigured, loading = uiState.jellyfinAuth.testing,
-                                )
                             }
                             uiState.jellyfinAuth.code?.let { code ->
                                 AppDialog(
@@ -549,12 +534,6 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                                         loading = uiState.embyAuth.busy && uiState.embyAuth.code == null,
                                     )
                                 }
-                                TvActionButton(
-                                    text = if (uiState.embyAuth.testing) stringResource(R.string.settings_test_connection_progress) else stringResource(R.string.settings_reconnect_server),
-                                    onClick = viewModel::testEmbyConnection,
-                                    enabled = uiState.embyConfigured,
-                                    loading = uiState.embyAuth.testing,
-                                )
                             }
                             uiState.embyAuth.code?.let { code ->
                                 com.ambient.tv.ui.common.QrCodeDialog(
@@ -619,13 +598,6 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                             TvSettingRow(stringResource(R.string.settings_tvh_https), stringResource(R.string.settings_tvh_https_hint), uiState.tvheadendUseHttps, viewModel::onTvheadendHttpsChanged)
                         }
                     }
-                }
-                item {
-                    SettingsSingleAction(
-                        text = if (uiState.isTestingTvheadend) stringResource(R.string.settings_test_connection_progress) else stringResource(R.string.settings_reconnect_server),
-                        onClick = viewModel::testTvheadendConnection,
-                        loading = uiState.isTestingTvheadend,
-                    )
                 }
                 item { SettingsPageLink(SettingsCategory.WAKE, "tvheadend-network", R.string.settings_network_link) }
                 item { Text(stringResource(R.string.settings_tvh_permissions_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
