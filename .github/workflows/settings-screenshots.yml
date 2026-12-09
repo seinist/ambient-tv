@@ -10,7 +10,7 @@ on:
         required: false
         default: PLEX,JELLYFIN,TVHEADEND,YOUTUBE,PLAYBACK,SUBTITLES,NEXT_UP,AUDIO,IMAGE,APPEARANCE,GAMES
   push:
-    branches: [ci/settings-screenshots]
+    branches: [ci/settings-screenshots, 'ui/settings-redesign-*']
 
 permissions:
   contents: read
