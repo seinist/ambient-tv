@@ -27,6 +27,8 @@ import androidx.media3.exoplayer.trackselection.MappingTrackSelector
 internal class YouTubeMedia3TrackSelector(
     context: Context,
     target: YouTubeVideoPreset?,
+    /** HDR kinds ("hdr10", "hlg") the connected display shows; read once per player. */
+    private val displayHdr: Set<String> = youtubeDisplayHdrKinds(context),
 ) : DefaultTrackSelector(context) {
     @Volatile
     var profileTarget: YouTubeVideoPreset? = target
@@ -73,12 +75,30 @@ internal class YouTubeMedia3TrackSelector(
             params.audioOffloadPreferences.audioOffloadMode != androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_REQUIRED) {
             profileSelection(mappedTrackInfo, rendererFormatSupports, target)?.let {
                 profileApplied = true
-                return it
+                return singleDynamicRange(it)
             }
         }
         profileApplied = false
         return super.selectVideoTrack(mappedTrackInfo, rendererFormatSupports, mixedMimeTypeSupports,
-            params, selectedAudioLanguage)
+            params, selectedAudioLanguage)?.let(::singleDynamicRange)
+    }
+
+    /**
+     * YouTube's manifest can list SDR and HDR representations of one codec together. Adapting
+     * between them keeps the decoder and its colour setup of the first track: an HDR (BT.2020,
+     * PQ) picture after an SDR start is shown as SDR, far too saturated. One selection
+     * therefore stays in one dynamic range: HDR where the display shows it, otherwise SDR.
+     */
+    private fun singleDynamicRange(
+        selection: Pair<ExoTrackSelection.Definition, Int>,
+    ): Pair<ExoTrackSelection.Definition, Int> {
+        val definition = selection.first
+        if (definition.tracks.size < 2) return selection
+        val ranges = definition.tracks.map { youtubeMedia3DynamicRange(definition.group.getFormat(it)) }
+        val keep = youtubeSingleDynamicRange(ranges, displayHdr)
+        if (keep.size == definition.tracks.size) return selection
+        val tracks = keep.map { definition.tracks[it] }.toIntArray()
+        return Pair.create(ExoTrackSelection.Definition(definition.group, tracks, definition.type), selection.second)
     }
 
     private fun profileSelection(
@@ -144,3 +164,33 @@ internal fun youtubeProfileDecoderFailure(errorCode: Int): Boolean = errorCode i
     androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
     androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
 )
+
+/** "hdr10", "hlg" or null (SDR) for a video representation: colour info, else the codec string. */
+internal fun youtubeMedia3DynamicRange(format: Format): String? = when (format.colorInfo?.colorTransfer) {
+    C.COLOR_TRANSFER_ST2084 -> "hdr10"
+    C.COLOR_TRANSFER_HLG -> "hlg"
+    else -> youtubeHdrKind(format.codecs)
+}
+
+/**
+ * Positions in [ranges] one adaptive selection keeps. Mixed SDR/HDR: the HDR kind the display
+ * shows (the one with most representations), otherwise SDR. A single range stays untouched.
+ */
+internal fun youtubeSingleDynamicRange(ranges: List<String?>, displayHdr: Set<String>): List<Int> {
+    val all = ranges.indices.toList()
+    if (ranges.distinct().size < 2) return all
+    val shown = ranges.indices.filter { ranges[it] != null && ranges[it] in displayHdr }
+        .groupBy { ranges[it] }.values.maxByOrNull { it.size }
+    if (shown != null) return shown
+    val sdr = ranges.indices.filter { ranges[it] == null }
+    return sdr.ifEmpty { all }
+}
+
+internal fun youtubeDisplayHdrKinds(context: Context): Set<String> =
+    com.ambient.tv.ui.player.HdrSupport.displayStandards(context).mapNotNull {
+        when (it) {
+            com.ambient.tv.ui.player.HdrStandard.HDR10 -> "hdr10"
+            com.ambient.tv.ui.player.HdrStandard.HLG -> "hlg"
+            else -> null
+        }
+    }.toSet()
