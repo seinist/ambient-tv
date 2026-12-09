@@ -147,7 +147,8 @@ internal fun armNativeRetirementDeadline(
             // Persist even with the optional log off: afterwards playback is blocked until restart.
             runBestEffort {
                 com.ambient.tv.diagnostics.CrashReports.recordIncident("player_hang",
-                    "Native player teardown did not finish within $limitMs ms", "")
+                    "Native player teardown did not finish within $limitMs ms",
+                    com.ambient.tv.diagnostics.NativeThreadSnapshot.capture())
             }
             onQuarantine()
         }
@@ -176,7 +177,8 @@ internal fun armRecoverableRetirementDeadline(
         if (gate.markOverdue(release)) {
             runBestEffort {
                 com.ambient.tv.diagnostics.CrashReports.recordIncident("player_hang",
-                    "Native player teardown did not finish within $limitMs ms", "")
+                    "Native player teardown did not finish within $limitMs ms",
+                    com.ambient.tv.diagnostics.NativeThreadSnapshot.capture())
             }
             onOverdue()
         }
