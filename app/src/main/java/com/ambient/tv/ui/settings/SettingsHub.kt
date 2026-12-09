@@ -1180,12 +1180,15 @@ internal fun SettingsHub(
                                         }
                                     }
                                 }
-                                if (visibleEntries.isEmpty() && !showsAddRow) item { Text(stringResource(R.string.settings_search_empty)) }
-                                if (visibleEntries.isEmpty() && showsAddRow && !handheld) item(key = "sources-empty") {
-                                    Text(stringResource(R.string.settings_add_system_hint), style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (visibleEntries.isEmpty() && !showsAddRow) item(key = "index-empty") {
+                                    com.ambient.tv.ui.common.StateBlock(Icons.Filled.SearchOff, stringResource(R.string.settings_search_empty))
                                 }
-                                if (showsAddRow && handheld) {
+                                if (visibleEntries.isEmpty() && showsAddRow) item(key = "sources-empty") {
+                                    com.ambient.tv.ui.common.StateBlock(Icons.Filled.Dns, stringResource(R.string.settings_sources_empty_title),
+                                        text = stringResource(R.string.settings_add_system_hint),
+                                        actionLabel = stringResource(R.string.settings_add_system), onAction = { startAddSystems() })
+                                }
+                                if (showsAddRow && handheld && visibleEntries.isNotEmpty()) {
                                     item(key = "add-systems") {
                                         SettingsHubRow(
                                             title = stringResource(R.string.settings_add_system),

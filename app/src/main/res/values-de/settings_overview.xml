@@ -23,4 +23,5 @@
     <string name="settings_group_network">Netzwerk &amp; Geräte</string>
     <string name="settings_group_data">Daten &amp; Sicherung</string>
     <string name="settings_group_app">App</string>
+    <string name="settings_sources_empty_title">Noch keine Quelle eingerichtet</string>
 </resources>
