@@ -3791,7 +3791,9 @@ internal class MpvPlaybackEngine(
                         }
                     } else missingHardwareVideoSinceNs = 0L
                     if (checkDroppedAudio()) return
-                    if (fileReady && !audioOnly && acceleration.gpu && checkHardwareRoute()) return
+                    if (fileReady && !audioOnly && acceleration.gpu) { if (checkHardwareRoute()) return }
+                    // Reopening, audio only or the direct surface: no zero-copy route runs now.
+                    else ownerStep?.zeroCopyFormat = null
                     if (fileReady && (acceleration.zeroCopy || acceleration.residentInterop) && checkZeroCopy()) return
                     if (fileReady && acceleration.decoder == "vulkan") {
                         getPropertyString("hwdec-current")?.takeIf { !it.startsWith("vulkan") && it.isNotBlank() }?.let {
