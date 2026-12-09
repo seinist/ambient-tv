@@ -302,7 +302,7 @@ private fun SvpProfileActions(
         PlayerPanelAction(Icons.Filled.Save, stringResource(R.string.svp_profile_confirm), onClick = {
             val renaming = editing == "rename" && linked != null
             val clean = uniqueSvpProfileName(name, profiles, except = linked?.id?.takeIf { renaming })
-            if (renaming) store(profiles.map { if (it.id == linked!!.id) it.copy(name = clean) else it })
+            if (renaming) store(profiles.map { if (it.id == linked.id) it.copy(name = clean) else it })
             else if (!full) {
                 val profile = SvpProfile(java.util.UUID.randomUUID().toString(), clean, mode, options).normalized()
                 store(profiles + profile)

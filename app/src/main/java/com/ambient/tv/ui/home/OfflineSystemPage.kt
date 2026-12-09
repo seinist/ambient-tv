@@ -153,7 +153,7 @@ fun OfflineSystemPage(
             ) {
                 TvActionButton(
                     text = if (cancelWake) stringResource(R.string.home_cancel_wake) else offlineActionLabel(state),
-                    onClick = { if (cancelWake && wake != null && panel != null) panel.cancel(wake.server) else onReconnect() },
+                    onClick = { if (cancelWake && panel != null) panel.cancel(wake.server) else onReconnect() },
                     loading = state.retrying && !cancelWake,
                     modifier = Modifier
                         .focusRequester(reconnectFocus)

@@ -148,7 +148,7 @@ fun OfflineBrowsePanel(
         title = wake?.let { sourceWakeTitle(it) } ?: title,
         body = wake?.let { sourceWakeBody(it) } ?: problem ?: body,
         actionLabel = if (cancelWake) stringResource(R.string.home_cancel_wake) else actionLabel,
-        onAction = if (cancelWake && wake != null && controls != null) ({ controls.cancel(wake.server) }) else onAction,
+        onAction = if (cancelWake && controls != null) ({ controls.cancel(wake.server) }) else onAction,
         modifier = modifier,
         icon = if (wake != null) Icons.Filled.HourglassEmpty else Icons.Default.Info,
         centered = true,
