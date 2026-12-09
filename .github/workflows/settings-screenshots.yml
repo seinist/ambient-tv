@@ -50,6 +50,7 @@ jobs:
         timeout-minutes: 40
         run: |
           set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           test -c /dev/kvm
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
