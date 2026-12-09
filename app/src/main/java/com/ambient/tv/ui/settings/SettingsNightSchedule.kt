@@ -15,7 +15,7 @@ internal fun LazyListScope.nightScheduleItems(
     onChange: ((NightSchedule) -> NightSchedule) -> Unit,
 ) {
     item {
-        SettingsGroup(title = stringResource(R.string.night_schedule_title), subtitle = stringResource(R.string.night_schedule_hint)) {
+        SettingsGroup(title = stringResource(R.string.night_schedule_title), subtitle = stringResource(R.string.night_schedule_hint), explains = true) {
             TvSettingRow(
                 title = stringResource(R.string.night_schedule_enabled),
                 checked = schedule.enabled,

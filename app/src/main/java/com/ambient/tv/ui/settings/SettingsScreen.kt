@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.settings
 
+import com.ambient.tv.ui.common.describesSection
 import com.ambient.tv.ui.theme.animatedFocusBorder
 import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.data.local.AppPreferences
@@ -1251,7 +1252,7 @@ fun SettingsScreen(
                             item {
                                 SettingsGroup(
                                     title = MediaSystem.renamedAll(stringResource(R.string.settings_next_up_library_group)),
-                                    subtitle = stringResource(R.string.settings_next_up_subtitle),
+                                    subtitle = stringResource(R.string.settings_next_up_subtitle), explains = true,
                                 ) {
                                     TvSettingRow(
                                         title = stringResource(R.string.settings_next_up_enabled),
@@ -1334,7 +1335,7 @@ fun SettingsScreen(
                             item(key = "fold:" + R.string.settings_section_general_sleep) { SettingsSubheader(stringResource(R.string.settings_section_general_sleep)) }
                             item {
                                 SettingsGroup(
-                                    subtitle = stringResource(R.string.settings_sleep_timer_hint),
+                                    subtitle = stringResource(R.string.settings_sleep_timer_hint), explains = true,
                                 ) {
                                     SettingsSelect(label = stringResource(R.string.settings_sleep_auto_start), options = AppPreferences.SLEEP_AUTO_START_KEYS.map { key ->
                                         SettingsSelectOption(
@@ -1412,7 +1413,7 @@ fun SettingsScreen(
                             if (uiState.audioVisualizerModeKey == "projectm") {
                                 item(key = "fold:" + R.string.settings_section_general_presets) { SettingsSubheader(stringResource(R.string.settings_section_general_presets)) }
                                 item {
-                                    SettingsGroup(subtitle = stringResource(R.string.settings_projectm_hint)) {
+                                    SettingsGroup(subtitle = stringResource(R.string.settings_projectm_hint), explains = true) {
                                         TvSettingRow(
                                             title = stringResource(R.string.settings_projectm_show_preset_name),
                                             body = stringResource(R.string.settings_projectm_show_preset_name_hint),
@@ -1535,7 +1536,7 @@ fun SettingsScreen(
                                 var included by remember { mutableStateOf(viewModel.allContinueSystems()) }
                                 SettingsGroup(
                                     title = stringResource(R.string.settings_home_all_continue_systems),
-                                    subtitle = stringResource(R.string.settings_home_all_continue_systems_hint),
+                                    subtitle = stringResource(R.string.settings_home_all_continue_systems_hint), explains = true,
                                 ) {
                                     listOf(SettingsCategory.PLEX to HomeRowDefinition.SYSTEM_PLEX,
                                         SettingsCategory.JELLYFIN to HomeRowDefinition.SYSTEM_JELLYFIN,
@@ -1567,7 +1568,7 @@ fun SettingsScreen(
                             item { SettingsSubheader(stringResource(R.string.settings_home_editor_title)) }
                             item {
                                 SettingsGroup(
-                                    subtitle = stringResource(R.string.settings_home_editor_hint),
+                                    subtitle = stringResource(R.string.settings_home_editor_hint), explains = true,
                                 ) {
                                     uiState.homeRows.forEachIndexed { index, row ->
                                         HomeRowEditorItem(
@@ -1587,7 +1588,7 @@ fun SettingsScreen(
                             }
                             item { SettingsSubheader(stringResource(R.string.settings_home_add_row)) }
                             item {
-                                SettingsGroup(subtitle = stringResource(R.string.settings_home_add_row_hint)) {
+                                SettingsGroup(subtitle = stringResource(R.string.settings_home_add_row_hint), explains = true) {
                                     HomeRowAddButtons(
                                         uiState,
                                         viewModel::addHomeRow,
@@ -2147,11 +2148,17 @@ internal fun SettingsGroup(
     card: Boolean = false,
     /** Starts folded behind a header chip (lists of shown sections); the open state lasts the session. */
     collapsible: Boolean = false,
+    /**
+     * The subtitle says what the group's settings are for: where a description field exists it shows
+     * there while the focus is in the group. Only for groups with controls; facts stay a line.
+     */
+    explains: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val sectionText = subtitle.takeIf { explains }
     if (collapsible && title != null) {
         var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(false) }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
+        Column(Modifier.fillMaxWidth().describesSection(sectionText), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
             com.ambient.tv.ui.common.TvChip(
                 text = title,
                 selected = expanded,
@@ -2159,7 +2166,7 @@ internal fun SettingsGroup(
                 onClick = { expanded = !expanded },
             )
             if (expanded) {
-                if (subtitle != null) com.ambient.tv.ui.common.SettingsHint(subtitle)
+                if (explains) com.ambient.tv.ui.common.SettingsSectionIntro(subtitle) else if (subtitle != null) com.ambient.tv.ui.common.SettingsHint(subtitle)
                 content()
             }
         }
@@ -2170,11 +2177,11 @@ internal fun SettingsGroup(
         .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), RoundedCornerShape(10.dp))
         .padding(14.dp) else Modifier
     Column(
-        modifier = Modifier.fillMaxWidth().then(surface),
+        modifier = Modifier.fillMaxWidth().describesSection(sectionText).then(surface),
         verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap),
     ) {
         if (title != null) SettingsGroupHeader(title)
-        if (subtitle != null) com.ambient.tv.ui.common.SettingsHint(subtitle)
+        if (explains) com.ambient.tv.ui.common.SettingsSectionIntro(subtitle) else if (subtitle != null) com.ambient.tv.ui.common.SettingsHint(subtitle)
         content()
     }
 }

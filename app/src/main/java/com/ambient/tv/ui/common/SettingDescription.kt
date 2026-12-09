@@ -40,6 +40,24 @@ class SettingDescriptionState {
         private set
     private var introOwner: Any? = null
 
+    /** What the section holding the focus is for; shown before the page's sentence. */
+    var section by mutableStateOf<String?>(null)
+        private set
+    private var sectionOwner: Any? = null
+
+    fun showSection(owner: Any, text: String) {
+        sectionOwner = owner
+        section = text
+        used = true
+    }
+
+    fun clearSection(owner: Any) {
+        if (sectionOwner === owner) {
+            sectionOwner = null
+            section = null
+        }
+    }
+
     fun showIntro(owner: Any, text: String) {
         introOwner = owner
         intro = text
@@ -112,7 +130,7 @@ fun SettingDescriptionField(state: SettingDescriptionState, modifier: Modifier =
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
-            (state.text ?: state.intro).orEmpty(),
+            (state.text ?: state.section ?: state.intro).orEmpty(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -126,6 +144,33 @@ fun SettingDescriptionField(state: SettingDescriptionState, modifier: Modifier =
 @Composable
 inline fun SettingLevelGate(required: SettingsLevel, content: @Composable () -> Unit) {
     if (required == SettingsLevel.SIMPLE || rememberSettingsLevel().shows(required)) content()
+}
+
+/**
+ * What a section is for: on a surface with a description field the sentence shows there while the
+ * focus is inside the section and the focused row has nothing of its own to say. Put the modifier on
+ * the section's container and [SettingsSectionIntro] where the line stood: without a field
+ * (phones, panels without one) the line stays where it was.
+ */
+fun Modifier.describesSection(description: String?): Modifier = composed {
+    val state = LocalSettingDescription.current
+    val text = description?.takeIf { it.isNotBlank() }
+    if (state == null || text == null) return@composed this
+    val owner = remember { Any() }
+    androidx.compose.runtime.SideEffect { state.announce() }
+    androidx.compose.runtime.DisposableEffect(state) { onDispose { state.clearSection(owner) } }
+    val focused = remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(text, focused.value) { if (focused.value) state.showSection(owner, text) }
+    onFocusChanged {
+        focused.value = it.hasFocus
+        if (it.hasFocus) state.showSection(owner, text) else state.clearSection(owner)
+    }
+}
+
+/** The section's sentence as a line, only where no description field takes it (see [describesSection]). */
+@Composable
+fun SettingsSectionIntro(text: String?) {
+    if (LocalSettingDescription.current == null && !text.isNullOrBlank()) SettingsHint(text)
 }
 
 /**

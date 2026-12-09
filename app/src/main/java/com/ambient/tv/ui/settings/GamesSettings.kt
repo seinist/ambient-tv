@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.settings
 
+import com.ambient.tv.ui.common.describesSection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
@@ -168,9 +169,9 @@ internal fun GamesRetroAchievements() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val settings = GameSettings.state
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
+    Column(Modifier.fillMaxWidth().describesSection(stringResource(R.string.games_ra_hint)), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
         SettingsSubheader(stringResource(R.string.games_ra))
-        SettingsHint(stringResource(R.string.games_ra_hint))
+        com.ambient.tv.ui.common.SettingsSectionIntro(stringResource(R.string.games_ra_hint))
         val signedIn = account
         if (signedIn == null) {
             TvTextField(user, { user = it }, stringResource(R.string.games_ra_user))
@@ -237,9 +238,9 @@ internal fun GamesBios(onOpenFiles: () -> Unit, selectedSystemId: String? = null
             },
         )
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
+    Column(Modifier.fillMaxWidth().describesSection(stringResource(R.string.games_bios_hint)), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
         SettingsSubheader(stringResource(R.string.games_bios))
-        SettingsHint(stringResource(R.string.games_bios_hint))
+        com.ambient.tv.ui.common.SettingsSectionIntro(stringResource(R.string.games_bios_hint))
         // Firmware comes from a folder: the file browser's "Take over game data" checks and copies it.
         SettingsNavigationRow(
             title = stringResource(R.string.games_bios_import),
@@ -334,7 +335,7 @@ internal fun GamesShaderPacks(onOpenFiles: () -> Unit) {
     )
     SettingsGroup(
         title = stringResource(R.string.games_shader_packs_title),
-        subtitle = stringResource(R.string.games_shader_packs_hint),
+        subtitle = stringResource(R.string.games_shader_packs_hint), explains = true,
         collapsible = true,
     ) {
         SettingsActionRow {
@@ -559,12 +560,12 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
             onRemove = { build -> managing = null; removing = core to build },
         )
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
+    Column(Modifier.fillMaxWidth().describesSection(stringResource(R.string.games_cores_hint).takeIf { onlyCoreId == null }), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
         // The build is chosen per system (and per game); here it is only displayed and maintained.
         val source = system?.let { GameSettings.state.systemCoreSource(it) } ?: GameCoreSource.AUTO
         if (onlyCoreId == null) {
             SettingsSubheader(stringResource(R.string.games_cores))
-            SettingsHint(stringResource(R.string.games_cores_hint))
+            com.ambient.tv.ui.common.SettingsSectionIntro(stringResource(R.string.games_cores_hint))
             val strategy = GameSettings.state.coreStrategy
             SettingsSelect(
                 label = stringResource(R.string.games_core_strategy),
@@ -905,9 +906,9 @@ internal fun GamesSystemFiles() {
             },
         )
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
+    Column(Modifier.fillMaxWidth().describesSection(stringResource(R.string.games_system_files_hint)), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
         SettingsSubheader(stringResource(R.string.games_system_files))
-        SettingsHint(stringResource(R.string.games_system_files_hint))
+        com.ambient.tv.ui.common.SettingsSectionIntro(stringResource(R.string.games_system_files_hint))
         if (files.isEmpty()) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.games_system_files_none), com.ambient.tv.ui.common.StatusTone.INFO)
         else SettingsGroup(
             title = stringResource(R.string.games_system_files_count, files.size),

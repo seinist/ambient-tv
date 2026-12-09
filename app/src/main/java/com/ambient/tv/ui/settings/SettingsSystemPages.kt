@@ -125,7 +125,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
             item { SettingsPageLink(SettingsCategory.WAKE, "files-network", R.string.settings_network_link) }
             item { Text(stringResource(R.string.files_backup_hint), style = MaterialTheme.typography.bodySmall) }
             if (uiState.filesEnabled) item {
-                SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                     SubmenuSettingsRow(MediaSystem.FILES, uiState, viewModel::onSidebarSettingsShortcutChanged)
                 }
             }
@@ -289,7 +289,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                     SystemCustomizationTabs(
                         showStartPageTab = uiState.plexConfigured,
                         submenuContent = {
-                            SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                            SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                                 uiState.plexLibrarySections.forEach { section ->
                                     TvSettingRow(
                                         title = section.title,
@@ -428,7 +428,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                     SystemCustomizationTabs(
                         showStartPageTab = uiState.jellyfinConfigured,
                         submenuContent = {
-                            SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                            SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                                 uiState.jellyfinLibrarySections.forEach { section ->
                                     TvSettingRow(
                                         title = section.title,
@@ -560,7 +560,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                     SystemCustomizationTabs(
                         showStartPageTab = uiState.embyConfigured,
                         submenuContent = {
-                            SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                            SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                                 uiState.embyLibrarySections.forEach { section ->
                                     TvSettingRow(
                                         title = section.title,
@@ -603,7 +603,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                 item { Text(stringResource(R.string.settings_tvh_permissions_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 item(key = "tvheadend-menu-section") { SettingsSubheader(stringResource(R.string.settings_system_menu_home)) }
                 item {
-                    SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                    SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                         listOf(
                             "live" to stringResource(R.string.tvh_live),
                             "guide" to stringResource(R.string.tvh_guide),
@@ -699,7 +699,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                 }
                 item(key = "telegram-submenu") {
                     SettingsGroup(title = stringResource(R.string.settings_submenu_items),
-                        subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                        subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                         listOf(
                             "recent" to R.string.telegram_recent,
                             "channels" to R.string.telegram_channels,
@@ -742,7 +742,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                 item(key = "radio-menu") {
                     SettingsGroup(
                         title = stringResource(R.string.settings_submenu_items),
-                        subtitle = stringResource(R.string.settings_submenu_items_hint),
+                        subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true,
                         collapsible = true,
                     ) {
                         listOf(
@@ -849,7 +849,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
             item(key = "spotify-display-section") { SettingsSubheader(stringResource(R.string.settings_system_menu_display)) }
             if (uiState.spotifyEnabled) {
                 item {
-                    SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                    SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                         listOf(
                             "home" to stringResource(R.string.nav_spotify_home),
                             "liked" to stringResource(R.string.nav_spotify_liked),
@@ -1239,7 +1239,7 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
         WireGuardRouteState.Up -> stringResource(R.string.wg_status_up)
         is WireGuardRouteState.Failed -> stringResource(R.string.wg_status_failed, route.message)
     }
-    SettingsGroup(subtitle = stringResource(R.string.wg_hint), card = true) {
+    SettingsGroup(subtitle = stringResource(R.string.wg_hint), explains = true, card = true) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (uiState.wireGuardSummary.isBlank()) {
                 Text(
@@ -1438,7 +1438,7 @@ internal fun SystemCustomizationTabs(
 internal fun SystemHomeRowsGroup(system: String, state: SettingsUiState, onChange: (String, String, Boolean) -> Unit) {
     val context = LocalContext.current
     val mediaSystem = MediaSystem.fromKey(system)
-    SettingsGroup(title = stringResource(R.string.settings_system_home_title), subtitle = stringResource(R.string.settings_system_home_hint)) {
+    SettingsGroup(title = stringResource(R.string.settings_system_home_title), subtitle = stringResource(R.string.settings_system_home_hint), explains = true) {
         systemHomeRowTypes(system).forEach { type ->
             TvSettingRow(
                 title = systemHomeRowTypeTitle(context, type),
@@ -1595,7 +1595,7 @@ internal fun ServerSurface(
 private fun YouTubeTvLinkSection(viewModel: SettingsViewModel) {
     var enabled by remember { mutableStateOf(viewModel.youtubeTvLinkEnabled()) }
     var showCode by remember { mutableStateOf(false) }
-    SettingsGroup(title = stringResource(R.string.youtube_link_title), subtitle = stringResource(R.string.youtube_link_hint)) {
+    SettingsGroup(title = stringResource(R.string.youtube_link_title), subtitle = stringResource(R.string.youtube_link_hint), explains = true) {
         TvSettingRow(
             title = stringResource(R.string.youtube_link_enabled),
             body = stringResource(R.string.youtube_link_enabled_hint),
