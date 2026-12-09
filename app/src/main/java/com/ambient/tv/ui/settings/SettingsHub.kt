@@ -168,7 +168,10 @@ internal fun SettingsHub(
     val levelPreferences = remember(levelContext) { com.ambient.tv.ui.player.videoImagePreferences(levelContext) }
     val settingsLevel = com.ambient.tv.ui.common.SettingsLevels.current(levelPreferences)
     // The open area stays listed even when the level no longer shows any of its pages.
-    val shownAreas = settingsAreasFor(settingsLevel).let { areas -> SettingsArea.entries.filter { it in areas || it == area } }
+    // A phone starts on the list of areas, which stands in for the overview.
+    val shownAreas = settingsAreasFor(settingsLevel).let { areas ->
+        SettingsArea.entries.filter { (it in areas && !(handheld && !sideIndex && it == SettingsArea.OVERVIEW)) || it == area }
+    }
     val pageFocus = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
     val addRowFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
@@ -198,7 +201,7 @@ internal fun SettingsHub(
     val showsAreaList = handheld && !sideIndex && !handheldAreaOpen && page == null && !search && !addingSystems
     val showAreaTabs = handheld && page == null && !sideIndex && !showsAreaList
     LaunchedEffect(area, showAreaTabs) {
-        if (showAreaTabs) areaTabsState.animateScrollToItem(area.ordinal)
+        if (showAreaTabs) areaTabsState.animateScrollToItem(shownAreas.indexOf(area).coerceAtLeast(0))
     }
     val viewFade = viewChangeMotion(LocalPerformanceProfile.current.reducedEffects)
     val fade = remember { Animatable(viewFade.startAlpha) }
@@ -743,7 +746,8 @@ internal fun SettingsHub(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
                 } else Icon(Icons.Filled.Settings, null, Modifier.padding(12.dp))
                 SettingsPageTitle(page?.let { settingsCategoryTitle(it) } ?: stringResource(if (addingSystems) R.string.settings_add_system else R.string.settings_title), modifier = Modifier.weight(1f))
-                androidx.compose.material3.IconButton(onClick = ::openSearch) { Icon(Icons.Default.Search, stringResource(R.string.settings_search)) }
+                // The start view carries the search as a field of its own.
+                if (!showsAreaList) androidx.compose.material3.IconButton(onClick = ::openSearch) { Icon(Icons.Default.Search, stringResource(R.string.settings_search)) }
             }
             // The TV overview has an Einstellungsumfang control; phones need the same
             // discoverable choice, but below the narrow header so it cannot crowd Search.
@@ -983,10 +987,22 @@ internal fun SettingsHub(
                     .focusGroup()
                 val current = page
                 if (current == null && showsAreaList) {
+                    // Phone start: search, the two states that matter on the way, then the areas with a summary each.
                     LazyColumn(contentPadding = PaddingValues(0.dp).withTvFocusInsets(), modifier = panelModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(settingsAreasFor(settingsLevel), key = { "area-card-" + it.name }) { target ->
-                            SettingsOverviewTile(stringResource(target.titleRes), settingsAreaSummary(target, state, connectivity), null,
-                                selected = false, modifier = Modifier.fillMaxWidth()) {
+                        item(key = "area-search") {
+                            SettingsSearchEntry(stringResource(R.string.settings_search_hint)) { openSearch() }
+                        }
+                        item(key = "area-status") {
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                settingsOverviewStatus(state, connectivity).take(2).forEach { tile ->
+                                    SettingsStatusTile(tile.label, tile.value, tile.note, tile.tone, Modifier.weight(1f)) {
+                                        if (tile.page != null) openPage(tile.page) else { selectArea(SettingsArea.SYSTEMS); handheldAreaOpen = true }
+                                    }
+                                }
+                            }
+                        }
+                        items(settingsAreasFor(settingsLevel).filter { it != SettingsArea.OVERVIEW }, key = { "area-card-" + it.name }) { target ->
+                            SettingsPageCard(stringResource(target.titleRes), settingsAreaSummary(target, state, connectivity), Modifier.fillMaxWidth()) {
                                 selectArea(target)
                                 handheldAreaOpen = true
                             }
@@ -1710,39 +1726,6 @@ internal fun overviewPhaseTone(phase: com.ambient.tv.connectivity.ServerPhase): 
     com.ambient.tv.connectivity.ServerPhase.OFFLINE, com.ambient.tv.connectivity.ServerPhase.PROBLEM -> com.ambient.tv.ui.common.StatusTone.ERROR
     com.ambient.tv.connectivity.ServerPhase.HOME_ONLY, com.ambient.tv.connectivity.ServerPhase.WAITING_VPN -> com.ambient.tv.ui.common.StatusTone.WARNING
     else -> com.ambient.tv.ui.common.StatusTone.INFO
-}
-
-/** One overview tile: the page, its state in a line and, for a source, a dot in the state colour. */
-@Composable
-internal fun SettingsOverviewTile(title: String, summary: String?, tone: com.ambient.tv.ui.common.StatusTone?, selected: Boolean,
-    modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val uiSounds = LocalUiSoundPlayer.current
-    val activate = com.ambient.tv.ui.sound.rememberUiSoundAction(onClick = onClick)
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
-    Surface(onClick = activate, colors = transparentSurfaceColors(), scale = noSurfaceScale(), shape = ClickableSurfaceDefaults.shape(shape),
-        modifier = modifier.activateOnTvKey(onClick = activate).onFocusChanged { focused = it.isFocused; if (it.isFocused) uiSounds?.playFocus() }) {
-        Column(Modifier.fillMaxWidth().heightIn(min = 76.dp)
-            .animatedFocusSurface(
-                focused = focused, shape = shape,
-                focusedBackground = MaterialTheme.colorScheme.primary.copy(alpha = 0.17f),
-                unfocusedBackground = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                focusedBorder = MaterialTheme.colorScheme.primary,
-                unfocusedBorder = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.06f),
-                borderWidth = 2.dp,
-                focusBorderMaterial = true,
-                selected = selected,
-            )
-            .padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (tone != null) androidx.compose.foundation.layout.Box(Modifier.size(8.dp)
-                    .background(com.ambient.tv.ui.common.AppStatusColors.of(tone), androidx.compose.foundation.shape.CircleShape))
-                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        }
-    }
 }
 
 /**
