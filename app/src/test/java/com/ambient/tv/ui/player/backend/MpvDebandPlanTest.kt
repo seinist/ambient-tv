@@ -24,7 +24,12 @@ class MpvDebandPlanTest {
 
     @Test fun lowEndSkipsHalfSizeDownscalesAndNarrowsTheRadius() {
         assertEquals(MpvDebandPlan("medium", 8, null), plan(lowEnd = true))
-        assertEquals(MpvDebandPlan("off", 8, "downscaled"), plan(lowEnd = true, source = 3840 to 2160))
+        assertEquals(MpvDebandPlan("off", 8, "4k-source"), plan(lowEnd = true, source = 3840 to 2160))
+        // Also when the 4K source is drawn 1:1 into a 4K buffer.
+        assertEquals("4k-source", plan(lowEnd = true, source = 3840 to 2160, surface = 3840 to 2160).reason)
+        assertEquals("4k-source", plan(lowEnd = true, source = 4096 to 2160, surface = 3840 to 2160).reason)
+        // 1080p drawn into a quarter-size window is still a downscale.
+        assertEquals("downscaled", plan(lowEnd = true, surface = 960 to 540).reason)
         // A moderate downscale (1440p on 1080p) and an upscale keep it.
         assertEquals("medium", plan(lowEnd = true, source = 2560 to 1440).deband)
         assertEquals("medium", plan(lowEnd = true, source = 1280 to 720).deband)

@@ -482,8 +482,9 @@ internal fun MpvPlayerContent(
                         formatMpvDebandStat(stored.deband, replaced(stored.deband, defaults.deband), stringResource(R.string.player_nerd_enabled))?.let { add(stringResource(R.string.player_nerd_deband_configured) to it) }
                         if (snapshot.sparsam) add(stringResource(R.string.player_nerd_sparsam) to stringResource(R.string.settings_performance_low))
                         val renderSize = controller.renderSurfaceSize
-                        val renderTarget = gpuRenderTargetMode(videoImagePreferences(context).gpuRenderResolutionKey,
-                            gpuOutput = true, atDisplayResolution = controller.gpuRenderAtPanel, followsVideoSize = true)
+                        val renderTarget = mpvRenderTargetMode(videoImagePreferences(context).gpuRenderResolutionKey,
+                            gpuOutput = true, atPanel = controller.gpuRenderAtPanel, lowEndPlainOutput = controller.gpuLowEndPlainOutput,
+                            sourceSize = com.ambient.tv.ui.player.backend.parseVideoSize(controller.videoSize()))
                         add(stringResource(R.string.player_nerd_render_resolution) to
                             gpuRenderResolutionLabel(true, controller.gpuRenderAtPanel,
                                 renderSize?.first, renderSize?.second,

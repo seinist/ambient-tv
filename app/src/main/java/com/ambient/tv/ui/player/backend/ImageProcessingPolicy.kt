@@ -948,10 +948,16 @@ internal fun mpvHighBitDepthSource(pixelFormats: List<String?>, codecProfile: St
  *
  * - 10-bit and deeper sources (including every PQ/HLG source) are left out: deband targets the
  *   coarse steps of 8-bit material.
- * - [lowEndGpu]: a source drawn at half size or less is left out (4K on a 1080p buffer pays
- *   four times the work for a picture that is averaged down anyway), and the search radius
- *   is 8 instead of 16 pixels, which keeps the scattered reads in the texture cache.
+ * - [lowEndGpu]: a 4K source ([largeVideoSource]) or one drawn at half size or less is left out.
+ *   Deband runs at source resolution: 28 ms per 4K frame, whether it is then averaged down to a
+ *   1080p buffer or drawn 1:1 into a 4K one ([mpvLowEndAutoFollowsVideo]); sharpness wins over
+ *   deband there. The search radius is 8 instead of 16 pixels, which keeps the scattered reads
+ *   in the texture cache.
  */
+/** At least twice 1080p's pixels (UHD/DCI 4K). 1440p and below are not. */
+internal fun largeVideoSource(width: Int, height: Int): Boolean =
+    width > 0 && height > 0 && width.toLong() * height > 2L * 1920 * 1080
+
 internal fun mpvDebandPlan(
     chosen: String,
     highBitDepthSource: Boolean,
@@ -966,6 +972,7 @@ internal fun mpvDebandPlan(
     if (chosen == "off") return MpvDebandPlan("off", range, null)
     if (highBitDepthSource || hdrSource) return MpvDebandPlan("off", range, "high-bit-depth")
     val scale = mpvFittedScale(sourceWidth.toDouble(), sourceHeight.toDouble(), surfaceWidth, surfaceHeight)
+    if (lowEndGpu && largeVideoSource(sourceWidth, sourceHeight)) return MpvDebandPlan("off", range, "4k-source")
     if (lowEndGpu && scale <= 0.5) return MpvDebandPlan("off", range, "downscaled")
     return MpvDebandPlan(chosen, range, null)
 }

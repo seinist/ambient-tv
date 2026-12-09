@@ -291,6 +291,13 @@ internal class MpvPlaybackEngine(
         loadedShaderKeys.isNotEmpty() || mpvUserImageProcessing(imageOptions, reducedVideoEffects(context), svpAllowed(context)),
         preferPanelInAuto = acceleration.vulkan,
     )
+    /**
+     * Low-end GPU with nothing heavy selected: no shaders, no chosen processing or SVP, and no
+     * HDR tone mapping. A 4K source then follows its own size ([mpvLowEndAutoFollowsVideo]).
+     */
+    val gpuLowEndPlainOutput: Boolean get() = gpuQualityMode && performanceProfile(context).lowEndDevice &&
+        loadedShaderKeys.isEmpty() && !mpvUserImageProcessing(imageOptions, reducedVideoEffects(context), svpAllowed(context)) &&
+        (!isMpvHdrTransfer(lastImageTransfer) || hdrPassthroughActive)
     override val usesRendererScaling: Boolean get() = gpuQualityMode
     private val configuredVo: String get() = mpvColorAwareVo(acceleration, softwareDv)
     /** gpu-next ignores mpv's --sharpen; before the VO is up, the configured one decides. */
@@ -1584,7 +1591,12 @@ internal class MpvPlaybackEngine(
         val sourceW = getPropertyDouble("video-params/dw", 0.0).toInt()
         val sourceH = getPropertyDouble("video-params/dh", 0.0).toInt()
         val geometry = "source=${sourceW}x$sourceH surface=${surfaceWidth}x$surfaceHeight" +
-            " render=${if (gpuRenderAtPanel) "panel" else videoImagePreferences(context).gpuRenderResolutionKey.takeIf { it == com.ambient.tv.data.local.AppPreferences.GPU_RENDER_VIDEO } ?: "ui"}" +
+            " render=${when {
+                gpuRenderAtPanel -> "panel"
+                com.ambient.tv.ui.player.mpvLowEndAutoFollowsVideo(videoImagePreferences(context).gpuRenderResolutionKey,
+                    gpuQualityMode, false, gpuLowEndPlainOutput, sourceW, sourceH) -> "video(auto)"
+                else -> videoImagePreferences(context).gpuRenderResolutionKey.takeIf { it == com.ambient.tv.data.local.AppPreferences.GPU_RENDER_VIDEO } ?: "ui"
+            }}" +
             " hwdec-current=${getPropertyString("hwdec-current") ?: "pending"}"
         val diagnostic = "$line $geometry"
         if (diagnostic == lastImageLog) return
