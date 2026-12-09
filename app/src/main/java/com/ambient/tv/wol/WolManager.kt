@@ -83,6 +83,7 @@ class WolManager @Inject constructor(
 
         // Check before coalescing too: an earlier successful wake says nothing about today's route.
         if (!withContext(Dispatchers.IO) { wakeNetworkAvailable(network, wireGuardHosts, wakeStillActive) }) {
+            WolSendLog.shared.record(macKey, sent = false)
             return Result.failure(networkUnavailable(macAddress))
         }
         targetHost?.let(NetworkEndpoint::extractHost)?.trim()?.takeIf { it.isNotBlank() }?.let { host ->
@@ -105,6 +106,7 @@ class WolManager @Inject constructor(
         }
         val cycle: suspend () -> Result<Unit> = {
             burst().also { sent ->
+                WolSendLog.shared.record(macKey, sent.isSuccess)
                 // UDP has no delivery guarantee (a congested tunnel, a NIC still settling into
                 // standby): repeat the burst while callers wait, once per wake cycle and NIC.
                 if (sent.isSuccess) {

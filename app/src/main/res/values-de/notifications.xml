@@ -17,6 +17,7 @@
     <string name="notice_service_starting">Maschine wach, Dienst startet …</string>
     <string name="notice_awake">Server ist erreichbar</string>
     <string name="notice_wake_failed">Server antwortet nicht auf den Weckversuch</string>
+    <string name="notice_wake_not_sent">Weckpaket konnte nicht gesendet werden – Netzwerk für die App gerade nicht verfügbar</string>
     <string name="notice_vpn">WireGuard</string>
     <string name="notice_vpn_connecting">VPN-Verbindung wird aufgebaut …</string>
     <string name="notice_vpn_connected">VPN-Verbindung hergestellt</string>

@@ -147,7 +147,10 @@ class ConnectionNotifications @Inject constructor(
                                     message = when {
                                         waking -> R.string.notice_waking
                                         serviceStarting -> R.string.notice_service_starting
-                                        failed.any { it.state == ServerConnectionState.WakeTimedOut } -> R.string.notice_wake_failed
+                                        failed.any { it.state == ServerConnectionState.WakeTimedOut } ->
+                                            // No answer is expected to a wake that never left this device.
+                                            if (com.ambient.tv.wol.WolSendLog.shared.machineNothingSentRecently(host))
+                                                R.string.notice_wake_not_sent else R.string.notice_wake_failed
                                         failed.isNotEmpty() && reason != null -> R.string.notice_unreachable_reason
                                         failed.isNotEmpty() -> R.string.notice_unreachable
                                         online -> R.string.notice_connected
