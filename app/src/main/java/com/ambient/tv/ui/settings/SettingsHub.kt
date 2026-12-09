@@ -1066,10 +1066,10 @@ internal fun SettingsHub(
                                     val tiles = settingsOverviewStatus(state, connectivity)
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         tiles.chunked(if (handheld) 2 else 4).forEach { row ->
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                                 row.forEach { tile ->
                                                     SettingsStatusTile(tile.label, tile.value, tile.note, tile.tone,
-                                                        modifier = Modifier.weight(1f).then(tile.page?.let { Modifier.focusRequester(pageFocus.getValue(it)) } ?: Modifier),
+                                                        modifier = Modifier.weight(1f).fillMaxHeight().then(tile.page?.let { Modifier.focusRequester(pageFocus.getValue(it)) } ?: Modifier),
                                                         selected = tile.page != null && tile.page == lastPage && !panelHasFocus) {
                                                         if (tile.page != null) openPage(tile.page, fromOverview = true)
                                                         else {
@@ -1652,7 +1652,7 @@ private const val RECENT_PAGE_SETTLE_MS = 800L
 /** Overview shortcuts ("Frequently used"), followed by "Add system". */
 internal val settingsFrequentPages = listOf(
     SettingsCategory.SUBTITLES, SettingsCategory.AUDIO, SettingsCategory.APPEARANCE, SettingsCategory.SCREENSAVER,
-    SettingsCategory.NAV_SOUNDS,
+    SettingsCategory.WAKE, SettingsCategory.BACKUP,
 )
 
 /** Named groups inside a long area, in display order. */
@@ -1692,7 +1692,8 @@ private fun settingsOverviewStatus(state: SettingsUiState,
             down.isNotEmpty() -> stringResource(R.string.settings_area_summary_offline, down.map { settingsCategoryTitle(it.first) }.joinToString(", "))
             tracked.isNotEmpty() -> stringResource(R.string.settings_overview_sources_reachable)
             sources.isEmpty() -> stringResource(R.string.settings_add_system)
-            else -> null
+            // Nothing to track (streaming services only): name what is set up.
+            else -> sources.map { settingsCategoryTitle(it) }.joinToString(", ")
         },
         tone = when {
             down.isNotEmpty() -> com.ambient.tv.ui.common.StatusTone.ERROR
@@ -1760,7 +1761,7 @@ private fun settingsOverviewStatus(state: SettingsUiState,
             offer != null -> offer.manifest.versionName
             update.checking -> stringResource(R.string.update_checking)
             update.checked -> stringResource(R.string.update_current)
-            else -> null
+            else -> stringResource(SettingsCategory.ABOUT.titleRes)
         },
         tone = when {
             offer != null -> com.ambient.tv.ui.common.StatusTone.WARNING

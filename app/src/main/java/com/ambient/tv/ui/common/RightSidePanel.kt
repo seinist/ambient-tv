@@ -15,6 +15,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -1084,7 +1085,8 @@ fun RightPanelChoice(
         value?.takeIf { it.isNotBlank() }?.let {
             Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = LocalTextStyle.current.copy(fontSize = 13.sp),
-                modifier = Modifier.weight(0.8f, fill = false).testTag("setting-value"))
+                // No weight: the title column takes the room, the value stays at the right edge.
+                modifier = Modifier.widthIn(max = 300.dp).testTag("setting-value"))
         }
         origin?.takeIf { it.isNotBlank() }?.let {
             Text(it, maxLines = 1, color = MaterialTheme.colorScheme.primary,
