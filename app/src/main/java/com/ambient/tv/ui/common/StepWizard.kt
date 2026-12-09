@@ -153,4 +153,7 @@ internal fun stepDialogWidthFraction(): Float? = if (com.ambient.tv.ui.mobile.Lo
 internal val StepDialogMaxWidth = 900.dp
 
 /** Least height of a step on a TV, so short steps do not shrink the dialog. */
-internal val StepContentMinHeight = 300.dp
+internal val StepContentMinHeight = 230.dp
+
+/** A stepped dialog may be taller than an ordinary one: the step list and the fields need the room. */
+internal const val StepDialogHeightFraction = 0.86f

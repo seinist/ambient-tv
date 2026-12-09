@@ -121,6 +121,7 @@ internal fun NetworkSourceDialog(
         title = if (networkOnly) source.name + " · " + source.host else stringResource(R.string.files_network_source),
         fillHeight = true,
         widthFraction = if (networkOnly) null else com.ambient.tv.ui.common.stepDialogWidthFraction(),
+        maxHeightFraction = com.ambient.tv.ui.common.StepDialogHeightFraction,
         maxWidth = if (networkOnly) androidx.compose.ui.unit.Dp.Unspecified else com.ambient.tv.ui.common.StepDialogMaxWidth,
         contentPageKey = if (networkOnly) null else stepIndex,
         header = {

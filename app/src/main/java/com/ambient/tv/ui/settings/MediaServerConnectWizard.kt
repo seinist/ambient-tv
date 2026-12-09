@@ -190,6 +190,7 @@ private fun MediaServerConnectWizard(
         title = stringResource(R.string.media_connect_title, b.name),
         fillHeight = true,
         widthFraction = com.ambient.tv.ui.common.stepDialogWidthFraction(),
+        maxHeightFraction = com.ambient.tv.ui.common.StepDialogHeightFraction,
         maxWidth = com.ambient.tv.ui.common.StepDialogMaxWidth,
         contentPageKey = stepIndex,
         footer = {
