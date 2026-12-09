@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -89,9 +90,13 @@ internal fun StepScaffold(labels: List<String>, current: Int, content: @Composab
             content()
         }
     } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        // Roomy like a page: the step keeps its height from step to step, and fields read as rows
+        // (name left, value right), as on a settings page.
+        Row(Modifier.heightIn(min = StepContentMinHeight), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             StepList(labels, current, Modifier.width(196.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+            androidx.compose.runtime.CompositionLocalProvider(LocalSettingsPresentation provides SettingsPresentation.Page) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+            }
         }
     }
 }
@@ -146,3 +151,6 @@ internal fun StepSummaryRow(title: String, value: String, onChange: (() -> Unit)
 internal fun stepDialogWidthFraction(): Float? = if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) null else 0.8f
 
 internal val StepDialogMaxWidth = 900.dp
+
+/** Least height of a step on a TV, so short steps do not shrink the dialog. */
+internal val StepContentMinHeight = 300.dp

@@ -39,4 +39,7 @@
     <string name="media_connect_action">Connect</string>
     <string name="media_plex_connected">Signed in to Plex</string>
     <string name="media_plex_address_optional">Without an address, signing in with your Plex account finds your servers.</string>
+    <string name="files_section_kind">Type</string>
+    <string name="files_section_found">Found on the network</string>
+    <string name="files_section_address">Address</string>
 </resources>
