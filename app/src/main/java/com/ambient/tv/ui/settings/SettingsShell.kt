@@ -271,14 +271,17 @@ internal fun SettingsSegmentedTabs(labels: List<String>, selectedIndex: Int, mod
     modifierFor: (Int) -> Modifier = { Modifier }, onSelect: (Int) -> Unit) {
     val tray = RoundedCornerShape(LocalUiTokens.current.cardRadius + 2.dp)
     val requesters = remember(labels.size) { List(labels.size) { FocusRequester() } }
+    val redirect = remember { TabEntryRedirect() }
     Box(modifier.fillMaxWidth()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).background(settingsShellCardColor(), tray).padding(4.dp)
             // Entering the tabs lands on the open one, not on the first.
             .focusProperties {
                 onEnter = {
-                    // Only D-pad entry is redirected; a programmatic request lands on its own target.
-                    if (requestedFocusDirection != androidx.compose.ui.focus.FocusDirection.Enter) {
-                        requesters.getOrNull(selectedIndex)?.let { runCatching { it.requestFocus() } }
+                    // The request below enters the tabs again; that second entry keeps its own target.
+                    if (!redirect.active) {
+                        redirect.active = true
+                        try { requesters.getOrNull(selectedIndex)?.let { runCatching { it.requestFocus() } } }
+                        finally { redirect.active = false }
                     }
                 }
             }
@@ -296,6 +299,9 @@ internal fun SettingsSegmentedTabs(labels: List<String>, selectedIndex: Int, mod
         }
     }
 }
+
+/** Guards the tab row against redirecting its own focus request. */
+private class TabEntryRedirect { var active = false }
 
 /** The square mark of a source: its logo on a raised tile. */
 @Composable
