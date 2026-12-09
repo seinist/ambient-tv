@@ -1,21 +1,17 @@
 package com.ambient.tv.ui.common
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.ambient.tv.ui.theme.LocalUiTokens
@@ -41,21 +37,19 @@ internal fun SettingsHeading(
         modifier = modifier.fillMaxWidth().padding(top = top),
         verticalArrangement = Arrangement.spacedBy(tokens.compactGap),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(tokens.compactGap),
-        ) {
-            if (section) Box(
-                Modifier.size(3.dp, 16.dp)
-                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(999.dp)),
-            )
-            Text(
-                title,
-                modifier = Modifier.semantics { heading() },
-                style = if (section) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+        // A section is a quiet small-caps label; a group inside it keeps a normal title.
+        if (section) Text(
+            title.uppercase(),
+            // Small caps are a matter of drawing: readers and tests keep the title as written.
+            modifier = Modifier.clearAndSetSemantics { heading(); text = androidx.compose.ui.text.AnnotatedString(title) }.padding(start = 4.dp),
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.9.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        ) else Text(
+            title,
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
         description?.takeIf(String::isNotBlank)?.let { SettingsHint(it) }
     }
 }

@@ -29,7 +29,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -138,7 +140,7 @@ internal fun SettingsRailItem(title: String, icon: ImageVector, selected: Boolea
 /** Small caps label: the rail's heading and the group headings of the shell. */
 @Composable
 internal fun SettingsShellLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), modifier.semantics { heading() }, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.9.sp),
+    Text(text.uppercase(), modifier.clearAndSetSemantics { heading(); this.text = androidx.compose.ui.text.AnnotatedString(text) }, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.9.sp),
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 

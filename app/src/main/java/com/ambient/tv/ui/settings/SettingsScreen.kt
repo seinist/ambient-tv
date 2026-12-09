@@ -345,8 +345,7 @@ fun SettingsScreen(
         onRequestAppExit = { showExitConfirmation = true },
     ) { selectedCategory, listState, panelModifier, focusContent, requestExit ->
         Column(modifier = panelModifier, verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.itemGap)) {
-            // Handheld already names this page in its toolbar; TV keeps the title in the content pane.
-            if (!handheldUi) SettingsPageTitle(settingsCategoryTitle(selectedCategory))
+            // The shell names the open page in its head (TV) or toolbar (phone).
             // Playback pages as tabs of one page: video, audio, subtitles, skipping, live TV, photos …
             if (selectedCategory.area == SettingsArea.PLAYBACK) PlaybackPageTabs(selectedCategory)
             if (selectedCategory == SettingsCategory.RECEIVER) {

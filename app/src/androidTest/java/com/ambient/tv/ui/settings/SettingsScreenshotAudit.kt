@@ -20,7 +20,8 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
         error?.let { throw it }
     }
 
-    private fun settle(ms: Long = 2500) { Thread.sleep(ms); instrumentation.waitForIdleSync() }
+    // Never waitForIdleSync: the clock and focus animations keep the main thread busy for good.
+    private fun settle(ms: Long = 2500) { Thread.sleep(ms); main { } }
 
     private fun shot(name: String) {
         val dir = checkNotNull(instrumentation.targetContext.getExternalFilesDir("settings-screens"))
@@ -31,7 +32,12 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
         } finally { image.recycle() }
     }
 
-    private fun key(code: Int) { instrumentation.sendKeyDownUpSync(code); settle(700) }
+    private fun key(code: Int) {
+        val now = android.os.SystemClock.uptimeMillis()
+        instrumentation.uiAutomation.injectInputEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, code, 0), false)
+        instrumentation.uiAutomation.injectInputEvent(android.view.KeyEvent(now, now + 20, android.view.KeyEvent.ACTION_UP, code, 0), false)
+        settle(700)
+    }
 
     fun run(activity: UiCatalogActivity, handheld: Boolean, pages: List<String>) {
         val mode = if (handheld) "phone" else "tv"
