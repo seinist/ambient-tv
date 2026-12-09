@@ -1129,7 +1129,7 @@ internal fun SystemNameField(system: MediaSystem, uiState: SettingsUiState, view
                 TvActionButton(stringResource(R.string.files_save), {
                     viewModel.onSystemNameChanged(system.key, draft.trim())
                     editing = false
-                })
+                }, prominent = true)
                 TvActionButton(stringResource(R.string.files_cancel), { editing = false }, modifier = Modifier.dialogFooterStart())
             },
         ) {

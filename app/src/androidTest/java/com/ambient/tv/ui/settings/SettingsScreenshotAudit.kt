@@ -58,6 +58,10 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
             viewModel.onTvheadendHostChanged("192.168.1.30")
             viewModel.onPlexEnabledChanged(true)
             viewModel.onHostChanged("192.168.1.20")
+            // "Recently changed" with entries, as after a few sessions.
+            viewModel.noteSettingsPageChanged("SUBTITLES")
+            viewModel.noteSettingsPageChanged("AUDIO")
+            viewModel.noteSettingsPageChanged("APPEARANCE")
         }
         main {
             activity.setContent {

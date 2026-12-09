@@ -38,37 +38,41 @@ class SettingDescriptionState {
     /** What the page as a whole is for; shown while the focused row has no description of its own. */
     var intro by mutableStateOf<String?>(null)
         private set
-    private var introOwner: Any? = null
-
     /** What the section holding the focus is for; shown before the page's sentence. */
     var section by mutableStateOf<String?>(null)
         private set
-    private var sectionOwner: Any? = null
+    // Sections nest (a group inside a section) and a page can carry more than one sentence: the
+    // newest speaks, and when it leaves, the one before it speaks again.
+    private val sections = ArrayList<Pair<Any, String>>()
+    private val intros = ArrayList<Pair<Any, String>>()
+
+    private fun ArrayList<Pair<Any, String>>.put(owner: Any, text: String): String {
+        removeAll { it.first === owner }
+        add(owner to text)
+        return text
+    }
+
+    private fun ArrayList<Pair<Any, String>>.drop(owner: Any): String? {
+        removeAll { it.first === owner }
+        return lastOrNull()?.second
+    }
 
     fun showSection(owner: Any, text: String) {
-        sectionOwner = owner
-        section = text
+        section = sections.put(owner, text)
         used = true
     }
 
     fun clearSection(owner: Any) {
-        if (sectionOwner === owner) {
-            sectionOwner = null
-            section = null
-        }
+        section = sections.drop(owner)
     }
 
     fun showIntro(owner: Any, text: String) {
-        introOwner = owner
-        intro = text
+        intro = intros.put(owner, text)
         used = true
     }
 
     fun clearIntro(owner: Any) {
-        if (introOwner === owner) {
-            introOwner = null
-            intro = null
-        }
+        intro = intros.drop(owner)
     }
 
     fun show(owner: Any, text: String) {
