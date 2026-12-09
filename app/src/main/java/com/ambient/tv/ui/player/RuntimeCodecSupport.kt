@@ -21,6 +21,16 @@ object RuntimeCodecSupport {
         }.getOrDefault(true)
     }
 
+    /** Video MIME types with a hardware decoder on this device (lower case). */
+    val hardwareVideoMimes: Set<String> by lazy {
+        runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+                .filter { !it.isEncoder && it.isHardwareAccelerated }
+                .flatMap { info -> info.supportedTypes.map { it.lowercase() }.filter { it.startsWith("video/") } }
+                .toSet()
+        }.getOrDefault(emptySet())
+    }
+
     fun assess(format: Format?): RuntimeDecoderAssessment {
         val mime = format?.sampleMimeType
         if (mime.isNullOrBlank()) return RuntimeDecoderAssessment(null, null, false, false)

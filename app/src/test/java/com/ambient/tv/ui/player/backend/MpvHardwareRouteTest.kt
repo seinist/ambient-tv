@@ -19,7 +19,8 @@ class MpvHardwareRouteTest {
         cpuRetried: Boolean = false,
         zeroCopyRetried: Boolean = false,
         dynamicHdr: Boolean = false,
-    ) = mpvHardwareRouteAction(planned, gpu, vo, current, format, hang, cpuRetried, zeroCopyRetried, dynamicHdr)
+        hardware: Set<String> = setOf("video/avc", "video/hevc"),
+    ) = mpvHardwareRouteAction(planned, gpu, vo, current, format, hang, cpuRetried, zeroCopyRetried, dynamicHdr) { it in hardware }
 
     @Test
     fun `an unplanned CPU decoder for a MediaCodec format reopens on hardware once`() {
@@ -33,6 +34,8 @@ class MpvHardwareRouteTest {
     fun `explicit CPU choices and formats without MediaCodec decoder keep the CPU`() {
         assertEquals(MpvHardwareRouteAction.NONE, action(planned = "software"))
         assertEquals(MpvHardwareRouteAction.NONE, action(format = "vc1"))
+        // No hardware decoder for this format on the device: nothing to reopen on.
+        assertEquals(MpvHardwareRouteAction.NONE, action(format = "mpeg4"))
         assertEquals(MpvHardwareRouteAction.NONE, action(dynamicHdr = true))
         // The direct surface has its own fallback; an unsettled decoder is no decision yet.
         assertEquals(MpvHardwareRouteAction.NONE, action(gpu = false))
@@ -63,6 +66,10 @@ class MpvHardwareRouteTest {
     fun `mpv tries a hardware decoder for several frames before the CPU`() {
         check(MPV_HWDEC_SOFTWARE_FALLBACK_FRAMES.toInt() > 3)
         assertEquals("h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1", MPV_MEDIACODEC_FORMATS.joinToString(","))
+        // Every format mpv hands to MediaCodec maps to the MIME type MediaCodecList reports.
+        MPV_MEDIACODEC_FORMATS.forEach { check(mpvFormatMime(it)?.startsWith("video/") == true) { it } }
+        assertEquals("video/x-vnd.on2.vp9", mpvFormatMime(" VP9 "))
+        assertNull(mpvFormatMime("vc1"))
     }
 
     @Test

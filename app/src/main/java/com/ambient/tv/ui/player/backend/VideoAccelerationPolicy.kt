@@ -533,11 +533,24 @@ internal val MPV_MEDIACODEC_FORMATS = listOf("h264", "hevc", "mpeg4", "mpeg2vide
  */
 internal const val MPV_HWDEC_SOFTWARE_FALLBACK_FRAMES = "12"
 
+/** MediaCodec MIME type of an mpv video format ([MPV_MEDIACODEC_FORMATS]). */
+internal fun mpvFormatMime(format: String?): String? = when (format?.trim()?.lowercase()) {
+    "h264" -> "video/avc"
+    "hevc" -> "video/hevc"
+    "mpeg4" -> "video/mp4v-es"
+    "mpeg2video" -> "video/mpeg2"
+    "vp8" -> "video/x-vnd.on2.vp8"
+    "vp9" -> "video/x-vnd.on2.vp9"
+    "av1" -> "video/av01"
+    else -> null
+}
+
 internal enum class MpvHardwareRouteAction { NONE, REOPEN_HARDWARE, COPY_BACK }
 
 /**
  * The CPU decoder is the last resort: a planned hardware route that ended on hwdec=no for a
- * format MediaCodec decodes is reopened once on hardware; only a second failure keeps the CPU.
+ * format this device has a MediaCodec hardware decoder for ([hardwareDecoderFor], by MIME type)
+ * is reopened once on hardware; only a second failure keeps the CPU.
  * A format whose zero-copy route froze the player before ([hangFormats]) moves to copy-back
  * (still MediaCodec) as soon as it runs zero-copy on vo=gpu. Explicit CPU choices (setting,
  * Dolby Vision without a hardware decoder, SHIELD broadcasts) plan "software" and stay untouched.
@@ -552,13 +565,14 @@ internal fun mpvHardwareRouteAction(
     cpuFallbackRetried: Boolean,
     zeroCopyRetried: Boolean,
     dynamicHdrRoute: Boolean = false,
+    hardwareDecoderFor: (String) -> Boolean = { true },
 ): MpvHardwareRouteAction {
     val current = hwdecCurrent?.trim().orEmpty()
     val format = videoFormat?.trim()?.lowercase().orEmpty()
     if (!gpuOutput || current.isEmpty() || format.isEmpty()) return MpvHardwareRouteAction.NONE
     // Dynamic HDR routes have their own decoder watchdog (checkZeroCopy) and fallback order.
-    if (current == "no" && plannedDecoder != "software" && format in MPV_MEDIACODEC_FORMATS && !cpuFallbackRetried &&
-        !dynamicHdrRoute)
+    if (current == "no" && plannedDecoder != "software" && !cpuFallbackRetried && !dynamicHdrRoute &&
+        mpvFormatMime(format)?.let(hardwareDecoderFor) == true)
         return MpvHardwareRouteAction.REOPEN_HARDWARE
     if (vo == "gpu" && current == "mediacodec" && format in hangFormats && !zeroCopyRetried)
         return MpvHardwareRouteAction.COPY_BACK
