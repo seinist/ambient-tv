@@ -115,19 +115,18 @@ internal fun RendererVideoSettings(
         )
         val visibleOutputs = choices.filter { it.first != "vulkan" || outputAvailable }
         val shownOutput = output.takeIf { selected -> visibleOutputs.any { it.first == selected } } ?: "auto"
-        SettingsSelect(options = buildList {
-            visibleOutputs.forEach { (value, label) ->
-                add(SettingsSelectOption(text = label, selected = value == shownOutput,
-                    onClick = { changeOutput(value) }))
-            }
-        })
-        ImageHint(stringResource(when (shownOutput) {
+        SettingsSelect(description = stringResource(when (shownOutput) {
             "direct" -> R.string.renderer_output_direct_hint
             "gpu" -> R.string.renderer_output_opengl_hint
             "vulkan" -> R.string.renderer_output_vulkan_hint
             "android" -> R.string.renderer_output_android_hint
             else -> if (mpv) R.string.renderer_mpv_output_auto_hint else R.string.renderer_vlc_output_auto_hint
-        }))
+        }), options = buildList {
+            visibleOutputs.forEach { (value, label) ->
+                add(SettingsSelectOption(text = label, selected = value == shownOutput,
+                    onClick = { changeOutput(value) }))
+            }
+        })
         HdrMedia3Hint()
         if (mpv) {
             Text(stringResource(R.string.vulkan_decoder), style = MaterialTheme.typography.titleSmall,
@@ -136,13 +135,12 @@ internal fun RendererVideoSettings(
             val vulkanDecoderAvailable = caps.mpvVulkanDecode && output in setOf("auto", "vulkan")
             val visible = mpvDecoderChoices(hardware).filter { it != "vulkan" || vulkanDecoderAvailable }
             val shownDecoder = effectiveMpvDecoder(decoder, hardware).takeIf { it in visible } ?: "auto"
-            SettingsSelect(options = buildList {
+            SettingsSelect(description = if (vulkanDecoderAvailable) stringResource(R.string.vulkan_decoder_hint) else null, options = buildList {
                 visible.forEach { value ->
                     add(SettingsSelectOption(text = mpvDecoderLabel(value), selected = value == shownDecoder,
                         onClick = { changeDecoder(value) }))
                 }
             })
-            if (vulkanDecoderAvailable) ImageHint(stringResource(R.string.vulkan_decoder_hint))
             // TV feature only ([mpvHdrGpuTvDevice]); phones keep the direct surface for HDR.
             val context = LocalContext.current
             val tvDevice = remember(context) { mpvHdrGpuTvDevice(context) }
@@ -247,11 +245,7 @@ private fun GpuOutputPreferenceSettings(backend: String, state: SettingsUiState,
         )
         val shownResolution = state.gpuRenderResolutionKey.takeIf { selected -> resolutionChoices.any { it.first == selected } }
             ?: AppPreferences.GPU_RENDER_AUTO
-        SettingsSelect(options = resolutionChoices.map { (key, label) ->
-            SettingsSelectOption(text = stringResource(label), selected = key == shownResolution,
-                onClick = { model.onGpuRenderResolutionChanged(key) })
-        })
-        ImageHint(stringResource(when (shownResolution) {
+        SettingsSelect(description = stringResource(when (shownResolution) {
             AppPreferences.GPU_RENDER_PANEL -> R.string.renderer_render_resolution_panel_hint
             AppPreferences.GPU_RENDER_UI -> R.string.renderer_render_resolution_ui_hint
             AppPreferences.GPU_RENDER_VIDEO -> R.string.renderer_render_resolution_video_hint
@@ -259,7 +253,10 @@ private fun GpuOutputPreferenceSettings(backend: String, state: SettingsUiState,
                 "mpv", "vlc" -> R.string.renderer_render_resolution_auto_vulkan_hint
                 else -> R.string.renderer_render_resolution_auto_hint
             }
-        }))
+        }), options = resolutionChoices.map { (key, label) ->
+            SettingsSelectOption(text = stringResource(label), selected = key == shownResolution,
+                onClick = { model.onGpuRenderResolutionChanged(key) })
+        })
         ImageHint(stringResource(R.string.settings_defaults_hint))
         val testContext = androidx.compose.ui.platform.LocalContext.current
         TvActionButton(stringResource(R.string.pq_test_open), {
@@ -276,15 +273,14 @@ private fun GpuOutputPreferenceSettings(backend: String, state: SettingsUiState,
             val curves = sdrCurveChoices()
             val shownCurve = state.mpvSdrCurveKey.takeIf { selected -> curves.any { it.first == selected } }
                 ?: AppPreferences.MPV_SDR_CURVE_AUTO
-            SettingsSelect(options = curves.map { (key, label) ->
-                SettingsSelectOption(text = label, selected = key == shownCurve,
-                    onClick = { model.onMpvSdrCurveChanged(key) })
-            })
-            ImageHint(stringResource(when (shownCurve) {
+            SettingsSelect(description = stringResource(when (shownCurve) {
                 AppPreferences.MPV_SDR_CURVE_GAMMA22 -> R.string.renderer_sdr_curve_gamma22_hint
                 AppPreferences.MPV_SDR_CURVE_BT1886 -> R.string.renderer_sdr_curve_bt1886_hint
                 else -> R.string.renderer_sdr_curve_auto_hint
-            }))
+            }), options = curves.map { (key, label) ->
+                SettingsSelectOption(text = label, selected = key == shownCurve,
+                    onClick = { model.onMpvSdrCurveChanged(key) })
+            })
             // Below Android 14 there is no HDR/SDR ratio: Auto cannot see the TV's HDR mode and stays BT.1886.
             if (shownCurve == AppPreferences.MPV_SDR_CURVE_AUTO && android.os.Build.VERSION.SDK_INT < 34) {
                 ImageHint(stringResource(R.string.renderer_sdr_curve_auto_legacy))
