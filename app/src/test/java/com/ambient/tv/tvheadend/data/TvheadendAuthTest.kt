@@ -55,4 +55,19 @@ class TvheadendAuthTest {
         val redirected = prepared.newBuilder().url("http://192.168.1.3:9981/api/serverinfo").build()
         assertNull(auth.authenticate(null, response.newBuilder().request(redirected).build()))
     }
+
+    @Test fun unchallenged401ReusesTheAccountsLastDigestChallengeOnce() {
+        val auth = TvheadendAuthenticator { "user" to "password" }
+        val bare = Response.Builder()
+            .request(Request.Builder().url("http://192.168.1.2:9981/api/serverinfo").build())
+            .protocol(Protocol.HTTP_1_1).code(401).message("Unauthorized").build()
+        // Nothing known yet: give up as before.
+        assertNull(auth.authenticate(null, bare))
+        auth.authenticate(null, challenge("Digest realm=\"tv\", nonce=\"123\", qop=\"auth\""))
+        val retry = auth.authenticate(null, bare)
+        assertTrue(retry?.header("Authorization")?.startsWith("Digest username=\"user\"") == true)
+        assertTrue(retry!!.header("Authorization")!!.contains("uri=\"/api/serverinfo\""))
+        // A request that already carried credentials is not retried in a loop.
+        assertNull(auth.authenticate(null, bare.newBuilder().request(retry).build()))
+    }
 }

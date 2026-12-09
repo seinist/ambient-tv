@@ -17,6 +17,7 @@
     <string name="notice_service_starting">Machine awake, service starting…</string>
     <string name="notice_awake">Server is reachable</string>
     <string name="notice_wake_failed">Server did not respond to the wake request</string>
+    <string name="notice_wake_not_sent">Wake packet could not be sent – network currently unavailable to the app</string>
     <string name="notice_vpn">WireGuard</string>
     <string name="notice_vpn_connecting">Establishing VPN connection…</string>
     <string name="notice_vpn_connected">VPN connection established</string>
