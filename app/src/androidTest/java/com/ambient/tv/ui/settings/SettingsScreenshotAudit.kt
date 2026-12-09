@@ -167,6 +167,15 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
         key(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
         settle(2000)
         shot("$mode-dialog-media-server")
+        // E: first setup with the step bar.
+        show(activity, handheld) {
+            com.ambient.tv.ui.setup.InitialSetupScreen(
+                onUseFiles = {}, onSetupPlex = {}, onSetupJellyfin = {}, onSetupEmby = {}, onSetupDlna = {}, onSetupTvheadend = {},
+                onSetupIptv = {}, onUseYouTubeWithoutLogin = {}, onYouTubeSignedIn = {}, onSetupSpotify = {}, onSetupTelegram = {},
+                onUseRadio = {}, onSetupTrailers = {}, onOpenSettings = {}, onSkip = {}, onRestore = {},
+            )
+        }
+        shot("$mode-setup")
         // 9: transfer data in steps.
         show(activity, handheld) {
             val vm = androidx.lifecycle.viewmodel.compose.viewModel<com.ambient.tv.companion.CompanionViewModel>(activity)
