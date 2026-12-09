@@ -24,17 +24,15 @@ internal fun SettingsImageDefaults(state: SettingsUiState, model: SettingsViewMo
         mutableStateOf(profileRendererKey(state.playbackBackendKey))
     }
     Column(verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
-        SettingsSectionHeader(
-            stringResource(R.string.settings_playback_section_renderer),
-            description = stringResource(R.string.settings_playback_scope_defaults),
-        )
-        ImageHint(stringResource(R.string.settings_image_filters_in_player))
+        SettingsSectionHeader(stringResource(R.string.settings_playback_section_renderer))
+        // What the choice means stands in the description field while it has focus, not as loose lines.
         ImageChoice(
             R.string.settings_defaults_renderer, renderer,
             listOf("media3" to "Media3", "vlc" to "VLC", "mpv" to "MPV"),
+            description = stringResource(R.string.settings_defaults_renderer_hint) + " " +
+                stringResource(R.string.settings_image_filters_in_player),
         ) { renderer = it }
-        ImageHint(stringResource(R.string.settings_defaults_renderer_hint))
-        if (renderer == "mpv" && !MpvBackendAvailability.isAvailable) ImageHint(stringResource(R.string.player_backend_mpv_unavailable))
+        if (renderer == "mpv" && !MpvBackendAvailability.isAvailable) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.player_backend_mpv_unavailable), com.ambient.tv.ui.common.StatusTone.WARNING)
         SettingsVideoAcceleration(state, model, renderer)
         SettingsSectionHeader(stringResource(R.string.image_motion))
         TvSettingRow(
@@ -56,16 +54,15 @@ internal fun SettingsAudioDefaults(state: SettingsUiState, model: SettingsViewMo
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { VlcNightProcessing.deviceSupported }
     }
     Column(verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
-        SettingsHint(stringResource(R.string.settings_playback_scope_defaults) + " · " + stringResource(R.string.settings_defaults_hint))
         ImageChoice(
             R.string.settings_defaults_renderer,
             renderer,
             listOf("media3" to "Media3", "vlc" to "VLC", "mpv" to "MPV"),
+            description = stringResource(R.string.settings_defaults_hint) + " " + stringResource(R.string.settings_audio_shared),
         ) { renderer = it }
-        ImageHint(stringResource(R.string.settings_audio_shared))
         // Passthrough is chosen per audio profile ("Audio-Ausgabe"); the former global switch
         // only remains as the meaning of untouched "source" profiles.
-        if (renderer == "vlc") ImageHint(stringResource(R.string.settings_audio_vlc_night))
+        if (renderer == "vlc") com.ambient.tv.ui.common.StatusLine(stringResource(R.string.settings_audio_vlc_night), com.ambient.tv.ui.common.StatusTone.INFO)
         val route = rememberAudioRoute()
         AudioProfileEditor(
             settings = state.audioSettings,

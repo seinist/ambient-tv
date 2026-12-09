@@ -86,7 +86,7 @@ internal fun IptvSettingsSection(viewModel: IptvSettingsViewModel = androidx.hil
     var editing by remember { mutableStateOf<IptvSource?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SettingsSubheader(stringResource(R.string.settings_system_playlists_sources))
-        SettingsHint(stringResource(R.string.iptv_settings_hint))
+        com.ambient.tv.ui.common.SettingsPageIntro(stringResource(R.string.iptv_settings_hint))
         sources.forEach { source ->
             SettingsNavigationRow(
                 title = source.name,

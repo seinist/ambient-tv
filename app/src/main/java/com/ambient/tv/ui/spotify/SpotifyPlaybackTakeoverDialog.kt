@@ -63,7 +63,7 @@ fun SpotifyPlaybackTakeoverDialog(
             TvActionButton(
                 text = stringResource(R.string.spotify_takeover_continue),
                 onClick = onContinueCurrent,
-                selected = true,
+                prominent = true,
                 modifier = Modifier.focusRequester(continueFocus),
             )
             TvActionButton(

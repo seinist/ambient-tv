@@ -33,11 +33,14 @@ fun SettingsNavigationRow(
     trailingIcon: ImageVector? = null,
     /** What the row leads to, for the description field (the summary stays the row's state). */
     description: String? = null,
+    /** The present value at the row's right edge. */
+    value: String? = null,
     onClick: () -> Unit,
 ) {
     RightPanelChoice(
         text = title,
         subtitle = summary,
+        value = value,
         description = description,
         selected = false,
         enabled = enabled,

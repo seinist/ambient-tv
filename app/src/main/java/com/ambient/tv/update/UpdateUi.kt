@@ -91,14 +91,14 @@ private fun UpdateDialog(updater: AppUpdater, dismiss: () -> Unit) {
             if (offer == null) {
                 TvActionButton(text = stringResource(R.string.update_check), onClick = { updater.check() },
                     enabled = !state.checking && !state.downloading && !state.preparingInstall, loading = state.checking,
-                    selected = true)
+                    prominent = true)
             } else {
                 when {
                     state.downloading ->
                         TvActionButton(text = stringResource(R.string.update_cancel), onClick = updater::cancelDownload)
                     state.ready -> TvActionButton(
                         text = stringResource(R.string.update_install), loading = state.preparingInstall,
-                        enabled = !state.preparingInstall && !state.checking, selected = true,
+                        enabled = !state.preparingInstall && !state.checking, prominent = true,
                         onClick = {
                             if (context.packageManager.canRequestPackageInstalls()) install()
                             else runCatching {
@@ -108,7 +108,7 @@ private fun UpdateDialog(updater: AppUpdater, dismiss: () -> Unit) {
                         },
                     )
                     else -> TvActionButton(text = stringResource(R.string.update_download), onClick = updater::download,
-                        enabled = !state.checking, selected = true)
+                        enabled = !state.checking, prominent = true)
                 }
                 if (!state.downloading && !state.preparingInstall) {
                     TvActionButton(text = stringResource(R.string.update_skip), onClick = { updater.skip(); dismiss() })

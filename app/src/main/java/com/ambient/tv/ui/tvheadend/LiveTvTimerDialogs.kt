@@ -96,6 +96,8 @@ internal fun LiveTvTimerEditDialog(
         widthFraction = if (LocalHandheldUi.current) null else 0.5f,
         minWidth = deviceDp(560.dp, 0.dp),
         maxWidth = 760.dp,
+        // Four rows must fit without scrolling.
+        maxHeightFraction = 0.86f,
         footer = {
             TvActionButton(
                 text = stringResource(if (connectionRequired) R.string.home_retry else R.string.tvh_save),
@@ -107,7 +109,7 @@ internal fun LiveTvTimerEditDialog(
                         enabled = active.takeIf { it != enabled },
                     ))
                 },
-                selected = true,
+                prominent = true,
                 loading = busy || retrying,
                 enabled = !busy && !retrying,
                 modifier = Modifier.focusRequester(actionFocus),
@@ -155,8 +157,9 @@ internal fun LiveTvTimerEditDialog(
     }
 }
 
+/** A value stepped with − and +: label left, the value between its two buttons on the right. */
 @Composable
-private fun SettingStepper(label: String, value: String, onPrevious: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun SettingStepper(label: String, value: String, onPrevious: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         TvActionButton(text = "−", onClick = onPrevious, modifier = modifier, enabled = enabled)

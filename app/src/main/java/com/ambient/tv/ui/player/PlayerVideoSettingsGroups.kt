@@ -174,9 +174,9 @@ internal fun PlayerVideoSettingsGroups(
     val activeSection = subPage ?: resolvedSection ?: sections.firstOrNull()?.first ?: return
     if (!sectionView && onOpenSection != null) {
         // The list: one row per area with what is set there; OK opens the area as its own level.
-        SettingsHint(playbackProfileScopeSummary())
+        PlaybackScopeHint(playbackProfileScopeSummary())
         if (hasSdrToHdrControl) {
-            SettingsHint(stringResource(R.string.settings_playback_scope_defaults))
+            PlaybackScopeHint(stringResource(R.string.settings_playback_scope_defaults))
             PlayerSdrToHdrControl()
             SettingsSectionHeader(stringResource(R.string.image_category))
         }
@@ -202,7 +202,7 @@ internal fun PlayerVideoSettingsGroups(
         rememberVideoSettingOrigins()?.let { videoSettingOriginLabel(videoSectionOrigin(activeSection, it), isLive) }?.let { origin ->
             ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.player_section_origin, origin))
         }
-        if (activeSection !in setOf("motion", "output")) SettingsHint(playbackProfileScopeSummary())
+        if (activeSection !in setOf("motion", "output")) PlaybackScopeHint(playbackProfileScopeSummary())
         if (activeSection == "renderer" && showRenderer && onRendererSelected != null && rendererKey != null) {
             PlayerRendererSelector(rendererKey, onRendererSelected)
             val backend = BackgroundPlaybackSession.activeHandle()?.let { handle ->
@@ -227,18 +227,18 @@ internal fun PlayerVideoSettingsGroups(
         }
         if (activeSection == "scaling") {
             if (hasPresentationControls) {
-                SettingsHint(stringResource(R.string.settings_playback_scope_current))
+                PlaybackScopeHint(stringResource(R.string.settings_playback_scope_current))
             }
             presentationControls()
         }
         if (activeSection == "motion") {
             // SVP gets its own level; playback speed stays directly under Motion.
             if (svpEntryVisible && engineRows) {
-                SettingsHint(playbackProfileScopeSummary())
+                PlaybackScopeHint(playbackProfileScopeSummary())
                 SvpPanelEntry(handle) { onOpenSubPage?.invoke("svp") }
             }
             if (hasPlaybackControls) {
-                SettingsHint(stringResource(R.string.settings_playback_scope_current))
+                PlaybackScopeHint(stringResource(R.string.settings_playback_scope_current))
             }
             playbackControls()
         }
@@ -246,7 +246,7 @@ internal fun PlayerVideoSettingsGroups(
         if (activeSection == "output") {
             PlayerHdrDiagnostics()
             if (hasSdrToHdrControl) {
-                SettingsHint(stringResource(R.string.settings_playback_scope_defaults))
+                PlaybackScopeHint(stringResource(R.string.settings_playback_scope_defaults))
                 PlayerSdrToHdrControl()
             }
             outputExtras()
@@ -431,7 +431,7 @@ private fun MpvVideoGroups(
         }
     }
     if (section == "output" && controller.supportsGpuFilters) {
-        SettingsHint(playbackProfileScopeSummary())
+        PlaybackScopeHint(playbackProfileScopeSummary())
         MpvFrameTransportChoice(options.frameTransport) { change(options.copy(frameTransport = it)) }
         val activeTransport = when (controller.frameTransportEvidence()) {
             "vulkan", "ahb-planes", "ahb-rgb" -> R.string.frame_transport_active_resident
@@ -545,10 +545,9 @@ private fun VlcVideoGroups(
         if (controller.saveImageDefaults) preferences.vlcImageOptions = controller.imageOptions
     }
     if (section == "scaling" && visibility.upscaler) {
-        ImageChoice(R.string.player_upscaler, options.scaler, VideoImageCatalog.vlcScalers.toList()) {
+        ImageChoice(R.string.player_upscaler, options.scaler, VideoImageCatalog.vlcScalers.toList(), description = stringResource(R.string.image_vlc_scaler_hint),) {
             change(options.copy(scaler = it))
         }
-        ImageHint(stringResource(R.string.image_vlc_scaler_hint))
     }
     if (section == "filters") {
         PanelDeinterlaceRows(
@@ -593,7 +592,7 @@ private fun VlcVideoGroups(
         ImageLevel(R.string.image_gamma, options.gamma) { change(options.copy(gamma = it)) }
     }
     if (section == "output" && (com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT || com.ambient.tv.BuildConfig.VLC_SVP)) {
-        SettingsHint(playbackProfileScopeSummary())
+        PlaybackScopeHint(playbackProfileScopeSummary())
         MpvFrameTransportChoice(options.frameTransport, vlc = true) { change(options.copy(frameTransport = it)) }
     }
     if (section == "filters" && controller.imageProcessingFallback) ImageStatus(com.ambient.tv.ui.common.StatusTone.ERROR, stringResource(R.string.image_vlc_fallback))
@@ -749,7 +748,7 @@ private fun PlayerDisplayModeRows() {
     val playbackKey = LocalPlaybackMetadata.current?.route
     val modes = rememberAvailableDisplayModes(context)
     if (modes.size <= 1) return
-    SettingsHint(stringResource(R.string.settings_playback_scope_defaults))
+    PlaybackScopeHint(stringResource(R.string.settings_playback_scope_defaults))
     val preferences = remember(context) { videoImagePreferences(context) }
     var selected by remember { mutableStateOf(preferences.preferredDisplayModeKey) }
     val options = listOf(
@@ -899,5 +898,16 @@ private fun videoSectionSummary(
                 else androidx.compose.ui.res.pluralStringResource(R.plurals.video_section_changed, changed, changed)
             }
         }
+    }
+}
+
+/**
+ * Where the values of a group are stored. The player panel says it once per group; a settings
+ * page always edits the defaults, so the line would only repeat the page it stands on.
+ */
+@Composable
+private fun PlaybackScopeHint(text: String) {
+    if (com.ambient.tv.ui.common.LocalSettingsPresentation.current != com.ambient.tv.ui.common.SettingsPresentation.Page) {
+        SettingsHint(text)
     }
 }

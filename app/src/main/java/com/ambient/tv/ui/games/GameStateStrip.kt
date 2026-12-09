@@ -314,7 +314,7 @@ internal fun GameStateActionsDialog(
                 }
                 // Main action first, Cancel on the right; deleting still starts on Cancel (cancelFocus).
                 GameStateDialogMode.RENAME -> {
-                    TvActionButton(stringResource(R.string.files_save), onClick = { onRename(label) }, selected = true)
+                    TvActionButton(stringResource(R.string.files_save), onClick = { onRename(label) }, prominent = true)
                     TvActionButton(stringResource(R.string.files_cancel), onClick = { mode = GameStateDialogMode.ACTIONS }, modifier = Modifier.dialogFooterStart())
                 }
                 GameStateDialogMode.DELETE -> {

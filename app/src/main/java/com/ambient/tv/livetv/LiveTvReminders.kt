@@ -488,7 +488,7 @@ fun LiveTvReminderPromptDialog(launchBlocked: Boolean = false) {
                         if (reminder.youtube) store.snooze(reminder.id) else store.remove(reminder.id)
                         LauncherIntents.post(reminder.route())
                     }
-                }, selected = true)
+                }, prominent = true)
                 TvActionButton(stringResource(R.string.programme_reminder_snooze), { closeSelection(); store.snooze(reminder.id) })
             }
             TvActionButton(stringResource(R.string.reminder_remove), { closeSelection(); store.remove(reminder.id) })

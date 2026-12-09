@@ -61,7 +61,7 @@ internal fun LazyListScope.networkReceiverItems(viewModel: SettingsViewModel) {
         var trusted by remember(enabled) { mutableIntStateOf(viewModel.dlnaRendererTrustedCount()) }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SettingsSubheader(stringResource(R.string.settings_system_receiver_identity))
-            SettingsGroup(subtitle = stringResource(R.string.renderer_settings_hint), card = true) {
+            SettingsGroup(subtitle = stringResource(R.string.renderer_settings_hint), explains = true, card = true) {
                 Text(stringResource(if (running) R.string.settings_network_receiver_running else R.string.settings_network_receiver_stopped))
                 receivedTitle?.let { Text(stringResource(R.string.settings_network_receiving, it)) }
                 TvTextField(name, { name = it.take(80) }, stringResource(R.string.settings_network_receiver_name), requireExplicitEditing = true, modifier = Modifier.fillMaxWidth())

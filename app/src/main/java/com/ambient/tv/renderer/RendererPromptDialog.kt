@@ -22,7 +22,7 @@ fun RendererPromptDialog() {
         onDismiss = { request.onAnswer(RendererAnswer.DENY) },
         title = stringResource(R.string.renderer_prompt_title),
         footer = {
-            TvActionButton(stringResource(R.string.renderer_prompt_play), { request.onAnswer(RendererAnswer.ONCE) }, selected = true)
+            TvActionButton(stringResource(R.string.renderer_prompt_play), { request.onAnswer(RendererAnswer.ONCE) }, prominent = true)
             TvActionButton(stringResource(R.string.renderer_prompt_always), { request.onAnswer(RendererAnswer.ALWAYS) })
             TvActionButton(stringResource(R.string.renderer_prompt_deny), { request.onAnswer(RendererAnswer.DENY) }, modifier = Modifier.dialogFooterStart())
         },

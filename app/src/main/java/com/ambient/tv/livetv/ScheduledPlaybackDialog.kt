@@ -1,6 +1,7 @@
 package com.ambient.tv.livetv
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.material.icons.Icons
@@ -16,7 +17,6 @@ import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.TvSettingRow
-import com.ambient.tv.ui.mobile.DeviceActionRow
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.ZoneId
@@ -78,11 +78,13 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
     val valid = candidate.startEpochSeconds > System.currentTimeMillis() / 1000
     var showOptions by remember { mutableStateOf(exists) }
     AppDialog(title = stringResource(R.string.schedule_playback), hint = entry.title, onDismiss = onClose,
+        // When, how and what: the form shows as a whole instead of two rows at a time.
+        maxHeightFraction = com.ambient.tv.ui.common.StepDialogHeightFraction,
         footer = {
             TvActionButton(stringResource(R.string.schedule_save), onClick = {
                 if (scheduledPlaybackIdentity(context, plan.provider, plan.targetId) == plan.sourceIdentity &&
                     store.putPlan(candidate)) onClose() else error = true
-            }, enabled = valid, selected = true)
+            }, enabled = valid, prominent = true)
             // An existing plan's actions sit in the footer too: main action first, Back last.
             if (exists) {
                 TvActionButton(stringResource(R.string.programme_reminder_play), onClick = {
@@ -96,9 +98,11 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
             TvActionButton(stringResource(R.string.common_back), onClick = onClose, modifier = Modifier.dialogFooterStart())
         }) {
         com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.schedule_section_when))
-        Text(time.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-            .withLocale(Locale.getDefault())))
-        DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The chosen time and its two shortcuts share a row: value left, shortcuts right.
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(time.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                .withLocale(Locale.getDefault())), Modifier.weight(1f), style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
             TvActionButton(stringResource(R.string.schedule_today), onClick = {
                 time = ZonedDateTime.now(zone).plusMinutes(15).withSecond(0).withNano(0)
             })
@@ -145,10 +149,6 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
 
 @Composable
 private fun ScheduleAdjust(label: String, value: String, minus: () -> Unit, plus: () -> Unit) {
-    Text(label)
-    DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TvActionButton("−", onClick = minus)
-        Text(value)
-        TvActionButton("+", onClick = plus)
-    }
+    // The same row as in the recording plan: label left, value between its buttons on the right.
+    com.ambient.tv.ui.tvheadend.SettingStepper(label, value, onPrevious = minus, onNext = plus)
 }

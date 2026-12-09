@@ -15,6 +15,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -1042,6 +1043,8 @@ fun RightPanelChoice(
     level: SettingsLevel = SettingsLevel.SIMPLE,
     /** Where the shown value is stored when it is not the general default ("Video", "Series", "Width"). */
     origin: String? = null,
+    /** The row's present value, at its right edge ("Automatic"); the subtitle stays for a second line of state. */
+    value: String? = null,
 ) {
     if (level != SettingsLevel.SIMPLE && !rememberSettingsLevel().shows(level)) return
     val uiSounds = LocalUiSoundPlayer.current
@@ -1078,6 +1081,12 @@ fun RightPanelChoice(
             if (!descriptionHosted) description?.takeIf { it.isNotBlank() }?.let {
                 Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = LocalTextStyle.current.copy(fontSize = 13.sp))
             }
+        }
+        value?.takeIf { it.isNotBlank() }?.let {
+            Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = LocalTextStyle.current.copy(fontSize = 13.sp),
+                // No weight: the title column takes the room, the value stays at the right edge.
+                modifier = Modifier.widthIn(max = 300.dp).testTag("setting-value"))
         }
         origin?.takeIf { it.isNotBlank() }?.let {
             Text(it, maxLines = 1, color = MaterialTheme.colorScheme.primary,

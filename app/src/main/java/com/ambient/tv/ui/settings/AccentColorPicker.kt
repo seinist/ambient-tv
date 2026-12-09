@@ -101,7 +101,7 @@ internal fun AccentColorPickerDialog(
                 TvActionButton(
                     text = stringResource(R.string.settings_color_picker_done),
                     onClick = onDismiss,
-                    selected = true,
+                    prominent = true,
                     modifier = Modifier.focusRequester(doneFocus).focusProperties {
                         up = choiceFocus[lastChoiceIndex]
                         down = choiceFocus[lastChoiceIndex]

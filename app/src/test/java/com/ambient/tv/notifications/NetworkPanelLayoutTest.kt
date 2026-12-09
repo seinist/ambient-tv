@@ -108,7 +108,8 @@ class NetworkPanelLayoutTest {
         // Technical details and per-server settings are not repeated in the overview.
         rule.onNodeWithText("Adresse: 192.168.1.10").assertDoesNotExist()
         rule.onNodeWithTag("network-server-settings:nas").assertDoesNotExist()
-        rule.onNodeWithTag("network-check-all").performScrollTo().performClick()
+        // In the panel's foot, outside the scrolling list.
+        rule.onNodeWithTag("network-check-all").performClick()
         rule.runOnIdle {
             assertEquals(listOf("wake:nas", "checkAll"), controls.calls)
             assertEquals(listOf("moonlight:1"), logins)
@@ -132,7 +133,8 @@ class NetworkPanelLayoutTest {
 
     @Test fun historyIsASubPageWithoutActions() {
         show(FakeControls())
-        rule.onNodeWithTag("network-history").performScrollTo().performClick()
+        // In the panel's foot, outside the scrolling list.
+        rule.onNodeWithTag("network-history").performClick()
         rule.onNodeWithTag("connection-history:machine:nas").assertIsDisplayed()
         rule.onNodeWithTag("connection-cancel:machine:nas").assertDoesNotExist()
         rule.onNodeWithTag("network-server-open:nas").assertDoesNotExist()

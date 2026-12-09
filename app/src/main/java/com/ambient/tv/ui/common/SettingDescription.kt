@@ -35,6 +35,45 @@ class SettingDescriptionState {
     var used by mutableStateOf(false)
         private set
     private var owner: Any? = null
+    /** What the page as a whole is for; shown while the focused row has no description of its own. */
+    var intro by mutableStateOf<String?>(null)
+        private set
+    /** What the section holding the focus is for; shown before the page's sentence. */
+    var section by mutableStateOf<String?>(null)
+        private set
+    // Sections nest (a group inside a section) and a page can carry more than one sentence: the
+    // newest speaks, and when it leaves, the one before it speaks again.
+    private val sections = ArrayList<Pair<Any, String>>()
+    private val intros = ArrayList<Pair<Any, String>>()
+
+    private fun ArrayList<Pair<Any, String>>.put(owner: Any, text: String): String {
+        removeAll { it.first === owner }
+        add(owner to text)
+        return text
+    }
+
+    private fun ArrayList<Pair<Any, String>>.drop(owner: Any): String? {
+        removeAll { it.first === owner }
+        return lastOrNull()?.second
+    }
+
+    fun showSection(owner: Any, text: String) {
+        section = sections.put(owner, text)
+        used = true
+    }
+
+    fun clearSection(owner: Any) {
+        section = sections.drop(owner)
+    }
+
+    fun showIntro(owner: Any, text: String) {
+        intro = intros.put(owner, text)
+        used = true
+    }
+
+    fun clearIntro(owner: Any) {
+        intro = intros.drop(owner)
+    }
 
     fun show(owner: Any, text: String) {
         this.owner = owner
@@ -95,7 +134,7 @@ fun SettingDescriptionField(state: SettingDescriptionState, modifier: Modifier =
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
-            state.text.orEmpty(),
+            (state.text ?: state.section ?: state.intro).orEmpty(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -109,4 +148,50 @@ fun SettingDescriptionField(state: SettingDescriptionState, modifier: Modifier =
 @Composable
 inline fun SettingLevelGate(required: SettingsLevel, content: @Composable () -> Unit) {
     if (required == SettingsLevel.SIMPLE || rememberSettingsLevel().shows(required)) content()
+}
+
+/**
+ * What a section is for: on a surface with a description field the sentence shows there while the
+ * focus is inside the section and the focused row has nothing of its own to say. Put the modifier on
+ * the section's container and [SettingsSectionIntro] where the line stood: without a field
+ * (phones, panels without one) the line stays where it was.
+ */
+fun Modifier.describesSection(description: String?): Modifier = composed {
+    val state = LocalSettingDescription.current
+    val text = description?.takeIf { it.isNotBlank() }
+    if (state == null || text == null) return@composed this
+    val owner = remember { Any() }
+    androidx.compose.runtime.SideEffect { state.announce() }
+    androidx.compose.runtime.DisposableEffect(state) { onDispose { state.clearSection(owner) } }
+    val focused = remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(text, focused.value) { if (focused.value) state.showSection(owner, text) }
+    onFocusChanged {
+        focused.value = it.hasFocus
+        if (it.hasFocus) state.showSection(owner, text) else state.clearSection(owner)
+    }
+}
+
+/** The section's sentence as a line, only where no description field takes it (see [describesSection]). */
+@Composable
+fun SettingsSectionIntro(text: String?) {
+    if (LocalSettingDescription.current == null && !text.isNullOrBlank()) SettingsHint(text)
+}
+
+/**
+ * What a page is for, in a sentence: one per page. On a surface with a description field the
+ * sentence lives there (shown whenever the focused row has nothing of its own to say), so the
+ * list starts with its first setting; elsewhere it stays a line above the list.
+ */
+@Composable
+fun SettingsPageIntro(text: String) {
+    val state = LocalSettingDescription.current
+    if (state == null) {
+        SettingsHint(text)
+        return
+    }
+    val owner = remember { Any() }
+    androidx.compose.runtime.DisposableEffect(state, text) {
+        state.showIntro(owner, text)
+        onDispose { state.clearIntro(owner) }
+    }
 }

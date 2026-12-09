@@ -113,7 +113,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
@@ -133,6 +135,8 @@ import com.ambient.tv.ui.sound.LocalUiSoundPlayer
 import com.ambient.tv.ui.sound.rememberUiSoundAction
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.appControlSurface
+import com.ambient.tv.ui.theme.ControlFill
+import com.ambient.tv.ui.theme.controlFillContent
 import com.ambient.tv.ui.theme.interactionColors
 import com.ambient.tv.ui.theme.menuFocusMotion
 import com.ambient.tv.ui.navigation.LocalSidebarContentPending
@@ -1217,7 +1221,9 @@ fun TvChip(
         }
     }
     val scheme = MaterialTheme.colorScheme
-    val foreground = if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = .55f)
+    // The chosen chip is filled in the content colour, with dark content.
+    val fill = if (selected) ControlFill.SELECTION else ControlFill.NONE
+    val foreground = controlFillContent(fill, enabled, if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = .55f))
     if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
         val interactions = remember { MutableInteractionSource() }
         val focused by interactions.collectIsFocusedAsState()
@@ -1227,7 +1233,7 @@ fun TvChip(
             val buttonModifier = chipModifier
                 .focusProperties { canFocus = enabled }
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                .appControlSurface(focused, selected, enabled, shape, pressed = pressed,
+                .appControlSurface(focused, selected, enabled, shape, pressed = pressed, fill = fill,
                     selectionIndicator = if (iconOnly) SelectionIndicator.DOT else SelectionIndicator.NONE)
                 .semantics { contentDescription = text }
             ProvideControlContent(foreground) {
@@ -1259,7 +1265,7 @@ fun TvChip(
             androidx.compose.material3.FilterChip(
                 selected = selected, onClick = activate, enabled = enabled,
                 modifier = chipModifier.focusProperties { canFocus = enabled }.sizeIn(minHeight = 48.dp)
-                    .appControlSurface(focused, selected, enabled, shape, pressed = pressed,
+                    .appControlSurface(focused, selected, enabled, shape, pressed = pressed, fill = fill,
                     selectionIndicator = if (iconOnly) SelectionIndicator.DOT else SelectionIndicator.NONE),
                 shape = shape,
                 border = null,
@@ -1331,7 +1337,7 @@ fun TvChip(
         Box(Modifier.sizeIn(minHeight = 48.dp * uiScale), contentAlignment = Alignment.Center) {
             Row(
                 modifier = Modifier
-                    .appControlSurface(focused, selected, enabled, chipShape, pressed = keyPressed || pointerPressed,
+                    .appControlSurface(focused, selected, enabled, chipShape, pressed = keyPressed || pointerPressed, fill = fill,
                         selectionIndicator = SelectionIndicator.NONE)
                     .padding(horizontal = 14.dp * uiScale, vertical = 9.dp * uiScale),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1621,7 +1627,20 @@ fun TvTextField(
                             inner()
                         }
                     },
-                ) else {
+                ) else if (singleLine && label.isNotEmpty() && LocalSettingsPresentation.current == SettingsPresentation.Page) {
+                    // On a settings page a field reads like every other row: its name, its value at the right edge.
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(label, Modifier.weight(1f), style = LocalTextStyle.current.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            effectiveVisualTransformation.filter(androidx.compose.ui.text.AnnotatedString(value)).text,
+                            Modifier.widthIn(max = 360.dp),
+                            style = LocalTextStyle.current.copy(fontSize = 13.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
@@ -1844,7 +1863,13 @@ fun TvActionButton(
     // An empty [text] with an [icon] draws a square icon button.
     val iconOnly = text.isEmpty() && icon != null
     val scheme = MaterialTheme.colorScheme
-    val foreground = if (visuallyEnabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = .55f)
+    // A chosen option is filled in the content colour; the main action (prominent, not a choice) in the accent colour.
+    val fill = when {
+        selected -> ControlFill.SELECTION
+        prominent -> ControlFill.PRIMARY
+        else -> ControlFill.NONE
+    }
+    val foreground = controlFillContent(fill, visuallyEnabled, if (visuallyEnabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = .55f))
     if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
         val interactions = remember { MutableInteractionSource() }
         val focused by interactions.collectIsFocusedAsState()
@@ -1855,7 +1880,7 @@ fun TvActionButton(
                 onClick = activate, enabled = visuallyEnabled,
                 modifier = (if (fillWidth) modifier.fillMaxWidth() else modifier)
                     .focusProperties { canFocus = visuallyEnabled }.sizeIn(minHeight = 48.dp)
-                    .appControlSurface(focused, selected, visuallyEnabled, shape, prominent = prominent, pressed = pressed,
+                    .appControlSurface(focused, selected, visuallyEnabled, shape, prominent = prominent, pressed = pressed, fill = fill,
                         selectionIndicator = if (iconOnly) SelectionIndicator.DOT else SelectionIndicator.NONE),
                 shape = shape,
                 interactionSource = interactions,
@@ -1930,7 +1955,7 @@ fun TvActionButton(
         Row(
             modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier)
                 .appControlSurface(focused, selected, visuallyEnabled, buttonShape,
-                    prominent = prominent, pressed = keyPressed || pointerPressed,
+                    prominent = prominent, pressed = keyPressed || pointerPressed, fill = fill,
                     selectionIndicator = if (iconOnly) SelectionIndicator.DOT else SelectionIndicator.NONE)
                 .padding(horizontal = (if (iconOnly) 11.dp else 16.dp) * uiScale, vertical = 12.dp * uiScale),
             horizontalArrangement = Arrangement.Center,

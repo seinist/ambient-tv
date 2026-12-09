@@ -82,7 +82,7 @@ fun MediaSelectionDialog(
                     else -> stringResource(R.string.detail_play)
                 },
                 onClick = onPlay,
-                selected = true,
+                prominent = true,
                 modifier = Modifier.focusRequester(firstFocus),
             )
             if (hasProgress) {

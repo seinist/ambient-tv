@@ -304,10 +304,7 @@ private fun PhaseIcon(phase: ServerPhase, reduced: Boolean) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 4.dp))
-}
+private fun SectionTitle(text: String) = com.ambient.tv.ui.common.SettingsSectionHeader(text)
 
 /** The actions the panel offers; the view model implements them, tests use a fake. */
 interface NetworkPanelControls {
@@ -404,6 +401,22 @@ internal fun NetworkPanelContent(
             onOutsideTap = onClose,
             closeInsteadOfBack = page == NetworkPanelPage.Overview,
             backWithinPanel = page != NetworkPanelPage.Overview,
+            // The actions for everything stay in the foot of the panel, whatever the list scrolls to.
+            footerStart = if (page == NetworkPanelPage.Overview) ({
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TvActionButton(stringResource(R.string.network_action_check_all), controls::checkAll,
+                        icon = Icons.Filled.Refresh, modifier = Modifier.testTag("network-check-all"))
+                    val historyLabel = stringResource(R.string.network_history)
+                    TvActionButton("", { returnTo = "history"; page = NetworkPanelPage.History }, icon = Icons.Filled.History,
+                        modifier = Modifier.focusRequester(requesterFor("history")).testTag("network-history")
+                            .semantics { contentDescription = historyLabel })
+                    onOpenServerSettings?.let { openSettings ->
+                        val settingsLabel = stringResource(R.string.network_action_settings_short)
+                        TvActionButton("", { openSettings("") }, icon = Icons.Filled.Settings,
+                            modifier = Modifier.testTag("network-settings").semantics { contentDescription = settingsLabel })
+                    }
+                }
+            }) else null,
             modifier = Modifier.align(Alignment.TopEnd).testTag("connection-status-panel"),
         ) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -457,21 +470,6 @@ private fun NetworkOverviewPage(
             ServerRow(server, reduced, controls, onOpenSystemSettings,
                 modifier = Modifier.focusRequester(requester(focusKey)),
                 onOpen = { open(NetworkPanelPage.Server(server.machine), focusKey) })
-        }
-    }
-    RightPanelDivider()
-    androidx.compose.foundation.layout.FlowRow(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        TvActionButton(stringResource(R.string.network_action_check_all), controls::checkAll,
-            icon = Icons.Filled.Refresh, modifier = Modifier.testTag("network-check-all"))
-        TvActionButton(stringResource(R.string.network_history), { open(NetworkPanelPage.History, "history") },
-            icon = Icons.Filled.History, modifier = Modifier.focusRequester(requester("history")).testTag("network-history"))
-        onOpenServerSettings?.let { openSettings ->
-            TvActionButton(stringResource(R.string.network_action_settings_short), { openSettings("") },
-                icon = Icons.Filled.Settings, modifier = Modifier.testTag("network-settings"))
         }
     }
 }
@@ -542,15 +540,35 @@ private fun VpnActions(overview: ConnectivityOverview, controls: NetworkPanelCon
     val connect = vpn.used && (vpn.phase == VpnPhase.OFF || vpn.phase == VpnPhase.FAILED)
     val settings = failed && vpn.used && onOpenVpnSettings != null
     if (vpn.phase != VpnPhase.UP && !connect && !settings) return
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // One row: the tunnel and its state on the left, its one action on the right.
+    Row(
+        Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .05f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text("WireGuard", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(when (vpn.phase) {
+                VpnPhase.UP -> R.string.network_vpn_up
+                VpnPhase.CONNECTING -> R.string.network_vpn_connecting
+                VpnPhase.OFF -> R.string.network_vpn_off
+                VpnPhase.NOT_SET_UP -> R.string.network_vpn_not_set_up
+                VpnPhase.FAILED -> R.string.network_vpn_failed
+            }), style = MaterialTheme.typography.bodySmall,
+                color = if (failed && vpn.used) NetworkProblemColor else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         when {
             vpn.phase == VpnPhase.UP -> TvActionButton(stringResource(R.string.network_vpn_disconnect), controls::disconnectVpn,
-                icon = Icons.Filled.VpnKey, modifier = Modifier.weight(1f).testTag("network-vpn-disconnect"), fillWidth = true)
+                modifier = Modifier.testTag("network-vpn-disconnect"))
             connect -> TvActionButton(stringResource(R.string.network_vpn_connect), controls::connectVpn,
-                icon = Icons.Filled.VpnKey, modifier = Modifier.weight(1f).testTag("network-vpn-connect"), fillWidth = true)
+                modifier = Modifier.testTag("network-vpn-connect"))
         }
-        if (settings) TvActionButton(stringResource(R.string.start_status_vpn_settings), onOpenVpnSettings,
-            icon = Icons.Filled.Settings, modifier = Modifier.weight(1f).testTag("network-vpn-settings"), fillWidth = true)
+        if (settings) {
+            val label = stringResource(R.string.start_status_vpn_settings)
+            TvActionButton("", onOpenVpnSettings, icon = Icons.Filled.Settings,
+                modifier = Modifier.testTag("network-vpn-settings").semantics { contentDescription = label })
+        }
     }
 }
 

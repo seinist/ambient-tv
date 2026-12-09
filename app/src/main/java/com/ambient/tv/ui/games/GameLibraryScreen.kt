@@ -325,12 +325,9 @@ fun GameLibraryScreen(
             if (!sectionReady) {
                 Text(stringResource(R.string.player_loading), style = MaterialTheme.typography.bodyMedium)
             } else if (state.folders.isEmpty()) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.game_library_empty),
-                        style = MaterialTheme.typography.bodyMedium)
-                    TvActionButton(stringResource(R.string.game_library_add_folder),
-                        { onOpenGameSettings("library") }, icon = Icons.Filled.CreateNewFolder)
-                }
+                com.ambient.tv.ui.common.BrowseStatusPanel(stringResource(R.string.game_library_empty),
+                    actionLabel = stringResource(R.string.game_library_add_folder), onAction = { onOpenGameSettings("library") },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp))
             } else if (games.isEmpty()) {
                 Text(if (state.busy) stringResource(R.string.player_loading)
                     else stringResource(R.string.game_library_no_results),

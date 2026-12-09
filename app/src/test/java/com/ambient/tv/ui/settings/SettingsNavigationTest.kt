@@ -11,7 +11,7 @@ class SettingsNavigationTest {
     @Test fun settingsAreasFollowTheRailOrderAndKeepEveryPage() {
         assertEquals(
             listOf(
-                SettingsArea.OVERVIEW, SettingsArea.START, SettingsArea.HOME, SettingsArea.SYSTEMS,
+                SettingsArea.OVERVIEW, SettingsArea.SYSTEMS, SettingsArea.START, SettingsArea.HOME,
                 SettingsArea.PLAYBACK, SettingsArea.CONTROLS, SettingsArea.APP,
             ),
             SettingsArea.entries,

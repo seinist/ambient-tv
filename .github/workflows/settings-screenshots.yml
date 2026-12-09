@@ -1,0 +1,130 @@
+name: Settings screenshots
+
+# Renders the real settings screens (TV and phone layout) on an Android emulator and keeps them as
+# an artifact, so the app can be compared with the design mockups picture by picture.
+on:
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: Comma separated settings pages to render after the overview
+        required: false
+        default: PLEX,JELLYFIN,TVHEADEND,YOUTUBE,PLAYBACK,SUBTITLES,NEXT_UP,AUDIO,IMAGE,APPEARANCE,GAMES
+  push:
+    branches: [ci/settings-screenshots, 'ui/settings-redesign-*']
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SKIP_MPV_NATIVE: "1"
+      PAGES: ${{ github.event.inputs.pages || 'PLEX,JELLYFIN,TVHEADEND,YOUTUBE,PLAYBACK,SUBTITLES,NEXT_UP,AUDIO,IMAGE,APPEARANCE,GAMES' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android platform, NDK and emulator
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+          if ! "$sdkmanager" "platforms;android-37.0" "ndk;30.0.16248370"; then
+            "$sdkmanager" --channel=3 "platforms;android-37.0" "ndk;30.0.16248370"
+          fi
+          "$sdkmanager" 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64' > /dev/null
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install source-build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake ninja-build
+      - name: Fetch LibretroDroid
+        run: bash scripts/fetch_libretrodroid.sh
+      - name: Build app and audit APKs (x86_64, not for distribution)
+        run: bash scripts/ci_gradle_rate_limit_retry.sh :app:assembleDebug :app:assembleDebugAndroidTest -x :app:verifyAppNativeMediaInputs -PAPK_ABI=x86_64 --no-daemon --stacktrace
+      - name: Render settings on the emulator
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          # Hosted runners expose KVM to root only until this rule is in place.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+          # avdmanager and the emulator must agree on where AVDs live.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          echo no | "$avdmanager" create avd -n shots -k 'system-images;android-35;google_apis;x86_64' --device pixel_5 --force
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          "$ANDROID_HOME/emulator/emulator" -avd shots -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          # A dead emulator must fail the step with its log, not wait for the timeout.
+          if ! timeout 240 adb wait-for-device; then echo "::error::emulator did not come up"; tail -80 emulator.log; exit 1; fi
+          booted=0
+          for i in $(seq 1 120); do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then booted=1; break; fi
+            sleep 3
+          done
+          if [[ $booted != 1 ]]; then echo "::error::emulator did not finish booting"; tail -80 emulator.log; exit 1; fi
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          app=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
+          test_apk=$(find app/build/outputs/apk/androidTest/debug -name '*.apk' | head -1)
+          adb install -r -g "$app"
+          adb install -r -g "$test_apk"
+          runner=$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\) .*/\1/p' | grep -m1 'com.ambient.tv')
+          package=$(adb shell pm list packages | tr -d '\r' | sed -n 's/^package://p' | grep -E '^com\.ambient\.tv(\.[a-z0-9.]+)?$' | grep -v '\.test$' | head -1)
+          echo "runner=$runner package=$package"
+          mkdir -p screens
+          render() {
+            local mode=$1 size=$2 density=$3
+            adb shell wm size "$size"
+            adb shell wm density "$density"
+            sleep 3
+            adb shell am instrument -w -e settingsScreens "$mode" -e pages "$PAGES" "$runner" | tee "screens/instrument-$mode.log"
+          }
+          # TV: 1920x1080 at 320 dpi (960x540 dp, like a television). Phone: portrait 1080x2400.
+          render tv 1920x1080 320
+          render phone 1080x2400 420
+          adb pull "/sdcard/Android/data/$package/files/settings-screens" screens/ || true
+          ls -la screens screens/settings-screens || true
+      - name: Publish the images to a branch
+        if: always()
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(screens/settings-screens/*.png)
+          if (( ${#files[@]} == 0 )); then echo "no images"; exit 0; fi
+          out=$(mktemp -d)
+          target="ci-screens/${GITHUB_REF_NAME//\//-}"
+          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          # The repository forbids force pushes: add a commit to the branch when it exists.
+          if git ls-remote --exit-code --heads "$remote" "$target" > /dev/null; then
+            git clone -q --depth 1 --branch "$target" "$remote" "$out"
+            find "$out" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          else
+            git init -q -b "$target" "$out"
+          fi
+          cp "${files[@]}" "$out/"
+          cp screens/instrument-*.log "$out/" 2>/dev/null || true
+          cd "$out"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Settings screens of ${GITHUB_SHA::9} (${GITHUB_REF_NAME})" || { echo "images unchanged"; exit 0; }
+          git push -q "$remote" "HEAD:refs/heads/$target"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: settings-screens
+          path: |
+            screens/
+            emulator.log
+          if-no-files-found: warn
+          retention-days: 14

@@ -292,12 +292,14 @@ fun PageHeader(
         DeviceActionRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = if (handheld) Alignment.CenterVertically else Alignment.Top) {
             // The title yields to the actions, so a long library or folder name ellipsizes instead of pushing them out.
-            Column(if (handheld) Modifier else Modifier.weight(1f).padding(end = 18.dp), verticalArrangement = Arrangement.spacedBy(3.dp), content = title)
-            // On handheld the actions never wrap among themselves: they sit beside the title or move as one block to the next line, right-aligned.
-            // Offline status sits beside the existing actions: no extra row, no focus target.
+            // The state of the page's source stands under its title, on every library alike.
             val offlineStatus = LocalPageOfflineStatus.current
+            Column(if (handheld) Modifier else Modifier.weight(1f).padding(end = 18.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                title()
+                offlineStatus?.let { OfflineStatusLabel(it) }
+            }
+            // On handheld the actions never wrap among themselves: they sit beside the title or move as one block to the next line, right-aligned.
             val actionsWithStatus: @Composable RowScope.() -> Unit = {
-                offlineStatus?.let { OfflineStatusLabel(it, Modifier.padding(end = 6.dp)) }
                 actions()
                 // Last header action, beside clock and weather: opens the network panel. On a phone
                 // with a clock row it lives there instead.

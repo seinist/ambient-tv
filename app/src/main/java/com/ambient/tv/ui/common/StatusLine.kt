@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.common
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -79,4 +80,19 @@ fun StatusLine(text: String, tone: StatusTone = StatusTone.INFO, modifier: Modif
 /** One surface for everything laid over the picture: next title, preset names, statistics cards. */
 object AppOverlayColors {
     val surface = Color(0xF216181B)
+}
+
+/** Corner radius of every passive overlay over a picture. */
+val PlayerOverlayRadius = 12.dp
+
+/**
+ * The one overlay surface over a running picture: next title, statistics, frame drops,
+ * performance OSD, preset name. Same colour, edge and rounding; callers own padding and size.
+ * [opacity] is the user's OSD opacity where one applies; [flush] joins cards into one block.
+ */
+fun Modifier.playerOverlaySurface(opacity: Float = 0.95f, flush: Boolean = false): Modifier {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(if (flush) 0.dp else PlayerOverlayRadius)
+    return this
+        .background(AppOverlayColors.surface.copy(alpha = opacity.coerceIn(0f, 1f)), shape)
+        .then(if (flush) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), shape))
 }

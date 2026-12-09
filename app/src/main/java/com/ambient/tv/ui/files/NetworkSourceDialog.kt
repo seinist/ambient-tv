@@ -121,6 +121,7 @@ internal fun NetworkSourceDialog(
         title = if (networkOnly) source.name + " · " + source.host else stringResource(R.string.files_network_source),
         fillHeight = true,
         widthFraction = if (networkOnly) null else com.ambient.tv.ui.common.stepDialogWidthFraction(),
+        maxHeightFraction = com.ambient.tv.ui.common.StepDialogHeightFraction,
         maxWidth = if (networkOnly) androidx.compose.ui.unit.Dp.Unspecified else com.ambient.tv.ui.common.StepDialogMaxWidth,
         contentPageKey = if (networkOnly) null else stepIndex,
         header = {
@@ -211,6 +212,18 @@ internal fun NetworkSourceDialog(
         else com.ambient.tv.ui.common.StepScaffold(sourceStepLabels(), stepIndex) {
             when (step) {
                 SourceStep.ADDRESS -> {
+                    // Three blocks, each under its label: the kind, what the search found, the address.
+                    com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.files_section_kind), firstInContent = true)
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        TvActionButton("SMB", { choose(FileKinds.SMB) }, selected = kind == FileKinds.SMB, enabled = !busy)
+                        TvActionButton("NFS", { choose(FileKinds.NFS) }, selected = kind == FileKinds.NFS, enabled = !busy)
+                        TvActionButton("WebDAV", { choose(FileKinds.WEBDAV, true) }, selected = kind == FileKinds.WEBDAV, enabled = !busy)
+                        TvActionButton("SFTP", { choose(FileKinds.SFTP) }, selected = kind == FileKinds.SFTP, enabled = !busy)
+                    }
+                    if (source.host.isBlank()) com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.files_section_found))
                     // Without Android 17's local-network permission NSD finds nothing: say so instead of searching forever.
                     if (source.host.isBlank() && !com.ambient.tv.util.LocalNetworkAccess.isGranted(context)) {
                         com.ambient.tv.ui.common.StatusLine(stringResource(R.string.local_network_missing), com.ambient.tv.ui.common.StatusTone.WARNING)
@@ -228,15 +241,7 @@ internal fun NetworkSourceDialog(
                             }, selected = host == nas.host && kind == nas.kind, enabled = !busy)
                         }
                     }
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        TvActionButton("SMB", { choose(FileKinds.SMB) }, selected = kind == FileKinds.SMB, enabled = !busy)
-                        TvActionButton("NFS", { choose(FileKinds.NFS) }, selected = kind == FileKinds.NFS, enabled = !busy)
-                        TvActionButton("WebDAV", { choose(FileKinds.WEBDAV, true) }, selected = kind == FileKinds.WEBDAV, enabled = !busy)
-                        TvActionButton("SFTP", { choose(FileKinds.SFTP) }, selected = kind == FileKinds.SFTP, enabled = !busy)
-                    }
+                    com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.files_section_address))
                     SourceField(R.string.files_source_name, name, { name = it }, !busy)
                     // Optional: a NAS share on a server the app already knows takes over its address,
                     // wake-up and VPN; typing an address or the LAN search above stay as they are.

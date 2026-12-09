@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.settings
 
+import com.ambient.tv.ui.common.describesSection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
@@ -123,7 +124,7 @@ private fun GamePerformanceProfile.hintRes(): Int = when (this) {
 @Composable
 internal fun GamesPlay(includeRumble: Boolean = true) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
-        SettingsHint(stringResource(R.string.games_settings_explanation))
+        com.ambient.tv.ui.common.SettingsPageIntro(stringResource(R.string.games_settings_explanation))
         val settings = GameSettings.state
         val profile = settings.performanceProfile
         SettingsSelect(
@@ -168,9 +169,9 @@ internal fun GamesRetroAchievements() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val settings = GameSettings.state
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
+    Column(Modifier.fillMaxWidth().describesSection(stringResource(R.string.games_ra_hint)), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
         SettingsSubheader(stringResource(R.string.games_ra))
-        SettingsHint(stringResource(R.string.games_ra_hint))
+        com.ambient.tv.ui.common.SettingsSectionIntro(stringResource(R.string.games_ra_hint))
         val signedIn = account
         if (signedIn == null) {
             TvTextField(user, { user = it }, stringResource(R.string.games_ra_user))
@@ -237,9 +238,9 @@ internal fun GamesBios(onOpenFiles: () -> Unit, selectedSystemId: String? = null
             },
         )
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
+    Column(Modifier.fillMaxWidth().describesSection(stringResource(R.string.games_bios_hint)), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
         SettingsSubheader(stringResource(R.string.games_bios))
-        SettingsHint(stringResource(R.string.games_bios_hint))
+        com.ambient.tv.ui.common.SettingsSectionIntro(stringResource(R.string.games_bios_hint))
         // Firmware comes from a folder: the file browser's "Take over game data" checks and copies it.
         SettingsNavigationRow(
             title = stringResource(R.string.games_bios_import),
@@ -334,7 +335,7 @@ internal fun GamesShaderPacks(onOpenFiles: () -> Unit) {
     )
     SettingsGroup(
         title = stringResource(R.string.games_shader_packs_title),
-        subtitle = stringResource(R.string.games_shader_packs_hint),
+        subtitle = stringResource(R.string.games_shader_packs_hint), explains = true,
         collapsible = true,
     ) {
         SettingsActionRow {
@@ -351,7 +352,7 @@ internal fun GamesShaderPacks(onOpenFiles: () -> Unit) {
                 local.content.version, local.content.digest.take(12), local.content.presetCount,
                 android.text.format.Formatter.formatFileSize(context, local.bytes),
                 java.text.DateFormat.getDateInstance().format(java.util.Date(local.installedAt))))
-        } else if (!loading) SettingsHint(stringResource(R.string.games_shader_packs_empty))
+        } else if (!loading) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.games_shader_packs_empty), com.ambient.tv.ui.common.StatusTone.INFO)
         if (offer != null) {
             SettingsHint(stringResource(R.string.games_shader_packs_remote_info, offer.version,
                 offer.revision?.digest?.take(12) ?: "–",
@@ -404,7 +405,7 @@ internal fun GamesShaderPacks(onOpenFiles: () -> Unit) {
                 onClick = { pendingRemoval = true },
             )
         }
-        status?.let { SettingsHint(it) }
+        status?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.INFO) }
     }
 }
 
@@ -559,12 +560,12 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
             onRemove = { build -> managing = null; removing = core to build },
         )
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
+    Column(Modifier.fillMaxWidth().describesSection(stringResource(R.string.games_cores_hint).takeIf { onlyCoreId == null }), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
         // The build is chosen per system (and per game); here it is only displayed and maintained.
         val source = system?.let { GameSettings.state.systemCoreSource(it) } ?: GameCoreSource.AUTO
         if (onlyCoreId == null) {
             SettingsSubheader(stringResource(R.string.games_cores))
-            SettingsHint(stringResource(R.string.games_cores_hint))
+            com.ambient.tv.ui.common.SettingsSectionIntro(stringResource(R.string.games_cores_hint))
             val strategy = GameSettings.state.coreStrategy
             SettingsSelect(
                 label = stringResource(R.string.games_core_strategy),
@@ -678,7 +679,7 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     }
                     if (pending.isNotEmpty()) com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.INFO, text = stringResource(R.string.games_core_status_update,
                         pending.map { coreBuildLabel(it) }.joinToString(", ")))
-                    else status?.let { SettingsHint(stringResource(it)) }
+                    else status?.let { com.ambient.tv.ui.common.StatusLine(stringResource(it), com.ambient.tv.ui.common.StatusTone.INFO) }
                     val abiFits = cores.abi?.let { core.supportedAbis.isEmpty() || it in core.supportedAbis } == true
                     if (activeSource == null) SettingsActionRow {
                         TvActionButton(
@@ -777,7 +778,7 @@ private fun coreBuildLabel(build: GameCoreSource): String = when {
 
 /** All builds of one core with their state; a selected build offers load/update, restore and remove. */
 @Composable
-private fun GamesCoreBuildsDialog(
+internal fun GamesCoreBuildsDialog(
     core: GameCore,
     version: Int,
     activePath: String?,
@@ -826,6 +827,8 @@ private fun GamesCoreBuildsDialog(
     com.ambient.tv.ui.common.AppDialog(
         title = if (current == null) core.name else core.name + " · " + coreBuildLabel(current),
         onDismiss = { if (selected != null) selected = null else onDismiss() },
+        // A list of builds with its explanation below: room for more than one and a half rows.
+        maxHeightFraction = com.ambient.tv.ui.common.StepDialogHeightFraction,
         footer = {
             TvActionButton(stringResource(R.string.back), onClick = { if (selected != null) selected = null else onDismiss() }, modifier = Modifier.dialogFooterStart())
         },
@@ -868,10 +871,10 @@ private fun GamesCoreBuildsDialog(
             val actions: @Composable (Modifier) -> Unit = { itemModifier ->
                 when {
                     current !in loaded && canFetch -> TvActionButton(stringResource(R.string.game_core_load),
-                        onClick = { selected = null; onLoad(current) }, enabled = !downloading, selected = true, modifier = itemModifier)
+                        onClick = { selected = null; onLoad(current) }, enabled = !downloading, prominent = true, modifier = itemModifier)
                     current == GameCoreSource.BUILDBOT || (signedOffered && updates[current] == true) -> TvActionButton(
                         stringResource(if (current == GameCoreSource.BUILDBOT) R.string.games_core_update else R.string.games_core_update_now),
-                        onClick = { selected = null; onLoad(current) }, enabled = !downloading, selected = true, modifier = itemModifier)
+                        onClick = { selected = null; onLoad(current) }, enabled = !downloading, prominent = true, modifier = itemModifier)
                 }
                 if (canRollback) TvActionButton(stringResource(R.string.games_core_rollback),
                     onClick = { selected = null; onRollback(current) }, enabled = !downloading, modifier = itemModifier)
@@ -957,10 +960,10 @@ internal fun GamesSystemFiles() {
             },
         )
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
+    Column(Modifier.fillMaxWidth().describesSection(stringResource(R.string.games_system_files_hint)), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
         SettingsSubheader(stringResource(R.string.games_system_files))
-        SettingsHint(stringResource(R.string.games_system_files_hint))
-        if (files.isEmpty()) SettingsHint(stringResource(R.string.games_system_files_none))
+        com.ambient.tv.ui.common.SettingsSectionIntro(stringResource(R.string.games_system_files_hint))
+        if (files.isEmpty()) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.games_system_files_none), com.ambient.tv.ui.common.StatusTone.INFO)
         else SettingsGroup(
             title = stringResource(R.string.games_system_files_count, files.size),
             subtitle = android.text.format.Formatter.formatShortFileSize(context, files.sumOf { it.size }),

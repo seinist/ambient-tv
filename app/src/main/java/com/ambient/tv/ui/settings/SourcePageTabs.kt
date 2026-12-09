@@ -18,6 +18,8 @@ internal enum class SourceTab(val titleRes: Int) {
     CONNECTION(R.string.settings_source_tab_connection),
     CONTENT(R.string.settings_source_tab_content),
     PLAYBACK(R.string.settings_source_tab_playback),
+    /** The switch that takes the source out of the app again. */
+    REMOVE(R.string.settings_source_tab_remove),
 }
 
 /**
@@ -70,22 +72,19 @@ internal fun LazyListScope.sourcePageTabs(
         entries.forEach { it.emit(delegate) }
         return
     }
-    val shown = selected?.takeIf { it in tabs } ?: tabs.first()
+    // Rows before the first section: the source's switch gets the last tab, the rest (its name)
+    // opens the first one. The tabs come first on the page, directly below its head.
+    val leading = entries.filter { it.tab == null }
+    val allTabs = if (leading.isEmpty()) tabs else tabs + SourceTab.REMOVE
+    val shown = selected?.takeIf { it in allTabs } ?: allTabs.first()
     index.setTabs(entries.filter { it.tab != null }.flatMap { entry -> entry.keys.map { it to entry.tab!! } }.toMap(), onSelect)
-    entries.filter { it.tab == null }.forEach { it.emit(delegate) }
-    delegate.item(key = "source-tabs") { SourceTabRow(tabs, shown, onSelect) }
+    delegate.item(key = "source-tabs") { SourceTabRow(allTabs, shown, onSelect) }
+    if (shown == SourceTab.REMOVE) leading.take(1).forEach { it.emit(delegate) }
+    if (shown == tabs.first()) leading.drop(1).forEach { it.emit(delegate) }
     entries.filter { it.tab == shown }.forEach { it.emit(delegate) }
 }
 
 @Composable
 private fun SourceTabRow(tabs: List<SourceTab>, selected: SourceTab, onSelect: (SourceTab) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        tabs.forEach { tab ->
-            com.ambient.tv.ui.common.TvActionButton(
-                text = stringResource(tab.titleRes),
-                onClick = { onSelect(tab) },
-                selected = tab == selected,
-            )
-        }
-    }
+    SettingsSegmentedTabs(tabs.map { stringResource(it.titleRes) }, tabs.indexOf(selected)) { onSelect(tabs[it]) }
 }

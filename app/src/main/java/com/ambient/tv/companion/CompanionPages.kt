@@ -133,7 +133,7 @@ internal fun CompanionPairingScreen(manager: CompanionManager) {
                     }
                 } else CompanionSearchStatus(state)
                 TvActionButton(stringResource(R.string.companion_pairing_next_scan), { scanStep = true },
-                    icon = Icons.Default.QrCodeScanner, selected = true, fillWidth = true)
+                    icon = Icons.Default.QrCodeScanner, prominent = true, fillWidth = true)
             }
             else -> {
                 Text(stringResource(R.string.companion_pairing_scan_title), style = MaterialTheme.typography.headlineSmall)
@@ -170,7 +170,7 @@ private fun PairingCompare(manager: CompanionManager, prompt: CompanionPrompt) {
             fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, textAlign = TextAlign.Center)
     }
     Text(stringResource(R.string.companion_confirm_body), style = MaterialTheme.typography.bodyMedium)
-    TvActionButton(stringResource(R.string.companion_codes_match), { manager.confirm(true) }, icon = Icons.Default.Check, selected = true, fillWidth = true)
+    TvActionButton(stringResource(R.string.companion_codes_match), { manager.confirm(true) }, icon = Icons.Default.Check, prominent = true, fillWidth = true)
     TvActionButton(stringResource(R.string.companion_cancel), { manager.confirm(false) }, fillWidth = true)
 }
 
@@ -183,7 +183,7 @@ private fun PairingDone(manager: CompanionManager, state: CompanionState) {
         Text(stringResource(R.string.companion_pairing_done_body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
     }
     TvActionButton(stringResource(R.string.companion_remote_control), { manager.closePairingFlow(); manager.showRemote() },
-        icon = Icons.Default.SettingsRemote, selected = true, fillWidth = true, enabled = state.online)
+        icon = Icons.Default.SettingsRemote, prominent = true, fillWidth = true, enabled = state.online)
     TvActionButton(stringResource(R.string.sync_title), { manager.showSettingsTransferTo(peer) }, icon = Icons.Default.Sync, fillWidth = true)
     TvActionButton(stringResource(R.string.companion_pairing_done), manager::closePairingFlow, fillWidth = true)
 }

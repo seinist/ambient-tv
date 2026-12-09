@@ -47,8 +47,8 @@ private fun GameControlsPlayers() {
     val devices = availability.devices
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
         SettingsSubheader(stringResource(R.string.game_controls_players))
-        if (devices.isNotEmpty()) SettingsHint(stringResource(R.string.game_controls_explanation))
-        if (devices.isEmpty()) SettingsHint(stringResource(R.string.game_controls_no_devices))
+        if (devices.isNotEmpty()) com.ambient.tv.ui.common.SettingsPageIntro(stringResource(R.string.game_controls_explanation))
+        if (devices.isEmpty()) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.game_controls_no_devices), com.ambient.tv.ui.common.StatusTone.INFO)
         val choices = listOf(RetroPorts.AUTO) + (0 until RetroPorts.COUNT) + RetroPorts.OFF
         devices.forEach { device -> key(device.descriptor) {
             val current = config.ports[device.descriptor] ?: RetroPorts.AUTO

@@ -39,4 +39,7 @@
     <string name="media_connect_action">Verbinden</string>
     <string name="media_plex_connected">Bei Plex angemeldet</string>
     <string name="media_plex_address_optional">Ohne Adresse findet die Anmeldung mit dem Plex-Konto deine Server.</string>
+    <string name="files_section_kind">Art</string>
+    <string name="files_section_found">Gefunden im Netzwerk</string>
+    <string name="files_section_address">Adresse</string>
 </resources>

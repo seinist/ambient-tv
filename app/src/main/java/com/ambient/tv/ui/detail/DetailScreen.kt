@@ -1480,7 +1480,7 @@ private fun PrimaryPlaybackActions(
         icon = Icons.Filled.PlayArrow,
         onClick = { if (current != null) openCurrent(current) else onPlay(item, optimalIndex, false) },
         enabled = current != null || item.mediaVersions.getOrNull(optimalIndex)?.streamUrl != null,
-        selected = true,
+        prominent = true,
         modifier = initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier,
     )
     if (current != null) com.ambient.tv.companion.CompanionChooseDeviceAction { onPlay(item, optimalIndex, false) }

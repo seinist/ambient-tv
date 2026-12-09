@@ -44,7 +44,7 @@ internal fun UiRenderResolutionSettings(selected: String, onSelected: (String) -
                 SettingsSelectOption(stringResource(label), selected = key == value, onClick = { onSelected(value) })
             },
         )
-        SettingsHint(stringResource(R.string.settings_ui_render_resolution_restart))
+        com.ambient.tv.ui.common.StatusLine(stringResource(R.string.settings_ui_render_resolution_restart), com.ambient.tv.ui.common.StatusTone.INFO)
         if (key != UiRenderResolutionPolicy.SYSTEM) {
             SettingsHint(stringResource(R.string.settings_ui_render_resolution_hdr_hint))
         }

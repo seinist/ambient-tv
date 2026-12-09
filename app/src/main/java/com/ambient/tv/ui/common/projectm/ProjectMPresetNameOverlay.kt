@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.common.projectm
 
+import com.ambient.tv.ui.common.playerOverlaySurface
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -53,11 +54,9 @@ internal fun ProjectMPresetNameOverlay(
         enter = fadeIn(tween(160)),
         exit = fadeOut(tween(180)),
     ) {
-        val shape = RoundedCornerShape(16.dp)
         Row(
             modifier = Modifier.widthIn(max = 480.dp)
-                .background(com.ambient.tv.ui.common.AppOverlayColors.surface.copy(alpha = 0.87f), shape)
-                .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+                .playerOverlaySurface(opacity = 0.87f)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,

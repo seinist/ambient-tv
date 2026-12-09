@@ -38,4 +38,30 @@ class SettingDescriptionStateTest {
         // Unknown or missing choice: everything stays visible.
         assertEquals(SettingsLevel.EXPERT, SettingsLevel.fromKey(null))
     }
+
+    @Test
+    fun `a nested section speaks first and hands back to the outer one`() {
+        val state = SettingDescriptionState()
+        val outer = Any()
+        val inner = Any()
+        state.showSection(outer, "outer")
+        state.showSection(inner, "inner")
+        assertEquals("inner", state.section)
+        state.clearSection(inner)
+        assertEquals("outer", state.section)
+        state.clearSection(outer)
+        assertEquals(null, state.section)
+    }
+
+    @Test
+    fun `a second page sentence leaving restores the first`() {
+        val state = SettingDescriptionState()
+        val page = Any()
+        val part = Any()
+        state.showIntro(page, "page")
+        state.showIntro(part, "part")
+        state.clearIntro(part)
+        assertEquals("page", state.intro)
+        assertEquals(true, state.used)
+    }
 }

@@ -65,7 +65,7 @@ internal fun ControllerStatus() {
     val model = GamepadInput.config.controllerModel(devices.firstOrNull())
     val config = GamepadInput.config
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
-        SettingsHint(stringResource(R.string.gamepad_settings_explanation))
+        com.ambient.tv.ui.common.SettingsPageIntro(stringResource(R.string.gamepad_settings_explanation))
         SettingsHint(
             if (devices.isEmpty()) stringResource(R.string.gamepad_none_connected)
             else stringResource(R.string.gamepad_connected, devices.joinToString(", ") { it.name })

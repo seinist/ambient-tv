@@ -2,6 +2,7 @@
 
 package com.ambient.tv.ui.common
 
+import androidx.compose.ui.layout.onSizeChanged
 import com.ambient.tv.ui.display.findUiRenderWindow
 
 import com.ambient.tv.ui.sound.navigationSoundInput
@@ -35,7 +36,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -124,6 +128,7 @@ fun AppDialog(
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     KeepPlayerPanelOpen()
+    var contentEmpty by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val renderedWindow = com.ambient.tv.ui.display.LocalUiRenderEnvironment.current.embedded
     val tokens = LocalUiTokens.current
@@ -248,7 +253,9 @@ fun AppDialog(
                 CompositionLocalProvider(LocalSettingDescription provides dialogDescription) { header() }
                 Spacer(Modifier.height(scaledTokens.itemGap))
                 if (content != null) {
-                    OverlayHairline()
+                    // A content slot that draws nothing (a state without rows) leaves head and foot with
+                    // one line between them, not two lines around an empty band.
+                    if (!contentEmpty) OverlayHairline()
                     // A focused row grows a little and draws its border; the list clips at this box. The
                     // clip reaches 8 dp into the card's side padding so the row's edges stay visible,
                     // and the same padding inside keeps every row's width and position. Lists inside
@@ -269,15 +276,20 @@ fun AppDialog(
                                 .focusRequester(scrollbarContentFocus).focusGroup()
                                 .padding(horizontal = listBleed)
                                 .padding(end = if (listOverflow) 16.dp else 0.dp)
-                                .padding(vertical = 12.dp)
+                                .padding(vertical = if (contentEmpty) 0.dp else 12.dp)
                                 .then(if (scrollable) Modifier.wrapVerticalScrollFocus(listScroll, actionsFocus = footerFocus).verticalScroll(listScroll) else Modifier),
-                            verticalArrangement = Arrangement.spacedBy(scaledTokens.compactGap),
                             content = {
                                 CompositionLocalProvider(
                                     LocalScrollListActionFocus provides footerFocus,
                                     LocalDialogButtonFocus provides contentButtons,
                                     LocalSettingDescription provides dialogDescription,
-                                ) { androidx.compose.runtime.key(contentPageKey) { content() } }
+                                ) {
+                                    Column(
+                                        Modifier.fillMaxWidth().then(if (fillHeight && !scrollable) Modifier.weight(1f) else Modifier)
+                                            .onSizeChanged { contentEmpty = it.height == 0 },
+                                        verticalArrangement = Arrangement.spacedBy(scaledTokens.compactGap),
+                                    ) { androidx.compose.runtime.key(contentPageKey) { content() } }
+                                }
                             },
                         )
                         if (scrollable) OverlayEdgeFades(listScroll.canScrollBackward, listScroll.canScrollForward)
