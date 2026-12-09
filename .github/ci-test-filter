@@ -1,0 +1,7 @@
+com.ambient.tv.ui.player.backend.Svp*
+com.ambient.tv.data.local.Svp*
+com.ambient.tv.data.local.SettingsPreferenceCoverageTest
+com.ambient.tv.data.local.VideoImage*
+com.ambient.tv.ui.player.PlayerVideoBadges*
+com.ambient.tv.ui.player.PlaybackRate*
+com.ambient.tv.ui.common.*

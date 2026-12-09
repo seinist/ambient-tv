@@ -65,14 +65,6 @@
     <string name="player_preparation_scan">Szenen werden erkannt</string>
     <string name="player_preparation_capture">Bilder werden gemessen</string>
     <string name="player_preparation_skip_hint">Play startet die Wiedergabe ohne Analyse</string>
-    <string name="svp_seamless">SVP-Start</string>
-    <string name="svp_seamless_on">Nahtlos</string>
-    <string name="svp_seamless_buffered">Nahtlos mit Puffer</string>
-    <string name="svp_seamless_off_hint">Aus: Das Video startet sofort mit Originalbildern und wechselt auf SVP, sobald es bereit ist.</string>
-    <string name="svp_seamless_on_hint">Nahtlos: Start und Spulen warten kurz, bis SVP liefert. Vorher läuft nichts ohne SVP.</string>
-    <string name="svp_seamless_buffered_hint">Nahtlos mit Puffer: wie Nahtlos; zusätzlich laufen SVP und der Decoder in eigenen Threads mit einem kleinen Vorrat fertiger Bilder. Experimentell.</string>
-    <string name="svp_seamless_warm">Im Hintergrund vorwärmen</string>
-    <string name="svp_seamless_warm_hint">Vorwärmen: Das Video startet sofort mit Originalbildern. SVP rechnet im Hintergrund mit und übernimmt ohne Pause, sobald es eingelaufen ist – auch nach dem Spulen.</string>
     <string name="svp_profile_modified">%1$s (geändert)</string>
     <string name="svp_profile_name">Profilname</string>
     <string name="svp_profile_confirm">Speichern</string>

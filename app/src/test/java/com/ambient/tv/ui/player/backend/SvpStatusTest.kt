@@ -42,17 +42,27 @@ class SvpStatusTest {
         assertEquals("25 → 50 fps", svpRates(25.0, 50.0))
     }
 
-    @Test fun badgeOnlyWhileInterpolating() {
+    @Test fun badgeWhileInterpolatingOrWarmingUp() {
         assertEquals("SVP 23.976 → 60", svpBadgeLabel(state()))
+        assertFalse(svpBadgeWarming(state()))
         assertEquals("SVP 25 → 50", svpBadgeLabel(state(decision = SvpDecision.Run(25.0, 50.0), backend = 2)))
         assertNull(svpBadgeLabel(null))
         assertNull(svpBadgeLabel(state(mode = "off")))
-        for (reason in SvpInactiveReason.entries) {
+        for (reason in SvpInactiveReason.entries - SvpInactiveReason.STARTING) {
             assertNull(reason.name, svpBadgeLabel(SvpState("balanced", reason = reason, sourceFps = 25.0, targetFps = 50.0)))
         }
-        // Transient timing gap and a filter that is not attached yet also hide the chip.
+        // A transient timing gap hides the chip.
         assertNull(svpBadgeLabel(state(runtime = SvpInactiveReason.TIMING)))
-        assertNull(svpBadgeLabel(state(inChain = false)))
+        // Warming up (filter being attached, or reporting its start): shown, pulsing.
+        assertEquals("SVP 23.976 → 60", svpBadgeLabel(state(inChain = false)))
+        assertTrue(svpBadgeWarming(state(inChain = false)))
+        assertTrue(svpBadgeWarming(state(runtime = SvpInactiveReason.STARTING)))
+        assertEquals("SVP 60", svpBadgeLabel(state(runtime = SvpInactiveReason.STARTING), compact = true))
+        // Without a planned run (no target rate) there is nothing to announce.
+        assertNull(svpBadgeLabel(SvpState("balanced", reason = SvpInactiveReason.STARTING)))
+        assertFalse(svpBadgeWarming(SvpState("balanced", reason = SvpInactiveReason.STARTING, targetFps = Double.NaN)))
+        // Load or format problems beat the start: no chip.
+        assertNull(svpBadgeLabel(state(overloaded = true, inChain = false)))
     }
 
     @Test fun badgeWithoutKnownRatesSaysSvp() {

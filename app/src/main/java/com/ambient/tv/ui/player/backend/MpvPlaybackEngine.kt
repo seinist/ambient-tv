@@ -822,9 +822,9 @@ internal class MpvPlaybackEngine(
         setOption("force-window", "no")
         setOption("idle", "yes")
         setOption("keep-open", "yes")
-        if (initialImageOptions.normalized().let { it.svpMode != "off" && it.svp.seamless in 2..3 } &&
+        if (initialImageOptions.normalized().svpMode != "off" &&
             MpvNativeFeatures.SVP_SEAMLESS in MpvNativeFeatures.current && svpAllowed(context)) {
-            // Seamless with reserve and warm-up: decoding gets its own thread so it runs beside SVP.
+            // SVP's warm-up start: decoding gets its own thread so it runs beside SVP.
             setOption("vd-queue-enable", "yes")
             setOption("vd-queue-max-samples", "6")
         }

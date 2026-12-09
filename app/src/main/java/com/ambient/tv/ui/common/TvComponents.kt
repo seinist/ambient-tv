@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.common
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -34,15 +35,32 @@ fun MetaBadge(
     text: String,
     modifier: Modifier = Modifier,
     emphasized: Boolean = false,
+    /** An emphasized badge for something still starting: text and border move between the accent and the plain badge colours. */
+    pulse: Boolean = false,
 ) {
     val shape = ArtworkBadgeShape
-    val foreground = if (emphasized) MaterialTheme.colorScheme.primary else Color.White
+    val accent = MaterialTheme.colorScheme.primary
+    // 0 = accent, 1 = plain. Reduced effects: the plain colours stand still.
+    val plain = when {
+        !emphasized || !pulse -> 0f
+        com.ambient.tv.ui.performance.LocalPerformanceProfile.current.reducedEffects -> 1f
+        else -> androidx.compose.animation.core.rememberInfiniteTransition(label = "metaBadgePulse").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(META_BADGE_PULSE_HALF_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "metaBadgePulse",
+        ).value
+    }
+    val foreground = if (emphasized) androidx.compose.ui.graphics.lerp(accent, Color.White, plain) else Color.White
     Box(
         modifier = modifier
             .artworkAccentSurface(
                 shape = shape,
-                accent = MaterialTheme.colorScheme.primary,
-                borderColor = if (emphasized) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f) else Color.Transparent,
+                accent = accent,
+                borderColor = if (emphasized) androidx.compose.ui.graphics.lerp(accent.copy(alpha = 0.85f), Color.Transparent, plain) else Color.Transparent,
                 emphasized = emphasized,
             )
             .padding(horizontal = 9.dp, vertical = 4.dp),
@@ -51,6 +69,9 @@ fun MetaBadge(
         Text(text = text, color = foreground, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), maxLines = 1, softWrap = false)
     }
 }
+
+/** Half a [MetaBadge] pulse (accent → plain); the full cycle takes twice as long. */
+private const val META_BADGE_PULSE_HALF_MS = 800
 
 /** Artwork-corner status icon using the same treatment as the "Watched" badge. */
 @Composable

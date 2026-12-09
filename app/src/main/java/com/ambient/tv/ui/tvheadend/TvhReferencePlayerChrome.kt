@@ -79,7 +79,7 @@ fun BoxScope.TvhReferencePlayerChrome(
     mediaBadges: List<String>,
     seekJumpMs: Long,
     /** Own slot: [mediaBadges] keeps only four extras, which would drop an SVP chip. */
-    svpBadge: String? = null,
+    svpState: com.ambient.tv.ui.player.backend.SvpState? = null,
     /** Own slot as well: "Passthrough", "DTS-HD 7.1 → DTS 5.1", "→ PCM". */
     audioBadge: String? = null,
     seekFocusRequester: FocusRequester,
@@ -308,7 +308,7 @@ fun BoxScope.TvhReferencePlayerChrome(
             if (source.isLive && recordingPlayback) MetaBadge(stringResource(R.string.live_recording_playback), emphasized = true)
             if (source.isLive && shifted) MetaBadge(stringResource(R.string.timeshift_behind, formatTvhChromeDuration(behindMs)), emphasized = true)
             else if (source.isLive && !recordingPlayback) MetaBadge(stringResource(R.string.tvh_live).uppercase(), emphasized = true)
-            com.ambient.tv.ui.player.PlayerStreamBadges(mediaBadges, hasVideo = onOpenVisualizer == null, svpLabel = svpBadge)
+            com.ambient.tv.ui.player.PlayerStreamBadges(mediaBadges, hasVideo = onOpenVisualizer == null, svp = svpState)
             audioBadge?.let { MetaBadge(it) }
         }
 
@@ -454,7 +454,7 @@ internal fun liveOsdHandover(
         loading = true,
         paused = false,
         mediaBadges = emptyList(),
-        svpBadge = null,
+        svpState = null,
         audioBadge = null,
         message = null,
     )
@@ -476,8 +476,8 @@ internal data class LiveOsdModel(
     val backendLabel: String,
     val mediaBadges: List<String>,
     val seekJumpMs: Long,
-    /** "SVP 25 → 50" while SVP interpolates; shown outside [mediaBadges]. */
-    val svpBadge: String? = null,
+    /** SVP chip ("SVP 25 → 50", pulsing while it warms up); shown outside [mediaBadges]. */
+    val svpState: com.ambient.tv.ui.player.backend.SvpState? = null,
     /** Audio output/conversion chip; shown outside [mediaBadges]. */
     val audioBadge: String? = null,
     val onTogglePlayback: () -> Unit,
@@ -538,7 +538,7 @@ internal data class LiveOsdModel(
                 backendLabel = backendLabel,
                 mediaBadges = mediaBadges,
                 seekJumpMs = seekJumpMs,
-                svpBadge = svpBadge,
+                svpState = svpState,
                 audioBadge = audioBadge,
                 seekFocusRequester = seekFocusRequester,
                 playFocusRequester = playFocusRequester,
