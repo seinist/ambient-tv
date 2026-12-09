@@ -314,7 +314,7 @@ fun TvheadendScreen(
         ) {
         // Saved programme data: "TVHeadend · Offline" beside the header actions, Reload reconnects.
         val liveOfflineStatus = com.ambient.tv.ui.home.offlineSourcesStatus(
-            if (state.showSavedSourceStatus() && state.dashboard != null) listOf(state.source.name) else emptyList(),
+            if (state.showSavedSourceStatus() && state.dashboard != null) listOf(state.source.system) else emptyList(),
         )
         androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalPageOfflineStatus provides liveOfflineStatus) {
             TvheadendHeader(
@@ -352,11 +352,12 @@ fun TvheadendScreen(
             state.awaitingInitialContent() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 androidx.compose.material3.CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
-            state.emptyContentUnconfirmed() -> com.ambient.tv.ui.common.BrowseStatusPanel(
+            state.emptyContentUnconfirmed() -> com.ambient.tv.ui.common.OfflineBrowsePanel(
+                systems = listOf(state.source.system),
                 title = stringResource(if (state.dashboard == null) R.string.offline_browse_no_cache_title else R.string.offline_browse_section_unavailable),
                 body = stringResource(if (state.dashboard == null) R.string.offline_browse_no_cache_body else R.string.offline_browse_section_unavailable_body),
                 actionLabel = stringResource(R.string.home_retry), onAction = viewModel::retryConnection,
-                kind = com.ambient.tv.ui.common.BrowseStatusKind.INFO, modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize(),
             )
             state.emptyContentHasError() -> OperationFeedbackContent(
                 feedback = state.error!!,

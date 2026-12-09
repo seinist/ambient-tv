@@ -296,7 +296,9 @@ fun DlnaBrowserScreen(onPlay: (String) -> Unit, onManage: () -> Unit, onBack: ()
     // like every other server-based source; its server's other services share the state.
     val hostOffline = com.ambient.tv.ui.home.rememberHostOffline(state.server?.id?.let { "dlna:$it" })
     val savedOffline = hostOffline && nodes.isNotEmpty()
-    val dlnaOfflineStatus = if (savedOffline) state.server?.let { com.ambient.tv.ui.common.offlineTitle(it.name) } else null
+    val dlnaOfflineStatus = if (savedOffline) state.server?.let {
+        com.ambient.tv.ui.common.pageSourceStatus(it.name, listOf("dlna:${it.id}"))
+    } else null
     Box(Modifier.fillMaxSize()) {
         val focusChain = com.ambient.tv.ui.common.rememberPageFocusChain()
         Column(Modifier.fillMaxSize().focusProperties { onEnter = { if (showOptions) cancelFocusChange() } }.focusGroup().padding(start = screenGutter(), end = screenGutter(), bottom = screenGutter(), top = com.ambient.tv.ui.common.pageHeaderTop(screenGutter())), verticalArrangement = Arrangement.spacedBy(12.dp)) {

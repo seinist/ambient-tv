@@ -301,11 +301,11 @@ fun FilteredBrowseScreen(
                             enabled = !showOptions,
                         )
                         if (value.items.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            if (contentUnconfirmed) com.ambient.tv.ui.common.BrowseStatusPanel(
+                            if (contentUnconfirmed) com.ambient.tv.ui.common.OfflineBrowsePanel(
+                                systems = listOf(source),
                                 title = stringResource(R.string.offline_browse_section_unavailable),
                                 body = stringResource(R.string.offline_browse_section_unavailable_body),
                                 actionLabel = stringResource(R.string.home_retry), onAction = retrySource,
-                                kind = com.ambient.tv.ui.common.BrowseStatusKind.INFO,
                             ) else com.ambient.tv.ui.common.BrowseStatusPanel(stringResource(R.string.library_empty_title), stringResource(R.string.library_empty_body))
                         } else Box(Modifier.fillMaxSize()
                             .then(playbackFocus.modifier)

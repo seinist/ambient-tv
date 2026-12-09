@@ -177,7 +177,9 @@ fun FilesScreen(onPlay: (String, Boolean) -> Unit, onBack: () -> Unit, contentAc
     val openNetworkSource = state.sources.firstOrNull { it.id == sourceId }?.takeIf { it.kind != "local" }
     val hostOffline = com.ambient.tv.ui.home.rememberHostOffline(openNetworkSource?.let { "files:${it.id}" })
     val savedOffline = hostOffline && ids.isNotEmpty()
-    val filesOfflineStatus = if (savedOffline) openNetworkSource?.let { com.ambient.tv.ui.common.offlineTitle(it.name) } else null
+    val filesOfflineStatus = if (savedOffline) openNetworkSource?.let {
+        com.ambient.tv.ui.common.pageSourceStatus(it.name, listOf("files:${it.id}"))
+    } else null
     Column(Modifier.fillMaxSize().padding(start = screenGutter(), end = screenGutter(), bottom = screenGutter(), top = com.ambient.tv.ui.common.pageHeaderTop(screenGutter())), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalPageOfflineStatus provides filesOfflineStatus) {
         PageHeader(focusChain = focusChain, actions = {
