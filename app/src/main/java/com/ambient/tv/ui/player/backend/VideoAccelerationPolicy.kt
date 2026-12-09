@@ -245,9 +245,10 @@ internal fun mpvSvpGpuBudget(options: MpvImageOptions, halfRoute: Boolean): MpvI
 internal fun mpvZeroCopyInteropFailed(plan: MpvAccelerationPlan, hwdecCurrent: String?): Boolean =
     (plan.zeroCopy && plan.output == "gpu" || plan.residentInterop && plan.vulkan) && hwdecCurrent?.trim() == "mediacodec-copy"
 
-/** Effective decoder path for stats: zero-copy, copy-back, Vulkan or software. */
+/** Effective decoder path for stats: zero-copy, copy-back, Vulkan or software. Blank: not settled yet. */
 internal fun mpvDecoderPathLabel(hwdecCurrent: String?): String = when (hwdecCurrent?.trim()) {
-    null, "", "no" -> "Software"
+    null, "" -> "–"
+    "no" -> "Software"
     "mediacodec" -> "MediaCodec (zero-copy)"
     "mediacodec-copy" -> "MediaCodec (copy-back)"
     "vulkan" -> "Vulkan Video (zero-copy)"
@@ -520,4 +521,58 @@ internal fun mpvVoPassSummary(voPasses: String?, top: Int = 4): String? {
     val ms = { ns: Long -> "%.2f".format(java.util.Locale.ROOT, ns / 1e6) }
     return "total=${ms(passes.sumOf { it.second })}ms passes=${passes.size} top=" +
         passes.sortedByDescending { it.second }.take(top).joinToString(";") { (desc, ns) -> "${desc.take(40)}:${ms(ns)}" }
+}
+
+/** Video formats MPV hands to MediaCodec ("hwdec-codecs"); FFmpeg has no MediaCodec decoder for others. */
+internal val MPV_MEDIACODEC_FORMATS = listOf("h264", "hevc", "mpeg4", "mpeg2video", "vp8", "vp9", "av1")
+
+/**
+ * Consecutive frames a hardware decoder may fail before mpv tries its next decoding method
+ * (zero-copy → copy-back → CPU). mpv's default of 3 let a few damaged packets at a stream start
+ * end on the CPU for the rest of the file.
+ */
+internal const val MPV_HWDEC_SOFTWARE_FALLBACK_FRAMES = "12"
+
+internal enum class MpvHardwareRouteAction { NONE, REOPEN_HARDWARE, COPY_BACK }
+
+/**
+ * The CPU decoder is the last resort: a planned hardware route that ended on hwdec=no for a
+ * format MediaCodec decodes is reopened once on hardware; only a second failure keeps the CPU.
+ * A format whose zero-copy route froze the player before ([hangFormats]) moves to copy-back
+ * (still MediaCodec) as soon as it runs zero-copy on vo=gpu. Explicit CPU choices (setting,
+ * Dolby Vision without a hardware decoder, SHIELD broadcasts) plan "software" and stay untouched.
+ */
+internal fun mpvHardwareRouteAction(
+    plannedDecoder: String,
+    gpuOutput: Boolean,
+    vo: String,
+    hwdecCurrent: String?,
+    videoFormat: String?,
+    hangFormats: Set<String>,
+    cpuFallbackRetried: Boolean,
+    zeroCopyRetried: Boolean,
+    dynamicHdrRoute: Boolean = false,
+): MpvHardwareRouteAction {
+    val current = hwdecCurrent?.trim().orEmpty()
+    val format = videoFormat?.trim()?.lowercase().orEmpty()
+    if (!gpuOutput || current.isEmpty() || format.isEmpty()) return MpvHardwareRouteAction.NONE
+    // Dynamic HDR routes have their own decoder watchdog (checkZeroCopy) and fallback order.
+    if (current == "no" && plannedDecoder != "software" && format in MPV_MEDIACODEC_FORMATS && !cpuFallbackRetried &&
+        !dynamicHdrRoute)
+        return MpvHardwareRouteAction.REOPEN_HARDWARE
+    if (vo == "gpu" && current == "mediacodec" && format in hangFormats && !zeroCopyRetried)
+        return MpvHardwareRouteAction.COPY_BACK
+    return MpvHardwareRouteAction.NONE
+}
+
+/** The video format whose zero-copy route is running now, for the hang guard; null otherwise. */
+internal fun mpvZeroCopyHangKey(vo: String, hwdecCurrent: String?, videoFormat: String?): String? =
+    videoFormat?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && vo == "gpu" && hwdecCurrent?.trim() == "mediacodec" }
+
+/** Adds [format] to the frozen zero-copy formats; false if it was already there. */
+internal fun recordMpvZeroCopyHang(preferences: com.ambient.tv.data.local.AppPreferences, format: String): Boolean {
+    val current = preferences.mpvZeroCopyHangFormats
+    if (format in current) return false
+    preferences.mpvZeroCopyHangFormats = current + format
+    return true
 }

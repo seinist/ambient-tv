@@ -1,0 +1,6 @@
+com.ambient.tv.ui.player.backend.Mpv*
+com.ambient.tv.ui.player.backend.VideoAccelerationPolicyTest
+com.ambient.tv.ui.player.backend.ZeroCopy*
+com.ambient.tv.ui.player.backend.GpuFramedropWashoutPolicyTest
+com.ambient.tv.data.local.SettingsPreferenceCoverageTest
+com.ambient.tv.data.local.AppPreferencesStorageContractTest

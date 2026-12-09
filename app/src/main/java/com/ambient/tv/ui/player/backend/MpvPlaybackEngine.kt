@@ -218,6 +218,16 @@ internal class MpvPlaybackEngine(
         preferDeinterlacePlanes = broadcastSource)
     /** One copy-back reopen per engine after zero-copy failed at runtime. */
     private var zeroCopyRetried = false
+    /** Formats whose zero-copy route froze the player before ([AppPreferences.mpvZeroCopyHangFormats]). */
+    private val zeroCopyHangFormats = videoImagePreferences(context).mpvZeroCopyHangFormats
+    /** The CPU decoder took over a hardware plan and this engine reopened on hardware once. */
+    private var cpuFallbackRetried = false
+    /**
+     * Video format while its zero-copy route runs on vo=gpu ([mpvZeroCopyHangKey]). Read by the
+     * controller's watchdog on the main thread without a native call: a frozen player cannot answer.
+     */
+    @Volatile var zeroCopyHangKey: String? = null
+        private set
     /** The half-size SVP interop was configured: the GPU is too slow for SVP plus VO shaders. */
     private var svpHalfRoute = false
     private var zeroCopyFrameCheckSinceNs = 0L
@@ -807,7 +817,10 @@ internal class MpvPlaybackEngine(
             setOption("target-trc", sdrCurveTransfer().also { appliedSdrCurve = it })
             setOption("target-peak", "100")
         }
-        setOption("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+        setOption("hwdec-codecs", MPV_MEDIACODEC_FORMATS.joinToString(","))
+        // The CPU decoder is the last resort: a few damaged packets must not leave hardware decoding.
+        if (MpvNativeBridge.nativeSetOptionString(handle, "hwdec-software-fallback", MPV_HWDEC_SOFTWARE_FALLBACK_FRAMES) < 0)
+            setOption("vd-lavc-software-fallback", MPV_HWDEC_SOFTWARE_FALLBACK_FRAMES)
         setOption("force-window", "no")
         setOption("idle", "yes")
         setOption("keep-open", "yes")
@@ -3784,6 +3797,7 @@ internal class MpvPlaybackEngine(
                         }
                     } else missingHardwareVideoSinceNs = 0L
                     if (checkDroppedAudio()) return
+                    if (fileReady && !audioOnly && acceleration.gpu && checkHardwareRoute()) return
                     if (fileReady && (acceleration.zeroCopy || acceleration.residentInterop) && checkZeroCopy()) return
                     if (fileReady && acceleration.decoder == "vulkan") {
                         getPropertyString("hwdec-current")?.takeIf { !it.startsWith("vulkan") && it.isNotBlank() }?.let {
@@ -4054,6 +4068,34 @@ internal class MpvPlaybackEngine(
         else command("loadfile", playbackUrlForOpen(), "replace", "-1", "start=${com.ambient.tv.ui.player.rendererReopenPositionMs(false, resumePositionMs) / 1000.0}")
         awaitingPlaybackStart = true
         svpRestartMarks.requested("start")
+    }
+
+    /**
+     * Hardware first, CPU last ([mpvHardwareRouteAction]): reopen once on hardware when mpv fell
+     * back to the CPU for a MediaCodec format, and leave a zero-copy route that froze the player
+     * before for copy-back. Also keeps [zeroCopyHangKey] current for the controller's watchdog.
+     */
+    private fun checkHardwareRoute(): Boolean {
+        val current = getPropertyString("hwdec-current")
+        val format = getPropertyString("video-format")
+        zeroCopyHangKey = mpvZeroCopyHangKey(configuredVo, current, format)
+        when (mpvHardwareRouteAction(acceleration.decoder, acceleration.gpu, configuredVo, current, format,
+            zeroCopyHangFormats, cpuFallbackRetried, zeroCopyRetried,
+            dynamicHdrRoute = acceleration.residentDynamicHdr || acceleration.preserveDynamicMetadata)) {
+            MpvHardwareRouteAction.NONE -> return false
+            MpvHardwareRouteAction.REOPEN_HARDWARE -> {
+                cpuFallbackRetried = true
+                Timber.w("%s MPV fell back to the CPU decoder for %s (planned %s, hwdec=%s); reopening on hardware once",
+                    HDR_AUDIT_TAG, format, acceleration.decoder, acceleration.hwdec)
+                failZeroCopy("cpu_fallback", remember = false)
+            }
+            MpvHardwareRouteAction.COPY_BACK -> {
+                Timber.w("%s MPV zero-copy froze the player for %s before; copy-back for this playback", HDR_AUDIT_TAG, format)
+                zeroCopyHangKey = null
+                failZeroCopy("zero_copy_hang_before", remember = false)
+            }
+        }
+        return true
     }
 
     /**

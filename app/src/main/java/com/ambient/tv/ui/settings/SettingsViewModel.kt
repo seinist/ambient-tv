@@ -2362,11 +2362,12 @@ class SettingsViewModel @Inject constructor(
     fun onMpvSdrCurveChanged(value: String) = _uiState.update { it.copy(mpvSdrCurveKey = value) }
     /** A runtime lock, not a draft setting: cleared at once so the next playback tries zero-copy. */
     fun mpvZeroCopyLocked(): Boolean = appPreferences.mpvZeroCopyFailed || appPreferences.mpvRawPlanesFailed || appPreferences.mpvHdrPlanesFailed ||
-        com.ambient.tv.ui.player.backend.mpvZeroCopyFailures.any()
+        appPreferences.mpvZeroCopyHangFormats.isNotEmpty() || com.ambient.tv.ui.player.backend.mpvZeroCopyFailures.any()
     fun resetMpvZeroCopyLock() {
         appPreferences.mpvZeroCopyFailed = false
         appPreferences.mpvRawPlanesFailed = false
         appPreferences.mpvHdrPlanesFailed = false
+        appPreferences.mpvZeroCopyHangFormats = emptySet()
         com.ambient.tv.ui.player.backend.mpvZeroCopyFailures.clear()
     }
     fun onAllowThreeTwoPulldownChanged(value: Boolean) = _uiState.update { it.copy(allowThreeTwoPulldown = value) }

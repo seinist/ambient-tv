@@ -118,6 +118,8 @@ class MpvPlaybackController(
         private set
     /** The owner began building the engine: from here on the watchdog counts. */
     @Volatile private var ownerStarted = false
+    /** [MpvPlaybackEngine.zeroCopyHangKey] as of the last sample; the watchdog never asks the engine. */
+    @Volatile private var zeroCopyHangKey: String? = null
     /** The owner's current step, named in the log when the stall dialog appears. */
     private val ownerStep = MpvOwnerStep()
     /** Until the first picture (or loaded audio) the watchdog allows [MPV_OPENING_UNRESPONSIVE_MS]. */
@@ -152,6 +154,12 @@ class MpvPlaybackController(
                 // Heavy picture processing that stalls the player is reset for every later
                 // start now, even if this player still closes cleanly afterwards.
                 com.ambient.tv.ui.player.PlaybackProcessingGuard.onPlayerStalled(context, "mpv")
+                // A freeze while the zero-copy route plays: later starts of this format use
+                // copy-back (still hardware). Opening stalls can be the network, not the route.
+                if (!openingPhase) zeroCopyHangKey?.let { format ->
+                    if (recordMpvZeroCopyHang(com.ambient.tv.ui.player.videoImagePreferences(context), format))
+                        Timber.w("MPV froze on zero-copy %s; later starts of %s use copy-back", format, format)
+                }
             }
             backendUnresponsive = stalled
             val fast = openingPhase || playIntent || pendingSeek.isPending || stalled ||
@@ -250,6 +258,7 @@ class MpvPlaybackController(
     private fun sample() {
         val player = engine ?: return
         if (released) return
+        zeroCopyHangKey = player.zeroCopyHangKey
         val now = SystemClock.elapsedRealtime()
         val status = player.status()
         // A reopen (surface change, audio fallback, ended file) loads the stream again: the same
