@@ -3,6 +3,9 @@ package com.ambient.tv.ui.settings
 import android.app.Instrumentation
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
@@ -184,6 +187,26 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
             }
             shot("phone-remote")
         }
+        // 13: manage the menu.
+        show(activity, handheld) {
+            com.ambient.tv.ui.navigation.MenuOrderDialog(
+                systems = listOf(
+                    com.ambient.tv.ui.navigation.MenuOrderItem("plex", "Plex", androidx.compose.material.icons.Icons.Filled.Movie, com.ambient.tv.ui.common.MediaSystem.PLEX),
+                    com.ambient.tv.ui.navigation.MenuOrderItem("tvheadend", "Live TV", androidx.compose.material.icons.Icons.Filled.LiveTv, com.ambient.tv.ui.common.MediaSystem.TVHEADEND),
+                    com.ambient.tv.ui.navigation.MenuOrderItem("radio", "Radio", androidx.compose.material.icons.Icons.Filled.Radio, com.ambient.tv.ui.common.MediaSystem.RADIO, hidden = true),
+                ),
+                onApplyOrder = {}, onRename = { _, _ -> }, onDismiss = {},
+            )
+        }
+        shot("$mode-dialog-menu")
+        // 12: a game's options (wake phase needs no game record).
+        show(activity, handheld) {
+            com.ambient.tv.ui.navigation.GameSelectionDialog(
+                com.ambient.tv.ui.navigation.GameSelectionUiState(com.ambient.tv.ui.navigation.GameSelectionPhase.WAKE, sourceName = "Wohnzimmer-NAS"),
+                onDismiss = {}, onPlay = {}, onWake = {}, onDetails = {},
+            )
+        }
+        shot("$mode-dialog-game")
         // 9: transfer data in steps.
         show(activity, handheld) {
             val vm = androidx.lifecycle.viewmodel.compose.viewModel<com.ambient.tv.companion.CompanionViewModel>(activity)
