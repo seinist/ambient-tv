@@ -1934,10 +1934,59 @@ def remaining_compatibility_patch(core, relative, old):
                              "static void AudioUpmix("))))
 
 
+BEETLE_GPU_SOURCE = "mednafen/psx/gpu.c"
+BEETLE_RASTER_HEADER = "mednafen/psx/gpu_raster.h"
+BEETLE_RASTER_INCLUDE = '#include "gpu_raster.h"\n'
+
+
+def beetle_split_raster_patches(patches):
+    for relative, old, new in patches:
+        if relative != BEETLE_GPU_SOURCE:
+            yield relative, old, new
+        elif old.startswith("static void Command_FBCopy("):
+            # The overlay translation unit must use texel_fetch/texel_put
+            # to keep its private plane and tile ownership consistent.
+            new = "#ifndef GPU_OVERLAY\n" + new.replace(
+                "static void Command_FBCopy(", "#endif\n\nstatic void Command_FBCopy("
+            ).replace(
+                "            if (g->upscale_shift == 0)",
+                "#ifndef GPU_OVERLAY\n            if (g->upscale_factor == 1)",
+            ).replace(
+                "               continue;\n            }\n\n            for(chunk_x",
+                "               continue;\n            }\n#endif\n\n            for(chunk_x",
+            )
+            yield BEETLE_RASTER_HEADER, old, new
+    # Upstream now handles arbitrary scale factors and provides SIMD RGB555
+    # conversion. Keep its scanout and carry forward the RGB24 clipping fixes.
+    yield BEETLE_GPU_SOURCE, """         for (i = 0; i < upscale; i++)
+            dest[x + i] = color;""", """         for (i = 0; i < (int)upscale && x + i < dx_end; i++)
+            dest[x + i] = color;"""
+    yield BEETLE_GPU_SOURCE, """      ReorderRGB_Var(RED_SHIFT, GREEN_SHIFT, BLUE_SHIFT, rgb24, src,
+            row, a - x0, b - x0, fb_x, up);""", """      const unsigned phase = rgb24 ? (unsigned)skip % up : 0;
+      if (phase)
+      {
+         const int32_t first = MIN(b - a, (int32_t)(up - phase));
+         ReorderRGB_Var(RED_SHIFT, GREEN_SHIFT, BLUE_SHIFT, true, src,
+               row, a - x0, a - x0 + first, fb_x, up);
+         a += first;
+         fb_x = (fb_x + 3 * (int32_t)up) % row_bytes;
+      }
+      if (b > a)
+         ReorderRGB_Var(RED_SHIFT, GREEN_SHIFT, BLUE_SHIFT, rgb24, src,
+               row, a - x0, b - x0, fb_x, up);"""
+
+
 def prepare_remaining(root, core, replace_once, compatibility_only=False):
+    patches = PATCHES[core]
+    split_beetle_raster = core == "mednafen_psx_hw" and (
+        BEETLE_RASTER_INCLUDE in (root / BEETLE_GPU_SOURCE).read_text(encoding="utf-8")
+    )
+    if split_beetle_raster:
+        patches = beetle_split_raster_patches(patches)
     pending = {}
-    for relative, old, new in PATCHES[core]:
-        if compatibility_only and not remaining_compatibility_patch(core, relative, old):
+    for relative, old, new in patches:
+        beetle_scanout = split_beetle_raster and relative == BEETLE_GPU_SOURCE
+        if compatibility_only and not beetle_scanout and not remaining_compatibility_patch(core, relative, old):
             continue
         path = root / relative
         source = pending[path] if path in pending else path.read_bytes().decode("utf-8")

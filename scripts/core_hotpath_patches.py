@@ -637,6 +637,22 @@ FIXED_RETRO_NEW = """bool retro_serialize(void *data, size_t size)
    return AmbientSaveFixed(data, (uint32_t)size);
 }"""
 
+VB_FIXED_RETRO_OLD = """bool retro_serialize(void *data, size_t size)
+{
+   StateMem st;
+
+   st.data           = (uint8_t*)data;
+   st.loc            = 0;
+   st.len            = 0;
+   st.malloced       = size;
+   st.fixed          = 1;
+
+   if (!MDFNSS_SaveSM(&st, 0, 0, NULL, NULL, NULL))
+      return false;
+
+   return st.len <= size;
+}"""
+
 
 WSWAN_ROTATE_OLD = "#define ROTATE_PIXEL_BUF(typename_t, src, width, height, dst)                            \\\n   {                                                                                     \\\n      typename_t *in_ptr  = (typename_t*)src;                                            \\\n      typename_t *out_ptr = (typename_t*)dst;                                            \\\n      size_t x, y;                                                                       \\\n      for (x = 0; x < width; x++)                                                        \\\n         for (y = 0; y < height; y++)                                                    \\\n            *(out_ptr + y + (((width - 1) - x) * height)) = *(in_ptr + x + (y * width)); \\\n   }"
 WSWAN_ROTATE_NEW = "/* Rotate into the existing portrait buffer, four adjacent source pixels\n * from four rows at a time. No additional frame buffer or format conversion. */\n#if defined(__ARM_NEON) || defined(__ARM_NEON__)\n#include <arm_neon.h>\n#define AMBIENT_WSWAN_NEON 1\n#endif\n\n#ifdef AMBIENT_WSWAN_NEON\nstatic inline void ambient_ws_rotate4_u16(const uint16_t *src, uint16_t *dst,\n      size_t sw, size_t dh)\n{\n   const uint16x4x2_t a = vtrn_u16(vld1_u16(src), vld1_u16(src + sw));\n   const uint16x4x2_t b = vtrn_u16(vld1_u16(src + 2 * sw), vld1_u16(src + 3 * sw));\n   const uint32x2x2_t c = vtrn_u32(vreinterpret_u32_u16(a.val[0]), vreinterpret_u32_u16(b.val[0]));\n   const uint32x2x2_t d = vtrn_u32(vreinterpret_u32_u16(a.val[1]), vreinterpret_u32_u16(b.val[1]));\n   vst1_u16(dst, vreinterpret_u16_u32(c.val[0]));\n   vst1_u16(dst - dh, vreinterpret_u16_u32(d.val[0]));\n   vst1_u16(dst - 2 * dh, vreinterpret_u16_u32(c.val[1]));\n   vst1_u16(dst - 3 * dh, vreinterpret_u16_u32(d.val[1]));\n\n}\n\nstatic inline void ambient_ws_rotate4_u32(const uint32_t *src, uint32_t *dst,\n      size_t sw, size_t dh)\n{\n   const uint32x4x2_t a = vtrnq_u32(vld1q_u32(src), vld1q_u32(src + sw));\n   const uint32x4x2_t b = vtrnq_u32(vld1q_u32(src + 2 * sw), vld1q_u32(src + 3 * sw));\n   vst1q_u32(dst, vcombine_u32(vget_low_u32(a.val[0]), vget_low_u32(b.val[0])));\n   vst1q_u32(dst - dh, vcombine_u32(vget_low_u32(a.val[1]), vget_low_u32(b.val[1])));\n   vst1q_u32(dst - 2 * dh, vcombine_u32(vget_high_u32(a.val[0]), vget_high_u32(b.val[0])));\n   vst1q_u32(dst - 3 * dh, vcombine_u32(vget_high_u32(a.val[1]), vget_high_u32(b.val[1])));\n\n}\n\n#define AMBIENT_WS_ROTATE_DEFINE(type, name, tile) \\\nstatic void name(const type *src, size_t width, size_t height, type *dst) \\\n{ \\\n   size_t x, y = 0, dy; \\\n   for (; height - y >= 4; y += 4) \\\n   { \\\n      for (x = 0; width - x >= 4; x += 4) \\\n         tile(src + y * width + x, dst + (width - 1 - x) * height + y, width, height); \\\n      for (; x < width; ++x) \\\n         for (dy = 0; dy < 4; ++dy) \\\n            dst[(width - 1 - x) * height + y + dy] = src[(y + dy) * width + x]; \\\n   } \\\n   for (; y < height; ++y) \\\n      for (x = 0; x < width; ++x) \\\n         dst[(width - 1 - x) * height + y] = src[y * width + x]; \\\n}\nAMBIENT_WS_ROTATE_DEFINE(uint16_t, ambient_ws_rotate_uint16_t, ambient_ws_rotate4_u16)\nAMBIENT_WS_ROTATE_DEFINE(uint32_t, ambient_ws_rotate_uint32_t, ambient_ws_rotate4_u32)\n#undef AMBIENT_WS_ROTATE_DEFINE\n\n#define ROTATE_PIXEL_BUF(type, src, width, height, dst) \\\n   { ambient_ws_rotate_##type((const type *)(src), (width), (height), (type *)(dst)); }\n#else\n#define ROTATE_PIXEL_BUF(typename_t, src, width, height, dst)                            \\\n   {                                                                                     \\\n      typename_t *in_ptr  = (typename_t*)src;                                            \\\n      typename_t *out_ptr = (typename_t*)dst;                                            \\\n      size_t x, y;                                                                       \\\n      for (x = 0; x < width; x++)                                                        \\\n         for (y = 0; y < height; y++)                                                    \\\n            *(out_ptr + y + (((width - 1) - x) * height)) = *(in_ptr + x + (y * width)); \\\n   }\n#endif"
@@ -681,11 +697,22 @@ def prepare_fixed_states(root, core):
                                 core + " fixed state declaration")
     signature = "static int32_t smem_write(StateMem *st, void *buffer, uint32_t len)\n{\n"
     source = replace_once(source, signature, FIXED_STATE_DECL + signature, core + " fixed state writer")
-    source = replace_once(source, FIXED_WRITE_OLD, FIXED_WRITE_NEW, core + " bounds guard")
-    source = replace_once(source, FIXED_GROW_OLD, FIXED_GROW_NEW, core + " allocation guard")
+    bounds_old, bounds_new = FIXED_WRITE_OLD, FIXED_WRITE_NEW
     old = FIXED_RETRO_OLD
     if core == "mednafen_vb":
-        old = old.replace("   st.initial_malloc = 0;\n", "")
+        if VB_FIXED_RETRO_OLD in frontend:
+            old = VB_FIXED_RETRO_OLD
+            bounds_old = bounds_old.replace("> st->malloced)", "> st->malloced && !st->fixed)")
+            # Keep upstream's fixed, null-buffer sizing pass.
+            bounds_new = bounds_new.replace(
+                "   if (st->loc > st->malloced || len > st->malloced - st->loc)",
+                "   if ((st == ambient_fixed_state || !st->fixed) &&\n"
+                "         (st->loc > st->malloced || len > st->malloced - st->loc))",
+            )
+        else:
+            old = old.replace("   st.initial_malloc = 0;\n", "")
+    source = replace_once(source, bounds_old, bounds_new, core + " bounds guard")
+    source = replace_once(source, FIXED_GROW_OLD, FIXED_GROW_NEW, core + " allocation guard")
     frontend = replace_once(frontend, old, FIXED_RETRO_NEW, core + " zero-copy serialize")
     # Validate every upstream anchor before writing any file, including the
     # graphics hotpaths. A failed updater probe must leave the checkout intact.
@@ -724,9 +751,19 @@ def prepare_fixed_states(root, core):
         graphics = root / "mednafen/vb/vip.c"
         pixels = graphics.read_bytes().decode("utf-8")
         for old, new in ((VB_BRIGHT_OLD, VB_BRIGHT_NEW), (VB_LUT_OLD, VB_LUT_NEW),
-                         (VB_SELECT_OLD, VB_SELECT_NEW), (VB_CALL_OLD, VB_CALL_NEW),
-                         (VB_PRESCALE_OLD, VB_PRESCALE_NEW)):
+                         (VB_SELECT_OLD, VB_SELECT_NEW), (VB_CALL_OLD, VB_CALL_NEW)):
             pixels = replace_once(pixels, old, new, core + " VIP brightness/LUT")
+        # Upstream added a prescale limit to the LUT loop. Apply the same
+        # mode check and unsigned shifts to either reviewed implementation.
+        prescale_old = VB_PRESCALE_OLD
+        if prescale_old not in pixels:
+            prescale_old = prescale_old.replace(
+                "   for(p = 0; p < 256; p++)",
+                "   /* HLILUT packs 4 * prescale 2-bit pixels into 32 bits; the HLI path only\n"
+                "    * reads it for prescale <= 4. */\n"
+                "   for(p = 0; prescale <= 4 && p < 256; p++)",
+            )
+        pixels = replace_once(pixels, prescale_old, VB_PRESCALE_NEW, core + " VIP HLI prescale")
         pending[graphics] = pixels
     if core == "mednafen_lynx":
         graphics = root / "mednafen/lynx/mikie.cpp"

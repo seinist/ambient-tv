@@ -126,7 +126,12 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         with tempfile.TemporaryDirectory(prefix="ambient-core-update-") as directory:
             root = Path(directory) / "optimized"
             root.mkdir()
-            SourceDownloadBudget().stage(root, sorted(files), upstream, revision, get_bytes)
+            budget = SourceDownloadBudget()
+            budget.stage(root, sorted(files), upstream, revision, get_bytes)
+            if name == "mednafen_psx_hw":
+                from core_hotpath_remaining import BEETLE_GPU_SOURCE, BEETLE_RASTER_HEADER, BEETLE_RASTER_INCLUDE
+                if BEETLE_RASTER_INCLUDE in (root / BEETLE_GPU_SOURCE).read_text(encoding="utf-8"):
+                    budget.stage(root, [BEETLE_RASTER_HEADER], upstream, revision, get_bytes)
             if core.get("build"):
                 preflight_public_profiles(root, Path(directory) / "public", core)
             else:

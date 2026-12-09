@@ -29,7 +29,7 @@ securityCrypto = "1.1.0"
 libvlc = "3.7.8"
 smbj = "0.15.0"
 jcifsNg = "2.1.10"
-sshj = "0.41.2"
+sshj = "0.50.0"
 zxing = "3.5.4"
 bouncycastle = "1.87"
 
