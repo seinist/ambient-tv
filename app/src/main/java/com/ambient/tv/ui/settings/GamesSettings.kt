@@ -604,24 +604,31 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                 com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.INFO, text = stringResource(R.string.games_updates_cores, pendingUpdates.cores))
         }
         failed?.let { com.ambient.tv.ui.common.StatusLine(tone = com.ambient.tv.ui.common.StatusTone.ERROR, text = it) }
-        val ordered = remember(source, onlyCoreId) {
-            GameSystems.cores.filter { onlyCoreId == null || it.id == onlyCoreId }
-                .sortedWith(compareBy<GameCore>({ cores.info(it, cores.installedPreferredSource(it, source) ?: source) == null }, { it.name.lowercase() }))
+        // Every value below inspects installed core slots on disk (slot recovery, ELF checks,
+        // metadata). On a list of ~60 cores that blocked the main thread for seconds (ANR on the
+        // Shield), worst in the sort, whose comparator repeated the lookup per comparison.
+        // Read once per change off the main thread; the previous result stays visible meanwhile.
+        val coreRows by androidx.compose.runtime.produceState<GameCoreRows?>(null, version, source, onlyCoreId) {
+            value = withContext(Dispatchers.IO) { readGameCoreRows(cores, source, onlyCoreId) }
         }
-        ordered.forEach { core ->
+        // As before, the order is fixed per scope (not re-sorted after an install) so focus stays put.
+        val rows = coreRows?.takeIf { it.source == source && it.onlyCoreId == onlyCoreId }
+        val ordered = remember(source, onlyCoreId, rows != null) { rows?.ordered }
+        if (rows == null) SettingsHint(stringResource(R.string.games_cores_loading))
+        if (rows != null) ordered.orEmpty().forEach { core ->
+            val row = rows.byId[core.id] ?: return@forEach
             key(core.id) {
                 val systems = GameSystems.alphabetical.filter { system -> system.cores.any { it.id == core.id } }.joinToString(", ") { it.name }
                 // The build a game of this scope starts with; null when none of the fitting builds is loaded.
-                val activeSource = remember(version, source) { cores.installedPreferredSource(core, source) }
-                val info = remember(version, activeSource) { activeSource?.let { cores.info(core, it) } }
-                val loadedBuilds = remember(version) { coreBuilds(cores, core).count { cores.info(core, it) != null } }
-                val signedSlots = remember(version) {
-                    cores.installedUpdatableSources(core).filter { it != GameCoreSource.BUILDBOT }
-                }
-                val buildbotLoaded = remember(version) { GameCoreSource.BUILDBOT in cores.installedUpdatableSources(core) }
+                val activeSource = row.activeSource
+                val info = row.info
+                val loadedBuilds = row.loadedBuilds
+                val signedSlots = row.signedSlots
+                val buildbotLoaded = row.buildbotLoaded
                 /** Per loaded signed build: newer build offered (true), current (false), unknown (null). Null map: checking. */
-                val updateState by androidx.compose.runtime.produceState<Map<GameCoreSource, Boolean?>?>(null, version, core.id) {
-                    value = signedSlots.associateWith { slot ->
+                val updateState by androidx.compose.runtime.produceState<Map<GameCoreSource, Boolean?>?>(null, version, core.id, signedSlots) {
+                    // updateAvailable also reads the installed slot's metadata: keep it off Main.
+                    value = withContext(Dispatchers.IO) { signedSlots.associateWith { slot ->
                         try {
                             cores.updateAvailable(core, slot)
                         } catch (cancelled: CancellationException) {
@@ -629,7 +636,7 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                         } catch (_: Exception) {
                             null
                         }
-                    }
+                    } }
                 }
                 val pending = updateState.orEmpty().filterValues { it == true }.keys.toList()
                 val progress = downloads[core.id]
@@ -698,11 +705,56 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                             managing = core
                         },
                     )
-                    if (info != null) GameCoreOptionsSettings(core, cores.declaredOptions(core))
+                    if (info != null) GameCoreOptionsSettings(core, row.declaredOptions)
                 }
             }
         }
     }
+}
+
+/** Disk state of one core row in [GamesCores], read off the main thread. */
+internal data class GameCoreRow(
+    val activeSource: GameCoreSource?,
+    val info: com.ambient.tv.games.GameCoreInfo?,
+    val loadedBuilds: Int,
+    val signedSlots: List<GameCoreSource>,
+    val buildbotLoaded: Boolean,
+    val declaredOptions: List<Pair<String, String>>,
+    /** Sort key: no usable build for the chosen scope; such cores go last. */
+    val missing: Boolean,
+)
+
+internal data class GameCoreRows(
+    val source: GameCoreSource,
+    val onlyCoreId: String?,
+    val ordered: List<GameCore>,
+    val byId: Map<String, GameCoreRow>,
+)
+
+/** Cores with a usable build first, then by name; the key is computed once per core, not per comparison. */
+internal fun orderGameCores(cores: List<GameCore>, missing: (GameCore) -> Boolean): List<GameCore> {
+    val keys = cores.associate { it.id to missing(it) }
+    return cores.sortedWith(compareBy<GameCore>({ keys.getValue(it.id) }, { it.name.lowercase() }))
+}
+
+/** Blocking disk reads: call from Dispatchers.IO. */
+internal fun readGameCoreRows(cores: GameCoreManager, source: GameCoreSource, onlyCoreId: String?): GameCoreRows {
+    val list = GameSystems.cores.filter { onlyCoreId == null || it.id == onlyCoreId }
+    val byId = list.associate { core ->
+        val activeSource = cores.installedPreferredSource(core, source)
+        val info = activeSource?.let { cores.info(core, it) }
+        val updatable = cores.installedUpdatableSources(core)
+        core.id to GameCoreRow(
+            activeSource = activeSource,
+            info = info,
+            loadedBuilds = coreBuilds(cores, core).count { cores.info(core, it) != null },
+            signedSlots = updatable.filter { it != GameCoreSource.BUILDBOT },
+            buildbotLoaded = GameCoreSource.BUILDBOT in updatable,
+            declaredOptions = if (info != null) cores.declaredOptions(core) else emptyList(),
+            missing = (if (activeSource != null) info else cores.info(core, source)) == null,
+        )
+    }
+    return GameCoreRows(source, onlyCoreId, orderGameCores(list) { byId.getValue(it.id).missing }, byId)
 }
 
 /** Every build of [core] the builds dialog lists: the offered ones, then other loaded ones (archived, imported). */
@@ -743,7 +795,7 @@ private fun GamesCoreBuildsDialog(
     val loaded = remember(version, core.id) { builds.filter { cores.info(core, it) != null }.toSet() }
     /** Loaded signed builds: newer build offered (true), current (false), unknown (null). */
     val updates by androidx.compose.runtime.produceState<Map<GameCoreSource, Boolean?>>(emptyMap(), version, core.id) {
-        value = loaded.filter { it in GameCoreSource.publicVariants }.associateWith { build ->
+        value = withContext(Dispatchers.IO) { loaded.filter { it in GameCoreSource.publicVariants }.associateWith { build ->
             try {
                 cores.updateAvailable(core, build)
             } catch (cancelled: CancellationException) {
@@ -751,7 +803,7 @@ private fun GamesCoreBuildsDialog(
             } catch (_: Exception) {
                 null
             }
-        }
+        } }
     }
     @Composable
     fun state(build: GameCoreSource): String = when {

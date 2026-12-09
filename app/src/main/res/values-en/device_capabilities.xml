@@ -24,6 +24,7 @@
     <string name="device_caps_vulkan_decode_no">Vulkan decoding: not supported by the device – the hardware decoder takes over</string>
     <string name="device_caps_zero_copy_yes">Direct frame handoff with Vulkan: possible</string>
     <string name="device_caps_zero_copy_no">Direct frame handoff with Vulkan: not possible – frames are copied</string>
+    <string name="device_caps_zero_copy_gl_only">Direct frame handoff: only via OpenGL without SVP or CPU filters – with SVP, frames are copied</string>
     <string name="device_caps_vulkan_checking">Checking Vulkan…</string>
     <string name="device_caps_audio_live">Checked again for every playback, because a soundbar or receiver may be switched on later.</string>
     <string name="device_caps_abi64">64-bit device: all cores possible</string>

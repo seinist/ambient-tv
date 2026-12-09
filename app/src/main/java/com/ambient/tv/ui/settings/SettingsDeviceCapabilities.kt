@@ -51,12 +51,18 @@ internal fun DeviceCapabilitiesGroup() {
                 CapabilityLine(stringResource(R.string.device_caps_vulkan_output,
                     stringResource(if (caps.mpvVulkanOutput) R.string.device_caps_available else R.string.device_caps_unavailable)),
                     if (caps.mpvVulkanOutput) CapabilityLevel.SUPPORTED else CapabilityLevel.UNSUPPORTED)
+                // Say why (e.g. the Shield's driver lacks timeline semaphores) instead of only "unavailable".
+                if (!caps.mpvVulkanOutput) vulkanOutputProblem("mpv", caps)?.let {
+                    CapabilityLine(stringResource(it), CapabilityLevel.UNSUPPORTED)
+                }
                 CapabilityLine(stringResource(if (caps.mpvVulkanDecode) R.string.device_caps_vulkan_decode_yes
                     else R.string.device_caps_vulkan_decode_no),
                     if (caps.mpvVulkanDecode) CapabilityLevel.SUPPORTED else CapabilityLevel.UNSUPPORTED)
+                // Without Vulkan only OpenGL can take frames directly, and SVP or CPU filters need copies.
                 if (caps.mpvVulkanOutput) CapabilityLine(stringResource(
                     if (caps.device.androidInteropPrerequisites) R.string.device_caps_zero_copy_yes else R.string.device_caps_zero_copy_no),
                     if (caps.device.androidInteropPrerequisites) CapabilityLevel.SUPPORTED else CapabilityLevel.LIMITED)
+                else CapabilityLine(stringResource(R.string.device_caps_zero_copy_gl_only), CapabilityLevel.LIMITED)
             } else CapabilityLine(stringResource(R.string.device_caps_vulkan_checking), CapabilityLevel.LIMITED)
 
             SettingsGroupHeader(stringResource(R.string.device_caps_audio))

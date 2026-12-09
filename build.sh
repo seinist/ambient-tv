@@ -1076,6 +1076,25 @@ package_release_variant_output() {
         warn "No complete signing config (env or keystore.properties) found; ${variant} APK remains unsigned."
         log "Unsigned ${variant} APK: ${unsigned_dest#$ROOT_DIR/}"
     fi
+    keep_r8_mapping "$suffix" "$label"
+}
+
+# Crash and ANR reports from release builds name only obfuscated classes
+# ("r8-map-id-<hash>"); retrace needs exactly this build's mapping. R8 overwrites
+# app/build/outputs/mapping on every build, so keep one copy per packaged APK.
+keep_r8_mapping() {
+    local suffix="$1" label="$2"
+    local mapping="$ROOT_DIR/app/build/outputs/mapping/release/mapping.txt"
+    if [[ ! -f "$mapping" ]]; then
+        warn "No R8 mapping found; crash stacks of this build cannot be resolved."
+        return 0
+    fi
+    local id dest
+    id="$(sed -nE 's/^# pg_map_id: ([0-9a-f]+).*/\1/p' "$mapping" | head -n 1)"
+    mkdir -p "$DIST_DIR/mappings"
+    dest="$DIST_DIR/mappings/ambient-tv-${suffix}-${label}${id:+-${id:0:12}}.txt"
+    cp "$mapping" "$dest"
+    log "R8 mapping: ${dest#$ROOT_DIR/}"
 }
 
 # Only APKs produced by this invocation are eligible; stale dist artifacts must not leak in.
