@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.player
 
+import com.ambient.tv.ui.common.playerOverlaySurface
 import com.ambient.tv.ui.common.requestHeaders
 import coil3.request.crossfade
 import androidx.compose.animation.AnimatedVisibility
@@ -136,7 +137,7 @@ internal fun NextUpOverlay(
     }
     // One decision per card: play the next title or keep watching. Autoplay and the other
     // Next Up options live in the player panel and Settings, not in this moment.
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(com.ambient.tv.ui.common.PlayerOverlayRadius)
     val countdown = nextUpCountdown(autoplay, stillWatching, secondsRemaining)
     val countdownText = when (countdown) {
         // The question and Continue action already provide the complete confirmation prompt.
@@ -156,8 +157,7 @@ internal fun NextUpOverlay(
     Column(
         modifier = modifier
             .then(if (handheld) Modifier.widthIn(max = 560.dp).fillMaxWidth() else Modifier.width(560.dp))
-            .background(com.ambient.tv.ui.common.AppOverlayColors.surface, shape)
-            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .playerOverlaySurface()
             .padding(if (handheld) 14.dp else 20.dp),
         verticalArrangement = Arrangement.spacedBy(if (handheld) 10.dp else 14.dp),
     ) {
@@ -239,7 +239,7 @@ private fun MinimalNextUpCard(
     countdownTrack: @Composable () -> Unit,
     actionFocusChanged: (Boolean) -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(com.ambient.tv.ui.common.PlayerOverlayRadius)
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val context = remember(candidate) {
         val episode = if (candidate.mediaType == "episode") buildList {
@@ -304,8 +304,7 @@ private fun MinimalNextUpCard(
     }
     Column(
         modifier = modifier.widthIn(max = if (handheld) 400.dp else 560.dp).fillMaxWidth()
-            .background(com.ambient.tv.ui.common.AppOverlayColors.surface, shape)
-            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .playerOverlaySurface()
             .padding(if (handheld) 14.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

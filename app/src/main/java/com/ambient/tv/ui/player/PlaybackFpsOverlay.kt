@@ -2,6 +2,7 @@
 
 package com.ambient.tv.ui.player
 
+import com.ambient.tv.ui.common.playerOverlaySurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -264,6 +265,5 @@ internal fun stackedStatsPopupOffset(
 
 /** Common passive diagnostic surface; the caller owns placement and size constraints. */
 internal fun Modifier.statisticsCardSurface(opacity: Int, combined: Boolean = false): Modifier = this
-    .background(Color.Black.copy(alpha = opacity.coerceIn(0, 100) / 100f), RoundedCornerShape(if (combined) 0.dp else 8.dp))
-    .then(if (combined) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp)))
+    .playerOverlaySurface(opacity.coerceIn(0, 100) / 100f, flush = combined)
     .padding(horizontal = 10.dp, vertical = 8.dp)
