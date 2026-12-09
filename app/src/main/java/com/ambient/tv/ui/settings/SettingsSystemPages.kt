@@ -1109,17 +1109,38 @@ private fun ConnectionListCaption(title: String) {
 @Composable
 internal fun SystemNameField(system: MediaSystem, uiState: SettingsUiState, viewModel: SettingsViewModel) {
     val provider = system.brand ?: stringResource(system.label)
-    SettingsGroup(
+    val hint = stringResource(R.string.settings_system_name_hint, provider)
+    val current = uiState.systemNames[system.key].orEmpty()
+    var editing by androidx.compose.runtime.saveable.rememberSaveable(system.key) { mutableStateOf(false) }
+    // A row with the present name; the field only opens to change it.
+    SettingsNavigationRow(
         title = stringResource(R.string.settings_system_name),
-        subtitle = stringResource(R.string.settings_system_name_hint, provider),
-    ) {
-        TvTextField(
-            value = uiState.systemNames[system.key].orEmpty(),
-            onValueChange = { viewModel.onSystemNameChanged(system.key, it) },
-            label = stringResource(R.string.settings_system_name_label, provider),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        value = current.ifBlank { provider },
+        description = hint,
+        onClick = { editing = true },
+    )
+    if (editing) {
+        var draft by remember { mutableStateOf(current) }
+        AppDialog(
+            onDismiss = { editing = false },
+            title = stringResource(R.string.settings_system_name),
+            hint = hint,
+            footer = {
+                TvActionButton(stringResource(R.string.files_save), {
+                    viewModel.onSystemNameChanged(system.key, draft.trim())
+                    editing = false
+                })
+                TvActionButton(stringResource(R.string.files_cancel), { editing = false }, modifier = Modifier.dialogFooterStart())
+            },
+        ) {
+            TvTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                label = stringResource(R.string.settings_system_name_label, provider),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
