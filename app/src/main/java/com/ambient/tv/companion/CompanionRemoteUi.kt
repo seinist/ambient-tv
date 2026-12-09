@@ -199,11 +199,9 @@ private fun RemoteIconButton(
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val pressed by interactions.collectIsPressedAsState()
-    // The main control (OK) is filled in the accent colour, like every main action of the app.
-    val fill = if (prominent) com.ambient.tv.ui.theme.ControlFill.PRIMARY else com.ambient.tv.ui.theme.ControlFill.NONE
-    val foreground = com.ambient.tv.ui.theme.controlFillContent(fill, enabled, interactionColors(focused, enabled = enabled, animate = false).content)
+    val foreground = interactionColors(focused, enabled = enabled, animate = false).content
     val controlModifier = modifier.appControlSurface(
-        focused = focused, enabled = enabled, shape = shape, prominent = prominent, pressed = pressed, fill = fill,
+        focused = focused, enabled = enabled, shape = shape, prominent = prominent, pressed = pressed,
     )
     val colors = IconButtonDefaults.filledIconButtonColors(
         containerColor = Color.Transparent,
@@ -233,11 +231,10 @@ private fun RemoteActionButton(
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val pressed by interactions.collectIsPressedAsState()
-    val fill = if (prominent) com.ambient.tv.ui.theme.ControlFill.PRIMARY else com.ambient.tv.ui.theme.ControlFill.NONE
-    val foreground = com.ambient.tv.ui.theme.controlFillContent(fill, enabled, interactionColors(focused, enabled = enabled, animate = false).content)
+    val foreground = interactionColors(focused, enabled = enabled, animate = false).content
     val shape = ButtonDefaults.shape
     val controlModifier = modifier.appControlSurface(
-        focused = focused, enabled = enabled, shape = shape, prominent = prominent, pressed = pressed, fill = fill,
+        focused = focused, enabled = enabled, shape = shape, prominent = prominent, pressed = pressed,
     )
     val colors = ButtonDefaults.buttonColors(
         containerColor = Color.Transparent,

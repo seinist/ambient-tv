@@ -668,7 +668,7 @@ internal fun SettingsHub(
                 }
             }
             .focusGroup()
-            .then(if (handheld) Modifier.padding(start = screenGutter(), end = screenGutter(), bottom = screenGutter(), top = com.ambient.tv.ui.common.pageHeaderTop(screenGutter())) else Modifier),
+            .padding(start = screenGutter(), end = screenGutter(), bottom = screenGutter(), top = com.ambient.tv.ui.common.pageHeaderTop(screenGutter())),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // Television: the head of the open view, inside the main column to the right of the area rail.
@@ -779,7 +779,9 @@ internal fun SettingsHub(
                 com.ambient.tv.ui.common.SettingsLevels.set(levelPreferences, levels[(settingsLevel.ordinal + 1) % levels.size])
             }
         }
-        if (handheld) statusBlock()
+        // Television: the head spans the view; the area list and the open view stand below it.
+        if (!handheld) tvHeader()
+        statusBlock()
         if (showAreaTabs) {
             androidx.compose.foundation.lazy.LazyRow(state = areaTabsState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(shownAreas) { target -> TvChip(stringResource(target.titleRes), target == area, onClick = { selectArea(target) }) }
@@ -807,8 +809,7 @@ internal fun SettingsHub(
                     }
                 }
             }
-            if (!handheld) Box(Modifier.fillMaxHeight().width(SettingsRailWidth)
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))) {
+            if (!handheld) Box(Modifier.fillMaxHeight().width(240.dp)) {
                 val areaScroll = rememberScrollState()
                 Column(Modifier.fillMaxSize()
                     // Left from the category list always lands on the selected area, not a row at the same height.
@@ -816,12 +817,10 @@ internal fun SettingsHub(
                     .focusGroup()
                     // Up on the first area wraps to the last (not to Search); a held key stops at the ends.
                     .wrapVerticalScrollFocus(areaScroll, wrapOnRepeat = false)
-                    .verticalScroll(areaScroll)
-                    .padding(start = 12.dp, end = 12.dp, top = com.ambient.tv.ui.common.pageHeaderTop(screenGutter()), bottom = screenGutter()),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    SettingsShellLabel(stringResource(R.string.settings_title), Modifier.padding(start = 12.dp, bottom = 8.dp))
+                    .verticalScroll(areaScroll).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f), RoundedCornerShape(14.dp)).padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     shownAreas.forEach { target ->
-                        SettingsRailItem(stringResource(target.titleRes), areaIcon(target), target == area,
+                        SettingsHubRow(stringResource(target.titleRes), null, target == area, areaIcon(target), singleLine = false,
                             modifier = Modifier.focusRequester(areaFocus.getValue(target))
                                 .onFocusChanged {
                                     if (it.isFocused) {
@@ -856,17 +855,12 @@ internal fun SettingsHub(
                             })
                     }
                 }
-                // Hairline between the rail and the open view.
-                Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(1.dp).background(settingsShellHairline()))
                 // Sits in the column's own padding, so the rows keep their width.
                 if (areaScroll.maxValue > 0) {
                     OverlayScrollbar(areaScroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(top = 14.dp, bottom = 14.dp, end = 1.dp), contentFocus = areaFocus.getValue(area))
                 }
             }
-            Column(Modifier.weight(1f).fillMaxHeight().then(if (handheld) Modifier else Modifier.padding(
-                start = 28.dp, end = screenGutter(), top = com.ambient.tv.ui.common.pageHeaderTop(screenGutter()), bottom = screenGutter())),
-                verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (!handheld) { tvHeader(); statusBlock() }
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(Modifier.weight(1f).fillMaxWidth()
                 .then(if (showAreaTabs && !search && !addingSystems) Modifier.pointerInput(area, swipeThreshold, layoutDirection) {
                     var dragDistance = 0f

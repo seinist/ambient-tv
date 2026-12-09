@@ -83,6 +83,18 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
         }
         settle(4000)
         shot("$mode-overview")
+        // TV: the way into the overview and through it with the D-pad.
+        if (!handheld) {
+            val K = android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+            listOf(K, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_DOWN, K,
+                android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_UP,
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_LEFT).forEachIndexed { index, code ->
+                key(code)
+                shot("tv-nav-${index + 1}")
+            }
+            main { target.value = "nav-reset" }
+            settle()
+        }
         // TV: the area list with each area's pages (Down moves through the areas).
         if (!handheld) {
             // Left from the page list lands on the selected area in the area list.

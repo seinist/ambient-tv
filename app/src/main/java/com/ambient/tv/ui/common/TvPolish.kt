@@ -1863,12 +1863,9 @@ fun TvActionButton(
     // An empty [text] with an [icon] draws a square icon button.
     val iconOnly = text.isEmpty() && icon != null
     val scheme = MaterialTheme.colorScheme
-    // A chosen option is filled in the content colour; the main action (prominent, not a choice) in the accent colour.
-    val fill = when {
-        selected -> ControlFill.SELECTION
-        prominent -> ControlFill.PRIMARY
-        else -> ControlFill.NONE
-    }
+    // A chosen option is filled in the content colour. The main action (prominent) keeps the
+    // prominent surface of the accent style: an accent edge and wash, no solid accent fill.
+    val fill = if (selected) ControlFill.SELECTION else ControlFill.NONE
     val foreground = controlFillContent(fill, visuallyEnabled, if (visuallyEnabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = .55f))
     if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
         val interactions = remember { MutableInteractionSource() }

@@ -32,7 +32,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.text
@@ -65,9 +64,6 @@ import com.ambient.tv.ui.theme.animatedFocusSurface
  * heads of the pages. Colours come from the theme (accent, surfaces), so every accent style and
  * frame variant applies here as well.
  */
-
-/** Width of the area rail on a television. */
-internal val SettingsRailWidth = 196.dp
 
 /** Resting fill of a card or row of the shell. */
 @Composable
@@ -125,20 +121,6 @@ internal fun SettingsShellSurface(
             ),
         ) {
             CompositionLocalProvider(LocalContentColor provides if (solid) onFill else scheme.onSurface) { content(focused) }
-        }
-    }
-}
-
-/** One area of the settings in the rail; the open one is filled with the accent colour. */
-@Composable
-internal fun SettingsRailItem(title: String, icon: ImageVector, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    SettingsShellSurface(onClick, RoundedCornerShape(LocalUiTokens.current.cardRadius), modifier.fillMaxWidth(),
-        selected = selected, filled = true, resting = Color.Transparent) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(18.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
