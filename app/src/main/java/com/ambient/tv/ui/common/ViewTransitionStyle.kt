@@ -1,23 +1,27 @@
 package com.ambient.tv.ui.common
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
 
 /** The historic atomic TV navigation remains the default. Never animate video surfaces. */
 enum class ViewTransitionStyle(val key: String) {
@@ -41,8 +45,6 @@ enum class ViewTransitionStyle(val key: String) {
 internal data class ViewTransitionVisual(
     val durationMs: Int = 0,
     val initialScrim: Float = 0f,
-    val initialAlpha: Float = 1f,
-    val initialScale: Float = 1f,
     val offsetDp: Float = 0f,
 ) {
     val animate: Boolean get() = durationMs > 0
@@ -68,12 +70,15 @@ internal fun viewTransitionVisual(
     }
     return when (style) {
         ViewTransitionStyle.OFF -> ViewTransitionVisual.None
-        ViewTransitionStyle.SOFT_FADE -> ViewTransitionVisual(durationMs = 180, initialScrim = .28f)
+        ViewTransitionStyle.SOFT_FADE -> ViewTransitionVisual(durationMs = 200, initialScrim = .28f)
         ViewTransitionStyle.MICRO_SLIDE -> ViewTransitionVisual(
-            durationMs = 210, initialScrim = .18f, offsetDp = 8f,
+            durationMs = 230, initialScrim = .18f, offsetDp = 8f,
         )
+        // No whole-screen scale: sub-pixel scaling re-rasterises every glyph and
+        // re-filters every poster per frame (shimmer, softness, a sharpness "pop"
+        // at the end). Cinematic is the slower, deeper blend with a gentle rise.
         ViewTransitionStyle.CINEMATIC -> ViewTransitionVisual(
-            durationMs = 270, initialScrim = .46f, initialScale = .993f,
+            durationMs = 300, initialScrim = .46f, offsetDp = 6f,
         )
     }
 }
@@ -96,12 +101,29 @@ private data class NavigationStamp(
     val fullscreen: Boolean,
 )
 
+/** Gentle ease-out: less front-loaded than FastOutSlowIn, so the visible part of the
+ *  blend is not consumed by the incoming page's first (expensive) frames. */
+private val ViewTransitionEasing = CubicBezierEasing(.25f, .1f, .25f, 1f)
+
+/** Frames the incoming page may spend on its first composition/layout/decode before the
+ *  clock starts. The page is already shown in the transition's start state meanwhile. */
+internal const val VIEW_TRANSITION_SETTLE_FRAMES = 2
+
+/** Whole-pixel offset: fractional translations make text and poster edges shimmer. */
+internal fun viewTransitionOffsetPx(offsetDp: Float, density: Float, progress: Float, backward: Boolean): Float {
+    val px = (offsetDp * density * (1f - progress.coerceIn(0f, 1f))).roundToInt().toFloat()
+    return if (backward) -px else px
+}
+
 /**
  * Animates an already-switched route's drawing only. The NavHost itself still
  * changes destinations atomically so outgoing pages never own focus/Back at the
  * same time as incoming pages. No layout animation, blur, bitmap copy or extra grid.
  *
- * Animated values are read by the draw/layer modifiers, not by composition.
+ * Animated values are read by layer properties and by a separate veil overlay only.
+ * The page itself is recorded once into its own layer and never re-drawn per frame:
+ * drawing the veil on the page's own node used to re-record the entire grid on
+ * every animation frame, which was the main source of judder.
  * Rapid repeated navigation cuts the new tween rather than stacking effects.
  * A new route cancels the previous tween; initial composition stays unanimated.
  */
@@ -125,6 +147,8 @@ internal fun ViewTransitionHost(
     var active by remember { mutableStateOf(ViewTransitionVisual.None) }
     var previous by remember { mutableStateOf(NavigationStamp(route, entryId, backStackDepth, fullscreen)) }
     var backward by remember { mutableStateOf(false) }
+    // One tween per navigation. Later flips of video/perf flags must not restart it.
+    val serial = remember { mutableIntStateOf(0) }
 
     if ((style == ViewTransitionStyle.OFF || reducedEffects) && active.animate) {
         // Disabling the option/performance effects mid-transition ends the
@@ -134,47 +158,60 @@ internal fun ViewTransitionHost(
     }
 
     if (previous.entryId != entryId || previous.route != route) {
+        // Read without observation: composition must not re-run on every animation frame.
+        val running = Snapshot.withoutReadObservation { progress.floatValue < .95f }
         val eligible = shouldAnimateViewTransition(
             previous.entryId, entryId, previous.fullscreen, fullscreen,
             skipTransition(previous.route, route),
-            rapidNavigation = active.animate && progress.floatValue < .95f,
+            rapidNavigation = active.animate && running,
         )
         active = if (eligible) visual else ViewTransitionVisual.None
         backward = backStackDepth < previous.depth
         progress.floatValue = if (active.animate) 0f else 1f
         previous = NavigationStamp(route, entryId, backStackDepth, fullscreen)
+        serial.intValue++
     }
 
-    LaunchedEffect(entryId, route, style, reducedEffects, lowEndDevice, backgroundVideoVisible, fullscreen) {
-        if (!active.animate || fullscreen || reducedEffects) {
+    LaunchedEffect(serial.intValue) {
+        val tweenSpec = active
+        if (!tweenSpec.animate) {
             progress.floatValue = 1f
-        } else {
-            Animatable(progress.floatValue).animateTo(
-                1f, tween(active.durationMs, easing = FastOutSlowInEasing),
-            ) {
-                progress.floatValue = value
-            }
+            return@LaunchedEffect
+        }
+        // Let the new destination compose, lay out and draw its first frames while it
+        // sits in the start state; otherwise those long frames eat most of the tween
+        // and the blend shows up as a cut followed by a short jerk.
+        repeat(VIEW_TRANSITION_SETTLE_FRAMES) { withFrameNanos { } }
+        Animatable(progress.floatValue).animateTo(
+            1f, tween(tweenSpec.durationMs, easing = ViewTransitionEasing),
+        ) {
+            progress.floatValue = value
         }
     }
 
     // Keep the same Box and NavHost composition slots even in OFF and reduced
     // modes; changing the wrapper tree would re-create the navigation host.
-    val layer = if (active.offsetDp != 0f || active.initialScale != 1f || active.initialAlpha != 1f) {
-        Modifier.graphicsLayer {
-            val remaining = 1f - progress.floatValue
-            alpha = 1f - (1f - active.initialAlpha) * remaining
-            translationY = active.offsetDp * density * remaining * (if (backward) -1f else 1f)
-            scaleX = 1f - (1f - active.initialScale) * remaining
-            scaleY = scaleX
-            compositingStrategy = CompositingStrategy.ModulateAlpha
-        }
-    } else Modifier
-    val veil = if (active.initialScrim > 0f) {
-        Modifier.drawWithContent {
-            drawContent()
-            val alpha = active.initialScrim * (1f - progress.floatValue)
-            if (alpha > .001f) drawRect(Color.Black.copy(alpha = alpha))
-        }
-    } else Modifier
-    Box(Modifier.fillMaxSize().then(layer).then(veil)) { content() }
+    // Both children own a permanent layer (alpha 1, no offscreen buffer): a draw
+    // invalidation is confined to the invalidated layer, so animating the veil or the
+    // offset never re-records the page, and starting/ending a transition never adds or
+    // removes a layer (which would itself force a full re-record mid-blend).
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                val visual = active
+                translationY = if (visual.animate && visual.offsetDp != 0f) {
+                    viewTransitionOffsetPx(visual.offsetDp, density, progress.floatValue, backward)
+                } else 0f
+            },
+        ) { content() }
+        // Separate, input-transparent overlay: invalidating it re-records one rect only.
+        Spacer(
+            Modifier.matchParentSize().graphicsLayer().drawBehind {
+                val scrim = active.initialScrim
+                if (scrim <= 0f) return@drawBehind
+                val alpha = scrim * (1f - progress.floatValue)
+                if (alpha > .001f) drawRect(Color.Black.copy(alpha = alpha))
+            },
+        )
+    }
 }
