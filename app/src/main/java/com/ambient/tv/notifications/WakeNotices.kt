@@ -11,6 +11,10 @@ class WakeNoticeTracker(
     private val post: (AppNotice) -> Unit,
     private val dismiss: (String) -> Unit,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    /** True when no magic packet for [machine] could leave the device since the given moment. */
+    private val nothingSent: (machine: String, sinceMs: Long) -> Boolean = { machine, since ->
+        com.ambient.tv.wol.WolSendLog.macOfMachine(machine)?.let { com.ambient.tv.wol.WolSendLog.shared.nothingSentSince(it, since) } == true
+    },
 ) {
     private enum class State { WORKING, AWAKE, FAILED, CANCELLED }
     private class Member(val system: String, var state: State)
@@ -138,7 +142,9 @@ class WakeNoticeTracker(
                     progressTotalMs = if (group.deadline > 0) (group.deadline - group.startedAt).coerceAtLeast(0L) else 0L,
                     packetsSent = group.packetsSent, packets = group.packets, nextPacketAt = group.nextPacketAt, machine = machine)
             members.any { it.state == State.FAILED } ->
-                AppNotice(noticeKey(machine), R.string.notice_wake_failed,
+                // The server cannot have answered a wake that never left this device.
+                AppNotice(noticeKey(machine),
+                    if (nothingSent(machine, group.startedAt)) R.string.notice_wake_not_sent else R.string.notice_wake_failed,
                     members.filter { it.state == State.FAILED }.map { it.system }.distinct(), subject, NoticePhase.ERROR, NoticeKind.WAKE,
                     packetsSent = group.packetsSent, packets = group.packets, machine = machine)
             members.any { it.state == State.CANCELLED } ->
