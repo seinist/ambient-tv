@@ -154,6 +154,12 @@ class MpvPlaybackController(
                 // Heavy picture processing that stalls the player is reset for every later
                 // start now, even if this player still closes cleanly afterwards.
                 com.ambient.tv.ui.player.PlaybackProcessingGuard.onPlayerStalled(context, "mpv")
+                // A freeze while the zero-copy route plays: later starts of this format use
+                // copy-back (still hardware). Opening stalls can be the network, not the route.
+                if (!openingPhase) ownerStep.zeroCopyFormat?.let { format ->
+                    if (recordMpvZeroCopyHang(com.ambient.tv.ui.player.videoImagePreferences(context), format))
+                        Timber.w("MPV froze on zero-copy %s; later starts of %s use copy-back", format, format)
+                }
             }
             backendUnresponsive = stalled
             val fast = openingPhase || playIntent || pendingSeek.isPending || stalled ||

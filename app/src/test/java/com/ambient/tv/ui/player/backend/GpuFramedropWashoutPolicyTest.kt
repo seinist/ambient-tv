@@ -88,6 +88,8 @@ class GpuFramedropWashoutPolicyTest {
         assertEquals("MediaCodec (zero-copy)", mpvDecoderPathLabel("mediacodec"))
         assertEquals("MediaCodec (copy-back)", mpvDecoderPathLabel("mediacodec-copy"))
         assertEquals("Software", mpvDecoderPathLabel("no"))
+        assertEquals("–", mpvDecoderPathLabel(null))
+        assertEquals("–", mpvDecoderPathLabel(""))
     }
 
     @Test fun untouchedDefaultsAreNoUserImageProcessing() {

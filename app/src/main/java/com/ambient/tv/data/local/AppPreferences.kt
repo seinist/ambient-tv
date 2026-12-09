@@ -1079,6 +1079,26 @@ class AppPreferences @Inject constructor(
         }
 
     /**
+     * Video formats (mpv's video-format, e.g. "h264") whose zero-copy route on vo=gpu
+     * (MediaCodec frames through AImageReader) froze the player on this device while it played.
+     * Later starts of these formats reopen on copy-back right after loading: still MediaCodec
+     * hardware decoding, never the CPU. Written synchronously, because a frozen player ends in a
+     * process restart. Bound to the app version like [mpvZeroCopyFailed]; Settings clears it.
+     */
+    var mpvZeroCopyHangFormats: Set<String>
+        get() = if (prefs.getInt(KEY_MPV_ZERO_COPY_HANG_VERSION, -1) != com.ambient.tv.BuildConfig.VERSION_CODE) emptySet()
+            else prefs.getStringSet(KEY_MPV_ZERO_COPY_HANG_FORMATS, emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit(commit = true) {
+            if (value.isEmpty()) {
+                remove(KEY_MPV_ZERO_COPY_HANG_FORMATS)
+                remove(KEY_MPV_ZERO_COPY_HANG_VERSION)
+            } else {
+                putStringSet(KEY_MPV_ZERO_COPY_HANG_FORMATS, value.toSet())
+                putInt(KEY_MPV_ZERO_COPY_HANG_VERSION, com.ambient.tv.BuildConfig.VERSION_CODE)
+            }
+        }
+
+    /**
      * MPV's raw-plane AHB import (Y/UV images) failed on this device, e.g. MediaTek NV21 buffers
      * that Mali exposes only as an Android external format. Later plans keep zero-copy on the
      * RGB import instead. Bound to the app version like [mpvZeroCopyFailed]; Settings clears both.
@@ -3108,6 +3128,8 @@ class AppPreferences @Inject constructor(
         const val KEY_MPV_HDR_PLANES_FAILED = "mpv_hdr_planes_failed"
         const val KEY_MPV_HDR_PLANES_FAILED_VERSION = "mpv_hdr_planes_failed_version"
         const val KEY_MPV_RAW_PLANES_FAILED_VERSION = "mpv_raw_planes_failed_version"
+        const val KEY_MPV_ZERO_COPY_HANG_FORMATS = "mpv_zero_copy_hang_formats"
+        const val KEY_MPV_ZERO_COPY_HANG_VERSION = "mpv_zero_copy_hang_version"
         const val GPU_RENDER_AUTO = "auto"
         const val GPU_RENDER_PANEL = "panel"
         const val GPU_RENDER_UI = "ui"

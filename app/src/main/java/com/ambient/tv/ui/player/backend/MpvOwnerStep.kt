@@ -10,6 +10,12 @@ internal class MpvOwnerStep(private val clock: () -> Long = { android.os.SystemC
     @Volatile var sinceMs: Long = clock()
         private set
 
+    /**
+     * The video format playing on vo=gpu's zero-copy route right now ([mpvZeroCopyHangKey]), else
+     * null. Set by the engine, read by the watchdog: a frozen player cannot be asked for it.
+     */
+    @Volatile var zeroCopyFormat: String? = null
+
     /** Bumped by the owner right before it loads the stream again (surface change, audio fallback). */
     @Volatile var reopens: Int = 0
         private set
