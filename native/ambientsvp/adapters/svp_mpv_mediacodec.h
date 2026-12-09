@@ -63,6 +63,10 @@ struct svp_mc_state {
     // Diagnostics: per-stage wall time of successful imports, logged every 240 frames.
     struct { unsigned frames; int64_t slot_us,acquire_us,submit_us,total_us,max_total_us,max_acquire_us;
         int64_t frame_lock_us,queue_lock_us,max_queue_lock_us,locked_work_us; unsigned empty; } timing;
+    /* The importer takes the queue lock only around vkQueueSubmit (newer native library).
+     * Otherwise the whole import runs under it and stalls libplacebo's submit/present. */
+    bool importer_locks_queue;
+    int64_t queue_locked_at;
     struct svp_field_reference *field_reference;
     AVFilterGraph *weave_graph;
     AVFilterContext *weave_src,*weave_sink;
@@ -149,6 +153,29 @@ struct svp_mc_submit_context {
     // Stream colour for submit_colour (0 = driver's suggestion).
     uint32_t matrix,range,chroma;
 };
+/* Registered with the importer: same FFmpeg queue lock, same timing fields. */
+static void svp_mc_queue_lock(void *opaque)
+{
+    struct svp_mc_state *s=opaque;
+    const int64_t t0=av_gettime_relative();
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    s->vkdev->lock_queue(s->avdev,s->family,0);
+#pragma GCC diagnostic pop
+    s->queue_locked_at=av_gettime_relative();
+    const int64_t wait=s->queue_locked_at-t0;
+    s->timing.queue_lock_us+=wait;
+    if(wait>s->timing.max_queue_lock_us)s->timing.max_queue_lock_us=wait;
+}
+static void svp_mc_queue_unlock(void *opaque)
+{
+    struct svp_mc_state *s=opaque;
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    s->vkdev->unlock_queue(s->avdev,s->family,0);
+#pragma GCC diagnostic pop
+    s->timing.locked_work_us+=av_gettime_relative()-s->queue_locked_at;
+}
 static int svp_mc_submit_attempt(void *opaque)
 {
     struct svp_mc_submit_context *c=opaque;
@@ -159,13 +186,17 @@ static int svp_mc_submit_attempt(void *opaque)
     const int64_t t_frame_locked=av_gettime_relative();
     AmbientSvpAhbDestination dest={vkf->img[0],c->view,vkf->sem[0],vkf->sem_value[0],vkf->layout[0],
         vkf->queue_family[0],s->width,s->height};
+    s->timing.frame_lock_us+=t_frame_locked-t_lock0;
+    const bool whole=!s->importer_locks_queue;
+    int64_t t_queue_locked=0;
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-    s->vkdev->lock_queue(s->avdev,s->family,0);
-    const int64_t t_queue_locked=av_gettime_relative();
-    s->timing.frame_lock_us+=t_frame_locked-t_lock0;
-    s->timing.queue_lock_us+=t_queue_locked-t_frame_locked;
-    if(t_queue_locked-t_frame_locked>s->timing.max_queue_lock_us)s->timing.max_queue_lock_us=t_queue_locked-t_frame_locked;
+    if (whole) {
+        s->vkdev->lock_queue(s->avdev,s->family,0);
+        t_queue_locked=av_gettime_relative();
+        s->timing.queue_lock_us+=t_queue_locked-t_frame_locked;
+        if(t_queue_locked-t_frame_locked>s->timing.max_queue_lock_us)s->timing.max_queue_lock_us=t_queue_locked-t_frame_locked;
+    }
     int rc;
     if (s->raw_planes) {
         AmbientSvpAhbDestination uv={vkf->img[1],c->uv_view,vkf->sem[1],vkf->sem_value[1],vkf->layout[1],
@@ -174,8 +205,10 @@ static int svp_mc_submit_attempt(void *opaque)
     } else if (c->high) rc=s->submit_format(s->importer,c->frame,c->full_range?6:4,&dest,c->job);
     else if (s->submit_colour) rc=s->submit_colour(s->importer,c->frame,1,c->matrix,c->range,c->chroma,&dest,c->job);
     else rc=s->submit(s->importer,c->frame,1,&dest,c->job);
-    s->vkdev->unlock_queue(s->avdev,s->family,0);
-    s->timing.locked_work_us+=av_gettime_relative()-t_queue_locked;
+    if (whole) {
+        s->vkdev->unlock_queue(s->avdev,s->family,0);
+        s->timing.locked_work_us+=av_gettime_relative()-t_queue_locked;
+    }
 #pragma GCC diagnostic pop
     if (!rc) {
         vkf->layout[0]=VK_IMAGE_LAYOUT_GENERAL;
@@ -417,6 +450,12 @@ static AVBufferRef *svp_mc_create_device(AVBufferRef *vkref,JNIEnv *env,bool pla
         s->vkdev->get_proc_addr,s->queue,s->family,s->vkdev->enabled_dev_extensions,
         s->vkdev->nb_enabled_dev_extensions,1);
     if (!s->importer) goto fail;
+    {
+        int (*set_queue_lock)(AmbientSvpAhbImporter *,void *,void (*)(void *),void (*)(void *))=
+            dlsym(s->lib,"ambient_svp_ahb_importer_set_queue_lock");
+        s->importer_locks_queue=set_queue_lock &&
+            set_queue_lock(s->importer,s,svp_mc_queue_lock,svp_mc_queue_unlock)==0;
+    }
     // PRIVATE reader dimensions are placeholders until MediaCodec connects.
     AmbientSvpMediaReader *(*create_format)(uint32_t,uint32_t,uint32_t)=
         dlsym(s->lib,"ambient_svp_mediacodec_reader_create_format");
@@ -967,11 +1006,12 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
             const double n=s->timing.frames;
             av_log(avctx,AV_LOG_WARNING,"Ambient AHB timing over %u frames: avg total=%.2f ms (max %.2f) slot=%.2f ms "
                 "acquire=%.2f ms (max %.2f, empty reads/frame %.2f) submit=%.2f ms [frame-lock=%.2f "
-                "queue-lock wait=%.2f (max %.2f) work under queue lock=%.2f]\n",s->timing.frames,
+                "queue-lock wait=%.2f (max %.2f) work under queue lock=%.2f scope=%s]\n",s->timing.frames,
                 s->timing.total_us/n/1000.0,s->timing.max_total_us/1000.0,s->timing.slot_us/n/1000.0,
                 s->timing.acquire_us/n/1000.0,s->timing.max_acquire_us/1000.0,s->timing.empty/n,
                 s->timing.submit_us/n/1000.0,s->timing.frame_lock_us/n/1000.0,s->timing.queue_lock_us/n/1000.0,
-                s->timing.max_queue_lock_us/1000.0,s->timing.locked_work_us/n/1000.0);
+                s->timing.max_queue_lock_us/1000.0,s->timing.locked_work_us/n/1000.0,
+                s->importer_locks_queue?"submit":"import");
             memset(&s->timing,0,sizeof(s->timing));
         }
     }

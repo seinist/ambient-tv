@@ -141,8 +141,12 @@ internal fun mpvOverloadStep(
  * One lighter step of the MPV picture options after an overload, after sharpening (SVP comes later).
  * Super resolution, then the lavfi denoise/deblock filters, grain and a strong deband.
  * Null when nothing heavy is left; scalers have their own backoff.
+ *
+ * [lowEndGpu]: the stock deband is the last step. On a weak GPU it is the largest single pass
+ * (Mali-G57: about 8 ms of a 1080p frame, 28 ms for a 4K source), so a "reduce" that keeps it
+ * often cannot end the overload. Capable GPUs keep it, as before.
  */
-internal fun mpvImageOptionsAfterOverload(options: MpvImageOptions): MpvImageOptions? {
+internal fun mpvImageOptionsAfterOverload(options: MpvImageOptions, lowEndGpu: Boolean = false): MpvImageOptions? {
     val safe = options.normalized()
     return when {
         safe.superResolution -> safe.copy(superResolution = false)
@@ -150,6 +154,7 @@ internal fun mpvImageOptionsAfterOverload(options: MpvImageOptions): MpvImageOpt
         safe.deblock != "off" -> safe.copy(deblock = "off")
         safe.filmGrain != "off" -> safe.copy(filmGrain = "off")
         safe.deband == "strong" -> safe.copy(deband = MpvImageOptions().deband)
+        lowEndGpu && safe.deband != "off" -> safe.copy(deband = "off")
         else -> null
     }
 }
@@ -516,6 +521,10 @@ internal fun vlcRenderCheckSignature(
  * The controller uses this to restart its dropped-frame sample after a live
  * change. Include filter values, rather than only their labels: changing a
  * denoise preset or an SVP preset must receive a fresh measurement too.
+ *
+ * [lowEndGpu]: the stock deband, scalers and sigmoid count as processing too. They are real GPU
+ * work there; unwatched, a Mali-G57 dropped 42% of a 4K source's frames for minutes without
+ * the overload dialog. On capable GPUs an unmodified session stays unwatched, as before.
  */
 internal fun mpvRenderCheckSignature(
     shaderKeys: List<String>,
@@ -526,6 +535,7 @@ internal fun mpvRenderCheckSignature(
     options: MpvImageOptions,
     /** HDR passthrough on gpu-next: watched even without filters, the direct surface is the fallback. */
     hdrPassthrough: Boolean = false,
+    lowEndGpu: Boolean = false,
 ): String? = buildList {
     if (hdrPassthrough) add("hdr-gpu")
     shaderKeys.forEach { add("shader:$it") }
@@ -539,12 +549,12 @@ internal fun mpvRenderCheckSignature(
     // avoiding a watchdog for an otherwise unmodified Direct Play session.
     val safe = options.normalized()
     val defaults = MpvImageOptions()
-    if (safe.deband != defaults.deband) add("deband:${safe.deband}")
+    if (safe.deband != defaults.deband || lowEndGpu && safe.deband != "off") add("deband:${safe.deband}")
     if (safe.filmGrain != defaults.filmGrain) add("grain:${safe.filmGrain}")
-    if (safe.scaler != defaults.scaler) add("scale:${safe.scaler}")
-    if (safe.chromaScaler != defaults.chromaScaler) add("cscale:${safe.chromaScaler}")
-    if (safe.downscaler != defaults.downscaler) add("dscale:${safe.downscaler}")
-    if (safe.sigmoid != defaults.sigmoid) add("sigmoid:${safe.sigmoid}")
+    if (safe.scaler != defaults.scaler || lowEndGpu && safe.scaler != "bilinear") add("scale:${safe.scaler}")
+    if (safe.chromaScaler != defaults.chromaScaler || lowEndGpu && safe.chromaScaler != "bilinear") add("cscale:${safe.chromaScaler}")
+    if (safe.downscaler != defaults.downscaler || lowEndGpu && safe.downscaler != "bilinear") add("dscale:${safe.downscaler}")
+    if (safe.sigmoid != defaults.sigmoid || lowEndGpu && safe.sigmoid) add("sigmoid:${safe.sigmoid}")
     if (safe.antiring != defaults.antiring) add("antiring:${safe.antiring}")
     if (safe.toneMapping != defaults.toneMapping) add("tone-map:${safe.toneMapping}")
     if (safe.ditherDepth != defaults.ditherDepth) add("dither:${safe.ditherDepth}")
@@ -915,4 +925,54 @@ internal fun mpvGpuRenderPath(
         else -> false
     }
     return MpvGpuRenderPath(singlePass, maliGpu && sdrOutput && !linearLight && plainChroma && noSharpen)
+}
+
+/** What actually runs of the chosen MPV deband. [reason] names why it was left out. */
+internal data class MpvDebandPlan(val deband: String, val range: Int, val reason: String?)
+
+private val MPV_HIGH_DEPTH_FORMAT = Regex("""p0[1-9][0-9]|p[2-4]1[0-6]|p(9|1[0-6])(le|be)?$|y21[0-6]|xv3[06]|x2[rb]g[rb]10|gbrap?1[0-6]|rgba?(48|64)""")
+
+/** A pixel format or codec profile that proves at least 10 bits per sample; unknown is not. */
+internal fun mpvHighBitDepthSource(pixelFormats: List<String?>, codecProfile: String?): Boolean {
+    if (pixelFormats.any { it != null && MPV_HIGH_DEPTH_FORMAT.containsMatchIn(it.trim().lowercase()) }) return true
+    val profile = codecProfile?.trim()?.lowercase() ?: return false
+    // HEVC/H.264 "Main 10", "High 10", "Main 12", "Rext"-style "4:2:2 10"; VP9 profiles 2 and 3.
+    return Regex("""\b1[0-6]\b|main ?1[0-6]|high ?1[0-6]""").containsMatchIn(profile) ||
+        profile == "profile 2" || profile == "profile 3"
+}
+
+/**
+ * Deband is the most expensive single pass on weak GPUs (Mali-G57: 7.8 ms of a 14.5 ms 1080p
+ * frame, 28 ms for a 4K source drawn at 1080p), because it runs at source resolution and
+ * reads five scattered samples per pixel.
+ *
+ * - 10-bit and deeper sources (including every PQ/HLG source) are left out: deband targets the
+ *   coarse steps of 8-bit material.
+ * - [lowEndGpu]: a 4K source ([largeVideoSource]) or one drawn at half size or less is left out.
+ *   Deband runs at source resolution: 28 ms per 4K frame, whether it is then averaged down to a
+ *   1080p buffer or drawn 1:1 into a 4K one ([mpvLowEndAutoFollowsVideo]); sharpness wins over
+ *   deband there. The search radius is 8 instead of 16 pixels, which keeps the scattered reads
+ *   in the texture cache.
+ */
+/** At least twice 1080p's pixels (UHD/DCI 4K). 1440p and below are not. */
+internal fun largeVideoSource(width: Int, height: Int): Boolean =
+    width > 0 && height > 0 && width.toLong() * height > 2L * 1920 * 1080
+
+internal fun mpvDebandPlan(
+    chosen: String,
+    highBitDepthSource: Boolean,
+    hdrSource: Boolean,
+    lowEndGpu: Boolean,
+    sourceWidth: Int,
+    sourceHeight: Int,
+    surfaceWidth: Int,
+    surfaceHeight: Int,
+): MpvDebandPlan {
+    val range = if (lowEndGpu) 8 else 16
+    if (chosen == "off") return MpvDebandPlan("off", range, null)
+    if (highBitDepthSource || hdrSource) return MpvDebandPlan("off", range, "high-bit-depth")
+    val scale = mpvFittedScale(sourceWidth.toDouble(), sourceHeight.toDouble(), surfaceWidth, surfaceHeight)
+    if (lowEndGpu && largeVideoSource(sourceWidth, sourceHeight)) return MpvDebandPlan("off", range, "4k-source")
+    if (lowEndGpu && scale <= 0.5) return MpvDebandPlan("off", range, "downscaled")
+    return MpvDebandPlan(chosen, range, null)
 }

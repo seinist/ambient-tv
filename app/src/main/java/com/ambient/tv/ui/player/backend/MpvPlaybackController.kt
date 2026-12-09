@@ -277,7 +277,7 @@ class MpvPlaybackController(
         }
         val next = MpvEngineState(
             confirmed = true,
-            status = status, wantsToPlay = player.wantsToPlay(), seekable = player.canSeekNow(), supportsGpuFilters = player.supportsGpuFilters, gpuRenderAtPanel = player.gpuRenderAtPanel, sdrSurfaceDataSpace = player.sdrSurfaceDataSpace,
+            status = status, wantsToPlay = player.wantsToPlay(), seekable = player.canSeekNow(), supportsGpuFilters = player.supportsGpuFilters, gpuRenderAtPanel = player.gpuRenderAtPanel, gpuLowEndPlainOutput = player.gpuLowEndPlainOutput, sdrSurfaceDataSpace = player.sdrSurfaceDataSpace,
             renderSurfaceSize = player.renderSurfaceSize,
             usesFrameInterpolation = player.usesFrameInterpolation, accelerationFallback = player.accelerationFallback, shieldSoftwareStatus = player.shieldSoftwareStatus,
             imageOptions = player.imageOptions, imageOptionWarnings = player.imageOptionWarnings.toList(),
@@ -325,6 +325,7 @@ class MpvPlaybackController(
     val engineConfirmed get() = state.confirmed
     /** The GPU output uses panel coordinates; Auto may otherwise keep the original window. */
     val gpuRenderAtPanel get() = state.gpuRenderAtPanel
+    val gpuLowEndPlainOutput get() = state.gpuLowEndPlainOutput
     val renderSurfaceSize get() = state.renderSurfaceSize
     val sdrSurfaceDataSpace get() = state.sdrSurfaceDataSpace
     override val usesRendererScaling get() = supportsGpuFilters
@@ -729,6 +730,7 @@ private data class MpvEngineState(
     val seekable: Boolean = false,
     val supportsGpuFilters: Boolean = false,
     val gpuRenderAtPanel: Boolean = false,
+    val gpuLowEndPlainOutput: Boolean = false,
     val renderSurfaceSize: Pair<Int, Int>? = null,
     val sdrSurfaceDataSpace: Int? = null,
     val usesFrameInterpolation: Boolean = false,

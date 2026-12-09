@@ -343,13 +343,14 @@ fun MpvVideoSurface(
         },
         onRelease = { it.release() },
         update = { view ->
-            view.renderResolutionTarget = gpuRenderTargetMode(
+            // Size first: a switch to VIDEO then sizes the buffer once.
+            view.renderVideoSize = sourceVideoSize
+            view.renderResolutionTarget = com.ambient.tv.ui.player.mpvRenderTargetMode(
                 videoImagePreferences(view.context).gpuRenderResolutionKey,
-                controller.supportsGpuFilters, controller.gpuRenderAtPanel, followsVideoSize = true,
+                controller.supportsGpuFilters, controller.gpuRenderAtPanel, controller.gpuLowEndPlainOutput, sourceVideoSize,
             )
             view.presentation = presentation
             view.sourceAspectRatio = sourceAspectRatio
-            view.renderVideoSize = sourceVideoSize
             view.ambientBackdrop = com.ambient.tv.ui.player.AmbientVideoBackdrop.active
             view.videoSurface.applyUiHdrHeadroom(hdrHeadroom)
         },

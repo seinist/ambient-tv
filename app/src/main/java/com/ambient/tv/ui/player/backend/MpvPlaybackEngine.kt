@@ -291,6 +291,13 @@ internal class MpvPlaybackEngine(
         loadedShaderKeys.isNotEmpty() || mpvUserImageProcessing(imageOptions, reducedVideoEffects(context), svpAllowed(context)),
         preferPanelInAuto = acceleration.vulkan,
     )
+    /**
+     * Low-end GPU with nothing heavy selected: no shaders, no chosen processing or SVP, and no
+     * HDR tone mapping. A 4K source then follows its own size ([mpvLowEndAutoFollowsVideo]).
+     */
+    val gpuLowEndPlainOutput: Boolean get() = gpuQualityMode && performanceProfile(context).lowEndDevice &&
+        loadedShaderKeys.isEmpty() && !mpvUserImageProcessing(imageOptions, reducedVideoEffects(context), svpAllowed(context)) &&
+        (!isMpvHdrTransfer(lastImageTransfer) || hdrPassthroughActive)
     override val usesRendererScaling: Boolean get() = gpuQualityMode
     private val configuredVo: String get() = mpvColorAwareVo(acceleration, softwareDv)
     /** gpu-next ignores mpv's --sharpen; before the VO is up, the configured one decides. */
@@ -1584,7 +1591,12 @@ internal class MpvPlaybackEngine(
         val sourceW = getPropertyDouble("video-params/dw", 0.0).toInt()
         val sourceH = getPropertyDouble("video-params/dh", 0.0).toInt()
         val geometry = "source=${sourceW}x$sourceH surface=${surfaceWidth}x$surfaceHeight" +
-            " render=${if (gpuRenderAtPanel) "panel" else videoImagePreferences(context).gpuRenderResolutionKey.takeIf { it == com.ambient.tv.data.local.AppPreferences.GPU_RENDER_VIDEO } ?: "ui"}" +
+            " render=${when {
+                gpuRenderAtPanel -> "panel"
+                com.ambient.tv.ui.player.mpvLowEndAutoFollowsVideo(videoImagePreferences(context).gpuRenderResolutionKey,
+                    gpuQualityMode, false, gpuLowEndPlainOutput, sourceW, sourceH) -> "video(auto)"
+                else -> videoImagePreferences(context).gpuRenderResolutionKey.takeIf { it == com.ambient.tv.data.local.AppPreferences.GPU_RENDER_VIDEO } ?: "ui"
+            }}" +
             " hwdec-current=${getPropertyString("hwdec-current") ?: "pending"}"
         val diagnostic = "$line $geometry"
         if (diagnostic == lastImageLog) return
@@ -1750,13 +1762,31 @@ internal class MpvPlaybackEngine(
         property("scale-antiring", (o.antiring / 100.0).toString())
         property("cscale-antiring", (o.antiring / 100.0).toString())
         property("dscale-antiring", (o.antiring / 100.0).toString())
-        property("deband", if (o.deband != "off") "yes" else "no")
-        if (o.deband != "off") {
-            val strength = when (o.deband) { "light" -> 16; "strong" -> 48; else -> 32 }
-            property("deband-iterations", if (o.deband == "strong") "2" else "1")
+        val deband = mpvDebandPlan(
+            chosen = o.deband,
+            highBitDepthSource = mpvHighBitDepthSource(
+                listOf(getPropertyString("video-params/pixelformat"), getPropertyString("video-params/hw-pixelformat"),
+                    getPropertyString("video-dec-params/pixelformat")),
+                getPropertyString("current-tracks/video/codec-profile"),
+            ),
+            hdrSource = hdr || isMpvHdrTransfer(currentMpvTransfer()),
+            lowEndGpu = performanceProfile(context).lowEndDevice,
+            sourceWidth = getPropertyDouble("video-params/dw", 0.0).toInt(),
+            sourceHeight = getPropertyDouble("video-params/dh", 0.0).toInt(),
+            surfaceWidth = surfaceWidth, surfaceHeight = surfaceHeight,
+        )
+        appliedDeband = deband.deband
+        if ("${o.deband}:${deband.reason}" != debandPlanLog) {
+            debandPlanLog = "${o.deband}:${deband.reason}"
+            if (deband.reason != null) Timber.i("%s MPV deband %s skipped: %s", HDR_AUDIT_TAG, o.deband, deband.reason)
+        }
+        property("deband", if (deband.deband != "off") "yes" else "no")
+        if (deband.deband != "off") {
+            val strength = when (deband.deband) { "light" -> 16; "strong" -> 48; else -> 32 }
+            property("deband-iterations", if (deband.deband == "strong") "2" else "1")
             property("deband-threshold", strength.toString())
-            property("deband-range", "16")
-            property("deband-grain", if (o.deband == "light") "8" else "24")
+            property("deband-range", deband.range.toString())
+            property("deband-grain", if (deband.deband == "light") "8" else "24")
         }
         // vo=gpu: mpv's unsharp mask, also on a tone-mapped HDR source. gpu-next ignores it,
         // so Light/Medium run as CAS there (see mpvSharpeningShader).
@@ -1786,13 +1816,16 @@ internal class MpvPlaybackEngine(
         property("dither-depth", o.ditherDepth, "auto")
         property("interpolation", "no")
         property("video-sync", currentVideoSync())
-        applyGpuRenderPath(o, sharpen, sdr, hdr, ::property)
+        applyGpuRenderPath(o.copy(deband = deband.deband), sharpen, sdr, hdr, ::property)
         if (shieldSoftwareDecode) warnings += MPV_SHIELD_SOFTWARE_WARNING
         imageOptionWarnings = warnings.distinct()
         armRenderCheck()
     }
 
     private var gpuRenderPathLabel: String? = null
+    /** Deband that actually runs ([mpvDebandPlan]); null before the first apply. */
+    private var appliedDeband: String? = null
+    private var debandPlanLog: String? = null
     private var lastImageHwdec: String? = null
 
     /**
@@ -1863,8 +1896,9 @@ internal class MpvPlaybackEngine(
             deinterlaceEnabled = deinterlaceRequested,
             automaticDeinterlace = deinterlaceAutomatic,
             explicitDeinterlaceFilter = explicitDeinterlaceFilter,
-            options = effective,
+            options = appliedDeband?.let { effective.copy(deband = it) } ?: effective,
             hdrPassthrough = hdrPassthroughActive,
+            lowEndGpu = performanceProfile(context).lowEndDevice,
         )
         // Any other filter state ends a "keep watching anyway" for the previous one.
         if (signature != overloadSuspendedSignature) overloadSuspendedSignature = null
@@ -2053,10 +2087,13 @@ internal class MpvPlaybackEngine(
             dropped, fps, bypass, nativeCostUs, sampleSeconds, qualityProbePending(), signature,
         )
         val reducedSharpening = mpvSharpeningAfterOverload(imageOptions.sharpening, loadedShaderKeys)
-        val lighterOptions = mpvImageOptionsAfterOverload(imageOptions)
+        val effective = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context),
+            svpAllowed(context), mpvCheapDefaults(context))
+        // Only a deband that actually runs is worth a "reduce" (cheap defaults may already skip it).
+        val lighterOptions = mpvImageOptionsAfterOverload(imageOptions,
+            lowEndGpu = performanceProfile(context).lowEndDevice && (appliedDeband ?: effective.deband) != "off")
         val svpActive = "plex-svp" in activeCpuImageFilters
-        val svpQuality = svpActive && effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context),
-            svpAllowed(context), mpvCheapDefaults(context)).svpMode == "quality"
+        val svpQuality = svpActive && effective.svpMode == "quality"
         raiseRenderOverload(com.ambient.tv.ui.player.frameDropPercent(dropped, fps * sampleSeconds),
             when (mpvOverloadStep(svpActive, svpQuality, reducedSharpening != null, lighterOptions != null, hdrPassthroughActive)) {
                 MpvOverloadStep.SVP -> ({ reduceSvpAfterOverload() })

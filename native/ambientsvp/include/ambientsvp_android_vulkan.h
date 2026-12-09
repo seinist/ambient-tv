@@ -59,6 +59,13 @@ AmbientSvpAhbImporter *ambient_svp_ahb_importer_create(VkInstance,VkPhysicalDevi
     PFN_vkGetInstanceProcAddr,VkQueue,uint32_t family,const char *const *enabled_extensions,
     uint32_t count,uint32_t ycbcr_enabled);
 void ambient_svp_ahb_importer_destroy(AmbientSvpAhbImporter *);
+/* Optional (resolve with dlsym): register the caller's queue lock once, before the first
+ * submit. The importer then takes it only around vkQueueSubmit; callers must not hold it
+ * around the submit functions any more. 0 registered, -1 invalid, -2 already registered.
+ * ctx, lock and unlock must outlive the importer. Unregistered: the caller holds its queue
+ * lock around each whole submit call, as before. */
+int ambient_svp_ahb_importer_set_queue_lock(const AmbientSvpAhbImporter *,void *ctx,
+    void (*lock)(void *),void (*unlock)(void *));
 /* Import actual AHB memory, sample via immutable YCbCr conversion, and
  * dispatch into a device-local RGBA8 image. No CPU image copy or readback.
  * sdr8=1 is an EXPLICIT caller guarantee from the decoder's bit-depth/
