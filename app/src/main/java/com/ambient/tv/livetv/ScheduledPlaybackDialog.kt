@@ -78,6 +78,8 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
     val valid = candidate.startEpochSeconds > System.currentTimeMillis() / 1000
     var showOptions by remember { mutableStateOf(exists) }
     AppDialog(title = stringResource(R.string.schedule_playback), hint = entry.title, onDismiss = onClose,
+        // When, how and what: the form shows as a whole instead of two rows at a time.
+        maxHeightFraction = com.ambient.tv.ui.common.StepDialogHeightFraction,
         footer = {
             TvActionButton(stringResource(R.string.schedule_save), onClick = {
                 if (scheduledPlaybackIdentity(context, plan.provider, plan.targetId) == plan.sourceIdentity &&

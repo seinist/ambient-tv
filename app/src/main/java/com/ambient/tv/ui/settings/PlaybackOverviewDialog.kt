@@ -53,6 +53,7 @@ internal fun PlaybackOverviewDialog(snapshot: PlaybackOverviewSnapshot, onDismis
         title = stringResource(R.string.settings_playback_overview),
         hint = stringResource(R.string.settings_playback_overview_hint),
         fillHeight = true,
+        maxHeightFraction = com.ambient.tv.ui.common.StepDialogHeightFraction,
         widthFraction = 0.72f,
         maxWidth = 920.dp,
     ) {

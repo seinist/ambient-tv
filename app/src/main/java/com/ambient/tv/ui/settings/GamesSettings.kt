@@ -775,6 +775,8 @@ internal fun GamesCoreBuildsDialog(
     com.ambient.tv.ui.common.AppDialog(
         title = if (current == null) core.name else core.name + " · " + coreBuildLabel(current),
         onDismiss = { if (selected != null) selected = null else onDismiss() },
+        // A list of builds with its explanation below: room for more than one and a half rows.
+        maxHeightFraction = com.ambient.tv.ui.common.StepDialogHeightFraction,
         footer = {
             TvActionButton(stringResource(R.string.back), onClick = { if (selected != null) selected = null else onDismiss() }, modifier = Modifier.dialogFooterStart())
         },

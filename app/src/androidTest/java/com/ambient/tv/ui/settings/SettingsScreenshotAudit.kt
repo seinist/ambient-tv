@@ -101,7 +101,8 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
             key(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
             key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
             repeat(4) { key(android.view.KeyEvent.KEYCODE_DPAD_UP) }
-            repeat(5) { key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT) }
+            shot("tv-add-k0")
+            repeat(4) { key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT); shot("tv-add-k${it + 1}") }
             shot("tv-add-focus")
             key(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
             settle()
