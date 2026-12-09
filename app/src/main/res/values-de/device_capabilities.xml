@@ -24,6 +24,7 @@
     <string name="device_caps_vulkan_decode_no">Vulkan-Decodierung: vom Gerät nicht unterstützt – Hardware-Decoder übernimmt</string>
     <string name="device_caps_zero_copy_yes">Direkte Bildübergabe bei Vulkan: möglich</string>
     <string name="device_caps_zero_copy_no">Direkte Bildübergabe bei Vulkan: nicht möglich – Bilder werden kopiert</string>
+    <string name="device_caps_zero_copy_gl_only">Direkte Bildübergabe: nur per OpenGL ohne SVP und CPU-Filter – mit SVP werden Bilder kopiert</string>
     <string name="device_caps_vulkan_checking">Vulkan wird geprüft…</string>
     <string name="device_caps_audio_live">Wird bei jeder Wiedergabe neu geprüft, weil Soundbar oder Verstärker später dazukommen können.</string>
     <string name="device_caps_abi64">64-Bit-Gerät: alle Cores möglich</string>

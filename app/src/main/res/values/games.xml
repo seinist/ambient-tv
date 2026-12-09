@@ -267,6 +267,7 @@
     <string name="games_core_rollback">Restore previous core</string>
     <string name="games_core_status_active">Games start with: %1$s</string>
     <string name="games_core_status_checking">Checking for updates…</string>
+    <string name="games_cores_loading">Checking loaded cores …</string>
     <string name="games_core_status_update">Update available: %1$s</string>
     <string name="games_core_status_unknown">Could not check for updates</string>
     <string name="games_core_status_current">Up to date</string>
