@@ -77,8 +77,7 @@ internal fun LiveTvProfileDialog(
         )
         ImageChoice(R.string.live_profiles_resolution, resolution,
             (VideoResolutionClass.keys + profiles.keys.filter { it != "all" }
-                .map { it.removePrefix("live:") }).distinct().map { it to VideoResolutionClass.label(it) }) { resolution = it }
-        ImageHint(stringResource(if (saved == null) R.string.live_profiles_inherited else R.string.live_profiles_active))
+                .map { it.removePrefix("live:") }).distinct().map { it to VideoResolutionClass.label(it) }, description = stringResource(if (saved == null) R.string.live_profiles_inherited else R.string.live_profiles_active),) { resolution = it }
         ImageChoice(R.string.live_profiles_section, section, listOf(
             "video" to stringResource(R.string.player_video), "audio" to stringResource(R.string.player_audio),
         )) { section = it }
@@ -118,10 +117,9 @@ internal fun LiveTvProfileDialog(
                         "on" to stringResource(R.string.settings_playback_overview_yes),
                     )) { draft = if (mpv) draft.copy(mpvDeinterlaceMode = it) else draft.copy(vlcDeinterlaceMode = it) }
                     ImageChoice(R.string.settings_playback_overview_deinterlace_filter, filter,
-                        DeinterlaceCatalog.methods(editorBackend).map { it.key to it.label }) {
+                        DeinterlaceCatalog.methods(editorBackend).map { it.key to it.label }, description = stringResource(R.string.live_profiles_deinterlace_overrides),) {
                         draft = if (mpv) draft.copy(mpvDeinterlaceFilter = it) else draft.copy(vlcDeinterlaceFilter = it)
                     }
-                    ImageHint(stringResource(R.string.live_profiles_deinterlace_overrides))
                 }
             }
         }

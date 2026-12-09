@@ -334,8 +334,7 @@ internal fun AudioProfileEditor(
             )) { trackPreference(t.copy(role = it)) }
             ImageChoice(R.string.audio_track_channels, t.channels, listOf(
                 "auto" to stringResource(R.string.player_automatic), "stereo" to "Stereo", "surround" to "Surround",
-            )) { trackPreference(t.copy(channels = it)) }
-            ImageHint(stringResource(R.string.audio_tracks_hint))
+            ), description = stringResource(R.string.audio_tracks_hint),) { trackPreference(t.copy(channels = it)) }
         }
         }
     }

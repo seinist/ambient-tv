@@ -549,10 +549,9 @@ private fun VlcVideoGroups(
         if (controller.saveImageDefaults) preferences.vlcImageOptions = controller.imageOptions
     }
     if (section == "scaling" && visibility.upscaler) {
-        ImageChoice(R.string.player_upscaler, options.scaler, VideoImageCatalog.vlcScalers.toList()) {
+        ImageChoice(R.string.player_upscaler, options.scaler, VideoImageCatalog.vlcScalers.toList(), description = stringResource(R.string.image_vlc_scaler_hint),) {
             change(options.copy(scaler = it))
         }
-        ImageHint(stringResource(R.string.image_vlc_scaler_hint))
     }
     if (section == "filters") {
         PanelDeinterlaceRows(
