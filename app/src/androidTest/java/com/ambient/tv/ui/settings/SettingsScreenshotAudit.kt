@@ -3,6 +3,7 @@ package com.ambient.tv.ui.settings
 import android.app.Instrumentation
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Radio
@@ -66,7 +67,11 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
                         com.ambient.tv.ui.mobile.LocalHandheldUi provides handheld,
                     ) {
                         key(target.value) {
+                            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().then(
+                                if (handheld) androidx.compose.ui.Modifier.windowInsetsPadding(com.ambient.tv.ui.mobile.handheldContentWindowInsets())
+                                else androidx.compose.ui.Modifier)) {
                             SettingsScreen(onBack = {}, onDone = {}, initialCategoryKey = target.value, viewModel = viewModel)
+                            }
                         }
                     }
                 }
@@ -143,7 +148,12 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
                     CompositionLocalProvider(
                         androidx.tv.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
                         com.ambient.tv.ui.mobile.LocalHandheldUi provides handheld,
-                    ) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) { content() } }
+                    ) {
+                        // As in the app: phone pages sit inside the system bars, never under them.
+                        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().then(
+                            if (handheld) androidx.compose.ui.Modifier.windowInsetsPadding(com.ambient.tv.ui.mobile.handheldContentWindowInsets())
+                            else androidx.compose.ui.Modifier)) { content() }
+                    }
                 }
             }
         }
