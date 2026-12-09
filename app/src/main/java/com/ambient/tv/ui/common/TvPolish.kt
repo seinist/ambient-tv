@@ -1621,7 +1621,20 @@ fun TvTextField(
                             inner()
                         }
                     },
-                ) else {
+                ) else if (singleLine && label.isNotEmpty() && LocalSettingsPresentation.current == SettingsPresentation.Page) {
+                    // On a settings page a field reads like every other row: its name, its value at the right edge.
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(label, Modifier.weight(1f), style = LocalTextStyle.current.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            effectiveVisualTransformation.filter(androidx.compose.ui.text.AnnotatedString(value)).text,
+                            Modifier.widthIn(max = 360.dp),
+                            style = LocalTextStyle.current.copy(fontSize = 13.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
