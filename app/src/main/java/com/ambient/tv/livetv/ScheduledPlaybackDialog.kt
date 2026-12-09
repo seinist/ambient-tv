@@ -1,6 +1,7 @@
 package com.ambient.tv.livetv
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.material.icons.Icons
