@@ -56,6 +56,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
+          # avdmanager and the emulator must agree on where AVDs live.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
           echo no | "$avdmanager" create avd -n shots -k 'system-images;android-35;google_apis;x86_64' --device pixel_5 --force
           "$ANDROID_HOME/emulator/emulator" -list-avds
