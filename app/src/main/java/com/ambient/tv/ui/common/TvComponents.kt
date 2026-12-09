@@ -1,6 +1,5 @@
 package com.ambient.tv.ui.common
 
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -40,19 +39,11 @@ fun MetaBadge(
 ) {
     val shape = ArtworkBadgeShape
     val accent = MaterialTheme.colorScheme.primary
-    // 0 = accent, 1 = plain. Reduced effects: the plain colours stand still.
+    // 0 = accent, 1 = plain, on the app's shared pulse (like a waking server's dot).
+    // Reduced effects: the plain colours stand still.
     val plain = when {
         !emphasized || !pulse -> 0f
-        com.ambient.tv.ui.performance.LocalPerformanceProfile.current.reducedEffects -> 1f
-        else -> androidx.compose.animation.core.rememberInfiniteTransition(label = "metaBadgePulse").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                androidx.compose.animation.core.tween(META_BADGE_PULSE_HALF_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                androidx.compose.animation.core.RepeatMode.Reverse,
-            ),
-            label = "metaBadgePulse",
-        ).value
+        else -> rememberSkeletonPulseOrNull()?.value?.let(::metaBadgePulseMix) ?: 1f
     }
     val foreground = if (emphasized) androidx.compose.ui.graphics.lerp(accent, Color.White, plain) else Color.White
     Box(
@@ -70,8 +61,9 @@ fun MetaBadge(
     }
 }
 
-/** Half a [MetaBadge] pulse (accent → plain); the full cycle takes twice as long. */
-private const val META_BADGE_PULSE_HALF_MS = 800
+/** The shared pulse value as a [MetaBadge] colour mix: 0 at its low (accent), 1 at its high (plain). */
+internal fun metaBadgePulseMix(pulse: Float): Float =
+    ((pulse - (SkeletonPulseCurve.REST_ALPHA - SkeletonPulseCurve.AMPLITUDE)) / (2f * SkeletonPulseCurve.AMPLITUDE)).coerceIn(0f, 1f)
 
 /** Artwork-corner status icon using the same treatment as the "Watched" badge. */
 @Composable
