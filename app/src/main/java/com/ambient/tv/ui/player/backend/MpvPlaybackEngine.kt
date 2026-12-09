@@ -327,7 +327,7 @@ internal class MpvPlaybackEngine(
     private var packedEventPollAvailable = true
     private var nativeShaderListAvailable = true
     private val geometryReader = MpvGeometryReader(::readNativeMpvGeometry, { name -> getPropertyDouble(name, 0.0) })
-    private val renderSampleReader = MpvRenderSampleReader(::readNativeRenderSample, ::getPropertyDouble)
+    private val renderSampleReader = MpvRenderSampleReader(::readNativeRenderSample, ::getPropertyDouble, ::getPropertyString)
     private val textSampleReader = MpvTextSampleReader(::readNativeTextSample, ::getPropertyString)
     private val trackReader = MpvTrackReader(::readNativeTrackSelection, ::readNativeTrackEntry, ::getPropertyString, ::getPropertyDouble)
     private val sdrToHdrProperties: MpvHdrProperties = object : MpvHdrProperties {
@@ -2872,7 +2872,9 @@ internal class MpvPlaybackEngine(
         svpRuntimeReason = if (svpInChain) svpRuntimeReason(svpBypass, renderSampleReader.passthrough) else null
         logSvpRuntime(svpInChain)
         // Do not wait out the frame sample when native already bypassed a heavy mode.
+        // Not while SVP is still warming up (passthrough "starting"): start-up is not an overload.
         if (mpvSvpNativeOverloaded(svpBypass, 0L, 0.0) && !svpOverloaded && !renderOverloaded &&
+            renderSampleReader.passthrough != SvpNativeReason.PASSTHROUGH_STARTING &&
             (renderCheckSignature == null || renderCheckSignature != overloadSuspendedSignature)) {
             engageRenderOverload("plex-svp-bypass", 0L, 0.0, svpBypass, 0L, 0.0)
         }

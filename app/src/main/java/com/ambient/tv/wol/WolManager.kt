@@ -367,7 +367,11 @@ class WolManager @Inject constructor(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Throwable) {
-            Timber.w(error, "Failed to send WOL burst")
+            if (wolSendBlockedBySystem(error)) {
+                // EPERM: Android's network firewall blocks this app (standby, Doze, background
+                // restriction), e.g. while the TV is off. Not a fault of the target or the packet.
+                Timber.i("WOL burst not sent: Android blocks network access for the app right now (%s)", error.message)
+            } else Timber.w(error, "Failed to send WOL burst")
             Result.failure(error)
         }
     }
@@ -383,3 +387,9 @@ class WolManager @Inject constructor(
         private val FOLLOW_UP_DELAYS_MS = listOf(8_000L, 12_000L)
     }
 }
+
+/** sendto() EPERM: the system firewall rejected the app's packet, not the network or the host. */
+internal fun wolSendBlockedBySystem(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.take(6).any { cause ->
+        cause is java.io.IOException && cause.message?.contains("EPERM") == true
+    }
