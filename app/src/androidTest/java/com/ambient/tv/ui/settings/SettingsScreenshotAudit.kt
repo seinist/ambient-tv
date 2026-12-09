@@ -176,6 +176,14 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
             )
         }
         shot("$mode-setup")
+        // H: the phone remote.
+        if (handheld) {
+            show(activity, true) {
+                val vm = androidx.lifecycle.viewmodel.compose.viewModel<com.ambient.tv.companion.CompanionViewModel>(activity)
+                com.ambient.tv.companion.CompanionRemoteScreen(vm.manager)
+            }
+            shot("phone-remote")
+        }
         // 9: transfer data in steps.
         show(activity, handheld) {
             val vm = androidx.lifecycle.viewmodel.compose.viewModel<com.ambient.tv.companion.CompanionViewModel>(activity)
@@ -208,5 +216,22 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
             )
         }
         shot("tv-panel-player")
+        playerPanelAt(activity, com.ambient.tv.ui.common.UnifiedPlayerPanel.VIDEO, "tv-panel-player-video")
+        playerPanelAt(activity, com.ambient.tv.ui.common.UnifiedPlayerPanel.SUBTITLES, "tv-panel-player-subtitles")
+    }
+
+    private fun playerPanelAt(activity: UiCatalogActivity, panel: com.ambient.tv.ui.common.UnifiedPlayerPanel, name: String) {
+        show(activity, false) {
+            com.ambient.tv.ui.common.UnifiedBackendPlayerPanel(
+                panel = panel, onPanelChange = {},
+                hasVideo = true, isLive = false, scalingKey = "fit", aspectKey = "auto", zoomFactor = 1f, speed = 1f,
+                onScalingChanged = {}, onAspectChanged = {}, onZoomChanged = {}, onSpeedChanged = {},
+                audioOptions = listOf("1" to "Deutsch · 5.1", "2" to "English · Stereo"), selectedAudio = "1", onAudioSelected = {},
+                subtitleOptions = listOf("off" to "Off", "1" to "Deutsch"), selectedSubtitle = "off", onSubtitleSelected = {},
+                sleepTimer = com.ambient.tv.ui.player.SleepTimerConfig(), onSleepChanged = {},
+                infoLines = listOf("Video" to "3840 × 2160 · HDR10"),
+            )
+        }
+        shot(name)
     }
 }
