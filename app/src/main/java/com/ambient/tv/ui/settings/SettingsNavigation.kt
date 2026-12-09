@@ -57,10 +57,10 @@ internal class SettingsSearchLanding {
 internal enum class SettingsArea(val titleRes: Int) {
     /** Entry: the set-up sources and the pages that show a state (network, storage, backup, updates). */
     OVERVIEW(R.string.settings_area_overview),
-    START(R.string.settings_area_start),
-    HOME(R.string.settings_area_home),
     /** Every source in one list: media servers, live TV, streaming services and game servers. */
     SYSTEMS(R.string.settings_area_systems),
+    START(R.string.settings_area_start),
+    HOME(R.string.settings_area_home),
     /** Player, picture, sound, subtitles, skipping, live TV, photos and the visualizer. */
     PLAYBACK(R.string.settings_area_playback),
     /** Games and every input mapping (menus, playback, games). */

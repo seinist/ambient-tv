@@ -9,4 +9,14 @@
     <string name="settings_source_tab_playback">Playback</string>
     <string name="settings_area_summary_sources">%1$d set up</string>
     <string name="settings_area_summary_offline">%1$s offline</string>
+    <string name="settings_overview_sources_reachable">All reachable</string>
+    <string name="settings_overview_tile_network">Network</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN on</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_overview_tile_storage">Storage</string>
+    <string name="settings_overview_storage_free">%1$s free</string>
+    <string name="settings_overview_storage_internal">Internal storage</string>
+    <string name="settings_overview_tile_app">App</string>
+    <string name="settings_overview_update_ready">Update ready</string>
+    <string name="settings_overview_recent_empty">Nothing changed yet.</string>
 </resources>

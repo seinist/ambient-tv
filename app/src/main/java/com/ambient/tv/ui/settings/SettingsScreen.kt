@@ -2728,17 +2728,8 @@ private fun PlaybackPageTabs(selected: SettingsCategory) {
     val openPage = LocalOpenSettingsPage.current
     val pages = SettingsCategory.entries.filter { it.area == SettingsArea.PLAYBACK && level.shows(it.level) }
     if (pages.size < 2) return
-    androidx.compose.foundation.layout.Row(
-        Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        pages.forEach { page ->
-            com.ambient.tv.ui.common.TvActionButton(
-                text = stringResource(page.titleRes),
-                onClick = { if (page != selected) openPage(page, "") },
-                selected = page == selected,
-            )
-        }
+    SettingsSegmentedTabs(pages.map { stringResource(it.titleRes) }, pages.indexOf(selected)) { index ->
+        if (pages[index] != selected) openPage(pages[index], "")
     }
 }
 

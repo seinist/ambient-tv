@@ -111,30 +111,9 @@ internal fun SettingsHeaderRow(
     }
 }
 
-/** One title hierarchy for every TV Settings view; only the location path changes. */
-@Composable
-internal fun SettingsHeaderLabel(
-    settingsTitle: String,
-    areaTitle: String,
-    pageTitle: String? = null,
-    addSystemTitle: String? = null,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(com.ambient.tv.ui.theme.LocalUiTokens.current.compactGap),
-    ) {
-        SettingsPageTitle(settingsTitle)
-        Text(
-            listOfNotNull(areaTitle, pageTitle, addSystemTitle).joinToString(" › "),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
 /** Owns navigation only. Drafts and all source actions remain in SettingsViewModel. */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsHub(
     state: SettingsUiState,
@@ -478,6 +457,12 @@ internal fun SettingsHub(
     val cardColumns = if (handheld) 1 else 2
     // The overview (not a search) shows tiles, then recently changed pages and shortcuts.
     val overviewTiles = area == SettingsArea.OVERVIEW && !search && !addingSystems
+    // An area lists its pages as cards (sources three to a row); a search and phones list rows.
+    val indexColumns = when {
+        handheld || search -> 1
+        area.groupsMediaSources() -> 3
+        else -> 2
+    }
     val recentPages by viewModel.recentPages.collectAsState()
     fun indexOfPage(category: SettingsCategory?): Int {
         if (addingSystems) {
@@ -491,9 +476,14 @@ internal fun SettingsHub(
             }
             return -1
         }
+        // The overview has two items: the state tiles, then recent pages and shortcuts.
+        if (overviewTiles) return when {
+            category in settingsOverviewTilePages -> 0
+            category != null && category.name in recentPages -> 1
+            else -> -1
+        }
         val position = visibleEntries.indexOfFirst { it.first == category }
-        // The overview shows its pages as tiles, [cardColumns] to a row.
-        return if (position < 0) -1 else if (overviewTiles) position / cardColumns else position + listOffset
+        return if (position < 0) -1 else position / indexColumns + listOffset
     }
     // Back/Left from a page lands on the row or card it was opened from.
     suspend fun focusLastPage(): Boolean {
@@ -606,7 +596,7 @@ internal fun SettingsHub(
             }
             returningFromAdd -> {
                 returningFromAdd = false
-                if (showsAddRow) indexState.scrollToItem(visibleEntries.size + listOffset)
+                if (showsAddRow && handheld) indexState.scrollToItem(visibleEntries.size + listOffset)
                 if (!(showsAddRow && runCatching { addRowFocus.requestFocus() }.getOrDefault(false))) {
                     runBestEffort { areaFocus.getValue(area).requestFocus() }
                 }
@@ -662,9 +652,79 @@ internal fun SettingsHub(
                 }
             }
             .focusGroup()
-            .padding(start = screenGutter(), end = screenGutter(), bottom = screenGutter(), top = com.ambient.tv.ui.common.pageHeaderTop(screenGutter())),
+            .then(if (handheld) Modifier.padding(start = screenGutter(), end = screenGutter(), bottom = screenGutter(), top = com.ambient.tv.ui.common.pageHeaderTop(screenGutter())) else Modifier),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // Television: the head of the open view, inside the main column to the right of the area rail.
+        val tvHeader: @Composable () -> Unit = {
+            SettingsHeaderRow(
+                clockVisible = LocalClockSettings.current.inHeader ||
+                    com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader,
+                modifier = Modifier
+                    .focusProperties {
+                        onEnter = {
+                            if (settlingPageFocus) cancelFocusChange()
+                        }
+                    }
+                    .focusGroup(),
+            ) {
+                val root = stringResource(R.string.settings_title)
+                SettingsShellTitle(
+                    title = page?.let { settingsCategoryTitle(it) } ?: stringResource(when {
+                        addingSystems -> R.string.settings_add_system
+                        search -> R.string.action_search
+                        else -> R.string.settings_title
+                    }),
+                    path = when {
+                        page != null -> listOf(root, stringResource(area.titleRes), settingsCategoryTitle(page!!)).joinToString(" › ")
+                        addingSystems -> listOf(root, stringResource(area.titleRes), stringResource(R.string.settings_add_system)).joinToString(" › ")
+                        search -> root
+                        else -> stringResource(area.titleRes)
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                // Left from the leftmost header action returns to the open area in the rail.
+                val toRail = Modifier.onPreviewKeyEvent { event ->
+                    if (event.key == Key.DirectionLeft && event.type == KeyEventType.KeyDown) {
+                        runBestEffort { areaFocus.getValue(area).requestFocus() }
+                        true
+                    } else false
+                }
+                if (showBack) TvChip(stringResource(R.string.back), modifier = toRail,
+                    icon = Icons.AutoMirrored.Filled.ArrowBack, iconOnly = true) { goBack() }
+                // The overview carries the search as a field of its own; everywhere else it is a header action.
+                if (!overviewTiles) TvChip(stringResource(R.string.action_search), modifier = Modifier.focusRequester(searchButtonFocus)
+                    .onFocusChanged { if (it.isFocused) lastRegionFocus = searchButtonFocus }.then(if (showBack) Modifier else toRail),
+                    icon = Icons.Filled.Search, iconOnly = true) { openSearch() }
+                // Simple / Advanced / Expert: OK steps to the next level. Shown on pages as well,
+                // where the level decides which rows are listed (as in Kodi).
+                if (!addingSystems) TvChip(
+                    stringResource(R.string.settings_level) + ": " + stringResource(settingsLevel.labelRes),
+                    modifier = if (overviewTiles) toRail else Modifier,
+                    icon = Icons.Filled.Tune,
+                ) {
+                    val levels = com.ambient.tv.ui.common.SettingsLevel.entries
+                    com.ambient.tv.ui.common.SettingsLevels.set(levelPreferences, levels[(settingsLevel.ordinal + 1) % levels.size])
+                }
+                if (area.groupsMediaSources() && page != SettingsCategory.NOTIFICATIONS) {
+                    TvChip(stringResource(R.string.notice_history), icon = Icons.Filled.Notifications, iconOnly = true) {
+                        openPage(SettingsCategory.NOTIFICATIONS)
+                    }
+                }
+                // The source list's main action sits in its head, not at the end of the list.
+                if (showsAddRow && page == null) SettingsPrimaryAction(stringResource(R.string.settings_add_system), Icons.Filled.Add,
+                    Modifier.focusRequester(addRowFocus)) { startAddSystems() }
+            }
+        }
+        val statusBlock: @Composable () -> Unit = {
+            state.statusMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+            if (pendingExit == null && state.statusMessage == null) operationFeedback?.let {
+                OperationFeedbackContent(it, Modifier.fillMaxWidth())
+            }
+            if (area.groupsMediaSources() || area == SettingsArea.APP) {
+                com.ambient.tv.ui.common.LocalNetworkPermissionSetting(onGranted = viewModel::refreshPageAfterPermissionGrant)
+            }
+        }
         if (handheld) {
             // Keep the clock out of the narrow title/search row, including large type
             // and long dates. It follows the same visibility setting as other headers.
@@ -696,63 +756,8 @@ internal fun SettingsHub(
                 val levels = com.ambient.tv.ui.common.SettingsLevel.entries
                 com.ambient.tv.ui.common.SettingsLevels.set(levelPreferences, levels[(settingsLevel.ordinal + 1) % levels.size])
             }
-        } else {
-            SettingsHeaderRow(
-                clockVisible = LocalClockSettings.current.inHeader ||
-                    com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader,
-                modifier = Modifier
-                    .focusProperties {
-                        onEnter = {
-                            if (settlingPageFocus) cancelFocusChange()
-                        }
-                    }
-                    .focusGroup(),
-            ) {
-                Icon(Icons.Filled.Settings, null, Modifier.size(32.dp))
-                SettingsHeaderLabel(
-                    settingsTitle = stringResource(R.string.settings_title),
-                    areaTitle = stringResource(area.titleRes),
-                    pageTitle = page?.let { settingsCategoryTitle(it) },
-                    addSystemTitle = stringResource(R.string.settings_add_system).takeIf { addingSystems },
-                    modifier = Modifier.weight(1f),
-                )
-                if (showBack) TvChip(stringResource(R.string.back),
-                    // Left from the leftmost header chip stays put.
-                    modifier = Modifier.onPreviewKeyEvent { event -> event.key == Key.DirectionLeft && event.type == KeyEventType.KeyDown },
-                    icon = Icons.AutoMirrored.Filled.ArrowBack, iconOnly = true) { goBack() }
-                TvChip(stringResource(R.string.action_search), modifier = Modifier.focusRequester(searchButtonFocus).onFocusChanged { if (it.isFocused) lastRegionFocus = searchButtonFocus }
-                    .onPreviewKeyEvent { event ->
-                        // The parent view's leftmost header action can return to the app menu.
-                        if (!showBack && event.key == Key.DirectionLeft && event.type == KeyEventType.KeyDown) {
-                            if (event.nativeKeyEvent.repeatCount == 0) onFocusMenu()
-                            true
-                        } else false
-                    },
-                    icon = Icons.Filled.Search, iconOnly = true) { openSearch() }
-                // Simple / Advanced / Expert: OK steps to the next level. Shown on pages as well,
-                // where the level decides which rows are listed (as in Kodi).
-                if (!addingSystems) TvChip(
-                    stringResource(R.string.settings_level) + ": " + stringResource(settingsLevel.labelRes),
-                    icon = Icons.Filled.Tune,
-                ) {
-                    val levels = com.ambient.tv.ui.common.SettingsLevel.entries
-                    com.ambient.tv.ui.common.SettingsLevels.set(levelPreferences, levels[(settingsLevel.ordinal + 1) % levels.size])
-                }
-                if (area.groupsMediaSources() && page != SettingsCategory.NOTIFICATIONS) {
-                    TvChip(stringResource(R.string.notice_history), icon = Icons.Filled.Notifications, iconOnly = true) {
-                        openPage(SettingsCategory.NOTIFICATIONS)
-                    }
-                }
-
-            }
         }
-        state.statusMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
-        if (pendingExit == null && state.statusMessage == null) operationFeedback?.let {
-            OperationFeedbackContent(it, Modifier.fillMaxWidth())
-        }
-        if (area.groupsMediaSources() || area == SettingsArea.APP) {
-            com.ambient.tv.ui.common.LocalNetworkPermissionSetting(onGranted = viewModel::refreshPageAfterPermissionGrant)
-        }
+        if (handheld) statusBlock()
         if (showAreaTabs) {
             androidx.compose.foundation.lazy.LazyRow(state = areaTabsState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(shownAreas) { target -> TvChip(stringResource(target.titleRes), target == area, onClick = { selectArea(target) }) }
@@ -780,7 +785,8 @@ internal fun SettingsHub(
                     }
                 }
             }
-            if (!handheld) Box(Modifier.fillMaxHeight().width(240.dp)) {
+            if (!handheld) Box(Modifier.fillMaxHeight().width(SettingsRailWidth)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))) {
                 val areaScroll = rememberScrollState()
                 Column(Modifier.fillMaxSize()
                     // Left from the category list always lands on the selected area, not a row at the same height.
@@ -788,10 +794,12 @@ internal fun SettingsHub(
                     .focusGroup()
                     // Up on the first area wraps to the last (not to Search); a held key stops at the ends.
                     .wrapVerticalScrollFocus(areaScroll, wrapOnRepeat = false)
-                    .verticalScroll(areaScroll).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f), RoundedCornerShape(14.dp)).padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    .verticalScroll(areaScroll)
+                    .padding(start = 12.dp, end = 12.dp, top = com.ambient.tv.ui.common.pageHeaderTop(screenGutter()), bottom = screenGutter()),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    SettingsShellLabel(stringResource(R.string.settings_title), Modifier.padding(start = 12.dp, bottom = 8.dp))
                     shownAreas.forEach { target ->
-                        SettingsHubRow(stringResource(target.titleRes), null, target == area, areaIcon(target), singleLine = false,
+                        SettingsRailItem(stringResource(target.titleRes), areaIcon(target), target == area,
                             modifier = Modifier.focusRequester(areaFocus.getValue(target))
                                 .onFocusChanged {
                                     if (it.isFocused) {
@@ -826,12 +834,18 @@ internal fun SettingsHub(
                             })
                     }
                 }
-                // Sits in the column's own 8dp padding, so the rows keep their width.
+                // Hairline between the rail and the open view.
+                Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(1.dp).background(settingsShellHairline()))
+                // Sits in the column's own padding, so the rows keep their width.
                 if (areaScroll.maxValue > 0) {
                     OverlayScrollbar(areaScroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(top = 14.dp, bottom = 14.dp, end = 1.dp), contentFocus = areaFocus.getValue(area))
                 }
             }
-            Column(Modifier.weight(1f).fillMaxHeight()
+            Column(Modifier.weight(1f).fillMaxHeight().then(if (handheld) Modifier else Modifier.padding(
+                start = 28.dp, end = screenGutter(), top = com.ambient.tv.ui.common.pageHeaderTop(screenGutter()), bottom = screenGutter())),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (!handheld) { tvHeader(); statusBlock() }
+            Column(Modifier.weight(1f).fillMaxWidth()
                 .then(if (showAreaTabs && !search && !addingSystems) Modifier.pointerInput(area, swipeThreshold, layoutDirection) {
                     var dragDistance = 0f
                     detectHorizontalDragGestures(
@@ -855,12 +869,18 @@ internal fun SettingsHub(
                         },
                     )
                 } else Modifier)
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.32f), RoundedCornerShape(14.dp)).padding(deviceDp(16.dp, 8.dp))) {
+                // The television view stands on the page itself; only touch layouts keep the panel.
+                .then(if (handheld) Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.32f), RoundedCornerShape(14.dp)).padding(8.dp) else Modifier)) {
                 Box(Modifier.focusRequester(parkFocus).focusProperties { canFocus = parking }.focusTarget())
                 if (page == null && search) {
                     TvTextField(query, { query = it }, stringResource(R.string.settings_search_hint),
                         modifier = Modifier.fillMaxWidth().focusRequester(searchFocus))
                     Spacer(Modifier.height(12.dp))
+                } else if (overviewTiles && !handheld) {
+                    // The overview opens with the search; it becomes the text field in place.
+                    SettingsSearchEntry(stringResource(R.string.settings_search_hint), Modifier.focusRequester(searchButtonFocus)
+                        .onFocusChanged { if (it.isFocused) lastRegionFocus = searchButtonFocus }) { openSearch() }
+                    Spacer(Modifier.height(14.dp))
                 }
                 val panelModifier = Modifier.fillMaxSize()
                     .graphicsLayer {
@@ -973,73 +993,109 @@ internal fun SettingsHub(
                                 }
                                 }
                             } else if (overviewTiles) {
-                                items(visibleEntries.chunked(cardColumns), key = { row -> "tiles-" + row.joinToString { it.first.name } }) { row ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        row.forEach { (category, title, hint) ->
-                                            val livePhase = sourceServiceKey(category)?.let(connectivity::servicePhase)
-                                            val summary = listOfNotNull(settingsPageSummary(category, state),
-                                                livePhase?.let { stringResource(it.labelRes()) }).joinToString(" · ").ifBlank { null } ?: hint
-                                            SettingsOverviewTile(title, summary, livePhase?.let(::overviewPhaseTone),
-                                                selected = category == lastPage && !panelHasFocus,
-                                                modifier = Modifier.weight(1f).focusRequester(pageFocus.getValue(category))) { openPage(category) }
+                                // Four states at a glance; each opens where it is changed.
+                                item(key = "overview-status") {
+                                    val tiles = settingsOverviewStatus(state, connectivity)
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        tiles.chunked(if (handheld) 2 else 4).forEach { row ->
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                row.forEach { tile ->
+                                                    SettingsStatusTile(tile.label, tile.value, tile.note, tile.tone,
+                                                        modifier = Modifier.weight(1f).then(tile.page?.let { Modifier.focusRequester(pageFocus.getValue(it)) } ?: Modifier),
+                                                        selected = tile.page != null && tile.page == lastPage && !panelHasFocus) {
+                                                        if (tile.page != null) openPage(tile.page, fromOverview = true)
+                                                        else {
+                                                            selectArea(SettingsArea.SYSTEMS)
+                                                            if (handheld) handheldAreaOpen = true else scope.launch { requestPanelContentFocus() }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
-                                        if (row.size < cardColumns) Spacer(Modifier.weight((cardColumns - row.size).toFloat()))
                                     }
                                 }
-                                // Pages the user last changed something on.
-                                val recent = recentPages.mapNotNull { key -> SettingsCategory.entries.firstOrNull { it.name == key } }
-                                    .filter { settingsLevel.shows(it.level) && (!it.isMediaSource() || systemListed(it, state)) }
-                                if (recent.isNotEmpty()) {
-                                    item(key = "overview-recent-title") { com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.settings_overview_recent)) }
-                                    items(recent, key = { "overview-recent-" + it.name }) { category ->
-                                        SettingsHubRow(stringResource(category.titleRes), stringResource(category.area.titleRes), false, Icons.Filled.History,
-                                            onClick = { openPage(category, fromOverview = true) })
-                                    }
-                                }
-                                // Shortcuts to the pages most people need while watching.
-                                val frequent = settingsFrequentPages.filter { settingsLevel.shows(it.level) }
-                                item(key = "overview-frequent-title") { com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.settings_overview_frequent)) }
-                                items((frequent.map { it.name } + "add").chunked(if (handheld) 2 else 3), key = { "overview-frequent-" + it.joinToString() }) { row ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        row.forEach { key ->
-                                            val category = SettingsCategory.entries.firstOrNull { it.name == key }
-                                            com.ambient.tv.ui.common.TvActionButton(
-                                                text = stringResource(category?.titleRes ?: R.string.settings_add_system),
-                                                onClick = { if (category != null) openPage(category, fromOverview = true) else startAddSystems() },
-                                                modifier = Modifier.weight(1f),
-                                                fillWidth = true,
-                                            )
+                                item(key = "overview-lower") {
+                                    val tilePages = settingsOverviewTilePages
+                                    // Pages the user last changed something on.
+                                    val recent = recentPages.mapNotNull { key -> SettingsCategory.entries.firstOrNull { it.name == key } }
+                                        .filter { settingsLevel.shows(it.level) && (!it.isMediaSource() || systemListed(it, state)) }.take(4)
+                                    // Shortcuts to the pages most people need while watching.
+                                    val frequent = settingsFrequentPages.filter { settingsLevel.shows(it.level) }
+                                    val recentBlock: @Composable (Modifier) -> Unit = { modifier ->
+                                        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            SettingsShellBlockTitle(stringResource(R.string.settings_overview_recent))
+                                            if (recent.isEmpty()) Text(stringResource(R.string.settings_overview_recent_empty),
+                                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            recent.forEach { category ->
+                                                SettingsValueRow(settingsCategoryTitle(category), settingsPageSummary(category, state),
+                                                    stringResource(category.area.titleRes),
+                                                    modifier = if (category in tilePages) Modifier else Modifier.focusRequester(pageFocus.getValue(category)),
+                                                    selected = category !in tilePages && category == lastPage && !panelHasFocus) {
+                                                    openPage(category, fromOverview = true)
+                                                }
+                                            }
                                         }
-                                        repeat((if (handheld) 2 else 3) - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                    val frequentBlock: @Composable (Modifier) -> Unit = { modifier ->
+                                        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            SettingsShellBlockTitle(stringResource(R.string.settings_overview_frequent))
+                                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                frequent.forEach { category ->
+                                                    SettingsPill(stringResource(category.titleRes)) { openPage(category, fromOverview = true) }
+                                                }
+                                                SettingsPill(stringResource(R.string.settings_add_system)) { startAddSystems() }
+                                            }
+                                        }
+                                    }
+                                    if (handheld) Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                        recentBlock(Modifier.fillMaxWidth()); frequentBlock(Modifier.fillMaxWidth())
+                                    } else Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                        recentBlock(Modifier.weight(1f)); frequentBlock(Modifier.weight(1f))
                                     }
                                 }
                             } else {
                                 if (showsSourceChips) item(key = "source-chips") {
                                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        com.ambient.tv.ui.common.TvActionButton(
-                                            text = stringResource(R.string.settings_sources_filter_all, entries.size),
-                                            onClick = { sourceFilter = null }, selected = sourceFilter == null,
-                                        )
+                                        SettingsPill(stringResource(R.string.settings_sources_filter_all, entries.size), selected = sourceFilter == null) { sourceFilter = null }
                                         sourceGroups.forEach { (title, group) ->
-                                            com.ambient.tv.ui.common.TvActionButton(
-                                                text = stringResource(R.string.settings_sources_filter_group, stringResource(title), group.size),
-                                                onClick = { sourceFilter = title }, selected = sourceFilter == title,
-                                            )
+                                            SettingsPill(stringResource(R.string.settings_sources_filter_group, stringResource(title), group.size),
+                                                selected = sourceFilter == title) { sourceFilter = title }
                                         }
                                     }
                                 }
-                                items(visibleEntries, key = { it.first.name }) { (category, title, hint) ->
-                                    // A source names its sign-in state and, where the connection is tracked, its live state.
-                                    val livePhase = sourceServiceKey(category)?.let(connectivity::servicePhase)
-                                    val summary = listOfNotNull(settingsPageSummary(category, state),
-                                        livePhase?.let { stringResource(it.labelRes()) }).joinToString(" · ").ifBlank { null }
+                                if (search) items(visibleEntries, key = { it.first.name }) { (category, title, hint) ->
                                     // A search hit above the chosen level says so; it still opens.
-                                    val hitLevel = if (search) settingsSearchLevel(category, query) else category.level
-                                    val levelNote = if (search && !settingsLevel.shows(hitLevel))
+                                    val hitLevel = settingsSearchLevel(category, query)
+                                    val levelNote = if (!settingsLevel.shows(hitLevel))
                                         stringResource(R.string.settings_level) + ": " + stringResource(hitLevel.labelRes) else null
-                                    val subtitle = listOfNotNull(summary, hint, levelNote).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n").ifBlank { null }
-                                    SettingsHubRow(title, subtitle, category == lastPage && !panelHasFocus, Icons.Filled.ChevronRight,
-                                        modifier = Modifier.focusRequester(pageFocus.getValue(category)), onClick = { openPage(category) })
+                                    SettingsValueRow(title, listOfNotNull(hint.trim().takeIf { it.isNotEmpty() }, levelNote).joinToString(" · "),
+                                        stringResource(category.area.titleRes), chevron = true,
+                                        modifier = Modifier.focusRequester(pageFocus.getValue(category)),
+                                        selected = category == lastPage && !panelHasFocus) { openPage(category) }
+                                } else items(visibleEntries.chunked(indexColumns), key = { row -> "cards-" + row.joinToString { it.first.name } }) { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        row.forEach { (category, title, hint) ->
+                                            val cardModifier = Modifier.weight(1f).focusRequester(pageFocus.getValue(category))
+                                            val chosen = category == lastPage && !panelHasFocus
+                                            if (area.groupsMediaSources()) {
+                                                // A source names its kind, its sign-in state and, where the connection is tracked, its live state.
+                                                val livePhase = sourceServiceKey(category)?.let(connectivity::servicePhase)
+                                                val kind = sourceGroups.firstOrNull { group -> group.second.any { it.first == category } }?.first
+                                                    ?.let { stringResource(it) }
+                                                val signIn = settingsPageSummary(category, state)
+                                                SettingsSourceCard(settingsSystem(category), title,
+                                                    detail = listOfNotNull(kind, signIn.takeIf { livePhase != null }).joinToString(" · ").ifBlank { null },
+                                                    status = livePhase?.let { stringResource(it.labelRes()) } ?: signIn,
+                                                    tone = livePhase?.let(::overviewPhaseTone),
+                                                    modifier = cardModifier, selected = chosen) { openPage(category) }
+                                            } else {
+                                                SettingsPageCard(title, settingsPageSummary(category, state)?.takeIf { it.isNotBlank() } ?: hint,
+                                                    cardModifier, selected = chosen) { openPage(category) }
+                                            }
+                                        }
+                                        repeat(indexColumns - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
                                 }
                                 if (!search && area == SettingsArea.APP && onRequestAppExit != null) {
                                     item(key = "app-exit") {
@@ -1053,7 +1109,11 @@ internal fun SettingsHub(
                                     }
                                 }
                                 if (visibleEntries.isEmpty() && !showsAddRow) item { Text(stringResource(R.string.settings_search_empty)) }
-                                if (showsAddRow) {
+                                if (visibleEntries.isEmpty() && showsAddRow && !handheld) item(key = "sources-empty") {
+                                    Text(stringResource(R.string.settings_add_system_hint), style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (showsAddRow && handheld) {
                                     item(key = "add-systems") {
                                         SettingsHubRow(
                                             title = stringResource(R.string.settings_add_system),
@@ -1158,6 +1218,7 @@ internal fun SettingsHub(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -1516,6 +1577,108 @@ internal val settingsFrequentPages = listOf(
     SettingsCategory.SUBTITLES, SettingsCategory.AUDIO, SettingsCategory.APPEARANCE, SettingsCategory.SCREENSAVER,
     SettingsCategory.NAV_SOUNDS,
 )
+
+/** Pages a state tile of the overview opens; the sources tile opens the source list instead. */
+internal val settingsOverviewTilePages = listOf(SettingsCategory.COMPANION, SettingsCategory.STORAGE, SettingsCategory.ABOUT)
+
+/** One state tile of the overview. [page] is null for the sources tile, which opens the source list. */
+internal data class SettingsOverviewStatus(val label: String, val value: String, val note: String?,
+    val tone: com.ambient.tv.ui.common.StatusTone?, val page: SettingsCategory?)
+
+/** Sources, network, storage and app, each with its present state in words. */
+@Composable
+private fun settingsOverviewStatus(state: SettingsUiState,
+    connectivity: com.ambient.tv.connectivity.ConnectivityOverview): List<SettingsOverviewStatus> {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val sources = SettingsCategory.entries.filter { it.isMediaSource() && sourceConfigured(it, state) }
+    val tracked = sources.mapNotNull { category -> sourceServiceKey(category)?.let(connectivity::servicePhase)?.let { category to it } }
+    val down = tracked.filter { it.second == com.ambient.tv.connectivity.ServerPhase.OFFLINE || it.second == com.ambient.tv.connectivity.ServerPhase.PROBLEM }
+    val sourcesTile = SettingsOverviewStatus(
+        label = stringResource(SettingsArea.SYSTEMS.titleRes),
+        value = stringResource(R.string.settings_area_summary_sources, sources.size),
+        note = when {
+            down.isNotEmpty() -> stringResource(R.string.settings_area_summary_offline, down.map { settingsCategoryTitle(it.first) }.joinToString(", "))
+            tracked.isNotEmpty() -> stringResource(R.string.settings_overview_sources_reachable)
+            sources.isEmpty() -> stringResource(R.string.settings_add_system)
+            else -> null
+        },
+        tone = when {
+            down.isNotEmpty() -> com.ambient.tv.ui.common.StatusTone.ERROR
+            tracked.isNotEmpty() -> com.ambient.tv.ui.common.StatusTone.OK
+            else -> null
+        },
+        page = null,
+    )
+    val transport = stringResource(when (connectivity.network.transport) {
+        com.ambient.tv.connectivity.NetworkTransport.ETHERNET -> R.string.network_transport_ethernet
+        com.ambient.tv.connectivity.NetworkTransport.WIFI -> R.string.network_transport_wifi
+        com.ambient.tv.connectivity.NetworkTransport.CELLULAR -> R.string.network_transport_cellular
+        com.ambient.tv.connectivity.NetworkTransport.OTHER -> R.string.network_transport_other
+        com.ambient.tv.connectivity.NetworkTransport.NONE -> R.string.network_transport_none
+    })
+    val vpn = connectivity.vpn
+    val offline = connectivity.network.transport == com.ambient.tv.connectivity.NetworkTransport.NONE
+    val networkTile = SettingsOverviewStatus(
+        label = stringResource(R.string.settings_overview_tile_network),
+        value = if (vpn.phase == com.ambient.tv.connectivity.VpnPhase.UP) stringResource(R.string.settings_overview_vpn_on, transport) else transport,
+        note = when {
+            offline -> null
+            vpn.used || vpn.phase == com.ambient.tv.connectivity.VpnPhase.UP || vpn.phase == com.ambient.tv.connectivity.VpnPhase.CONNECTING ->
+                stringResource(R.string.settings_overview_wireguard, stringResource(when (vpn.phase) {
+                    com.ambient.tv.connectivity.VpnPhase.UP -> R.string.network_vpn_up
+                    com.ambient.tv.connectivity.VpnPhase.CONNECTING -> R.string.network_vpn_connecting
+                    com.ambient.tv.connectivity.VpnPhase.FAILED -> R.string.network_vpn_failed
+                    com.ambient.tv.connectivity.VpnPhase.NOT_SET_UP -> R.string.network_vpn_not_set_up
+                    com.ambient.tv.connectivity.VpnPhase.OFF -> R.string.network_vpn_off
+                }))
+            connectivity.network.internet -> stringResource(R.string.network_internet_ok)
+            else -> stringResource(R.string.network_internet_missing)
+        },
+        tone = when {
+            offline -> com.ambient.tv.ui.common.StatusTone.ERROR
+            vpn.used && (vpn.phase == com.ambient.tv.connectivity.VpnPhase.FAILED || vpn.phase == com.ambient.tv.connectivity.VpnPhase.NOT_SET_UP) ->
+                com.ambient.tv.ui.common.StatusTone.ERROR
+            vpn.phase == com.ambient.tv.connectivity.VpnPhase.CONNECTING -> com.ambient.tv.ui.common.StatusTone.INFO
+            vpn.phase == com.ambient.tv.connectivity.VpnPhase.UP || connectivity.network.internet -> com.ambient.tv.ui.common.StatusTone.OK
+            else -> com.ambient.tv.ui.common.StatusTone.WARNING
+        },
+        page = SettingsCategory.COMPANION,
+    )
+    // Free space of the drive the rebuildable data lives on.
+    val location = remember {
+        runCatching {
+            val all = com.ambient.tv.data.local.AppStorage.locations(context)
+            all.firstOrNull { it.id == com.ambient.tv.data.local.AppStorage.activeLocation } ?: all.firstOrNull()
+        }.getOrNull()
+    }
+    val storageTile = SettingsOverviewStatus(
+        label = stringResource(R.string.settings_overview_tile_storage),
+        value = location?.let { stringResource(R.string.settings_overview_storage_free, android.text.format.Formatter.formatShortFileSize(context, it.freeBytes)) }
+            ?: stringResource(SettingsCategory.STORAGE.titleRes),
+        note = location?.let { if (it.internal) stringResource(R.string.settings_overview_storage_internal) else it.label.ifBlank { stringResource(R.string.settings_storage_drive_generic) } },
+        tone = null,
+        page = SettingsCategory.STORAGE,
+    )
+    val update by androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel<com.ambient.tv.update.UpdateViewModel>().updater.state.collectAsState()
+    val offer = update.offer
+    val appTile = SettingsOverviewStatus(
+        label = stringResource(R.string.settings_overview_tile_app),
+        value = if (offer != null) stringResource(R.string.settings_overview_update_ready) else com.ambient.tv.BuildConfig.VERSION_NAME,
+        note = when {
+            offer != null -> offer.manifest.versionName
+            update.checking -> stringResource(R.string.update_checking)
+            update.checked -> stringResource(R.string.update_current)
+            else -> null
+        },
+        tone = when {
+            offer != null -> com.ambient.tv.ui.common.StatusTone.WARNING
+            update.checked -> com.ambient.tv.ui.common.StatusTone.OK
+            else -> null
+        },
+        page = SettingsCategory.ABOUT,
+    )
+    return listOf(sourcesTile, networkTile, storageTile, appTile)
+}
 
 /** Colour of a source's live state on its overview tile. */
 internal fun overviewPhaseTone(phase: com.ambient.tv.connectivity.ServerPhase): com.ambient.tv.ui.common.StatusTone = when (phase) {

@@ -79,13 +79,5 @@ internal fun LazyListScope.sourcePageTabs(
 
 @Composable
 private fun SourceTabRow(tabs: List<SourceTab>, selected: SourceTab, onSelect: (SourceTab) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        tabs.forEach { tab ->
-            com.ambient.tv.ui.common.TvActionButton(
-                text = stringResource(tab.titleRes),
-                onClick = { onSelect(tab) },
-                selected = tab == selected,
-            )
-        }
-    }
+    SettingsSegmentedTabs(tabs.map { stringResource(it.titleRes) }, tabs.indexOf(selected)) { onSelect(tabs[it]) }
 }
