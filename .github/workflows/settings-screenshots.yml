@@ -1,0 +1,91 @@
+name: Settings screenshots
+
+# Renders the real settings screens (TV and phone layout) on an Android emulator and keeps them as
+# an artifact, so the app can be compared with the design mockups picture by picture.
+on:
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: Comma separated settings pages to render after the overview
+        required: false
+        default: PLEX,JELLYFIN,TVHEADEND,YOUTUBE,PLAYBACK,SUBTITLES,NEXT_UP,AUDIO,IMAGE,APPEARANCE,GAMES
+  push:
+    branches: [ci/settings-screenshots]
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SKIP_MPV_NATIVE: "1"
+      PAGES: ${{ github.event.inputs.pages || 'PLEX,JELLYFIN,TVHEADEND,YOUTUBE,PLAYBACK,SUBTITLES,NEXT_UP,AUDIO,IMAGE,APPEARANCE,GAMES' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android platform, NDK and emulator
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+          if ! "$sdkmanager" "platforms;android-37.0" "ndk;30.0.16248370"; then
+            "$sdkmanager" --channel=3 "platforms;android-37.0" "ndk;30.0.16248370"
+          fi
+          "$sdkmanager" 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64' > /dev/null
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install source-build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake ninja-build
+      - name: Fetch LibretroDroid
+        run: bash scripts/fetch_libretrodroid.sh
+      - name: Build app and audit APKs (x86_64, not for distribution)
+        run: bash scripts/ci_gradle_rate_limit_retry.sh :app:assembleDebug :app:assembleDebugAndroidTest -x :app:verifyAppNativeMediaInputs -PAPK_ABI=x86_64 --no-daemon --stacktrace
+      - name: Render settings on the emulator
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          echo no | "$avdmanager" create avd -n shots -k 'system-images;android-35;google_apis;x86_64' --force
+          "$ANDROID_HOME/emulator/emulator" -avd shots -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data -gpu swiftshader_indirect -accel on > emulator.log 2>&1 &
+          adb wait-for-device
+          for i in $(seq 1 120); do [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]] && break; sleep 3; done
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          app=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
+          test_apk=$(find app/build/outputs/apk/androidTest/debug -name '*.apk' | head -1)
+          adb install -r -g "$app"
+          adb install -r -g "$test_apk"
+          runner=$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\) .*/\1/p' | grep -m1 'com.ambient.tv')
+          package=$(adb shell pm list packages | tr -d '\r' | sed -n 's/^package://p' | grep -E '^com\.ambient\.tv(\.[a-z0-9.]+)?$' | grep -v '\.test$' | head -1)
+          echo "runner=$runner package=$package"
+          mkdir -p screens
+          render() {
+            local mode=$1 size=$2 density=$3
+            adb shell wm size "$size"
+            adb shell wm density "$density"
+            sleep 3
+            adb shell am instrument -w -e settingsScreens "$mode" -e pages "$PAGES" "$runner" | tee "screens/instrument-$mode.log"
+          }
+          # TV: 1920x1080 at 320 dpi (960x540 dp, like a television). Phone: portrait 1080x2400.
+          render tv 1920x1080 320
+          render phone 1080x2400 420
+          adb pull "/sdcard/Android/data/$package/files/settings-screens" screens/ || true
+          ls -la screens screens/settings-screens || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: settings-screens
+          path: |
+            screens/
+            emulator.log
+          if-no-files-found: warn
+          retention-days: 14
