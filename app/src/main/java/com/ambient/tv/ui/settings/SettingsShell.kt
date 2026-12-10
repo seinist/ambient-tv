@@ -246,8 +246,8 @@ internal fun SettingsSegmentedTabs(labels: List<String>, selectedIndex: Int, mod
             labels.forEachIndexed { index, label ->
                 SettingsShellSurface({ onSelect(index) }, RoundedCornerShape(LocalUiTokens.current.controlRadius),
                     modifierFor(index).focusRequester(requesters[index]),
-                    selected = index == selectedIndex, filled = true, fill = MaterialTheme.colorScheme.onSurface,
-                    onFill = MaterialTheme.colorScheme.surface, resting = Color.Transparent) {
+                    selected = index == selectedIndex, filled = true, fill = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                    onFill = MaterialTheme.colorScheme.onSurface, resting = Color.Transparent) {
                     Text(label, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (index == selectedIndex) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
                 }

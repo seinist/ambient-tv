@@ -136,7 +136,6 @@ import com.ambient.tv.ui.sound.rememberUiSoundAction
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.theme.ControlFill
-import com.ambient.tv.ui.theme.controlFillContent
 import com.ambient.tv.ui.theme.interactionColors
 import com.ambient.tv.ui.theme.menuFocusMotion
 import com.ambient.tv.ui.navigation.LocalSidebarContentPending
@@ -1221,9 +1220,9 @@ fun TvChip(
         }
     }
     val scheme = MaterialTheme.colorScheme
-    // The chosen chip is filled in the content colour, with dark content.
+    // The chosen chip keeps its tinted surface without a ring; the ring is the focus.
     val fill = if (selected) ControlFill.SELECTION else ControlFill.NONE
-    val foreground = controlFillContent(fill, enabled, if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = .55f))
+    val foreground = if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = .55f)
     if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
         val interactions = remember { MutableInteractionSource() }
         val focused by interactions.collectIsFocusedAsState()
@@ -1863,10 +1862,10 @@ fun TvActionButton(
     // An empty [text] with an [icon] draws a square icon button.
     val iconOnly = text.isEmpty() && icon != null
     val scheme = MaterialTheme.colorScheme
-    // A chosen option is filled in the content colour. The main action (prominent) keeps the
-    // prominent surface of the accent style: an accent edge and wash, no solid accent fill.
+    // A chosen option keeps its tinted surface without a ring (the ring is the focus). The main
+    // action (prominent) keeps the prominent surface of the accent style.
     val fill = if (selected) ControlFill.SELECTION else ControlFill.NONE
-    val foreground = controlFillContent(fill, visuallyEnabled, if (visuallyEnabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = .55f))
+    val foreground = if (visuallyEnabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = .55f)
     if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
         val interactions = remember { MutableInteractionSource() }
         val focused by interactions.collectIsFocusedAsState()

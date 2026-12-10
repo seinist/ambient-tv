@@ -1703,9 +1703,10 @@ internal fun SettingsHubRow(title: String, subtitle: String?, selected: Boolean,
             .animatedFocusSurface(
                 focused = focused, shape = shape,
                 focusedBackground = MaterialTheme.colorScheme.primary.copy(alpha = 0.17f),
-                unfocusedBackground = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.07f) else Color.Transparent,
+                // Chosen: a tint without a ring. The ring is the focus.
+                unfocusedBackground = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent,
                 focusedBorder = MaterialTheme.colorScheme.primary,
-                unfocusedBorder = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.56f) else Color.Transparent,
+                unfocusedBorder = Color.Transparent,
                 borderWidth = 2.dp,
                 focusBorderMaterial = true,
                 selected = selected,

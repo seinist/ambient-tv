@@ -48,7 +48,7 @@ import org.robolectric.annotation.Config
 class ControlContentTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun tvControlsKeepOneContentColourPerStateThroughoutFocusAndSelectionChanges() = verifyControls(false)
+    @Test fun tvControlsKeepLightContentThroughoutFocusAndSelectionChanges() = verifyControls(false)
 
     @Test fun mobileControlsUseTheSameContentColorsAndKeepTouchTargets() = verifyControls(true)
 
@@ -59,8 +59,6 @@ class ControlContentTest {
         var loading by mutableStateOf(false)
         var enabled by mutableStateOf(true)
         var expected = Color.Unspecified
-        // A chosen chip or option button is filled in the content colour and carries dark content.
-        var filled = Color.Unspecified
         var muted = Color.Unspecified
         var tvSlot = Color.Unspecified
         var mobileSlot = Color.Unspecified
@@ -73,7 +71,6 @@ class ControlContentTest {
                     val scheme = MaterialTheme.colorScheme
                     SideEffect {
                         expected = scheme.onSurface
-                        filled = scheme.surface.copy(alpha = 1f)
                         muted = scheme.onSurfaceVariant.copy(alpha = .55f)
                     }
                     Column(Modifier.padding(24.dp)) {
@@ -100,10 +97,10 @@ class ControlContentTest {
                 rule.runOnIdle { focus.requestFocus() }
                 repeat(6) {
                     rule.mainClock.advanceTimeBy(32)
-                    assertEquals("Chosen action content stays dark on its fill during $material focus", filled, textColor("Play"))
-                    assertEquals("Chosen chip content stays dark on its fill during $material focus", filled, textColor("Autoplay"))
-                    assertEquals(filled, tvSlot)
-                    assertEquals(filled, mobileSlot)
+                    assertEquals("Action content stays light during $material focus", expected, textColor("Play"))
+                    assertEquals("Chip content stays light during $material focus", expected, textColor("Autoplay"))
+                    assertEquals(expected, tvSlot)
+                    assertEquals(expected, mobileSlot)
                 }
                 rule.onNodeWithTag(tag).assertIsFocused()
             }
