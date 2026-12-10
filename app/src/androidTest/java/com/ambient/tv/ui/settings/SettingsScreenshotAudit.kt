@@ -97,11 +97,14 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
         }
         // TV: the area list with each area's pages (Down moves through the areas).
         if (!handheld) {
-            // Left from the page list lands on the selected area in the area list.
-            key(android.view.KeyEvent.KEYCODE_DPAD_LEFT)
-            repeat(SettingsArea.entries.size - 1) { index ->
+            // The focus starts on the first area. OK opens a direct view (Sources) or enters an
+            // area's submenu; Left from the view, or Back in the submenu, returns to the areas.
+            SettingsArea.entries.drop(1).forEachIndexed { index, target ->
                 key(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
+                key(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+                settle()
                 shot("$mode-area-${index + 1}")
+                key(if (target.listsPagesInMenu()) android.view.KeyEvent.KEYCODE_BACK else android.view.KeyEvent.KEYCODE_DPAD_LEFT)
             }
         }
         for (page in pages) {
@@ -136,9 +139,9 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
         if (!handheld) {
             main { target.value = "add-catalog" }
             settle()
-            key(android.view.KeyEvent.KEYCODE_DPAD_LEFT)
             key(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
-            key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+            key(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+            settle()
             // Right past the end of a row reaches the head's main action.
             repeat(4) { key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT) }
             shot("tv-add-focus")
