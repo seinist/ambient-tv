@@ -583,6 +583,12 @@ internal fun SettingsHub(
     // Back always moves to a parent level, or exits a direct shortcut to its caller.
     fun goBack() {
         nestedBack.onBack?.let { it(); return }
+        // Television: Back in the menu's top level (the list of areas) leaves Settings for the
+        // previous view, as Back leaves the app menu – whatever page stands beside the menu.
+        if (!parking && !handheld && areaMenu && railArea == null && !search && !addingSystems) {
+            requestExit(onBack)
+            return
+        }
         if (!parking) {
             if (page == null) {
                 // Phone: Back from an area's pages returns to the list of areas.
