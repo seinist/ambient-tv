@@ -142,6 +142,42 @@ private fun SvpChoice(label: Int, value: Int, values: List<Pair<Int, String>>, d
  * The SVP sub-level: preset, output, limits and the most useful quality settings; analysis
  * details live one level deeper ([SvpAdvancedPage]).
  */
+/** SVP mode options: presets, "custom" and the saved profiles (SVP page and quick area). */
+@Composable
+internal fun svpModeChoices(mode: String, o: SvpOptions, profiles: List<SvpProfile>): List<Pair<String, String>> {
+    val base = stringResource(svpModeLabelRes(if (mode == "off") "balanced" else mode))
+    val linked = o.profileId?.let { id -> profiles.firstOrNull { it.id == id } }?.takeIf { mode != "off" }
+    val modified = linked != null && !svpProfileMatches(mode, o, linked)
+    val modifiedLabel = linked?.let { stringResource(R.string.svp_profile_modified, it.name) }
+    return listOf(
+        "off" to stringResource(R.string.player_off),
+        "light" to stringResource(R.string.svp_mode_light),
+        "balanced" to stringResource(R.string.svp_mode_balanced),
+        "quality" to stringResource(R.string.svp_mode_smooth),
+        "adaptive" to stringResource(R.string.svp_mode_adaptive),
+        "custom" to if (o.isCustom) stringResource(R.string.svp_mode_custom_of, base) else stringResource(R.string.svp_mode_custom),
+    ) + profiles.sortedBy { it.name.lowercase() }.map { profile ->
+        (SVP_PROFILE_CHOICE + profile.id) to if (profile.id == linked?.id && modified) modifiedLabel!! else profile.name
+    }
+}
+
+/** Applies one pick of [svpModeChoices]; "custom" continues on the advanced SVP page. */
+internal fun applySvpModeChoice(
+    context: android.content.Context,
+    choice: String,
+    mode: String,
+    o: SvpOptions,
+    profiles: List<SvpProfile>,
+    change: (String, SvpOptions) -> Unit,
+    onOpenAdvanced: () -> Unit,
+) {
+    val (nextMode, nextOptions) = svpApplyPresetChoice(choice, mode, o, profiles)
+    // Under playback mode Auto only this explicit pick lets SVP run ([svpModeAllowsInterpolation]).
+    videoImagePreferences(context).svpExplicitChoice = nextMode != "off"
+    change(nextMode, nextOptions)
+    if (choice == "custom") onOpenAdvanced()
+}
+
 @Composable
 internal fun SvpMainPage(
     mode: String,
@@ -161,27 +197,14 @@ internal fun SvpMainPage(
     if (unavailable == SvpInactiveReason.PERFORMANCE_MODE) ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.image_svp_locked))
     val o = options.normalized()
     val context = androidx.compose.ui.platform.LocalContext.current
-    val base = stringResource(svpModeLabelRes(if (mode == "off") "balanced" else mode))
     var profileRevision by remember { mutableStateOf(0) }
     val profiles = remember(profileRevision) { videoImagePreferences(context).svpProfiles }
+    val base = stringResource(svpModeLabelRes(if (mode == "off") "balanced" else mode))
     val linked = o.profileId?.let { id -> profiles.firstOrNull { it.id == id } }?.takeIf { mode != "off" }
     val modified = linked != null && !svpProfileMatches(mode, o, linked)
-    val modifiedLabel = linked?.let { stringResource(R.string.svp_profile_modified, it.name) }
-    ImageChoice(R.string.svp_mode, svpPresetKey(mode, o, profiles), listOf(
-        "off" to stringResource(R.string.player_off),
-        "light" to stringResource(R.string.svp_mode_light),
-        "balanced" to stringResource(R.string.svp_mode_balanced),
-        "quality" to stringResource(R.string.svp_mode_smooth),
-        "adaptive" to stringResource(R.string.svp_mode_adaptive),
-        "custom" to if (o.isCustom) stringResource(R.string.svp_mode_custom_of, base) else stringResource(R.string.svp_mode_custom),
-    ) + profiles.sortedBy { it.name.lowercase() }.map { profile ->
-        (SVP_PROFILE_CHOICE + profile.id) to if (profile.id == linked?.id && modified) modifiedLabel!! else profile.name
-    }, description = if (mode == "adaptive") stringResource(R.string.svp_adaptive_hint) else null) { choice ->
-        val (nextMode, nextOptions) = svpApplyPresetChoice(choice, mode, o, profiles)
-        // Under playback mode Auto only this explicit pick lets SVP run ([svpModeAllowsInterpolation]).
-        videoImagePreferences(context).svpExplicitChoice = nextMode != "off"
-        change(nextMode, nextOptions)
-        if (choice == "custom") onOpenAdvanced()
+    ImageChoice(R.string.svp_mode, svpPresetKey(mode, o, profiles), svpModeChoices(mode, o, profiles),
+        description = if (mode == "adaptive") stringResource(R.string.svp_adaptive_hint) else null) { choice ->
+        applySvpModeChoice(context, choice, mode, o, profiles, change, onOpenAdvanced)
     }
     // Transport is configurable before enabling SVP, including in the shared
     // handheld player panel. Selecting it must not implicitly start SVP.

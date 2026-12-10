@@ -2095,7 +2095,9 @@ class VlcPlaybackController(
                     renderCheckTask = null
                     return
                 }
-                if (com.ambient.tv.ui.player.PlaybackOutputTransition.active() || !frameDropSampleEligible()) {
+                // Not at another speed: VLC drops/repeats frames there by design (no overload).
+                if (com.ambient.tv.ui.player.PlaybackOutputTransition.active() || !frameDropSampleEligible() ||
+                    !renderSampleSpeedNormal(currentSpeed().toDouble())) {
                     window.reset()
                     renderCheckHandler.postDelayed(this, 1_000L)
                     return

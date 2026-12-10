@@ -911,3 +911,57 @@ private fun PlaybackScopeHint(text: String) {
         SettingsHint(text)
     }
 }
+
+/**
+ * SVP mode for the playback settings' quick area: shown only when the global SVP switch is on and
+ * the running engine can interpolate here (MPV with GPU filters, VLC with SVP, maximum performance).
+ * Same choices and effect as the mode row on the SVP page, including saved profiles.
+ */
+internal class SvpQuickControl(
+    val mode: String,
+    val options: com.ambient.tv.data.local.SvpOptions,
+    val change: (String, com.ambient.tv.data.local.SvpOptions) -> Unit,
+)
+
+@Composable
+internal fun rememberSvpQuickControl(isLive: Boolean): SvpQuickControl? {
+    val context = LocalContext.current
+    val preferences = remember(context) { videoImagePreferences(context) }
+    if (!preferences.svpAvailable) return null
+    val maximum = LocalPerformanceProfile.current.allowSvpInterpolation
+    return when (val handle = BackgroundPlaybackSession.activeHandle()) {
+        is MpvPlaybackController -> if (svpUiUnavailable(handle.supportsGpuFilters, maximum) != null) null
+            else SvpQuickControl(handle.imageOptions.svpMode, handle.imageOptions.svp) { mode, svp ->
+                handle.updateImageOptions(handle.imageOptions.copy(svpMode = mode, svp = svp))
+                if (handle.saveImageDefaults) preferences.mpvImageOptions = handle.imageOptions
+            }
+        is VlcPlaybackController -> if (svpUiUnavailable(com.ambient.tv.BuildConfig.VLC_SVP, maximum) != null) null
+            else SvpQuickControl(handle.imageOptions.svpMode, handle.imageOptions.svp) { mode, svp ->
+                // As on the SVP page: keep the position except on live streams.
+                handle.updateImageOptions(handle.imageOptions.copy(svpMode = mode, svp = svp), preservePosition = !isLive)
+                if (handle.saveImageDefaults) preferences.vlcImageOptions = handle.imageOptions
+            }
+        else -> null
+    }
+}
+
+@Composable
+internal fun SvpQuickSelector(
+    control: SvpQuickControl,
+    onOpenAdvanced: () -> Unit,
+    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+) {
+    val context = LocalContext.current
+    val o = control.options.normalized()
+    val profiles = remember(control.options) { videoImagePreferences(context).svpProfiles }
+    val choices = svpModeChoices(control.mode, o, profiles)
+    val key = svpPresetKey(control.mode, o, profiles)
+    com.ambient.tv.ui.common.PlayerDropUpSelector(
+        label = stringResource(R.string.svp_quick_label),
+        value = choices.firstOrNull { it.first == key }?.second ?: key,
+        options = choices,
+        selectedKey = key,
+        modifier = modifier,
+        selectorKey = "quick:svp",
+    ) { choice -> applySvpModeChoice(context, choice, control.mode, o, profiles, control.change, onOpenAdvanced) }
+}

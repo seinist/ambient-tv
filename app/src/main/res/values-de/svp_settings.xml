@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="svp_title">SVP-Bewegungsglättung</string>
+    <string name="svp_quick_label">SVP</string>
     <string name="svp_advanced_title">SVP – Erweitert</string>
     <string name="svp_mode">Qualitätsprofil</string>
     <string name="svp_mode_light">Leicht</string>

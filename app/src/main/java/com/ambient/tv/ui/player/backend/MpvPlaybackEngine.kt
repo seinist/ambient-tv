@@ -1360,7 +1360,11 @@ internal class MpvPlaybackEngine(
         setProperty("pause", if (playWhenReady || dvPrimeTarget != null) "no" else "yes")
     }
 
-    fun setSpeed(speed: Float) = setPropertyDouble("speed", if (bitstreamPermitted) 1.0 else speed.toDouble())
+    fun setSpeed(speed: Float) {
+        setPropertyDouble("speed", if (bitstreamPermitted) 1.0 else speed.toDouble())
+        // Frames dropped by design at another rate (display-resample) are no overload: restart.
+        invalidateRenderMeasurements()
+    }
 
     override fun applyVideoPresentation(presentation: VideoPresentation) {
         mutableVideoPresentation.value = presentation
@@ -1956,7 +1960,8 @@ internal class MpvPlaybackEngine(
                 val svpNow = "plex-svp" in activeCpuImageFilters
                 val fps = if (svpNow) svpOutputFps(displayFps() ?: svpDisplayFps(context), imageOptions.svp) else pipelineFps()
                 if (!fileReady || !attached || fps == null || !isPlaying() || com.ambient.tv.ui.player.PlaybackOutputTransition.active() ||
-                    getPropertyString("paused-for-cache") == "yes" || getPropertyString("seeking") == "yes") {
+                    getPropertyString("paused-for-cache") == "yes" || getPropertyString("seeking") == "yes" ||
+                    !renderSampleSpeedNormal(getPropertyDouble("speed", 1.0))) {
                     steadySeconds = 0
                     continuity.reset()
                     continue
