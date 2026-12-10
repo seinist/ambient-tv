@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.settings
 
+import androidx.compose.foundation.focusable
+import androidx.compose.animation.togetherWith
 import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.connectivity.servicePhase
 import com.ambient.tv.connectivity.labelRes
@@ -231,12 +233,16 @@ internal fun SettingsHub(
     var focusHold by remember { mutableStateOf<String?>(null) }
     // The open area's pages as chips above the page, like a system's sections above its view.
     val chipFocus = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
+    // The submenu's head row (the entered area's name, leading back) and the menu's invisible
+    // anchor: while the menu changes its page the focus waits there, so no ring shows on a row
+    // that is on its way out or not the destination, as in the app menu.
+    val railHeadFocus = remember { FocusRequester() }
+    val railPark = remember { FocusRequester() }
     /** Where the focus belongs in the menu: the open (or last) page's row, otherwise the area's row. */
     fun railTarget(): FocusRequester {
-        val open = railArea
-        if (!railOpen() || open == null) return areaFocus.getValue(area)
+        if (!railOpen()) return areaFocus.getValue(area)
         val row = (page ?: lastPage)?.takeIf { it in railPages } ?: railPages.firstOrNull()
-        return row?.let { railPageFocus.getValue(it) } ?: areaFocus.getValue(open)
+        return row?.let { railPageFocus.getValue(it) } ?: railHeadFocus
     }
     var settlingPageFocus by remember { mutableStateOf(initialPage != null && !handheld) }
 
@@ -356,24 +362,32 @@ internal fun SettingsHub(
         page = null
         settlingPageFocus = false
     }
-    /** Up one level in the menu: the area's pages close, its row among the areas keeps the focus. */
+    /** Up one level in the menu: the submenu leaves, the focus arrives on the area's row. The view stays. */
     fun closeRailArea() {
         val open = railArea ?: return
-        // The area's own row is the submenu's head (the same node): it takes the focus before
-        // the page rows leave, so the focus never loses its holder. The open view stays as it is.
-        runBestEffort { areaFocus.getValue(open).requestFocus() }
+        runBestEffort { railPark.requestFocus() }
         railArea = null
         areaMenu = true
+        scope.launch {
+            repeat(12) {
+                withFrameNanos { }
+                if (runCatching { areaFocus.getValue(open).requestFocus() }.getOrDefault(false)) return@launch
+            }
+        }
     }
     /** Enters [target]'s submenu, like a system in the app menu: nothing opens, the view stays. */
     fun openRailArea(target: SettingsArea) {
+        runBestEffort { railPark.requestFocus() }
         railArea = target
+        areaMenu = true
         scope.launch {
-            repeat(8) {
+            repeat(12) {
                 withFrameNanos { }
+                // The destination row, once the submenu's rows exist: never the head as a stopover.
                 val row = railTarget()
-                if (row !== areaFocus.getValue(target) && runCatching { row.requestFocus() }.getOrDefault(false)) return@launch
+                if (row !== railHeadFocus && runCatching { row.requestFocus() }.getOrDefault(false)) return@launch
             }
+            runBestEffort { railHeadFocus.requestFocus() }
         }
     }
     suspend fun requestPanelContentFocus(attempts: Int = 24): Boolean {
@@ -478,13 +492,13 @@ internal fun SettingsHub(
         } else if (area == SettingsArea.OVERVIEW) settingsOverviewOrder(category) else category.ordinal
     }
     // The submenu the settings menu shows: the pages of the entered area, as the area's index lists them.
-    val railEntries = railArea?.takeIf { railLevel2 }?.let { open ->
+    val railEntriesOf: @Composable (SettingsArea) -> List<Pair<SettingsCategory, String>> = { open ->
         SettingsCategory.entries.filter { category ->
             settingsPageAvailable(category, handheld) &&
                 showsInAreaIndex(category, open, systemListed(category, state)) && settingsLevel.shows(category.level)
         }.map { it to settingsCategoryTitle(it) }
-    }.orEmpty()
-    val menuPages = railEntries.map { it.first }
+    }
+    val menuPages = railArea?.takeIf { railLevel2 }?.let { railEntriesOf(it) }.orEmpty().map { it.first }
     // The open page's siblings (its own area), whatever the menu shows at the moment.
     val chipPages = if (!handheld && !search && page != null && area.listsPagesInMenu()) entries.map { it.first } else emptyList()
     val showsPageChips = chipPages.size > 1 && page?.let { it in chipPages } == true
@@ -890,97 +904,93 @@ internal fun SettingsHub(
                     }
                 }
             }
-            if (!handheld) Box(Modifier.fillMaxHeight().width(240.dp)) {
-                val areaScroll = rememberScrollState()
-                Column(Modifier.fillMaxSize()
-                    // Left from the category list always lands on the selected area, not a row at the same height.
-                    .focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) railTarget().requestFocus() } }
-                    .focusGroup()
-                    // The panel is the frame; a longer list (an area's pages) scrolls inside it.
-                    .then(Modifier.clip(RoundedCornerShape(14.dp))).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
-                    // Up on the first area wraps to the last (not to Search); a held key stops at the ends.
-                    .wrapVerticalScrollFocus(areaScroll, wrapOnRepeat = false)
-                    .verticalScroll(areaScroll).padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    // The submenu keeps the entered area's own row as its head (the same node, so the
-                    // focus never loses its holder when the other areas leave the list).
-                    SideEffect { if (railPages != menuPages) railPages = menuPages }
-                    shownAreas.filter { !railLevel2 || it == railArea }.forEach { target -> androidx.compose.runtime.key(target) {
-                        SettingsHubRow(stringResource(target.titleRes), null, !railLevel2 && target == area,
-                            if (railLevel2) Icons.AutoMirrored.Filled.ArrowBack else areaIcon(target), singleLine = false,
-                            // An area with pages enters its submenu, as a system does in the app menu.
-                            trailing = Icons.Filled.ChevronRight.takeIf { !railLevel2 && target.listsPagesInMenu() },
-                            modifier = Modifier.focusRequester(areaFocus.getValue(target))
-                                .onFocusChanged {
-                                    // The focus only moves through the menu; the view changes with OK.
-                                    if (it.isFocused) {
-                                        areaMenu = true
-                                        lastRegionFocus = null
-                                    }
+            if (!handheld) Box(Modifier.fillMaxHeight().width(240.dp)
+                // The panel is the frame; its pages slide and a longer list scrolls inside it.
+                .clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))) {
+                SideEffect { if (railPages != menuPages) railPages = menuPages }
+                // The anchor the focus waits on while the menu changes its page.
+                Box(Modifier.size(1.dp).focusRequester(railPark).focusable())
+                val railMs = if (LocalPerformanceProfile.current.allowSpringFocus) SettingsMenuPageMs else 0
+                // The submenu slides in from the right over the areas (and back), with a fade: the
+                // app menu's page change.
+                androidx.compose.animation.AnimatedContent(
+                    targetState = railArea.takeIf { railLevel2 },
+                    modifier = Modifier.fillMaxSize()
+                        // Left from the view always lands on the row the focus belongs to, not on one at the same height.
+                        .focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) railTarget().requestFocus() } }
+                        .focusGroup(),
+                    transitionSpec = {
+                        val forward = targetState != null
+                        val ease = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(railMs, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                        val fade = androidx.compose.animation.core.tween<Float>(railMs)
+                        (androidx.compose.animation.slideInHorizontally(ease) { w -> if (forward) w / 3 else -w / 3 } + androidx.compose.animation.fadeIn(fade)) togetherWith
+                            (androidx.compose.animation.slideOutHorizontally(ease) { w -> if (forward) -w / 3 else w / 3 } + androidx.compose.animation.fadeOut(fade))
+                    },
+                    label = "settingsMenuPage",
+                ) { open ->
+                    val railScroll = rememberScrollState()
+                    Box(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()
+                        // Up on the first row wraps to the last (not to Search); a held key stops at the ends.
+                        .wrapVerticalScrollFocus(railScroll, wrapOnRepeat = false)
+                        .verticalScroll(railScroll).padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val rowFocus: Modifier = Modifier.onFocusChanged {
+                            // The focus only moves through the menu; the view changes with OK.
+                            if (it.isFocused) {
+                                areaMenu = true
+                                lastRegionFocus = null
+                            }
+                        }
+                        // Right returns to the open view without choosing anything; Left goes up a level.
+                        fun rowKeys(left: () -> Unit): Modifier = Modifier.onPreviewKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when (event.key) {
+                                Key.DirectionRight -> {
+                                    if (event.nativeKeyEvent.repeatCount == 0) scope.launch { requestPanelContentFocus() }
+                                    true
                                 }
-                                .onPreviewKeyEvent { event ->
-                                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                    when (event.key) {
-                                        // Right returns to the open view without choosing anything.
-                                        Key.DirectionRight -> {
-                                            if (event.nativeKeyEvent.repeatCount == 0) scope.launch { requestPanelContentFocus() }
-                                            true
-                                        }
-                                        // Left goes up a level: from the submenu to the areas, from there to the app menu.
-                                        Key.DirectionLeft -> {
-                                            if (event.nativeKeyEvent.repeatCount == 0) { if (railOpen()) closeRailArea() else onFocusMenu() }
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                },
-                            onClick = {
-                                when {
-                                    railOpen() -> closeRailArea()
-                                    target.listsPagesInMenu() -> openRailArea(target)
-                                    else -> {
-                                        selectArea(target)
-                                        scope.launch {
-                                            if (lastPage?.listedIn(target) == true && focusLastPage()) return@launch
-                                            requestPanelContentFocus()
-                                        }
-                                    }
+                                Key.DirectionLeft -> {
+                                    if (event.nativeKeyEvent.repeatCount == 0) left()
+                                    true
                                 }
-                            })
-                        if (railLevel2) {
+                                else -> false
+                            }
+                        }
+                        if (open == null) {
+                            shownAreas.forEach { target -> androidx.compose.runtime.key(target) {
+                                SettingsHubRow(stringResource(target.titleRes), null, target == area, areaIcon(target), singleLine = false,
+                                    // An area with pages enters its submenu, as a system does in the app menu.
+                                    trailing = Icons.Filled.ChevronRight.takeIf { target.listsPagesInMenu() },
+                                    modifier = Modifier.focusRequester(areaFocus.getValue(target)).then(rowFocus).then(rowKeys { onFocusMenu() }),
+                                    onClick = {
+                                        if (target.listsPagesInMenu()) openRailArea(target) else {
+                                            selectArea(target)
+                                            scope.launch {
+                                                if (lastPage?.listedIn(target) == true && focusLastPage()) return@launch
+                                                requestPanelContentFocus()
+                                            }
+                                        }
+                                    })
+                            } }
+                        } else {
+                            // The head carries the area's name and leads back, as a system's page does.
+                            SettingsHubRow(stringResource(open.titleRes), null, false, Icons.AutoMirrored.Filled.ArrowBack, singleLine = false,
+                                modifier = Modifier.focusRequester(railHeadFocus).then(rowFocus).then(rowKeys { closeRailArea() }),
+                                onClick = { closeRailArea() })
                             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).height(1.dp).background(com.ambient.tv.ui.theme.AppOutline))
-                            railEntries.forEach { (category, title) -> androidx.compose.runtime.key(category) {
+                            railEntriesOf(open).forEach { (category, title) -> androidx.compose.runtime.key(category) {
                                 SettingsHubRow(title, null, page == category, settingsCategoryIcon(category), singleLine = false,
-                                    modifier = Modifier.focusRequester(railPageFocus.getValue(category))
-                                        .onFocusChanged {
-                                            if (it.isFocused) {
-                                                areaMenu = true
-                                                lastRegionFocus = null
-                                            }
-                                        }
-                                        .onPreviewKeyEvent { event ->
-                                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                            when (event.key) {
-                                                Key.DirectionRight -> {
-                                                    if (event.nativeKeyEvent.repeatCount == 0) scope.launch { requestPanelContentFocus() }
-                                                    true
-                                                }
-                                                Key.DirectionLeft -> {
-                                                    if (event.nativeKeyEvent.repeatCount == 0) closeRailArea()
-                                                    true
-                                                }
-                                                else -> false
-                                            }
-                                        },
+                                    modifier = Modifier.focusRequester(railPageFocus.getValue(category)).then(rowFocus).then(rowKeys { closeRailArea() }),
                                     // OK opens the page and enters it.
                                     onClick = { if (page == category) scope.launch { requestPanelContentFocus() } else openPage(category) })
                             } }
                         }
-                    } }
-                }
-                // Sits in the column's own padding, so the rows keep their width.
-                if (areaScroll.maxValue > 0) {
-                    OverlayScrollbar(areaScroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(top = 14.dp, bottom = 14.dp, end = 1.dp), contentFocus = areaFocus.getValue(area))
+                    }
+                    if (railScroll.maxValue > 0) {
+                        OverlayScrollbar(railScroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(top = 14.dp, bottom = 14.dp, end = 1.dp), contentFocus = if (open == null) areaFocus.getValue(area) else railHeadFocus)
+                    }
+                    }
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1629,6 +1639,9 @@ internal fun settingsCategoryIcon(category: SettingsCategory): ImageVector = whe
     // Sources carry their own logo where one is shown; this is the mark of the kind.
     else -> Icons.Filled.Dns
 }
+
+/** The settings menu's page change; the app menu's own duration. */
+private const val SettingsMenuPageMs = 260
 
 /** Pages this build and device offer at all, before area, level and search narrow them. */
 internal fun settingsPageAvailable(category: SettingsCategory, handheld: Boolean): Boolean = when {
