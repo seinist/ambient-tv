@@ -240,12 +240,13 @@ private fun rememberInteractionColorState(
         )
     }
     val base = palette.colors(focused, selected, enabled, prominent, pressed, focusedAccent)
-    // Chosen and focused read differently: the chosen control keeps its accent-tinted surface
-    // without a ring; the ring belongs to the focus alone (and joins the tint on a focused choice).
+    // Chosen and focused used to differ only by 85 % against 94 % of the same ring. The chosen
+    // control keeps its look (tinted surface, slimmer ring) with the ring held back; the full,
+    // bright ring is the focus alone.
     val target = if (!enabled || fill == ControlFill.NONE || focused) base else ControlColors(
         container = base.container,
         content = base.content,
-        outline = Color.Transparent,
+        outline = base.outline.copy(alpha = base.outline.alpha * ChosenRingStrength),
         washOpacity = base.washOpacity,
     )
     val animationSpec = if (animate == false) snap<Color>() else focusColorSpec(focused, osd)
@@ -268,10 +269,13 @@ private fun rememberInteractionColorState(
     }
 }
 
+/** Share of the ring's strength a chosen, unfocused control keeps. */
+internal const val ChosenRingStrength = 0.5f
+
 /** How a control is filled beyond the usual tinted surface. */
 enum class ControlFill {
     NONE,
-    /** The chosen chip, tab or option button: its tinted surface without a ring, which is the focus's. */
+    /** The chosen chip, tab, option button or main action: its tinted surface with the ring held back. */
     SELECTION,
 }
 
