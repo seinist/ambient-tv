@@ -228,7 +228,9 @@ internal fun SettingsHub(
     var railPages by remember { mutableStateOf(emptyList<SettingsCategory>()) }
     // A page the menu opened by itself (the area's last or first page, as the app menu shows a
     // system's view when it is entered): the focus stays in the menu instead of entering the page.
-    var menuHoldsFocus by remember { mutableStateOf(false) }
+    var focusHold by remember { mutableStateOf<String?>(null) }
+    // The open area's pages as chips above the page, like a system's sections above its view.
+    val chipFocus = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
     /** Where the focus belongs in the menu: the open (or last) page's row, otherwise the area's row. */
     fun railTarget(): FocusRequester {
         if (!railOpen()) return areaFocus.getValue(area)
@@ -485,10 +487,11 @@ internal fun SettingsHub(
     val menuPages = if (railLevel2) entries.map { it.first } else emptyList()
     LaunchedEffect(railLevel2, area, menuPages, page) {
         if (railLevel2 && page == null && menuPages.isNotEmpty()) {
-            menuHoldsFocus = true
+            focusHold = "menu"
             openPage(lastPage?.takeIf { it in menuPages } ?: menuPages.first())
         }
     }
+    val showsPageChips = railLevel2 && menuPages.size > 1 && page?.let { it in menuPages } == true
     // Sources: filter chips by kind (media servers, TV, streaming, games & files) when there are several kinds.
     var sourceFilter by rememberSaveable { mutableStateOf<Int?>(null) }
     val sourceGroups = if (area.groupsMediaSources() && !search && !addingSystems) {
@@ -908,9 +911,10 @@ internal fun SettingsHub(
                     // Level 2 keeps the open area's own row as the head (same node, so the focus
                     // never loses its holder when the other areas leave the list).
                     SideEffect { if (railPages != menuPages) railPages = menuPages }
-                    shownAreas.filter { !railLevel2 || it == area }.forEach { target -> androidx.compose.runtime.key(target) {
+                    shownAreas.forEach { target -> androidx.compose.runtime.key(target) {
+                        val opened = railLevel2 && target == area
                         SettingsHubRow(stringResource(target.titleRes), null, !railLevel2 && target == area,
-                            if (railLevel2) Icons.AutoMirrored.Filled.ArrowBack else areaIcon(target), singleLine = false,
+                            if (opened) Icons.Filled.ExpandMore else areaIcon(target), singleLine = false,
                             modifier = Modifier.focusRequester(areaFocus.getValue(target))
                                 .onFocusChanged {
                                     if (it.isFocused) {
@@ -928,7 +932,7 @@ internal fun SettingsHub(
                                 if (event.key == Key.DirectionRight && event.type == KeyEventType.KeyDown) {
                                     if (event.nativeKeyEvent.repeatCount == 0) uiSounds?.playSelect()
                                     when {
-                                        railOpen() -> runBestEffort { railTarget().requestFocus() }
+                                        railOpen() && target == area -> runBestEffort { railTarget().requestFocus() }
                                         target.listsPagesInMenu() -> openRailArea(target)
                                         else -> {
                                             if (area != target) selectArea(target)
@@ -940,12 +944,12 @@ internal fun SettingsHub(
                                     }
                                     true
                                 } else if (event.key == Key.DirectionLeft && event.type == KeyEventType.KeyDown) {
-                                    if (event.nativeKeyEvent.repeatCount == 0) { if (railOpen()) closeRailArea() else onFocusMenu() }
+                                    if (event.nativeKeyEvent.repeatCount == 0) { if (railOpen() && target == area) closeRailArea() else onFocusMenu() }
                                     true
                                 } else false
                             }, onClick = {
                                 when {
-                                    railOpen() -> closeRailArea()
+                                    railOpen() && target == area -> closeRailArea()
                                     target.listsPagesInMenu() -> openRailArea(target)
                                     else -> {
                                         selectArea(target)
@@ -956,12 +960,12 @@ internal fun SettingsHub(
                                     }
                                 }
                             })
-                    } }
-                    if (railLevel2) {
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).height(1.dp).background(com.ambient.tv.ui.theme.AppOutline))
+                    // The opened area unfolds in place: its pages stand indented under it, the other
+                    // areas stay where they are.
+                    if (opened) {
                         entries.forEach { (category, title, _) -> androidx.compose.runtime.key(category) {
                             SettingsHubRow(title, null, page == category, settingsCategoryIcon(category), singleLine = false,
-                                modifier = Modifier.focusRequester(railPageFocus.getValue(category))
+                                modifier = Modifier.padding(start = 14.dp).focusRequester(railPageFocus.getValue(category))
                                     .onFocusChanged {
                                         if (it.isFocused) {
                                             areaMenu = true
@@ -990,6 +994,7 @@ internal fun SettingsHub(
                                 onClick = { if (page == category) scope.launch { requestPanelContentFocus() } else openPage(category) })
                         } }
                     }
+                    } }
                 }
                 // Sits in the column's own padding, so the rows keep their width.
                 if (areaScroll.maxValue > 0) {
@@ -1033,6 +1038,44 @@ internal fun SettingsHub(
                     SettingsSearchEntry(stringResource(R.string.settings_search_hint), Modifier.focusRequester(searchButtonFocus)
                         .onFocusChanged { if (it.isFocused) lastRegionFocus = searchButtonFocus }) { openSearch() }
                     Spacer(Modifier.height(14.dp))
+                }
+                // The open area's pages as chips, as a system's sections stand above its view: the same
+                // way from page to page everywhere in the app.
+                if (showsPageChips) {
+                    val chipRow = rememberLazyListState()
+                    LaunchedEffect(page, menuPages) {
+                        menuPages.indexOf(page).takeIf { it >= 0 }?.let { chipRow.animateScrollToItem(it) }
+                    }
+                    androidx.compose.foundation.lazy.LazyRow(state = chipRow, modifier = Modifier.fillMaxWidth().focusGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(entries, key = { it.first.name }) { (category, title, _) ->
+                            TvChip(title, page == category,
+                                modifier = Modifier.focusRequester(chipFocus.getValue(category))
+                                    .onFocusChanged {
+                                        if (it.isFocused) {
+                                            lastRegionFocus = chipFocus.getValue(category)
+                                            areaMenu = false
+                                        }
+                                    }
+                                    .onPreviewKeyEvent { event ->
+                                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                        when {
+                                            event.key == Key.DirectionDown -> { scope.launch { requestPanelContentFocus() }; true }
+                                            // Past the ends: the menu on the left, the head's actions on the right.
+                                            event.key == Key.DirectionLeft && category == menuPages.firstOrNull() -> {
+                                                runBestEffort { railTarget().requestFocus() }; true
+                                            }
+                                            event.key == Key.DirectionRight && category == menuPages.lastOrNull() -> {
+                                                runBestEffort { searchButtonFocus.requestFocus() }; true
+                                            }
+                                            else -> false
+                                        }
+                                    },
+                                icon = settingsCategoryIcon(category),
+                                onClick = { if (page != category) { focusHold = "chips"; openPage(category) } })
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
                 // A set-up source opens with its live state and the connection action, above its tabs.
                 page?.takeIf { it.isMediaSource() && sourceConfigured(it, state) }?.let { source ->
@@ -1106,6 +1149,8 @@ internal fun SettingsHub(
                             } else {
                                 (showsAddRow && page == null && !addingSystems && !handheld &&
                                     runCatching { addRowFocus.requestFocus() }.getOrDefault(false)) ||
+                                    // A page under its area's chips: the open page's chip, the head from there.
+                                    (showsPageChips && page?.let { runCatching { chipFocus.getValue(it).requestFocus() }.getOrDefault(false) } == true) ||
                                     runCatching { searchButtonFocus.requestFocus() }.getOrDefault(false)
                             }
                             if (moved) uiSounds?.playFocus()
@@ -1365,7 +1410,8 @@ internal fun SettingsHub(
                                 com.ambient.tv.ui.common.LocalSettingsPresentation provides com.ambient.tv.ui.common.SettingsPresentation.Page,
                                 LocalSettingsWakeFieldFocus provides wakeFieldFocus,
                                 // Right from the page scrollbar reaches the header, like the index list.
-                                com.ambient.tv.ui.common.LocalScrollListActionFocus provides searchButtonFocus,
+                                com.ambient.tv.ui.common.LocalScrollListActionFocus provides
+                                    (if (showsPageChips) chipFocus.getValue(current) else searchButtonFocus),
                                 LocalOpenSettingsPage provides { target, link ->
                                     // Link targets are peer settings pages, never Back destinations.
                                     openPage(target, fromLink = true)
@@ -1413,11 +1459,18 @@ internal fun SettingsHub(
                                         }
                                     }
                                 }
-                                if (menuHoldsFocus) {
-                                    // Opened by the menu for an entered area: the focus stays on its row.
-                                    menuHoldsFocus = false
-                                    repeat(6) {
-                                        if (!runCatching { railTarget().requestFocus() }.getOrDefault(false)) withFrameNanos { }
+                                val hold = focusHold
+                                if (hold != null) {
+                                    // Opened by the menu for an entered area, or switched on the chip row:
+                                    // the focus stays where the page was chosen.
+                                    focusHold = null
+                                    var held = false
+                                    repeat(8) {
+                                        if (!held) {
+                                            val target = if (hold == "chips") chipFocus.getValue(current) else railTarget()
+                                            held = runCatching { target.requestFocus() }.getOrDefault(false)
+                                            if (!held) withFrameNanos { }
+                                        }
                                     }
                                 } else if (!focusedMac) requestPanelContentFocus()
                                 settlingPageFocus = false
