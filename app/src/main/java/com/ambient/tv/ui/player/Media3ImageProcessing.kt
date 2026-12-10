@@ -260,7 +260,9 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         val player = playerRef.get() ?: return
         val signature = renderCheckSignature
         if (!media3ShouldSampleRender(signature, settledSignature, overloadContinueSignature, renderOverloaded) ||
-            !player.isPlaying || PlaybackOutputTransition.active()) {
+            !player.isPlaying || PlaybackOutputTransition.active() ||
+            // Another speed drops output buffers by design; that is no overload.
+            !com.ambient.tv.ui.player.backend.renderSampleSpeedNormal(player.playbackParameters.speed.toDouble())) {
             resetRenderSample()
             return
         }

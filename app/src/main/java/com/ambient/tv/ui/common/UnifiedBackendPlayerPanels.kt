@@ -252,6 +252,8 @@ fun UnifiedBackendPlayerPanel(
             val formatTileLabel = stringResource(R.string.player_quick_format)
             val speedTileLabel = stringResource(R.string.player_speed)
             val defaultTrack = stringResource(R.string.player_default_track)
+            // SVP only where the global switch is on and this engine can interpolate.
+            val svpQuick = if (showVideo && hasVideo) com.ambient.tv.ui.player.rememberSvpQuickControl(isLive) else null
             PlayerQuickTiles(buildList {
                 if (showAudio && displayedAudioOptions.size > 1) add(PlayerQuickTile(audioTileLabel,
                     displayedAudioOptions.firstOrNull { it.first == selectedAudio }?.second ?: defaultTrack) {
@@ -269,6 +271,12 @@ fun UnifiedBackendPlayerPanel(
                 if (!isLive && onSpeedChanged != null) add(PlayerQuickTile(speedTileLabel, quickSpeedLabel(speed)) {
                     onSpeedChanged(nextQuickSpeed(speed))
                 })
+                svpQuick?.let { control ->
+                    add(PlayerQuickTile("svp", "", selector = { cell ->
+                        com.ambient.tv.ui.player.SvpQuickSelector(control,
+                            onOpenAdvanced = { onPanelChange(UnifiedPlayerPanel.VIDEO_SVP_ADVANCED) }, modifier = cell)
+                    }))
+                }
             })
             if (showVideo && hasVideo) {
                 PlayerPanelEntry(
@@ -1041,8 +1049,16 @@ private fun videoSummary(
     }
 }
 
-/** One quick-change tile: what it sets, its current value, and the step to the next value. */
-private class PlayerQuickTile(val label: String, val value: String, val next: () -> Unit)
+/**
+ * One quick-change tile: what it sets, its current value, and the step to the next value.
+ * [selector] replaces the step tile with a select of its own (SVP mode with its profiles).
+ */
+private class PlayerQuickTile(
+    val label: String,
+    val value: String,
+    val selector: (@Composable (Modifier) -> Unit)? = null,
+    val next: () -> Unit = {},
+)
 
 /** Two tiles per row at the top of the playback settings ("Quick change"). */
 @Composable
@@ -1052,12 +1068,13 @@ private fun PlayerQuickTiles(tiles: List<PlayerQuickTile>) {
     tiles.chunked(2).forEach { row ->
         androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { tile ->
-                RightPanelChoice(
+                val cell = Modifier.weight(1f).playerPanelFocusKey("quick:${tile.label}")
+                tile.selector?.invoke(cell) ?: RightPanelChoice(
                     text = tile.label,
                     subtitle = tile.value,
                     selected = false,
                     onClick = tile.next,
-                    modifier = Modifier.weight(1f).playerPanelFocusKey("quick:${tile.label}"),
+                    modifier = cell,
                 )
             }
             if (row.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))

@@ -976,3 +976,9 @@ internal fun mpvDebandPlan(
     if (lowEndGpu && scale <= 0.5) return MpvDebandPlan("off", range, "downscaled")
     return MpvDebandPlan(chosen, range, null)
 }
+
+/**
+ * Frame drops are only judged at normal speed: at another rate the player drops or repeats
+ * frames by design (e.g. 1.5x of 60 fps on a 60 Hz display), which is no render overload.
+ */
+internal fun renderSampleSpeedNormal(speed: Double): Boolean = kotlin.math.abs(speed - 1.0) < 0.01
