@@ -226,6 +226,9 @@ internal fun SettingsHub(
     val railPageFocus = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
     // Pages the open area lists in the menu; filled where the list is built.
     var railPages by remember { mutableStateOf(emptyList<SettingsCategory>()) }
+    // A page the menu opened by itself (the area's last or first page, as the app menu shows a
+    // system's view when it is entered): the focus stays in the menu instead of entering the page.
+    var menuHoldsFocus by remember { mutableStateOf(false) }
     /** Where the focus belongs in the menu: the open (or last) page's row, otherwise the area's row. */
     fun railTarget(): FocusRequester {
         if (!railOpen()) return areaFocus.getValue(area)
@@ -477,6 +480,15 @@ internal fun SettingsHub(
             if (category.isMediaSource() && sourceConfigured(category, state)) 0 else 1
         } else if (area == SettingsArea.OVERVIEW) settingsOverviewOrder(category) else category.ordinal
     }
+    // An opened area always shows one of its pages, like a system entered from the app menu shows
+    // its view: the last one used there, otherwise the first.
+    val menuPages = if (railLevel2) entries.map { it.first } else emptyList()
+    LaunchedEffect(railLevel2, area, menuPages, page) {
+        if (railLevel2 && page == null && menuPages.isNotEmpty()) {
+            menuHoldsFocus = true
+            openPage(lastPage?.takeIf { it in menuPages } ?: menuPages.first())
+        }
+    }
     // Sources: filter chips by kind (media servers, TV, streaming, games & files) when there are several kinds.
     var sourceFilter by rememberSaveable { mutableStateOf<Int?>(null) }
     val sourceGroups = if (area.groupsMediaSources() && !search && !addingSystems) {
@@ -508,7 +520,8 @@ internal fun SettingsHub(
     val indexColumns = when {
         handheld || search -> 1
         area.groupsMediaSources() -> 3
-        else -> 2
+        // One row per page: icon, name, what it holds. Two columns side by side read as a jumble.
+        else -> 1
     }
     // An area's pages as rows of cards; a long area (System) is split into named groups.
     val indexRows: List<Any> = buildList {
@@ -564,6 +577,11 @@ internal fun SettingsHub(
                 // Television: Back in an opened area's menu returns to the list of areas.
                 else if (railOpen()) closeRailArea()
                 else back()
+            }
+            // Television, an opened area: Back from the page returns to its row in the menu (the page
+            // stays, as a view stays behind the app menu); Back in the menu returns to the areas.
+            else if (railOpen() && !directEntry) {
+                if (areaMenu) closeRailArea() else runBestEffort { railTarget().requestFocus() }
             }
             else {
                 // Keep focus inside Settings while the focused page is removed. Otherwise
@@ -886,7 +904,7 @@ internal fun SettingsHub(
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     // Level 2 keeps the open area's own row as the head (same node, so the focus
                     // never loses its holder when the other areas leave the list).
-                    SideEffect { if (railLevel2) railPages = entries.map { it.first } }
+                    SideEffect { if (railPages != menuPages) railPages = menuPages }
                     shownAreas.filter { !railLevel2 || it == area }.forEach { target -> androidx.compose.runtime.key(target) {
                         SettingsHubRow(stringResource(target.titleRes), null, !railLevel2 && target == area,
                             if (railLevel2) Icons.AutoMirrored.Filled.ArrowBack else areaIcon(target), singleLine = false,
@@ -1277,7 +1295,7 @@ internal fun SettingsHub(
                                                     modifier = cardModifier, selected = chosen) { openPage(category) }
                                             } else {
                                                 SettingsPageCard(title, settingsPageSummary(category, state)?.takeIf { it.isNotBlank() } ?: hint,
-                                                    cardModifier, selected = chosen) { openPage(category) }
+                                                    cardModifier, selected = chosen, icon = settingsCategoryIcon(category)) { openPage(category) }
                                             }
                                         }
                                         repeat(indexColumns - cards.size) { Spacer(Modifier.weight(1f)) }
@@ -1392,7 +1410,13 @@ internal fun SettingsHub(
                                         }
                                     }
                                 }
-                                if (!focusedMac) requestPanelContentFocus()
+                                if (menuHoldsFocus) {
+                                    // Opened by the menu for an entered area: the focus stays on its row.
+                                    menuHoldsFocus = false
+                                    repeat(6) {
+                                        if (!runCatching { railTarget().requestFocus() }.getOrDefault(false)) withFrameNanos { }
+                                    }
+                                } else if (!focusedMac) requestPanelContentFocus()
                                 settlingPageFocus = false
                                 if (landingQuery != null) searchLandingQuery = null
                                 if (externalItemKey != null) shortcutItemKey = null

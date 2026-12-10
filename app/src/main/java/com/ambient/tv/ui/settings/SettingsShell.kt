@@ -293,11 +293,12 @@ internal fun SettingsSourceCard(system: MediaSystem?, title: String, detail: Str
 /** A page of an area in the area's grid: its name and its present state. */
 @Composable
 internal fun SettingsPageCard(title: String, summary: String?, modifier: Modifier = Modifier, selected: Boolean = false,
-    onClick: () -> Unit) {
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     SettingsShellSurface(onClick, RoundedCornerShape(LocalUiTokens.current.panelRadius), modifier, selected = selected,
         restingBorder = settingsShellHairline()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 11.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
