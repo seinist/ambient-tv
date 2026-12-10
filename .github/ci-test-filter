@@ -1,4 +1,3 @@
-com.ambient.tv.ui.player.backend.Svp*
-com.ambient.tv.data.local.Svp*
-com.ambient.tv.data.local.SettingsPreferenceCoverageTest
-com.ambient.tv.ui.player.backend.MpvRender*
+com.ambient.tv.ui.common.SourceWakeStatus*
+com.ambient.tv.ui.section.*
+com.ambient.tv.ui.common.OfflineStatus*

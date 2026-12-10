@@ -10,7 +10,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -72,20 +71,29 @@ internal fun sourceProblem(overview: ConnectivityOverview, systems: Collection<S
     }
 }
 
-/** Live [SourceWakeStatus]; ticks once a second while a wake with a known budget runs. */
+/**
+ * Live [SourceWakeStatus]; ticks once a second while a wake with a known budget runs.
+ * The overview changes often (every probe, every service state); the caller only recomposes
+ * when the derived wake status of [systems] changes – null for a page whose server is not
+ * being woken. Pages with large grids read this, so that matters while navigating.
+ */
 @Composable
 fun rememberSourceWakeStatus(systems: Collection<String>): SourceWakeStatus? {
-    val overview by NetworkOverview.state.collectAsState()
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val status = remember(overview, systems, now) { sourceWakeStatus(overview, systems, now) }
-    val ticking = status?.server?.wake != null && !status.starting
-    if (ticking) LaunchedEffect(status.server.machine) {
+    val overview = NetworkOverview.state.collectAsState()
+    val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val currentSystems by androidx.compose.runtime.rememberUpdatedState(systems)
+    val status by remember {
+        androidx.compose.runtime.derivedStateOf { sourceWakeStatus(overview.value, currentSystems, now.longValue) }
+    }
+    val current = status
+    val tickingMachine = current?.takeIf { it.server.wake != null && !it.starting }?.server?.machine
+    if (tickingMachine != null) LaunchedEffect(tickingMachine) {
         while (true) {
             delay(1_000L)
-            now = System.currentTimeMillis()
+            now.longValue = System.currentTimeMillis()
         }
     }
-    return status
+    return current
 }
 
 /** The service's own name where there is one (Plex), otherwise the server's (NAS). */
