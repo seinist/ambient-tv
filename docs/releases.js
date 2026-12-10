@@ -46,7 +46,7 @@
     block.append(document.createTextNode(body.slice(last)));
     return block;
   }
-  function entry(r, latest) {
+  function entry(r, latest, previous) {
     const box = element("details", undefined, "release-entry");
     const title = element("summary", r.name || r.tag_name);
     const date = new Date(r.published_at).toLocaleDateString(lang);
@@ -54,6 +54,7 @@
     box.append(title, element("p", r.tag_name, "release-meta"), renderNotes(r.body || t("noNotes")));
     const links = element("div", undefined, "release-links");
     links.append(link(t("open"), github + "/releases/tag/" + encodeURIComponent(r.tag_name)));
+    if (previous) links.append(link(lang === "de" ? "Änderungen zum vorherigen Release" : "Compare with previous release", github + "/compare/" + encodeURIComponent(previous.tag_name) + "..." + encodeURIComponent(r.tag_name)));
     // The full asset list can be very large for cores; the canonical release
     // link always exposes it, even when the API's embedded list is truncated.
     for (const asset of r.assets || []) {
@@ -77,7 +78,7 @@
         outer.append(target);
       }
       if (!items.length) target.append(element("p", t("empty")));
-      items.forEach((r, i) => {const node=entry(r, i===0); node.dataset.key=r.tag_name; target.append(node);});
+      items.forEach((r, i) => {const node=entry(r, i===0, items[i+1]); node.dataset.key=r.tag_name; target.append(node);});
     }
     return outer;
   }
@@ -102,11 +103,8 @@
     render();
     const found = new Map();
     try {
-      let url = "https://api.github.com/repos/" + repository + "/releases?per_page=100";
-      const visited = new Set();
-      while (url) {
-        if (visited.has(url) || !url.startsWith("https://api.github.com/repos/" + repository + "/releases?")) throw Error("Invalid pagination");
-        visited.add(url);
+      for (let page = 1; ; page++) {
+        const url = "https://api.github.com/repos/" + repository + "/releases?per_page=100&page=" + page;
         const response = await fetch(url, {headers:{Accept:"application/vnd.github+json"}});
         if (!response.ok) throw Error("GitHub API " + response.status);
         const data = await response.json();
@@ -114,8 +112,7 @@
         for (const r of data) {
           if (!r.draft && r.published_at && type(r.tag_name)) found.set(r.tag_name, r);
         }
-        const next = (response.headers.get("Link") || "").match(/<([^>]+)>;\s*rel="next"/);
-        url = next ? next[1] : null;
+        if (data.length < 100) break;
       }
       status = "";
     } catch (_) { status = found.size ? "partial" : "error"; }
