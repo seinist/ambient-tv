@@ -109,6 +109,21 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
             settle()
             shot("$mode-page-$page")
         }
+        // The menu's second level: Playback opens its pages in the menu, a page opens from there,
+        // Left returns to its row, Left again to the areas.
+        if (!handheld) {
+            main { target.value = "menu-levels" }
+            settle()
+            val down = android.view.KeyEvent.KEYCODE_DPAD_DOWN
+            val right = android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+            val left = android.view.KeyEvent.KEYCODE_DPAD_LEFT
+            listOf(down, down, down, down, right, down, right, left, left, left).forEachIndexed { index, code ->
+                key(code)
+                if (index >= 4) shot("tv-menu-${index - 3}")
+            }
+            main { target.value = null }
+            settle()
+        }
         // 15: the catalog behind "Add system": sources area, along a row to the add action in the head.
         if (!handheld) {
             main { target.value = "add-catalog" }
