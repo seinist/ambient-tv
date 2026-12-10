@@ -62,7 +62,7 @@ function setLang(lang) {
 }
 document.querySelectorAll("[data-release]").forEach(a => a.href = `https://github.com/${REPO}/releases/latest`);
 document.querySelectorAll("[data-repo]").forEach(a => a.href = `https://github.com/${REPO}`);
-document.querySelectorAll("[data-repo-releases]").forEach(a => a.href = `https://github.com/${REPO}/releases`);
+document.querySelectorAll("[data-repo-releases]").forEach(a => a.href = "releases.html");
 document.querySelectorAll(".lang").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));
 let saved = new URLSearchParams(location.search).get("lang");
 if (!saved) { try { saved = localStorage.getItem("lang"); } catch (_) {} }
