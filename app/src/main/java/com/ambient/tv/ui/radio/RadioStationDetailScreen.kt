@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.radio
 
+import com.ambient.tv.ui.common.scrollsBelowUtilityBar
+import com.ambient.tv.ui.common.UtilityBarClipInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -94,8 +96,8 @@ fun RadioStationDetailScreen(
                 val item = station!!
                 val favorite = remember(item.id, favoriteRevision) { preferences.isRadioFavorite(item.id) }
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                        .padding(start = screenGutter(), end = screenGutter(), top = 94.dp, bottom = 40.dp),
+                    Modifier.fillMaxSize().scrollsBelowUtilityBar(94.dp).verticalScroll(rememberScrollState())
+                        .padding(start = screenGutter(), end = screenGutter(), top = UtilityBarClipInset, bottom = 40.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     Row(

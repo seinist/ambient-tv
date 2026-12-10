@@ -82,7 +82,7 @@ fun RommGameDetailScreen(
     val primaryFocus = remember { FocusRequester() }
     val handheld = LocalHandheldUi.current
     val listState = rememberLazyListState()
-    BackHandler(enabled = !confirmFresh, onBack = com.ambient.tv.ui.navigation.LocalDetailMenuBack.current ?: onBack)
+    BackHandler(enabled = !confirmFresh, onBack = onBack)
     LaunchedEffect(state.game?.fileId, handheld) {
         if (handheld || state.game == null) return@LaunchedEffect
         repeat(4) {
@@ -117,7 +117,7 @@ fun RommGameDetailScreen(
                 modifier = Modifier.fillMaxSize())
             else -> TvLazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().overlayLazyScrollbar(listState),
+                modifier = Modifier.fillMaxSize().then(com.ambient.tv.ui.games.gameDetailViewport()).overlayLazyScrollbar(listState),
                 contentPadding = com.ambient.tv.ui.games.gameDetailContentPadding(),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
                 wrapVerticalFocus = false,

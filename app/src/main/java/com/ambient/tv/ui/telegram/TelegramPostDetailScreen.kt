@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.telegram
 
+import com.ambient.tv.ui.common.scrollsBelowUtilityBar
+import com.ambient.tv.ui.common.UtilityBarClipInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -153,14 +155,34 @@ fun TelegramPostDetailScreen(
                     youtubeLinks.filter { it.kind != com.ambient.tv.ui.player.PlayerDetailYouTubeLinkKind.VIDEO }
                 }
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                        .padding(start = screenGutter(), end = screenGutter(), top = 94.dp, bottom = 36.dp),
+                    Modifier.fillMaxSize().scrollsBelowUtilityBar(94.dp).verticalScroll(rememberScrollState())
+                        .padding(start = screenGutter(), end = screenGutter(), top = UtilityBarClipInset, bottom = 36.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
+                    // A post that only points to YouTube: its video is the main action. It stands right
+                    // under the title and holds the focus on opening, instead of ending the page
+                    // below the whole text.
+                    val videoLeads = !selected.playableOnTelegram && videos.isNotEmpty()
+                    val youtubeVideos: @Composable () -> Unit = {
+                        TelegramDetailYouTubeRow(
+                            title = stringResource(R.string.telegram_youtube),
+                            items = videos.map { id ->
+                                com.ambient.tv.youtube.YouTubeItem(
+                                    videoId = id,
+                                    title = stringResource(R.string.monogram_open_youtube),
+                                    subtitle = selected.channel,
+                                    imageUrl = com.ambient.tv.youtube.youtubeThumbnailUrl(id),
+                                )
+                            },
+                            onOpen = onOpenYouTube,
+                            firstFocus = primaryFocus.takeIf { videoLeads },
+                        )
+                    }
                     SystemBadge(MediaSystem.TELEGRAM)
                     Text(selected.title, style = MaterialTheme.typography.headlineLarge)
+                    if (videoLeads) youtubeVideos()
                     TvActionButton(selected.channel, onClick = { onOpenChannel(selected.chatId) },
-                        modifier = if (selected.playableOnTelegram) Modifier
+                        modifier = if (selected.playableOnTelegram || videoLeads) Modifier
                             else Modifier.focusRequester(primaryFocus))
                     if (selected.publishedAtMs > 0L) {
                         val formatted = remember(selected.publishedAtMs) {
@@ -210,20 +232,7 @@ fun TelegramPostDetailScreen(
                             .filterNot { it.chatId == selected.chatId && it.messageId == selected.messageId }
                     }
                     com.ambient.tv.ui.player.DescriptionLinkButtons(emptyList(), telegramLinks, lockHorizontal = false)
-                    if (videos.isNotEmpty()) {
-                        TelegramDetailYouTubeRow(
-                            title = stringResource(R.string.telegram_youtube),
-                            items = videos.map { id ->
-                                com.ambient.tv.youtube.YouTubeItem(
-                                    videoId = id,
-                                    title = stringResource(R.string.monogram_open_youtube),
-                                    subtitle = selected.channel,
-                                    imageUrl = com.ambient.tv.youtube.youtubeThumbnailUrl(id),
-                                )
-                            },
-                            onOpen = onOpenYouTube,
-                        )
-                    }
+                    if (!videoLeads) youtubeVideos()
                     if (channels.isNotEmpty()) {
                         TelegramDetailYouTubeRow(
                             title = stringResource(R.string.youtube_channel_open),
@@ -309,6 +318,8 @@ private fun TelegramDetailYouTubeRow(
     title: String,
     items: List<com.ambient.tv.youtube.YouTubeItem>,
     onOpen: (String) -> Unit,
+    /** Holds the page's opening focus on the first card. */
+    firstFocus: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
     if (items.isEmpty()) return
     val focus = rememberRowColumnFocus()
@@ -334,6 +345,7 @@ private fun TelegramDetailYouTubeRow(
                     item,
                     onOpen,
                     Modifier.width(com.ambient.tv.ui.mobile.deviceDp(300.dp, 240.dp))
+                        .then(if (firstFocus != null && item.videoId == items.first().videoId) Modifier.focusRequester(firstFocus) else Modifier)
                         .rowColumnFocusTarget(focus, rowKey, item.videoId),
                 )
             }

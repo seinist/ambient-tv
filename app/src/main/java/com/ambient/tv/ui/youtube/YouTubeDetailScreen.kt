@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.youtube
 
+import com.ambient.tv.ui.common.scrollsBelowUtilityBar
+import com.ambient.tv.ui.common.UtilityBarClipInset
 import com.ambient.tv.ui.theme.animatedFocusSurface
 import com.ambient.tv.ui.mobile.DeviceActionRow
 import com.ambient.tv.ui.mobile.LocalHandheldUi
@@ -130,7 +132,7 @@ private fun YouTubeDetailChapters(chapters: List<com.ambient.tv.domain.model.Vid
 private fun YouTubeDetailLoadingSkeleton() {
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().scrollsBelowUtilityBar(deviceDp(82.dp, 72.dp)).verticalScroll(rememberScrollState())
             .padding(bottom = deviceDp(46.dp, 16.dp)),
     ) {
         DeviceActionRow(
@@ -138,7 +140,7 @@ private fun YouTubeDetailLoadingSkeleton() {
                 .heightIn(min = if (LocalHandheldUi.current) 0.dp else screenHeight * .86f)
                 .padding(
                     start = deviceDp(46.dp, 16.dp), end = deviceDp(46.dp, 16.dp),
-                    top = deviceDp(82.dp, 72.dp), bottom = deviceDp(24.dp, 16.dp),
+                    top = UtilityBarClipInset, bottom = deviceDp(24.dp, 16.dp),
                 ),
             stack = handheldDetailStacks(LocalConfiguration.current.screenWidthDp),
             horizontalArrangement = Arrangement.spacedBy(36.dp),

@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.detail
 
+import com.ambient.tv.ui.common.scrollsBelowUtilityBar
+import com.ambient.tv.ui.common.UtilityBarClipInset
 import com.ambient.tv.ui.common.collectAsCurrentState
 import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.theme.animatedFocusSurface
@@ -1044,7 +1046,7 @@ internal fun DetailContent(
             allowUpExit = true,
             focusActionsOnRight = false,
             state = listState,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().scrollsBelowUtilityBar(72.dp)
                 .then(playbackEntry.modifier)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -1072,7 +1074,7 @@ internal fun DetailContent(
                     if (requestedFocusDirection == FocusDirection.Left || requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
                 }
             }.focusGroup(),
-            contentPadding = PaddingValues(top = 72.dp, bottom = 36.dp),
+            contentPadding = PaddingValues(top = UtilityBarClipInset, bottom = 36.dp),
             // Keep episode/similar/collection/cast groups on the same vertical rhythm as
             // grouped rows on YouTube Home.
             verticalArrangement = Arrangement.spacedBy(16.dp),

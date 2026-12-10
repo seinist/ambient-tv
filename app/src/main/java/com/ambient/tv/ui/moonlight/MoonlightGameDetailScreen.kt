@@ -50,8 +50,7 @@ fun MoonlightGameDetailScreen(
     LaunchedEffect(hostId) { model.section("host:$hostId") }
     MoonlightRefreshWhileVisible(model)
     LaunchedEffect(game?.key, state.onlineHosts) { game?.let { model.prioritizeArtwork(it) } }
-    val menuBack = com.ambient.tv.ui.navigation.LocalDetailMenuBack.current
-    BackHandler { if (showQuitConfirmation) showQuitConfirmation = false else (menuBack ?: onBack)() }
+    BackHandler { if (showQuitConfirmation) showQuitConfirmation = false else onBack() }
     val online = hostId in state.onlineHosts && hostId in state.pairedHosts
     val running = state.runningApps[hostId]
     val isRunning = online && running == appId
@@ -80,7 +79,7 @@ fun MoonlightGameDetailScreen(
                 actionModifier = Modifier.focusRequester(primaryFocus), modifier = Modifier.fillMaxSize())
             else -> TvLazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().overlayLazyScrollbar(listState),
+                modifier = Modifier.fillMaxSize().then(com.ambient.tv.ui.games.gameDetailViewport()).overlayLazyScrollbar(listState),
                 contentPadding = com.ambient.tv.ui.games.gameDetailContentPadding(),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
                 wrapVerticalFocus = false,

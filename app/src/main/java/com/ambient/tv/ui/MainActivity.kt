@@ -3062,7 +3062,6 @@ private fun AmbientTvApp(
                     ),
                 LocalVisibleBackgroundVideo provides showVisibleBackgroundVideo,
                 LocalSidebarContentReadyReporter provides reportSidebarContentReady,
-                com.ambient.tv.ui.navigation.LocalDetailMenuBack provides (if (handheld) null else ({ focusSidebar() })),
                 LocalSidebarContentPending provides sidebarContentPending,
                 com.ambient.tv.ui.common.LocalActiveNavigationEntryId provides currentBackStackEntry?.id,
                 com.ambient.tv.ui.common.LocalPlayerFullscreenMinimize provides {
@@ -3623,7 +3622,7 @@ private fun AmbientTvApp(
                             navArgument("messageId") { type = NavType.IntType },
                             navArgument("queue") { type = NavType.LongType; defaultValue = -1L },
                         )) { entry ->
-                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         com.ambient.tv.ui.telegram.TelegramPostDetailScreen(
                             chatId = entry.arguments?.getLong("chatId") ?: 0L,
                             messageId = entry.arguments?.getInt("messageId") ?: 0,
@@ -3692,7 +3691,7 @@ private fun AmbientTvApp(
                         route = Destinations.GAME_DETAIL,
                         arguments = listOf(navArgument("fileId") { type = NavType.StringType }),
                     ) { entry ->
-                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         com.ambient.tv.ui.games.GameDetailScreen(
                             onBack = {
                                 if (navController.currentBackStackEntry === entry) {
@@ -3770,7 +3769,7 @@ private fun AmbientTvApp(
                         arguments = listOf(navArgument("stationId") { type = NavType.StringType }),
                     ) { entry ->
                         val stationId = entry.arguments?.getString("stationId").orEmpty()
-                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         com.ambient.tv.ui.radio.RadioStationDetailScreen(
                             stationId = stationId,
                             repository = radioBrowserRepository.get(),
@@ -3831,7 +3830,7 @@ private fun AmbientTvApp(
                         route = Destinations.SPOTIFY_DETAIL,
                         arguments = listOf(navArgument("type") { type = NavType.StringType }, navArgument("id") { type = NavType.StringType }),
                     ) {
-                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         RestorableSidebarContent {
                             SpotifyDetailScreen(
                                 onBack = ::navigateBack,
@@ -3861,7 +3860,7 @@ private fun AmbientTvApp(
                             navArgument("browseSession") { type = NavType.LongType; defaultValue = -1L },
                         ),
                     ) { entry ->
-                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         YouTubeDetailScreen(
                             onBack = ::navigateBack,
                             onOpenSettings = { openSystemSettings("youtube") },
@@ -3880,7 +3879,7 @@ private fun AmbientTvApp(
                             navArgument("avatar") { type = NavType.StringType; defaultValue = "" },
                         ),
                     ) {
-                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         RestorableSidebarContent {
                             YouTubeScreen(
                                 onVideoClick = { videoId, session -> handleYouTubeSelection(videoId, session) },
@@ -4042,7 +4041,7 @@ private fun AmbientTvApp(
                         route = Destinations.ROMM_DETAIL,
                         arguments = listOf(navArgument("fileId") { type = NavType.StringType }),
                     ) { entry ->
-                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         com.ambient.tv.ui.romm.RommGameDetailScreen(
                             onBack = {
                                 if (navController.currentBackStackEntry === entry) {
@@ -4085,7 +4084,7 @@ private fun AmbientTvApp(
                     ) { entry ->
                         val hostId = entry.arguments?.getString("hostId").orEmpty()
                         val appId = entry.arguments?.getInt("appId") ?: -1
-                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         com.ambient.tv.ui.moonlight.MoonlightGameDetailScreen(
                             hostId = hostId, appId = appId,
                             onBack = { if (navController.currentBackStackEntry === entry) navigateBack() },
@@ -4250,7 +4249,7 @@ private fun AmbientTvApp(
                         val collectionId = entry.arguments?.getString("collectionId")?.takeIf { it.isNotBlank() }
                         val collectionSort = entry.arguments?.getString("collectionSort")?.takeIf { it.isNotBlank() }
                         com.ambient.tv.ui.common.HoldHomeBackgroundWhileLeaving {
-                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         DetailScreen(
                             onBack = ::navigateBack,
                             // Server-stored trailers need no TMDb key; the button still only shows
@@ -4346,7 +4345,7 @@ private fun AmbientTvApp(
                         val kind = entry.arguments?.getString("kind").orEmpty()
                         val filterId = entry.arguments?.getString("filterId").orEmpty()
                         com.ambient.tv.ui.common.HoldHomeBackgroundWhileLeaving {
-                            com.ambient.tv.ui.navigation.DetailMenuBackHandler()
+                            com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                             RestorableSidebarContent {
                                 FilteredBrowseScreen(
                                     onBack = ::navigateBack,

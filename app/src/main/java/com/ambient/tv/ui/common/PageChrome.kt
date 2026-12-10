@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.common
 
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.border
@@ -139,6 +141,18 @@ internal fun Modifier.appBackgroundDrawing(
         }
     }
 }
+
+/** Inner top padding that keeps a focused first row's ring inside the viewport of [scrollsBelowUtilityBar]. */
+val UtilityBarClipInset = 8.dp
+
+/**
+ * The viewport of a detail page's scrolling content. [PageUtilityBar] lies over the page; content
+ * that scrolled up used to slide under its Back and Settings buttons (a heading behind the Back
+ * button). The viewport ends below the bar instead, so scrolled content leaves at its lower edge.
+ * [top] is where the content starts at rest; give the content [UtilityBarClipInset] as top padding.
+ */
+fun Modifier.scrollsBelowUtilityBar(top: androidx.compose.ui.unit.Dp): Modifier =
+    padding(top = (top - UtilityBarClipInset).coerceAtLeast(0.dp)).clipToBounds()
 
 /** Compact utility rail for nested screens. It makes Back and Settings discoverable on a TV
  * remote without consuming the hero/content area. */

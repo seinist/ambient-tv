@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.games
 
+import com.ambient.tv.ui.common.scrollsBelowUtilityBar
+import com.ambient.tv.ui.common.UtilityBarClipInset
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -12,8 +14,12 @@ import com.ambient.tv.ui.theme.screenGutter
 @Composable
 internal fun gameDetailContentPadding(): PaddingValues = PaddingValues(
     start = screenGutter(), end = screenGutter(),
-    top = pageHeaderTop(screenGutter()) + 70.dp, bottom = 24.dp,
+    top = UtilityBarClipInset, bottom = 24.dp,
 )
+
+/** The list's viewport: it ends below the utility bar, so scrolled rows never slide under its buttons. */
+@Composable
+internal fun gameDetailViewport(): Modifier = Modifier.scrollsBelowUtilityBar(pageHeaderTop(screenGutter()) + 70.dp)
 
 /** Shared responsive hero for remote game catalogues; only provider-specific actions differ. */
 @Composable
