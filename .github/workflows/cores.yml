@@ -311,6 +311,15 @@ jobs:
           mapfile -t names < <(jq -r '.include[].artifact' "$matrix")
           [[ "${#names[@]}" -eq "$COUNT" ]]
           mkdir -p artifacts
+          declare -A expected_core
+          while IFS=$'\t' read -r artifact core; do
+            expected_core["$artifact"]="$core"
+          done < <(jq -r '.include[] | [.artifact,.core] | @tsv' "$matrix")
+          artifact_complete() {
+            local name="$1" directory="artifacts/$1"
+            [[ -s "$directory/${expected_core[$name]}_libretro_android.so" &&
+               -s "$directory/build.json" && -s "$directory/source.tar.gz" ]]
+          }
           # gh extracts a single selected artifact directly into --dir.
           # Limit the exact name list so neither Actions outputs nor argv scale with the catalog.
           for ((offset=0; offset<${#names[@]}; offset+=32)); do
@@ -319,9 +328,28 @@ jobs:
             for name in "${batch[@]}"; do args+=(--name "$name"); done
             destination=artifacts
             if [[ ${#batch[@]} -eq 1 ]]; then destination="artifacts/${batch[0]}"; fi
-            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir "$destination" "${args[@]}"
+            # A batched gh download can return success with an incomplete
+            # selection. Recover only missing artifacts using exact single-name
+            # downloads, which also avoid the multi-artifact extraction layout.
+            if ! gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir "$destination" "${args[@]}"; then
+              echo "::warning::Batched core artifact download failed; checking each planned artifact"
+            fi
             for name in "${batch[@]}"; do
-              test -d "artifacts/$name" || { echo "::error::Missing artifact: $name"; exit 1; }
+              if artifact_complete "$name"; then
+                continue
+              fi
+              downloaded=false
+              for attempt in 1 2 3 4 5; do
+                rm -rf "artifacts/$name"
+                mkdir -p "artifacts/$name"
+                if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir "artifacts/$name" --name "$name" &&
+                    artifact_complete "$name"; then
+                  downloaded=true
+                  break
+                fi
+                if [[ "$attempt" -lt 5 ]]; then sleep "$((attempt * 15))"; fi
+              done
+              [[ "$downloaded" == true ]] || { echo "::error::Missing artifact: $name"; exit 1; }
             done
           done
 
@@ -473,10 +501,36 @@ jobs:
           fi
           title="$(bash scripts/release_titles.sh "$tag")"
           # Publish only after every asset has been uploaded to an invisible draft.
-          gh release create "$tag" release/* --draft --title "$title" "${release_args[@]}" --target "$GITHUB_SHA" \
+          gh release create "$tag" --draft --title "$title" "${release_args[@]}" --target "$GITHUB_SHA" \
             --notes "Libretro cores at ${GITHUB_SHA::7} (16 KB pages). Profile $PROFILE; ${#expected[@]} rebuilt, $((count - ${#expected[@]})) verified/reused."
           release_id=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json databaseId --jq '.databaseId')
           [[ "$release_id" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid draft release identity"; exit 1; }
+          # Pace uploads across all three profiles and recover from transient
+          # failures (including GitHub's secondary content-creation limits).
+          # Only the current batch is retried; successful earlier batches stay
+          # intact. The signed inventory must still match before publication.
+          assets=(release/*)
+          for ((offset=0; offset<${#assets[@]}; offset+=8)); do
+            batch=("${assets[@]:offset:8}")
+            uploaded=false
+            delay=60
+            for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+              retry_args=()
+              if [[ "$attempt" -gt 1 ]]; then retry_args+=(--clobber); fi
+              if gh release upload "$tag" "${batch[@]}" "${retry_args[@]}"; then
+                uploaded=true
+                break
+              fi
+              if [[ "$attempt" -lt 12 ]]; then
+                echo "::warning::Core release upload failed; retrying current batch in ${delay}s (attempt $attempt)"
+                sleep "$delay"
+                delay=$((delay * 2))
+                if [[ "$delay" -gt 600 ]]; then delay=600; fi
+              fi
+            done
+            [[ "$uploaded" == true ]] || { echo "::error::Core release asset upload failed for batch at offset $offset"; exit 1; }
+            if ((offset + 8 < ${#assets[@]})); then sleep "$((3 * ${#batch[@]}))"; fi
+          done
           verify_uploaded_snapshot() {
             local draft="$1"
             gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/core-release-metadata.json" &&
