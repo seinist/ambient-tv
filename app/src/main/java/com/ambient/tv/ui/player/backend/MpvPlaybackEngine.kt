@@ -517,6 +517,8 @@ internal class MpvPlaybackEngine(
     private var svpFilterDecided = false
     /** Last adapter reason read from plex-svp metadata; null while interpolating. */
     @Volatile private var svpRuntimeReason: SvpInactiveReason? = null
+    /** What the SVP adapter actually reports, for the OSD status and its log line only. */
+    @Volatile private var svpStatusReason: SvpInactiveReason? = null
     /** Diagnostics only: the last SVP runtime state written to the log (see [logSvpRuntime]). */
     private var svpLoggedState: String? = null
     private var svpLogRetryAtMs = 0L
@@ -2870,11 +2872,13 @@ internal class MpvPlaybackEngine(
         if (svpInChain) renderSampleReader.read(MPV_SAMPLE_SVP_RUNTIME)
         val svpBypass = if (svpInChain) renderSampleReader.bypass else 0
         svpRuntimeReason = if (svpInChain) svpRuntimeReason(svpBypass, renderSampleReader.passthrough) else null
+        // Status display and its log read the real (string) metadata; the watchdog and the
+        // display-rate decision above keep their previous input unchanged.
+        if (svpInChain) renderSampleReader.readSvpStatus()
+        svpStatusReason = if (svpInChain) svpRuntimeReason(renderSampleReader.statusBypass, renderSampleReader.statusPassthrough) else null
         logSvpRuntime(svpInChain)
         // Do not wait out the frame sample when native already bypassed a heavy mode.
-        // Not while SVP is still warming up (passthrough "starting"): start-up is not an overload.
         if (mpvSvpNativeOverloaded(svpBypass, 0L, 0.0) && !svpOverloaded && !renderOverloaded &&
-            renderSampleReader.passthrough != SvpNativeReason.PASSTHROUGH_STARTING &&
             (renderCheckSignature == null || renderCheckSignature != overloadSuspendedSignature)) {
             engageRenderOverload("plex-svp-bypass", 0L, 0.0, svpBypass, 0L, 0.0)
         }
@@ -2913,7 +2917,7 @@ internal class MpvPlaybackEngine(
      */
     private fun logSvpRuntime(inChain: Boolean) {
         if (!inChain) { svpLoggedState = null; return }
-        val reason = svpRuntimeReason
+        val reason = svpStatusReason
         if (reason != null) {
             if (reason.name != svpLoggedState) {
                 svpLoggedState = reason.name
@@ -3514,7 +3518,8 @@ internal class MpvPlaybackEngine(
         }
         val size = sourceDimensions()
         if (inChain) renderSampleReader.read(MPV_SAMPLE_SVP_RUNTIME)
-        val runtime = if (inChain) svpRuntimeReason(renderSampleReader.bypass, renderSampleReader.passthrough) else null
+        if (inChain) renderSampleReader.readSvpStatus()
+        val runtime = if (inChain) svpRuntimeReason(renderSampleReader.statusBypass, renderSampleReader.statusPassthrough) else null
         val backend = if (inChain) when (getPropertyString("vf-metadata/plex-svp/backend")) {
             "vulkan" -> 2; "cpu" -> 1; else -> 0
         } else 0

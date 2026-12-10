@@ -71,37 +71,23 @@ class MpvRenderSampleReaderTest {
         assertEquals(2, calls)
     }
 
-    @Test fun svpMetadataIsReadAsStringsBecauseMpvCannotConvertItToDouble() {
-        // Shield log: bypass "1" for minutes while the DOUBLE read kept returning 0.
-        val strings = mapOf(
-            "vf-metadata/plex-svp/bypass" to "1",
-            "vf-metadata/plex-svp/analysis-us" to "1679767",
-            "vf-metadata/plex-svp/synthesis-us" to " 200 ",
-            "vf-metadata/plex-svp/passthrough" to "5",
-        )
-        val reader = MpvRenderSampleReader({ mode, out ->
-            out.fill(0.0)
-            if (mode != MPV_SAMPLE_SVP_RUNTIME) { out[0] = 4.0; out[1] = 1.0 }
-            true
-        }, { _, fallback -> fallback }, { strings[it] })
+    @Test fun svpStatusReadsStringMetadataWithoutTouchingWatchdogSlots() {
+        val strings = mapOf("vf-metadata/plex-svp/bypass" to "1", "vf-metadata/plex-svp/passthrough" to " 5 ")
+        val reader = MpvRenderSampleReader({ _, out -> out.fill(0.0); true }, { _, f -> f }, { strings[it] })
         reader.read(MPV_SAMPLE_SVP_RUNTIME)
-        assertEquals(1, reader.bypass)
-        assertEquals(5, reader.passthrough)
-        reader.read(MPV_SAMPLE_DROPS_SVP)
-        assertEquals(5L, reader.dropped)
-        assertEquals(1, reader.bypass)
-        assertEquals(1_679_967L, reader.nativeCost)
-        assertEquals(0, reader.passthrough)
-        reader.read(MPV_SAMPLE_DROPS)
+        reader.readSvpStatus()
+        assertEquals(1, reader.statusBypass)
+        assertEquals(5, reader.statusPassthrough)
+        // The render watchdog's inputs keep their previous values.
         assertEquals(0, reader.bypass)
+        assertEquals(0, reader.passthrough)
         assertEquals(0L, reader.nativeCost)
     }
 
-    @Test fun missingOrGarbledMetadataReadsAsZero() {
-        val reader = MpvRenderSampleReader({ _, out -> out.fill(0.0); true }, { _, f -> f },
-            { if (it.endsWith("bypass")) "n/a" else null })
-        reader.read(MPV_SAMPLE_SVP_RUNTIME)
-        assertEquals(0, reader.bypass)
-        assertEquals(0, reader.passthrough)
+    @Test fun svpStatusWithoutMetadataOrGarbledValuesIsZero() {
+        val reader = MpvRenderSampleReader({ _, out -> out.fill(0.0); true }, { _, f -> f }, { "n/a" })
+        reader.readSvpStatus()
+        assertEquals(0, reader.statusBypass)
+        assertEquals(0, reader.statusPassthrough)
     }
 }
