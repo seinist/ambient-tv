@@ -213,6 +213,7 @@ internal fun svpProbeOptions(options: SvpOptions): SvpOptions = SvpOptions(
     rateDivisor = options.rateDivisor, backend = options.backend, threads = options.threads,
     maxHeight = options.maxHeight, filmOnly = options.filmOnly, hardwareResident = options.hardwareResident,
     copyBackChosen = options.copyBackChosen, hdrTwoPass = options.hdrTwoPass,
+    seamless = options.seamless,
 ).normalized()
 
 /**

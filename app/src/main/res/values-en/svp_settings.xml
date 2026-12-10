@@ -66,6 +66,14 @@
     <string name="player_preparation_scan">Detecting scenes</string>
     <string name="player_preparation_capture">Measuring frames</string>
     <string name="player_preparation_skip_hint">Press Play to watch without the analysis</string>
+    <string name="svp_seamless">SVP start</string>
+    <string name="svp_seamless_on">Seamless</string>
+    <string name="svp_seamless_buffered">Seamless with buffer</string>
+    <string name="svp_seamless_off_hint">Off: the video starts at once with original frames and switches to SVP when it is ready.</string>
+    <string name="svp_seamless_on_hint">Seamless: start and seek wait briefly until SVP delivers. Nothing plays without SVP first.</string>
+    <string name="svp_seamless_buffered_hint">Seamless with buffer: as Seamless; SVP and the decoder also run on their own threads with a small reserve of finished frames. Experimental.</string>
+    <string name="svp_seamless_warm">Warm up in background</string>
+    <string name="svp_seamless_warm_hint">Warm-up: the video starts at once with original frames. SVP runs along in the background and takes over without a pause once it has settled, also after seeking.</string>
     <string name="svp_profile_modified">%1$s (changed)</string>
     <string name="svp_profile_name">Profile name</string>
     <string name="svp_profile_confirm">Save</string>
