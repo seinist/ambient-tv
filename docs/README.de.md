@@ -51,6 +51,12 @@ Aktuelle Funktionen im Kompendium:
 - [Statistik-OSD-Audit (EN)](audits/2026-11-29-stats-osd-audit.md)
 - [Video-GPU-Bildtransport (EN)](mpv-frame-transport.md)
 
+## Installation und Veröffentlichung
+
+- [Ambient TV installieren](INSTALLATION.de.md) — APKs, TV-Installation und Updates.
+- [FOSS-Distribution (EN)](FOSS_DISTRIBUTION.md) — unabhängige Vertriebswege und Lizenzen.
+- [Pressepaket (EN/DE)](PRESS_KIT.md) und [Veröffentlichungsplan (EN)](PUBLIC_LAUNCH.md).
+
 ## Technische Referenz
 
 - [Entwicklerdokumentation zur Validierung (EN)](ENGINEERING_VALIDATION.md): Abnahmeverfahren, Freigabekriterien und historische Auditnachweise.

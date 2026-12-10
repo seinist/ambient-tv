@@ -2,7 +2,11 @@
 
 <img src="branding/png/wordmark/ambient-tv-wordmark-readme.png" alt="Ambient TV" width="420">
 
-**Android TV & phone client for local media — Plex, Jellyfin, Emby, TVHeadend, SmartTube, Radio, DLNA, files/NAS and photos in one app, played through MPV, VLC or Media3, plus retro games through libretro from your own folders or a RomM server. Monogram brings Telegram media.**
+**Simple by default. Powerful by choice.**
+
+A free, open-source entertainment project for Android TV, Google TV, phones and Android Auto audio. Movies, live TV, music, retro gaming and supported PC game streaming in one app. Connect your sources and enjoy, or customize playback, controls, picture, audio and networking in depth.
+
+[**Install Ambient TV**](https://seinist.github.io/ambient-tv/#install) · [Installation guide](docs/INSTALLATION.md) · [FOSS & licenses](docs/FOSS_DISTRIBUTION.md)
 
 [![Android 10+](https://img.shields.io/badge/Android-API%2029%2B-3DDC84?logo=android&logoColor=white)](#requirements)
 [![Android TV](https://img.shields.io/badge/Android%20TV-ready-3DDC84?logo=androidtv&logoColor=white)](#features)
