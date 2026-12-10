@@ -12,11 +12,33 @@ internal fun interface MpvLegacyRenderSample {
     fun read(name: String, fallback: Double): Double
 }
 
+/** Reads one mpv property as a string (vf-metadata entries are strings in mpv). */
+internal fun interface MpvMetadataRead {
+    fun read(name: String): String?
+}
+
 /** Owner-thread scratch for live counters. A new read always replaces all slots. */
 internal class MpvRenderSampleReader(
     private val nativeRead: MpvNativeRenderSample,
     private val legacyRead: MpvLegacyRenderSample,
+    private val metadataRead: MpvMetadataRead? = null,
 ) {
+    /**
+     * SVP bypass/passthrough for the status display only. mpv publishes them as strings, so the
+     * numeric slots below stay 0; the render watchdog deliberately keeps using those (its
+     * behaviour must not change), while the OSD status shows the real state.
+     */
+    var statusBypass = 0
+        private set
+    var statusPassthrough = 0
+        private set
+
+    fun readSvpStatus() {
+        val metadata = metadataRead
+        statusBypass = metadata?.read("vf-metadata/plex-svp/bypass")?.trim()?.toDoubleOrNull()?.toInt() ?: 0
+        statusPassthrough = metadata?.read("vf-metadata/plex-svp/passthrough")?.trim()?.toDoubleOrNull()?.toInt() ?: 0
+    }
+
     private val values = DoubleArray(6)
     private var nativeAvailable = true
 

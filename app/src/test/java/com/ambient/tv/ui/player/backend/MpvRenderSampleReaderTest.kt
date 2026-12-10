@@ -70,4 +70,24 @@ class MpvRenderSampleReaderTest {
         assertEquals(0, reader.passthrough)
         assertEquals(2, calls)
     }
+
+    @Test fun svpStatusReadsStringMetadataWithoutTouchingWatchdogSlots() {
+        val strings = mapOf("vf-metadata/plex-svp/bypass" to "1", "vf-metadata/plex-svp/passthrough" to " 5 ")
+        val reader = MpvRenderSampleReader({ _, out -> out.fill(0.0); true }, { _, f -> f }, { strings[it] })
+        reader.read(MPV_SAMPLE_SVP_RUNTIME)
+        reader.readSvpStatus()
+        assertEquals(1, reader.statusBypass)
+        assertEquals(5, reader.statusPassthrough)
+        // The render watchdog's inputs keep their previous values.
+        assertEquals(0, reader.bypass)
+        assertEquals(0, reader.passthrough)
+        assertEquals(0L, reader.nativeCost)
+    }
+
+    @Test fun svpStatusWithoutMetadataOrGarbledValuesIsZero() {
+        val reader = MpvRenderSampleReader({ _, out -> out.fill(0.0); true }, { _, f -> f }, { "n/a" })
+        reader.readSvpStatus()
+        assertEquals(0, reader.statusBypass)
+        assertEquals(0, reader.statusPassthrough)
+    }
 }
