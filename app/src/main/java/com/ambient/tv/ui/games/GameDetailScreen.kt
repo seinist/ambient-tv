@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.games
 
+import com.ambient.tv.ui.common.scrollsBelowUtilityBar
+import com.ambient.tv.ui.common.UtilityBarClipInset
 import androidx.activity.compose.BackHandler
 import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.common.initialDialogFocus
@@ -90,7 +92,7 @@ fun GameDetailScreen(
     val handheld = LocalHandheldUi.current
     val listState = rememberLazyListState()
     BackHandler(enabled = !editing && !settingsOpen && !confirmFresh && !choosingSystem,
-        onBack = com.ambient.tv.ui.navigation.LocalDetailMenuBack.current ?: onBack)
+        onBack = onBack)
     LaunchedEffect(state.game?.fileId, handheld) {
         if (handheld || state.game == null) return@LaunchedEffect
         repeat(4) {
@@ -143,9 +145,9 @@ fun GameDetailScreen(
                 val game = state.game!!
                 TvLazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize().overlayLazyScrollbar(listState),
-                    // Room for the shared Back/Settings bar every other detail page uses.
-                    contentPadding = PaddingValues(start = screenGutter(), end = screenGutter(), top = 94.dp, bottom = 24.dp),
+                    // The list's viewport ends below the shared Back/Settings bar every detail page uses.
+                    modifier = Modifier.fillMaxSize().scrollsBelowUtilityBar(94.dp).overlayLazyScrollbar(listState),
+                    contentPadding = PaddingValues(start = screenGutter(), end = screenGutter(), top = UtilityBarClipInset, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                     wrapVerticalFocus = false,
                 ) {
