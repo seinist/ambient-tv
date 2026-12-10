@@ -889,6 +889,13 @@ object BackgroundPlaybackSession {
         userInputVersion++
     }
 
+    /**
+     * Bumped when the user pauses (remote, OSD, keyboard, a DLNA controller). The foreground
+     * player shows its OSD then and keeps it while paused, as Kodi keeps its seek bar.
+     */
+    var userPauseVersion by mutableIntStateOf(0)
+        private set
+
     /** Answer to the sleep prompt: resume with the timer off, or with the same timer started again. */
     fun continueAfterSleep(rearm: Boolean) {
         checkThread()
@@ -991,6 +998,7 @@ object BackgroundPlaybackSession {
             wasPlaying, eligible)
         player?.pause()
         if (snapshot.value.replacingSource) publishedSnapshot = snapshot.value.copy(wantsToPlay = false)
+        userPauseVersion++
         tick()
     }
 
