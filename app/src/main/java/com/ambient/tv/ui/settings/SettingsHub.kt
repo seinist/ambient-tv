@@ -737,13 +737,14 @@ internal fun SettingsHub(
                     Modifier.focusRequester(addRowFocus), icon = Icons.Filled.Add, prominent = true)
             }
         }
+        val hubShowsLocalNetwork = area.groupsMediaSources() || area == SettingsArea.APP
         val statusBlock: @Composable () -> Unit = {
             state.statusMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
             if (pendingExit == null && state.statusMessage == null) operationFeedback?.let {
                 OperationFeedbackContent(it, Modifier.fillMaxWidth())
             }
-            if (area.groupsMediaSources() || area == SettingsArea.APP) {
-                com.ambient.tv.ui.common.LocalNetworkPermissionSetting(onGranted = viewModel::refreshPageAfterPermissionGrant)
+            if (hubShowsLocalNetwork) {
+                com.ambient.tv.ui.common.LocalNetworkPermissionSetting(onGranted = viewModel::refreshPageAfterPermissionGrant, always = true)
             }
         }
         if (handheld) {
@@ -785,6 +786,8 @@ internal fun SettingsHub(
                 items(shownAreas) { target -> TvChip(stringResource(target.titleRes), target == area, onClick = { selectArea(target) }) }
             }
         }
+        // The status block above already offers the home-network permission; pages leave theirs out.
+        androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalNetworkPermissionShown provides hubShowsLocalNetwork) {
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             if (sideIndex) {
                 // Touch index only. This is not the television focus rail and does not handle D-pad.
@@ -1306,6 +1309,7 @@ internal fun SettingsHub(
                 }
             }
             }
+        }
         }
     }
     if (pendingExit != null) {
