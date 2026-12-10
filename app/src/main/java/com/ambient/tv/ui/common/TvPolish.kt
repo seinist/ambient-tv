@@ -1220,7 +1220,7 @@ fun TvChip(
         }
     }
     val scheme = MaterialTheme.colorScheme
-    // The chosen chip keeps its tinted surface without a ring; the ring is the focus.
+    // The chosen chip keeps its tinted surface; its ring is held back, the full ring is the focus.
     val fill = if (selected) ControlFill.SELECTION else ControlFill.NONE
     val foreground = if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = .55f)
     if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
@@ -1862,8 +1862,9 @@ fun TvActionButton(
     // An empty [text] with an [icon] draws a square icon button.
     val iconOnly = text.isEmpty() && icon != null
     val scheme = MaterialTheme.colorScheme
-    // A chosen option keeps its tinted surface without a ring (the ring is the focus). The main
-    // action (prominent) keeps the prominent surface of the accent style.
+    // A chosen option and the main action (prominent) share one look, as they did before the
+    // redesign: the tinted surface with the ring held back, so neither reads as the focus.
+    @Suppress("NAME_SHADOWING") val selected = selected || prominent
     val fill = if (selected) ControlFill.SELECTION else ControlFill.NONE
     val foreground = if (visuallyEnabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = .55f)
     if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
@@ -1876,7 +1877,7 @@ fun TvActionButton(
                 onClick = activate, enabled = visuallyEnabled,
                 modifier = (if (fillWidth) modifier.fillMaxWidth() else modifier)
                     .focusProperties { canFocus = visuallyEnabled }.sizeIn(minHeight = 48.dp)
-                    .appControlSurface(focused, selected, visuallyEnabled, shape, prominent = prominent, pressed = pressed, fill = fill,
+                    .appControlSurface(focused, selected, visuallyEnabled, shape, pressed = pressed, fill = fill,
                         selectionIndicator = if (iconOnly) SelectionIndicator.DOT else SelectionIndicator.NONE),
                 shape = shape,
                 interactionSource = interactions,
@@ -1951,7 +1952,7 @@ fun TvActionButton(
         Row(
             modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier)
                 .appControlSurface(focused, selected, visuallyEnabled, buttonShape,
-                    prominent = prominent, pressed = keyPressed || pointerPressed, fill = fill,
+                    pressed = keyPressed || pointerPressed, fill = fill,
                     selectionIndicator = if (iconOnly) SelectionIndicator.DOT else SelectionIndicator.NONE)
                 .padding(horizontal = (if (iconOnly) 11.dp else 16.dp) * uiScale, vertical = 12.dp * uiScale),
             horizontalArrangement = Arrangement.Center,
@@ -2019,6 +2020,8 @@ fun Modifier.tvModalFocus(
     reverseTraversal: Boolean = false,
     scrollPastEmptyEdge: (suspend (last: Boolean) -> Boolean)? = null,
     allowUpExit: Boolean = false,
+    /** Up on the first row goes here (a chip row above the list) instead of wrapping to the end. */
+    upExitFocus: FocusRequester? = null,
     wrapVerticalFocus: Boolean = true,
     wrapOnRepeat: Boolean = true,
     rightBoundaryAction: (() -> Boolean)? = null,
@@ -2047,7 +2050,7 @@ fun Modifier.tvModalFocus(
         else actions?.requestFocus(view) ?: false
     }
     fun focusUpExit(): Boolean {
-        val target = footerFocus ?: actionFocus
+        val target = upExitFocus ?: footerFocus ?: actionFocus
         return if (target != null) runCatching { target.requestFocus() }.getOrDefault(false)
         else actions?.requestUpFocus(view) ?: false
     }
@@ -2209,7 +2212,7 @@ fun Modifier.tvModalFocus(
                         if (freshPress && downBoundaryAction()) uiSounds?.playFocus()
                         return@launch
                     }
-                    if (allowUpExit && direction == FocusDirection.Up && focusUpExit()) return@launch
+                    if ((allowUpExit || upExitFocus != null) && direction == FocusDirection.Up && focusUpExit()) return@launch
                     if (!wrapVerticalFocus || held) return@launch
                     if (allowUpExit && direction == FocusDirection.Up && footerFocus == null && actionFocus == null &&
                         focusManager.moveFocus(FocusDirection.Up)) {
@@ -2233,9 +2236,14 @@ fun Modifier.tvModalFocus(
  * continues at the last, even with a header above it. Uses [onKeyEvent], so children that handle Up/Down
  * themselves (fields, selectors) keep priority; only an unconsumed key with nowhere to go wraps.
  */
-fun Modifier.wrapFocusDownToTop(listState: androidx.compose.foundation.lazy.LazyListState): Modifier = composed {
+fun Modifier.wrapFocusDownToTop(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    /** Up on the first row leaves to this control (chips above the list) instead of wrapping. */
+    upExitFocus: FocusRequester? = null,
+): Modifier = composed {
     if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) Modifier else Modifier.tvModalFocus(
         initialFocus = false,
+        upExitFocus = upExitFocus,
         scrollToTop = { if (listState.layoutInfo.totalItemsCount > 0) listState.scrollToItem(0) },
         scrollToEnd = { if (listState.layoutInfo.totalItemsCount > 0) listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1) },
         scrollPastEmptyEdge = { listState.scrollPastUnfocusableEdge(it) },

@@ -117,13 +117,17 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
             val down = android.view.KeyEvent.KEYCODE_DPAD_DOWN
             val right = android.view.KeyEvent.KEYCODE_DPAD_RIGHT
             val left = android.view.KeyEvent.KEYCODE_DPAD_LEFT
-            // Area unfolds (1), second page row (2), page opens (3), Right past the row reaches its chip (4),
-            // next chip (5), OK switches the page with the focus on the chip (6), Down enters the page (7),
-            // Left returns to the menu row (8), Back folds the area (9).
-            listOf(down, down, down, down, right, down, right, right, right, android.view.KeyEvent.KEYCODE_DPAD_CENTER,
-                down, left, android.view.KeyEvent.KEYCODE_BACK).forEachIndexed { index, code ->
+            // Like the app menu: the focus moves without changing the view (1), OK enters the area's
+            // submenu and the view stays (2), second page row (3), OK opens the page and enters it (4),
+            // Up reaches its chip (5), Up the head (6), Down the chips (7), Right the next chip (8),
+            // OK switches the page with the focus on the chip (9), Down enters the page (10),
+            // Back returns to the menu row (11), Back to the areas (12), Right into the view (13).
+            val ok = android.view.KeyEvent.KEYCODE_DPAD_CENTER
+            val up = android.view.KeyEvent.KEYCODE_DPAD_UP
+            val back = android.view.KeyEvent.KEYCODE_BACK
+            listOf(down, down, down, down, ok, down, ok, up, up, down, right, ok, down, back, back, right).forEachIndexed { index, code ->
                 key(code)
-                if (index >= 4) shot("tv-menu-${index - 3}")
+                if (index >= 3) shot("tv-menu-${index - 2}")
             }
             main { target.value = null }
             settle()

@@ -40,6 +40,9 @@ import com.ambient.tv.ui.common.systemString
 import com.ambient.tv.util.runBestEffort
 
 /** Cross-category links open a target page without adding the caller page to Back history. */
+/** The chip of the open page above a settings page: where Up on the page's first row leads. */
+internal val LocalSettingsPageChipFocus = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.focus.FocusRequester?> { null }
+
 internal val LocalOpenSettingsPage = androidx.compose.runtime.staticCompositionLocalOf<(SettingsCategory, String) -> Unit> { { _, _ -> } }
 /** Register the MAC field of a lazily composed Wake-on-LAN group for deep links. */
 internal val LocalSettingsWakeFieldFocus = androidx.compose.runtime.staticCompositionLocalOf<MutableMap<String, FocusRequester>> { mutableMapOf() }

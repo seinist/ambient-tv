@@ -391,7 +391,7 @@ fun SettingsScreen(
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.focusRequester(scrollbarContentFocus).focusGroup().fillMaxSize().wrapFocusDownToTop(listState).padding(end = if (listOverflow) 16.dp else 0.dp),
+                    modifier = Modifier.focusRequester(scrollbarContentFocus).focusGroup().fillMaxSize().wrapFocusDownToTop(listState, LocalSettingsPageChipFocus.current).padding(end = if (listOverflow) 16.dp else 0.dp),
                     contentPadding = PaddingValues(bottom = 24.dp).withTvFocusInsets(),
                     verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap),
                 ) {
