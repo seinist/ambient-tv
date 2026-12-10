@@ -31,6 +31,7 @@ jobs:
         with:
           # Concurrent/queued runs always build the current main, not an older trigger.
           ref: main
+          fetch-depth: 0
       - name: Read pinned upstream shader revision
         id: shader_upstream
         run: |
@@ -137,8 +138,10 @@ jobs:
           release_date="$(date -u +%F)"
           release_tag="shader-packs-${release_date//-/}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           title="$(bash scripts/release_titles.sh "$release_tag" "$release_date")"
+          python3 scripts/release_notes.py --repo "$GITHUB_REPOSITORY" --channel shaders --tag "$release_tag" \
+            --head "$build_sha" --summary "$notes" --output "$RUNNER_TEMP/release-notes.md"
           # Upload to a draft before making the complete version visible to clients.
           gh release create "$release_tag" "${assets[@]}" --target "$build_sha" --draft --latest=false \
-            --title "$title" --notes "$notes"
+            --title "$title" --notes-file "$RUNNER_TEMP/release-notes.md"
           verify_assets "$release_tag"
           gh release edit "$release_tag" --draft=false --latest=false
