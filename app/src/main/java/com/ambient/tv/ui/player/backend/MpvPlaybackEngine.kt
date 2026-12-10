@@ -1966,6 +1966,14 @@ internal class MpvPlaybackEngine(
                     continuity.reset()
                     continue
                 }
+                // Originals still play while SVP warms up behind them (at most two bounded warm-ups:
+                // one rebuild after an overload while warming). Not an overload, and not counted
+                // towards the settle bound either.
+                if (svpNow && !svpSettledSeen && getPropertyString("vf-metadata/plex-svp/warming") == "1") {
+                    steadySeconds = 0
+                    continuity.reset()
+                    continue
+                }
                 if (svpNow && !svpSettledSeen) {
                     if (getPropertyString("vf-metadata/plex-svp/settled") == "1") svpSettledSeen = true
                     else if (++svpUnsettledSeconds < MPV_SVP_SETTLE_MAX_SECONDS) {
@@ -2749,7 +2757,8 @@ internal class MpvPlaybackEngine(
                     settledAfterMs = SystemClock.elapsedRealtime() - mark.restartedAtMs
             }
             // seamless=3: how long originals ran while SVP warmed up, and how it ended
-            // (1 settled, 2 bound reached, 0 ended by the stream; -1 no warm-up).
+            // (1 settled, 2 bound reached, 3 rebuilt after an overload while warming, 0 ended by
+            // the stream; -1 no warm-up).
             val warmMs = if (level == "3") getPropertyString("vf-metadata/plex-svp/warm-ms")?.toLongOrNull() ?: -1L else -1L
             val warmEnd = if (level == "3") getPropertyString("vf-metadata/plex-svp/warm-end")?.toIntOrNull() ?: -1 else -1
             Timber.i("%s MPV SVP restart kind=%s seamless=%s wait_ms=%d settled_ms=%d warm_ms=%d warm_end=%d originals=%s " +
