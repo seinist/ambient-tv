@@ -67,6 +67,7 @@ class Media3FilterRuntimeTest {
             0L, Timeline.EMPTY, 0, null, 0L,
             Timeline.EMPTY, 0, null, 0L, 0L,
         )
+        var playbackSpeed = 1f
         val player = Proxy.newProxyInstance(
             ExoPlayer::class.java.classLoader, arrayOf(ExoPlayer::class.java),
         ) { proxy, method, args ->
@@ -87,6 +88,7 @@ class Media3FilterRuntimeTest {
                 "getPlayWhenReady" -> playWhenReady
                 "isPlaying" -> playWhenReady && playbackState == Player.STATE_READY
                 "isCurrentMediaItemLive" -> false
+                "getPlaybackParameters" -> androidx.media3.common.PlaybackParameters(playbackSpeed)
                 "setForegroundMode" -> null
                 "stop" -> { playbackState = Player.STATE_IDLE; null }
                 "setVideoEffects" -> {
@@ -450,4 +452,16 @@ class Media3FilterRuntimeTest {
         assertEquals(3, fixture.counterReads)
     }
 
+    @Test fun otherPlaybackSpeedIsNotSampledAsOverload() {
+        val fixture = start(sdr(), Media3ImageOptions(enabled = true, sharpening = "cas"))
+        val looper = shadowOf(Looper.getMainLooper())
+        PlaybackOutputTransition.clear()
+        fixture.playbackSpeed = 1.5f
+        looper.idleFor(10, TimeUnit.SECONDS)
+        assertEquals(0, fixture.counterReads)
+        assertFalse(fixture.processing.renderOverloaded)
+        fixture.playbackSpeed = 1f
+        looper.idleFor(1, TimeUnit.SECONDS)
+        assertEquals(1, fixture.counterReads)
+    }
 }

@@ -298,6 +298,11 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
             onRenderDiscontinuity()
         }
+        // A speed change restarts the sample (frames before it ran at another rate).
+        override fun onPlaybackParametersChanged(eventTime: AnalyticsListener.EventTime,
+            playbackParameters: androidx.media3.common.PlaybackParameters) {
+            onRenderDiscontinuity()
+        }
         override fun onPositionDiscontinuity(eventTime: AnalyticsListener.EventTime,
             oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             onRenderDiscontinuity()
