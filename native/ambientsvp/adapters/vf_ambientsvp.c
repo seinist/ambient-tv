@@ -75,6 +75,10 @@ struct priv {
     /* Diagnostics: duration (ms) of the last warm-up and whether it ended warm (1), timed out (2)
      * or was rebuilt after an overload while warming (3). */
     int64_t warm_ms; int warm_end;
+    /* The engine's overload bypass (reason 1) is no longer final: after a cool-down that grows
+     * with every attempt, the engine is rebuilt and SVP tries again (overload_due). Survives the
+     * internal reset, cleared on seek. overload_since: monotonic start of the current cool-down. */
+    int64_t overload_since; int overload_retries;
 };
 enum { PASS_NONE, PASS_FORMAT, PASS_UNAVAILABLE, PASS_TIMING, PASS_ERROR, PASS_STARTING };
 
@@ -180,6 +184,7 @@ static void seek_reset(struct mp_filter *f) {
     // Originals queued before the seek are never presented after it.
     warm_clear(p); p->skip_armed = false;
     p->warm_retried = false;
+    p->overload_since = 0; p->overload_retries = 0;
     p->settle_base = svp_generated_frames(p);
     p->hold_since = 0; p->hold_expired = false;
     p->restart_open = true; p->restart_seen = false;
@@ -367,6 +372,28 @@ static bool receive(struct mp_filter *f) {
 }
 static void svp_pipe_wake(void *filter) { mp_filter_wakeup(filter); }
 /* The pipeline failed: release it and pass originals through until the next reset. */
+/* The engine bypassed for overload (reason 1): rebuild it once the cool-down passed (5 s,
+ * doubling per attempt up to 60 s). The first seconds of a fresh engine are no overload
+ * verdict (see the engine's start-up grace), so SVP keeps trying until it settles instead of
+ * staying off until the next seek. Any other bypass reason is left alone. */
+#define SVP_OVERLOAD_RETRY_NS 5000000000LL
+#define SVP_OVERLOAD_RETRY_MAX_NS 60000000000LL
+static bool overload_due(struct priv *p, const AmbientSvpStats *stats) {
+    if (stats->bypass_reason != 1) { p->overload_since = 0; return false; }
+    int64_t now = svp_mono_ns();
+    if (!p->overload_since) { p->overload_since = now; return false; }
+    int shift = p->overload_retries < 4 ? p->overload_retries : 4;
+    int64_t wait = SVP_OVERLOAD_RETRY_NS << shift;
+    if (wait > SVP_OVERLOAD_RETRY_MAX_NS) wait = SVP_OVERLOAD_RETRY_MAX_NS;
+    return now - p->overload_since >= wait;
+}
+static void overload_retry_log(struct mp_filter *f) {
+    struct priv *p = f->priv;
+    MP_INFO(f, "SVP overload bypass for %lld ms; rebuilding (attempt %d)\n",
+        (long long)((svp_mono_ns() - p->overload_since) / 1000000), p->overload_retries + 1);
+    p->overload_retries++;
+    p->overload_since = 0;
+}
 static void pipe_failed(struct mp_filter *f) {
     struct priv *p = f->priv;
     reset(f); p->bypass = true; p->passthrough = PASS_ERROR;
@@ -508,6 +535,17 @@ static void process_pipe(struct mp_filter *f) {
     }
     // After the end of the stream nothing more is read until the drain marker arrived.
     if (p->eof || p->pipe_retiring || !p->api.pipe_room(p->pipe)) return;
+    {
+        // Overload bypass: finish what the pipeline holds in order, then the ordinary path
+        // builds a fresh engine (and, with seamless=3, warms it up behind originals again).
+        AmbientSvpStats stats = {0}; int settled = 0;
+        if (!p->api.pipe_stats(p->pipe, &stats, &settled) && overload_due(p, &stats)) {
+            overload_retry_log(f);
+            if (p->api.pipe_drain(p->pipe)) pipe_failed(f);
+            else p->pipe_retiring = true;
+            mp_filter_internal_mark_progress(f); return;
+        }
+    }
     struct mp_frame frame = mp_pin_out_read(f->ppins[0]);
     if (!frame.type) return;
     if (frame.type == MP_FRAME_EOF) {
@@ -798,6 +836,18 @@ static void process(struct mp_filter *f) {
                 mp_filter_internal_mark_progress(f); return;
             }
             if (!p->engine) { pipe_failed(f); mp_pin_in_write(f->ppins[1], frame); return; }
+        }
+    }
+    {
+        // Overload bypass: the engine hands every queued original out before receive() runs
+        // dry, so with an empty queue nothing is lost by rebuilding it here.
+        AmbientSvpStats stats = {0};
+        if (!p->api.stats(p->engine, &stats) && overload_due(p, &stats) && !stats.queued_frames) {
+            overload_retry_log(f);
+            reset(f);
+            p->passthrough = PASS_STARTING;
+            mp_pin_out_unread(f->ppins[0], frame);
+            mp_filter_internal_mark_progress(f); return;
         }
     }
     int64_t pts = llround(img->pts * 1000000.0);

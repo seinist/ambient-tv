@@ -50,6 +50,11 @@ const MAX_FRAMES: i32 = 100_000_000;
 const MAX_RECYCLED_FRAME_BYTES: usize = 32 * 1024 * 1024;
 const ADAPTIVE_PRESET: u32 = 4;
 const MAX_ADAPTIVE_LEVEL: u32 = 2;
+/// Source time after an engine starts in which analysis cost is no overload verdict: the
+/// first pictures pay for pipeline/shader creation and first uploads (Shield: >100 ms each).
+const STARTUP_GRACE_US: u64 = 2_000_000;
+/// Even during the start-up grace, a single input this slow means the device cannot run SVP.
+const STARTUP_SAFETY_US: u64 = 2_000_000;
 /// Consecutive comfortably fast one-second windows before the adaptive preset
 /// tries one more expensive analysis level again.
 const ADAPTIVE_RECOVERY_WINDOWS: u32 = 10;
@@ -730,7 +735,14 @@ impl AmbientSvp {
         } else {
             (self.source_time(1) as u64 * 2).max(75_000)
         };
-        if self.stats.bypass_reason == 0 && self.input > 1 && cost > analysis_limit {
+        // The first source-seconds of an engine carry one-time setup (pipeline and shader
+        // creation, first GPU uploads, display mode switch): no verdict on steady playback.
+        // Only a grossly hopeless device is cut off there.
+        let starting = self.stats.input_frames < self.startup_inputs();
+        if self.stats.bypass_reason == 0 && starting {
+            if cost > STARTUP_SAFETY_US { self.bypass(1); }
+            self.slow_inputs = 0;
+        } else if self.stats.bypass_reason == 0 && self.input > 1 && cost > analysis_limit {
             self.slow_inputs += 1;
             if cost > 500_000 {
                 // Keep the existing absolute safety ceiling even in adaptive mode.
@@ -744,7 +756,7 @@ impl AmbientSvp {
         // A full source-second window amortizes multi-output synthesis and analysis.
         // Two slow windows are required; initial shader setup is excluded.
         if self.stats.bypass_reason == 0 && self.window_inputs as i64 * self.source_time(1) >= 1_000_000 {
-            if self.stats.input_frames >= (self.window_inputs * 2) as u64
+            if self.stats.input_frames >= (self.window_inputs * 2) as u64 && !starting
                 && self.window_cost_us > 850_000
             {
                 self.slow_windows += 1;
@@ -836,6 +848,12 @@ impl AmbientSvp {
         self.slow_inputs = 0;
         self.settled = false;
         Ok(())
+    }
+
+    /// Inputs of the start-up grace ([STARTUP_GRACE_US] of source time, at least 2).
+    fn startup_inputs(&self) -> u64 {
+        let frame = self.source_time(1).max(1) as u64;
+        STARTUP_GRACE_US.div_ceil(frame).max(2)
     }
 
     fn source_time(&self, index: i32) -> i64 {
@@ -2234,6 +2252,33 @@ mod adaptive_tests {
             preset, backend: 1, threads: 2, artifacts: 0, scene: 0,
             algo: 0, block: 0, overlap: 0, pel: 0, search: 0,
         }
+    }
+
+    #[test]
+    fn startup_cost_is_no_overload_verdict() {
+        let mut s = AmbientSvp::new(config(ADAPTIVE_PRESET)).unwrap();
+        // 2 s of 24 fps source (rounded up).
+        let grace = s.startup_inputs();
+        assert!((48..=49).contains(&grace));
+        let len = s.frame_len();
+        let slow = |dst: &mut [u8]| {
+            std::thread::sleep(std::time::Duration::from_millis(550));
+            dst.fill(90);
+            Ok(())
+        };
+        // Pipeline/shader setup makes the first inputs far slower than the 500 ms ceiling.
+        s.push_filled(0, slow).unwrap();
+        s.push_filled(1_000_000 / 24, slow).unwrap();
+        assert_eq!(s.stats().bypass_reason, 0);
+        for n in 2..grace as i64 {
+            s.push(&vec![90; len], n * 1_000_000 / 24).unwrap();
+            let mut out = vec![0; len];
+            while s.receive(&mut out, false).unwrap().is_some() {}
+        }
+        assert_eq!(s.stats().bypass_reason, 0);
+        // After the grace the existing ceiling applies unchanged.
+        s.push_filled(grace as i64 * 1_000_000 / 24, slow).unwrap();
+        assert_eq!(s.stats().bypass_reason, 1);
     }
 
     #[test]
