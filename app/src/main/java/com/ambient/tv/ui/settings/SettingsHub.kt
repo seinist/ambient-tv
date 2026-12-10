@@ -48,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -875,9 +876,11 @@ internal fun SettingsHub(
                     // Left from the category list always lands on the selected area, not a row at the same height.
                     .focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) railTarget().requestFocus() } }
                     .focusGroup()
+                    // The panel is the frame; a longer list (an area's pages) scrolls inside it.
+                    .then(Modifier.clip(RoundedCornerShape(14.dp))).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
                     // Up on the first area wraps to the last (not to Search); a held key stops at the ends.
                     .wrapVerticalScrollFocus(areaScroll, wrapOnRepeat = false)
-                    .verticalScroll(areaScroll).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f), RoundedCornerShape(14.dp)).padding(8.dp),
+                    .verticalScroll(areaScroll).padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     // Level 2 keeps the open area's own row as the head (same node, so the focus
                     // never loses its holder when the other areas leave the list).
