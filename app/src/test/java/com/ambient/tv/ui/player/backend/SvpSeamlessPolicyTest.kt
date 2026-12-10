@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** SVP's start: always the warm-up, which the filter runs only where it can. */
+/** The optional seamless SVP start: off by default and only where it can hide the start. */
 class SvpSeamlessPolicyTest {
     private fun filter(seamless: Int) = mpvSvpFilter("balanced", 23.976, 59.94, SvpOptions(), 1920, 1080, seamless = seamless)!!
 
@@ -19,15 +19,15 @@ class SvpSeamlessPolicyTest {
     }
 
     @Test fun levelNeedsTheNativeOptionAndARestartableSource() {
-        val on = SvpOptions()
-        assertEquals(3, svpSeamlessLevel(on, nativeSupported = true, restartable = true, warmSupported = true))
-        assertEquals(0, svpSeamlessLevel(on, nativeSupported = false, restartable = true, warmSupported = true))
+        val on = SvpOptions(seamless = 2)
+        assertEquals(0, svpSeamlessLevel(SvpOptions(), nativeSupported = true, restartable = true))
+        assertEquals(2, svpSeamlessLevel(on, nativeSupported = true, restartable = true))
+        assertEquals(0, svpSeamlessLevel(on, nativeSupported = false, restartable = true))
         // Live TV cannot restart at the attach point; holding would let the audio run ahead.
-        assertEquals(0, svpSeamlessLevel(on, nativeSupported = true, restartable = false, warmSupported = true))
-        // There is no choice any more: every stored level reads as the warm-up.
-        listOf(0, 1, 2, 3, 9).forEach { assertEquals(SvpOptions.SVP_SEAMLESS_WARM, SvpOptions(seamless = it).normalized().seamless) }
+        assertEquals(0, svpSeamlessLevel(on, nativeSupported = true, restartable = false))
+        assertEquals(0, SvpOptions(seamless = 9).normalized().seamless)
         // The quality probe must not change how the start is handled.
-        assertEquals(SvpOptions.SVP_SEAMLESS_WARM, svpProbeOptions(SvpOptions(seamless = 1)).seamless)
+        assertEquals(2, svpProbeOptions(on).seamless)
     }
 
     @Test fun restartOnlyForASeamlessAttachInRunningPlayback() {

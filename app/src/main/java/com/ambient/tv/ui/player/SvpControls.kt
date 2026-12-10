@@ -188,6 +188,10 @@ internal fun SvpMainPage(
     frameTransport: String = "auto",
     /** MPV: automatic transport means zero-copy unless "Standard" is picked here. */
     autoResident: Boolean = false,
+    /** MPV with a native filter that knows the seamless start ([SvpOptions.seamless]). */
+    seamlessAvailable: Boolean = false,
+    /** The filter also offers the warm-up behind originals ([SvpOptions.seamless] 3). */
+    seamlessWarmAvailable: Boolean = false,
     onOpenAdvanced: () -> Unit,
 ) {
     if (unavailable == SvpInactiveReason.ENGINE) {
@@ -225,6 +229,19 @@ internal fun SvpMainPage(
                 "off" to stringResource(R.string.player_off),
                 "on" to stringResource(R.string.svp_hdr_two_pass_on),
             ), if (o.hdrTwoPass) stringResource(R.string.svp_hdr_two_pass_hint) else null) { change(mode, o.copy(hdrTwoPass = it == "on")) }
+        }
+        if (seamlessAvailable) {
+            SvpChoice(R.string.svp_seamless, o.seamless, listOf(
+                0 to stringResource(R.string.player_off),
+                1 to stringResource(R.string.svp_seamless_on),
+                2 to stringResource(R.string.svp_seamless_buffered),
+            ) + if (seamlessWarmAvailable) listOf(3 to stringResource(R.string.svp_seamless_warm)) else emptyList(),
+            stringResource(when (o.seamless) {
+                1 -> R.string.svp_seamless_on_hint
+                2 -> R.string.svp_seamless_buffered_hint
+                3 -> if (seamlessWarmAvailable) R.string.svp_seamless_warm_hint else R.string.svp_seamless_buffered_hint
+                else -> R.string.svp_seamless_off_hint
+            })) { change(mode, o.copy(seamless = it)) }
         }
         SvpChoice(R.string.svp_target, o.rateDivisor, listOf(
             1 to stringResource(R.string.svp_display_rate),

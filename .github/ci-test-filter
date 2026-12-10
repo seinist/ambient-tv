@@ -1,0 +1,4 @@
+com.ambient.tv.ui.player.backend.Svp*
+com.ambient.tv.data.local.Svp*
+com.ambient.tv.data.local.SettingsPreferenceCoverageTest
+com.ambient.tv.ui.player.backend.MpvRender*

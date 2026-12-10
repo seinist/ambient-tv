@@ -65,11 +65,15 @@ struct priv {
      * pictures (see process_warm). warm_queue holds originals handed to the engine but not yet
      * presented; warm_last is the timestamp (us) of the last presented one. */
     bool warming, warm_flush, warm_has_last;
+    /* The engine hit its overload bypass while warming: present the queued originals, then
+     * rebuild once (warm_rebuild). warm_retried: that rebuild happened since start or seek. */
+    bool warm_rebuild, warm_retried;
     int64_t warm_since, warm_last;
     struct mp_image *warm_queue[4]; int warm_count;
     /* Finished pictures at or before this timestamp were shown as originals: dropped. */
     bool skip_armed; int64_t skip_through;
-    /* Diagnostics: duration (ms) of the last warm-up and whether it ended warm (1) or timed out (2). */
+    /* Diagnostics: duration (ms) of the last warm-up and whether it ended warm (1), timed out (2)
+     * or was rebuilt after an overload while warming (3). */
     int64_t warm_ms; int warm_end;
 };
 enum { PASS_NONE, PASS_FORMAT, PASS_UNAVAILABLE, PASS_TIMING, PASS_ERROR, PASS_STARTING };
@@ -123,7 +127,7 @@ static uint64_t svp_generated_frames(struct priv *p) {
 static void warm_clear(struct priv *p) {
     for (int i = 0; i < p->warm_count; i++) mp_image_unrefp(&p->warm_queue[i]);
     p->warm_count = 0;
-    p->warming = p->warm_flush = p->warm_has_last = false;
+    p->warming = p->warm_flush = p->warm_has_last = p->warm_rebuild = false;
 }
 static bool warm_supported(struct priv *p) {
     return p->opts->seamless == 3 && p->api.pipe_peek_pts && !p->opts->hwresident;
@@ -175,6 +179,7 @@ static void seek_reset(struct mp_filter *f) {
     struct priv *p = f->priv;
     // Originals queued before the seek are never presented after it.
     warm_clear(p); p->skip_armed = false;
+    p->warm_retried = false;
     p->settle_base = svp_generated_frames(p);
     p->hold_since = 0; p->hold_expired = false;
     p->restart_open = true; p->restart_seen = false;
@@ -367,6 +372,14 @@ static void pipe_failed(struct mp_filter *f) {
     reset(f); p->bypass = true; p->passthrough = PASS_ERROR;
     MP_WARN(f, "SVP pipeline failed; passing through until reset\n");
 }
+/* seamless=3: the engine's own overload bypass (reason 1) while warming. The first seconds
+ * carry the start's load (display mode switch, decoder start-up, GPU setup), which is no
+ * verdict on steady playback: the warm-up rebuilds once instead of switching into a bypass
+ * that would last until the next seek. A second overload stays, like outside the warm-up. */
+static bool warm_overloaded(struct priv *p) {
+    AmbientSvpStats stats = {0}; int settled = 0;
+    return !p->warm_retried && !p->api.pipe_stats(p->pipe, &stats, &settled) && stats.bypass_reason == 1;
+}
 /* seamless=3: switch now? The engine is warm (or the bound passed), the reserve is queued and
  * the next finished picture follows the last presented original. */
 static bool warm_ready(struct priv *p) {
@@ -395,6 +408,12 @@ static void process_warm(struct mp_filter *f) {
         if (p->warm_has_last && pipe_skip_through(p, p->warm_last)) {
             pipe_failed(f); mp_filter_internal_mark_progress(f); return;
         }
+        if (!p->warm_flush && warm_overloaded(p)) {
+            // Stop feeding; the originals already handed over are still presented in order.
+            MP_INFO(f, "SVP overloaded while warming up after %lld ms; rebuilding once\n",
+                (long long)((svp_mono_ns() - p->warm_since) / 1000000));
+            p->warm_flush = p->warm_rebuild = true;
+        }
         if (!p->warm_flush && warm_ready(p)) {
             warm_finish(f, p->warm_end == 1 ? "settled" : "bound reached");
             mp_filter_internal_mark_progress(f); return;
@@ -404,6 +423,16 @@ static void process_warm(struct mp_filter *f) {
             memmove(p->warm_queue, p->warm_queue + 1, sizeof(p->warm_queue[0]) * --p->warm_count);
             p->warm_last = llround(original->pts * 1000000.0); p->warm_has_last = true;
             mp_pin_in_write(f->ppins[1], MAKE_FRAME(MP_FRAME_VIDEO, original));
+            mp_filter_internal_mark_progress(f); return;
+        }
+        if (p->warm_flush && p->warm_rebuild) {
+            // Every original handed over was presented: a fresh engine warms up again behind
+            // the next originals (the same start path as after a bypassed seek).
+            p->warm_ms = (svp_mono_ns() - p->warm_since) / 1000000;
+            p->warm_end = 3;
+            reset(f);
+            p->warm_retried = true;
+            p->passthrough = PASS_STARTING;
             mp_filter_internal_mark_progress(f); return;
         }
         if (p->warm_flush) {

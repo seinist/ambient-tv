@@ -10,13 +10,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SvpProfilesTest {
-    private val device = SvpOptions(backend = 2, threads = 4, copyBackChosen = true, processingScale = 2, block = 16)
+    private val device = SvpOptions(backend = 2, threads = 4, copyBackChosen = true, processingScale = 2, seamless = 1, block = 16)
     private val anime = SvpProfile("a", "Anime", "quality", device)
 
     @Test fun profileCarriesDeviceSettingsAndLinks() {
         val (mode, options) = svpApplyPresetChoice(SVP_PROFILE_CHOICE + "a", "light", SvpOptions(), listOf(anime))
         assertEquals("quality", mode)
-        assertEquals(2, options.backend); assertTrue(options.copyBackChosen); assertEquals(SvpOptions.SVP_SEAMLESS_WARM, options.seamless)
+        assertEquals(2, options.backend); assertTrue(options.copyBackChosen); assertEquals(1, options.seamless)
         assertEquals("a", options.profileId)
         assertEquals(SVP_PROFILE_CHOICE + "a", svpPresetKey(mode, options, listOf(anime)))
         assertTrue(svpProfileMatches(mode, options, anime))
