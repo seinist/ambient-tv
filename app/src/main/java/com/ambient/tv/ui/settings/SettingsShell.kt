@@ -32,7 +32,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.text
@@ -65,9 +64,6 @@ import com.ambient.tv.ui.theme.animatedFocusSurface
  * heads of the pages. Colours come from the theme (accent, surfaces), so every accent style and
  * frame variant applies here as well.
  */
-
-/** Width of the area rail on a television. */
-internal val SettingsRailWidth = 196.dp
 
 /** Resting fill of a card or row of the shell. */
 @Composable
@@ -125,20 +121,6 @@ internal fun SettingsShellSurface(
             ),
         ) {
             CompositionLocalProvider(LocalContentColor provides if (solid) onFill else scheme.onSurface) { content(focused) }
-        }
-    }
-}
-
-/** One area of the settings in the rail; the open one is filled with the accent colour. */
-@Composable
-internal fun SettingsRailItem(title: String, icon: ImageVector, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    SettingsShellSurface(onClick, RoundedCornerShape(LocalUiTokens.current.cardRadius), modifier.fillMaxWidth(),
-        selected = selected, filled = true, resting = Color.Transparent) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(18.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -264,8 +246,8 @@ internal fun SettingsSegmentedTabs(labels: List<String>, selectedIndex: Int, mod
             labels.forEachIndexed { index, label ->
                 SettingsShellSurface({ onSelect(index) }, RoundedCornerShape(LocalUiTokens.current.controlRadius),
                     modifierFor(index).focusRequester(requesters[index]),
-                    selected = index == selectedIndex, filled = true, fill = MaterialTheme.colorScheme.onSurface,
-                    onFill = MaterialTheme.colorScheme.surface, resting = Color.Transparent) {
+                    selected = index == selectedIndex, filled = true, fill = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                    onFill = MaterialTheme.colorScheme.onSurface, resting = Color.Transparent) {
                     Text(label, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (index == selectedIndex) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
                 }
@@ -311,11 +293,12 @@ internal fun SettingsSourceCard(system: MediaSystem?, title: String, detail: Str
 /** A page of an area in the area's grid: its name and its present state. */
 @Composable
 internal fun SettingsPageCard(title: String, summary: String?, modifier: Modifier = Modifier, selected: Boolean = false,
-    onClick: () -> Unit) {
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     SettingsShellSurface(onClick, RoundedCornerShape(LocalUiTokens.current.panelRadius), modifier, selected = selected,
         restingBorder = settingsShellHairline()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 11.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)

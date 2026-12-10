@@ -73,6 +73,12 @@ internal enum class SettingsArea(val titleRes: Int) {
 internal fun SettingsArea.groupsMediaSources(): Boolean = this == SettingsArea.SYSTEMS
 
 /**
+ * Television: an area whose pages open as a second level of the settings menu. The overview is a
+ * view of its own, and sources keep their cards (filters, add a source).
+ */
+internal fun SettingsArea.listsPagesInMenu(): Boolean = this != SettingsArea.OVERVIEW && !groupsMediaSources()
+
+/**
  * The lowest settings level at which a page is listed. Most pages are listed for Simple and show
  * fewer rows there (rows carry their own level, as in Kodi); a page is Advanced or Expert only
  * when everything on it is.

@@ -415,4 +415,11 @@ class SettingsNavigationTest {
         org.junit.Assert.assertEquals(grouped.size, grouped.toSet().size)
         org.junit.Assert.assertTrue(addSystemGroups().all { it.second.isNotEmpty() || it.first != 0 })
     }
+
+    @Test
+    fun `areas with plain pages open them in the menu, overview and sources keep their own view`() {
+        assertFalse(SettingsArea.OVERVIEW.listsPagesInMenu())
+        assertFalse(SettingsArea.SYSTEMS.listsPagesInMenu())
+        assertTrue(SettingsArea.entries.filter { it != SettingsArea.OVERVIEW && it != SettingsArea.SYSTEMS }.all { it.listsPagesInMenu() })
+    }
 }

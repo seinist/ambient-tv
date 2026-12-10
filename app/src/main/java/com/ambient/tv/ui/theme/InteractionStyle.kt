@@ -240,18 +240,13 @@ private fun rememberInteractionColorState(
         )
     }
     val base = palette.colors(focused, selected, enabled, prominent, pressed, focusedAccent)
-    // A chosen chip or tab is filled in the content colour, the main action in the accent colour;
-    // both carry dark content. Focus keeps its outline, in a colour that shows on the fill.
-    val target = if (!enabled || fill == ControlFill.NONE) base else ControlColors(
-        container = if (fill == ControlFill.PRIMARY) palette.input.accent.copy(alpha = 1f) else palette.input.content.copy(alpha = 1f),
-        content = palette.input.surface.copy(alpha = 1f),
-        outline = when {
-            !focused -> Color.Transparent
-            fill == ControlFill.PRIMARY -> palette.input.content.copy(alpha = 1f)
-            else -> base.outline
-        },
-        // The accent fill carries the chosen accent style (its material), not a flat colour.
-        washOpacity = if (fill == ControlFill.PRIMARY) 1f else 0f,
+    // Chosen and focused read differently: the chosen control keeps its accent-tinted surface
+    // without a ring; the ring belongs to the focus alone (and joins the tint on a focused choice).
+    val target = if (!enabled || fill == ControlFill.NONE || focused) base else ControlColors(
+        container = base.container,
+        content = base.content,
+        outline = Color.Transparent,
+        washOpacity = base.washOpacity,
     )
     val animationSpec = if (animate == false) snap<Color>() else focusColorSpec(focused, osd)
     // Brightness changes must settle together: fading an old HDR surface after its
@@ -276,16 +271,9 @@ private fun rememberInteractionColorState(
 /** How a control is filled beyond the usual tinted surface. */
 enum class ControlFill {
     NONE,
-    /** The chosen chip, tab or option button: filled in the content colour. */
+    /** The chosen chip, tab or option button: its tinted surface without a ring, which is the focus's. */
     SELECTION,
-    /** The main action of a view or dialog: filled in the accent colour. */
-    PRIMARY,
 }
-
-/** Content colour of a control with [fill]: dark on a solid fill, otherwise [default]. */
-@Composable
-fun controlFillContent(fill: ControlFill, enabled: Boolean, default: Color): Color =
-    if (enabled && fill != ControlFill.NONE) MaterialTheme.colorScheme.surface.copy(alpha = 1f) else default
 
 /**
  * Animated colors are read only in the draw phase, so a focus fade redraws the surface
@@ -303,7 +291,7 @@ fun Modifier.appControlSurface(
     selectionIndicator: SelectionIndicator = SelectionIndicator.NONE,
     /** The shared OSD controls use slightly faster fades than normal buttons. */
     osd: Boolean = false,
-    /** A solid fill for a chosen chip or tab, or for the main action. */
+    /** How a chosen control sets itself apart from the focused one. */
     fill: ControlFill = ControlFill.NONE,
 ): Modifier = composed {
     val colors = rememberInteractionColorState(

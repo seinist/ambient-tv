@@ -348,7 +348,8 @@ fun SettingsScreen(
         Column(modifier = panelModifier, verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.itemGap)) {
             // The shell names the open page in its head (TV) or toolbar (phone).
             // Playback pages as tabs of one page: video, audio, subtitles, skipping, live TV, photos …
-            if (selectedCategory.area == SettingsArea.PLAYBACK) PlaybackPageTabs(selectedCategory)
+            // Television lists the area's pages in the settings menu; the tab row is the phone's way to its siblings.
+            if (selectedCategory.area == SettingsArea.PLAYBACK && com.ambient.tv.ui.mobile.LocalHandheldUi.current) PlaybackPageTabs(selectedCategory)
             if (selectedCategory == SettingsCategory.RECEIVER) {
                 Text(stringResource(R.string.settings_network_receiver_save_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

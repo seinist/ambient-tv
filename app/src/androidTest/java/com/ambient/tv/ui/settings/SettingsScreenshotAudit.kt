@@ -83,6 +83,18 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
         }
         settle(4000)
         shot("$mode-overview")
+        // TV: the way into the overview and through it with the D-pad.
+        if (!handheld) {
+            val K = android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+            listOf(K, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_DOWN, K,
+                android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_UP,
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_LEFT).forEachIndexed { index, code ->
+                key(code)
+                shot("tv-nav-${index + 1}")
+            }
+            main { target.value = "nav-reset" }
+            settle()
+        }
         // TV: the area list with each area's pages (Down moves through the areas).
         if (!handheld) {
             // Left from the page list lands on the selected area in the area list.
@@ -96,6 +108,21 @@ internal class SettingsScreenshotAudit(private val instrumentation: Instrumentat
             main { target.value = page }
             settle()
             shot("$mode-page-$page")
+        }
+        // The menu's second level: Playback opens its pages in the menu, a page opens from there,
+        // Left returns to its row, Left again to the areas.
+        if (!handheld) {
+            main { target.value = "menu-levels" }
+            settle()
+            val down = android.view.KeyEvent.KEYCODE_DPAD_DOWN
+            val right = android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+            val left = android.view.KeyEvent.KEYCODE_DPAD_LEFT
+            listOf(down, down, down, down, right, down, right, left, android.view.KeyEvent.KEYCODE_BACK).forEachIndexed { index, code ->
+                key(code)
+                if (index >= 4) shot("tv-menu-${index - 3}")
+            }
+            main { target.value = null }
+            settle()
         }
         // 15: the catalog behind "Add system": sources area, along a row to the add action in the head.
         if (!handheld) {
