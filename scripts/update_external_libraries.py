@@ -11,6 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from pathlib import Path
 
 from maven_dependency import version_key as maven_version_key
@@ -177,23 +178,45 @@ def mpv_latest() -> dict[str, str]:
     return {"MPV_ANDROID_VERSION": version, "MPV_ANDROID_REF": commit}
 
 
-def ffmpeg_latest() -> dict[str, str]:
-    """Newest FFmpeg release tag (nX.Y or nX.Y.Z); FFmpeg publishes tags, not GitHub releases."""
+def ffmpeg_latest(current_ref: str) -> dict[str, str]:
+    """Track a configured FFmpeg branch or select the newest release tag."""
+    repo = "FFmpeg/FFmpeg"
+    branch_ref = "refs/heads/" + current_ref.removeprefix("refs/heads/")
     out = subprocess.run(
-        ["git", "ls-remote", "--tags", "--refs", "https://github.com/FFmpeg/FFmpeg.git", "refs/tags/n*"],
+        ["git", "ls-remote", "--refs", f"https://github.com/{repo}.git", branch_ref, "refs/tags/n*"],
         check=True, capture_output=True, text=True,
     ).stdout
+    for line in out.splitlines():
+        commit, ref = line.split("\t", 1)
+        if ref == branch_ref:
+            return {"FFMPEG_REF": current_ref, "FFMPEG_COMMIT": commit}
+    if current_ref.startswith("refs/heads/"):
+        raise RuntimeError(f"FFmpeg branch not found: {current_ref}")
     tags = re.findall(r"refs/tags/(n\d+\.\d+(?:\.\d+)?)$", out, re.M)
     if not tags:
         raise RuntimeError("No FFmpeg release tags found")
     ref = max(tags, key=lambda t: tuple(int(p) for p in (t[1:] + ".0").split(".")[:3]))
-    return {"FFMPEG_REF": ref, "FFMPEG_COMMIT": resolve_tag_commit("FFmpeg/FFmpeg", ref)}
+    return {"FFMPEG_REF": ref, "FFMPEG_COMMIT": resolve_tag_commit(repo, ref)}
 
 
 def projectm_latest() -> dict[str, str]:
     rel = latest_release("projectM-visualizer/projectm")
     tag = rel["tag_name"]
     return {"PROJECTM_REF": tag, "PROJECTM_COMMIT": resolve_tag_commit("projectM-visualizer/projectm", tag)}
+
+
+def branch_head(repo: str, branch: str) -> str:
+    ref = "refs/heads/" + branch.removeprefix("refs/heads/")
+    out = subprocess.run(
+        ["git", "ls-remote", "--exit-code", "--heads", f"https://github.com/{repo}.git", ref],
+        capture_output=True, text=True, timeout=30,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+    )
+    for line in out.stdout.splitlines():
+        sha, _, remote_ref = line.partition("\t")
+        if out.returncode == 0 and remote_ref == ref and re.fullmatch(r"[0-9a-f]{40}", sha):
+            return sha
+    raise RuntimeError(f"Could not resolve {repo}@{ref}: {out.stderr.strip() or 'branch not found'}")
 
 
 def monogram_latest() -> dict[str, str]:
@@ -257,10 +280,14 @@ def github_repo(url: str) -> str:
 
 
 def libretrodroid_latest(current: dict[str, str]) -> dict[str, str]:
-    # Newest default-branch commit that touches the module (its submodule gitlinks included):
+    # Newest commit on the selected branch that touches the module (gitlinks included):
     # later launcher-only commits would move the pin without changing what is fetched.
     repo = github_repo(current["LIBRETRODROID_REPO"])
-    commits = github(f"/repos/{repo}/commits?path=libretrodroid&per_page=1")
+    branch = current.get("LIBRETRODROID_BRANCH")
+    query = "path=libretrodroid&per_page=1"
+    if branch:
+        query += "&" + urllib.parse.urlencode({"sha": branch_head(repo, branch)})
+    commits = github(f"/repos/{repo}/commits?{query}")
     if not commits:
         raise RuntimeError(f"No commits touching libretrodroid/ in {repo}")
     sha = commits[0]["sha"]
@@ -385,24 +412,35 @@ def main() -> int:
         managed.append(CATALOG)
     originals = {path: path.read_bytes() for path in managed}
     latest: dict[str, str] = {}
+    branch_checks: list[tuple[str, str, str, str]] = []
+
+    def check_library(prefix: str, repo: str, commit_key: str,
+                      release_lookup: Callable[[], dict[str, str]]) -> None:
+        branch = current.get(f"{prefix}_BRANCH")
+        if branch:
+            branch_checks.append((prefix, branch, current[commit_key], branch_head(repo, branch)))
+        else:
+            latest.update(release_lookup())
+
     current_libvlc = latest_libvlc = None
     if include_rest:
-        latest.update(smarttube_latest())
+        check_library("SMARTTUBE", SMARTTUBE_REPO, "SMARTTUBE_REF", smarttube_latest)
         latest.update(smarttube_engine_latest(current))
-        latest.update(mpv_latest())
-        latest.update(ffmpeg_latest())
-        latest.update(projectm_latest())
-        latest.update(rusty_latest())
+        check_library("MPV_ANDROID", "mpv-android/mpv-android", "MPV_ANDROID_REF", mpv_latest)
+        latest.update(ffmpeg_latest(current["FFMPEG_REF"]))
+        check_library("PROJECTM", "projectM-visualizer/projectm", "PROJECTM_COMMIT", projectm_latest)
+        check_library("SPOTIFY_RUSTY", "SerafiniJose/rusty", "SPOTIFY_RUSTY_COMMIT", rusty_latest)
         current_libvlc = catalog_version("libvlc")
         latest_libvlc = libvlc_latest_stable(current_libvlc)
     if include_svp:
-        latest.update(svp_latest())
+        check_library("SVPFLOW", svp.REPO, "SVPFLOW_REF", svp_latest)
     if include_monogram:
-        latest.update(monogram_latest())
+        check_library("MONOGRAM", monogram.REPO, "MONOGRAM_REF", monogram_latest)
     if include_libretro:
         latest.update(libretrodroid_latest(current))
     if include_moonlight:
-        latest.update(moonlight_latest(current))
+        check_library("MOONLIGHT_ANDROID", github_repo(current["MOONLIGHT_ANDROID_REPO"]),
+                      "MOONLIGHT_ANDROID_REF", lambda: moonlight_latest(current))
 
     labels = [
         ("SmartTube", "SMARTTUBE_VERSION"),
@@ -432,6 +470,14 @@ def main() -> int:
     monogram_changed = False
     manual_rusty_update = "SPOTIFY_RUSTY_REF" in latest and not same_pin(current.get("SPOTIFY_RUSTY_REF", "?"), latest["SPOTIFY_RUSTY_REF"], "SPOTIFY_RUSTY_REF")
     print("Managed external libraries:")
+    branch_updates = False
+    for prefix, branch, old, new in branch_checks:
+        is_current = same_pin(old, new, f"{prefix}_REF")
+        branch_updates |= not is_current
+        marker = "ok" if is_current else "MANUAL"
+        print(f"  {prefix} branch {branch}: {old} -> {new} [{marker}]")
+    if branch_updates:
+        print("  NOTE: Branch candidates require manual review of the matching release pins and source assets.")
     for label, key in labels:
         if key not in latest:
             continue
@@ -467,7 +513,7 @@ def main() -> int:
         print("  NOTE: Spotify/Rusty is not auto-updated: its JNI contract (dev.rusty.app.NativeBridge, SpotifyService, audio/PcmOutput) must be checked against the new release.")
         print("        When moving SPOTIFY_RUSTY_REF, also set SPOTIFY_RUSTY_COMMIT and the SPOTIFY_CORE_SHA256_* pins; fetch_spotify_engine.sh refuses unverified prebuilt cores.")
 
-    if args.apply:
+    if args.apply and (latest or latest_libvlc is not None):
         safe_latest = dict(latest)
         # Rusty releases change JNI signatures and Kotlin-side classes the core calls into
         # (e.g. startDevice gained a parameter, 2.7 moved audio output to audio/PcmOutput).
@@ -549,7 +595,7 @@ def main() -> int:
         print("\nUpdates are available. Apply with: ./build.sh libs-update" + (f" {args.only}" if args.only else ""))
         if manual_rusty_update:
             print("Spotify/Rusty requires porting its Kotlin/JNI changes before changing its pin.")
-    else:
+    elif not branch_updates:
         print("\nAll managed external library pins are current.")
     return 0
 

@@ -24,6 +24,25 @@ class MoonlightUpdateTest(unittest.TestCase):
         with mock.patch.object(updater.subprocess, "run", side_effect=subprocess.TimeoutExpired("git", 600)):
             self.assertFalse(updater.prepare_moonlight())
 
+    def test_branch_check_reports_commit_without_changing_release_pin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "pins.properties"
+            original = updater.PROPS.read_bytes() + b"\nMOONLIGHT_ANDROID_BRANCH=release/12\n"
+            path.write_bytes(original)
+            sha = "a" * 40
+            remote = subprocess.CompletedProcess([], 0, stdout=f"{sha}\trefs/heads/release/12\n", stderr="")
+            with mock.patch.object(updater, "PROPS", path), \
+                    mock.patch.object(updater.subprocess, "run", return_value=remote) as git, \
+                    mock.patch.object(updater, "moonlight_latest") as release, \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                for mode in ("--check", "--apply"):
+                    with mock.patch.object(sys, "argv", ["updater", mode, "--only", "moonlight"]):
+                        self.assertEqual(updater.main(), 0)
+                    self.assertEqual(path.read_bytes(), original)
+                self.assertIn(f"{sha} [MANUAL]", output.getvalue())
+                self.assertIn("refs/heads/release/12", git.call_args.args[0])
+                release.assert_not_called()
+
     def test_check_and_rollback_are_scoped(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "pins.properties"
