@@ -1044,7 +1044,14 @@ internal fun SettingsHub(
                 if (showsPageChips) {
                     val chipRow = rememberLazyListState()
                     LaunchedEffect(page, menuPages) {
-                        menuPages.indexOf(page).takeIf { it >= 0 }?.let { chipRow.animateScrollToItem(it) }
+                        // Only when the open page's chip is cut off or out of view: the row keeps its
+                        // start (the first pages) instead of jumping to the open one.
+                        val index = menuPages.indexOf(page)
+                        val info = chipRow.layoutInfo
+                        val shown = info.visibleItemsInfo.firstOrNull { it.index == index }
+                        val whole = shown != null && shown.offset >= info.viewportStartOffset &&
+                            shown.offset + shown.size <= info.viewportEndOffset
+                        if (index >= 0 && !whole) chipRow.animateScrollToItem((index - 1).coerceAtLeast(0))
                     }
                     androidx.compose.foundation.lazy.LazyRow(state = chipRow, modifier = Modifier.fillMaxWidth().focusGroup(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
