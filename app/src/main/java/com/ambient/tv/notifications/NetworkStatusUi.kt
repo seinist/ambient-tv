@@ -607,17 +607,19 @@ private fun ServerRow(
     onOpen: () -> Unit,
 ) {
     val problems = serviceProblems(server)
-    Row(
+    // The action sits under the server, not beside it: beside it, the panel's narrow width
+    // squeezed name, state and service logos (phone and TV alike).
+    Column(
         Modifier.fillMaxWidth().testTag("network-server:" + server.machine),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = Alignment.End,
     ) {
         com.ambient.tv.ui.common.RightPanelChoice(
             text = server.name,
             subtitle = phaseText(server),
             selected = false,
             onClick = onOpen,
-            modifier = modifier.weight(1f).testTag("network-server-open:" + server.machine),
+            modifier = modifier.fillMaxWidth().testTag("network-server-open:" + server.machine),
             leading = { PhaseIcon(server.phase, reduced) },
             details = {
                 ServiceLogos(server)

@@ -193,8 +193,9 @@ private fun PairingDone(manager: CompanionManager, state: CompanionState) {
 internal fun CompanionTvCard(manager: CompanionManager, state: CompanionState, peer: CompanionPeer, onOpen: () -> Unit) {
     val reach = rememberReachability(manager, peer)
     val live = state.online && state.target?.fingerprint == peer.fingerprint
+    // A translucent fill has no matching content colour: name it, or the TV name inherits a dark one.
     Surface(onClick = onOpen, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        modifier = Modifier.fillMaxWidth()) {
+        contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Default.Tv, null, Modifier.size(28.dp).reachabilityDim(reach),
