@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Ambient TV – Releases</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="releases.css">
+<script src="releases.js" defer></script>
+</head>
+<body>
+<main class="release-page">
+  <nav class="release-nav"><a href="index.html">Ambient TV</a><div aria-label="Language"><button class="lang" data-lang="en" aria-pressed="true" type="button">EN</button><button class="lang" data-lang="de" aria-pressed="false" type="button">DE</button></div></nav>
+  <h1 data-label="title">Releases</h1>
+  <p data-label="intro">Application, emulator cores and optional shader packs. Choose a category to see published releases, changes and downloads.</p>
+  <p id="release-status" role="status" aria-live="polite" data-label="loading">Loading releases…</p>
+  <button id="release-retry" type="button" hidden data-label="retry">Try again</button>
+  <section id="release-groups" aria-label="Releases"></section>
+  <p><a href="https://github.com/seinist/ambient-tv/releases" data-label="github">All releases on GitHub</a></p>
+  <noscript><p>JavaScript is required for the automatic overview. Use the GitHub releases link above. / Für die automatische Übersicht ist JavaScript erforderlich.</p></noscript>
+</main>
+</body>
+</html>
