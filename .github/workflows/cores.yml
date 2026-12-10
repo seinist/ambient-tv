@@ -285,6 +285,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - uses: actions/download-artifact@v7
         with:
@@ -493,8 +495,11 @@ jobs:
           fi
           title="$(bash scripts/release_titles.sh "$tag")"
           # Publish only after every asset has been uploaded to an invisible draft.
+          python3 scripts/release_notes.py --repo "$GITHUB_REPOSITORY" --channel "$PROFILE" --tag "$tag" \
+            --head "$GITHUB_SHA" --summary "Libretro cores at ${GITHUB_SHA::7} (16 KB pages). Profile $PROFILE; ${#expected[@]} rebuilt, $((count - ${#expected[@]})) verified/reused." \
+            --output "$RUNNER_TEMP/release-notes.md"
           gh release create "$tag" --draft --title "$title" "${release_args[@]}" --target "$GITHUB_SHA" \
-            --notes "Libretro cores at ${GITHUB_SHA::7} (16 KB pages). Profile $PROFILE; ${#expected[@]} rebuilt, $((count - ${#expected[@]})) verified/reused."
+            --notes-file "$RUNNER_TEMP/release-notes.md"
           release_id=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json databaseId --jq '.databaseId')
           [[ "$release_id" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid draft release identity"; exit 1; }
           # Pace uploads across all three profiles and recover from transient
