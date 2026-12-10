@@ -695,24 +695,29 @@ assert 1 <= len(names) <= 32
 with open('calls.jsonl', 'a') as f:
     f.write(json.dumps(names) + '\\n')
 for name in names:
-    if name == os.getenv('OMIT'):
+    if name == os.getenv('OMIT') or (name == os.getenv('MISS_ONCE') and len(names) > 1):
         continue
     folder = dest if len(names) == 1 else dest / name
     folder.mkdir(parents=True, exist_ok=True)
     (folder / 'build.json').write_text(name)
+    (folder / (name + '_libretro_android.so')).write_bytes(b'core')
+    (folder / 'source.tar.gz').write_bytes(b'source')
 """
-        def run(names, count=None, omit="", success=True):
+        def run(names, count=None, omit="", miss_once="", success=True):
             with tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 (root / "release-plan").mkdir()
                 (root / "release-plan/matrix.json").write_text(json.dumps({
-                    "include": [{"artifact": name} for name in names]}))
+                    "include": [{"artifact": name, "core": name} for name in names]}))
                 gh = root / "gh"
                 gh.write_text("#!" + sys.executable + "\n" + fake)
                 gh.chmod(0o755)
+                sleep = root / "sleep"
+                sleep.write_text("#!/bin/sh\nexit 0\n")
+                sleep.chmod(0o755)
                 env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
                            COUNT=str(len(names) if count is None else count),
-                           GITHUB_RUN_ID="123", GITHUB_REPOSITORY="owner/repo", OMIT=omit)
+                           GITHUB_RUN_ID="123", GITHUB_REPOSITORY="owner/repo", OMIT=omit, MISS_ONCE=miss_once)
                 result = subprocess.run(["bash", "-c", script], cwd=root, env=env,
                                         capture_output=True, text=True, timeout=60)
                 if not success:
@@ -720,8 +725,8 @@ for name in names:
                     return
                 self.assertEqual(result.returncode, 0, result.stderr)
                 batches = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
-                self.assertEqual([name for batch in batches for name in batch], names)
-                self.assertEqual(len(batches), (len(names) + 31) // 32)
+                self.assertEqual([name for batch in batches for name in batch], names + ([miss_once] if miss_once else []))
+                self.assertEqual(len(batches), (len(names) + 31) // 32 + bool(miss_once))
                 for name in names:
                     self.assertEqual((root / "artifacts" / name / "build.json").read_text(), name)
 
@@ -734,6 +739,7 @@ for name in names:
         run(["x"], count=2, success=False)
         run(["x"], omit="x", success=False)
         run(["x", "y"], omit="y", success=False)
+        run(["x", "y"], miss_once="y")
 
     def test_elf_program_header_bounds_and_congruence(self):
         from check_elf_pages import load_alignments
