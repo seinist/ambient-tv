@@ -748,6 +748,8 @@ internal fun SettingsHub(
                 val root = stringResource(R.string.settings_title)
                 val levelName = stringResource(R.string.settings_level)
                 val levelLabel = stringResource(settingsLevel.labelRes)
+                // The open page's icon, otherwise the settings gear.
+                Icon(page?.let { settingsCategoryIcon(it) } ?: Icons.Filled.Settings, null, Modifier.size(32.dp))
                 SettingsShellTitle(
                     title = page?.let { settingsCategoryTitle(it) } ?: stringResource(when {
                         addingSystems -> R.string.settings_add_system
@@ -937,7 +939,7 @@ internal fun SettingsHub(
                     if (railLevel2) {
                         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).height(1.dp).background(com.ambient.tv.ui.theme.AppOutline))
                         entries.forEach { (category, title, _) -> androidx.compose.runtime.key(category) {
-                            SettingsHubRow(title, null, page == category, null, singleLine = false,
+                            SettingsHubRow(title, null, page == category, settingsCategoryIcon(category), singleLine = false,
                                 modifier = Modifier.focusRequester(railPageFocus.getValue(category))
                                     .onFocusChanged {
                                         if (it.isFocused) {
@@ -1518,6 +1520,46 @@ private fun HandheldSettingsExitSheet(
             }
         }
     }
+}
+
+/** One icon per settings page: in the settings menu and in the head of the open page. */
+internal fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (category) {
+    SettingsCategory.LANGUAGE -> Icons.Filled.Language
+    SettingsCategory.APPEARANCE -> Icons.Filled.Palette
+    SettingsCategory.BACKGROUND -> Icons.Filled.Wallpaper
+    SettingsCategory.CLOCK -> Icons.Filled.Schedule
+    SettingsCategory.WEATHER -> Icons.Filled.WbSunny
+    SettingsCategory.HOME -> Icons.Filled.Home
+    SettingsCategory.LIBRARY -> Icons.Filled.VideoLibrary
+    SettingsCategory.MEDIA_SELECTION -> Icons.Filled.TouchApp
+    SettingsCategory.SCREENSAVER -> Icons.Filled.Bedtime
+    SettingsCategory.NAV_SOUNDS -> Icons.Filled.MusicNote
+    SettingsCategory.COMPANION -> Icons.Filled.Smartphone
+    SettingsCategory.RECEIVER -> Icons.Filled.Cast
+    SettingsCategory.WIREGUARD -> Icons.Filled.VpnKey
+    SettingsCategory.WAKE -> Icons.Filled.PowerSettingsNew
+    SettingsCategory.PLAYBACK -> Icons.Filled.PlayCircle
+    SettingsCategory.IMAGE -> Icons.Filled.Tv
+    SettingsCategory.AUDIO -> Icons.Filled.Speaker
+    SettingsCategory.SUBTITLES -> Icons.Filled.Subtitles
+    SettingsCategory.SEEK -> Icons.Filled.FastForward
+    SettingsCategory.NEXT_UP -> Icons.Filled.SkipNext
+    SettingsCategory.LIVE_TV -> Icons.Filled.LiveTv
+    SettingsCategory.VISUALIZER -> Icons.Filled.GraphicEq
+    SettingsCategory.PHOTOS -> Icons.Filled.Photo
+    SettingsCategory.GAMES -> Icons.Filled.SportsEsports
+    SettingsCategory.NOTIFICATIONS -> Icons.Filled.Notifications
+    SettingsCategory.TRANSFER -> Icons.Filled.SyncAlt
+    SettingsCategory.BACKUP -> Icons.Filled.Backup
+    SettingsCategory.STORAGE -> Icons.Filled.Storage
+    SettingsCategory.DIAGNOSTICS -> Icons.Filled.BugReport
+    SettingsCategory.KEY_BINDINGS -> Icons.Filled.Keyboard
+    SettingsCategory.CONTROLLER -> Icons.Filled.SettingsRemote
+    SettingsCategory.GAME_CONTROLS -> Icons.Filled.Gamepad
+    SettingsCategory.ADVANCED -> Icons.Filled.Build
+    SettingsCategory.ABOUT -> Icons.Filled.Info
+    // Sources carry their own logo where one is shown; this is the mark of the kind.
+    else -> Icons.Filled.Dns
 }
 
 private fun areaIcon(area: SettingsArea): ImageVector = when (area) {
