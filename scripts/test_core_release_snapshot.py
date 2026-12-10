@@ -202,9 +202,18 @@ class ReleaseSnapshotTest(unittest.TestCase):
             GITHUB_REPOSITORY=fixture/repo
             inventory="$RUNNER_TEMP/inventory.json"
             state=draft
+            upload_calls=0
             gh() {
               case "$1 $2" in
                 "release view") echo 71 ;;
+                "release upload")
+                  [[ "$state" == draft ]] || return 98
+                  upload_calls=$((upload_calls + 1))
+                  if [[ "$UPLOAD_FAIL" == 1 && "$upload_calls" == 1 ]]; then return 42; fi
+                  if [[ "$UPLOAD_FAIL" == 2 ]]; then return 42; fi
+                  if [[ "$upload_calls" -gt 1 && "$UPLOAD_FAIL" == 1 ]]; then
+                    [[ "$*" == *--clobber* ]] || return 97
+                  fi ;;
                 "release edit") state=published; echo visible ;;
                 "api --paginate")
                   if [[ "$state" == draft && "$BAD_DRAFT" == 1 ]] || [[ "$state" == published && "$BAD_PUBLISHED" == 1 ]]; then
@@ -237,10 +246,29 @@ class ReleaseSnapshotTest(unittest.TestCase):
                                      env=dict(os.environ, RUNNER_TEMP=str(directory), tag=tag,
                                               PYTHON_EXECUTABLE=sys.executable,
                                               SNAPSHOT_HELPER=str(root / "scripts/core_release_snapshot.py"),
-                                              BAD_DRAFT=str(bad_draft), BAD_PUBLISHED=str(bad_published),
+                                              UPLOAD_FAIL="0", BAD_DRAFT=str(bad_draft), BAD_PUBLISHED=str(bad_published),
                                               STALE_DRAFT=str(stale_draft), STALE_PUBLISHED=str(stale_published)),
                                      capture_output=True, text=True)
                 self.assertEqual((run.returncode, run.stdout), (code, output), run.stderr)
+
+        for upload_fail in (1, 2):
+            with self.subTest(upload_fail=upload_fail):
+                run = subprocess.run(["bash", "-c", textwrap.dedent(stubs) + "\n" + fragment],
+                                     env=dict(os.environ, RUNNER_TEMP=str(directory), tag=tag,
+                                              PYTHON_EXECUTABLE=sys.executable,
+                                              SNAPSHOT_HELPER=str(root / "scripts/core_release_snapshot.py"),
+                                              UPLOAD_FAIL=str(upload_fail), BAD_DRAFT="0", BAD_PUBLISHED="0",
+                                              STALE_DRAFT="0", STALE_PUBLISHED="0"),
+                                     capture_output=True, text=True)
+                self.assertIn("Core release upload failed", run.stdout)
+                if upload_fail == 1:
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertTrue(run.stdout.endswith("checked\nvisible\nchecked\npromoted\n"))
+                else:
+                    self.assertNotEqual(run.returncode, 0)
+                    self.assertNotIn("visible", run.stdout)
+                    self.assertNotIn("promoted", run.stdout)
+
 
 
     def test_android_installation_budgets_for_new_and_reused_cores(self):
