@@ -393,6 +393,7 @@ android {
         }
         manifestPlaceholders["spotifyRedirectScheme"] = spotifyRedirectParsed.scheme
         manifestPlaceholders["spotifyRedirectHost"] = spotifyRedirectParsed.host
+        manifestPlaceholders["diagnosticsProfileable"] = (providers.environmentVariable("LOGCAT_DIAGNOSTICS").orNull == "1").toString()
 
         // Exact component versions shown by Settings > About. Native/upstream pins come from
         // gradle/external-versions.properties, while Maven/Gradle dependencies come from the

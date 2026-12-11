@@ -9,10 +9,14 @@ import android.view.FrameMetrics
 import android.view.Window
 import com.ambient.tv.data.browse.BrowseWorkBudget
 
-/** One frame as the system measured it, in milliseconds per phase. */
+/**
+ * One frame as the system measured it, in milliseconds per phase. [budgetMs] is the frame's
+ * deadline: a frame that takes longer reaches the screen late.
+ */
 internal class NavigationFrame(
     val totalMs: Float,
     val budgetMs: Float,
+    val delayMs: Float,
     val inputMs: Float,
     val animationMs: Float,
     val layoutMs: Float,
@@ -26,8 +30,9 @@ internal class NavigationFrame(
 /**
  * The frames of one stretch of navigation (key presses and the scrolls they start), summed up
  * for the diagnostic log: how many missed their deadline, where the slow ones spent their time
- * and the worst one. The phases say which side is slow: animation/layout/draw are the app's main
- * thread (Compose), sync/commands/swap the RenderThread (bitmap uploads, drawing), gpu the GPU.
+ * and the worst one. The phases say which side is slow: delay is the main thread still busy with
+ * other work when the frame was due, animation/layout/draw are the app's main thread (Compose),
+ * sync/commands/swap the RenderThread (bitmap uploads, drawing), gpu the GPU.
  */
 internal class NavigationFrameBurst {
     private var frames = 0
@@ -40,7 +45,7 @@ internal class NavigationFrameBurst {
 
     fun add(frame: NavigationFrame) {
         frames++
-        if (frame.totalMs <= frame.budgetMs * SLOW_FACTOR) return
+        if (frame.totalMs <= frame.budgetMs) return
         slow++
         if (frame.totalMs >= FROZEN_MS) frozen++
         frame.phases().forEachIndexed { index, value -> slowSum[index] += value }
@@ -60,14 +65,12 @@ internal class NavigationFrameBurst {
     }
 
     private fun NavigationFrame.phases() =
-        floatArrayOf(inputMs, animationMs, layoutMs, drawMs, syncMs, commandsMs, swapMs, gpuMs)
+        floatArrayOf(delayMs, inputMs, animationMs, layoutMs, drawMs, syncMs, commandsMs, swapMs, gpuMs)
 
     private fun Float.tenths(): String = (Math.round(this * 10f) / 10f).toString()
 
     private companion object {
-        val PHASES = arrayOf("input", "anim", "layout", "draw", "sync", "cmd", "swap", "gpu")
-        /** A frame counts as slow once it clearly misses one refresh period. */
-        const val SLOW_FACTOR = 1.5f
+        val PHASES = arrayOf("delay", "input", "anim", "layout", "draw", "sync", "cmd", "swap", "gpu")
         const val FROZEN_MS = 100f
         const val MIN_FRAMES = 8
     }
@@ -111,12 +114,12 @@ object NavigationFrameTiming {
         val handler = Handler(thread.looper)
         @Suppress("DEPRECATION")
         val display = if (Build.VERSION.SDK_INT >= 30) activity.display else activity.windowManager.defaultDisplay
-        val budgetMs = 1000f / (display?.refreshRate?.takeIf { it >= 1f } ?: 60f)
+        val refreshMs = 1000f / (display?.refreshRate?.takeIf { it >= 1f } ?: 60f)
         val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
             // Only frames of navigation: an idle screen with a marquee or a video is not the question.
             if (!BrowseWorkBudget.recentlyInteracting(QUIET_MS)) return@OnFrameMetricsAvailableListener
             if (metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
-            burst.add(metrics.toFrame(budgetMs))
+            burst.add(metrics.toFrame(refreshMs))
             handler.removeCallbacks(flush)
             handler.postDelayed(flush, QUIET_MS)
         }
@@ -148,15 +151,24 @@ object NavigationFrameTiming {
     private fun flushBurst() {
         val finished = burst
         burst = NavigationFrameBurst()
-        finished.summary()?.let { DiagnosticLog.log(DiagnosticLevel.INFO, "nav-frames", it, null, deduplicate = false) }
+        finished.summary()?.let {
+            DiagnosticLog.log(DiagnosticLevel.INFO, "nav-frames", it, null, deduplicate = false)
+            // Device diagnosis builds: readable over adb, where the app's own log file is not.
+            if (com.ambient.tv.BuildConfig.LOGCAT_DIAGNOSTICS) android.util.Log.i("nav-frames", it)
+        }
     }
 
-    private fun FrameMetrics.toFrame(budgetMs: Float): NavigationFrame {
+    private fun FrameMetrics.toFrame(refreshMs: Float): NavigationFrame {
         fun ms(id: Int) = getMetric(id) / 1_000_000f
+        // The total runs from the intended vsync until the GPU is done; thanks to the render
+        // pipeline a frame still shows on time up to its deadline (two refresh periods on a
+        // 60 Hz Philips TA1), not after one period. Before API 31 there is no deadline: assume
+        // the same two periods.
         val deadline = if (Build.VERSION.SDK_INT >= 31) ms(FrameMetrics.DEADLINE).takeIf { it > 0f } else null
         return NavigationFrame(
             totalMs = ms(FrameMetrics.TOTAL_DURATION),
-            budgetMs = deadline ?: budgetMs,
+            budgetMs = deadline ?: (refreshMs * 2f),
+            delayMs = ms(FrameMetrics.UNKNOWN_DELAY_DURATION),
             inputMs = ms(FrameMetrics.INPUT_HANDLING_DURATION),
             animationMs = ms(FrameMetrics.ANIMATION_DURATION),
             layoutMs = ms(FrameMetrics.LAYOUT_MEASURE_DURATION),

@@ -7,7 +7,7 @@ import org.junit.Test
 
 class NavigationFrameBurstTest {
     private fun frame(total: Float, layout: Float = 0f, sync: Float = 0f) = NavigationFrame(
-        totalMs = total, budgetMs = 16.7f, inputMs = 0f, animationMs = 0f, layoutMs = layout,
+        totalMs = total, budgetMs = 16.7f, delayMs = 0f, inputMs = 0f, animationMs = 0f, layoutMs = layout,
         drawMs = 0f, syncMs = sync, commandsMs = 0f, swapMs = 0f, gpuMs = 0f,
     )
 
@@ -21,6 +21,13 @@ class NavigationFrameBurstTest {
         val burst = NavigationFrameBurst()
         repeat(20) { burst.add(frame(9f)) }
         assertEquals("frames=20 slow=0 (0 %) frozen=0", burst.summary())
+    }
+
+    @Test fun aFrameJustOverItsDeadlineIsSlow() {
+        val burst = NavigationFrameBurst()
+        repeat(9) { burst.add(frame(16.7f)) }
+        burst.add(frame(17f))
+        assertTrue(burst.summary()!!.startsWith("frames=10 slow=1 (10 %)"))
     }
 
     @Test fun slowFramesAreAveragedByPhaseAndTheWorstIsNamed() {
