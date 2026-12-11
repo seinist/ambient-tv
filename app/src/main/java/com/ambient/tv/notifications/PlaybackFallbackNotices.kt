@@ -15,6 +15,7 @@ enum class PlaybackFallback(val title: Int, val message: Int) {
     VIDEO_VULKAN_DECODE(R.string.fallback_vulkan_decode_title, R.string.fallback_vulkan_decode),
     HDR_ADJUSTED(R.string.fallback_hdr_title, R.string.fallback_hdr),
     SVP_PAUSED(R.string.fallback_svp_paused_title, R.string.fallback_svp_paused),
+    SVP_SIMPLIFIED(R.string.fallback_svp_simplified_title, R.string.fallback_svp_simplified),
     GAME_TRANSPORT(R.string.fallback_game_transport_title, R.string.fallback_game_transport),
     GAME_VULKAN(R.string.fallback_game_vulkan_title, R.string.fallback_game_vulkan),
 }

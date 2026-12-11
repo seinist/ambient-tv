@@ -1002,6 +1002,10 @@ static bool command(struct mp_filter *f, struct mp_filter_command *cmd) {
     mp_tags_set_str(tags, "output-frames", talloc_asprintf(tags, "%llu", (unsigned long long)s.output_frames));
     mp_tags_set_str(tags, "analysis-us", talloc_asprintf(tags, "%llu", (unsigned long long)s.analysis_us));
     mp_tags_set_str(tags, "synthesis-us", talloc_asprintf(tags, "%llu", (unsigned long long)s.synthesis_us));
+    /* Source pictures the engine took since its start/seek: analysis-us per input is the cost
+     * of the motion search per source picture (Performance OSD); hopeless as in overload_due. */
+    mp_tags_set_str(tags, "input-frames", talloc_asprintf(tags, "%llu", (unsigned long long)s.input_frames));
+    mp_tags_set_str(tags, "overload-hopeless", p->overload_hopeless ? "1" : "0");
     if (p->opts->codecmv && p->api.codec_vector_pairs)
         mp_tags_set_str(tags, "codec-vector-pairs", talloc_asprintf(tags, "%llu",
             (unsigned long long)p->api.codec_vector_pairs()));

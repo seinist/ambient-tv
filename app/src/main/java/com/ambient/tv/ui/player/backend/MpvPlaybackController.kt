@@ -692,6 +692,9 @@ class MpvPlaybackController(
     fun targetVideoFps(): Double? = read("targetVideoFps", null, 750L) { targetVideoFps() }
     fun decoder(): String? = read("decoder", null, 750L) { decoder() }
     fun svpEngineShare(): Double? = read("svpEngineShare", null, 750L) { svpEngineShare() }
+    fun svpSearchMsPerPicture(): Double? = read("svpSearchMsPerPicture", null, 750L) { svpSearchMsPerPicture() }
+    fun svpSourceFrameMs(): Double? = read("svpSourceFrameMs", null, 750L) { svpSourceFrameMs() }
+    fun svpProfileSimplified(): Boolean = read("svpProfileSimplified", false, 750L) { svpProfileSimplified() }
     fun renderGpuMsPerFrame(): Double? = read("renderGpuMsPerFrame", null, 750L) { renderGpuMsPerFrame() }
     fun videoBitrateBitsPerSecond(): Long? = read("videoBitrateBitsPerSecond", null, 750L) { videoBitrateBitsPerSecond() }
     fun audioBitrateBitsPerSecond(): Long? = read("audioBitrateBitsPerSecond", null, 750L) { audioBitrateBitsPerSecond() }

@@ -515,6 +515,13 @@ internal class MpvPlaybackEngine(
     private val svpRestartMarks = SvpRestartMarks()
     private var svpRestartLogJob: Job? = null
     private var svpOverloaded = false
+    /**
+     * The own analysis profile ([SvpOptions.isCustom]) overloaded SVP in this playback: the
+     * preset's analysis runs instead ([svpProbeOptions]); the saved choice stays. Set once per
+     * playback before SVP is given up (see [trySvpAutoLight]); an explicit edit clears it.
+     */
+    private var svpAutoLight = false
+    private var svpAutoLightAtMs = 0L
     /** The SVP filter decision was applied for the loaded file (see [mpvSvpInterpolationIntended]). */
     private var svpFilterDecided = false
     /** Last adapter reason read from plex-svp metadata; null while interpolating. */
@@ -1515,10 +1522,9 @@ internal class MpvPlaybackEngine(
         deinterlaceSingleRate = singleRate
         appliedDeinterlaceKey = effectiveFilter
         deinterlaceFailed = false
-        val desiredFilters = desiredImageFilters(
-            effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)),
-            sdrImageProcessing,
-        )
+        // The same budgeted view as applyImageOptions: "SVP priority" drops denoise/deblock while SVP
+        // runs, which allows the zero-copy route; an unbudgeted plan here would ask for copy-back.
+        val desiredFilters = desiredImageFilters(budgetedImageOptions(imageOptions), sdrImageProcessing)
         // A live edit can turn resident transport off; use the actual requested filter,
         // not merely the startup decoder plan, to decide if readable frames are needed.
         val cpuFramesNeeded = (activeCpuImageFilters + desiredFilters).any { (label, filter) ->
@@ -1591,6 +1597,7 @@ internal class MpvPlaybackEngine(
         // An explicit edit needs a new probe; automatic refreshes keep the safety verdict.
         if (next.svp.copy(profileId = null) != imageOptions.svp.copy(profileId = null) || next.svpMode != imageOptions.svpMode || next.frameTransport != imageOptions.frameTransport) {
             svpOverloaded = false
+            svpAutoLight = false
             // A detail-only edit would repeat the identical light probe (and a second filter
             // rebuild after it); a verdict that already passed stays valid for it.
             if (!mpvSvpQualityProbeStillValid(imageOptions, next)) svpQualityCleared = false
@@ -2209,6 +2216,7 @@ internal class MpvPlaybackEngine(
     /** Quality steps to the preset that held (saved too); other modes drop SVP for the session. */
     private fun reduceSvpAfterOverload() {
         if ("plex-svp" !in activeCpuImageFilters) return
+        if (trySvpAutoLight("render-overload")) return
         if (effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)).svpMode == "quality") {
             rememberSurvivedSvpLevel()
             return
@@ -2216,6 +2224,24 @@ internal class MpvPlaybackEngine(
         svpOverloaded = true
         updateImageOptions(imageOptions)
         com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.SVP_PAUSED, url)
+    }
+
+    /**
+     * First answer to an SVP overload with an own analysis profile (block 8, pel 4, deep search):
+     * the preset's analysis for the rest of this playback, without pausing. False when the
+     * preset analysis already runs (nothing lighter here) or it was already tried.
+     */
+    private fun trySvpAutoLight(cause: String): Boolean {
+        if ("plex-svp" !in activeCpuImageFilters || svpAutoLight) return false
+        val o = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
+        val probing = o.svpMode == "quality" && mpvSvpAppliedMode(o.svpMode, svpQualityCleared && !svpQualityProbeFailed) != "quality"
+        if (!svpAutoLightHelps(o.svp, probing)) return false
+        svpAutoLight = true
+        svpAutoLightAtMs = SystemClock.elapsedRealtime()
+        Timber.w("%s MPV SVP own analysis profile overloaded (%s); preset analysis for this playback", HDR_AUDIT_TAG, cause)
+        updateImageOptions(imageOptions)
+        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.SVP_SIMPLIFIED, url)
+        return true
     }
 
     /** Store and announce the lighter preset instead of leaving quality selected. */
@@ -2782,7 +2808,7 @@ internal class MpvPlaybackEngine(
                 ((hdrImageTransfer || declaredHdr != null || dolbyVisionDetected) && hdrResidentAllowed(o))) && !svpOverloaded && svpAllowed(context)) {
             // Quality waits on light. Sparsam already forced svpMode off above this call.
             val mode = mpvSvpAppliedMode(o.svpMode, svpQualityCleared && !svpQualityProbeFailed)
-            val tuning = if (o.svpMode == "quality" && mode != "quality") svpProbeOptions(o.svp) else o.svp
+            val tuning = if ((o.svpMode == "quality" && mode != "quality") || svpAutoLight) svpProbeOptions(o.svp) else o.svp
             val size = sourceDimensions()
             val resident = acceleration.svpResident && !deinterlaceRequested && o.denoise == "off" && o.deblock == "off" &&
                 svpResidentRequested(tuning, size?.first, size?.second)
@@ -2980,9 +3006,12 @@ internal class MpvPlaybackEngine(
         svpStatusReason = if (svpInChain) svpRuntimeReason(renderSampleReader.statusBypass, renderSampleReader.statusPassthrough) else null
         logSvpRuntime(svpInChain)
         // Do not wait out the frame sample when native already bypassed a heavy mode.
+        // An own analysis profile first falls back to the preset's analysis, without a pause; the
+        // rebuilt filter gets time to report before a bypass counts again (metadata may lag).
         if (mpvSvpNativeOverloaded(svpBypass, 0L, 0.0) && !svpOverloaded && !renderOverloaded &&
+            SystemClock.elapsedRealtime() - svpAutoLightAtMs >= MPV_SVP_AUTO_LIGHT_GRACE_MS &&
             (renderCheckSignature == null || renderCheckSignature != overloadSuspendedSignature)) {
-            engageRenderOverload("plex-svp-bypass", 0L, 0.0, svpBypass, 0L, 0.0)
+            if (!trySvpAutoLight("native-bypass")) engageRenderOverload("plex-svp-bypass", 0L, 0.0, svpBypass, 0L, 0.0)
         }
         val geometrySurfaceWidth = surfaceWidth
         val geometrySurfaceHeight = surfaceHeight
@@ -3574,6 +3603,26 @@ internal class MpvPlaybackEngine(
         svpLoadSample = now to cost
         return mpvSvpEngineShare(previous, now, cost)
     }
+    /** Performance OSD: (analysis µs, source pictures) of the previous [svpSearchMsPerPicture]. */
+    private var svpSearchSample: Pair<Long, Long>? = null
+    /**
+     * Milliseconds the motion search took per source picture since the previous call (copy-back
+     * engine). Null without SVP, before two samples, across a reset or without new pictures.
+     */
+    fun svpSearchMsPerPicture(): Double? {
+        if (svpState() == null) { svpSearchSample = null; return null }
+        val read = { key: String -> getPropertyString("vf-metadata/plex-svp/$key")?.trim()?.toLongOrNull() }
+        val analysis = read("analysis-us") ?: return null
+        val inputs = read("input-frames") ?: return null
+        val previous = svpSearchSample
+        svpSearchSample = analysis to inputs
+        return mpvSvpSearchMsPerPicture(previous, analysis, inputs)
+    }
+    /** The time one source picture may take (ms), for [svpSearchMsPerPicture]. */
+    fun svpSourceFrameMs(): Double? = pipelineFps()?.takeIf { it.isFinite() && it > 0.0 }?.let { 1000.0 / it }
+    /** The preset's analysis replaced the own profile in this playback ([trySvpAutoLight]). */
+    fun svpProfileSimplified(): Boolean = svpAutoLight
+
     /** GPU time mpv's renderer needs per fresh frame (all passes), in milliseconds. */
     fun renderGpuMsPerFrame(): Double? = if (released || !fileReady || audioOnly) null
         else mpvVoFreshFrameMs(getPropertyString("vo-passes"))

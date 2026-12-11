@@ -31,6 +31,10 @@ internal data class MediaPerformanceReading(
     /** MPV: SVP state, its engine's busy share (%) and the renderer's GPU time per frame. */
     val svp: com.ambient.tv.ui.player.backend.SvpState? = null,
     val svpEngineShare: Double? = null,
+    /** MPV: motion search per source picture (ms), the time a source picture may take, and the profile state. */
+    val svpSearchMs: Double? = null,
+    val svpFrameMs: Double? = null,
+    val svpSimplified: Boolean = false,
     val renderGpuMs: Double? = null,
     val renderBudgetMs: Double? = null,
 )
@@ -98,6 +102,9 @@ internal fun rememberMediaPerformance(
                                     audioCodec = audio?.codec, audioBitrate = audio?.bitrate,
                                     svp = if (demand.shows("svp")) handle.svpState() else null,
                                     svpEngineShare = if (demand.shows("svp")) handle.svpEngineShare() else null,
+                                    svpSearchMs = if (demand.shows("svp")) handle.svpSearchMsPerPicture() else null,
+                                    svpFrameMs = if (demand.shows("svp")) handle.svpSourceFrameMs() else null,
+                                    svpSimplified = demand.shows("svp") && handle.svpProfileSimplified(),
                                     renderGpuMs = if (demand.shows("renderGpu")) handle.renderGpuMsPerFrame() else null,
                                     renderBudgetMs = if (demand.shows("renderGpu"))
                                         handle.targetVideoFps()?.takeIf { it > 0.0 }?.let { 1000.0 / it } else null)
@@ -152,7 +159,14 @@ internal fun MediaPerformanceLines(reading: MediaPerformanceReading?, level: Int
             svp.reason == com.ambient.tv.ui.player.backend.SvpInactiveReason.OVERLOAD -> stringResource(R.string.performance_svp_overload)
             else -> stringResource(R.string.performance_svp_inactive)
         }
-        PerformanceLine(stringResource(R.string.performance_media_svp), formatSvpLoad(status, reading.svpEngineShare))
+        val note = when {
+            reading.svpSimplified -> stringResource(R.string.performance_svp_simplified)
+            svp.custom && com.ambient.tv.ui.player.backend.svpSearchTooHeavy(reading.svpSearchMs, reading.svpFrameMs) ->
+                stringResource(R.string.performance_svp_too_heavy)
+            else -> null
+        }
+        PerformanceLine(stringResource(R.string.performance_media_svp), formatSvpLoad(status, reading.svpEngineShare,
+            reading.svpSearchMs, reading.svpFrameMs, stringResource(R.string.performance_svp_search), note))
     }
     if (hasVideo && visible("renderGpu")) formatRenderGpu(reading.renderGpuMs, reading.renderBudgetMs)?.let {
         PerformanceLine(stringResource(R.string.performance_media_render_gpu), it)
@@ -174,8 +188,19 @@ internal fun MediaPerformanceLines(reading: MediaPerformanceReading?, level: Int
 }
 
 /** "läuft · Engine 46 %": the engine gives up above about 85 % of the time. */
-internal fun formatSvpLoad(status: String, engineShare: Double?): String =
-    engineShare?.let { status + String.format(java.util.Locale.getDefault(), " · Engine %.0f %%", it) } ?: status
+internal fun formatSvpLoad(status: String, engineShare: Double?, searchMs: Double? = null, frameMs: Double? = null,
+                           searchLabel: String = "Search", note: String? = null): String = buildString {
+    append(status)
+    engineShare?.let { append(String.format(java.util.Locale.getDefault(), " · Engine %.0f %%", it)) }
+    // Motion search per source picture against the time one picture may take: "Search 112 / 42 ms".
+    searchMs?.takeIf { it.isFinite() && it >= 0.0 }?.let { search ->
+        append(" · ").append(searchLabel).append(' ')
+        append(frameMs?.takeIf { it.isFinite() && it > 0.0 }
+            ?.let { String.format(java.util.Locale.getDefault(), "%.0f / %.0f ms", search, it) }
+            ?: String.format(java.util.Locale.getDefault(), "%.0f ms", search))
+    }
+    note?.let { append(" · ").append(it) }
+}
 
 /** "16.5 / 16.7 ms": renderer GPU time per frame against the time one output frame may take. */
 internal fun formatRenderGpu(gpuMs: Double?, budgetMs: Double?): String? {

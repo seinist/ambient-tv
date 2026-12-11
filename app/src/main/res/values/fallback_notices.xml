@@ -18,6 +18,8 @@
     <string name="fallback_svp_reduced_title">Motion smoothing reduced</string>
     <string name="fallback_svp_paused_title">Motion smoothing paused</string>
     <string name="fallback_svp_paused">The device could not keep up – playing without in-between frames.</string>
+    <string name="fallback_svp_simplified_title">Motion smoothing simplified</string>
+    <string name="fallback_svp_simplified">Your own SVP profile was too heavy for this device – this title uses the preset\'s analysis.</string>
     <string name="fallback_game_transport_title">Compatible frame transfer</string>
     <string name="fallback_game_transport">This core does not support the direct route – using a frame copy.</string>
     <string name="fallback_game_vulkan_title">Vulkan did not start</string>

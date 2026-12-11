@@ -18,6 +18,8 @@
     <string name="fallback_svp_reduced_title">Bewegungsglättung reduziert</string>
     <string name="fallback_svp_paused_title">Bewegungsglättung pausiert</string>
     <string name="fallback_svp_paused">Gerät kam nicht hinterher – Titel läuft ohne Zwischenbilder.</string>
+    <string name="fallback_svp_simplified_title">Bewegungsglättung vereinfacht</string>
+    <string name="fallback_svp_simplified">Dein eigenes SVP-Profil war zu schwer für das Gerät – dieser Titel nutzt die Analyse des Presets.</string>
     <string name="fallback_game_transport_title">Kompatible Bildübertragung</string>
     <string name="fallback_game_transport">Core unterstützt den direkten Weg nicht – läuft mit Bildkopie.</string>
     <string name="fallback_game_vulkan_title">Vulkan nicht gestartet</string>

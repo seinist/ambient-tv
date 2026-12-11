@@ -118,6 +118,28 @@ internal fun formatSvpStatus(state: SvpState?): String? {
  * Null for the first sample, a rebuilt engine (counters restart) or no elapsed time. Several
  * engine threads can exceed 100 %.
  */
+/**
+ * Motion search time per source picture between two (analysis µs, source pictures) samples, in
+ * ms. Null on the first sample, across an engine reset (counters went back) or without pictures.
+ */
+internal fun mpvSvpSearchMsPerPicture(previous: Pair<Long, Long>?, analysisUs: Long, inputs: Long): Double? {
+    val (thenUs, thenInputs) = previous ?: return null
+    val pictures = inputs - thenInputs
+    val spentUs = analysisUs - thenUs
+    if (pictures <= 0L || spentUs < 0L) return null
+    return spentUs / 1000.0 / pictures
+}
+
+/**
+ * MPV's automatic profile fallback: the preset's analysis is lighter only while an own analysis
+ * profile runs (not while the quality probe already uses the preset's analysis).
+ */
+internal fun svpAutoLightHelps(options: com.ambient.tv.data.local.SvpOptions, probing: Boolean): Boolean = options.isCustom && !probing
+
+/** "Search 112 / 42 ms" against the source frame, and whether the profile is the bottleneck. */
+internal fun svpSearchTooHeavy(searchMs: Double?, frameMs: Double?): Boolean =
+    searchMs != null && frameMs != null && frameMs > 0.0 && searchMs > frameMs
+
 internal fun mpvSvpEngineShare(previous: Pair<Long, Long>?, nowMs: Long, costUs: Long): Double? {
     val (thenMs, thenUs) = previous ?: return null
     val elapsedMs = nowMs - thenMs
