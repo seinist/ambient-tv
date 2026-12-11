@@ -956,15 +956,18 @@ internal class MpvPlaybackEngine(
         val effective = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
         if (!effective.svp.blend || effective.svpMode == "off" || !fileReady || audioOnly) return false
         val size = sourceDimensions()
+        val display = displayFps() ?: svpDisplayFps(context)
         val needed = performanceProfile(context).allowSvpInterpolation &&
-            svpDecision(pipelineFps(), displayFps() ?: svpDisplayFps(context), effective.svp, size?.first, size?.second) is SvpDecision.Run
+            svpDecision(pipelineFps(), display, effective.svp, size?.first, size?.second) is SvpDecision.Run
+        val target = svpOutputFps(display, effective.svp)
+        val fullRate = display != null && target != null && target >= display - 0.5
         val inChain = "plex-svp" in activeCpuImageFilters
         if (inChain) {
             renderSampleReader.read(MPV_SAMPLE_SVP_RUNTIME)
             renderSampleReader.readSvpStatus()
         }
         val interpolating = inChain && svpRuntimeReason(renderSampleReader.statusBypass, renderSampleReader.statusPassthrough) == null
-        return mpvSvpBlendWanted(true, needed, interpolating, gpuQualityMode, audioSession.outputPlan().encoded, liveStream)
+        return mpvSvpBlendWanted(true, needed, interpolating, gpuQualityMode, audioSession.outputPlan().encoded, liveStream, fullRate)
     }
 
     private fun setMpvBlend(on: Boolean) {

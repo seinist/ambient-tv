@@ -26,7 +26,9 @@ internal fun mpvVideoSync(
  * neighbouring pictures (`interpolation`, `tscale=oversample`) while SVP is wanted for this
  * source ([svpWanted]: switched on, allowed and needed) but does not interpolate (overloaded,
  * bypassed, passing through or still starting). Only on GPU outputs and where the playback can
- * be re-timed to the display (no bitstream audio, no live stream).
+ * be re-timed to the display (no bitstream audio, no live stream). mpv blends to the display
+ * rate, so not with a lower SVP target ([svpFullRate] false, e.g. "at most 30 fps" on 60 Hz,
+ * where the TV's own smoothing is meant to take the rest).
  */
 internal fun mpvSvpBlendWanted(
     blend: Boolean,
@@ -35,7 +37,8 @@ internal fun mpvSvpBlendWanted(
     gpuOutput: Boolean,
     encodedAudio: Boolean,
     liveStream: Boolean,
-): Boolean = blend && svpWanted && !svpInterpolating && gpuOutput && !encodedAudio && !liveStream
+    svpFullRate: Boolean = true,
+): Boolean = blend && svpWanted && svpFullRate && !svpInterpolating && gpuOutput && !encodedAudio && !liveStream
 
 /** Seconds of "SVP not interpolating" before mpv's smoothing steps in (in ms). */
 internal const val MPV_BLEND_SETTLE_MS = 2_000L

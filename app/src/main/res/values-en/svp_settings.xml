@@ -105,6 +105,6 @@
     <string name="svp_parallel_replaced_hint">Not used while the GPU motion search is on.</string>
     <string name="svp_blend">mpv smoothing as fallback</string>
     <string name="svp_blend_on">Blend when SVP pauses</string>
-    <string name="svp_blend_on_hint">While SVP does not interpolate (overloaded, not possible for this video or still starting), mpv blends neighbouring pictures to the display rate. Lighter than SVP and without artifacts, but softer motion. Not with bitstream audio (passthrough) or live TV.</string>
+    <string name="svp_blend_on_hint">While SVP does not interpolate (overloaded, not possible for this video or still starting), mpv blends neighbouring pictures to the display rate. Lighter than SVP and without artifacts, but softer motion. Only with the display-rate target; not with bitstream audio (passthrough) or live TV.</string>
     <string name="svp_blend_off_hint">Without SVP the original pictures play unchanged.</string>
 </resources>

@@ -14,6 +14,7 @@ class MpvVideoSyncTest {
         assertFalse("direct surface", mpvSvpBlendWanted(true, true, false, false, false, false))
         assertFalse("bitstream cannot be re-timed", mpvSvpBlendWanted(true, true, false, true, true, false))
         assertFalse("live stream", mpvSvpBlendWanted(true, true, false, true, false, true))
+        assertFalse("lower SVP target: the TV smooths the rest", mpvSvpBlendWanted(true, true, false, true, false, false, svpFullRate = false))
         // The smoothing needs display-resample timing even without "sync to display" and with SVP in the chain.
         assertEquals("display-resample", mpvVideoSync(syncToDisplay = false, gpuOutput = true, encodedAudio = false, svpActive = true, blend = true))
         assertEquals("audio", mpvVideoSync(syncToDisplay = false, gpuOutput = true, encodedAudio = true, svpActive = false, blend = true))

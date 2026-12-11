@@ -105,6 +105,6 @@
     <string name="svp_parallel_replaced_hint">Ruht, solange die Bewegungssuche auf der GPU an ist.</string>
     <string name="svp_blend">mpv-Glättung als Ersatz</string>
     <string name="svp_blend_on">Überblenden, wenn SVP pausiert</string>
-    <string name="svp_blend_on_hint">Solange SVP nicht rechnet (überlastet, für dieses Video nicht möglich oder noch im Start), blendet mpv benachbarte Bilder passend zur Bildwiederholrate über. Leichter als SVP und ohne Artefakte, aber weichere Bewegung. Nicht mit Bitstream-Ton (Passthrough) oder Live-TV.</string>
+    <string name="svp_blend_on_hint">Solange SVP nicht rechnet (überlastet, für dieses Video nicht möglich oder noch im Start), blendet mpv benachbarte Bilder passend zur Bildwiederholrate über. Leichter als SVP und ohne Artefakte, aber weichere Bewegung. Nur mit dem Ziel „Bildschirmrate“; nicht mit Bitstream-Ton (Passthrough) oder Live-TV.</string>
     <string name="svp_blend_off_hint">Ohne SVP laufen die Originalbilder unverändert.</string>
 </resources>
