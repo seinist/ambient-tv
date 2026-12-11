@@ -1532,7 +1532,7 @@ internal class MpvPlaybackEngine(
         imageApplyStale = false
         imageUpdateJob = imageScope.launch {
             val optionsSnapshot = imageOptions
-            val effective = mpvSvpGpuBudget(effectiveMpvImageOptions(optionsSnapshot, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)), svpHalfRoute)
+            val effective = budgetedImageOptions(optionsSnapshot)
             val transfer = currentMpvTransfer()
             val sdr = fileReady && isMpvSdrTransfer(transfer)
             // PQ/HLG on this GPU VO: mpv tone-maps; only HDR-safe hooks may load.
@@ -1906,7 +1906,7 @@ internal class MpvPlaybackEngine(
      * One overload takes one fallback step, then the existing pause dialog.
      */
     private fun armRenderCheck() {
-        val effective = mpvSvpGpuBudget(effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)), svpHalfRoute)
+        val effective = budgetedImageOptions(imageOptions)
         val signature = mpvRenderCheckSignature(
             shaderKeys = loadedShaderKeys,
             cpuFilters = activeCpuImageFilters,
@@ -2112,13 +2112,15 @@ internal class MpvPlaybackEngine(
             "MPV render overload: drops=%d fps=%.3f bypass=%d costUs=%d sample=%.1f probe=%s sig=%s",
             dropped, fps, bypass, nativeCostUs, sampleSeconds, qualityProbePending(), signature,
         )
-        val reducedSharpening = mpvSharpeningAfterOverload(imageOptions.sharpening, loadedShaderKeys)
+        val svpActive = "plex-svp" in activeCpuImageFilters
+        // "SVP priority" already skips the picture extras while SVP runs: SVP is the step.
+        val extrasSkipped = svpActive && imageOptions.svp.priority
+        val reducedSharpening = if (extrasSkipped) null else mpvSharpeningAfterOverload(imageOptions.sharpening, loadedShaderKeys)
         val effective = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context),
             svpAllowed(context), mpvCheapDefaults(context))
         // Only a deband that actually runs is worth a "reduce" (cheap defaults may already skip it).
-        val lighterOptions = mpvImageOptionsAfterOverload(imageOptions,
+        val lighterOptions = if (extrasSkipped) null else mpvImageOptionsAfterOverload(imageOptions,
             lowEndGpu = performanceProfile(context).lowEndDevice && (appliedDeband ?: effective.deband) != "off")
-        val svpActive = "plex-svp" in activeCpuImageFilters
         val svpQuality = svpActive && effective.svpMode == "quality"
         raiseRenderOverload(com.ambient.tv.ui.player.frameDropPercent(dropped, fps * sampleSeconds),
             when (mpvOverloadStep(svpActive, svpQuality, reducedSharpening != null, lighterOptions != null, hdrPassthroughActive)) {
@@ -2152,8 +2154,7 @@ internal class MpvPlaybackEngine(
             survivedMode = MPV_SVP_PROBE_MODE,
             saveImageDefaults = saveImageDefaults,
         ) ?: return
-        svpQualityMemoryKey(mpvSvpGpuBudget(effectiveMpvImageOptions(imageOptions,
-            reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)), svpHalfRoute)).let { key ->
+        svpQualityMemoryKey(budgetedImageOptions(imageOptions)).let { key ->
             SvpSessionMemory.forgetQuality(key)
             if (key != null) videoImagePreferences(context).let {
                 it.svpQualityHeldKeys = SvpSessionMemory.storedWithout(it.svpQualityHeldKeys, key)
@@ -2638,6 +2639,17 @@ internal class MpvPlaybackEngine(
         reopenStream(0, preferPendingSeek = false, hdrSceneRestart = true)
         setProperty("pause", if (wasPlaying) "no" else "yes")
         return true
+    }
+
+    /**
+     * Effective picture options with SVP's GPU budget ([mpvSvpGpuBudget]): the half-size route,
+     * and "SVP priority" while SVP interpolates this source.
+     */
+    private fun budgetedImageOptions(options: MpvImageOptions): MpvImageOptions {
+        val base = effectiveMpvImageOptions(options, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
+        val interpolates = base.svp.priority && base.svpMode != "off" &&
+            "plex-svp" in desiredImageFilters(base, fileReady && isMpvSdrTransfer(currentMpvTransfer()))
+        return mpvSvpGpuBudget(base, svpHalfRoute, interpolates)
     }
 
     private fun desiredImageFilters(o: MpvImageOptions, sdr: Boolean): Map<String, String> =

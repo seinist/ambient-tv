@@ -237,9 +237,16 @@ internal fun mpvSvpHalfResident(svpResident: Boolean, vulkanDevice: String, nati
  * uses ~60 % of the GPU at 60 fps. While SVP runs there they are skipped and the upscale is
  * bilinear; the saved choice is untouched and applies again without SVP.
  */
-internal fun mpvSvpGpuBudget(options: MpvImageOptions, halfRoute: Boolean): MpvImageOptions =
-    if (halfRoute && options.svpMode != "off") options.copy(sharpening = "off", deband = "off", scaler = "bilinear")
-    else options
+internal fun mpvSvpGpuBudget(options: MpvImageOptions, halfRoute: Boolean, svpInterpolates: Boolean = false): MpvImageOptions = when {
+    options.svpMode == "off" -> options
+    // "SVP priority" ([SvpOptions.priority]): every extra that competes with SVP for the GPU goes.
+    // Shield (log_14): these extras alone took ~16.5 ms of each 16.7 ms frame at 60 fps.
+    svpInterpolates && options.svp.priority -> options.copy(sharpening = "off", deband = "off", denoise = "off",
+        deblock = "off", superResolution = false, filmGrain = "off", scaler = "bilinear",
+        chromaScaler = "bilinear", downscaler = "bilinear", sigmoid = false)
+    halfRoute -> options.copy(sharpening = "off", deband = "off", scaler = "bilinear")
+    else -> options
+}
 
 /** hwdec-current of a zero-copy plan that ended on copy-back: the AImageReader interop failed. */
 internal fun mpvZeroCopyInteropFailed(plan: MpvAccelerationPlan, hwdecCurrent: String?): Boolean =

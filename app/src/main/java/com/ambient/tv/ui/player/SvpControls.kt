@@ -192,6 +192,8 @@ internal fun SvpMainPage(
     seamlessAvailable: Boolean = false,
     /** The filter also offers the warm-up behind originals ([SvpOptions.seamless] 3). */
     seamlessWarmAvailable: Boolean = false,
+    /** MPV: "SVP priority" skips the picture extras while SVP runs ([SvpOptions.priority]). */
+    priorityAvailable: Boolean = false,
     onOpenAdvanced: () -> Unit,
 ) {
     if (unavailable == SvpInactiveReason.ENGINE) {
@@ -242,6 +244,14 @@ internal fun SvpMainPage(
                 3 -> if (seamlessWarmAvailable) R.string.svp_seamless_warm_hint else R.string.svp_seamless_buffered_hint
                 else -> R.string.svp_seamless_off_hint
             })) { change(mode, o.copy(seamless = it)) }
+        }
+        if (priorityAvailable) {
+            ImageChoice(R.string.svp_priority, if (o.priority) "on" else "off", listOf(
+                "off" to stringResource(R.string.player_off),
+                "on" to stringResource(R.string.svp_priority_on),
+            ), stringResource(if (o.priority) R.string.svp_priority_on_hint else R.string.svp_priority_off_hint)) {
+                change(mode, o.copy(priority = it == "on"))
+            }
         }
         SvpChoice(R.string.svp_target, o.rateDivisor, listOf(
             1 to stringResource(R.string.svp_display_rate),

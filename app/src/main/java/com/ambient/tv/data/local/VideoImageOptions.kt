@@ -159,6 +159,13 @@ data class SvpOptions(
      * this reads as 0, and 3 as 2 where only the older feature exists.
      */
     val seamless: Int = 0,
+    /**
+     * SVP has priority on the GPU (MPV): while SVP interpolates the current source, the
+     * picture extras that compete with it for the GPU (sharpening, deband, denoise, deblock,
+     * super resolution, film grain, expensive scalers) are skipped. The saved choices stay and
+     * apply again without SVP.
+     */
+    val priority: Boolean = false,
     /** Linked own SVP profile ([SvpProfile.id]); null when the values are not from a profile. */
     val profileId: String? = null,
 ) {

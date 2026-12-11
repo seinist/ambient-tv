@@ -83,4 +83,8 @@
     <string name="svp_profile_delete">Delete “%1$s”</string>
     <string name="svp_profile_limit">At most %1$d own profiles</string>
     <string name="svp_profile_save">Save as profile</string>
+    <string name="svp_priority">SVP priority</string>
+    <string name="svp_priority_on">Picture extras off</string>
+    <string name="svp_priority_on_hint">While SVP runs, sharpening, deband, denoise, deblock and expensive scalers are skipped so the GPU has room for the interpolation. Your settings stay and apply again without SVP.</string>
+    <string name="svp_priority_off_hint">Picture extras run alongside SVP and share the GPU with it.</string>
 </resources>

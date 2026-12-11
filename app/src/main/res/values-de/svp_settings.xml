@@ -83,4 +83,8 @@
     <string name="svp_profile_delete">„%1$s“ löschen</string>
     <string name="svp_profile_limit">Höchstens %1$d eigene Profile</string>
     <string name="svp_profile_save">Als Profil speichern</string>
+    <string name="svp_priority">SVP-Vorrang</string>
+    <string name="svp_priority_on">Bildextras aus</string>
+    <string name="svp_priority_on_hint">Solange SVP läuft, entfallen Schärfen, Deband, Entrauschen, Deblock und aufwendige Skalierer, damit die Grafikeinheit Platz für die Zwischenbilder hat. Deine Einstellungen bleiben und gelten ohne SVP wieder.</string>
+    <string name="svp_priority_off_hint">Bildextras laufen neben SVP und teilen sich mit ihm die Grafikeinheit.</string>
 </resources>
