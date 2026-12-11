@@ -691,6 +691,8 @@ class MpvPlaybackController(
     /** Nominal output cadence; the caller applies [currentSpeed] to its wall-clock sample. */
     fun targetVideoFps(): Double? = read("targetVideoFps", null, 750L) { targetVideoFps() }
     fun decoder(): String? = read("decoder", null, 750L) { decoder() }
+    fun svpEngineShare(): Double? = read("svpEngineShare", null, 750L) { svpEngineShare() }
+    fun renderGpuMsPerFrame(): Double? = read("renderGpuMsPerFrame", null, 750L) { renderGpuMsPerFrame() }
     fun videoBitrateBitsPerSecond(): Long? = read("videoBitrateBitsPerSecond", null, 750L) { videoBitrateBitsPerSecond() }
     fun audioBitrateBitsPerSecond(): Long? = read("audioBitrateBitsPerSecond", null, 750L) { audioBitrateBitsPerSecond() }
     fun cacheDurationSeconds(): Double? = read("cacheDurationSeconds", null, 750L) { cacheDurationSeconds() }

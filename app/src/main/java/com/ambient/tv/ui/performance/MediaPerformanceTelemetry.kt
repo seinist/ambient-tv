@@ -28,6 +28,11 @@ internal data class MediaPerformanceReading(
     val lostAudioBuffers: Long? = null,
     val audioCodec: String? = null,
     val audioBitrate: Long? = null,
+    /** MPV: SVP state, its engine's busy share (%) and the renderer's GPU time per frame. */
+    val svp: com.ambient.tv.ui.player.backend.SvpState? = null,
+    val svpEngineShare: Double? = null,
+    val renderGpuMs: Double? = null,
+    val renderBudgetMs: Double? = null,
 )
 
 /** Backend methods belong on the player/main looper. Hardware IO is collected separately. */
@@ -90,7 +95,12 @@ internal fun rememberMediaPerformance(
                                     cacheBytesPerSecond = if (demand.shows("cache")) handle.cacheSpeedBytesPerSecond() else null,
                                     dropped = current?.dropped.takeIf { demand.shows("dropped") },
                                     avSyncSeconds = if (demand.shows("avSync")) handle.avSyncSeconds() else null,
-                                    audioCodec = audio?.codec, audioBitrate = audio?.bitrate)
+                                    audioCodec = audio?.codec, audioBitrate = audio?.bitrate,
+                                    svp = if (demand.shows("svp")) handle.svpState() else null,
+                                    svpEngineShare = if (demand.shows("svp")) handle.svpEngineShare() else null,
+                                    renderGpuMs = if (demand.shows("renderGpu")) handle.renderGpuMsPerFrame() else null,
+                                    renderBudgetMs = if (demand.shows("renderGpu"))
+                                        handle.targetVideoFps()?.takeIf { it > 0.0 }?.let { 1000.0 / it } else null)
                                 is VlcPlaybackController -> {
                                     val needSource = demand.shows("source") && current == null
                                     val needLostAudio = demand.shows("lostAudio")
@@ -135,6 +145,18 @@ internal fun MediaPerformanceLines(reading: MediaPerformanceReading?, level: Int
     if (level < 1) return
     if (hasVideo && visible("dropped")) reading.dropped?.let { PerformanceLine(stringResource(R.string.performance_media_dropped), it.toString()) }
     if (visible("buffer")) formatNerdDurationMs(reading.bufferMs)?.let { PerformanceLine(stringResource(R.string.performance_media_buffer), it) }
+    if (hasVideo && visible("svp")) reading.svp?.let { svp ->
+        val status = when {
+            svp.active -> stringResource(R.string.performance_svp_running)
+            svp.reason == com.ambient.tv.ui.player.backend.SvpInactiveReason.STARTING -> stringResource(R.string.performance_svp_starting)
+            svp.reason == com.ambient.tv.ui.player.backend.SvpInactiveReason.OVERLOAD -> stringResource(R.string.performance_svp_overload)
+            else -> stringResource(R.string.performance_svp_inactive)
+        }
+        PerformanceLine(stringResource(R.string.performance_media_svp), formatSvpLoad(status, reading.svpEngineShare))
+    }
+    if (hasVideo && visible("renderGpu")) formatRenderGpu(reading.renderGpuMs, reading.renderBudgetMs)?.let {
+        PerformanceLine(stringResource(R.string.performance_media_render_gpu), it)
+    }
     if (!hasVideo || level == 2) {
         if (visible("audioCodec")) reading.audioCodec?.takeIf { it.isNotBlank() }?.let { PerformanceLine(stringResource(R.string.player_audio), it) }
         if (visible("audioBitrate")) formatNerdBitrate(reading.audioBitrate)?.let { PerformanceLine(stringResource(R.string.player_nerd_audio_bitrate), it) }
@@ -149,6 +171,18 @@ internal fun MediaPerformanceLines(reading: MediaPerformanceReading?, level: Int
     if (hasVideo && visible("avSync")) formatNerdSeconds(reading.avSyncSeconds)?.let { PerformanceLine(stringResource(R.string.performance_media_av_sync), it) }
     if (hasVideo && visible("processing")) reading.averageProcessingOffsetUs?.let { PerformanceLine(stringResource(R.string.performance_media_processing_offset),
         String.format(java.util.Locale.getDefault(), "%+.1f ms", it / 1000.0)) }
+}
+
+/** "läuft · Engine 46 %": the engine gives up above about 85 % of the time. */
+internal fun formatSvpLoad(status: String, engineShare: Double?): String =
+    engineShare?.let { status + String.format(java.util.Locale.getDefault(), " · Engine %.0f %%", it) } ?: status
+
+/** "16.5 / 16.7 ms": renderer GPU time per frame against the time one output frame may take. */
+internal fun formatRenderGpu(gpuMs: Double?, budgetMs: Double?): String? {
+    val gpu = gpuMs?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+    val budget = budgetMs?.takeIf { it.isFinite() && it > 0.0 }
+    return if (budget == null) String.format(java.util.Locale.getDefault(), "%.1f ms", gpu)
+    else String.format(java.util.Locale.getDefault(), "%.1f / %.1f ms", gpu, budget)
 }
 
 /** Keep top-left playback diagnostics clear; game diagnostics use the opposite horizontal edge. */

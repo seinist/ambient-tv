@@ -71,4 +71,10 @@
     <string name="performance_activation_always">Always</string>
     <string name="performance_show_now">Show now</string>
     <string name="performance_hide_now">Hide now</string>
+    <string name="performance_media_svp">SVP</string>
+    <string name="performance_svp_running">running</string>
+    <string name="performance_svp_starting">starting</string>
+    <string name="performance_svp_overload">overloaded</string>
+    <string name="performance_svp_inactive">inactive</string>
+    <string name="performance_media_render_gpu">GPU per frame</string>
 </resources>

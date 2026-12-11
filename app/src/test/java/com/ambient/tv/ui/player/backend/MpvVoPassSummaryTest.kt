@@ -14,5 +14,16 @@ class MpvVoPassSummaryTest {
             mpvVoPassSummary(json, top = 2))
         assertNull(mpvVoPassSummary(null))
         assertNull(mpvVoPassSummary("""{"fresh":[],"redraw":[]}"""))
+        assertEquals(6.0, mpvVoFreshFrameMs(json)!!, 1e-9)
+        assertNull(mpvVoFreshFrameMs("""{"fresh":[],"redraw":[]}"""))
+    }
+
+    @Test fun svpEngineShareIsTheBusyPartOfTheInterval() {
+        assertNull(mpvSvpEngineShare(null, 1_000L, 5_000L))
+        // 460 ms of engine work in 1 s.
+        assertEquals(46.0, mpvSvpEngineShare(1_000L to 100_000L, 2_000L, 560_000L)!!, 1e-9)
+        // Rebuilt engine: its counters start again.
+        assertNull(mpvSvpEngineShare(1_000L to 900_000L, 2_000L, 10_000L))
+        assertNull(mpvSvpEngineShare(1_000L to 0L, 1_000L, 10_000L))
     }
 }

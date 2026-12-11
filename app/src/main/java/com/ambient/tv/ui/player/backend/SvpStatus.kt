@@ -112,3 +112,16 @@ internal fun formatSvpStatus(state: SvpState?): String? {
         SvpInactiveReason.OVERLOAD -> "off (load)"
     }
 }
+
+/**
+ * Engine busy share between two samples of the cumulative analysis+synthesis time, in percent.
+ * Null for the first sample, a rebuilt engine (counters restart) or no elapsed time. Several
+ * engine threads can exceed 100 %.
+ */
+internal fun mpvSvpEngineShare(previous: Pair<Long, Long>?, nowMs: Long, costUs: Long): Double? {
+    val (thenMs, thenUs) = previous ?: return null
+    val elapsedMs = nowMs - thenMs
+    val spentUs = costUs - thenUs
+    if (elapsedMs <= 0L || spentUs < 0L) return null
+    return (spentUs / 10.0 / elapsedMs).coerceAtMost(999.0)
+}

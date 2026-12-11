@@ -3469,6 +3469,26 @@ internal class MpvPlaybackEngine(
     }
     fun decoder(): String? = getPropertyString("hwdec-current")?.takeIf { it.isNotBlank() && it != "no" }
 
+    /** Performance OSD: (realtime ms, analysis+synthesis µs) of the previous [svpEngineShare]. */
+    private var svpLoadSample: Pair<Long, Long>? = null
+    /**
+     * Share of wall time the SVP engine spent computing since the previous call, in percent
+     * (analysis + synthesis; the engine gives up above about 85 % per source-second). Null
+     * without SVP or on the first call.
+     */
+    fun svpEngineShare(): Double? {
+        if (svpState() == null) { svpLoadSample = null; return null }
+        val read = { key: String -> getPropertyString("vf-metadata/plex-svp/$key")?.trim()?.toLongOrNull() }
+        val cost = (read("analysis-us") ?: return null) + (read("synthesis-us") ?: 0L)
+        val now = android.os.SystemClock.elapsedRealtime()
+        val previous = svpLoadSample
+        svpLoadSample = now to cost
+        return mpvSvpEngineShare(previous, now, cost)
+    }
+    /** GPU time mpv's renderer needs per fresh frame (all passes), in milliseconds. */
+    fun renderGpuMsPerFrame(): Double? = if (released || !fileReady || audioOnly) null
+        else mpvVoFreshFrameMs(getPropertyString("vo-passes"))
+
     fun videoBitrateBitsPerSecond(): Long? = getPropertyDouble("video-bitrate", -1.0).takeIf { it > 0.0 }?.toLong()
     fun audioBitrateBitsPerSecond(): Long? = getPropertyDouble("audio-bitrate", -1.0).takeIf { it > 0.0 }?.toLong()
     /** A low/disabled cache is normal playback; only actual seeks and cache pauses interrupt a sample. */

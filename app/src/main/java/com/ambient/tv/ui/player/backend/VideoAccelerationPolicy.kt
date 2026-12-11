@@ -508,15 +508,25 @@ internal fun mpvRgbHardwareFormat(hwFormat: String?): Boolean =
 internal fun mpvRgbTwinPassCount(voPasses: String?): Int =
     voPasses?.let { Regex(Regex.escape(MPV_RGB_DESC_SUFFIX)).findAll(it).count() } ?: 0
 
+private val MPV_VO_PASS = Regex("\"desc\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"[^{}]*?\"avg\"\\s*:\\s*(\\d+)")
+
+/** Average GPU passes of a freshly rendered frame from mpv's "vo-passes": (description, ns). */
+private fun mpvVoFreshPasses(voPasses: String?): List<Pair<String, Long>> {
+    val fresh = voPasses?.substringAfter("\"fresh\"", "")?.substringBefore("\"redraw\"")?.takeIf { it.isNotBlank() }
+        ?: return emptyList()
+    return MPV_VO_PASS.findAll(fresh).map { it.groupValues[1] to it.groupValues[2].toLong() }.toList()
+}
+
+/** GPU time mpv's renderer spends on one fresh frame, in milliseconds; null without passes. */
+internal fun mpvVoFreshFrameMs(voPasses: String?): Double? =
+    mpvVoFreshPasses(voPasses).takeIf { it.isNotEmpty() }?.sumOf { it.second }?.let { it / 1e6 }
+
 /**
  * Summary of mpv's `vo-passes` (JSON node) for fresh frames: total average GPU time per
  * frame and the most expensive passes. Diagnostics only; null when absent or unparsable.
  */
 internal fun mpvVoPassSummary(voPasses: String?, top: Int = 4): String? {
-    val fresh = voPasses?.substringAfter("\"fresh\"", "")?.substringBefore("\"redraw\"")?.takeIf { it.isNotBlank() }
-        ?: return null
-    val pass = Regex("\"desc\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"[^{}]*?\"avg\"\\s*:\\s*(\\d+)")
-    val passes = pass.findAll(fresh).map { it.groupValues[1] to it.groupValues[2].toLong() }.toList()
+    val passes = mpvVoFreshPasses(voPasses)
     if (passes.isEmpty()) return null
     val ms = { ns: Long -> "%.2f".format(java.util.Locale.ROOT, ns / 1e6) }
     return "total=${ms(passes.sumOf { it.second })}ms passes=${passes.size} top=" +
