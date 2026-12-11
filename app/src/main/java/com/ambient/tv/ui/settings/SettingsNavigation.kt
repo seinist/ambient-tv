@@ -52,7 +52,8 @@ internal class SettingsSearchLanding {
 }
 
 /**
- * Areas by what the user wants to do: look, Home, sources, everything about playback, games and input, and the device itself.
+ * Areas by what the user wants to do: look, Home, sources, picture and sound, the course of playback,
+ * games and input, network and devices, and the app itself. No area lists more than five pages.
  */
 internal enum class SettingsArea(val titleRes: Int) {
     /** Entry: the set-up sources and the pages that show a state (network, storage, backup, updates). */
@@ -61,11 +62,15 @@ internal enum class SettingsArea(val titleRes: Int) {
     SYSTEMS(R.string.settings_area_systems),
     START(R.string.settings_area_start),
     HOME(R.string.settings_area_home),
-    /** Player, picture, sound, subtitles, skipping, live TV, photos and the visualizer. */
+    /** Player and display, picture, sound and subtitles. */
+    AV(R.string.settings_area_av),
+    /** The course of playback: seeking and the next episode, live TV, photos and the visualizer. */
     PLAYBACK(R.string.settings_area_playback),
     /** Games and every input mapping (menus, playback, games). */
     CONTROLS(R.string.settings_area_controls),
-    /** Devices and network, storage, backup, notifications, diagnostics and About. */
+    /** Servers and Wake-on-LAN, VPN, phone and TV, the UPnP receiver. */
+    NETWORK(R.string.settings_area_network),
+    /** Storage, backup, notifications, diagnostics and About. */
     APP(R.string.settings_area_app),
 }
 
@@ -111,10 +116,45 @@ internal fun SettingsCategory.listedIn(area: SettingsArea): Boolean =
 internal fun settingsOverviewOrder(category: SettingsCategory): Int =
     settingsOverviewPages.indexOf(category).let { if (it >= 0) SettingsCategory.entries.size + it else category.ordinal }
 
+/**
+ * Pages shown as a section of another page instead of being listed on their own, so related
+ * settings stay together. They keep their enum entries: links, deep links, search and the page
+ * code still name them, and opening one opens its host on that section.
+ */
+internal fun SettingsCategory.mergedInto(): SettingsCategory? = when (this) {
+    SettingsCategory.CLOCK -> SettingsCategory.LANGUAGE
+    SettingsCategory.BACKGROUND -> SettingsCategory.APPEARANCE
+    SettingsCategory.NEXT_UP -> SettingsCategory.SEEK
+    SettingsCategory.VISUALIZER -> SettingsCategory.PHOTOS
+    else -> null
+}
+
+/** The pages [host] shows below its own rows, each as a section headed by its title. */
+internal fun settingsMergedPages(host: SettingsCategory): List<SettingsCategory> =
+    SettingsCategory.entries.filter { it.mergedInto() == host }
+
+/** The page that actually opens for [category]: its host when it is merged into one. */
+internal fun settingsPageHost(category: SettingsCategory): SettingsCategory = category.mergedInto() ?: category
+
+/**
+ * The first section heading a merged page brings itself, or null when the host adds one with the
+ * page's title. Next episode already comes in sections (skipping, next title, sleep).
+ */
+internal fun settingsMergedOwnHeading(merged: SettingsCategory): Int? = when (merged) {
+    SettingsCategory.NEXT_UP -> R.string.settings_section_general_skipping
+    else -> null
+}
+
+/** The section heading key of a merged page on its host (a folded-section key, see foldedSettingsSections). */
+internal fun settingsMergedSectionKey(merged: SettingsCategory): String =
+    "fold:${settingsMergedOwnHeading(merged) ?: merged.titleRes}"
+
 /** Declaration order is the display order within each area. */
 internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, val hintRes: Int) {
-    LANGUAGE(SettingsArea.START, R.string.settings_language_title, R.string.settings_page_language_hint),
-    APPEARANCE(SettingsArea.START, R.string.settings_appearance_title, R.string.settings_page_appearance_hint),
+    /** Also shows the clock page ([settingsMergedPages]). */
+    LANGUAGE(SettingsArea.START, R.string.settings_page_language_clock_title, R.string.settings_page_language_clock_hint),
+    /** Also shows the background page ([settingsMergedPages]). */
+    APPEARANCE(SettingsArea.START, R.string.settings_page_design_title, R.string.settings_page_design_hint),
     BACKGROUND(SettingsArea.START, R.string.settings_background_page_title, R.string.settings_page_background_hint),
     CLOCK(SettingsArea.START, R.string.settings_clock_title, R.string.settings_page_clock_hint),
     WEATHER(SettingsArea.START, R.string.weather_title, R.string.weather_settings_hint),
@@ -141,21 +181,22 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
     TRAILERS(SettingsArea.SYSTEMS, R.string.trailers_title, R.string.trailers_setup_hint),
     /** M3U playlists with XMLTV guides; offered as a setup card until a playlist is saved. */
     IPTV(SettingsArea.SYSTEMS, R.string.iptv_title, R.string.iptv_settings_hint),
-    COMPANION(SettingsArea.APP, R.string.settings_network_devices, R.string.settings_companion_hint),
-    RECEIVER(SettingsArea.APP, R.string.settings_network_receiver, R.string.renderer_settings_hint),
+    WAKE(SettingsArea.NETWORK, R.string.settings_network_wake, R.string.settings_network_wake_hint),
     /** WireGuard tunnel page (legacy enum name VPN kept as fromKey alias). */
-    WIREGUARD(SettingsArea.APP, R.string.settings_vpn_title, R.string.settings_page_vpn_hint),
-    WAKE(SettingsArea.APP, R.string.settings_network_wake, R.string.settings_network_wake_hint),
-    PLAYBACK(SettingsArea.PLAYBACK, R.string.settings_player_page_title, R.string.settings_page_playback_hint),
-    IMAGE(SettingsArea.PLAYBACK, R.string.settings_hub_image, R.string.settings_page_image_hint),
-    AUDIO(SettingsArea.PLAYBACK, R.string.settings_hub_audio, R.string.settings_page_audio_hint),
-    SUBTITLES(SettingsArea.PLAYBACK, R.string.subtitle_policy_title, R.string.settings_page_subtitles_hint),
-    /** Seek jump distance. */
-    SEEK(SettingsArea.PLAYBACK, R.string.settings_seek_page_title, R.string.settings_page_seek_hint),
+    WIREGUARD(SettingsArea.NETWORK, R.string.settings_vpn_title, R.string.settings_page_vpn_hint),
+    COMPANION(SettingsArea.NETWORK, R.string.settings_network_devices, R.string.settings_companion_hint),
+    RECEIVER(SettingsArea.NETWORK, R.string.settings_network_receiver, R.string.renderer_settings_hint),
+    PLAYBACK(SettingsArea.AV, R.string.settings_page_player_display_title, R.string.settings_page_player_display_hint),
+    IMAGE(SettingsArea.AV, R.string.settings_hub_image, R.string.settings_page_image_hint),
+    AUDIO(SettingsArea.AV, R.string.settings_hub_audio, R.string.settings_page_audio_hint),
+    SUBTITLES(SettingsArea.AV, R.string.subtitle_policy_title, R.string.settings_page_subtitles_hint),
+    /** Seek jump distance; also shows the next-episode page ([settingsMergedPages]). */
+    SEEK(SettingsArea.PLAYBACK, R.string.settings_page_seek_next_title, R.string.settings_page_seek_next_hint),
     NEXT_UP(SettingsArea.PLAYBACK, R.string.settings_skipping_title, R.string.settings_page_next_up_hint),
     LIVE_TV(SettingsArea.PLAYBACK, R.string.settings_live_tv_title, R.string.settings_page_live_tv_hint),
     VISUALIZER(SettingsArea.PLAYBACK, R.string.settings_audio_visualizer, R.string.settings_page_visualizer_hint),
-    PHOTOS(SettingsArea.PLAYBACK, R.string.settings_photos_title, R.string.settings_page_photos_hint),
+    /** Also shows the visualizer page ([settingsMergedPages]). */
+    PHOTOS(SettingsArea.PLAYBACK, R.string.settings_page_photos_visualizer_title, R.string.settings_page_photos_visualizer_hint),
     /** Games (libretro): BIOS files, loaded cores, game copy cache. */
     GAMES(SettingsArea.CONTROLS, R.string.games_settings_title, R.string.games_settings_hint),
     NOTIFICATIONS(SettingsArea.APP, R.string.notice_history, R.string.notice_history_hint),
@@ -288,7 +329,8 @@ internal fun SettingsCategory.hiddenRowsLevel(level: com.ambient.tv.ui.common.Se
     val rows = if (this == SettingsCategory.PLAYBACK) {
         com.ambient.tv.ui.common.playbackLeveledRows.map { com.ambient.tv.ui.common.playbackRowLevel(it) }
     } else com.ambient.tv.ui.common.settingRowLevels.filterKeys { prefix != null && it.startsWith(prefix) }.values
-    return rows.filterNot { level.shows(it) }.minOrNull()
+    return (rows.filterNot { level.shows(it) } +
+        settingsMergedPages(this).mapNotNull { if (level.shows(it.level)) it.hiddenRowsLevel(level) else it.level }).minOrNull()
 }
 
 /** The level a search hit needs: the page's, or the higher level of the row the query points at. */
@@ -304,6 +346,17 @@ internal fun settingsSearchLevel(category: SettingsCategory, query: String): com
 internal fun settingsSearchTargetKey(category: SettingsCategory, query: String): String? {
     val q = query.lowercase()
     if (q.isBlank()) return null
+    // A hit in a merged page lands on its row, or at least on its section of the host.
+    val merged = settingsMergedPages(category).firstNotNullOfOrNull { page ->
+        settingsSearchTargetKey(page, q)
+            ?: settingsMergedSectionKey(page).takeIf { settingsMergedSearchTerms(page).any { it in q } }
+    }
+    val own = settingsOwnSearchTargetKey(category, q)
+    // Seeking always names its single control; any word of the merged page is the better target.
+    return if (category == SettingsCategory.SEEK) merged ?: own else own ?: merged
+}
+
+private fun settingsOwnSearchTargetKey(category: SettingsCategory, q: String): String? {
     return when (category) {
         SettingsCategory.APPEARANCE -> when {
             listOf("hdr", "sdr").any { it in q } -> "appearance:hdr"
@@ -346,6 +399,15 @@ internal fun settingsSearchTargetKey(category: SettingsCategory, query: String):
         }
         else -> null
     }
+}
+
+/** Words that point a search on a host page at one of its merged pages. */
+internal fun settingsMergedSearchTerms(merged: SettingsCategory): List<String> = when (merged) {
+    SettingsCategory.CLOCK -> listOf("uhr", "zeit", "datum", "clock", "time", "date", "24h", "12h", "sekunde", "second", "netzwerksymbol", "network icon")
+    SettingsCategory.BACKGROUND -> listOf("hintergrund", "background", "lichtstimmung", "lichtschein", "backdrop", "hero", "artwork")
+    SettingsCategory.NEXT_UP -> listOf("intro", "abspann", "credits", "nächste", "naechste", "next", "folge", "episode", "überspring", "ueberspring", "skip", "autoplay")
+    SettingsCategory.VISUALIZER -> listOf("visual", "spektrum", "spectrum", "milkdrop", "projectm")
+    else -> emptyList()
 }
 
 /** Prefer Start-page tab when search mentions home widgets; otherwise submenu chips. */

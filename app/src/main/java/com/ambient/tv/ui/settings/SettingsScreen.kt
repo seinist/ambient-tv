@@ -349,7 +349,8 @@ fun SettingsScreen(
             // The shell names the open page in its head (TV) or toolbar (phone).
             // Playback pages as tabs of one page: video, audio, subtitles, skipping, live TV, photos …
             // Television lists the area's pages in the settings menu; the tab row is the phone's way to its siblings.
-            if (selectedCategory.area == SettingsArea.PLAYBACK && com.ambient.tv.ui.mobile.LocalHandheldUi.current) PlaybackPageTabs(selectedCategory)
+            if ((selectedCategory.area == SettingsArea.AV || selectedCategory.area == SettingsArea.PLAYBACK) &&
+                com.ambient.tv.ui.mobile.LocalHandheldUi.current) PlaybackPageTabs(selectedCategory)
             if (selectedCategory == SettingsCategory.RECEIVER) {
                 Text(stringResource(R.string.settings_network_receiver_save_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -400,7 +401,12 @@ fun SettingsScreen(
                    foldedSettingsSections(openSections.toSet(), { key ->
                        openSections = if (key in openSections) openSections - key else openSections + key
                    }, itemIndex, summary = { title -> playbackSectionSummary(title, uiState) }) {
-                    when (selectedCategory) {
+                   // A host page shows its merged pages below its own rows, each as a section of its own.
+                   for (shownPage in listOf(selectedCategory) + settingsMergedPages(selectedCategory).filter { rowLevel.shows(it.level) }) {
+                    if (shownPage != selectedCategory && settingsMergedOwnHeading(shownPage) == null) {
+                        item(key = settingsMergedSectionKey(shownPage)) { SettingsSubheader(stringResource(shownPage.titleRes)) }
+                    }
+                    when (shownPage) {
                         SettingsCategory.NAV_SOUNDS -> Unit // Full-page editor above.
                         SettingsCategory.WEATHER -> Unit // Full-page weather settings above.
                         SettingsCategory.KEY_BINDINGS -> {
@@ -1824,6 +1830,7 @@ fun SettingsScreen(
                             item { AboutMoonlightLogoCard() }
                         }
                     }
+                   }
                     // Rows above the chosen level: say so at the end of the page, so nothing seems missing.
                     selectedCategory.hiddenRowsLevel(rowLevel)?.let { more ->
                         item(key = "level:more-rows") {
@@ -2733,7 +2740,7 @@ private fun ImageCacheSettings() {
 private fun PlaybackPageTabs(selected: SettingsCategory) {
     val level = com.ambient.tv.ui.common.rememberSettingsLevel()
     val openPage = LocalOpenSettingsPage.current
-    val pages = SettingsCategory.entries.filter { it.area == SettingsArea.PLAYBACK && level.shows(it.level) }
+    val pages = SettingsCategory.entries.filter { it.area == selected.area && it.mergedInto() == null && level.shows(it.level) }
     if (pages.size < 2) return
     SettingsSegmentedTabs(pages.map { stringResource(it.titleRes) }, pages.indexOf(selected)) { index ->
         if (pages[index] != selected) openPage(pages[index], "")
