@@ -58,3 +58,17 @@ gepushten Tag; auch hier bestimmt allein `build.sh` die APK-Dateinamen.
 Der vollständige native Build kann lange dauern und viel Speicherplatz benötigen.
 Der Workflow hat ein Zeitlimit von sechs Stunden. Ein erfolgreicher lokaler
 Workflow-/Skripttest ersetzt keinen erfolgreichen Build auf dem GitHub-Runner.
+
+## Release-Historie und Änderungen
+
+Die öffentliche Übersicht unter [Releases](releases.html) zeigt App, Libretro-Cores
+(Standard, Optimized, Optimized Cortex-A57) und Shader-Pakete getrennt an.
+Sie liest veröffentlichte Releases direkt aus der GitHub-API, ignoriert Entwürfe
+und bietet bei API-Fehlern einen Link zur nativen Release-Seite.
+
+Neue Release-Notes werden aus dem letzten veröffentlichten Vorgänger desselben
+Kanals erzeugt, dessen Tag ein Vorfahr des tatsächlich gebauten Commits ist.
+Core- und Shader-Notizen filtern die Commit-Historie nach relevanten Pfaden.
+Ältere Releases behalten ihre Originalnotizen; die Übersicht ergänzt Links zum
+vorherigen veröffentlichten Release. Der vollständige GitHub-Vergleich bleibt
+verfügbar. Signaturen, Artefakte und Update-Kanäle ändern sich dadurch nicht.

@@ -40,6 +40,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Resolve version
         env:
@@ -161,7 +162,7 @@ jobs:
           label="${label%.apk}"
           tag="v$label"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag="$GITHUB_REF_NAME"; fi
-          args=(--draft --title "Ambient TV $label" --generate-notes)
+          args=(--draft --title "Ambient TV $label")
           if [[ "$label" == *-* ]]; then args+=(--prerelease); fi
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             args+=(--verify-tag)
@@ -173,4 +174,6 @@ jobs:
             test -s dist/moonlight-sources.tar.gz
             assets+=(dist/moonlight-sources.tar.gz)
           fi
-          gh release create "$tag" "${assets[@]}" "${args[@]}"
+          python3 scripts/release_notes.py --repo "$GITHUB_REPOSITORY" --channel app --tag "$tag" \
+            --head "$GITHUB_SHA" --summary "Ambient TV $label" --output "$RUNNER_TEMP/release-notes.md"
+          gh release create "$tag" "${assets[@]}" "${args[@]}" --notes-file "$RUNNER_TEMP/release-notes.md"
