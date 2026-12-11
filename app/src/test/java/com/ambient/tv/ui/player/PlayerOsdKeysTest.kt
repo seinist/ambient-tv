@@ -146,8 +146,9 @@ class PlayerOsdKeysTest {
         OsdContent.entries.forEach { content ->
             assertEquals(true to listOf("toggle", "osd"), press(Key.MediaPlayPause, state(content)))
             assertEquals(true to listOf("toggle", "osd"), press(Key.Spacebar, state(content)))
-            assertEquals(true to listOf("play", "osd"), press(Key.MediaPlay, state(content)))
-            assertEquals(true to listOf("pause", "osd"), press(Key.MediaPause, state(content)))
+            // Play and Pause toggle, as in Kodi.
+            assertEquals(true to listOf("toggle", "osd"), press(Key.MediaPlay, state(content)))
+            assertEquals(true to listOf("toggle", "osd"), press(Key.MediaPause, state(content)))
             assertEquals(true to listOf("stop"), press(Key.MediaStop, state(content)))
         }
     }

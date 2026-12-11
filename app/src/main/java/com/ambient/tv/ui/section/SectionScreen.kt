@@ -249,6 +249,7 @@ fun SectionScreen(
     if (onBack != null) {
         BackHandler(enabled = uiState !is SectionUiState.Loaded) { onBack() }
     }
+    val sectionOfflineSystems = remember(source) { listOf(source) }
     val sectionOfflineStatus = com.ambient.tv.ui.home.offlineSourcesStatus(
         if (uiState is SectionUiState.Loaded && contentUnconfirmed) listOf(source) else emptyList())
     Column(modifier = Modifier.fillMaxSize()) {
@@ -300,7 +301,9 @@ fun SectionScreen(
                 refreshing = refreshing,
                 contentUnconfirmed = contentUnconfirmed,
                 onRetrySource = retrySource,
-                offlineSystems = listOf(source),
+                // Same instance across recompositions: a fresh list would make the whole grid
+                // recompose whenever the screen does (strong skipping compares by identity).
+                offlineSystems = sectionOfflineSystems,
                 playbackReturnToken = playbackReturn?.revision?.takeIf { it == state.playbackReturnRevision },
                 sessionFocusForPage = viewModel::currentSessionFocus,
             )

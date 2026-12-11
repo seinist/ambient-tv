@@ -75,6 +75,13 @@ class StopCrashGuardsTest {
         assertTrue(attach.contains("if (vulkanFallbackPosted || restartStop != null || dvRetirementPending) return"))
     }
 
+    @Test fun vlcSessionDetachKeepsTheVideoTrackForTheFollowingStop() {
+        val vlc = source("ui/player/backend/VlcPlaybackView.kt")
+        val detach = vlc.substringAfter("override fun detachVideoOutput()").substringBefore("\n    }")
+        assertTrue(detach.contains("detach(it, releasing = true)"))
+        assertTrue(!detach.contains("setVideoTrackEnabled"))
+    }
+
     @Test fun vlcAudioIntentSurvivesAllOutputReplacements() {
         val vlc = source("ui/player/backend/VlcPlaybackView.kt")
         val capture = vlc.substringAfter("internal fun captureOutputRestartState()").substringBefore("var audioVisualizationEnabled")

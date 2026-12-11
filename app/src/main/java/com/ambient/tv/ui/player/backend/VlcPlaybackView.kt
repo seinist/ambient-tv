@@ -1496,7 +1496,8 @@ class VlcPlaybackController(
      * [releasing]: the player is about to be stopped. Disabling the video track first is then
      * pointless (stop tears the vout down) and harmful: libVLC removes the video ES
      * asynchronously, and on a paused player its decoder waits for pictures the paused vout
-     * never returns, so the following native stop never finishes (seen on MediaTek TVs).
+     * never returns, so the following native stop never finishes (seen on MediaTek TVs, also
+     * while playing 4K YouTube).
      */
     private fun detach(view: SurfaceView, releasing: Boolean) {
         if (pendingAttachView === view) pendingAttachView = null
@@ -1527,13 +1528,16 @@ class VlcPlaybackController(
         renderSurfaceSize = null
     }
 
+    /**
+     * The session calls this only right before [release] (stop, renderer switch, source
+     * replacement): the vout goes down with the native stop, so the video track stays enabled.
+     * Disabling it on a playing player left the following stop hanging for 15 s and quarantined
+     * VLC until restart (YouTube 4K on MediaTek, most such stops); see [detach].
+     */
     override fun detachVideoOutput() {
         pendingAttachView = null
         if (released) return
-        val view = attachedView
-        if (view != null) detach(view)
-        else if (!nativeCommandsBlocked())
-            player.setVideoTrackEnabled(false)
+        attachedView?.let { detach(it, releasing = true) }
     }
 
     /** Coalesce reopens while a native stop is outstanding; never stop twice concurrently. */

@@ -1370,7 +1370,7 @@
     <string name="player_sleep_input_hint">Any key press restarts it.</string>
     <string name="player_sleep_action_hint">Stops playback, not the TV.</string>
     <string name="settings_area_overview">Overview</string>
-    <string name="settings_area_start">Appearance</string>
+    <string name="settings_area_start">Interface</string>
     <string name="settings_area_home">Home &amp; library</string>
     <string name="settings_area_systems">Sources</string>
     <string name="settings_area_controls">Games &amp; controls</string>

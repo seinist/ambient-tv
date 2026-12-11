@@ -1,4 +1,4 @@
-"""FFmpeg follows the newest upstream release tag (nX.Y or nX.Y.Z)."""
+"""FFmpeg tracks a configured branch or the newest upstream release tag."""
 import os
 import sys
 import subprocess
@@ -22,10 +22,25 @@ class FFmpegUpdatesTest(unittest.TestCase):
         run.return_value = subprocess.CompletedProcess([], 0, stdout="\n".join(
             f"{'0' * 40}\trefs/tags/{tag}" for tag in ('n8.1', 'n9.0', 'n9.0.2', 'n9.1', 'n10.0-dev', 'n7.1.2')
         ) + "\n", stderr='')
-        self.assertEqual(updater.ffmpeg_latest(), {
+        self.assertEqual(updater.ffmpeg_latest('n9.0.2'), {
             'FFMPEG_REF': 'n9.1', 'FFMPEG_COMMIT': sha,
         })
         resolve.assert_called_once_with('FFmpeg/FFmpeg', 'n9.1')
+
+    @patch.object(updater, 'resolve_tag_commit')
+    @patch.object(updater.subprocess, 'run')
+    def test_tracks_configured_branch_head(self, run, resolve):
+        sha = 'a' * 40
+        run.return_value = subprocess.CompletedProcess([], 0, stdout=(
+            f"{sha}\trefs/heads/release/9.1\n{'b' * 40}\trefs/tags/n10.0\n"
+        ))
+        for ref in ('release/9.1', 'refs/heads/release/9.1'):
+            with self.subTest(ref=ref):
+                self.assertEqual(updater.ffmpeg_latest(ref), {
+                    'FFMPEG_REF': ref, 'FFMPEG_COMMIT': sha,
+                })
+                self.assertIn('refs/heads/release/9.1', run.call_args.args[0])
+        resolve.assert_not_called()
 
 
 class FFmpegCacheTest(unittest.TestCase):

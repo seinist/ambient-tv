@@ -675,9 +675,10 @@ open class MainActivity : ComponentActivity() {
                 KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP)) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> BackgroundPlaybackSession.userToggle()
-                    KeyEvent.KEYCODE_MEDIA_PLAY -> BackgroundPlaybackSession.userPlay()
-                    KeyEvent.KEYCODE_MEDIA_PAUSE -> BackgroundPlaybackSession.userPause()
+                    // Play and Pause both toggle, as in Kodi (play = PlayPause, pause = Pause
+                    // toggles): one key on the remote is enough whichever state playback is in.
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> BackgroundPlaybackSession.userToggle()
                     KeyEvent.KEYCODE_MEDIA_STOP -> BackgroundPlaybackSession.stop()
                 }
             }

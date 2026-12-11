@@ -1,4 +1,4 @@
-com.ambient.tv.ui.player.backend.Svp*
-com.ambient.tv.data.local.Svp*
-com.ambient.tv.data.local.SettingsPreferenceCoverageTest
-com.ambient.tv.ui.player.backend.MpvRender*
+com.ambient.tv.ui.player.backend.StopCrashGuardsTest
+com.ambient.tv.ui.player.backend.MpvDecoderOptionsTest
+com.ambient.tv.ui.player.backend.Vlc*
+com.ambient.tv.diagnostics.*
