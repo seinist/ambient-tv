@@ -1,4 +1,1 @@
-com.ambient.tv.ui.player.backend.StopCrashGuardsTest
-com.ambient.tv.ui.player.backend.MpvDecoderOptionsTest
-com.ambient.tv.ui.player.backend.Vlc*
-com.ambient.tv.diagnostics.*
+com.ambient.tv.ui.player.backend.Svp*
