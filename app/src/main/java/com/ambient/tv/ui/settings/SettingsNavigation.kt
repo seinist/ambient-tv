@@ -340,7 +340,12 @@ internal fun settingsSearchLevel(category: SettingsCategory, query: String): com
         "playback:renderer" -> com.ambient.tv.ui.common.playbackRowLevel("player")
         else -> com.ambient.tv.ui.common.SettingsLevel.SIMPLE
     }
-    return maxOf(category.level, row)
+    // A hit in a merged page needs that page's level (the visualizer section is Advanced).
+    val q = query.lowercase()
+    val merged = settingsMergedPages(category).firstOrNull { page ->
+        settingsSearchTargetKey(page, q) != null || settingsMergedSearchTerms(page).any { it in q }
+    }?.level ?: com.ambient.tv.ui.common.SettingsLevel.SIMPLE
+    return maxOf(category.level, row, merged)
 }
 
 internal fun settingsSearchTargetKey(category: SettingsCategory, query: String): String? {
