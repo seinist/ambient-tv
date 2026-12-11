@@ -1951,6 +1951,26 @@ waits. In this mode the overload window compares the longer stage, not the
 sum, with the source-second. Only with Vulkan synthesis; losing Vulkan ends
 the run with bypass 3. libambientmpv reports "mpv-svp-parallel".
 
+GPU motion search (adapter option gpumotion=1, ambient_svp_set_gpu_motion)
+-------------------------------------------------------------------------
+Experimental. The motion search of motion_search.rs runs on Vulkan instead of
+the upstream CPU analyser; only the superframe build stays on the CPU. The
+player option uses the parallel passes, not the causal wavefront of the
+benchmark entry point (one blocking GPU round trip per wave, hundreds per
+pair): per level every block is searched at once around the coarser level's
+prediction and the global vector, then refined once around the median of its
+four neighbours (its own winner stays a candidate), each pass in as few
+submissions as the memory bound allows. About ten readbacks per 1080p pair.
+Limits: 1080p, at most 60000 blocks (block 8 with 2 px overlap), 16M
+candidates; otherwise the call returns -1 and the CPU search stays. It may be
+switched on mid-stream and with the adaptive preset; it excludes parallel=1.
+A rejected search hands the run back to the CPU analyser with Vulkan synthesis
+kept; a missed deadline still retires the device as before. Quality on the
+deterministic matrix equals or beats the wavefront
+(pipelining_tests::translation_and_occlusion_quality_matrix). Speed has only
+been measured on software Vulkan; libambientmpv reports "mpv-svp-gpu-motion".
+The VLC filter takes ambientsvp-gpumotion and ambientsvp-parallel as well.
+
 Codec vectors (adapter option codecmv=1, ambient_svp_push_hints)
 ----------------------------------------------------------------
 Experimental. The app decodes H.264 up to 1080p in software (libavcodec

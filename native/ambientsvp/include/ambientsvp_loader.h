@@ -40,6 +40,8 @@ typedef struct {
     int (*pipe_peek_pts)(AmbientSvpPipe *, int64_t *);
     /* Optional parallel analysis; NULL with an older engine. */
     int (*set_parallel)(AmbientSvp *, int);
+    /* Optional GPU motion search; NULL with an older engine. */
+    int (*set_gpu_motion)(AmbientSvp *, int);
     /* Optional codec vectors; NULL with an older engine. */
     int (*push_hints)(AmbientSvp *, int64_t, const AmbientSvpMotionHint *, size_t);
     int (*pipe_push_hints)(AmbientSvpPipe *, int64_t, const AmbientSvpMotionHint *, size_t);
@@ -79,6 +81,7 @@ static inline int svp_load(SvpApi *api) {
     api->pipe_stats = dlsym(api->lib, "ambient_svp_pipe_stats");
     api->pipe_peek_pts = dlsym(api->lib, "ambient_svp_pipe_peek_pts");
     api->set_parallel = dlsym(api->lib, "ambient_svp_set_parallel");
+    api->set_gpu_motion = dlsym(api->lib, "ambient_svp_set_gpu_motion");
     api->push_hints = dlsym(api->lib, "ambient_svp_push_hints");
     api->pipe_push_hints = dlsym(api->lib, "ambient_svp_pipe_push_hints");
     api->codec_vector_pairs = dlsym(api->lib, "ambient_svp_codec_vector_pairs");

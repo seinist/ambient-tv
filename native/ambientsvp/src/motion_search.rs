@@ -1,6 +1,11 @@
 //! Experimental bounded coarse-to-fine Vulkan motion search.
 //! This is an independently orchestrated search, NOT upstream search parity.
-//! Only the explicit native benchmark/test entry point may enable it.
+//! Two orchestrations share the kernels: the causal wavefront (benchmark/test entry point;
+//! one GPU round trip per wave) and the parallel passes used by the player option
+//! "GPU motion search" ([MotionSearch::parallel]): per level every block is searched at once
+//! around the coarser level's prediction, then refined once around the median of its
+//! neighbours, with all chunks of a pass in one submission. That is a handful of round trips
+//! per pair instead of hundreds, and it allows 1080p.
 use crate::motion::{Candidate,MotionCostKernel,SuperLevel,reference_super_cost};
 use crate::motion_packet::{FinalVector,PacketLayout};
 use crate::motion_select::{Choice,ScoredCandidate,Search,SelectionKernel};
@@ -13,17 +18,38 @@ const MAX_PIXELS:u64=1280*720;
 const MAX_BLOCKS:usize=16_384;
 const MAX_TOTAL_CANDIDATES:usize=1_000_000;
 const MAX_CACHED_TEXTURE_BYTES:u64=32*1024*1024;
+// Parallel passes: 1080p (down to block 8 with 2 px overlap), bounded GPU work and memory.
+const MAX_PARALLEL_PIXELS:u64=1920*1088;
+const MAX_PARALLEL_BLOCKS:usize=60_000;
+const MAX_PARALLEL_CANDIDATES:usize=16_000_000;
+// Candidate descriptors, costs and selection buffers of one submission (~48 bytes per candidate).
+const MAX_SUBMISSION_CANDIDATES:usize=512*1024;
 
 #[derive(Clone,Copy,Debug)]
 struct Grid{w:u32,h:u32,sx:u32,sy:u32,bw:u32,bh:u32}
 impl Grid{
+    #[cfg(test)]
     fn new(w:u32,h:u32,bw:u32,bh:u32,ox:u32,oy:u32)->Option<Self>{
+        Self::bounded(w,h,bw,bh,ox,oy,MAX_BLOCKS)
+    }
+    fn bounded(w:u32,h:u32,bw:u32,bh:u32,ox:u32,oy:u32,max_blocks:usize)->Option<Self>{
         if w<bw || h<bh || ox>=bw || oy>=bh{return None;}
         let (sx,sy)=(bw-ox,bh-oy);
         if sx%2!=0 || sy%2!=0{return None;}
         let (w,h)=((w-ox)/sx,(h-oy)/sy);
-        if w==0 || h==0 || u64::from(w)*u64::from(h)>MAX_BLOCKS as u64{return None;}
+        if w==0 || h==0 || u64::from(w)*u64::from(h)>max_blocks as u64{return None;}
         Some(Self{w,h,sx,sy,bw,bh})
+    }
+    /// Non-causal refinement predictor: the per-axis median of the block and its four
+    /// neighbours from the previous pass (only vectors that pass found).
+    fn neighbour_median(self,i:usize,choices:&[Choice])->[i32;2]{
+        let x=i as u32%self.w;let y=i as u32/self.w;
+        let mut v:Vec<[i32;2]>=[Some((x,y)),x.checked_sub(1).map(|x|(x,y)),(x+1<self.w).then_some((x+1,y)),
+            y.checked_sub(1).map(|y|(x,y)),(y+1<self.h).then_some((x,y+1))].into_iter().flatten()
+            .map(|(x,y)|choices[(y*self.w+x) as usize]).filter(|c|c.winner>=0).map(|c|[c.dx,c.dy]).collect();
+        if v.is_empty(){return [0,0];}
+        let median=|axis:usize,v:&mut Vec<[i32;2]>|{v.sort_unstable_by_key(|p|p[axis]);v[v.len()/2][axis]};
+        [median(0,&mut v),median(1,&mut v)]
     }
     fn count(self)->usize{(self.w*self.h) as usize}
     fn origin(self,i:usize)->(u32,u32){(i as u32%self.w*self.sx,i as u32/self.w*self.sy)}
@@ -202,6 +228,8 @@ pub struct MotionSearch{
     candidates:Vec<ScoredCandidate>,
     searches:Vec<Search>,
     offsets:Vec<[i32;2]>,
+    /// Parallel passes instead of the causal wavefront (see the module notes).
+    pub(crate) parallel:bool,
     #[cfg(test)]
     separate_directions:bool,
     #[cfg(test)]
@@ -213,7 +241,7 @@ impl MotionSearch{
     pub fn new(device:&wgpu::Device)->Self{
         Self{metric:MotionCostKernel::new(device),selection:SelectionKernel::new(device),
             cached_index:None,cached_next:BTreeMap::new(),readback:None,
-            metrics:Vec::new(),candidates:Vec::new(),searches:Vec::new(),offsets:Vec::new(),
+            metrics:Vec::new(),candidates:Vec::new(),searches:Vec::new(),offsets:Vec::new(),parallel:false,
             #[cfg(test)] separate_directions:false,#[cfg(test)] submissions:0,#[cfg(test)] cache_hits:0}
     }
 
@@ -222,11 +250,17 @@ impl MotionSearch{
         self.cached_next.clear();
     }
 
-    pub fn supported(header:&[i32])->bool{
+    pub fn supported(header:&[i32])->bool{Self::supported_as(header,false)}
+
+    /// [Self::supported] for the parallel passes (larger sources, more blocks), including
+    /// the bound on their total candidate work.
+    pub fn supported_as(header:&[i32],parallel:bool)->bool{
+        let (max_pixels,max_blocks)=if parallel{(MAX_PARALLEL_PIXELS,MAX_PARALLEL_BLOCKS)}else{(MAX_PIXELS,MAX_BLOCKS)};
         PacketLayout::from_header(header).is_ok() && header[1]==3
-            && matches!(header[13],0|1) && u64::from(header[7] as u32)*u64::from(header[8] as u32)<=MAX_PIXELS
-            && Grid::new(header[7] as u32,header[8] as u32,header[2] as u32,header[3] as u32,
-                header[9] as u32,header[10] as u32).is_some_and(|g|g.w==header[11] as u32 && g.h==header[12] as u32)
+            && matches!(header[13],0|1) && u64::from(header[7] as u32)*u64::from(header[8] as u32)<=max_pixels
+            && Grid::bounded(header[7] as u32,header[8] as u32,header[2] as u32,header[3] as u32,
+                header[9] as u32,header[10] as u32,max_blocks).is_some_and(|g|g.w==header[11] as u32 && g.h==header[12] as u32
+                    && (!parallel || g.count()*2*PARALLEL_CANDIDATES_PER_BLOCK<=MAX_PARALLEL_CANDIDATES))
     }
 
     /// The frame pair is already prepared by the pinned SuperBuilder.
@@ -245,7 +279,7 @@ impl MotionSearch{
         self.cached_index=None;
         let mut next_cache=BTreeMap::new();
         let mut cache_bytes=0u64;
-        if !Self::supported(header){return Err("unsupported experimental search geometry".into());}
+        if !Self::supported_as(header,self.parallel){return Err("unsupported experimental search geometry".into());}
         let deadline=Instant::now()+timeout;
         let layout=PacketLayout::from_header(header)?;
         let (bw,bh,ox,oy)=(header[2] as u32,header[3] as u32,header[9] as u32,header[10] as u32);
@@ -253,7 +287,8 @@ impl MotionSearch{
         for level in 0..(builder.levels() as u32).min(MAX_LEVELS){
             let a=SuperLevel::new(builder,current,level).ok_or("invalid current super level")?;
             let b=SuperLevel::new(builder,next,level).ok_or("invalid next super level")?;
-            let Some(grid)=Grid::new(a.width,a.height,bw,bh,ox,oy)else{break;};
+            let max_blocks=if self.parallel{MAX_PARALLEL_BLOCKS}else{MAX_BLOCKS};
+            let Some(grid)=Grid::bounded(a.width,a.height,bw,bh,ox,oy,max_blocks)else{break;};
             levels.push((level,a,b,grid));
         }
         if levels.is_empty(){return Err("no supported motion levels".into());}
@@ -262,7 +297,8 @@ impl MotionSearch{
         let max_candidates=levels.iter().rev().enumerate().try_fold(0usize,|sum,(index,(_,_,_,grid))|
             sum.checked_add(grid.count().checked_mul(if index==0 {234}else{172})?))
             .ok_or("experimental motion candidate estimate overflow")?;
-        if max_candidates>MAX_TOTAL_CANDIDATES{return Err("experimental motion candidate budget".into());}
+        let budget=if self.parallel{MAX_PARALLEL_CANDIDATES}else{MAX_TOTAL_CANDIDATES};
+        if max_candidates>budget{return Err("experimental motion candidate budget".into());}
         let mut previous:[Option<LevelField>;2]=[None,None];
         let mut total=0usize;
         for (level,a,b,grid) in levels.into_iter().rev(){
@@ -297,6 +333,37 @@ impl MotionSearch{
             let searches=&mut self.searches;
             let unset=Choice{dx:0,dy:0,sad:0,cost:i32::MAX,raw_sad:-1,winner:-1};
             let mut choices:[Vec<Choice>;2]=std::array::from_fn(|_|vec![unset;count]);
+            if self.parallel{
+                let lambda=(32/(a.pel*a.pel)) as i32;
+                let finest=level==0;
+                // Pass 1: every block around the coarser level's prediction (and the global vector).
+                let jobs:Vec<Job>=(0..2*count).map(|j|{
+                    let (direction,index)=(j/count,j%count);
+                    let (x,y)=grid.origin(index);
+                    let coarse=clamp_predictor(previous[direction].as_ref().map_or([0,0],|f|f.predict(x,y,a.pel)),
+                        x,y,a.width,a.height,bw,bh,a.pel);
+                    let global=global[direction].map(|v|clamp_predictor(v,x,y,a.width,a.height,bw,bh,a.pel));
+                    let mut offsets=Vec::new();
+                    candidate_offsets(&mut offsets,coarse,global,radius,a.pel,finest);
+                    Job{direction,index,predictor:coarse,offsets}
+                }).collect();
+                let first=self.search_pass(device,queue,first_encoder.take(),&at,&bt,&a,grid,lambda,&jobs,deadline,&mut total)?;
+                for (job,c) in jobs.iter().zip(first){choices[job.direction][job.index]=c;}
+                // Pass 2: refine around the neighbours' median; the own winner stays a candidate.
+                let jobs:Vec<Job>=(0..2*count).map(|j|{
+                    let (direction,index)=(j/count,j%count);
+                    let (x,y)=grid.origin(index);
+                    let own=choices[direction][index];
+                    let median=clamp_predictor(grid.neighbour_median(index,&choices[direction]),x,y,a.width,a.height,bw,bh,a.pel);
+                    let mut offsets=vec![[0,0]];
+                    for v in std::iter::once([own.dx,own.dy]).chain((-1..=1).flat_map(|dy|(-1..=1).map(move|dx|[median[0]+dx,median[1]+dy]))){
+                        if !offsets.contains(&v){offsets.push(v);}
+                    }
+                    Job{direction,index,predictor:median,offsets}
+                }).collect();
+                let refined=self.search_pass(device,queue,None,&at,&bt,&a,grid,lambda,&jobs,deadline,&mut total)?;
+                for (job,c) in jobs.iter().zip(refined){choices[job.direction][job.index]=c;}
+            }else{
             for wave in 0..grid.w+2*(grid.h-1){
             let indices=grid.wave(wave);
             let width=indices.len();
@@ -359,6 +426,7 @@ impl MotionSearch{
                 start=end;
             }
             }
+            }
             if choices.iter().flatten().any(|c|c.winner<0){return Err("incomplete causal wavefront".into());}
             previous=choices.map(|choices|Some(LevelField{grid,choices}));
             // Source index belongs to the validated input timeline. Keep
@@ -397,19 +465,127 @@ impl MotionSearch{
     }
 }
 
-fn read_choices(device:&wgpu::Device,queue:&wgpu::Queue,mut encoder:wgpu::CommandEncoder,
+/// Upper bound of candidates per block in a parallel pass 1 (window radius 4, pel anchors,
+/// global, finest anchors) plus pass 2 (3x3 window, zero, own winner).
+const PARALLEL_CANDIDATES_PER_BLOCK:usize=(9*9+36)+11;
+
+/// One block of a parallel pass: its candidates (vectors) around a cost predictor.
+struct Job{direction:usize,index:usize,predictor:[i32;2],offsets:Vec<[i32;2]>}
+
+impl MotionSearch{
+    /// One parallel pass over independent blocks: the chunks the kernels accept go into as few
+    /// submissions as the memory bound allows, each with one readback. Returns one validated
+    /// winner per job, in job order.
+    #[allow(clippy::too_many_arguments)]
+    fn search_pass(&mut self,device:&wgpu::Device,queue:&wgpu::Queue,first_encoder:Option<wgpu::CommandEncoder>,
+                   at:&wgpu::Texture,bt:&wgpu::Texture,a:&SuperLevel<'_>,grid:Grid,lambda:i32,jobs:&[Job],
+                   deadline:Instant,total:&mut usize)->Result<Vec<Choice>,String>{
+        let limits=device.limits();
+        let chunk_limit=MAX_BATCH.min(limits.max_compute_workgroups_per_dimension as usize)
+            .min((limits.max_storage_buffer_binding_size/32) as usize);
+        let mut encoder=first_encoder;
+        let mut results=Vec::with_capacity(jobs.len());
+        // (selected buffer, searches, candidates) of the chunks in the current submission.
+        let mut pending:Vec<(wgpu::Buffer,Vec<Search>,Vec<ScoredCandidate>)>=Vec::new();
+        let mut submitted=0usize;
+        let (mut metrics,mut candidates,mut searches)=(Vec::new(),Vec::new(),Vec::new());
+        let flush_chunk=|this:&mut Self,encoder:&mut Option<wgpu::CommandEncoder>,metrics:&mut Vec<Candidate>,
+                candidates:&mut Vec<ScoredCandidate>,searches:&mut Vec<Search>,
+                pending:&mut Vec<(wgpu::Buffer,Vec<Search>,Vec<ScoredCandidate>)>|->Result<(),String>{
+            if searches.is_empty(){return Ok(());}
+            let enc=encoder.get_or_insert_with(||device.create_command_encoder(&Default::default()));
+            let costs=this.metric.encode(device,enc,at,bt,a.width,a.height,metrics)?;
+            let selected=this.selection.encode(device,enc,&costs,searches,candidates)?;
+            pending.push((selected,std::mem::take(searches),std::mem::take(candidates)));
+            metrics.clear();
+            Ok(())
+        };
+        let read=|this:&mut Self,encoder:&mut Option<wgpu::CommandEncoder>,
+                pending:&mut Vec<(wgpu::Buffer,Vec<Search>,Vec<ScoredCandidate>)>,results:&mut Vec<Choice>|->Result<(),String>{
+            if pending.is_empty(){return Ok(());}
+            let enc=encoder.take().unwrap_or_else(||device.create_command_encoder(&Default::default()));
+            let buffers:Vec<&wgpu::Buffer>=pending.iter().map(|(b,_,_)|b).collect();
+            let batch=read_choice_buffers(device,queue,enc,&buffers,deadline,&mut this.readback)?;
+            #[cfg(test)] {this.submissions+=1;}
+            let mut batch=batch.into_iter();
+            for (_,searches,candidates) in pending.drain(..){
+                for s in &searches{
+                    let c=batch.next().ok_or("missing GPU motion winner")?;
+                    if c.winner<s.start as i32 || c.winner>=(s.start+s.count) as i32
+                        || c.sad<0 || c.sad>3*(grid.bw*grid.bh*255) as i32{return Err("invalid GPU motion winner".into());}
+                    let selected=candidates[c.winner as usize];
+                    if c.dx!=selected.dx || c.dy!=selected.dy || c.raw_sad != -1{return Err("invalid GPU motion winner".into());}
+                    results.push(c);
+                }
+            }
+            Ok(())
+        };
+        for job in jobs{
+            let (x,y)=grid.origin(job.index);
+            let from=candidates.len() as u32;
+            let before=metrics.len();
+            for &[dx,dy] in &job.offsets{
+                let c=Candidate{x,y,dx,dy,width:grid.bw,height:grid.bh,reverse:job.direction==0,satd:false};
+                if !c.valid(a.width,a.height,a.pel){continue;}
+                let index=metrics.len() as u32;
+                metrics.push(c);
+                candidates.push(ScoredCandidate{dx,dy,metric:index,raw:index});
+            }
+            let n=metrics.len()-before;
+            if n==0{return Err("empty motion block".into());}
+            if metrics.len()>chunk_limit{
+                // This job does not fit: move it into the next chunk.
+                let moved_metrics:Vec<Candidate>=metrics.drain(before..).collect();
+                candidates.truncate(from as usize);
+                flush_chunk(self,&mut encoder,&mut metrics,&mut candidates,&mut searches,&mut pending)?;
+                if submitted>=MAX_SUBMISSION_CANDIDATES{
+                    read(self,&mut encoder,&mut pending,&mut results)?;
+                    submitted=0;
+                }
+                for c in moved_metrics{
+                    let index=metrics.len() as u32;
+                    candidates.push(ScoredCandidate{dx:c.dx,dy:c.dy,metric:index,raw:index});
+                    metrics.push(c);
+                }
+            }
+            let start=(metrics.len()-n) as u32;
+            searches.push(Search{start,count:n as u32,predictor:job.predictor,lambda,pnew:0,chroma:true,sad_gate:false,
+                initial:Choice{dx:0,dy:0,sad:0,cost:i32::MAX,raw_sad:-1,winner:-1}});
+            *total=total.checked_add(n).filter(|&t|t<=MAX_PARALLEL_CANDIDATES.saturating_mul(2))
+                .ok_or("experimental motion candidate budget")?;
+            submitted+=n;
+        }
+        flush_chunk(self,&mut encoder,&mut metrics,&mut candidates,&mut searches,&mut pending)?;
+        read(self,&mut encoder,&mut pending,&mut results)?;
+        if results.len()!=jobs.len(){return Err("incomplete parallel motion pass".into());}
+        Ok(results)
+    }
+}
+
+fn read_choices(device:&wgpu::Device,queue:&wgpu::Queue,encoder:wgpu::CommandEncoder,
                 output:&wgpu::Buffer,deadline:Instant,slot:&mut Option<wgpu::Buffer>)->Result<Vec<Choice>,String>{
+    read_choice_buffers(device,queue,encoder,&[output],deadline,slot)
+}
+
+/// Copies the winner buffers back-to-back into one readback buffer: one submission, one map.
+fn read_choice_buffers(device:&wgpu::Device,queue:&wgpu::Queue,mut encoder:wgpu::CommandEncoder,
+                outputs:&[&wgpu::Buffer],deadline:Instant,slot:&mut Option<wgpu::Buffer>)->Result<Vec<Choice>,String>{
     if Instant::now()>=deadline{return Err("experimental motion deadline".into());}
+    let size:u64=outputs.iter().map(|b|b.size()).sum();
     // Retain one unmapped buffer across batches. On timeout/map error
     // ownership stays local so a possibly busy buffer is never reused.
-    let readback=slot.take().filter(|b|b.size()>=output.size()).unwrap_or_else(||device.create_buffer(&wgpu::BufferDescriptor{
-        label:Some("SVP motion winners readback"),size:output.size(),
+    let readback=slot.take().filter(|b|b.size()>=size).unwrap_or_else(||device.create_buffer(&wgpu::BufferDescriptor{
+        label:Some("SVP motion winners readback"),size,
         usage:wgpu::BufferUsages::COPY_DST|wgpu::BufferUsages::MAP_READ,mapped_at_creation:false,
     }));
-    encoder.copy_buffer_to_buffer(output,0,&readback,0,output.size());
+    let mut offset=0;
+    for output in outputs{
+        encoder.copy_buffer_to_buffer(output,0,&readback,offset,output.size());
+        offset+=output.size();
+    }
     queue.submit([encoder.finish()]);
     let (tx,rx)=std::sync::mpsc::sync_channel(1);
-    readback.slice(..output.size()).map_async(wgpu::MapMode::Read,move|r|{let _=tx.send(r);});
+    readback.slice(..size).map_async(wgpu::MapMode::Read,move|r|{let _=tx.send(r);});
     loop{
         device.poll(wgpu::Maintain::Poll);
         match rx.try_recv(){
@@ -419,7 +595,7 @@ fn read_choices(device:&wgpu::Device,queue:&wgpu::Queue,mut encoder:wgpu::Comman
             Err(_)=>std::thread::sleep(Duration::from_micros(200)),
         }
     }
-    let bytes=readback.slice(..output.size()).get_mapped_range();
+    let bytes=readback.slice(..size).get_mapped_range();
     let result=bytes.chunks_exact(32).map(|raw|{
         let word=|i:usize|i32::from_le_bytes(raw[i*4..i*4+4].try_into().unwrap());
         Choice{dx:word(0),dy:word(1),sad:word(2),cost:word(3),raw_sad:word(4),winner:word(5)}
@@ -587,6 +763,86 @@ mod tests{
             let layout=PacketLayout::from_header(&header).unwrap();
             assert_eq!(packet.len(),72+layout.count()*16);
             assert!(search.analyse(&device,&queue,&builder,&asf,&bsf,&header,Duration::ZERO,None).is_err());
+        }
+        assert!(pollster::block_on(device.pop_error_scope()).is_none());
+    }
+
+    #[test]
+    fn parallel_passes_admit_1080p_within_their_bounds(){
+        let header=|w:i32,h:i32,b:i32,o:i32|{
+            let step=b-o;
+            [0xa0,3,b,b,2,1,0,w,h,o,o,(w-o)/step,(h-o)/step,0,1,0]
+        };
+        // Wavefront: at most 720p. Parallel passes: 1080p with block 16, and block 8 up to 2 px overlap.
+        assert!(!MotionSearch::supported(&header(1920,1080,16,0)));
+        assert!(MotionSearch::supported_as(&header(1920,1080,16,0),true));
+        assert!(MotionSearch::supported_as(&header(1920,1080,16,8),true));
+        assert!(MotionSearch::supported_as(&header(1920,1080,8,0),true));
+        assert!(MotionSearch::supported_as(&header(1920,1080,8,2),true));
+        assert!(!MotionSearch::supported_as(&header(1920,1080,8,4),true));
+        assert!(!MotionSearch::supported_as(&header(3840,2160,16,0),true));
+        assert!(MotionSearch::supported_as(&header(1280,720,16,0),false));
+        // Median of the block and its four neighbours, per axis; unset neighbours are ignored.
+        let g=Grid::new(48,48,16,16,0,0).unwrap();
+        let c=|dx,dy|Choice{dx,dy,sad:0,cost:0,raw_sad:-1,winner:0};
+        let unset=Choice{winner:-1,..c(99,99)};
+        let mut choices=vec![c(0,0);9];
+        choices[4]=c(9,9);choices[1]=c(2,1);choices[3]=c(2,1);choices[5]=c(2,3);choices[7]=unset;
+        assert_eq!(g.neighbour_median(4,&choices),[2,3]);
+        assert_eq!(g.neighbour_median(0,&choices),[2,1]);
+    }
+
+    #[test]
+    #[ignore="requires Vulkan, including software Vulkan"]
+    fn parallel_passes_produce_complete_fields_with_few_readbacks(){
+        let instance=wgpu::Instance::new(&wgpu::InstanceDescriptor{backends:wgpu::Backends::VULKAN,..Default::default()});
+        let adapter=pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+        let (device,queue)=pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor{
+            label:Some("SVP parallel search regression"),required_features:wgpu::Features::empty(),
+            required_limits:wgpu::Limits::default().using_resolution(adapter.limits()),
+            memory_hints:wgpu::MemoryHints::MemoryUsage,
+        },None)).unwrap();
+        device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let mut search=MotionSearch::new(&device);
+        for (w,h,block,pel) in [(192usize,128usize,16,2),(1920,1080,16,2),(1920,1080,8,1)]{
+            let builder=SuperBuilder::new(w as i32,h as i32,pel).unwrap();
+            let analyser=Analyser::new(&builder,block,block,2,3).unwrap();
+            let header=analyser.vector_header();
+            assert!(MotionSearch::supported_as(&header,true),"{w}x{h} block {block}");
+            let make=|shift:usize|{
+                let mut raw=vec![128;builder.source_len()];
+                for y in 0..h{for x in 0..w{
+                    let xx=(x+shift)%w;
+                    raw[y*w+x]=((xx*17+y*31+xx*y*3)%256) as u8;
+                }}
+                raw
+            };
+            let asf=builder.build(&make(0)).unwrap();
+            let bsf=builder.build(&make(4)).unwrap();
+            search.parallel=true;
+            let start=search.submissions;
+            let begun=Instant::now();
+            let packet=search.analyse(&device,&queue,&builder,&asf,&bsf,&header,Duration::from_secs(120),None).unwrap();
+            let readbacks=search.submissions-start;
+            println!("parallel passes {w}x{h} block={block} pel={pel}: readbacks={readbacks} time={:?}",begun.elapsed());
+            let bytes:Vec<u8>=header.iter().flat_map(|x|x.to_le_bytes()).collect();
+            let VectorRecord::Ready(data)=metadata::vector_data(&bytes)else{panic!("header");};
+            let decoded=metadata::decode_vectors(&packet,3,data.grid,3).unwrap();
+            let current=decoded.current.unwrap();
+            assert_eq!(current.len(),(data.grid.width*data.grid.height) as usize);
+            // A 4 px pan: the dominant vector is found (pel units, either sign per direction).
+            let found=current.iter().filter(|v|i32::from(v.dx.abs())==4*pel && v.dy==0).count();
+            assert!(found*2>current.len(),"{w}x{h}: pan found in {found} of {}",current.len());
+            if w==192{
+                search.parallel=false;
+                let start=search.submissions;
+                search.analyse(&device,&queue,&builder,&asf,&bsf,&header,Duration::from_secs(120),None).unwrap();
+                let wavefront=search.submissions-start;
+                assert!(readbacks*4<wavefront,"parallel {readbacks} vs wavefront {wavefront} readbacks");
+            }else{
+                // Two passes per level, a few submissions each at most.
+                assert!(readbacks<=40,"{readbacks} readbacks");
+            }
         }
         assert!(pollster::block_on(device.pop_error_scope()).is_none());
     }

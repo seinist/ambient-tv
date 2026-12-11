@@ -30,7 +30,7 @@
 #define SVP_MPV_RESIDENT 0
 #endif
 
-struct opts { double fps, source; int preset, backend, threads, artifacts, scene, algo, block, overlap, pel, search, hwresident; int hdr_pass, seamless, parallel, codecmv; char *hdr_plan,*hdr_cache,*hdr_key; };
+struct opts { double fps, source; int preset, backend, threads, artifacts, scene, algo, block, overlap, pel, search, hwresident; int hdr_pass, seamless, parallel, codecmv, gpumotion; char *hdr_plan,*hdr_cache,*hdr_key; };
 struct priv {
     struct opts *opts; SvpApi api; AmbientSvp *engine;
     /* seamless=2: the engine runs on its own thread behind this pipeline (then engine is NULL). */
@@ -96,6 +96,9 @@ const int ambient_mpv_svp_seamless = 2;
 /* Marker: this filter understands parallel=1 (libambientmpv reports "mpv-svp-parallel"). */
 __attribute__((visibility("default"))) extern const int ambient_mpv_svp_parallel;
 const int ambient_mpv_svp_parallel = 1;
+/* Marker: this filter understands gpumotion=1 (libambientmpv reports "mpv-svp-gpu-motion"). */
+__attribute__((visibility("default"))) extern const int ambient_mpv_svp_gpu_motion;
+const int ambient_mpv_svp_gpu_motion = 1;
 /* Marker: this filter understands codecmv=1 (libambientmpv reports "mpv-svp-codec-vectors"). */
 __attribute__((visibility("default"))) extern const int ambient_mpv_svp_codecmv;
 const int ambient_mpv_svp_codecmv = 1;
@@ -884,6 +887,10 @@ static void process(struct mp_filter *f) {
         }
         p->passthrough = PASS_NONE;
         MP_INFO(f, "Open-SVPFlow %dx%d %.6f -> %.6f\n", img->w, img->h, p->opts->source, p->opts->fps);
+        // gpumotion=1: the motion search runs on the GPU (it then excludes parallel=1).
+        if (p->opts->gpumotion && p->api.set_gpu_motion)
+            MP_INFO(f, p->api.set_gpu_motion(p->engine, 1) == 0 ? "SVP GPU motion search on\n"
+                : "SVP GPU motion search not possible here; CPU search\n");
         // parallel=1: the motion search runs on its own thread, one pair ahead of synthesis.
         if (p->opts->parallel && p->api.set_parallel)
             MP_INFO(f, p->api.set_parallel(p->engine, 1) == 0 ? "SVP parallel analysis on\n"
@@ -1027,6 +1034,7 @@ static const m_option_t options[] = {
     {"hdr-pass", OPT_INT(hdr_pass), M_RANGE(0, 2)},
     {"seamless", OPT_INT(seamless), M_RANGE(0, 3)},
     {"parallel", OPT_INT(parallel), M_RANGE(0, 1)},
+    {"gpumotion", OPT_INT(gpumotion), M_RANGE(0, 1)},
     {"codecmv", OPT_INT(codecmv), M_RANGE(0, 1)},
     {"hdr-plan", OPT_STRING(hdr_plan)}, {"hdr-cache", OPT_STRING(hdr_cache)}, {"hdr-key", OPT_STRING(hdr_key)},
     {0}

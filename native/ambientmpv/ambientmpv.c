@@ -238,6 +238,10 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env
     if (!parallel) parallel = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_parallel");
     if (parallel && *parallel == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_set_parallel"))
         strncat(features, "mpv-svp-parallel,", sizeof(features) - strlen(features) - 1);
+    const int *gpumotion = mpv ? dlsym(mpv, "ambient_mpv_svp_gpu_motion") : NULL;
+    if (!gpumotion) gpumotion = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_gpu_motion");
+    if (gpumotion && *gpumotion == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_set_gpu_motion"))
+        strncat(features, "mpv-svp-gpu-motion,", sizeof(features) - strlen(features) - 1);
     const int *codecmv = mpv ? dlsym(mpv, "ambient_mpv_svp_codecmv") : NULL;
     if (!codecmv) codecmv = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_codecmv");
     if (codecmv && *codecmv == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_push_hints") &&

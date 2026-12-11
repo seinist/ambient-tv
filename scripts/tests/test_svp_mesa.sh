@@ -43,6 +43,8 @@ case "$group" in
       'pipelining_tests::parallel_analysis_matches_serial_output_across_seek_and_eof'
       'pipelining_tests::parallel_analysis_refuses_cpu_synthesis'
       'pipelining_tests::codec_vectors_drive_serial_and_parallel_engines'
+      'pipelining_tests::gpu_motion_starts_mid_stream_and_accepts_the_adaptive_preset'
+      'motion_search::tests::parallel_passes_produce_complete_fields_with_few_readbacks'
     ) ;;
   uploads)
     tests=(
