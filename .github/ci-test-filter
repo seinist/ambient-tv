@@ -1,1 +1,4 @@
+com.ambient.tv.ui.player.backend.MpvSvp*
 com.ambient.tv.ui.player.backend.Svp*
+com.ambient.tv.ui.player.backend.Mpv*Overload*
+com.ambient.tv.data.local.*
