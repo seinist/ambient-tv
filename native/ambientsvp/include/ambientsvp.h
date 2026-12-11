@@ -113,6 +113,9 @@ int ambient_svp_pipe_reset(AmbientSvpPipe *);
 int ambient_svp_pipe_stats(const AmbientSvpPipe *, AmbientSvpStats *stats, int *settled);
 /* Explicit runtime protection (thermal pressure / player dropped frames). */
 void ambient_svp_bypass(AmbientSvp *svp, uint32_t reason);
+/* Optional: motion search on its own thread, one pair ahead of the Vulkan synthesis.
+ * 0 on, -1 not possible for this engine (it keeps running synchronously). */
+int ambient_svp_set_parallel(AmbientSvp *svp, int enabled);
 uint32_t ambient_svp_abi(void);
 int ambient_svp_enabled(void);
 void ambient_svp_set_enabled(int enabled);

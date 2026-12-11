@@ -2719,7 +2719,8 @@ internal class MpvPlaybackEngine(
             svpWaitingForDisplayRate = mode != "off" &&
                 (svpDecision(pipelineFps(), display, tuning, size?.first, size?.second) as? SvpDecision.Skip)?.reason == SvpInactiveReason.NOT_NEEDED
             return mpvSvpFilter(mode, pipelineFps(), display, tuning, size?.first, size?.second,
-                hardwareResident = resident, seamless = svpSeamless(tuning))?.let { hdrSceneFilter(it) }
+                hardwareResident = resident, seamless = svpSeamless(tuning),
+                parallel = tuning.parallel && MpvNativeFeatures.SVP_PARALLEL in MpvNativeFeatures.current)?.let { hdrSceneFilter(it) }
         }
         return null
     }

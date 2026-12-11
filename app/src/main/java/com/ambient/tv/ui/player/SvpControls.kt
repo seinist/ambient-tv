@@ -194,6 +194,8 @@ internal fun SvpMainPage(
     seamlessWarmAvailable: Boolean = false,
     /** MPV: "SVP priority" skips the picture extras while SVP runs ([SvpOptions.priority]). */
     priorityAvailable: Boolean = false,
+    /** MPV with a native filter that knows parallel computing ([SvpOptions.parallel]). */
+    parallelAvailable: Boolean = false,
     onOpenAdvanced: () -> Unit,
 ) {
     if (unavailable == SvpInactiveReason.ENGINE) {
@@ -251,6 +253,14 @@ internal fun SvpMainPage(
                 "on" to stringResource(R.string.svp_priority_on),
             ), stringResource(if (o.priority) R.string.svp_priority_on_hint else R.string.svp_priority_off_hint)) {
                 change(mode, o.copy(priority = it == "on"))
+            }
+        }
+        if (parallelAvailable) {
+            ImageChoice(R.string.svp_parallel, if (o.parallel) "on" else "off", listOf(
+                "off" to stringResource(R.string.player_off),
+                "on" to stringResource(R.string.svp_parallel_on),
+            ), stringResource(if (o.parallel) R.string.svp_parallel_on_hint else R.string.svp_parallel_off_hint)) {
+                change(mode, o.copy(parallel = it == "on"))
             }
         }
         SvpChoice(R.string.svp_target, o.rateDivisor, listOf(

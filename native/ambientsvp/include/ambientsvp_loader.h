@@ -38,6 +38,8 @@ typedef struct {
     int (*pipe_stats)(const AmbientSvpPipe *, AmbientSvpStats *, int *);
     /* Optional (seamless=3 warm-up); NULL with an older engine. */
     int (*pipe_peek_pts)(AmbientSvpPipe *, int64_t *);
+    /* Optional parallel analysis; NULL with an older engine. */
+    int (*set_parallel)(AmbientSvp *, int);
 } SvpApi;
 static inline int svp_load(SvpApi *api) {
     int flags = RTLD_NOW | RTLD_LOCAL;
@@ -72,6 +74,7 @@ static inline int svp_load(SvpApi *api) {
     api->pipe_reset = dlsym(api->lib, "ambient_svp_pipe_reset");
     api->pipe_stats = dlsym(api->lib, "ambient_svp_pipe_stats");
     api->pipe_peek_pts = dlsym(api->lib, "ambient_svp_pipe_peek_pts");
+    api->set_parallel = dlsym(api->lib, "ambient_svp_set_parallel");
     if (!api->pipe_destroy || !api->pipe_room || !api->pipe_push_fill || !api->pipe_peek ||
         !api->pipe_take || !api->pipe_drain || !api->pipe_reset || !api->pipe_stats)
         api->pipe_wrap = NULL;

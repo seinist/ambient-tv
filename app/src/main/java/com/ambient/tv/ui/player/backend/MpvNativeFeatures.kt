@@ -26,6 +26,8 @@ internal object MpvNativeFeatures {
     const val SVP_SEAMLESS = "mpv-svp-seamless"
     /** vf_ambientsvp also accepts `seamless=3`: originals play while SVP warms up behind them. */
     const val SVP_SEAMLESS_WARM = "mpv-svp-seamless-warm"
+    /** vf_ambientsvp accepts `parallel=1`: the motion search runs one pair ahead on its own thread. */
+    const val SVP_PARALLEL = "mpv-svp-parallel"
     const val DOVI_RESIDENT = "mpv-dovi-resident"
     const val DOVI_FEL_RESIDENT = "mpv-dovi-fel-resident"
     const val DOVI_AV1_RESIDENT = "mpv-dovi-av1-resident"

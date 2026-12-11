@@ -424,6 +424,8 @@ private fun MpvVideoGroups(
             seamlessWarmAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_SEAMLESS_WARM in
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             priorityAvailable = true,
+            parallelAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_PARALLEL in
+                com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             onOpenAdvanced = onOpenSvpAdvanced)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }

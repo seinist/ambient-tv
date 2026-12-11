@@ -87,4 +87,8 @@
     <string name="svp_priority_on">Bildextras aus</string>
     <string name="svp_priority_on_hint">Solange SVP läuft, entfallen Schärfen, Deband, Entrauschen, Deblock und aufwendige Skalierer, damit die Grafikeinheit Platz für die Zwischenbilder hat. Deine Einstellungen bleiben und gelten ohne SVP wieder.</string>
     <string name="svp_priority_off_hint">Bildextras laufen neben SVP und teilen sich mit ihm die Grafikeinheit.</string>
+    <string name="svp_parallel">Paralleles Rechnen</string>
+    <string name="svp_parallel_on">CPU und GPU gleichzeitig</string>
+    <string name="svp_parallel_on_hint">Die Bewegungssuche fürs nächste Bildpaar läuft auf der CPU, während die Grafikeinheit die aktuellen Zwischenbilder berechnet. Schneller, wenn beide ausgelastet sind; ein Bild mehr Verzögerung.</string>
+    <string name="svp_parallel_off_hint">CPU-Suche und GPU-Berechnung wechseln sich ab.</string>
 </resources>

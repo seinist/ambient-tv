@@ -166,6 +166,12 @@ data class SvpOptions(
      * apply again without SVP.
      */
     val priority: Boolean = false,
+    /**
+     * Parallel computing (MPV): the CPU motion search for the next source pair runs on its own
+     * thread while the GPU renders the current in-between pictures, instead of one after the
+     * other. A frame then costs about the longer of the two. Needs the native option.
+     */
+    val parallel: Boolean = false,
     /** Linked own SVP profile ([SvpProfile.id]); null when the values are not from a profile. */
     val profileId: String? = null,
 ) {

@@ -40,6 +40,8 @@ case "$group" in
       'pipelining_tests::compact_motion_fields_match_float_fields'
       'pipelining_tests::complete_output_overwrite_matches_clear_on_unaligned_planes'
       'pipelining_tests::hd_synthesis_preserves_both_chroma_halves_across_reuse'
+      'pipelining_tests::parallel_analysis_matches_serial_output_across_seek_and_eof'
+      'pipelining_tests::parallel_analysis_refuses_cpu_synthesis'
     ) ;;
   uploads)
     tests=(

@@ -28,7 +28,7 @@
 #define SVP_MPV_RESIDENT 0
 #endif
 
-struct opts { double fps, source; int preset, backend, threads, artifacts, scene, algo, block, overlap, pel, search, hwresident; int hdr_pass, seamless; char *hdr_plan,*hdr_cache,*hdr_key; };
+struct opts { double fps, source; int preset, backend, threads, artifacts, scene, algo, block, overlap, pel, search, hwresident; int hdr_pass, seamless, parallel; char *hdr_plan,*hdr_cache,*hdr_key; };
 struct priv {
     struct opts *opts; SvpApi api; AmbientSvp *engine;
     /* seamless=2: the engine runs on its own thread behind this pipeline (then engine is NULL). */
@@ -91,6 +91,9 @@ int mpv_ambient_svp_abi(void) { return AMBIENTSVP_ABI; }
 __attribute__((visibility("default"))) extern const int ambient_mpv_svp_seamless;
 /* 2: also seamless=3 (warm up in the background behind originals). */
 const int ambient_mpv_svp_seamless = 2;
+/* Marker: this filter understands parallel=1 (libambientmpv reports "mpv-svp-parallel"). */
+__attribute__((visibility("default"))) extern const int ambient_mpv_svp_parallel;
+const int ambient_mpv_svp_parallel = 1;
 
 /*
  * seamless=1 hides the engine start instead of presenting originals next to it. While the
@@ -853,6 +856,10 @@ static void process(struct mp_filter *f) {
         }
         p->passthrough = PASS_NONE;
         MP_INFO(f, "Open-SVPFlow %dx%d %.6f -> %.6f\n", img->w, img->h, p->opts->source, p->opts->fps);
+        // parallel=1: the motion search runs on its own thread, one pair ahead of synthesis.
+        if (p->opts->parallel && p->api.set_parallel)
+            MP_INFO(f, p->api.set_parallel(p->engine, 1) == 0 ? "SVP parallel analysis on\n"
+                : "SVP parallel analysis not possible here; synchronous\n");
         if ((p->opts->seamless == 2 || p->opts->seamless == 3) && !p->opts->hwresident && p->api.pipe_wrap) {
             p->pipe = p->api.pipe_wrap(&p->engine, svp_pipe_wake, f);
             if (p->pipe) {
@@ -987,6 +994,7 @@ static const m_option_t options[] = {
     {"hwresident", OPT_INT(hwresident), M_RANGE(0, 1)},
     {"hdr-pass", OPT_INT(hdr_pass), M_RANGE(0, 2)},
     {"seamless", OPT_INT(seamless), M_RANGE(0, 3)},
+    {"parallel", OPT_INT(parallel), M_RANGE(0, 1)},
     {"hdr-plan", OPT_STRING(hdr_plan)}, {"hdr-cache", OPT_STRING(hdr_cache)}, {"hdr-key", OPT_STRING(hdr_key)},
     {0}
 };

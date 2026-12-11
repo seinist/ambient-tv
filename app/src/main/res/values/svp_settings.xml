@@ -87,4 +87,8 @@
     <string name="svp_priority_on">Picture extras off</string>
     <string name="svp_priority_on_hint">While SVP runs, sharpening, deband, denoise, deblock and expensive scalers are skipped so the GPU has room for the interpolation. Your settings stay and apply again without SVP.</string>
     <string name="svp_priority_off_hint">Picture extras run alongside SVP and share the GPU with it.</string>
+    <string name="svp_parallel">Parallel computing</string>
+    <string name="svp_parallel_on">CPU and GPU at once</string>
+    <string name="svp_parallel_on_hint">The motion search for the next picture pair runs on the CPU while the GPU renders the current in-between pictures. Faster on devices where both are busy; one picture more delay.</string>
+    <string name="svp_parallel_off_hint">CPU search and GPU rendering take turns.</string>
 </resources>

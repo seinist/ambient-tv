@@ -100,6 +100,9 @@ class SvpRuntimePolicyTest {
         val standard = mpvSvpFilter("light", 24.0, 60.0, resident)!!
         assertFalse(standard.contains("hwresident"))
         assertTrue(mpvSvpFilter("light", 24.0, 60.0, resident, 1920, 1080, hardwareResident = true)!!.endsWith(":hwresident=1"))
+        // Parallel computing: an extra adapter option after the start level.
+        assertTrue(mpvSvpFilter("light", 24.0, 60.0, resident, seamless = 3, parallel = true)!!.endsWith(":seamless=3:parallel=1"))
+        assertFalse(":parallel=" in mpvSvpFilter("light", 24.0, 60.0, resident)!!)
         assertFalse(mpvSvpFilter("light", 24.0, 60.0, resident.copy(backend = 1), hardwareResident = true)!!.contains("hwresident"))
     }
 

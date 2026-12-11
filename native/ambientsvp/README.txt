@@ -1936,3 +1936,17 @@ switches anyway. The same after every seek. Metadata: warming, warm-ms and
 warm-end (1 settled, 2 bound reached, 0 ended by the stream). The resident
 Vulkan path has no warm-up and holds like 2. libambientmpv reports
 "mpv-svp-seamless-warm" when the filter knows 3 (ambient_mpv_svp_seamless 2).
+
+Parallel analysis (adapter option parallel=1, ambient_svp_set_parallel)
+----------------------------------------------------------------------
+The synchronous engine searches the motion of a source pair on the CPU and
+then synthesizes the pictures between pairs on Vulkan, one after the other on
+the caller's thread. With parallel=1 the search runs on its own thread
+("svp-analysis", using the engine's worker pool) one pair ahead: while the
+caller renders the pictures of pair n on the GPU, pair n+1 is analysed. Output
+is identical to the synchronous engine (pipelining_tests::parallel_analysis_*).
+receive() returns no picture while the search for a needed pair is one pair
+behind, so the caller pushes the next picture first; two behind or at EOF it
+waits. In this mode the overload window compares the longer stage, not the
+sum, with the source-second. Only with Vulkan synthesis; losing Vulkan ends
+the run with bypass 3. libambientmpv reports "mpv-svp-parallel".

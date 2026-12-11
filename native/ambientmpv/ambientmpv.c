@@ -234,6 +234,10 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env
     if (!seamless) seamless = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_seamless");
     if (seamless && *seamless >= 1) strncat(features, "mpv-svp-seamless,", sizeof(features) - strlen(features) - 1);
     if (seamless && *seamless >= 2) strncat(features, "mpv-svp-seamless-warm,", sizeof(features) - strlen(features) - 1);
+    const int *parallel = mpv ? dlsym(mpv, "ambient_mpv_svp_parallel") : NULL;
+    if (!parallel) parallel = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_parallel");
+    if (parallel && *parallel == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_set_parallel"))
+        strncat(features, "mpv-svp-parallel,", sizeof(features) - strlen(features) - 1);
     const int *half = mpv ? dlsym(mpv, "ambient_mpv_svp_half_resident") : NULL;
     if (!half) half = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_half_resident");
     if (half && *half == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_half_output"))

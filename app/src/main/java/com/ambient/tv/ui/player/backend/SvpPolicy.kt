@@ -124,12 +124,15 @@ internal fun mpvSvpFilter(
     hardwareResident: Boolean = false,
     /** [SvpOptions.seamless] as the native filter may apply it now (see [svpSeamlessLevel]). */
     seamless: Int = 0,
+    /** [SvpOptions.parallel] where the native filter knows it. */
+    parallel: Boolean = false,
 ): String? {
     if (mode !in setOf("auto", "light", "balanced", "quality", "adaptive")) return null
     val run = svpDecision(sourceFps, displayFps, options, width, height) as? SvpDecision.Run ?: return null
     return "ambientsvp=source=${run.source}:fps=${run.target}:preset=${svpPreset(mode)}:${svpNativeOptions(options, ":")}" +
         (if (hardwareResident && svpResidentRequested(options, width, height)) ":hwresident=1" else "") +
-        if (seamless in 1..3) ":seamless=$seamless" else ""
+        (if (seamless in 1..3) ":seamless=$seamless" else "") +
+        if (parallel) ":parallel=1" else ""
 }
 
 /**
@@ -213,7 +216,7 @@ internal fun svpProbeOptions(options: SvpOptions): SvpOptions = SvpOptions(
     rateDivisor = options.rateDivisor, backend = options.backend, threads = options.threads,
     maxHeight = options.maxHeight, filmOnly = options.filmOnly, hardwareResident = options.hardwareResident,
     copyBackChosen = options.copyBackChosen, hdrTwoPass = options.hdrTwoPass,
-    seamless = options.seamless, priority = options.priority,
+    seamless = options.seamless, priority = options.priority, parallel = options.parallel,
 ).normalized()
 
 /**
