@@ -76,5 +76,8 @@
     <string name="performance_svp_starting">starting</string>
     <string name="performance_svp_overload">overloaded</string>
     <string name="performance_svp_inactive">inactive</string>
+    <string name="performance_svp_search">Search</string>
+    <string name="performance_svp_too_heavy">profile too heavy</string>
+    <string name="performance_svp_simplified">profile simplified</string>
     <string name="performance_media_render_gpu">GPU per frame</string>
 </resources>

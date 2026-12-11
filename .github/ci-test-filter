@@ -1,0 +1,5 @@
+com.ambient.tv.ui.player.backend.MpvVoPassSummaryTest
+com.ambient.tv.ui.player.backend.Svp*
+com.ambient.tv.ui.player.backend.MpvSvp*
+com.ambient.tv.ui.performance.*
+com.ambient.tv.notifications.*

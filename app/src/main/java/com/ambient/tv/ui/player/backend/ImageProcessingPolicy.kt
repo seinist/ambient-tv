@@ -227,6 +227,9 @@ internal fun mpvRenderWarmupSeconds(fastSample: Boolean): Int = if (fastSample) 
  */
 internal const val MPV_SVP_WARMUP_SECONDS = 4
 
+/** After the automatic profile fallback, a native overload counts again only after this (ms). */
+internal const val MPV_SVP_AUTO_LIGHT_GRACE_MS = 10_000L
+
 /**
  * Longest playback time the render watchdog waits for plex-svp to report "settled" after a start
  * or seek. Until then start-up stutter is not counted; an engine that never settles (older
