@@ -46,14 +46,18 @@ import kotlinx.coroutines.sync.Semaphore
  * without this, a card that slides in waits for scrolling to settle and then fades its picture in
  * (see [ArtworkImage]'s staggered admission), which is visible on every move.
  *
- * It runs during movement too, without taking frames from the UI:
+ * It starts only once navigation has settled: while a row or the column of rows scrolls, and for
+ * a short quiet window after the last move, nothing is requested. Loading during movement made
+ * browsing stutter, most where several rows are on screen (each vertical move queued a whole
+ * row of cards, each horizontal one four more): decoded bitmaps reach the GPU while the scroll
+ * animation needs it. A paced move still finds the next cards in memory. Once it runs:
  * - at most one ahead request starts per frame and two are in flight per view;
  * - their decoding runs on one background-priority thread of its own, so visible cards keep the
  *   regular decoder threads (see AmbientTvApplication.artworkAheadDispatcher);
  * - a new viewport replaces the queued targets; requests already in flight finish.
  *
- * How far ahead depends on the view and on whether it is moving:
- * - a horizontal row or cinematic strip: 2 cards when settled, 4 while scrolling;
+ * How far ahead depends on the view:
+ * - a horizontal row or cinematic strip: 2 cards;
  * - a vertical list: the same, in entries;
  * - a grid or wall: 2 grid lines;
  * - a column of rows ([ArtworkAheadRows]): the visible cards of the next row.
@@ -71,7 +75,6 @@ internal class ArtworkAhead(
     private val app = context.applicationContext as? AmbientTvApplication
     private val lowRam = context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
     val steps: Int = if (lowRam) 1 else 2
-    val movingSteps: Int = if (lowRam) 2 else 4
 
     /** Decode size of this view's cards (largest seen; a larger bitmap serves smaller cards too). */
     private var size: AheadSize? = null
@@ -114,7 +117,8 @@ internal class ArtworkAhead(
     /** Main thread, for the lifetime of the view's effect: starts the queued targets. */
     suspend fun serve(): Unit = coroutineScope {
         while (true) {
-            val target = targets.next()
+            // Never while the user is moving: the frames of a scroll belong to the visible cards.
+            val target = targets.nextWhen { awaitArtworkAheadQuiet() }
             parallel.acquire()
             try {
                 // One start per frame: resolving and building a request stays off busy frames.
@@ -199,6 +203,18 @@ internal class AheadTargets {
             signal.receive()
         }
     }
+
+    /**
+     * The next target once [ready] returned: it is taken after the wait, so a viewport that moved
+     * on in the meantime is served instead of the one that was queued when the wait began.
+     */
+    suspend fun nextWhen(ready: suspend () -> Unit): AheadTarget {
+        while (true) {
+            while (pending.isEmpty()) signal.receive()
+            ready()
+            pending.removeFirstOrNull()?.let { return it }
+        }
+    }
 }
 
 internal val LocalArtworkAhead = staticCompositionLocalOf<ArtworkAhead?> { null }
@@ -274,8 +290,9 @@ internal fun ArtworkAheadScope(
             if (!active.value || visible.isEmpty() || !ahead.sized) null
             else AheadRange(visible.first().index, visible.last().index, info.totalItemsCount, 1, state.isScrollInProgress)
         }.distinctUntilChanged().collect { range ->
-            if (range == null) return@collect ahead.target(emptyList())
-            val steps = minOf(if (range.moving) ahead.movingSteps else ahead.steps, maxSteps * if (range.moving) 2 else 1)
+            // While the row scrolls nothing is queued; the settled range follows when it stops.
+            if (range == null || range.moving) return@collect ahead.target(emptyList())
+            val steps = minOf(ahead.steps, maxSteps)
             ahead.target(artworkAheadIndices(range.first, range.last, range.total, direction.update(range.first), steps, 1)
                 .map { index -> AheadTarget { resolve.value(index) } })
         }
@@ -310,7 +327,8 @@ internal fun ArtworkAheadRows(
         snapshotFlow {
             val info = state.layoutInfo
             val visible = info.visibleItemsInfo
-            if (visible.isEmpty() || ahead.sizeClasses == 0) null
+            // The next row's cards only once the vertical move has come to rest.
+            if (visible.isEmpty() || ahead.sizeClasses == 0 || state.isScrollInProgress) null
             else Triple(visible.first().index, visible.last().index, info.totalItemsCount) to ahead.sizeClasses
         }.distinctUntilChanged().collect { snapshot ->
             val (first, last, total) = snapshot?.first ?: return@collect ahead.target(emptyList())
@@ -374,7 +392,7 @@ internal fun rememberRowAheadActive(state: LazyListState): Pair<Modifier, State<
 
 private val AlwaysAhead: State<Boolean> = object : State<Boolean> { override val value = true }
 
-/** The cinematic backdrop (one full-screen image) still waits for navigation to settle. */
+/** Ahead loads and the cinematic backdrop wait for navigation to settle. */
 private suspend fun awaitArtworkAheadQuiet() =
     com.ambient.tv.data.browse.BrowseWorkBudget.awaitQuietWindow(ARTWORK_AHEAD_QUIET_MS, Long.MAX_VALUE)
 
