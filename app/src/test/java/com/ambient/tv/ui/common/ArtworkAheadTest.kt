@@ -41,4 +41,33 @@ class ArtworkAheadTest {
         targets.replace(listOf(target(9)))
         assertEquals(9, waiting.await())
     }
+
+    @Test fun aTargetIsTakenAfterTheWaitSoAMovedViewportWins() = kotlinx.coroutines.runBlocking {
+        val targets = AheadTargets()
+        fun target(id: Int) = AheadTarget { id }
+        targets.replace(listOf(target(1), target(2)))
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val served = async { targets.nextWhen { gate.await() }.model() }
+        kotlinx.coroutines.yield()
+        // Navigation went on during the quiet wait: the old range is not what gets loaded.
+        targets.replace(listOf(target(5)))
+        gate.complete(Unit)
+        assertEquals(5, served.await())
+    }
+
+    @Test fun anEmptiedQueueWaitsForTheNextViewport() = kotlinx.coroutines.runBlocking {
+        val targets = AheadTargets()
+        fun target(id: Int) = AheadTarget { id }
+        targets.replace(listOf(target(1)))
+        var waits = 0
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val served = async { targets.nextWhen { if (waits++ == 0) gate.await() }.model() }
+        kotlinx.coroutines.yield()
+        // The row started scrolling: its queue is cleared, nothing is served from it.
+        targets.replace(emptyList())
+        gate.complete(Unit)
+        kotlinx.coroutines.yield()
+        targets.replace(listOf(target(8)))
+        assertEquals(8, served.await())
+    }
 }
