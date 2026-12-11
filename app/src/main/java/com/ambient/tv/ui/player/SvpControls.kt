@@ -198,6 +198,12 @@ internal fun SvpMainPage(
     parallelAvailable: Boolean = false,
     /** MPV with native libraries that know codec vectors ([SvpOptions.codecVectors]). */
     codecVectorsAvailable: Boolean = false,
+    /** A filter that knows the GPU motion search ([SvpOptions.gpuMotion]). */
+    gpuMotionAvailable: Boolean = false,
+    /** MPV: its own smoothing as the fallback while SVP pauses ([SvpOptions.blend]). */
+    blendAvailable: Boolean = false,
+    /** VLC: "SVP priority" concerns its CPU extras, for as long as SVP is switched on. */
+    vlcPriority: Boolean = false,
     onOpenAdvanced: () -> Unit,
 ) {
     if (unavailable == SvpInactiveReason.ENGINE) {
@@ -253,16 +259,41 @@ internal fun SvpMainPage(
             ImageChoice(R.string.svp_priority, if (o.priority) "on" else "off", listOf(
                 "off" to stringResource(R.string.player_off),
                 "on" to stringResource(R.string.svp_priority_on),
-            ), stringResource(if (o.priority) R.string.svp_priority_on_hint else R.string.svp_priority_off_hint)) {
+            ), stringResource(when {
+                !o.priority -> R.string.svp_priority_off_hint
+                vlcPriority -> R.string.svp_priority_on_hint_vlc
+                else -> R.string.svp_priority_on_hint
+            })) {
                 change(mode, o.copy(priority = it == "on"))
+            }
+        }
+        val gpuMotion = gpuMotionAvailable && o.gpuMotion
+        if (gpuMotionAvailable) {
+            ImageChoice(R.string.svp_gpu_motion, if (o.gpuMotion) "on" else "off", listOf(
+                "off" to stringResource(R.string.player_off),
+                "on" to stringResource(R.string.svp_gpu_motion_on),
+            ), stringResource(if (o.gpuMotion) R.string.svp_gpu_motion_on_hint else R.string.svp_gpu_motion_off_hint)) {
+                change(mode, o.copy(gpuMotion = it == "on"))
             }
         }
         if (parallelAvailable) {
             ImageChoice(R.string.svp_parallel, if (o.parallel) "on" else "off", listOf(
                 "off" to stringResource(R.string.player_off),
                 "on" to stringResource(R.string.svp_parallel_on),
-            ), stringResource(if (o.parallel) R.string.svp_parallel_on_hint else R.string.svp_parallel_off_hint)) {
+            ), stringResource(when {
+                o.parallel && gpuMotion -> R.string.svp_parallel_replaced_hint
+                o.parallel -> R.string.svp_parallel_on_hint
+                else -> R.string.svp_parallel_off_hint
+            })) {
                 change(mode, o.copy(parallel = it == "on"))
+            }
+        }
+        if (blendAvailable) {
+            ImageChoice(R.string.svp_blend, if (o.blend) "on" else "off", listOf(
+                "off" to stringResource(R.string.player_off),
+                "on" to stringResource(R.string.svp_blend_on),
+            ), stringResource(if (o.blend) R.string.svp_blend_on_hint else R.string.svp_blend_off_hint)) {
+                change(mode, o.copy(blend = it == "on"))
             }
         }
         if (codecVectorsAvailable) {
@@ -277,7 +308,8 @@ internal fun SvpMainPage(
             1 to stringResource(R.string.svp_display_rate),
             2 to stringResource(R.string.svp_half_rate),
             3 to stringResource(R.string.svp_max_60),
-        )) { change(mode, o.copy(rateDivisor = it)) }
+            4 to stringResource(R.string.svp_max_30),
+        ), if (o.rateDivisor == 4) stringResource(R.string.svp_max_30_hint) else null) { change(mode, o.copy(rateDivisor = it)) }
         SvpChoice(R.string.svp_max_resolution, o.maxHeight, listOf(720 to "720p", 1080 to "1080p", 2160 to "4K")) {
             change(mode, o.copy(maxHeight = it))
         }

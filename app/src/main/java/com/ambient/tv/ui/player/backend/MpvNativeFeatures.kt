@@ -33,6 +33,8 @@ internal object MpvNativeFeatures {
      * analysis seeded by the software H.264 decoder's motion vectors.
      */
     const val SVP_CODEC_VECTORS = "mpv-svp-codec-vectors"
+    /** vf_ambientsvp accepts `gpumotion=1`: the motion search runs on the GPU instead of the CPU. */
+    const val SVP_GPU_MOTION = "mpv-svp-gpu-motion"
     const val DOVI_RESIDENT = "mpv-dovi-resident"
     const val DOVI_FEL_RESIDENT = "mpv-dovi-fel-resident"
     const val DOVI_AV1_RESIDENT = "mpv-dovi-av1-resident"

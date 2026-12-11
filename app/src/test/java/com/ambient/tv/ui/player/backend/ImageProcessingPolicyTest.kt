@@ -154,6 +154,30 @@ class ImageProcessingPolicyTest {
         assertFalse(options.any { "sharpen" in it })
     }
 
+    @Test fun vlcSvpCarriesTheEngineModesAndItsPriority() {
+        val svp = com.ambient.tv.data.local.SvpOptions(parallel = true)
+        fun filter(options: List<String>) = options.single { it.startsWith(":video-filter=") }
+        assertTrue(filter(vlcImageMediaOptions(VlcImageOptions(svpMode = "light", svp = svp), 60.0)).endsWith(",parallel=1}"))
+        // The GPU search wins over the parallel CPU search.
+        val gpu = filter(vlcImageMediaOptions(VlcImageOptions(svpMode = "light", svp = svp.copy(gpuMotion = true)), 60.0))
+        assertTrue(gpu.endsWith(",gpumotion=1}"))
+        assertFalse("parallel" in gpu)
+        // The GPU-resident route has its own search: no engine modes there.
+        val resident = filter(vlcImageMediaOptions(VlcImageOptions(svpMode = "light",
+            svp = svp.copy(gpuMotion = true, hardwareResident = true)), 60.0, hardwareResident = true))
+        assertFalse("gpumotion" in resident || "parallel" in resident)
+        assertTrue(resident.endsWith(",hwresident=1}"))
+        assertFalse("parallel" in filter(vlcImageMediaOptions(VlcImageOptions(svpMode = "light"), 60.0)))
+        // Priority: with SVP on, VLC's CPU extras and a costly scaler give way; without SVP they stay.
+        val extras = VlcImageOptions(true, "spline", "light", "medium", svpMode = "light", svp = com.ambient.tv.data.local.SvpOptions(priority = true))
+        val prioritised = vlcImageMediaOptions(extras, 60.0)
+        assertTrue(":swscale-mode=1" in prioritised)
+        assertTrue(filter(prioritised).startsWith(":video-filter=ambientsvp{"))
+        val withoutSvp = vlcImageMediaOptions(extras, null)
+        assertTrue(":video-filter=hqdn3d:gradfun" in withoutSvp)
+        assertTrue(":swscale-mode=0" in vlcImageMediaOptions(extras.copy(scaler = "fast_bilinear"), 60.0))
+    }
+
     @Test fun everyVlcScalerHasItsOwnDocumentedNativeMode() {
         assertEquals(listOf(0, 1, 2, 4, 5, 6, 7, 8, 9, 10), VideoImageCatalog.vlcScalers.keys.map(::vlcSwscaleMode))
         assertEquals(1, vlcSwscaleMode("invalid"))

@@ -1,0 +1,5 @@
+com.ambient.tv.ui.player.backend.Svp*
+com.ambient.tv.ui.player.backend.MpvVideoSyncTest
+com.ambient.tv.ui.player.backend.ImageProcessingPolicyTest
+com.ambient.tv.ui.player.backend.MpvSvp*
+com.ambient.tv.data.local.*

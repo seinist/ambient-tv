@@ -70,6 +70,20 @@ class SvpRuntimePolicyTest {
         assertNull(mpvSvpFilter("balanced", 24.0, 60.0, hd, 3840, 2160))
     }
 
+    @Test fun atMostThirtyShowsEveryPictureTwiceAtSixtyHertz() {
+        val cap = SvpOptions(rateDivisor = 4)
+        assertEquals(4, cap.normalized().rateDivisor)
+        assertEquals(1, SvpOptions(rateDivisor = 5).normalized().rateDivisor)
+        assertEquals(30.0, svpOutputFps(60.0, cap)!!, 1e-9)
+        assertEquals(25.0, svpOutputFps(50.0, cap)!!, 1e-9)
+        assertEquals(30.0, svpOutputFps(120.0, cap)!!, 1e-9)
+        assertEquals(24.0, svpOutputFps(24.0, cap)!!, 1e-9)
+        assertEquals(60000.0 / 1001 / 2, svpOutputFps(60000.0 / 1001, cap)!!, 1e-9)
+        // A 30 fps source on 60 Hz needs nothing; 24 fps film is raised to 30.
+        assertNull(mpvSvpFilter("light", 30.0, 60.0, SvpOptions(rateDivisor = 4, filmOnly = false)))
+        assertTrue(mpvSvpFilter("light", 24.0, 60.0, cap)!!.contains(":fps=30.0"))
+    }
+
     @Test fun atMostSixtyKeepsAnIntegerDisplayCadence() {
         val cap = SvpOptions(rateDivisor = 3)
         assertEquals(60.0, svpOutputFps(120.0, cap)!!, 1e-9)
@@ -103,6 +117,10 @@ class SvpRuntimePolicyTest {
         // Parallel computing: an extra adapter option after the start level.
         assertTrue(mpvSvpFilter("light", 24.0, 60.0, resident, seamless = 3, parallel = true)!!.endsWith(":seamless=3:parallel=1"))
         assertFalse(":parallel=" in mpvSvpFilter("light", 24.0, 60.0, resident)!!)
+        // GPU motion search: replaces the parallel CPU search.
+        assertTrue(mpvSvpFilter("light", 24.0, 60.0, resident, seamless = 3, parallel = true, gpuMotion = true)!!
+            .endsWith(":seamless=3:gpumotion=1"))
+        assertTrue(svpProbeOptions(SvpOptions(gpuMotion = true, blend = true)).let { it.gpuMotion && it.blend })
         assertTrue(mpvSvpFilter("light", 24.0, 60.0, resident, parallel = true, codecVectors = true)!!
             .endsWith(":parallel=1:codecmv=1"))
         // Codec vectors: software H.264 up to 1080p (never above), only with SVP on, the native

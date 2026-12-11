@@ -128,13 +128,15 @@ internal fun mpvSvpFilter(
     parallel: Boolean = false,
     /** [SvpOptions.codecVectors] where the native libraries know it. */
     codecVectors: Boolean = false,
+    /** [SvpOptions.gpuMotion] where the native filter knows it; it takes precedence over [parallel]. */
+    gpuMotion: Boolean = false,
 ): String? {
     if (mode !in setOf("auto", "light", "balanced", "quality", "adaptive")) return null
     val run = svpDecision(sourceFps, displayFps, options, width, height) as? SvpDecision.Run ?: return null
     return "ambientsvp=source=${run.source}:fps=${run.target}:preset=${svpPreset(mode)}:${svpNativeOptions(options, ":")}" +
         (if (hardwareResident && svpResidentRequested(options, width, height)) ":hwresident=1" else "") +
         (if (seamless in 1..3) ":seamless=$seamless" else "") +
-        (if (parallel) ":parallel=1" else "") +
+        (if (gpuMotion) ":gpumotion=1" else if (parallel) ":parallel=1" else "") +
         if (codecVectors) ":codecmv=1" else ""
 }
 
@@ -187,13 +189,15 @@ internal fun svpSeamlessNeedsRestart(before: String?, after: String?, awaitingSt
 
 /**
  * Integer display divisors preserve display cadence, including fractional refresh rates.
- * "At most 60" picks the smallest divisor that brings 100/120/144 Hz down to <= 60 fps.
+ * "At most 60" picks the smallest divisor that brings 100/120/144 Hz down to <= 60 fps, "at most
+ * 30" the one that brings 50/60 Hz down to 25/30 fps (and 120 Hz to 30).
  */
 internal fun svpOutputFps(displayFps: Double?, options: SvpOptions): Double? {
     val display = displayFps?.takeIf { it.isFinite() && it in 5.0..120.0 } ?: return null
     val divisor = when (options.normalized().rateDivisor) {
         2 -> 2
         3 -> generateSequence(1) { it + 1 }.first { display / it <= 60.5 }
+        4 -> generateSequence(1) { it + 1 }.first { display / it <= 30.5 }
         else -> 1
     }
     return display / divisor
@@ -231,7 +235,7 @@ internal fun svpProbeOptions(options: SvpOptions): SvpOptions = SvpOptions(
     maxHeight = options.maxHeight, filmOnly = options.filmOnly, hardwareResident = options.hardwareResident,
     copyBackChosen = options.copyBackChosen, hdrTwoPass = options.hdrTwoPass,
     seamless = options.seamless, priority = options.priority, parallel = options.parallel,
-    codecVectors = options.codecVectors,
+    codecVectors = options.codecVectors, gpuMotion = options.gpuMotion, blend = options.blend,
 ).normalized()
 
 /**

@@ -428,6 +428,9 @@ private fun MpvVideoGroups(
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             codecVectorsAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_CODEC_VECTORS in
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
+            gpuMotionAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_GPU_MOTION in
+                com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
+            blendAvailable = controller.supportsGpuFilters,
             onOpenAdvanced = onOpenSvpAdvanced)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }
@@ -591,7 +594,11 @@ private fun VlcVideoGroups(
         val changeSvp: (String, com.ambient.tv.data.local.SvpOptions) -> Unit = { mode, svp -> change(options.copy(svpMode = mode, svp = svp)) }
         if (section == "svp") SvpMainPage(options.svpMode, options.svp, changeSvp,
             svpUiUnavailable(com.ambient.tv.BuildConfig.VLC_SVP, LocalPerformanceProfile.current.allowSvpInterpolation),
-            controller::svpState, options.frameTransport, onOpenAdvanced = onOpenSvpAdvanced)
+            controller::svpState, options.frameTransport,
+            // The app's own VLC build carries the filter with these engine modes (an older filter
+            // ignores them). Priority there concerns VLC's CPU extras.
+            priorityAvailable = true, parallelAvailable = true, gpuMotionAvailable = true, vlcPriority = true,
+            onOpenAdvanced = onOpenSvpAdvanced)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }
     if (section == "color" && visibility.picture) {

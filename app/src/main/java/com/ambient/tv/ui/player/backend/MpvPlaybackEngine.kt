@@ -944,7 +944,66 @@ internal class MpvPlaybackEngine(
         svpActive = "plex-svp" in activeCpuImageFilters ||
             (svpSeamless(imageOptions.svp) > 0 && usesFrameInterpolation),
         liveStream = liveStream,
+        blend = mpvBlendApplied,
     )
+
+    /** mpv's own smoothing ([com.ambient.tv.data.local.SvpOptions.blend]) is on right now. */
+    @Volatile private var mpvBlendApplied = false
+    private var mpvBlendWatch: kotlinx.coroutines.Job? = null
+
+    /** [mpvSvpBlendWanted] now; reads SVP's native status (worker thread). */
+    private fun mpvBlendWantedNow(): Boolean {
+        val effective = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
+        if (!effective.svp.blend || effective.svpMode == "off" || !fileReady || audioOnly) return false
+        val size = sourceDimensions()
+        val needed = performanceProfile(context).allowSvpInterpolation &&
+            svpDecision(pipelineFps(), displayFps() ?: svpDisplayFps(context), effective.svp, size?.first, size?.second) is SvpDecision.Run
+        val inChain = "plex-svp" in activeCpuImageFilters
+        if (inChain) {
+            renderSampleReader.read(MPV_SAMPLE_SVP_RUNTIME)
+            renderSampleReader.readSvpStatus()
+        }
+        val interpolating = inChain && svpRuntimeReason(renderSampleReader.statusBypass, renderSampleReader.statusPassthrough) == null
+        return mpvSvpBlendWanted(true, needed, interpolating, gpuQualityMode, audioSession.outputPlan().encoded, liveStream)
+    }
+
+    private fun setMpvBlend(on: Boolean) {
+        mpvBlendApplied = on
+        if (on) trySetProperty("tscale", "oversample")
+        trySetProperty("interpolation", if (on) "yes" else "no")
+        currentVideoSync().let { if (getPropertyString("video-sync") != it) trySetProperty("video-sync", it) }
+        Timber.i("%s MPV smoothing %s (SVP %s)", HDR_AUDIT_TAG, if (on) "on" else "off",
+            if (on) "not interpolating" else "interpolating or not wanted")
+    }
+
+    /**
+     * Watches SVP once a second while "mpv smoothing as fallback" is on: smoothing starts after
+     * [MPV_BLEND_SETTLE_MS] without SVP interpolation (no flapping during SVP's own start) and
+     * stops as soon as SVP interpolates again or the option, the source or the output rule it out.
+     */
+    private fun ensureMpvBlendWatch() {
+        if (!imageOptions.svp.blend || imageOptions.svpMode == "off" || !gpuQualityMode) {
+            if (mpvBlendApplied) setMpvBlend(false)
+            return
+        }
+        if (mpvBlendWatch?.isActive == true) return
+        mpvBlendWatch = imageScope.launch {
+            var since = 0L
+            while (!released) {
+                delay(1_000)
+                if (released || nativeCommandsBlocked()) continue
+                if (!imageOptions.svp.blend || imageOptions.svpMode == "off") {
+                    if (mpvBlendApplied) setMpvBlend(false)
+                    break
+                }
+                val wanted = mpvBlendWantedNow()
+                val now = SystemClock.elapsedRealtime()
+                since = if (!wanted) 0L else if (since == 0L) now else since
+                val apply = wanted && now - since >= MPV_BLEND_SETTLE_MS
+                if (apply != mpvBlendApplied) setMpvBlend(apply)
+            }
+        }
+    }
 
     /**
      * The same bitstream already failed on this output (same device types and announced
@@ -1839,8 +1898,11 @@ internal class MpvPlaybackEngine(
         property("target-peak", if (toneMapToSdr) "100" else "auto")
         property("tone-mapping", o.toneMapping, "auto")
         property("dither-depth", o.ditherDepth, "auto")
-        property("interpolation", "no")
+        // mpv's own smoothing stays as its watch last decided (see ensureMpvBlendWatch).
+        if (mpvBlendApplied) property("tscale", "oversample")
+        property("interpolation", if (mpvBlendApplied) "yes" else "no")
         property("video-sync", currentVideoSync())
+        ensureMpvBlendWatch()
         applyGpuRenderPath(o.copy(deband = deband.deband), sharpen, sdr, hdr, ::property)
         if (shieldSoftwareDecode) warnings += MPV_SHIELD_SOFTWARE_WARNING
         imageOptionWarnings = warnings.distinct()
@@ -2729,6 +2791,7 @@ internal class MpvPlaybackEngine(
             return mpvSvpFilter(mode, pipelineFps(), display, tuning, size?.first, size?.second,
                 hardwareResident = resident, seamless = svpSeamless(tuning),
                 parallel = tuning.parallel && MpvNativeFeatures.SVP_PARALLEL in MpvNativeFeatures.current,
+                gpuMotion = tuning.gpuMotion && MpvNativeFeatures.SVP_GPU_MOTION in MpvNativeFeatures.current,
                 codecVectors = codecVectorDecode && tuning.codecVectors)?.let { hdrSceneFilter(it) }
         }
         return null
