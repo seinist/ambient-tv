@@ -63,11 +63,14 @@ internal object VlcNativeRetirement {
             }
         }.getOrDefault(emptyList())
         threads.forEach { timber.log.Timber.w(it) }
+        // Java stacks end at the JNI call; where the native threads wait shows what libVLC waits on.
+        val native = com.ambient.tv.diagnostics.NativeThreadSnapshot.capture()
+        timber.log.Timber.w("VLC %s hang, %s", operation, native)
         // The optional log is usually off when this happens: keep the evidence regardless.
         runBestEffort {
             com.ambient.tv.diagnostics.CrashReports.recordIncident("player_hang",
                 "VLC native $operation did not finish within $NATIVE_LIMIT_MS ms (${cause.javaClass.simpleName}: ${cause.message.orEmpty().take(200)})",
-                threads.joinToString("\n"))
+                (threads + native).joinToString("\n"))
         }
     }
 

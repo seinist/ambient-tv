@@ -1,21 +1,67 @@
 Ambient TV: source_primaries/source_trc/source_colorspace fill colour the stream leaves unspecified (a
 codec string the caller parsed, e.g. YouTube's vp09.02...16 in a WebM without Colour), before the
 colour-info patch passes it to MediaCodec at configure. Zero (default) changes nothing.
+uhd_bt709 (default on): a UHD SDR stream that describes no colour is BT.709, as in mpv and Kodi,
+not Android's size-based BT.2020 default, which made mpv render such video oversaturated (too red).
 diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
-index 3d44f4c..168bd65 100644
 --- a/libavcodec/mediacodecdec.c
 +++ b/libavcodec/mediacodecdec.c
-@@ -63,6 +63,9 @@ typedef struct MediaCodecContext {
+@@ -63,6 +63,11 @@ typedef struct MediaCodecContext {
      int dolbyvision;
      int color_info;
      int hw_min_height;
 +    int source_primaries;
 +    int source_trc;
 +    int source_colorspace;
++    int uhd_bt709;
++    int uhd_bt709_guessed;
      // Ref. MediaFormat KEY_OPERATING_RATE
      int operating_rate;
  } MediaCodecContext;
-@@ -643,6 +646,15 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
+@@ -496,6 +501,42 @@ static void mediacodec_set_color_info(AVCodecContext *avctx, FFAMediaFormat *for
+            range, standard, transfer, static_info_set ? "yes" : sd ? "no (mastering display metadata empty)" : "no");
+ }
+ 
++/*
++ * Ambient TV: Android tags a UHD stream that describes no colour as BT.2020 (CodecBase's
++ * size-based default, applied even to 8-bit SDR), and mpv then maps those "BT.2020" primaries
++ * into BT.709: an oversaturated, too red picture (e.g. YouTube's 4K SDR VP9). Like mpv,
++ * libplacebo and Kodi, treat an undescribed SDR stream at HD sizes and above as BT.709.
++ * Streams that may be high bit depth (and so HDR) keep the decoder's own choice.
++ */
++static int mediacodec_undescribed_uhd_sdr(AVCodecContext *avctx)
++{
++    const int w = avctx->width, h = avctx->height;
++
++    if (avctx->color_primaries != AVCOL_PRI_UNSPECIFIED ||
++        avctx->colorspace != AVCOL_SPC_UNSPECIFIED ||
++        avctx->color_trc == AVCOL_TRC_SMPTE2084 ||
++        avctx->color_trc == AVCOL_TRC_ARIB_STD_B67)
++        return 0;
++    /* Android's rule for its BT.2020 default (CodecBase::setDefaultPlatformColorAspectsIfNeeded). */
++    if (!(w >= 3840 || h >= 3840 || (int64_t)w * h >= 3840 * 1634))
++        return 0;
++    if (avctx->bits_per_raw_sample > 8)
++        return 0;
++    switch (avctx->codec_id) {
++    case AV_CODEC_ID_VP9:
++        return avctx->profile != AV_PROFILE_VP9_2 && avctx->profile != AV_PROFILE_VP9_3;
++    case AV_CODEC_ID_HEVC:
++        return avctx->profile != AV_PROFILE_HEVC_MAIN_10 && avctx->profile != AV_PROFILE_HEVC_REXT;
++    case AV_CODEC_ID_H264:
++        return avctx->profile == AV_PROFILE_UNKNOWN || (avctx->profile & 0xff) < AV_PROFILE_H264_HIGH_10;
++    case AV_CODEC_ID_AV1:
++    case AV_CODEC_ID_MPEG2VIDEO:
++        return 1;
++    default:
++        return 0;
++    }
++}
++
+ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
+ {
+     int ret;
+@@ -643,6 +684,23 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
      if (avctx->codec_type == AVMEDIA_TYPE_VIDEO) {
          ff_AMediaFormat_setInt32(format, "width", avctx->width);
          ff_AMediaFormat_setInt32(format, "height", avctx->height);
@@ -28,10 +74,44 @@ index 3d44f4c..168bd65 100644
 +            avctx->color_trc = s->source_trc;
 +        if (s->source_colorspace && avctx->colorspace == AVCOL_SPC_UNSPECIFIED)
 +            avctx->colorspace = s->source_colorspace;
++        /* Told at configure, the decoder uses BT.709 as its default instead of BT.2020; colour
++         * the bitstream itself signals still wins. */
++        s->uhd_bt709_guessed = s->uhd_bt709 && mediacodec_undescribed_uhd_sdr(avctx);
++        if (s->uhd_bt709_guessed) {
++            avctx->color_primaries = AVCOL_PRI_BT709;
++            avctx->colorspace = AVCOL_SPC_BT709;
++            av_log(avctx, AV_LOG_INFO, "MediaCodec colour: undescribed UHD SDR stream, BT.709 instead of Android's BT.2020 default\n");
++        }
          if (s->color_info)
              mediacodec_set_color_info(avctx, format);
      } else {
-@@ -811,6 +823,12 @@ static const AVOption ff_mediacodec_vdec_options[] = {
+@@ -697,7 +755,25 @@ done:
+     return ret;
+ }
+ 
++static int mediacodec_receive_frame_decoded(AVCodecContext *avctx, AVFrame *frame);
++
+ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
++{
++    MediaCodecContext *s = avctx->priv_data;
++    int ret = mediacodec_receive_frame_decoded(avctx, frame);
++
++    /* A decoder that ignores the configured default still reports Android's size guess. */
++    if (ret >= 0 && s->uhd_bt709_guessed &&
++        frame->color_primaries == AVCOL_PRI_BT2020 &&
++        (frame->colorspace == AVCOL_SPC_BT2020_NCL || frame->colorspace == AVCOL_SPC_UNSPECIFIED) &&
++        frame->color_trc != AVCOL_TRC_SMPTE2084 && frame->color_trc != AVCOL_TRC_ARIB_STD_B67) {
++        frame->color_primaries = AVCOL_PRI_BT709;
++        frame->colorspace = AVCOL_SPC_BT709;
++    }
++    return ret;
++}
++
++static int mediacodec_receive_frame_decoded(AVCodecContext *avctx, AVFrame *frame)
+ {
+     MediaCodecContext *s = avctx->priv_data;
+     int ret;
+@@ -811,6 +887,14 @@ static const AVOption ff_mediacodec_vdec_options[] = {
                     OFFSET(color_info), AV_OPT_TYPE_BOOL, {.i64 = 1}, 0, 1, VD },
      { "hw_min_height", "Leave MPEG-2/MPEG-4 Part 2 below this coded height to a software decoder, zero for none",
                     OFFSET(hw_min_height), AV_OPT_TYPE_INT, {.i64 = 0}, 0, 8192, VD },
@@ -41,6 +121,8 @@ index 3d44f4c..168bd65 100644
 +                   OFFSET(source_trc), AV_OPT_TYPE_INT, {.i64 = 0}, 0, AVCOL_TRC_NB - 1, VD },
 +    { "source_colorspace", "Matrix (AVColorSpace) when the stream leaves it unspecified, zero for none",
 +                   OFFSET(source_colorspace), AV_OPT_TYPE_INT, {.i64 = 0}, 0, AVCOL_SPC_NB - 1, VD },
++    { "uhd_bt709", "Treat a UHD SDR stream that describes no colour as BT.709 (as mpv and Kodi do), not as Android's BT.2020 default",
++                   OFFSET(uhd_bt709), AV_OPT_TYPE_BOOL, {.i64 = 1}, 0, 1, VD },
      { "delay_flush", "Delay flush until hw output buffers are returned to the decoder",
                       OFFSET(delay_flush), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
      { "ndk_codec", "Use MediaCodec from NDK",

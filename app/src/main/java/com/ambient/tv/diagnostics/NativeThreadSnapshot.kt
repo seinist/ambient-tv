@@ -10,9 +10,9 @@ import java.io.File
  * system service (codec2). Only player-related threads are listed; never throws.
  */
 internal object NativeThreadSnapshot {
-    /** mpv (core, vo, demux, ao), our owner thread, MediaCodec/codec2, AImageReader, EGL/Mali. */
+    /** mpv (core, vo, demux, ao), libVLC, our owner thread, MediaCodec/codec2, AImageReader, EGL/Mali. */
     private val PLAYER_THREAD = Regex(
-        "(?i)mpv|vo|demux|ao/|codec|c2|mtk|imagerea|egl|mali|gpu|ambient|svp|ffmpeg|av:|playback|binder|surface|render",
+        "(?i)mpv|vlc|vo|demux|ao/|codec|c2|mtk|imagerea|egl|mali|gpu|ambient|svp|ffmpeg|av:|playback|binder|surface|render",
     )
     private const val MAX_THREADS = 48
 
