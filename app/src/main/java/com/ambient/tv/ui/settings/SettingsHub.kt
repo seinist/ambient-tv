@@ -136,7 +136,7 @@ internal fun SettingsHub(
     val sideIndex = settingsUsesSideIndex(isTabletUi(), LocalConfiguration.current.screenWidthDp)
     val initialPage = remember(initialCategoryKey, handheld) {
         settingsShortcutCategory(initialCategoryKey)?.let {
-            if (!handheld && it == SettingsCategory.TRANSFER) SettingsCategory.COMPANION else it
+            if (!handheld && it == SettingsCategory.TRANSFER) SettingsCategory.COMPANION else settingsPageHost(it)
         }
     }
     val initialNav = remember(initialPage) { settingsEntryNav(initialPage) }
@@ -304,15 +304,19 @@ internal fun SettingsHub(
         mutableStateOf(settingsShortcutWakeTarget(initialCategoryKey) ?: settingsShortcutGamesTarget(initialCategoryKey))
     }
     var shortcutItemKey by rememberSaveable(initialCategoryKey) {
-        mutableStateOf(settingsShortcutItemKey(initialCategoryKey))
+        mutableStateOf(settingsShortcutItemKey(initialCategoryKey)
+            ?: settingsShortcutCategory(initialCategoryKey)?.takeIf { it.mergedInto() != null }?.let(::settingsMergedSectionKey))
     }
+    // A merged page opened by link or search: its host lands on that section ("<host>|<key>").
+    var mergedLanding by rememberSaveable { mutableStateOf<String?>(null) }
     fun openPage(target: SettingsCategory, fromLink: Boolean = false, fromOverview: Boolean = false) {
         nestedBack.onBack = null
         val resolved = when {
             target == SettingsCategory.ADVANCED -> SettingsCategory.SPOTIFY
             !handheld && target == SettingsCategory.TRANSFER -> SettingsCategory.COMPANION
-            else -> target
+            else -> settingsPageHost(target)
         }
+        mergedLanding = target.mergedInto()?.let { host -> host.name + "|" + settingsMergedSectionKey(target) }
         searchLandingQuery = query.takeIf { !fromLink && search && it.isNotBlank() }
         returnToSearch = !fromLink && search
         returnToAdd = !fromLink && addingSystems && !search
@@ -433,55 +437,59 @@ internal fun SettingsHub(
         if (!settingsPageAvailable(category, handheld)) return@filter false
         // A renamed system is still found under its provider name.
         val haystack = buildString {
-            append(title); append(' '); append(hint); append(' ')
-            append(stringResource(category.titleRes)); append(' '); append(category.name)
-            if (category == SettingsCategory.APPEARANCE) {
+          // A host page is also found by the pages merged into it (titles, hints and terms).
+          for (part in listOf(category) + settingsMergedPages(category)) {
+            if (part == category) { append(title); append(' '); append(hint); append(' ') }
+            else { append(' '); append(stringResource(part.hintRes)); append(' ') }
+            append(stringResource(part.titleRes)); append(' '); append(part.name)
+            if (part == SettingsCategory.APPEARANCE) {
                 append(' '); append(stringResource(R.string.settings_ui_hdr)); append(" hdr sdr")
                 if (!handheld) {
                     append(' '); append(stringResource(R.string.settings_ui_render_resolution))
                     append(" ui render resolution auflösung aufloesung 1080p")
                 }
             }
-            if (category == SettingsCategory.CLOCK) {
+            if (part == SettingsCategory.CLOCK) {
                 append(' '); append(stringResource(R.string.settings_network_icon))
                 append(" netzwerk network wlan wifi symbol icon vpn")
             }
-            if (category == SettingsCategory.IMAGE) {
+            if (part == SettingsCategory.IMAGE) {
                 if (showSdrToHdr) {
                     append(' '); append(stringResource(R.string.settings_sdr_to_hdr))
                     append(" sdr to hdr sdr video zu hdr sdr->hdr sdr→hdr conversion konvertierung mpv vulkan")
                 }
             }
-            if (category == SettingsCategory.PLAYBACK) {
+            if (part == SettingsCategory.PLAYBACK) {
                 append(" performance leistung prüfen test frame drop bildaussetzer prüfdauer duration version display auflösung resolution")
                 append(' '); append(stringResource(R.string.settings_frame_drop_duration))
                 append(' '); append(stringResource(R.string.player_back_title))
                 append(' '); append(stringResource(R.string.player_back_hint))
                 append(" zurück zurueck back minimieren minimize weiterspielen hintergrund background")
             }
-            if (category == SettingsCategory.LIVE_TV) append(" timeshift aufnahme recording erinnerung reminder vorlauf umschalten buffer puffer")
-            if (category == SettingsCategory.CLOCK) append(" uhr uhrzeit zeit datum clock time date 24h 12h am pm sekunden seconds endzeit end time")
-            if (category == SettingsCategory.WEATHER) append(" wetter weather radar satellit satellite regen rain vorhersage forecast temperatur temperature menü menu kopfzeile header bildschirmschoner screensaver open meteo dwd rainviewer nasa eumetsat")
-            if (category == SettingsCategory.BACKGROUND) append(" lichtstimmung lichtschein hintergrundbilder hintergrundvideo artwork backdrop hero intensity stärke ausbreitung")
-            if (category == SettingsCategory.NAV_SOUNDS) {
+            if (part == SettingsCategory.LIVE_TV) append(" timeshift aufnahme recording erinnerung reminder vorlauf umschalten buffer puffer")
+            if (part == SettingsCategory.CLOCK) append(" uhr uhrzeit zeit datum clock time date 24h 12h am pm sekunden seconds endzeit end time")
+            if (part == SettingsCategory.WEATHER) append(" wetter weather radar satellit satellite regen rain vorhersage forecast temperatur temperature menü menu kopfzeile header bildschirmschoner screensaver open meteo dwd rainviewer nasa eumetsat")
+            if (part == SettingsCategory.BACKGROUND) append(" lichtstimmung lichtschein hintergrundbilder hintergrundvideo artwork backdrop hero intensity stärke ausbreitung")
+            if (part == SettingsCategory.NAV_SOUNDS) {
                 append(" menütöne menutoene navigationssounds navigation sounds sound-editor sound editor hall reverb echo")
                 append(' '); append(stringResource(R.string.nav_editor_title))
             }
-            if (category == SettingsCategory.COMPANION) {
+            if (part == SettingsCategory.COMPANION) {
                 append(" pairing koppeln geräte devices remote fernsteuerung synchronisieren sync accounts konten übertragen transfer netzwerk network wake wol vpn wireguard hintergrund background")
                 append(' '); append(stringResource(R.string.companion_connection_settings))
             }
-            if (category == SettingsCategory.WAKE) append(" mac wol wake aufwecken server nas smb nfs plex jellyfin emby tvheadend dlna retry wiederholung wiederholen")
-            if (category == SettingsCategory.RECEIVER) append(" upnp dlna receiver empfänger handy cast zuspielen")
-            if (category == SettingsCategory.SPOTIFY) append(" advanced developer client id entwickler")
-            if (category == SettingsCategory.ROMM) append(" romm retro spiele games rom roms server bios firmware spielstände savestates saves")
-            if (category == SettingsCategory.GAMES) append(" spiele games libretro emulator bios firmware core cores retro konsole console cache speicher shader bildfilter filterpaket metadaten metadata artwork cover rom spieleordner controller vibration zurueckspulen zurückspulen retroachievements hardcore")
-            if (category == SettingsCategory.GAME_CONTROLS) append(" gaming spiele emulator retro libretro core konsolen system spiel controller tastatur keyboard fernbedienung remote input mapping")
-            if (category == SettingsCategory.CONTROLLER) append(" player playback video audio osd gamepad controller remote tastatur keyboard belegung media buttons")
-            if (category == SettingsCategory.KEY_BINDINGS) {
+            if (part == SettingsCategory.WAKE) append(" mac wol wake aufwecken server nas smb nfs plex jellyfin emby tvheadend dlna retry wiederholung wiederholen")
+            if (part == SettingsCategory.RECEIVER) append(" upnp dlna receiver empfänger handy cast zuspielen")
+            if (part == SettingsCategory.SPOTIFY) append(" advanced developer client id entwickler")
+            if (part == SettingsCategory.ROMM) append(" romm retro spiele games rom roms server bios firmware spielstände savestates saves")
+            if (part == SettingsCategory.GAMES) append(" spiele games libretro emulator bios firmware core cores retro konsole console cache speicher shader bildfilter filterpaket metadaten metadata artwork cover rom spieleordner controller vibration zurueckspulen zurückspulen retroachievements hardcore")
+            if (part == SettingsCategory.GAME_CONTROLS) append(" gaming spiele emulator retro libretro core konsolen system spiel controller tastatur keyboard fernbedienung remote input mapping")
+            if (part == SettingsCategory.CONTROLLER) append(" player playback video audio osd gamepad controller remote tastatur keyboard belegung media buttons")
+            if (part == SettingsCategory.KEY_BINDINGS) {
                 append(" ui allgemein menü navigation controller remote tastatur keyboard key binding dpad settings suche maus zeiger mauszeiger mouse pointer cursor touchpad airmouse ausblenden hide timeout")
                 append(' '); append(stringResource(R.string.settings_mouse_pointer_hide_after))
             }
+          }
         }
         // Search reaches every page; the area index only those of the chosen settings level.
         if (search) settingsSearchMatches(query, haystack)
@@ -536,9 +544,11 @@ internal fun SettingsHub(
         // One row per page: icon, name, what it holds. Two columns side by side read as a jumble.
         else -> 1
     }
-    // An area's pages as rows of cards; a long area (System) is split into named groups.
+    // An area's pages as rows of cards; pages of several groups (the overview) are split into named groups.
     val indexRows: List<Any> = buildList {
-        visibleEntries.groupBy { settingsPageGroup(it.first).takeIf { !area.groupsMediaSources() } }
+        val groupsShown = !area.groupsMediaSources() &&
+            visibleEntries.mapNotNull { settingsPageGroup(it.first) }.distinct().size > 1
+        visibleEntries.groupBy { settingsPageGroup(it.first).takeIf { groupsShown } }
             .toSortedMap(compareBy { it?.ordinal ?: -1 })
             .forEach { (group, pages) ->
                 if (group != null) add(group)
@@ -835,7 +845,7 @@ internal fun SettingsHub(
                     Modifier.focusRequester(addRowFocus), icon = Icons.Filled.Add, prominent = true)
             }
         }
-        val hubShowsLocalNetwork = area.groupsMediaSources() || area == SettingsArea.APP
+        val hubShowsLocalNetwork = area.groupsMediaSources() || area == SettingsArea.NETWORK
         val statusBlock: @Composable () -> Unit = {
             state.statusMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
             if (pendingExit == null && state.statusMessage == null) operationFeedback?.let {
@@ -1405,6 +1415,7 @@ internal fun SettingsHub(
                             val pageSearchLanding = remember(current) { SettingsSearchLanding() }
                             val landingQuery = searchLandingQuery
                             val externalItemKey = shortcutItemKey.takeIf { current == initialPage }
+                                ?: mergedLanding?.takeIf { it.substringBefore('|') == current.name }?.substringAfter('|')
                             CompositionLocalProvider(
                                 LocalSettingsNestedBack provides nestedBack,
                                 LocalSettingsSearchLanding provides pageSearchLanding.accept(landingQuery),
@@ -1443,7 +1454,7 @@ internal fun SettingsHub(
                                 }
                                 if (handheld) {
                                     if (landingQuery != null) searchLandingQuery = null
-                                    if (externalItemKey != null) shortcutItemKey = null
+                                    if (externalItemKey != null) { shortcutItemKey = null; mergedLanding = null }
                                     return@LaunchedEffect
                                 }
                                 // Scroll to this server's host group, then place TV focus on
@@ -1478,7 +1489,7 @@ internal fun SettingsHub(
                                 } else if (!focusedMac) requestPanelContentFocus()
                                 settlingPageFocus = false
                                 if (landingQuery != null) searchLandingQuery = null
-                                if (externalItemKey != null) shortcutItemKey = null
+                                if (externalItemKey != null) { shortcutItemKey = null; mergedLanding = null }
                             }
                             // The focused setting's description below the list (TV; handheld rows keep their own text).
                             // Per page: a page without descriptions does not inherit the previous page's reserved field.
@@ -1653,6 +1664,8 @@ private const val SettingsMenuPageMs = 260
 internal fun settingsPageAvailable(category: SettingsCategory, handheld: Boolean): Boolean = when {
     // Empty ADVANCED pointer page is hidden; deep-links go to Spotify (fromKey + openPage).
     category == SettingsCategory.ADVANCED || !handheld && category == SettingsCategory.TRANSFER -> false
+    // A merged page is a section of its host page (settingsMergedPages); the host is listed.
+    category.mergedInto() != null -> false
     // The UPnP receiver only runs on TVs; phones are senders.
     category == SettingsCategory.RECEIVER && handheld -> false
     // Monogram needs the optional native core; normal builds show no Telegram page at all.
@@ -1667,8 +1680,10 @@ private fun areaIcon(area: SettingsArea): ImageVector = when (area) {
     SettingsArea.START -> Icons.Filled.Palette
     SettingsArea.HOME -> Icons.Filled.Home
     SettingsArea.SYSTEMS -> Icons.Filled.Storage
+    SettingsArea.AV -> Icons.Filled.Tv
     SettingsArea.PLAYBACK -> Icons.Filled.PlayArrow
     SettingsArea.CONTROLS -> Icons.Filled.SportsEsports
+    SettingsArea.NETWORK -> Icons.Filled.Router
     SettingsArea.APP -> Icons.Filled.Settings
 }
 
@@ -2060,7 +2075,7 @@ private fun settingsAreaSummary(area: SettingsArea, state: SettingsUiState,
             offline.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.settings_area_summary_offline, it.joinToString(", ")) },
         ).joinToString(" · ")
     }
-    val pages = SettingsCategory.entries.filter { it.area == area }
+    val pages = SettingsCategory.entries.filter { it.area == area && it.mergedInto() == null }
     // The first states of its pages; an area without any names what it holds.
     return pages.mapNotNull { settingsPageSummary(it, state)?.takeIf(String::isNotBlank) }.take(2).joinToString(" · ")
         .ifBlank { pages.filter { it != SettingsCategory.ADVANCED && it != SettingsCategory.TRANSFER }.take(3).map { stringResource(it.titleRes) }.joinToString(" · ") }

@@ -73,6 +73,8 @@ class SettingsLevelTest {
         assertEquals(SettingsLevel.ADVANCED, settingsSearchLevel(SettingsCategory.PLAYBACK, "mpv"))
         assertEquals(SettingsLevel.SIMPLE, settingsSearchLevel(SettingsCategory.PLAYBACK, "zurück"))
         assertEquals(SettingsLevel.EXPERT, settingsSearchLevel(SettingsCategory.ADVANCED, "anything"))
+        assertEquals(SettingsLevel.ADVANCED, settingsSearchLevel(SettingsCategory.PHOTOS, "visualisierung"))
+        assertEquals(SettingsLevel.SIMPLE, settingsSearchLevel(SettingsCategory.PHOTOS, "diashow"))
     }
 
     @Test

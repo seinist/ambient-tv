@@ -12,7 +12,7 @@ class SettingsNavigationTest {
         assertEquals(
             listOf(
                 SettingsArea.OVERVIEW, SettingsArea.SYSTEMS, SettingsArea.START, SettingsArea.HOME,
-                SettingsArea.PLAYBACK, SettingsArea.CONTROLS, SettingsArea.APP,
+                SettingsArea.AV, SettingsArea.PLAYBACK, SettingsArea.CONTROLS, SettingsArea.NETWORK, SettingsArea.APP,
             ),
             SettingsArea.entries,
         )
@@ -35,18 +35,45 @@ class SettingsNavigationTest {
         assertEquals(SettingsArea.SYSTEMS, SettingsCategory.SPOTIFY.area)
         assertEquals(SettingsArea.SYSTEMS, SettingsCategory.RADIO.area)
         assertEquals(SettingsArea.SYSTEMS, SettingsCategory.TRAILERS.area)
-        assertEquals(SettingsArea.PLAYBACK, SettingsCategory.IMAGE.area)
-        assertEquals(SettingsArea.PLAYBACK, SettingsCategory.AUDIO.area)
-        assertEquals(SettingsArea.PLAYBACK, SettingsCategory.SUBTITLES.area)
+        assertEquals(SettingsArea.AV, SettingsCategory.IMAGE.area)
+        assertEquals(SettingsArea.AV, SettingsCategory.AUDIO.area)
+        assertEquals(SettingsArea.AV, SettingsCategory.SUBTITLES.area)
         assertEquals(SettingsArea.PLAYBACK, SettingsCategory.VISUALIZER.area)
-        assertEquals(SettingsArea.PLAYBACK, SettingsCategory.PLAYBACK.area)
+        assertEquals(SettingsArea.AV, SettingsCategory.PLAYBACK.area)
         assertEquals(SettingsArea.PLAYBACK, SettingsCategory.SEEK.area)
         assertEquals(SettingsArea.PLAYBACK, SettingsCategory.NEXT_UP.area)
         assertEquals(SettingsArea.PLAYBACK, SettingsCategory.PHOTOS.area)
         assertEquals(SettingsArea.APP, SettingsCategory.NOTIFICATIONS.area)
-        assertEquals(SettingsArea.APP, SettingsCategory.COMPANION.area)
+        assertEquals(SettingsArea.NETWORK, SettingsCategory.COMPANION.area)
         listOf(SettingsCategory.GAMES, SettingsCategory.KEY_BINDINGS, SettingsCategory.CONTROLLER, SettingsCategory.GAME_CONTROLS)
             .forEach { assertEquals(it.name, SettingsArea.CONTROLS, it.area) }
+    }
+
+    @Test fun noAreaListsMoreThanFivePagesAndMergedPagesOpenTheirHost() {
+        SettingsArea.entries.filter { it != SettingsArea.OVERVIEW && !it.groupsMediaSources() }.forEach { area ->
+            val listed = SettingsCategory.entries.filter {
+                it.area == area && settingsPageAvailable(it, handheld = false) &&
+                    com.ambient.tv.ui.common.SettingsLevel.EXPERT.shows(it.level)
+            }
+            assertTrue("${area.name}: $listed", listed.size <= 5)
+        }
+        assertEquals(SettingsCategory.LANGUAGE, settingsPageHost(SettingsCategory.CLOCK))
+        assertEquals(SettingsCategory.APPEARANCE, settingsPageHost(SettingsCategory.BACKGROUND))
+        assertEquals(SettingsCategory.SEEK, settingsPageHost(SettingsCategory.NEXT_UP))
+        assertEquals(SettingsCategory.PHOTOS, settingsPageHost(SettingsCategory.VISUALIZER))
+        assertEquals(SettingsCategory.AUDIO, settingsPageHost(SettingsCategory.AUDIO))
+        listOf(SettingsCategory.CLOCK, SettingsCategory.BACKGROUND, SettingsCategory.NEXT_UP, SettingsCategory.VISUALIZER)
+            .forEach { assertFalse(it.name, settingsPageAvailable(it, handheld = false)) }
+        // Old links keep working: they name the merged page, which opens its host on that section.
+        assertEquals(SettingsCategory.BACKGROUND, SettingsCategory.fromKey("background"))
+        assertEquals("fold:${com.ambient.tv.R.string.settings_section_general_skipping}", settingsMergedSectionKey(SettingsCategory.NEXT_UP))
+        assertEquals("fold:${com.ambient.tv.R.string.settings_clock_title}", settingsMergedSectionKey(SettingsCategory.CLOCK))
+        // A search on the host lands on the merged page's section, the host's own rows win their words.
+        assertEquals(settingsMergedSectionKey(SettingsCategory.NEXT_UP), settingsSearchTargetKey(SettingsCategory.SEEK, "abspann"))
+        assertEquals("seek:controls", settingsSearchTargetKey(SettingsCategory.SEEK, "sprung"))
+        assertEquals("appearance:theme", settingsSearchTargetKey(SettingsCategory.APPEARANCE, "dunkel"))
+        assertEquals("background:video", settingsSearchTargetKey(SettingsCategory.APPEARANCE, "hintergrundvideo"))
+        assertEquals(settingsMergedSectionKey(SettingsCategory.CLOCK), settingsSearchTargetKey(SettingsCategory.LANGUAGE, "uhrzeit"))
     }
 
     @Test fun sourceAreasHideSystemsThatAreNotSetUpAndKeepLiveTv() {
