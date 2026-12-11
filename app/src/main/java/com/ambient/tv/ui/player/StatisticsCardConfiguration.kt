@@ -141,6 +141,8 @@ private fun buildStatisticsMetrics(kind: StatisticsCardKind): List<StatisticsMet
         StatisticsMetric("target", R.string.performance_media_target_fps, 1),
         StatisticsMetric("dropped", R.string.performance_media_dropped, 1),
         StatisticsMetric("buffer", R.string.performance_media_buffer, 1),
+        StatisticsMetric("svp", R.string.performance_media_svp, 1),
+        StatisticsMetric("renderGpu", R.string.performance_media_render_gpu, 1),
         StatisticsMetric("audioCodec", R.string.player_audio, 2),
         StatisticsMetric("audioBitrate", R.string.player_nerd_audio_bitrate, 2),
         StatisticsMetric("decoder", R.string.performance_media_decoder, 2),
