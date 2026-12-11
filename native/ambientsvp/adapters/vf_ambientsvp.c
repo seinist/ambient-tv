@@ -79,6 +79,9 @@ struct priv {
      * with every attempt, the engine is rebuilt and SVP tries again (overload_due). Survives the
      * internal reset, cleared on seek. overload_since: monotonic start of the current cool-down. */
     int64_t overload_since; int overload_retries;
+    /* The overload was far beyond reach (overload_hopeless): no rebuilds until the next seek,
+     * the old "off until seek" behaviour; each rebuild only stuttered again. */
+    bool overload_hopeless;
 };
 enum { PASS_NONE, PASS_FORMAT, PASS_UNAVAILABLE, PASS_TIMING, PASS_ERROR, PASS_STARTING };
 
@@ -184,7 +187,7 @@ static void seek_reset(struct mp_filter *f) {
     // Originals queued before the seek are never presented after it.
     warm_clear(p); p->skip_armed = false;
     p->warm_retried = false;
-    p->overload_since = 0; p->overload_retries = 0;
+    p->overload_since = 0; p->overload_retries = 0; p->overload_hopeless = false;
     p->settle_base = svp_generated_frames(p);
     p->hold_since = 0; p->hold_expired = false;
     p->restart_open = true; p->restart_seen = false;
@@ -378,10 +381,32 @@ static void svp_pipe_wake(void *filter) { mp_filter_wakeup(filter); }
  * staying off until the next seek. Any other bypass reason is left alone. */
 #define SVP_OVERLOAD_RETRY_NS 5000000000LL
 #define SVP_OVERLOAD_RETRY_MAX_NS 60000000000LL
-static bool overload_due(struct priv *p, const AmbientSvpStats *stats) {
+/* Retrying only helps a device that came close: when the engine's slower stage needed more
+ * than twice a source frame per input, it ran below half real time (Philips TA1, 1080p30:
+ * ~150 ms analysis per 33 ms frame) and no warm-up or rebuild gets it there. */
+#define SVP_OVERLOAD_HOPELESS_FACTOR 2
+static bool overload_hopeless(struct priv *p, const AmbientSvpStats *stats) {
+    if (stats->input_frames < 8 || p->opts->source <= 0) return false;
+    uint64_t stage = stats->analysis_us > stats->synthesis_us ? stats->analysis_us : stats->synthesis_us;
+    double per_input = (double)stage / (double)stats->input_frames;
+    return per_input > SVP_OVERLOAD_HOPELESS_FACTOR * 1000000.0 / p->opts->source;
+}
+static bool overload_due(struct mp_filter *f, const AmbientSvpStats *stats) {
+    struct priv *p = f->priv;
     if (stats->bypass_reason != 1) { p->overload_since = 0; return false; }
+    if (p->overload_hopeless) return false;
     int64_t now = svp_mono_ns();
-    if (!p->overload_since) { p->overload_since = now; return false; }
+    if (!p->overload_since) {
+        // Judged once, at the verdict: the engine's own costs up to the bypass.
+        if (overload_hopeless(p, stats)) {
+            p->overload_hopeless = true;
+            MP_INFO(f, "SVP overload far beyond real time (%llu inputs, analysis %llu us, synthesis %llu us); off until the next seek\n",
+                (unsigned long long)stats->input_frames, (unsigned long long)stats->analysis_us,
+                (unsigned long long)stats->synthesis_us);
+            return false;
+        }
+        p->overload_since = now; return false;
+    }
     int shift = p->overload_retries < 4 ? p->overload_retries : 4;
     int64_t wait = SVP_OVERLOAD_RETRY_NS << shift;
     if (wait > SVP_OVERLOAD_RETRY_MAX_NS) wait = SVP_OVERLOAD_RETRY_MAX_NS;
@@ -405,7 +430,10 @@ static void pipe_failed(struct mp_filter *f) {
  * that would last until the next seek. A second overload stays, like outside the warm-up. */
 static bool warm_overloaded(struct priv *p) {
     AmbientSvpStats stats = {0}; int settled = 0;
-    return !p->warm_retried && !p->api.pipe_stats(p->pipe, &stats, &settled) && stats.bypass_reason == 1;
+    if (p->warm_retried || p->api.pipe_stats(p->pipe, &stats, &settled) || stats.bypass_reason != 1) return false;
+    // A device far below real time stays off like before; a rebuild would only stall again.
+    if (p->overload_hopeless || overload_hopeless(p, &stats)) { p->overload_hopeless = true; return false; }
+    return true;
 }
 /* seamless=3: switch now? The engine is warm (or the bound passed), the reserve is queued and
  * the next finished picture follows the last presented original. */
@@ -539,7 +567,7 @@ static void process_pipe(struct mp_filter *f) {
         // Overload bypass: finish what the pipeline holds in order, then the ordinary path
         // builds a fresh engine (and, with seamless=3, warms it up behind originals again).
         AmbientSvpStats stats = {0}; int settled = 0;
-        if (!p->api.pipe_stats(p->pipe, &stats, &settled) && overload_due(p, &stats)) {
+        if (!p->api.pipe_stats(p->pipe, &stats, &settled) && overload_due(f, &stats)) {
             overload_retry_log(f);
             if (p->api.pipe_drain(p->pipe)) pipe_failed(f);
             else p->pipe_retiring = true;
@@ -842,7 +870,7 @@ static void process(struct mp_filter *f) {
         // Overload bypass: the engine hands every queued original out before receive() runs
         // dry, so with an empty queue nothing is lost by rebuilding it here.
         AmbientSvpStats stats = {0};
-        if (!p->api.stats(p->engine, &stats) && overload_due(p, &stats) && !stats.queued_frames) {
+        if (!p->api.stats(p->engine, &stats) && overload_due(f, &stats) && !stats.queued_frames) {
             overload_retry_log(f);
             reset(f);
             p->passthrough = PASS_STARTING;
