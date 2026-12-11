@@ -142,12 +142,14 @@ internal fun mpvSvpFilter(
 
 /**
  * libavcodec options for [SvpOptions.codecVectors]: H.264 up to this height leaves MediaCodec
- * and exports its motion vectors. Software decoding is capped at 1080p; empty when off.
+ * and exports its motion vectors. Software decoding is capped at 1080p; empty when off, and
+ * when the GPU motion search ([gpuMotionSupported] and on) replaces the CPU search they seed.
  */
 internal fun mpvCodecVectorDecoderOptions(svpMode: String, options: SvpOptions, nativeSupported: Boolean,
-                                          svpResident: Boolean): String {
+                                          svpResident: Boolean, gpuMotionSupported: Boolean = false): String {
     val o = options.normalized()
-    if (!nativeSupported || svpResident || com.ambient.tv.data.local.normalizeSvpMode(svpMode) == "off" || !o.codecVectors) return ""
+    if (!nativeSupported || svpResident || com.ambient.tv.data.local.normalizeSvpMode(svpMode) == "off" || !o.codecVectors ||
+        (o.gpuMotion && gpuMotionSupported)) return ""
     return "flags2=+export_mvs,h264_sw_max_height=${minOf(o.maxHeight, 1080)}"
 }
 

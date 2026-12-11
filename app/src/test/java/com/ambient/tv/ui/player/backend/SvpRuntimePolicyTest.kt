@@ -130,6 +130,10 @@ class SvpRuntimePolicyTest {
         assertEquals("flags2=+export_mvs,h264_sw_max_height=720",
             mpvCodecVectorDecoderOptions("balanced", codec.copy(maxHeight = 720), true, false))
         assertEquals("", mpvCodecVectorDecoderOptions("off", codec, true, false))
+        // The GPU motion search replaces the CPU search the vectors seed: no software decoding then.
+        assertEquals("", mpvCodecVectorDecoderOptions("balanced", codec.copy(gpuMotion = true), true, false, gpuMotionSupported = true))
+        assertEquals("flags2=+export_mvs,h264_sw_max_height=1080",
+            mpvCodecVectorDecoderOptions("balanced", codec.copy(gpuMotion = true), true, false, gpuMotionSupported = false))
         assertEquals("", mpvCodecVectorDecoderOptions("balanced", codec, false, false))
         assertEquals("", mpvCodecVectorDecoderOptions("balanced", codec, true, true))
         assertEquals("", mpvCodecVectorDecoderOptions("balanced", SvpOptions(), true, false))

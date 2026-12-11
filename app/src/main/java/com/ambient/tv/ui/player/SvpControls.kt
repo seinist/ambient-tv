@@ -300,7 +300,11 @@ internal fun SvpMainPage(
             ImageChoice(R.string.svp_codec_vectors, if (o.codecVectors) "on" else "off", listOf(
                 "off" to stringResource(R.string.player_off),
                 "on" to stringResource(R.string.svp_codec_vectors_on),
-            ), stringResource(if (o.codecVectors) R.string.svp_codec_vectors_on_hint else R.string.svp_codec_vectors_off_hint)) {
+            ), stringResource(when {
+                o.codecVectors && gpuMotion -> R.string.svp_parallel_replaced_hint
+                o.codecVectors -> R.string.svp_codec_vectors_on_hint
+                else -> R.string.svp_codec_vectors_off_hint
+            })) {
                 change(mode, o.copy(codecVectors = it == "on"))
             }
         }

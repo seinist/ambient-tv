@@ -797,7 +797,7 @@ internal class MpvPlaybackEngine(
         // SVP codec vectors: software H.264 (up to 1080p) exports its motion vectors.
         val codecVectorOptions = if (gpuQualityMode) mpvCodecVectorDecoderOptions(initialImageOptions.svpMode,
             initialImageOptions.svp, MpvNativeFeatures.SVP_CODEC_VECTORS in MpvNativeFeatures.current,
-            acceleration.svpResident) else ""
+            acceleration.svpResident, MpvNativeFeatures.SVP_GPU_MOTION in MpvNativeFeatures.current) else ""
         codecVectorDecode = codecVectorOptions.isNotEmpty()
         if (codecVectorDecode) Timber.i("MPV SVP codec vectors: %s", codecVectorOptions)
         listOf(decoderOptions, declaredColourOptions, codecVectorOptions, when {
