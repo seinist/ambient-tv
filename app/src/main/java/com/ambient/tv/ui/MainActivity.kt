@@ -1396,7 +1396,13 @@ internal fun ComponentActivity.createUiRenderContentView(
     setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     setContent {
         com.ambient.tv.ui.display.ProvideUiRenderEnvironment(modeKey(), viewport()) {
-            PointerIdleSurface(content = content)
+            // Withholds the accessibility tree while only non-assistive services (a launcher's) run.
+            androidx.compose.foundation.layout.Box(
+                com.ambient.tv.ui.common.rememberAccessibilityTreeModifier(),
+                propagateMinConstraints = true,
+            ) {
+                PointerIdleSurface(content = content)
+            }
         }
     }
 }
