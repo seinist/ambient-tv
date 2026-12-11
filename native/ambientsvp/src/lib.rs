@@ -5,6 +5,7 @@ use std::{
     time::Instant,
 };
 mod smoother;
+mod parallel_analysis;
 #[cfg(any(test,target_os="android"))]
 mod hardware_buffer;
 use smoother::Smoother;
@@ -42,6 +43,8 @@ pub mod motion_select;
 pub mod motion_packet;
 #[cfg(feature = "vulkan")]
 mod motion_search;
+#[cfg(feature = "vulkan")]
+pub mod codec_vectors;
 #[cfg(all(test, feature = "vulkan"))]
 mod benchmark_quality;
 
@@ -236,11 +239,24 @@ pub struct AmbientSvp {
     /// Windows since the last recovery; None if none is on probation.
     recovery_probation: Option<u32>,
     smoother: Smoother,
-    pool: rayon::ThreadPool,
+    pool: Arc<rayon::ThreadPool>,
     previous: Option<SuperFrame>,
+    /// Motion search on its own thread, one pair ahead of synthesis (`set_parallel`).
+    parallel: Option<parallel_analysis::ParallelAnalysis>,
+    /// Analysis part of `window_cost_us` in parallel mode, where both stages overlap.
+    window_analysis_us: u64,
+    /// Decoder motion vectors for the picture with this pts (`set_hints`, codec vectors).
+    #[cfg(feature = "vulkan")]
+    hints: Option<(i64, Vec<codec_vectors::Hint>)>,
+    #[cfg(feature = "vulkan")]
+    codec_history: Option<codec_vectors::History>,
     repeated_vectors: Option<Arc<Vec<u8>>>,
     #[cfg(feature = "vulkan")]
     experimental_motion: bool,
+    /// The player option "GPU motion search": the parallel passes, and on any failure back to
+    /// the CPU analyser while Vulkan synthesis stays (the benchmark path retires the GPU instead).
+    #[cfg(feature = "vulkan")]
+    gpu_motion: bool,
     #[cfg(feature = "vulkan")]
     experimental_motion_pairs: u64,
     #[cfg(feature = "vulkan")]
@@ -269,6 +285,32 @@ pub struct AmbientSvp {
     prefetched: Option<i32>,
     #[cfg(all(test, feature = "vulkan"))]
     disable_prefetch: bool,
+}
+
+/// Codec-seeded pairs since process start (adapter metadata "codec-vector-pairs").
+static CODEC_VECTOR_PAIRS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Vectors of the pair (older, newer): from the decoder's motion vectors when `hints` holds
+/// usable ones (codec vectors), otherwise the upstream analyser as always.
+#[cfg(feature = "vulkan")]
+pub(crate) fn analyse_pair(builder: &SuperBuilder, analyser: &Analyser, older: &SuperFrame, newer: &SuperFrame,
+                           hints: Option<&[codec_vectors::Hint]>, history: &mut Option<codec_vectors::History>)
+                           -> Result<Vec<u8>, String> {
+    if let Some(hints) = hints {
+        match codec_vectors::analyse(builder, &analyser.vector_header(), older, newer, hints, history) {
+            Ok(packet) => {
+                CODEC_VECTOR_PAIRS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                return Ok(packet);
+            }
+            Err(_) => *history = None,
+        }
+    }
+    analyser.analyse(older, newer)
+}
+#[cfg(not(feature = "vulkan"))]
+pub(crate) fn analyse_pair(_: &SuperBuilder, analyser: &Analyser, older: &SuperFrame, newer: &SuperFrame,
+                           _: Option<&[u8]>, _: &mut ()) -> Result<Vec<u8>, String> {
+    analyser.analyse(older, newer)
 }
 
 impl AmbientSvp {
@@ -312,6 +354,7 @@ impl AmbientSvp {
             .num_threads(threads)
             .thread_name(|index| format!("svp-worker-{index}"))
             .build()
+            .map(Arc::new)
             .map_err(|e| e.to_string())?;
         // The persistent analysis pool must retain its normal priority.
         // Lower only the disposable preparation thread, after spawning it.
@@ -387,9 +430,17 @@ impl AmbientSvp {
             smoother,
             pool,
             previous: None,
+            parallel: None,
+            window_analysis_us: 0,
+            #[cfg(feature = "vulkan")]
+            hints: None,
+            #[cfg(feature = "vulkan")]
+            codec_history: None,
             repeated_vectors: None,
             #[cfg(feature = "vulkan")]
             experimental_motion: false,
+            #[cfg(feature = "vulkan")]
+            gpu_motion: false,
             #[cfg(feature = "vulkan")]
             experimental_motion_pairs: 0,
             #[cfg(feature = "vulkan")]
@@ -524,6 +575,9 @@ impl AmbientSvp {
         }
         self.previous = None;
         self.repeated_vectors = None;
+        if let Some(parallel) = self.parallel.as_mut() { parallel.reset(); }
+        #[cfg(feature = "vulkan")]
+        { self.codec_history = None; self.hints = None; }
         self.input = 0;
         self.output = 0;
         self.origin = None;
@@ -581,6 +635,12 @@ impl AmbientSvp {
             &self.builder, &format!("{},fast:{level}}}", self.analysis_options)
         ) else { return false; };
         if analyser.vector_header() != self.analyser.vector_header() { return false; }
+        if let Some(parallel) = self.parallel.as_mut() {
+            let Ok(copy) = Analyser::with_options(
+                &self.builder, &format!("{},fast:{level}}}", self.analysis_options)
+            ) else { return false; };
+            parallel.set_analyser(copy);
+        }
         self.analyser = analyser;
         self.adaptive_level = level;
         self.repeated_vectors = None;
@@ -619,6 +679,11 @@ impl AmbientSvp {
             }
         }
         let begin = Instant::now();
+        // Decoder motion vectors belong to exactly this picture; anything else is stale.
+        #[cfg(feature = "vulkan")]
+        let hints = self.hints.take().filter(|(at, _)| *at == pts).map(|(_, hints)| hints);
+        #[cfg(not(feature = "vulkan"))]
+        let hints: Option<Vec<u8>> = None;
         let mut stored = self.recycled_frames.pop().unwrap_or_default();
         stored.resize(self.frame_len(), 0);
         if let Err(e) = fill(&mut stored) {
@@ -629,7 +694,7 @@ impl AmbientSvp {
         let data = stored.as_slice();
         // Compare all Y/U/V bytes once. The result is valid only for this
         // accepted predecessor, never across reset or a rejected input.
-        let repeated = self.stats.bypass_reason == 0 && self.previous.is_some()
+        let repeated = self.stats.bypass_reason == 0 && (self.previous.is_some() || self.parallel.is_some())
             && self.frames.get(&(self.input - 1)).is_some_and(|frame| frame.data.as_slice() == data);
         #[cfg(feature = "vulkan")]
         if self.stats.bypass_reason == 0 && self.gpu.as_mut().is_some_and(|gpu|
@@ -638,6 +703,18 @@ impl AmbientSvp {
             self.stats.backend = 1;
         }
         let analysis = (|| -> Result<(), i32> {
+        if self.stats.bypass_reason == 0 && self.parallel.is_some() {
+            // The analyser thread gets its own copy; the queued source stays readable here.
+            let mut copy = self.recycled_frames.pop().unwrap_or_default();
+            copy.clear();
+            copy.extend_from_slice(data);
+            let input = self.input;
+            if let Err(copy) = self.parallel.as_mut().unwrap().submit(input, copy, repeated, hints) {
+                self.recycle_frame(copy);
+                return Err(-1);
+            }
+            return Ok(());
+        }
         if self.stats.bypass_reason == 0 {
             // Exact repeated source pictures can share the previous super
             // frame and the analysis of an identical pair. No sampled hashes,
@@ -667,10 +744,18 @@ impl AmbientSvp {
                     {
                         let current=self.pool.install(||self.builder.build(data)).map_err(|_|-1)?;
                         let vectors=if let Some(previous)=self.previous.as_ref(){
-                            match self.gpu.as_mut().unwrap().experimental_motion(&self.builder,previous,&current,&self.analyser.vector_header(),Some(self.input-1)){
+                            match self.gpu.as_mut().unwrap().experimental_motion(&self.builder,previous,&current,&self.analyser.vector_header(),Some(self.input-1),self.gpu_motion){
                                 Ok(vectors)=>{
                                     self.experimental_motion_pairs+=1;
                                     Some(vectors)
+                                }
+                                Err(_) if self.gpu_motion && !self.gpu.as_ref().unwrap().is_stalled()=>{
+                                    // Player option: the CPU search takes over for the rest of the
+                                    // run; Vulkan synthesis is unaffected by a rejected search.
+                                    self.experimental_motion_failures+=1;
+                                    self.experimental_motion=false;
+                                    self.gpu_motion=false;
+                                    Some(self.pool.install(||self.analyser.analyse(previous,&current)).map_err(|_|-1)?)
                                 }
                                 Err(_)=>{
                                     // Never silently benchmark a mixed GPU/CPU
@@ -692,10 +777,15 @@ impl AmbientSvp {
                     #[cfg(not(feature="vulkan"))]
                     unreachable!()
                 }else{
+                    let (builder, analyser, previous) = (&self.builder, &self.analyser, &self.previous);
+                    #[cfg(feature = "vulkan")]
+                    let history = &mut self.codec_history;
+                    #[cfg(not(feature = "vulkan"))]
+                    let history = &mut ();
                     self.pool.install(|| {
-                        let current = self.builder.build(data).map_err(|_| -1)?;
-                        let vectors = self.previous.as_ref()
-                            .map(|previous| self.analyser.analyse(previous, &current))
+                        let current = builder.build(data).map_err(|_| -1)?;
+                        let vectors = previous.as_ref()
+                            .map(|previous| analyse_pair(builder, analyser, previous, &current, hints.as_deref(), history))
                             .transpose().map_err(|_| -1)?;
                         Ok::<_, i32>((current, vectors))
                     })?
@@ -722,10 +812,23 @@ impl AmbientSvp {
         self.input += 1;
         self.stats.input_frames += 1;
         let cost = begin.elapsed().as_micros() as u64;
+        self.stats.queued_frames = self.frames.len() as u32;
+        if self.parallel.is_some() && self.stats.bypass_reason == 0 {
+            // Copy and GPU upload only; the search is accounted when its result arrives.
+            self.window_cost_us += cost;
+            return Ok(());
+        }
         self.stats.analysis_us += cost;
         self.window_cost_us += cost;
+        let input = self.input;
+        self.account_input(cost, input);
+        Ok(())
+    }
+
+    /// Overload and adaptive bookkeeping for one analysed input (`inputs`: analysed inputs of
+    /// this timeline, including it). The caller already added `cost` to the counters.
+    fn account_input(&mut self, cost: u64, inputs: i32) {
         self.window_inputs += 1;
-        self.stats.queued_frames = self.frames.len() as u32;
         // Fail fast on grossly inadequate decoding+analysis devices; do not
         // wait several source-seconds while processing them far below real time.
         let adaptive = self.config.preset == ADAPTIVE_PRESET
@@ -742,7 +845,7 @@ impl AmbientSvp {
         if self.stats.bypass_reason == 0 && starting {
             if cost > STARTUP_SAFETY_US { self.bypass(1); }
             self.slow_inputs = 0;
-        } else if self.stats.bypass_reason == 0 && self.input > 1 && cost > analysis_limit {
+        } else if self.stats.bypass_reason == 0 && inputs > 1 && cost > analysis_limit {
             self.slow_inputs += 1;
             if cost > 500_000 {
                 // Keep the existing absolute safety ceiling even in adaptive mode.
@@ -756,8 +859,13 @@ impl AmbientSvp {
         // A full source-second window amortizes multi-output synthesis and analysis.
         // Two slow windows are required; initial shader setup is excluded.
         if self.stats.bypass_reason == 0 && self.window_inputs as i64 * self.source_time(1) >= 1_000_000 {
+            // In parallel mode the search and the synthesis run at the same time: the longer
+            // stage, not their sum, has to fit into the source-second.
+            let window_cost = if self.parallel.is_some() {
+                self.window_analysis_us.max(self.window_cost_us.saturating_sub(self.window_analysis_us))
+            } else { self.window_cost_us };
             if self.stats.input_frames >= (self.window_inputs * 2) as u64 && !starting
-                && self.window_cost_us > 850_000
+                && window_cost > 850_000
             {
                 self.slow_windows += 1;
                 self.settled = false;
@@ -776,10 +884,10 @@ impl AmbientSvp {
                 self.settled = true;
             }
             let comfortable = self.stats.input_frames > (self.window_inputs * 2) as u64
-                && self.window_cost_us < ADAPTIVE_RECOVERY_COST_US;
-            let window_cost = self.window_cost_us;
+                && window_cost < ADAPTIVE_RECOVERY_COST_US;
             self.window_inputs = 0;
             self.window_cost_us = 0;
+            self.window_analysis_us = 0;
             self.window_output_base = self.stats.output_frames;
             if let Some(age) = self.recovery_probation.as_mut() {
                 *age += 1;
@@ -796,7 +904,98 @@ impl AmbientSvp {
                 }
             }
         }
+    }
+
+    /// Switches the motion search to its own thread, one pair ahead of synthesis. Only with
+    /// Vulkan synthesis (CPU synthesis needs the super frames here) and the upstream analyser;
+    /// switching on later continues the current timeline. Idempotent.
+    pub fn enable_parallel(&mut self) -> Result<(), String> {
+        if self.parallel.is_some() { return Ok(()); }
+        #[cfg(feature = "vulkan")]
+        {
+            if self.gpu.is_none() || self.stats.backend != 2 || self.experimental_motion
+                || self.stats.bypass_reason != 0 {
+                return Err("parallel analysis needs Vulkan synthesis".into());
+            }
+            let analyser = Analyser::with_options(&self.builder,
+                &format!("{},fast:{}}}", self.analysis_options, self.adaptive_level))?;
+            if analyser.vector_header() != self.analyser.vector_header() {
+                return Err("analyser mismatch".into());
+            }
+            let previous = self.previous.take();
+            let analysed = if previous.is_some() { self.input } else { 0 };
+            match parallel_analysis::ParallelAnalysis::new(self.builder, analyser, self.pool.clone(), previous, analysed) {
+                Ok(parallel) => {
+                    self.parallel = Some(parallel);
+                    self.repeated_vectors = None;
+                    self.window_analysis_us = 0;
+                    Ok(())
+                }
+                Err(error) => Err(error),
+            }
+        }
+        #[cfg(not(feature = "vulkan"))]
+        Err("parallel analysis requires Vulkan".into())
+    }
+
+    /// Decoder motion vectors of the picture with `pts`, used by its push only (codec vectors).
+    #[cfg(feature = "vulkan")]
+    pub fn set_hints(&mut self, pts: i64, hints: Vec<codec_vectors::Hint>) {
+        self.hints = Some((pts, hints));
+    }
+
+    /// Motion search on the GPU (the hierarchical Vulkan search, `motion_search.rs`) instead of
+    /// the upstream CPU analyser; the app's "GPU motion search" (adapter option `gpumotion=1`).
+    /// Unlike the benchmark switch it may start mid-stream and with the adaptive preset (whose
+    /// effort levels only concern the CPU search). Not together with parallel analysis. A GPU
+    /// failure falls back to the CPU analyser and CPU synthesis as before.
+    #[cfg(feature = "vulkan")]
+    pub fn enable_gpu_motion(&mut self) -> Result<(), String> {
+        if self.gpu_motion { return Ok(()); }
+        if self.experimental_motion || self.gpu.is_none() || self.stats.backend != 2 || self.stats.bypass_reason != 0
+            || self.parallel.is_some() || !motion_search::MotionSearch::supported_as(&self.analyser.vector_header(), true) {
+            return Err("GPU motion search not possible here".into());
+        }
+        self.experimental_motion = true;
+        self.gpu_motion = true;
         Ok(())
+    }
+
+    /// Inputs whose vectors are known (all pushed inputs without parallel analysis).
+    fn vectors_through(&self) -> i32 {
+        self.parallel.as_ref().map_or(self.input, |p| p.analysed().min(self.input))
+    }
+
+    /// Applies finished parallel searches in input order; with `wait_for`, waits until the
+    /// vectors through that input are known. A failed search or a lost thread ends the run
+    /// like a synchronous analysis error would (engine bypass 3).
+    fn collect_analysis(&mut self, wait_for: Option<i32>) {
+        loop {
+            let Some(parallel) = self.parallel.as_mut() else { return };
+            if self.stats.backend != 2 {
+                // Vulkan synthesis was lost: CPU synthesis cannot use this history.
+                self.parallel = None;
+                self.bypass(3);
+                return;
+            }
+            let block = wait_for.is_some_and(|input| parallel.analysed() <= input);
+            let Some(done) = parallel.poll(block) else {
+                if parallel.failed() { self.parallel = None; self.bypass(3); }
+                return;
+            };
+            self.recycle_frame(done.data);
+            if !done.current || self.stats.bypass_reason != 0 { continue; }
+            match done.vectors {
+                Err(_) => { self.bypass(3); return; }
+                Ok(vectors) => {
+                    if let Some(vectors) = vectors { self.smoother.set_vectors(done.index - 1, vectors); }
+                    self.stats.analysis_us += done.cost_us;
+                    self.window_cost_us += done.cost_us;
+                    self.window_analysis_us += done.cost_us;
+                    self.account_input(done.cost_us, done.index + 1);
+                }
+            }
+        }
     }
 
     // Warm-up originals were already sent to the player. Keep their real
@@ -866,6 +1065,9 @@ impl AmbientSvp {
         self.settled = false;
         self.previous = None;
         self.repeated_vectors = None;
+        if let Some(parallel) = self.parallel.as_mut() { parallel.reset(); }
+        #[cfg(feature = "vulkan")]
+        { self.codec_history = None; self.hints = None; }
         self.smoother.forget_before(self.input);
         #[cfg(feature = "vulkan")]
         self.retire_gpu();
@@ -894,7 +1096,12 @@ impl AmbientSvp {
         let offset = (self.output as i128 * 1_000_000 * self.config.target_den as i128
             / self.config.target_num as i128) as i64;
         if self.eof { return offset < self.source_time(self.input); }
-        self.required_input(self.smoother.plan(self.output)) < self.input
+        self.collect_analysis(None);
+        if self.stats.bypass_reason != 0 { return !self.frames.is_empty(); }
+        let required = self.required_input(self.smoother.plan(self.output));
+        required < self.vectors_through()
+            // receive() waits for a search that is two pairs behind instead of returning none.
+            || required < self.input && self.parallel.as_ref().is_some_and(|p| p.pending() >= 2)
     }
 
     pub fn receive(&mut self, out: &mut [u8], eof: bool) -> Result<Option<i64>, String> {
@@ -916,6 +1123,7 @@ impl AmbientSvp {
         if self.input == 0 {
             return Ok(None);
         }
+        self.collect_analysis(None);
         if self.stats.bypass_reason != 0 {
             while let Some((_, source)) = self.frames.pop_first() {
                 if self.last_output.is_some_and(|pts| source.pts <= pts) {
@@ -945,6 +1153,16 @@ impl AmbientSvp {
         let required = self.required_input(plan);
         if !self.eof && required >= self.input {
             return Ok(None);
+        }
+        if required < self.input && required >= self.vectors_through() {
+            // Parallel search still running for a needed pair. One pair behind: let the caller
+            // push the next picture first (that overlap is the point); two behind or at the
+            // end: wait for it.
+            let wait = self.eof || self.parallel.as_ref().is_some_and(|p| p.pending() >= 2);
+            if !wait { return Ok(None); }
+            self.collect_analysis(Some(required));
+            if self.stats.bypass_reason != 0 { return self.receive_target(target, false); }
+            if required >= self.vectors_through() { return Ok(None); }
         }
         // At EOF there are no future vectors. Copy the last known frame for the
         // short tail; never manufacture motion across an absent future frame.
@@ -983,7 +1201,7 @@ impl AmbientSvp {
                     / self.config.target_num as i128) as i64;
                 let can_prefetch = self.frame_len() <= 1920 * 1080 * 3 / 2
                     && next_plan[0] >= plan[0] && next_plan[0] <= plan[0] + 1
-                    && self.required_input(next_plan) < self.input
+                    && self.required_input(next_plan) < self.vectors_through()
                     && (!self.eof || next_offset < self.source_time(self.input));
                 #[cfg(test)]
                 let can_prefetch = can_prefetch && !self.disable_prefetch;
@@ -1738,6 +1956,63 @@ pub unsafe extern "C" fn ambient_svp_stats(s: *const AmbientSvp, stats: *mut Sta
     }
     0
 }
+/// Upper bound of decoder motion vectors per picture (4x4 partitions of an 8K picture).
+#[cfg(feature = "vulkan")]
+const MAX_HINTS: usize = 7680 * 4320 / 16;
+
+#[cfg(feature = "vulkan")]
+unsafe fn copy_hints(hints: *const codec_vectors::Hint, count: usize) -> Option<Vec<codec_vectors::Hint>> {
+    if hints.is_null() || count == 0 || count > MAX_HINTS { return None; }
+    Some(unsafe { std::slice::from_raw_parts(hints, count) }.to_vec())
+}
+
+/// Decoder motion vectors (FFmpeg AVMotionVector fields) of the picture with `pts`, for its
+/// next push only (adapter option `codecmv=1`). 0 accepted, -1 rejected.
+#[cfg(feature = "vulkan")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_push_hints(s: *mut AmbientSvp, pts: i64,
+                                                hints: *const codec_vectors::Hint, count: usize) -> i32 {
+    if s.is_null() { return -1; }
+    let Some(hints) = (unsafe { copy_hints(hints, count) }) else { return -1 };
+    catch_unwind(AssertUnwindSafe(|| unsafe { (*s).set_hints(pts, hints) })).map_or(-1, |()| 0)
+}
+
+/// `ambient_svp_push_hints` for the pipelined front end; call before the picture's push.
+#[cfg(feature = "vulkan")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_pipe_push_hints(pipe: *mut pipelined::Pipelined, pts: i64,
+                                                     hints: *const codec_vectors::Hint, count: usize) -> i32 {
+    if pipe.is_null() { return -1; }
+    let Some(hints) = (unsafe { copy_hints(hints, count) }) else { return -1 };
+    catch_unwind(AssertUnwindSafe(|| unsafe { &mut *pipe }.push_hints(pts, hints))).map_or(-1, |ok| if ok { 0 } else { -1 })
+}
+
+/// Motion search on the GPU instead of the CPU (adapter option `gpumotion=1`). 0 on (or
+/// already on), -1 not possible for this engine (it keeps the CPU search).
+#[cfg(feature = "vulkan")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_set_gpu_motion(s: *mut AmbientSvp, enabled: i32) -> i32 {
+    if s.is_null() || enabled == 0 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| unsafe { (*s).enable_gpu_motion() }))
+        .ok().and_then(Result::ok).map_or(-1, |()| 0)
+}
+
+/// Pairs analysed from decoder motion vectors since process start.
+#[unsafe(no_mangle)]
+pub extern "C" fn ambient_svp_codec_vector_pairs() -> u64 {
+    CODEC_VECTOR_PAIRS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Motion search on its own thread, one pair ahead of the Vulkan synthesis (adapter option
+/// `parallel=1`). 0: on (or already on); -1: not possible for this engine (CPU synthesis,
+/// experimental GPU search, bypass), which keeps running synchronously as before.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_set_parallel(s: *mut AmbientSvp, enabled: i32) -> i32 {
+    if s.is_null() || enabled == 0 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| unsafe { (*s).enable_parallel() }))
+        .ok().and_then(Result::ok).map_or(-1, |()| 0)
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ambient_svp_bypass(s: *mut AmbientSvp, reason: u32) {
     if !s.is_null() {
@@ -1788,7 +2063,7 @@ mod pipelining_tests {
         let b=experimental.builder.build(&make(1)).unwrap();
         let header=experimental.analyser.vector_header();
         let gpu_packet=experimental.gpu.as_mut().unwrap().experimental_motion(
-            &experimental.builder,&a,&b,&header,None).unwrap();
+            &experimental.builder,&a,&b,&header,None,false).unwrap();
         let cpu_packet=baseline.analyser.analyse(&a,&b).unwrap();
         // Inspect the exact first pair before synthesis. A field difference
         // identifies motion estimation error independently of the smoother.
@@ -1855,6 +2130,9 @@ mod pipelining_tests {
             gpu.psnr(gpu.squared),gpu.absolute as f64/gpu.pixels as f64,experimental.stats.analysis_us,gpu.psnr(gpu.nearest_squared));
     }
 
+    /// PSNR (dB) the parallel passes may stay below the causal wavefront on the quality matrix.
+    const PARALLEL_PSNR_MARGIN: f64 = 1.0;
+
     #[test]
     #[ignore = "requires Vulkan"]
     fn translation_and_occlusion_quality_matrix(){
@@ -1891,14 +2169,16 @@ mod pipelining_tests {
                 for y in 0..h{for x in 0..w{raw[(y*w+x) as usize]=sample(x,y,2*u64::from(n));}}
                 raw
             };
-            let run=|experimental:bool|{
+            // 0 upstream CPU analyser, 1 causal wavefront, 2 parallel passes (player option).
+            let run=|mode:u8|{
+                let experimental=mode!=0;
                 let mut engine=AmbientSvp::new(c).unwrap();
                 if experimental{
-                    engine.enable_experimental_motion().unwrap();
+                    if mode==1{engine.enable_experimental_motion().unwrap();}else{engine.enable_gpu_motion().unwrap();}
                     let a=engine.builder.build(&make(0)).unwrap();
                     let b=engine.builder.build(&make(1)).unwrap();
                     engine.gpu.as_mut().unwrap().experimental_motion(
-                        &engine.builder,&a,&b,&engine.analyser.vector_header(),None).unwrap();
+                        &engine.builder,&a,&b,&engine.analyser.vector_header(),None,mode==2).unwrap();
                 }
                 let mut q=Quality::default();
                 let mut index=0u64;
@@ -1924,8 +2204,15 @@ mod pipelining_tests {
                 }
                 (q,engine.stats.analysis_us)
             };
-            let (cpu,ct)=run(false);
-            let (gpu,gt)=run(true);
+            let (cpu,ct)=run(0);
+            let (gpu,gt)=run(1);
+            let (passes,pt)=run(2);
+            // The parallel passes: no worse than repeating source frames, and within a margin of
+            // the wavefront on these deterministic cases.
+            assert!(passes.squared<passes.nearest_squared,"{name}: parallel passes worse than nearest source");
+            println!("quality matrix {name} pel={pel} parallel_psnr={:.3} parallel_mae={:.3} parallel_analysis_us={pt}",
+                passes.psnr(passes.squared),passes.absolute as f64/passes.pixels as f64);
+            assert!(passes.psnr(passes.squared)+PARALLEL_PSNR_MARGIN>=gpu.psnr(gpu.squared).min(60.0),"{name}: parallel passes PSNR");
             assert_eq!(cpu.pixels,gpu.pixels);
             assert_eq!(cpu.nearest_squared,gpu.nearest_squared);
             // Protect the observed quality of all five deterministic cases.
@@ -1963,7 +2250,7 @@ mod pipelining_tests {
         // The benchmark itself does not hide initialization cost.
         let a=engine.builder.build(&image(0)).unwrap();
         let b=engine.builder.build(&image(1)).unwrap();
-        engine.gpu.as_mut().unwrap().experimental_motion(&engine.builder,&a,&b,&engine.analyser.vector_header(),None).unwrap();
+        engine.gpu.as_mut().unwrap().experimental_motion(&engine.builder,&a,&b,&engine.analyser.vector_header(),None,false).unwrap();
         let mut out=vec![0;engine.frame_len()];
         let mut count=0;
         let mut previous=None;
@@ -1981,6 +2268,129 @@ mod pipelining_tests {
         assert_eq!(engine.stats.backend,2);
         assert_eq!(engine.stats.bypass_reason,0);
         assert!(engine.stats.interpolated_frames>0);
+    }
+
+    /// Push one picture, then take every output the engine offers (the adapters' order).
+    fn run_timeline(engine: &mut AmbientSvp, frames: std::ops::Range<usize>, origin: i64,
+                    out: &mut Vec<(i64, Vec<u8>)>, enable_at: Option<usize>) {
+        let mut picture = vec![0; engine.frame_len()];
+        for n in frames {
+            if enable_at == Some(n) { engine.enable_parallel().unwrap(); }
+            engine.push(&image(n), origin + n as i64 * 1_000_000 / 24).unwrap();
+            while let Some(pts) = engine.receive(&mut picture, false).unwrap() { out.push((pts, picture.clone())); }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn parallel_analysis_matches_serial_output_across_seek_and_eof() {
+        for algo in [13, 23] {
+            for enable_at in [Some(0), Some(5)] {
+                let c = Config { algo, ..config() };
+                let mut serial = AmbientSvp::new(c).unwrap();
+                let mut parallel = AmbientSvp::new(c).unwrap();
+                if enable_at == Some(0) { parallel.enable_parallel().unwrap(); }
+                let (mut a, mut b) = (Vec::new(), Vec::new());
+                let mut picture = vec![0; serial.frame_len()];
+                for (origin, frames) in [(0, 0..12), (9_000_000, 20..30)] {
+                    serial.reset().unwrap();
+                    parallel.reset().unwrap();
+                    run_timeline(&mut serial, frames.clone(), origin, &mut a, None);
+                    run_timeline(&mut parallel, frames.clone(), origin, &mut b,
+                        enable_at.filter(|&n| n != 0 && origin == 0));
+                    while let Some(pts) = serial.receive(&mut picture, true).unwrap() { a.push((pts, picture.clone())); }
+                    while let Some(pts) = parallel.receive(&mut picture, true).unwrap() { b.push((pts, picture.clone())); }
+                }
+                assert!(parallel.parallel.is_some(), "algo {algo}: parallel analysis must stay on");
+                assert_eq!(parallel.stats.bypass_reason, 0);
+                assert_eq!(serial.stats.bypass_reason, 0);
+                assert_eq!(a.len(), b.len(), "algo {algo} enable {enable_at:?}");
+                for (n, (x, y)) in a.iter().zip(&b).enumerate() {
+                    assert_eq!(x.0, y.0, "algo {algo}: timestamp {n}");
+                    assert!(x.1 == y.1, "algo {algo} enable {enable_at:?}: picture {n} differs");
+                }
+                assert_eq!(parallel.stats.input_frames, serial.stats.input_frames);
+                assert!(parallel.stats.analysis_us > 0);
+            }
+        }
+    }
+
+    fn stripe_hints(motion: i32) -> Vec<codec_vectors::Hint> {
+        let mut out = Vec::new();
+        for y in (8..66).step_by(16) {
+            for x in (8..96).step_by(16) {
+                out.push(codec_vectors::Hint { x, y, w: 16, h: 16, motion_x: -motion * 4, motion_y: 0,
+                    motion_scale: 4, source: -1 });
+            }
+        }
+        out
+    }
+
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn codec_vectors_drive_serial_and_parallel_engines() {
+        for parallel in [false, true] {
+            let c = Config { block: 16, overlap: 1, ..config() };
+            let mut engine = AmbientSvp::new(c).unwrap();
+            if parallel { engine.enable_parallel().unwrap(); }
+            let before = CODEC_VECTOR_PAIRS.load(std::sync::atomic::Ordering::Relaxed);
+            let mut picture = vec![0; engine.frame_len()];
+            let mut outputs = 0;
+            for n in 0..10 {
+                let pts = n as i64 * 1_000_000 / 24;
+                // The stripes move 2 px per picture; the first picture has no reference.
+                if n > 0 { engine.set_hints(pts, stripe_hints(2)); }
+                // Stale vectors for another picture are never used.
+                engine.set_hints(pts + 1, stripe_hints(9));
+                if n > 0 { engine.set_hints(pts, stripe_hints(2)); }
+                engine.push(&image(n), pts).unwrap();
+                while engine.receive(&mut picture, false).unwrap().is_some() { outputs += 1; }
+            }
+            while engine.receive(&mut picture, true).unwrap().is_some() { outputs += 1; }
+            assert_eq!(engine.stats.bypass_reason, 0, "parallel {parallel}");
+            assert_eq!(outputs, 50, "parallel {parallel}");
+            assert!(engine.stats.interpolated_frames > 0);
+            assert!(CODEC_VECTOR_PAIRS.load(std::sync::atomic::Ordering::Relaxed) >= before + 9, "parallel {parallel}");
+        }
+    }
+
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn gpu_motion_starts_mid_stream_and_accepts_the_adaptive_preset() {
+        // Adaptive preset: accepted (its levels only concern the CPU search); parallel excluded.
+        let mut adaptive = AmbientSvp::new(Config { preset: ADAPTIVE_PRESET, ..config() }).unwrap();
+        adaptive.enable_gpu_motion().unwrap();
+        assert!(adaptive.enable_parallel().is_err());
+        let mut parallel = AmbientSvp::new(config()).unwrap();
+        parallel.enable_parallel().unwrap();
+        assert!(parallel.enable_gpu_motion().is_err());
+        let mut cpu = AmbientSvp::new(Config { backend: 1, ..config() }).unwrap();
+        assert!(cpu.enable_gpu_motion().is_err());
+        // Switched on after three pictures of the CPU search: the GPU takes over the next pairs.
+        let mut engine = AmbientSvp::new(Config { target_num: 60, ..config() }).unwrap();
+        let a = engine.builder.build(&image(0)).unwrap();
+        let b = engine.builder.build(&image(1)).unwrap();
+        engine.gpu.as_mut().unwrap().experimental_motion(&engine.builder, &a, &b, &engine.analyser.vector_header(), None, true).unwrap();
+        let mut out = vec![0; engine.frame_len()];
+        let mut count = 0;
+        for n in 0..8 {
+            if n == 3 { engine.enable_gpu_motion().unwrap(); }
+            engine.push(&image(n), n as i64 * 1_000_000 / 24).unwrap();
+            while engine.receive(&mut out, false).unwrap().is_some() { count += 1; }
+        }
+        while engine.receive(&mut out, true).unwrap().is_some() { count += 1; }
+        assert_eq!(count, 20);
+        assert_eq!(engine.experimental_motion_stats(), (5, 0));
+        assert_eq!(engine.stats.backend, 2);
+        assert_eq!(engine.stats.bypass_reason, 0);
+    }
+
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn parallel_analysis_refuses_cpu_synthesis() {
+        let mut cpu = AmbientSvp::new(Config { backend: 1, ..config() }).unwrap();
+        assert!(cpu.enable_parallel().is_err());
+        assert!(cpu.parallel.is_none());
     }
 
     #[test]

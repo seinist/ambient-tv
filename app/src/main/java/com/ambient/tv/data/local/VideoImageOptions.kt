@@ -124,7 +124,10 @@ object VideoImageCatalog {
  */
 @Serializable
 data class SvpOptions(
-    /** 1 display refresh rate, 2 half of it, 3 at most 60 fps (smallest integer divisor of the display rate). */
+    /**
+     * 1 display refresh rate, 2 half of it, 3 at most 60 fps, 4 at most 30 fps (3 and 4: the smallest
+     * integer divisor of the display rate that stays within the limit).
+     */
     val rateDivisor: Int = 1,
     /** 0 off, 2 medium, 3 strong. The old value 1 ("off" with an explicit cover mask) reads as 0. */
     val artifacts: Int = 0,
@@ -159,11 +162,43 @@ data class SvpOptions(
      * this reads as 0, and 3 as 2 where only the older feature exists.
      */
     val seamless: Int = 0,
+    /**
+     * SVP has priority on the GPU (MPV): while SVP interpolates the current source, the
+     * picture extras that compete with it for the GPU (sharpening, deband, denoise, deblock,
+     * super resolution, film grain, expensive scalers) are skipped. The saved choices stay and
+     * apply again without SVP.
+     */
+    val priority: Boolean = false,
+    /**
+     * Parallel computing (MPV): the CPU motion search for the next source pair runs on its own
+     * thread while the GPU renders the current in-between pictures, instead of one after the
+     * other. A frame then costs about the longer of the two. Needs the native option.
+     */
+    val parallel: Boolean = false,
+    /**
+     * Codec vectors (MPV, experimental): H.264 up to 1080p (and [maxHeight]) is decoded in
+     * software so its motion vectors can seed SVP's analysis, which then tests a few candidates
+     * instead of searching. Cheaper analysis, less precise; other codecs are unaffected.
+     */
+    val codecVectors: Boolean = false,
+    /**
+     * GPU motion search (MPV and VLC, experimental): the motion search runs as a Vulkan compute
+     * pass instead of on the CPU. Relieves weak CPUs; the GPU then carries search and rendering.
+     * Excludes [parallel] (which keeps the search on the CPU); the GPU search wins.
+     */
+    val gpuMotion: Boolean = false,
+    /**
+     * mpv smoothing as a fallback (MPV): while SVP does not interpolate (overloaded, not possible
+     * for this source or still starting), mpv blends neighbouring pictures to the display rate
+     * (`interpolation` with `tscale=oversample`, timed with `video-sync=display-resample`).
+     * Not with a bitstream audio output or live streams, which cannot be re-timed.
+     */
+    val blend: Boolean = false,
     /** Linked own SVP profile ([SvpProfile.id]); null when the values are not from a profile. */
     val profileId: String? = null,
 ) {
     fun normalized() = copy(
-        rateDivisor = rateDivisor.takeIf { it in 1..3 } ?: 1,
+        rateDivisor = rateDivisor.takeIf { it in 1..4 } ?: 1,
         artifacts = artifacts.takeIf { it in setOf(2, 3) } ?: 0,
         scene = scene.takeIf { it in 1..3 } ?: 2,
         algorithm = algorithm.takeIf { it in setOf(0, 13, 21, 23) } ?: 0,

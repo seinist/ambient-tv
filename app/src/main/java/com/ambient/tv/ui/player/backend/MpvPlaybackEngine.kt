@@ -227,6 +227,8 @@ internal class MpvPlaybackEngine(
     private var cpuFallbackRetried = false
     /** The half-size SVP interop was configured: the GPU is too slow for SVP plus VO shaders. */
     private var svpHalfRoute = false
+    /** This playback decodes H.264 (up to 1080p) in software for SVP codec vectors. */
+    private var codecVectorDecode = false
     private var zeroCopyFrameCheckSinceNs = 0L
     private val zeroCopyFrameWatch = ZeroCopyFrameWatch()
     private var accelerationRetried = false
@@ -792,7 +794,13 @@ internal class MpvPlaybackEngine(
         // Kodi; GPU outputs leave SD MPEG-2/MPEG-4 to software instead ([mpvLavcDecoderOptions]).
         val decoderOptions = mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode, display = displayHdrStandards)
         if (declaredColourOptions.isNotEmpty()) Timber.i("%s MPV declared colour %s", HDR_AUDIT_TAG, declaredColourOptions)
-        listOf(decoderOptions, declaredColourOptions, when {
+        // SVP codec vectors: software H.264 (up to 1080p) exports its motion vectors.
+        val codecVectorOptions = if (gpuQualityMode) mpvCodecVectorDecoderOptions(initialImageOptions.svpMode,
+            initialImageOptions.svp, MpvNativeFeatures.SVP_CODEC_VECTORS in MpvNativeFeatures.current,
+            acceleration.svpResident, MpvNativeFeatures.SVP_GPU_MOTION in MpvNativeFeatures.current) else ""
+        codecVectorDecode = codecVectorOptions.isNotEmpty()
+        if (codecVectorDecode) Timber.i("MPV SVP codec vectors: %s", codecVectorOptions)
+        listOf(decoderOptions, declaredColourOptions, codecVectorOptions, when {
             acceleration.ahbFieldAudit -> {
                 val half = java.io.File(context.cacheDir, "ahb-field-half-reference.txt")
                 if (context.packageName.endsWith(".renderaudit") && half.isFile)
@@ -936,7 +944,69 @@ internal class MpvPlaybackEngine(
         svpActive = "plex-svp" in activeCpuImageFilters ||
             (svpSeamless(imageOptions.svp) > 0 && usesFrameInterpolation),
         liveStream = liveStream,
+        blend = mpvBlendApplied,
     )
+
+    /** mpv's own smoothing ([com.ambient.tv.data.local.SvpOptions.blend]) is on right now. */
+    @Volatile private var mpvBlendApplied = false
+    private var mpvBlendWatch: kotlinx.coroutines.Job? = null
+
+    /** [mpvSvpBlendWanted] now; reads SVP's native status (worker thread). */
+    private fun mpvBlendWantedNow(): Boolean {
+        val effective = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
+        if (!effective.svp.blend || effective.svpMode == "off" || !fileReady || audioOnly) return false
+        val size = sourceDimensions()
+        val display = displayFps() ?: svpDisplayFps(context)
+        val needed = performanceProfile(context).allowSvpInterpolation &&
+            svpDecision(pipelineFps(), display, effective.svp, size?.first, size?.second) is SvpDecision.Run
+        val target = svpOutputFps(display, effective.svp)
+        val fullRate = display != null && target != null && target >= display - 0.5
+        val inChain = "plex-svp" in activeCpuImageFilters
+        if (inChain) {
+            renderSampleReader.read(MPV_SAMPLE_SVP_RUNTIME)
+            renderSampleReader.readSvpStatus()
+        }
+        val interpolating = inChain && svpRuntimeReason(renderSampleReader.statusBypass, renderSampleReader.statusPassthrough) == null
+        return mpvSvpBlendWanted(true, needed, interpolating, gpuQualityMode, audioSession.outputPlan().encoded, liveStream, fullRate)
+    }
+
+    private fun setMpvBlend(on: Boolean) {
+        mpvBlendApplied = on
+        if (on) trySetProperty("tscale", "oversample")
+        trySetProperty("interpolation", if (on) "yes" else "no")
+        currentVideoSync().let { if (getPropertyString("video-sync") != it) trySetProperty("video-sync", it) }
+        Timber.i("%s MPV smoothing %s (SVP %s)", HDR_AUDIT_TAG, if (on) "on" else "off",
+            if (on) "not interpolating" else "interpolating or not wanted")
+    }
+
+    /**
+     * Watches SVP once a second while "mpv smoothing as fallback" is on: smoothing starts after
+     * [MPV_BLEND_SETTLE_MS] without SVP interpolation (no flapping during SVP's own start) and
+     * stops as soon as SVP interpolates again or the option, the source or the output rule it out.
+     */
+    private fun ensureMpvBlendWatch() {
+        if (!imageOptions.svp.blend || imageOptions.svpMode == "off" || !gpuQualityMode) {
+            if (mpvBlendApplied) setMpvBlend(false)
+            return
+        }
+        if (mpvBlendWatch?.isActive == true) return
+        mpvBlendWatch = imageScope.launch {
+            var since = 0L
+            while (!released) {
+                delay(1_000)
+                if (released || nativeCommandsBlocked()) continue
+                if (!imageOptions.svp.blend || imageOptions.svpMode == "off") {
+                    if (mpvBlendApplied) setMpvBlend(false)
+                    break
+                }
+                val wanted = mpvBlendWantedNow()
+                val now = SystemClock.elapsedRealtime()
+                since = if (!wanted) 0L else if (since == 0L) now else since
+                val apply = wanted && now - since >= MPV_BLEND_SETTLE_MS
+                if (apply != mpvBlendApplied) setMpvBlend(apply)
+            }
+        }
+    }
 
     /**
      * The same bitstream already failed on this output (same device types and announced
@@ -1532,7 +1602,7 @@ internal class MpvPlaybackEngine(
         imageApplyStale = false
         imageUpdateJob = imageScope.launch {
             val optionsSnapshot = imageOptions
-            val effective = mpvSvpGpuBudget(effectiveMpvImageOptions(optionsSnapshot, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)), svpHalfRoute)
+            val effective = budgetedImageOptions(optionsSnapshot)
             val transfer = currentMpvTransfer()
             val sdr = fileReady && isMpvSdrTransfer(transfer)
             // PQ/HLG on this GPU VO: mpv tone-maps; only HDR-safe hooks may load.
@@ -1831,8 +1901,11 @@ internal class MpvPlaybackEngine(
         property("target-peak", if (toneMapToSdr) "100" else "auto")
         property("tone-mapping", o.toneMapping, "auto")
         property("dither-depth", o.ditherDepth, "auto")
-        property("interpolation", "no")
+        // mpv's own smoothing stays as its watch last decided (see ensureMpvBlendWatch).
+        if (mpvBlendApplied) property("tscale", "oversample")
+        property("interpolation", if (mpvBlendApplied) "yes" else "no")
         property("video-sync", currentVideoSync())
+        ensureMpvBlendWatch()
         applyGpuRenderPath(o.copy(deband = deband.deband), sharpen, sdr, hdr, ::property)
         if (shieldSoftwareDecode) warnings += MPV_SHIELD_SOFTWARE_WARNING
         imageOptionWarnings = warnings.distinct()
@@ -1906,7 +1979,7 @@ internal class MpvPlaybackEngine(
      * One overload takes one fallback step, then the existing pause dialog.
      */
     private fun armRenderCheck() {
-        val effective = mpvSvpGpuBudget(effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)), svpHalfRoute)
+        val effective = budgetedImageOptions(imageOptions)
         val signature = mpvRenderCheckSignature(
             shaderKeys = loadedShaderKeys,
             cpuFilters = activeCpuImageFilters,
@@ -2112,13 +2185,15 @@ internal class MpvPlaybackEngine(
             "MPV render overload: drops=%d fps=%.3f bypass=%d costUs=%d sample=%.1f probe=%s sig=%s",
             dropped, fps, bypass, nativeCostUs, sampleSeconds, qualityProbePending(), signature,
         )
-        val reducedSharpening = mpvSharpeningAfterOverload(imageOptions.sharpening, loadedShaderKeys)
+        val svpActive = "plex-svp" in activeCpuImageFilters
+        // "SVP priority" already skips the picture extras while SVP runs: SVP is the step.
+        val extrasSkipped = svpActive && imageOptions.svp.priority
+        val reducedSharpening = if (extrasSkipped) null else mpvSharpeningAfterOverload(imageOptions.sharpening, loadedShaderKeys)
         val effective = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context),
             svpAllowed(context), mpvCheapDefaults(context))
         // Only a deband that actually runs is worth a "reduce" (cheap defaults may already skip it).
-        val lighterOptions = mpvImageOptionsAfterOverload(imageOptions,
+        val lighterOptions = if (extrasSkipped) null else mpvImageOptionsAfterOverload(imageOptions,
             lowEndGpu = performanceProfile(context).lowEndDevice && (appliedDeband ?: effective.deband) != "off")
-        val svpActive = "plex-svp" in activeCpuImageFilters
         val svpQuality = svpActive && effective.svpMode == "quality"
         raiseRenderOverload(com.ambient.tv.ui.player.frameDropPercent(dropped, fps * sampleSeconds),
             when (mpvOverloadStep(svpActive, svpQuality, reducedSharpening != null, lighterOptions != null, hdrPassthroughActive)) {
@@ -2152,8 +2227,7 @@ internal class MpvPlaybackEngine(
             survivedMode = MPV_SVP_PROBE_MODE,
             saveImageDefaults = saveImageDefaults,
         ) ?: return
-        svpQualityMemoryKey(mpvSvpGpuBudget(effectiveMpvImageOptions(imageOptions,
-            reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)), svpHalfRoute)).let { key ->
+        svpQualityMemoryKey(budgetedImageOptions(imageOptions)).let { key ->
             SvpSessionMemory.forgetQuality(key)
             if (key != null) videoImagePreferences(context).let {
                 it.svpQualityHeldKeys = SvpSessionMemory.storedWithout(it.svpQualityHeldKeys, key)
@@ -2640,6 +2714,17 @@ internal class MpvPlaybackEngine(
         return true
     }
 
+    /**
+     * Effective picture options with SVP's GPU budget ([mpvSvpGpuBudget]): the half-size route,
+     * and "SVP priority" while SVP interpolates this source.
+     */
+    private fun budgetedImageOptions(options: MpvImageOptions): MpvImageOptions {
+        val base = effectiveMpvImageOptions(options, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
+        val interpolates = base.svp.priority && base.svpMode != "off" &&
+            "plex-svp" in desiredImageFilters(base, fileReady && isMpvSdrTransfer(currentMpvTransfer()))
+        return mpvSvpGpuBudget(base, svpHalfRoute, interpolates)
+    }
+
     private fun desiredImageFilters(o: MpvImageOptions, sdr: Boolean): Map<String, String> =
         if (hdrSceneSession != null && !fileReady) activeCpuImageFilters.toMap() else desiredCopyBackImageFilters(o, sdr)
 
@@ -2707,7 +2792,10 @@ internal class MpvPlaybackEngine(
             svpWaitingForDisplayRate = mode != "off" &&
                 (svpDecision(pipelineFps(), display, tuning, size?.first, size?.second) as? SvpDecision.Skip)?.reason == SvpInactiveReason.NOT_NEEDED
             return mpvSvpFilter(mode, pipelineFps(), display, tuning, size?.first, size?.second,
-                hardwareResident = resident, seamless = svpSeamless(tuning))?.let { hdrSceneFilter(it) }
+                hardwareResident = resident, seamless = svpSeamless(tuning),
+                parallel = tuning.parallel && MpvNativeFeatures.SVP_PARALLEL in MpvNativeFeatures.current,
+                gpuMotion = tuning.gpuMotion && MpvNativeFeatures.SVP_GPU_MOTION in MpvNativeFeatures.current,
+                codecVectors = codecVectorDecode && tuning.codecVectors)?.let { hdrSceneFilter(it) }
         }
         return null
     }
@@ -3327,10 +3415,11 @@ internal class MpvPlaybackEngine(
             // bypass: engine reason (1 overload, 2 gate, 3 error); passthrough: adapter reason.
             // The resident GPU path counts its frames as gpu-generated-frames, not interpolated-frames.
             timber.log.Timber.i("MPV SVP state bypass=%s passthrough=%s settled=%s interpolated-frames=%s " +
-                "gpu-generated-frames=%s output-frames=%s analysis-us=%s synthesis-us=%s backend=%s transport=%s",
+                "gpu-generated-frames=%s output-frames=%s analysis-us=%s synthesis-us=%s backend=%s transport=%s " +
+                "codec-vector-pairs=%s",
                 m("bypass"), m("passthrough"), m("settled"), m("interpolated-frames"),
                 m("gpu-generated-frames"), m("output-frames"),
-                m("analysis-us"), m("synthesis-us"), m("backend"), m("transport"))
+                m("analysis-us"), m("synthesis-us"), m("backend"), m("transport"), m("codec-vector-pairs"))
         }
         // GPU cost of every rendered (fresh) frame, per pass: shows whether the VO or SVP
         // limits the output rate (SVP's own stages: "SVP GPU timing" from AmbientSvpReader).
@@ -4123,7 +4212,8 @@ internal class MpvPlaybackEngine(
         when (mpvHardwareRouteAction(acceleration.decoder, acceleration.gpu, configuredVo, current, format,
             zeroCopyHangFormats, cpuFallbackRetried, zeroCopyRetried,
             dynamicHdrRoute = acceleration.residentDynamicHdr || acceleration.preserveDynamicMetadata,
-            hardwareDecoderFor = { it in com.ambient.tv.ui.player.RuntimeCodecSupport.hardwareVideoMimes })) {
+            hardwareDecoderFor = { it in com.ambient.tv.ui.player.RuntimeCodecSupport.hardwareVideoMimes },
+            softwareIntended = codecVectorDecode && format?.trim()?.lowercase() == "h264")) {
             MpvHardwareRouteAction.NONE -> return false
             MpvHardwareRouteAction.REOPEN_HARDWARE -> {
                 cpuFallbackRetried = true

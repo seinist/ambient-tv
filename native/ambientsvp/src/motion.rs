@@ -151,7 +151,13 @@ impl<'a> SuperLevel<'a> {
         Some(Self {planes,bases,pitches,width,height,pel})
     }
 
-    fn row(&self, plane:usize, phase:u32, y:usize)->&[u8] {
+    /// Plane storage, offset of row 0 of `phase` and the pitch, for tight block loops.
+    pub(crate) fn plane(&self, plane:usize, phase:u32)->(&[u8],usize,usize){
+        let height=(self.height as usize)>>usize::from(plane!=0);
+        (self.planes[plane],self.bases[plane]+phase as usize*height*self.pitches[plane],self.pitches[plane])
+    }
+
+    pub(crate) fn row(&self, plane:usize, phase:u32, y:usize)->&[u8] {
         let shift=usize::from(plane!=0);
         let height=(self.height as usize)>>shift;
         let width=(self.width as usize)>>shift;

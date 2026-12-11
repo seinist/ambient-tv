@@ -37,6 +37,8 @@ vlc_module_begin()
     add_integer_with_range("ambientsvp-overlap", 0, 0, 4, N_("SVP overlap"), NULL)
     add_integer_with_range("ambientsvp-pel", 0, 0, 4, N_("SVP pel"), NULL)
     add_integer_with_range("ambientsvp-search", 0, 0, 3, N_("SVP search"), NULL)
+    add_bool("ambientsvp-parallel", false, N_("Motion search on its own thread"), NULL)
+    add_bool("ambientsvp-gpumotion", false, N_("Motion search on the GPU"), NULL)
 
     set_callback_video_filter(Open)
 vlc_module_end()
@@ -45,6 +47,7 @@ typedef struct {
     SvpApi api; AmbientSvp *engine; AmbientSvpConfig config;
     AmbientSvpPrepare *preparation;
     uint8_t *buffer; size_t bytes; bool bypass;
+    bool parallel, gpu_motion;
     picture_t *reference;
     bool measure_rate;
     int rate_samples;
@@ -242,6 +245,14 @@ static picture_t *Filter(filter_t *f, picture_t *pic) {
             US_FROM_VLC_TICK(pic->date), &warm, FillInput);
         if (prepared == 0) return pic;
         if (!s->engine) { s->bypass = true; msg_Warn(f, "SVP unavailable; passing through"); return pic; }
+        // Optional engine modes (older engines lack them and keep the synchronous CPU search).
+        // The GPU search excludes the parallel CPU search, so it is tried first.
+        if (s->gpu_motion && s->api.set_gpu_motion)
+            msg_Info(f, s->api.set_gpu_motion(s->engine, 1) == 0 ? "SVP GPU motion search on"
+                : "SVP GPU motion search not possible here; CPU search");
+        if (s->parallel && s->api.set_parallel)
+            msg_Info(f, s->api.set_parallel(s->engine, 1) == 0 ? "SVP parallel analysis on"
+                : "SVP parallel analysis not possible here; synchronous");
         msg_Info(f, "Open-SVPFlow %ux%u %u/%u -> %u/%u", s->config.width, s->config.height,
             s->config.source_num, s->config.source_den, s->config.target_num, s->config.target_den);
     }
@@ -290,8 +301,10 @@ static int Open(filter_t *f) {
     f->p_sys = s;
     s->measure_rate = !v->i_frame_rate || !v->i_frame_rate_base;
     s->rate_last = s->rate_origin = VLC_TICK_INVALID;
-    static const char *const options[] = {"fps", "preset", "backend", "threads", "artifacts", "scene", "algo", "block", "overlap", "pel", "search", NULL};
+    static const char *const options[] = {"fps", "preset", "backend", "threads", "artifacts", "scene", "algo", "block", "overlap", "pel", "search", "parallel", "gpumotion", NULL};
     config_ChainParse(f, "ambientsvp-", options, f->p_cfg);
+    s->parallel = var_InheritBool(f, "ambientsvp-parallel");
+    s->gpu_motion = var_InheritBool(f, "ambientsvp-gpumotion");
     s->config = (AmbientSvpConfig){AMBIENTSVP_ABI, v->i_visible_width, v->i_visible_height, v->i_frame_rate, v->i_frame_rate_base,
         llround(var_InheritFloat(f, "ambientsvp-fps")*1000.), 1000, var_InheritInteger(f, "ambientsvp-preset"),
         var_InheritInteger(f, "ambientsvp-backend"), var_InheritInteger(f, "ambientsvp-threads"), var_InheritInteger(f, "ambientsvp-artifacts"), var_InheritInteger(f, "ambientsvp-scene"), var_InheritInteger(f, "ambientsvp-algo"), var_InheritInteger(f, "ambientsvp-block"), var_InheritInteger(f, "ambientsvp-overlap"), var_InheritInteger(f, "ambientsvp-pel"), var_InheritInteger(f, "ambientsvp-search")};

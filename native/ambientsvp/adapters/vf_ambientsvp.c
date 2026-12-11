@@ -7,6 +7,8 @@
 #include <libavutil/rational.h>
 #include <libavutil/buffer.h>
 #include <libavutil/version.h>
+#include <libavutil/frame.h>
+#include <libavutil/motion_vector.h>
 #include "common/common.h"
 #include "common/msg.h"
 #include "common/tags.h"
@@ -28,7 +30,7 @@
 #define SVP_MPV_RESIDENT 0
 #endif
 
-struct opts { double fps, source; int preset, backend, threads, artifacts, scene, algo, block, overlap, pel, search, hwresident; int hdr_pass, seamless; char *hdr_plan,*hdr_cache,*hdr_key; };
+struct opts { double fps, source; int preset, backend, threads, artifacts, scene, algo, block, overlap, pel, search, hwresident; int hdr_pass, seamless, parallel, codecmv, gpumotion; char *hdr_plan,*hdr_cache,*hdr_key; };
 struct priv {
     struct opts *opts; SvpApi api; AmbientSvp *engine;
     /* seamless=2: the engine runs on its own thread behind this pipeline (then engine is NULL). */
@@ -91,6 +93,15 @@ int mpv_ambient_svp_abi(void) { return AMBIENTSVP_ABI; }
 __attribute__((visibility("default"))) extern const int ambient_mpv_svp_seamless;
 /* 2: also seamless=3 (warm up in the background behind originals). */
 const int ambient_mpv_svp_seamless = 2;
+/* Marker: this filter understands parallel=1 (libambientmpv reports "mpv-svp-parallel"). */
+__attribute__((visibility("default"))) extern const int ambient_mpv_svp_parallel;
+const int ambient_mpv_svp_parallel = 1;
+/* Marker: this filter understands gpumotion=1 (libambientmpv reports "mpv-svp-gpu-motion"). */
+__attribute__((visibility("default"))) extern const int ambient_mpv_svp_gpu_motion;
+const int ambient_mpv_svp_gpu_motion = 1;
+/* Marker: this filter understands codecmv=1 (libambientmpv reports "mpv-svp-codec-vectors"). */
+__attribute__((visibility("default"))) extern const int ambient_mpv_svp_codecmv;
+const int ambient_mpv_svp_codecmv = 1;
 
 /*
  * seamless=1 hides the engine start instead of presenting originals next to it. While the
@@ -283,6 +294,27 @@ static void pack(struct mp_image *img, uint8_t *dst) {
     } else for (int y = 0; y < h/2; y++) {
         svp_split_uv(u + y*w/2, v + y*w/2,
                      img->planes[1] + (ptrdiff_t)y*img->stride[1], w/2);
+    }
+}
+/* codecmv=1: hand the decoder's motion vectors of this picture (software H.264 with
+ * flags2=+export_mvs) to the engine just before its push; the engine matches them by pts. */
+static void push_hints(struct priv *p, struct mp_image *img, int64_t pts) {
+    if (!p->opts->codecmv || (p->pipe ? !p->api.pipe_push_hints : !p->api.push_hints)) return;
+    for (int n = 0; n < img->num_ff_side_data; n++) {
+        if (img->ff_side_data[n].type != AV_FRAME_DATA_MOTION_VECTORS || !img->ff_side_data[n].buf) continue;
+        const AVBufferRef *buf = img->ff_side_data[n].buf;
+        size_t count = buf->size / sizeof(AVMotionVector);
+        if (!count) return;
+        AmbientSvpMotionHint *hints = talloc_array(NULL, AmbientSvpMotionHint, count);
+        if (!hints) return;
+        const AVMotionVector *mv = (const AVMotionVector *)buf->data;
+        for (size_t i = 0; i < count; i++)
+            hints[i] = (AmbientSvpMotionHint){mv[i].dst_x, mv[i].dst_y, mv[i].w, mv[i].h,
+                                              mv[i].motion_x, mv[i].motion_y, mv[i].motion_scale, mv[i].source};
+        if (p->pipe) p->api.pipe_push_hints(p->pipe, pts, hints, count);
+        else p->api.push_hints(p->engine, pts, hints, count);
+        talloc_free(hints);
+        return;
     }
 }
 static int fill_input(void *context, uint8_t *dst, size_t len) {
@@ -511,6 +543,7 @@ static void process_warm(struct mp_filter *f) {
         }
         struct mp_image *original = mp_image_new_ref(img);
         if (!original) { mp_pin_out_unread(f->ppins[0], frame); p->warm_flush = true; mp_filter_internal_mark_progress(f); return; }
+        push_hints(p, img, llround(img->pts * 1000000.0));
         int r = p->api.pipe_push_fill(p->pipe, llround(img->pts * 1000000.0), img, fill_input);
         if (r == -2) { mp_image_unrefp(&original); mp_pin_out_unread(f->ppins[0], frame); return; }
         if (r != 0) {
@@ -590,6 +623,7 @@ static void process_pipe(struct mp_filter *f) {
         else p->pipe_retiring = true;
         mp_filter_internal_mark_progress(f); return;
     }
+    push_hints(p, img, llround(img->pts * 1000000.0));
     int r = p->api.pipe_push_fill(p->pipe, llround(img->pts * 1000000.0), img, fill_input);
     if (r == -2) { mp_pin_out_unread(f->ppins[0], frame); return; }
     if (r != 0) { mp_pin_out_unread(f->ppins[0], frame); pipe_failed(f); mp_filter_internal_mark_progress(f); return; }
@@ -853,6 +887,14 @@ static void process(struct mp_filter *f) {
         }
         p->passthrough = PASS_NONE;
         MP_INFO(f, "Open-SVPFlow %dx%d %.6f -> %.6f\n", img->w, img->h, p->opts->source, p->opts->fps);
+        // gpumotion=1: the motion search runs on the GPU (it then excludes parallel=1).
+        if (p->opts->gpumotion && p->api.set_gpu_motion)
+            MP_INFO(f, p->api.set_gpu_motion(p->engine, 1) == 0 ? "SVP GPU motion search on\n"
+                : "SVP GPU motion search not possible here; CPU search\n");
+        // parallel=1: the motion search runs on its own thread, one pair ahead of synthesis.
+        if (p->opts->parallel && p->api.set_parallel)
+            MP_INFO(f, p->api.set_parallel(p->engine, 1) == 0 ? "SVP parallel analysis on\n"
+                : "SVP parallel analysis not possible here; synchronous\n");
         if ((p->opts->seamless == 2 || p->opts->seamless == 3) && !p->opts->hwresident && p->api.pipe_wrap) {
             p->pipe = p->api.pipe_wrap(&p->engine, svp_pipe_wake, f);
             if (p->pipe) {
@@ -879,6 +921,7 @@ static void process(struct mp_filter *f) {
         }
     }
     int64_t pts = llround(img->pts * 1000000.0);
+    push_hints(p, img, pts);
     int r;
     if (p->api.push_fill) r = p->api.push_fill(p->engine, pts, img, fill_input);
     else {
@@ -959,6 +1002,9 @@ static bool command(struct mp_filter *f, struct mp_filter_command *cmd) {
     mp_tags_set_str(tags, "output-frames", talloc_asprintf(tags, "%llu", (unsigned long long)s.output_frames));
     mp_tags_set_str(tags, "analysis-us", talloc_asprintf(tags, "%llu", (unsigned long long)s.analysis_us));
     mp_tags_set_str(tags, "synthesis-us", talloc_asprintf(tags, "%llu", (unsigned long long)s.synthesis_us));
+    if (p->opts->codecmv && p->api.codec_vector_pairs)
+        mp_tags_set_str(tags, "codec-vector-pairs", talloc_asprintf(tags, "%llu",
+            (unsigned long long)p->api.codec_vector_pairs()));
     *(struct mp_tags **)cmd->res = tags; return true;
 }
 static const struct mp_filter_info info = {.name = "ambientsvp", .priv_size = sizeof(struct priv),
@@ -987,6 +1033,9 @@ static const m_option_t options[] = {
     {"hwresident", OPT_INT(hwresident), M_RANGE(0, 1)},
     {"hdr-pass", OPT_INT(hdr_pass), M_RANGE(0, 2)},
     {"seamless", OPT_INT(seamless), M_RANGE(0, 3)},
+    {"parallel", OPT_INT(parallel), M_RANGE(0, 1)},
+    {"gpumotion", OPT_INT(gpumotion), M_RANGE(0, 1)},
+    {"codecmv", OPT_INT(codecmv), M_RANGE(0, 1)},
     {"hdr-plan", OPT_STRING(hdr_plan)}, {"hdr-cache", OPT_STRING(hdr_cache)}, {"hdr-key", OPT_STRING(hdr_key)},
     {0}
 };

@@ -700,7 +700,12 @@ internal fun vlcSwscaleMode(filterKey: String): Int = when (filterKey) {
 /** Only modules confirmed in the bundled libVLC 3.7.5 ARM runtime are exposed. */
 internal fun vlcImageMediaOptions(options: VlcImageOptions, svpTargetFps: Double? = null,
     hardwareResident: Boolean = false, hdrSceneOptions: List<String> = emptyList()): List<String> = buildList {
-    val o = options.normalized()
+    val target = svpTargetFps?.takeIf { it.isFinite() && it in 5.0..120.0 }
+    val svpOn = options.normalized().svpMode != "off" && target != null
+    // "SVP priority": with SVP on, the CPU extras (denoise, deband) and a costly scaler give way.
+    // VLC fixes its filter chain at the start, so this holds whenever SVP is switched on.
+    val o = options.normalized().let { if (svpOn && it.svp.priority) it.copy(deband = "off", denoise = "off",
+        scaler = it.scaler.takeIf { scaler -> scaler in setOf("fast_bilinear", "bilinear", "nearest") } ?: "bilinear") else it }
     add(":swscale-mode=${vlcSwscaleMode(o.scaler)}")
     val filters = mutableListOf<String>()
     if (o.softwareProcessing && o.denoise != "off") {
@@ -724,10 +729,17 @@ internal fun vlcImageMediaOptions(options: VlcImageOptions, svpTargetFps: Double
         add(":saturation=${1.0 + o.saturation / 100.0}")
         add(":gamma=${1.0 + o.gamma / 100.0}")
     }
-    val target = svpTargetFps?.takeIf { it.isFinite() && it in 5.0..120.0 }
-    if (o.svpMode != "off" && target != null) {
+    if (svpOn) {
         val resident = hardwareResident && !o.softwareProcessing && svpResidentRequested(o.svp)
-        val transport = if (resident) ",hwresident=1" + hdrSceneOptions.joinToString("") { ",$it" } else ""
+        // The GPU-resident route has its own (GPU) search; these modes concern the standard engine.
+        // An older filter ignores unknown options. The GPU search excludes the parallel CPU search.
+        val modes = when {
+            resident -> ""
+            o.svp.gpuMotion -> ",gpumotion=1"
+            o.svp.parallel -> ",parallel=1"
+            else -> ""
+        }
+        val transport = modes + if (resident) ",hwresident=1" + hdrSceneOptions.joinToString("") { ",$it" } else ""
         filters += "ambientsvp{fps=$target,preset=${svpPreset(o.svpMode)},${svpNativeOptions(o.svp, ",")}$transport}"
         if (resident) {
             add(":mediacodec-dr")

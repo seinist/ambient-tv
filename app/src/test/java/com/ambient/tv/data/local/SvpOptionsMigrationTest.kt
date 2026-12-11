@@ -39,7 +39,8 @@ class SvpOptionsMigrationTest {
         assertEquals(1080, SvpOptions(maxHeight = 1440).normalized().maxHeight)
         assertEquals(2160, SvpOptions(maxHeight = 2160).normalized().maxHeight)
         assertEquals(3, SvpOptions(rateDivisor = 3).normalized().rateDivisor)
-        assertEquals(1, SvpOptions(rateDivisor = 4).normalized().rateDivisor)
+        assertEquals(4, SvpOptions(rateDivisor = 4).normalized().rateDivisor)
+        assertEquals(1, SvpOptions(rateDivisor = 5).normalized().rateDivisor)
     }
 
     @Test fun customMeansAnalysisOverridesOnly() {

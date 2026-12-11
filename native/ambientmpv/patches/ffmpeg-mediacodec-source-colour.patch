@@ -3,10 +3,12 @@ codec string the caller parsed, e.g. YouTube's vp09.02...16 in a WebM without Co
 colour-info patch passes it to MediaCodec at configure. Zero (default) changes nothing.
 uhd_bt709 (default on): a UHD SDR stream that describes no colour is BT.709, as in mpv and Kodi,
 not Android's size-based BT.2020 default, which made mpv render such video oversaturated (too red).
+h264_sw_max_height: H.264 up to this height leaves MediaCodec, so libavcodec can export its motion
+vectors (flags2=+export_mvs) for SVP's codec vectors. Zero (default) changes nothing.
 diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
 --- a/libavcodec/mediacodecdec.c
 +++ b/libavcodec/mediacodecdec.c
-@@ -63,6 +63,11 @@ typedef struct MediaCodecContext {
+@@ -63,6 +63,12 @@ typedef struct MediaCodecContext {
      int dolbyvision;
      int color_info;
      int hw_min_height;
@@ -15,10 +17,11 @@ diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
 +    int source_colorspace;
 +    int uhd_bt709;
 +    int uhd_bt709_guessed;
++    int h264_sw_max_height;
      // Ref. MediaFormat KEY_OPERATING_RATE
      int operating_rate;
  } MediaCodecContext;
-@@ -496,6 +501,42 @@ static void mediacodec_set_color_info(AVCodecContext *avctx, FFAMediaFormat *for
+@@ -496,6 +502,42 @@ static void mediacodec_set_color_info(AVCodecContext *avctx, FFAMediaFormat *for
             range, standard, transfer, static_info_set ? "yes" : sd ? "no (mastering display metadata empty)" : "no");
  }
  
@@ -61,7 +64,24 @@ diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
  static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
  {
      int ret;
-@@ -643,6 +684,23 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
+@@ -528,6 +570,16 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
+         goto done;
+     }
+ 
++    /* Ambient TV: SVP "codec vectors" read the motion vectors libavcodec's H.264 decoder can
++     * export (flags2=+export_mvs); MediaCodec has none. Up to this height H.264 goes there. */
++    if (avctx->codec_id == AV_CODEC_ID_H264 && s->h264_sw_max_height > 0 &&
++        avctx->height > 0 && avctx->height <= s->h264_sw_max_height) {
++        av_log(avctx, AV_LOG_INFO, "h264 %dx%d up to %dp: leaving it to the software decoder (motion vectors)\n",
++               avctx->width, avctx->height, s->h264_sw_max_height);
++        ret = AVERROR(ENOSYS);
++        goto done;
++    }
++
+     switch (avctx->codec_id) {
+ #if CONFIG_AV1_MEDIACODEC_DECODER
+     case AV_CODEC_ID_AV1:
+@@ -643,6 +695,23 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
      if (avctx->codec_type == AVMEDIA_TYPE_VIDEO) {
          ff_AMediaFormat_setInt32(format, "width", avctx->width);
          ff_AMediaFormat_setInt32(format, "height", avctx->height);
@@ -85,7 +105,7 @@ diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
          if (s->color_info)
              mediacodec_set_color_info(avctx, format);
      } else {
-@@ -697,7 +755,25 @@ done:
+@@ -697,7 +766,25 @@ done:
      return ret;
  }
  
@@ -111,7 +131,7 @@ diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
  {
      MediaCodecContext *s = avctx->priv_data;
      int ret;
-@@ -811,6 +887,14 @@ static const AVOption ff_mediacodec_vdec_options[] = {
+@@ -811,6 +898,16 @@ static const AVOption ff_mediacodec_vdec_options[] = {
                     OFFSET(color_info), AV_OPT_TYPE_BOOL, {.i64 = 1}, 0, 1, VD },
      { "hw_min_height", "Leave MPEG-2/MPEG-4 Part 2 below this coded height to a software decoder, zero for none",
                     OFFSET(hw_min_height), AV_OPT_TYPE_INT, {.i64 = 0}, 0, 8192, VD },
@@ -121,6 +141,8 @@ diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
 +                   OFFSET(source_trc), AV_OPT_TYPE_INT, {.i64 = 0}, 0, AVCOL_TRC_NB - 1, VD },
 +    { "source_colorspace", "Matrix (AVColorSpace) when the stream leaves it unspecified, zero for none",
 +                   OFFSET(source_colorspace), AV_OPT_TYPE_INT, {.i64 = 0}, 0, AVCOL_SPC_NB - 1, VD },
++    { "h264_sw_max_height", "Leave H.264 up to this coded height to the software decoder (its motion vectors for SVP), zero for none",
++                   OFFSET(h264_sw_max_height), AV_OPT_TYPE_INT, {.i64 = 0}, 0, 8192, VD },
 +    { "uhd_bt709", "Treat a UHD SDR stream that describes no colour as BT.709 (as mpv and Kodi do), not as Android's BT.2020 default",
 +                   OFFSET(uhd_bt709), AV_OPT_TYPE_BOOL, {.i64 = 1}, 0, 1, VD },
      { "delay_flush", "Delay flush until hw output buffers are returned to the decoder",

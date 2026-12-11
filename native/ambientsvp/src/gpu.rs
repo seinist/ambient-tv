@@ -202,7 +202,6 @@ impl Gpu {
         }
     }
 
-    #[cfg(test)]
     pub(super) fn is_stalled(&self) -> bool { self.stalled }
     #[cfg(test)]
     pub(super) fn uses_compact_fields(&self) -> bool { self.compact_fields }
@@ -542,12 +541,13 @@ impl Gpu {
     // The pinned CPU analyser remains the normal playback backend.
     pub(super) fn experimental_motion(&mut self,builder:&svpflow1_vs::SuperBuilder,
             current:&svpflow1_vs::SuperFrame,next:&svpflow1_vs::SuperFrame,
-            header:&[i32],source_index:Option<i32>)->Result<Vec<u8>,String>{
-        if !crate::motion_search::MotionSearch::supported(header){
+            header:&[i32],source_index:Option<i32>,parallel:bool)->Result<Vec<u8>,String>{
+        if !crate::motion_search::MotionSearch::supported_as(header,parallel){
             return Err("unsupported experimental motion configuration".into());
         }
         self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let search=self.motion_search.get_or_insert_with(||crate::motion_search::MotionSearch::new(&self.device));
+        search.parallel=parallel;
         let result=search.analyse(&self.device,&self.queue,builder,current,next,header,self.motion_timeout,source_index);
         // A missed deadline can leave submitted search work on the queue.
         if result.as_ref().is_err_and(|e|e.contains("deadline")){self.stalled=true;}

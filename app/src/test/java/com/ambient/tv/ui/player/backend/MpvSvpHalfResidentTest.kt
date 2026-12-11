@@ -34,6 +34,27 @@ class MpvSvpHalfResidentTest {
     }
 
     @Test
+    fun svpPriorityDropsEveryExtraOnlyWhileSvpInterpolates() {
+        val o = com.ambient.tv.data.local.MpvImageOptions(sharpening = "cas", deband = "medium", denoise = "light",
+            deblock = "medium", superResolution = true, filmGrain = "light", scaler = "lanczos",
+            chromaScaler = "lanczos", brightness = 3, svpMode = "balanced",
+            svp = com.ambient.tv.data.local.SvpOptions(priority = true))
+        val budget = mpvSvpGpuBudget(o, halfRoute = false, svpInterpolates = true)
+        org.junit.Assert.assertEquals(listOf("off", "off", "off", "off", "off"),
+            listOf(budget.sharpening, budget.deband, budget.denoise, budget.deblock, budget.filmGrain))
+        assertFalse(budget.superResolution)
+        assertFalse(budget.sigmoid)
+        org.junit.Assert.assertEquals(listOf("bilinear", "bilinear", "bilinear"),
+            listOf(budget.scaler, budget.chromaScaler, budget.downscaler))
+        // Colour adjustments are not GPU extras.
+        org.junit.Assert.assertEquals(3, budget.brightness)
+        // SVP planned but not interpolating this source, or the option off: unchanged.
+        org.junit.Assert.assertEquals(o, mpvSvpGpuBudget(o, halfRoute = false, svpInterpolates = false))
+        val without = o.copy(svp = o.svp.copy(priority = false))
+        org.junit.Assert.assertEquals(without, mpvSvpGpuBudget(without, halfRoute = false, svpInterpolates = true))
+    }
+
+    @Test
     fun processingScaleOverridesTheAutomaticChoice() {
         assertFalse(mpvSvpHalfResident(true, "Mali-G57 MC2", true, processingScale = 1))
         assertTrue(mpvSvpHalfResident(true, "NVIDIA Tegra X1 (nvgpu)", true, processingScale = 2))

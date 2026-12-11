@@ -1936,3 +1936,54 @@ switches anyway. The same after every seek. Metadata: warming, warm-ms and
 warm-end (1 settled, 2 bound reached, 0 ended by the stream). The resident
 Vulkan path has no warm-up and holds like 2. libambientmpv reports
 "mpv-svp-seamless-warm" when the filter knows 3 (ambient_mpv_svp_seamless 2).
+
+Parallel analysis (adapter option parallel=1, ambient_svp_set_parallel)
+----------------------------------------------------------------------
+The synchronous engine searches the motion of a source pair on the CPU and
+then synthesizes the pictures between pairs on Vulkan, one after the other on
+the caller's thread. With parallel=1 the search runs on its own thread
+("svp-analysis", using the engine's worker pool) one pair ahead: while the
+caller renders the pictures of pair n on the GPU, pair n+1 is analysed. Output
+is identical to the synchronous engine (pipelining_tests::parallel_analysis_*).
+receive() returns no picture while the search for a needed pair is one pair
+behind, so the caller pushes the next picture first; two behind or at EOF it
+waits. In this mode the overload window compares the longer stage, not the
+sum, with the source-second. Only with Vulkan synthesis; losing Vulkan ends
+the run with bypass 3. libambientmpv reports "mpv-svp-parallel".
+
+GPU motion search (adapter option gpumotion=1, ambient_svp_set_gpu_motion)
+-------------------------------------------------------------------------
+Experimental. The motion search of motion_search.rs runs on Vulkan instead of
+the upstream CPU analyser; only the superframe build stays on the CPU. The
+player option uses the parallel passes, not the causal wavefront of the
+benchmark entry point (one blocking GPU round trip per wave, hundreds per
+pair): per level every block is searched at once around the coarser level's
+prediction and the global vector, then refined once around the median of its
+four neighbours (its own winner stays a candidate), each pass in as few
+submissions as the memory bound allows. About ten readbacks per 1080p pair.
+Limits: 1080p, at most 60000 blocks (block 8 with 2 px overlap), 16M
+candidates; otherwise the call returns -1 and the CPU search stays. It may be
+switched on mid-stream and with the adaptive preset; it excludes parallel=1.
+A rejected search hands the run back to the CPU analyser with Vulkan synthesis
+kept; a missed deadline still retires the device as before. Quality on the
+deterministic matrix equals or beats the wavefront
+(pipelining_tests::translation_and_occlusion_quality_matrix). Speed has only
+been measured on software Vulkan; libambientmpv reports "mpv-svp-gpu-motion".
+The VLC filter takes ambientsvp-gpumotion and ambientsvp-parallel as well.
+
+Codec vectors (adapter option codecmv=1, ambient_svp_push_hints)
+----------------------------------------------------------------
+Experimental. The app decodes H.264 up to 1080p in software (libavcodec
+mediacodec option h264_sw_max_height from ffmpeg-mediacodec-source-colour.patch)
+with flags2=+export_mvs; mpv keeps the AVMotionVector side data on the picture
+and the filter hands it to the engine right before the picture's push (matched
+by pts, stale vectors are dropped). codec_vectors.rs then builds the pair's
+upstream vector packet from a few candidates per block with the exact upstream
+block cost (zero, the 3x3-median codec vector at 1, 1/2 and 1/3 of its length,
+the previous pair's vector; the opposite field tests the mirrored winner)
+instead of the hierarchical search. Pictures without usable vectors (intra,
+too little coverage) use the upstream analyser as before. Host benchmark
+(1080p, 3 workers): about 2x faster than the upstream search with block 8,
+slower with block 16 (codec_vectors::bench). Metadata: codec-vector-pairs.
+libambientmpv reports "mpv-svp-codec-vectors" when the filter, the engine and
+the libavcodec option are all present.

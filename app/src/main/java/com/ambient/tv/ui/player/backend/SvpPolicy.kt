@@ -124,12 +124,33 @@ internal fun mpvSvpFilter(
     hardwareResident: Boolean = false,
     /** [SvpOptions.seamless] as the native filter may apply it now (see [svpSeamlessLevel]). */
     seamless: Int = 0,
+    /** [SvpOptions.parallel] where the native filter knows it. */
+    parallel: Boolean = false,
+    /** [SvpOptions.codecVectors] where the native libraries know it. */
+    codecVectors: Boolean = false,
+    /** [SvpOptions.gpuMotion] where the native filter knows it; it takes precedence over [parallel]. */
+    gpuMotion: Boolean = false,
 ): String? {
     if (mode !in setOf("auto", "light", "balanced", "quality", "adaptive")) return null
     val run = svpDecision(sourceFps, displayFps, options, width, height) as? SvpDecision.Run ?: return null
     return "ambientsvp=source=${run.source}:fps=${run.target}:preset=${svpPreset(mode)}:${svpNativeOptions(options, ":")}" +
         (if (hardwareResident && svpResidentRequested(options, width, height)) ":hwresident=1" else "") +
-        if (seamless in 1..3) ":seamless=$seamless" else ""
+        (if (seamless in 1..3) ":seamless=$seamless" else "") +
+        (if (gpuMotion) ":gpumotion=1" else if (parallel) ":parallel=1" else "") +
+        if (codecVectors) ":codecmv=1" else ""
+}
+
+/**
+ * libavcodec options for [SvpOptions.codecVectors]: H.264 up to this height leaves MediaCodec
+ * and exports its motion vectors. Software decoding is capped at 1080p; empty when off, and
+ * when the GPU motion search ([gpuMotionSupported] and on) replaces the CPU search they seed.
+ */
+internal fun mpvCodecVectorDecoderOptions(svpMode: String, options: SvpOptions, nativeSupported: Boolean,
+                                          svpResident: Boolean, gpuMotionSupported: Boolean = false): String {
+    val o = options.normalized()
+    if (!nativeSupported || svpResident || com.ambient.tv.data.local.normalizeSvpMode(svpMode) == "off" || !o.codecVectors ||
+        (o.gpuMotion && gpuMotionSupported)) return ""
+    return "flags2=+export_mvs,h264_sw_max_height=${minOf(o.maxHeight, 1080)}"
 }
 
 /**
@@ -170,13 +191,15 @@ internal fun svpSeamlessNeedsRestart(before: String?, after: String?, awaitingSt
 
 /**
  * Integer display divisors preserve display cadence, including fractional refresh rates.
- * "At most 60" picks the smallest divisor that brings 100/120/144 Hz down to <= 60 fps.
+ * "At most 60" picks the smallest divisor that brings 100/120/144 Hz down to <= 60 fps, "at most
+ * 30" the one that brings 50/60 Hz down to 25/30 fps (and 120 Hz to 30).
  */
 internal fun svpOutputFps(displayFps: Double?, options: SvpOptions): Double? {
     val display = displayFps?.takeIf { it.isFinite() && it in 5.0..120.0 } ?: return null
     val divisor = when (options.normalized().rateDivisor) {
         2 -> 2
         3 -> generateSequence(1) { it + 1 }.first { display / it <= 60.5 }
+        4 -> generateSequence(1) { it + 1 }.first { display / it <= 30.5 }
         else -> 1
     }
     return display / divisor
@@ -213,7 +236,8 @@ internal fun svpProbeOptions(options: SvpOptions): SvpOptions = SvpOptions(
     rateDivisor = options.rateDivisor, backend = options.backend, threads = options.threads,
     maxHeight = options.maxHeight, filmOnly = options.filmOnly, hardwareResident = options.hardwareResident,
     copyBackChosen = options.copyBackChosen, hdrTwoPass = options.hdrTwoPass,
-    seamless = options.seamless,
+    seamless = options.seamless, priority = options.priority, parallel = options.parallel,
+    codecVectors = options.codecVectors, gpuMotion = options.gpuMotion, blend = options.blend,
 ).normalized()
 
 /**

@@ -113,6 +113,21 @@ int ambient_svp_pipe_reset(AmbientSvpPipe *);
 int ambient_svp_pipe_stats(const AmbientSvpPipe *, AmbientSvpStats *stats, int *settled);
 /* Explicit runtime protection (thermal pressure / player dropped frames). */
 void ambient_svp_bypass(AmbientSvp *svp, uint32_t reason);
+/* Optional: motion search on its own thread, one pair ahead of the Vulkan synthesis.
+ * 0 on, -1 not possible for this engine (it keeps running synchronously). */
+int ambient_svp_set_parallel(AmbientSvp *svp, int enabled);
+/* Optional: motion search on the GPU instead of the CPU analyser (not with parallel).
+ * 0 on, -1 not possible for this engine (it keeps the CPU search). */
+int ambient_svp_set_gpu_motion(AmbientSvp *svp, int enabled);
+/* Optional codec vectors: the decoder's motion vectors of the picture with pts (FFmpeg
+ * AVMotionVector fields; only past references are used), for that picture's push only. */
+typedef struct {
+    int32_t x, y, w, h, motion_x, motion_y, motion_scale, source;
+} AmbientSvpMotionHint;
+int ambient_svp_push_hints(AmbientSvp *svp, int64_t pts, const AmbientSvpMotionHint *hints, size_t count);
+int ambient_svp_pipe_push_hints(AmbientSvpPipe *pipe, int64_t pts, const AmbientSvpMotionHint *hints, size_t count);
+/* Pairs analysed from decoder motion vectors since process start. */
+uint64_t ambient_svp_codec_vector_pairs(void);
 uint32_t ambient_svp_abi(void);
 int ambient_svp_enabled(void);
 void ambient_svp_set_enabled(int enabled);
