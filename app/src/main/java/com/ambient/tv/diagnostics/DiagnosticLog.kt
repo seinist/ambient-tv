@@ -75,6 +75,7 @@ object DiagnosticLog {
             enabled = false
         }
         MainThreadStallWatchdog.refresh()
+        NavigationFrameTiming.refresh()
         com.ambient.tv.ui.player.backend.MpvNativeLogRelay.refresh()
     }
 

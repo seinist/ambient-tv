@@ -509,6 +509,7 @@ open class MainActivity : ComponentActivity() {
             super.onPause()
             return
         }
+        com.ambient.tv.diagnostics.NavigationFrameTiming.detach()
         setScreensaverActive(false)
         screensaverOverlayPresent.value = false
         screensaverInput.reset()
@@ -564,6 +565,7 @@ open class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (!ownsBrowseUiSession) return
+        com.ambient.tv.diagnostics.NavigationFrameTiming.attach(this)
         // Keep the foreground-service admission on this lifecycle callback, using
         // the process's cold IO preflight when it is already available.
         com.ambient.tv.ui.games.GameLibraryWork.resumePersistedAtForegroundEntry(
