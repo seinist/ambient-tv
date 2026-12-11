@@ -196,6 +196,8 @@ internal fun SvpMainPage(
     priorityAvailable: Boolean = false,
     /** MPV with a native filter that knows parallel computing ([SvpOptions.parallel]). */
     parallelAvailable: Boolean = false,
+    /** MPV with native libraries that know codec vectors ([SvpOptions.codecVectors]). */
+    codecVectorsAvailable: Boolean = false,
     onOpenAdvanced: () -> Unit,
 ) {
     if (unavailable == SvpInactiveReason.ENGINE) {
@@ -261,6 +263,14 @@ internal fun SvpMainPage(
                 "on" to stringResource(R.string.svp_parallel_on),
             ), stringResource(if (o.parallel) R.string.svp_parallel_on_hint else R.string.svp_parallel_off_hint)) {
                 change(mode, o.copy(parallel = it == "on"))
+            }
+        }
+        if (codecVectorsAvailable) {
+            ImageChoice(R.string.svp_codec_vectors, if (o.codecVectors) "on" else "off", listOf(
+                "off" to stringResource(R.string.player_off),
+                "on" to stringResource(R.string.svp_codec_vectors_on),
+            ), stringResource(if (o.codecVectors) R.string.svp_codec_vectors_on_hint else R.string.svp_codec_vectors_off_hint)) {
+                change(mode, o.copy(codecVectors = it == "on"))
             }
         }
         SvpChoice(R.string.svp_target, o.rateDivisor, listOf(

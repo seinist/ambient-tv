@@ -572,13 +572,15 @@ internal fun mpvHardwareRouteAction(
     cpuFallbackRetried: Boolean,
     zeroCopyRetried: Boolean,
     dynamicHdrRoute: Boolean = false,
+    /** Software decoding is intended for this format (SVP codec vectors): no hardware reopen. */
+    softwareIntended: Boolean = false,
     hardwareDecoderFor: (String) -> Boolean = { true },
 ): MpvHardwareRouteAction {
     val current = hwdecCurrent?.trim().orEmpty()
     val format = videoFormat?.trim()?.lowercase().orEmpty()
     if (!gpuOutput || current.isEmpty() || format.isEmpty()) return MpvHardwareRouteAction.NONE
     // Dynamic HDR routes have their own decoder watchdog (checkZeroCopy) and fallback order.
-    if (current == "no" && plannedDecoder != "software" && !cpuFallbackRetried && !dynamicHdrRoute &&
+    if (current == "no" && plannedDecoder != "software" && !cpuFallbackRetried && !dynamicHdrRoute && !softwareIntended &&
         mpvFormatMime(format)?.let(hardwareDecoderFor) == true)
         return MpvHardwareRouteAction.REOPEN_HARDWARE
     if (vo == "gpu" && current == "mediacodec" && format in hangFormats && !zeroCopyRetried)

@@ -18,9 +18,15 @@
 use std::sync::{mpsc, Arc};
 use std::time::Instant;
 use svpflow1_vs::{Analyser, SuperBuilder, SuperFrame};
+#[cfg(feature = "vulkan")]
+use crate::codec_vectors::{Hint, History};
+#[cfg(not(feature = "vulkan"))]
+type Hint = u8;
+#[cfg(not(feature = "vulkan"))]
+type History = ();
 
 enum Job {
-    Frame { generation: u64, index: i32, data: Vec<u8>, repeated: bool },
+    Frame { generation: u64, index: i32, data: Vec<u8>, repeated: bool, hints: Option<Vec<Hint>> },
     /// The adaptive preset changed the search effort; the vector layout is unchanged.
     Analyser(Analyser),
 }
@@ -58,6 +64,10 @@ impl ParallelAnalysis {
             let mut analyser = analyser;
             let mut previous = previous;
             let mut repeated_vectors: Option<Arc<Vec<u8>>> = None;
+            #[cfg(feature = "vulkan")]
+            let mut history: Option<History> = None;
+            #[cfg(not(feature = "vulkan"))]
+            let mut history: History = ();
             // Matches the first generation below, so a handed-over `previous` is kept.
             let mut generation = 1u64;
             while let Ok(job) = job_rx.recv() {
@@ -66,11 +76,13 @@ impl ParallelAnalysis {
                         analyser = next;
                         repeated_vectors = None;
                     }
-                    Job::Frame { generation: job_generation, index, data, repeated } => {
+                    Job::Frame { generation: job_generation, index, data, repeated, hints } => {
                         if job_generation != generation {
                             generation = job_generation;
                             previous = None;
                             repeated_vectors = None;
+                            #[cfg(feature = "vulkan")]
+                            { history = None; }
                         }
                         let begin = Instant::now();
                         let vectors = (|| -> Result<Option<Arc<Vec<u8>>>, String> {
@@ -85,7 +97,8 @@ impl ParallelAnalysis {
                             repeated_vectors = None;
                             let current = pool.install(|| builder.build(&data))?;
                             let vectors = match previous.as_ref() {
-                                Some(previous) => Some(Arc::new(pool.install(|| analyser.analyse(previous, &current))?)),
+                                Some(previous) => Some(Arc::new(pool.install(|| crate::analyse_pair(
+                                    &builder, &analyser, previous, &current, hints.as_deref(), &mut history))?)),
                                 None => None,
                             };
                             previous = Some(current);
@@ -106,8 +119,8 @@ impl ParallelAnalysis {
     pub fn failed(&self) -> bool { self.failed }
 
     /// Analyse input `index`; on failure the buffer comes back for recycling.
-    pub fn submit(&mut self, index: i32, data: Vec<u8>, repeated: bool) -> Result<(), Vec<u8>> {
-        match self.jobs.send(Job::Frame { generation: self.generation, index, data, repeated }) {
+    pub fn submit(&mut self, index: i32, data: Vec<u8>, repeated: bool, hints: Option<Vec<Hint>>) -> Result<(), Vec<u8>> {
+        match self.jobs.send(Job::Frame { generation: self.generation, index, data, repeated, hints }) {
             Ok(()) => { self.pending += 1; Ok(()) }
             Err(mpsc::SendError(Job::Frame { data, .. })) => { self.failed = true; Err(data) }
             Err(_) => { self.failed = true; Err(Vec::new()) }

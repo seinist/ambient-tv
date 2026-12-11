@@ -28,6 +28,11 @@ internal object MpvNativeFeatures {
     const val SVP_SEAMLESS_WARM = "mpv-svp-seamless-warm"
     /** vf_ambientsvp accepts `parallel=1`: the motion search runs one pair ahead on its own thread. */
     const val SVP_PARALLEL = "mpv-svp-parallel"
+    /**
+     * vf_ambientsvp accepts `codecmv=1` and libavcodec mediacodec `h264_sw_max_height`: SVP
+     * analysis seeded by the software H.264 decoder's motion vectors.
+     */
+    const val SVP_CODEC_VECTORS = "mpv-svp-codec-vectors"
     const val DOVI_RESIDENT = "mpv-dovi-resident"
     const val DOVI_FEL_RESIDENT = "mpv-dovi-fel-resident"
     const val DOVI_AV1_RESIDENT = "mpv-dovi-av1-resident"

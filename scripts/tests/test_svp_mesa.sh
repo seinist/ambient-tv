@@ -42,6 +42,7 @@ case "$group" in
       'pipelining_tests::hd_synthesis_preserves_both_chroma_halves_across_reuse'
       'pipelining_tests::parallel_analysis_matches_serial_output_across_seek_and_eof'
       'pipelining_tests::parallel_analysis_refuses_cpu_synthesis'
+      'pipelining_tests::codec_vectors_drive_serial_and_parallel_engines'
     ) ;;
   uploads)
     tests=(

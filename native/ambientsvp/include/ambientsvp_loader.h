@@ -40,6 +40,10 @@ typedef struct {
     int (*pipe_peek_pts)(AmbientSvpPipe *, int64_t *);
     /* Optional parallel analysis; NULL with an older engine. */
     int (*set_parallel)(AmbientSvp *, int);
+    /* Optional codec vectors; NULL with an older engine. */
+    int (*push_hints)(AmbientSvp *, int64_t, const AmbientSvpMotionHint *, size_t);
+    int (*pipe_push_hints)(AmbientSvpPipe *, int64_t, const AmbientSvpMotionHint *, size_t);
+    uint64_t (*codec_vector_pairs)(void);
 } SvpApi;
 static inline int svp_load(SvpApi *api) {
     int flags = RTLD_NOW | RTLD_LOCAL;
@@ -75,6 +79,9 @@ static inline int svp_load(SvpApi *api) {
     api->pipe_stats = dlsym(api->lib, "ambient_svp_pipe_stats");
     api->pipe_peek_pts = dlsym(api->lib, "ambient_svp_pipe_peek_pts");
     api->set_parallel = dlsym(api->lib, "ambient_svp_set_parallel");
+    api->push_hints = dlsym(api->lib, "ambient_svp_push_hints");
+    api->pipe_push_hints = dlsym(api->lib, "ambient_svp_pipe_push_hints");
+    api->codec_vector_pairs = dlsym(api->lib, "ambient_svp_codec_vector_pairs");
     if (!api->pipe_destroy || !api->pipe_room || !api->pipe_push_fill || !api->pipe_peek ||
         !api->pipe_take || !api->pipe_drain || !api->pipe_reset || !api->pipe_stats)
         api->pipe_wrap = NULL;

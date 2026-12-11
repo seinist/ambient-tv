@@ -103,6 +103,18 @@ class SvpRuntimePolicyTest {
         // Parallel computing: an extra adapter option after the start level.
         assertTrue(mpvSvpFilter("light", 24.0, 60.0, resident, seamless = 3, parallel = true)!!.endsWith(":seamless=3:parallel=1"))
         assertFalse(":parallel=" in mpvSvpFilter("light", 24.0, 60.0, resident)!!)
+        assertTrue(mpvSvpFilter("light", 24.0, 60.0, resident, parallel = true, codecVectors = true)!!
+            .endsWith(":parallel=1:codecmv=1"))
+        // Codec vectors: software H.264 up to 1080p (never above), only with SVP on, the native
+        // option present and the host (not the hardware-resident) path.
+        val codec = SvpOptions(codecVectors = true, maxHeight = 2160)
+        assertEquals("flags2=+export_mvs,h264_sw_max_height=1080", mpvCodecVectorDecoderOptions("balanced", codec, true, false))
+        assertEquals("flags2=+export_mvs,h264_sw_max_height=720",
+            mpvCodecVectorDecoderOptions("balanced", codec.copy(maxHeight = 720), true, false))
+        assertEquals("", mpvCodecVectorDecoderOptions("off", codec, true, false))
+        assertEquals("", mpvCodecVectorDecoderOptions("balanced", codec, false, false))
+        assertEquals("", mpvCodecVectorDecoderOptions("balanced", codec, true, true))
+        assertEquals("", mpvCodecVectorDecoderOptions("balanced", SvpOptions(), true, false))
         assertFalse(mpvSvpFilter("light", 24.0, 60.0, resident.copy(backend = 1), hardwareResident = true)!!.contains("hwresident"))
     }
 

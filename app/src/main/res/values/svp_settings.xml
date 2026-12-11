@@ -91,4 +91,8 @@
     <string name="svp_parallel_on">CPU and GPU at once</string>
     <string name="svp_parallel_on_hint">The motion search for the next picture pair runs on the CPU while the GPU renders the current in-between pictures. Faster on devices where both are busy; one picture more delay.</string>
     <string name="svp_parallel_off_hint">CPU search and GPU rendering take turns.</string>
+    <string name="svp_codec_vectors">Codec vectors (H.264)</string>
+    <string name="svp_codec_vectors_on">Use the video\'s motion data</string>
+    <string name="svp_codec_vectors_on_hint">Experimental. H.264 up to 1080p is decoded in software, and the motion data stored in the video seeds SVP\'s analysis instead of a full search: less CPU for the analysis, more for decoding, somewhat less precise. Applies from the next start; other codecs are unaffected.</string>
+    <string name="svp_codec_vectors_off_hint">SVP searches the motion itself.</string>
 </resources>

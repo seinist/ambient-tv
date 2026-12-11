@@ -227,6 +227,8 @@ internal class MpvPlaybackEngine(
     private var cpuFallbackRetried = false
     /** The half-size SVP interop was configured: the GPU is too slow for SVP plus VO shaders. */
     private var svpHalfRoute = false
+    /** This playback decodes H.264 (up to 1080p) in software for SVP codec vectors. */
+    private var codecVectorDecode = false
     private var zeroCopyFrameCheckSinceNs = 0L
     private val zeroCopyFrameWatch = ZeroCopyFrameWatch()
     private var accelerationRetried = false
@@ -792,7 +794,13 @@ internal class MpvPlaybackEngine(
         // Kodi; GPU outputs leave SD MPEG-2/MPEG-4 to software instead ([mpvLavcDecoderOptions]).
         val decoderOptions = mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode, display = displayHdrStandards)
         if (declaredColourOptions.isNotEmpty()) Timber.i("%s MPV declared colour %s", HDR_AUDIT_TAG, declaredColourOptions)
-        listOf(decoderOptions, declaredColourOptions, when {
+        // SVP codec vectors: software H.264 (up to 1080p) exports its motion vectors.
+        val codecVectorOptions = if (gpuQualityMode) mpvCodecVectorDecoderOptions(initialImageOptions.svpMode,
+            initialImageOptions.svp, MpvNativeFeatures.SVP_CODEC_VECTORS in MpvNativeFeatures.current,
+            acceleration.svpResident) else ""
+        codecVectorDecode = codecVectorOptions.isNotEmpty()
+        if (codecVectorDecode) Timber.i("MPV SVP codec vectors: %s", codecVectorOptions)
+        listOf(decoderOptions, declaredColourOptions, codecVectorOptions, when {
             acceleration.ahbFieldAudit -> {
                 val half = java.io.File(context.cacheDir, "ahb-field-half-reference.txt")
                 if (context.packageName.endsWith(".renderaudit") && half.isFile)
@@ -2720,7 +2728,8 @@ internal class MpvPlaybackEngine(
                 (svpDecision(pipelineFps(), display, tuning, size?.first, size?.second) as? SvpDecision.Skip)?.reason == SvpInactiveReason.NOT_NEEDED
             return mpvSvpFilter(mode, pipelineFps(), display, tuning, size?.first, size?.second,
                 hardwareResident = resident, seamless = svpSeamless(tuning),
-                parallel = tuning.parallel && MpvNativeFeatures.SVP_PARALLEL in MpvNativeFeatures.current)?.let { hdrSceneFilter(it) }
+                parallel = tuning.parallel && MpvNativeFeatures.SVP_PARALLEL in MpvNativeFeatures.current,
+                codecVectors = codecVectorDecode && tuning.codecVectors)?.let { hdrSceneFilter(it) }
         }
         return null
     }
@@ -3340,10 +3349,11 @@ internal class MpvPlaybackEngine(
             // bypass: engine reason (1 overload, 2 gate, 3 error); passthrough: adapter reason.
             // The resident GPU path counts its frames as gpu-generated-frames, not interpolated-frames.
             timber.log.Timber.i("MPV SVP state bypass=%s passthrough=%s settled=%s interpolated-frames=%s " +
-                "gpu-generated-frames=%s output-frames=%s analysis-us=%s synthesis-us=%s backend=%s transport=%s",
+                "gpu-generated-frames=%s output-frames=%s analysis-us=%s synthesis-us=%s backend=%s transport=%s " +
+                "codec-vector-pairs=%s",
                 m("bypass"), m("passthrough"), m("settled"), m("interpolated-frames"),
                 m("gpu-generated-frames"), m("output-frames"),
-                m("analysis-us"), m("synthesis-us"), m("backend"), m("transport"))
+                m("analysis-us"), m("synthesis-us"), m("backend"), m("transport"), m("codec-vector-pairs"))
         }
         // GPU cost of every rendered (fresh) frame, per pass: shows whether the VO or SVP
         // limits the output rate (SVP's own stages: "SVP GPU timing" from AmbientSvpReader).
@@ -4116,7 +4126,8 @@ internal class MpvPlaybackEngine(
         when (mpvHardwareRouteAction(acceleration.decoder, acceleration.gpu, configuredVo, current, format,
             zeroCopyHangFormats, cpuFallbackRetried, zeroCopyRetried,
             dynamicHdrRoute = acceleration.residentDynamicHdr || acceleration.preserveDynamicMetadata,
-            hardwareDecoderFor = { it in com.ambient.tv.ui.player.RuntimeCodecSupport.hardwareVideoMimes })) {
+            hardwareDecoderFor = { it in com.ambient.tv.ui.player.RuntimeCodecSupport.hardwareVideoMimes },
+            softwareIntended = codecVectorDecode && format?.trim()?.lowercase() == "h264")) {
             MpvHardwareRouteAction.NONE -> return false
             MpvHardwareRouteAction.REOPEN_HARDWARE -> {
                 cpuFallbackRetried = true

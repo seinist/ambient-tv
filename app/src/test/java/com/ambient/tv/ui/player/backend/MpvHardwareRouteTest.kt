@@ -20,7 +20,14 @@ class MpvHardwareRouteTest {
         zeroCopyRetried: Boolean = false,
         dynamicHdr: Boolean = false,
         hardware: Set<String> = setOf("video/avc", "video/hevc"),
-    ) = mpvHardwareRouteAction(planned, gpu, vo, current, format, hang, cpuRetried, zeroCopyRetried, dynamicHdr) { it in hardware }
+        softwareIntended: Boolean = false,
+    ) = mpvHardwareRouteAction(planned, gpu, vo, current, format, hang, cpuRetried, zeroCopyRetried, dynamicHdr,
+        softwareIntended) { it in hardware }
+
+    @Test
+    fun `intended software decoding for SVP codec vectors is not reopened on hardware`() {
+        assertEquals(MpvHardwareRouteAction.NONE, action(softwareIntended = true))
+    }
 
     @Test
     fun `an unplanned CPU decoder for a MediaCodec format reopens on hardware once`() {

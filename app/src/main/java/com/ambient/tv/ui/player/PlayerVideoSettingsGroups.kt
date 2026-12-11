@@ -426,6 +426,8 @@ private fun MpvVideoGroups(
             priorityAvailable = true,
             parallelAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_PARALLEL in
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
+            codecVectorsAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_CODEC_VECTORS in
+                com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             onOpenAdvanced = onOpenSvpAdvanced)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }

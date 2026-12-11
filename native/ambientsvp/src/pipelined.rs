@@ -43,6 +43,9 @@ impl Waker {
 
 enum Command {
     Frame { generation: u64, pts: i64, data: Vec<u8> },
+    /// Decoder motion vectors of the picture with `pts` (codec vectors); sent before it.
+    #[cfg(feature = "vulkan")]
+    Hints { pts: i64, hints: Vec<crate::codec_vectors::Hint> },
     Drain { generation: u64 },
     Reset,
     Bypass(u32),
@@ -148,6 +151,8 @@ impl Worker {
                     clean = 0;
                 }
                 Command::Bypass(reason) => self.engine.bypass(reason),
+                #[cfg(feature = "vulkan")]
+                Command::Hints { pts, hints } => self.engine.set_hints(pts, hints),
                 Command::Drain { generation } => {
                     if !self.failed && self.current(generation) {
                         if self.emit(generation, true) {
@@ -252,6 +257,12 @@ impl Pipelined {
             return -1;
         }
         0
+    }
+
+    /// Decoder motion vectors for the next picture with `pts`; ignored by any other picture.
+    #[cfg(feature = "vulkan")]
+    pub fn push_hints(&mut self, pts: i64, hints: Vec<crate::codec_vectors::Hint>) -> bool {
+        self.commands.send(Command::Hints { pts, hints }).is_ok()
     }
 
     /// What is next without consuming it: 1 a picture, 2 the drain marker, 0 nothing yet,

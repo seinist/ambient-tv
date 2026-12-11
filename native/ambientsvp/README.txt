@@ -1950,3 +1950,20 @@ behind, so the caller pushes the next picture first; two behind or at EOF it
 waits. In this mode the overload window compares the longer stage, not the
 sum, with the source-second. Only with Vulkan synthesis; losing Vulkan ends
 the run with bypass 3. libambientmpv reports "mpv-svp-parallel".
+
+Codec vectors (adapter option codecmv=1, ambient_svp_push_hints)
+----------------------------------------------------------------
+Experimental. The app decodes H.264 up to 1080p in software (libavcodec
+mediacodec option h264_sw_max_height from ffmpeg-mediacodec-source-colour.patch)
+with flags2=+export_mvs; mpv keeps the AVMotionVector side data on the picture
+and the filter hands it to the engine right before the picture's push (matched
+by pts, stale vectors are dropped). codec_vectors.rs then builds the pair's
+upstream vector packet from a few candidates per block with the exact upstream
+block cost (zero, the 3x3-median codec vector at 1, 1/2 and 1/3 of its length,
+the previous pair's vector; the opposite field tests the mirrored winner)
+instead of the hierarchical search. Pictures without usable vectors (intra,
+too little coverage) use the upstream analyser as before. Host benchmark
+(1080p, 3 workers): about 2x faster than the upstream search with block 8,
+slower with block 16 (codec_vectors::bench). Metadata: codec-vector-pairs.
+libambientmpv reports "mpv-svp-codec-vectors" when the filter, the engine and
+the libavcodec option are all present.

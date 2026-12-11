@@ -126,13 +126,27 @@ internal fun mpvSvpFilter(
     seamless: Int = 0,
     /** [SvpOptions.parallel] where the native filter knows it. */
     parallel: Boolean = false,
+    /** [SvpOptions.codecVectors] where the native libraries know it. */
+    codecVectors: Boolean = false,
 ): String? {
     if (mode !in setOf("auto", "light", "balanced", "quality", "adaptive")) return null
     val run = svpDecision(sourceFps, displayFps, options, width, height) as? SvpDecision.Run ?: return null
     return "ambientsvp=source=${run.source}:fps=${run.target}:preset=${svpPreset(mode)}:${svpNativeOptions(options, ":")}" +
         (if (hardwareResident && svpResidentRequested(options, width, height)) ":hwresident=1" else "") +
         (if (seamless in 1..3) ":seamless=$seamless" else "") +
-        if (parallel) ":parallel=1" else ""
+        (if (parallel) ":parallel=1" else "") +
+        if (codecVectors) ":codecmv=1" else ""
+}
+
+/**
+ * libavcodec options for [SvpOptions.codecVectors]: H.264 up to this height leaves MediaCodec
+ * and exports its motion vectors. Software decoding is capped at 1080p; empty when off.
+ */
+internal fun mpvCodecVectorDecoderOptions(svpMode: String, options: SvpOptions, nativeSupported: Boolean,
+                                          svpResident: Boolean): String {
+    val o = options.normalized()
+    if (!nativeSupported || svpResident || com.ambient.tv.data.local.normalizeSvpMode(svpMode) == "off" || !o.codecVectors) return ""
+    return "flags2=+export_mvs,h264_sw_max_height=${minOf(o.maxHeight, 1080)}"
 }
 
 /**
@@ -217,6 +231,7 @@ internal fun svpProbeOptions(options: SvpOptions): SvpOptions = SvpOptions(
     maxHeight = options.maxHeight, filmOnly = options.filmOnly, hardwareResident = options.hardwareResident,
     copyBackChosen = options.copyBackChosen, hdrTwoPass = options.hdrTwoPass,
     seamless = options.seamless, priority = options.priority, parallel = options.parallel,
+    codecVectors = options.codecVectors,
 ).normalized()
 
 /**

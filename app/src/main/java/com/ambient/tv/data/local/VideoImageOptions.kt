@@ -172,6 +172,12 @@ data class SvpOptions(
      * other. A frame then costs about the longer of the two. Needs the native option.
      */
     val parallel: Boolean = false,
+    /**
+     * Codec vectors (MPV, experimental): H.264 up to 1080p (and [maxHeight]) is decoded in
+     * software so its motion vectors can seed SVP's analysis, which then tests a few candidates
+     * instead of searching. Cheaper analysis, less precise; other codecs are unaffected.
+     */
+    val codecVectors: Boolean = false,
     /** Linked own SVP profile ([SvpProfile.id]); null when the values are not from a profile. */
     val profileId: String? = null,
 ) {
