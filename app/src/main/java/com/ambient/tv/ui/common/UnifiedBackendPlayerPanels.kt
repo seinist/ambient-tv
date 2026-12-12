@@ -252,8 +252,6 @@ fun UnifiedBackendPlayerPanel(
             val formatTileLabel = stringResource(R.string.player_quick_format)
             val speedTileLabel = stringResource(R.string.player_speed)
             val defaultTrack = stringResource(R.string.player_default_track)
-            // SVP only where the global switch is on and this engine can interpolate.
-            val svpQuick = if (showVideo && hasVideo) com.ambient.tv.ui.player.rememberSvpQuickControl(isLive) else null
             PlayerQuickTiles(buildList {
                 if (showAudio && displayedAudioOptions.size > 1) add(PlayerQuickTile(audioTileLabel,
                     displayedAudioOptions.firstOrNull { it.first == selectedAudio }?.second ?: defaultTrack) {
@@ -271,12 +269,6 @@ fun UnifiedBackendPlayerPanel(
                 if (!isLive && onSpeedChanged != null) add(PlayerQuickTile(speedTileLabel, quickSpeedLabel(speed)) {
                     onSpeedChanged(nextQuickSpeed(speed))
                 })
-                svpQuick?.let { control ->
-                    add(PlayerQuickTile("svp", "", selector = { cell ->
-                        com.ambient.tv.ui.player.SvpQuickSelector(control,
-                            onOpenAdvanced = { onPanelChange(UnifiedPlayerPanel.VIDEO_SVP_ADVANCED) }, modifier = cell)
-                    }))
-                }
             })
             if (showVideo && hasVideo) {
                 PlayerPanelEntry(

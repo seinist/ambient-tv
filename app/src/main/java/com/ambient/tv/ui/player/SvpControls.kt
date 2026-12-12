@@ -230,8 +230,6 @@ internal fun SvpMainPage(
     codecVectorsAvailable: Boolean = false,
     /** A filter that knows the GPU motion search ([SvpOptions.gpuMotion]). */
     gpuMotionAvailable: Boolean = false,
-    /** MPV: its own smoothing as the fallback while SVP pauses ([SvpOptions.blend]). */
-    blendAvailable: Boolean = false,
     /** VLC: "SVP priority" concerns its CPU extras, for as long as SVP is switched on. */
     vlcPriority: Boolean = false,
     onOpenAdvanced: () -> Unit,
@@ -321,14 +319,6 @@ internal fun SvpMainPage(
                 else -> R.string.svp_parallel_off_hint
             })) {
                 change(mode, o.copy(parallel = it == "on"))
-            }
-        }
-        if (blendAvailable) {
-            ImageChoice(R.string.svp_blend, if (o.blend) "on" else "off", listOf(
-                "off" to stringResource(R.string.player_off),
-                "on" to stringResource(R.string.svp_blend_on),
-            ), stringResource(if (o.blend) R.string.svp_blend_on_hint else R.string.svp_blend_off_hint)) {
-                change(mode, o.copy(blend = it == "on"))
             }
         }
         if (codecVectorsAvailable) {
