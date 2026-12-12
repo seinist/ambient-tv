@@ -214,6 +214,15 @@ sed -i 's/-Dmanpage-build=disabled.*/-Dmanpage-build=disabled -Dvulkan=disabled/
 # Apply changed options to existing Meson directories as well as fresh ones.
 sed -i 's/meson setup \$build /meson setup $build --reconfigure /; s/--reconfigure --reconfigure/--reconfigure/' \
   "$BUILDSCRIPTS/scripts/libplacebo.sh" "$BUILDSCRIPTS/scripts/mpv.sh"
+# ARMv7 FFmpeg: upstream schedules the whole library for the in-order Cortex-A8 (2005). The 32-bit
+# devices this runs on are ARMv8 cores in AArch32 mode (MediaTek TVs: Cortex-A53/A55/A73). Keep the
+# armv7-a ISA (--cpu=armv7-a) and NEON, drop only the A8 scheduling model: LLVM's generic ARMv7
+# tuning. The instruction set is unchanged, so every ARMv7 device that ran it before still does.
+sed -i 's/ -mfpu=neon -mcpu=cortex-a8"/ -mfpu=neon"/' "$BUILDSCRIPTS/scripts/ffmpeg.sh"
+if grep -q -- '-mcpu=cortex-a8' "$BUILDSCRIPTS/scripts/ffmpeg.sh" || ! grep -q -- 'cpuflags -mfpu=neon"' "$BUILDSCRIPTS/scripts/ffmpeg.sh"; then
+  echo "Unexpected FFmpeg ARMv7 flags in mpv-android ffmpeg.sh; review the Cortex-A8 tuning edit" >&2
+  exit 1
+fi
 MPV_ANDROID_ABIS="${MPV_ANDROID_ABIS:-arm64 armv7l x86 x86_64}"
 . "$ROOT_DIR/scripts/mpv_ndk_toolchain.sh"
 mpv_ndk_resolve "$BUILDSCRIPTS" "$ANDROID_API" $MPV_ANDROID_ABIS
