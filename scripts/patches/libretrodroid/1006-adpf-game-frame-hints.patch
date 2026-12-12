@@ -132,7 +132,7 @@ index 9e713cd..d9b2b95 100644
  
 diff --git a/src/main/java/com/swordfish/libretrodroid/GameFrameHints.kt b/src/main/java/com/swordfish/libretrodroid/GameFrameHints.kt
 new file mode 100644
-index 0000000..04cc364
+index 0000000..d807e70
 --- /dev/null
 +++ b/src/main/java/com/swordfish/libretrodroid/GameFrameHints.kt
 @@ -0,0 +1,83 @@
@@ -198,7 +198,7 @@ index 0000000..04cc364
 +        fun report(nanos: Long): Boolean = runCatching { hint.reportActualWorkDuration(nanos) }.isSuccess
 +
 +        fun close() {
-+            runCatching { hint.close() }
++            val _ = runCatching { hint.close() }
 +        }
 +
 +        companion object {
