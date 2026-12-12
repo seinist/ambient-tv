@@ -15,6 +15,7 @@ fail(){ printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
 REPO="$(external_version LIBRETRODROID_REPO)"
 COMMIT="$(external_version LIBRETRODROID_COMMIT)"
+EXCLUDED="$(external_version LIBRETRODROID_EXCLUDED_COMMITS)"
 [[ -n "$REPO" && -n "$COMMIT" ]] || fail "LIBRETRODROID_REPO/COMMIT missing in $EXTERNAL_VERSIONS"
 command -v git >/dev/null 2>&1 || fail "git is required"
 # No background gc/maintenance in the throwaway clone: it would still write while it is removed.
@@ -32,7 +33,7 @@ remove_dir() {
 patch_hash="$( (cd "$PATCHES" && cat ./*.patch 2>/dev/null; cat "$ROOT/native/vulkan/ordinary_image_memory.h" "$ROOT/native/vulkan/sync_file_semaphore.h" "$ROOT/scripts/instrument_libretro_trace.py" "$ROOT/scripts/prepare_core_app_audit.py" "$ROOT/scripts/native_core_candidates/core_app_replay.h" "$ROOT/scripts/native_core_candidates/core_benchmark_input.h" "$ROOT/scripts/native_libretro_vulkan/librashader.h" "$ROOT/scripts/native_libretro_vulkan/vulkanslangpipeline.h" "$ROOT/scripts/native_libretro_vulkan/vulkanslangpipeline.cpp" "$ROOT/scripts/native_libretro_vulkan/vulkanslanggeometry.h" "$ROOT/scripts/native_libretro_vulkan/vulkanslanggraphbudget.h" "$ROOT/scripts/native_rewind/rewindbuffer.h" "$ROOT/scripts/native_rewind/rewindbuffer.cpp" "$ROOT/scripts/native_rewind/rewindtimeline.h" "$ROOT/scripts/native_rewind/rewindcapture.h") | git hash-object --stdin)"
 audit_mode="${CORE_APP_AUDIT:-0}"
 [[ "$audit_mode" == 0 || "$audit_mode" == 1 ]] || fail "CORE_APP_AUDIT must be 0 or 1"
-marker="$COMMIT $patch_hash recursive audit=$audit_mode"
+marker="$COMMIT excluded=${EXCLUDED:-none} $patch_hash recursive audit=$audit_mode"
 if [[ -f "$DEST/.ambient-libretrodroid" && "$(cat "$DEST/.ambient-libretrodroid")" == "$marker" ]] &&
     cmp -s "$ROOT/native/vulkan/ordinary_image_memory.h" "$DEST/src/main/cpp/vulkan/ordinary_image_memory.h" &&
     cmp -s "$ROOT/native/vulkan/sync_file_semaphore.h" "$DEST/src/main/cpp/vulkan/sync_file_semaphore.h"; then
@@ -58,6 +59,22 @@ git -C "$WORK" sparse-checkout set --no-cone /.gitmodules /libretrodroid/
 git -C "$WORK" fetch -q --depth 1 origin "$COMMIT"
 git -C "$WORK" checkout -q FETCH_HEAD
 [[ "$(git -C "$WORK" rev-parse HEAD)" == "$COMMIT" ]] || fail "Fetched commit does not match the pin"
+# Upstream features Ambient TV does not ship are taken out again (newest first), before any
+# Ambient TV patch: each is fetched with its parent and its module diff applied in reverse.
+# Submodule gitlinks they add (glslang, SPIRV-Cross) are never initialised.
+IFS=',' read -r -a excluded_commits <<< "$EXCLUDED"
+for excluded in "${excluded_commits[@]}"; do
+    [[ "$excluded" =~ ^[0-9a-f]{40}$ ]] || fail "LIBRETRODROID_EXCLUDED_COMMITS needs full commit hashes: $excluded"
+    log "Excluding upstream LibretroDroid commit ${excluded:0:9}"
+    git -C "$WORK" fetch -q --depth 2 origin "$excluded"
+    git -C "$WORK" diff --ignore-submodules=all --binary "$excluded^" "$excluded" -- libretrodroid/ \
+        | git -C "$WORK" apply -R --whitespace=nowarn \
+        || fail "Upstream commit ${excluded:0:9} cannot be excluded from $COMMIT (a later commit builds on it)"
+    # Their submodule folders stay empty; drop them so nothing reads them as sources.
+    git -C "$WORK" diff --name-only --diff-filter=A "$excluded^" "$excluded" -- libretrodroid/ | while read -r added; do
+        if [[ -d "$WORK/$added" && -z "$(ls -A "$WORK/$added")" ]]; then rmdir "$WORK/$added"; fi
+    done
+done
 # Only the module's own submodules, at the commit's gitlinks.
 git -C "$WORK" submodule update --init --recursive --depth 1 \
     libretrodroid/src/main/cpp/rcheevos libretrodroid/src/main/cpp/libadrenotools
