@@ -166,6 +166,16 @@ class VideoAccelerationPolicyTest {
         assertEquals(false, merged.hdr10SurfaceSupported)
     }
 
+    @Test fun fragmentOnlyIntermediateImagesAreAnOptInForMaliOnly() {
+        assertFalse(mpvFragmentFbos(false, "Mali-G57"))
+        assertTrue(mpvFragmentFbos(true, "Mali-G57 MC2"))
+        assertTrue(mpvFragmentFbos(true, "mali-g52"))
+        assertFalse(mpvFragmentFbos(true, "NVIDIA Tegra X1"))
+        assertFalse(mpvFragmentFbos(true, "Adreno (TM) 650"))
+        assertFalse(mpvFragmentFbos(true, ""))
+        assertEquals("ambient_fragment_fbos=yes", MPV_FRAGMENT_FBOS_OPTION)
+    }
+
     @Test fun imageCompressionReportIsOptionalDiagnosticEvidence() {
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         val reported = json.decodeFromString(VulkanDeviceCapabilities.serializer(),

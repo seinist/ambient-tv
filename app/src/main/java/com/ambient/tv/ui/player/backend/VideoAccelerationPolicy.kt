@@ -224,6 +224,18 @@ internal fun MpvAccelerationPlan.dynamicHdrFallback(vulkanDecode: Boolean, cpuFr
 internal const val MPV_ZERO_COPY_HWDEC = "mediacodec,mediacodec-copy"
 
 /**
+ * Expert option "compressed intermediate images": libplacebo (gpu-next on Vulkan) then creates its
+ * intermediate images without storage usage unless a compute shader writes them, because storage
+ * usage disables Arm Mali's lossless framebuffer compression (AFBC). Mali only: other GPUs gain
+ * nothing from it, and compute scalers run as fragment shaders instead.
+ */
+internal fun mpvFragmentFbos(enabled: Boolean, vulkanDevice: String): Boolean =
+    enabled && vulkanDevice.contains("Mali", ignoreCase = true)
+
+/** libplacebo option of prepare_mpv_placebo_afbc.py; an older runtime only logs it as unknown. */
+internal const val MPV_FRAGMENT_FBOS_OPTION = "ambient_fragment_fbos=yes"
+
+/**
  * SVP on ARM Mali GPUs runs on a half-size picture (2x2 averaged in the AHB conversion; mpv scales
  * back up). Measured on a Mali-G57 at 1080p: full-size motion search alone took 250-610 ms per
  * source pair and the VO ~16 ms per fresh frame, far beyond the 60 fps budget.

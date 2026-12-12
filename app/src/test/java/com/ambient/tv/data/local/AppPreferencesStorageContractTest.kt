@@ -125,6 +125,7 @@ class AppPreferencesStorageContractTest {
         boolean(AppPreferences::autoPictureInPicture, "handheld_auto_pip", true)
         boolean(AppPreferences::visibleBackgroundVideoPlayback, "visible_background_video_playback", false)
         boolean(AppPreferences::mpvHdrGpuEnabled, "mpv_hdr_gpu", false)
+        boolean(AppPreferences::mpvFragmentFbos, "mpv_fragment_fbos", false)
         boolean(AppPreferences::vlcHdrGpuEnabled, "vlc_hdr_gpu", false)
         boolean(AppPreferences::vlcExperimentalFeaturesEnabled, "vlc_experimental_features_enabled", false)
         boolean(AppPreferences::mpvDebandEnabled, "mpv_deband", true)

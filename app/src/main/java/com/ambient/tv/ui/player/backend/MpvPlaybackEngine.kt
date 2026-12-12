@@ -778,6 +778,11 @@ internal class MpvPlaybackEngine(
                 })
             }
             setOption("hwdec", acceleration.hwdec)
+            if (mpvFragmentFbos(videoImagePreferences(context).mpvFragmentFbos,
+                    VideoAccelerationRuntime.capabilities.value.device.device)) {
+                setOption("libplacebo-opts", MPV_FRAGMENT_FBOS_OPTION)
+                Timber.i("MPV fragment-only intermediate images requested (Mali AFBC)")
+            }
             // Passthrough: the swapchain carries the source's PQ/BT.2020 instead of tone-mapping to SDR.
             if (hdrGpuPassthrough) MPV_HDR_PASSTHROUGH_OPTIONS.forEach { (name, value) -> setOption(name, value) }
         } else if (gpuQualityMode) {

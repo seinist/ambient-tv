@@ -286,8 +286,26 @@ private fun GpuOutputPreferenceSettings(backend: String, state: SettingsUiState,
                 ImageHint(stringResource(R.string.renderer_sdr_curve_auto_legacy))
             }
             ZeroCopyLockRow(model)
+            MaliFragmentFbosRow()
         }
     }
+}
+
+/** Expert: Mali keeps libplacebo's intermediate images compressed (AFBC). Shown only for a Mali Vulkan device. */
+@Composable
+private fun MaliFragmentFbosRow() {
+    val caps by VideoAccelerationRuntime.capabilities.collectAsState()
+    if (!mpvFragmentFbos(true, caps.device.device)) return
+    val context = LocalContext.current
+    val preferences = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
+    var enabled by remember { mutableStateOf(preferences.mpvFragmentFbos) }
+    com.ambient.tv.ui.common.TvSettingRow(
+        title = stringResource(R.string.settings_mpv_fragment_fbos),
+        body = stringResource(R.string.settings_mpv_fragment_fbos_hint),
+        checked = enabled,
+        onCheckedChange = { on -> preferences.mpvFragmentFbos = on; enabled = on },
+        level = com.ambient.tv.ui.common.SettingsLevel.EXPERT,
+    )
 }
 
 /** A recorded zero-copy failure (this app version only) can be cleared to try zero-copy again. */

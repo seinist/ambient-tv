@@ -1727,6 +1727,9 @@ class AppPreferences @Inject constructor(
     /** MPV: HDR10 on an HDR10 display through gpu-next/Vulkan so shaders run (off = direct surface). */
     var mpvHdrGpuEnabled: Boolean by booleanPref("mpv_hdr_gpu", false)
 
+    /** MPV Vulkan on Arm Mali: intermediate images without storage usage so AFBC keeps them compressed (expert, off). */
+    var mpvFragmentFbos: Boolean by booleanPref("mpv_fragment_fbos", false)
+
     var vlcHdrGpuEnabled: Boolean by booleanPref("vlc_hdr_gpu", false)
 
     var vlcExperimentalFeaturesEnabled: Boolean by booleanPref("vlc_experimental_features_enabled", false)
