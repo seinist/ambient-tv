@@ -78,6 +78,12 @@ internal class AudioOutputFailures(private val ttlMs: Long = AUDIO_OUTPUT_FAILUR
     private companion object { const val MAX_ENTRIES = 64 }
 }
 
+/**
+ * How a bitstream leaves the app. mpv and VLC wrap it as IEC 61937, Media3 hands Android the
+ * native E-AC3/AC3 track. A route can take one and refuse the other, so each is remembered apart.
+ */
+internal enum class AudioBitstreamTransport(val suffix: String) { IEC61937(""), NATIVE("@native") }
+
 internal object AudioOutputFailureMemory {
     private const val PREFS = "audio_output_failures"
     private const val KEY = "failures_v1"
@@ -85,6 +91,9 @@ internal object AudioOutputFailureMemory {
     @Volatile private var loaded = false
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Reads the stored failures now, so a later lookup on a playback thread does no disk read. */
+    fun preload(context: Context) = ensureLoaded(context)
 
     private fun ensureLoaded(context: Context) {
         if (loaded) return
@@ -95,17 +104,19 @@ internal object AudioOutputFailureMemory {
         }
     }
 
-    fun record(context: Context, route: AudioRouteCapabilities, codec: String?) {
+    fun record(context: Context, route: AudioRouteCapabilities, codec: String?,
+               transport: AudioBitstreamTransport = AudioBitstreamTransport.IEC61937) {
         val key = normalizeSourceCodec(codec) ?: return
         ensureLoaded(context)
         val now = System.currentTimeMillis()
-        failures.record(audioOutputSignature(route), key, now)
+        failures.record(audioOutputSignature(route), key + transport.suffix, now)
         runBestEffort { prefs(context).edit().putString(KEY, failures.encode(now)).apply() }
     }
 
-    fun failed(context: Context, route: AudioRouteCapabilities, codec: String?): Boolean {
+    fun failed(context: Context, route: AudioRouteCapabilities, codec: String?,
+               transport: AudioBitstreamTransport = AudioBitstreamTransport.IEC61937): Boolean {
         val key = normalizeSourceCodec(codec) ?: return false
         ensureLoaded(context)
-        return failures.failed(audioOutputSignature(route), key, System.currentTimeMillis())
+        return failures.failed(audioOutputSignature(route), key + transport.suffix, System.currentTimeMillis())
     }
 }

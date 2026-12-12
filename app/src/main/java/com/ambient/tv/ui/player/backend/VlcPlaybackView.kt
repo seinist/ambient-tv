@@ -1159,6 +1159,20 @@ class VlcPlaybackController(
         }
     }
 
+    /**
+     * The same bitstream already failed on this output (VLC or mpv, both send IEC 61937): plan PCM
+     * straight away, like a refused encoded device, instead of trying it again.
+     */
+    private fun avoidRememberedBitstreamFailure() {
+        if (audioSession.encodedOutputRejected) return
+        if (audioSession.outputPlan().mode != com.ambient.tv.ui.player.AudioOutputMode.PASSTHROUGH) return
+        val codec = audioSession.sourceCodec
+        if (!com.ambient.tv.ui.player.AudioOutputFailureMemory.failed(context, audioSession.effectiveRoute, codec)) return
+        audioSession.encodedOutputRejected = true
+        com.ambient.tv.ui.player.logAudioRouteLine("VLC: $codec bitstream failed on this output recently; planning PCM")
+        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, url)
+    }
+
     fun updateSourceCodec(codec: String?, channels: Int? = audioSession.sourceChannels, trackId: Int? = null) {
         val normalized = com.ambient.tv.ui.player.normalizeSourceCodec(codec) ?: codec?.trim()?.lowercase()
         val before = audioSession.outputPlan()
@@ -1168,6 +1182,7 @@ class VlcPlaybackController(
         audioSession.sourceCodec = normalized
         audioSession.sourceChannels = channels
         audioSession.refreshRoute(context)
+        avoidRememberedBitstreamFailure()
         val after = audioSession.outputPlan()
         if (before.mode != after.mode || before.encoded != after.encoded) restartAudio()
         else applyAudioLiveOptions()

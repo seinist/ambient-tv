@@ -3913,7 +3913,7 @@ internal class MpvPlaybackEngine(
             com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, url)
         } else if (!audioAoInitRetried && failedPlan == com.ambient.tv.ui.player.AudioOutputMode.PASSTHROUGH && mpvBitstreamCodec(codec)) {
             // Passthrough failed: the next plan is AC-3 encoded by mpv where the output only takes
-            // stereo PCM and confirms AC-3 (see mpvBitstreamFailureKeepsSurround), otherwise PCM.
+            // stereo PCM and confirms AC-3 (see bitstreamFailureKeepsSurround), otherwise PCM.
             audioAoInitRetried = true
             audioSession.codecRejects.reject(codec)
             com.ambient.tv.ui.player.AudioOutputFailureMemory.record(context, audioSession.effectiveRoute, codec)

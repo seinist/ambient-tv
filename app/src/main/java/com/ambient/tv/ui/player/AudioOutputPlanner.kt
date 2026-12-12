@@ -190,8 +190,8 @@ fun planAudioOutput(
     val nativeAc3 = media3Core && media3LocalAvailable && media3LocalEncoderAvailable
     val encodePossible = (requested.transcodesAc3(sourcePassthrough, sourceChannels,
         liveRoute.pcmChannels, "ac3" in confirmed) && (mpv || nativeAc3)) ||
-        mpvBitstreamFailureKeepsSurround(requested, backend, source, blocked, sourcePassthrough,
-            sourceChannels, liveRoute.pcmChannels, "ac3" in confirmed)
+        (backend == "mpv" || nativeAc3) && bitstreamFailureKeepsSurround(requested, source, blocked,
+            sourcePassthrough, sourceChannels, liveRoute.pcmChannels, "ac3" in confirmed)
     if (encodePossible) {
         return AudioOutputPlan(
             mode = AudioOutputMode.LOCAL_AC3,
@@ -220,16 +220,17 @@ fun planAudioOutput(
 }
 
 /**
- * MPV only: the source's own bitstream failed on this output (this playback or remembered), the
- * output takes only stereo PCM but confirms AC3. Then mpv encodes 5.1 AC3 instead of a stereo
- * downmix, even with the AC3 switch off (E-AC3 over a TV's ARC to a soundbar is the usual case).
- * Applies only after such a failure, so a working passthrough or PCM plan never changes. A failed
- * AC3 encode rejects "ac3" in turn, and the next plan is PCM.
+ * The source's own bitstream failed on this output (this playback or remembered), the output
+ * takes only stereo PCM but confirms AC3. Then the renderer's own encoder (mpv, or Media3's local
+ * FFmpeg encoder) sends 5.1 AC3 instead of a stereo downmix, even with the AC3 switch off (E-AC3
+ * over a TV's ARC to a soundbar is the usual case). Applies only after such a failure, so a
+ * working passthrough or PCM plan never changes. A failed AC3 encode rejects "ac3" (mpv) or marks
+ * the encoder failed (Media3) in turn, and the next plan is PCM. VLC has no encoder of its own.
  */
-internal fun mpvBitstreamFailureKeepsSurround(
-    options: AudioOptions, backend: String, source: String?, blocked: Set<String>, sourcePassthrough: Boolean,
+internal fun bitstreamFailureKeepsSurround(
+    options: AudioOptions, source: String?, blocked: Set<String>, sourcePassthrough: Boolean,
     sourceChannels: Int?, routePcmChannels: Int, ac3Confirmed: Boolean,
-): Boolean = backend == "mpv" && source != null && source != "ac3" && source in blocked && ac3Confirmed &&
+): Boolean = source != null && source != "ac3" && source in blocked && ac3Confirmed &&
     options.localFallback == "auto" && options.permitsBitstream(sourcePassthrough) &&
     options.pcmChannels(routePcmChannels) <= 2 && (sourceChannels ?: 0) > 2
 

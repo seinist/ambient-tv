@@ -126,8 +126,48 @@ object Media3AudioProcessing {
             old.upmix != next.upmix || old.localAc3 != next.localAc3 || old.localFallback != next.localFallback ||
             old.pcmChannelLimit != next.pcmChannelLimit || old.forceChannels != next.forceChannels
 
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    /**
+     * The native bitstream [session] passed through when the audio sink failed, or null when the
+     * failure was not a refused passthrough (decoder, local renderer, PCM, already rejected).
+     */
+    internal fun failedPassthroughCodec(session: AudioSession, error: androidx.media3.common.PlaybackException): String? {
+        val exo = error as? androidx.media3.exoplayer.ExoPlaybackException ?: return null
+        if (exo.type != androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER ||
+            exo.rendererName == "LocalAudioRenderer") return null
+        val sinkFailed = generateSequence<Throwable>(error) { it.cause }
+            .any { it is AudioSink.InitializationException || it is AudioSink.WriteException }
+        if (!sinkFailed) return null
+        val format = exo.rendererFormat ?: return null
+        val key = codecKey(format.sampleMimeType) ?: return null
+        val streamKey = com.ambient.tv.ui.player.audio.media3AudioStreamKey(format)
+        if (key in session.codecRejects.current(streamKey).rejected) return null
+        val plan = session.outputPlanFor(key, format.channelCount.takeIf { it > 0 }, streamKey = streamKey)
+        return key.takeIf { plan.mode == AudioOutputMode.PASSTHROUGH && it in plan.spdifCodecs }
+    }
+
+    /**
+     * Handles a refused native passthrough like mpv's AO-init recovery: rejects the codec for this
+     * stream, remembers it for this output and lets the caller restart Media3 with the fallback
+     * plan (local AC3 or PCM) instead of handing the title to another renderer.
+     */
+    internal fun recoverRefusedPassthrough(context: Context, session: AudioSession, error: androidx.media3.common.PlaybackException,
+                                           scope: String?): Boolean {
+        val codec = failedPassthroughCodec(session, error) ?: return false
+        session.codecRejects.reject(codec)
+        // A sink that failed while the output was switching (HDMI replug, mode change) says
+        // nothing about the output: avoid the bitstream for this playback only.
+        if (!PlaybackOutputTransition.active())
+            AudioOutputFailureMemory.record(context, session.effectiveRoute, codec, AudioBitstreamTransport.NATIVE)
+        logAudioRouteLine("Media3 audio sink refused $codec passthrough; re-planning without it")
+        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, scope)
+        return true
+    }
+
     fun factory(context: Context, session: AudioSession, analyzer: AudioSpectrumAnalyzer): DefaultRenderersFactory =
         object : DefaultRenderersFactory(context) {
+            init { AudioOutputFailureMemory.preload(context) }
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink {
                 // Deprecated without replacement; false keeps speed changes in the Sonic processor,
                 // which bitstream passthrough and the profile DSP rely on.
@@ -151,8 +191,23 @@ object Media3AudioProcessing {
                             // overwrite the monitored route here: that would hide the transition
                             // from the main-thread callback responsible for reconfiguring the sink.
                             val route = AudioPassthroughPolicy.probeCached(context).copy(mpvAvailable = session.route.mpvAvailable)
-                            val plan = session.outputPlanFor(key, format.channelCount.takeIf { it > 0 },
-                                routeOverride = route, streamKey = com.ambient.tv.ui.player.audio.media3AudioStreamKey(format))
+                            val streamKey = com.ambient.tv.ui.player.audio.media3AudioStreamKey(format)
+                            var plan = session.outputPlanFor(key, format.channelCount.takeIf { it > 0 },
+                                routeOverride = route, streamKey = streamKey)
+                            if (plan.mode == AudioOutputMode.PASSTHROUGH && key != null &&
+                                AudioOutputFailureMemory.failed(context, route, key, AudioBitstreamTransport.NATIVE)) {
+                                // This output refused the same native bitstream before: plan the
+                                // fallback now instead of waiting for the sink to fail again.
+                                session.codecRejects.reject(key)
+                                logAudioRouteLine("Media3: $key bitstream failed on this output recently; re-planning without it")
+                                mainHandler.post {
+                                    com.ambient.tv.notifications.PlaybackFallbackNotices.post(
+                                        com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM,
+                                        com.ambient.tv.notifications.PlaybackFallbackNotices.DEVICE)
+                                }
+                                plan = session.outputPlanFor(key, format.channelCount.takeIf { it > 0 },
+                                    routeOverride = route, streamKey = streamKey)
+                            }
                             if (plan.mode != AudioOutputMode.PASSTHROUGH || key == null || key !in plan.spdifCodecs) {
                                 return AudioSink.SINK_FORMAT_UNSUPPORTED
                             }
