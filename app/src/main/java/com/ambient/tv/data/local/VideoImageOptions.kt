@@ -268,6 +268,11 @@ data class MpvImageOptions(
      * this source or still starting). Not with bitstream audio or live streams (no re-timing).
      */
     val smoothing: Boolean = false,
+    /**
+     * mpv's time filter for [smoothing]: "oversample" (Smoothmotion, lightest) or "mitchell"
+     * (softer transitions, more GPU work, slightly blurrier motion).
+     */
+    val smoothingFilter: String = "oversample",
 ) {
     fun normalized(): MpvImageOptions {
         val safeScaler = scaler.takeIf { it in VideoImageCatalog.mpvScalers } ?: "lanczos"
@@ -287,6 +292,7 @@ data class MpvImageOptions(
             // The former SVP fallback option becomes the separate smoothing mode.
             svp = svp.normalized().copy(blend = false),
             smoothing = smoothing || svp.blend,
+            smoothingFilter = smoothingFilter.takeIf { it in setOf("oversample", "mitchell") } ?: "oversample",
             svpMode = normalizeSvpMode(svpMode),
             filmGrain = filmGrain.takeIf { it in VideoImageCatalog.strengths } ?: "off",
             colorMatrix = colorMatrix.takeIf { it in VideoImageCatalog.colorMatrix } ?: "auto",

@@ -993,7 +993,7 @@ internal class MpvPlaybackEngine(
 
     private fun setMpvBlend(on: Boolean) {
         mpvBlendApplied = on
-        if (on) trySetProperty("tscale", "oversample")
+        if (on) trySetProperty("tscale", imageOptions.normalized().smoothingFilter)
         trySetProperty("interpolation", if (on) "yes" else "no")
         currentVideoSync().let { if (getPropertyString("video-sync") != it) trySetProperty("video-sync", it) }
         Timber.i("%s MPV smoothing %s (%s)", HDR_AUDIT_TAG, if (on) "on" else "off",
@@ -1945,7 +1945,7 @@ internal class MpvPlaybackEngine(
         property("tone-mapping", o.toneMapping, "auto")
         property("dither-depth", o.ditherDepth, "auto")
         // mpv's own smoothing stays as its watch last decided (see ensureMpvBlendWatch).
-        if (mpvBlendApplied) property("tscale", "oversample")
+        if (mpvBlendApplied) property("tscale", imageOptions.normalized().smoothingFilter)
         property("interpolation", if (mpvBlendApplied) "yes" else "no")
         property("video-sync", currentVideoSync())
         ensureMpvBlendWatch()

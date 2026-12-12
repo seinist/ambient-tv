@@ -23,7 +23,7 @@ internal fun mpvVideoSync(
 
 /**
  * mpv picture smoothing ([com.ambient.tv.data.local.MpvImageOptions.smoothing]) right now: mpv
- * blends neighbouring pictures (`interpolation`, `tscale=oversample`). Only on GPU outputs and
+ * blends neighbouring pictures (`interpolation`, `tscale` = oversample or mitchell). Only on GPU outputs and
  * where playback can be re-timed to the display (no bitstream audio, no live stream).
  * - Without SVP ([svpSelected] false): whenever the source is slower than the display.
  * - With SVP: only while SVP is needed for this source ([svpNeeded]) but does not interpolate

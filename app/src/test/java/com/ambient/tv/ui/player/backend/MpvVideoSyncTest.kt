@@ -27,6 +27,9 @@ class MpvVideoSyncTest {
         assertTrue(migrated.smoothing)
         assertFalse(migrated.svp.blend)
         assertFalse(com.ambient.tv.data.local.MpvImageOptions().normalized().smoothing)
+        assertEquals("oversample", com.ambient.tv.data.local.MpvImageOptions().normalized().smoothingFilter)
+        assertEquals("mitchell", com.ambient.tv.data.local.MpvImageOptions(smoothingFilter = "mitchell").normalized().smoothingFilter)
+        assertEquals("oversample", com.ambient.tv.data.local.MpvImageOptions(smoothingFilter = "sphinx").normalized().smoothingFilter)
         // The smoothing needs display-resample timing even without "sync to display" and with SVP in the chain.
         assertEquals("display-resample", mpvVideoSync(syncToDisplay = false, gpuOutput = true, encodedAudio = false, svpActive = true, blend = true))
         assertEquals("audio", mpvVideoSync(syncToDisplay = false, gpuOutput = true, encodedAudio = true, svpActive = false, blend = true))

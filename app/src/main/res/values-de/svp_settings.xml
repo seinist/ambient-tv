@@ -108,4 +108,7 @@
     <string name="mpv_smoothing">mpv-Bildglättung</string>
     <string name="mpv_smoothing_on_hint">mpv blendet benachbarte Bilder passend zur Bildwiederholrate über: leichter als SVP und ohne Artefakte, aber weichere Bewegung. Mit SVP springt sie nur ein, solange SVP nicht rechnet, und nur beim Ziel „Bildschirmrate“. Nicht mit Bitstream-Ton (Passthrough) oder Live-TV.</string>
     <string name="mpv_smoothing_off_hint">Die Originalbilder laufen unverändert.</string>
+    <string name="mpv_smoothing_oversample">Smoothmotion</string>
+    <string name="mpv_smoothing_mitchell">Weich</string>
+    <string name="mpv_smoothing_mitchell_hint">Wie Smoothmotion, mit mpvs Mitchell-Zeitfilter: gleichmäßigere Übergänge, etwas mehr Grafiklast, Bewegung leicht unschärfer.</string>
 </resources>

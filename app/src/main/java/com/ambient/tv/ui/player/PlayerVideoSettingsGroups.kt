@@ -620,12 +620,19 @@ private fun VlcVideoGroups(
 private fun MpvSmoothingRow(controller: MpvPlaybackController) {
     val context = LocalContext.current
     val preferences = remember(context) { videoImagePreferences(context) }
-    val on = controller.imageOptions.normalized().smoothing
-    ImageChoice(R.string.mpv_smoothing, if (on) "on" else "off", listOf(
+    val o = controller.imageOptions.normalized()
+    val key = if (!o.smoothing) "off" else o.smoothingFilter
+    ImageChoice(R.string.mpv_smoothing, key, listOf(
         "off" to stringResource(R.string.player_off),
-        "on" to stringResource(R.string.player_on),
-    ), stringResource(if (on) R.string.mpv_smoothing_on_hint else R.string.mpv_smoothing_off_hint)) {
-        controller.updateImageOptions(controller.imageOptions.copy(smoothing = it == "on"))
+        "oversample" to stringResource(R.string.mpv_smoothing_oversample),
+        "mitchell" to stringResource(R.string.mpv_smoothing_mitchell),
+    ), stringResource(when (key) {
+        "off" -> R.string.mpv_smoothing_off_hint
+        "mitchell" -> R.string.mpv_smoothing_mitchell_hint
+        else -> R.string.mpv_smoothing_on_hint
+    })) {
+        controller.updateImageOptions(controller.imageOptions.copy(smoothing = it != "off",
+            smoothingFilter = if (it == "off") o.smoothingFilter else it))
         if (controller.saveImageDefaults) preferences.mpvImageOptions = controller.imageOptions
     }
 }
