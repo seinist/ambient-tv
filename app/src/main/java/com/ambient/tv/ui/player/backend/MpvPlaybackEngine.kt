@@ -3386,6 +3386,9 @@ internal class MpvPlaybackEngine(
     }
 
     private var audioOutputMissingSinceMs = 0L
+    /** `ao-reload` was tried for the current missing-output episode (after / during an output change). */
+    private var audioOutputReloaded = false
+    private var audioOutputReloadedInTransition = false
     /** Stereo PCM failed too: the screen's fallback takes over; do not report it twice. */
     private var audioOutputAbandoned = false
 
@@ -3399,12 +3402,16 @@ internal class MpvPlaybackEngine(
      * screen's fallback (server conversion, another player) takes over instead of a hang.
      */
     private fun checkMissingAudioOutput() {
+        val transition = com.ambient.tv.ui.player.PlaybackOutputTransition.active()
+        // During an output change only an early reload may run, once the display mode is confirmed.
         val candidate = !audioOutputAbandoned && fileReady && !ended && desiredPlayWhenReady &&
             !bitstreamStartWatch.armed && !hdrSceneHold.active && dvPrimeTarget == null &&
-            (audioOnly || attached) && !com.ambient.tv.ui.player.PlaybackOutputTransition.active()
+            (audioOnly || attached) && (!transition ||
+                com.ambient.tv.ui.player.PlaybackOutputTransition.settledFor(MPV_AUDIO_OUTPUT_RELOAD_MS))
         // Cheapest read first: normally an output is open and nothing else is queried.
+        val currentAo = if (candidate) getPropertyString("current-ao") else null
         val missing = candidate && mpvAudioOutputMissing(
-            currentAo = getPropertyString("current-ao"),
+            currentAo = currentAo,
             currentAudioId = { getPropertyString("current-tracks/audio/id") },
             audioPts = { getPropertyString("audio-pts") },
             paused = { getPropertyString("pause") == "yes" },
@@ -3414,11 +3421,29 @@ internal class MpvPlaybackEngine(
         val now = android.os.SystemClock.elapsedRealtime()
         if (!missing) {
             audioOutputMissingSinceMs = 0L
+            // An open output ends the episode: a later loss may be reloaded once again.
+            if (!currentAo.isNullOrBlank()) {
+                audioOutputReloaded = false
+                audioOutputReloadedInTransition = false
+            }
             return
         }
         if (audioOutputMissingSinceMs == 0L) audioOutputMissingSinceMs = now
         val waited = now - audioOutputMissingSinceMs
-        if (waited < MPV_AUDIO_OUTPUT_MISSING_MS) return
+        when (mpvMissingAudioOutputStep(waited, audioOutputReloaded, audioOutputReloadedInTransition, transition)) {
+            MpvMissingAudioOutputStep.WAIT -> return
+            MpvMissingAudioOutputStep.RELOAD -> {
+                // An AudioTrack opened while the TV switched its HDMI mode (and with it ARC) can
+                // hang without an error; reopening the same output usually succeeds once the
+                // switch is over and keeps the planned layout (5.1 instead of stereo).
+                if (transition) audioOutputReloadedInTransition = true else audioOutputReloaded = true
+                audioOutputMissingSinceMs = now
+                com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("no-output-reload", waited, ::getPropertyString))
+                command("ao-reload")
+                return
+            }
+            MpvMissingAudioOutputStep.GIVE_UP -> Unit
+        }
         audioOutputMissingSinceMs = 0L
         com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("no-output", waited, ::getPropertyString))
         com.ambient.tv.diagnostics.DiagnosticLog.error("playback",
@@ -3904,6 +3929,8 @@ internal class MpvPlaybackEngine(
     private fun recoverAudioOutputFailure(cause: String, reopenPositionMs: Long) {
         if (deferHdrTransition("audio-recovery") { recoverAudioOutputFailure(cause,reopenPositionMs) }) return
         bitstreamStartWatch.disarm()
+        audioOutputReloaded = false
+        audioOutputReloadedInTransition = false
         // The plan that just failed, before anything below changes the session.
         val failedPlan = audioSession.outputPlan().mode
         fallbackTrackSelection = listOf("aid", "sid", "speed").map(::getPropertyString)
@@ -4815,6 +4842,27 @@ internal fun mpvAudioOutputDropped(selectedAid: String?, currentAudioId: String?
 
 /** Continuous time a selected audio track may stay without an output while mpv has its data. */
 internal const val MPV_AUDIO_OUTPUT_MISSING_MS = 5_000L
+
+/** Missing output time after which mpv's audio output is reopened once (`ao-reload`) before a fallback. */
+internal const val MPV_AUDIO_OUTPUT_RELOAD_MS = 1_500L
+
+internal enum class MpvMissingAudioOutputStep { WAIT, RELOAD, GIVE_UP }
+
+/**
+ * Missing output for [MPV_AUDIO_OUTPUT_RELOAD_MS]: reload the output once ([reloaded]); the
+ * remainder of [MPV_AUDIO_OUTPUT_MISSING_MS] then decides, so the fallback comes no later than
+ * before. During a confirmed display switch ([transition]) one extra early reload may run
+ * ([reloadedInTransition]); giving up waits until the switch window is over.
+ */
+internal fun mpvMissingAudioOutputStep(
+    waitedMs: Long, reloaded: Boolean, reloadedInTransition: Boolean = false, transition: Boolean = false,
+): MpvMissingAudioOutputStep = when {
+    transition -> if (!reloadedInTransition && !reloaded && waitedMs >= MPV_AUDIO_OUTPUT_RELOAD_MS)
+        MpvMissingAudioOutputStep.RELOAD else MpvMissingAudioOutputStep.WAIT
+    !reloaded -> if (waitedMs >= MPV_AUDIO_OUTPUT_RELOAD_MS) MpvMissingAudioOutputStep.RELOAD else MpvMissingAudioOutputStep.WAIT
+    waitedMs >= MPV_AUDIO_OUTPUT_MISSING_MS - MPV_AUDIO_OUTPUT_RELOAD_MS -> MpvMissingAudioOutputStep.GIVE_UP
+    else -> MpvMissingAudioOutputStep.WAIT
+}
 
 /**
  * mpv should be producing audio but has no output: a track is active, no audio has been played

@@ -703,6 +703,7 @@ fun rememberDisplayModeRequest(
                 // Do not latch an absent or ignored request. Later format/HDMI updates may retry.
                 switchedAtStart = displayStartRequestConfirmed(format, needsSize, selected, actual)
                 if (actual == selected.key) {
+                    PlaybackOutputTransition.settle()
                     Timber.i("DisplayAuto confirmed physical mode=%s", actual)
                     return@LaunchedEffect
                 }
