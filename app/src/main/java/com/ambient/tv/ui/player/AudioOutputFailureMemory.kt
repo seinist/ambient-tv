@@ -16,7 +16,19 @@ internal const val AUDIO_OUTPUT_FAILURE_TTL_MS = 14L * 24 * 60 * 60 * 1000
  * formats, is a different output and starts fresh.
  */
 internal fun audioOutputSignature(route: AudioRouteCapabilities): String =
-    route.outputTypes.joinToString(",") + "|" + route.passthrough.sorted().joinToString(",") + "|" + route.pcmChannels
+    route.outputTypes.distinct().sorted().joinToString(",") + "|" + route.passthrough.sorted().joinToString(",") + "|" + route.pcmChannels
+
+/**
+ * Same output, same signature: Android lists the devices behind a route in no fixed order (the
+ * routed one first, which can swap between HDMI and HDMI-ARC), so the types are a set. Records
+ * written before (in listing order) are read the same way.
+ */
+internal fun normalizedAudioOutputSignature(signature: String): String {
+    val parts = signature.split('|')
+    if (parts.size != 3) return signature
+    val types = parts[0].split(',').filter { it.isNotBlank() }.map { it.toIntOrNull() ?: return signature }
+    return types.distinct().sorted().joinToString(",") + "|" + parts[1] + "|" + parts[2]
+}
 
 /**
  * Bitstream codecs that failed on an output (no AudioTrack, no start), per output and only for
@@ -28,17 +40,19 @@ internal class AudioOutputFailures(private val ttlMs: Long = AUDIO_OUTPUT_FAILUR
 
     @Synchronized
     fun record(signature: String, codec: String, nowMs: Long) {
-        failures.remove(signature to codec)
-        failures[signature to codec] = nowMs
+        val key = normalizedAudioOutputSignature(signature) to codec
+        failures.remove(key)
+        failures[key] = nowMs
         while (failures.size > MAX_ENTRIES) failures.remove(failures.keys.first())
     }
 
     @Synchronized
     fun failed(signature: String, codec: String, nowMs: Long): Boolean {
-        val at = failures[signature to codec] ?: return false
+        val key = normalizedAudioOutputSignature(signature) to codec
+        val at = failures[key] ?: return false
         // A clock set backwards keeps the record; it still ends ttlMs after its time.
         if (nowMs - at < ttlMs) return true
-        failures.remove(signature to codec)
+        failures.remove(key)
         return false
     }
 
@@ -55,7 +69,7 @@ internal class AudioOutputFailures(private val ttlMs: Long = AUDIO_OUTPUT_FAILUR
             val parts = line.split('\t')
             val at = parts.getOrNull(2)?.toLongOrNull() ?: return@forEach
             if (parts.size != 3 || parts[0].isEmpty() || parts[1].isEmpty() || nowMs - at >= ttlMs) return@forEach
-            val key = parts[0] to parts[1]
+            val key = normalizedAudioOutputSignature(parts[0]) to parts[1]
             if ((failures[key] ?: Long.MIN_VALUE) < at) failures[key] = at
         }
         while (failures.size > MAX_ENTRIES) failures.remove(failures.keys.first())

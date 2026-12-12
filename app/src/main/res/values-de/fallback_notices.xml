@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="fallback_audio_bitstream_title">Raumklang nicht möglich</string>
-    <string name="fallback_audio_bitstream">Verstärker nimmt den Originalton nicht an – Ton läuft als PCM.</string>
+    <string name="fallback_audio_bitstream">Verstärker nimmt den Originalton nicht an – Ton wird umgewandelt.</string>
     <string name="fallback_audio_ac3_title">Dolby-Umwandlung fehlgeschlagen</string>
     <string name="fallback_audio_ac3">Ton wird stattdessen als Mehrkanal-PCM ausgegeben.</string>
     <string name="fallback_audio_stereo_title">Ton auf Stereo umgestellt</string>

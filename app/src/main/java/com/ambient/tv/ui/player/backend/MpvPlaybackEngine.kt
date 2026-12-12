@@ -1041,7 +1041,7 @@ internal class MpvPlaybackEngine(
         if (!com.ambient.tv.ui.player.AudioOutputFailureMemory.failed(context, audioSession.effectiveRoute, codec)) return
         audioAoInitRetried = true
         audioSession.codecRejects.reject(codec)
-        com.ambient.tv.ui.player.logAudioRouteLine("MPV: $key bitstream failed on this output recently; planning PCM")
+        com.ambient.tv.ui.player.logAudioRouteLine("MPV: $key bitstream failed on this output recently; re-planning without it")
         com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, url)
     }
 

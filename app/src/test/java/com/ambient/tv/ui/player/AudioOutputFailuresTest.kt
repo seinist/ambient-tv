@@ -35,6 +35,18 @@ class AudioOutputFailuresTest {
         assertEquals(audioOutputSignature(arc), audioOutputSignature(arc.copy(outputDeviceIds = setOf(42))))
     }
 
+    @Test fun deviceListingOrderIsTheSameOutput() {
+        val failures = AudioOutputFailures(ttlMs = 1_000)
+        val hdmiFirst = arc.copy(outputTypes = listOf(9, 10))
+        failures.record(audioOutputSignature(hdmiFirst), "eac3", 0)
+        assertTrue(failures.failed(audioOutputSignature(arc.copy(outputTypes = listOf(10, 9))), "eac3", 500))
+        // A record written in listing order before the change is found as well.
+        val restored = AudioOutputFailures(ttlMs = 1_000)
+        restored.restore("10,9|ac3,eac3|2\teac3\t0", 500)
+        assertTrue(restored.failed(audioOutputSignature(hdmiFirst), "eac3", 600))
+        assertEquals("garbage", normalizedAudioOutputSignature("garbage"))
+    }
+
     @Test fun failuresSurviveARestartThroughTheirEncoding() {
         val before = AudioOutputFailures(ttlMs = 1_000)
         val signature = audioOutputSignature(arc)

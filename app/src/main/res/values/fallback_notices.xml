@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="fallback_audio_bitstream_title">Surround passthrough unavailable</string>
-    <string name="fallback_audio_bitstream">The receiver did not accept the original audio – playing as PCM.</string>
+    <string name="fallback_audio_bitstream">The receiver did not accept the original audio – playing converted audio.</string>
     <string name="fallback_audio_ac3_title">Dolby conversion failed</string>
     <string name="fallback_audio_ac3">Audio is sent as multichannel PCM instead.</string>
     <string name="fallback_audio_stereo_title">Audio switched to stereo</string>
