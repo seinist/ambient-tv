@@ -116,6 +116,36 @@ internal fun svpSummary(mode: String, options: SvpOptions, state: SvpState?, una
     return listOfNotNull(label, svpRates(state?.sourceFps, state?.targetFps), backend, svpTransportLabel(state?.transport)).joinToString(" · ")
 }
 
+/**
+ * How a mode selector shows SVP that is switched on but not interpolating: the chosen mode with
+ * the same state as [svpSummary], e.g. "Ausgewogen (inaktiv)", "Ausgewogen (startet)". Every SVP
+ * selector in the panels uses it, so the quick area, the SVP page and the summary rows agree.
+ */
+internal enum class SvpSelectorMark { NONE, STARTING, INACTIVE, UNAVAILABLE }
+
+internal fun svpSelectorMark(mode: String, state: SvpState?, unavailable: SvpInactiveReason?): SvpSelectorMark {
+    if (mode == "off") return SvpSelectorMark.NONE
+    val reason = unavailable ?: state?.reason ?: return SvpSelectorMark.NONE
+    return when {
+        reason.unavailable -> SvpSelectorMark.UNAVAILABLE
+        reason == SvpInactiveReason.STARTING -> SvpSelectorMark.STARTING
+        else -> SvpSelectorMark.INACTIVE
+    }
+}
+
+@Composable
+internal fun svpSelectorValue(label: String, mode: String, state: SvpState?, unavailable: SvpInactiveReason?): String =
+    when (svpSelectorMark(mode, state, unavailable)) {
+        SvpSelectorMark.NONE -> label
+        SvpSelectorMark.STARTING -> stringResource(R.string.svp_value_starting, label)
+        SvpSelectorMark.INACTIVE -> stringResource(R.string.svp_value_inactive, label)
+        SvpSelectorMark.UNAVAILABLE -> stringResource(R.string.svp_value_unavailable, label)
+    }
+
+/** Status tone: a warning while SVP is switched on but does not interpolate (warming up is not). */
+internal fun svpStatusWarning(mode: String, state: SvpState?, unavailable: SvpInactiveReason?): Boolean =
+    svpSelectorMark(mode, state, unavailable).let { it == SvpSelectorMark.INACTIVE || it == SvpSelectorMark.UNAVAILABLE }
+
 /** Live state, refreshed once per second while shown. */
 @Composable
 internal fun rememberSvpState(key: Any?, state: (() -> SvpState?)?): SvpState? {
@@ -218,8 +248,13 @@ internal fun SvpMainPage(
     val base = stringResource(svpModeLabelRes(if (mode == "off") "balanced" else mode))
     val linked = o.profileId?.let { id -> profiles.firstOrNull { it.id == id } }?.takeIf { mode != "off" }
     val modified = linked != null && !svpProfileMatches(mode, o, linked)
-    ImageChoice(R.string.svp_mode, svpPresetKey(mode, o, profiles), svpModeChoices(mode, o, profiles),
-        description = if (mode == "adaptive") stringResource(R.string.svp_adaptive_hint) else null) { choice ->
+    // One live sample for the mode row and the status line below: both show the same state.
+    val live = if (state != null && mode != "off") rememberSvpState(mode to o, state) else null
+    val modeChoices = svpModeChoices(mode, o, profiles)
+    val modeKey = svpPresetKey(mode, o, profiles)
+    ImageChoice(R.string.svp_mode, modeKey, modeChoices,
+        description = if (mode == "adaptive") stringResource(R.string.svp_adaptive_hint) else null,
+        value = svpSelectorValue(modeChoices.firstOrNull { it.first == modeKey }?.second ?: modeKey, mode, live, unavailable)) { choice ->
         applySvpModeChoice(context, choice, mode, o, profiles, change, onOpenAdvanced)
     }
     // Transport is configurable before enabling SVP, including in the shared
@@ -340,8 +375,8 @@ internal fun SvpMainPage(
         SvpProfileActions(mode, o, base, profiles, linked, modified, change) { profileRevision++ }
     }
     if (state != null && mode != "off") {
-        val live = rememberSvpState(mode to o, state)
-        ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, "SVP: " + svpSummary(mode, o, live, unavailable))
+        ImageStatus(if (svpStatusWarning(mode, live, unavailable)) com.ambient.tv.ui.common.StatusTone.WARNING
+            else com.ambient.tv.ui.common.StatusTone.INFO, "SVP: " + svpSummary(mode, o, live, unavailable))
     }
 }
 

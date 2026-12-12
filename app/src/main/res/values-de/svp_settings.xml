@@ -42,6 +42,9 @@
     <string name="svp_reset">SVP-Einstellungen zurücksetzen</string>
     <string name="svp_unavailable">Nicht verfügbar: %1$s</string>
     <string name="svp_inactive">Inaktiv: %1$s</string>
+    <string name="svp_value_inactive">%1$s (inaktiv)</string>
+    <string name="svp_value_starting">%1$s (startet)</string>
+    <string name="svp_value_unavailable">%1$s (nicht verfügbar)</string>
     <string name="svp_reason_engine">dieser Player (nur MPV oder VLC)</string>
     <string name="svp_reason_performance">nur in „Maximale Leistung“ oder Auto (nicht auf schwachen Geräten)</string>
     <string name="svp_reason_library">auf diesem Gerät nicht unterstützt</string>
