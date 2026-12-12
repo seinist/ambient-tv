@@ -141,6 +141,8 @@
     <string name="game_core_game_reset_hint">Das Spiel nutzt wieder die Werte für alle Spiele.</string>
     <string name="game_settings_rewind">Zurückspulen</string>
     <string name="game_settings_rewind_hint">Hält je nach Spiel bis zu 20 Sekunden bereit; die Taste dafür liegt in der Spielsteuerung.</string>
+    <string name="game_settings_low_latency_display">Spielmodus am TV</string>
+    <string name="game_settings_low_latency_display_hint">Schaltet den Fernseher beim Spielen in seinen latenzarmen Spielmodus (ALLM). Der TV schaltet dabei meist Zwischenbildberechnung und Bildverbesserer ab; beim Umschalten kann das Bild kurz dunkel werden.</string>
     <string name="games_core_missing">Nicht geladen</string>
     <string name="games_core_from_buildbot">libretro-Buildserver · %1$s</string>
     <string name="games_core_from_file">Aus %1$s · %2$s</string>

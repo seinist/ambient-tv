@@ -46,6 +46,8 @@ profdata="$(rustc --print sysroot)/lib/rustlib/$host/bin/llvm-profdata"
 export CARGO_TARGET_DIR="$tmp/target"
 source "$ROOT/scripts/svp_pgo_metadata.sh"
 base_flags="${RUSTFLAGS:-} -C link-arg=-Wl,-z,max-page-size=16384"
+# Same per-ABI codegen flags as build_svp_android.sh (svp_abi_rustflags): ARMv7 builds with NEON.
+case "$abi" in armeabi-v7a) base_flags+=" -C target-feature=+neon";; esac
 export RUSTFLAGS="$base_flags -C profile-generate"
 (
     cd "$ROOT/native/ambientsvp"

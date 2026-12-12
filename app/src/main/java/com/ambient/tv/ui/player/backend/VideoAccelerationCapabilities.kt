@@ -92,6 +92,8 @@ object VideoAccelerationRuntime {
                     Timber.i("VULKAN MediaCodec interop prerequisites AHB=%s foreignQueue=%s ycbcr=%s syncFd=%s (not an enabled renderer)",
                         device.androidHardwareBufferImport, device.foreignQueueFamily,
                         device.samplerYcbcrConversion, device.syncFdImportExport)
+                    Timber.i("VULKAN image compression %s",
+                        device.imageCompression?.entries?.joinToString(" ") { "${it.key}=${it.value}" } ?: "not queryable")
                 }
             } finally { mutableChecking.value = false }
         }

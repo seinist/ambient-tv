@@ -36,6 +36,11 @@ data class VulkanDeviceCapabilities(
     val samplerYcbcrConversion: Boolean? = null,
     val syncFdImportExport: Boolean? = null,
     val deviceUuid: String = "",
+    /**
+     * Diagnostic: the driver's compression of typical intermediate images (VK_EXT_image_compression_control),
+     * e.g. "rgba8" -> "default" (lossless, AFBC on Mali), "rgba8Storage" -> "none". Null when not queryable.
+     */
+    val imageCompression: Map<String, String>? = null,
 ) {
     /** Hardware prerequisites only, not a claim that the loaded vout implements interop. */
     val androidInteropPrerequisites: Boolean get() = render && androidHardwareBufferImport == true &&
@@ -217,6 +222,18 @@ internal fun MpvAccelerationPlan.dynamicHdrFallback(vulkanDecode: Boolean, cpuFr
         preserveDynamicMetadata = true)
 
 internal const val MPV_ZERO_COPY_HWDEC = "mediacodec,mediacodec-copy"
+
+/**
+ * Expert option "compressed intermediate images": libplacebo (gpu-next on Vulkan) then creates its
+ * intermediate images without storage usage unless a compute shader writes them, because storage
+ * usage disables Arm Mali's lossless framebuffer compression (AFBC). Mali only: other GPUs gain
+ * nothing from it, and compute scalers run as fragment shaders instead.
+ */
+internal fun mpvFragmentFbos(enabled: Boolean, vulkanDevice: String): Boolean =
+    enabled && vulkanDevice.contains("Mali", ignoreCase = true)
+
+/** libplacebo option of prepare_mpv_placebo_afbc.py; an older runtime only logs it as unknown. */
+internal const val MPV_FRAGMENT_FBOS_OPTION = "ambient_fragment_fbos=yes"
 
 /**
  * SVP on ARM Mali GPUs runs on a half-size picture (2x2 averaged in the AHB conversion; mpv scales

@@ -60,6 +60,14 @@ prune_svp_dep_libs() {
     rm -f "$dest"/libsvpflow*.so
 }
 
+# ARMv7: Rust's armv7-linux-androideabi target generates no NEON code outside explicit
+# #[target_feature] blocks, and cargo-ndk has no thumbv7neon target. The 32-bit devices this ships
+# to (MediaTek TVs with a 32-bit userspace on ARMv8 cores) all have NEON, and the SAD/metric loops
+# of the CPU motion search vectorise with it. Keep in sync with profile_svp_android.sh.
+svp_abi_rustflags() {
+    case "$1" in armeabi-v7a) printf '%s' ' -C target-feature=+neon';; esac
+}
+
 build_abis=()
 build_keys=()
 build_flags=()
@@ -77,7 +85,7 @@ for abi in ${SVP_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
     [[ "$seen_abis" == *" $abi "* ]] && continue
     seen_abis+="$abi "
     dest="$ROOT/app/src/main/jniLibs/$abi"
-    abi_flags="$RUSTFLAGS"
+    abi_flags="$RUSTFLAGS$(svp_abi_rustflags "$abi")"
     profile_hash="none"
     if [[ -n "$PGO_DIR" ]]; then
         profile="$PGO_DIR/$abi.profdata"
@@ -85,7 +93,7 @@ for abi in ${SVP_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
         profile_hash="$(sha256sum "$profile" | cut -d ' ' -f1)"
         meta="$PGO_DIR/$abi.meta"
         [[ -s "$meta" ]] || { echo "Missing SVP PGO provenance: $meta (generate with profile_svp_android.sh)" >&2; exit 2; }
-        expected_meta="$(svp_pgo_metadata "$SOURCE_HASH" "$abi" "$profile" "$RUSTFLAGS")"
+        expected_meta="$(svp_pgo_metadata "$SOURCE_HASH" "$abi" "$profile" "$RUSTFLAGS$(svp_abi_rustflags "$abi")")"
         [[ "$(<"$meta")" == "$expected_meta" ]] || { echo "SVP PGO profile source, toolchain, ABI or digest mismatch: $profile" >&2; exit 2; }
         abi_flags+=" -C profile-use=$profile"
     fi

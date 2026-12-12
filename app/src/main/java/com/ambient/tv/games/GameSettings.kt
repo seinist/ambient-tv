@@ -412,6 +412,14 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
 
     fun withRumble(on: Boolean): GameSettingsState = set("rumble", "0".takeIf { !on })
 
+    /**
+     * The display's game mode while a game runs (ALLM / game content type, built-in panels: their
+     * low-latency mode); on unless switched off. See [com.ambient.tv.ui.display.LowLatencyDisplayRequest].
+     */
+    val lowLatencyDisplay: Boolean get() = values["display.lowlatency"] != "0"
+
+    fun withLowLatencyDisplay(on: Boolean): GameSettingsState = set("display.lowlatency", "0".takeIf { !on })
+
     /** Dolphin shares a binary across Wii and GameCube, but not its controller IDs. */
     private fun controllerKey(core: GameCore, port: Int, systemId: String?): String =
         if (core.id == "dolphin" && systemId in setOf("wii", "gamecube"))

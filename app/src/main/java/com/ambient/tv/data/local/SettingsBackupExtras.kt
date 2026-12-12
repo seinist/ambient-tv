@@ -107,6 +107,8 @@ data class DeviceSettingsExtras(
     /** Explicit device tuning; old/partial backups preserve the receiving device. */
     val vlcExperimentalFeaturesEnabled: Boolean? = null,
     val vlcHdrGpuEnabled: Boolean? = null,
+    /** MPV Vulkan on Mali: compressed intermediate images (expert); old/partial backups preserve the device. */
+    val mpvFragmentFbos: Boolean? = null,
     /** projectM HDR wide-gamut look; old/partial backups preserve the receiving device. */
     val projectmHdrVivid: Boolean? = null,
     /** Own SVP profiles (they hold device tuning); old/partial backups keep this device's list. */

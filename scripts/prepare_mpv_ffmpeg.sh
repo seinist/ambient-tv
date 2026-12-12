@@ -65,7 +65,9 @@ for entry in \
     'src/include/libplacebo/utils/libav_internal.h|out->ambient_tpb' \
     'src/shaders/colorspace.c|ambient_tpb_reshape' \
     'src/opengl/gpu_pass.c|struct vertex_upload_cache' \
-    'src/renderer.c|ambient_fbo_first_unused'; do
+    'src/renderer.c|ambient_fbo_first_unused' \
+    'src/include/libplacebo/renderer.h|ambient_fragment_fbos' \
+    'src/options.c|ambient_fragment_fbos'; do
     file="${entry%%|*}"
     marker="${entry#*|}"
     if grep -Fq -- "$marker" "$placebo/$file"; then
@@ -81,3 +83,5 @@ if ((${#restore_placebo[@]})); then
 fi
 python3 "$ROOT/scripts/prepare_mpv_fel_libplacebo.py" "$placebo"
 python3 "$ROOT/scripts/prepare_mpv_placebo_fbo.py" "$placebo"
+# Opt-in fragment-only FBOs (Arm Mali AFBC); edits the FBO stager's renderer.c output.
+python3 "$ROOT/scripts/prepare_mpv_placebo_afbc.py" "$placebo"

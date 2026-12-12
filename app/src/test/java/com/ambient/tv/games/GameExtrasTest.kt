@@ -146,6 +146,16 @@ class GameExtrasTest {
         assertEquals(517, state.controllerType(psx, 0))
         assertNull(state.withControllerType(psx, 0, null).controllerType(psx, 0))
     }
+
+    @Test fun displayGameModeIsOnUntilSwitchedOff() {
+        val state = GameSettingsState()
+        assert(state.lowLatencyDisplay)
+        val off = state.withLowLatencyDisplay(false)
+        assert(!off.lowLatencyDisplay)
+        assertEquals("0", off.values["display.lowlatency"])
+        // Switching it on again stores nothing, like every other default-on game switch.
+        assertEquals(state.values, off.withLowLatencyDisplay(true).values)
+    }
 }
 
 class GameCoreChannelTest {

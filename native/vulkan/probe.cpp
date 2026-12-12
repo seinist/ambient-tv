@@ -8,6 +8,7 @@
 #include <string>
 #include <sstream>
 #include <vector>
+#include "image_compression_probe.h"
 
 // No mandatory Vulkan dependency: devices without a loader retain normal playback.
 namespace {
@@ -31,6 +32,10 @@ struct Probe {
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     ANativeWindow *window = nullptr;
     template<class T> T fn(const char *name) { return reinterpret_cast<T>(get(instance, name)); }
+    struct Resolver {
+        Probe *probe;
+        template<class T> T get(const char *name) const { return probe->fn<T>(name); }
+    };
     ~Probe() {
         if (surface) {
             auto destroy = fn<PFN_vkDestroySurfaceKHR>("vkDestroySurfaceKHR");
@@ -233,8 +238,11 @@ struct Probe {
                 if (queryFormats(device, surface, &formats, surfaceFormats.data()) != VK_SUCCESS) { unsupported = failure("surface_formats"); continue; }
                 surfaceFormats.resize(formats);
             }
+            // Diagnostic only (device test log): which intermediate images the driver compresses.
+            const std::string compression = ambient_vulkan::imageCompressionReport(Resolver{this}, device,
+                static_cast<uint32_t>(graphics), ext);
             std::ostringstream out;
-            out << "{\"render\":true,\"reason\":\"\",\"hostQueryReset\":" << (hostReset.hostQueryReset ? "true" : "false") << ",\"device\":" << quote(props.deviceName) << ",\"version\":" << props.apiVersion << ",\"deviceUuid\":" << quote(uuid.c_str()) << ",\"androidHardwareBufferImport\":" << (ahbImport ? "true" : "false")
+            out << "{\"render\":true,\"reason\":\"\",\"imageCompression\":" << compression << ",\"hostQueryReset\":" << (hostReset.hostQueryReset ? "true" : "false") << ",\"device\":" << quote(props.deviceName) << ",\"version\":" << props.apiVersion << ",\"deviceUuid\":" << quote(uuid.c_str()) << ",\"androidHardwareBufferImport\":" << (ahbImport ? "true" : "false")
                 << ",\"foreignQueueFamily\":" << (foreignQueue ? "true" : "false")
                 << ",\"samplerYcbcrConversion\":" << (ycbcr.samplerYcbcrConversion ? "true" : "false")
                 << ",\"syncFdImportExport\":" << (syncFd ? "true" : "false")

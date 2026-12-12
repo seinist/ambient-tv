@@ -5,6 +5,8 @@
     <string name="player_output_hdr_direct">HDR goes straight to the TV. Filters are off.</string>
     <string name="settings_mpv_hdr_gpu">HDR via GPU</string>
     <string name="settings_mpv_hdr_gpu_hint">Processes HDR on the GPU so image filters can remain active. Off: direct HDR output.</string>
+    <string name="settings_mpv_fragment_fbos">Compressed intermediate images</string>
+    <string name="settings_mpv_fragment_fbos_hint">Arm Mali GPUs: intermediate images of the picture processing stay compressed in memory (AFBC), which saves memory bandwidth with Vulkan output. Calculations that need it still run uncompressed. Applies to the next video. Test it: on some drivers it brings nothing.</string>
     <string name="player_output_hdr_gpu_active">HDR image processing active. Check the TV HDR mode.</string>
     <string name="player_output_hdr_gpu_output_direct">Direct HDR output selected.</string>
     <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision always goes straight to the TV.</string>

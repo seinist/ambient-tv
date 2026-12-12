@@ -166,6 +166,28 @@ class VideoAccelerationPolicyTest {
         assertEquals(false, merged.hdr10SurfaceSupported)
     }
 
+    @Test fun fragmentOnlyIntermediateImagesAreAnOptInForMaliOnly() {
+        assertFalse(mpvFragmentFbos(false, "Mali-G57"))
+        assertTrue(mpvFragmentFbos(true, "Mali-G57 MC2"))
+        assertTrue(mpvFragmentFbos(true, "mali-g52"))
+        assertFalse(mpvFragmentFbos(true, "NVIDIA Tegra X1"))
+        assertFalse(mpvFragmentFbos(true, "Adreno (TM) 650"))
+        assertFalse(mpvFragmentFbos(true, ""))
+        assertEquals("ambient_fragment_fbos=yes", MPV_FRAGMENT_FBOS_OPTION)
+    }
+
+    @Test fun imageCompressionReportIsOptionalDiagnosticEvidence() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val reported = json.decodeFromString(VulkanDeviceCapabilities.serializer(),
+            """{"render":true,"reason":"","imageCompression":{"rgba8":"default","rgba8Storage":"none"},"device":"Mali-G57","version":4206592}""")
+        assertEquals(mapOf("rgba8" to "default", "rgba8Storage" to "none"), reported.imageCompression)
+        assertNull(json.decodeFromString(VulkanDeviceCapabilities.serializer(), """{"render":true,"imageCompression":null}""").imageCompression)
+        assertNull(json.decodeFromString(VulkanDeviceCapabilities.serializer(), """{"render":true}""").imageCompression)
+        // Validated surface probes carry no compression report; the device's own evidence stays.
+        val device = reported.copy(deviceUuid = "u")
+        assertEquals(device.imageCompression, mergeValidatedVulkanSurface(device, device.copy(imageCompression = null)).imageCompression)
+    }
+
     @Test fun identicalGpuNamesCannotShareEvidenceAcrossPhysicalDevices() {
         val a = VulkanDeviceCapabilities(render = true, device = "GPU", version = 1L, deviceUuid = "a")
         val b = a.copy(deviceUuid = "b")
