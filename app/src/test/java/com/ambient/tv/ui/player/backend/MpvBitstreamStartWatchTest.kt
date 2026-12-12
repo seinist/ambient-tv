@@ -97,3 +97,26 @@ class MpvBitstreamStartWatchTest {
         MPV_START_PROBE_PROPERTIES.forEach { assertTrue(it, line.contains(" $it=")) }
     }
 }
+
+class MpvBitstreamStartWatchSuspectTest {
+    @Test fun aSuspectStartIsGivenUpSoonerButOnlyForThatStart() {
+        val watch = MpvBitstreamStartWatch(timeoutMs = 10_000, probeEveryMs = 60_000, outputStallMs = 2_000)
+        watch.arm(0, suspect = true)
+        org.junit.Assert.assertEquals(MpvBitstreamStartWatch.Action.NONE, watch.observe(1_000, blocked = false, outputStalled = true))
+        org.junit.Assert.assertEquals(MpvBitstreamStartWatch.Action.EXPIRED, watch.observe(1_500, blocked = false, outputStalled = true))
+        watch.arm(0, suspect = true)
+        org.junit.Assert.assertEquals(MpvBitstreamStartWatch.Action.EXPIRED, watch.observe(4_000, blocked = false))
+        // The next ordinary start keeps the normal limits.
+        watch.arm(0)
+        org.junit.Assert.assertEquals(MpvBitstreamStartWatch.Action.NONE, watch.observe(1_500, blocked = false, outputStalled = true))
+        org.junit.Assert.assertEquals(MpvBitstreamStartWatch.Action.EXPIRED, watch.observe(2_000, blocked = false, outputStalled = true))
+    }
+
+    @Test fun bufferedNetworkStreamsCountAsStalledWithoutAnOutput() {
+        org.junit.Assert.assertTrue(mpvAudioOutputStalled(false, cacheIdle = false, bufferedSeconds = 2.5, currentAo = null))
+        org.junit.Assert.assertTrue(mpvAudioOutputStalled(false, cacheIdle = true, bufferedSeconds = null, currentAo = ""))
+        org.junit.Assert.assertFalse(mpvAudioOutputStalled(false, cacheIdle = false, bufferedSeconds = 1.0, currentAo = null))
+        org.junit.Assert.assertFalse(mpvAudioOutputStalled(true, cacheIdle = true, bufferedSeconds = 5.0, currentAo = null))
+        org.junit.Assert.assertFalse(mpvAudioOutputStalled(false, cacheIdle = true, bufferedSeconds = 5.0, currentAo = "audiotrack"))
+    }
+}

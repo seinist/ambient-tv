@@ -891,6 +891,7 @@ internal class MpvPlaybackEngine(
         knownAudioCodec?.trim()?.takeIf { it.isNotEmpty() }?.let { audioSession.sourceCodec = it }
         audioSession.refreshRoute(context)
         setOption("audio-spdif", audioSession.outputPlan().spdifCodecs.joinToString(","))
+        probeBitstreamOpen()
         Timber.i("%s MPV init vo=%s hwdec=%s gpuFilters=%s passthrough=%s", HDR_AUDIT_TAG, configuredVo, acceleration.hwdec, gpuQualityMode, bitstreamPermitted)
         // A saved choice the device cannot run was replaced when the plan was made.
         when (acceleration.fallback) {
@@ -1025,6 +1026,24 @@ internal class MpvPlaybackEngine(
      * formats) within the last hours: plan PCM straight away instead of waiting for it again.
      * A soundbar switched on later announces itself as a different output and is tried fresh.
      */
+    /** Result of [probeBitstreamOpen] for [bitstreamOpenHintCodec]; null when not tested. */
+    private var bitstreamOpenHint: Boolean? = null
+    private var bitstreamOpenHintCodec: String? = null
+
+    /**
+     * Before mpv_initialize (no AudioTrack of this mpv exists yet), opens and at once releases a
+     * test IEC 61937 track like the one mpv will open, once per output and codec in this process.
+     * Only a hint: a refused test shortens the bitstream start watch, mpv's real start decides.
+     */
+    private fun probeBitstreamOpen() {
+        val plan = audioSession.outputPlan()
+        if (!plan.encoded) return
+        val codec = com.ambient.tv.ui.player.normalizeSourceCodec(mpvEncodedOutputCodec(plan.mode) ?: audioSession.sourceCodec) ?: return
+        val (rate, mask) = mpvIec61937Layout(codec)
+        bitstreamOpenHintCodec = codec
+        bitstreamOpenHint = com.ambient.tv.ui.player.Iec61937OpenHints.opens(audioSession.effectiveRoute, codec, rate, mask)
+    }
+
     private fun avoidRememberedBitstreamFailure() {
         val codec = audioSession.sourceCodec
         val key = com.ambient.tv.ui.player.normalizeSourceCodec(codec)
@@ -3298,14 +3317,17 @@ internal class MpvPlaybackEngine(
             bitstreamStartWatch.disarm()
             return
         }
-        bitstreamStartWatch.arm(android.os.SystemClock.elapsedRealtime())
+        val iecCodec = mpvEncodedOutputCodec(plan.mode) ?: audioSession.sourceCodec
+        val suspect = bitstreamOpenHint == false && bitstreamOpenHintCodec == com.ambient.tv.ui.player.normalizeSourceCodec(iecCodec)
+        bitstreamStartWatch.arm(android.os.SystemClock.elapsedRealtime(), suspect)
         bitstreamSeekSinceMs = 0L
         bitstreamBlockedProbeAtMs = 0L
-        val (iecRate, iecMask) = mpvIec61937Layout(audioSession.sourceCodec)
+        val (iecRate, iecMask) = mpvIec61937Layout(iecCodec)
         val iecDirect = com.ambient.tv.ui.player.AudioPassthroughPolicy.iec61937DirectSupport(iecRate, iecMask)
         com.ambient.tv.ui.player.logAudioRouteLine(
             "MPV bitstream start watch armed mode=${plan.mode} codec=${audioSession.sourceCodec ?: "?"} " +
-                "timeout_ms=$MPV_BITSTREAM_START_TIMEOUT_MS iec61937Direct=${iecDirect ?: "?"}@${iecRate}Hz")
+                "timeout_ms=$MPV_BITSTREAM_START_TIMEOUT_MS iec61937Direct=${iecDirect ?: "?"}@${iecRate}Hz " +
+                "testTrack=${bitstreamOpenHint ?: "?"} suspect=$suspect")
         com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("file-loaded", 0L, ::getPropertyString))
     }
 
@@ -3333,8 +3355,8 @@ internal class MpvPlaybackEngine(
         // Everything needed is read (demuxer idle, no cache wait) and still no audio output is
         // open: the seek is not waiting for data but for an output that will not come. Such a
         // seek does not pause the watch, and the stall is detected after a short continuous time.
-        val outputStalled = !waitingForCache && getPropertyString("demuxer-cache-idle") == "yes" &&
-            getPropertyString("current-ao").isNullOrBlank()
+        val outputStalled = mpvAudioOutputStalled(waitingForCache, getPropertyString("demuxer-cache-idle") == "yes",
+            getPropertyString("demuxer-cache-duration")?.toDoubleOrNull(), getPropertyString("current-ao"))
         val seekBlocks = seeking && !outputStalled && now - bitstreamSeekSinceMs < MPV_BITSTREAM_SEEK_BLOCK_MS
         val blocked = !desiredPlayWhenReady || hdrSceneHold.active || dvPrimeTarget != null ||
             (!audioOnly && !attached) ||
