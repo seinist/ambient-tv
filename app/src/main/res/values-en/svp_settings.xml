@@ -108,4 +108,7 @@
     <string name="mpv_smoothing">mpv picture smoothing</string>
     <string name="mpv_smoothing_on_hint">mpv blends neighbouring pictures to the display rate: lighter than SVP and without artifacts, but softer motion. With SVP it only steps in while SVP is not interpolating, and only with the display-rate target. Not with bitstream audio (passthrough) or live TV.</string>
     <string name="mpv_smoothing_off_hint">The original pictures play unchanged.</string>
+    <string name="mpv_smoothing_oversample">Smoothmotion</string>
+    <string name="mpv_smoothing_mitchell">Soft</string>
+    <string name="mpv_smoothing_mitchell_hint">Like Smoothmotion, with mpv\'s Mitchell time filter: smoother transitions, a little more GPU work, slightly blurrier motion.</string>
 </resources>
