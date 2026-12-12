@@ -188,10 +188,8 @@ data class SvpOptions(
      */
     val gpuMotion: Boolean = false,
     /**
-     * mpv smoothing as a fallback (MPV): while SVP does not interpolate (overloaded, not possible
-     * for this source or still starting), mpv blends neighbouring pictures to the display rate
-     * (`interpolation` with `tscale=oversample`, timed with `video-sync=display-resample`).
-     * Not with a bitstream audio output or live streams, which cannot be re-timed.
+     * Stored value of the former SVP sub-option "mpv smoothing as fallback"; read once into
+     * [MpvImageOptions.smoothing] (its own mode now) and then cleared by [MpvImageOptions.normalized].
      */
     val blend: Boolean = false,
     /** Linked own SVP profile ([SvpProfile.id]); null when the values are not from a profile. */
@@ -262,6 +260,14 @@ data class MpvImageOptions(
     val colorMatrix: String = "auto",
     /** Decoder-to-renderer transport preference; applied when opening playback. */
     val frameTransport: String = "auto",
+    /**
+     * mpv picture smoothing, a mode of its own beside SVP (default off): mpv blends neighbouring
+     * pictures to the display rate (`interpolation`, `tscale=oversample`, timed with
+     * `video-sync=display-resample`). Without SVP it runs whenever the source is slower than the
+     * display; with SVP it stands in while SVP does not interpolate (overloaded, not possible for
+     * this source or still starting). Not with bitstream audio or live streams (no re-timing).
+     */
+    val smoothing: Boolean = false,
 ) {
     fun normalized(): MpvImageOptions {
         val safeScaler = scaler.takeIf { it in VideoImageCatalog.mpvScalers } ?: "lanczos"
@@ -278,7 +284,9 @@ data class MpvImageOptions(
             contrast = contrast.coerceIn(-20, 20), saturation = saturation.coerceIn(-20, 20), gamma = gamma.coerceIn(-20, 20),
             toneMapping = toneMapping.takeIf { it in VideoImageCatalog.toneMapping } ?: "auto",
             ditherDepth = ditherDepth.takeIf { it in setOf("auto", "no", "8", "10") } ?: "auto",
-            svp = svp.normalized(),
+            // The former SVP fallback option becomes the separate smoothing mode.
+            svp = svp.normalized().copy(blend = false),
+            smoothing = smoothing || svp.blend,
             svpMode = normalizeSvpMode(svpMode),
             filmGrain = filmGrain.takeIf { it in VideoImageCatalog.strengths } ?: "off",
             colorMatrix = colorMatrix.takeIf { it in VideoImageCatalog.colorMatrix } ?: "auto",

@@ -960,18 +960,25 @@ internal class MpvPlaybackEngine(
         blend = mpvBlendApplied,
     )
 
-    /** mpv's own smoothing ([com.ambient.tv.data.local.SvpOptions.blend]) is on right now. */
+    /** mpv picture smoothing ([com.ambient.tv.data.local.MpvImageOptions.smoothing]) is on right now. */
     @Volatile private var mpvBlendApplied = false
     private var mpvBlendWatch: kotlinx.coroutines.Job? = null
 
-    /** [mpvSvpBlendWanted] now; reads SVP's native status (worker thread). */
+    /** SVP takes part in the smoothing decision (switched on and allowed here). */
+    private fun mpvSmoothingWithSvp(): Boolean =
+        effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)).svpMode != "off" &&
+            performanceProfile(context).allowSvpInterpolation
+
+    /** [mpvSmoothingWanted] now; reads SVP's native status (worker thread). */
     private fun mpvBlendWantedNow(): Boolean {
+        if (!imageOptions.normalized().smoothing || !fileReady || audioOnly) return false
         val effective = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
-        if (!effective.svp.blend || effective.svpMode == "off" || !fileReady || audioOnly) return false
+        val withSvp = mpvSmoothingWithSvp()
         val size = sourceDimensions()
         val display = displayFps() ?: svpDisplayFps(context)
-        val needed = performanceProfile(context).allowSvpInterpolation &&
-            svpDecision(pipelineFps(), display, effective.svp, size?.first, size?.second) is SvpDecision.Run
+        val source = pipelineFps()
+        val sourceBelowDisplay = source != null && display != null && source > 0.0 && source < display - 0.5
+        val needed = withSvp && svpDecision(source, display, effective.svp, size?.first, size?.second) is SvpDecision.Run
         val target = svpOutputFps(display, effective.svp)
         val fullRate = display != null && target != null && target >= display - 0.5
         val inChain = "plex-svp" in activeCpuImageFilters
@@ -980,7 +987,8 @@ internal class MpvPlaybackEngine(
             renderSampleReader.readSvpStatus()
         }
         val interpolating = inChain && svpRuntimeReason(renderSampleReader.statusBypass, renderSampleReader.statusPassthrough) == null
-        return mpvSvpBlendWanted(true, needed, interpolating, gpuQualityMode, audioSession.outputPlan().encoded, liveStream, fullRate)
+        return mpvSmoothingWanted(true, withSvp, needed, interpolating, sourceBelowDisplay, gpuQualityMode,
+            audioSession.outputPlan().encoded, liveStream, fullRate)
     }
 
     private fun setMpvBlend(on: Boolean) {
@@ -988,17 +996,19 @@ internal class MpvPlaybackEngine(
         if (on) trySetProperty("tscale", "oversample")
         trySetProperty("interpolation", if (on) "yes" else "no")
         currentVideoSync().let { if (getPropertyString("video-sync") != it) trySetProperty("video-sync", it) }
-        Timber.i("%s MPV smoothing %s (SVP %s)", HDR_AUDIT_TAG, if (on) "on" else "off",
-            if (on) "not interpolating" else "interpolating or not wanted")
+        Timber.i("%s MPV smoothing %s (%s)", HDR_AUDIT_TAG, if (on) "on" else "off",
+            if (mpvSmoothingWithSvp()) "SVP ${if (on) "not interpolating" else "interpolating or not needed"}"
+            else "without SVP")
     }
 
     /**
-     * Watches SVP once a second while "mpv smoothing as fallback" is on: smoothing starts after
-     * [MPV_BLEND_SETTLE_MS] without SVP interpolation (no flapping during SVP's own start) and
-     * stops as soon as SVP interpolates again or the option, the source or the output rule it out.
+     * Watches once a second while mpv picture smoothing is on. Without SVP it follows the source
+     * and output rules directly; with SVP it starts after [MPV_BLEND_SETTLE_MS] without SVP
+     * interpolation (no flapping during SVP's own start) and stops as soon as SVP interpolates
+     * again or the option, the source or the output rule it out.
      */
     private fun ensureMpvBlendWatch() {
-        if (!imageOptions.svp.blend || imageOptions.svpMode == "off" || !gpuQualityMode) {
+        if (!imageOptions.normalized().smoothing || !gpuQualityMode) {
             if (mpvBlendApplied) setMpvBlend(false)
             return
         }
@@ -1006,17 +1016,19 @@ internal class MpvPlaybackEngine(
         mpvBlendWatch = imageScope.launch {
             var since = 0L
             while (!released) {
-                delay(1_000)
-                if (released || nativeCommandsBlocked()) continue
-                if (!imageOptions.svp.blend || imageOptions.svpMode == "off") {
-                    if (mpvBlendApplied) setMpvBlend(false)
-                    break
+                if (!nativeCommandsBlocked()) {
+                    if (!imageOptions.normalized().smoothing) {
+                        if (mpvBlendApplied) setMpvBlend(false)
+                        break
+                    }
+                    val wanted = mpvBlendWantedNow()
+                    val now = SystemClock.elapsedRealtime()
+                    since = if (!wanted) 0L else if (since == 0L) now else since
+                    val settle = if (mpvSmoothingWithSvp()) MPV_BLEND_SETTLE_MS else 0L
+                    val apply = wanted && now - since >= settle
+                    if (apply != mpvBlendApplied) setMpvBlend(apply)
                 }
-                val wanted = mpvBlendWantedNow()
-                val now = SystemClock.elapsedRealtime()
-                since = if (!wanted) 0L else if (since == 0L) now else since
-                val apply = wanted && now - since >= MPV_BLEND_SETTLE_MS
-                if (apply != mpvBlendApplied) setMpvBlend(apply)
+                delay(1_000)
             }
         }
     }

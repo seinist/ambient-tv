@@ -237,6 +237,8 @@ internal fun PlayerVideoSettingsGroups(
                 PlaybackScopeHint(playbackProfileScopeSummary())
                 SvpPanelEntry(handle) { onOpenSubPage?.invoke("svp") }
             }
+            // mpv picture smoothing: its own mode beside SVP (MPV with GPU output only).
+            if (engineRows && handle is MpvPlaybackController && handle.supportsGpuFilters) MpvSmoothingRow(handle)
             if (hasPlaybackControls) {
                 PlaybackScopeHint(stringResource(R.string.settings_playback_scope_current))
             }
@@ -430,7 +432,6 @@ private fun MpvVideoGroups(
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             gpuMotionAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_GPU_MOTION in
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
-            blendAvailable = controller.supportsGpuFilters,
             onOpenAdvanced = onOpenSvpAdvanced)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }
@@ -612,6 +613,21 @@ private fun VlcVideoGroups(
         MpvFrameTransportChoice(options.frameTransport, vlc = true) { change(options.copy(frameTransport = it)) }
     }
     if (section == "filters" && controller.imageProcessingFallback) ImageStatus(com.ambient.tv.ui.common.StatusTone.ERROR, stringResource(R.string.image_vlc_fallback))
+}
+
+/** "mpv picture smoothing" under Motion, beside SVP: off by default, saved like the image options. */
+@Composable
+private fun MpvSmoothingRow(controller: MpvPlaybackController) {
+    val context = LocalContext.current
+    val preferences = remember(context) { videoImagePreferences(context) }
+    val on = controller.imageOptions.normalized().smoothing
+    ImageChoice(R.string.mpv_smoothing, if (on) "on" else "off", listOf(
+        "off" to stringResource(R.string.player_off),
+        "on" to stringResource(R.string.player_on),
+    ), stringResource(if (on) R.string.mpv_smoothing_on_hint else R.string.mpv_smoothing_off_hint)) {
+        controller.updateImageOptions(controller.imageOptions.copy(smoothing = it == "on"))
+        if (controller.saveImageDefaults) preferences.mpvImageOptions = controller.imageOptions
+    }
 }
 
 /** "SVP-Bewegungsglättung" row under Motion with the live summary of the current engine. */
@@ -928,60 +944,3 @@ private fun PlaybackScopeHint(text: String) {
     }
 }
 
-/**
- * SVP mode for the playback settings' quick area: shown only when the global SVP switch is on and
- * the running engine can interpolate here (MPV with GPU filters, VLC with SVP, maximum performance).
- * Same choices and effect as the mode row on the SVP page, including saved profiles.
- */
-internal class SvpQuickControl(
-    val mode: String,
-    val options: com.ambient.tv.data.local.SvpOptions,
-    /** The engine's live SVP state, so the quick area shows inactive SVP like the SVP page. */
-    val state: (() -> com.ambient.tv.ui.player.backend.SvpState?)?,
-    val change: (String, com.ambient.tv.data.local.SvpOptions) -> Unit,
-)
-
-@Composable
-internal fun rememberSvpQuickControl(isLive: Boolean): SvpQuickControl? {
-    val context = LocalContext.current
-    val preferences = remember(context) { videoImagePreferences(context) }
-    if (!preferences.svpAvailable) return null
-    val maximum = LocalPerformanceProfile.current.allowSvpInterpolation
-    return when (val handle = BackgroundPlaybackSession.activeHandle()) {
-        is MpvPlaybackController -> if (svpUiUnavailable(handle.supportsGpuFilters, maximum) != null) null
-            else SvpQuickControl(handle.imageOptions.svpMode, handle.imageOptions.svp, handle::svpState) { mode, svp ->
-                handle.updateImageOptions(handle.imageOptions.copy(svpMode = mode, svp = svp))
-                if (handle.saveImageDefaults) preferences.mpvImageOptions = handle.imageOptions
-            }
-        is VlcPlaybackController -> if (svpUiUnavailable(com.ambient.tv.BuildConfig.VLC_SVP, maximum) != null) null
-            else SvpQuickControl(handle.imageOptions.svpMode, handle.imageOptions.svp, handle::svpState) { mode, svp ->
-                // As on the SVP page: keep the position except on live streams.
-                handle.updateImageOptions(handle.imageOptions.copy(svpMode = mode, svp = svp), preservePosition = !isLive)
-                if (handle.saveImageDefaults) preferences.vlcImageOptions = handle.imageOptions
-            }
-        else -> null
-    }
-}
-
-@Composable
-internal fun SvpQuickSelector(
-    control: SvpQuickControl,
-    onOpenAdvanced: () -> Unit,
-    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
-) {
-    val context = LocalContext.current
-    val o = control.options.normalized()
-    val profiles = remember(control.options) { videoImagePreferences(context).svpProfiles }
-    val choices = svpModeChoices(control.mode, o, profiles)
-    val key = svpPresetKey(control.mode, o, profiles)
-    // Same live state as the SVP row and page: inactive SVP (e.g. overload) is marked here too.
-    val live = if (control.mode != "off") rememberSvpState(control.mode to o, control.state) else null
-    com.ambient.tv.ui.common.PlayerDropUpSelector(
-        label = stringResource(R.string.svp_quick_label),
-        value = svpSelectorValue(choices.firstOrNull { it.first == key }?.second ?: key, control.mode, live, null),
-        options = choices,
-        selectedKey = key,
-        modifier = modifier,
-        selectorKey = "quick:svp",
-    ) { choice -> applySvpModeChoice(context, choice, control.mode, o, profiles, control.change, onOpenAdvanced) }
-}

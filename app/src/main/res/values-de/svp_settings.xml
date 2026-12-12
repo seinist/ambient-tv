@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="svp_title">SVP-Bewegungsglättung</string>
-    <string name="svp_quick_label">SVP</string>
     <string name="svp_advanced_title">SVP – Erweitert</string>
     <string name="svp_mode">Qualitätsprofil</string>
     <string name="svp_mode_light">Leicht</string>
@@ -106,8 +105,7 @@
     <string name="svp_gpu_motion_on_hint">Experimentell. Die Bewegungssuche läuft auf der Grafikeinheit statt auf dem Prozessor, der für SVP dann kaum noch etwas tun muss. Hilft, wenn der Prozessor bremst; die Grafikeinheit trägt dann Suche und Berechnung. Bis 1080p. Ersetzt das parallele Rechnen. Nicht beim Zero-Copy-Transport, der ohnehin auf der GPU sucht.</string>
     <string name="svp_gpu_motion_off_hint">Der Prozessor sucht die Bewegung (SVPs normale Suche).</string>
     <string name="svp_parallel_replaced_hint">Ruht, solange die Bewegungssuche auf der GPU an ist.</string>
-    <string name="svp_blend">mpv-Glättung als Ersatz</string>
-    <string name="svp_blend_on">Überblenden, wenn SVP pausiert</string>
-    <string name="svp_blend_on_hint">Solange SVP nicht rechnet (überlastet, für dieses Video nicht möglich oder noch im Start), blendet mpv benachbarte Bilder passend zur Bildwiederholrate über. Leichter als SVP und ohne Artefakte, aber weichere Bewegung. Nur mit dem Ziel „Bildschirmrate“; nicht mit Bitstream-Ton (Passthrough) oder Live-TV.</string>
-    <string name="svp_blend_off_hint">Ohne SVP laufen die Originalbilder unverändert.</string>
+    <string name="mpv_smoothing">mpv-Bildglättung</string>
+    <string name="mpv_smoothing_on_hint">mpv blendet benachbarte Bilder passend zur Bildwiederholrate über: leichter als SVP und ohne Artefakte, aber weichere Bewegung. Mit SVP springt sie nur ein, solange SVP nicht rechnet, und nur beim Ziel „Bildschirmrate“. Nicht mit Bitstream-Ton (Passthrough) oder Live-TV.</string>
+    <string name="mpv_smoothing_off_hint">Die Originalbilder laufen unverändert.</string>
 </resources>
