@@ -199,6 +199,13 @@ fun GamePlayerScreen(onBack: () -> Unit, model: GamePlayerViewModel = hiltViewMo
         )
         onDispose { GameInputRouting.detach(preparingInputOwner) }
     }
+    // The display's game mode (ALLM / low-latency panel mode) for the whole game route.
+    val lowLatencyDisplay = GameSettings.state.lowLatencyDisplay
+    DisposableEffect(activity, lowLatencyDisplay) {
+        val window = activity?.window
+        com.ambient.tv.ui.display.LowLatencyDisplayRequest.set(window, lowLatencyDisplay, "game")
+        onDispose { com.ambient.tv.ui.display.LowLatencyDisplayRequest.set(window, false, "game") }
+    }
     // A game and a film or song do not play together.
     LaunchedEffect(Unit) {
         if (BackgroundPlaybackSession.snapshot.value.active) BackgroundPlaybackSession.stop()

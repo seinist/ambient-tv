@@ -356,6 +356,7 @@ class MoonlightStreamActivity : ComponentActivity() {
         displayRestore = null
         sessionProfile = qualityProfile
         setSustainedMode(sessionProfile.pacing == "smooth")
+        com.ambient.tv.ui.display.LowLatencyDisplayRequest.set(window, sessionProfile.lowLatencyDisplay, "moonlight")
         displayReady = false
         displayPreparation = lifecycleScope.launch {
             // Avoid an HDMI mode switch while a previous decoder still owns its surface.
@@ -458,6 +459,7 @@ class MoonlightStreamActivity : ComponentActivity() {
         displayReady = false
         if (validLaunch) {
             setSustainedMode(false)
+            com.ambient.tv.ui.display.LowLatencyDisplayRequest.set(window, false, "moonlight")
             restoreDisplayWhenIdle()
         }
         super.onStop()

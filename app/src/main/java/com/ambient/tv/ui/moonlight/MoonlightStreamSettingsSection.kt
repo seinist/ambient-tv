@@ -89,14 +89,22 @@ fun MoonlightStreamSettingsSection(
                 Text(stringResource(R.string.moonlight_input_hint),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            val adaptOptions = listOf("off" to stringResource(R.string.moonlight_quality_hdr_off),
-                "on" to stringResource(R.string.moonlight_quality_hdr_on))
+            // Plain on/off (the HDR labels "SDR only"/"HDR10 (required)" were reused here before).
+            val adaptOptions = listOf("off" to stringResource(R.string.moonlight_display_off),
+                "on" to stringResource(R.string.moonlight_display_on))
             val adaptKey = if (profile.adaptiveQuality) "on" else "off"
             PlayerDropUpSelector(label = stringResource(R.string.moonlight_adaptive_quality),
                 value = adaptOptions.first { it.first == adaptKey }.second,
                 options = adaptOptions, selectedKey = adaptKey, dropUp = false,
                 selectorKey = "moonlight-adaptive-quality", onSelected = { update(profile.copy(adaptiveQuality = it == "on")) })
             Text(stringResource(R.string.moonlight_adaptive_quality_hint),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val lowLatencyKey = if (profile.lowLatencyDisplay) "on" else "off"
+            PlayerDropUpSelector(label = stringResource(R.string.moonlight_low_latency_display),
+                value = adaptOptions.first { it.first == lowLatencyKey }.second,
+                options = adaptOptions, selectedKey = lowLatencyKey, dropUp = false,
+                selectorKey = "moonlight-low-latency-display", onSelected = { update(profile.copy(lowLatencyDisplay = it == "on")) })
+            Text(stringResource(R.string.moonlight_low_latency_display_hint),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
                 val touch = moonlightTouchOptions()

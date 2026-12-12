@@ -17,6 +17,16 @@ class MoonlightStreamProfileTest {
         assertThrows(IllegalArgumentException::class.java) { MoonlightStreamProfile(pacing = "unknown").validated() }
     }
 
+    @Test fun displayGameModeIsOnByDefaultAndSurvivesFallbackAndOldProfiles() {
+        assertTrue(MoonlightStreamProfile().lowLatencyDisplay)
+        val off = MoonlightStreamProfile(lowLatencyDisplay = false, adaptiveQuality = true)
+        assertFalse(off.validated().reducedNetworkBitrate().lowLatencyDisplay)
+        // Profiles stored before the field existed decode with it on.
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val stored = json.decodeFromString(MoonlightStreamProfile.serializer(), """{"width":1920,"height":1080}""")
+        assertTrue(stored.lowLatencyDisplay)
+    }
+
     @Test fun linearBlockIsOptInAndSurvivesBitrateFallback() {
         assertFalse(MoonlightStreamProfile().experimentalLinearBlock)
         val profile = MoonlightStreamProfile(experimentalLinearBlock = true, adaptiveQuality = true)

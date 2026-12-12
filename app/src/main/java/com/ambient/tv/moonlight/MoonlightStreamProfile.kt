@@ -28,6 +28,8 @@ data class MoonlightStreamProfile(
      * the host desktop maps a virtual touchscreen. Unknown stored values fall back to the mouse.
      */
     val touchMode: String = TOUCH_MOUSE,
+    /** The display's game mode (ALLM / low-latency panel mode) while streaming; on by default. */
+    val lowLatencyDisplay: Boolean = true,
 ) {
     fun validated(): MoonlightStreamProfile {
         require(width in 640..7680 && height in 360..4320)

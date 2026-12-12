@@ -147,6 +147,13 @@ internal fun GamesPlay(includeRumble: Boolean = true) {
             enabled = profile.allowsRewind,
             onCheckedChange = { on -> GameSettings.update { it.withRewind(on) } },
         )
+        TvSettingRow(
+            title = stringResource(R.string.game_settings_low_latency_display),
+            body = stringResource(R.string.game_settings_low_latency_display_hint),
+            checked = settings.lowLatencyDisplay,
+            onCheckedChange = { on -> GameSettings.update { it.withLowLatencyDisplay(on) } },
+            level = com.ambient.tv.ui.common.SettingsLevel.ADVANCED,
+        )
         if (includeRumble) TvSettingRow(
             title = stringResource(R.string.game_settings_rumble),
             body = stringResource(R.string.game_settings_rumble_hint),
