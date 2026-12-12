@@ -578,6 +578,7 @@ val buildVulkanProbe = tasks.register<Exec>("buildVulkanProbe") {
         ?: error("Android SDK not configured")
     val ndk = File(sdk).resolve("ndk/30.0.16248370")
     inputs.file(rootProject.file("native/vulkan/probe.cpp"))
+    inputs.file(rootProject.file("native/vulkan/image_compression_probe.h"))
     inputs.file(rootProject.file("scripts/build_vulkan_probe.sh"))
     inputs.property("abis", selectedAbis)
     outputs.dir(layout.buildDirectory.dir("generated/vulkan/jniLibs"))

@@ -36,6 +36,11 @@ data class VulkanDeviceCapabilities(
     val samplerYcbcrConversion: Boolean? = null,
     val syncFdImportExport: Boolean? = null,
     val deviceUuid: String = "",
+    /**
+     * Diagnostic: the driver's compression of typical intermediate images (VK_EXT_image_compression_control),
+     * e.g. "rgba8" -> "default" (lossless, AFBC on Mali), "rgba8Storage" -> "none". Null when not queryable.
+     */
+    val imageCompression: Map<String, String>? = null,
 ) {
     /** Hardware prerequisites only, not a claim that the loaded vout implements interop. */
     val androidInteropPrerequisites: Boolean get() = render && androidHardwareBufferImport == true &&
