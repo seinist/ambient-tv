@@ -712,6 +712,7 @@ class SettingsBackupManager @Inject constructor(
                     cardImages1080 = preferences.cardImages1080,
                     vlcExperimentalFeaturesEnabled = preferences.vlcExperimentalFeaturesEnabled,
                     vlcHdrGpuEnabled = preferences.vlcHdrGpuEnabled,
+                    mpvFragmentFbos = preferences.mpvFragmentFbos,
                     projectmHdrVivid = preferences.projectmHdrVivid,
                     svpProfiles = preferences.svpProfiles,
                 ),
@@ -1361,6 +1362,7 @@ class SettingsBackupManager @Inject constructor(
             settings.cardImages1080?.let { preferences.cardImages1080 = it }
             settings.vlcExperimentalFeaturesEnabled?.let { preferences.vlcExperimentalFeaturesEnabled = it }
             settings.vlcHdrGpuEnabled?.let { preferences.vlcHdrGpuEnabled = it }
+            settings.mpvFragmentFbos?.let { preferences.mpvFragmentFbos = it }
             settings.projectmHdrVivid?.let { preferences.projectmHdrVivid = it }
         }
         extras?.connections?.tvheadendHtspPort?.let { preferences.tvheadendHtspPort = it }
