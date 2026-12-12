@@ -936,6 +936,8 @@ private fun PlaybackScopeHint(text: String) {
 internal class SvpQuickControl(
     val mode: String,
     val options: com.ambient.tv.data.local.SvpOptions,
+    /** The engine's live SVP state, so the quick area shows inactive SVP like the SVP page. */
+    val state: (() -> com.ambient.tv.ui.player.backend.SvpState?)?,
     val change: (String, com.ambient.tv.data.local.SvpOptions) -> Unit,
 )
 
@@ -947,12 +949,12 @@ internal fun rememberSvpQuickControl(isLive: Boolean): SvpQuickControl? {
     val maximum = LocalPerformanceProfile.current.allowSvpInterpolation
     return when (val handle = BackgroundPlaybackSession.activeHandle()) {
         is MpvPlaybackController -> if (svpUiUnavailable(handle.supportsGpuFilters, maximum) != null) null
-            else SvpQuickControl(handle.imageOptions.svpMode, handle.imageOptions.svp) { mode, svp ->
+            else SvpQuickControl(handle.imageOptions.svpMode, handle.imageOptions.svp, handle::svpState) { mode, svp ->
                 handle.updateImageOptions(handle.imageOptions.copy(svpMode = mode, svp = svp))
                 if (handle.saveImageDefaults) preferences.mpvImageOptions = handle.imageOptions
             }
         is VlcPlaybackController -> if (svpUiUnavailable(com.ambient.tv.BuildConfig.VLC_SVP, maximum) != null) null
-            else SvpQuickControl(handle.imageOptions.svpMode, handle.imageOptions.svp) { mode, svp ->
+            else SvpQuickControl(handle.imageOptions.svpMode, handle.imageOptions.svp, handle::svpState) { mode, svp ->
                 // As on the SVP page: keep the position except on live streams.
                 handle.updateImageOptions(handle.imageOptions.copy(svpMode = mode, svp = svp), preservePosition = !isLive)
                 if (handle.saveImageDefaults) preferences.vlcImageOptions = handle.imageOptions
@@ -972,9 +974,11 @@ internal fun SvpQuickSelector(
     val profiles = remember(control.options) { videoImagePreferences(context).svpProfiles }
     val choices = svpModeChoices(control.mode, o, profiles)
     val key = svpPresetKey(control.mode, o, profiles)
+    // Same live state as the SVP row and page: inactive SVP (e.g. overload) is marked here too.
+    val live = if (control.mode != "off") rememberSvpState(control.mode to o, control.state) else null
     com.ambient.tv.ui.common.PlayerDropUpSelector(
         label = stringResource(R.string.svp_quick_label),
-        value = choices.firstOrNull { it.first == key }?.second ?: key,
+        value = svpSelectorValue(choices.firstOrNull { it.first == key }?.second ?: key, control.mode, live, null),
         options = choices,
         selectedKey = key,
         modifier = modifier,

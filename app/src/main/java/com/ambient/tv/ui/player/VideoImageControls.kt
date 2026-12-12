@@ -17,8 +17,8 @@ import com.ambient.tv.ui.player.backend.VlcPlaybackController
 
 @Composable
 internal fun ImageChoice(label: Int, key: String, choices: List<Pair<String, String>>, description: String? = null,
-    changed: (String) -> Unit) {
-    ImageChoice(label, key, choices, enabled = true, description = description, changed = changed)
+    value: String? = null, changed: (String) -> Unit) {
+    ImageChoice(label, key, choices, enabled = true, description = description, value = value, changed = changed)
 }
 
 @Composable
@@ -28,11 +28,13 @@ internal fun ImageChoice(
     choices: List<Pair<String, String>>,
     enabled: Boolean,
     description: String? = null,
+    /** Shown instead of the selected choice's label, e.g. with a state ("Ausgewogen (inaktiv)"). */
+    value: String? = null,
     changed: (String) -> Unit,
 ) {
     PlayerDropUpSelector(
         stringResource(label),
-        choices.firstOrNull { it.first == key }?.second ?: key,
+        value ?: choices.firstOrNull { it.first == key }?.second ?: key,
         choices,
         key,
         disabledKeys = if (enabled) emptySet() else choices.map { it.first }.toSet(),
