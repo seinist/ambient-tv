@@ -10,7 +10,17 @@ internal const val MPV_BITSTREAM_SEEK_BLOCK_MS = 15_000L
  * Unblocked time with clear evidence of a dead output (all data read, no audio output opened)
  * after which the start counts as stalled without waiting for the full [MPV_BITSTREAM_START_TIMEOUT_MS].
  */
-internal const val MPV_BITSTREAM_OUTPUT_STALL_MS = 5_000L
+internal const val MPV_BITSTREAM_OUTPUT_STALL_MS = 2_000L
+
+/**
+ * Shorter limits for a start that Android already doubted (it refused to open a test IEC 61937
+ * track for this output): mpv's real attempt still decides, it is only given up sooner.
+ */
+internal const val MPV_BITSTREAM_SUSPECT_STALL_MS = 1_500L
+internal const val MPV_BITSTREAM_SUSPECT_TIMEOUT_MS = 4_000L
+
+/** Buffered audio-visual time after which a missing audio output is not explained by the network. */
+internal const val MPV_BITSTREAM_BUFFERED_S = 2.0
 
 /** How often a stalled-looking bitstream start writes a diagnostic snapshot. */
 internal const val MPV_BITSTREAM_START_PROBE_MS = 2_000L
@@ -41,8 +51,13 @@ internal class MpvBitstreamStartWatch(
         private set
     private var lastObservedAt = 0L
     private var nextProbeAtWaited = 0L
+    private var activeTimeoutMs = timeoutMs
+    private var activeOutputStallMs = outputStallMs
 
-    fun arm(nowMs: Long) {
+    /** [suspect]: the output refused a test track; the limits shrink for this start only. */
+    fun arm(nowMs: Long, suspect: Boolean = false) {
+        activeTimeoutMs = if (suspect) minOf(timeoutMs, MPV_BITSTREAM_SUSPECT_TIMEOUT_MS) else timeoutMs
+        activeOutputStallMs = if (suspect) minOf(outputStallMs, MPV_BITSTREAM_SUSPECT_STALL_MS) else outputStallMs
         armed = true
         waitedMs = 0L
         stalledMs = 0L
@@ -72,7 +87,7 @@ internal class MpvBitstreamStartWatch(
         }
         waitedMs += step
         stalledMs = if (outputStalled) stalledMs + step else 0L
-        if (waitedMs >= timeoutMs || stalledMs >= outputStallMs) {
+        if (waitedMs >= activeTimeoutMs || stalledMs >= activeOutputStallMs) {
             armed = false
             return Action.EXPIRED
         }
@@ -85,6 +100,14 @@ internal class MpvBitstreamStartWatch(
 }
 
 /** Properties that show where an mpv start is stuck: clock, cache, decoders and outputs. */
+/**
+ * mpv has what it needs to play but no audio output: no cache wait, and either the demuxer is
+ * idle or [MPV_BITSTREAM_BUFFERED_S] is buffered (a network stream keeps reading ahead, so
+ * "idle" alone would wait for the full timeout there).
+ */
+internal fun mpvAudioOutputStalled(waitingForCache: Boolean, cacheIdle: Boolean, bufferedSeconds: Double?, currentAo: String?): Boolean =
+    !waitingForCache && currentAo.isNullOrBlank() && (cacheIdle || (bufferedSeconds ?: 0.0) >= MPV_BITSTREAM_BUFFERED_S)
+
 internal val MPV_START_PROBE_PROPERTIES = listOf(
     "pause", "core-idle", "paused-for-cache", "seeking", "cache-buffering-state",
     "demuxer-cache-duration", "demuxer-cache-idle", "time-pos", "audio-pts",

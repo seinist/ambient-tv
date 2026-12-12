@@ -659,6 +659,15 @@ private fun TvheadendPlaybackSurface(
                     onServerUnreachable(reason.ifBlank { "timeout" })
                     return
                 }
+                // A refused native passthrough stays in Media3 with local AC3 or PCM.
+                val audio = tvhAudio
+                if (audio != null && com.ambient.tv.ui.player.Media3AudioProcessing.recoverRefusedPassthrough(context, audio, error, source.url)) {
+                    val playing = player.playWhenReady
+                    player.stop()
+                    player.prepare()
+                    player.playWhenReady = playing
+                    return
+                }
                 if (!fallbackRequested) {
                     fallbackRequested = true
                     val failure = com.ambient.tv.ui.player.playbackFailureKind(

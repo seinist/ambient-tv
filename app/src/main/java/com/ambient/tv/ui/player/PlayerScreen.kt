@@ -507,6 +507,18 @@ private fun PlayerContent(
                     exoPlayer.playWhenReady = playing
                     return
                 }
+                // The output refused a native passthrough (TV announces E-AC3, its ARC to the
+                // soundbar does not take it): stay in Media3 with local AC3 or PCM, like mpv's
+                // AO recovery, and remember it for this output.
+                if (audioSession != null && Media3AudioProcessing.recoverRefusedPassthrough(context, audioSession, error, state.streamUrl)) {
+                    val playing = exoPlayer.playWhenReady
+                    val position = exoPlayer.currentPosition
+                    exoPlayer.stop()
+                    exoPlayer.seekTo(position)
+                    exoPlayer.prepare()
+                    exoPlayer.playWhenReady = playing
+                    return
+                }
                 // Network / EOF / timeout against local media servers get a clear unreachable UX
                 // (and one optional WoL retry) before decoder fallback logic.
                 if (com.ambient.tv.connectivity.PlaybackServerUnreachable.isNetworkish(error)) {

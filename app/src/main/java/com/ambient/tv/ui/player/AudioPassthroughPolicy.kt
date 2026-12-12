@@ -90,6 +90,33 @@ object AudioPassthroughPolicy {
         }.getOrNull()
     }
 
+    /**
+     * Opens (never plays) an IEC 61937 AudioTrack as mpv sends it and releases it at once. False
+     * when Android refuses to create it, null below API 24. A hint, not proof that sound reaches
+     * the output.
+     */
+    fun iec61937TrackOpens(sampleRate: Int, channelMask: Int): Boolean? {
+        if (android.os.Build.VERSION.SDK_INT < 24) return null
+        return runCatching {
+            val minBuffer = AudioTrack.getMinBufferSize(sampleRate, channelMask, AudioFormat.ENCODING_IEC61937)
+            if (minBuffer <= 0) return@runCatching false
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                    .build())
+                .setAudioFormat(AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_IEC61937)
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(channelMask)
+                    .build())
+                .setBufferSizeInBytes(minBuffer)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+            try { track.state == AudioTrack.STATE_INITIALIZED } finally { track.release() }
+        }.getOrElse { false }
+    }
+
     private fun routeSupportsDirectEncoding(context: Context, encoding: Int): AudioPassthroughDecision {
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -417,4 +444,22 @@ internal fun routedAudioProfile(devices: List<AudioRouteDevice>): String {
     val hdmi = setOf(AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC,
         AudioDeviceInfo.TYPE_HDMI_EARC, AudioDeviceInfo.TYPE_LINE_DIGITAL)
     return if (devices.all { it.type in hdmi }) "avr" else "tv"
+}
+
+/**
+ * [AudioPassthroughPolicy.iec61937TrackOpens], tested once per output and codec for this process
+ * when it opens. A refusal is tested again next time: the output may have been held by another
+ * player's track at that moment.
+ */
+internal object Iec61937OpenHints {
+    private val opened = HashSet<String>()
+
+    fun opens(route: AudioRouteCapabilities, codec: String, sampleRate: Int, channelMask: Int): Boolean? {
+        val key = audioOutputSignature(route) + "|" + codec
+        synchronized(opened) { if (key in opened) return true }
+        val result = AudioPassthroughPolicy.iec61937TrackOpens(sampleRate, channelMask)
+        logAudioRouteLine("IEC 61937 test track codec=$codec rate=$sampleRate opens=${result ?: "?"}")
+        if (result == true) synchronized(opened) { opened += key }
+        return result
+    }
 }
