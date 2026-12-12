@@ -1,0 +1,234 @@
+Ambient TV: ADPF performance hints for the core's GL thread.
+
+step() records its CPU work without the pacing wait; GLRetroView reports it
+to a PerformanceHintManager session (Android 12+) whose target is one display
+refresh. Hints only: without a session (Android 11, unsupported HAL) nothing changes.
+
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+index e96627c..b7b7606 100644
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -928,6 +928,14 @@ void LibretroDroid::step() {
+     if (fpsSync && frameSpeed <= 1)
+         traceGameCall("AmbientGame pacing wait", [&] { fpsSync->wait(); });
+     using WorkClock = std::chrono::steady_clock;
++    // ADPF: the frame's own work, measured after the pacing wait, on every return path.
++    struct StepWorkSpan {
++        int64_t& out;
++        const WorkClock::time_point start = WorkClock::now();
++        ~StepWorkSpan() {
++            out = std::chrono::duration_cast<std::chrono::nanoseconds>(WorkClock::now() - start).count();
++        }
++    } stepWorkSpan{lastStepWorkNs};
+     const bool trackRewindWork = rewindEnabled && rewindBuffer && !rewinding && frameSpeed <= 1;
+     const auto workStart = trackRewindWork ? WorkClock::now() : WorkClock::time_point{};
+     if (trackRewindWork && !rewindPreview.active && std::isfinite(contentFps) &&
+@@ -1491,6 +1499,12 @@ int LibretroDroid::getRewindBufferValidCount() const {
+     return rewindValidCount.load(std::memory_order_relaxed);
+ }
+ 
++int64_t LibretroDroid::takeLastStepWorkNanos() {
++    const int64_t value = lastStepWorkNs;
++    lastStepWorkNs = 0;
++    return value;
++}
++
+ uint64_t LibretroDroid::getRewindBufferHistoryFrames() const {
+     return static_cast<uint64_t>(rewindHistoryFrames.load(std::memory_order_relaxed));
+ }
+diff --git a/src/main/cpp/libretrodroid.h b/src/main/cpp/libretrodroid.h
+index e095ac4..9be69ff 100644
+--- a/src/main/cpp/libretrodroid.h
++++ b/src/main/cpp/libretrodroid.h
+@@ -191,6 +191,8 @@ public:
+     int getRewindBufferValidCount() const;
+     uint64_t getRewindBufferHistoryFrames() const;
+     double getContentFps() const;
++    /** CPU work of the last step() without its pacing wait, then 0 (GL thread; ADPF hints). */
++    int64_t takeLastStepWorkNanos();
+ 
+     void setGameDisplayTiming(float refreshRate, bool strictTiming);
+     void setAudioEnabled(bool enabled);
+@@ -366,6 +368,8 @@ private:
+     std::unique_ptr<Audio> audio;
+     std::unique_ptr<Video> video;
+     std::unique_ptr<FPSSync> fpsSync;
++    // Written at the end of step(), read and cleared by takeLastStepWorkNanos(); GL thread only.
++    int64_t lastStepWorkNs = 0;
+     // JNI callbacks may be in flight across pause/resume and even a session switch.
+     // Keep the instance/mutex stable for the frontend lifetime; reset its contents.
+     const std::unique_ptr<Input> input = std::make_unique<Input>();
+diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
+index 0d2fd81..b0e0f9c 100644
+--- a/src/main/cpp/libretrodroidjni.cpp
++++ b/src/main/cpp/libretrodroidjni.cpp
+@@ -1512,6 +1512,13 @@ JNIEXPORT jint JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getRewindB
+     return static_cast<jint>(LibretroDroid::getInstance().getRewindBufferValidCount());
+ }
+ 
++JNIEXPORT jlong JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_takeLastStepWorkNanos(
++    JNIEnv* env,
++    jclass obj
++) {
++    return static_cast<jlong>(LibretroDroid::getInstance().takeLastStepWorkNanos());
++}
++
+ JNIEXPORT jlong JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getRewindBufferHistoryFrames(
+     JNIEnv* env,
+     jclass obj
+diff --git a/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt b/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
+index 9e713cd..d9b2b95 100644
+--- a/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
++++ b/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
+@@ -310,6 +310,9 @@ class GLRetroView(
+     @Volatile private var pausedPresentationOnDemand = false
+     private var previewModeEnabled = false
+ 
++    /** ADPF frame-budget hints for the GL thread; touched only on that thread. */
++    private val frameHints = GameFrameHints(context.applicationContext)
++
+     // Readiness is not a sampled frame statistic and must have its own replay slot.
+     private val renderEvents = GameRenderEvents<GLRetroEvents>(
+         GLRetroEvents.SurfaceCreated, GLRetroEvents.FrameRendered,
+@@ -712,6 +715,7 @@ class GLRetroView(
+         renderMode = RENDERMODE_WHEN_DIRTY
+         runOnGLThreadVoid {
+             try {
++                frameHints.close()
+                 LibretroDroid.destroy()
+                 onComplete(null)
+             } catch (error: Throwable) {
+@@ -835,6 +839,14 @@ class GLRetroView(
+ 
+         override fun onDrawFrame(gl: GL10) = catchExceptions {
+             if (isDestroyed) return@catchExceptions
++            drawFrame()
++            // Only frames that ran the core report (0 otherwise); the pacing wait is not work.
++            // Always consume the value so a paused interval never reports an old frame.
++            val stepWork = LibretroDroid.takeLastStepWorkNanos()
++            if (isEmulationReady) frameHints.report(stepWork)
++        }
++
++        private fun drawFrame() {
+             val sensors = motionSensors.state
+             val lux = illuminance
+             val holdLevel = holdCoreMotionLevel
+@@ -866,7 +878,7 @@ class GLRetroView(
+                 } else {
+                     LibretroDroid.renderFrameOnly()
+                 }
+-                return@catchExceptions
++                return
+             }
+             if (isEmulationReady) {
+                 if (blackFrameInsertion) {
+@@ -890,6 +902,7 @@ class GLRetroView(
+         override fun onSurfaceChanged(gl: GL10, width: Int, height: Int) = catchExceptions {
+             Thread.currentThread().priority = Thread.MAX_PRIORITY
+             LibretroDroid.onSurfaceChanged(width, height)
++            frameHints.attach(getDefaultRefreshRate())
+         }
+ 
+ 
+diff --git a/src/main/java/com/swordfish/libretrodroid/GameFrameHints.kt b/src/main/java/com/swordfish/libretrodroid/GameFrameHints.kt
+new file mode 100644
+index 0000000..04cc364
+--- /dev/null
++++ b/src/main/java/com/swordfish/libretrodroid/GameFrameHints.kt
+@@ -0,0 +1,83 @@
++package com.swordfish.libretrodroid
++
++import android.content.Context
++import android.os.Build
++import android.os.PerformanceHintManager
++import android.os.Process
++import android.util.Log
++import androidx.annotation.RequiresApi
++
++/**
++ * ADPF (Android 12+) performance hints for the GL thread that runs the core: the system learns
++ * the frame budget and each frame's real duration, so CPU clocks ramp up before a frame is late
++ * instead of after the governor's own ~200 ms reaction. Hints only: a device without hint support
++ * (no session, e.g. Android 11 on the SHIELD) or a failing call keeps exactly the old behaviour.
++ * All methods run on the GL thread.
++ */
++internal class GameFrameHints(private val context: Context) {
++    private var session: Session? = null
++    private var announced = false
++
++    fun attach(refreshHz: Float) {
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
++            if (!announced) Log.i(TAG, "ADPF frame hints: Android ${Build.VERSION.SDK_INT} has no hint API")
++            announced = true
++            return
++        }
++        val target = targetNanos(refreshHz)
++        val tid = Process.myTid()
++        val current = session
++        if (current != null && current.tid == tid) {
++            current.retarget(target)
++            return
++        }
++        close()
++        session = Session.create(context, tid, target)
++        if (!announced || session != null) Log.i(TAG, if (session != null)
++            "ADPF frame hints active: target ${target / 1000} us" else "ADPF frame hints unsupported on this device")
++        announced = true
++    }
++
++    /** [workNanos]: the core frame's CPU work (LibretroDroid.takeLastStepWorkNanos); 0 = no step ran. */
++    fun report(workNanos: Long) {
++        val current = session ?: return
++        if (workNanos <= 0L) return
++        if (!current.report(workNanos)) close()
++    }
++
++    fun close() {
++        session?.close()
++        session = null
++    }
++
++    @RequiresApi(Build.VERSION_CODES.S)
++    private class Session(private val hint: PerformanceHintManager.Session, val tid: Int, private var target: Long) {
++        fun retarget(value: Long) {
++            if (value == target) return
++            runCatching { hint.updateTargetWorkDuration(value) }.onSuccess { target = value }
++        }
++
++        fun report(nanos: Long): Boolean = runCatching { hint.reportActualWorkDuration(nanos) }.isSuccess
++
++        fun close() {
++            runCatching { hint.close() }
++        }
++
++        companion object {
++            fun create(context: Context, tid: Int, target: Long): Session? = runCatching {
++                val manager = context.getSystemService(PerformanceHintManager::class.java) ?: return null
++                manager.createHintSession(intArrayOf(tid), target)?.let { Session(it, tid, target) }
++            }.getOrNull()
++        }
++    }
++
++    companion object {
++        private const val TAG = "GameFrameHints"
++
++        /** One display refresh per drawn frame; unknown or implausible rates count as 60 Hz. */
++        fun targetNanos(refreshHz: Float): Long {
++            val hz = refreshHz.takeIf { it.isFinite() && it in 23f..241f } ?: 60f
++            return (1_000_000_000.0 / hz).toLong()
++        }
++    }
++}
+diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+index 3786693..022f7e0 100644
+--- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -309,6 +309,8 @@ public class LibretroDroid {
+     public static native float getRewindBufferUsage();
+     public static native int getRewindBufferValidCount();
+     public static native long getRewindBufferHistoryFrames();
++    /** CPU work of the last step() without its pacing wait in ns, then 0 (GL thread). */
++    public static native long takeLastStepWorkNanos();
+ 
+     public static native void setRewindEnabled(boolean enabled);
+     public static native void setRewinding(boolean active);
