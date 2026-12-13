@@ -7,6 +7,8 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -198,7 +200,7 @@ class XClient @Inject constructor(
         fresh
     }
 
-    private fun readSources(): Sources {
+    private suspend fun readSources(): Sources {
         val home = fetchText("https://x.com/home")
         val operations = HashMap<String, String>()
         fun collect(text: String) = OPERATION_REGEX.findAll(text).forEach { operations[it.groupValues[2]] = it.groupValues[1] }
@@ -212,8 +214,8 @@ class XClient @Inject constructor(
             // Modules in small parallel batches; stop once the sign module and the wanted operations are known.
             for (batch in imports.chunked(MODULE_BATCH)) {
                 if (signText != null && WANTED_OPERATIONS.all { it in operations }) break
-                val texts = kotlinx.coroutines.runBlocking(Dispatchers.IO) {
-                    batch.map { module -> kotlinx.coroutines.async { module to runCatching { fetchText(module) }.getOrNull() } }
+                val texts = coroutineScope {
+                    batch.map { module -> async(Dispatchers.IO) { module to runCatching { fetchText(module) }.getOrNull() } }
                         .map { it.await() }
                 }
                 for ((module, text) in texts) {
