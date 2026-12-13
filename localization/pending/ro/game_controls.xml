@@ -27,4 +27,18 @@
     <string name="game_controls_port_off">Neatribuit</string>
     <string name="game_controls_port_player">Jucătorul %1$d</string>
     <string name="game_controls_rewind">Derulează înapoi (ține apăsat)</string>
+    <string name="retro_button_a">A (dreapta)</string>
+    <string name="retro_button_b">B (jos)</string>
+    <string name="retro_button_down">D-pad jos</string>
+    <string name="retro_button_l3">L3 (apăsare stick stâng)</string>
+    <string name="retro_button_left">D-pad stânga</string>
+    <string name="retro_button_r3">R3 (apăsare stick drept)</string>
+    <string name="retro_button_right">D-pad dreapta</string>
+    <string name="retro_button_up">D-pad sus</string>
+    <string name="retro_button_x">X (sus)</string>
+    <string name="retro_button_y">Y (stânga)</string>
+    <string name="retro_kind_companion">Controler pe telefon</string>
+    <string name="retro_kind_gamepad">Controler</string>
+    <string name="retro_kind_keyboard">Tastatură</string>
+    <string name="retro_kind_remote">Telecomandă</string>
 </resources>

@@ -7,4 +7,9 @@
     <string name="mpv_smoothing_mitchell_hint">Mint a Smoothmotion, az mpv Mitchell időszűrőjével: simább átmenetek, kicsit több GPU-munka, enyhén elmosódottabb mozgás.</string>
     <string name="mpv_smoothing_off_hint">Az eredeti képek változatlanul játszódnak le.</string>
     <string name="mpv_smoothing_on_hint">Az mpv a szomszédos képeket a kijelző frekvenciájára keveri: könnyebb az SVP-nél és műtermékmentes, de lágyabb a mozgás. SVP mellett csak akkor lép be, amikor az SVP nem interpolál, és csak a kijelzőfrekvencia-céllal. Bitstream hanggal (passthrough) és élő tévével nem.</string>
+    <string name="player_preparation_capture">Képkockák mérése</string>
+    <string name="player_preparation_copy">Fájl előkészítése</string>
+    <string name="player_preparation_scan">Jelenetek felismerése</string>
+    <string name="player_preparation_skip_hint">Nyomd meg a Lejátszást az elemzés nélküli nézéshez</string>
+    <string name="player_preparation_title">HDR10+ elemzés</string>
 </resources>

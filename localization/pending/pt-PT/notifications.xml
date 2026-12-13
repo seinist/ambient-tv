@@ -49,4 +49,27 @@
     <string name="notice_signed_in_as">Sessão iniciada como %1$s</string>
     <string name="notice_signed_out">Sessão terminada</string>
     <string name="notice_signing_in">A iniciar sessão…</string>
+    <string name="notice_sleep_stopped">O temporizador de suspensão parou a reprodução</string>
+    <string name="notice_source_saved">Fonte de ficheiros guardada</string>
+    <string name="notice_stream_http_error">Reprodução parada: o servidor de stream respondeu HTTP %1$s</string>
+    <string name="notice_subfolders_failed">Não foi possível carregar as subpastas</string>
+    <string name="notice_svp_set_to">Desempenho insuficiente – a continuar com %1$s.</string>
+    <string name="notice_switched_to_media3">A tentar novamente a reprodução com Media3</string>
+    <string name="notice_switched_to_vlc">A reprodução mudou para VLC</string>
+    <string name="notice_test_ok">Teste de ligação bem-sucedido</string>
+    <string name="notice_unreachable">O servidor não está acessível</string>
+    <string name="notice_unwatched">Marcado como não visto</string>
+    <string name="notice_upscaler_set_lanczos">A ampliação foi definida para Lanczos.</string>
+    <string name="notice_vpn_config_missing">O WireGuard está ligado para estes sistemas mas não totalmente configurado (configuração ou chave privada em falta, p. ex. após uma cópia de segurança sem credenciais): importa novamente a configuração ou desliga-o</string>
+    <string name="notice_vpn_connected">Ligação VPN estabelecida</string>
+    <string name="notice_vpn_connecting">A estabelecer ligação VPN…</string>
+    <string name="notice_vpn_failed">Ligação VPN interrompida ou indisponível</string>
+    <string name="notice_vpn_stopped">VPN desligada</string>
+    <string name="notice_vulkan_unavailable">A imagem continua na saída padrão.</string>
+    <string name="notice_wake_failed">O servidor não respondeu ao pedido de ativação</string>
+    <string name="notice_wake_not_sent">Não foi possível enviar o pacote de ativação – a rede não está disponível para a app</string>
+    <string name="notice_wake_remaining">Faltam no máximo cerca de %1$d s</string>
+    <string name="notice_waking">A ativar o servidor com Wake-on-LAN…</string>
+    <string name="notice_watched">Marcado como visto</string>
+    <string name="notice_watched_not_saved">Não foi possível marcar como visto no servidor</string>
 </resources>

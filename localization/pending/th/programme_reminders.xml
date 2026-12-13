@@ -29,4 +29,6 @@
     <string name="schedule_failed">ไม่ได้บันทึกกำหนดเวลา แหล่งที่มาหรือบัญชีเปลี่ยนไป หรือพื้นที่จัดเก็บเต็ม</string>
     <string name="schedule_remind_end">เตือนเมื่อจบเซสชันเกม</string>
     <string name="schedule_session_end_title">สิ้นสุดเวลาเล่นเกมที่วางแผนไว้: %1$s</string>
+    <string name="schedule_section_then">จากนั้นจะเกิดอะไร</string>
+    <string name="schedule_section_when">เมื่อไร</string>
 </resources>

@@ -8,4 +8,6 @@
     <string name="next_up_panel_style">Rozložení</string>
     <string name="next_up_panel_style_classic">Klasické</string>
     <string name="next_up_panel_style_minimal">Minimalistické</string>
+    <string name="player_panel_section_flow">Průběh přehrávání</string>
+    <string name="player_panel_section_more">Více</string>
 </resources>

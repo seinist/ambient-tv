@@ -8,4 +8,6 @@
     <string name="next_up_panel_style">เค้าโครง</string>
     <string name="next_up_panel_style_classic">คลาสสิก</string>
     <string name="next_up_panel_style_minimal">มินิมอล</string>
+    <string name="player_panel_section_flow">ลำดับการเล่น</string>
+    <string name="player_panel_section_more">เพิ่มเติม</string>
 </resources>

@@ -49,4 +49,27 @@
     <string name="notice_signed_in_as">Συνδεδεμένος ως %1$s</string>
     <string name="notice_signed_out">Αποσυνδεθήκατε</string>
     <string name="notice_signing_in">Σύνδεση…</string>
+    <string name="notice_sleep_stopped">Ο χρονοδιακόπτης ύπνου σταμάτησε την αναπαραγωγή</string>
+    <string name="notice_source_saved">Η πηγή αρχείων αποθηκεύτηκε</string>
+    <string name="notice_stream_http_error">Η αναπαραγωγή σταμάτησε: ο διακομιστής ροής απάντησε HTTP %1$s</string>
+    <string name="notice_subfolders_failed">Δεν ήταν δυνατή η φόρτωση υποφακέλων</string>
+    <string name="notice_svp_set_to">Ανεπαρκής απόδοση – συνέχεια με %1$s.</string>
+    <string name="notice_switched_to_media3">Νέα προσπάθεια αναπαραγωγής με Media3</string>
+    <string name="notice_switched_to_vlc">Η αναπαραγωγή άλλαξε σε VLC</string>
+    <string name="notice_test_ok">Επιτυχής δοκιμή σύνδεσης</string>
+    <string name="notice_unreachable">Ο διακομιστής δεν είναι προσβάσιμος</string>
+    <string name="notice_unwatched">Σημάνθηκε ως μη προβεβλημένο</string>
+    <string name="notice_upscaler_set_lanczos">Η μεγέθυνση ορίστηκε σε Lanczos.</string>
+    <string name="notice_vpn_config_missing">Το WireGuard είναι ενεργό για αυτά τα συστήματα αλλά όχι πλήρως ρυθμισμένο (λείπει ρύθμιση ή ιδιωτικό κλειδί, π.χ. μετά από αντίγραφο χωρίς διαπιστευτήρια): εισαγάγετε ξανά τη ρύθμιση ή απενεργοποιήστε το</string>
+    <string name="notice_vpn_connected">Η σύνδεση VPN δημιουργήθηκε</string>
+    <string name="notice_vpn_connecting">Δημιουργία σύνδεσης VPN…</string>
+    <string name="notice_vpn_failed">Η σύνδεση VPN διακόπηκε ή δεν είναι διαθέσιμη</string>
+    <string name="notice_vpn_stopped">Το VPN αποσυνδέθηκε</string>
+    <string name="notice_vulkan_unavailable">Η εικόνα συνεχίζει στην τυπική έξοδο.</string>
+    <string name="notice_wake_failed">Ο διακομιστής δεν απάντησε στο αίτημα αφύπνισης</string>
+    <string name="notice_wake_not_sent">Δεν στάλθηκε πακέτο αφύπνισης – το δίκτυο δεν είναι διαθέσιμο αυτή τη στιγμή για την εφαρμογή</string>
+    <string name="notice_wake_remaining">Απομένουν το πολύ περίπου %1$d δ</string>
+    <string name="notice_waking">Αφύπνιση διακομιστή με Wake-on-LAN…</string>
+    <string name="notice_watched">Σημάνθηκε ως προβεβλημένο</string>
+    <string name="notice_watched_not_saved">Δεν σημάνθηκε ως προβεβλημένο στον διακομιστή</string>
 </resources>

@@ -29,4 +29,6 @@
     <string name="schedule_failed">Az ütemezés nem lett mentve. A forrás vagy a fiók megváltozott, vagy a tárhely megtelt.</string>
     <string name="schedule_remind_end">Emlékeztetés a játékmenet végén</string>
     <string name="schedule_session_end_title">A tervezett játékidő lejárt: %1$s</string>
+    <string name="schedule_section_then">Mi történik ezután</string>
+    <string name="schedule_section_when">Mikor</string>
 </resources>

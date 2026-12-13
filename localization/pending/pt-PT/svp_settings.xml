@@ -7,4 +7,9 @@
     <string name="mpv_smoothing_mitchell_hint">Como o Smoothmotion, com o filtro temporal Mitchell do mpv: transições mais suaves, um pouco mais de trabalho de GPU, movimento ligeiramente mais desfocado.</string>
     <string name="mpv_smoothing_off_hint">As imagens originais são reproduzidas sem alterações.</string>
     <string name="mpv_smoothing_on_hint">O mpv mistura imagens vizinhas à taxa do ecrã: mais leve que o SVP e sem artefactos, mas com movimento mais suave. Com SVP só intervém enquanto o SVP não interpola, e apenas com o alvo à taxa do ecrã. Não com áudio bitstream (passthrough) nem TV em direto.</string>
+    <string name="player_preparation_capture">A medir fotogramas</string>
+    <string name="player_preparation_copy">A preparar ficheiro</string>
+    <string name="player_preparation_scan">A detetar cenas</string>
+    <string name="player_preparation_skip_hint">Prime Reproduzir para ver sem a análise</string>
+    <string name="player_preparation_title">Análise HDR10+</string>
 </resources>

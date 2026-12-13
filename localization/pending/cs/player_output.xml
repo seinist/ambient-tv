@@ -1,4 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="image_mpv_hdr_passthrough">U HDR platí doostření, deband a některé škálovače.</string>
+    <string name="player_output_hdr_direct">HDR jde přímo do televize. Filtry jsou vypnuté.</string>
+    <string name="player_output_hdr_gpu_active">Zpracování obrazu HDR je aktivní. Zkontrolujte režim HDR televize.</string>
+    <string name="player_output_hdr_gpu_checking">Televize zatím nepřepnula na HDR.</string>
+    <string name="player_output_hdr_gpu_display_not_switched">HDR se vydává bez zpracování obrazu na GPU.</string>
+    <string name="player_output_hdr_gpu_display_switched">HDR přes GPU je aktivní.</string>
+    <string name="player_output_hdr_gpu_display_waiting">Televize zatím nepřepnula na HDR.</string>
+    <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision jde vždy přímo do televize.</string>
+    <string name="player_output_hdr_gpu_no_effects">Bez odpovídajících filtrů jde HDR přímo do televize.</string>
+    <string name="player_output_hdr_gpu_not_confirmed">HDR se vydává bez zpracování obrazu na GPU.</string>
+    <string name="player_output_hdr_gpu_not_hdr10">Toto video není HDR10 a přehrává se normálně.</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">HDR se vydává bez zpracování obrazu na GPU.</string>
+    <string name="player_output_hdr_gpu_output_direct">Zvolen přímý výstup HDR.</string>
+    <string name="player_output_hdr_gpu_overload">HDR se vydává bez zpracování obrazu na GPU.</string>
+    <string name="player_output_hdr_gpu_reduced">V úsporném režimu jde HDR přímo do televize.</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">HDR se vydává bez zpracování obrazu na GPU.</string>
+    <string name="player_output_hdr_gpu_swapchain">HDR se vydává bez zpracování obrazu na GPU.</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">HDR se vydává bez zpracování obrazu na GPU.</string>
+    <string name="player_output_restart">Přepnutí krátce restartuje video.</string>
+    <string name="player_output_restart_live">Přepnutí krátce restartuje kanál.</string>
 </resources>

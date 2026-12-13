@@ -49,4 +49,27 @@
     <string name="notice_signed_in_as">Bejelentkezve: %1$s</string>
     <string name="notice_signed_out">Kijelentkezve</string>
     <string name="notice_signing_in">Bejelentkezés…</string>
+    <string name="notice_sleep_stopped">Az elalvási időzítő leállította a lejátszást</string>
+    <string name="notice_source_saved">Fájlforrás mentve</string>
+    <string name="notice_stream_http_error">Lejátszás leállt: a streamszerver HTTP %1$s választ adott</string>
+    <string name="notice_subfolders_failed">Az almappákat nem sikerült betölteni</string>
+    <string name="notice_svp_set_to">Nincs elég teljesítmény – folytatás ezzel: %1$s.</string>
+    <string name="notice_switched_to_media3">Lejátszás újrapróbálása Media3-mal</string>
+    <string name="notice_switched_to_vlc">A lejátszás VLC-re váltott</string>
+    <string name="notice_test_ok">Kapcsolatteszt sikeres</string>
+    <string name="notice_unreachable">A szerver nem érhető el</string>
+    <string name="notice_unwatched">Nem látottnak jelölve</string>
+    <string name="notice_upscaler_set_lanczos">A nagyítás Lanczosra állítva.</string>
+    <string name="notice_vpn_config_missing">A WireGuard be van kapcsolva ezekhez a rendszerekhez, de nincs teljesen beállítva (hiányzik a konfiguráció vagy a privát kulcs, pl. hitelesítő adatok nélküli mentés után): importáld újra a konfigurációt, vagy kapcsold ki</string>
+    <string name="notice_vpn_connected">VPN-kapcsolat létrejött</string>
+    <string name="notice_vpn_connecting">VPN-kapcsolat létrehozása…</string>
+    <string name="notice_vpn_failed">A VPN-kapcsolat megszakadt vagy nem érhető el</string>
+    <string name="notice_vpn_stopped">VPN leválasztva</string>
+    <string name="notice_vulkan_unavailable">A kép a normál kimeneten folytatódik.</string>
+    <string name="notice_wake_failed">A szerver nem válaszolt az ébresztési kérésre</string>
+    <string name="notice_wake_not_sent">Az ébresztőcsomagot nem sikerült elküldeni – a hálózat jelenleg nem érhető el az alkalmazásnak</string>
+    <string name="notice_wake_remaining">Legfeljebb kb. %1$d mp van hátra</string>
+    <string name="notice_waking">Szerver ébresztése Wake-on-LAN-nal…</string>
+    <string name="notice_watched">Látottnak jelölve</string>
+    <string name="notice_watched_not_saved">Nem sikerült látottnak jelölni a szerveren</string>
 </resources>

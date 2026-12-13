@@ -3,4 +3,25 @@
     <string name="audio_output_auto_hint">Χρησιμοποιεί απευθείας διέλευση όταν την υποστηρίζει η συσκευή ήχου.</string>
     <string name="audio_output_force_hint">Ζητά απευθείας διέλευση ακόμη και χωρίς αναφερόμενη υποστήριξη μορφής.</string>
     <string name="audio_output_pcm_hint">Η εφαρμογή αποκωδικοποιεί τον ήχο πριν την έξοδο.</string>
+    <string name="pq_test_failed">Η εικόνα δοκιμής δεν εμφανίζεται.</string>
+    <string name="pq_test_instructions">Πατήστε OK για αλλαγή προβολής και Πίσω για έξοδο. Αλλάξτε ευκρίνεια, μείωση θορύβου και εξομάλυνση κίνησης στην τηλεόραση και συγκρίνετε τις δύο προβολές. Οι λωρίδες πάνω δείχνουν κίνηση, οι λεπτές γραμμές στη μέση ευκρίνεια και ο κόκκος κάτω θόρυβο.</string>
+    <string name="pq_test_mode_graphics">Προβολή: προετοιμασμένη από την εφαρμογή</string>
+    <string name="pq_test_mode_video">Προβολή: κανονικό βίντεο</string>
+    <string name="pq_test_open">Δοκιμή ρυθμίσεων εικόνας τηλεόρασης</string>
+    <string name="pq_test_open_hint">Εμφανίζει κινούμενη εικόνα δοκιμής. Χρησιμοποιήστε την για να ελέγξετε αν η ευκρίνεια, η μείωση θορύβου και η εξομάλυνση κίνησης της τηλεόρασης ισχύουν και για εικόνες που προετοιμάζει η εφαρμογή.</string>
+    <string name="pq_test_video_unsupported">Αυτή η συσκευή δεν υποστηρίζει την προβολή «κανονικό βίντεο». Πατήστε OK για την άλλη προβολή.</string>
+    <string name="renderer_mpv_output_auto_hint">Επιλέγει έξοδο βίντεο ανάλογα με αποκωδικοποιητή, συσκευή και επεξεργασία εικόνας.</string>
+    <string name="renderer_output_android_hint">Χρησιμοποιεί έξοδο βίντεο Android, με OpenGL ES όταν χρειάζεται.</string>
+    <string name="renderer_output_direct_hint">Προτιμά την άμεση επιφάνεια βίντεο Android.</string>
+    <string name="renderer_output_opengl_hint">Προτιμά OpenGL για έξοδο βίντεο και υποστηριζόμενα φίλτρα εικόνας.</string>
+    <string name="renderer_output_vulkan_hint">Προτιμά Vulkan για έξοδο βίντεο και υποστηριζόμενα φίλτρα εικόνας.</string>
+    <string name="renderer_render_resolution_auto_hint">Επιλέγει ανάλυση ανάλογα με τη συσκευή και την επεξεργασία εικόνας.</string>
+    <string name="renderer_render_resolution_auto_vulkan_hint">Το Vulkan χρησιμοποιεί την ανάλυση οθόνης. Με άλλες εξόδους GPU, η ανάλυση εξαρτάται από τη συσκευή και την επεξεργασία εικόνας.</string>
+    <string name="renderer_render_resolution_panel_hint">Φίλτρα εικόνας και κλιμάκωση στην ανάλυση οθόνης.</string>
+    <string name="renderer_render_resolution_ui_hint">Φίλτρα εικόνας και κλιμάκωση στην ανάλυση της διεπαφής της εφαρμογής.</string>
+    <string name="renderer_render_resolution_video_hint">Η εφαρμογή επεξεργάζεται την εικόνα στην ανάλυση του βίντεο και η τηλεόραση τη μεγεθύνει στην οθόνη. Εξοικονομεί αισθητά απόδοση. Οι υπότιτλοι φαίνονται ελαφρώς λιγότερο ευκρινείς. Μόνο με την αναπαραγωγή MPV.</string>
+    <string name="renderer_sdr_curve_auto_hint">Επιλέγει Γάμμα 2.2 όταν ανιχνεύεται έξοδος HDR· αλλιώς BT.1886.</string>
+    <string name="renderer_sdr_curve_bt1886_hint">Χρησιμοποιεί σταθερή καμπύλη BT.1886 για έξοδο SDR, ανεξάρτητα από τη λειτουργία οθόνης.</string>
+    <string name="renderer_sdr_curve_gamma22_hint">Χρησιμοποιεί σταθερή καμπύλη Γάμμα 2.2 για έξοδο SDR, ανεξάρτητα από τη λειτουργία οθόνης.</string>
+    <string name="renderer_vlc_output_auto_hint">Χρησιμοποιεί έξοδο Android ή Vulkan όταν το απαιτεί η επεξεργασία εικόνας και υποστηρίζεται.</string>
 </resources>

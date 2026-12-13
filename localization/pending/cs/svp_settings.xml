@@ -7,4 +7,9 @@
     <string name="mpv_smoothing_mitchell_hint">Jako Smoothmotion, s časovým filtrem Mitchell z mpv: plynulejší přechody, o něco víc práce GPU, mírně rozmazanější pohyb.</string>
     <string name="mpv_smoothing_off_hint">Původní snímky se přehrávají beze změny.</string>
     <string name="mpv_smoothing_on_hint">mpv prolíná sousední snímky na frekvenci displeje: lehčí než SVP a bez artefaktů, ale měkčí pohyb. Se SVP zasáhne jen tehdy, když SVP neinterpoluje, a jen s cílem frekvence displeje. Ne s bitstreamovým zvukem (passthrough) ani s živou TV.</string>
+    <string name="player_preparation_capture">Měření snímků</string>
+    <string name="player_preparation_copy">Příprava souboru</string>
+    <string name="player_preparation_scan">Rozpoznávání scén</string>
+    <string name="player_preparation_skip_hint">Stiskněte Přehrát pro sledování bez analýzy</string>
+    <string name="player_preparation_title">Analýza HDR10+</string>
 </resources>

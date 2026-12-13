@@ -27,4 +27,18 @@
     <string name="game_controls_port_off">Nincs hozzárendelve</string>
     <string name="game_controls_port_player">%1$d. játékos</string>
     <string name="game_controls_rewind">Visszatekerés (nyomva tartva)</string>
+    <string name="retro_button_a">A (jobb)</string>
+    <string name="retro_button_b">B (alsó)</string>
+    <string name="retro_button_down">D-pad le</string>
+    <string name="retro_button_l3">L3 (bal kar lenyomása)</string>
+    <string name="retro_button_left">D-pad balra</string>
+    <string name="retro_button_r3">R3 (jobb kar lenyomása)</string>
+    <string name="retro_button_right">D-pad jobbra</string>
+    <string name="retro_button_up">D-pad fel</string>
+    <string name="retro_button_x">X (felső)</string>
+    <string name="retro_button_y">Y (bal)</string>
+    <string name="retro_kind_companion">Telefonos kontroller</string>
+    <string name="retro_kind_gamepad">Kontroller</string>
+    <string name="retro_kind_keyboard">Billentyűzet</string>
+    <string name="retro_kind_remote">Távirányító</string>
 </resources>

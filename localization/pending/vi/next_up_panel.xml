@@ -8,4 +8,6 @@
     <string name="next_up_panel_style">Bố cục</string>
     <string name="next_up_panel_style_classic">Cổ điển</string>
     <string name="next_up_panel_style_minimal">Tối giản</string>
+    <string name="player_panel_section_flow">Luồng phát</string>
+    <string name="player_panel_section_more">Thêm</string>
 </resources>

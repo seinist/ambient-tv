@@ -7,4 +7,9 @@
     <string name="mpv_smoothing_mitchell_hint">Ca Smoothmotion, cu filtrul temporal Mitchell din mpv: tranziții mai fine, puțin mai multă muncă GPU, mișcare ușor mai estompată.</string>
     <string name="mpv_smoothing_off_hint">Imaginile originale sunt redate neschimbate.</string>
     <string name="mpv_smoothing_on_hint">mpv amestecă imaginile vecine la rata ecranului: mai ușor decât SVP și fără artefacte, dar cu mișcare mai moale. Cu SVP intervine doar cât SVP nu interpolează și doar cu ținta ratei ecranului. Nu cu audio bitstream (passthrough) sau TV în direct.</string>
+    <string name="player_preparation_capture">Se măsoară cadrele</string>
+    <string name="player_preparation_copy">Se pregătește fișierul</string>
+    <string name="player_preparation_scan">Se detectează scenele</string>
+    <string name="player_preparation_skip_hint">Apasă Redă pentru a viziona fără analiză</string>
+    <string name="player_preparation_title">Analiză HDR10+</string>
 </resources>

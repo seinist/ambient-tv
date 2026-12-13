@@ -29,4 +29,6 @@
     <string name="schedule_failed">Chưa lưu lịch. Nguồn hoặc tài khoản đã thay đổi, hoặc bộ nhớ đã đầy.</string>
     <string name="schedule_remind_end">Nhắc khi kết thúc phiên chơi</string>
     <string name="schedule_session_end_title">Đã hết thời gian chơi dự kiến: %1$s</string>
+    <string name="schedule_section_then">Điều gì xảy ra sau đó</string>
+    <string name="schedule_section_when">Khi nào</string>
 </resources>

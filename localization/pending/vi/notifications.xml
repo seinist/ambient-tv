@@ -49,4 +49,27 @@
     <string name="notice_signed_in_as">Đã đăng nhập: %1$s</string>
     <string name="notice_signed_out">Đã đăng xuất</string>
     <string name="notice_signing_in">Đang đăng nhập…</string>
+    <string name="notice_sleep_stopped">Hẹn giờ ngủ đã dừng phát</string>
+    <string name="notice_source_saved">Đã lưu nguồn tệp</string>
+    <string name="notice_stream_http_error">Đã dừng phát: máy chủ stream trả về HTTP %1$s</string>
+    <string name="notice_subfolders_failed">Không thể tải thư mục con</string>
+    <string name="notice_svp_set_to">Không đủ hiệu năng – tiếp tục với %1$s.</string>
+    <string name="notice_switched_to_media3">Thử phát lại bằng Media3</string>
+    <string name="notice_switched_to_vlc">Đã chuyển phát sang VLC</string>
+    <string name="notice_test_ok">Kiểm tra kết nối thành công</string>
+    <string name="notice_unreachable">Không kết nối được máy chủ</string>
+    <string name="notice_unwatched">Đã đánh dấu chưa xem</string>
+    <string name="notice_upscaler_set_lanczos">Đã đặt phóng to thành Lanczos.</string>
+    <string name="notice_vpn_config_missing">WireGuard đang bật cho các hệ thống này nhưng chưa thiết lập đầy đủ (thiếu cấu hình hoặc khóa riêng, ví dụ sau bản sao lưu không kèm thông tin đăng nhập): hãy nhập lại cấu hình hoặc tắt nó</string>
+    <string name="notice_vpn_connected">Đã thiết lập kết nối VPN</string>
+    <string name="notice_vpn_connecting">Đang thiết lập kết nối VPN…</string>
+    <string name="notice_vpn_failed">Kết nối VPN bị ngắt hoặc không khả dụng</string>
+    <string name="notice_vpn_stopped">Đã ngắt VPN</string>
+    <string name="notice_vulkan_unavailable">Hình ảnh tiếp tục trên đầu ra tiêu chuẩn.</string>
+    <string name="notice_wake_failed">Máy chủ không phản hồi yêu cầu đánh thức</string>
+    <string name="notice_wake_not_sent">Không thể gửi gói đánh thức – ứng dụng hiện không dùng được mạng</string>
+    <string name="notice_wake_remaining">Còn tối đa khoảng %1$d giây</string>
+    <string name="notice_waking">Đang đánh thức máy chủ bằng Wake-on-LAN…</string>
+    <string name="notice_watched">Đã đánh dấu đã xem</string>
+    <string name="notice_watched_not_saved">Không thể đánh dấu đã xem trên máy chủ</string>
 </resources>

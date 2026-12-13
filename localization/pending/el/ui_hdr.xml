@@ -4,4 +4,18 @@
     <string name="hdr_conversion_experiment_bypass">Παράκαμψη για αυτή την αναπαραγωγή</string>
     <string name="hdr_conversion_experiment_failed">Η παράκαμψη της μετατροπής HDR συστήματος απέτυχε. Δείτε τα διαγνωστικά HDR.</string>
     <string name="hdr_conversion_experiment_hint">Αίτημα HDR για την τρέχουσα αναπαραγωγή. Η αρχική ρύθμιση επανέρχεται όταν κλείσει η αναπαραγωγή.</string>
+    <string name="sdr_hdr_reason_android">Το SDR σε HDR απαιτεί Android 14 ή νεότερο.</string>
+    <string name="sdr_hdr_reason_auto">Το SDR σε HDR απαιτεί αυτόματη λειτουργία επιφάνειας HDR.</string>
+    <string name="sdr_hdr_reason_brightness">SDR σε HDR: οι πληροφορίες φωτεινότητας οθόνης λείπουν ή είναι ανεπαρκείς.</string>
+    <string name="sdr_hdr_reason_budget">SDR σε HDR: το OpenGL υποστηρίζει εδώ έως 1080p στα 60 fps.</string>
+    <string name="sdr_hdr_reason_display">SDR σε HDR: η υποστήριξη HDR10 δεν έχει επιβεβαιωθεί για την τρέχουσα λειτουργία οθόνης.</string>
+    <string name="sdr_hdr_reason_filters">SDR σε HDR: η ενεργή επεξεργασία ή τα χρωματικά προφίλ δεν είναι συμβατά με τη μετατροπή.</string>
+    <string name="sdr_hdr_reason_output">SDR σε HDR: το MPV απαιτεί Vulkan· το VLC απαιτεί έξοδο Android/OpenGL.</string>
+    <string name="sdr_hdr_reason_path">SDR σε HDR: μη διαθέσιμο για αυτή την πηγή ή έξοδο, ή απενεργοποιημένο μετά από σφάλμα.</string>
+    <string name="sdr_hdr_reason_reduced">Το SDR σε HDR δεν είναι διαθέσιμο όσο είναι ενεργά τα μειωμένα εφέ βίντεο.</string>
+    <string name="sdr_hdr_reason_source">SDR σε HDR: η είσοδος είναι HDR ή δεν επιβεβαιώθηκε ως συμβατό SDR.</string>
+    <string name="sdr_hdr_reason_swapchain">SDR σε HDR: η έξοδος Vulkan δεν υποστηρίζει HDR10.</string>
+    <string name="sdr_hdr_reason_waiting">SDR σε HDR: αναμονή για συνδεδεμένη έξοδο βίντεο και αναγνωρισμένη πηγή.</string>
+    <string name="sdr_hdr_reason_wide_color">SDR σε HDR: η οθόνη δεν αναφέρει ευρεία χρωματική γκάμα.</string>
+    <string name="sdr_to_hdr_restore_failed">Η αναπαραγωγή βίντεο σταμάτησε επειδή η αρχική έξοδος χρώματος δεν αποκαταστάθηκε.</string>
 </resources>

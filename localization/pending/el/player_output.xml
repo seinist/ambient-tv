@@ -1,4 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="image_mpv_hdr_passthrough">Με HDR εφαρμόζονται όξυνση, deband και ορισμένοι κλιμακωτές.</string>
+    <string name="player_output_hdr_direct">Το HDR πηγαίνει απευθείας στην τηλεόραση. Τα φίλτρα είναι ανενεργά.</string>
+    <string name="player_output_hdr_gpu_active">Η επεξεργασία εικόνας HDR είναι ενεργή. Ελέγξτε τη λειτουργία HDR της τηλεόρασης.</string>
+    <string name="player_output_hdr_gpu_checking">Η τηλεόραση δεν έχει μεταβεί ακόμη σε HDR.</string>
+    <string name="player_output_hdr_gpu_display_not_switched">Το HDR βγαίνει χωρίς επεξεργασία εικόνας GPU.</string>
+    <string name="player_output_hdr_gpu_display_switched">Το HDR μέσω GPU είναι ενεργό.</string>
+    <string name="player_output_hdr_gpu_display_waiting">Η τηλεόραση δεν έχει μεταβεί ακόμη σε HDR.</string>
+    <string name="player_output_hdr_gpu_dolby_vision">Το Dolby Vision πηγαίνει πάντα απευθείας στην τηλεόραση.</string>
+    <string name="player_output_hdr_gpu_no_effects">Χωρίς κατάλληλα φίλτρα, το HDR πηγαίνει απευθείας στην τηλεόραση.</string>
+    <string name="player_output_hdr_gpu_not_confirmed">Το HDR βγαίνει χωρίς επεξεργασία εικόνας GPU.</string>
+    <string name="player_output_hdr_gpu_not_hdr10">Αυτό το βίντεο δεν είναι HDR10 και αναπαράγεται κανονικά.</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">Το HDR βγαίνει χωρίς επεξεργασία εικόνας GPU.</string>
+    <string name="player_output_hdr_gpu_output_direct">Επιλέχθηκε άμεση έξοδος HDR.</string>
+    <string name="player_output_hdr_gpu_overload">Το HDR βγαίνει χωρίς επεξεργασία εικόνας GPU.</string>
+    <string name="player_output_hdr_gpu_reduced">Σε λειτουργία χαμηλής κατανάλωσης, το HDR πηγαίνει απευθείας στην τηλεόραση.</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">Το HDR βγαίνει χωρίς επεξεργασία εικόνας GPU.</string>
+    <string name="player_output_hdr_gpu_swapchain">Το HDR βγαίνει χωρίς επεξεργασία εικόνας GPU.</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">Το HDR βγαίνει χωρίς επεξεργασία εικόνας GPU.</string>
+    <string name="player_output_restart">Η εναλλαγή επανεκκινεί σύντομα το βίντεο.</string>
+    <string name="player_output_restart_live">Η εναλλαγή επανεκκινεί σύντομα το κανάλι.</string>
 </resources>

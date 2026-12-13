@@ -49,4 +49,27 @@
     <string name="notice_signed_in_as">ลงชื่อเข้าใช้เป็น %1$s</string>
     <string name="notice_signed_out">ออกจากระบบแล้ว</string>
     <string name="notice_signing_in">กำลังลงชื่อเข้าใช้…</string>
+    <string name="notice_sleep_stopped">ตัวตั้งเวลาปิดหยุดการเล่นแล้ว</string>
+    <string name="notice_source_saved">บันทึกแหล่งไฟล์แล้ว</string>
+    <string name="notice_stream_http_error">การเล่นหยุดแล้ว: เซิร์ฟเวอร์สตรีมตอบ HTTP %1$s</string>
+    <string name="notice_subfolders_failed">โหลดโฟลเดอร์ย่อยไม่ได้</string>
+    <string name="notice_svp_set_to">ประสิทธิภาพไม่พอ – ใช้ %1$s ต่อ</string>
+    <string name="notice_switched_to_media3">ลองเล่นอีกครั้งด้วย Media3</string>
+    <string name="notice_switched_to_vlc">เปลี่ยนการเล่นเป็น VLC แล้ว</string>
+    <string name="notice_test_ok">ทดสอบการเชื่อมต่อสำเร็จ</string>
+    <string name="notice_unreachable">เข้าถึงเซิร์ฟเวอร์ไม่ได้</string>
+    <string name="notice_unwatched">ทำเครื่องหมายว่ายังไม่ดูแล้ว</string>
+    <string name="notice_upscaler_set_lanczos">ตั้งการขยายภาพเป็น Lanczos แล้ว</string>
+    <string name="notice_vpn_config_missing">WireGuard เปิดอยู่สำหรับระบบเหล่านี้แต่ตั้งค่าไม่ครบ (ไม่มีการกำหนดค่าหรือคีย์ส่วนตัว เช่น หลังสำรองข้อมูลโดยไม่มีข้อมูลรับรอง) นำเข้าการกำหนดค่าอีกครั้งหรือปิด</string>
+    <string name="notice_vpn_connected">เชื่อมต่อ VPN แล้ว</string>
+    <string name="notice_vpn_connecting">กำลังเชื่อมต่อ VPN…</string>
+    <string name="notice_vpn_failed">การเชื่อมต่อ VPN ขาดหรือใช้ไม่ได้</string>
+    <string name="notice_vpn_stopped">ตัดการเชื่อมต่อ VPN แล้ว</string>
+    <string name="notice_vulkan_unavailable">ภาพดำเนินต่อบนเอาต์พุตมาตรฐาน</string>
+    <string name="notice_wake_failed">เซิร์ฟเวอร์ไม่ตอบสนองต่อคำขอปลุก</string>
+    <string name="notice_wake_not_sent">ส่งแพ็กเก็ตปลุกไม่ได้ – ตอนนี้แอปใช้เครือข่ายไม่ได้</string>
+    <string name="notice_wake_remaining">เหลือไม่เกินประมาณ %1$d วินาที</string>
+    <string name="notice_waking">กำลังปลุกเซิร์ฟเวอร์ด้วย Wake-on-LAN…</string>
+    <string name="notice_watched">ทำเครื่องหมายว่าดูแล้ว</string>
+    <string name="notice_watched_not_saved">ทำเครื่องหมายว่าดูแล้วบนเซิร์ฟเวอร์ไม่ได้</string>
 </resources>

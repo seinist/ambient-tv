@@ -4,4 +4,18 @@
     <string name="hdr_conversion_experiment_bypass">ข้ามสำหรับการเล่นครั้งนี้</string>
     <string name="hdr_conversion_experiment_failed">การแทนที่การแปลง HDR ของระบบล้มเหลว ดูการวินิจฉัย HDR</string>
     <string name="hdr_conversion_experiment_hint">ขอ HDR สำหรับการเล่นปัจจุบัน การตั้งค่าเดิมจะกลับมาเมื่อปิดการเล่น</string>
+    <string name="sdr_hdr_reason_android">SDR เป็น HDR ต้องใช้ Android 14 ขึ้นไป</string>
+    <string name="sdr_hdr_reason_auto">SDR เป็น HDR ต้องใช้โหมด surface HDR อัตโนมัติ</string>
+    <string name="sdr_hdr_reason_brightness">SDR เป็น HDR: ไม่มีข้อมูลความสว่างหน้าจอหรือไม่เพียงพอ</string>
+    <string name="sdr_hdr_reason_budget">SDR เป็น HDR: ที่นี่ OpenGL รองรับสูงสุด 1080p ที่ 60 fps</string>
+    <string name="sdr_hdr_reason_display">SDR เป็น HDR: ยังไม่ยืนยันการรองรับ HDR10 สำหรับโหมดจอปัจจุบัน</string>
+    <string name="sdr_hdr_reason_filters">SDR เป็น HDR: การประมวลผลที่ทำงานอยู่หรือโปรไฟล์สีไม่เข้ากันกับการแปลง</string>
+    <string name="sdr_hdr_reason_output">SDR เป็น HDR: MPV ต้องใช้ Vulkan ส่วน VLC ต้องใช้เอาต์พุต Android/OpenGL</string>
+    <string name="sdr_hdr_reason_path">SDR เป็น HDR: ใช้ไม่ได้กับต้นทางหรือเอาต์พุตนี้ หรือถูกปิดหลังเกิดข้อผิดพลาด</string>
+    <string name="sdr_hdr_reason_reduced">SDR เป็น HDR ใช้ไม่ได้ขณะเปิดลดเอฟเฟกต์วิดีโอ</string>
+    <string name="sdr_hdr_reason_source">SDR เป็น HDR: อินพุตเป็น HDR หรือยังไม่ยืนยันว่าเป็น SDR ที่เข้ากันได้</string>
+    <string name="sdr_hdr_reason_swapchain">SDR เป็น HDR: เอาต์พุต Vulkan ไม่รองรับ HDR10</string>
+    <string name="sdr_hdr_reason_waiting">SDR เป็น HDR: กำลังรอเอาต์พุตวิดีโอที่เชื่อมต่อและต้นทางที่ระบุได้</string>
+    <string name="sdr_hdr_reason_wide_color">SDR เป็น HDR: จอไม่รายงานขอบเขตสีกว้าง</string>
+    <string name="sdr_to_hdr_restore_failed">การเล่นวิดีโอหยุดเพราะกู้คืนเอาต์พุตสีเดิมไม่ได้</string>
 </resources>

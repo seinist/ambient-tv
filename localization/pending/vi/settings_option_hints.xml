@@ -3,4 +3,25 @@
     <string name="audio_output_auto_hint">Dùng chuyển thẳng khi thiết bị âm thanh hỗ trợ.</string>
     <string name="audio_output_force_hint">Yêu cầu chuyển thẳng dù không báo hỗ trợ định dạng.</string>
     <string name="audio_output_pcm_hint">Ứng dụng giải mã âm thanh trước khi xuất.</string>
+    <string name="pq_test_failed">Không thể hiện hình thử.</string>
+    <string name="pq_test_instructions">Nhấn OK để đổi chế độ xem và Quay lại để thoát. Đổi độ nét, giảm nhiễu và làm mượt chuyển động trên TV rồi so sánh hai chế độ. Sọc ở trên cho thấy chuyển động, nét mảnh ở giữa cho thấy độ nét và hạt ở dưới cho thấy nhiễu.</string>
+    <string name="pq_test_mode_graphics">Chế độ xem: do ứng dụng chuẩn bị</string>
+    <string name="pq_test_mode_video">Chế độ xem: video thường</string>
+    <string name="pq_test_open">Kiểm tra cài đặt hình ảnh TV</string>
+    <string name="pq_test_open_hint">Hiện hình thử chuyển động. Dùng để kiểm tra độ nét, giảm nhiễu và làm mượt chuyển động của TV có áp dụng cho hình do ứng dụng chuẩn bị không.</string>
+    <string name="pq_test_video_unsupported">Thiết bị không hỗ trợ chế độ “video thường”. Nhấn OK để chuyển sang chế độ còn lại.</string>
+    <string name="renderer_mpv_output_auto_hint">Chọn đầu ra video phù hợp với bộ giải mã, thiết bị và xử lý hình ảnh.</string>
+    <string name="renderer_output_android_hint">Dùng đầu ra video Android, kèm OpenGL ES khi cần.</string>
+    <string name="renderer_output_direct_hint">Ưu tiên surface video Android trực tiếp.</string>
+    <string name="renderer_output_opengl_hint">Ưu tiên OpenGL cho đầu ra video và bộ lọc hình ảnh hỗ trợ.</string>
+    <string name="renderer_output_vulkan_hint">Ưu tiên Vulkan cho đầu ra video và bộ lọc hình ảnh hỗ trợ.</string>
+    <string name="renderer_render_resolution_auto_hint">Chọn độ phân giải phù hợp với thiết bị và xử lý hình ảnh.</string>
+    <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan dùng độ phân giải màn hình. Với đầu ra GPU khác, độ phân giải tùy thiết bị và xử lý hình ảnh.</string>
+    <string name="renderer_render_resolution_panel_hint">Bộ lọc hình ảnh và phóng ở độ phân giải màn hình.</string>
+    <string name="renderer_render_resolution_ui_hint">Bộ lọc hình ảnh và phóng ở độ phân giải giao diện ứng dụng.</string>
+    <string name="renderer_render_resolution_video_hint">Ứng dụng xử lý hình ở độ phân giải video và TV phóng to vừa màn hình. Tiết kiệm đáng kể hiệu năng thiết bị. Phụ đề hơi kém nét. Chỉ có với trình phát MPV.</string>
+    <string name="renderer_sdr_curve_auto_hint">Chọn Gamma 2.2 khi phát hiện đầu ra HDR; nếu không thì BT.1886.</string>
+    <string name="renderer_sdr_curve_bt1886_hint">Dùng đường cong BT.1886 cố định cho đầu ra SDR, bất kể chế độ màn hình.</string>
+    <string name="renderer_sdr_curve_gamma22_hint">Dùng đường cong Gamma 2.2 cố định cho đầu ra SDR, bất kể chế độ màn hình.</string>
+    <string name="renderer_vlc_output_auto_hint">Dùng đầu ra Android, hoặc Vulkan khi xử lý hình cần và có hỗ trợ.</string>
 </resources>

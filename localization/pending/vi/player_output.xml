@@ -1,4 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="image_mpv_hdr_passthrough">Với HDR, áp dụng làm nét, deband và một số scaler.</string>
+    <string name="player_output_hdr_direct">HDR đi thẳng đến TV. Bộ lọc tắt.</string>
+    <string name="player_output_hdr_gpu_active">Xử lý hình ảnh HDR đang bật. Kiểm tra chế độ HDR của TV.</string>
+    <string name="player_output_hdr_gpu_checking">TV chưa chuyển sang HDR.</string>
+    <string name="player_output_hdr_gpu_display_not_switched">HDR được xuất mà không xử lý hình trên GPU.</string>
+    <string name="player_output_hdr_gpu_display_switched">HDR qua GPU đang bật.</string>
+    <string name="player_output_hdr_gpu_display_waiting">TV chưa chuyển sang HDR.</string>
+    <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision luôn đi thẳng đến TV.</string>
+    <string name="player_output_hdr_gpu_no_effects">Không có bộ lọc phù hợp, HDR đi thẳng đến TV.</string>
+    <string name="player_output_hdr_gpu_not_confirmed">HDR được xuất mà không xử lý hình trên GPU.</string>
+    <string name="player_output_hdr_gpu_not_hdr10">Video này không phải HDR10 và phát bình thường.</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">HDR được xuất mà không xử lý hình trên GPU.</string>
+    <string name="player_output_hdr_gpu_output_direct">Đã chọn xuất HDR trực tiếp.</string>
+    <string name="player_output_hdr_gpu_overload">HDR được xuất mà không xử lý hình trên GPU.</string>
+    <string name="player_output_hdr_gpu_reduced">Ở chế độ tiết kiệm, HDR đi thẳng đến TV.</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">HDR được xuất mà không xử lý hình trên GPU.</string>
+    <string name="player_output_hdr_gpu_swapchain">HDR được xuất mà không xử lý hình trên GPU.</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">HDR được xuất mà không xử lý hình trên GPU.</string>
+    <string name="player_output_restart">Chuyển đổi sẽ khởi động lại video thoáng chốc.</string>
+    <string name="player_output_restart_live">Chuyển đổi sẽ khởi động lại kênh thoáng chốc.</string>
 </resources>

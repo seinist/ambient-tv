@@ -27,4 +27,18 @@
     <string name="game_controls_port_off">Não atribuído</string>
     <string name="game_controls_port_player">Jogador %1$d</string>
     <string name="game_controls_rewind">Recuar (manter)</string>
+    <string name="retro_button_a">A (direita)</string>
+    <string name="retro_button_b">B (baixo)</string>
+    <string name="retro_button_down">D-pad baixo</string>
+    <string name="retro_button_l3">L3 (premir analógico esquerdo)</string>
+    <string name="retro_button_left">D-pad esquerda</string>
+    <string name="retro_button_r3">R3 (premir analógico direito)</string>
+    <string name="retro_button_right">D-pad direita</string>
+    <string name="retro_button_up">D-pad cima</string>
+    <string name="retro_button_x">X (cima)</string>
+    <string name="retro_button_y">Y (esquerda)</string>
+    <string name="retro_kind_companion">Comando no telemóvel</string>
+    <string name="retro_kind_gamepad">Comando</string>
+    <string name="retro_kind_keyboard">Teclado</string>
+    <string name="retro_kind_remote">Comando</string>
 </resources>

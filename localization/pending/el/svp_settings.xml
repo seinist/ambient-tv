@@ -7,4 +7,9 @@
     <string name="mpv_smoothing_mitchell_hint">Όπως το Smoothmotion, με το χρονικό φίλτρο Mitchell του mpv: ομαλότερες μεταβάσεις, λίγο περισσότερη δουλειά GPU, ελαφρώς πιο θολή κίνηση.</string>
     <string name="mpv_smoothing_off_hint">Οι αρχικές εικόνες αναπαράγονται αμετάβλητες.</string>
     <string name="mpv_smoothing_on_hint">Το mpv αναμειγνύει γειτονικές εικόνες στον ρυθμό της οθόνης: ελαφρύτερο από το SVP και χωρίς τεχνουργήματα, αλλά με πιο απαλή κίνηση. Με SVP παρεμβαίνει μόνο όταν το SVP δεν κάνει παρεμβολή, και μόνο με στόχο τον ρυθμό οθόνης. Όχι με ήχο bitstream (passthrough) ή ζωντανή TV.</string>
+    <string name="player_preparation_capture">Μέτρηση καρέ</string>
+    <string name="player_preparation_copy">Προετοιμασία αρχείου</string>
+    <string name="player_preparation_scan">Εντοπισμός σκηνών</string>
+    <string name="player_preparation_skip_hint">Πατήστε Αναπαραγωγή για προβολή χωρίς ανάλυση</string>
+    <string name="player_preparation_title">Ανάλυση HDR10+</string>
 </resources>

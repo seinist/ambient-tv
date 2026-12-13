@@ -4,4 +4,18 @@
     <string name="hdr_conversion_experiment_bypass">Bỏ qua cho lần phát này</string>
     <string name="hdr_conversion_experiment_failed">Ghi đè chuyển đổi HDR hệ thống thất bại. Xem chẩn đoán HDR.</string>
     <string name="hdr_conversion_experiment_hint">Yêu cầu HDR cho lần phát hiện tại. Cài đặt gốc được khôi phục khi đóng phát.</string>
+    <string name="sdr_hdr_reason_android">SDR sang HDR cần Android 14 trở lên.</string>
+    <string name="sdr_hdr_reason_auto">SDR sang HDR cần chế độ surface HDR tự động.</string>
+    <string name="sdr_hdr_reason_brightness">SDR sang HDR: thiếu hoặc không đủ thông tin độ sáng màn hình.</string>
+    <string name="sdr_hdr_reason_budget">SDR sang HDR: OpenGL ở đây hỗ trợ tối đa 1080p 60 fps.</string>
+    <string name="sdr_hdr_reason_display">SDR sang HDR: chưa xác nhận hỗ trợ HDR10 cho chế độ màn hình hiện tại.</string>
+    <string name="sdr_hdr_reason_filters">SDR sang HDR: xử lý đang bật hoặc hồ sơ màu không tương thích với chuyển đổi.</string>
+    <string name="sdr_hdr_reason_output">SDR sang HDR: MPV cần Vulkan; VLC cần đầu ra Android/OpenGL.</string>
+    <string name="sdr_hdr_reason_path">SDR sang HDR: không khả dụng cho nguồn hoặc đầu ra này, hoặc bị tắt sau lỗi.</string>
+    <string name="sdr_hdr_reason_reduced">SDR sang HDR không khả dụng khi đang bật giảm hiệu ứng video.</string>
+    <string name="sdr_hdr_reason_source">SDR sang HDR: đầu vào là HDR hoặc chưa được xác nhận là SDR tương thích.</string>
+    <string name="sdr_hdr_reason_swapchain">SDR sang HDR: đầu ra Vulkan không hỗ trợ HDR10.</string>
+    <string name="sdr_hdr_reason_waiting">SDR sang HDR: đang chờ đầu ra video được gắn và nguồn được nhận diện.</string>
+    <string name="sdr_hdr_reason_wide_color">SDR sang HDR: màn hình không báo dải màu rộng.</string>
+    <string name="sdr_to_hdr_restore_failed">Phát video đã dừng vì không thể khôi phục đầu ra màu gốc.</string>
 </resources>

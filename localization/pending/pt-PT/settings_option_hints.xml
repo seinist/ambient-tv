@@ -3,4 +3,25 @@
     <string name="audio_output_auto_hint">Usa passthrough quando o dispositivo de áudio o suporta.</string>
     <string name="audio_output_force_hint">Pede passthrough mesmo sem suporte de formato comunicado.</string>
     <string name="audio_output_pcm_hint">A app descodifica o áudio antes da saída.</string>
+    <string name="pq_test_failed">Não é possível mostrar a imagem de teste.</string>
+    <string name="pq_test_instructions">Prime OK para mudar a vista e Voltar para sair do teste. Altera a nitidez, a redução de ruído e a suavização de movimento na TV e compara ambas as vistas. As riscas em cima mostram o movimento, as linhas finas ao meio a nitidez e o grão em baixo o ruído.</string>
+    <string name="pq_test_mode_graphics">Vista: preparada pela app</string>
+    <string name="pq_test_mode_video">Vista: vídeo normal</string>
+    <string name="pq_test_open">Testar as definições de imagem da TV</string>
+    <string name="pq_test_open_hint">Mostra uma imagem de teste em movimento. Usa-a para verificar se a nitidez, a redução de ruído e a suavização de movimento da TV também se aplicam às imagens que a app prepara.</string>
+    <string name="pq_test_video_unsupported">Este dispositivo não suporta a vista “vídeo normal”. Prime OK para mudar para a outra vista.</string>
+    <string name="renderer_mpv_output_auto_hint">Escolhe a saída de vídeo adequada ao descodificador, dispositivo e processamento de imagem.</string>
+    <string name="renderer_output_android_hint">Usa a saída de vídeo Android, com OpenGL ES quando necessário.</string>
+    <string name="renderer_output_direct_hint">Prefere a superfície de vídeo Android direta.</string>
+    <string name="renderer_output_opengl_hint">Prefere OpenGL para a saída de vídeo e filtros de imagem suportados.</string>
+    <string name="renderer_output_vulkan_hint">Prefere Vulkan para a saída de vídeo e filtros de imagem suportados.</string>
+    <string name="renderer_render_resolution_auto_hint">Escolhe a resolução adequada ao dispositivo e ao processamento de imagem.</string>
+    <string name="renderer_render_resolution_auto_vulkan_hint">O Vulkan usa a resolução do ecrã. Com outras saídas GPU, a resolução depende do dispositivo e do processamento de imagem.</string>
+    <string name="renderer_render_resolution_panel_hint">Filtros de imagem e escala à resolução do ecrã.</string>
+    <string name="renderer_render_resolution_ui_hint">Filtros de imagem e escala à resolução da interface da app.</string>
+    <string name="renderer_render_resolution_video_hint">A app processa a imagem à resolução do vídeo e a TV amplia-a para o ecrã. Isto poupa visivelmente desempenho do dispositivo. As legendas ficam um pouco menos nítidas. Disponível apenas com o leitor MPV.</string>
+    <string name="renderer_sdr_curve_auto_hint">Escolhe Gama 2.2 quando é detetada saída HDR; caso contrário BT.1886.</string>
+    <string name="renderer_sdr_curve_bt1886_hint">Usa a curva fixa BT.1886 para saída SDR, independentemente do modo de ecrã detetado.</string>
+    <string name="renderer_sdr_curve_gamma22_hint">Usa a curva fixa Gama 2.2 para saída SDR, independentemente do modo de ecrã detetado.</string>
+    <string name="renderer_vlc_output_auto_hint">Usa a saída Android, ou Vulkan quando o processamento de imagem o exige e há suporte.</string>
 </resources>

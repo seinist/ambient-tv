@@ -7,4 +7,9 @@
     <string name="mpv_smoothing_mitchell_hint">เหมือน Smoothmotion แต่ใช้ฟิลเตอร์เวลา Mitchell ของ mpv การเปลี่ยนภาพนุ่มขึ้น ใช้ GPU เพิ่มเล็กน้อย การเคลื่อนไหวเบลอขึ้นเล็กน้อย</string>
     <string name="mpv_smoothing_off_hint">ภาพต้นฉบับเล่นโดยไม่เปลี่ยนแปลง</string>
     <string name="mpv_smoothing_on_hint">mpv ผสมภาพที่อยู่ติดกันให้เข้ากับอัตราของจอ เบากว่า SVP และไม่มีสิ่งแปลกปลอม แต่การเคลื่อนไหวนุ่มกว่า เมื่อมี SVP จะทำงานเฉพาะตอนที่ SVP ไม่ได้ประมาณภาพ และเฉพาะเป้าหมายอัตราจอ ไม่ใช้กับเสียงแบบบิตสตรีม (passthrough) หรือทีวีสด</string>
+    <string name="player_preparation_capture">กำลังวัดเฟรม</string>
+    <string name="player_preparation_copy">กำลังเตรียมไฟล์</string>
+    <string name="player_preparation_scan">กำลังตรวจหาฉาก</string>
+    <string name="player_preparation_skip_hint">กดเล่นเพื่อดูโดยไม่วิเคราะห์</string>
+    <string name="player_preparation_title">การวิเคราะห์ HDR10+</string>
 </resources>

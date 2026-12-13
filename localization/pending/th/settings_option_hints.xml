@@ -3,4 +3,25 @@
     <string name="audio_output_auto_hint">ใช้การส่งผ่านเมื่ออุปกรณ์เสียงรองรับ</string>
     <string name="audio_output_force_hint">ขอส่งผ่านแม้ไม่มีการรายงานว่ารองรับรูปแบบ</string>
     <string name="audio_output_pcm_hint">แอปถอดรหัสเสียงก่อนส่งออก</string>
+    <string name="pq_test_failed">แสดงภาพทดสอบไม่ได้</string>
+    <string name="pq_test_instructions">กด OK เพื่อสลับมุมมองและกดกลับเพื่อออก ปรับความคม การลดจุดรบกวน และการทำภาพลื่นบนทีวี แล้วเปรียบเทียบทั้งสองมุมมอง แถบด้านบนแสดงการเคลื่อนไหว เส้นบางตรงกลางแสดงความคม และเกรนด้านล่างแสดงจุดรบกวน</string>
+    <string name="pq_test_mode_graphics">มุมมอง: แอปเตรียมเอง</string>
+    <string name="pq_test_mode_video">มุมมอง: วิดีโอปกติ</string>
+    <string name="pq_test_open">ทดสอบการตั้งค่าภาพของทีวี</string>
+    <string name="pq_test_open_hint">แสดงภาพทดสอบที่เคลื่อนไหว ใช้ตรวจว่าความคม การลดจุดรบกวน และการทำภาพลื่นของทีวีมีผลกับภาพที่แอปเตรียมเองหรือไม่</string>
+    <string name="pq_test_video_unsupported">อุปกรณ์นี้ไม่รองรับมุมมอง “วิดีโอปกติ” กด OK เพื่อสลับไปอีกมุมมอง</string>
+    <string name="renderer_mpv_output_auto_hint">เลือกเอาต์พุตวิดีโอให้เหมาะกับตัวถอดรหัส อุปกรณ์ และการประมวลผลภาพ</string>
+    <string name="renderer_output_android_hint">ใช้เอาต์พุตวิดีโอ Android พร้อม OpenGL ES เมื่อจำเป็น</string>
+    <string name="renderer_output_direct_hint">เน้น surface วิดีโอ Android โดยตรง</string>
+    <string name="renderer_output_opengl_hint">เน้น OpenGL สำหรับเอาต์พุตวิดีโอและฟิลเตอร์ภาพที่รองรับ</string>
+    <string name="renderer_output_vulkan_hint">เน้น Vulkan สำหรับเอาต์พุตวิดีโอและฟิลเตอร์ภาพที่รองรับ</string>
+    <string name="renderer_render_resolution_auto_hint">เลือกความละเอียดให้เหมาะกับอุปกรณ์และการประมวลผลภาพ</string>
+    <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan ใช้ความละเอียดของจอ เอาต์พุต GPU อื่นจะขึ้นกับอุปกรณ์และการประมวลผลภาพ</string>
+    <string name="renderer_render_resolution_panel_hint">ฟิลเตอร์ภาพและการปรับขนาดที่ความละเอียดจอ</string>
+    <string name="renderer_render_resolution_ui_hint">ฟิลเตอร์ภาพและการปรับขนาดที่ความละเอียดอินเทอร์เฟซแอป</string>
+    <string name="renderer_render_resolution_video_hint">แอปประมวลผลภาพที่ความละเอียดวิดีโอแล้วทีวีขยายให้เต็มจอ ประหยัดประสิทธิภาพอุปกรณ์ได้มาก คำบรรยายจะคมน้อยลงเล็กน้อย ใช้ได้กับเครื่องเล่น MPV เท่านั้น</string>
+    <string name="renderer_sdr_curve_auto_hint">เลือก Gamma 2.2 เมื่อพบเอาต์พุต HDR มิฉะนั้นใช้ BT.1886</string>
+    <string name="renderer_sdr_curve_bt1886_hint">ใช้เส้นโค้ง BT.1886 แบบคงที่สำหรับเอาต์พุต SDR ไม่ว่าจะตรวจพบโหมดจอใด</string>
+    <string name="renderer_sdr_curve_gamma22_hint">ใช้เส้นโค้ง Gamma 2.2 แบบคงที่สำหรับเอาต์พุต SDR ไม่ว่าจะตรวจพบโหมดจอใด</string>
+    <string name="renderer_vlc_output_auto_hint">ใช้เอาต์พุต Android หรือ Vulkan เมื่อการประมวลผลภาพต้องการและรองรับ</string>
 </resources>

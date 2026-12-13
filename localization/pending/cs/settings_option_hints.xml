@@ -3,4 +3,25 @@
     <string name="audio_output_auto_hint">Použije průchozí výstup, pokud ho zvukové zařízení podporuje.</string>
     <string name="audio_output_force_hint">Vyžádá průchozí výstup i bez nahlášené podpory formátu.</string>
     <string name="audio_output_pcm_hint">Aplikace zvuk před výstupem dekóduje.</string>
+    <string name="pq_test_failed">Testovací obraz nelze zobrazit.</string>
+    <string name="pq_test_instructions">OK přepne zobrazení, Zpět test ukončí. Změňte na televizi ostrost, redukci šumu a vyhlazování pohybu a porovnejte obě zobrazení. Pruhy nahoře ukazují pohyb, jemné čáry uprostřed ostrost a zrno dole šum.</string>
+    <string name="pq_test_mode_graphics">Zobrazení: připravené aplikací</string>
+    <string name="pq_test_mode_video">Zobrazení: běžné video</string>
+    <string name="pq_test_open">Otestovat nastavení obrazu televize</string>
+    <string name="pq_test_open_hint">Zobrazí pohyblivý testovací obraz. Ověříte s ním, zda se ostrost, redukce šumu a vyhlazování pohybu televize uplatní i na obraz, který připravuje aplikace.</string>
+    <string name="pq_test_video_unsupported">Toto zařízení nepodporuje zobrazení „běžné video“. Stiskněte OK pro přepnutí na druhé zobrazení.</string>
+    <string name="renderer_mpv_output_auto_hint">Volí video výstup podle dekodéru, zařízení a zpracování obrazu.</string>
+    <string name="renderer_output_android_hint">Používá video výstup Androidu, v případě potřeby s OpenGL ES.</string>
+    <string name="renderer_output_direct_hint">Upřednostňuje přímou video plochu Androidu.</string>
+    <string name="renderer_output_opengl_hint">Upřednostňuje OpenGL pro video výstup a podporované obrazové filtry.</string>
+    <string name="renderer_output_vulkan_hint">Upřednostňuje Vulkan pro video výstup a podporované obrazové filtry.</string>
+    <string name="renderer_render_resolution_auto_hint">Volí rozlišení podle zařízení a zpracování obrazu.</string>
+    <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan používá rozlišení displeje. U jiných výstupů GPU závisí rozlišení na zařízení a zpracování obrazu.</string>
+    <string name="renderer_render_resolution_panel_hint">Obrazové filtry a škálování v rozlišení displeje.</string>
+    <string name="renderer_render_resolution_ui_hint">Obrazové filtry a škálování v rozlišení rozhraní aplikace.</string>
+    <string name="renderer_render_resolution_video_hint">Aplikace zpracovává obraz v rozlišení videa a televize ho zvětší na obrazovku. Výrazně to šetří výkon zařízení. Titulky jsou o něco méně ostré. Jen s přehrávačem MPV.</string>
+    <string name="renderer_sdr_curve_auto_hint">Při rozpoznání HDR výstupu zvolí Gama 2.2; jinak BT.1886.</string>
+    <string name="renderer_sdr_curve_bt1886_hint">Používá pevnou křivku BT.1886 pro výstup SDR bez ohledu na rozpoznaný režim displeje.</string>
+    <string name="renderer_sdr_curve_gamma22_hint">Používá pevnou křivku Gama 2.2 pro výstup SDR bez ohledu na rozpoznaný režim displeje.</string>
+    <string name="renderer_vlc_output_auto_hint">Používá výstup Androidu, nebo Vulkan, když ho zpracování obrazu vyžaduje a je podporován.</string>
 </resources>

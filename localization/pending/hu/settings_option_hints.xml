@@ -3,4 +3,25 @@
     <string name="audio_output_auto_hint">Továbbítást használ, ha a hangeszköz támogatja.</string>
     <string name="audio_output_force_hint">Továbbítást kér akkor is, ha a formátum támogatása nincs jelezve.</string>
     <string name="audio_output_pcm_hint">Az alkalmazás kimenet előtt dekódolja a hangot.</string>
+    <string name="pq_test_failed">A tesztkép nem jeleníthető meg.</string>
+    <string name="pq_test_instructions">Az OK nézetet vált, a Vissza kilép a tesztből. Állítsd a tévén az élességet, a zajcsökkentést és a mozgássimítást, és hasonlítsd össze a két nézetet. A felső csíkok a mozgást, a középső finom vonalak az élességet, az alsó szemcse a zajt mutatja.</string>
+    <string name="pq_test_mode_graphics">Nézet: az alkalmazás által előkészítve</string>
+    <string name="pq_test_mode_video">Nézet: normál videó</string>
+    <string name="pq_test_open">Tévé képbeállításainak tesztelése</string>
+    <string name="pq_test_open_hint">Mozgó tesztképet mutat. Ezzel ellenőrizheted, hogy a tévé élessége, zajcsökkentése és mozgássimítása az alkalmazás által előkészített képekre is hat-e.</string>
+    <string name="pq_test_video_unsupported">Ez az eszköz nem támogatja a „normál videó” nézetet. Nyomd meg az OK-t a másik nézethez.</string>
+    <string name="renderer_mpv_output_auto_hint">A dekóderhez, az eszközhöz és a képfeldolgozáshoz illő videókimenetet választ.</string>
+    <string name="renderer_output_android_hint">Android-videókimenetet használ, szükség esetén OpenGL ES-sel.</string>
+    <string name="renderer_output_direct_hint">A közvetlen Android-videófelületet részesíti előnyben.</string>
+    <string name="renderer_output_opengl_hint">OpenGL-t részesít előnyben a videókimenethez és a támogatott képszűrőkhöz.</string>
+    <string name="renderer_output_vulkan_hint">Vulkant részesít előnyben a videókimenethez és a támogatott képszűrőkhöz.</string>
+    <string name="renderer_render_resolution_auto_hint">Az eszközhöz és a képfeldolgozáshoz illő felbontást választ.</string>
+    <string name="renderer_render_resolution_auto_vulkan_hint">A Vulkan a kijelző felbontását használja. Más GPU-kimeneteknél a felbontás az eszköztől és a képfeldolgozástól függ.</string>
+    <string name="renderer_render_resolution_panel_hint">Képszűrők és skálázás a kijelző felbontásán.</string>
+    <string name="renderer_render_resolution_ui_hint">Képszűrők és skálázás az alkalmazásfelület felbontásán.</string>
+    <string name="renderer_render_resolution_video_hint">Az alkalmazás a videó felbontásán dolgozza fel a képet, a tévé nagyítja a képernyőre. Ez érezhetően kíméli az eszközt. A feliratok kicsit kevésbé élesek. Csak az MPV lejátszóval.</string>
+    <string name="renderer_sdr_curve_auto_hint">HDR-kimenet észlelésekor Gamma 2.2-t választ; egyébként BT.1886-ot.</string>
+    <string name="renderer_sdr_curve_bt1886_hint">Rögzített BT.1886 görbét használ SDR-kimenethez, az észlelt kijelzőmódtól függetlenül.</string>
+    <string name="renderer_sdr_curve_gamma22_hint">Rögzített Gamma 2.2 görbét használ SDR-kimenethez, az észlelt kijelzőmódtól függetlenül.</string>
+    <string name="renderer_vlc_output_auto_hint">Android-kimenetet használ, vagy Vulkant, ha a képfeldolgozás igényli és támogatott.</string>
 </resources>

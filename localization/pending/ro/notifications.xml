@@ -49,4 +49,27 @@
     <string name="notice_signed_in_as">Conectat ca %1$s</string>
     <string name="notice_signed_out">Deconectat</string>
     <string name="notice_signing_in">Se conectează…</string>
+    <string name="notice_sleep_stopped">Temporizatorul de oprire a oprit redarea</string>
+    <string name="notice_source_saved">Sursa de fișiere a fost salvată</string>
+    <string name="notice_stream_http_error">Redare oprită: serverul de stream a răspuns HTTP %1$s</string>
+    <string name="notice_subfolders_failed">Subdosarele nu au putut fi încărcate</string>
+    <string name="notice_svp_set_to">Performanță insuficientă – se continuă cu %1$s.</string>
+    <string name="notice_switched_to_media3">Se reîncearcă redarea cu Media3</string>
+    <string name="notice_switched_to_vlc">Redarea a trecut pe VLC</string>
+    <string name="notice_test_ok">Test de conexiune reușit</string>
+    <string name="notice_unreachable">Serverul nu este accesibil</string>
+    <string name="notice_unwatched">Marcat ca nevizionat</string>
+    <string name="notice_upscaler_set_lanczos">Mărirea a fost setată la Lanczos.</string>
+    <string name="notice_vpn_config_missing">WireGuard este activat pentru aceste sisteme, dar nu este complet configurat (lipsește configurația sau cheia privată, de ex. după un backup fără date de conectare): importă din nou configurația sau dezactivează-l</string>
+    <string name="notice_vpn_connected">Conexiunea VPN a fost stabilită</string>
+    <string name="notice_vpn_connecting">Se stabilește conexiunea VPN…</string>
+    <string name="notice_vpn_failed">Conexiunea VPN a fost întreruptă sau este indisponibilă</string>
+    <string name="notice_vpn_stopped">VPN deconectat</string>
+    <string name="notice_vulkan_unavailable">Imaginea continuă pe ieșirea standard.</string>
+    <string name="notice_wake_failed">Serverul nu a răspuns la cererea de trezire</string>
+    <string name="notice_wake_not_sent">Pachetul de trezire nu a putut fi trimis – rețeaua nu este disponibilă momentan pentru aplicație</string>
+    <string name="notice_wake_remaining">Mai rămân cel mult aproximativ %1$d s</string>
+    <string name="notice_waking">Se trezește serverul cu Wake-on-LAN…</string>
+    <string name="notice_watched">Marcat ca vizionat</string>
+    <string name="notice_watched_not_saved">Nu s-a putut marca ca vizionat pe server</string>
 </resources>

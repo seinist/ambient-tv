@@ -49,4 +49,27 @@
     <string name="notice_signed_in_as">Přihlášen jako %1$s</string>
     <string name="notice_signed_out">Odhlášeno</string>
     <string name="notice_signing_in">Přihlašování…</string>
+    <string name="notice_sleep_stopped">Časovač vypnutí zastavil přehrávání</string>
+    <string name="notice_source_saved">Zdroj souborů uložen</string>
+    <string name="notice_stream_http_error">Přehrávání zastaveno: server streamu odpověděl HTTP %1$s</string>
+    <string name="notice_subfolders_failed">Podsložky nelze načíst</string>
+    <string name="notice_svp_set_to">Nedostatečný výkon – pokračuje se s %1$s.</string>
+    <string name="notice_switched_to_media3">Opakování přehrávání s Media3</string>
+    <string name="notice_switched_to_vlc">Přehrávání přepnuto na VLC</string>
+    <string name="notice_test_ok">Test připojení úspěšný</string>
+    <string name="notice_unreachable">Server není dostupný</string>
+    <string name="notice_unwatched">Označeno jako nezhlédnuté</string>
+    <string name="notice_upscaler_set_lanczos">Zvětšování bylo nastaveno na Lanczos.</string>
+    <string name="notice_vpn_config_missing">WireGuard je pro tyto systémy zapnutý, ale není plně nastaven (chybí konfigurace nebo soukromý klíč, např. po záloze bez přihlašovacích údajů): znovu importujte konfiguraci nebo ho vypněte</string>
+    <string name="notice_vpn_connected">Připojení VPN navázáno</string>
+    <string name="notice_vpn_connecting">Navazování připojení VPN…</string>
+    <string name="notice_vpn_failed">Připojení VPN přerušeno nebo nedostupné</string>
+    <string name="notice_vpn_stopped">VPN odpojena</string>
+    <string name="notice_vulkan_unavailable">Obraz pokračuje na standardním výstupu.</string>
+    <string name="notice_wake_failed">Server na žádost o probuzení neodpověděl</string>
+    <string name="notice_wake_not_sent">Probouzecí paket nelze odeslat – síť není pro aplikaci momentálně dostupná</string>
+    <string name="notice_wake_remaining">Zbývá nejvýše asi %1$d s</string>
+    <string name="notice_waking">Probouzení serveru přes Wake-on-LAN…</string>
+    <string name="notice_watched">Označeno jako zhlédnuté</string>
+    <string name="notice_watched_not_saved">Na serveru nelze označit jako zhlédnuté</string>
 </resources>

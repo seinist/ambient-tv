@@ -1,4 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="renderer_output_vulkan">Vulkan</string>
+    <string name="renderer_decode_profiles_present">พบโปรไฟล์ codec ที่รองรับ · ตรวจแต่ละวิดีโอแยกกัน</string>
+    <string name="renderer_decoder_mediacodec">MediaCodec (ฮาร์ดแวร์)</string>
+    <string name="renderer_decoder_module_missing">ไม่มีในเครื่องเล่นนี้</string>
+    <string name="renderer_decoder_needs_output">พบโปรไฟล์ codec แต่ไม่มีเอาต์พุต Vulkan ที่ต้องใช้</string>
+    <string name="renderer_decoder_vulkan">Vulkan Video (ฮาร์ดแวร์)</string>
+    <string name="renderer_device_result">GPU: %1$s · Vulkan %2$s</string>
+    <string name="renderer_media3_hint">Media3 ไม่มีเอาต์พุต Vulkan</string>
+    <string name="renderer_modules_missing">ไม่มีในเครื่องเล่นนี้</string>
+    <string name="renderer_modules_present">พบโมดูลที่จำเป็น</string>
+    <string name="renderer_mpv_requirements">ฮาร์ดแวร์กราฟิกหรือไดรเวอร์ไม่รองรับเอาต์พุต MPV นี้</string>
+    <string name="renderer_no_frames">ถอดรหัสวิดีโอแล้ว แต่เอาต์พุต Vulkan ไม่ได้รายงานเฟรมที่แสดง</string>
+    <string name="renderer_not_checked">ยังไม่ได้ตรวจ</string>
+    <string name="renderer_output_android">เอาต์พุต Android (Surface / OpenGL ES)</string>
+    <string name="renderer_output_direct">Android (ตรง)</string>
+    <string name="renderer_output_opengl">OpenGL (ฟิลเตอร์ภาพ)</string>
+    <string name="renderer_playback_failed">Vulkan ล้มเหลว กำลังสลับเป็นเอาต์พุตมาตรฐาน</string>
+    <string name="renderer_playback_frames">เครื่องเล่นกำลังแสดงเฟรมวิดีโอ</string>
+    <string name="renderer_playback_initialized">เริ่มต้นเอาต์พุตวิดีโอแล้ว</string>
+    <string name="renderer_playback_surface">surface วิดีโอพร้อมแล้ว</string>
+    <string name="renderer_playback_untested">ไม่มีบันทึกการลองเล่นด้วย Vulkan</string>
+    <string name="renderer_preflight_pass">อุปกรณ์ผ่านข้อกำหนด</string>
+    <string name="renderer_runtime_error">เล่นด้วย Vulkan ไม่สำเร็จ</string>
+    <string name="renderer_svp_compute_hint">การประมวลผล SVP แยกจากเอาต์พุตวิดีโอ Vulkan และยังทำงานได้</string>
+    <string name="renderer_test_again">ตรวจอุปกรณ์และโมดูลอีกครั้ง</string>
+    <string name="renderer_test_decode">การถอดรหัส Vulkan Video</string>
+    <string name="renderer_test_modules">ส่วนประกอบการเล่น</string>
+    <string name="renderer_test_output">เอาต์พุต Vulkan</string>
+    <string name="renderer_test_playback">การทดสอบเล่น Vulkan ครั้งล่าสุด</string>
+    <string name="renderer_test_running">กำลังตรวจ…</string>
+    <string name="renderer_test_title">การตรวจ Vulkan · เครื่องเล่นที่เลือก</string>
+    <string name="renderer_vlc_decoder_hint">VLC ไม่มีการถอดรหัส Vulkan ที่นี่</string>
+    <string name="renderer_vlc_output_hint">เลือกระหว่างเอาต์พุต Android และ Vulkan</string>
+    <string name="renderer_vlc_requirements">VLC ต้องใช้ Vulkan 1.1 และเอาต์พุต Android</string>
 </resources>

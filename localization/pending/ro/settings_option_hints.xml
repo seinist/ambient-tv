@@ -3,4 +3,25 @@
     <string name="audio_output_auto_hint">Folosește transmiterea directă când dispozitivul audio o acceptă.</string>
     <string name="audio_output_force_hint">Solicită transmiterea directă chiar fără suport raportat pentru format.</string>
     <string name="audio_output_pcm_hint">Aplicația decodează sunetul înainte de ieșire.</string>
+    <string name="pq_test_failed">Imaginea de test nu poate fi afișată.</string>
+    <string name="pq_test_instructions">Apasă OK pentru a schimba vizualizarea și Înapoi pentru a ieși. Schimbă claritatea, reducerea zgomotului și netezirea mișcării pe televizor și compară ambele vizualizări. Dungile de sus arată mișcarea, liniile fine din mijloc claritatea și granulația de jos zgomotul.</string>
+    <string name="pq_test_mode_graphics">Vizualizare: pregătită de aplicație</string>
+    <string name="pq_test_mode_video">Vizualizare: video obișnuit</string>
+    <string name="pq_test_open">Testează setările de imagine ale televizorului</string>
+    <string name="pq_test_open_hint">Afișează o imagine de test în mișcare. Folosește-o pentru a verifica dacă claritatea, reducerea zgomotului și netezirea mișcării televizorului se aplică și imaginilor pregătite de aplicație.</string>
+    <string name="pq_test_video_unsupported">Acest dispozitiv nu acceptă vizualizarea „video obișnuit”. Apasă OK pentru a trece la cealaltă vizualizare.</string>
+    <string name="renderer_mpv_output_auto_hint">Alege ieșirea video potrivită decodorului, dispozitivului și procesării imaginii.</string>
+    <string name="renderer_output_android_hint">Folosește ieșirea video Android, cu OpenGL ES când este nevoie.</string>
+    <string name="renderer_output_direct_hint">Preferă suprafața video Android directă.</string>
+    <string name="renderer_output_opengl_hint">Preferă OpenGL pentru ieșirea video și filtrele de imagine acceptate.</string>
+    <string name="renderer_output_vulkan_hint">Preferă Vulkan pentru ieșirea video și filtrele de imagine acceptate.</string>
+    <string name="renderer_render_resolution_auto_hint">Alege rezoluția potrivită dispozitivului și procesării imaginii.</string>
+    <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan folosește rezoluția ecranului. Cu alte ieșiri GPU, rezoluția depinde de dispozitiv și de procesarea imaginii.</string>
+    <string name="renderer_render_resolution_panel_hint">Filtre de imagine și scalare la rezoluția ecranului.</string>
+    <string name="renderer_render_resolution_ui_hint">Filtre de imagine și scalare la rezoluția interfeței aplicației.</string>
+    <string name="renderer_render_resolution_video_hint">Aplicația procesează imaginea la rezoluția videoclipului, iar televizorul o mărește pe ecran. Economisește vizibil performanța dispozitivului. Subtitrările arată puțin mai puțin clare. Disponibil doar cu playerul MPV.</string>
+    <string name="renderer_sdr_curve_auto_hint">Alege Gamma 2.2 când este detectată ieșire HDR; altfel BT.1886.</string>
+    <string name="renderer_sdr_curve_bt1886_hint">Folosește curba fixă BT.1886 pentru ieșirea SDR, indiferent de modul ecranului detectat.</string>
+    <string name="renderer_sdr_curve_gamma22_hint">Folosește curba fixă Gamma 2.2 pentru ieșirea SDR, indiferent de modul ecranului detectat.</string>
+    <string name="renderer_vlc_output_auto_hint">Folosește ieșirea Android sau Vulkan când procesarea imaginii o cere și există suport.</string>
 </resources>

@@ -27,4 +27,18 @@
     <string name="game_controls_port_off">Nepřiřazeno</string>
     <string name="game_controls_port_player">Hráč %1$d</string>
     <string name="game_controls_rewind">Přetočit zpět (podržet)</string>
+    <string name="retro_button_a">A (vpravo)</string>
+    <string name="retro_button_b">B (dole)</string>
+    <string name="retro_button_down">D-pad dolů</string>
+    <string name="retro_button_l3">L3 (stisk levé páčky)</string>
+    <string name="retro_button_left">D-pad vlevo</string>
+    <string name="retro_button_r3">R3 (stisk pravé páčky)</string>
+    <string name="retro_button_right">D-pad vpravo</string>
+    <string name="retro_button_up">D-pad nahoru</string>
+    <string name="retro_button_x">X (nahoře)</string>
+    <string name="retro_button_y">Y (vlevo)</string>
+    <string name="retro_kind_companion">Ovladač v telefonu</string>
+    <string name="retro_kind_gamepad">Ovladač</string>
+    <string name="retro_kind_keyboard">Klávesnice</string>
+    <string name="retro_kind_remote">Dálkový ovladač</string>
 </resources>

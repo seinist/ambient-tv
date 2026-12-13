@@ -27,4 +27,18 @@
     <string name="game_controls_port_off">Δεν έχει αντιστοιχιστεί</string>
     <string name="game_controls_port_player">Παίκτης %1$d</string>
     <string name="game_controls_rewind">Επιστροφή (κράτημα)</string>
+    <string name="retro_button_a">A (δεξιά)</string>
+    <string name="retro_button_b">B (κάτω)</string>
+    <string name="retro_button_down">D-pad κάτω</string>
+    <string name="retro_button_l3">L3 (πάτημα αριστερού μοχλού)</string>
+    <string name="retro_button_left">D-pad αριστερά</string>
+    <string name="retro_button_r3">R3 (πάτημα δεξιού μοχλού)</string>
+    <string name="retro_button_right">D-pad δεξιά</string>
+    <string name="retro_button_up">D-pad πάνω</string>
+    <string name="retro_button_x">X (πάνω)</string>
+    <string name="retro_button_y">Y (αριστερά)</string>
+    <string name="retro_kind_companion">Χειριστήριο τηλεφώνου</string>
+    <string name="retro_kind_gamepad">Χειριστήριο</string>
+    <string name="retro_kind_keyboard">Πληκτρολόγιο</string>
+    <string name="retro_kind_remote">Τηλεχειριστήριο</string>
 </resources>

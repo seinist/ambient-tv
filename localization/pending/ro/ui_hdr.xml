@@ -4,4 +4,18 @@
     <string name="hdr_conversion_experiment_bypass">Ocolește pentru această redare</string>
     <string name="hdr_conversion_experiment_failed">Suprascrierea conversiei HDR de sistem a eșuat. Vezi diagnosticarea HDR.</string>
     <string name="hdr_conversion_experiment_hint">Solicită HDR pentru redarea curentă. Setarea originală este restaurată la închiderea redării.</string>
+    <string name="sdr_hdr_reason_android">SDR la HDR necesită Android 14 sau mai nou.</string>
+    <string name="sdr_hdr_reason_auto">SDR la HDR necesită modul automat de suprafață HDR.</string>
+    <string name="sdr_hdr_reason_brightness">SDR la HDR: informațiile despre luminozitatea ecranului lipsesc sau sunt insuficiente.</string>
+    <string name="sdr_hdr_reason_budget">SDR la HDR: OpenGL acceptă aici până la 1080p la 60 fps.</string>
+    <string name="sdr_hdr_reason_display">SDR la HDR: suportul HDR10 nu este confirmat pentru modul curent al ecranului.</string>
+    <string name="sdr_hdr_reason_filters">SDR la HDR: procesarea activă sau profilurile de culoare sunt incompatibile cu conversia.</string>
+    <string name="sdr_hdr_reason_output">SDR la HDR: MPV necesită Vulkan; VLC necesită ieșire Android/OpenGL.</string>
+    <string name="sdr_hdr_reason_path">SDR la HDR: indisponibil pentru această sursă sau ieșire ori dezactivat după o eroare.</string>
+    <string name="sdr_hdr_reason_reduced">SDR la HDR nu este disponibil cât timp efectele video reduse sunt active.</string>
+    <string name="sdr_hdr_reason_source">SDR la HDR: intrarea este HDR sau nu este confirmată ca SDR compatibil.</string>
+    <string name="sdr_hdr_reason_swapchain">SDR la HDR: ieșirea Vulkan nu acceptă HDR10.</string>
+    <string name="sdr_hdr_reason_waiting">SDR la HDR: se așteaptă o ieșire video atașată și o sursă identificată.</string>
+    <string name="sdr_hdr_reason_wide_color">SDR la HDR: ecranul nu raportează o gamă largă de culori.</string>
+    <string name="sdr_to_hdr_restore_failed">Redarea video s-a oprit deoarece ieșirea de culoare originală nu a putut fi restaurată.</string>
 </resources>

@@ -8,4 +8,6 @@
     <string name="next_up_panel_style">Aspect</string>
     <string name="next_up_panel_style_classic">Clasic</string>
     <string name="next_up_panel_style_minimal">Minimalist</string>
+    <string name="player_panel_section_flow">Flux de redare</string>
+    <string name="player_panel_section_more">Mai mult</string>
 </resources>

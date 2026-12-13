@@ -4,4 +4,18 @@
     <string name="hdr_conversion_experiment_bypass">Obejít pro toto přehrávání</string>
     <string name="hdr_conversion_experiment_failed">Přepsání systémového převodu HDR selhalo. Viz diagnostika HDR.</string>
     <string name="hdr_conversion_experiment_hint">Vyžádat HDR pro aktuální přehrávání. Původní nastavení se obnoví po zavření přehrávání.</string>
+    <string name="sdr_hdr_reason_android">SDR na HDR vyžaduje Android 14 nebo novější.</string>
+    <string name="sdr_hdr_reason_auto">SDR na HDR vyžaduje automatický režim plochy HDR.</string>
+    <string name="sdr_hdr_reason_brightness">SDR na HDR: informace o jasu obrazovky chybí nebo jsou nedostatečné.</string>
+    <string name="sdr_hdr_reason_budget">SDR na HDR: OpenGL zde podporuje až 1080p při 60 fps.</string>
+    <string name="sdr_hdr_reason_display">SDR na HDR: podpora HDR10 není pro aktuální režim obrazovky potvrzena.</string>
+    <string name="sdr_hdr_reason_filters">SDR na HDR: aktivní zpracování nebo barevné profily nejsou s převodem kompatibilní.</string>
+    <string name="sdr_hdr_reason_output">SDR na HDR: MPV vyžaduje Vulkan; VLC vyžaduje výstup Android/OpenGL.</string>
+    <string name="sdr_hdr_reason_path">SDR na HDR: pro tento zdroj nebo výstup není k dispozici, nebo bylo po chybě vypnuto.</string>
+    <string name="sdr_hdr_reason_reduced">SDR na HDR není k dispozici, když jsou zapnuté omezené video efekty.</string>
+    <string name="sdr_hdr_reason_source">SDR na HDR: vstup je HDR nebo není potvrzen jako kompatibilní SDR.</string>
+    <string name="sdr_hdr_reason_swapchain">SDR na HDR: výstup Vulkan nepodporuje HDR10.</string>
+    <string name="sdr_hdr_reason_waiting">SDR na HDR: čeká se na připojený video výstup a rozpoznaný zdroj.</string>
+    <string name="sdr_hdr_reason_wide_color">SDR na HDR: displej nehlásí široký barevný gamut.</string>
+    <string name="sdr_to_hdr_restore_failed">Přehrávání videa se zastavilo, protože původní barevný výstup nešlo obnovit.</string>
 </resources>

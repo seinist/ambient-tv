@@ -29,4 +29,6 @@
     <string name="schedule_failed">Programarea nu a fost salvată. Sursa sau contul s-a schimbat ori spațiul de stocare este plin.</string>
     <string name="schedule_remind_end">Amintește la sfârșitul sesiunii de joc</string>
     <string name="schedule_session_end_title">Timpul de joc planificat s-a încheiat: %1$s</string>
+    <string name="schedule_section_then">Ce se întâmplă apoi</string>
+    <string name="schedule_section_when">Când</string>
 </resources>

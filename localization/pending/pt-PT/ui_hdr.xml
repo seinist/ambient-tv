@@ -4,4 +4,18 @@
     <string name="hdr_conversion_experiment_bypass">Ignorar para esta reprodução</string>
     <string name="hdr_conversion_experiment_failed">A substituição da conversão HDR do sistema falhou. Vê o diagnóstico HDR.</string>
     <string name="hdr_conversion_experiment_hint">Pedir HDR para a reprodução atual. A definição original é reposta quando a reprodução fecha.</string>
+    <string name="sdr_hdr_reason_android">SDR para HDR requer Android 14 ou mais recente.</string>
+    <string name="sdr_hdr_reason_auto">SDR para HDR requer o modo de superfície HDR automático.</string>
+    <string name="sdr_hdr_reason_brightness">SDR para HDR: a informação de brilho do ecrã falta ou é insuficiente.</string>
+    <string name="sdr_hdr_reason_budget">SDR para HDR: o OpenGL suporta aqui até 1080p a 60 fps.</string>
+    <string name="sdr_hdr_reason_display">SDR para HDR: o suporte HDR10 não está confirmado para o modo de ecrã atual.</string>
+    <string name="sdr_hdr_reason_filters">SDR para HDR: o processamento ativo ou os perfis de cor são incompatíveis com a conversão.</string>
+    <string name="sdr_hdr_reason_output">SDR para HDR: o MPV requer Vulkan; o VLC requer saída Android/OpenGL.</string>
+    <string name="sdr_hdr_reason_path">SDR para HDR: indisponível para esta fonte ou saída, ou desativado após um erro.</string>
+    <string name="sdr_hdr_reason_reduced">SDR para HDR não está disponível com os efeitos de vídeo reduzidos ativos.</string>
+    <string name="sdr_hdr_reason_source">SDR para HDR: a entrada é HDR ou não está confirmada como SDR compatível.</string>
+    <string name="sdr_hdr_reason_swapchain">SDR para HDR: a saída Vulkan não suporta HDR10.</string>
+    <string name="sdr_hdr_reason_waiting">SDR para HDR: a aguardar uma saída de vídeo ligada e uma fonte identificada.</string>
+    <string name="sdr_hdr_reason_wide_color">SDR para HDR: o ecrã não comunica uma gama de cores ampla.</string>
+    <string name="sdr_to_hdr_restore_failed">A reprodução de vídeo parou porque não foi possível restaurar a saída de cor original.</string>
 </resources>
