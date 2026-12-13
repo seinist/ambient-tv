@@ -17,8 +17,8 @@ import com.ambient.tv.ui.player.backend.VlcPlaybackController
 
 @Composable
 internal fun ImageChoice(label: Int, key: String, choices: List<Pair<String, String>>, description: String? = null,
-    value: String? = null, changed: (String) -> Unit) {
-    ImageChoice(label, key, choices, enabled = true, description = description, value = value, changed = changed)
+    value: String? = null, about: String? = null, changed: (String) -> Unit) {
+    ImageChoice(label, key, choices, enabled = true, description = description, value = value, about = about, changed = changed)
 }
 
 @Composable
@@ -30,6 +30,11 @@ internal fun ImageChoice(
     description: String? = null,
     /** Shown instead of the selected choice's label, e.g. with a state ("Ausgewogen (inaktiv)"). */
     value: String? = null,
+    /**
+     * What the setting does, for the description field only (TV panels): no extra line under
+     * the row elsewhere. [description] wins where both are given.
+     */
+    about: String? = null,
     changed: (String) -> Unit,
 ) {
     PlayerDropUpSelector(
@@ -38,7 +43,7 @@ internal fun ImageChoice(
         choices,
         key,
         disabledKeys = if (enabled) emptySet() else choices.map { it.first }.toSet(),
-        modifier = androidx.compose.ui.Modifier.describesSetting(description),
+        modifier = androidx.compose.ui.Modifier.describesSetting(description ?: about),
         onSelected = changed,
     )
     // With a description field (TV) the explanation shows while this row is focused.
@@ -73,6 +78,8 @@ private fun GroupedImageChoice(
     label: Int,
     key: String,
     sections: List<PlayerDropUpSection>,
+    /** What the setting does, for the description field (TV panels). */
+    about: String? = null,
     changed: (String) -> Unit,
 ) {
     val choices = sections.flatMap { it.options }
@@ -81,6 +88,7 @@ private fun GroupedImageChoice(
         value = choices.firstOrNull { it.first == key }?.second ?: key,
         sections = sections,
         selectedKey = key,
+        modifier = androidx.compose.ui.Modifier.describesSetting(about),
         onSelected = changed,
     )
 }
@@ -108,7 +116,14 @@ private fun imageStrengths() = listOf(
 
 @Composable
 internal fun ImageLevel(label: Int, value: Int, changed: (Int) -> Unit) {
-    ImageLevelSlider(label, value, changed = changed)
+    val about = when (label) {
+        R.string.image_brightness -> R.string.about_image_brightness
+        R.string.image_contrast -> R.string.about_image_contrast
+        R.string.image_saturation -> R.string.about_image_saturation
+        R.string.image_gamma -> R.string.about_image_gamma
+        else -> null
+    }
+    ImageLevelSlider(label, value, about = about?.let { stringResource(it) }, changed = changed)
 }
 
 @Composable
@@ -118,9 +133,12 @@ internal fun ImageLevelSlider(
     range: IntRange = -20..20,
     step: Int = 1,
     valueLabel: String = formatSignedIntLabel(value),
+    /** What the setting does, for the description field (TV panels). */
+    about: String? = null,
     changed: (Int) -> Unit,
 ) {
     PlayerValueSlider(
+        modifier = androidx.compose.ui.Modifier.describesSetting(about),
         label = stringResource(label),
         value = value,
         valueRange = range,
@@ -156,24 +174,24 @@ internal fun Media3FilterRows(
     // Match MPV filter order: deband → sharpening → denoise/deblock → film grain.
     // Deblock and denoise share the source-pixel budget, sharpening/grain the output budget.
     if (deband) {
-        ImageChoice(R.string.player_deband, o.deband, imageStrengths()) { change(o.copy(deband = it)) }
+        ImageChoice(R.string.player_deband, o.deband, imageStrengths(), about = stringResource(R.string.about_player_deband)) { change(o.copy(deband = it)) }
     }
     if (sharpen) {
         if (integratedSharpening == "fsr" || integratedSharpening == "nis") ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(
             if (integratedSharpening == "nis") R.string.image_nis_integrated_sharpen else R.string.image_fsr_integrated_sharpen))
-        else GroupedImageChoice(R.string.image_sharpen, o.sharpening, listOf(
+        else GroupedImageChoice(R.string.image_sharpen, o.sharpening, about = stringResource(R.string.about_image_sharpen), sections = listOf(
             PlayerDropUpSection(stringResource(R.string.image_sharpen_builtin), imageStrengths()),
             PlayerDropUpSection(stringResource(R.string.image_sharpen_shader), listOf("cas" to "AMD CAS", "adaptive" to "Adaptive Sharpen")),
         )) { change(o.copy(sharpening = it)) }
     }
     if (deband) {
-        ImageChoice(R.string.image_media3_denoise, o.denoise, imageStrengths()) { change(o.copy(denoise = it)) }
-        ImageChoice(R.string.image_deblock, o.deblock, imageStrengths()) { change(o.copy(deblock = it)) }
+        ImageChoice(R.string.image_media3_denoise, o.denoise, imageStrengths(), about = stringResource(R.string.about_image_denoise)) { change(o.copy(denoise = it)) }
+        ImageChoice(R.string.image_deblock, o.deblock, imageStrengths(), about = stringResource(R.string.about_image_deblock)) { change(o.copy(deblock = it)) }
     }
     if (sharpen) {
-        ImageChoice(R.string.image_film_grain, o.filmGrain, imageStrengths()) { change(o.copy(filmGrain = it)) }
+        ImageChoice(R.string.image_film_grain, o.filmGrain, imageStrengths(), about = stringResource(R.string.about_image_film_grain)) { change(o.copy(filmGrain = it)) }
         if (superResolutionVisible) {
-            ImageChoice(R.string.image_superres, if (o.superResolution) "on" else "off", imageOnOff()) {
+            ImageChoice(R.string.image_superres, if (o.superResolution) "on" else "off", imageOnOff(), about = stringResource(R.string.about_image_superres)) {
                 change(o.copy(superResolution = it == "on"))
             }
         }

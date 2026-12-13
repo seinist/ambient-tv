@@ -2409,7 +2409,7 @@
     <string name="svp_transport">Bildübergabe</string>
     <string name="svp_transport_standard">Kopie (Standard)</string>
     <string name="svp_transport_resident">Hardware-resident (Zero-Copy, experimentell)</string>
-    <string name="svp_transport_hint">Für unterstützte Vulkan-Hardware, bis 1080p (4K mit HDR10+ Zweipass). Unterstützt SDR und geeignete 10-Bit-HDR10-/HLG-Videos, mit MPV auch HDR10+ und Dolby Vision. Ungeeignete Videos behalten ihre Originalbilder.</string>
+    <string name="svp_transport_hint">Die Bilder bleiben für SVP in der Grafikeinheit; das ist schneller. Bis 1080p, bei HDR10+ mit Voranalyse bis 4K. Videos, die nicht passen, laufen ohne Zwischenbilder.</string>
     <string name="game_library_change_system">Systemzuordnung ändern</string>
     <string name="game_library_change_system_hint">ROMs und persönliche Bibliotheksdaten behalten; Spiele für das neue System erkennen.</string>
     <string name="vlc_experiment_title">Experimentelle VLC-Funktionen aktivieren</string>
