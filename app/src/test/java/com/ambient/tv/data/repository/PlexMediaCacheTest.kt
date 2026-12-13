@@ -89,6 +89,42 @@ class PlexMediaCacheTest {
         assertEquals("new", cache.onDeck()!!.single().ratingKey)
     }
 
+    @Test fun aServerWriteSurvivesARefreshOfTheCache() = runBlocking {
+        val cache = PlexMediaCache()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val write = async {
+            cache.withServerWrite {
+                started.complete(Unit)
+                release.await()
+                Result.success("sent")
+            }
+        }
+        started.await()
+        // Returning from the player refreshes the view while the final position is on its way.
+        cache.expire()
+        release.complete(Unit)
+        assertEquals("sent", write.await().getOrNull())
+    }
+
+    @Test fun aServerWriteStartedInsideAnExpiredLoadIsStillSent() = runBlocking {
+        val cache = PlexMediaCache()
+        var sent: String? = null
+        val result = cache.withGeneration {
+            cache.expire()
+            cache.withServerWrite { Result.success("sent") }.onSuccess { sent = it }
+        }
+        // The surrounding load is dropped, the write itself went out.
+        assertTrue(result.isFailure)
+        assertEquals("sent", sent)
+    }
+
+    @Test fun aFailedServerWriteReportsTheServersError() = runBlocking {
+        val cache = PlexMediaCache()
+        val result = cache.withServerWrite<Unit> { Result.failure(java.io.IOException("HTTP 500")) }
+        assertEquals("HTTP 500", result.exceptionOrNull()?.message)
+    }
+
     @Test fun nestedRequestKeepsTheOriginalCacheGeneration() = runBlocking {
         val cache = PlexMediaCache()
         val started = CompletableDeferred<Unit>()
