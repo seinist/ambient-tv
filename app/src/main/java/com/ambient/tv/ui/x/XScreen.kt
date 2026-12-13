@@ -20,6 +20,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import com.ambient.tv.data.local.MediaSelectionPreferences
+import com.ambient.tv.ui.common.RightPanelChoice
+import com.ambient.tv.ui.common.RightPanelDivider
+import com.ambient.tv.ui.common.RightPanelOverlay
+import com.ambient.tv.ui.common.RightPanelSectionTitle
+import com.ambient.tv.ui.common.ViewOptionsChip
+import com.ambient.tv.ui.common.ViewOptionsPanel
+import com.ambient.tv.ui.common.ViewPreview
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
@@ -59,16 +72,22 @@ fun XScreen(
     onSelectSection: (String) -> Unit,
     onOpenAccount: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    onPlay: (String) -> Unit,
+    /** A clip card with the page's cards in order: post page, playback or the choice, per [XViewModel.mediaSelectionBehavior]. */
+    onOpenClip: (String, List<com.ambient.tv.domain.model.MediaItem>) -> Unit,
     onBack: () -> Unit,
     viewModel: XViewModel = hiltViewModel(key = "x:$sectionKey"),
 ) {
     val state by viewModel.state.collectAsState()
+    var showViewOptions by remember { mutableStateOf(false) }
+    var mediaSelection by remember { mutableStateOf(viewModel.mediaSelectionBehavior) }
+    var gridColumns by remember(sectionKey) { mutableIntStateOf(viewModel.gridColumns(sectionKey)) }
     LaunchedEffect(sectionKey) { viewModel.open(sectionKey) }
     ReportSidebarContentReady(!state.loading)
-    BackHandler { onBack() }
+    BackHandler(enabled = showViewOptions) { showViewOptions = false }
+    BackHandler(enabled = !showViewOptions) { onBack() }
     val chain = rememberPageFocusChain()
     val accountsSection = state.section == XSection.ACCOUNTS
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize().padding(start = screenGutter(), end = screenGutter(), bottom = screenGutter(),
             top = pageHeaderTop(screenGutter())),
@@ -90,6 +109,7 @@ fun XScreen(
                     loading = state.loading || state.loadingMore,
                     onClick = { viewModel.open(sectionKey, refresh = true) },
                 )
+                ViewOptionsChip(0, onClick = { showViewOptions = true })
                 TvChip(
                     text = stringResource(R.string.nav_settings),
                     icon = Icons.Filled.Settings,
@@ -146,8 +166,8 @@ fun XScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
                 else -> TvLazyVerticalGrid(
-                    columns = if (accountsSection) deviceDensityGridCells(8, 150.dp, 8)
-                        else deviceDensityGridCells(landscapeGridColumns(8), 260.dp, 4),
+                    columns = if (accountsSection) deviceDensityGridCells(gridColumns, 150.dp, 8)
+                        else deviceDensityGridCells(landscapeGridColumns(gridColumns), 260.dp, 4),
                     modifier = Modifier.fillMaxSize().pageContentUp(chain).focusGroup(),
                     contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -161,7 +181,7 @@ fun XScreen(
                             onFocused = { if (index >= state.items.size - 10) viewModel.loadMore() },
                             onClick = {
                                 if (accountsSection) onOpenAccount(item.ratingKey.substringAfter("user:"))
-                                else onPlay(item.ratingKey)
+                                else onOpenClip(item.ratingKey, state.items)
                             },
                         )
                     }
@@ -173,5 +193,42 @@ fun XScreen(
                 }
             }
         }
+    }
+    if (showViewOptions) {
+        RightPanelOverlay(onOutsideTap = { showViewOptions = false }) {
+            Box(Modifier.align(Alignment.TopEnd)) {
+                ViewOptionsPanel(
+                    views = emptyList(), selectedView = "", onView = {},
+                    gridColumns = gridColumns, listRows = 1,
+                    onGridColumns = { gridColumns = it; viewModel.setGridColumns(sectionKey, it) },
+                    onListRows = {},
+                    densityPreview = if (accountsSection) ViewPreview.POSTER else ViewPreview.LANDSCAPE,
+                    onClose = { showViewOptions = false },
+                    extraContent = {
+                        RightPanelDivider()
+                        RightPanelSectionTitle(
+                            stringResource(R.string.telegram_media_selection_title),
+                            stringResource(R.string.telegram_media_selection_hint),
+                        )
+                        listOf(MediaSelectionPreferences.DETAILS, MediaSelectionPreferences.PLAY, MediaSelectionPreferences.ASK).forEach { behavior ->
+                            RightPanelChoice(
+                                text = stringResource(when (behavior) {
+                                    MediaSelectionPreferences.DETAILS -> R.string.settings_media_selection_details
+                                    MediaSelectionPreferences.ASK -> R.string.settings_media_selection_ask
+                                    else -> R.string.settings_media_selection_play
+                                }),
+                                selected = mediaSelection == behavior,
+                                onClick = {
+                                    viewModel.mediaSelectionBehavior = behavior
+                                    mediaSelection = viewModel.mediaSelectionBehavior
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
     }
 }

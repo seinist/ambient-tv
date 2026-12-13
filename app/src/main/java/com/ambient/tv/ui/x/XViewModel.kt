@@ -45,7 +45,18 @@ data class XBrowseState(
 class XViewModel @Inject constructor(
     private val repository: XRepository,
     private val accounts: XAccountStore,
+    private val preferences: com.ambient.tv.data.local.AppPreferences,
 ) : ViewModel() {
+    /** What selecting a clip does (post page, play, ask); X's own setting like Monogram's. */
+    var mediaSelectionBehavior: String
+        get() = preferences.xMediaSelectionBehaviorKey
+        set(value) { preferences.xMediaSelectionBehaviorKey = value }
+
+    /** Card density per section, in the same store as the other systems' pages. */
+    fun gridColumns(sectionKey: String): Int = preferences.layoutGridColumns(layoutKey(sectionKey), "GRID")
+    fun setGridColumns(sectionKey: String, columns: Int) = preferences.setLayoutGridColumns(layoutKey(sectionKey), "GRID", columns)
+    private fun layoutKey(sectionKey: String) = "x." + if (sectionKey.startsWith("user:")) "user" else sectionKey
+
     private val mutableState = MutableStateFlow(XBrowseState())
     val state: StateFlow<XBrowseState> = mutableState.asStateFlow()
     private var job: Job? = null

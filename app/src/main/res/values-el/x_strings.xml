@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_title">X</string>
+    <string name="x_section_following">Ακολουθείτε</string>
+    <string name="x_section_for_you">Για εσάς</string>
+    <string name="x_section_bookmarks">Σελιδοδείκτες</string>
+    <string name="x_section_likes">Μου αρέσει</string>
+    <string name="x_section_accounts">Λογαριασμοί</string>
+    <string name="x_unofficial_notice">Ανεπίσημο πρόγραμμα. Το Ambient TV διαβάζει το X όπως ο ιστότοπος x.com, με τη σύνδεση του λογαριασμού σας. Το X δεν το επιτρέπει· ο λογαριασμός μπορεί να περιοριστεί ή να ανασταλεί. Συνιστάται δεύτερος λογαριασμός. Το Ambient TV μόνο διαβάζει: δεν δημοσιεύει, δεν κάνει «μου αρέσει» και δεν ακολουθεί ποτέ.</string>
+    <string name="settings_x_enable">Εμφάνιση X</string>
+    <string name="settings_x_enable_hint">Βίντεο και GIF από λογαριασμούς που ακολουθείτε, σελιδοδείκτες και «μου αρέσει»</string>
+    <string name="settings_page_x_hint">Βίντεο του X ως βιβλιοθήκη πολυμέσων</string>
+    <string name="x_account">Λογαριασμός X</string>
+    <string name="x_signed_in_as">Συνδεδεμένος ως %1$s</string>
+    <string name="x_signed_out">Δεν έχετε συνδεθεί</string>
+    <string name="x_sign_in_hint">Συνδεθείτε στη σελίδα του ίδιου του x.com. Το Ambient TV κρατά μόνο τη σύνδεση, ποτέ τον κωδικό.</string>
+    <string name="x_token_title">Διακριτικό σύνδεσης (auth_token)</string>
+    <string name="x_token_hint">Εναλλακτικά για την τηλεόραση: αντιγράψτε το cookie auth_token από πρόγραμμα περιήγησης συνδεδεμένο στο x.com.</string>
+    <string name="x_token_save">Χρήση διακριτικού</string>
+    <string name="x_sign_in_failed">Το X δεν αποδέχτηκε τη σύνδεση. Δοκιμάστε ξανά ή χρησιμοποιήστε νέο διακριτικό.</string>
+    <string name="x_error">Δεν ήταν δυνατή η φόρτωση του X</string>
+    <string name="x_rate_limited">Το X ζητά μια παύση. Δοκιμάστε ξανά σε λίγα λεπτά.</string>
+    <string name="x_session_expired">Η σύνδεση στο X έληξε. Συνδεθείτε ξανά στις Ρυθμίσεις.</string>
+    <string name="x_section_unavailable">Το X δεν προσφέρει αυτή τη λίστα εδώ προς το παρόν.</string>
+    <string name="x_empty">Δεν υπάρχουν ακόμη βίντεο εδώ</string>
+    <string name="x_load_more">Φόρτωση περισσότερων</string>
+    <string name="setup_desc_x">Βίντεο και GIF από το X: ακολουθείτε, σελιδοδείκτες, «μου αρέσει» και λογαριασμοί. Ανεπίσημο, μόνο ανάγνωση.</string>
+    <string name="x_post_text">Ανάρτηση</string>
+    <string name="x_qr_sign_in">Σύνδεση με κινητό</string>
+    <string name="x_sign_in_on_device">Σύνδεση στην τηλεόραση</string>
+    <string name="x_qr_title">Σύνδεση στο X με το κινητό</string>
+    <string name="x_qr_steps">Σαρώστε τον κωδικό με το κινητό. Ανοίγει η εφαρμογή Ambient TV στο κινητό, συνδέεται στο x.com (ή χρησιμοποιεί την υπάρχουσα σύνδεση) και μετά την επιβεβαίωσή σας στέλνει τη σύνδεση σε αυτή την τηλεόραση. Κινητό και τηλεόραση πρέπει να είναι στο ίδιο δίκτυο.</string>
+    <string name="x_qr_no_network">Δεν βρέθηκε τοπικό δίκτυο για σύνδεση με το κινητό.</string>
+    <string name="x_qr_invalid">Αυτός ο κωδικός σύνδεσης δεν είναι έγκυρος.</string>
+    <string name="x_qr_send_title">Αποστολή της σύνδεσης X στην τηλεόραση;</string>
+    <string name="x_qr_send_message">Το Ambient TV στο %1$s θα χρησιμοποιεί τη σύνδεση X αυτού του κινητού.</string>
+    <string name="x_qr_send">Αποστολή</string>
+    <string name="x_qr_sent">Συνδέθηκε στην τηλεόραση</string>
+</resources>

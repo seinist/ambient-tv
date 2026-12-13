@@ -266,7 +266,8 @@
         "string/wg_detail_mtu",
         "string/wg_detail_seconds",
         "string/youtube_audio_original",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -580,7 +581,8 @@
         "string/wg_detail_mtu",
         "string/wg_detail_seconds",
         "string/youtube_audio_original",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -856,7 +858,9 @@
         "string/wg_detail_mtu",
         "string/wg_detail_seconds",
         "string/youtube_audio_original",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_post_text",
+        "string/x_title"
       ]
     },
     {
@@ -1168,7 +1172,9 @@
         "string/wg_detail_mtu",
         "string/wg_detail_seconds",
         "string/youtube_account",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_post_text",
+        "string/x_title"
       ]
     },
     {
@@ -1410,7 +1416,8 @@
         "string/wg_detail_keepalive",
         "string/wg_detail_mtu",
         "string/wg_detail_seconds",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -1767,7 +1774,10 @@
         "string/wg_detail_seconds",
         "string/youtube_account",
         "string/youtube_filter_shorts",
-        "string/youtube_live_badge"
+        "string/youtube_live_badge",
+        "string/x_section_accounts",
+        "string/x_post_text",
+        "string/x_title"
       ]
     },
     {
@@ -1932,7 +1942,8 @@
         "string/wg_detail_dns",
         "string/wg_detail_keepalive",
         "string/wg_detail_mtu",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -2134,7 +2145,8 @@
         "string/wg_detail_dns",
         "string/wg_detail_keepalive",
         "string/wg_detail_mtu",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -2291,7 +2303,8 @@
         "string/unit_kbps",
         "string/wg_detail_dns",
         "string/wg_detail_mtu",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -2448,7 +2461,8 @@
         "string/weather_range",
         "string/wg_detail_dns",
         "string/wg_detail_mtu",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -2597,7 +2611,8 @@
         "string/unit_kbps",
         "string/weather_range",
         "string/wg_detail_dns",
-        "string/wg_detail_mtu"
+        "string/wg_detail_mtu",
+        "string/x_title"
       ]
     },
     {
@@ -2761,7 +2776,8 @@
         "string/wg_detail_dns",
         "string/wg_detail_mtu",
         "string/youtube_filter_shorts",
-        "string/youtube_live_badge"
+        "string/youtube_live_badge",
+        "string/x_title"
       ]
     },
     {
@@ -2918,7 +2934,8 @@
         "string/weather_range",
         "string/wg_detail_dns",
         "string/wg_detail_mtu",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -3085,7 +3102,8 @@
         "string/weather_range",
         "string/wg_detail_dns",
         "string/wg_detail_mtu",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -3403,7 +3421,8 @@
         "string/wg_detail_keepalive",
         "string/wg_detail_mtu",
         "string/youtube_channel_open",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -3674,7 +3693,8 @@
         "string/wg_detail_mtu",
         "string/wg_detail_seconds",
         "string/youtube_audio_original",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -3922,7 +3942,8 @@
         "string/wg_detail_keepalive",
         "string/wg_detail_mtu",
         "string/wg_detail_seconds",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -4244,7 +4265,8 @@
         "string/wg_detail_seconds",
         "string/youtube_audio_original",
         "string/youtube_filter_shorts",
-        "string/youtube_live_badge"
+        "string/youtube_live_badge",
+        "string/x_title"
       ]
     },
     {
@@ -4451,7 +4473,8 @@
         "string/wg_detail_dns",
         "string/wg_detail_keepalive",
         "string/wg_detail_mtu",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -4634,7 +4657,8 @@
         "string/wg_detail_dns",
         "string/wg_detail_keepalive",
         "string/wg_detail_mtu",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -4851,7 +4875,8 @@
         "string/wg_detail_dns",
         "string/wg_detail_keepalive",
         "string/wg_detail_mtu",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     },
     {
@@ -5032,7 +5057,8 @@
         "string/wg_detail_dns",
         "string/wg_detail_keepalive",
         "string/wg_detail_mtu",
-        "string/youtube_filter_shorts"
+        "string/youtube_filter_shorts",
+        "string/x_title"
       ]
     }
   ]

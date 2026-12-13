@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_title">X</string>
+    <string name="x_section_following">フォロー中</string>
+    <string name="x_section_for_you">おすすめ</string>
+    <string name="x_section_bookmarks">ブックマーク</string>
+    <string name="x_section_likes">いいね</string>
+    <string name="x_section_accounts">アカウント</string>
+    <string name="x_unofficial_notice">非公式クライアントです。Ambient TV はアカウントのセッションを使い、x.com のウェブサイトと同じ方法で X を読み込みます。X はこれを許可していないため、使用するアカウントが制限または凍結される可能性があります。サブアカウントの使用をおすすめします。Ambient TV は読み込むだけで、投稿・いいね・フォローは一切行いません。</string>
+    <string name="settings_x_enable">X を表示</string>
+    <string name="settings_x_enable_hint">フォロー中のアカウント、ブックマーク、いいねの動画と GIF</string>
+    <string name="settings_page_x_hint">X の動画をメディアライブラリとして</string>
+    <string name="x_account">X アカウント</string>
+    <string name="x_signed_in_as">%1$s としてログイン中</string>
+    <string name="x_signed_out">ログインしていません</string>
+    <string name="x_sign_in_hint">x.com 自体のページでログインします。Ambient TV が保存するのはセッションのみで、パスワードは保存しません。</string>
+    <string name="x_token_title">セッショントークン（auth_token）</string>
+    <string name="x_token_hint">テレビ向けの代替手段：x.com にログインしているブラウザから auth_token Cookie をコピーします。</string>
+    <string name="x_token_save">トークンを使用</string>
+    <string name="x_sign_in_failed">X がログインを受け付けませんでした。もう一度試すか、新しいトークンを使ってください。</string>
+    <string name="x_error">X を読み込めませんでした</string>
+    <string name="x_rate_limited">X から一時停止を求められています。数分後にもう一度お試しください。</string>
+    <string name="x_session_expired">X のセッションの有効期限が切れました。設定で再度ログインしてください。</string>
+    <string name="x_section_unavailable">X は現在ここでこのリストを提供していません。</string>
+    <string name="x_empty">まだ動画がありません</string>
+    <string name="x_load_more">さらに読み込む</string>
+    <string name="setup_desc_x">X の動画と GIF：フォロー中、ブックマーク、いいね、アカウント。非公式・読み取り専用。</string>
+    <string name="x_post_text">投稿</string>
+    <string name="x_qr_sign_in">スマートフォンでログイン</string>
+    <string name="x_sign_in_on_device">テレビでログイン</string>
+    <string name="x_qr_title">スマートフォンで X にログイン</string>
+    <string name="x_qr_steps">スマートフォンでコードをスキャンしてください。スマートフォンの Ambient TV アプリが開き、x.com にログイン（または既存のセッションを使用）し、確認後にこのテレビへセッションを送信します。スマートフォンとテレビは同じネットワークにある必要があります。</string>
+    <string name="x_qr_no_network">スマートフォンでログインするためのローカルネットワークが見つかりません。</string>
+    <string name="x_qr_invalid">このログインコードは無効です。</string>
+    <string name="x_qr_send_title">X のセッションをテレビに送信しますか？</string>
+    <string name="x_qr_send_message">%1$s の Ambient TV がこのスマートフォンの X セッションを使用します。</string>
+    <string name="x_qr_send">送信</string>
+    <string name="x_qr_sent">テレビでログインしました</string>
+</resources>

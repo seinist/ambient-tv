@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_title">X</string>
+    <string name="x_section_following">Követések</string>
+    <string name="x_section_for_you">Neked</string>
+    <string name="x_section_bookmarks">Könyvjelzők</string>
+    <string name="x_section_likes">Kedvelések</string>
+    <string name="x_section_accounts">Fiókok</string>
+    <string name="x_unofficial_notice">Nem hivatalos kliens. Az Ambient TV a fiókod munkamenetével úgy olvassa az X-et, mint az x.com webhely. Az X ezt nem engedi; a használt fiókot korlátozhatják vagy felfüggeszthetik. Második fiók használata ajánlott. Az Ambient TV csak olvas: soha nem posztol, kedvel vagy követ.</string>
+    <string name="settings_x_enable">X megjelenítése</string>
+    <string name="settings_x_enable_hint">Videók és GIF-ek a követett fiókokból, könyvjelzőkből és kedvelésekből</string>
+    <string name="settings_page_x_hint">X-videók médiatárként</string>
+    <string name="x_account">X-fiók</string>
+    <string name="x_signed_in_as">Bejelentkezve mint %1$s</string>
+    <string name="x_signed_out">Nincs bejelentkezve</string>
+    <string name="x_sign_in_hint">Jelentkezz be magán az x.com oldalán. Az Ambient TV csak a munkamenetet tárolja, a jelszót soha.</string>
+    <string name="x_token_title">Munkamenet-token (auth_token)</string>
+    <string name="x_token_hint">Alternatíva a TV-hez: másold ki az auth_token sütit egy x.com-ra bejelentkezett böngészőből.</string>
+    <string name="x_token_save">Token használata</string>
+    <string name="x_sign_in_failed">Az X nem fogadta el a bejelentkezést. Próbáld újra, vagy használj új tokent.</string>
+    <string name="x_error">Az X nem tölthető be</string>
+    <string name="x_rate_limited">Az X szünetet kér. Próbáld újra néhány perc múlva.</string>
+    <string name="x_session_expired">Az X-munkamenet lejárt. Jelentkezz be újra a Beállításokban.</string>
+    <string name="x_section_unavailable">Az X jelenleg nem kínálja itt ezt a listát.</string>
+    <string name="x_empty">Itt még nincsenek videók</string>
+    <string name="x_load_more">Továbbiak betöltése</string>
+    <string name="setup_desc_x">Videók és GIF-ek az X-ről: követések, könyvjelzők, kedvelések és fiókok. Nem hivatalos, csak olvasható.</string>
+    <string name="x_post_text">Bejegyzés</string>
+    <string name="x_qr_sign_in">Bejelentkezés telefonnal</string>
+    <string name="x_sign_in_on_device">Bejelentkezés a TV-n</string>
+    <string name="x_qr_title">Bejelentkezés az X-be telefonnal</string>
+    <string name="x_qr_steps">Olvasd be a kódot a telefonnal. Megnyílik a telefonon az Ambient TV alkalmazás, bejelentkezik az x.com-ra (vagy a meglévő munkamenetet használja), és megerősítésed után elküldi a munkamenetet erre a TV-re. A telefonnak és a TV-nek ugyanazon a hálózaton kell lennie.</string>
+    <string name="x_qr_no_network">Nem található helyi hálózat a telefonos bejelentkezéshez.</string>
+    <string name="x_qr_invalid">Ez a bejelentkezési kód érvénytelen.</string>
+    <string name="x_qr_send_title">Elküldöd az X-munkamenetet a TV-re?</string>
+    <string name="x_qr_send_message">A(z) %1$s eszközön futó Ambient TV ennek a telefonnak az X-munkamenetét használja.</string>
+    <string name="x_qr_send">Küldés</string>
+    <string name="x_qr_sent">Bejelentkezve a TV-n</string>
+</resources>

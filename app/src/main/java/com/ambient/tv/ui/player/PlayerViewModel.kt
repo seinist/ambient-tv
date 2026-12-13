@@ -852,6 +852,8 @@ class PlayerViewModel @Inject constructor(
                     .let { items ->
                         when (collectionSort?.uppercase()) {
                             "YEAR" -> items.sortedWith(compareByDescending<MediaItem> { it.year ?: 0 }.thenBy { it.title.lowercase() })
+                            // A browse page's own order (X): the next card is the next clip.
+                            "QUEUE" -> items
                             else -> items.sortedBy { it.title.lowercase() }
                         }
                     }

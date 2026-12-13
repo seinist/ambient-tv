@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_title">X</string>
+    <string name="x_section_following">正在关注</string>
+    <string name="x_section_for_you">为你推荐</string>
+    <string name="x_section_bookmarks">书签</string>
+    <string name="x_section_likes">喜欢</string>
+    <string name="x_section_accounts">账号</string>
+    <string name="x_unofficial_notice">非官方客户端。Ambient TV 像 x.com 网站一样，使用你账号的会话读取 X。X 不允许这样做；所用账号可能被限制或封禁。建议使用第二个账号。Ambient TV 只读取：从不发帖、点赞或关注。</string>
+    <string name="settings_x_enable">显示 X</string>
+    <string name="settings_x_enable_hint">你关注的账号、书签和喜欢中的视频和 GIF</string>
+    <string name="settings_page_x_hint">将 X 视频作为媒体库</string>
+    <string name="x_account">X 账号</string>
+    <string name="x_signed_in_as">已登录为 %1$s</string>
+    <string name="x_signed_out">未登录</string>
+    <string name="x_sign_in_hint">在 x.com 自己的页面上登录。Ambient TV 只保存会话，从不保存密码。</string>
+    <string name="x_token_title">会话令牌（auth_token）</string>
+    <string name="x_token_hint">电视的替代方式：从已登录 x.com 的浏览器复制 auth_token Cookie。</string>
+    <string name="x_token_save">使用令牌</string>
+    <string name="x_sign_in_failed">X 未接受登录。请重试或使用新令牌。</string>
+    <string name="x_error">无法加载 X</string>
+    <string name="x_rate_limited">X 要求暂停一下。请几分钟后重试。</string>
+    <string name="x_session_expired">X 会话已过期。请在设置中重新登录。</string>
+    <string name="x_section_unavailable">X 目前不在此处提供此列表。</string>
+    <string name="x_empty">这里还没有视频</string>
+    <string name="x_load_more">加载更多</string>
+    <string name="setup_desc_x">来自 X 的视频和 GIF：正在关注、书签、喜欢和账号。非官方，只读。</string>
+    <string name="x_post_text">帖子</string>
+    <string name="x_qr_sign_in">用手机登录</string>
+    <string name="x_sign_in_on_device">在电视上登录</string>
+    <string name="x_qr_title">用手机登录 X</string>
+    <string name="x_qr_steps">用手机扫描此码。手机上的 Ambient TV 应用会打开，登录 x.com（或使用现有会话），并在你确认后将会话发送到这台电视。手机和电视必须在同一网络中。</string>
+    <string name="x_qr_no_network">未找到用于手机登录的本地网络。</string>
+    <string name="x_qr_invalid">此登录码无效。</string>
+    <string name="x_qr_send_title">将 X 会话发送到电视？</string>
+    <string name="x_qr_send_message">%1$s 上的 Ambient TV 将使用此手机的 X 会话。</string>
+    <string name="x_qr_send">发送</string>
+    <string name="x_qr_sent">已在电视上登录</string>
+</resources>

@@ -1545,6 +1545,8 @@ private fun AmbientTvApp(
     var radioSelectionJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var pendingYouTubeVideoId by remember { mutableStateOf<String?>(null) }
     var pendingTelegramPost by remember { mutableStateOf<Triple<Long, Int, Long?>?>(null) }
+    /** An X clip waiting for the play-or-post choice: (clip key, queue collection id). */
+    var pendingXClip by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingYouTubeBrowseSession by remember { mutableStateOf<Long?>(null) }
 
     fun cancelPlaybackStart() {
@@ -2006,6 +2008,27 @@ private fun AmbientTvApp(
      * post page, play, or ask. Only posts with a playback queue ([queue], i.e. Telegram's own
      * video/audio) can play directly; YouTube link posts and photos keep the post page.
      */
+    /** The shared player with the page's cards as its queue (OSD next and Next up), like Monogram's. */
+    fun playXClip(key: String, queue: String?) {
+        playOnSelectedTarget(Destinations.player(key, collectionId = queue, collectionSort = queue?.let { "QUEUE" }))
+    }
+
+    fun openXPost(key: String, queue: String?) {
+        val (postId, index) = com.ambient.tv.x.parseXClipKey(key) ?: return
+        navController.navigate(Destinations.xDetail(postId, index, queue))
+    }
+
+    /** Selecting an X card: the post page, playback or the choice between them (Monogram's options). */
+    fun openXClip(key: String, items: List<com.ambient.tv.domain.model.MediaItem>) {
+        beginMediaSelection()
+        val queue = com.ambient.tv.x.XPlaybackQueue.register(items)
+        when (appPreferences.xMediaSelectionBehaviorKey) {
+            com.ambient.tv.data.local.MediaSelectionPreferences.PLAY -> playXClip(key, queue)
+            com.ambient.tv.data.local.MediaSelectionPreferences.ASK -> pendingXClip = key to queue
+            else -> openXPost(key, queue)
+        }
+    }
+
     fun openTelegramPost(chatId: Long, messageId: Int, queue: Long?) {
         beginMediaSelection()
         val behavior = appPreferences.telegramMediaSelectionBehaviorKey
@@ -3628,7 +3651,7 @@ private fun AmbientTvApp(
                                 onSelectSection = { key -> navigateSidebar(Destinations.xSection(key)) },
                                 onOpenAccount = { handle -> navigateToSection(Destinations.xSection("user:$handle")) },
                                 onOpenSettings = { openSystemSettings(com.ambient.tv.ui.common.MediaSystem.X.key) },
-                                onPlay = { key -> playOnSelectedTarget(Destinations.player(key)) },
+                                onOpenClip = ::openXClip,
                                 onBack = ::focusSidebar,
                             )
                         }
@@ -3641,10 +3664,26 @@ private fun AmbientTvApp(
                                 onSelectSection = { key -> navigateSidebar(Destinations.xSection(key)) },
                                 onOpenAccount = { handle -> navigateToSection(Destinations.xSection("user:$handle")) },
                                 onOpenSettings = { openSystemSettings(com.ambient.tv.ui.common.MediaSystem.X.key) },
-                                onPlay = { key -> playOnSelectedTarget(Destinations.player(key)) },
+                                onOpenClip = ::openXClip,
                                 onBack = ::focusSidebar,
                             )
                         }
+                    }
+                    composable(Destinations.X_DETAIL,
+                        arguments = listOf(
+                            navArgument("postId") { type = NavType.StringType },
+                            navArgument("index") { type = NavType.IntType; defaultValue = 0 },
+                            navArgument("queue") { type = NavType.StringType; nullable = true; defaultValue = null },
+                        )) { entry ->
+                        val queue = entry.arguments?.getString("queue")
+                        com.ambient.tv.ui.x.XPostDetailScreen(
+                            postId = entry.arguments?.getString("postId").orEmpty(),
+                            mediaIndex = entry.arguments?.getInt("index") ?: 0,
+                            onBack = { navController.popBackStack() },
+                            onOpenSettings = { openSystemSettings(com.ambient.tv.ui.common.MediaSystem.X.key) },
+                            onOpenAccount = { handle -> navController.navigate(Destinations.xSection("user:$handle")) },
+                            onPlay = { key -> playXClip(key, queue) },
+                        )
                     }
                     composable(Destinations.TELEGRAM) {
                         RestorableSidebarContent {
@@ -4525,6 +4564,13 @@ private fun AmbientTvApp(
                     )
                 }
 
+                pendingXClip?.let { (key, queue) ->
+                    YouTubeSelectionDialog(
+                        onDismiss = { pendingXClip = null },
+                        onPlay = { pendingXClip = null; playXClip(key, queue) },
+                        onDetails = { pendingXClip = null; openXPost(key, queue) },
+                    )
+                }
                 pendingTelegramPost?.let { (chatId, messageId, queue) ->
                     // Same choice dialog as SmartTube: play or open the post page.
                     YouTubeSelectionDialog(

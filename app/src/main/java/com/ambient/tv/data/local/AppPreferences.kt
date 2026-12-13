@@ -2008,6 +2008,16 @@ class AppPreferences @Inject constructor(
             )
         }
 
+    /** X's own choice, like Monogram's; the post page stays the default. */
+    var xMediaSelectionBehaviorKey: String
+        get() = MediaSelectionPreferences.normalize(
+            prefs.getString(KEY_X_MEDIA_SELECTION_BEHAVIOR, MediaSelectionPreferences.DETAILS),
+            MediaSelectionPreferences.DETAILS,
+        )
+        set(value) = prefs.edit {
+            putString(KEY_X_MEDIA_SELECTION_BEHAVIOR, MediaSelectionPreferences.normalize(value, MediaSelectionPreferences.DETAILS))
+        }
+
     /** Independent of [mediaSelectionBehaviorKey]. Play immediately is the YouTube default. */
     var youtubeMediaSelectionBehaviorKey: String
         get() = MediaSelectionPreferences.normalize(
@@ -3084,6 +3094,7 @@ class AppPreferences @Inject constructor(
         val DEFAULT_TELEGRAM_SUBMENU_KEYS = listOf("recent", "channels", "videos", "youtube", "audio")
         const val KEY_RADIO_ENABLED = "radio_enabled"
         const val KEY_X_ENABLED = "x_enabled"
+        const val KEY_X_MEDIA_SELECTION_BEHAVIOR = "x_media_selection_behavior"
         const val KEY_RADIO_SUBMENU_KEYS = "radio_submenu_keys"
         val RADIO_SUBMENU_KEYS = setOf("popular", "favorites", "recent", "genres", "countries", "languages")
         val DEFAULT_RADIO_SUBMENU_KEYS = listOf("popular", "favorites", "recent", "genres", "countries", "languages")

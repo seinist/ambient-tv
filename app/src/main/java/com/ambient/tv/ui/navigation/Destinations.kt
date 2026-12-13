@@ -43,6 +43,9 @@ object Destinations {
     const val X = "x"
     const val X_SECTION = "x_section/{sectionKey}"
     fun xSection(key: String) = if (key == "following") X else "x_section/${Uri.encode(key)}"
+    const val X_DETAIL = "x_detail/{postId}?index={index}&queue={queue}"
+    fun xDetail(postId: String, index: Int, queue: String?) =
+        "x_detail/${Uri.encode(postId)}?index=$index" + queue?.let { "&queue=${Uri.encode(it)}" }.orEmpty()
     const val TELEGRAM_PLAYER = "telegram_player/{chatId}/{messageId}?queue={queue}"
     const val TELEGRAM_DETAIL = "telegram_detail/{chatId}/{messageId}?queue={queue}"
     const val TRAILERS = "trailers"

@@ -25,4 +25,15 @@
     <string name="x_empty">No videos here yet</string>
     <string name="x_load_more">Load more</string>
     <string name="setup_desc_x">Videos and GIFs from X: following, bookmarks, likes and accounts. Unofficial, read-only.</string>
+    <string name="x_post_text">Post</string>
+    <string name="x_qr_sign_in">Sign in with phone</string>
+    <string name="x_sign_in_on_device">Sign in on the TV</string>
+    <string name="x_qr_title">Sign in to X with your phone</string>
+    <string name="x_qr_steps">Scan the code with your phone. The Ambient TV app on the phone opens, signs in on x.com (or uses its existing session) and sends the session to this TV after you confirm. Phone and TV must be on the same network.</string>
+    <string name="x_qr_no_network">No local network found for signing in with the phone.</string>
+    <string name="x_qr_invalid">This sign-in code is not valid.</string>
+    <string name="x_qr_send_title">Send X session to the TV?</string>
+    <string name="x_qr_send_message">Ambient TV on %1$s will use this phone\'s X session.</string>
+    <string name="x_qr_send">Send</string>
+    <string name="x_qr_sent">Signed in on the TV</string>
 </resources>

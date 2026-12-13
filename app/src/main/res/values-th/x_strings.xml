@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_title">X</string>
+    <string name="x_section_following">กำลังติดตาม</string>
+    <string name="x_section_for_you">สำหรับคุณ</string>
+    <string name="x_section_bookmarks">บุ๊กมาร์ก</string>
+    <string name="x_section_likes">ถูกใจ</string>
+    <string name="x_section_accounts">บัญชี</string>
+    <string name="x_unofficial_notice">ไคลเอนต์ไม่เป็นทางการ Ambient TV อ่าน X แบบเดียวกับเว็บไซต์ x.com โดยใช้เซสชันของบัญชีคุณ X ไม่อนุญาตการใช้งานนี้ บัญชีที่ใช้อาจถูกจำกัดหรือระงับ แนะนำให้ใช้บัญชีสำรอง Ambient TV อ่านอย่างเดียว ไม่โพสต์ ไม่กดถูกใจ และไม่ติดตามเลย</string>
+    <string name="settings_x_enable">แสดง X</string>
+    <string name="settings_x_enable_hint">วิดีโอและ GIF จากบัญชีที่คุณติดตาม บุ๊กมาร์ก และรายการที่ถูกใจ</string>
+    <string name="settings_page_x_hint">วิดีโอจาก X เป็นคลังสื่อ</string>
+    <string name="x_account">บัญชี X</string>
+    <string name="x_signed_in_as">ลงชื่อเข้าใช้เป็น %1$s</string>
+    <string name="x_signed_out">ยังไม่ได้ลงชื่อเข้าใช้</string>
+    <string name="x_sign_in_hint">ลงชื่อเข้าใช้บนหน้าของ x.com เอง Ambient TV เก็บเฉพาะเซสชัน ไม่เก็บรหัสผ่าน</string>
+    <string name="x_token_title">โทเค็นเซสชัน (auth_token)</string>
+    <string name="x_token_hint">ทางเลือกสำหรับทีวี: คัดลอกคุกกี้ auth_token จากเบราว์เซอร์ที่ลงชื่อเข้าใช้ x.com แล้ว</string>
+    <string name="x_token_save">ใช้โทเค็น</string>
+    <string name="x_sign_in_failed">X ไม่ยอมรับการลงชื่อเข้าใช้ ลองอีกครั้งหรือใช้โทเค็นใหม่</string>
+    <string name="x_error">โหลด X ไม่ได้</string>
+    <string name="x_rate_limited">X ขอให้พักสักครู่ ลองอีกครั้งในอีกไม่กี่นาที</string>
+    <string name="x_session_expired">เซสชัน X หมดอายุแล้ว ลงชื่อเข้าใช้อีกครั้งในการตั้งค่า</string>
+    <string name="x_section_unavailable">ขณะนี้ X ไม่มีรายการนี้ให้ที่นี่</string>
+    <string name="x_empty">ยังไม่มีวิดีโอที่นี่</string>
+    <string name="x_load_more">โหลดเพิ่ม</string>
+    <string name="setup_desc_x">วิดีโอและ GIF จาก X: กำลังติดตาม บุ๊กมาร์ก ถูกใจ และบัญชี ไม่เป็นทางการ อ่านอย่างเดียว</string>
+    <string name="x_post_text">โพสต์</string>
+    <string name="x_qr_sign_in">ลงชื่อเข้าใช้ด้วยโทรศัพท์</string>
+    <string name="x_sign_in_on_device">ลงชื่อเข้าใช้บนทีวี</string>
+    <string name="x_qr_title">ลงชื่อเข้าใช้ X ด้วยโทรศัพท์</string>
+    <string name="x_qr_steps">สแกนโค้ดด้วยโทรศัพท์ แอป Ambient TV บนโทรศัพท์จะเปิดขึ้น ลงชื่อเข้าใช้ x.com (หรือใช้เซสชันที่มีอยู่) และส่งเซสชันไปยังทีวีนี้หลังจากคุณยืนยัน โทรศัพท์และทีวีต้องอยู่ในเครือข่ายเดียวกัน</string>
+    <string name="x_qr_no_network">ไม่พบเครือข่ายภายในสำหรับลงชื่อเข้าใช้ด้วยโทรศัพท์</string>
+    <string name="x_qr_invalid">โค้ดลงชื่อเข้าใช้นี้ไม่ถูกต้อง</string>
+    <string name="x_qr_send_title">ส่งเซสชัน X ไปยังทีวีหรือไม่</string>
+    <string name="x_qr_send_message">Ambient TV บน %1$s จะใช้เซสชัน X ของโทรศัพท์เครื่องนี้</string>
+    <string name="x_qr_send">ส่ง</string>
+    <string name="x_qr_sent">ลงชื่อเข้าใช้บนทีวีแล้ว</string>
+</resources>

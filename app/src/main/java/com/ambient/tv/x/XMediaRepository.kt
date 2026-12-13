@@ -47,7 +47,8 @@ class XMediaRepository @Inject constructor(
     override suspend fun getNextUnwatchedEpisode(ratingKey: String) = Result.success<MediaItem?>(null)
     override suspend fun search(sectionKeys: List<String>, query: String) = Result.success(emptyList<MediaItem>())
     override suspend fun getItemsByActor(actorId: String) = Result.success(emptyList<MediaItem>())
-    override suspend fun getItemsByCollection(collectionId: String) = Result.success(emptyList<MediaItem>())
+    /** The page a clip was started from, in its order: the player's next clip. */
+    override suspend fun getItemsByCollection(collectionId: String) = Result.success(XPlaybackQueue.items(collectionId))
     override suspend fun reportProgress(ratingKey: String, positionMs: Long, state: String) = Result.success(Unit)
     override suspend fun markWatched(ratingKey: String) = Result.success(Unit)
     override suspend fun markUnwatched(ratingKey: String) = Result.success(Unit)

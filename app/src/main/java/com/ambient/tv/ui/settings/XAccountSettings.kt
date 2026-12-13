@@ -45,7 +45,36 @@ class XAccountViewModel @Inject constructor(
     accounts: XAccountStore,
     private val client: XClient,
     private val repository: XRepository,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
+    private var qrServer: com.ambient.tv.x.XQrLoginServer? = null
+    private val mutableQrUrl = MutableStateFlow<String?>(null)
+    /** The QR code's link while the TV waits for the phone; null when none is open. */
+    val qrUrl = mutableQrUrl.asStateFlow()
+    private val mutableQrUnavailable = MutableStateFlow(false)
+    val qrUnavailable = mutableQrUnavailable.asStateFlow()
+
+    /** Opens the LAN endpoint the phone app sends the sealed session to (10 minutes). */
+    fun startQr() {
+        stopQr()
+        mutableFailed.value = false
+        val server = com.ambient.tv.x.XQrLoginServer.start(context, QR_LIFETIME_MS) { auth, csrf, userId ->
+            val ok = kotlinx.coroutines.runBlocking { client.sessionFromAuthToken(auth, csrf, userId).isSuccess }
+            if (!ok) mutableFailed.value = true else viewModelScope.launch { stopQr() }
+            ok
+        }
+        qrServer = server
+        mutableQrUnavailable.value = server == null
+        mutableQrUrl.value = server?.url
+    }
+
+    fun stopQr() {
+        qrServer?.close()
+        qrServer = null
+        mutableQrUrl.value = null
+    }
+
+    override fun onCleared() { stopQr(); super.onCleared() }
     val session = accounts.session
     private val mutableBusy = MutableStateFlow(false)
     val busy = mutableBusy.asStateFlow()
@@ -66,6 +95,8 @@ class XAccountViewModel @Inject constructor(
 
     fun signInFinished(success: Boolean) { mutableFailed.value = !success && session.value == null }
 
+    private companion object { const val QR_LIFETIME_MS = 10 * 60 * 1000L }
+
     fun signOut() {
         repository.signOut()
         XLoginActivity.clearCookies()
@@ -80,6 +111,9 @@ internal fun XAccountSettings(viewModel: XAccountViewModel = hiltViewModel()) {
     val session by viewModel.session.collectAsState()
     val busy by viewModel.busy.collectAsState()
     val failed by viewModel.failed.collectAsState()
+    val qrUrl by viewModel.qrUrl.collectAsState()
+    val qrUnavailable by viewModel.qrUnavailable.collectAsState()
+    val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     var token by remember { mutableStateOf("") }
     val context = LocalContext.current
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -102,12 +136,19 @@ internal fun XAccountSettings(viewModel: XAccountViewModel = hiltViewModel()) {
                 Text(stringResource(R.string.x_sign_in_hint), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SettingsActionRow {
+                    // TV: the phone signs in (its browser and keyboard), like Spotify's and Monogram's QR sign-in.
+                    if (!handheld) TvActionButton(
+                        text = stringResource(R.string.x_qr_sign_in),
+                        onClick = viewModel::startQr,
+                        enabled = !busy,
+                    )
                     TvActionButton(
-                        text = stringResource(R.string.action_sign_in),
+                        text = stringResource(if (handheld) R.string.action_sign_in else R.string.x_sign_in_on_device),
                         onClick = { login.launch(Intent(context, XLoginActivity::class.java)) },
                         enabled = !busy,
                     )
                 }
+                if (qrUnavailable) StatusLine(stringResource(R.string.x_qr_no_network), StatusTone.WARNING)
                 Text(stringResource(R.string.x_token_title), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.x_token_hint), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -130,5 +171,15 @@ internal fun XAccountSettings(viewModel: XAccountViewModel = hiltViewModel()) {
             }
             if (failed) StatusLine(stringResource(R.string.x_sign_in_failed), StatusTone.ERROR)
         }
+    }
+    val qr = qrUrl
+    if (qr != null && session == null) {
+        com.ambient.tv.ui.common.QrCodeDialog(
+            title = stringResource(R.string.x_qr_title),
+            hint = stringResource(R.string.x_qr_steps),
+            payload = qr,
+            onDismiss = viewModel::stopQr,
+            footer = { TvActionButton(text = stringResource(R.string.action_close), onClick = viewModel::stopQr) },
+        )
     }
 }

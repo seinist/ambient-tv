@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_title">X</string>
+    <string name="x_section_following">Obserwowani</string>
+    <string name="x_section_for_you">Dla ciebie</string>
+    <string name="x_section_bookmarks">Zakładki</string>
+    <string name="x_section_likes">Polubienia</string>
+    <string name="x_section_accounts">Konta</string>
+    <string name="x_unofficial_notice">Nieoficjalny klient. Ambient TV odczytuje X tak jak strona x.com, z sesją twojego konta. X na to nie zezwala; używane konto może zostać ograniczone lub zawieszone. Zalecane jest drugie konto. Ambient TV tylko odczytuje: nigdy nie publikuje, nie lajkuje ani nie obserwuje.</string>
+    <string name="settings_x_enable">Pokaż X</string>
+    <string name="settings_x_enable_hint">Filmy i GIF-y z obserwowanych kont, zakładek i polubień</string>
+    <string name="settings_page_x_hint">Filmy z X jako biblioteka multimediów</string>
+    <string name="x_account">Konto X</string>
+    <string name="x_signed_in_as">Zalogowano jako %1$s</string>
+    <string name="x_signed_out">Nie zalogowano</string>
+    <string name="x_sign_in_hint">Zaloguj się na stronie x.com. Ambient TV przechowuje tylko sesję, nigdy hasło.</string>
+    <string name="x_token_title">Token sesji (auth_token)</string>
+    <string name="x_token_hint">Alternatywa dla TV: skopiuj ciasteczko auth_token z przeglądarki zalogowanej w x.com.</string>
+    <string name="x_token_save">Użyj tokenu</string>
+    <string name="x_sign_in_failed">X nie zaakceptował logowania. Spróbuj ponownie lub użyj nowego tokenu.</string>
+    <string name="x_error">Nie udało się wczytać X</string>
+    <string name="x_rate_limited">X prosi o przerwę. Spróbuj ponownie za kilka minut.</string>
+    <string name="x_session_expired">Sesja X wygasła. Zaloguj się ponownie w Ustawieniach.</string>
+    <string name="x_section_unavailable">X obecnie nie udostępnia tu tej listy.</string>
+    <string name="x_empty">Brak jeszcze filmów</string>
+    <string name="x_load_more">Wczytaj więcej</string>
+    <string name="setup_desc_x">Filmy i GIF-y z X: obserwowani, zakładki, polubienia i konta. Nieoficjalnie, tylko odczyt.</string>
+    <string name="x_post_text">Wpis</string>
+    <string name="x_qr_sign_in">Zaloguj telefonem</string>
+    <string name="x_sign_in_on_device">Zaloguj na TV</string>
+    <string name="x_qr_title">Zaloguj się do X telefonem</string>
+    <string name="x_qr_steps">Zeskanuj kod telefonem. Otworzy się aplikacja Ambient TV na telefonie, zaloguje się w x.com (lub użyje istniejącej sesji) i po twoim potwierdzeniu wyśle sesję do tego TV. Telefon i TV muszą być w tej samej sieci.</string>
+    <string name="x_qr_no_network">Nie znaleziono sieci lokalnej do logowania telefonem.</string>
+    <string name="x_qr_invalid">Ten kod logowania jest nieprawidłowy.</string>
+    <string name="x_qr_send_title">Wysłać sesję X do TV?</string>
+    <string name="x_qr_send_message">Ambient TV na %1$s użyje sesji X z tego telefonu.</string>
+    <string name="x_qr_send">Wyślij</string>
+    <string name="x_qr_sent">Zalogowano na TV</string>
+</resources>

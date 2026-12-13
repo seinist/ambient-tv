@@ -239,6 +239,7 @@ data class SettingsBackup(
     val youtubeSubtitlesEnabled: Boolean = false,
     val youtubeMediaSelectionBehaviorKey: String = MediaSelectionPreferences.PLAY,
     val telegramMediaSelectionBehaviorKey: String = MediaSelectionPreferences.DETAILS,
+    val xMediaSelectionBehaviorKey: String = MediaSelectionPreferences.DETAILS,
     val introSkipMode: String = "button",
     val creditsSkipMode: String = "button",
     val nextUpEnabled: Boolean = true,
@@ -597,6 +598,7 @@ class SettingsBackupManager @Inject constructor(
             youtubeSubtitlesEnabled = preferences.youtubeSubtitlesEnabled,
             youtubeMediaSelectionBehaviorKey = preferences.youtubeMediaSelectionBehaviorKey,
             telegramMediaSelectionBehaviorKey = preferences.telegramMediaSelectionBehaviorKey,
+            xMediaSelectionBehaviorKey = preferences.xMediaSelectionBehaviorKey,
             introSkipMode = preferences.introSkipMode,
             creditsSkipMode = preferences.creditsSkipMode,
             nextUpEnabled = preferences.nextUpEnabled,
@@ -1169,6 +1171,7 @@ class SettingsBackupManager @Inject constructor(
         preferences.youtubeSubtitlesEnabled = backup.youtubeSubtitlesEnabled
         preferences.youtubeMediaSelectionBehaviorKey = backup.youtubeMediaSelectionBehaviorKey
         preferences.telegramMediaSelectionBehaviorKey = backup.telegramMediaSelectionBehaviorKey
+        preferences.xMediaSelectionBehaviorKey = backup.xMediaSelectionBehaviorKey
         preferences.introSkipMode = backup.introSkipMode
         preferences.creditsSkipMode = backup.creditsSkipMode
         preferences.nextUpEnabled = backup.nextUpEnabled

@@ -25,4 +25,15 @@
     <string name="x_empty">Hier gibt es noch keine Videos</string>
     <string name="x_load_more">Mehr laden</string>
     <string name="setup_desc_x">Videos und GIFs von X: Gefolgt, Lesezeichen, „Gefällt mir“ und Konten. Inoffiziell, nur lesend.</string>
+    <string name="x_post_text">Beitrag</string>
+    <string name="x_qr_sign_in">Mit dem Handy anmelden</string>
+    <string name="x_sign_in_on_device">Am TV anmelden</string>
+    <string name="x_qr_title">Mit dem Handy bei X anmelden</string>
+    <string name="x_qr_steps">Code mit dem Handy scannen. Die Ambient-TV-App auf dem Handy öffnet sich, meldet sich bei x.com an (oder nutzt ihre bestehende Sitzung) und schickt die Sitzung nach deiner Bestätigung an diesen TV. Handy und TV müssen im selben Netzwerk sein.</string>
+    <string name="x_qr_no_network">Kein lokales Netzwerk für die Anmeldung mit dem Handy gefunden.</string>
+    <string name="x_qr_invalid">Dieser Anmeldecode ist ungültig.</string>
+    <string name="x_qr_send_title">X-Sitzung an den TV senden?</string>
+    <string name="x_qr_send_message">Ambient TV auf %1$s verwendet dann die X-Sitzung dieses Handys.</string>
+    <string name="x_qr_send">Senden</string>
+    <string name="x_qr_sent">Am TV angemeldet</string>
 </resources>
