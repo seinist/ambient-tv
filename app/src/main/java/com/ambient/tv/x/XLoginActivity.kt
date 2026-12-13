@@ -71,7 +71,8 @@ class XLoginActivity : ComponentActivity() {
                 if (view.canGoBack()) view.goBack() else { setResult(RESULT_CANCELED); finish() }
             }
         })
-        view.loadUrl(LOGIN_URL)
+        // Already signed in for the TV's request: only the question shows, x.com is not loaded.
+        if (!completing) view.loadUrl(LOGIN_URL)
         // Some sign-in steps finish without a new page load; look for the cookie now and then too.
         watcher = lifecycleScope.launch {
             while (isActive) { delay(1_500); checkCookies() }

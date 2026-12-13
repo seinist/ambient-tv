@@ -54,6 +54,7 @@ import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.TvChip
 import com.ambient.tv.ui.common.TvLazyVerticalGrid
 import com.ambient.tv.ui.common.landscapeGridColumns
+import com.ambient.tv.ui.common.browseFocusTarget
 import com.ambient.tv.ui.common.pageContentUp
 import com.ambient.tv.ui.common.pageHeaderTop
 import com.ambient.tv.ui.common.rememberPageFocusChain
@@ -86,6 +87,16 @@ fun XScreen(
     BackHandler(enabled = showViewOptions) { showViewOptions = false }
     BackHandler(enabled = !showViewOptions) { onBack() }
     val chain = rememberPageFocusChain()
+    val gridState = com.ambient.tv.ui.common.rememberBrowseGridState()
+    // Like Monogram: Back from the player or a post returns to the card it came from.
+    com.ambient.tv.ui.common.BrowseFocusContentIdentity(listOf(sectionKey), restoreInitialTarget = true)
+    com.ambient.tv.ui.common.BrowseFocusHoldEntry(state.loading && state.items.isEmpty())
+    com.ambient.tv.ui.common.BrowseFocusInitialTarget(state.items.firstOrNull()?.ratingKey)
+    // Touch and wheel scrolling page on as well, not only remote focus near the end.
+    LaunchedEffect(gridState, sectionKey) {
+        androidx.compose.runtime.snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .collect { last -> if (last >= 0 && last >= viewModel.state.value.items.size - 10) viewModel.loadMore() }
+    }
     val accountsSection = state.section == XSection.ACCOUNTS
     Box(Modifier.fillMaxSize()) {
     Column(
@@ -129,11 +140,13 @@ fun XScreen(
         if (!state.signedOut) {
             PageChipRow(chain, selectedIndex = state.section?.let { state.sections.indexOf(it) }?.takeIf { it >= 0 }) {
                 items(state.sections, key = { it.key }) { section ->
+                    // An account page has no selected chip; the first one then anchors the chip row's focus.
+                    val anchor = state.section == section || (state.section == null && section == state.sections.firstOrNull())
                     TvChip(
                         text = stringResource(xSectionTitle(section)),
                         selected = state.section == section,
                         icon = xSectionIcon(section),
-                        modifier = if (state.section == section) Modifier.focusRequester(chain.selectedChip) else Modifier,
+                        modifier = if (anchor) Modifier.focusRequester(chain.selectedChip) else Modifier,
                         onClick = { onSelectSection(section.key) },
                     )
                 }
@@ -169,6 +182,7 @@ fun XScreen(
                     columns = if (accountsSection) deviceDensityGridCells(gridColumns, 150.dp, 8)
                         else deviceDensityGridCells(landscapeGridColumns(gridColumns), 260.dp, 4),
                     modifier = Modifier.fillMaxSize().pageContentUp(chain).focusGroup(),
+                    state = gridState,
                     contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -178,6 +192,7 @@ fun XScreen(
                             item = item,
                             style = if (accountsSection) MediaTileStyle.POSTER else MediaTileStyle.LANDSCAPE,
                             fillCell = true,
+                            modifier = Modifier.browseFocusTarget(item.ratingKey),
                             onFocused = { if (index >= state.items.size - 10) viewModel.loadMore() },
                             onClick = {
                                 if (accountsSection) onOpenAccount(item.ratingKey.substringAfter("user:"))

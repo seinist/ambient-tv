@@ -61,6 +61,19 @@ class XViewModel @Inject constructor(
     val state: StateFlow<XBrowseState> = mutableState.asStateFlow()
     private var job: Job? = null
 
+    init {
+        // Signed in again (e.g. after an expired session): the page reloads by itself.
+        viewModelScope.launch {
+            var previous = accounts.current()
+            accounts.session.collect { session ->
+                val current = mutableState.value
+                if (session != null && session.authToken != previous?.authToken && current.sectionKey.isNotEmpty() &&
+                    current.problem == XProblem.SIGNED_OUT) open(current.sectionKey, refresh = true)
+                previous = session
+            }
+        }
+    }
+
     fun open(sectionKey: String, refresh: Boolean = false) {
         val current = mutableState.value
         if (!refresh && current.sectionKey == sectionKey && (current.items.isNotEmpty() || current.loading)) return

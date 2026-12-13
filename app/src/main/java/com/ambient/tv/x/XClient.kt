@@ -64,8 +64,10 @@ class XClient @Inject constructor(
         variables: JsonObject,
         fieldToggles: JsonObject? = null,
         retried: Boolean = false,
+        /** A session being verified before it is stored; the stored one otherwise. */
+        candidate: XSession? = null,
     ): JsonElement = withContext(Dispatchers.IO) {
-        val session = accounts.current() ?: throw XSignedOut("Not signed in to X")
+        val session = candidate ?: accounts.current() ?: throw XSignedOut("Not signed in to X")
         val id = queryId(operation) ?: throw XClientChanged("X operation $operation not found")
         val path = "/i/api/graphql/$id/$operation"
         val features = buildJsonObject {
@@ -87,13 +89,13 @@ class XClient @Inject constructor(
                 reply.code == 400 && !retried && parsed != null &&
                     XParser.missingFeatures(XParser.error(parsed)).isNotEmpty() -> {
                     XParser.missingFeatures(XParser.error(parsed)).forEach { extraFeatures[it] = false }
-                    return@withContext graphql(operation, variables, fieldToggles, retried = true)
+                    return@withContext graphql(operation, variables, fieldToggles, retried = true, candidate = candidate)
                 }
                 (reply.code == 404 || reply.code == 403) && !retried -> {
                     // A stale operation id or sign key: read x.com again once, then retry.
                     Timber.tag(TAG).i("X %s answered %d; refreshing web sources", operation, reply.code)
                     refreshSources(force = true)
-                    return@withContext graphql(operation, variables, fieldToggles, retried = true)
+                    return@withContext graphql(operation, variables, fieldToggles, retried = true, candidate = candidate)
                 }
                 reply.code == 403 -> throw XSignedOut("X refused the request (403)")
                 !reply.isSuccessful -> throw IOException("X answered HTTP ${reply.code}")
@@ -132,23 +134,18 @@ class XClient @Inject constructor(
             // ct0 is a double-submit token: any value works when cookie and header agree.
             val token = csrf?.takeIf { it.isNotBlank() } ?: randomHex(32)
             val base = XSession(authToken, token, id?.takeIf { it.isNotBlank() && it.all(Char::isDigit) }, null, null, null)
-            accounts.save(base)
-            val profile = try {
-                val uid = base.userId
-                when {
-                    uid != null -> XParser.singleUser(graphql("UserByRestId", buildJsonObject {
-                        put("userId", uid); put("withSafetyModeUserFields", true)
-                    }))
-                    else -> accountScreenName(base)?.let { name ->
-                        XParser.singleUser(graphql("UserByScreenName", buildJsonObject {
-                            put("screen_name", name); put("withSafetyModeUserFields", true)
-                        }))
-                    }
-                } ?: throw XSignedOut("X did not confirm the account")
-            } catch (failure: Exception) {
-                accounts.clear()
-                throw failure
-            }
+            // Verified before it is stored: a token X rejects never replaces a working session.
+            val uid = base.userId
+            val profile = when {
+                uid != null -> XParser.singleUser(graphql("UserByRestId", buildJsonObject {
+                    put("userId", uid); put("withSafetyModeUserFields", true)
+                }, candidate = base))
+                else -> accountScreenName(base)?.let { name ->
+                    XParser.singleUser(graphql("UserByScreenName", buildJsonObject {
+                        put("screen_name", name); put("withSafetyModeUserFields", true)
+                    }, candidate = base))
+                }
+            } ?: throw XSignedOut("X did not confirm the account")
             base.copy(userId = profile.id, screenName = profile.screenName, name = profile.name, avatarUrl = profile.avatarUrl)
                 .also(accounts::save)
         }

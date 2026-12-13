@@ -71,6 +71,8 @@ class XQrLoginServer private constructor(
 ) : Closeable {
     val url: String = "http://${server.inetAddress.hostAddress}:${server.localPort}/x/$token#$secret"
     private val deadline = System.currentTimeMillis() + lifetimeMs
+    /** At most a few requests at a time; anything else on the LAN cannot pile up threads. */
+    private val active = java.util.concurrent.atomic.AtomicInteger()
 
     init {
         server.soTimeout = 1_000
@@ -80,7 +82,9 @@ class XQrLoginServer private constructor(
     private fun acceptLoop() {
         while (!server.isClosed && System.currentTimeMillis() < deadline) {
             val socket = try { server.accept() } catch (_: SocketTimeoutException) { continue } catch (_: Exception) { return }
-            Thread({ runBestEffort { socket.use(::serve) } }, "x-qr-request").apply { isDaemon = true; start() }
+            if (active.incrementAndGet() > MAX_REQUESTS) { active.decrementAndGet(); runBestEffort { socket.close() }; continue }
+            Thread({ try { runBestEffort { socket.use(::serve) } } finally { active.decrementAndGet() } }, "x-qr-request")
+                .apply { isDaemon = true; start() }
         }
         close()
     }
@@ -130,6 +134,8 @@ class XQrLoginServer private constructor(
     override fun close() { runBestEffort { server.close() } }
 
     companion object {
+        private const val MAX_REQUESTS = 4
+
         fun start(
             context: Context,
             lifetimeMs: Long,
