@@ -5,4 +5,8 @@
     <string name="source_wake_body_remaining">Zbývá nejvýše %1$d s. Toto zobrazení se načte samo, jakmile server odpoví.</string>
     <string name="source_wake_header">%1$s · probouzení</string>
     <string name="source_wake_header_remaining">%1$s · probouzení (zbývá %2$d s)</string>
+    <string name="source_wake_header_starting">%1$s · spouštění</string>
+    <string name="source_wake_starting_body">Server je probuzený. Toto zobrazení se za chvíli načte samo.</string>
+    <string name="source_wake_starting_title">%1$s se spouští</string>
+    <string name="source_wake_title">Probouzení %1$s</string>
 </resources>

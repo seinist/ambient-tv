@@ -5,4 +5,8 @@
     <string name="source_wake_body_remaining">Απομένουν το πολύ %1$d δ. Αυτή η προβολή φορτώνει μόνη της μόλις απαντήσει ο διακομιστής.</string>
     <string name="source_wake_header">%1$s · αφύπνιση</string>
     <string name="source_wake_header_remaining">%1$s · αφύπνιση (απομένουν %2$d δ)</string>
+    <string name="source_wake_header_starting">%1$s · εκκίνηση</string>
+    <string name="source_wake_starting_body">Ο διακομιστής ξύπνησε. Αυτή η προβολή θα φορτώσει μόνη της σε λίγο.</string>
+    <string name="source_wake_starting_title">Το %1$s ξεκινά</string>
+    <string name="source_wake_title">Αφύπνιση %1$s</string>
 </resources>
