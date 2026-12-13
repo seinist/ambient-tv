@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="files_section_address">Cím</string>
+    <string name="files_section_found">Hálózaton találva</string>
+    <string name="files_section_kind">Típus</string>
+    <string name="files_step_address">Típus &amp; cím</string>
+    <string name="files_step_address_needed">A folytatáshoz add meg a szervernevet vagy IP-címet.</string>
+    <string name="files_step_connection">Kapcsolat &amp; ébresztés</string>
+    <string name="files_step_login">Bejelentkezés</string>
+    <string name="files_step_review">Ellenőrzés &amp; mentés</string>
+    <string name="files_summary_connection">Kapcsolat</string>
+    <string name="files_summary_direct">Közvetlenül az otthoni hálózatban</string>
+    <string name="files_summary_key">SSH-kulcs</string>
+    <string name="files_summary_off">Ki</string>
+    <string name="files_summary_on">Be</string>
+    <string name="files_summary_password">jelszó mentve</string>
+    <string name="files_summary_vpn">WireGuardon keresztül</string>
+    <string name="files_summary_wake_auto">Be · automatikusan ébreszt</string>
+</resources>

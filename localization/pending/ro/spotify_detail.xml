@@ -12,4 +12,9 @@
     <string name="diagnostics_share_stop">Oprește partajarea</string>
     <string name="diagnostics_share_ready">Jurnalul poate fi descărcat în rețeaua de acasă.</string>
     <string name="diagnostics_share_no_network">Fără rețea Wi-Fi/Ethernet: jurnalul nu poate fi partajat.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d piesă</item>
+        <item quantity="few">%d piese</item>
+        <item quantity="other">%d de piese</item>
+    </plurals>
 </resources>

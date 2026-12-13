@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">Αυτός ο πυρήνας δεν υποστηρίζει την άμεση διαδρομή· χρησιμοποιείται αντιγραφή καρέ.</string>
     <string name="fallback_game_vulkan_title">Το Vulkan δεν ξεκίνησε</string>
     <string name="fallback_game_vulkan">Το παιχνίδι συνεχίζεται με OpenGL ES.</string>
+    <string name="fallback_svp_simplified">Το δικό σας προφίλ SVP ήταν πολύ βαρύ για αυτή τη συσκευή – ο τίτλος χρησιμοποιεί την ανάλυση της προεπιλογής.</string>
+    <string name="fallback_svp_simplified_title">Η εξομάλυνση κίνησης απλοποιήθηκε</string>
 </resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="audio_output_auto_hint">Χρησιμοποιεί απευθείας διέλευση όταν την υποστηρίζει η συσκευή ήχου.</string>
+    <string name="audio_output_force_hint">Ζητά απευθείας διέλευση ακόμη και χωρίς αναφερόμενη υποστήριξη μορφής.</string>
+    <string name="audio_output_pcm_hint">Η εφαρμογή αποκωδικοποιεί τον ήχο πριν την έξοδο.</string>
+</resources>

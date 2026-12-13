@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">Toto jádro nepodporuje přímou cestu; používá se kopie snímků.</string>
     <string name="fallback_game_vulkan_title">Vulkan se nespustil</string>
     <string name="fallback_game_vulkan">Hra pokračuje s OpenGL ES.</string>
+    <string name="fallback_svp_simplified">Váš vlastní profil SVP byl pro toto zařízení příliš náročný – tento titul používá analýzu předvolby.</string>
+    <string name="fallback_svp_simplified_title">Vyhlazení pohybu zjednodušeno</string>
 </resources>

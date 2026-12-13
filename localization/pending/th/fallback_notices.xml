@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">คอร์นี้ไม่รองรับเส้นทางโดยตรง จึงใช้การคัดลอกเฟรม</string>
     <string name="fallback_game_vulkan_title">Vulkan เริ่มทำงานไม่สำเร็จ</string>
     <string name="fallback_game_vulkan">เกมจะเล่นต่อด้วย OpenGL ES แทน</string>
+    <string name="fallback_svp_simplified">โปรไฟล์ SVP ของคุณหนักเกินไปสำหรับอุปกรณ์นี้ – เรื่องนี้ใช้การวิเคราะห์ของพรีเซ็ต</string>
+    <string name="fallback_svp_simplified_title">ลดความซับซ้อนของการทำให้ภาพเคลื่อนไหวลื่นแล้ว</string>
 </resources>

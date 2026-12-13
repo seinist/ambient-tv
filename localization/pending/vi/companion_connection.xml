@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_connection_address">Địa chỉ IPv4 của TV trong mạng từ xa</string>
+    <string name="companion_connection_broadcast">Địa chỉ IPv4 broadcast (để trống: tự động)</string>
+    <string name="companion_connection_detected_mac">Tải lại địa chỉ MAC đã lưu</string>
+    <string name="companion_connection_failed">Cài đặt kết nối hoặc kiểm tra thất bại cho %1$s</string>
+    <string name="companion_connection_invalid">Kiểm tra địa chỉ IPv4 riêng, địa chỉ MAC và các cổng.</string>
+    <string name="companion_connection_mac">Địa chỉ MAC (tự động nếu có)</string>
+    <string name="companion_connection_port">Cổng TV (để trống: %1$d)</string>
+    <string name="companion_connection_save">Lưu kết nối</string>
+    <string name="companion_connection_saved">Đã lưu cài đặt kết nối cho %1$s</string>
+    <string name="companion_connection_settings">Cài đặt kết nối TV</string>
+    <string name="companion_connection_test">Lưu và kiểm tra kết nối</string>
+    <string name="companion_connection_test_wake">Lưu và kiểm tra đánh thức</string>
+    <string name="companion_connection_vpn">Đang kết nối qua WireGuard…</string>
+    <string name="companion_connection_vpn_hint">Kết nối điện thoại này với TV trong mạng từ xa. TV không cần VPN riêng. Hãy ghép nối cục bộ trước.</string>
+    <string name="companion_connection_vpn_permission">Cho phép kết nối VPN</string>
+    <string name="companion_connection_vpn_toggle">Dùng WireGuard tích hợp</string>
+    <string name="companion_connection_wake_hint">Chỉ khi có yêu cầu kết nối rõ ràng. Cần thiết bị và mạng hỗ trợ; phải cho phép broadcast định tuyến để đánh thức qua VPN.</string>
+    <string name="companion_connection_wake_port">Cổng UDP WOL</string>
+    <string name="companion_connection_wake_toggle">Đánh thức bằng Wake-on-LAN khi cần</string>
+    <string name="companion_connection_waking">Đang đánh thức TV và chờ bộ nhận…</string>
+    <string name="companion_launch_permission">Không thể tự khởi chạy ứng dụng. Bật bộ nhận và quyền hiển thị trên ứng dụng khác trong cài đặt TV.</string>
+    <string name="companion_launch_timeout">Ứng dụng TV chưa sẵn sàng kịp. Kiểm tra tự khởi chạy trong cài đặt TV.</string>
+    <string name="companion_receiver_background">Cho phép thiết bị đã ghép nối mở ứng dụng TV này</string>
+    <string name="companion_receiver_hint">Giữ bộ nhận hoạt động trong nền và sau khi khởi động lại TV. Mở ứng dụng cần quyền hiển thị trên ứng dụng khác.</string>
+    <string name="companion_receiver_ready">Sẵn sàng nhận yêu cầu phát từ thiết bị đã ghép nối</string>
+    <string name="companion_wake_failed">Không thể gửi gói đánh thức đến %1$s</string>
+    <string name="companion_wake_sent">Đã gửi tín hiệu đánh thức đến %1$s.</string>
+</resources>

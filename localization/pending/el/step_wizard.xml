@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="files_section_address">Διεύθυνση</string>
+    <string name="files_section_found">Βρέθηκε στο δίκτυο</string>
+    <string name="files_section_kind">Τύπος</string>
+    <string name="files_step_address">Τύπος &amp; διεύθυνση</string>
+    <string name="files_step_address_needed">Εισαγάγετε όνομα διακομιστή ή διεύθυνση IP για να συνεχίσετε.</string>
+    <string name="files_step_connection">Σύνδεση &amp; αφύπνιση</string>
+    <string name="files_step_login">Σύνδεση</string>
+    <string name="files_step_review">Έλεγχος &amp; αποθήκευση</string>
+    <string name="files_summary_connection">Σύνδεση</string>
+    <string name="files_summary_direct">Απευθείας στο οικιακό δίκτυο</string>
+    <string name="files_summary_key">Κλειδί SSH</string>
+    <string name="files_summary_off">Ανενεργό</string>
+    <string name="files_summary_on">Ενεργό</string>
+    <string name="files_summary_password">ο κωδικός αποθηκεύτηκε</string>
+    <string name="files_summary_vpn">Μέσω WireGuard</string>
+    <string name="files_summary_wake_auto">Ενεργό · αφυπνίζει αυτόματα</string>
+</resources>

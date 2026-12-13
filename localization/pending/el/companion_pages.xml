@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_advanced">Για προχωρημένους</string>
+    <string name="companion_connect">Σύνδεση</string>
+    <string name="companion_detail_connection">Σύνδεση</string>
+    <string name="companion_detail_connection_hint">VPN, θύρα και Wake-on-LAN για αυτή την τηλεόραση. Χρειάζεται μόνο αν δεν εντοπίζεται αυτόματα ή πρέπει να αφυπνιστεί.</string>
+    <string name="companion_details">Λεπτομέρειες</string>
+    <string name="companion_empty_body">Συζεύξτε μία φορά αυτό το τηλέφωνο με την τηλεόρασή σας. Μετά μπορείτε να την ελέγχετε, να στέλνετε πολυμέσα και να μεταφέρετε ρυθμίσεις.</string>
+    <string name="companion_empty_title">Δεν υπάρχει ακόμη συζευγμένη τηλεόραση</string>
+    <string name="companion_overview_connected">Συνδέθηκε με %1$s</string>
+    <string name="companion_overview_disconnected">Δεν συνδέθηκε</string>
+    <string name="companion_overview_paired_count">Συζευγμένες τηλεοράσεις: %1$d</string>
+    <string name="companion_pair_tv">Σύζευξη τηλεόρασης</string>
+    <string name="companion_pairing_cant_scan">Δεν γίνεται σάρωση; Εισαγάγετε τον κωδικό</string>
+    <string name="companion_pairing_compare_title">Συγκρίνετε τους κωδικούς</string>
+    <string name="companion_pairing_done">Τέλος</string>
+    <string name="companion_pairing_done_body">Τώρα μπορείτε να ελέγχετε την τηλεόραση, να στέλνετε πολυμέσα και να μεταφέρετε ρυθμίσεις.</string>
+    <string name="companion_pairing_done_title">Συζεύχθηκε με %1$s</string>
+    <string name="companion_pairing_failed">Η σύζευξη απέτυχε. Δημιουργήστε νέο κωδικό στην τηλεόραση και δοκιμάστε ξανά.</string>
+    <string name="companion_pairing_found">Βρέθηκε: %1$s</string>
+    <string name="companion_pairing_more">Περισσότερες επιλογές</string>
+    <string name="companion_pairing_next_scan">Επόμενο: σάρωση κωδικού QR</string>
+    <string name="companion_pairing_no_tv_found">Δεν βρέθηκε ακόμη τηλεόραση. Είναι ανοιχτό το «Σύζευξη τηλεφώνου» στην τηλεόραση και είναι και οι δύο συσκευές στο ίδιο Wi-Fi;</string>
+    <string name="companion_pairing_prepare_body">Ανοίξτε το Ambient TV στην τηλεόραση: Ρυθμίσεις › Σύστημα › Σύζευξη τηλεφώνου › «Σύζευξη τηλεφώνου». Η τηλεόραση εμφανίζει τότε κωδικό QR και κωδικό. Και οι δύο συσκευές πρέπει να είναι στο ίδιο Wi-Fi.</string>
+    <string name="companion_pairing_prepare_title">Έναρξη σύζευξης στην τηλεόραση</string>
+    <string name="companion_pairing_scan_title">Σαρώστε τον κωδικό QR στην τηλεόραση</string>
+    <string name="companion_pairing_step">Βήμα %1$d από 3</string>
+    <string name="companion_pairing_title">Σύζευξη τηλεόρασης</string>
+    <string name="companion_pairing_wait_tv">Αναμονή επιβεβαίωσης στην τηλεόραση …</string>
+    <string name="companion_qr_expires">Ισχύει για %1$s</string>
+    <string name="companion_qr_renew">Δημιουργία νέου κωδικού</string>
+    <string name="companion_tv_controlled">Το %1$s ελέγχει αυτή την τηλεόραση</string>
+    <string name="companion_tv_no_phones">Δεν υπάρχει ακόμη συζευγμένο τηλέφωνο.</string>
+    <string name="companion_tv_paired_phones">Συζευγμένα τηλέφωνα</string>
+    <string name="companion_tv_status_off">Η λήψη είναι ανενεργή – τα τηλέφωνα δεν μπορούν να συνδεθούν. Η «Σύζευξη τηλεφώνου» την ενεργοποιεί.</string>
+    <string name="companion_tv_status_on">Λήψη ενεργή · Συζευγμένα τηλέφωνα: %1$d</string>
+</resources>

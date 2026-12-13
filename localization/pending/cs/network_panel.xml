@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_transport_wifi">Wi-Fi</string>
+    <string name="network_vpn_label">VPN</string>
+    <string name="detail_play_when_ready">Přehrát, až bude připraveno</string>
+    <string name="detail_play_when_ready_cancel">Zrušit</string>
+    <string name="detail_play_when_ready_waiting">Spustí se, jakmile se %1$s probudí</string>
+    <string name="feedback_live_home_only">Server je dostupný jen v domácí síti. Zapněte VPN nebo přejděte na domácí Wi-Fi.</string>
+</resources>

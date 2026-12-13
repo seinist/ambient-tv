@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="game_controls_combo_l1_r1">L1 + R1</string>
+    <string name="game_controls_combo_l1_r1_start">L1 + R1 + Start</string>
+    <string name="game_controls_combo_l3_r3">L3 + R3</string>
+    <string name="game_controls_combo_start_select">Start + Select</string>
+    <string name="retro_button_l">L</string>
+    <string name="retro_button_l2">L2</string>
+    <string name="retro_button_r">R</string>
+    <string name="retro_button_r2">R2</string>
+    <string name="retro_button_select">Select</string>
+    <string name="retro_button_start">Start</string>
+    <string name="game_controls_combo">Combinação de botões do menu do jogo</string>
+    <string name="game_controls_combo_hint">Prime os botões no mesmo comando ao mesmo tempo. Também funciona quando o Android reserva o botão Início para o ecrã inicial.</string>
+    <string name="game_controls_combo_off">Desligado</string>
+    <string name="game_controls_companion_mapping_hint">Escolhe um botão do jogo ou uma ação do menu e depois toca num botão na ilustração do telemóvel.</string>
+    <string name="game_controls_dpad_stick">O D-pad também move o analógico esquerdo</string>
+    <string name="game_controls_dpad_stick_hint">Para jogos 3D com comando ou teclado, que não têm analógico.</string>
+    <string name="game_controls_explanation">Vários dispositivos podem controlar o mesmo jogador.</string>
+    <string name="game_controls_fast_forward">Avanço rápido ligado/desligado</string>
+    <string name="game_controls_listening">Prime uma tecla neste dispositivo …</string>
+    <string name="game_controls_menu">Abrir menu do jogo</string>
+    <string name="game_controls_menu_hold">Abrir menu do jogo (manter)</string>
+    <string name="game_controls_no_devices">Nenhum comando, teclado ou controlo remoto encontrado.</string>
+    <string name="game_controls_players">Jogadores</string>
+    <string name="game_controls_port_auto">Automático</string>
+    <string name="game_controls_port_off">Não atribuído</string>
+    <string name="game_controls_port_player">Jogador %1$d</string>
+    <string name="game_controls_rewind">Recuar (manter)</string>
+</resources>

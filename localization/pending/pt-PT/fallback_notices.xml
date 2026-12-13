@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">Este núcleo não suporta o percurso direto; a utilizar uma cópia dos fotogramas.</string>
     <string name="fallback_game_vulkan_title">Vulkan não iniciou</string>
     <string name="fallback_game_vulkan">O jogo continua com OpenGL ES.</string>
+    <string name="fallback_svp_simplified">O teu perfil SVP próprio era demasiado pesado para este dispositivo – este título usa a análise da predefinição.</string>
+    <string name="fallback_svp_simplified_title">Suavização de movimento simplificada</string>
 </resources>

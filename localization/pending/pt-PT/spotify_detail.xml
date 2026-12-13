@@ -12,4 +12,8 @@
     <string name="diagnostics_share_stop">Parar partilha</string>
     <string name="diagnostics_share_ready">O registo pode ser transferido na rede doméstica.</string>
     <string name="diagnostics_share_no_network">Sem rede Wi-Fi/Ethernet: não é possível partilhar o registo.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d faixa</item>
+        <item quantity="other">%d faixas</item>
+    </plurals>
 </resources>

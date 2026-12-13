@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="audio_output_auto_hint">ใช้การส่งผ่านเมื่ออุปกรณ์เสียงรองรับ</string>
+    <string name="audio_output_force_hint">ขอส่งผ่านแม้ไม่มีการรายงานว่ารองรับรูปแบบ</string>
+    <string name="audio_output_pcm_hint">แอปถอดรหัสเสียงก่อนส่งออก</string>
+</resources>

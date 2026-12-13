@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">Ez a mag nem támogatja a közvetlen útvonalat; képkockamásolás használata.</string>
     <string name="fallback_game_vulkan_title">A Vulkan nem indult el</string>
     <string name="fallback_game_vulkan">A játék OpenGL ES használatával folytatódik.</string>
+    <string name="fallback_svp_simplified">A saját SVP-profilod túl nehéz volt ennek az eszköznek – ez a cím az előbeállítás elemzését használja.</string>
+    <string name="fallback_svp_simplified_title">Mozgássimítás egyszerűsítve</string>
 </resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="performance_media_svp">SVP</string>
+    <string name="game_frame_always">Sempre</string>
+    <string name="game_frame_auto">Automático</string>
+    <string name="game_frame_core_fps">Núcleo: %1$.1f / %2$.1f FPS</string>
+    <string name="game_frame_core_interval">Intervalo de fotogramas do núcleo: %1$.2f ms</string>
+    <string name="game_frame_core_work">Trabalho do núcleo: %1$.2f ms</string>
+    <string name="game_frame_counter">Apenas valores</string>
+    <string name="game_frame_deficit">Défice de FPS do núcleo: %1$.1f %%</string>
+    <string name="game_frame_deficit_history">Défice de FPS do núcleo · %1$d s</string>
+    <string name="game_frame_diagnostics">Diagnóstico de fotogramas do núcleo</string>
+    <string name="game_frame_emulation_speed">Velocidade de emulação: %1$.1f %%</string>
+    <string name="game_frame_gles_draws">Desenhos GLES/s: %1$.1f</string>
+    <string name="game_frame_interval_history">Intervalo de fotogramas do núcleo</string>
+    <string name="game_frame_one_percent_low">1%% mínimo do núcleo: %1$.1f FPS</string>
+    <string name="game_frame_p99_max">p99 / máx. do núcleo: %1$.1f / %2$.1f ms</string>
+    <string name="game_frame_pacing_elapsed">Prazos de pacing ultrapassados: %1$d</string>
+    <string name="game_frame_pacing_history">Verificações de pacing atrasadas</string>
+    <string name="game_frame_pacing_late">Verificações de pacing atrasadas: %1$.1f %%</string>
+    <string name="game_frame_wsi_accepted">Vulkan WSI aceites/s: %1$.1f</string>
+    <string name="game_frame_wsi_acquire">Imagem WSI indisponível: %1$d</string>
+    <string name="game_frame_wsi_failure_history">Taxa de rejeição Vulkan WSI</string>
+    <string name="game_frame_wsi_rejected">Vulkan WSI rejeitados: %1$d</string>
+</resources>

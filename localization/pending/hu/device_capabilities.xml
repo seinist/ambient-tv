@@ -32,4 +32,5 @@
     <string name="device_caps_game_vulkan_yes">Vulkan %1$s játékokhoz: elérhető</string>
     <string name="device_caps_game_vulkan_no">Vulkan játékokhoz: nem elérhető – a játékok OpenGL ES-t használnak</string>
     <string name="device_caps_check_again">Újraellenőrzés</string>
+    <string name="device_caps_zero_copy_gl_only">Közvetlen képkocka-átadás: csak OpenGL-en, SVP és CPU-szűrők nélkül – SVP-vel a képkockák másolódnak</string>
 </resources>

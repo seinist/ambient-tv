@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_transport_wifi">Wi-Fi</string>
+    <string name="network_vpn_label">VPN</string>
+    <string name="detail_play_when_ready">Αναπαραγωγή όταν είναι έτοιμο</string>
+    <string name="detail_play_when_ready_cancel">Ακύρωση</string>
+    <string name="detail_play_when_ready_waiting">Ξεκινά μόλις αφυπνιστεί το %1$s</string>
+    <string name="feedback_live_home_only">Ο διακομιστής είναι προσβάσιμος μόνο στο οικιακό δίκτυο. Ενεργοποιήστε το VPN ή μεταβείτε στο Wi-Fi του σπιτιού.</string>
+</resources>

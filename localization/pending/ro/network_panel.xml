@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_transport_wifi">Wi-Fi</string>
+    <string name="network_vpn_label">VPN</string>
+    <string name="detail_play_when_ready">Redă când este gata</string>
+    <string name="detail_play_when_ready_cancel">Anulează</string>
+    <string name="detail_play_when_ready_waiting">Pornește imediat ce %1$s este treaz</string>
+    <string name="feedback_live_home_only">Serverul este accesibil doar în rețeaua de acasă. Pornește VPN-ul sau treci pe Wi-Fi-ul de acasă.</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="audio_output_auto_hint">Dùng chuyển thẳng khi thiết bị âm thanh hỗ trợ.</string>
+    <string name="audio_output_force_hint">Yêu cầu chuyển thẳng dù không báo hỗ trợ định dạng.</string>
+    <string name="audio_output_pcm_hint">Ứng dụng giải mã âm thanh trước khi xuất.</string>
+</resources>

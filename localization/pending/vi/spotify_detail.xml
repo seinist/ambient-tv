@@ -12,4 +12,7 @@
     <string name="diagnostics_share_stop">Dừng chia sẻ</string>
     <string name="diagnostics_share_ready">Có thể tải nhật ký trên mạng gia đình.</string>
     <string name="diagnostics_share_no_network">Không có mạng Wi-Fi/Ethernet: không thể chia sẻ nhật ký.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="other">%d bài hát</item>
+    </plurals>
 </resources>

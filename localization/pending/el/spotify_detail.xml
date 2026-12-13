@@ -12,4 +12,8 @@
     <string name="diagnostics_share_stop">Διακοπή κοινοποίησης</string>
     <string name="diagnostics_share_ready">Το αρχείο καταγραφής μπορεί να ληφθεί στο οικιακό δίκτυο.</string>
     <string name="diagnostics_share_no_network">Δεν υπάρχει δίκτυο Wi-Fi/Ethernet: δεν είναι δυνατή η κοινοποίηση του αρχείου καταγραφής.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d κομμάτι</item>
+        <item quantity="other">%d κομμάτια</item>
+    </plurals>
 </resources>

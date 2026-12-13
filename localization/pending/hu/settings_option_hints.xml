@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="audio_output_auto_hint">Továbbítást használ, ha a hangeszköz támogatja.</string>
+    <string name="audio_output_force_hint">Továbbítást kér akkor is, ha a formátum támogatása nincs jelezve.</string>
+    <string name="audio_output_pcm_hint">Az alkalmazás kimenet előtt dekódolja a hangot.</string>
+</resources>

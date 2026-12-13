@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="files_section_address">ที่อยู่</string>
+    <string name="files_section_found">พบในเครือข่าย</string>
+    <string name="files_section_kind">ประเภท</string>
+    <string name="files_step_address">ประเภท &amp; ที่อยู่</string>
+    <string name="files_step_address_needed">ใส่ชื่อเซิร์ฟเวอร์หรือที่อยู่ IP เพื่อดำเนินการต่อ</string>
+    <string name="files_step_connection">การเชื่อมต่อ &amp; การปลุก</string>
+    <string name="files_step_login">ลงชื่อเข้าใช้</string>
+    <string name="files_step_review">ตรวจทาน &amp; บันทึก</string>
+    <string name="files_summary_connection">การเชื่อมต่อ</string>
+    <string name="files_summary_direct">ตรงในเครือข่ายบ้าน</string>
+    <string name="files_summary_key">คีย์ SSH</string>
+    <string name="files_summary_off">ปิด</string>
+    <string name="files_summary_on">เปิด</string>
+    <string name="files_summary_password">บันทึกรหัสผ่านแล้ว</string>
+    <string name="files_summary_vpn">ผ่าน WireGuard</string>
+    <string name="files_summary_wake_auto">เปิด · ปลุกอัตโนมัติ</string>
+</resources>

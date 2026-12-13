@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="files_section_address">Adresa</string>
+    <string name="files_section_found">Nalezeno v síti</string>
+    <string name="files_section_kind">Typ</string>
+    <string name="files_step_address">Typ &amp; adresa</string>
+    <string name="files_step_address_needed">Pro pokračování zadejte název serveru nebo IP adresu.</string>
+    <string name="files_step_connection">Připojení &amp; probuzení</string>
+    <string name="files_step_login">Přihlášení</string>
+    <string name="files_step_review">Kontrola &amp; uložení</string>
+    <string name="files_summary_connection">Připojení</string>
+    <string name="files_summary_direct">Přímo v domácí síti</string>
+    <string name="files_summary_key">Klíč SSH</string>
+    <string name="files_summary_off">Vypnuto</string>
+    <string name="files_summary_on">Zapnuto</string>
+    <string name="files_summary_password">heslo uloženo</string>
+    <string name="files_summary_vpn">Přes WireGuard</string>
+    <string name="files_summary_wake_auto">Zapnuto · probouzí automaticky</string>
+</resources>

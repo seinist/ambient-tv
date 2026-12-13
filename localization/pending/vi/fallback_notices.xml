@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">Lõi này không hỗ trợ đường dẫn trực tiếp; đang dùng bản sao khung hình.</string>
     <string name="fallback_game_vulkan_title">Vulkan không khởi động</string>
     <string name="fallback_game_vulkan">Trò chơi tiếp tục bằng OpenGL ES.</string>
+    <string name="fallback_svp_simplified">Hồ sơ SVP riêng của bạn quá nặng với thiết bị này – tựa này dùng phân tích của cấu hình sẵn.</string>
+    <string name="fallback_svp_simplified_title">Đã đơn giản hóa làm mượt chuyển động</string>
 </resources>

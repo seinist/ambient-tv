@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="performance_media_svp">SVP</string>
+    <string name="game_frame_always">ตลอด</string>
+    <string name="game_frame_auto">อัตโนมัติ</string>
+    <string name="game_frame_core_fps">Core: %1$.1f / %2$.1f FPS</string>
+    <string name="game_frame_core_interval">ช่วงเฟรมของ core: %1$.2f ms</string>
+    <string name="game_frame_core_work">งานของ core: %1$.2f ms</string>
+    <string name="game_frame_counter">เฉพาะค่า</string>
+    <string name="game_frame_deficit">FPS ของ core ขาด: %1$.1f %%</string>
+    <string name="game_frame_deficit_history">FPS ของ core ขาด · %1$d วินาที</string>
+    <string name="game_frame_diagnostics">การวินิจฉัยเฟรมของ core</string>
+    <string name="game_frame_emulation_speed">ความเร็วการจำลอง: %1$.1f %%</string>
+    <string name="game_frame_gles_draws">การวาด GLES/วินาที: %1$.1f</string>
+    <string name="game_frame_interval_history">ช่วงเฟรมของ core</string>
+    <string name="game_frame_one_percent_low">1%% ต่ำสุดของ core: %1$.1f FPS</string>
+    <string name="game_frame_p99_max">p99 / สูงสุดของ core: %1$.1f / %2$.1f ms</string>
+    <string name="game_frame_pacing_elapsed">กำหนดเวลา pacing ที่เลยไป: %1$d</string>
+    <string name="game_frame_pacing_history">การตรวจ pacing ที่ล่าช้า</string>
+    <string name="game_frame_pacing_late">การตรวจ pacing ที่ล่าช้า: %1$.1f %%</string>
+    <string name="game_frame_wsi_accepted">Vulkan WSI ยอมรับ/วินาที: %1$.1f</string>
+    <string name="game_frame_wsi_acquire">ภาพ WSI ไม่พร้อม: %1$d</string>
+    <string name="game_frame_wsi_failure_history">อัตราการปฏิเสธ Vulkan WSI</string>
+    <string name="game_frame_wsi_rejected">Vulkan WSI ถูกปฏิเสธ: %1$d</string>
+</resources>

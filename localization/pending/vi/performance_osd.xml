@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="performance_media_svp">SVP</string>
+    <string name="game_frame_always">Luôn luôn</string>
+    <string name="game_frame_auto">Tự động</string>
+    <string name="game_frame_core_fps">Core: %1$.1f / %2$.1f FPS</string>
+    <string name="game_frame_core_interval">Khoảng khung core: %1$.2f ms</string>
+    <string name="game_frame_core_work">Thời gian xử lý core: %1$.2f ms</string>
+    <string name="game_frame_counter">Chỉ giá trị</string>
+    <string name="game_frame_deficit">Thiếu hụt FPS core: %1$.1f %%</string>
+    <string name="game_frame_deficit_history">Thiếu hụt FPS core · %1$d giây</string>
+    <string name="game_frame_diagnostics">Chẩn đoán khung hình core</string>
+    <string name="game_frame_emulation_speed">Tốc độ giả lập: %1$.1f %%</string>
+    <string name="game_frame_gles_draws">Lệnh vẽ GLES/giây: %1$.1f</string>
+    <string name="game_frame_interval_history">Khoảng khung core</string>
+    <string name="game_frame_one_percent_low">1%% thấp nhất của core: %1$.1f FPS</string>
+    <string name="game_frame_p99_max">p99 / tối đa của core: %1$.1f / %2$.1f ms</string>
+    <string name="game_frame_pacing_elapsed">Hạn pacing đã trễ: %1$d</string>
+    <string name="game_frame_pacing_history">Kiểm tra pacing bị trễ</string>
+    <string name="game_frame_pacing_late">Kiểm tra pacing bị trễ: %1$.1f %%</string>
+    <string name="game_frame_wsi_accepted">Vulkan WSI chấp nhận/giây: %1$.1f</string>
+    <string name="game_frame_wsi_acquire">Ảnh WSI không khả dụng: %1$d</string>
+    <string name="game_frame_wsi_failure_history">Tỷ lệ từ chối Vulkan WSI</string>
+    <string name="game_frame_wsi_rejected">Vulkan WSI bị từ chối: %1$d</string>
+</resources>

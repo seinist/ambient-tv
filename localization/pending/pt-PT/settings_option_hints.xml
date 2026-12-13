@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="audio_output_auto_hint">Usa passthrough quando o dispositivo de áudio o suporta.</string>
+    <string name="audio_output_force_hint">Pede passthrough mesmo sem suporte de formato comunicado.</string>
+    <string name="audio_output_pcm_hint">A app descodifica o áudio antes da saída.</string>
+</resources>

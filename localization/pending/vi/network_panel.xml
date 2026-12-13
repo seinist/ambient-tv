@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_transport_wifi">Wi-Fi</string>
+    <string name="network_vpn_label">VPN</string>
+    <string name="detail_play_when_ready">Phát khi sẵn sàng</string>
+    <string name="detail_play_when_ready_cancel">Hủy</string>
+    <string name="detail_play_when_ready_waiting">Bắt đầu ngay khi %1$s thức</string>
+    <string name="feedback_live_home_only">Máy chủ chỉ truy cập được trong mạng gia đình. Bật VPN hoặc chuyển sang Wi-Fi nhà.</string>
+</resources>

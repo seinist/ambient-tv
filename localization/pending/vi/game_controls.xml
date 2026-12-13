@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="game_controls_combo_l1_r1">L1 + R1</string>
+    <string name="game_controls_combo_l1_r1_start">L1 + R1 + Start</string>
+    <string name="game_controls_combo_l3_r3">L3 + R3</string>
+    <string name="game_controls_combo_start_select">Start + Select</string>
+    <string name="retro_button_l">L</string>
+    <string name="retro_button_l2">L2</string>
+    <string name="retro_button_r">R</string>
+    <string name="retro_button_r2">R2</string>
+    <string name="retro_button_select">Select</string>
+    <string name="retro_button_start">Start</string>
+    <string name="game_controls_combo">Tổ hợp nút mở menu game</string>
+    <string name="game_controls_combo_hint">Nhấn đồng thời các nút trên cùng một tay cầm. Vẫn dùng được khi Android giữ nút Home cho màn hình chính.</string>
+    <string name="game_controls_combo_off">Tắt</string>
+    <string name="game_controls_companion_mapping_hint">Chọn nút game hoặc thao tác menu, rồi chạm vào một nút trên hình điện thoại.</string>
+    <string name="game_controls_dpad_stick">D-pad cũng điều khiển cần trái</string>
+    <string name="game_controls_dpad_stick_hint">Cho game 3D dùng điều khiển hoặc bàn phím không có cần analog.</string>
+    <string name="game_controls_explanation">Nhiều thiết bị có thể điều khiển cùng một người chơi.</string>
+    <string name="game_controls_fast_forward">Tua nhanh bật/tắt</string>
+    <string name="game_controls_listening">Nhấn một phím trên thiết bị này …</string>
+    <string name="game_controls_menu">Mở menu game</string>
+    <string name="game_controls_menu_hold">Mở menu game (giữ)</string>
+    <string name="game_controls_no_devices">Không tìm thấy tay cầm, bàn phím hoặc điều khiển.</string>
+    <string name="game_controls_players">Người chơi</string>
+    <string name="game_controls_port_auto">Tự động</string>
+    <string name="game_controls_port_off">Chưa gán</string>
+    <string name="game_controls_port_player">Người chơi %1$d</string>
+    <string name="game_controls_rewind">Tua lại (giữ)</string>
+</resources>

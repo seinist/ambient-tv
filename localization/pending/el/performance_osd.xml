@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="performance_media_svp">SVP</string>
+    <string name="game_frame_always">Πάντα</string>
+    <string name="game_frame_auto">Αυτόματο</string>
+    <string name="game_frame_core_fps">Πυρήνας: %1$.1f / %2$.1f FPS</string>
+    <string name="game_frame_core_interval">Διάστημα καρέ πυρήνα: %1$.2f ms</string>
+    <string name="game_frame_core_work">Εργασία πυρήνα: %1$.2f ms</string>
+    <string name="game_frame_counter">Μόνο τιμές</string>
+    <string name="game_frame_deficit">Έλλειμμα FPS πυρήνα: %1$.1f %%</string>
+    <string name="game_frame_deficit_history">Έλλειμμα FPS πυρήνα · %1$d s</string>
+    <string name="game_frame_diagnostics">Διαγνωστικά καρέ πυρήνα</string>
+    <string name="game_frame_emulation_speed">Ταχύτητα εξομοίωσης: %1$.1f %%</string>
+    <string name="game_frame_gles_draws">Σχεδιάσεις GLES/s: %1$.1f</string>
+    <string name="game_frame_interval_history">Διάστημα καρέ πυρήνα</string>
+    <string name="game_frame_one_percent_low">Πυρήνας 1%% χαμηλότερο: %1$.1f FPS</string>
+    <string name="game_frame_p99_max">Πυρήνας p99 / μέγ.: %1$.1f / %2$.1f ms</string>
+    <string name="game_frame_pacing_elapsed">Παρελθόντα όρια ρυθμού: %1$d</string>
+    <string name="game_frame_pacing_history">Καθυστερημένοι έλεγχοι ρυθμού</string>
+    <string name="game_frame_pacing_late">Καθυστερημένοι έλεγχοι ρυθμού: %1$.1f %%</string>
+    <string name="game_frame_wsi_accepted">Vulkan WSI αποδεκτά/s: %1$.1f</string>
+    <string name="game_frame_wsi_acquire">Εικόνα WSI μη διαθέσιμη: %1$d</string>
+    <string name="game_frame_wsi_failure_history">Ποσοστό απόρριψης Vulkan WSI</string>
+    <string name="game_frame_wsi_rejected">Vulkan WSI απορρίφθηκαν: %1$d</string>
+</resources>

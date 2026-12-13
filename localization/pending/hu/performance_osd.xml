@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="performance_media_svp">SVP</string>
+    <string name="game_frame_always">Mindig</string>
+    <string name="game_frame_auto">Automatikus</string>
+    <string name="game_frame_core_fps">Mag: %1$.1f / %2$.1f FPS</string>
+    <string name="game_frame_core_interval">Mag képkocka-intervalluma: %1$.2f ms</string>
+    <string name="game_frame_core_work">Mag munkaideje: %1$.2f ms</string>
+    <string name="game_frame_counter">Csak értékek</string>
+    <string name="game_frame_deficit">Mag FPS-hiány: %1$.1f %%</string>
+    <string name="game_frame_deficit_history">Mag FPS-hiány · %1$d s</string>
+    <string name="game_frame_diagnostics">Mag képkocka-diagnosztika</string>
+    <string name="game_frame_emulation_speed">Emulációs sebesség: %1$.1f %%</string>
+    <string name="game_frame_gles_draws">GLES rajzolás/s: %1$.1f</string>
+    <string name="game_frame_interval_history">Mag képkocka-intervalluma</string>
+    <string name="game_frame_one_percent_low">Mag 1%%-os mélypont: %1$.1f FPS</string>
+    <string name="game_frame_p99_max">Mag p99 / max: %1$.1f / %2$.1f ms</string>
+    <string name="game_frame_pacing_elapsed">Lejárt ütemezési határidők: %1$d</string>
+    <string name="game_frame_pacing_history">Késői ütemezés-ellenőrzések</string>
+    <string name="game_frame_pacing_late">Késői ütemezés-ellenőrzések: %1$.1f %%</string>
+    <string name="game_frame_wsi_accepted">Vulkan WSI elfogadva/s: %1$.1f</string>
+    <string name="game_frame_wsi_acquire">WSI-kép nem érhető el: %1$d</string>
+    <string name="game_frame_wsi_failure_history">Vulkan WSI elutasítási arány</string>
+    <string name="game_frame_wsi_rejected">Vulkan WSI elutasítva: %1$d</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="performance_media_svp">SVP</string>
+    <string name="game_frame_always">Întotdeauna</string>
+    <string name="game_frame_auto">Automat</string>
+    <string name="game_frame_core_fps">Nucleu: %1$.1f / %2$.1f FPS</string>
+    <string name="game_frame_core_interval">Interval cadre nucleu: %1$.2f ms</string>
+    <string name="game_frame_core_work">Lucru nucleu: %1$.2f ms</string>
+    <string name="game_frame_counter">Doar valori</string>
+    <string name="game_frame_deficit">Deficit FPS nucleu: %1$.1f %%</string>
+    <string name="game_frame_deficit_history">Deficit FPS nucleu · %1$d s</string>
+    <string name="game_frame_diagnostics">Diagnosticare cadre nucleu</string>
+    <string name="game_frame_emulation_speed">Viteză emulare: %1$.1f %%</string>
+    <string name="game_frame_gles_draws">Desenări GLES/s: %1$.1f</string>
+    <string name="game_frame_interval_history">Interval cadre nucleu</string>
+    <string name="game_frame_one_percent_low">1%% minim nucleu: %1$.1f FPS</string>
+    <string name="game_frame_p99_max">p99 / max nucleu: %1$.1f / %2$.1f ms</string>
+    <string name="game_frame_pacing_elapsed">Termene de pacing depășite: %1$d</string>
+    <string name="game_frame_pacing_history">Verificări de pacing întârziate</string>
+    <string name="game_frame_pacing_late">Verificări de pacing întârziate: %1$.1f %%</string>
+    <string name="game_frame_wsi_accepted">Vulkan WSI acceptate/s: %1$.1f</string>
+    <string name="game_frame_wsi_acquire">Imagine WSI indisponibilă: %1$d</string>
+    <string name="game_frame_wsi_failure_history">Rata de respingere Vulkan WSI</string>
+    <string name="game_frame_wsi_rejected">Vulkan WSI respinse: %1$d</string>
+</resources>

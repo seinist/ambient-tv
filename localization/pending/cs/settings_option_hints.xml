@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="audio_output_auto_hint">Použije průchozí výstup, pokud ho zvukové zařízení podporuje.</string>
+    <string name="audio_output_force_hint">Vyžádá průchozí výstup i bez nahlášené podpory formátu.</string>
+    <string name="audio_output_pcm_hint">Aplikace zvuk před výstupem dekóduje.</string>
+</resources>

@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">Acest nucleu nu acceptă ruta directă; se utilizează o copie a cadrelor.</string>
     <string name="fallback_game_vulkan_title">Vulkan nu a pornit</string>
     <string name="fallback_game_vulkan">Jocul continuă cu OpenGL ES.</string>
+    <string name="fallback_svp_simplified">Profilul tău SVP era prea solicitant pentru acest dispozitiv – acest titlu folosește analiza presetării.</string>
+    <string name="fallback_svp_simplified_title">Netezire mișcare simplificată</string>
 </resources>

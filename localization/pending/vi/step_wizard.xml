@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="files_section_address">Địa chỉ</string>
+    <string name="files_section_found">Tìm thấy trong mạng</string>
+    <string name="files_section_kind">Loại</string>
+    <string name="files_step_address">Loại &amp; địa chỉ</string>
+    <string name="files_step_address_needed">Nhập tên máy chủ hoặc địa chỉ IP để tiếp tục.</string>
+    <string name="files_step_connection">Kết nối &amp; đánh thức</string>
+    <string name="files_step_login">Đăng nhập</string>
+    <string name="files_step_review">Xem lại &amp; lưu</string>
+    <string name="files_summary_connection">Kết nối</string>
+    <string name="files_summary_direct">Trực tiếp trong mạng gia đình</string>
+    <string name="files_summary_key">Khóa SSH</string>
+    <string name="files_summary_off">Tắt</string>
+    <string name="files_summary_on">Bật</string>
+    <string name="files_summary_password">đã lưu mật khẩu</string>
+    <string name="files_summary_vpn">Qua WireGuard</string>
+    <string name="files_summary_wake_auto">Bật · tự đánh thức</string>
+</resources>
