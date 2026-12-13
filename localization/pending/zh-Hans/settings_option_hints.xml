@@ -51,4 +51,12 @@
     <string name="settings_ui_performance_balanced_hint">使用标准界面效果。</string>
     <string name="settings_ui_performance_low_hint">减少界面效果并关闭菜单音效。</string>
     <string name="settings_ui_performance_maximum_hint">为突出显示的项目添加额外阴影和可选的强调色动画。</string>
+    <string name="pq_test_failed">无法显示测试画面。</string>
+    <string name="pq_test_instructions">按确定切换视图，按返回退出测试。在电视上调整锐度、降噪和运动平滑，并比较两种视图。上方的条纹显示运动，中间的细线显示锐度，下方的颗粒显示噪点。</string>
+    <string name="pq_test_mode_graphics">视图：由应用处理</string>
+    <string name="pq_test_mode_video">视图：普通视频</string>
+    <string name="pq_test_open">测试电视画质设置</string>
+    <string name="pq_test_open_hint">显示动态测试画面。可用来检查电视的锐度、降噪和运动平滑是否也作用于应用自行处理的画面。</string>
+    <string name="pq_test_video_unsupported">此设备不支持“普通视频”视图。按确定切换到另一视图。</string>
+    <string name="renderer_render_resolution_video_hint">应用以视频分辨率处理画面，由电视放大到全屏。这能显著节省设备性能。字幕会略微不够清晰。仅适用于 MPV 播放器。</string>
 </resources>

@@ -26,4 +26,6 @@
     <string name="settings_mpv_zero_copy_locked">Zero-Copy non è riuscito durante una sessione di riproduzione precedente ed è temporaneamente disattivato per i video interessati.</string>
     <string name="settings_mpv_zero_copy_reset">Rimuovi il blocco</string>
     <string name="settings_mpv_zero_copy_reset_done">Zero-Copy verrà riprovato durante la prossima sessione di riproduzione.</string>
+    <string name="settings_mpv_fragment_fbos">Immagini intermedie compresse</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPU Arm Mali: le immagini intermedie dell’elaborazione restano compresse in memoria (AFBC), risparmiando banda di memoria con l’uscita Vulkan. I calcoli che ne hanno bisogno restano non compressi. Si applica al video successivo. Provalo: con alcuni driver non porta benefici.</string>
 </resources>

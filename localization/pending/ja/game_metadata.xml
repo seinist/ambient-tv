@@ -109,4 +109,21 @@
     <string name="games_storage_metadata_reset_hint">自動でダウンロードした情報が削除されます。手動の照合結果、編集内容、アートワーク、ROM、セーブデータは残ります。</string>
     <string name="games_storage_metadata_status">情報のあるゲーム：%1$d 本</string>
     <string name="games_storage_shaders_status">%1$d パック · %2$d フィルター</string>
+    <string name="game_category_action">アクション</string>
+    <string name="game_category_adventure">アドベンチャー</string>
+    <string name="game_category_educational">学習</string>
+    <string name="game_category_fighting">格闘</string>
+    <string name="game_category_music">音楽・リズム</string>
+    <string name="game_category_none">未分類</string>
+    <string name="game_category_other">その他のゲーム</string>
+    <string name="game_category_party">パーティー・ボードゲーム</string>
+    <string name="game_category_platform">プラットフォーマー</string>
+    <string name="game_category_puzzle">パズル</string>
+    <string name="game_category_racing">レース</string>
+    <string name="game_category_rpg">ロールプレイング</string>
+    <string name="game_category_shooter">シューティング</string>
+    <string name="game_category_simulation">シミュレーション</string>
+    <string name="game_category_sports">スポーツ</string>
+    <string name="game_category_strategy">ストラテジー</string>
+    <string name="game_detail_franchise">シリーズ：%1$s</string>
 </resources>

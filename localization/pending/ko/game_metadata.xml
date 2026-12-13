@@ -109,4 +109,21 @@
     <string name="games_storage_metadata_reset_hint">자동으로 다운로드한 정보가 삭제됩니다. 수동 일치 항목, 편집 내용, 아트워크, ROM 및 저장된 게임은 유지됩니다.</string>
     <string name="games_storage_metadata_status">정보가 있는 게임 %1$d개</string>
     <string name="games_storage_shaders_status">팩 %1$d개 · 필터 %2$d개</string>
+    <string name="game_category_action">액션</string>
+    <string name="game_category_adventure">어드벤처</string>
+    <string name="game_category_educational">학습</string>
+    <string name="game_category_fighting">격투</string>
+    <string name="game_category_music">음악 및 리듬</string>
+    <string name="game_category_none">아직 분류되지 않음</string>
+    <string name="game_category_other">기타 게임</string>
+    <string name="game_category_party">파티 및 보드게임</string>
+    <string name="game_category_platform">플랫포머</string>
+    <string name="game_category_puzzle">퍼즐</string>
+    <string name="game_category_racing">레이싱</string>
+    <string name="game_category_rpg">롤플레잉</string>
+    <string name="game_category_shooter">슈팅</string>
+    <string name="game_category_simulation">시뮬레이션</string>
+    <string name="game_category_sports">스포츠</string>
+    <string name="game_category_strategy">전략</string>
+    <string name="game_detail_franchise">시리즈: %1$s</string>
 </resources>

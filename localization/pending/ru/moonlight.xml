@@ -98,4 +98,6 @@
     <string name="moonlight_quality_title">Качество потока</string>
     <string name="moonlight_quit_confirm_hint">Приложение, запущенное на удалённом ПК, будет завершено. Чтобы выйти из потока, не закрывая игру, используйте «Отключить».</string>
     <string name="moonlight_quit_confirm_title">Выйти из игры на ПК?</string>
+    <string name="moonlight_low_latency_display">Игровой режим телевизора</string>
+    <string name="moonlight_low_latency_display_hint">Переключает телевизор в игровой режим с низкой задержкой (ALLM) во время стриминга. Обычно телевизор отключает сглаживание движения и улучшение изображения; при переключении экран может ненадолго погаснуть.</string>
 </resources>

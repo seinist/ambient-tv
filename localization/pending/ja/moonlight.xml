@@ -98,4 +98,6 @@
     <string name="moonlight_title">Moonlight</string>
     <string name="moonlight_too_many_hosts">保存できる PC は最大 16 台です。</string>
     <string name="moonlight_wake_pc">PC を起動</string>
+    <string name="moonlight_low_latency_display">テレビのゲームモード</string>
+    <string name="moonlight_low_latency_display_hint">ストリーミング中、テレビを低遅延のゲームモード（ALLM）に切り替えます。通常テレビは動き補間や画質補正をオフにします。切り替え時に画面が一瞬暗くなることがあります。</string>
 </resources>

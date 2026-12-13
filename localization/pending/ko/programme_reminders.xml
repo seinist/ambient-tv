@@ -29,4 +29,6 @@
     <string name="schedule_failed">예약을 저장하지 못했습니다. 소스나 계정이 변경되었거나 저장 공간이 부족합니다.</string>
     <string name="schedule_remind_end">게임 세션 종료 시 알림</string>
     <string name="schedule_session_end_title">예정된 게임 시간 종료: %1$s</string>
+    <string name="schedule_section_then">그다음 동작</string>
+    <string name="schedule_section_when">시기</string>
 </resources>

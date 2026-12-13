@@ -26,4 +26,6 @@
     <string name="settings_mpv_zero_copy_locked">Zero-copy önceki bir oynatma oturumunda başarısız oldu ve etkilenen videolar için geçici olarak devre dışı bırakıldı.</string>
     <string name="settings_mpv_zero_copy_reset">Kilidi kaldır</string>
     <string name="settings_mpv_zero_copy_reset_done">Zero-copy bir sonraki oynatma oturumunda yeniden denenecek.</string>
+    <string name="settings_mpv_fragment_fbos">Sıkıştırılmış ara görüntüler</string>
+    <string name="settings_mpv_fragment_fbos_hint">Arm Mali GPU’lar: görüntü işlemenin ara görüntüleri bellekte sıkıştırılmış kalır (AFBC); bu, Vulkan çıkışında bellek bant genişliğinden tasarruf sağlar. Gerektiren hesaplamalar yine sıkıştırılmadan çalışır. Sonraki videoda geçerli olur. Deneyin: bazı sürücülerde fayda sağlamaz.</string>
 </resources>

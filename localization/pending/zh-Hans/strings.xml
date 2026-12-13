@@ -2388,4 +2388,10 @@
     <string name="youtube_unsubscribed">已取消订阅</string>
     <string name="youtube_video_unavailable">视频不可用</string>
     <string name="youtube_video_unplayable">此视频目前无法播放。</string>
+    <string name="diagnostics_crash_kind_player_hang">播放器停止响应</string>
+    <string name="player_output_stuck">有播放器未能关闭。应用即将重启，之后即可恢复播放。</string>
+    <string name="player_restart_app">重启应用</string>
+    <string name="renderer_render_resolution_video">视频分辨率</string>
+    <string name="settings_area_controls">游戏与控制</string>
+    <string name="settings_area_overview">概览</string>
 </resources>

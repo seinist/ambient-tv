@@ -51,4 +51,12 @@
     <string name="settings_ui_performance_balanced_hint">Standart arayüz efektlerini kullanır.</string>
     <string name="settings_ui_performance_low_hint">Arayüz efektlerini azaltır ve gezinme seslerini kapatır.</string>
     <string name="settings_ui_performance_maximum_hint">Vurgulanan öğeler için ek gölgeler ve isteğe bağlı vurgu animasyonları.</string>
+    <string name="pq_test_failed">Test görüntüsü gösterilemiyor.</string>
+    <string name="pq_test_instructions">Görünümü değiştirmek için Tamam’a, testten çıkmak için Geri’ye basın. TV’nizde keskinliği, gürültü azaltmayı ve hareket yumuşatmayı değiştirip iki görünümü karşılaştırın. Üstteki şeritler hareketi, ortadaki ince çizgiler keskinliği, alttaki gren gürültüyü gösterir.</string>
+    <string name="pq_test_mode_graphics">Görünüm: uygulama tarafından hazırlanmış</string>
+    <string name="pq_test_mode_video">Görünüm: normal video</string>
+    <string name="pq_test_open">TV görüntü ayarlarını test et</string>
+    <string name="pq_test_open_hint">Hareketli bir test görüntüsü gösterir. TV’nizin keskinlik, gürültü azaltma ve hareket yumuşatma ayarlarının uygulamanın kendi hazırladığı görüntülere de uygulanıp uygulanmadığını kontrol etmek için kullanın.</string>
+    <string name="pq_test_video_unsupported">Bu cihaz “normal video” görünümünü desteklemiyor. Diğer görünüme geçmek için Tamam’a basın.</string>
+    <string name="renderer_render_resolution_video_hint">Uygulama görüntüyü videonun çözünürlüğünde işler, TV ise ekrana göre büyütür. Bu, cihaz performansından belirgin şekilde tasarruf sağlar. Altyazılar biraz daha az keskin görünür. Yalnızca MPV oynatıcıyla kullanılabilir.</string>
 </resources>

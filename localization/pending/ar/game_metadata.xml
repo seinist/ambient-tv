@@ -70,4 +70,21 @@
     <string name="game_folder_more">لا تظهر جميع المجلدات. اختر مجلدًا فرعيًا.</string>
     <string name="game_folder_remove_hint">ستُزال إدخالات الألعاب والصور المحفوظة لهذا المجلد. تحتفظ الألعاب الموجودة في المجلدات المعيّنة الأخرى ببياناتها. تبقى الملفات الأصلية.</string>
     <string name="game_folder_remove_title">إزالة مجلد الألعاب؟</string>
+    <string name="game_category_action">أكشن</string>
+    <string name="game_category_adventure">مغامرة</string>
+    <string name="game_category_educational">تعليمية</string>
+    <string name="game_category_fighting">قتال</string>
+    <string name="game_category_music">موسيقى وإيقاع</string>
+    <string name="game_category_none">غير مصنّف بعد</string>
+    <string name="game_category_other">ألعاب أخرى</string>
+    <string name="game_category_party">حفلات وألعاب لوحية</string>
+    <string name="game_category_platform">منصات</string>
+    <string name="game_category_puzzle">ألغاز</string>
+    <string name="game_category_racing">سباق</string>
+    <string name="game_category_rpg">تقمّص الأدوار</string>
+    <string name="game_category_shooter">تصويب</string>
+    <string name="game_category_simulation">محاكاة</string>
+    <string name="game_category_sports">رياضة</string>
+    <string name="game_category_strategy">استراتيجية</string>
+    <string name="game_detail_franchise">السلسلة: %1$s</string>
 </resources>

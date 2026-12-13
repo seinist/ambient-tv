@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="setting_origin_channel">Chaîne</string>
+    <string name="setting_origin_collection">Collection</string>
+    <string name="setting_origin_resolution">Largeur</string>
+    <string name="setting_origin_season">Saison</string>
+    <string name="setting_origin_series">Série</string>
+    <string name="setting_origin_title">Vidéo</string>
+</resources>

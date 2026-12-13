@@ -71,4 +71,6 @@
     <string name="notice_watched">İzlendi olarak işaretlendi</string>
     <string name="notice_watched_not_saved">Sunucuda izlendi olarak işaretlenemedi</string>
     <string name="wg_test_ok">WireGuard testi başarılı: sunucu el sıkışmayı yanıtladı</string>
+    <string name="notice_processing_reset_after_crash">Oynatıcı %1$s ile yanıt vermeyi durdurdu. Bu görüntü ayarları varsayılanlarına döndürüldü.</string>
+    <string name="notice_wake_not_sent">Uyandırma paketi gönderilemedi – ağ şu anda uygulama için kullanılamıyor</string>
 </resources>

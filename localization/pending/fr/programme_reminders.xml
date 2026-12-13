@@ -29,4 +29,6 @@
     <string name="schedule_failed">Programmation non enregistrée. La source ou le compte a changé, ou le stockage est plein.</string>
     <string name="schedule_remind_end">Rappeler à la fin de la session de jeu</string>
     <string name="schedule_session_end_title">Temps de jeu prévu terminé : %1$s</string>
+    <string name="schedule_section_then">Ce qui se passe ensuite</string>
+    <string name="schedule_section_when">Quand</string>
 </resources>

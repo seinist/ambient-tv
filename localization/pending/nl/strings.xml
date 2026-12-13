@@ -2389,4 +2389,10 @@
     <string name="youtube_unsubscribed">Abonnement opgezegd</string>
     <string name="youtube_video_unavailable">Video niet beschikbaar</string>
     <string name="youtube_video_unplayable">Deze video kan momenteel niet worden afgespeeld.</string>
+    <string name="diagnostics_crash_kind_player_hang">De speler reageerde niet meer</string>
+    <string name="player_output_stuck">Een speler is niet gesloten. De app start zo opnieuw; daarna werkt afspelen weer.</string>
+    <string name="player_restart_app">App opnieuw starten</string>
+    <string name="renderer_render_resolution_video">Videoresolutie</string>
+    <string name="settings_area_controls">Games en bediening</string>
+    <string name="settings_area_overview">Overzicht</string>
 </resources>

@@ -8,4 +8,6 @@
     <string name="next_up_panel_style">Tata letak</string>
     <string name="next_up_panel_style_classic">Klasik</string>
     <string name="next_up_panel_style_minimal">Minimalis</string>
+    <string name="player_panel_section_flow">Alur pemutaran</string>
+    <string name="player_panel_section_more">Lainnya</string>
 </resources>

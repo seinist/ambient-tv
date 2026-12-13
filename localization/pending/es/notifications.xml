@@ -71,4 +71,6 @@
     <string name="notice_watched">Marcado como visto</string>
     <string name="notice_watched_not_saved">No se pudo marcar como visto en el servidor</string>
     <string name="wg_test_ok">Prueba de WireGuard correcta: el servidor respondió al handshake</string>
+    <string name="notice_processing_reset_after_crash">El reproductor dejó de responder con %1$s. Estos ajustes de imagen se restablecieron a sus valores predeterminados.</string>
+    <string name="notice_wake_not_sent">No se pudo enviar el paquete de encendido: la red no está disponible para la app en este momento</string>
 </resources>

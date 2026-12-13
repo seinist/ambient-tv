@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_mpv_fragment_fbos">압축된 중간 이미지</string>
+    <string name="settings_mpv_fragment_fbos_hint">Arm Mali GPU: 화면 처리의 중간 이미지를 메모리에 압축된 상태로 유지(AFBC)하여 Vulkan 출력 시 메모리 대역폭을 절약합니다. 필요한 계산은 계속 비압축으로 실행됩니다. 다음 동영상부터 적용됩니다. 테스트해 보세요: 일부 드라이버에서는 효과가 없습니다.</string>
+</resources>

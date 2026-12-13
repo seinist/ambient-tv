@@ -67,4 +67,15 @@
     <string name="settings_network_icon_issues">केवल कोई गड़बड़ी होने पर</string>
     <string name="settings_network_icon_off">बंद</string>
     <string name="settings_server_name">नाम</string>
+    <string name="network_action_cancel">रद्द करें</string>
+    <string name="network_action_check_short">जाँचें</string>
+    <string name="network_action_settings_short">सेटिंग्स</string>
+    <string name="network_action_sign_in">साइन इन करें</string>
+    <string name="network_chip_internet">इंटरनेट</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_section_details">विवरण</string>
+    <string name="network_section_events">हाल की घटनाएँ</string>
+    <string name="network_server_events_empty">इस सत्र में इस सर्वर की कोई घटना नहीं।</string>
+    <string name="network_summary_all">सभी सर्वर उपलब्ध हैं</string>
+    <string name="network_summary_some">%2$d में से %1$d सर्वर उपलब्ध</string>
 </resources>

@@ -29,4 +29,6 @@
     <string name="schedule_failed">No se guardó la programación. La fuente o la cuenta ha cambiado, o el almacenamiento está lleno.</string>
     <string name="schedule_remind_end">Recordar al terminar la sesión de juego</string>
     <string name="schedule_session_end_title">Tiempo de juego previsto terminado: %1$s</string>
+    <string name="schedule_section_then">Qué ocurre después</string>
+    <string name="schedule_section_when">Cuándo</string>
 </resources>

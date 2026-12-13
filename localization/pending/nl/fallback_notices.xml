@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">Deze core ondersteunt de directe route niet; een framekopie wordt gebruikt.</string>
     <string name="fallback_game_vulkan_title">Vulkan is niet gestart</string>
     <string name="fallback_game_vulkan">De game gaat verder met OpenGL ES.</string>
+    <string name="fallback_svp_simplified">Je eigen SVP-profiel was te zwaar voor dit apparaat – deze titel gebruikt de analyse van de voorinstelling.</string>
+    <string name="fallback_svp_simplified_title">Bewegingsvloeiing vereenvoudigd</string>
 </resources>

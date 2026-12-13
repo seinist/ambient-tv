@@ -71,4 +71,6 @@
     <string name="notice_watched">已标记为已观看</string>
     <string name="notice_watched_not_saved">无法在服务器上标记为已观看</string>
     <string name="wg_test_ok">WireGuard 测试成功：服务器已响应握手</string>
+    <string name="notice_processing_reset_after_crash">播放器在使用 %1$s 时停止响应。这些画面设置已恢复为默认值。</string>
+    <string name="notice_wake_not_sent">无法发送唤醒数据包 – 应用当前无法使用网络</string>
 </resources>

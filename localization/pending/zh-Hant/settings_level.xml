@@ -4,4 +4,12 @@
     <string name="settings_level_simple">簡易</string>
     <string name="settings_level_advanced">進階</string>
     <string name="settings_level_expert">專家</string>
+    <string name="settings_add_group_games_files">遊戲與檔案</string>
+    <string name="settings_add_group_media_servers">媒體伺服器</string>
+    <string name="settings_add_group_streaming">串流與電台</string>
+    <string name="settings_add_group_tv">電視</string>
+    <string name="settings_level_more_rows">更多設定見「%1$s」</string>
+    <string name="setup_step_choose">選擇系統</string>
+    <string name="setup_step_done">完成</string>
+    <string name="setup_step_sign_in">登入</string>
 </resources>

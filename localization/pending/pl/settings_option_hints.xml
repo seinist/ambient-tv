@@ -51,4 +51,12 @@
     <string name="settings_ui_performance_balanced_hint">Używa standardowych efektów interfejsu.</string>
     <string name="settings_ui_performance_low_hint">Ogranicza efekty interfejsu i wyłącza dźwięki nawigacji.</string>
     <string name="settings_ui_performance_maximum_hint">Dodatkowe cienie i opcjonalne animacje akcentu dla wyróżnionych elementów.</string>
+    <string name="pq_test_failed">Nie można wyświetlić obrazu testowego.</string>
+    <string name="pq_test_instructions">Naciśnij OK, aby przełączyć widok, i Wstecz, aby zakończyć test. Zmień w telewizorze ostrość, redukcję szumów i wygładzanie ruchu, a potem porównaj oba widoki. Pasy u góry pokazują ruch, cienkie linie pośrodku ostrość, a ziarno na dole szum.</string>
+    <string name="pq_test_mode_graphics">Widok: przygotowany przez aplikację</string>
+    <string name="pq_test_mode_video">Widok: zwykłe wideo</string>
+    <string name="pq_test_open">Przetestuj ustawienia obrazu telewizora</string>
+    <string name="pq_test_open_hint">Pokazuje ruchomy obraz testowy. Sprawdzisz nim, czy ostrość, redukcja szumów i wygładzanie ruchu telewizora działają też na obrazy przygotowywane przez samą aplikację.</string>
+    <string name="pq_test_video_unsupported">To urządzenie nie obsługuje widoku „zwykłe wideo”. Naciśnij OK, aby przełączyć na drugi widok.</string>
+    <string name="renderer_render_resolution_video_hint">Aplikacja przetwarza obraz w rozdzielczości wideo, a telewizor powiększa go do ekranu. To wyraźnie oszczędza moc urządzenia. Napisy są nieco mniej ostre. Dostępne tylko z odtwarzaczem MPV.</string>
 </resources>

@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">Bu çekirdek doğrudan yolu desteklemiyor; kare kopyası kullanılıyor.</string>
     <string name="fallback_game_vulkan_title">Vulkan başlatılamadı</string>
     <string name="fallback_game_vulkan">Oyun OpenGL ES ile devam ediyor.</string>
+    <string name="fallback_svp_simplified">Kendi SVP profiliniz bu cihaz için fazla ağırdı – bu içerik hazır ayarın analizini kullanıyor.</string>
+    <string name="fallback_svp_simplified_title">Hareket yumuşatma basitleştirildi</string>
 </resources>

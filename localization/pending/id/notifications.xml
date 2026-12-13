@@ -70,4 +70,6 @@
     <string name="notice_waking">Membangunkan server dengan Wake-on-LAN…</string>
     <string name="notice_watched">Ditandai sudah ditonton</string>
     <string name="notice_watched_not_saved">Tidak dapat menandai sudah ditonton di server</string>
+    <string name="notice_processing_reset_after_crash">Pemutar berhenti merespons dengan %1$s. Setelan gambar ini dikembalikan ke bawaan.</string>
+    <string name="notice_wake_not_sent">Paket bangun tidak dapat dikirim – jaringan saat ini tidak tersedia untuk aplikasi</string>
 </resources>

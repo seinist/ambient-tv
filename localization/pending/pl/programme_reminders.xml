@@ -29,4 +29,6 @@
     <string name="schedule_failed">Nie zapisano harmonogramu. Zmieniono źródło lub konto albo pamięć jest pełna.</string>
     <string name="schedule_remind_end">Przypomnij po zakończeniu sesji gry</string>
     <string name="schedule_session_end_title">Planowany czas gry zakończony: %1$s</string>
+    <string name="schedule_section_then">Co dzieje się potem</string>
+    <string name="schedule_section_when">Kiedy</string>
 </resources>

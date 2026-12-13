@@ -8,4 +8,6 @@
     <string name="next_up_panel_style">レイアウト</string>
     <string name="next_up_panel_style_classic">クラシック</string>
     <string name="next_up_panel_style_minimal">ミニマル</string>
+    <string name="player_panel_section_flow">再生の流れ</string>
+    <string name="player_panel_section_more">その他</string>
 </resources>

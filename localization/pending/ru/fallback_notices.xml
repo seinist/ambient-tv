@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">Это ядро не поддерживает прямой путь — используется копирование кадров.</string>
     <string name="fallback_game_vulkan_title">Vulkan не запустился</string>
     <string name="fallback_game_vulkan">Игра продолжается с OpenGL ES.</string>
+    <string name="fallback_svp_simplified">Ваш собственный профиль SVP оказался слишком тяжёлым для этого устройства – для этого видео используется анализ из пресета.</string>
+    <string name="fallback_svp_simplified_title">Сглаживание движения упрощено</string>
 </resources>

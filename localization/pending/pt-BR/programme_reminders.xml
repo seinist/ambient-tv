@@ -29,4 +29,6 @@
     <string name="schedule_failed">Agendamento não salvo. A fonte ou a conta mudou, ou o armazenamento está cheio.</string>
     <string name="schedule_remind_end">Lembrar ao fim da sessão de jogo</string>
     <string name="schedule_session_end_title">Tempo de jogo planejado encerrado: %1$s</string>
+    <string name="schedule_section_then">O que acontece depois</string>
+    <string name="schedule_section_when">Quando</string>
 </resources>

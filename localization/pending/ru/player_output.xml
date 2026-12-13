@@ -26,4 +26,6 @@
     <string name="settings_mpv_zero_copy_locked">Zero-copy дал сбой во время одного из предыдущих сеансов воспроизведения и временно отключён для затронутых видео.</string>
     <string name="settings_mpv_zero_copy_reset">Снять блокировку</string>
     <string name="settings_mpv_zero_copy_reset_done">Zero-copy будет снова опробован при следующем сеансе воспроизведения.</string>
+    <string name="settings_mpv_fragment_fbos">Сжатые промежуточные изображения</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPU Arm Mali: промежуточные изображения обработки остаются сжатыми в памяти (AFBC), что экономит пропускную способность памяти при выводе через Vulkan. Вычисления, которым это нужно, по-прежнему идут без сжатия. Действует со следующего видео. Проверьте: с некоторыми драйверами пользы нет.</string>
 </resources>

@@ -2377,4 +2377,10 @@
     <string name="audio_profile_active">현재 출력: %1$s</string>
     <string name="audio_profile_auto">자동(현재 출력)</string>
     <string name="audio_profile_hint">이 기기 프로필에 저장됩니다.</string>
+    <string name="diagnostics_crash_kind_player_hang">플레이어가 응답하지 않음</string>
+    <string name="player_output_stuck">플레이어가 닫히지 않았습니다. 곧 앱이 다시 시작되며 그 후 재생이 다시 됩니다.</string>
+    <string name="player_restart_app">앱 다시 시작</string>
+    <string name="renderer_render_resolution_video">동영상 해상도</string>
+    <string name="settings_area_controls">게임 및 조작</string>
+    <string name="settings_area_overview">개요</string>
 </resources>

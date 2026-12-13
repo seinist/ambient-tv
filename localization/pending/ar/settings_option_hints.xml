@@ -51,4 +51,12 @@
     <string name="settings_ui_performance_balanced_hint">يستخدم تأثيرات الواجهة القياسية.</string>
     <string name="settings_ui_performance_low_hint">يقلل تأثيرات الواجهة ويعطّل أصوات التنقل.</string>
     <string name="settings_ui_performance_maximum_hint">ظلال إضافية وحركات اختيارية بلون التمييز للعناصر المحددة.</string>
+    <string name="pq_test_failed">تعذّر عرض صورة الاختبار.</string>
+    <string name="pq_test_instructions">اضغط «موافق» لتبديل العرض و«رجوع» لمغادرة الاختبار. غيّر الحدة وتقليل التشويش وتنعيم الحركة في التلفاز وقارن بين العرضين. تُظهر الأشرطة في الأعلى الحركة، والخطوط الدقيقة في الوسط الحدة، والحبيبات في الأسفل التشويش.</string>
+    <string name="pq_test_mode_graphics">العرض: مُعدّ بواسطة التطبيق</string>
+    <string name="pq_test_mode_video">العرض: فيديو عادي</string>
+    <string name="pq_test_open">اختبار إعدادات صورة التلفاز</string>
+    <string name="pq_test_open_hint">يعرض صورة اختبار متحركة. استخدمها للتحقق مما إذا كانت الحدة وتقليل التشويش وتنعيم الحركة في تلفازك تنطبق أيضًا على الصور التي يُعدّها التطبيق بنفسه.</string>
+    <string name="pq_test_video_unsupported">لا يدعم هذا الجهاز عرض «فيديو عادي». اضغط «موافق» للتبديل إلى العرض الآخر.</string>
+    <string name="renderer_render_resolution_video_hint">يعالج التطبيق الصورة بدقة الفيديو ويكبّرها التلفاز لتملأ الشاشة. يوفّر هذا قدرًا ملحوظًا من أداء الجهاز. تبدو الترجمات أقل حدة قليلًا. متاح فقط مع مشغّل MPV.</string>
 </resources>

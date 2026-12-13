@@ -71,4 +71,13 @@
     <string name="performance_osd_top_left">Linksboven</string>
     <string name="performance_osd_top_right">Rechtsboven</string>
     <string name="performance_show_now">Nu tonen</string>
+    <string name="performance_media_render_gpu">GPU per beeld</string>
+    <string name="performance_media_svp">SVP</string>
+    <string name="performance_svp_inactive">inactief</string>
+    <string name="performance_svp_overload">overbelast</string>
+    <string name="performance_svp_running">actief</string>
+    <string name="performance_svp_search">Zoeken</string>
+    <string name="performance_svp_simplified">profiel vereenvoudigd</string>
+    <string name="performance_svp_starting">starten</string>
+    <string name="performance_svp_too_heavy">profiel te zwaar</string>
 </resources>

@@ -70,4 +70,13 @@
     <string name="performance_osd_title">प्रदर्शन ओवरले</string>
     <string name="performance_osd_top_left">ऊपर बाएँ</string>
     <string name="performance_osd_top_right">ऊपर दाएँ</string>
+    <string name="performance_media_render_gpu">प्रति फ़्रेम GPU</string>
+    <string name="performance_media_svp">SVP</string>
+    <string name="performance_svp_inactive">निष्क्रिय</string>
+    <string name="performance_svp_overload">ओवरलोड</string>
+    <string name="performance_svp_running">चल रहा है</string>
+    <string name="performance_svp_search">खोज</string>
+    <string name="performance_svp_simplified">प्रोफ़ाइल सरल की गई</string>
+    <string name="performance_svp_starting">शुरू हो रहा है</string>
+    <string name="performance_svp_too_heavy">प्रोफ़ाइल बहुत भारी</string>
 </resources>

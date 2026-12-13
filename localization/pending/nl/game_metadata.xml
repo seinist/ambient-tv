@@ -109,4 +109,21 @@
     <string name="games_storage_metadata_reset_hint">Automatisch gedownloade informatie wordt verwijderd. Handmatige koppelingen, bewerkingen, afbeeldingen, ROM’s en opgeslagen games blijven behouden.</string>
     <string name="games_storage_metadata_status">%1$d games met informatie</string>
     <string name="games_storage_shaders_status">%1$d pakketten · %2$d filters</string>
+    <string name="game_category_action">Actie</string>
+    <string name="game_category_adventure">Avontuur</string>
+    <string name="game_category_educational">Leren</string>
+    <string name="game_category_fighting">Vechtspellen</string>
+    <string name="game_category_music">Muziek en ritme</string>
+    <string name="game_category_none">Nog niet ingedeeld</string>
+    <string name="game_category_other">Meer games</string>
+    <string name="game_category_party">Party- en bordspellen</string>
+    <string name="game_category_platform">Platformgames</string>
+    <string name="game_category_puzzle">Puzzels</string>
+    <string name="game_category_racing">Racen</string>
+    <string name="game_category_rpg">Rollenspellen</string>
+    <string name="game_category_shooter">Shooters</string>
+    <string name="game_category_simulation">Simulatie</string>
+    <string name="game_category_sports">Sport</string>
+    <string name="game_category_strategy">Strategie</string>
+    <string name="game_detail_franchise">Reeks: %1$s</string>
 </resources>

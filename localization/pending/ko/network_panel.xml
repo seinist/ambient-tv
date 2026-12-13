@@ -67,4 +67,15 @@
     <string name="settings_network_icon_issues">문제가 있을 때만</string>
     <string name="settings_network_icon_off">끄기</string>
     <string name="settings_server_name">이름</string>
+    <string name="network_action_cancel">취소</string>
+    <string name="network_action_check_short">확인</string>
+    <string name="network_action_settings_short">설정</string>
+    <string name="network_action_sign_in">로그인</string>
+    <string name="network_chip_internet">인터넷</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_section_details">세부 정보</string>
+    <string name="network_section_events">최근 이벤트</string>
+    <string name="network_server_events_empty">이번 세션에 이 서버의 이벤트가 없습니다.</string>
+    <string name="network_summary_all">모든 서버에 연결 가능</string>
+    <string name="network_summary_some">서버 %2$d개 중 %1$d개 연결 가능</string>
 </resources>

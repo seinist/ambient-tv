@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">Cette vue se charge d’elle-même dès que le serveur répond.</string>
+    <string name="source_wake_body_attempt">Tentative %1$d sur %2$d · %3$d s restantes au maximum. Cette vue se charge d’elle-même dès que le serveur répond.</string>
+    <string name="source_wake_body_remaining">%1$d s restantes au maximum. Cette vue se charge d’elle-même dès que le serveur répond.</string>
+    <string name="source_wake_header">%1$s · réveil</string>
+    <string name="source_wake_header_remaining">%1$s · réveil (%2$d s restantes)</string>
+    <string name="source_wake_header_starting">%1$s · démarrage</string>
+    <string name="source_wake_starting_body">Le serveur est réveillé. Cette vue se chargera d’elle-même dans un instant.</string>
+    <string name="source_wake_starting_title">%1$s démarre</string>
+    <string name="source_wake_title">Réveil de %1$s</string>
+</resources>

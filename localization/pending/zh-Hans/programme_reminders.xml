@@ -29,4 +29,6 @@
     <string name="schedule_failed">未保存计划。来源或账户已更改，或存储空间已满。</string>
     <string name="schedule_remind_end">游戏时段结束时提醒</string>
     <string name="schedule_session_end_title">计划游戏时间已结束：%1$s</string>
+    <string name="schedule_section_then">随后会发生什么</string>
+    <string name="schedule_section_when">时间</string>
 </resources>

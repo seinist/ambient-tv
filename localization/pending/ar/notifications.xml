@@ -70,4 +70,6 @@
     <string name="notice_waking">جارٍ إيقاظ الخادم عبر Wake-on-LAN…</string>
     <string name="notice_watched">تم التمييز كمُشاهَد</string>
     <string name="notice_watched_not_saved">تعذر التمييز كمُشاهَد على الخادم</string>
+    <string name="notice_processing_reset_after_crash">توقف المشغّل عن الاستجابة مع %1$s. أُعيدت إعدادات الصورة هذه إلى قيمها الافتراضية.</string>
+    <string name="notice_wake_not_sent">تعذّر إرسال حزمة الإيقاظ – الشبكة غير متاحة للتطبيق حاليًا</string>
 </resources>

@@ -51,4 +51,12 @@
     <string name="settings_ui_performance_balanced_hint">Utilise les effets d’interface standard.</string>
     <string name="settings_ui_performance_low_hint">Réduit les effets de l’interface et désactive les sons de navigation.</string>
     <string name="settings_ui_performance_maximum_hint">Ombres supplémentaires et animations d’accentuation facultatives pour les éléments mis en évidence.</string>
+    <string name="pq_test_failed">L’image de test ne peut pas être affichée.</string>
+    <string name="pq_test_instructions">Appuyez sur OK pour changer de vue et sur Retour pour quitter le test. Modifiez la netteté, la réduction du bruit et le lissage des mouvements sur votre téléviseur et comparez les deux vues. Les bandes en haut montrent le mouvement, les lignes fines au milieu la netteté et le grain en bas le bruit.</string>
+    <string name="pq_test_mode_graphics">Vue : préparée par l’app</string>
+    <string name="pq_test_mode_video">Vue : vidéo normale</string>
+    <string name="pq_test_open">Tester les réglages d’image du téléviseur</string>
+    <string name="pq_test_open_hint">Affiche une image de test animée. Elle permet de vérifier si la netteté, la réduction du bruit et le lissage des mouvements de votre téléviseur s’appliquent aussi aux images que l’app prépare elle-même.</string>
+    <string name="pq_test_video_unsupported">Cet appareil ne prend pas en charge la vue « vidéo normale ». Appuyez sur OK pour passer à l’autre vue.</string>
+    <string name="renderer_render_resolution_video_hint">L’app traite l’image à la résolution de la vidéo et le téléviseur l’agrandit à la taille de l’écran. Cela économise nettement les performances de l’appareil. Les sous-titres paraissent un peu moins nets. Disponible uniquement avec le lecteur MPV.</string>
 </resources>

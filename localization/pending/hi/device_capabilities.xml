@@ -32,4 +32,5 @@
     <string name="device_caps_game_vulkan_yes">गेम के लिए Vulkan %1$s: उपलब्ध</string>
     <string name="device_caps_game_vulkan_no">गेम के लिए Vulkan: उपलब्ध नहीं – गेम OpenGL ES इस्तेमाल करते हैं</string>
     <string name="device_caps_check_again">फिर जाँचें</string>
+    <string name="device_caps_zero_copy_gl_only">सीधा फ़्रेम हस्तांतरण: केवल SVP या CPU फ़िल्टर के बिना OpenGL के ज़रिए – SVP के साथ फ़्रेम कॉपी होते हैं</string>
 </resources>

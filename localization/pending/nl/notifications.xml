@@ -71,4 +71,6 @@
     <string name="notice_watched">Gemarkeerd als bekeken</string>
     <string name="notice_watched_not_saved">Kan niet als bekeken markeren op de server</string>
     <string name="wg_test_ok">WireGuard-test geslaagd: de server heeft de handshake beantwoord</string>
+    <string name="notice_processing_reset_after_crash">De speler reageerde niet meer met %1$s. Deze beeldinstellingen zijn teruggezet naar de standaardwaarden.</string>
+    <string name="notice_wake_not_sent">Wekpakket kon niet worden verzonden – netwerk is momenteel niet beschikbaar voor de app</string>
 </resources>

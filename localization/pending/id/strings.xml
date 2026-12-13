@@ -1819,4 +1819,10 @@
     <string name="audio_profile_active">Keluaran saat ini: %1$s</string>
     <string name="audio_profile_auto">Otomatis (keluaran saat ini)</string>
     <string name="audio_profile_hint">Disimpan untuk profil perangkat ini.</string>
+    <string name="diagnostics_crash_kind_player_hang">Pemutar berhenti merespons</string>
+    <string name="player_output_stuck">Sebuah pemutar tidak tertutup. Aplikasi akan dimulai ulang sebentar lagi; setelah itu pemutaran berfungsi kembali.</string>
+    <string name="player_restart_app">Mulai ulang aplikasi</string>
+    <string name="renderer_render_resolution_video">Resolusi video</string>
+    <string name="settings_area_controls">Game &amp; kontrol</string>
+    <string name="settings_area_overview">Ringkasan</string>
 </resources>

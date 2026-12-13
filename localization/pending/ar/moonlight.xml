@@ -70,4 +70,6 @@
     <string name="moonlight_quality_title">جودة البث</string>
     <string name="moonlight_quit_confirm_hint">يؤدي هذا إلى إنهاء التطبيق الجاري على الحاسوب البعيد. لمغادرة البث دون إنهاء اللعبة، استخدم «قطع الاتصال» بدلًا من ذلك.</string>
     <string name="moonlight_quit_confirm_title">إنهاء لعبة الحاسوب؟</string>
+    <string name="moonlight_low_latency_display">وضع الألعاب في التلفاز</string>
+    <string name="moonlight_low_latency_display_hint">يحوّل التلفاز إلى وضع الألعاب منخفض التأخير (ALLM) أثناء البث. عادةً ما يوقف التلفاز تنعيم الحركة ومحسّنات الصورة؛ وقد تُظلم الصورة لحظة عند التبديل.</string>
 </resources>

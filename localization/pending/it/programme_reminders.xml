@@ -29,4 +29,6 @@
     <string name="schedule_failed">Programmazione non salvata. La fonte o l’account sono cambiati oppure lo spazio è esaurito.</string>
     <string name="schedule_remind_end">Ricorda al termine della sessione di gioco</string>
     <string name="schedule_session_end_title">Tempo di gioco previsto terminato: %1$s</string>
+    <string name="schedule_section_then">Cosa succede poi</string>
+    <string name="schedule_section_when">Quando</string>
 </resources>

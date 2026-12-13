@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">Ten rdzeń nie obsługuje ścieżki bezpośredniej; używana jest kopia klatek.</string>
     <string name="fallback_game_vulkan_title">Vulkan nie uruchomił się</string>
     <string name="fallback_game_vulkan">Gra jest kontynuowana z OpenGL ES.</string>
+    <string name="fallback_svp_simplified">Twój własny profil SVP był zbyt ciężki dla tego urządzenia – ten tytuł używa analizy z ustawienia wstępnego.</string>
+    <string name="fallback_svp_simplified_title">Uproszczone wygładzanie ruchu</string>
 </resources>

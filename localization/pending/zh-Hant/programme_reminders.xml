@@ -29,4 +29,6 @@
     <string name="schedule_failed">未儲存排程。來源或帳號已變更，或儲存空間已滿。</string>
     <string name="schedule_remind_end">遊戲時段結束時提醒</string>
     <string name="schedule_session_end_title">預定遊戲時間已結束：%1$s</string>
+    <string name="schedule_section_then">隨後會發生什麼</string>
+    <string name="schedule_section_when">時間</string>
 </resources>

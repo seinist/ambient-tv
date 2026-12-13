@@ -81,4 +81,15 @@
     <string name="settings_wol_wait_all">Espera padrão durante a ativação</string>
     <string name="settings_wol_wait_hint">Quanto tempo o aplicativo aguarda um servidor ativado. Os pacotes de ativação são repetidos durante esse tempo.</string>
     <string name="settings_wol_wait_value">%1$d s</string>
+    <string name="network_action_cancel">Cancelar</string>
+    <string name="network_action_check_short">Verificar</string>
+    <string name="network_action_settings_short">Configurações</string>
+    <string name="network_action_sign_in">Entrar</string>
+    <string name="network_chip_internet">Internet</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_section_details">Detalhes</string>
+    <string name="network_section_events">Eventos recentes</string>
+    <string name="network_server_events_empty">Nenhum evento deste servidor nesta sessão.</string>
+    <string name="network_summary_all">Todos os servidores acessíveis</string>
+    <string name="network_summary_some">%1$d de %2$d servidores acessíveis</string>
 </resources>

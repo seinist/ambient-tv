@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">यह कोर डायरेक्ट रूट का समर्थन नहीं करता; फ़्रेम की कॉपी इस्तेमाल हो रही है।</string>
     <string name="fallback_game_vulkan_title">Vulkan शुरू नहीं हुआ</string>
     <string name="fallback_game_vulkan">गेम इसके बजाय OpenGL ES से जारी रहता है।</string>
+    <string name="fallback_svp_simplified">आपकी अपनी SVP प्रोफ़ाइल इस डिवाइस के लिए बहुत भारी थी – यह शीर्षक प्रीसेट के विश्लेषण का उपयोग करता है।</string>
+    <string name="fallback_svp_simplified_title">मोशन स्मूदिंग सरल की गई</string>
 </resources>

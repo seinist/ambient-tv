@@ -71,4 +71,13 @@
     <string name="performance_osd_title">Оверлей производительности</string>
     <string name="performance_osd_top_left">Вверху слева</string>
     <string name="performance_osd_top_right">Вверху справа</string>
+    <string name="performance_media_render_gpu">GPU на кадр</string>
+    <string name="performance_media_svp">SVP</string>
+    <string name="performance_svp_inactive">неактивно</string>
+    <string name="performance_svp_overload">перегружено</string>
+    <string name="performance_svp_running">работает</string>
+    <string name="performance_svp_search">Поиск</string>
+    <string name="performance_svp_simplified">профиль упрощён</string>
+    <string name="performance_svp_starting">запуск</string>
+    <string name="performance_svp_too_heavy">профиль слишком тяжёлый</string>
 </resources>

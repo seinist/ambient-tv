@@ -26,4 +26,6 @@
     <string name="settings_mpv_zero_copy_locked">Zero-copy is tijdens een eerdere afspeelsessie mislukt en is tijdelijk uitgeschakeld voor de betreffende video’s.</string>
     <string name="settings_mpv_zero_copy_reset">Vergrendeling opheffen</string>
     <string name="settings_mpv_zero_copy_reset_done">Zero-copy wordt bij de volgende afspeelsessie opnieuw geprobeerd.</string>
+    <string name="settings_mpv_fragment_fbos">Gecomprimeerde tussenbeelden</string>
+    <string name="settings_mpv_fragment_fbos_hint">Arm Mali-GPU’s: tussenbeelden van de beeldverwerking blijven gecomprimeerd in het geheugen (AFBC), wat geheugenbandbreedte bespaart bij Vulkan-uitvoer. Berekeningen die het nodig hebben, blijven ongecomprimeerd. Geldt voor de volgende video. Test het: bij sommige drivers levert het niets op.</string>
 </resources>

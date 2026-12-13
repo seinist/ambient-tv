@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">此核心不支援直接路徑，正在使用影格複製。</string>
     <string name="fallback_game_vulkan_title">Vulkan 未能啟動</string>
     <string name="fallback_game_vulkan">遊戲改用 OpenGL ES 繼續執行。</string>
+    <string name="fallback_svp_simplified">你的自訂 SVP 設定檔對此裝置過重 – 此內容改用預設的分析。</string>
+    <string name="fallback_svp_simplified_title">動態平滑已簡化</string>
 </resources>

@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">لا تدعم هذه النواة المسار المباشر؛ يُستخدم نسخ الإطارات.</string>
     <string name="fallback_game_vulkan_title">لم يبدأ Vulkan</string>
     <string name="fallback_game_vulkan">تستمر اللعبة باستخدام OpenGL ES بدلًا منه.</string>
+    <string name="fallback_svp_simplified">كان ملف SVP الخاص بك ثقيلًا جدًا على هذا الجهاز – يستخدم هذا العنوان تحليل الإعداد المسبق.</string>
+    <string name="fallback_svp_simplified_title">تم تبسيط تنعيم الحركة</string>
 </resources>

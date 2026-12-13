@@ -51,4 +51,12 @@
     <string name="settings_ui_performance_balanced_hint">標準のインターフェース効果を使用します。</string>
     <string name="settings_ui_performance_low_hint">インターフェースの効果を減らし、ナビゲーション音を無効にします。</string>
     <string name="settings_ui_performance_maximum_hint">強調表示された項目に追加の影と任意のアクセントアニメーションを表示します。</string>
+    <string name="pq_test_failed">テスト画像を表示できません。</string>
+    <string name="pq_test_instructions">OK で表示を切り替え、戻るでテストを終了します。テレビのシャープネス、ノイズリダクション、動き補間を変えて両方の表示を比べてください。上の縞は動き、中央の細い線はシャープネス、下の粒状感はノイズを示します。</string>
+    <string name="pq_test_mode_graphics">表示：アプリで処理</string>
+    <string name="pq_test_mode_video">表示：通常の動画</string>
+    <string name="pq_test_open">テレビの画質設定をテスト</string>
+    <string name="pq_test_open_hint">動くテスト画像を表示します。テレビのシャープネス、ノイズリダクション、動き補間が、アプリ自身が処理した映像にも効くかを確認できます。</string>
+    <string name="pq_test_video_unsupported">このデバイスは「通常の動画」表示に対応していません。OK を押してもう一方の表示に切り替えてください。</string>
+    <string name="renderer_render_resolution_video_hint">アプリは動画の解像度で映像を処理し、テレビが画面サイズに拡大します。デバイスの負荷を大きく減らせます。字幕は少しシャープさが落ちます。MPV プレーヤーでのみ利用できます。</string>
 </resources>

@@ -70,4 +70,13 @@
     <string name="performance_osd_title">طبقة عرض الأداء</string>
     <string name="performance_osd_top_left">أعلى اليسار</string>
     <string name="performance_osd_top_right">أعلى اليمين</string>
+    <string name="performance_media_render_gpu">المعالج الرسومي لكل إطار</string>
+    <string name="performance_media_svp">SVP</string>
+    <string name="performance_svp_inactive">غير نشط</string>
+    <string name="performance_svp_overload">محمّل فوق طاقته</string>
+    <string name="performance_svp_running">قيد التشغيل</string>
+    <string name="performance_svp_search">البحث</string>
+    <string name="performance_svp_simplified">تم تبسيط الملف</string>
+    <string name="performance_svp_starting">جارٍ البدء</string>
+    <string name="performance_svp_too_heavy">الملف ثقيل جدًا</string>
 </resources>

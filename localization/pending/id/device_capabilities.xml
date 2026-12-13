@@ -32,4 +32,5 @@
     <string name="device_caps_game_vulkan_yes">Vulkan %1$s untuk gim: tersedia</string>
     <string name="device_caps_game_vulkan_no">Vulkan untuk gim: tidak tersedia – gim menggunakan OpenGL ES</string>
     <string name="device_caps_check_again">Periksa kembali</string>
+    <string name="device_caps_zero_copy_gl_only">Penyerahan bingkai langsung: hanya lewat OpenGL tanpa SVP atau filter CPU – dengan SVP, bingkai disalin</string>
 </resources>

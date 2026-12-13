@@ -81,4 +81,15 @@
     <string name="settings_wol_wait_all">Uyandırırken varsayılan bekleme</string>
     <string name="settings_wol_wait_hint">Uygulamanın uyandırılan bir sunucuyu ne kadar bekleyeceği. Uyandırma paketleri bu süre içinde tekrarlanır.</string>
     <string name="settings_wol_wait_value">%1$d sn</string>
+    <string name="network_action_cancel">İptal</string>
+    <string name="network_action_check_short">Denetle</string>
+    <string name="network_action_settings_short">Ayarlar</string>
+    <string name="network_action_sign_in">Oturum aç</string>
+    <string name="network_chip_internet">İnternet</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_section_details">Ayrıntılar</string>
+    <string name="network_section_events">Son olaylar</string>
+    <string name="network_server_events_empty">Bu oturumda bu sunucu için olay yok.</string>
+    <string name="network_summary_all">Tüm sunuculara erişilebiliyor</string>
+    <string name="network_summary_some">%2$d sunucudan %1$d tanesine erişilebiliyor</string>
 </resources>

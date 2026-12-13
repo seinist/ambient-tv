@@ -29,4 +29,6 @@
     <string name="schedule_failed">शेड्यूल सहेजा नहीं गया। स्रोत या खाता बदल गया है, या स्टोरेज भर गया है।</string>
     <string name="schedule_remind_end">गेम सत्र के अंत में याद दिलाएँ</string>
     <string name="schedule_session_end_title">नियोजित गेम का समय समाप्त: %1$s</string>
+    <string name="schedule_section_then">उसके बाद क्या होता है</string>
+    <string name="schedule_section_when">कब</string>
 </resources>

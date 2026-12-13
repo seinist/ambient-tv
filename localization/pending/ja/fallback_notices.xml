@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">このコアは直接経路に対応していないため、フレームコピーを使用します。</string>
     <string name="fallback_game_vulkan_title">Vulkan が起動しませんでした</string>
     <string name="fallback_game_vulkan">代わりに OpenGL ES でゲームを続行します。</string>
+    <string name="fallback_svp_simplified">独自の SVP プロファイルはこのデバイスには重すぎました – このタイトルではプリセットの解析を使用します。</string>
+    <string name="fallback_svp_simplified_title">動きの補間を簡略化しました</string>
 </resources>

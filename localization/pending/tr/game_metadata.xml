@@ -109,4 +109,21 @@
     <string name="games_storage_metadata_reset_hint">Otomatik olarak indirilen bilgiler kaldırılır. Elle yapılan eşleştirmeler, düzenlemeler, görseller, ROM’lar ve oyun kayıtları korunur.</string>
     <string name="games_storage_metadata_status">Bilgisi olan %1$d oyun</string>
     <string name="games_storage_shaders_status">%1$d paket · %2$d filtre</string>
+    <string name="game_category_action">Aksiyon</string>
+    <string name="game_category_adventure">Macera</string>
+    <string name="game_category_educational">Eğitim</string>
+    <string name="game_category_fighting">Dövüş</string>
+    <string name="game_category_music">Müzik ve ritim</string>
+    <string name="game_category_none">Henüz kategorize edilmedi</string>
+    <string name="game_category_other">Diğer oyunlar</string>
+    <string name="game_category_party">Parti ve masa oyunları</string>
+    <string name="game_category_platform">Platform</string>
+    <string name="game_category_puzzle">Bulmaca</string>
+    <string name="game_category_racing">Yarış</string>
+    <string name="game_category_rpg">Rol yapma</string>
+    <string name="game_category_shooter">Nişancı</string>
+    <string name="game_category_simulation">Simülasyon</string>
+    <string name="game_category_sports">Spor</string>
+    <string name="game_category_strategy">Strateji</string>
+    <string name="game_detail_franchise">Seri: %1$s</string>
 </resources>

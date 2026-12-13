@@ -98,4 +98,6 @@
     <string name="moonlight_title">Moonlight</string>
     <string name="moonlight_too_many_hosts">Można zapisać maksymalnie 16 komputerów.</string>
     <string name="moonlight_wake_pc">Wybudź komputer</string>
+    <string name="moonlight_low_latency_display">Tryb gry telewizora</string>
+    <string name="moonlight_low_latency_display_hint">Przełącza telewizor w tryb gry o niskim opóźnieniu (ALLM) podczas streamingu. Telewizor zwykle wyłącza wygładzanie ruchu i poprawę obrazu; przy przełączaniu obraz może na chwilę zgasnąć.</string>
 </resources>

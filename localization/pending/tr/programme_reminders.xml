@@ -29,4 +29,6 @@
     <string name="schedule_failed">Plan kaydedilmedi. Kaynak veya hesap değişti ya da depolama alanı dolu.</string>
     <string name="schedule_remind_end">Oyun oturumunun sonunda hatırlat</string>
     <string name="schedule_session_end_title">Planlanan oyun süresi sona erdi: %1$s</string>
+    <string name="schedule_section_then">Sonra ne olur</string>
+    <string name="schedule_section_when">Ne zaman</string>
 </resources>

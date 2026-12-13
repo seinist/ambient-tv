@@ -2235,4 +2235,10 @@
     <string name="detail_more_actions_hint">التشغيل وحالة المكتبة</string>
     <string name="detail_more_info">مزيد من المعلومات</string>
     <string name="detail_more_like_this">المزيد من هذا القبيل</string>
+    <string name="diagnostics_crash_kind_player_hang">توقف المشغّل عن الاستجابة</string>
+    <string name="player_output_stuck">لم يُغلق أحد المشغّلات. سيُعاد تشغيل التطبيق بعد لحظة، وبعدها يعمل التشغيل مجددًا.</string>
+    <string name="player_restart_app">إعادة تشغيل التطبيق</string>
+    <string name="renderer_render_resolution_video">دقة الفيديو</string>
+    <string name="settings_area_controls">الألعاب والتحكم</string>
+    <string name="settings_area_overview">نظرة عامة</string>
 </resources>

@@ -2389,4 +2389,10 @@
     <string name="youtube_unsubscribed">Iscrizione annullata</string>
     <string name="youtube_video_unavailable">Video non disponibile</string>
     <string name="youtube_video_unplayable">Al momento non è possibile riprodurre questo video.</string>
+    <string name="diagnostics_crash_kind_player_hang">Il lettore ha smesso di rispondere</string>
+    <string name="player_output_stuck">Un lettore non si è chiuso. L’app si riavvia tra poco; dopo la riproduzione funzionerà di nuovo.</string>
+    <string name="player_restart_app">Riavvia app</string>
+    <string name="renderer_render_resolution_video">Risoluzione del video</string>
+    <string name="settings_area_controls">Giochi e comandi</string>
+    <string name="settings_area_overview">Panoramica</string>
 </resources>

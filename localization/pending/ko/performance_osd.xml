@@ -70,4 +70,13 @@
     <string name="performance_osd_title">성능 오버레이</string>
     <string name="performance_osd_top_left">왼쪽 위</string>
     <string name="performance_osd_top_right">오른쪽 위</string>
+    <string name="performance_media_render_gpu">프레임당 GPU</string>
+    <string name="performance_media_svp">SVP</string>
+    <string name="performance_svp_inactive">비활성</string>
+    <string name="performance_svp_overload">과부하</string>
+    <string name="performance_svp_running">실행 중</string>
+    <string name="performance_svp_search">탐색</string>
+    <string name="performance_svp_simplified">프로필 간소화됨</string>
+    <string name="performance_svp_starting">시작 중</string>
+    <string name="performance_svp_too_heavy">프로필이 너무 무거움</string>
 </resources>

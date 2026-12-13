@@ -51,4 +51,12 @@
     <string name="settings_ui_performance_balanced_hint">표준 인터페이스 효과를 사용합니다.</string>
     <string name="settings_ui_performance_low_hint">인터페이스 효과를 줄이고 탐색 효과음을 끕니다.</string>
     <string name="settings_ui_performance_maximum_hint">강조 표시된 항목에 추가 그림자와 선택적 강조 애니메이션을 적용합니다.</string>
+    <string name="pq_test_failed">테스트 화면을 표시할 수 없습니다.</string>
+    <string name="pq_test_instructions">확인을 눌러 보기를 전환하고 뒤로를 눌러 테스트를 종료합니다. TV의 선명도, 노이즈 감소, 모션 보간을 바꿔 두 보기를 비교하세요. 위쪽 줄무늬는 움직임, 가운데 가는 선은 선명도, 아래쪽 입자는 노이즈를 보여 줍니다.</string>
+    <string name="pq_test_mode_graphics">보기: 앱에서 준비함</string>
+    <string name="pq_test_mode_video">보기: 일반 동영상</string>
+    <string name="pq_test_open">TV 화질 설정 테스트</string>
+    <string name="pq_test_open_hint">움직이는 테스트 화면을 표시합니다. TV의 선명도, 노이즈 감소, 모션 보간이 앱이 직접 준비한 화면에도 적용되는지 확인할 수 있습니다.</string>
+    <string name="pq_test_video_unsupported">이 기기는 ‘일반 동영상’ 보기를 지원하지 않습니다. 확인을 눌러 다른 보기로 전환하세요.</string>
+    <string name="renderer_render_resolution_video_hint">앱이 동영상 해상도로 화면을 처리하고 TV가 화면에 맞게 확대합니다. 기기 성능을 크게 절약합니다. 자막은 약간 덜 선명해 보입니다. MPV 플레이어에서만 사용할 수 있습니다.</string>
 </resources>

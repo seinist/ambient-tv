@@ -26,4 +26,6 @@
     <string name="settings_mpv_zero_copy_locked">以前の再生で Zero-Copy が失敗したため、該当する動画では一時的に無効になっています。</string>
     <string name="settings_mpv_zero_copy_reset">ロックを解除</string>
     <string name="settings_mpv_zero_copy_reset_done">次回の再生時に Zero-Copy を再試行します。</string>
+    <string name="settings_mpv_fragment_fbos">圧縮された中間画像</string>
+    <string name="settings_mpv_fragment_fbos_hint">Arm Mali GPU：映像処理の中間画像をメモリ上で圧縮したまま保持し（AFBC）、Vulkan 出力時のメモリ帯域を節約します。必要な計算は引き続き非圧縮で行います。次の動画から適用されます。試してください：ドライバーによっては効果がありません。</string>
 </resources>

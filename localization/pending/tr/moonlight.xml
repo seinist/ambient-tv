@@ -98,4 +98,6 @@
     <string name="moonlight_title">Moonlight</string>
     <string name="moonlight_too_many_hosts">En fazla 16 PC kaydedilebilir.</string>
     <string name="moonlight_wake_pc">PC’yi uyandır</string>
+    <string name="moonlight_low_latency_display">TV oyun modu</string>
+    <string name="moonlight_low_latency_display_hint">Akış sırasında TV’yi düşük gecikmeli oyun moduna (ALLM) geçirir. TV genellikle hareket yumuşatmayı ve görüntü iyileştirmelerini kapatır; geçiş sırasında görüntü kısa süre kararabilir.</string>
 </resources>

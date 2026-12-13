@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="moonlight_low_latency_display">Mode game TV</string>
+    <string name="moonlight_low_latency_display_hint">Mengalihkan TV ke mode game latensi rendah (ALLM) selama streaming. TV biasanya mematikan penghalusan gerak dan peningkat gambar; gambar bisa gelap sejenak saat beralih.</string>
+</resources>

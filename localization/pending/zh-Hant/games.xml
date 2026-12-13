@@ -471,4 +471,7 @@
     <string name="notice_game_updates_both">復古遊戲核心（%1$s）和著色器套件有可用的更新</string>
     <string name="notice_game_updates_cores">有可用的復古遊戲核心更新：%1$s</string>
     <string name="notice_game_updates_shaders">有可用的著色器套件更新</string>
+    <string name="game_settings_low_latency_display">電視遊戲模式</string>
+    <string name="game_settings_low_latency_display_hint">遊戲時將電視切換到低延遲遊戲模式（ALLM）。電視通常會關閉動態平滑和畫質增強；切換時畫面可能短暫變黑。</string>
+    <string name="games_cores_loading">正在檢查已載入的核心 …</string>
 </resources>

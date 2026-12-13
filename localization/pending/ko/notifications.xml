@@ -70,4 +70,6 @@
     <string name="notice_waking">Wake-on-LAN으로 서버를 깨우는 중…</string>
     <string name="notice_watched">시청함으로 표시됨</string>
     <string name="notice_watched_not_saved">서버에서 시청함으로 표시할 수 없습니다</string>
+    <string name="notice_processing_reset_after_crash">%1$s 사용 중 플레이어가 응답하지 않았습니다. 이 화면 설정은 기본값으로 되돌렸습니다.</string>
+    <string name="notice_wake_not_sent">깨우기 패킷을 보낼 수 없음 – 현재 앱에서 네트워크를 사용할 수 없음</string>
 </resources>

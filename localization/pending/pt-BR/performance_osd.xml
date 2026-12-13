@@ -71,4 +71,13 @@
     <string name="performance_osd_top_left">Superior esquerdo</string>
     <string name="performance_osd_top_right">Superior direito</string>
     <string name="performance_show_now">Mostrar agora</string>
+    <string name="performance_media_render_gpu">GPU por quadro</string>
+    <string name="performance_media_svp">SVP</string>
+    <string name="performance_svp_inactive">inativo</string>
+    <string name="performance_svp_overload">sobrecarregado</string>
+    <string name="performance_svp_running">em execução</string>
+    <string name="performance_svp_search">Busca</string>
+    <string name="performance_svp_simplified">perfil simplificado</string>
+    <string name="performance_svp_starting">iniciando</string>
+    <string name="performance_svp_too_heavy">perfil pesado demais</string>
 </resources>

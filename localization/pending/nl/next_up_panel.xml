@@ -8,4 +8,6 @@
     <string name="next_up_panel_style">Indeling</string>
     <string name="next_up_panel_style_classic">Klassiek</string>
     <string name="next_up_panel_style_minimal">Minimalistisch</string>
+    <string name="player_panel_section_flow">Afspeelverloop</string>
+    <string name="player_panel_section_more">Meer</string>
 </resources>

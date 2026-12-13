@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_mpv_fragment_fbos">Gambar perantara terkompresi</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPU Arm Mali: gambar perantara pemrosesan gambar tetap terkompresi di memori (AFBC), sehingga menghemat bandwidth memori dengan keluaran Vulkan. Perhitungan yang memerlukannya tetap tanpa kompresi. Berlaku untuk video berikutnya. Uji coba: pada beberapa driver tidak berpengaruh.</string>
+</resources>

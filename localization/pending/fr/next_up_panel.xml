@@ -8,4 +8,6 @@
     <string name="next_up_panel_style">Disposition</string>
     <string name="next_up_panel_style_classic">Classique</string>
     <string name="next_up_panel_style_minimal">Minimaliste</string>
+    <string name="player_panel_section_flow">Déroulement de la lecture</string>
+    <string name="player_panel_section_more">Plus</string>
 </resources>

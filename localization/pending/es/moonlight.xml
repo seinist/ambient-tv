@@ -98,4 +98,6 @@
     <string name="moonlight_title">Moonlight</string>
     <string name="moonlight_too_many_hosts">Máximo de 16 PC guardados.</string>
     <string name="moonlight_wake_pc">Despertar PC</string>
+    <string name="moonlight_low_latency_display">Modo de juego del televisor</string>
+    <string name="moonlight_low_latency_display_hint">Cambia el televisor a su modo de juego de baja latencia (ALLM) durante el streaming. El televisor suele desactivar el suavizado de movimiento y las mejoras de imagen; la imagen puede oscurecerse un momento al cambiar.</string>
 </resources>

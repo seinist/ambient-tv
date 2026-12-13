@@ -70,4 +70,6 @@
     <string name="notice_waking">Wake-on-LAN でサーバーを起動中…</string>
     <string name="notice_watched">視聴済みにしました</string>
     <string name="notice_watched_not_saved">サーバーで視聴済みにできませんでした</string>
+    <string name="notice_processing_reset_after_crash">%1$s でプレーヤーが応答しなくなりました。これらの画像設定は既定値に戻されました。</string>
+    <string name="notice_wake_not_sent">ウェイクパケットを送信できませんでした – 現在アプリからネットワークを利用できません</string>
 </resources>

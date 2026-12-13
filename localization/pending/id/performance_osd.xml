@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="performance_media_render_gpu">GPU per bingkai</string>
+    <string name="performance_media_svp">SVP</string>
+    <string name="performance_svp_inactive">tidak aktif</string>
+    <string name="performance_svp_overload">kelebihan beban</string>
+    <string name="performance_svp_running">berjalan</string>
+    <string name="performance_svp_search">Pencarian</string>
+    <string name="performance_svp_simplified">profil disederhanakan</string>
+    <string name="performance_svp_starting">memulai</string>
+    <string name="performance_svp_too_heavy">profil terlalu berat</string>
+</resources>

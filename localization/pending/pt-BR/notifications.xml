@@ -71,4 +71,6 @@
     <string name="notice_watched">Marcado como assistido</string>
     <string name="notice_watched_not_saved">Não foi possível marcar como assistido no servidor</string>
     <string name="wg_test_ok">Teste do WireGuard bem-sucedido: o servidor respondeu ao handshake</string>
+    <string name="notice_processing_reset_after_crash">O player parou de responder com %1$s. Estas configurações de imagem voltaram ao padrão.</string>
+    <string name="notice_wake_not_sent">Não foi possível enviar o pacote de ativação – rede indisponível para o app no momento</string>
 </resources>

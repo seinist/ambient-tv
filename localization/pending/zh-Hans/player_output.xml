@@ -26,4 +26,6 @@
     <string name="settings_mpv_zero_copy_locked">零拷贝在之前的一次播放中失败，已对受影响的视频暂时停用。</string>
     <string name="settings_mpv_zero_copy_reset">解除锁定</string>
     <string name="settings_mpv_zero_copy_reset_done">下次播放时将再次尝试零拷贝。</string>
+    <string name="settings_mpv_fragment_fbos">压缩中间图像</string>
+    <string name="settings_mpv_fragment_fbos_hint">Arm Mali GPU：画面处理的中间图像在内存中保持压缩（AFBC），在 Vulkan 输出时可节省内存带宽。需要的计算仍以未压缩方式进行。从下一个视频起生效。请测试：在部分驱动上没有效果。</string>
 </resources>

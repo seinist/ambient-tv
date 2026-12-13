@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">Ce cœur d’émulation ne prend pas en charge le chemin direct ; utilisation d’une copie des images.</string>
     <string name="fallback_game_vulkan_title">Vulkan n’a pas démarré</string>
     <string name="fallback_game_vulkan">Le jeu continue avec OpenGL ES.</string>
+    <string name="fallback_svp_simplified">Votre profil SVP personnel était trop lourd pour cet appareil – ce titre utilise l’analyse du préréglage.</string>
+    <string name="fallback_svp_simplified_title">Lissage des mouvements simplifié</string>
 </resources>

@@ -4,4 +4,12 @@
     <string name="settings_level_simple">Sederhana</string>
     <string name="settings_level_advanced">Lanjutan</string>
     <string name="settings_level_expert">Ahli</string>
+    <string name="settings_add_group_games_files">Game &amp; file</string>
+    <string name="settings_add_group_media_servers">Server media</string>
+    <string name="settings_add_group_streaming">Streaming &amp; radio</string>
+    <string name="settings_add_group_tv">TV</string>
+    <string name="settings_level_more_rows">Setelan lainnya di “%1$s”</string>
+    <string name="setup_step_choose">Pilih sistem</string>
+    <string name="setup_step_done">Selesai</string>
+    <string name="setup_step_sign_in">Masuk</string>
 </resources>

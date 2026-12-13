@@ -67,4 +67,15 @@
     <string name="settings_network_icon_issues">فقط عند وجود خلل</string>
     <string name="settings_network_icon_off">إيقاف</string>
     <string name="settings_server_name">الاسم</string>
+    <string name="network_action_cancel">إلغاء</string>
+    <string name="network_action_check_short">فحص</string>
+    <string name="network_action_settings_short">الإعدادات</string>
+    <string name="network_action_sign_in">تسجيل الدخول</string>
+    <string name="network_chip_internet">الإنترنت</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_section_details">التفاصيل</string>
+    <string name="network_section_events">الأحداث الأخيرة</string>
+    <string name="network_server_events_empty">لا توجد أحداث لهذا الخادم في هذه الجلسة.</string>
+    <string name="network_summary_all">جميع الخوادم متاحة</string>
+    <string name="network_summary_some">%1$d من %2$d خوادم متاحة</string>
 </resources>

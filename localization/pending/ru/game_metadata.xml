@@ -109,4 +109,21 @@
     <string name="games_storage_metadata_reset_hint">Автоматически загруженная информация удаляется. Ручные сопоставления, правки, изображения, ROM-файлы и сохранённые игры остаются.</string>
     <string name="games_storage_metadata_status">Игр с информацией: %1$d</string>
     <string name="games_storage_shaders_status">Наборов: %1$d · фильтров: %2$d</string>
+    <string name="game_category_action">Экшен</string>
+    <string name="game_category_adventure">Приключения</string>
+    <string name="game_category_educational">Обучение</string>
+    <string name="game_category_fighting">Файтинги</string>
+    <string name="game_category_music">Музыка и ритм</string>
+    <string name="game_category_none">Пока без категории</string>
+    <string name="game_category_other">Другие игры</string>
+    <string name="game_category_party">Вечеринки и настольные</string>
+    <string name="game_category_platform">Платформеры</string>
+    <string name="game_category_puzzle">Головоломки</string>
+    <string name="game_category_racing">Гонки</string>
+    <string name="game_category_rpg">Ролевые</string>
+    <string name="game_category_shooter">Шутеры</string>
+    <string name="game_category_simulation">Симуляторы</string>
+    <string name="game_category_sports">Спорт</string>
+    <string name="game_category_strategy">Стратегии</string>
+    <string name="game_detail_franchise">Серия: %1$s</string>
 </resources>

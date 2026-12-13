@@ -71,4 +71,6 @@
     <string name="notice_watched">Segnato come visto</string>
     <string name="notice_watched_not_saved">Impossibile segnare come visto sul server</string>
     <string name="wg_test_ok">Test WireGuard riuscito: il server ha risposto all’handshake</string>
+    <string name="notice_processing_reset_after_crash">Il lettore ha smesso di rispondere con %1$s. Queste impostazioni dell’immagine sono state ripristinate ai valori predefiniti.</string>
+    <string name="notice_wake_not_sent">Impossibile inviare il pacchetto di riattivazione – rete al momento non disponibile per l’app</string>
 </resources>

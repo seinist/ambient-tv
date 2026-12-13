@@ -4,4 +4,12 @@
     <string name="settings_level_simple">सरल</string>
     <string name="settings_level_advanced">उन्नत</string>
     <string name="settings_level_expert">विशेषज्ञ</string>
+    <string name="settings_add_group_games_files">गेम और फ़ाइलें</string>
+    <string name="settings_add_group_media_servers">मीडिया सर्वर</string>
+    <string name="settings_add_group_streaming">स्ट्रीमिंग और रेडियो</string>
+    <string name="settings_add_group_tv">टीवी</string>
+    <string name="settings_level_more_rows">“%1$s” में और सेटिंग्स</string>
+    <string name="setup_step_choose">कोई सिस्टम चुनें</string>
+    <string name="setup_step_done">हो गया</string>
+    <string name="setup_step_sign_in">साइन इन</string>
 </resources>

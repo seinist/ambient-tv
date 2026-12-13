@@ -8,4 +8,6 @@
     <string name="next_up_panel_style">Diseño</string>
     <string name="next_up_panel_style_classic">Clásico</string>
     <string name="next_up_panel_style_minimal">Mínimo</string>
+    <string name="player_panel_section_flow">Flujo de reproducción</string>
+    <string name="player_panel_section_more">Más</string>
 </resources>

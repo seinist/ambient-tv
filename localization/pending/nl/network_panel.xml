@@ -81,4 +81,15 @@
     <string name="settings_wol_wait_all">Standaardwachttijd bij wekken</string>
     <string name="settings_wol_wait_hint">Hoe lang de app wacht op een gewekte server. Wekpakketten worden binnen deze tijd herhaald.</string>
     <string name="settings_wol_wait_value">%1$d s</string>
+    <string name="network_action_cancel">Annuleren</string>
+    <string name="network_action_check_short">Controleren</string>
+    <string name="network_action_settings_short">Instellingen</string>
+    <string name="network_action_sign_in">Aanmelden</string>
+    <string name="network_chip_internet">Internet</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_section_details">Details</string>
+    <string name="network_section_events">Recente gebeurtenissen</string>
+    <string name="network_server_events_empty">Geen gebeurtenissen voor deze server in deze sessie.</string>
+    <string name="network_summary_all">Alle servers bereikbaar</string>
+    <string name="network_summary_some">%1$d van %2$d servers bereikbaar</string>
 </resources>

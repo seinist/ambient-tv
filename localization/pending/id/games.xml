@@ -280,4 +280,7 @@
     <string name="game_core_scope_game">Hanya gim ini</string>
     <string name="game_core_value_default">Bawaan</string>
     <string name="game_data_import_failed">Data gim dari %1$s tidak dapat diambil alih</string>
+    <string name="game_settings_low_latency_display">Mode game TV</string>
+    <string name="game_settings_low_latency_display_hint">Mengalihkan TV ke mode game latensi rendah (ALLM) selama Anda bermain. TV biasanya mematikan penghalusan gerak dan peningkat gambar; gambar bisa gelap sejenak saat beralih.</string>
+    <string name="games_cores_loading">Memeriksa core yang dimuat …</string>
 </resources>

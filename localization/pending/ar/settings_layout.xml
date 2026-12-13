@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_av">الصورة والصوت</string>
+    <string name="settings_area_network">الشبكة والأجهزة</string>
+    <string name="settings_page_design_hint">السمة والألوان والحجم وHDR للواجهة وخلفية الشاشة الرئيسية</string>
+    <string name="settings_page_design_title">التصميم والخلفية</string>
+    <string name="settings_page_language_clock_hint">لغة الواجهة والبيانات الوصفية والساعة ورمز الشبكة</string>
+    <string name="settings_page_language_clock_title">اللغة والساعة</string>
+    <string name="settings_page_photos_visualizer_hint">عرض الشرائح ومعلومات الصور ومُصوِّر الصوت</string>
+    <string name="settings_page_photos_visualizer_title">الصور والمُصوِّر</string>
+    <string name="settings_page_player_display_hint">المشغّل والأداء ومعدل التحديث ووضع العرض</string>
+    <string name="settings_page_player_display_title">المشغّل والعرض</string>
+    <string name="settings_page_seek_next_hint">خطوات التقديم والاستئناف والمقدمات وشارات النهاية والحلقة التالية</string>
+    <string name="settings_page_seek_next_title">التقديم والاستئناف والحلقة التالية</string>
+</resources>

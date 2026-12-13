@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_summary_offline">%1$s 离线</string>
+    <string name="settings_area_summary_sources">已设置 %1$d 个</string>
+    <string name="settings_group_app">应用</string>
+    <string name="settings_group_data">数据与备份</string>
+    <string name="settings_group_network">网络与设备</string>
+    <string name="settings_overview_frequent">常用</string>
+    <string name="settings_overview_recent">最近更改</string>
+    <string name="settings_overview_recent_empty">尚未更改任何内容。</string>
+    <string name="settings_overview_sources_reachable">全部可访问</string>
+    <string name="settings_overview_storage_free">可用 %1$s</string>
+    <string name="settings_overview_storage_internal">内部存储</string>
+    <string name="settings_overview_tile_app">应用</string>
+    <string name="settings_overview_tile_network">网络</string>
+    <string name="settings_overview_tile_storage">存储</string>
+    <string name="settings_overview_update_ready">更新已就绪</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN 已开启</string>
+    <string name="settings_overview_wireguard">WireGuard：%1$s</string>
+    <string name="settings_source_tab_connection">连接</string>
+    <string name="settings_source_tab_content">内容与主页</string>
+    <string name="settings_source_tab_playback">播放</string>
+    <string name="settings_source_tab_remove">移除</string>
+    <string name="settings_sources_empty_title">尚未设置来源</string>
+    <string name="settings_sources_filter_all">全部 · %1$d</string>
+    <string name="settings_sources_filter_group">%1$s · %2$d</string>
+</resources>

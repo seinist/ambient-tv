@@ -8,4 +8,6 @@
     <string name="next_up_panel_style">Układ</string>
     <string name="next_up_panel_style_classic">Klasyczny</string>
     <string name="next_up_panel_style_minimal">Minimalistyczny</string>
+    <string name="player_panel_section_flow">Przebieg odtwarzania</string>
+    <string name="player_panel_section_more">Więcej</string>
 </resources>

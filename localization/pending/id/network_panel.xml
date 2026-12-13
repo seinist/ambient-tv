@@ -67,4 +67,15 @@
     <string name="settings_network_icon_issues">Hanya saat ada masalah</string>
     <string name="settings_network_icon_off">Nonaktif</string>
     <string name="settings_server_name">Nama</string>
+    <string name="network_action_cancel">Batal</string>
+    <string name="network_action_check_short">Periksa</string>
+    <string name="network_action_settings_short">Setelan</string>
+    <string name="network_action_sign_in">Masuk</string>
+    <string name="network_chip_internet">Internet</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_section_details">Detail</string>
+    <string name="network_section_events">Peristiwa terbaru</string>
+    <string name="network_server_events_empty">Tidak ada peristiwa untuk server ini di sesi ini.</string>
+    <string name="network_summary_all">Semua server dapat dijangkau</string>
+    <string name="network_summary_some">%1$d dari %2$d server dapat dijangkau</string>
 </resources>

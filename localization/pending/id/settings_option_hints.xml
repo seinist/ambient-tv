@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="pq_test_failed">Gambar uji tidak dapat ditampilkan.</string>
+    <string name="pq_test_instructions">Tekan OK untuk mengganti tampilan dan Kembali untuk keluar dari uji. Ubah ketajaman, pengurangan derau, dan penghalusan gerak di TV Anda lalu bandingkan kedua tampilan. Garis di atas menunjukkan gerakan, garis halus di tengah ketajaman, dan butiran di bawah derau.</string>
+    <string name="pq_test_mode_graphics">Tampilan: disiapkan aplikasi</string>
+    <string name="pq_test_mode_video">Tampilan: video biasa</string>
+    <string name="pq_test_open">Uji setelan gambar TV</string>
+    <string name="pq_test_open_hint">Menampilkan gambar uji yang bergerak. Gunakan untuk memeriksa apakah ketajaman, pengurangan derau, dan penghalusan gerak TV juga berlaku pada gambar yang disiapkan aplikasi sendiri.</string>
+    <string name="pq_test_video_unsupported">Perangkat ini tidak mendukung tampilan “video biasa”. Tekan OK untuk beralih ke tampilan lain.</string>
+    <string name="renderer_render_resolution_video_hint">Aplikasi memproses gambar pada resolusi video dan TV memperbesarnya sesuai layar. Ini sangat menghemat kinerja perangkat. Subtitel terlihat sedikit kurang tajam. Hanya tersedia dengan pemutar MPV.</string>
+</resources>

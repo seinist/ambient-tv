@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">이 코어는 직접 경로를 지원하지 않아 프레임 복사를 사용합니다.</string>
     <string name="fallback_game_vulkan_title">Vulkan 시작 실패</string>
     <string name="fallback_game_vulkan">대신 OpenGL ES로 게임을 계속합니다.</string>
+    <string name="fallback_svp_simplified">사용자 SVP 프로필이 이 기기에 너무 무거웠습니다 – 이 콘텐츠는 프리셋의 분석을 사용합니다.</string>
+    <string name="fallback_svp_simplified_title">모션 보간이 간소화됨</string>
 </resources>

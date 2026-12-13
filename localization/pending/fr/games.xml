@@ -471,4 +471,7 @@
     <string name="notice_game_updates_both">Mises à jour disponibles pour les cœurs rétro (%1$s) et le pack de shaders</string>
     <string name="notice_game_updates_cores">Mises à jour de cœurs rétro disponibles : %1$s</string>
     <string name="notice_game_updates_shaders">Mise à jour du pack de shaders disponible</string>
+    <string name="game_settings_low_latency_display">Mode jeu du téléviseur</string>
+    <string name="game_settings_low_latency_display_hint">Passe le téléviseur dans son mode jeu à faible latence (ALLM) pendant que vous jouez. Le téléviseur désactive en général le lissage des mouvements et les améliorations d’image ; l’image peut devenir noire un instant lors du basculement.</string>
+    <string name="games_cores_loading">Vérification des cœurs chargés …</string>
 </resources>

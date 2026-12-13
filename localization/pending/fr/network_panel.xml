@@ -81,4 +81,15 @@
     <string name="settings_wol_wait_all">Attente par défaut lors du réveil</string>
     <string name="settings_wol_wait_hint">Durée pendant laquelle l’application attend un serveur réveillé. Les paquets de réveil sont répétés pendant ce délai.</string>
     <string name="settings_wol_wait_value">%1$d s</string>
+    <string name="network_action_cancel">Annuler</string>
+    <string name="network_action_check_short">Vérifier</string>
+    <string name="network_action_settings_short">Réglages</string>
+    <string name="network_action_sign_in">Se connecter</string>
+    <string name="network_chip_internet">Internet</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_section_details">Détails</string>
+    <string name="network_section_events">Événements récents</string>
+    <string name="network_server_events_empty">Aucun événement pour ce serveur dans cette session.</string>
+    <string name="network_summary_all">Tous les serveurs sont accessibles</string>
+    <string name="network_summary_some">%1$d serveurs accessibles sur %2$d</string>
 </resources>

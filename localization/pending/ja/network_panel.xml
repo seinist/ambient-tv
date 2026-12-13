@@ -67,4 +67,15 @@
     <string name="settings_network_icon_issues">問題がある場合のみ</string>
     <string name="settings_network_icon_off">オフ</string>
     <string name="settings_server_name">名前</string>
+    <string name="network_action_cancel">キャンセル</string>
+    <string name="network_action_check_short">確認</string>
+    <string name="network_action_settings_short">設定</string>
+    <string name="network_action_sign_in">サインイン</string>
+    <string name="network_chip_internet">インターネット</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_section_details">詳細</string>
+    <string name="network_section_events">最近のイベント</string>
+    <string name="network_server_events_empty">このセッションではこのサーバーのイベントはありません。</string>
+    <string name="network_summary_all">すべてのサーバーに接続可能</string>
+    <string name="network_summary_some">%2$d 台中 %1$d 台のサーバーに接続可能</string>
 </resources>

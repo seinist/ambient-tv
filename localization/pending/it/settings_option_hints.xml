@@ -51,4 +51,12 @@
     <string name="settings_ui_performance_balanced_hint">Usa gli effetti standard dell’interfaccia.</string>
     <string name="settings_ui_performance_low_hint">Riduce gli effetti dell’interfaccia e disattiva i suoni di navigazione.</string>
     <string name="settings_ui_performance_maximum_hint">Ombre aggiuntive e animazioni opzionali del colore principale per gli elementi evidenziati.</string>
+    <string name="pq_test_failed">Impossibile mostrare l’immagine di prova.</string>
+    <string name="pq_test_instructions">Premi OK per cambiare vista e Indietro per uscire dal test. Modifica nitidezza, riduzione del rumore e fluidificazione del movimento sul TV e confronta le due viste. Le strisce in alto mostrano il movimento, le linee sottili al centro la nitidezza e la grana in basso il rumore.</string>
+    <string name="pq_test_mode_graphics">Vista: preparata dall’app</string>
+    <string name="pq_test_mode_video">Vista: video normale</string>
+    <string name="pq_test_open">Prova le impostazioni immagine del TV</string>
+    <string name="pq_test_open_hint">Mostra un’immagine di prova in movimento. Usala per verificare se nitidezza, riduzione del rumore e fluidificazione del movimento del TV si applicano anche alle immagini preparate dall’app stessa.</string>
+    <string name="pq_test_video_unsupported">Questo dispositivo non supporta la vista «video normale». Premi OK per passare all’altra vista.</string>
+    <string name="renderer_render_resolution_video_hint">L’app elabora l’immagine alla risoluzione del video e il TV la ingrandisce a schermo intero. Si risparmiano molte prestazioni del dispositivo. I sottotitoli risultano un po’ meno nitidi. Disponibile solo con il lettore MPV.</string>
 </resources>

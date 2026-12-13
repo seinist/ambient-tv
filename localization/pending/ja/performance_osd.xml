@@ -70,4 +70,13 @@
     <string name="performance_osd_title">パフォーマンスオーバーレイ</string>
     <string name="performance_osd_top_left">左上</string>
     <string name="performance_osd_top_right">右上</string>
+    <string name="performance_media_render_gpu">フレームあたりの GPU</string>
+    <string name="performance_media_svp">SVP</string>
+    <string name="performance_svp_inactive">非アクティブ</string>
+    <string name="performance_svp_overload">過負荷</string>
+    <string name="performance_svp_running">実行中</string>
+    <string name="performance_svp_search">探索</string>
+    <string name="performance_svp_simplified">プロファイル簡略化</string>
+    <string name="performance_svp_starting">起動中</string>
+    <string name="performance_svp_too_heavy">プロファイルが重すぎます</string>
 </resources>

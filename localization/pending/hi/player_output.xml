@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_mpv_fragment_fbos">संपीड़ित मध्यवर्ती चित्र</string>
+    <string name="settings_mpv_fragment_fbos_hint">Arm Mali GPU: पिक्चर प्रोसेसिंग के मध्यवर्ती चित्र मेमोरी में संपीड़ित रहते हैं (AFBC), जिससे Vulkan आउटपुट में मेमोरी बैंडविड्थ बचती है। जिन गणनाओं को ज़रूरत है वे बिना संपीड़न के चलती हैं। अगले वीडियो पर लागू होता है। आज़माएँ: कुछ ड्राइवरों पर इससे कुछ नहीं मिलता।</string>
+</resources>

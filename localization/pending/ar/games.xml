@@ -471,4 +471,7 @@
     <string name="notice_game_updates_both">تتوفر تحديثات لنوى الألعاب الكلاسيكية (%1$s) ولحزمة المرشحات</string>
     <string name="notice_game_updates_cores">تتوفر تحديثات لنوى الألعاب الكلاسيكية: %1$s</string>
     <string name="notice_game_updates_shaders">يتوفر تحديث لحزمة المرشحات</string>
+    <string name="game_settings_low_latency_display">وضع الألعاب في التلفاز</string>
+    <string name="game_settings_low_latency_display_hint">يحوّل التلفاز إلى وضع الألعاب منخفض التأخير (ALLM) أثناء اللعب. عادةً ما يوقف التلفاز تنعيم الحركة ومحسّنات الصورة؛ وقد تُظلم الصورة لحظة عند التبديل.</string>
+    <string name="games_cores_loading">جارٍ فحص النوى المحمّلة …</string>
 </resources>

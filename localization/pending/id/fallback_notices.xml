@@ -22,4 +22,6 @@
     <string name="fallback_game_transport">Core ini tidak mendukung jalur langsung; menggunakan salinan frame.</string>
     <string name="fallback_game_vulkan_title">Vulkan tidak dapat dimulai</string>
     <string name="fallback_game_vulkan">Gim berlanjut dengan OpenGL ES sebagai gantinya.</string>
+    <string name="fallback_svp_simplified">Profil SVP Anda terlalu berat untuk perangkat ini – judul ini memakai analisis dari preset.</string>
+    <string name="fallback_svp_simplified_title">Penghalusan gerak disederhanakan</string>
 </resources>

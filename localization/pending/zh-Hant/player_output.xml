@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_mpv_fragment_fbos">壓縮中間影像</string>
+    <string name="settings_mpv_fragment_fbos_hint">Arm Mali GPU：畫面處理的中間影像在記憶體中保持壓縮（AFBC），在 Vulkan 輸出時可節省記憶體頻寬。需要的計算仍以未壓縮方式進行。從下一部影片起生效。請測試：在部分驅動程式上沒有效果。</string>
+</resources>

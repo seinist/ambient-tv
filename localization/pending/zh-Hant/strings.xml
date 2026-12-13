@@ -2377,4 +2377,10 @@
     <string name="library_list_rows">清單：%1$d 列</string>
     <string name="library_load_failed">無法載入媒體庫</string>
     <string name="library_no_filter_matches">沒有符合這些篩選條件的標題</string>
+    <string name="diagnostics_crash_kind_player_hang">播放器停止回應</string>
+    <string name="player_output_stuck">有播放器未能關閉。應用程式即將重新啟動，之後即可恢復播放。</string>
+    <string name="player_restart_app">重新啟動應用程式</string>
+    <string name="renderer_render_resolution_video">影片解析度</string>
+    <string name="settings_area_controls">遊戲與控制</string>
+    <string name="settings_area_overview">概覽</string>
 </resources>

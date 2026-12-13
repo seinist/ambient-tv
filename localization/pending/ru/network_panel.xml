@@ -81,4 +81,15 @@
     <string name="settings_wol_wait_all">Ожидание при пробуждении по умолчанию</string>
     <string name="settings_wol_wait_hint">Сколько приложение ждёт пробуждённый сервер. В течение этого времени пакеты пробуждения отправляются повторно.</string>
     <string name="settings_wol_wait_value">%1$d с</string>
+    <string name="network_action_cancel">Отмена</string>
+    <string name="network_action_check_short">Проверить</string>
+    <string name="network_action_settings_short">Настройки</string>
+    <string name="network_action_sign_in">Войти</string>
+    <string name="network_chip_internet">Интернет</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_section_details">Подробности</string>
+    <string name="network_section_events">Последние события</string>
+    <string name="network_server_events_empty">В этом сеансе событий для этого сервера нет.</string>
+    <string name="network_summary_all">Все серверы доступны</string>
+    <string name="network_summary_some">Доступно серверов: %1$d из %2$d</string>
 </resources>

@@ -71,4 +71,6 @@
     <string name="notice_watched">已標示為已觀看</string>
     <string name="notice_watched_not_saved">無法在伺服器上標示為已觀看</string>
     <string name="wg_test_ok">WireGuard 測試成功：伺服器已回應交握</string>
+    <string name="notice_processing_reset_after_crash">播放器在使用 %1$s 時停止回應。這些畫面設定已恢復為預設值。</string>
+    <string name="notice_wake_not_sent">無法傳送喚醒封包 – 應用程式目前無法使用網路</string>
 </resources>

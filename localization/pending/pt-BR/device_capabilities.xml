@@ -32,4 +32,5 @@
     <string name="device_caps_game_vulkan_yes">Vulkan %1$s para jogos: disponível</string>
     <string name="device_caps_game_vulkan_no">Vulkan para jogos: indisponível – os jogos usam OpenGL ES</string>
     <string name="device_caps_check_again">Verificar novamente</string>
+    <string name="device_caps_zero_copy_gl_only">Entrega direta de quadros: só via OpenGL sem SVP nem filtros de CPU – com SVP, os quadros são copiados</string>
 </resources>

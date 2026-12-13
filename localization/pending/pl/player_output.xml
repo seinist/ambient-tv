@@ -26,4 +26,6 @@
     <string name="settings_mpv_zero_copy_locked">Tryb zero-copy nie zadziałał podczas wcześniejszego odtwarzania i jest tymczasowo wyłączony dla tych filmów.</string>
     <string name="settings_mpv_zero_copy_reset">Usuń blokadę</string>
     <string name="settings_mpv_zero_copy_reset_done">Tryb zero-copy zostanie ponownie wypróbowany podczas następnego odtwarzania.</string>
+    <string name="settings_mpv_fragment_fbos">Skompresowane obrazy pośrednie</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPU Arm Mali: obrazy pośrednie przetwarzania pozostają skompresowane w pamięci (AFBC), co oszczędza przepustowość pamięci przy wyjściu Vulkan. Obliczenia, które tego wymagają, nadal działają bez kompresji. Dotyczy następnego filmu. Przetestuj: przy niektórych sterownikach nic nie daje.</string>
 </resources>

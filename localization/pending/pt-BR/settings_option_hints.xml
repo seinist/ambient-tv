@@ -51,4 +51,12 @@
     <string name="settings_ui_performance_balanced_hint">Usa os efeitos de interface padrão.</string>
     <string name="settings_ui_performance_low_hint">Reduz os efeitos da interface e desativa os sons de navegação.</string>
     <string name="settings_ui_performance_maximum_hint">Sombras extras e animações de destaque opcionais para itens realçados.</string>
+    <string name="pq_test_failed">Não é possível mostrar a imagem de teste.</string>
+    <string name="pq_test_instructions">Pressione OK para trocar a visualização e Voltar para sair do teste. Altere nitidez, redução de ruído e suavização de movimento na sua TV e compare as duas visualizações. As faixas no topo mostram o movimento, as linhas finas no meio a nitidez e o granulado embaixo o ruído.</string>
+    <string name="pq_test_mode_graphics">Visualização: preparada pelo app</string>
+    <string name="pq_test_mode_video">Visualização: vídeo normal</string>
+    <string name="pq_test_open">Testar as configurações de imagem da TV</string>
+    <string name="pq_test_open_hint">Mostra uma imagem de teste em movimento. Use-a para verificar se a nitidez, a redução de ruído e a suavização de movimento da sua TV também se aplicam às imagens que o próprio app prepara.</string>
+    <string name="pq_test_video_unsupported">Este dispositivo não suporta a visualização “vídeo normal”. Pressione OK para trocar para a outra visualização.</string>
+    <string name="renderer_render_resolution_video_hint">O app processa a imagem na resolução do vídeo e a TV a amplia para a tela. Isso economiza bastante desempenho do dispositivo. As legendas ficam um pouco menos nítidas. Disponível só com o player MPV.</string>
 </resources>

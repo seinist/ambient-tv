@@ -8,4 +8,6 @@
     <string name="next_up_panel_style">Düzen</string>
     <string name="next_up_panel_style_classic">Klasik</string>
     <string name="next_up_panel_style_minimal">Minimal</string>
+    <string name="player_panel_section_flow">Oynatma akışı</string>
+    <string name="player_panel_section_more">Diğer</string>
 </resources>

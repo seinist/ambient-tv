@@ -29,4 +29,6 @@
     <string name="schedule_failed">予約を保存できませんでした。ソースまたはアカウントが変更されたか、ストレージがいっぱいです。</string>
     <string name="schedule_remind_end">ゲームセッション終了時に通知</string>
     <string name="schedule_session_end_title">予定のゲーム時間が終了しました：%1$s</string>
+    <string name="schedule_section_then">その後の動作</string>
+    <string name="schedule_section_when">タイミング</string>
 </resources>

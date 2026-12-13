@@ -81,4 +81,15 @@
     <string name="settings_wol_wait_all">Domyślny czas oczekiwania przy wybudzaniu</string>
     <string name="settings_wol_wait_hint">Jak długo aplikacja czeka na wybudzony serwer. W tym czasie pakiety wybudzające są wysyłane ponownie.</string>
     <string name="settings_wol_wait_value">%1$d s</string>
+    <string name="network_action_cancel">Anuluj</string>
+    <string name="network_action_check_short">Sprawdź</string>
+    <string name="network_action_settings_short">Ustawienia</string>
+    <string name="network_action_sign_in">Zaloguj się</string>
+    <string name="network_chip_internet">Internet</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_section_details">Szczegóły</string>
+    <string name="network_section_events">Ostatnie zdarzenia</string>
+    <string name="network_server_events_empty">Brak zdarzeń dla tego serwera w tej sesji.</string>
+    <string name="network_summary_all">Wszystkie serwery osiągalne</string>
+    <string name="network_summary_some">Osiągalne serwery: %1$d z %2$d</string>
 </resources>

@@ -29,4 +29,6 @@
     <string name="schedule_failed">Расписание не сохранено. Источник или учётная запись изменились либо хранилище заполнено.</string>
     <string name="schedule_remind_end">Напомнить в конце игровой сессии</string>
     <string name="schedule_session_end_title">Запланированное время игры истекло: %1$s</string>
+    <string name="schedule_section_then">Что происходит затем</string>
+    <string name="schedule_section_when">Когда</string>
 </resources>

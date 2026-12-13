@@ -471,4 +471,7 @@
     <string name="notice_game_updates_both">Dostępne aktualizacje rdzeni retro (%1$s) i pakietu shaderów</string>
     <string name="notice_game_updates_cores">Dostępne aktualizacje rdzeni retro: %1$s</string>
     <string name="notice_game_updates_shaders">Dostępna aktualizacja pakietu shaderów</string>
+    <string name="game_settings_low_latency_display">Tryb gry telewizora</string>
+    <string name="game_settings_low_latency_display_hint">Przełącza telewizor w tryb gry o niskim opóźnieniu (ALLM) podczas grania. Telewizor zwykle wyłącza wygładzanie ruchu i poprawę obrazu; przy przełączaniu obraz może na chwilę zgasnąć.</string>
+    <string name="games_cores_loading">Sprawdzanie załadowanych rdzeni …</string>
 </resources>

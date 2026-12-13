@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_summary_offline">%1$s çevrimdışı</string>
+    <string name="settings_area_summary_sources">%1$d kurulu</string>
+    <string name="settings_group_app">Uygulama</string>
+    <string name="settings_group_data">Veriler ve yedekleme</string>
+    <string name="settings_group_network">Ağ ve cihazlar</string>
+    <string name="settings_overview_frequent">Sık kullanılanlar</string>
+    <string name="settings_overview_recent">Son değiştirilenler</string>
+    <string name="settings_overview_recent_empty">Henüz hiçbir şey değiştirilmedi.</string>
+    <string name="settings_overview_sources_reachable">Hepsine erişilebiliyor</string>
+    <string name="settings_overview_storage_free">%1$s boş</string>
+    <string name="settings_overview_storage_internal">Dahili depolama</string>
+    <string name="settings_overview_tile_app">Uygulama</string>
+    <string name="settings_overview_tile_network">Ağ</string>
+    <string name="settings_overview_tile_storage">Depolama</string>
+    <string name="settings_overview_update_ready">Güncelleme hazır</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN açık</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">Bağlantı</string>
+    <string name="settings_source_tab_content">İçerik ve ana ekran</string>
+    <string name="settings_source_tab_playback">Oynatma</string>
+    <string name="settings_source_tab_remove">Kaldır</string>
+    <string name="settings_sources_empty_title">Henüz kaynak kurulmadı</string>
+    <string name="settings_sources_filter_all">Tümü · %1$d</string>
+    <string name="settings_sources_filter_group">%1$s · %2$d</string>
+</resources>

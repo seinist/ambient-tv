@@ -81,4 +81,15 @@
     <string name="settings_wol_wait_all">唤醒时默认等待时间</string>
     <string name="settings_wol_wait_hint">应用等待已唤醒服务器的时长。在此期间会重复发送唤醒数据包。</string>
     <string name="settings_wol_wait_value">%1$d 秒</string>
+    <string name="network_action_cancel">取消</string>
+    <string name="network_action_check_short">检查</string>
+    <string name="network_action_settings_short">设置</string>
+    <string name="network_action_sign_in">登录</string>
+    <string name="network_chip_internet">互联网</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_section_details">详情</string>
+    <string name="network_section_events">最近事件</string>
+    <string name="network_server_events_empty">本次会话中此服务器没有事件。</string>
+    <string name="network_summary_all">所有服务器均可访问</string>
+    <string name="network_summary_some">%2$d 个服务器中有 %1$d 个可访问</string>
 </resources>

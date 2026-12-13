@@ -71,4 +71,13 @@
     <string name="performance_osd_top_left">左上</string>
     <string name="performance_osd_top_right">右上</string>
     <string name="performance_show_now">立即顯示</string>
+    <string name="performance_media_render_gpu">每格 GPU</string>
+    <string name="performance_media_svp">SVP</string>
+    <string name="performance_svp_inactive">未啟用</string>
+    <string name="performance_svp_overload">過載</string>
+    <string name="performance_svp_running">執行中</string>
+    <string name="performance_svp_search">搜尋</string>
+    <string name="performance_svp_simplified">設定檔已簡化</string>
+    <string name="performance_svp_starting">啟動中</string>
+    <string name="performance_svp_too_heavy">設定檔過重</string>
 </resources>

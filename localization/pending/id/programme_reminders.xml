@@ -29,4 +29,6 @@
     <string name="schedule_failed">Jadwal tidak tersimpan. Sumber atau akun berubah, atau penyimpanan penuh.</string>
     <string name="schedule_remind_end">Ingatkan pada akhir sesi gim</string>
     <string name="schedule_session_end_title">Waktu bermain yang direncanakan telah berakhir: %1$s</string>
+    <string name="schedule_section_then">Yang terjadi kemudian</string>
+    <string name="schedule_section_when">Kapan</string>
 </resources>

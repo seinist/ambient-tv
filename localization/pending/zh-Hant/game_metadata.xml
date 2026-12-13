@@ -109,4 +109,21 @@
     <string name="games_storage_metadata_reset_hint">自動下載的資訊將被移除。手動比對結果、編輯內容、圖像、ROM 和遊戲存檔都會保留。</string>
     <string name="games_storage_metadata_status">%1$d 款遊戲有資訊</string>
     <string name="games_storage_shaders_status">%1$d 個套件 · %2$d 個濾鏡</string>
+    <string name="game_category_action">動作</string>
+    <string name="game_category_adventure">冒險</string>
+    <string name="game_category_educational">學習</string>
+    <string name="game_category_fighting">格鬥</string>
+    <string name="game_category_music">音樂與節奏</string>
+    <string name="game_category_none">尚未分類</string>
+    <string name="game_category_other">更多遊戲</string>
+    <string name="game_category_party">派對與桌遊</string>
+    <string name="game_category_platform">平台跳躍</string>
+    <string name="game_category_puzzle">益智</string>
+    <string name="game_category_racing">競速</string>
+    <string name="game_category_rpg">角色扮演</string>
+    <string name="game_category_shooter">射擊</string>
+    <string name="game_category_simulation">模擬</string>
+    <string name="game_category_sports">運動</string>
+    <string name="game_category_strategy">策略</string>
+    <string name="game_detail_franchise">系列：%1$s</string>
 </resources>

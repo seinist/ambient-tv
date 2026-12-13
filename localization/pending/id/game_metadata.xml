@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="game_category_action">Aksi</string>
+    <string name="game_category_adventure">Petualangan</string>
+    <string name="game_category_educational">Edukasi</string>
+    <string name="game_category_fighting">Pertarungan</string>
+    <string name="game_category_music">Musik &amp; ritme</string>
+    <string name="game_category_none">Belum dikategorikan</string>
+    <string name="game_category_other">Game lainnya</string>
+    <string name="game_category_party">Pesta &amp; permainan papan</string>
+    <string name="game_category_platform">Platformer</string>
+    <string name="game_category_puzzle">Teka-teki</string>
+    <string name="game_category_racing">Balap</string>
+    <string name="game_category_rpg">Bermain peran</string>
+    <string name="game_category_shooter">Tembak-tembakan</string>
+    <string name="game_category_simulation">Simulasi</string>
+    <string name="game_category_sports">Olahraga</string>
+    <string name="game_category_strategy">Strategi</string>
+    <string name="game_detail_franchise">Seri: %1$s</string>
+</resources>

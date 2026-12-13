@@ -71,4 +71,6 @@
     <string name="notice_watched">Oznaczono jako obejrzane</string>
     <string name="notice_watched_not_saved">Nie udało się oznaczyć jako obejrzane na serwerze</string>
     <string name="wg_test_ok">Test WireGuard udany: serwer odpowiedział na handshake</string>
+    <string name="notice_processing_reset_after_crash">Odtwarzacz przestał odpowiadać przy %1$s. Te ustawienia obrazu przywrócono do domyślnych.</string>
+    <string name="notice_wake_not_sent">Nie udało się wysłać pakietu wybudzającego – sieć jest teraz niedostępna dla aplikacji</string>
 </resources>

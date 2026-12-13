@@ -109,4 +109,21 @@
     <string name="games_storage_metadata_reset_hint">Les informations téléchargées automatiquement sont supprimées. Les correspondances manuelles, modifications, illustrations, ROM et sauvegardes sont conservées.</string>
     <string name="games_storage_metadata_status">%1$d jeux avec informations</string>
     <string name="games_storage_shaders_status">%1$d packs · %2$d filtres</string>
+    <string name="game_category_action">Action</string>
+    <string name="game_category_adventure">Aventure</string>
+    <string name="game_category_educational">Apprentissage</string>
+    <string name="game_category_fighting">Combat</string>
+    <string name="game_category_music">Musique et rythme</string>
+    <string name="game_category_none">Pas encore classé</string>
+    <string name="game_category_other">Autres jeux</string>
+    <string name="game_category_party">Party et jeux de société</string>
+    <string name="game_category_platform">Plateformes</string>
+    <string name="game_category_puzzle">Réflexion</string>
+    <string name="game_category_racing">Course</string>
+    <string name="game_category_rpg">Jeux de rôle</string>
+    <string name="game_category_shooter">Tir</string>
+    <string name="game_category_simulation">Simulation</string>
+    <string name="game_category_sports">Sport</string>
+    <string name="game_category_strategy">Stratégie</string>
+    <string name="game_detail_franchise">Série : %1$s</string>
 </resources>

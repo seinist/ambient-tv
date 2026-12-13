@@ -51,4 +51,12 @@
     <string name="settings_ui_performance_balanced_hint">Gebruikt de standaard interface-effecten.</string>
     <string name="settings_ui_performance_low_hint">Vermindert interface-effecten en schakelt navigatiegeluiden uit.</string>
     <string name="settings_ui_performance_maximum_hint">Extra schaduwen en optionele accentanimaties voor gemarkeerde elementen.</string>
+    <string name="pq_test_failed">Het testbeeld kan niet worden weergegeven.</string>
+    <string name="pq_test_instructions">Druk op OK om van weergave te wisselen en op Terug om de test te verlaten. Wijzig de scherpte, ruisonderdrukking en bewegingsvloeiing op je tv en vergelijk beide weergaven. De strepen bovenaan tonen beweging, de fijne lijnen in het midden scherpte en de korrel onderaan ruis.</string>
+    <string name="pq_test_mode_graphics">Weergave: voorbereid door de app</string>
+    <string name="pq_test_mode_video">Weergave: gewone video</string>
+    <string name="pq_test_open">Beeldinstellingen van de tv testen</string>
+    <string name="pq_test_open_hint">Toont een bewegend testbeeld. Hiermee controleer je of de scherpte, ruisonderdrukking en bewegingsvloeiing van je tv ook gelden voor beelden die de app zelf voorbereidt.</string>
+    <string name="pq_test_video_unsupported">Dit apparaat ondersteunt de weergave ‘gewone video’ niet. Druk op OK om naar de andere weergave te wisselen.</string>
+    <string name="renderer_render_resolution_video_hint">De app verwerkt het beeld op de resolutie van de video en de tv vergroot het tot schermgrootte. Dat spaart merkbaar prestaties van het apparaat. Ondertitels zien er iets minder scherp uit. Alleen beschikbaar met de MPV-speler.</string>
 </resources>

@@ -71,4 +71,13 @@
     <string name="performance_osd_top_left">Sol üst</string>
     <string name="performance_osd_top_right">Sağ üst</string>
     <string name="performance_show_now">Şimdi göster</string>
+    <string name="performance_media_render_gpu">Kare başına GPU</string>
+    <string name="performance_media_svp">SVP</string>
+    <string name="performance_svp_inactive">etkin değil</string>
+    <string name="performance_svp_overload">aşırı yüklü</string>
+    <string name="performance_svp_running">çalışıyor</string>
+    <string name="performance_svp_search">Arama</string>
+    <string name="performance_svp_simplified">profil basitleştirildi</string>
+    <string name="performance_svp_starting">başlatılıyor</string>
+    <string name="performance_svp_too_heavy">profil fazla ağır</string>
 </resources>

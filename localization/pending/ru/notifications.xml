@@ -71,4 +71,6 @@
     <string name="notice_watched">Отмечено как просмотренное</string>
     <string name="notice_watched_not_saved">Не удалось отметить как просмотренное на сервере</string>
     <string name="wg_test_ok">Проверка WireGuard успешна: сервер ответил на рукопожатие</string>
+    <string name="notice_processing_reset_after_crash">Плеер перестал отвечать при %1$s. Эти настройки изображения сброшены к значениям по умолчанию.</string>
+    <string name="notice_wake_not_sent">Не удалось отправить пакет пробуждения – сеть сейчас недоступна для приложения</string>
 </resources>

@@ -70,4 +70,6 @@
     <string name="notice_waking">Wake-on-LAN से सर्वर जगाया जा रहा है…</string>
     <string name="notice_watched">देखा गया चिह्नित किया</string>
     <string name="notice_watched_not_saved">सर्वर पर देखा गया चिह्नित नहीं किया जा सका</string>
+    <string name="notice_processing_reset_after_crash">%1$s के साथ प्लेयर ने जवाब देना बंद कर दिया। ये पिक्चर सेटिंग्स डिफ़ॉल्ट पर लौटा दी गईं।</string>
+    <string name="notice_wake_not_sent">वेक पैकेट नहीं भेजा जा सका – अभी ऐप के लिए नेटवर्क उपलब्ध नहीं है</string>
 </resources>

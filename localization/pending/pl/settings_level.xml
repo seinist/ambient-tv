@@ -4,4 +4,12 @@
     <string name="settings_level_simple">Podstawowe</string>
     <string name="settings_level_advanced">Zaawansowane</string>
     <string name="settings_level_expert">Eksperckie</string>
+    <string name="settings_add_group_games_files">Gry i pliki</string>
+    <string name="settings_add_group_media_servers">Serwery multimediów</string>
+    <string name="settings_add_group_streaming">Streaming i radio</string>
+    <string name="settings_add_group_tv">Telewizja</string>
+    <string name="settings_level_more_rows">Więcej ustawień w „%1$s”</string>
+    <string name="setup_step_choose">Wybierz system</string>
+    <string name="setup_step_done">Gotowe</string>
+    <string name="setup_step_sign_in">Logowanie</string>
 </resources>

@@ -71,4 +71,6 @@
     <string name="notice_watched">Marqué comme vu</string>
     <string name="notice_watched_not_saved">Impossible de marquer comme vu sur le serveur</string>
     <string name="wg_test_ok">Test WireGuard réussi : le serveur a répondu au handshake</string>
+    <string name="notice_processing_reset_after_crash">Le lecteur ne répondait plus avec %1$s. Ces réglages d’image ont été réinitialisés.</string>
+    <string name="notice_wake_not_sent">Le paquet de réveil n’a pas pu être envoyé – réseau actuellement indisponible pour l’app</string>
 </resources>

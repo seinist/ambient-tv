@@ -98,4 +98,6 @@
     <string name="moonlight_title">Moonlight</string>
     <string name="moonlight_too_many_hosts">最多可保存 16 台电脑。</string>
     <string name="moonlight_wake_pc">唤醒电脑</string>
+    <string name="moonlight_low_latency_display">电视游戏模式</string>
+    <string name="moonlight_low_latency_display_hint">串流时将电视切换到低延迟游戏模式（ALLM）。电视通常会关闭运动平滑和画质增强；切换时画面可能短暂变黑。</string>
 </resources>

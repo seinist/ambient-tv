@@ -2391,4 +2391,10 @@
     <string name="youtube_unsubscribed">Подписка отменена</string>
     <string name="youtube_video_unavailable">Видео недоступно</string>
     <string name="youtube_video_unplayable">Это видео сейчас невозможно воспроизвести.</string>
+    <string name="diagnostics_crash_kind_player_hang">Плеер перестал отвечать</string>
+    <string name="player_output_stuck">Плеер не закрылся. Приложение сейчас перезапустится, после этого воспроизведение снова заработает.</string>
+    <string name="player_restart_app">Перезапустить приложение</string>
+    <string name="renderer_render_resolution_video">Разрешение видео</string>
+    <string name="settings_area_controls">Игры и управление</string>
+    <string name="settings_area_overview">Обзор</string>
 </resources>

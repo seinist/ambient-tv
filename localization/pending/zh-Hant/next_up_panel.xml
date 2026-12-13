@@ -8,4 +8,6 @@
     <string name="next_up_panel_style">版面配置</string>
     <string name="next_up_panel_style_classic">經典</string>
     <string name="next_up_panel_style_minimal">精簡</string>
+    <string name="player_panel_section_flow">播放流程</string>
+    <string name="player_panel_section_more">更多</string>
 </resources>

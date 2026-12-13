@@ -67,4 +67,15 @@
     <string name="settings_network_icon_issues">僅在異常時顯示</string>
     <string name="settings_network_icon_off">關閉</string>
     <string name="settings_server_name">名稱</string>
+    <string name="network_action_cancel">取消</string>
+    <string name="network_action_check_short">檢查</string>
+    <string name="network_action_settings_short">設定</string>
+    <string name="network_action_sign_in">登入</string>
+    <string name="network_chip_internet">網際網路</string>
+    <string name="network_chip_vpn">VPN · %1$s</string>
+    <string name="network_section_details">詳細資訊</string>
+    <string name="network_section_events">最近事件</string>
+    <string name="network_server_events_empty">本次工作階段中此伺服器沒有事件。</string>
+    <string name="network_summary_all">所有伺服器皆可連線</string>
+    <string name="network_summary_some">%2$d 個伺服器中有 %1$d 個可連線</string>
 </resources>

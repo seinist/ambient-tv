@@ -29,4 +29,6 @@
     <string name="schedule_failed">لم يُحفظ الجدول. تغير المصدر أو الحساب، أو امتلأت مساحة التخزين.</string>
     <string name="schedule_remind_end">التذكير عند نهاية جلسة اللعب</string>
     <string name="schedule_session_end_title">انتهى وقت اللعب المخطط له: %1$s</string>
+    <string name="schedule_section_then">ما يحدث بعد ذلك</string>
+    <string name="schedule_section_when">متى</string>
 </resources>

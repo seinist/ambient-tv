@@ -98,4 +98,6 @@
     <string name="moonlight_title">Moonlight</string>
     <string name="moonlight_too_many_hosts">最多可儲存 16 台 PC。</string>
     <string name="moonlight_wake_pc">喚醒 PC</string>
+    <string name="moonlight_low_latency_display">電視遊戲模式</string>
+    <string name="moonlight_low_latency_display_hint">串流時將電視切換到低延遲遊戲模式（ALLM）。電視通常會關閉動態平滑和畫質增強；切換時畫面可能短暫變黑。</string>
 </resources>
