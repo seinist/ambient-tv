@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_level">Setări afișate</string>
-    <string name="settings_level_simple">Simple</string>
+    <string name="settings_level_simple">Simplu</string>
     <string name="settings_level_advanced">Avansate</string>
     <string name="settings_level_expert">Expert</string>
     <string name="settings_add_group_games_files">Jocuri &amp; fișiere</string>

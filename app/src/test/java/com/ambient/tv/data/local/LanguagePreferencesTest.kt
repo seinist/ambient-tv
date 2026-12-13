@@ -1,6 +1,7 @@
 package com.ambient.tv.data.local
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,7 +19,8 @@ class LanguagePreferencesTest {
     }
 
     @Test fun releasedUiLanguagesHaveNativeNames() {
-        assertTrue(LanguagePreferences.UI_LANGUAGE_TAGS.containsAll(listOf("es", "fr", "pt-BR", "zh-Hans", "zh-Hant", "ar", "id")))
+        assertTrue(LanguagePreferences.UI_LANGUAGE_TAGS.containsAll(listOf("es", "fr", "pt-BR", "pt-PT", "zh-Hans", "zh-Hant", "ar", "id", "cs", "el", "th")))
+        assertNotEquals(LanguagePreferences.uiLanguageLabel("pt-BR"), LanguagePreferences.uiLanguageLabel("pt-PT"))
         LanguagePreferences.UI_LANGUAGE_TAGS.forEach { tag ->
             val label = LanguagePreferences.uiLanguageLabel(tag)
             assertFalse(tag, label.equals(tag, ignoreCase = true))

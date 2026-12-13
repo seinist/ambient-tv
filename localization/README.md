@@ -2,13 +2,13 @@
 
 Target: 24 UI locale variants for the Android TV launch, as tracked in #767. The language priorities are a product decision, not a country-level Android TV market share measurement.
 
-Enabled UI languages: German, English, Spanish, French, Portuguese (Brazil), Italian, Polish, Dutch, Russian, Turkish, Simplified Chinese, Traditional Chinese, Japanese, Korean, Arabic, Hindi and Indonesian. They ship as Android resources and can be chosen in Settings › Language. The 15 languages added in #767 are complete machine translations without native-speaker review yet; corrections are welcome as normal resource edits. Arabic enables right-to-left layout (`android:supportsRtl`); it still needs checking on real TVs and phones.
+Enabled UI languages: German, English, Spanish, French, Portuguese (Brazil), Italian, Polish, Dutch, Russian, Turkish, Simplified Chinese, Traditional Chinese, Japanese, Korean, Arabic, Hindi, Indonesian, Portuguese (Portugal), Czech, Romanian, Hungarian, Greek, Vietnamese and Thai. They ship as Android resources and can be chosen in Settings › Language. The 22 languages added in #767 are complete machine translations without native-speaker review yet; corrections are welcome as normal resource edits. Arabic enables right-to-left layout (`android:supportsRtl`); it still needs checking on real TVs and phones.
 
 Work in `pending/<tag>/` is genuine translated content, **not shipped Android resources**. Do not copy English fallback text merely to increase coverage.
 
 ## Current work
 
-Still drafts in `pending/`: Portuguese (Portugal), Czech, Romanian, Hungarian, Greek, Vietnamese and Thai, each with about 1,140 of the current entries. They stay unshipped until every entry exists and has been reviewed. The coverage report is recalculated from the current source, not a fixed count.
+All 24 target UI locale variants are enabled; there are no drafts in `pending/` until a new language is started.
 
 The programme guide currently indexes only Latin A–Z; other initials are grouped under #. Keep the label accurate until the international alphabet navigation is implemented and tested. This remains an international UI integration task.
 

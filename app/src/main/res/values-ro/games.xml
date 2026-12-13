@@ -294,7 +294,7 @@
     <string name="game_touch_layout">Aranjament tactil</string>
     <string name="game_touch_mode_analog">Analogic stânga</string>
     <string name="game_touch_mode_dpad">D-pad</string>
-    <string name="game_touch_mode_dual">Dual analog</string>
+    <string name="game_touch_mode_dual">Analog dublu</string>
     <string name="game_touch_mode_hybrid">D-pad + analogic</string>
     <string name="game_transport_auto">Automat</string>
     <string name="game_transport_auto_hint">Evită copiile suplimentare de imagine când este acceptat, inclusiv buffere partajate pentru nucleele software.</string>

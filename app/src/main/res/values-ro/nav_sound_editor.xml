@@ -97,7 +97,7 @@
     <string name="nav_editor_sequence">Secvență de test</string>
     <string name="nav_editor_sine">Sinus moale</string>
     <string name="nav_editor_sonar">Sonar</string>
-    <string name="nav_editor_space">Reverb</string>
+    <string name="nav_editor_space">Reverberație</string>
     <string name="nav_editor_space_hint">Adaugă o cameră moale și lasă sunetul să se stingă lin.</string>
     <string name="nav_editor_stop">Oprește</string>
     <string name="nav_editor_success">Notificare de succes</string>
