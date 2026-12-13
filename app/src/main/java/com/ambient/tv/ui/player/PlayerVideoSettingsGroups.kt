@@ -464,7 +464,8 @@ private fun MpvVideoGroups(
             "8" to "8-bit",
             "10" to "10-bit",
         )) { change(options.copy(ditherDepth = it)) }
-        ImageChoice(R.string.image_color_matrix, options.colorMatrix, listOf(
+        // The matrix shaders are SDR-only (MpvImageShaders): an HDR source never loads them.
+        if (controller.sdrImageProcessing) ImageChoice(R.string.image_color_matrix, options.colorMatrix, listOf(
             "auto" to stringResource(R.string.player_off),
             "601_to_709" to stringResource(R.string.image_color_matrix_601_to_709),
             "709_to_601" to stringResource(R.string.image_color_matrix_709_to_601),

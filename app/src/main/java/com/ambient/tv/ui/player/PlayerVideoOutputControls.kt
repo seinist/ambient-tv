@@ -118,6 +118,10 @@ internal fun PlayerVideoOutputControls(backend: String) {
             },
         )
     }
+    // "Automatisch" without anything that needs the GPU also runs direct (planMpvAcceleration).
+    val autoRunsDirect = mpv && !softwareDvAv1 && output == "auto" &&
+        !mpvOutputHasGpuStage(output, activeMpv?.takeIf { it.engineConfirmed }?.supportsGpuFilters)
+    if (autoRunsDirect) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.mpv_auto_direct_no_gpu))
     if (mpv && output == "direct") {
         // Direct output has no GPU stage: say why upscalers, filters, SVP and smoothing are missing,
         // and where the choice comes from when a saved width profile sets it.
@@ -127,7 +131,8 @@ internal fun PlayerVideoOutputControls(backend: String) {
             com.ambient.tv.data.local.VideoResolutionClass.label(ResolutionVideoProfileStore.matchedKey(context, metadata).orEmpty()))
             else stringResource(R.string.mpv_direct_no_gpu))
     }
-    if (mpv && output != "direct") {
+    // The SDR curve is a GPU output setting (target-trc): nothing to set while MPV runs direct.
+    if (mpv && !autoRunsDirect && output != "direct") {
         // Live A/B: re-applying the image options re-sends target-trc and re-tags the surface.
         SettingsHint(stringResource(R.string.settings_playback_scope_defaults))
         var curve by remember { mutableStateOf(preferences.mpvSdrCurveKey) }
@@ -155,6 +160,16 @@ internal fun PlayerVideoOutputControls(backend: String) {
     if (passthroughRunning) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(mpvHdrPassthroughStatusRes(passthroughConfirmed, activeMpv.hdrDisplaySwitched)))
     hdrGpu.reason?.takeUnless { passthroughRunning || softwareDvAv1 }?.let { ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(mpvHdrGpuReasonRes(it))) }
 
+}
+
+/**
+ * MPV renders through a GPU stage: OpenGL/Vulkan always, "Automatisch" only once the running
+ * player reports it ([gpuActive] null = not known yet, keep the GPU rows).
+ */
+internal fun mpvOutputHasGpuStage(output: String, gpuActive: Boolean?): Boolean = when (output) {
+    "direct" -> false
+    "auto" -> gpuActive != false
+    else -> true
 }
 
 /** Passthrough status: being marked, marked (display unknown), display in HDR, or display still SDR. */
