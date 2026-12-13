@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">显示的设置</string>
+    <string name="settings_level_simple">简单</string>
+    <string name="settings_level_advanced">高级</string>
+    <string name="settings_level_expert">专家</string>
+    <string name="settings_add_group_games_files">游戏与文件</string>
+    <string name="settings_add_group_media_servers">媒体服务器</string>
+    <string name="settings_add_group_streaming">流媒体与电台</string>
+    <string name="settings_add_group_tv">电视</string>
+    <string name="settings_level_more_rows">更多设置见“%1$s”</string>
+    <string name="setup_step_choose">选择系统</string>
+    <string name="setup_step_done">完成</string>
+    <string name="setup_step_sign_in">登录</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">มุมมองนี้จะโหลดเองทันทีที่เซิร์ฟเวอร์ตอบ</string>
+    <string name="source_wake_body_attempt">ครั้งที่ %1$d จาก %2$d · เหลือไม่เกิน %3$d วินาที มุมมองนี้จะโหลดเองทันทีที่เซิร์ฟเวอร์ตอบ</string>
+    <string name="source_wake_body_remaining">เหลือไม่เกิน %1$d วินาที มุมมองนี้จะโหลดเองทันทีที่เซิร์ฟเวอร์ตอบ</string>
+    <string name="source_wake_header">%1$s · กำลังปลุก</string>
+    <string name="source_wake_header_remaining">%1$s · กำลังปลุก (เหลือ %2$d วินาที)</string>
+    <string name="source_wake_header_starting">%1$s · กำลังเริ่ม</string>
+    <string name="source_wake_starting_body">เซิร์ฟเวอร์ตื่นแล้ว มุมมองนี้จะโหลดเองในอีกสักครู่</string>
+    <string name="source_wake_starting_title">%1$s กำลังเริ่ม</string>
+    <string name="source_wake_title">กำลังปลุก %1$s</string>
+</resources>

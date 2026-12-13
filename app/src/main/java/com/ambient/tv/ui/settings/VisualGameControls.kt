@@ -249,7 +249,7 @@ internal fun VisualGameControls() {
             label = stringResource(R.string.input_mapping_visual_variant),
             description = stringResource(R.string.input_mapping_visual_variant_hint),
             options = variants.map { (id, title) ->
-                SettingsSelectOption(title, id == effectiveVariant,
+                SettingsSelectOption(localizedConsoleTitle(host, title), id == effectiveVariant,
                     onClick = {
                         listening = false
                         RetroInputSettings.update { it.copy(touchVariants = it.touchVariants + (system.id to id)) }
@@ -278,7 +278,7 @@ internal fun VisualGameControls() {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (device == null) {
                 Column {
-                    SettingsSubheader(stringResource(R.string.input_mapping_console_preview, consoleArt.title))
+                    SettingsSubheader(stringResource(R.string.input_mapping_console_preview, localizedConsoleTitle(host, consoleArt.title)))
                     InputDeviceArtwork(consoleArt, targetKey, { entry ->
                         entry.target?.let { targetKey = it.key; menuTarget = null; listening = false }
                     }, modifier = Modifier.focusRequester(fallbackFocus),
@@ -294,7 +294,7 @@ internal fun VisualGameControls() {
                         }, assignments = deviceMap.labels, changedKeys = deviceMap.changed)
                     }
                     Column(Modifier.weight(1f)) {
-                        SettingsSubheader(stringResource(R.string.input_mapping_console_preview, consoleArt.title))
+                        SettingsSubheader(stringResource(R.string.input_mapping_console_preview, localizedConsoleTitle(host, consoleArt.title)))
                         InputDeviceArtwork(consoleArt, targetKey, { entry ->
                             entry.target?.let { targetKey = it.key; menuTarget = null; listening = false }
                         }, assignments = consoleMap.labels, changedKeys = consoleMap.changed)
@@ -302,7 +302,7 @@ internal fun VisualGameControls() {
                 }
             } else {
                 Column {
-                    SettingsSubheader(stringResource(R.string.input_mapping_console_preview, consoleArt.title))
+                    SettingsSubheader(stringResource(R.string.input_mapping_console_preview, localizedConsoleTitle(host, consoleArt.title)))
                     InputDeviceArtwork(consoleArt, targetKey, { entry ->
                         entry.target?.let { targetKey = it.key; menuTarget = null; listening = false }
                     }, assignments = consoleMap.labels, changedKeys = consoleMap.changed)

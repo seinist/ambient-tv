@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_av">畫面與聲音</string>
+    <string name="settings_area_network">網路與裝置</string>
+    <string name="settings_page_design_hint">主題、顏色、大小、介面 HDR 和首頁背景</string>
+    <string name="settings_page_design_title">外觀與背景</string>
+    <string name="settings_page_language_clock_hint">介面和中繼資料語言、時鐘和網路圖示</string>
+    <string name="settings_page_language_clock_title">語言與時鐘</string>
+    <string name="settings_page_photos_visualizer_hint">投影片、相片資訊和音訊視覺化</string>
+    <string name="settings_page_photos_visualizer_title">相片與視覺化</string>
+    <string name="settings_page_player_display_hint">播放器、效能、更新率和顯示模式</string>
+    <string name="settings_page_player_display_title">播放器與顯示</string>
+    <string name="settings_page_seek_next_hint">跳轉間隔、繼續播放、片頭、片尾和下一集</string>
+    <string name="settings_page_seek_next_title">跳轉、繼續播放與下一集</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">Automaticky teď běží přímo, protože tu nic nepotřebuje GPU: žádné škálovače, filtry, SVP ani vyhlazování. Pro ně zvolte OpenGL nebo Vulkan.</string>
+    <string name="mpv_direct_no_gpu">Přímý výstup: žádné škálovače, filtry, SVP ani vyhlazování. Pro ně zvolte OpenGL nebo Vulkan.</string>
+    <string name="mpv_direct_no_gpu_width">Přímý výstup pochází z uložených nastavení pro všechna videa %1$s: žádné škálovače, filtry, SVP ani vyhlazování. Zvolte tam OpenGL nebo Vulkan a uložte, nebo nastavení smažte.</string>
+    <string name="width_profiles_active">Toto rozlišení má vlastní uložená nastavení; mají přednost před obecnými.</string>
+    <string name="width_profiles_audio_inherits">Používá obecná nastavení zvuku, dokud zde něco nezměníte.</string>
+    <string name="width_profiles_hint">Vlastní výchozí hodnoty pro všechna videa jednoho rozlišení (knihovna i web). Mají přednost před obecnými nastaveními; použijí se při příštím spuštění.</string>
+    <string name="width_profiles_inherited">Pro toto rozlišení není nic uloženo: platí obecná nastavení. Změna zde uloží vlastní.</string>
+    <string name="width_profiles_not_set">nenastaveno</string>
+    <string name="width_profiles_picture">Obraz</string>
+    <string name="width_profiles_picture_hint">Filtry obrazu se nastavují v přehrávači a ukládají se tam pod „Uložená nastavení“ pro toto rozlišení.</string>
+    <string name="width_profiles_picture_inherited">Pro tento přehrávač nejsou uložena nastavení obrazu: platí obecná nastavení obrazu.</string>
+    <string name="width_profiles_reset">Smazat nastavení tohoto rozlišení</string>
+    <string name="width_profiles_saved">Uloženo</string>
+    <string name="width_profiles_scope">Platí pro všechna videa ve zvoleném rozlišení kromě živé TV. Rozhoduje šířka obrazu: širokoúhlý film 1920 × 800 je 1080p.</string>
+    <string name="width_profiles_section_player">Přehrávač a výstup</string>
+    <string name="width_profiles_title">Videa · Nastavení podle rozlišení</string>
+</resources>

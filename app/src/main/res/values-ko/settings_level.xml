@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">표시할 설정</string>
+    <string name="settings_level_simple">기본</string>
+    <string name="settings_level_advanced">고급</string>
+    <string name="settings_level_expert">전문가</string>
+    <string name="settings_add_group_games_files">게임 및 파일</string>
+    <string name="settings_add_group_media_servers">미디어 서버</string>
+    <string name="settings_add_group_streaming">스트리밍 및 라디오</string>
+    <string name="settings_add_group_tv">TV</string>
+    <string name="settings_level_more_rows">더 많은 설정은 ‘%1$s’에서</string>
+    <string name="setup_step_choose">시스템 선택</string>
+    <string name="setup_step_done">완료</string>
+    <string name="setup_step_sign_in">로그인</string>
+</resources>

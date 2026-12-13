@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">伺服器一回應，此檢視就會自動載入。</string>
+    <string name="source_wake_body_attempt">第 %1$d 次嘗試，共 %2$d 次 · 最多還剩 %3$d 秒。伺服器一回應，此檢視就會自動載入。</string>
+    <string name="source_wake_body_remaining">最多還剩 %1$d 秒。伺服器一回應，此檢視就會自動載入。</string>
+    <string name="source_wake_header">%1$s · 正在喚醒</string>
+    <string name="source_wake_header_remaining">%1$s · 正在喚醒（還剩 %2$d 秒）</string>
+    <string name="source_wake_header_starting">%1$s · 正在啟動</string>
+    <string name="source_wake_starting_body">伺服器已喚醒。此檢視稍後會自動載入。</string>
+    <string name="source_wake_starting_title">%1$s 正在啟動</string>
+    <string name="source_wake_title">正在喚醒 %1$s</string>
+</resources>

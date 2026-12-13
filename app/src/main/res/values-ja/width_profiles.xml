@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">ここではGPUを必要とする処理がないため、自動は現在ダイレクトで動作しています（アップスケーラー、フィルター、SVP、スムージングなし）。使用するにはOpenGLまたはVulkanを選択してください。</string>
+    <string name="mpv_direct_no_gpu">ダイレクト出力：アップスケーラー、フィルター、SVP、スムージングなし。使用するにはOpenGLまたはVulkanを選択してください。</string>
+    <string name="mpv_direct_no_gpu_width">ダイレクト出力はすべての%1$s動画用の保存済み設定によるものです（アップスケーラー、フィルター、SVP、スムージングなし）。そこでOpenGLまたはVulkanを選んで保存するか、設定を削除してください。</string>
+    <string name="width_profiles_active">この解像度には独自の保存済み設定があり、全体の設定より優先されます。</string>
+    <string name="width_profiles_audio_inherits">ここで変更するまでは全体のオーディオ設定を使用します。</string>
+    <string name="width_profiles_hint">ある解像度のすべての動画（ライブラリとWeb）に専用の既定値を設定します。全体の設定より優先され、次回の開始時に適用されます。</string>
+    <string name="width_profiles_inherited">この解像度には何も保存されていません：全体の設定が適用されます。ここで変更すると専用の設定が保存されます。</string>
+    <string name="width_profiles_not_set">未設定</string>
+    <string name="width_profiles_picture">画像</string>
+    <string name="width_profiles_picture_hint">画像フィルターはプレーヤーで設定し、そこで「保存済みの設定」にこの解像度用として保存します。</string>
+    <string name="width_profiles_picture_inherited">このプレーヤーに保存された画像設定はありません：全体の画像設定が適用されます。</string>
+    <string name="width_profiles_reset">この解像度の設定を削除</string>
+    <string name="width_profiles_saved">保存済み</string>
+    <string name="width_profiles_scope">選択した解像度のすべての動画に適用されます（ライブTVを除く）。画像の幅で判断します：1920 × 800のワイド映画は1080pです。</string>
+    <string name="width_profiles_section_player">プレーヤーと出力</string>
+    <string name="width_profiles_title">動画 · 解像度別の設定</string>
+</resources>

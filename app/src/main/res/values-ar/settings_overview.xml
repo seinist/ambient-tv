@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_summary_offline">%1$s غير متصل</string>
+    <string name="settings_area_summary_sources">%1$d مُعدّة</string>
+    <string name="settings_group_app">التطبيق</string>
+    <string name="settings_group_data">البيانات والنسخ الاحتياطي</string>
+    <string name="settings_group_network">الشبكة والأجهزة</string>
+    <string name="settings_overview_frequent">الأكثر استخدامًا</string>
+    <string name="settings_overview_recent">تم تغييرها مؤخرًا</string>
+    <string name="settings_overview_recent_empty">لم يتغير شيء بعد.</string>
+    <string name="settings_overview_sources_reachable">الكل متاح</string>
+    <string name="settings_overview_storage_free">%1$s متاح</string>
+    <string name="settings_overview_storage_internal">التخزين الداخلي</string>
+    <string name="settings_overview_tile_app">التطبيق</string>
+    <string name="settings_overview_tile_network">الشبكة</string>
+    <string name="settings_overview_tile_storage">التخزين</string>
+    <string name="settings_overview_update_ready">التحديث جاهز</string>
+    <string name="settings_overview_vpn_on">%1$s · الشبكة الافتراضية مفعّلة</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">الاتصال</string>
+    <string name="settings_source_tab_content">المحتوى والشاشة الرئيسية</string>
+    <string name="settings_source_tab_playback">التشغيل</string>
+    <string name="settings_source_tab_remove">إزالة</string>
+    <string name="settings_sources_empty_title">لم يتم إعداد أي مصدر بعد</string>
+    <string name="settings_sources_filter_all">الكل · %1$d</string>
+    <string name="settings_sources_filter_group">%1$s · %2$d</string>
+</resources>

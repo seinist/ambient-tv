@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">Megjelenített beállítások</string>
+    <string name="settings_level_simple">Egyszerű</string>
+    <string name="settings_level_advanced">Haladó</string>
+    <string name="settings_level_expert">Szakértői</string>
+    <string name="settings_add_group_games_files">Játékok &amp; fájlok</string>
+    <string name="settings_add_group_media_servers">Médiaszerverek</string>
+    <string name="settings_add_group_streaming">Streaming &amp; rádió</string>
+    <string name="settings_add_group_tv">TV</string>
+    <string name="settings_level_more_rows">További beállítások itt: „%1$s”</string>
+    <string name="setup_step_choose">Válassz rendszert</string>
+    <string name="setup_step_done">Kész</string>
+    <string name="setup_step_sign_in">Bejelentkezés</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">表示する設定</string>
+    <string name="settings_level_simple">基本</string>
+    <string name="settings_level_advanced">詳細</string>
+    <string name="settings_level_expert">エキスパート</string>
+    <string name="settings_add_group_games_files">ゲームとファイル</string>
+    <string name="settings_add_group_media_servers">メディアサーバー</string>
+    <string name="settings_add_group_streaming">ストリーミングとラジオ</string>
+    <string name="settings_add_group_tv">テレビ</string>
+    <string name="settings_level_more_rows">その他の設定は「%1$s」に</string>
+    <string name="setup_step_choose">システムを選択</string>
+    <string name="setup_step_done">完了</string>
+    <string name="setup_step_sign_in">サインイン</string>
+</resources>

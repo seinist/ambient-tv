@@ -548,7 +548,7 @@ internal fun VlcTvheadendPlaybackSurface(
                         formatNerdBytes(stats.readBytes)?.let { add(stringResource(R.string.player_nerd_input_read) to it) }
                         formatNerdBytes(stats.demuxReadBytes)?.let { add(stringResource(R.string.player_nerd_demux_read) to it) }
                     }
-                    add(stringResource(R.string.player_info_audio_output) to if (controller.bitstreamPermitted) "HDMI Passthrough angefordert" else "PCM")
+                    add(stringResource(R.string.player_info_audio_output) to if (controller.bitstreamPermitted) stringResource(R.string.diag_mode_passthrough) else "PCM")
                     (snapshot.runtimeStats?.audioFormatLabel() ?: audioOptions.firstOrNull { it.first == selectedAudio }?.second)?.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.player_audio) to it) }
                     snapshot.runtimeStats?.let { stats ->
                         formatNerdBitrate(stats.audioBitrateBitsPerSecond)?.let { add(stringResource(R.string.player_nerd_audio_bitrate) to it) }

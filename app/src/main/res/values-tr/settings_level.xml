@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">Gösterilen ayarlar</string>
+    <string name="settings_level_simple">Basit</string>
+    <string name="settings_level_advanced">Gelişmiş</string>
+    <string name="settings_level_expert">Uzman</string>
+    <string name="settings_add_group_games_files">Oyunlar ve dosyalar</string>
+    <string name="settings_add_group_media_servers">Medya sunucuları</string>
+    <string name="settings_add_group_streaming">Akış ve radyo</string>
+    <string name="settings_add_group_tv">TV</string>
+    <string name="settings_level_more_rows">“%1$s” içinde daha fazla ayar</string>
+    <string name="setup_step_choose">Bir sistem seçin</string>
+    <string name="setup_step_done">Bitti</string>
+    <string name="setup_step_sign_in">Oturum aç</string>
+</resources>

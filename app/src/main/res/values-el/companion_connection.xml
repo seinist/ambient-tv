@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_connection_address">Διεύθυνση IPv4 της τηλεόρασης στο απομακρυσμένο δίκτυο</string>
+    <string name="companion_connection_broadcast">Διεύθυνση IPv4 εκπομπής (κενό: αυτόματα)</string>
+    <string name="companion_connection_detected_mac">Επαναφόρτωση αποθηκευμένης διεύθυνσης MAC</string>
+    <string name="companion_connection_failed">Οι ρυθμίσεις σύνδεσης ή η δοκιμή απέτυχαν για το %1$s</string>
+    <string name="companion_connection_invalid">Ελέγξτε την ιδιωτική διεύθυνση IPv4, τη διεύθυνση MAC και τις θύρες.</string>
+    <string name="companion_connection_mac">Διεύθυνση MAC (αυτόματα όταν είναι διαθέσιμη)</string>
+    <string name="companion_connection_port">Θύρα τηλεόρασης (κενό: %1$d)</string>
+    <string name="companion_connection_save">Αποθήκευση σύνδεσης</string>
+    <string name="companion_connection_saved">Οι ρυθμίσεις σύνδεσης αποθηκεύτηκαν για το %1$s</string>
+    <string name="companion_connection_settings">Ρυθμίσεις σύνδεσης τηλεόρασης</string>
+    <string name="companion_connection_test">Αποθήκευση και δοκιμή σύνδεσης</string>
+    <string name="companion_connection_test_wake">Αποθήκευση και δοκιμή αφύπνισης</string>
+    <string name="companion_connection_vpn">Σύνδεση μέσω WireGuard…</string>
+    <string name="companion_connection_vpn_hint">Συνδέστε αυτό το τηλέφωνο με την τηλεόραση στο απομακρυσμένο δίκτυο. Η τηλεόραση δεν χρειάζεται δικό της VPN. Κάντε πρώτα τοπική σύζευξη.</string>
+    <string name="companion_connection_vpn_permission">Να επιτρέπεται η σύνδεση VPN</string>
+    <string name="companion_connection_vpn_toggle">Χρήση ενσωματωμένου WireGuard</string>
+    <string name="companion_connection_wake_hint">Μόνο σε ρητό αίτημα σύνδεσης. Απαιτεί υποστήριξη από συσκευή και δίκτυο· για αφύπνιση μέσω VPN πρέπει να επιτρέπονται δρομολογημένες εκπομπές.</string>
+    <string name="companion_connection_wake_port">Θύρα UDP WOL</string>
+    <string name="companion_connection_wake_toggle">Αφύπνιση με Wake-on-LAN αν χρειάζεται</string>
+    <string name="companion_connection_waking">Αφύπνιση τηλεόρασης και αναμονή για τον δέκτη…</string>
+    <string name="companion_launch_permission">Η αυτόματη εκκίνηση εφαρμογής δεν είναι διαθέσιμη. Ενεργοποιήστε τον δέκτη και την άδεια εμφάνισης πάνω από άλλες εφαρμογές στις ρυθμίσεις τηλεόρασης.</string>
+    <string name="companion_launch_timeout">Η εφαρμογή τηλεόρασης δεν ήταν έτοιμη εγκαίρως. Ελέγξτε την αυτόματη εκκίνηση στις ρυθμίσεις τηλεόρασης.</string>
+    <string name="companion_receiver_background">Να επιτρέπεται στις συζευγμένες συσκευές να ανοίγουν αυτή την εφαρμογή</string>
+    <string name="companion_receiver_hint">Διατηρεί τον δέκτη διαθέσιμο στο παρασκήνιο και μετά από επανεκκίνηση της τηλεόρασης. Το άνοιγμα της εφαρμογής απαιτεί άδεια εμφάνισης πάνω από άλλες εφαρμογές.</string>
+    <string name="companion_receiver_ready">Έτοιμο για αιτήματα αναπαραγωγής από συζευγμένες συσκευές</string>
+    <string name="companion_wake_failed">Δεν ήταν δυνατή η αποστολή πακέτου αφύπνισης στο %1$s</string>
+    <string name="companion_wake_sent">Το σήμα αφύπνισης στάλθηκε στο %1$s.</string>
+</resources>

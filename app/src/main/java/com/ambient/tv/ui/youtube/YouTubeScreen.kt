@@ -338,7 +338,7 @@ import androidx.lifecycle.repeatOnLifecycle
                 .focusGroup(),
         ) {
             when {
-                !state.available -> Message(state.error ?: stringResource(R.string.youtube_engine_missing), error = true)
+                !state.available -> Message(state.error?.takeIf(String::isNotBlank) ?: stringResource(R.string.youtube_engine_missing), error = true)
                 state.loading || (state.refreshing && visibleRows.none { it.items.isNotEmpty() }) ->
                     Loading(state.viewMode, state.gridColumns, state.listRows,
                         sectioned = (state.query.isBlank() && state.feed == YouTubeFeed.HOME && state.channel == null) ||
@@ -355,7 +355,7 @@ import androidx.lifecycle.repeatOnLifecycle
                         secondaryActionLabel = stringResource(R.string.action_reload),
                         onSecondaryAction = viewModel::reload,
                     )
-                state.error != null -> Message(state.error, error = true)
+                state.error != null -> Message(state.error.ifBlank { stringResource(R.string.error_generic) }, error = true)
                 visibleRows.none { it.items.isNotEmpty() } -> if (filterModel.activeCount > 0) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         com.ambient.tv.ui.common.BrowseStatusPanel(
@@ -464,7 +464,7 @@ private fun youtubeRowId(index: Int, row: YouTubeRow): String = row.id
         if (channel == null) com.ambient.tv.ui.common.SystemPageTitle(com.ambient.tv.ui.common.MediaSystem.YOUTUBE)
         else YouTubeChannelTitle(channel)
     }
-    state.refreshError?.let { Text(it, color=MaterialTheme.colorScheme.error, maxLines=2, overflow=TextOverflow.Ellipsis) }
+    state.refreshError?.let { Text(it.ifBlank { stringResource(R.string.error_generic) }, color=MaterialTheme.colorScheme.error, maxLines=2, overflow=TextOverflow.Ellipsis) }
     if (state.accountAttention != null && state.rows.any { it.items.isNotEmpty() }) {
         DeviceActionRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {

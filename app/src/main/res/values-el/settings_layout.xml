@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_av">Εικόνα &amp; ήχος</string>
+    <string name="settings_area_network">Δίκτυο &amp; συσκευές</string>
+    <string name="settings_page_design_hint">Θέμα, χρώματα, μέγεθος, HDR διεπαφής και φόντο Αρχικής</string>
+    <string name="settings_page_design_title">Σχεδίαση &amp; φόντο</string>
+    <string name="settings_page_language_clock_hint">Γλώσσα διεπαφής και μεταδεδομένων, ρολόι και εικονίδιο δικτύου</string>
+    <string name="settings_page_language_clock_title">Γλώσσα &amp; ρολόι</string>
+    <string name="settings_page_photos_visualizer_hint">Προβολή διαφανειών, πληροφορίες φωτογραφιών και οπτικοποίηση ήχου</string>
+    <string name="settings_page_photos_visualizer_title">Φωτογραφίες &amp; οπτικοποίηση</string>
+    <string name="settings_page_player_display_hint">Αναπαραγωγή, απόδοση, ρυθμός ανανέωσης και λειτουργία οθόνης</string>
+    <string name="settings_page_player_display_title">Αναπαραγωγή &amp; οθόνη</string>
+    <string name="settings_page_seek_next_hint">Βήματα μετακίνησης, συνέχιση, εισαγωγές, τίτλοι και επόμενο επεισόδιο</string>
+    <string name="settings_page_seek_next_title">Μετακίνηση, συνέχιση &amp; επόμενο επεισόδιο</string>
+</resources>

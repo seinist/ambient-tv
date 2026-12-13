@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_av">映像と音声</string>
+    <string name="settings_area_network">ネットワークとデバイス</string>
+    <string name="settings_page_design_hint">テーマ、色、サイズ、インターフェースの HDR、ホームの背景</string>
+    <string name="settings_page_design_title">デザインと背景</string>
+    <string name="settings_page_language_clock_hint">インターフェースとメタデータの言語、時計、ネットワークアイコン</string>
+    <string name="settings_page_language_clock_title">言語と時計</string>
+    <string name="settings_page_photos_visualizer_hint">スライドショー、写真情報、オーディオビジュアライザー</string>
+    <string name="settings_page_photos_visualizer_title">写真とビジュアライザー</string>
+    <string name="settings_page_player_display_hint">プレーヤー、パフォーマンス、リフレッシュレート、表示モード</string>
+    <string name="settings_page_player_display_title">プレーヤーと表示</string>
+    <string name="settings_page_seek_next_hint">シークの間隔、再開、オープニング、エンドクレジット、次のエピソード</string>
+    <string name="settings_page_seek_next_title">シーク、再開、次のエピソード</string>
+</resources>

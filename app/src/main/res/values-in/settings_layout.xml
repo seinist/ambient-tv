@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_av">Gambar &amp; suara</string>
+    <string name="settings_area_network">Jaringan &amp; perangkat</string>
+    <string name="settings_page_design_hint">Tema, warna, ukuran, HDR antarmuka, dan latar beranda</string>
+    <string name="settings_page_design_title">Desain &amp; latar</string>
+    <string name="settings_page_language_clock_hint">Bahasa antarmuka dan metadata, jam, dan ikon jaringan</string>
+    <string name="settings_page_language_clock_title">Bahasa &amp; jam</string>
+    <string name="settings_page_photos_visualizer_hint">Tayangan slide, info foto, dan visualisasi audio</string>
+    <string name="settings_page_photos_visualizer_title">Foto &amp; visualisasi</string>
+    <string name="settings_page_player_display_hint">Pemutar, kinerja, laju penyegaran, dan mode tampilan</string>
+    <string name="settings_page_player_display_title">Pemutar &amp; tampilan</string>
+    <string name="settings_page_seek_next_hint">Langkah lompat, lanjutkan, intro, kredit, dan episode berikutnya</string>
+    <string name="settings_page_seek_next_title">Lompat, lanjutkan &amp; episode berikutnya</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_av">Imagen y sonido</string>
+    <string name="settings_area_network">Red y dispositivos</string>
+    <string name="settings_page_design_hint">Tema, colores, tamaño, HDR de la interfaz y el fondo de inicio</string>
+    <string name="settings_page_design_title">Diseño y fondo</string>
+    <string name="settings_page_language_clock_hint">Idioma de la interfaz y de los metadatos, reloj e icono de red</string>
+    <string name="settings_page_language_clock_title">Idioma y reloj</string>
+    <string name="settings_page_photos_visualizer_hint">Presentación, información de fotos y el visualizador de audio</string>
+    <string name="settings_page_photos_visualizer_title">Fotos y visualizador</string>
+    <string name="settings_page_player_display_hint">Reproductor, rendimiento, frecuencia de actualización y modo de pantalla</string>
+    <string name="settings_page_player_display_title">Reproductor y pantalla</string>
+    <string name="settings_page_seek_next_hint">Pasos de avance, reanudación, introducciones, créditos y el siguiente episodio</string>
+    <string name="settings_page_seek_next_title">Avance, reanudación y siguiente episodio</string>
+</resources>

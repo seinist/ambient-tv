@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="playback_profile_apply_more">다음에도 적용 …</string>
+    <string name="playback_profile_apply_more_hint">이 화면 및 소리 값을 시즌, 시리즈, 이 너비의 모든 동영상 또는 기본값으로 유지합니다.</string>
+    <string name="playback_profile_layers_many">%1$d개 단계에 저장됨</string>
+    <string name="playback_profile_layers_one">1개 단계에 저장됨</string>
+    <string name="playback_profile_remember_section">유지 또는 초기화</string>
+    <string name="playback_profile_reset_title_hint">이 동영상에 기억된 내용을 지웁니다. 시즌, 시리즈, 너비 또는 기본값이 다시 적용됩니다. 확인하려면 두 번 누르세요.</string>
+    <string name="player_quick_audio">오디오 트랙</string>
+    <string name="player_quick_change">빠른 변경</string>
+    <string name="player_quick_format">화면 비율</string>
+    <string name="player_section_origin">이 영역의 값: %1$s</string>
+</resources>

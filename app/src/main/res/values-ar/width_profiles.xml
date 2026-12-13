@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">يعمل الوضع التلقائي الآن مباشرة، إذ لا شيء هنا يحتاج إلى GPU: بلا رافعات دقة أو مرشحات أو SVP أو تنعيم. اختر OpenGL أو Vulkan لاستخدامها.</string>
+    <string name="mpv_direct_no_gpu">إخراج مباشر: بلا رافعات دقة أو مرشحات أو SVP أو تنعيم. اختر OpenGL أو Vulkan لاستخدامها.</string>
+    <string name="mpv_direct_no_gpu_width">يأتي الإخراج المباشر من الإعدادات المحفوظة لكل فيديوهات %1$s: بلا رافعات دقة أو مرشحات أو SVP أو تنعيم. اختر OpenGL أو Vulkan واحفظ هناك، أو احذف الإعدادات.</string>
+    <string name="width_profiles_active">لهذه الدقة إعدادات محفوظة خاصة بها، وهي تتقدم على الإعدادات العامة.</string>
+    <string name="width_profiles_audio_inherits">يستخدم إعدادات الصوت العامة حتى تغيّر شيئًا هنا.</string>
+    <string name="width_profiles_hint">قيم افتراضية خاصة لكل فيديوهات دقة واحدة (المكتبة والويب). تتقدم على الإعدادات العامة، وتُطبَّق في التشغيل التالي.</string>
+    <string name="width_profiles_inherited">لا شيء محفوظ لهذه الدقة: تُطبَّق الإعدادات العامة. أي تغيير هنا يحفظ إعدادات خاصة بها.</string>
+    <string name="width_profiles_not_set">غير محدد</string>
+    <string name="width_profiles_picture">الصورة</string>
+    <string name="width_profiles_picture_hint">تُضبط مرشحات الصورة في المشغل وتُحفظ هناك ضمن «الإعدادات المحفوظة» لهذه الدقة.</string>
+    <string name="width_profiles_picture_inherited">لا توجد إعدادات صورة محفوظة لهذا المشغل: تُطبَّق إعدادات الصورة العامة.</string>
+    <string name="width_profiles_reset">حذف إعدادات هذه الدقة</string>
+    <string name="width_profiles_saved">تم الحفظ</string>
+    <string name="width_profiles_scope">ينطبق على كل الفيديوهات بالدقة المختارة، باستثناء البث التلفزيوني المباشر. العبرة بعرض الصورة: فيلم عريض بدقة 1920 × 800 يُعد 1080p.</string>
+    <string name="width_profiles_section_player">المشغل والإخراج</string>
+    <string name="width_profiles_title">الفيديوهات · الإعدادات حسب الدقة</string>
+</resources>

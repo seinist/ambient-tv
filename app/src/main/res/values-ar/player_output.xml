@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_mpv_fragment_fbos">صور وسيطة مضغوطة</string>
+    <string name="settings_mpv_fragment_fbos_hint">معالجات Arm Mali الرسومية: تبقى الصور الوسيطة لمعالجة الصورة مضغوطة في الذاكرة (AFBC)، ما يوفّر عرض نطاق الذاكرة مع إخراج Vulkan. تظل الحسابات التي تتطلب ذلك غير مضغوطة. يُطبَّق على الفيديو التالي. جرّبه: لا يفيد مع بعض برامج التشغيل.</string>
+    <string name="image_mpv_hdr_passthrough">مع HDR تُطبَّق الحدة وإزالة التدرج وبعض أدوات التحجيم.</string>
+    <string name="player_output_hdr_direct">يذهب HDR مباشرةً إلى التلفاز. المرشحات متوقفة.</string>
+    <string name="player_output_hdr_gpu_active">معالجة صورة HDR نشطة. تحقق من وضع HDR في التلفاز.</string>
+    <string name="player_output_hdr_gpu_checking">لم ينتقل التلفاز إلى HDR بعد.</string>
+    <string name="player_output_hdr_gpu_display_not_switched">يُخرج HDR دون معالجة الصورة على المعالج الرسومي.</string>
+    <string name="player_output_hdr_gpu_display_switched">HDR عبر المعالج الرسومي نشط.</string>
+    <string name="player_output_hdr_gpu_display_waiting">لم ينتقل التلفاز إلى HDR بعد.</string>
+    <string name="player_output_hdr_gpu_dolby_vision">يذهب Dolby Vision دائمًا مباشرةً إلى التلفاز.</string>
+    <string name="player_output_hdr_gpu_no_effects">بدون مرشحات مناسبة، يذهب HDR مباشرةً إلى التلفاز.</string>
+    <string name="player_output_hdr_gpu_not_confirmed">يُخرج HDR دون معالجة الصورة على المعالج الرسومي.</string>
+    <string name="player_output_hdr_gpu_not_hdr10">هذا الفيديو ليس HDR10 ويُشغَّل بشكل عادي.</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">يُخرج HDR دون معالجة الصورة على المعالج الرسومي.</string>
+    <string name="player_output_hdr_gpu_output_direct">تم اختيار إخراج HDR المباشر.</string>
+    <string name="player_output_hdr_gpu_overload">يُخرج HDR دون معالجة الصورة على المعالج الرسومي.</string>
+    <string name="player_output_hdr_gpu_reduced">في وضع توفير الطاقة يذهب HDR مباشرةً إلى التلفاز.</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">يُخرج HDR دون معالجة الصورة على المعالج الرسومي.</string>
+    <string name="player_output_hdr_gpu_swapchain">يُخرج HDR دون معالجة الصورة على المعالج الرسومي.</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">يُخرج HDR دون معالجة الصورة على المعالج الرسومي.</string>
+    <string name="player_output_restart">يؤدي التبديل إلى إعادة تشغيل الفيديو لفترة وجيزة.</string>
+    <string name="player_output_restart_live">يؤدي التبديل إلى إعادة تشغيل القناة لفترة وجيزة.</string>
+    <string name="settings_mpv_hdr_gpu">HDR عبر المعالج الرسومي</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">تتم معالجة HDR على المعالج الرسومي عند اختيار مرشح. يرسل الإخراج المباشر HDR دون مرشحات صورة.</string>
+    <string name="settings_mpv_hdr_gpu_hint">يعالج HDR على المعالج الرسومي لكي تبقى مرشحات الصورة نشطة. إيقاف: إخراج HDR مباشر.</string>
+    <string name="settings_mpv_zero_copy_locked">فشل تسليم الإطارات المباشر أثناء جلسة تشغيل سابقة وهو معطَّل مؤقتًا للفيديوهات المتأثرة.</string>
+    <string name="settings_mpv_zero_copy_reset">إزالة القفل</string>
+    <string name="settings_mpv_zero_copy_reset_done">ستتم تجربة تسليم الإطارات المباشر مجددًا في جلسة التشغيل التالية.</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_sources_filter_group">%1$s · %2$d</string>
+    <string name="settings_area_summary_offline">%1$s offline</string>
+    <string name="settings_area_summary_sources">%1$d beállítva</string>
+    <string name="settings_group_app">Alkalmazás</string>
+    <string name="settings_group_data">Adatok &amp; mentés</string>
+    <string name="settings_group_network">Hálózat &amp; eszközök</string>
+    <string name="settings_overview_frequent">Gyakran használt</string>
+    <string name="settings_overview_recent">Nemrég módosított</string>
+    <string name="settings_overview_recent_empty">Még semmi sem változott.</string>
+    <string name="settings_overview_sources_reachable">Mind elérhető</string>
+    <string name="settings_overview_storage_free">%1$s szabad</string>
+    <string name="settings_overview_storage_internal">Belső tárhely</string>
+    <string name="settings_overview_tile_app">Alkalmazás</string>
+    <string name="settings_overview_tile_network">Hálózat</string>
+    <string name="settings_overview_tile_storage">Tárhely</string>
+    <string name="settings_overview_update_ready">Frissítés kész</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN be</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">Kapcsolat</string>
+    <string name="settings_source_tab_content">Tartalom &amp; kezdőlap</string>
+    <string name="settings_source_tab_playback">Lejátszás</string>
+    <string name="settings_source_tab_remove">Eltávolítás</string>
+    <string name="settings_sources_empty_title">Még nincs beállított forrás</string>
+    <string name="settings_sources_filter_all">Mind · %1$d</string>
+</resources>

@@ -180,7 +180,8 @@ private fun remoteArtwork(): InputArtwork {
 
 /** A compact physical keyboard with real rows; its keys never overflow the housing. */
 private fun keyboardArtwork(): InputArtwork {
-    val german = Locale.getDefault().language == "de"
+    // Z and Y swap places on German, Czech and Hungarian keyboards.
+    val qwertz = Locale.getDefault().language in setOf("de", "cs", "hu")
     fun k(id: String, text: String, x: Float, y: Float, width: Float = .050f) =
         InputArtworkKey(id, text, x, y, widthFraction = width, heightFraction = .034f)
     val keys = buildList {
@@ -189,14 +190,14 @@ private fun keyboardArtwork(): InputArtwork {
         "1234567890".forEachIndexed { i, c -> add(k(c.toString(), c.toString(), .07f + i * .062f, .30f)) }
         add(k("Backspace", "⌫", .755f, .30f, .145f))
         add(k("Tab", "⇥", .052f, .48f, .055f))
-        (if (german) "QWERTZUIOP" else "QWERTYUIOP").forEachIndexed { i, c ->
+        (if (qwertz) "QWERTZUIOP" else "QWERTYUIOP").forEachIndexed { i, c ->
             add(k(c.toString(), c.toString(), .12f + i * .062f, .48f))
         }
         add(k("Enter", "↵", .79f, .57f, .07f))
         add(k("Caps", "⇪", .06f, .65f, .075f))
         "ASDFGHJKL".forEachIndexed { i, c -> add(k(c.toString(), c.toString(), .15f + i * .062f, .65f)) }
         add(k("Shift", "⇧", .08f, .82f, .11f))
-        (if (german) "YXCVBNM" else "ZXCVBNM").forEachIndexed { i, c ->
+        (if (qwertz) "YXCVBNM" else "ZXCVBNM").forEachIndexed { i, c ->
             add(k(c.toString(), c.toString(), .19f + i * .062f, .82f))
         }
         add(k("Space", "Space", .44f, .96f, .32f))

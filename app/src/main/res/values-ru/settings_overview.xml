@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_summary_offline">%1$s не в сети</string>
+    <string name="settings_area_summary_sources">Настроено: %1$d</string>
+    <string name="settings_group_app">Приложение</string>
+    <string name="settings_group_data">Данные и резервное копирование</string>
+    <string name="settings_group_network">Сеть и устройства</string>
+    <string name="settings_overview_frequent">Часто используемые</string>
+    <string name="settings_overview_recent">Недавно изменённые</string>
+    <string name="settings_overview_recent_empty">Пока ничего не изменено.</string>
+    <string name="settings_overview_sources_reachable">Все доступны</string>
+    <string name="settings_overview_storage_free">Свободно: %1$s</string>
+    <string name="settings_overview_storage_internal">Внутренняя память</string>
+    <string name="settings_overview_tile_app">Приложение</string>
+    <string name="settings_overview_tile_network">Сеть</string>
+    <string name="settings_overview_tile_storage">Память</string>
+    <string name="settings_overview_update_ready">Обновление готово</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN включён</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">Подключение</string>
+    <string name="settings_source_tab_content">Контент и главный экран</string>
+    <string name="settings_source_tab_playback">Воспроизведение</string>
+    <string name="settings_source_tab_remove">Удалить</string>
+    <string name="settings_sources_empty_title">Источники ещё не настроены</string>
+    <string name="settings_sources_filter_all">Все · %1$d</string>
+    <string name="settings_sources_filter_group">%1$s · %2$d</string>
+</resources>
