@@ -420,4 +420,4 @@ data class Media3ImageOptions(
 }
 
 /** mpv `tscale` filters offered for picture smoothing (lightest first). */
-internal val MPV_SMOOTHING_FILTERS = listOf("oversample", "linear", "mitchell", "catmull_rom")
+internal val MPV_SMOOTHING_FILTERS = listOf("oversample", "sphinx", "linear", "mitchell", "catmull_rom")

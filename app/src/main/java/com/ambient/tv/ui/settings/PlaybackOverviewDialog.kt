@@ -188,6 +188,7 @@ internal fun MpvOverview(o: MpvImageOptions) {
             "mitchell" -> R.string.mpv_smoothing_mitchell
             "linear" -> R.string.mpv_smoothing_linear
             "catmull_rom" -> R.string.mpv_smoothing_catmull_rom
+            "sphinx" -> R.string.mpv_smoothing_sphinx
             else -> R.string.mpv_smoothing_oversample
         }),
         stringResource(if (o.smoothingTarget == "double") R.string.mpv_smoothing_target_double else R.string.mpv_smoothing_target_display),

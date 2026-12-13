@@ -113,6 +113,8 @@
     <string name="mpv_smoothing_mitchell_hint">Like Smoothmotion, with mpv\'s Mitchell time filter: smoother transitions, a little more GPU work, slightly blurrier motion.</string>
     <string name="mpv_smoothing_linear">Linear</string>
     <string name="mpv_smoothing_linear_hint">Blends neighbouring pictures linearly: between Smoothmotion and Soft, slightly more GPU work.</string>
+    <string name="mpv_smoothing_sphinx">Crisp (Sphinx)</string>
+    <string name="mpv_smoothing_sphinx_hint">mpv\'s Sphinx time filter, narrowed: blends only the two nearest pictures. Clear edges for animation, hardly more graphics load than Smoothmotion.</string>
     <string name="mpv_smoothing_catmull_rom">Sharp</string>
     <string name="mpv_smoothing_catmull_rom_hint">mpv\'s Catmull-Rom time filter: crisper motion than Soft, can show slight ghosting, more GPU work.</string>
     <string name="mpv_smoothing_target">Smoothing target</string>

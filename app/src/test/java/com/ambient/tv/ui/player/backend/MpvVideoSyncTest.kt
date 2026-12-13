@@ -29,7 +29,7 @@ class MpvVideoSyncTest {
         assertFalse(com.ambient.tv.data.local.MpvImageOptions().normalized().smoothing)
         assertEquals("oversample", com.ambient.tv.data.local.MpvImageOptions().normalized().smoothingFilter)
         assertEquals("mitchell", com.ambient.tv.data.local.MpvImageOptions(smoothingFilter = "mitchell").normalized().smoothingFilter)
-        assertEquals("oversample", com.ambient.tv.data.local.MpvImageOptions(smoothingFilter = "sphinx").normalized().smoothingFilter)
+        assertEquals("oversample", com.ambient.tv.data.local.MpvImageOptions(smoothingFilter = "gaussian").normalized().smoothingFilter)
         // The smoothing needs display-resample timing even without "sync to display" and with SVP in the chain.
         assertEquals("display-resample", mpvVideoSync(syncToDisplay = false, gpuOutput = true, encodedAudio = false, svpActive = true, blend = true))
         assertEquals("audio", mpvVideoSync(syncToDisplay = false, gpuOutput = true, encodedAudio = true, svpActive = false, blend = true))
@@ -83,10 +83,19 @@ class MpvSmoothingTargetTest {
     @org.junit.Test fun thresholdAndNormalization() {
         org.junit.Assert.assertEquals("0.01", mpvSmoothingThreshold(on))
         org.junit.Assert.assertEquals("-1", mpvSmoothingThreshold(on.copy(smoothingAlways = true)))
-        val odd = on.copy(smoothingFilter = "sphinx", smoothingTarget = "triple").normalized()
+        val odd = on.copy(smoothingFilter = "gaussian", smoothingTarget = "triple").normalized()
         org.junit.Assert.assertEquals("oversample", odd.smoothingFilter)
         org.junit.Assert.assertEquals("display", odd.smoothingTarget)
         org.junit.Assert.assertEquals("catmull_rom", on.copy(smoothingFilter = "catmull_rom").normalized().smoothingFilter)
+        org.junit.Assert.assertEquals("sphinx", on.copy(smoothingFilter = "sphinx").normalized().smoothingFilter)
+    }
+
+    @org.junit.Test fun sphinxRunsNarrowedOthersKeepTheirBlur() {
+        org.junit.Assert.assertEquals("0.65", mpvSmoothingBlur("sphinx"))
+        // 0 = the filter's own default: switching away from Sphinx must not keep it narrowed.
+        listOf("oversample", "linear", "mitchell", "catmull_rom").forEach {
+            org.junit.Assert.assertEquals("0", mpvSmoothingBlur(it))
+        }
     }
 
     @org.junit.Test fun smoothingNeedsTheGpuOutput() {

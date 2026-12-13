@@ -641,6 +641,7 @@ private fun MpvSmoothingRow(controller: MpvPlaybackController) {
         add("off" to stringResource(R.string.player_off))
         add("oversample" to stringResource(R.string.mpv_smoothing_oversample))
         // Expert filters stay listed while chosen, so a saved value is never shown as something else.
+        if (expert || key == "sphinx") add("sphinx" to stringResource(R.string.mpv_smoothing_sphinx))
         if (expert || key == "linear") add("linear" to stringResource(R.string.mpv_smoothing_linear))
         add("mitchell" to stringResource(R.string.mpv_smoothing_mitchell))
         if (expert || key == "catmull_rom") add("catmull_rom" to stringResource(R.string.mpv_smoothing_catmull_rom))
@@ -649,6 +650,7 @@ private fun MpvSmoothingRow(controller: MpvPlaybackController) {
         "off" -> R.string.mpv_smoothing_off_hint
         "mitchell" -> R.string.mpv_smoothing_mitchell_hint
         "linear" -> R.string.mpv_smoothing_linear_hint
+        "sphinx" -> R.string.mpv_smoothing_sphinx_hint
         "catmull_rom" -> R.string.mpv_smoothing_catmull_rom_hint
         else -> R.string.mpv_smoothing_on_hint
     })) {
