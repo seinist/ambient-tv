@@ -107,7 +107,7 @@
     <string name="svp_parallel_replaced_hint">Not used while the GPU motion search is on.</string>
     <string name="mpv_smoothing">Smoothing</string>
     <string name="mpv_smoothing_method">Method</string>
-    <string name="mpv_smoothing_on_hint">Blends neighbouring pictures to the display rate: lighter than SVP and without artifacts, but softer motion. With SVP it only steps in while SVP is not interpolating and SVP targets the full display rate. Not with bitstream audio (passthrough) or live TV.</string>
+    <string name="mpv_smoothing_on_hint">Blends neighbouring pictures to the display rate: lighter than SVP and without artifacts, but softer motion. Either this or SVP: choosing a method switches SVP off, switching SVP on switches smoothing off. Not with bitstream audio (passthrough) or live TV.</string>
     <string name="mpv_smoothing_off_hint">The original pictures play unchanged.</string>
     <string name="mpv_smoothing_oversample">Smoothmotion</string>
     <string name="mpv_smoothing_mitchell">Soft</string>
@@ -141,4 +141,13 @@
     <string name="svp_frame_mode_resident">In-between pictures on the GPU too</string>
     <string name="svp_frame_mode_resident_switch_hint">Experimental. The \"In-between pictures\" choice also times the zero-copy GPU route. Scene-cut cross-fading stays with \"Copy (standard)\". Off, that route runs exactly as before.</string>
     <string name="svp_frame_mode_resident_switch_off_hint">In-between pictures: with frame handoff \"Copy (standard)\", or here with SVP › Experimental › \"In-between pictures on the GPU too\".</string>
+    <string name="smoothing_state_running">Running</string>
+    <string name="smoothing_state_running_rates">Running · %1$s → %2$s fps</string>
+    <string name="smoothing_state_svp">Off while SVP is selected</string>
+    <string name="smoothing_state_no_gpu">Needs GPU output (OpenGL or Vulkan)</string>
+    <string name="smoothing_state_live">Not with live TV</string>
+    <string name="smoothing_state_passthrough">Not with bitstream audio (passthrough)</string>
+    <string name="smoothing_state_rates_match">Not needed: source and display rate match</string>
+    <string name="smoothing_state_starting">Waiting for source and display rate</string>
+    <string name="smoothing_svp_exclusive_hint">SVP is on. Smoothing and SVP do not run together: choosing a method here switches SVP off.</string>
 </resources>

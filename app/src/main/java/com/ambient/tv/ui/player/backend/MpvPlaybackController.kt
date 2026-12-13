@@ -292,7 +292,7 @@ class MpvPlaybackController(
             confirmed = true,
             status = status, wantsToPlay = player.wantsToPlay(), seekable = player.canSeekNow(), supportsGpuFilters = player.supportsGpuFilters, gpuRenderAtPanel = player.gpuRenderAtPanel, gpuLowEndPlainOutput = player.gpuLowEndPlainOutput, sdrSurfaceDataSpace = player.sdrSurfaceDataSpace,
             renderSurfaceSize = player.renderSurfaceSize,
-            usesFrameInterpolation = player.usesFrameInterpolation, displayRateMultiplier = player.displayRateMultiplier, displayRateCap = player.displayRateCap, accelerationFallback = player.accelerationFallback, shieldSoftwareStatus = player.shieldSoftwareStatus,
+            usesFrameInterpolation = player.usesFrameInterpolation, displayRateMultiplier = player.displayRateMultiplier, displayRateCap = player.displayRateCap, smoothingState = player.smoothingState, smoothingRates = player.smoothingRates, accelerationFallback = player.accelerationFallback, shieldSoftwareStatus = player.shieldSoftwareStatus,
             imageOptions = player.imageOptions, imageOptionWarnings = player.imageOptionWarnings.toList(),
             deinterlaceModeKey = player.deinterlaceModeKey, deinterlaceFilterKey = player.deinterlaceFilterKey,
             deinterlaceBackoffGeneration = player.deinterlaceBackoffGeneration, deinterlaceFailed = player.deinterlaceFailed,
@@ -345,6 +345,8 @@ class MpvPlaybackController(
     override val usesFrameInterpolation get() = state.usesFrameInterpolation
     override val displayRateMultiplier get() = state.displayRateMultiplier
     override val displayRateCap get() = state.displayRateCap
+    val smoothingState get() = state.smoothingState
+    val smoothingRates get() = state.smoothingRates
     val accelerationFallback get() = state.accelerationFallback
     val shieldSoftwareStatus get() = state.shieldSoftwareStatus
     val imageOptions get() = pendingImage?.second ?: state.imageOptions
@@ -756,6 +758,8 @@ private data class MpvEngineState(
     val usesFrameInterpolation: Boolean = false,
     val displayRateMultiplier: Float = 1f,
     val displayRateCap: Float? = null,
+    val smoothingState: MpvSmoothingState = MpvSmoothingState.OFF,
+    val smoothingRates: Pair<Double, Double>? = null,
     val accelerationFallback: String? = null,
     val shieldSoftwareStatus: String? = null,
     val imageOptions: MpvImageOptions = MpvImageOptions(),

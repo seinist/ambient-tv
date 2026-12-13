@@ -50,4 +50,28 @@ class SmoothingTargetCapTest {
         assertEquals(com.ambient.tv.R.string.svp_display_rate, mpvSmoothingTargetLabel("display"))
         assertEquals(com.ambient.tv.R.string.mpv_smoothing_sphinx, mpvSmoothingFilterLabel("sphinx"))
     }
+
+    @Test
+    fun smoothingStateNamesWhatHoldsIt() {
+        fun state(smoothing: Boolean = true, svp: Boolean = false, gpu: Boolean = true, live: Boolean = false,
+            encoded: Boolean = false, applied: Boolean = false, source: Double? = 23.976, display: Double? = 60.0) =
+            com.ambient.tv.ui.player.backend.mpvSmoothingState(smoothing, svp, gpu, live, encoded, applied, source, display)
+        val s = com.ambient.tv.ui.player.backend.MpvSmoothingState
+        assertEquals(s.OFF, state(smoothing = false))
+        // Either/or: SVP selected wins over everything else.
+        assertEquals(s.SVP_SELECTED, state(svp = true, applied = true))
+        assertEquals(s.NO_GPU, state(gpu = false))
+        assertEquals(s.LIVE, state(live = true))
+        assertEquals(s.PASSTHROUGH, state(encoded = true))
+        assertEquals(s.RUNNING, state(applied = true))
+        assertEquals(s.STARTING, state(source = null))
+        assertEquals(s.RATES_MATCH, state(source = 60.0))
+    }
+
+    @Test
+    fun fpsLabelsDropWholeNumberDecimals() {
+        assertEquals("60", smoothingFps(60.0))
+        assertEquals("24", smoothingFps(23.999))
+        assertTrue(smoothingFps(23.976).startsWith("23") && smoothingFps(23.976).endsWith("98"))
+    }
 }

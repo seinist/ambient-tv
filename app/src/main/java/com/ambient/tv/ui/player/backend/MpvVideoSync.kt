@@ -43,6 +43,28 @@ internal fun mpvSmoothingWanted(
 ): Boolean = smoothing && gpuOutput && !encodedAudio && !liveStream &&
     if (svpSelected) svpNeeded && svpFullRate && !svpInterpolating else sourceBelowDisplay
 
+/** What picture smoothing does right now (panel status). */
+enum class MpvSmoothingState { OFF, SVP_SELECTED, NO_GPU, LIVE, PASSTHROUGH, STARTING, RATES_MATCH, RUNNING }
+
+/**
+ * Smoothing and SVP are either/or: with SVP selected, smoothing stays off. Otherwise it runs
+ * ([applied]) or names what holds it: no GPU output, live TV, bitstream audio, rates not known
+ * yet, or a source that already matches the display.
+ */
+internal fun mpvSmoothingState(
+    smoothing: Boolean, svpSelected: Boolean, gpuOutput: Boolean, liveStream: Boolean,
+    encodedAudio: Boolean, applied: Boolean, source: Double?, display: Double?,
+): MpvSmoothingState = when {
+    !smoothing -> MpvSmoothingState.OFF
+    svpSelected -> MpvSmoothingState.SVP_SELECTED
+    !gpuOutput -> MpvSmoothingState.NO_GPU
+    liveStream -> MpvSmoothingState.LIVE
+    encodedAudio -> MpvSmoothingState.PASSTHROUGH
+    applied -> MpvSmoothingState.RUNNING
+    source == null || display == null || source <= 0.0 -> MpvSmoothingState.STARTING
+    else -> MpvSmoothingState.RATES_MATCH
+}
+
 /** With SVP: time without SVP interpolation before mpv's smoothing steps in (ms). */
 internal const val MPV_BLEND_SETTLE_MS = 2_000L
 

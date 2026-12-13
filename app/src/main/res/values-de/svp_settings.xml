@@ -107,7 +107,7 @@
     <string name="svp_parallel_replaced_hint">Ruht, solange die Bewegungssuche auf der GPU an ist.</string>
     <string name="mpv_smoothing">Glättung</string>
     <string name="mpv_smoothing_method">Verfahren</string>
-    <string name="mpv_smoothing_on_hint">Blendet benachbarte Bilder passend zur Bildwiederholrate über: leichter als SVP und ohne Artefakte, aber weichere Bewegung. Mit SVP springt sie nur ein, solange SVP nicht rechnet und SVP auf die volle Displayfrequenz zielt. Nicht mit Bitstream-Ton (Passthrough) oder Live-TV.</string>
+    <string name="mpv_smoothing_on_hint">Blendet benachbarte Bilder passend zur Bildwiederholrate über: leichter als SVP und ohne Artefakte, aber weichere Bewegung. Entweder Glättung oder SVP: ein Verfahren schaltet SVP aus, SVP einschalten schaltet die Glättung aus. Nicht mit Bitstream-Ton (Passthrough) oder Live-TV.</string>
     <string name="mpv_smoothing_off_hint">Die Originalbilder laufen unverändert.</string>
     <string name="mpv_smoothing_oversample">Smoothmotion</string>
     <string name="mpv_smoothing_mitchell">Weich</string>
@@ -141,4 +141,13 @@
     <string name="svp_frame_mode_resident">Zwischenbilder auch auf der GPU</string>
     <string name="svp_frame_mode_resident_switch_hint">Experimentell. Die Wahl bei „Zwischenbilder“ bestimmt auch den GPU-Weg ohne Kopieren. Überblenden bei Szenenwechseln bleibt bei „Kopie (Standard)“. Aus läuft dieser Weg genau wie bisher.</string>
     <string name="svp_frame_mode_resident_switch_off_hint">Zwischenbilder: mit der Bildübergabe „Kopie (Standard)“ oder hier über SVP › Experimentell › „Zwischenbilder auch auf der GPU“.</string>
+    <string name="smoothing_state_running">Läuft</string>
+    <string name="smoothing_state_running_rates">Läuft · %1$s → %2$s fps</string>
+    <string name="smoothing_state_svp">Aus, solange SVP gewählt ist</string>
+    <string name="smoothing_state_no_gpu">Braucht GPU-Ausgabe (OpenGL oder Vulkan)</string>
+    <string name="smoothing_state_live">Nicht bei Live-TV</string>
+    <string name="smoothing_state_passthrough">Nicht mit Bitstream-Ton (Passthrough)</string>
+    <string name="smoothing_state_rates_match">Nicht nötig: Quelle und Bildschirm haben dieselbe Rate</string>
+    <string name="smoothing_state_starting">Wartet auf Quell- und Bildschirmrate</string>
+    <string name="smoothing_svp_exclusive_hint">SVP ist an. Glättung und SVP laufen nicht gleichzeitig: ein Verfahren hier schaltet SVP aus.</string>
 </resources>

@@ -428,7 +428,10 @@ private fun MpvVideoGroups(
         }
     }
     if (section == "svp" || section == "svp_advanced" || section == "svp_experimental") {
-        val changeSvp: (String, com.ambient.tv.data.local.SvpOptions) -> Unit = { mode, svp -> change(options.copy(svpMode = mode, svp = svp)) }
+        // SVP and smoothing are either/or: switching SVP on switches smoothing off.
+        val changeSvp: (String, com.ambient.tv.data.local.SvpOptions) -> Unit = { mode, svp ->
+            change(options.copy(svpMode = mode, svp = svp, smoothing = options.smoothing && mode == "off"))
+        }
         if (section == "svp" && controller.supportsGpuFilters) SparsamOverrideNotice(forSvp = true)
         if (section != "svp_advanced") SvpMainPage(options.svpMode, options.svp, changeSvp,
             svpUiUnavailable(controller.supportsGpuFilters, LocalPerformanceProfile.current.allowSvpInterpolation),
@@ -653,6 +656,12 @@ private fun MpvSmoothingRow(controller: MpvPlaybackController) {
         if (controller.saveImageDefaults) preferences.mpvImageOptions = controller.imageOptions
     }
     val key = if (!o.smoothing) "off" else o.smoothingFilter
+    // Live status first, so it is visible at a glance whether smoothing runs.
+    if (o.smoothing) {
+        val state = controller.smoothingState
+        ImageStatus(if (state == com.ambient.tv.ui.player.backend.MpvSmoothingState.RUNNING) com.ambient.tv.ui.common.StatusTone.OK
+            else com.ambient.tv.ui.common.StatusTone.INFO, smoothingStatusText(state, controller.smoothingRates))
+    } else if (o.svpMode != "off") ImageHint(stringResource(R.string.smoothing_svp_exclusive_hint))
     val filters = buildList {
         add("off" to stringResource(R.string.player_off))
         add("oversample" to stringResource(R.string.mpv_smoothing_oversample))
@@ -670,8 +679,10 @@ private fun MpvSmoothingRow(controller: MpvPlaybackController) {
         "catmull_rom" -> R.string.mpv_smoothing_catmull_rom_hint
         else -> R.string.mpv_smoothing_on_hint
     })) {
+        // Either/or with SVP: choosing a smoothing method switches SVP off.
         change(controller.imageOptions.copy(smoothing = it != "off",
-            smoothingFilter = if (it == "off") o.smoothingFilter else it))
+            smoothingFilter = if (it == "off") o.smoothingFilter else it,
+            svpMode = if (it != "off") "off" else controller.imageOptions.svpMode))
     }
     if (!o.smoothing) return
     // Target rate, as with SVP: display rate, at most 60 fps, or twice the source rate.
@@ -697,11 +708,35 @@ private fun MpvSmoothingRow(controller: MpvPlaybackController) {
 @Composable
 private fun SmoothingPanelEntry(controller: MpvPlaybackController, onOpen: () -> Unit) {
     val o = controller.imageOptions.normalized()
-    val value = if (!o.smoothing) stringResource(R.string.player_off) else
-        stringResource(mpvSmoothingFilterLabel(o.smoothingFilter)) + " · " + stringResource(mpvSmoothingTargetLabel(o.smoothingTarget))
+    val state = controller.smoothingState
+    val value = when {
+        !o.smoothing -> stringResource(R.string.player_off)
+        else -> stringResource(mpvSmoothingFilterLabel(o.smoothingFilter)) + " · " + smoothingStatusText(state, controller.smoothingRates)
+    }
     com.ambient.tv.ui.common.PlayerPanelEntry(icon = androidx.compose.material.icons.Icons.Filled.BlurLinear,
         title = stringResource(R.string.mpv_smoothing), value = value, onClick = onOpen)
 }
+
+/** Live status of picture smoothing: running with its rates, or what holds it. */
+@Composable
+internal fun smoothingStatusText(state: com.ambient.tv.ui.player.backend.MpvSmoothingState, rates: Pair<Double, Double>?): String =
+    when (state) {
+        com.ambient.tv.ui.player.backend.MpvSmoothingState.RUNNING -> rates?.let {
+            stringResource(R.string.smoothing_state_running_rates, smoothingFps(it.first), smoothingFps(it.second))
+        } ?: stringResource(R.string.smoothing_state_running)
+        com.ambient.tv.ui.player.backend.MpvSmoothingState.SVP_SELECTED -> stringResource(R.string.smoothing_state_svp)
+        com.ambient.tv.ui.player.backend.MpvSmoothingState.NO_GPU -> stringResource(R.string.smoothing_state_no_gpu)
+        com.ambient.tv.ui.player.backend.MpvSmoothingState.LIVE -> stringResource(R.string.smoothing_state_live)
+        com.ambient.tv.ui.player.backend.MpvSmoothingState.PASSTHROUGH -> stringResource(R.string.smoothing_state_passthrough)
+        com.ambient.tv.ui.player.backend.MpvSmoothingState.RATES_MATCH -> stringResource(R.string.smoothing_state_rates_match)
+        com.ambient.tv.ui.player.backend.MpvSmoothingState.STARTING,
+        com.ambient.tv.ui.player.backend.MpvSmoothingState.OFF -> stringResource(R.string.smoothing_state_starting)
+    }
+
+/** 23.976 → "23,98", 60.0 → "60" (locale decimal separator). */
+internal fun smoothingFps(fps: Double): String =
+    if (kotlin.math.abs(fps - kotlin.math.round(fps)) < 0.005) kotlin.math.round(fps).toInt().toString()
+    else java.text.DecimalFormat("0.##").format(fps)
 
 internal fun mpvSmoothingFilterLabel(filter: String): Int = when (filter) {
     "mitchell" -> R.string.mpv_smoothing_mitchell
