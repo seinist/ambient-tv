@@ -645,8 +645,14 @@ internal class MpvPlaybackEngine(
     private var hdrSceneBaseFilter: String? = null
     var imageOptions by mutableStateOf(initialImageOptions.normalized())
         private set
-    /** Only an SVP that runs (or can still run for this file) keeps display-mode matching off. */
+    /**
+     * Only an SVP that runs (or can still run for this file) keeps display-mode matching off, and
+     * mpv's own smoothing with the "display rate" target: it blends to the display's rate.
+     */
     override val usesFrameInterpolation: Boolean
+        get() = gpuQualityMode && (mpvSmoothingKeepsDisplayRate(imageOptions.normalized(), liveStream, audioOnly) || svpInterpolationIntended)
+    /** SVP part of [usesFrameInterpolation] alone (the video-sync decision must not see mpv's smoothing). */
+    private val svpInterpolationIntended: Boolean
         get() = gpuQualityMode && mpvSvpInterpolationIntended(
             modeOn = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)).svpMode != "off",
             overloaded = svpOverloaded,
@@ -656,6 +662,10 @@ internal class MpvPlaybackEngine(
             runtimeReason = svpRuntimeReason,
             waitingForDisplayRate = svpWaitingForDisplayRate,
         )
+    /** mpv smoothing's "twice the source rate" target asks the display for 2× the content rate. */
+    override val displayRateMultiplier: Float
+        get() = if (gpuQualityMode && !usesFrameInterpolation &&
+            mpvSmoothingDisplayRateMultiplier(imageOptions.normalized(), liveStream, audioOnly) == 2f) 2f else 1f
     var saveImageDefaults by mutableStateOf(false)
     var imageOptionWarnings by mutableStateOf<List<String>>(emptyList())
         private set
@@ -955,7 +965,7 @@ internal class MpvPlaybackEngine(
         encodedAudio = audioSession.outputPlan().encoded,
         // A seamless start settles the sync mode before SVP is attached, not while it starts.
         svpActive = "plex-svp" in activeCpuImageFilters ||
-            (svpSeamless(imageOptions.svp) > 0 && usesFrameInterpolation),
+            (svpSeamless(imageOptions.svp) > 0 && svpInterpolationIntended),
         liveStream = liveStream,
         blend = mpvBlendApplied,
     )
@@ -977,7 +987,9 @@ internal class MpvPlaybackEngine(
         val size = sourceDimensions()
         val display = displayFps() ?: svpDisplayFps(context)
         val source = pipelineFps()
-        val sourceBelowDisplay = source != null && display != null && source > 0.0 && source < display - 0.5
+        // "Also at nearly equal rates" blends 23.976 on 24 Hz too (mpv interpolation-threshold=-1).
+        val margin = if (imageOptions.normalized().smoothingAlways) 0.001 else 0.5
+        val sourceBelowDisplay = source != null && display != null && source > 0.0 && source < display - margin
         val needed = withSvp && svpDecision(source, display, effective.svp, size?.first, size?.second) is SvpDecision.Run
         val target = svpOutputFps(display, effective.svp)
         val fullRate = display != null && target != null && target >= display - 0.5
@@ -994,6 +1006,7 @@ internal class MpvPlaybackEngine(
     private fun setMpvBlend(on: Boolean) {
         mpvBlendApplied = on
         if (on) trySetProperty("tscale", imageOptions.normalized().smoothingFilter)
+        if (on) trySetProperty("interpolation-threshold", mpvSmoothingThreshold(imageOptions.normalized()))
         trySetProperty("interpolation", if (on) "yes" else "no")
         currentVideoSync().let { if (getPropertyString("video-sync") != it) trySetProperty("video-sync", it) }
         Timber.i("%s MPV smoothing %s (%s)", HDR_AUDIT_TAG, if (on) "on" else "off",
@@ -1946,6 +1959,7 @@ internal class MpvPlaybackEngine(
         property("dither-depth", o.ditherDepth, "auto")
         // mpv's own smoothing stays as its watch last decided (see ensureMpvBlendWatch).
         if (mpvBlendApplied) property("tscale", imageOptions.normalized().smoothingFilter)
+        if (mpvBlendApplied) property("interpolation-threshold", mpvSmoothingThreshold(imageOptions.normalized()))
         property("interpolation", if (mpvBlendApplied) "yes" else "no")
         property("video-sync", currentVideoSync())
         ensureMpvBlendWatch()

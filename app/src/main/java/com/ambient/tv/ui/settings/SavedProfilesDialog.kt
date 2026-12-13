@@ -77,7 +77,7 @@ internal fun savedProfileEntries(
             ),
             savedAt = 0L,
         )
-    }.sortedBy { it.label.substringBefore(' ').toIntOrNull() ?: Int.MAX_VALUE }
+    }.sortedBy { VideoResolutionClass.normalizeKey(it.key.removePrefix("live:"))?.removePrefix("width:")?.toIntOrNull() ?: Int.MAX_VALUE }
     val titleEntries = titles.map { (key, value) ->
         val channel = key.startsWith("live-channel:")
         settingsEntry(if (channel) SavedProfileCategory.TVHEADEND else SavedProfileCategory.TITLE, SavedProfileStore.TITLE,
@@ -122,6 +122,8 @@ internal fun SavedProfilesDialog(
     entries: List<SavedProfileEntry>,
     onDelete: (SavedProfileEntry) -> Unit,
     onEditLive: () -> Unit,
+    /** Opens the width editor at a width ("width:1920"), live ("live:width:1920") or the first width (null). */
+    onEditWidth: (String?) -> Unit,
     onEditDefaults: () -> Unit,
     onForgetRememberTarget: (SavedProfileEntry) -> Unit,
     onDismiss: () -> Unit,
@@ -138,6 +140,7 @@ internal fun SavedProfilesDialog(
         widthFraction = 0.72f,
         maxWidth = 920.dp,
     ) {
+        SettingsNavigationRow(title = stringResource(R.string.width_profiles_title), onClick = { onEditWidth(null) })
         SettingsNavigationRow(title = stringResource(R.string.live_profiles_title), onClick = onEditLive)
         if (category == null) {
             Text(stringResource(R.string.settings_playback_overview_empty), style = MaterialTheme.typography.bodySmall)
@@ -168,6 +171,8 @@ internal fun SavedProfilesDialog(
                         TvActionButton(text = stringResource(R.string.saved_profiles_stop_remembering), onClick = { onForgetRememberTarget(entry) })
                     if (entry.store == SavedProfileStore.GLOBAL)
                         TvActionButton(text = stringResource(R.string.saved_profiles_edit), onClick = onEditDefaults)
+                    if (entry.store == SavedProfileStore.RESOLUTION)
+                        TvActionButton(text = stringResource(R.string.saved_profiles_edit), onClick = { onEditWidth(entry.key) })
                     val confirming = confirmKey == entry.key
                     TvActionButton(
                         text = stringResource(when {
@@ -199,7 +204,7 @@ private fun entryTitle(entry: SavedProfileEntry): String = when {
     entry.store == SavedProfileStore.GLOBAL -> stringResource(R.string.saved_profiles_default_title)
     entry.store == SavedProfileStore.RESOLUTION && entry.category == SavedProfileCategory.TVHEADEND ->
         stringResource(R.string.saved_profiles_live_width, entry.label)
-    entry.store == SavedProfileStore.RESOLUTION -> entry.label
+    entry.store == SavedProfileStore.RESOLUTION -> stringResource(R.string.playback_profile_section_width, entry.label)
     entry.category == SavedProfileCategory.TVHEADEND -> if (entry.label == entry.key.substringAfterLast(':'))
         stringResource(R.string.saved_profiles_channel, entry.label) else entry.label
     else -> listOfNotNull(entry.source?.replaceFirstChar { it.uppercase() }, entry.label).joinToString(" · ")

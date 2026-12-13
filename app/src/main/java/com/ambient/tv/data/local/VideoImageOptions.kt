@@ -273,6 +273,18 @@ data class MpvImageOptions(
      * (softer transitions, more GPU work, slightly blurrier motion).
      */
     val smoothingFilter: String = "oversample",
+    /**
+     * Rate the display runs at while [smoothing] is on, since mpv blends to the display's rate:
+     * "display" keeps the current display rate (60 Hz on a 60 Hz UI, like SVP); "double" asks the
+     * display for twice the source rate (24 → 48 Hz) where it offers it. Rate matching to the source
+     * itself would leave nothing to blend.
+     */
+    val smoothingTarget: String = "display",
+    /**
+     * Blend also when source and display rate nearly match (23.976 on 24 Hz): mpv's
+     * `interpolation-threshold=-1` instead of its default 1 %, which plays such a source unchanged.
+     */
+    val smoothingAlways: Boolean = false,
 ) {
     fun normalized(): MpvImageOptions {
         val safeScaler = scaler.takeIf { it in VideoImageCatalog.mpvScalers } ?: "lanczos"
@@ -292,7 +304,8 @@ data class MpvImageOptions(
             // The former SVP fallback option becomes the separate smoothing mode.
             svp = svp.normalized().copy(blend = false),
             smoothing = smoothing || svp.blend,
-            smoothingFilter = smoothingFilter.takeIf { it in setOf("oversample", "mitchell") } ?: "oversample",
+            smoothingFilter = smoothingFilter.takeIf { it in MPV_SMOOTHING_FILTERS } ?: "oversample",
+            smoothingTarget = smoothingTarget.takeIf { it in setOf("display", "double") } ?: "display",
             svpMode = normalizeSvpMode(svpMode),
             filmGrain = filmGrain.takeIf { it in VideoImageCatalog.strengths } ?: "off",
             colorMatrix = colorMatrix.takeIf { it in VideoImageCatalog.colorMatrix } ?: "auto",
@@ -405,3 +418,6 @@ data class Media3ImageOptions(
         denoise = denoise.takeIf { it in VideoImageCatalog.strengths } ?: "off",
     )
 }
+
+/** mpv `tscale` filters offered for picture smoothing (lightest first). */
+internal val MPV_SMOOTHING_FILTERS = listOf("oversample", "linear", "mitchell", "catmull_rom")

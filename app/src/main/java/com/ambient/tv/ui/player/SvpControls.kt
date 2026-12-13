@@ -3,6 +3,7 @@ package com.ambient.tv.ui.player
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -233,9 +234,25 @@ internal fun SvpMainPage(
     /** VLC: "SVP priority" concerns its CPU extras, for as long as SVP is switched on. */
     vlcPriority: Boolean = false,
     onOpenAdvanced: () -> Unit,
+    /** Show the experimental level ([SvpExperimentalRows]) instead of the main page. */
+    experimentalPage: Boolean = false,
+    onOpenExperimental: () -> Unit = {},
 ) {
     if (unavailable == SvpInactiveReason.ENGINE) {
         ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, svpReasonText(unavailable, options))
+        return
+    }
+    val experimental = SvpExperimentalFeatures(
+        hdrTwoPass = options.normalized().withFrameTransport(frameTransport, autoResident).hardwareResident,
+        seamless = seamlessAvailable, seamlessWarm = seamlessWarmAvailable,
+        gpuMotion = gpuMotionAvailable, parallel = parallelAvailable, codecVectors = codecVectorsAvailable,
+    )
+    if (experimentalPage) {
+        val o = options.normalized()
+        ImageHint(stringResource(R.string.svp_experimental_hint))
+        // Their effect needs a running SVP: with SVP off they wait here unchanged.
+        if (mode == "off") ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.svp_experimental_off))
+        else SvpExperimentalRows(mode, o, change, experimental)
         return
     }
     if (unavailable == SvpInactiveReason.PERFORMANCE_MODE) ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.image_svp_locked))
@@ -269,25 +286,6 @@ internal fun SvpMainPage(
         transportHint?.let { ImageHint(it) }
     }
     if (mode != "off") {
-        if (resident) {
-            ImageChoice(R.string.svp_hdr_two_pass, if (o.hdrTwoPass) "on" else "off", listOf(
-                "off" to stringResource(R.string.player_off),
-                "on" to stringResource(R.string.svp_hdr_two_pass_on),
-            ), if (o.hdrTwoPass) stringResource(R.string.svp_hdr_two_pass_hint) else null) { change(mode, o.copy(hdrTwoPass = it == "on")) }
-        }
-        if (seamlessAvailable) {
-            SvpChoice(R.string.svp_seamless, o.seamless, listOf(
-                0 to stringResource(R.string.player_off),
-                1 to stringResource(R.string.svp_seamless_on),
-                2 to stringResource(R.string.svp_seamless_buffered),
-            ) + if (seamlessWarmAvailable) listOf(3 to stringResource(R.string.svp_seamless_warm)) else emptyList(),
-            stringResource(when (o.seamless) {
-                1 -> R.string.svp_seamless_on_hint
-                2 -> R.string.svp_seamless_buffered_hint
-                3 -> if (seamlessWarmAvailable) R.string.svp_seamless_warm_hint else R.string.svp_seamless_buffered_hint
-                else -> R.string.svp_seamless_off_hint
-            })) { change(mode, o.copy(seamless = it)) }
-        }
         if (priorityAvailable) {
             ImageChoice(R.string.svp_priority, if (o.priority) "on" else "off", listOf(
                 "off" to stringResource(R.string.player_off),
@@ -298,39 +296,6 @@ internal fun SvpMainPage(
                 else -> R.string.svp_priority_on_hint
             })) {
                 change(mode, o.copy(priority = it == "on"))
-            }
-        }
-        val gpuMotion = gpuMotionAvailable && o.gpuMotion
-        if (gpuMotionAvailable) {
-            ImageChoice(R.string.svp_gpu_motion, if (o.gpuMotion) "on" else "off", listOf(
-                "off" to stringResource(R.string.player_off),
-                "on" to stringResource(R.string.svp_gpu_motion_on),
-            ), stringResource(if (o.gpuMotion) R.string.svp_gpu_motion_on_hint else R.string.svp_gpu_motion_off_hint)) {
-                change(mode, o.copy(gpuMotion = it == "on"))
-            }
-        }
-        if (parallelAvailable) {
-            ImageChoice(R.string.svp_parallel, if (o.parallel) "on" else "off", listOf(
-                "off" to stringResource(R.string.player_off),
-                "on" to stringResource(R.string.svp_parallel_on),
-            ), stringResource(when {
-                o.parallel && gpuMotion -> R.string.svp_parallel_replaced_hint
-                o.parallel -> R.string.svp_parallel_on_hint
-                else -> R.string.svp_parallel_off_hint
-            })) {
-                change(mode, o.copy(parallel = it == "on"))
-            }
-        }
-        if (codecVectorsAvailable) {
-            ImageChoice(R.string.svp_codec_vectors, if (o.codecVectors) "on" else "off", listOf(
-                "off" to stringResource(R.string.player_off),
-                "on" to stringResource(R.string.svp_codec_vectors_on),
-            ), stringResource(when {
-                o.codecVectors && gpuMotion -> R.string.svp_parallel_replaced_hint
-                o.codecVectors -> R.string.svp_codec_vectors_on_hint
-                else -> R.string.svp_codec_vectors_off_hint
-            })) {
-                change(mode, o.copy(codecVectors = it == "on"))
             }
         }
         SvpChoice(R.string.svp_target, o.rateDivisor, listOf(
@@ -360,6 +325,14 @@ internal fun SvpMainPage(
             value = stringResource(if (o.isCustom) R.string.svp_mode_custom else R.string.svp_preset_value),
             onClick = onOpenAdvanced,
         )
+        if (experimental.any) PlayerPanelEntry(
+            icon = Icons.Filled.Science,
+            title = stringResource(R.string.svp_experimental_title),
+            value = svpExperimentalActiveCount(o, experimental).let { count ->
+                if (count == 0) stringResource(R.string.player_off) else stringResource(R.string.svp_experimental_active, count)
+            },
+            onClick = onOpenExperimental,
+        )
         // A button, not a selector; it stays in place so TV focus remains on it after resetting.
         PlayerPanelAction(Icons.Filled.RestartAlt, stringResource(R.string.svp_reset), onClick = { change(mode, SvpOptions(profileId = o.profileId)) })
         SvpProfileActions(mode, o, base, profiles, linked, modified, change) { profileRevision++ }
@@ -367,6 +340,88 @@ internal fun SvpMainPage(
     if (state != null && mode != "off") {
         ImageStatus(if (svpStatusWarning(mode, live, unavailable)) com.ambient.tv.ui.common.StatusTone.WARNING
             else com.ambient.tv.ui.common.StatusTone.INFO, "SVP: " + svpSummary(mode, o, live, unavailable))
+    }
+}
+
+/** Which experimental SVP engine options the active player offers. */
+internal data class SvpExperimentalFeatures(
+    /** HDR in two passes: only with hardware-resident frames. */
+    val hdrTwoPass: Boolean = false,
+    val seamless: Boolean = false,
+    val seamlessWarm: Boolean = false,
+    val gpuMotion: Boolean = false,
+    val parallel: Boolean = false,
+    val codecVectors: Boolean = false,
+) {
+    val any: Boolean get() = hdrTwoPass || seamless || gpuMotion || parallel || codecVectors
+}
+
+/** How many offered experimental options are switched on (summary of the entry row). */
+internal fun svpExperimentalActiveCount(options: SvpOptions, available: SvpExperimentalFeatures): Int {
+    val o = options.normalized()
+    return listOf(
+        available.hdrTwoPass && o.hdrTwoPass,
+        available.seamless && o.seamless != 0,
+        available.gpuMotion && o.gpuMotion,
+        available.parallel && o.parallel,
+        available.codecVectors && o.codecVectors,
+    ).count { it }
+}
+
+/** New SVP engine options, on their own level below SVP: off unless chosen here. */
+@Composable
+private fun SvpExperimentalRows(mode: String, o: SvpOptions, change: (String, SvpOptions) -> Unit, available: SvpExperimentalFeatures) {
+    if (available.hdrTwoPass) {
+        ImageChoice(R.string.svp_hdr_two_pass, if (o.hdrTwoPass) "on" else "off", listOf(
+            "off" to stringResource(R.string.player_off),
+            "on" to stringResource(R.string.svp_hdr_two_pass_on),
+        ), if (o.hdrTwoPass) stringResource(R.string.svp_hdr_two_pass_hint) else null) { change(mode, o.copy(hdrTwoPass = it == "on")) }
+    }
+    if (available.seamless) {
+        SvpChoice(R.string.svp_seamless, o.seamless, listOf(
+            0 to stringResource(R.string.player_off),
+            1 to stringResource(R.string.svp_seamless_on),
+            2 to stringResource(R.string.svp_seamless_buffered),
+        ) + if (available.seamlessWarm) listOf(3 to stringResource(R.string.svp_seamless_warm)) else emptyList(),
+        stringResource(when (o.seamless) {
+            1 -> R.string.svp_seamless_on_hint
+            2 -> R.string.svp_seamless_buffered_hint
+            3 -> if (available.seamlessWarm) R.string.svp_seamless_warm_hint else R.string.svp_seamless_buffered_hint
+            else -> R.string.svp_seamless_off_hint
+        })) { change(mode, o.copy(seamless = it)) }
+    }
+    val gpuMotion = available.gpuMotion && o.gpuMotion
+    if (available.gpuMotion) {
+        ImageChoice(R.string.svp_gpu_motion, if (o.gpuMotion) "on" else "off", listOf(
+            "off" to stringResource(R.string.player_off),
+            "on" to stringResource(R.string.svp_gpu_motion_on),
+        ), stringResource(if (o.gpuMotion) R.string.svp_gpu_motion_on_hint else R.string.svp_gpu_motion_off_hint)) {
+            change(mode, o.copy(gpuMotion = it == "on"))
+        }
+    }
+    if (available.parallel) {
+        ImageChoice(R.string.svp_parallel, if (o.parallel) "on" else "off", listOf(
+            "off" to stringResource(R.string.player_off),
+            "on" to stringResource(R.string.svp_parallel_on),
+        ), stringResource(when {
+            o.parallel && gpuMotion -> R.string.svp_parallel_replaced_hint
+            o.parallel -> R.string.svp_parallel_on_hint
+            else -> R.string.svp_parallel_off_hint
+        })) {
+            change(mode, o.copy(parallel = it == "on"))
+        }
+    }
+    if (available.codecVectors) {
+        ImageChoice(R.string.svp_codec_vectors, if (o.codecVectors) "on" else "off", listOf(
+            "off" to stringResource(R.string.player_off),
+            "on" to stringResource(R.string.svp_codec_vectors_on),
+        ), stringResource(when {
+            o.codecVectors && gpuMotion -> R.string.svp_parallel_replaced_hint
+            o.codecVectors -> R.string.svp_codec_vectors_on_hint
+            else -> R.string.svp_codec_vectors_off_hint
+        })) {
+            change(mode, o.copy(codecVectors = it == "on"))
+        }
     }
 }
 

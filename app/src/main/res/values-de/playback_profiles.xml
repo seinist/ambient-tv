@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="playback_profile_actions">Gespeicherte Einstellungen</string>
-    <string name="playback_profile_saved_resolution">Ton- und Bildeinstellungen für diese Videobreite gespeichert</string>
+    <string name="playback_profile_saved_resolution">Ton- und Bildeinstellungen für alle Videos dieser Auflösung gespeichert</string>
     <string name="playback_profile_loaded">Gespeicherte Ton- und Bildeinstellungen geladen</string>
     <string name="playback_profile_failed">Einstellungen konnten nicht angewendet oder gespeichert werden</string>
     <string name="playback_profile_unavailable">Verfügbar, sobald die Wiedergabe bereit ist</string>
     <string name="playback_profile_title_unavailable">Gilt nur für diese Wiedergabe.</string>
-    <string name="playback_profile_resolution_unavailable">Auflösungsprofil nicht verfügbar: Videobreite unbekannt oder Trailer</string>
+    <string name="playback_profile_resolution_unavailable">Nicht verfügbar: Auflösung unbekannt oder Trailer</string>
     <string name="playback_profile_saved_all">Ton- und Bildeinstellungen für alle Videos gespeichert</string>
     <string name="playback_profile_summary">Ton, Bild und Player</string>
     <string name="playback_profile_includes">Ton, Bild und Filter werden für dieses Video gemerkt.</string>
@@ -20,9 +20,9 @@
     <string name="playback_scope_switched">Änderungen merken für: %1$s. %2$s</string>
     <string name="playback_scope_switched_broad">Die Änderungen dieser Wiedergabe gelten jetzt auch dafür.</string>
     <string name="playback_scope_switched_title">Neue Änderungen gelten nur noch für dieses Video.</string>
-    <string name="playback_profile_section_width">Breite %1$s</string>
-    <string name="playback_profile_section_live_width">Live-TV · Breite %1$s</string>
-    <string name="playback_profile_section_width_unknown">Breite</string>
+    <string name="playback_profile_section_width">Alle %1$s-Videos</string>
+    <string name="playback_profile_section_live_width">Live-TV in %1$s</string>
+    <string name="playback_profile_section_width_unknown">Alle Videos dieser Auflösung</string>
     <string name="playback_profile_save">Speichern</string>
     <string name="playback_profile_load">Laden</string>
     <string name="playback_profile_reset">Zurücksetzen</string>

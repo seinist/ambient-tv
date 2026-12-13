@@ -504,6 +504,8 @@ fun rememberDisplayModeRequest(
     val hdrSnapshot by BackgroundPlaybackSession.snapshot.collectAsState()
     val requiredHdrType = if (hdrSnapshot.active) playbackHdrType() else null
     val interpolation = BackgroundPlaybackSession.activeHandle()?.usesFrameInterpolation == true
+    // mpv smoothing's "twice the source rate" target: the display is matched to 2× the content rate.
+    val rateMultiplier = BackgroundPlaybackSession.activeHandle()?.displayRateMultiplier?.takeIf { it in 1f..4f } ?: 1f
     activity?.let {
         val prefs = videoImagePreferences(it)
         DisplayRefreshRateMatcher.highRateDoubling = prefs.allowHighRefreshDoubling
@@ -515,7 +517,7 @@ fun rememberDisplayModeRequest(
         .also { PlaybackDisplayModeRevision.tick }
     val availableModes = rememberAvailableDisplayModes(activity)
     var content by remember(activity, playbackKey) { mutableStateOf<DisplayContentFormat?>(null) }
-    var switchedAtStart by remember(activity, playbackKey, adjustmentKey, preferredModeKey, whitelist, allowDoubleRate, allowThreeTwoPulldown, interpolation, rendererScaling, availableModes, requiredHdrType) { mutableStateOf(false) }
+    var switchedAtStart by remember(activity, playbackKey, adjustmentKey, preferredModeKey, whitelist, allowDoubleRate, allowThreeTwoPulldown, interpolation, rateMultiplier, rendererScaling, availableModes, requiredHdrType) { mutableStateOf(false) }
     val latestPolicy by rememberUpdatedState(adjustmentKey)
     val latestPreferred by rememberUpdatedState(preferredModeKey)
     // The next item of a running hand-off takes over the desktop mode the previous player kept.
@@ -614,7 +616,7 @@ fun rememberDisplayModeRequest(
             }
         }
     }
-    LaunchedEffect(activity, playbackKey, adjustmentKey, preferredModeKey, whitelist, allowDoubleRate, allowThreeTwoPulldown, interpolation, rendererScaling, content, sessionFixedModeKey, metadataRoute, availableModes, requiredHdrType) {
+    LaunchedEffect(activity, playbackKey, adjustmentKey, preferredModeKey, whitelist, allowDoubleRate, allowThreeTwoPulldown, interpolation, rateMultiplier, rendererScaling, content, sessionFixedModeKey, metadataRoute, availableModes, requiredHdrType) {
         // Re-read by route so a key change cannot apply the previous title's panel lock.
         val fixed = metadataRoute?.let(PlaybackDisplayModeRevision::sessionFixedFor)
         if (fixed != null) {
@@ -632,7 +634,7 @@ fun rememberDisplayModeRequest(
                 return@LaunchedEffect
             }
             val selected = DisplayRefreshRateMatcher.contentFrameRateMode(
-                activity, format.fps, format.width, format.height,
+                activity, format.fps * rateMultiplier, format.width, format.height,
                 fixed, origin.claim.modeKey, whitelist, allowDoubleRate, allowThreeTwoPulldown,
                 preserveRefreshRate = interpolation,
                 preserveOutputResolution = rendererScaling,
@@ -666,7 +668,7 @@ fun rememberDisplayModeRequest(
             if (followUpItem) {
                 val current = DisplayRefreshRateMatcher.currentMode(activity)
                 val selected = DisplayRefreshRateMatcher.contentFrameRateMode(
-                    activity, format.fps, format.width, format.height,
+                    activity, format.fps * rateMultiplier, format.width, format.height,
                     preferredModeKey, origin.claim.modeKey, whitelist, allowDoubleRate, allowThreeTwoPulldown,
                     preserveRefreshRate = interpolation,
                     preserveOutputResolution = rendererScaling,
@@ -675,7 +677,7 @@ fun rememberDisplayModeRequest(
                 if (current != null && selected != null && format.hasRate &&
                     (whitelist.isEmpty() || current.key in whitelist) &&
                     hdrCompatibleDisplayModes(listOf(current), requiredHdrType).isNotEmpty() &&
-                    handoffKeepsCurrentMode(current, selected, format.fps, allowDoubleRate, DisplayRefreshRateMatcher.highRateDoubling)) {
+                    handoffKeepsCurrentMode(current, selected, format.fps * rateMultiplier, allowDoubleRate, DisplayRefreshRateMatcher.highRateDoubling)) {
                     Timber.i("DisplayHandoff keeps %s for %s fps (target %s)", current.key, format.fps, selected.key)
                     switchedAtStart = true
                     DisplayPlaybackStartup.releaseIfWaiting(BackgroundPlaybackSession.activeHandle())
@@ -686,7 +688,7 @@ fun rememberDisplayModeRequest(
             // Never clear the mode or pause/recreate the decoder to force a physical switch.
             repeat(2) { attempt ->
                 val selected = DisplayRefreshRateMatcher.contentFrameRateMode(
-                    activity, format.fps, format.width, format.height,
+                    activity, format.fps * rateMultiplier, format.width, format.height,
                     preferredModeKey, origin.claim.modeKey, whitelist, allowDoubleRate, allowThreeTwoPulldown,
                     preserveRefreshRate = interpolation,
                     preserveOutputResolution = rendererScaling,

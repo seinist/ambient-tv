@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="playback_profile_actions">Saved settings</string>
-    <string name="playback_profile_saved_resolution">Audio and video settings saved for this video width</string>
+    <string name="playback_profile_saved_resolution">Sound and picture settings saved for all videos of this resolution</string>
     <string name="playback_profile_loaded">Saved audio and video settings loaded</string>
     <string name="playback_profile_failed">Settings could not be applied or saved</string>
     <string name="playback_profile_unavailable">Available once playback is ready</string>
     <string name="playback_profile_title_unavailable">Applies only to this playback.</string>
-    <string name="playback_profile_resolution_unavailable">Resolution profile unavailable: unknown video width or trailer</string>
+    <string name="playback_profile_resolution_unavailable">Not available: resolution unknown or trailer</string>
     <string name="playback_profile_saved_all">Audio and video settings saved for all videos</string>
     <string name="playback_profile_summary">Audio, video and player</string>
     <string name="playback_profile_includes">Sound, picture and filters are remembered for this video.</string>
@@ -20,9 +20,9 @@
     <string name="playback_scope_switched">Remember changes for: %1$s. %2$s</string>
     <string name="playback_scope_switched_broad">Changes made during this session now apply to that selection as well.</string>
     <string name="playback_scope_switched_title">New changes apply only to this video.</string>
-    <string name="playback_profile_section_width">Width %1$s</string>
-    <string name="playback_profile_section_live_width">Live TV · width %1$s</string>
-    <string name="playback_profile_section_width_unknown">Width</string>
+    <string name="playback_profile_section_width">All %1$s videos</string>
+    <string name="playback_profile_section_live_width">Live TV in %1$s</string>
+    <string name="playback_profile_section_width_unknown">All videos of this resolution</string>
     <string name="playback_profile_save">Save</string>
     <string name="playback_profile_load">Load</string>
     <string name="playback_profile_reset">Reset</string>

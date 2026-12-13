@@ -45,3 +45,15 @@ internal fun mpvSmoothingWanted(
 
 /** With SVP: time without SVP interpolation before mpv's smoothing steps in (ms). */
 internal const val MPV_BLEND_SETTLE_MS = 2_000L
+
+/** mpv's smoothing blends to the display rate, so with the "display" target the display keeps its rate. */
+internal fun mpvSmoothingKeepsDisplayRate(o: com.ambient.tv.data.local.MpvImageOptions, liveStream: Boolean, audioOnly: Boolean): Boolean =
+    o.smoothing && o.smoothingTarget == "display" && !liveStream && !audioOnly
+
+/** Display rate per content frame that mpv's smoothing asks for: 2 with the "double" target, else 1. */
+internal fun mpvSmoothingDisplayRateMultiplier(o: com.ambient.tv.data.local.MpvImageOptions, liveStream: Boolean, audioOnly: Boolean): Float =
+    if (o.smoothing && o.smoothingTarget == "double" && !liveStream && !audioOnly) 2f else 1f
+
+/** `interpolation-threshold`: mpv's default 1 % leaves nearly matching rates alone; -1 always blends. */
+internal fun mpvSmoothingThreshold(o: com.ambient.tv.data.local.MpvImageOptions): String =
+    if (o.smoothingAlways) "-1" else "0.01"

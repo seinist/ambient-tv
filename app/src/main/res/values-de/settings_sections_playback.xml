@@ -7,7 +7,7 @@
     <string name="settings_playback_scope_defaults">Globale Vorgaben</string>
     <string name="settings_playback_scope_current">Aktuelle Wiedergabe</string>
     <string name="settings_playback_scope_remember">Änderungen merken für: %1$s</string>
-    <string name="settings_playback_scope_live_width">Gilt für Live-TV mit der ausgewählten Quellbreite.</string>
+    <string name="settings_playback_scope_live_width">Gilt für Live-TV in der ausgewählten Auflösung.</string>
     <string name="settings_playback_section_controls">Bedienung</string>
     <string name="settings_playback_section_streaming">Streaming &amp; Puffer</string>
     <string name="settings_playback_section_renderer">Renderer &amp; Ausgabe</string>

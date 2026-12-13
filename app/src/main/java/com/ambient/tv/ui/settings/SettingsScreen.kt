@@ -180,6 +180,7 @@ fun SettingsScreen(
     var showDiagnosticViewer by remember { mutableStateOf(false) }
     val openSettingsPage = LocalOpenSettingsPage.current
     var savedProfiles by remember { mutableStateOf<List<SavedProfileEntry>?>(null) }
+    var widthProfiles by remember { mutableStateOf<Pair<PlaybackOverviewSnapshot, String?>?>(null) }
     var liveProfiles by remember { mutableStateOf<PlaybackOverviewSnapshot?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -254,11 +255,11 @@ fun SettingsScreen(
         )
     }
     val diagnosticShareUrl by viewModel.diagnosticShareUrl.collectAsState()
-    diagnosticShareUrl?.let { url ->
+    diagnosticShareUrl?.let { share ->
         com.ambient.tv.ui.common.QrCodeDialog(
-            title = stringResource(R.string.diagnostics_share_title),
-            hint = stringResource(R.string.diagnostics_share_hint),
-            payload = url,
+            title = stringResource(if (share.crash) R.string.diagnostics_crash_share_title else R.string.diagnostics_share_title),
+            hint = stringResource(if (share.crash) R.string.diagnostics_crash_share_hint else R.string.diagnostics_share_hint),
+            payload = share.url,
             onDismiss = viewModel::stopDiagnosticShare,
         ) {
             TvActionButton(stringResource(R.string.diagnostics_share_stop), viewModel::stopDiagnosticShare)
@@ -1792,6 +1793,11 @@ fun SettingsScreen(
                                                 }
                                             },
                                         )
+                                        // TV: no share target or reachable folder; offer it on the home network instead.
+                                        TvActionButton(
+                                            text = stringResource(R.string.diagnostics_share_network),
+                                            onClick = viewModel::shareCrashReportOnNetwork,
+                                        )
                                     }
                                 }
                             }
@@ -1854,6 +1860,7 @@ fun SettingsScreen(
                 val launched = runCatching { diagnosticExportLauncher.launch(viewModel.diagnosticZipName()) }.isSuccess
                 if (!launched) viewModel.exportDiagnosticLog(null)
             },
+            onShareNetwork = viewModel::shareDiagnosticLogOnNetwork,
             onDismiss = { showDiagnosticViewer = false },
         )
     }
@@ -1864,13 +1871,25 @@ fun SettingsScreen(
         SavedProfilesDialog(entries, onDelete = { entry ->
             viewModel.deleteSavedProfile(entry)
             savedProfiles = viewModel.savedProfileEntries()
-        }, onEditLive = { liveProfiles = viewModel.savedPlaybackOverview() }, onEditDefaults = {
+        }, onEditLive = { liveProfiles = viewModel.savedPlaybackOverview() }, onEditWidth = { key ->
+            widthProfiles = viewModel.savedPlaybackOverview() to key
+        }, onEditDefaults = {
             savedProfiles = null
             openSettingsPage(SettingsCategory.PLAYBACK, "player-playback-defaults")
         }, onForgetRememberTarget = { entry ->
             viewModel.forgetRememberTarget(entry)
             savedProfiles = viewModel.savedProfileEntries()
         }, onDismiss = { savedProfiles = null })
+    }
+    widthProfiles?.let { (snapshot, key) ->
+        val live = key?.startsWith("live:") == true
+        WidthProfileDialog(snapshot, live = live,
+            startResolution = key?.removePrefix("live:") ?: snapshot.profiles.keys.firstOrNull { it.startsWith("width:") } ?: "width:1920",
+            save = if (live) viewModel::saveLiveResolutionProfile else viewModel::saveResolutionProfile,
+            onDismiss = {
+                widthProfiles = null
+                if (savedProfiles != null) savedProfiles = viewModel.savedProfileEntries()
+            })
     }
     liveProfiles?.let { snapshot ->
         LiveTvProfileDialog(snapshot, save = viewModel::saveLiveResolutionProfile, onDismiss = {

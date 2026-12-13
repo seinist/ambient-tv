@@ -95,8 +95,8 @@ enum class UnifiedPlayerPanel {
     NONE, SETTINGS, CONFIGURATION, RENDERER, VIDEO,
     /** One area of the video panel (Player, Scaling, Filters, ...), opened from its row. */
     VIDEO_SECTION,
-    /** SVP motion smoothing below Motion, and its advanced level. */
-    VIDEO_SVP, VIDEO_SVP_ADVANCED,
+    /** SVP motion smoothing below Motion, its advanced level and its experimental options. */
+    VIDEO_SVP, VIDEO_SVP_ADVANCED, VIDEO_SVP_EXPERIMENTAL,
     AUDIO, AUDIO_SECTION, AUDIO_CODECS, SUBTITLES,
     /** Channel services, timeshift and recording controls of live TV. */
     LIVE_TV,
@@ -121,7 +121,8 @@ enum class UnifiedPlayerPanel {
     val isVisualizer: Boolean get() = this == VISUALIZER || this == VISUALIZER_SETTINGS
 
     /** The video list or one of its areas: the action bar's video button stays selected. */
-    val isVideo: Boolean get() = this == VIDEO || this == VIDEO_SECTION || this == VIDEO_SVP || this == VIDEO_SVP_ADVANCED
+    val isVideo: Boolean get() = this == VIDEO || this == VIDEO_SECTION || this == VIDEO_SVP || this == VIDEO_SVP_ADVANCED ||
+        this == VIDEO_SVP_EXPERIMENTAL
 }
 
 /**
@@ -689,7 +690,7 @@ fun UnifiedPlayerSidePanel(
     val levelFresh = remember { navigation?.levelFresh != false }
     val requestInitialFocus = remember {
         levelFresh && navigation?.restoreKey == null &&
-            (navigation?.panel !in setOf(UnifiedPlayerPanel.VIDEO, UnifiedPlayerPanel.VIDEO_SECTION, UnifiedPlayerPanel.VIDEO_SVP, UnifiedPlayerPanel.VIDEO_SVP_ADVANCED, UnifiedPlayerPanel.RENDERER) ||
+            (navigation?.panel !in setOf(UnifiedPlayerPanel.VIDEO, UnifiedPlayerPanel.VIDEO_SECTION, UnifiedPlayerPanel.VIDEO_SVP, UnifiedPlayerPanel.VIDEO_SVP_ADVANCED, UnifiedPlayerPanel.VIDEO_SVP_EXPERIMENTAL, UnifiedPlayerPanel.RENDERER) ||
                 navigation?.videoState?.focusedSelector == null) &&
             (navigation?.panel?.isAudio != true || navigation.audioState.focusedSelector == null)
     }
