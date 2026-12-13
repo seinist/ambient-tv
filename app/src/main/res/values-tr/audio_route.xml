@@ -16,7 +16,7 @@
     <string name="audio_route_bitstream_off">Bitstream kapalı</string>
     <string name="audio_route_forced">(%1$s zorlandı)</string>
     <string name="audio_route_output">Çıkış yolu ve planı</string>
-    <string name="audio_route_stereo_mix_hint">PCM çıkış planı çok kanallı sesi stereo ile sınırlar.</string>
+    <string name="audio_route_stereo_mix_hint">Ses burada iki kanala (stereo) karıştırılır.</string>
     <string name="notice_audio_eac3_conversion">Medya sunucusu seçilen ses parçasını E-AC3 5.1 biçimine dönüştürür. Video yeniden kodlanmaz.</string>
     <string name="audio_route_output_plan">Çıkış planı</string>
     <string name="audio_route_bitstream_unconfirmed">Planlandı (doğrulanmadı)</string>

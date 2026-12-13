@@ -16,7 +16,7 @@
     <string name="audio_route_bitstream_off">تمرير Bitstream متوقف</string>
     <string name="audio_route_forced">(%1$s إجباري)</string>
     <string name="audio_route_output">مسار الإخراج وخطته</string>
-    <string name="audio_route_stereo_mix_hint">تحد خطة إخراج PCM الصوت متعدد القنوات إلى الاستريو.</string>
+    <string name="audio_route_stereo_mix_hint">هنا يُدمج الصوت في قناتين (ستيريو).</string>
     <string name="notice_audio_eac3_conversion">يحوّل خادم الوسائط مسار الصوت المحدد إلى E-AC3 5.1. لا يُعاد ترميز الفيديو.</string>
     <string name="audio_route_output_plan">خطة الإخراج</string>
     <string name="audio_route_bitstream_unconfirmed">مخطط له (غير مؤكد)</string>

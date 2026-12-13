@@ -16,7 +16,7 @@
     <string name="audio_route_bitstream_off">ビットストリーム無効</string>
     <string name="audio_route_forced">（%1$s を強制）</string>
     <string name="audio_route_output">出力経路と計画</string>
-    <string name="audio_route_stereo_mix_hint">PCM 出力計画はマルチチャンネル音声をステレオに制限します。</string>
+    <string name="audio_route_stereo_mix_hint">ここでは音声を 2 チャンネル（ステレオ）にまとめます。</string>
     <string name="notice_audio_eac3_conversion">メディアサーバーが選択した音声トラックを E-AC3 5.1 に変換します。動画は再エンコードされません。</string>
     <string name="audio_route_output_plan">出力計画</string>
     <string name="audio_route_bitstream_unconfirmed">予定（未確認）</string>

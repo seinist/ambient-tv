@@ -1366,7 +1366,7 @@
     <string name="subtitle_sync_failed">Не удалось автоматически синхронизировать субтитры</string>
     <string name="subtitle_sync_running">Синхронизация…</string>
     <string name="svp_transport">Транспорт кадров</string>
-    <string name="svp_transport_hint">Для поддерживаемого оборудования Vulkan, до 1080p (4K при двухпроходном HDR10+). Поддерживает SDR и подходящие 10-битные видео HDR10/HLG, с MPV также HDR10+ и Dolby Vision. Неподходящие видео сохраняют исходные кадры.</string>
+    <string name="svp_transport_hint">Кадры для SVP остаются в графическом блоке — так быстрее. Работает с обычными и большинством HDR-видео, до 1080p, а для HDR10+ с предварительным анализом — до 4K. Неподходящие видео воспроизводятся без промежуточных кадров.</string>
     <string name="svp_transport_resident">В памяти оборудования (Zero-Copy, экспериментально)</string>
     <string name="svp_transport_standard">Стандартный (Copy-back)</string>
     <string name="telegram_account">Учётная запись Monogram</string>

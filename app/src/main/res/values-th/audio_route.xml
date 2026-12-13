@@ -16,7 +16,7 @@
     <string name="audio_route_bitstream_off">ปิด Bitstream</string>
     <string name="audio_route_forced">(%1$s แบบบังคับ)</string>
     <string name="audio_route_output">เส้นทางและแผนเอาต์พุต</string>
-    <string name="audio_route_stereo_mix_hint">แผนเอาต์พุต PCM จำกัดเสียงหลายช่องสัญญาณให้เป็นสเตอริโอ</string>
+    <string name="audio_route_stereo_mix_hint">ที่นี่เสียงจะถูกผสมเป็นสองช่อง (สเตอริโอ)</string>
     <string name="notice_audio_eac3_conversion">เซิร์ฟเวอร์สื่อแปลงแทร็กเสียงที่เลือกเป็น E-AC3 5.1 โดยไม่เข้ารหัสวิดีโอใหม่</string>
     <string name="audio_route_output_plan">แผนเอาต์พุต</string>
     <string name="audio_route_bitstream_unconfirmed">วางแผนไว้ (ยังไม่ยืนยัน)</string>

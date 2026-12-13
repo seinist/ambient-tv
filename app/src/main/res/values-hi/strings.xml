@@ -1714,7 +1714,7 @@
     <string name="subtitle_sync_failed">सबटाइटल अपने आप सिंक नहीं किया जा सका</string>
     <string name="subtitle_sync_running">सिंक हो रहा है…</string>
     <string name="svp_transport">फ़्रेम ट्रांसपोर्ट</string>
-    <string name="svp_transport_hint">समर्थित Vulkan हार्डवेयर के लिए, 1080p तक (HDR10+ टू-पास के साथ 4K)। SDR और उपयुक्त 10-बिट HDR10/HLG वीडियो का समर्थन करता है; MPV के साथ HDR10+ और Dolby Vision भी। अनुपयुक्त वीडियो अपने मूल फ़्रेम बनाए रखते हैं।</string>
+    <string name="svp_transport_hint">SVP के लिए तस्वीरें ग्राफ़िक्स यूनिट में ही रहती हैं, जो तेज़ है। सामान्य और ज़्यादातर HDR वीडियो के साथ 1080p तक, और पहले से विश्लेषण के साथ HDR10+ में 4K तक काम करता है। जो वीडियो फ़िट नहीं होते वे बिना बीच की तस्वीरों के चलते हैं।</string>
     <string name="svp_transport_resident">हार्डवेयर में ही (ज़ीरो-कॉपी, प्रायोगिक)</string>
     <string name="svp_transport_standard">मानक (कॉपी-बैक)</string>
     <string name="telegram_account">Monogram खाता</string>

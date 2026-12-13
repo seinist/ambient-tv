@@ -16,7 +16,7 @@
     <string name="audio_route_bitstream_off">Bitstream отключён</string>
     <string name="audio_route_forced">(%1$s принудительно)</string>
     <string name="audio_route_output">Маршрут и план вывода</string>
-    <string name="audio_route_stereo_mix_hint">План вывода PCM ограничивает многоканальный звук стереоформатом.</string>
+    <string name="audio_route_stereo_mix_hint">Здесь звук сводится в два канала (стерео).</string>
     <string name="notice_audio_eac3_conversion">Медиасервер преобразует выбранную звуковую дорожку в E-AC3 5.1. Видео не перекодируется.</string>
     <string name="audio_route_output_plan">План вывода</string>
     <string name="audio_route_bitstream_unconfirmed">Запланировано (не подтверждено)</string>

@@ -1784,7 +1784,7 @@
     <string name="subtitle_sync_failed">Altyazı otomatik olarak senkronize edilemedi</string>
     <string name="subtitle_sync_running">Senkronize ediliyor…</string>
     <string name="svp_transport">Kare aktarımı</string>
-    <string name="svp_transport_hint">Desteklenen Vulkan donanımı için, 1080p’ye kadar (HDR10+ çift geçişle 4K). SDR ve uygun 10 bit HDR10/HLG videoları destekler; MPV ile HDR10+ ve Dolby Vision da desteklenir. Uygun olmayan videolar özgün karelerini korur.</string>
+    <string name="svp_transport_hint">Kareler SVP için grafik biriminde kalır; bu daha hızlıdır. Normal ve çoğu HDR videoyla 1080p’ye kadar, ön analizli HDR10+ ile 4K’ya kadar çalışır. Uymayan videolar ara karesiz oynatılır.</string>
     <string name="svp_transport_resident">Donanımda kalıcı (Zero-Copy, deneysel)</string>
     <string name="svp_transport_standard">Standart (Copy-back)</string>
     <string name="telegram_account">Monogram hesabı</string>

@@ -1714,7 +1714,7 @@
     <string name="subtitle_sync_failed">자막을 자동으로 동기화할 수 없습니다</string>
     <string name="subtitle_sync_running">동기화하는 중…</string>
     <string name="svp_transport">프레임 전송</string>
-    <string name="svp_transport_hint">지원되는 Vulkan 하드웨어에서 최대 1080p까지 가능합니다(HDR10+ 2단계 처리 시 4K). SDR 및 적합한 10비트 HDR10/HLG 동영상을 지원하며, MPV에서는 HDR10+와 Dolby Vision도 지원합니다. 적합하지 않은 동영상은 원래 프레임을 유지합니다.</string>
+    <string name="svp_transport_hint">SVP를 위해 화면을 그래픽 장치에 그대로 두므로 더 빠릅니다. 일반 동영상과 대부분의 HDR 동영상에서 1080p까지, 사전 분석을 거친 HDR10+는 4K까지 동작합니다. 맞지 않는 동영상은 중간 화면 없이 재생됩니다.</string>
     <string name="svp_transport_resident">하드웨어 상주(Zero-Copy, 실험적)</string>
     <string name="svp_transport_standard">표준(Copy-back)</string>
     <string name="telegram_account">Monogram 계정</string>

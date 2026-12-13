@@ -139,8 +139,8 @@
     <string name="svp_scene_cut_blend">Cross-fade</string>
     <string name="svp_frame_mode_resident_hint">In-between pictures and scene cuts can be set with frame handoff \"Copy (standard)\".</string>
     <string name="svp_frame_mode_resident">In-between pictures on the GPU too</string>
-    <string name="svp_frame_mode_resident_switch_hint">Experimental. The \"In-between pictures\" setting then also applies to the fast path where pictures stay in the graphics unit. Cross-fading at cuts remains available only with \"Copy (default)\".</string>
-    <string name="svp_frame_mode_resident_switch_off_hint">In-between pictures can be set with \"Copy (default)\" or via SVP › Experimental › \"In-between pictures on the GPU too\".</string>
+    <string name="svp_frame_mode_resident_switch_hint">Experimental. The \"In-between pictures\" setting then also applies to the fast path where pictures stay in the graphics unit. Cross-fading at cuts remains available only with \"Copy (standard)\".</string>
+    <string name="svp_frame_mode_resident_switch_off_hint">In-between pictures can be set with \"Copy (standard)\" or via SVP › Experimental › \"In-between pictures on the GPU too\".</string>
     <string name="smoothing_state_running">Running</string>
     <string name="smoothing_state_running_rates">Running · %1$s → %2$s fps</string>
     <string name="smoothing_state_svp">Off while SVP is selected</string>

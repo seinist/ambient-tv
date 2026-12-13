@@ -1854,7 +1854,7 @@
     <string name="subtitle_sync_failed">تعذرت مزامنة الترجمة تلقائيًا</string>
     <string name="subtitle_sync_running">جارٍ المزامنة…</string>
     <string name="svp_transport">نقل الإطارات</string>
-    <string name="svp_transport_hint">لعتاد Vulkan المدعوم، حتى 1080p (و4K مع HDR10+ بمرورين). يدعم مقاطع SDR ومقاطع HDR10/HLG المناسبة بعمق 10 بت؛ ومع MPV أيضًا HDR10+ وDolby Vision. تحتفظ المقاطع غير المناسبة بإطاراتها الأصلية.</string>
+    <string name="svp_transport_hint">تبقى الصور في وحدة الرسوميات من أجل SVP، وهذا أسرع. يعمل مع الفيديوهات العادية ومعظم فيديوهات HDR حتى 1080p، وحتى 4K لـ HDR10+ مع تحليل مسبق. تُشغَّل الفيديوهات غير المناسبة دون صور بينية.</string>
     <string name="svp_transport_resident">مقيم في العتاد (بلا نسخ، تجريبي)</string>
     <string name="svp_transport_standard">قياسي (نسخ عكسي)</string>
     <string name="telegram_account">حساب Monogram</string>

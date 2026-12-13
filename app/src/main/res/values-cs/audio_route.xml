@@ -16,7 +16,7 @@
     <string name="audio_route_bitstream_off">Bitstream vypnut</string>
     <string name="audio_route_forced">(%1$s vynuceno)</string>
     <string name="audio_route_output">Trasa a plán výstupu</string>
-    <string name="audio_route_stereo_mix_hint">Plán výstupu PCM omezuje vícekanálový zvuk na stereo.</string>
+    <string name="audio_route_stereo_mix_hint">Zde se zvuk smíchá do dvou kanálů (stereo).</string>
     <string name="notice_audio_eac3_conversion">Multimediální server převede vybranou zvukovou stopu na E-AC3 5.1. Video se znovu nekóduje.</string>
     <string name="audio_route_output_plan">Plán výstupu</string>
     <string name="audio_route_bitstream_unconfirmed">Plánováno (nepotvrzeno)</string>

@@ -1784,7 +1784,7 @@
     <string name="subtitle_sync_failed">無法自動同步字幕</string>
     <string name="subtitle_sync_running">正在同步…</string>
     <string name="svp_transport">影格傳輸</string>
-    <string name="svp_transport_hint">適用於受支援的 Vulkan 硬體，最高 1080p（HDR10+ 雙重處理時最高 4K）。支援 SDR 和合適的 10 位元 HDR10/HLG 影片；使用 MPV 時也支援 HDR10+ 和 Dolby Vision。不合適的影片會保留原始影格。</string>
+    <string name="svp_transport_hint">畫面為 SVP 留在圖形單元中，速度更快。適用於一般影片和大多數 HDR 影片，最高 1080p；搭配預先分析的 HDR10+ 最高 4K。不適合的影片不補幀播放。</string>
     <string name="svp_transport_resident">硬體駐留（Zero-Copy，實驗性）</string>
     <string name="svp_transport_standard">標準（Copy-back）</string>
     <string name="telegram_account">Monogram 帳號</string>
