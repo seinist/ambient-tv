@@ -16,7 +16,7 @@
     <string name="audio_route_bitstream_off">Bitstream uit</string>
     <string name="audio_route_forced">(%1$s geforceerd)</string>
     <string name="audio_route_output">Uitvoerroute en plan</string>
-    <string name="audio_route_stereo_mix_hint">Het PCM-uitvoerplan beperkt meerkanaalsaudio tot stereo.</string>
+    <string name="audio_route_stereo_mix_hint">Het geluid wordt hier naar twee kanalen (stereo) gemengd.</string>
     <string name="notice_audio_eac3_conversion">De mediaserver converteert het geselecteerde audiospoor naar E-AC3 5.1. De video wordt niet opnieuw gecodeerd.</string>
     <string name="audio_route_output_plan">Uitvoerplan</string>
     <string name="audio_route_bitstream_unconfirmed">Gepland (niet bevestigd)</string>

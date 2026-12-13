@@ -16,7 +16,7 @@
     <string name="audio_route_bitstream_off">बिटस्ट्रीम बंद</string>
     <string name="audio_route_forced">(%1$s अनिवार्य)</string>
     <string name="audio_route_output">आउटपुट रूट और योजना</string>
-    <string name="audio_route_stereo_mix_hint">PCM आउटपुट योजना मल्टीचैनल ऑडियो को स्टीरियो तक सीमित करती है।</string>
+    <string name="audio_route_stereo_mix_hint">यहाँ साउंड को दो चैनल (स्टीरियो) में मिलाया जाता है।</string>
     <string name="notice_audio_eac3_conversion">मीडिया सर्वर चुने गए ऑडियो ट्रैक को E-AC3 5.1 में बदलता है। वीडियो दोबारा एन्कोड नहीं होता।</string>
     <string name="audio_route_output_plan">आउटपुट योजना</string>
     <string name="audio_route_bitstream_unconfirmed">नियोजित (पुष्टि नहीं हुई)</string>

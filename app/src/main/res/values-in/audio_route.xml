@@ -16,7 +16,7 @@
     <string name="audio_route_bitstream_off">Bitstream nonaktif</string>
     <string name="audio_route_forced">(%1$s dipaksakan)</string>
     <string name="audio_route_output">Rute dan rencana keluaran</string>
-    <string name="audio_route_stereo_mix_hint">Rencana keluaran PCM membatasi audio multisaluran menjadi stereo.</string>
+    <string name="audio_route_stereo_mix_hint">Di sini suara digabung menjadi dua saluran (stereo).</string>
     <string name="notice_audio_eac3_conversion">Server media mengonversi trek audio yang dipilih ke E-AC3 5.1. Video tidak dikodekan ulang.</string>
     <string name="audio_route_output_plan">Rencana keluaran</string>
     <string name="audio_route_bitstream_unconfirmed">Direncanakan (belum dikonfirmasi)</string>

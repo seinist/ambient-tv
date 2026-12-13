@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.player
 
 import androidx.compose.runtime.*
+import com.ambient.tv.ui.common.describesSetting
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.ambient.tv.R
@@ -95,8 +96,7 @@ internal fun PlayerVideoOutputControls(backend: String) {
                 BackgroundPlaybackSession.setVideoSettings(metadata,
                     if (mpv) settings.withMpvOutput(next) else settings.copy(vlcOutput = next))
             }
-        },
-    )
+        }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_vulkan_mpv_output)))
     if (mpv) {
         val hardware = if (softwareDvAv1) false else ready?.hardwareVideoDecoder ?: RuntimeCodecSupport.hasHardwareVideoDecoder
         val disabledDecoders = disabledPlayerVideoDecoders(output, caps, nativeHdr) +
@@ -115,8 +115,7 @@ internal fun PlayerVideoOutputControls(backend: String) {
                 if (next !in disabledDecoders && !softwareDvAv1) {
                     BackgroundPlaybackSession.setVideoSettings(metadata, settings.copy(mpvDecoder = next))
                 }
-            },
-        )
+            }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_vulkan_decoder)))
     }
     // "Automatisch" without anything that needs the GPU also runs direct (planMpvAcceleration).
     val autoRunsDirect = mpv && !softwareDvAv1 && output == "auto" &&
@@ -145,8 +144,7 @@ internal fun PlayerVideoOutputControls(backend: String) {
                 curve = next
                 preferences.mpvSdrCurveKey = next
                 activeMpv?.let { it.updateImageOptions(it.imageOptions) }
-            },
-        )
+            }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_renderer_sdr_curve)))
     }
     ImageHint(stringResource(if (metadata.isLive) R.string.player_output_restart_live else R.string.player_output_restart))
     // An explicit GPU output under Sparsam still renders bilinear without shaders or SVP.

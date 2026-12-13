@@ -16,7 +16,7 @@
     <string name="audio_route_bitstream_off">Bitstream dezactivat</string>
     <string name="audio_route_forced">(%1$s forțat)</string>
     <string name="audio_route_output">Rută și plan de ieșire</string>
-    <string name="audio_route_stereo_mix_hint">Planul de ieșire PCM limitează sunetul multicanal la stereo.</string>
+    <string name="audio_route_stereo_mix_hint">Aici sunetul este mixat pe două canale (stereo).</string>
     <string name="notice_audio_eac3_conversion">Serverul multimedia convertește pista audio selectată în E-AC3 5.1. Videoclipul nu este recodificat.</string>
     <string name="audio_route_output_plan">Plan de ieșire</string>
     <string name="audio_route_bitstream_unconfirmed">Planificat (neconfirmat)</string>

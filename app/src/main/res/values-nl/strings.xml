@@ -1714,7 +1714,7 @@
     <string name="subtitle_sync_failed">Kan de ondertiteling niet automatisch synchroniseren</string>
     <string name="subtitle_sync_running">Synchroniseren…</string>
     <string name="svp_transport">Framedoorvoer</string>
-    <string name="svp_transport_hint">Voor ondersteunde Vulkan-hardware, tot 1080p (4K met HDR10+ in twee passes). Ondersteunt SDR en geschikte 10-bits HDR10-/HLG-video’s; met MPV ook HDR10+ en Dolby Vision. Ongeschikte video’s behouden hun oorspronkelijke frames.</string>
+    <string name="svp_transport_hint">De beelden blijven voor SVP in de grafische eenheid, wat sneller is. Werkt met gewone en de meeste HDR-video’s, tot 1080p, en tot 4K voor HDR10+ met voorafgaande analyse. Video’s die niet passen spelen zonder tussenbeelden af.</string>
     <string name="svp_transport_resident">In hardwaregeheugen (zero-copy, experimenteel)</string>
     <string name="svp_transport_standard">Standaard (terugkopiëren)</string>
     <string name="telegram_account">Monogram-account</string>

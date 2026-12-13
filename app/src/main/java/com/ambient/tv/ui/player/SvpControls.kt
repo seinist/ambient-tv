@@ -165,8 +165,9 @@ internal fun SvpEntryRow(summary: String, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun SvpChoice(label: Int, value: Int, values: List<Pair<Int, String>>, description: String? = null, set: (Int) -> Unit) {
-    ImageChoice(label, value.toString(), values.map { it.first.toString() to it.second }, description) { set(it.toInt()) }
+private fun SvpChoice(label: Int, value: Int, values: List<Pair<Int, String>>, description: String? = null,
+    about: String? = null, set: (Int) -> Unit) {
+    ImageChoice(label, value.toString(), values.map { it.first.toString() to it.second }, description, about = about) { set(it.toInt()) }
 }
 
 /**
@@ -317,21 +318,21 @@ internal fun SvpMainPage(
             5 -> stringResource(if (sourceTargetAvailable) R.string.svp_source_rate_hint else R.string.svp_source_rate_unavailable)
             else -> null
         }) { change(mode, o.copy(rateDivisor = it)) }
-        SvpChoice(R.string.svp_max_resolution, o.maxHeight, listOf(720 to "720p", 1080 to "1080p", 2160 to "4K")) {
+        SvpChoice(R.string.svp_max_resolution, o.maxHeight, listOf(720 to "720p", 1080 to "1080p", 2160 to "4K"), about = stringResource(R.string.about_svp_max_resolution)) {
             change(mode, o.copy(maxHeight = it))
         }
         ImageChoice(R.string.svp_sources, if (o.filmOnly) "film" else "all", listOf(
             "film" to stringResource(R.string.svp_sources_film),
             "all" to stringResource(R.string.svp_sources_all),
-        )) { change(mode, o.copy(filmOnly = it == "film")) }
+        ), about = stringResource(R.string.about_svp_sources)) { change(mode, o.copy(filmOnly = it == "film")) }
         SvpChoice(R.string.svp_artifacts, o.artifacts, listOf(
             0 to stringResource(R.string.player_off), 2 to stringResource(R.string.image_medium),
             3 to stringResource(R.string.image_strong),
-        )) { change(mode, o.copy(artifacts = it)) }
+        ), about = stringResource(R.string.about_svp_artifacts)) { change(mode, o.copy(artifacts = it)) }
         SvpChoice(R.string.svp_scene, o.scene, listOf(
             1 to stringResource(R.string.svp_sensitive), 2 to stringResource(R.string.svp_normal),
             3 to stringResource(R.string.svp_relaxed),
-        )) { change(mode, o.copy(scene = it)) }
+        ), about = stringResource(R.string.about_svp_scene)) { change(mode, o.copy(scene = it)) }
         if (frameModeAvailable) SvpFrameModeRows(mode, o, change, resident,
             residentTiming = frameModeResidentAvailable && o.frameModeResident,
             residentSwitch = frameModeResidentAvailable)
@@ -385,7 +386,7 @@ private fun SvpFrameModeRows(mode: String, o: SvpOptions, change: (String, SvpOp
     ImageChoice(R.string.svp_scene_cut, if (o.sceneBlend) "blend" else "repeat", listOf(
         "repeat" to stringResource(R.string.svp_scene_cut_repeat),
         "blend" to stringResource(R.string.svp_scene_cut_blend),
-    )) { change(mode, o.copy(sceneBlend = it == "blend")) }
+    ), about = stringResource(R.string.about_svp_scene_cut)) { change(mode, o.copy(sceneBlend = it == "blend")) }
 }
 
 /** Which experimental SVP engine options the active player offers. */
@@ -491,24 +492,24 @@ internal fun SvpAdvancedPage(mode: String, options: SvpOptions, change: (String,
     val automatic = stringResource(R.string.player_automatic)
     SvpChoice(R.string.svp_algorithm, o.algorithm, listOf(preset,
         13 to stringResource(R.string.svp_algo_pair), 21 to stringResource(R.string.svp_algo_cover),
-        23 to stringResource(R.string.svp_algo_neighbors))) { change(activeMode, o.copy(algorithm = it)) }
-    SvpChoice(R.string.svp_block, o.block, listOf(preset) + listOf(8, 16, 32).map { it to "$it×$it" }) {
+        23 to stringResource(R.string.svp_algo_neighbors)), about = stringResource(R.string.about_svp_algorithm)) { change(activeMode, o.copy(algorithm = it)) }
+    SvpChoice(R.string.svp_block, o.block, listOf(preset) + listOf(8, 16, 32).map { it to "$it×$it" }, about = stringResource(R.string.about_svp_block)) {
         change(activeMode, o.copy(block = it).normalized())
     }
     SvpChoice(R.string.svp_overlap, o.overlap, listOf(preset, 1 to "0 %", 2 to "12,5 %", 3 to "25 %", 4 to "50 %")
-        .filter { o.block != 8 || it.first != 2 }) { change(activeMode, o.copy(overlap = it)) }
-    SvpChoice(R.string.svp_pel, o.pel, listOf(preset, 1 to "1 px", 2 to "½ px", 4 to "¼ px")) { change(activeMode, o.copy(pel = it)) }
+        .filter { o.block != 8 || it.first != 2 }, about = stringResource(R.string.about_svp_overlap)) { change(activeMode, o.copy(overlap = it)) }
+    SvpChoice(R.string.svp_pel, o.pel, listOf(preset, 1 to "1 px", 2 to "½ px", 4 to "¼ px"), about = stringResource(R.string.about_svp_pel)) { change(activeMode, o.copy(pel = it)) }
     SvpChoice(R.string.svp_search, o.search, listOf(
         0 to stringResource(R.string.svp_search_standard), 1 to stringResource(R.string.image_light),
         2 to stringResource(R.string.image_medium), 3 to stringResource(R.string.image_strong),
-    )) { change(activeMode, o.copy(search = it)) }
+    ), about = stringResource(R.string.about_svp_search)) { change(activeMode, o.copy(search = it)) }
     SvpChoice(R.string.svp_processing_scale, o.processingScale, listOf(0 to automatic,
         1 to stringResource(R.string.svp_processing_scale_full), 2 to stringResource(R.string.svp_processing_scale_half)),
         stringResource(R.string.svp_processing_scale_hint)) {
         change(activeMode, o.copy(processingScale = it))
     }
-    SvpChoice(R.string.svp_backend, o.backend, listOf(0 to automatic, 1 to "CPU", 2 to "Vulkan")) { change(activeMode, o.copy(backend = it)) }
-    SvpChoice(R.string.svp_threads, o.threads, listOf(0 to automatic) + (1..8).map { it to it.toString() }) { change(activeMode, o.copy(threads = it)) }
+    SvpChoice(R.string.svp_backend, o.backend, listOf(0 to automatic, 1 to "CPU", 2 to "Vulkan"), about = stringResource(R.string.about_svp_backend)) { change(activeMode, o.copy(backend = it)) }
+    SvpChoice(R.string.svp_threads, o.threads, listOf(0 to automatic) + (1..8).map { it to it.toString() }, about = stringResource(R.string.about_svp_threads)) { change(activeMode, o.copy(threads = it)) }
     ImageHint(stringResource(R.string.svp_advanced_hint))
 }
 

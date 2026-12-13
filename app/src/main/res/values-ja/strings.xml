@@ -1854,7 +1854,7 @@
     <string name="subtitle_sync_failed">字幕を自動的に同期できませんでした</string>
     <string name="subtitle_sync_running">同期中…</string>
     <string name="svp_transport">フレーム転送</string>
-    <string name="svp_transport_hint">対応する Vulkan ハードウェアで、最大 1080p（HDR10+ の 2 パス処理では 4K）。SDR と、適合する 10 ビット HDR10/HLG 動画に対応します。MPV では HDR10+ と Dolby Vision にも対応します。適合しない動画は元のフレームのままです。</string>
+    <string name="svp_transport_hint">SVP 用に画像をグラフィック側に置いたままにするので高速です。通常の動画とほとんどの HDR 動画で 1080p まで、事前解析付きの HDR10+ では 4K まで使えます。合わない動画は中間画像なしで再生します。</string>
     <string name="svp_transport_resident">ハードウェア常駐（Zero-Copy、試験的）</string>
     <string name="svp_transport_standard">標準（Copy-back）</string>
     <string name="telegram_account">Monogram アカウント</string>

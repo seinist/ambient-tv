@@ -16,7 +16,7 @@
     <string name="audio_route_bitstream_off">Bitstream disattivato</string>
     <string name="audio_route_forced">(%1$s forzato)</string>
     <string name="audio_route_output">Percorso e piano di uscita</string>
-    <string name="audio_route_stereo_mix_hint">Il piano di uscita PCM limita l’audio multicanale allo stereo.</string>
+    <string name="audio_route_stereo_mix_hint">Qui il suono viene mixato su due canali (stereo).</string>
     <string name="notice_audio_eac3_conversion">Il server multimediale converte la traccia audio selezionata in E-AC3 5.1. Il video non viene ricodificato.</string>
     <string name="audio_route_output_plan">Piano di uscita</string>
     <string name="audio_route_bitstream_unconfirmed">Previsto (non confermato)</string>

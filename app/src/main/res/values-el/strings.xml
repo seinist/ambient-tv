@@ -2146,7 +2146,7 @@
     <string name="subtitle_sync_failed">Δεν ήταν δυνατός ο αυτόματος συγχρονισμός του υπότιτλου</string>
     <string name="subtitle_sync_running">Συγχρονισμός…</string>
     <string name="svp_transport">Μεταβίβαση καρέ</string>
-    <string name="svp_transport_hint">Για υποστηριζόμενο υλικό Vulkan, έως 1080p (4K με HDR10+ δύο περασμάτων). Υποστηρίζει SDR και κατάλληλα βίντεο HDR10/HLG 10-bit· με MPV και HDR10+ και Dolby Vision. Τα ακατάλληλα βίντεο κρατούν τα αρχικά καρέ.</string>
+    <string name="svp_transport_hint">Οι εικόνες μένουν στη μονάδα γραφικών για το SVP, που είναι ταχύτερο. Λειτουργεί με κανονικά και τα περισσότερα βίντεο HDR έως 1080p, και έως 4K για HDR10+ με προανάλυση. Τα βίντεο που δεν ταιριάζουν παίζουν χωρίς ενδιάμεσες εικόνες.</string>
     <string name="svp_transport_resident">Μόνιμο στο υλικό (zero-copy, πειραματικό)</string>
     <string name="svp_transport_standard">Αντιγραφή (τυπική)</string>
     <string name="telegram_account">Λογαριασμός Monogram</string>

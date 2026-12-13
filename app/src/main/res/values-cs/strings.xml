@@ -2147,7 +2147,7 @@
     <string name="subtitle_sync_failed">Titulky nelze automaticky synchronizovat</string>
     <string name="subtitle_sync_running">Synchronizace…</string>
     <string name="svp_transport">Předávání snímků</string>
-    <string name="svp_transport_hint">Pro podporovaný hardware Vulkan, do 1080p (4K s dvouprůchodovým HDR10+). Podporuje SDR a vhodná 10bitová videa HDR10/HLG; s MPV také HDR10+ a Dolby Vision. Nevhodná videa si ponechají původní snímky.</string>
+    <string name="svp_transport_hint">Snímky zůstávají pro SVP v grafické jednotce, což je rychlejší. Funguje s běžnými i většinou HDR videí do 1080p, u HDR10+ s předběžnou analýzou do 4K. Videa, která nevyhovují, se přehrají bez mezisnímků.</string>
     <string name="svp_transport_resident">Rezidentní v hardwaru (zero-copy, experimentální)</string>
     <string name="svp_transport_standard">Kopie (standardní)</string>
     <string name="telegram_account">Účet Monogram</string>

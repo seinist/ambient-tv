@@ -1784,7 +1784,7 @@
     <string name="subtitle_sync_failed">Impossible de synchroniser automatiquement les sous-titres</string>
     <string name="subtitle_sync_running">Synchronisation…</string>
     <string name="svp_transport">Transport des images</string>
-    <string name="svp_transport_hint">Pour le matériel Vulkan pris en charge, jusqu’en 1080p (4K avec HDR10+ en deux passes). Prend en charge le SDR et les vidéos HDR10/HLG 10 bits adaptées ; avec MPV, également HDR10+ et Dolby Vision. Les vidéos non adaptées conservent leurs images d’origine.</string>
+    <string name="svp_transport_hint">Les images restent dans l’unité graphique pour SVP, ce qui est plus rapide. Fonctionne avec les vidéos normales et la plupart des vidéos HDR, jusqu’en 1080p, et jusqu’en 4K pour le HDR10+ avec analyse préalable. Les vidéos qui ne conviennent pas sont lues sans images intermédiaires.</string>
     <string name="svp_transport_resident">Résident sur le matériel (Zero-Copy, expérimental)</string>
     <string name="svp_transport_standard">Standard (Copy-back)</string>
     <string name="telegram_account">Compte Monogram</string>
