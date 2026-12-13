@@ -90,6 +90,18 @@ class MpvSmoothingTargetTest {
         org.junit.Assert.assertEquals("sphinx", on.copy(smoothingFilter = "sphinx").normalized().smoothingFilter)
     }
 
+    @org.junit.Test fun vulkanDecoderPoolMakesRoomForSmoothing() {
+        // mpv's automatic value with interpolation on: radius 1 -> 10, radius 2 -> 14.
+        org.junit.Assert.assertEquals(10, mpvSmoothingExtraFrames("vulkan,mediacodec-copy", true, on))
+        org.junit.Assert.assertEquals(14, mpvSmoothingExtraFrames("vulkan", true, on.copy(smoothingFilter = "mitchell")))
+        org.junit.Assert.assertEquals(14, mpvSmoothingExtraFrames("vulkan", true, on.copy(smoothingFilter = "sphinx")))
+        // MediaCodec keeps no pool; OpenGL and smoothing off keep mpv's automatic value.
+        org.junit.Assert.assertNull(mpvSmoothingExtraFrames("mediacodec,mediacodec-copy", true, on))
+        org.junit.Assert.assertNull(mpvSmoothingExtraFrames("vulkan-copy,mediacodec-copy", true, on))
+        org.junit.Assert.assertNull(mpvSmoothingExtraFrames("vulkan", false, on))
+        org.junit.Assert.assertNull(mpvSmoothingExtraFrames("vulkan", true, on.copy(smoothing = false)))
+    }
+
     @org.junit.Test fun sphinxRunsNarrowedOthersKeepTheirBlur() {
         org.junit.Assert.assertEquals("0.65", mpvSmoothingBlur("sphinx"))
         // 0 = the filter's own default: switching away from Sphinx must not keep it narrowed.
