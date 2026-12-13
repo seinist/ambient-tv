@@ -111,4 +111,15 @@
     <string name="mpv_smoothing_oversample">Smoothmotion</string>
     <string name="mpv_smoothing_mitchell">Soft</string>
     <string name="mpv_smoothing_mitchell_hint">Like Smoothmotion, with mpv\'s Mitchell time filter: smoother transitions, a little more GPU work, slightly blurrier motion.</string>
+    <string name="mpv_smoothing_linear">Linear</string>
+    <string name="mpv_smoothing_linear_hint">Blends neighbouring pictures linearly: between Smoothmotion and Soft, slightly more GPU work.</string>
+    <string name="mpv_smoothing_catmull_rom">Sharp</string>
+    <string name="mpv_smoothing_catmull_rom_hint">mpv\'s Catmull-Rom time filter: crisper motion than Soft, can show slight ghosting, more GPU work.</string>
+    <string name="mpv_smoothing_target">Smoothing target</string>
+    <string name="mpv_smoothing_target_display">Display rate</string>
+    <string name="mpv_smoothing_target_double">Twice the source rate</string>
+    <string name="mpv_smoothing_target_display_hint">The display keeps its rate (e.g. 60 Hz) and mpv blends up to it. Without this, rate matching would set the display to the source rate and leave nothing to smooth.</string>
+    <string name="mpv_smoothing_target_double_hint">The display switches to twice the source rate (24 → 48 Hz) where it offers it, otherwise keeps its rate.</string>
+    <string name="mpv_smoothing_always">Also at nearly equal rates</string>
+    <string name="mpv_smoothing_always_hint">Blends even when source and display nearly match (23.976 fps on 24 Hz) and evens out the small offset. By default mpv leaves such sources unchanged.</string>
 </resources>

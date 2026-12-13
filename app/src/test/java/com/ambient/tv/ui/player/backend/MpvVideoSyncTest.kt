@@ -62,3 +62,35 @@ class MpvVideoSyncTest {
         ))
     }
 }
+
+class MpvSmoothingTargetTest {
+    private val on = com.ambient.tv.data.local.MpvImageOptions(smoothing = true)
+
+    @org.junit.Test fun displayTargetKeepsTheDisplayRate() {
+        org.junit.Assert.assertTrue(mpvSmoothingKeepsDisplayRate(on, liveStream = false, audioOnly = false))
+        org.junit.Assert.assertFalse(mpvSmoothingKeepsDisplayRate(on.copy(smoothing = false), false, false))
+        org.junit.Assert.assertFalse(mpvSmoothingKeepsDisplayRate(on, liveStream = true, audioOnly = false))
+        org.junit.Assert.assertEquals(1f, mpvSmoothingDisplayRateMultiplier(on, false, false))
+    }
+
+    @org.junit.Test fun doubleTargetAsksForTwiceTheSourceRate() {
+        val double = on.copy(smoothingTarget = "double")
+        org.junit.Assert.assertFalse(mpvSmoothingKeepsDisplayRate(double, false, false))
+        org.junit.Assert.assertEquals(2f, mpvSmoothingDisplayRateMultiplier(double, false, false))
+        org.junit.Assert.assertEquals(1f, mpvSmoothingDisplayRateMultiplier(double.copy(smoothing = false), false, false))
+    }
+
+    @org.junit.Test fun thresholdAndNormalization() {
+        org.junit.Assert.assertEquals("0.01", mpvSmoothingThreshold(on))
+        org.junit.Assert.assertEquals("-1", mpvSmoothingThreshold(on.copy(smoothingAlways = true)))
+        val odd = on.copy(smoothingFilter = "sphinx", smoothingTarget = "triple").normalized()
+        org.junit.Assert.assertEquals("oversample", odd.smoothingFilter)
+        org.junit.Assert.assertEquals("display", odd.smoothingTarget)
+        org.junit.Assert.assertEquals("catmull_rom", on.copy(smoothingFilter = "catmull_rom").normalized().smoothingFilter)
+    }
+
+    @org.junit.Test fun smoothingNeedsTheGpuOutput() {
+        org.junit.Assert.assertTrue(mpvNeedsGpuProcessing(com.ambient.tv.data.local.MpvImageOptions(scaler = "bilinear",
+            chromaScaler = "bilinear", downscaler = "bilinear", smoothing = true)))
+    }
+}

@@ -616,33 +616,52 @@ private fun VlcVideoGroups(
     if (section == "filters" && controller.imageProcessingFallback) ImageStatus(com.ambient.tv.ui.common.StatusTone.ERROR, stringResource(R.string.image_vlc_fallback))
 }
 
-/** "mpv picture smoothing" under Motion, beside SVP: off by default, saved like the image options. */
+/**
+ * "mpv picture smoothing" under Motion, beside SVP: off by default, saved like the image options.
+ * Target rate always; the further time filters and "also at nearly equal rates" at Expert level.
+ */
 @Composable
 private fun MpvSmoothingRow(controller: MpvPlaybackController) {
     val context = LocalContext.current
     val preferences = remember(context) { videoImagePreferences(context) }
+    val expert = com.ambient.tv.ui.common.rememberSettingsLevel().shows(com.ambient.tv.ui.common.SettingsLevel.EXPERT)
     val o = controller.imageOptions.normalized()
-    val key = if (!o.smoothing) "off" else o.smoothingFilter
-    ImageChoice(R.string.mpv_smoothing, key, listOf(
-        "off" to stringResource(R.string.player_off),
-        "oversample" to stringResource(R.string.mpv_smoothing_oversample),
-        "mitchell" to stringResource(R.string.mpv_smoothing_mitchell),
-    ), stringResource(when (key) {
-        "off" -> R.string.mpv_smoothing_off_hint
-        "mitchell" -> R.string.mpv_smoothing_mitchell_hint
-        else -> R.string.mpv_smoothing_on_hint
-    })) {
-        controller.updateImageOptions(controller.imageOptions.copy(smoothing = it != "off",
-            smoothingFilter = if (it == "off") o.smoothingFilter else it))
+    fun change(next: com.ambient.tv.data.local.MpvImageOptions) {
+        controller.updateImageOptions(next)
         if (controller.saveImageDefaults) preferences.mpvImageOptions = controller.imageOptions
     }
-}
-
-/** The active renderer and output can run SVP at all (direct MPV output and Media3 cannot). */
-internal fun svpOutputCapable(handle: Any?): Boolean = when (handle) {
-    is MpvPlaybackController -> handle.supportsGpuFilters
-    is VlcPlaybackController -> com.ambient.tv.BuildConfig.VLC_SVP
-    else -> false
+    val key = if (!o.smoothing) "off" else o.smoothingFilter
+    val filters = buildList {
+        add("off" to stringResource(R.string.player_off))
+        add("oversample" to stringResource(R.string.mpv_smoothing_oversample))
+        // Expert filters stay listed while chosen, so a saved value is never shown as something else.
+        if (expert || key == "linear") add("linear" to stringResource(R.string.mpv_smoothing_linear))
+        add("mitchell" to stringResource(R.string.mpv_smoothing_mitchell))
+        if (expert || key == "catmull_rom") add("catmull_rom" to stringResource(R.string.mpv_smoothing_catmull_rom))
+    }
+    ImageChoice(R.string.mpv_smoothing, key, filters, stringResource(when (key) {
+        "off" -> R.string.mpv_smoothing_off_hint
+        "mitchell" -> R.string.mpv_smoothing_mitchell_hint
+        "linear" -> R.string.mpv_smoothing_linear_hint
+        "catmull_rom" -> R.string.mpv_smoothing_catmull_rom_hint
+        else -> R.string.mpv_smoothing_on_hint
+    })) {
+        change(controller.imageOptions.copy(smoothing = it != "off",
+            smoothingFilter = if (it == "off") o.smoothingFilter else it))
+    }
+    if (!o.smoothing) return
+    ImageChoice(R.string.mpv_smoothing_target, o.smoothingTarget, listOf(
+        "display" to stringResource(R.string.mpv_smoothing_target_display),
+        "double" to stringResource(R.string.mpv_smoothing_target_double),
+    ), stringResource(if (o.smoothingTarget == "double") R.string.mpv_smoothing_target_double_hint
+        else R.string.mpv_smoothing_target_display_hint)) {
+        change(controller.imageOptions.copy(smoothingTarget = it))
+    }
+    if (expert || o.smoothingAlways) ImageChoice(R.string.mpv_smoothing_always, if (o.smoothingAlways) "on" else "off", listOf(
+        "off" to stringResource(R.string.player_off), "on" to stringResource(R.string.player_on),
+    ), stringResource(R.string.mpv_smoothing_always_hint)) {
+        change(controller.imageOptions.copy(smoothingAlways = it == "on"))
+    }
 }
 
 /** "SVP-Bewegungsglättung" row under Motion with the live summary of the current engine. */
