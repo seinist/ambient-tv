@@ -225,7 +225,7 @@ internal fun PlayerVideoSettingsGroups(
         }
         // Media3 and other engines: the SVP level only explains why it is not available.
         if (activeSection == "svp" && handle !is MpvPlaybackController && handle !is VlcPlaybackController) {
-            SvpMainPage("off", com.ambient.tv.data.local.SvpOptions(), { _, _ -> }, com.ambient.tv.ui.player.backend.SvpInactiveReason.ENGINE) {}
+            SvpMainPage("off", com.ambient.tv.data.local.SvpOptions(), { _, _ -> }, com.ambient.tv.ui.player.backend.SvpInactiveReason.ENGINE, onOpenAdvanced = {})
         }
         if (activeSection == "scaling") {
             if (hasPresentationControls) {
