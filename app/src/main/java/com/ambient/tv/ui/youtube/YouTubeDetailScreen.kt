@@ -86,7 +86,9 @@ private fun YouTubeDetailRow(
 }
 
 @Composable
-private fun YouTubeDetailChapters(chapters: List<com.ambient.tv.domain.model.VideoChapter>, onChapter: (com.ambient.tv.domain.model.VideoChapter) -> Unit) =
+private fun YouTubeDetailChapters(all: List<com.ambient.tv.domain.model.VideoChapter>, onChapter: (com.ambient.tv.domain.model.VideoChapter) -> Unit) {
+    // One button per start time: YouTube can list two chapters at the same time, and the start is the row key.
+    val chapters = remember(all) { youtubeDetailChapters(all) }
     YouTubeDetailRow(stringResource(R.string.youtube_chapters), chapters.map { it.startMs }) { rowFocus, rowKey ->
         items(chapters, key = { it.startMs }) { chapter ->
             var focused by remember { mutableStateOf(false) }
@@ -123,6 +125,14 @@ private fun YouTubeDetailChapters(chapters: List<com.ambient.tv.domain.model.Vid
             }
         }
     }
+}
+
+/** Chapters in time order, one per start time (the first title wins), as the player's timeline keeps them. */
+internal fun youtubeDetailChapters(chapters: List<com.ambient.tv.domain.model.VideoChapter>) =
+    chapters.filter { it.startMs >= 0 }.sortedBy { it.startMs }.distinctBy { it.startMs }
+
+/** One card per key: a row may not repeat a video (or channel) id, which is its lazy-list key. */
+internal fun <T> List<T>.distinctRowKeys(key: (T) -> String): List<T> = distinctBy(key)
 
 /**
  * Uses the same centered hero width, insets and action order as YouTubeDetailScreen after
@@ -315,9 +325,10 @@ fun YouTubeDetailScreen(
                         }
                     }
                     if (!state.offline) m.suggestions.filter { it.items.isNotEmpty() }.forEach { row ->
+                        val rowItems = remember(row.items) { row.items.distinctRowKeys { it.videoId } }
                         YouTubeDetailRow(row.title.takeUnless { it == "SmartTube" } ?: stringResource(R.string.youtube_suggestions),
-                            row.items.map { it.videoId }) { rowFocus, rowKey ->
-                            items(row.items, key = { it.videoId }) { item ->
+                            rowItems.map { it.videoId }) { rowFocus, rowKey ->
+                            items(rowItems, key = { it.videoId }) { item ->
                                 YouTubeItemCard(item, onOpenItem, youtubeItemMotionModifier().width(deviceDp(300.dp, 240.dp))
                                     .rowColumnFocusTarget(rowFocus, rowKey, item.videoId))
                             }
