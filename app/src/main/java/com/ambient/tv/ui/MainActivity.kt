@@ -3155,18 +3155,6 @@ private fun AmbientTvApp(
                         // feedback is owned by the input event for all four directions, including
                         // Left/Up handled by Compose and keys consumed during an async focus move.
                         if (handheld || event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                        // Detail pages: Back goes one level up, so the menu opens with Left at the
-                        // left edge. Their rows keep Left inside (no jump to another row), which
-                        // also kept it from reaching the menu; a fresh Left that moves nothing
-                        // opens it. A held Left that ran to the start of a row does not.
-                        if (event.key == ComposeKey.DirectionLeft && contentHasFocus && currentRoute in SIDEBAR_DETAIL_ROUTES && shellFocusAllowed()) {
-                            if (event.nativeKeyEvent.repeatCount > 0) return@onKeyEvent false
-                            if (!focusManager.moveFocus(FocusDirection.Left)) {
-                                sidebarEntryRequested.value = true
-                                runBestEffort { sidebarFocusRequester.requestFocus() }
-                            }
-                            return@onKeyEvent true
-                        }
                         val direction = when (event.key) {
                             ComposeKey.DirectionDown -> FocusDirection.Down
                             ComposeKey.DirectionRight -> FocusDirection.Right
