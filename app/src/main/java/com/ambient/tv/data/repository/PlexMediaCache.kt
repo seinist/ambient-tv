@@ -164,23 +164,27 @@ open class PlexMediaCache @Inject constructor() {
     }
 
     /** Invalidation also invalidates in-flight responses, including nested parallel requests. */
-    suspend fun <T> withGeneration(cacheKeys: Set<String>? = null, block: suspend CoroutineScope.() -> Result<T>): Result<T> {
+    suspend fun <T> withGeneration(
+        cacheKeys: Set<String>? = null,
+        guardGeneration: Boolean = true,
+        block: suspend CoroutineScope.() -> Result<T>,
+    ): Result<T> {
         val foreground = kotlinx.coroutines.currentCoroutineContext()[com.ambient.tv.data.browse.SpeculativeRequest.Key] == null && requestGeneration.get() == null
         if (foreground) {
             com.ambient.tv.data.browse.BrowseWorkBudget.beginForegroundRequest()
             com.ambient.tv.data.browse.BrowseWorkBudget.speculativeJob?.cancel()
         }
         try {
-            val expected = requestGeneration.get() ?: withContext(Dispatchers.IO) {
+            val expected = if (!guardGeneration) null else requestGeneration.get() ?: withContext(Dispatchers.IO) {
                 syncScope()
                 generation
             }
             if (cacheKeys?.isEmpty() != true) withContext(Dispatchers.IO) { restoreInternal(keys = cacheKeys) }
             return withContext((if (kotlinx.coroutines.currentCoroutineContext()[com.ambient.tv.data.browse.SpeculativeRequest.Key] != null) kotlin.coroutines.EmptyCoroutineContext else Dispatchers.IO) + requestGeneration.asContextElement(expected)) {
                 suspendResult {
-                    checkRequestGeneration()
+                    if (guardGeneration) checkRequestGeneration()
                     val result = block().getOrThrow()
-                    checkRequestGeneration()
+                    if (guardGeneration) checkRequestGeneration()
                     result
                 }
             }
@@ -195,12 +199,8 @@ open class PlexMediaCache @Inject constructor() {
      * at the very moment the final position is sent) must neither stop the request from being
      * sent nor turn its success into a failure, unlike a load whose late response is dropped.
      */
-    suspend fun <T> withServerWrite(block: suspend CoroutineScope.() -> Result<T>): Result<T> {
-        withContext(Dispatchers.IO) { restoreInternal() }
-        return withContext(Dispatchers.IO + requestGeneration.asContextElement(null)) {
-            suspendResult { block().getOrThrow() }
-        }
-    }
+    suspend fun <T> withServerWrite(block: suspend CoroutineScope.() -> Result<T>): Result<T> =
+        withGeneration(guardGeneration = false, block = block)
 
     private fun checkRequestGeneration() {
         syncScope()
