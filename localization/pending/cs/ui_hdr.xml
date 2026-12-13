@@ -18,4 +18,5 @@
     <string name="sdr_hdr_reason_waiting">SDR na HDR: čeká se na připojený video výstup a rozpoznaný zdroj.</string>
     <string name="sdr_hdr_reason_wide_color">SDR na HDR: displej nehlásí široký barevný gamut.</string>
     <string name="sdr_to_hdr_restore_failed">Přehrávání videa se zastavilo, protože původní barevný výstup nešlo obnovit.</string>
+    <string name="settings_projectm_resolution_sdr_hint">Vyšší je ostřejší, ale potřebuje mnohem víc výkonu GPU; Nízký výkon ji omezí na 720p.</string>
 </resources>

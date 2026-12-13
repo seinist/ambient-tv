@@ -20,4 +20,12 @@
     <string name="player_output_hdr_gpu_vulkan_fallback">HDR este transmis fără procesare de imagine pe GPU.</string>
     <string name="player_output_restart">Comutarea repornește scurt videoclipul.</string>
     <string name="player_output_restart_live">Comutarea repornește scurt canalul.</string>
+    <string name="settings_mpv_fragment_fbos">Imagini intermediare comprimate</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPU Arm Mali: imaginile intermediare ale procesării rămân comprimate în memorie (AFBC), ceea ce economisește lățime de bandă cu ieșirea Vulkan. Calculele care au nevoie rulează în continuare necomprimat. Se aplică la următorul video. Testează: pe unele drivere nu aduce nimic.</string>
+    <string name="settings_mpv_hdr_gpu">HDR prin GPU</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">HDR este procesat pe GPU când este selectat un filtru. Ieșirea directă trimite HDR fără filtre de imagine.</string>
+    <string name="settings_mpv_hdr_gpu_hint">Procesează HDR pe GPU ca filtrele de imagine să rămână active. Dezactivat: ieșire HDR directă.</string>
+    <string name="settings_mpv_zero_copy_locked">Transferul direct al cadrelor a eșuat la o redare anterioară și este dezactivat temporar pentru videoclipurile afectate.</string>
+    <string name="settings_mpv_zero_copy_reset">Șterge blocarea</string>
+    <string name="settings_mpv_zero_copy_reset_done">Transferul direct al cadrelor va fi încercat din nou la următoarea redare.</string>
 </resources>

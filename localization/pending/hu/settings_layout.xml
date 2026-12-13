@@ -2,4 +2,14 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="settings_area_av">Kép &amp; hang</string>
     <string name="settings_area_network">Hálózat &amp; eszközök</string>
+    <string name="settings_page_design_hint">Téma, színek, méret, felület-HDR és a kezdőlap háttere</string>
+    <string name="settings_page_design_title">Dizájn &amp; háttér</string>
+    <string name="settings_page_language_clock_hint">Felület- és metaadatnyelv, óra és hálózati ikon</string>
+    <string name="settings_page_language_clock_title">Nyelv &amp; óra</string>
+    <string name="settings_page_photos_visualizer_hint">Diavetítés, fotóinformációk és hangvizualizáció</string>
+    <string name="settings_page_photos_visualizer_title">Fotók &amp; vizualizáció</string>
+    <string name="settings_page_player_display_hint">Lejátszó, teljesítmény, frissítési gyakoriság és kijelzőmód</string>
+    <string name="settings_page_player_display_title">Lejátszó &amp; kijelző</string>
+    <string name="settings_page_seek_next_hint">Tekerési lépések, folytatás, főcímek, stáblista és következő epizód</string>
+    <string name="settings_page_seek_next_title">Tekerés, folytatás &amp; következő epizód</string>
 </resources>

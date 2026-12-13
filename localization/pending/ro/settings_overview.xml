@@ -6,4 +6,16 @@
     <string name="settings_group_app">Aplicație</string>
     <string name="settings_group_data">Date &amp; backup</string>
     <string name="settings_group_network">Rețea &amp; dispozitive</string>
+    <string name="settings_overview_frequent">Folosite frecvent</string>
+    <string name="settings_overview_recent">Modificate recent</string>
+    <string name="settings_overview_recent_empty">Încă nu s-a schimbat nimic.</string>
+    <string name="settings_overview_sources_reachable">Toate accesibile</string>
+    <string name="settings_overview_storage_free">%1$s liberi</string>
+    <string name="settings_overview_storage_internal">Stocare internă</string>
+    <string name="settings_overview_tile_app">Aplicație</string>
+    <string name="settings_overview_tile_network">Rețea</string>
+    <string name="settings_overview_tile_storage">Stocare</string>
+    <string name="settings_overview_update_ready">Actualizare pregătită</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN activ</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
 </resources>

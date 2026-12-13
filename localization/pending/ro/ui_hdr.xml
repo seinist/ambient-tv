@@ -18,4 +18,5 @@
     <string name="sdr_hdr_reason_waiting">SDR la HDR: se așteaptă o ieșire video atașată și o sursă identificată.</string>
     <string name="sdr_hdr_reason_wide_color">SDR la HDR: ecranul nu raportează o gamă largă de culori.</string>
     <string name="sdr_to_hdr_restore_failed">Redarea video s-a oprit deoarece ieșirea de culoare originală nu a putut fi restaurată.</string>
+    <string name="settings_projectm_resolution_sdr_hint">Mai mare înseamnă mai clar, dar cere mult mai mult GPU; Performanța scăzută o limitează la 720p.</string>
 </resources>

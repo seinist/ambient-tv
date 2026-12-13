@@ -51,4 +51,8 @@
     <string name="settings_display_mode_full_hint">ใช้ความละเอียดจอสูงสุดที่อนุญาตพร้อมอัตรารีเฟรชที่ตรงกัน</string>
     <string name="settings_display_mode_system_adjusted_hint">ใช้โหมดจอของระบบเป็นจุดเริ่มสำหรับการปรับอัตโนมัติ</string>
     <string name="settings_display_mode_system_hint">ใช้โหมดจอของระบบ</string>
+    <string name="settings_playback_performance_auto_hint">ปรับการประมวลผลวิดีโอตามอุปกรณ์ของคุณ</string>
+    <string name="settings_playback_performance_balanced_hint">อนุญาตฟิลเตอร์ภาพโดยไม่ทำให้การเคลื่อนไหวลื่น</string>
+    <string name="settings_playback_performance_low_hint">ลดภาระการประมวลผลภาพ</string>
+    <string name="settings_playback_performance_maximum_hint">อนุญาตการประมวลผลวิดีโอหนักและการทำให้การเคลื่อนไหวลื่น</string>
 </resources>

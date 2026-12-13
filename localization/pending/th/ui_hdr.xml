@@ -18,4 +18,5 @@
     <string name="sdr_hdr_reason_waiting">SDR เป็น HDR: กำลังรอเอาต์พุตวิดีโอที่เชื่อมต่อและต้นทางที่ระบุได้</string>
     <string name="sdr_hdr_reason_wide_color">SDR เป็น HDR: จอไม่รายงานขอบเขตสีกว้าง</string>
     <string name="sdr_to_hdr_restore_failed">การเล่นวิดีโอหยุดเพราะกู้คืนเอาต์พุตสีเดิมไม่ได้</string>
+    <string name="settings_projectm_resolution_sdr_hint">สูงขึ้นคมขึ้นแต่ใช้ GPU มากกว่ามาก ประสิทธิภาพต่ำจำกัดไว้ที่ 720p</string>
 </resources>

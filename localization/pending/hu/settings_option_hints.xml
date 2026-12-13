@@ -51,4 +51,8 @@
     <string name="settings_display_mode_full_hint">A legmagasabb engedélyezett felbontást használja illő frissítési gyakorisággal.</string>
     <string name="settings_display_mode_system_adjusted_hint">A rendszer kijelzőmódjából indul ki az automatikus igazításhoz.</string>
     <string name="settings_display_mode_system_hint">A rendszer kijelzőmódját használja.</string>
+    <string name="settings_playback_performance_auto_hint">A videófeldolgozást az eszközödhöz igazítja.</string>
+    <string name="settings_playback_performance_balanced_hint">Képszűrőket enged mozgássimítás nélkül.</string>
+    <string name="settings_playback_performance_low_hint">Csökkenti a képfeldolgozás terhelését.</string>
+    <string name="settings_playback_performance_maximum_hint">Igényes videófeldolgozást és mozgássimítást enged.</string>
 </resources>

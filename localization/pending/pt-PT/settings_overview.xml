@@ -6,4 +6,16 @@
     <string name="settings_group_app">App</string>
     <string name="settings_group_data">Dados &amp; cópia de segurança</string>
     <string name="settings_group_network">Rede &amp; dispositivos</string>
+    <string name="settings_overview_frequent">Usados frequentemente</string>
+    <string name="settings_overview_recent">Alterados recentemente</string>
+    <string name="settings_overview_recent_empty">Ainda nada foi alterado.</string>
+    <string name="settings_overview_sources_reachable">Todos acessíveis</string>
+    <string name="settings_overview_storage_free">%1$s livres</string>
+    <string name="settings_overview_storage_internal">Armazenamento interno</string>
+    <string name="settings_overview_tile_app">App</string>
+    <string name="settings_overview_tile_network">Rede</string>
+    <string name="settings_overview_tile_storage">Armazenamento</string>
+    <string name="settings_overview_update_ready">Atualização pronta</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN ligada</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
 </resources>

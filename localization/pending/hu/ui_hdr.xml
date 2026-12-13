@@ -18,4 +18,5 @@
     <string name="sdr_hdr_reason_waiting">SDR→HDR: csatolt videókimenetre és azonosított forrásra vár.</string>
     <string name="sdr_hdr_reason_wide_color">SDR→HDR: a kijelző nem jelez széles színtartományt.</string>
     <string name="sdr_to_hdr_restore_failed">A videólejátszás leállt, mert az eredeti színkimenetet nem sikerült visszaállítani.</string>
+    <string name="settings_projectm_resolution_sdr_hint">A magasabb élesebb, de sokkal több GPU-teljesítményt igényel; az Alacsony teljesítmény 720p-re korlátozza.</string>
 </resources>

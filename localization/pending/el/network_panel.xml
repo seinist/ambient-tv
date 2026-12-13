@@ -70,4 +70,11 @@
     <string name="settings_clock_network_before">Αριστερά από το ρολόι</string>
     <string name="settings_clock_network_group">Εικονίδιο δικτύου</string>
     <string name="settings_clock_network_place">Θέση</string>
+    <string name="settings_known_server">Χρήση υπάρχοντος διακομιστή</string>
+    <string name="settings_known_server_hint">Προαιρετικό: παίρνει τη διεύθυνση και την αφύπνιση ενός διακομιστή που έχετε ήδη ρυθμίσει. Η θύρα και η σύνδεση παραμένουν αυτού του συστήματος.</string>
+    <string name="settings_network_icon">Εικονίδιο δικτύου</string>
+    <string name="settings_network_icon_always">Πάντα</string>
+    <string name="settings_network_icon_hint">Βρίσκεται δίπλα στο ρολόι και τον καιρό και ανοίγει τον πίνακα δικτύου.</string>
+    <string name="settings_network_icon_issues">Μόνο όταν κάτι δεν πάει καλά</string>
+    <string name="settings_network_icon_off">Ανενεργό</string>
 </resources>

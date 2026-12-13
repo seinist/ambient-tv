@@ -20,4 +20,12 @@
     <string name="player_output_hdr_gpu_vulkan_fallback">O HDR é enviado sem processamento de imagem na GPU.</string>
     <string name="player_output_restart">Mudar reinicia brevemente o vídeo.</string>
     <string name="player_output_restart_live">Mudar reinicia brevemente o canal.</string>
+    <string name="settings_mpv_fragment_fbos">Imagens intermédias comprimidas</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPUs Arm Mali: as imagens intermédias do processamento de imagem ficam comprimidas na memória (AFBC), o que poupa largura de banda de memória com saída Vulkan. Os cálculos que precisam disso continuam sem compressão. Aplica-se ao próximo vídeo. Testa: em alguns drivers não traz nada.</string>
+    <string name="settings_mpv_hdr_gpu">HDR via GPU</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">O HDR é processado na GPU quando há um filtro selecionado. A saída direta envia HDR sem filtros de imagem.</string>
+    <string name="settings_mpv_hdr_gpu_hint">Processa o HDR na GPU para que os filtros de imagem possam continuar ativos. Desligado: saída HDR direta.</string>
+    <string name="settings_mpv_zero_copy_locked">A passagem direta de fotogramas falhou numa reprodução anterior e está temporariamente desativada para os vídeos afetados.</string>
+    <string name="settings_mpv_zero_copy_reset">Limpar o bloqueio</string>
+    <string name="settings_mpv_zero_copy_reset_done">A passagem direta de fotogramas será tentada novamente na próxima reprodução.</string>
 </resources>

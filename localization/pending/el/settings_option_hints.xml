@@ -51,4 +51,8 @@
     <string name="settings_display_mode_full_hint">Χρησιμοποιεί την υψηλότερη επιτρεπτή ανάλυση με αντίστοιχο ρυθμό ανανέωσης.</string>
     <string name="settings_display_mode_system_adjusted_hint">Χρησιμοποιεί τη λειτουργία οθόνης του συστήματος ως αφετηρία για αυτόματη προσαρμογή.</string>
     <string name="settings_display_mode_system_hint">Χρησιμοποιεί τη λειτουργία οθόνης του συστήματος.</string>
+    <string name="settings_playback_performance_auto_hint">Προσαρμόζει την επεξεργασία βίντεο στη συσκευή σας.</string>
+    <string name="settings_playback_performance_balanced_hint">Επιτρέπει φίλτρα εικόνας χωρίς εξομάλυνση κίνησης.</string>
+    <string name="settings_playback_performance_low_hint">Μειώνει τον φόρτο επεξεργασίας εικόνας.</string>
+    <string name="settings_playback_performance_maximum_hint">Επιτρέπει απαιτητική επεξεργασία βίντεο και εξομάλυνση κίνησης.</string>
 </resources>

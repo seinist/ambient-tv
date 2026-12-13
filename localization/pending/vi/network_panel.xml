@@ -70,4 +70,11 @@
     <string name="settings_clock_network_before">Bên trái đồng hồ</string>
     <string name="settings_clock_network_group">Biểu tượng mạng</string>
     <string name="settings_clock_network_place">Vị trí</string>
+    <string name="settings_known_server">Dùng máy chủ có sẵn</string>
+    <string name="settings_known_server_hint">Tùy chọn: dùng lại địa chỉ và đánh thức của máy chủ đã thiết lập. Cổng và đăng nhập vẫn riêng cho hệ thống này.</string>
+    <string name="settings_network_icon">Biểu tượng mạng</string>
+    <string name="settings_network_icon_always">Luôn luôn</string>
+    <string name="settings_network_icon_hint">Nằm cạnh đồng hồ và thời tiết, mở bảng mạng.</string>
+    <string name="settings_network_icon_issues">Chỉ khi có vấn đề</string>
+    <string name="settings_network_icon_off">Tắt</string>
 </resources>

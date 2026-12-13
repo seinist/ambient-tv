@@ -6,4 +6,16 @@
     <string name="settings_group_app">Aplikace</string>
     <string name="settings_group_data">Data &amp; záloha</string>
     <string name="settings_group_network">Síť &amp; zařízení</string>
+    <string name="settings_overview_frequent">Často používané</string>
+    <string name="settings_overview_recent">Nedávno změněné</string>
+    <string name="settings_overview_recent_empty">Zatím nic nezměněno.</string>
+    <string name="settings_overview_sources_reachable">Vše dostupné</string>
+    <string name="settings_overview_storage_free">Volno: %1$s</string>
+    <string name="settings_overview_storage_internal">Interní úložiště</string>
+    <string name="settings_overview_tile_app">Aplikace</string>
+    <string name="settings_overview_tile_network">Síť</string>
+    <string name="settings_overview_tile_storage">Úložiště</string>
+    <string name="settings_overview_update_ready">Aktualizace připravena</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN zapnuta</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
 </resources>

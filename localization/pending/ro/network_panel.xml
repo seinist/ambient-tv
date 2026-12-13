@@ -70,4 +70,11 @@
     <string name="settings_clock_network_before">În stânga ceasului</string>
     <string name="settings_clock_network_group">Pictogramă rețea</string>
     <string name="settings_clock_network_place">Poziție</string>
+    <string name="settings_known_server">Folosește un server existent</string>
+    <string name="settings_known_server_hint">Opțional: preia adresa și trezirea unui server deja configurat. Portul și autentificarea rămân ale acestui sistem.</string>
+    <string name="settings_network_icon">Pictogramă rețea</string>
+    <string name="settings_network_icon_always">Întotdeauna</string>
+    <string name="settings_network_icon_hint">Stă lângă ceas și vreme și deschide panoul de rețea.</string>
+    <string name="settings_network_icon_issues">Doar când ceva nu e în regulă</string>
+    <string name="settings_network_icon_off">Dezactivat</string>
 </resources>

@@ -51,4 +51,8 @@
     <string name="settings_display_mode_full_hint">Usa a resolução de ecrã mais alta permitida com uma taxa de atualização correspondente.</string>
     <string name="settings_display_mode_system_adjusted_hint">Usa o modo de ecrã do sistema como ponto de partida para o ajuste automático.</string>
     <string name="settings_display_mode_system_hint">Usa o modo de ecrã do sistema.</string>
+    <string name="settings_playback_performance_auto_hint">Ajusta o processamento de vídeo ao teu dispositivo.</string>
+    <string name="settings_playback_performance_balanced_hint">Permite filtros de imagem sem suavização de movimento.</string>
+    <string name="settings_playback_performance_low_hint">Reduz a carga de processamento de imagem.</string>
+    <string name="settings_playback_performance_maximum_hint">Permite processamento de vídeo exigente e suavização de movimento.</string>
 </resources>

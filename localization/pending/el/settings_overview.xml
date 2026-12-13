@@ -6,4 +6,16 @@
     <string name="settings_group_app">Εφαρμογή</string>
     <string name="settings_group_data">Δεδομένα &amp; αντίγραφα</string>
     <string name="settings_group_network">Δίκτυο &amp; συσκευές</string>
+    <string name="settings_overview_frequent">Συχνά χρησιμοποιούμενα</string>
+    <string name="settings_overview_recent">Άλλαξαν πρόσφατα</string>
+    <string name="settings_overview_recent_empty">Τίποτα δεν έχει αλλάξει ακόμη.</string>
+    <string name="settings_overview_sources_reachable">Όλα προσβάσιμα</string>
+    <string name="settings_overview_storage_free">%1$s ελεύθερα</string>
+    <string name="settings_overview_storage_internal">Εσωτερικός χώρος αποθήκευσης</string>
+    <string name="settings_overview_tile_app">Εφαρμογή</string>
+    <string name="settings_overview_tile_network">Δίκτυο</string>
+    <string name="settings_overview_tile_storage">Αποθήκευση</string>
+    <string name="settings_overview_update_ready">Η ενημέρωση είναι έτοιμη</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN ενεργό</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
 </resources>

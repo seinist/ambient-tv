@@ -70,4 +70,11 @@
     <string name="settings_clock_network_before">ทางซ้ายของนาฬิกา</string>
     <string name="settings_clock_network_group">ไอคอนเครือข่าย</string>
     <string name="settings_clock_network_place">ตำแหน่ง</string>
+    <string name="settings_known_server">ใช้เซิร์ฟเวอร์ที่มีอยู่</string>
+    <string name="settings_known_server_hint">ไม่บังคับ: ใช้ที่อยู่และการปลุกของเซิร์ฟเวอร์ที่ตั้งค่าไว้แล้ว พอร์ตและการลงชื่อเข้าใช้ยังเป็นของระบบนี้</string>
+    <string name="settings_network_icon">ไอคอนเครือข่าย</string>
+    <string name="settings_network_icon_always">เสมอ</string>
+    <string name="settings_network_icon_hint">อยู่ข้างนาฬิกาและสภาพอากาศ และเปิดแผงเครือข่าย</string>
+    <string name="settings_network_icon_issues">เฉพาะเมื่อมีปัญหา</string>
+    <string name="settings_network_icon_off">ปิด</string>
 </resources>

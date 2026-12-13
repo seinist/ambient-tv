@@ -70,4 +70,11 @@
     <string name="settings_clock_network_before">À esquerda do relógio</string>
     <string name="settings_clock_network_group">Ícone de rede</string>
     <string name="settings_clock_network_place">Posição</string>
+    <string name="settings_known_server">Usar um servidor existente</string>
+    <string name="settings_known_server_hint">Opcional: adota o endereço e a ativação de um servidor que já configuraste. A porta e o início de sessão continuam próprios deste sistema.</string>
+    <string name="settings_network_icon">Ícone de rede</string>
+    <string name="settings_network_icon_always">Sempre</string>
+    <string name="settings_network_icon_hint">Fica junto ao relógio e à meteorologia e abre o painel de rede.</string>
+    <string name="settings_network_icon_issues">Só quando algo não está bem</string>
+    <string name="settings_network_icon_off">Desligado</string>
 </resources>

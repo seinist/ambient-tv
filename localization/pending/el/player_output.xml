@@ -20,4 +20,12 @@
     <string name="player_output_hdr_gpu_vulkan_fallback">Το HDR βγαίνει χωρίς επεξεργασία εικόνας GPU.</string>
     <string name="player_output_restart">Η εναλλαγή επανεκκινεί σύντομα το βίντεο.</string>
     <string name="player_output_restart_live">Η εναλλαγή επανεκκινεί σύντομα το κανάλι.</string>
+    <string name="settings_mpv_fragment_fbos">Συμπιεσμένες ενδιάμεσες εικόνες</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPU Arm Mali: οι ενδιάμεσες εικόνες της επεξεργασίας μένουν συμπιεσμένες στη μνήμη (AFBC), εξοικονομώντας εύρος ζώνης μνήμης με έξοδο Vulkan. Οι υπολογισμοί που το χρειάζονται τρέχουν ακόμη ασυμπίεστοι. Ισχύει από το επόμενο βίντεο. Δοκιμάστε το: σε ορισμένους drivers δεν φέρνει τίποτα.</string>
+    <string name="settings_mpv_hdr_gpu">HDR μέσω GPU</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">Το HDR επεξεργάζεται στη GPU όταν έχει επιλεγεί φίλτρο. Η άμεση έξοδος στέλνει HDR χωρίς φίλτρα εικόνας.</string>
+    <string name="settings_mpv_hdr_gpu_hint">Επεξεργάζεται το HDR στη GPU ώστε τα φίλτρα εικόνας να μένουν ενεργά. Ανενεργό: άμεση έξοδος HDR.</string>
+    <string name="settings_mpv_zero_copy_locked">Η άμεση μεταβίβαση καρέ απέτυχε σε προηγούμενη αναπαραγωγή και είναι προσωρινά απενεργοποιημένη για τα επηρεαζόμενα βίντεο.</string>
+    <string name="settings_mpv_zero_copy_reset">Κατάργηση κλειδώματος</string>
+    <string name="settings_mpv_zero_copy_reset_done">Η άμεση μεταβίβαση καρέ θα δοκιμαστεί ξανά στην επόμενη αναπαραγωγή.</string>
 </resources>

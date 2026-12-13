@@ -8,4 +8,5 @@
     <string name="settings_add_group_media_servers">Médiaszerverek</string>
     <string name="settings_add_group_streaming">Streaming &amp; rádió</string>
     <string name="settings_add_group_tv">TV</string>
+    <string name="settings_level_more_rows">További beállítások itt: „%1$s”</string>
 </resources>

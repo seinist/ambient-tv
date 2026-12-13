@@ -18,4 +18,5 @@
     <string name="sdr_hdr_reason_waiting">SDR para HDR: a aguardar uma saída de vídeo ligada e uma fonte identificada.</string>
     <string name="sdr_hdr_reason_wide_color">SDR para HDR: o ecrã não comunica uma gama de cores ampla.</string>
     <string name="sdr_to_hdr_restore_failed">A reprodução de vídeo parou porque não foi possível restaurar a saída de cor original.</string>
+    <string name="settings_projectm_resolution_sdr_hint">Mais alta é mais nítida, mas exige muito mais GPU; Baixo desempenho limita a 720p.</string>
 </resources>

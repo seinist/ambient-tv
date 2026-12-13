@@ -70,4 +70,11 @@
     <string name="settings_clock_network_before">Vlevo od hodin</string>
     <string name="settings_clock_network_group">Ikona sítě</string>
     <string name="settings_clock_network_place">Umístění</string>
+    <string name="settings_known_server">Použít existující server</string>
+    <string name="settings_known_server_hint">Volitelné: převezme adresu a probouzení serveru, který jste již nastavili. Port a přihlášení zůstávají vlastní tomuto systému.</string>
+    <string name="settings_network_icon">Ikona sítě</string>
+    <string name="settings_network_icon_always">Vždy</string>
+    <string name="settings_network_icon_hint">Je vedle hodin a počasí a otevírá panel sítě.</string>
+    <string name="settings_network_icon_issues">Jen když něco nefunguje</string>
+    <string name="settings_network_icon_off">Vypnuto</string>
 </resources>

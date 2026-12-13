@@ -8,4 +8,5 @@
     <string name="settings_add_group_media_servers">เซิร์ฟเวอร์สื่อ</string>
     <string name="settings_add_group_streaming">สตรีมมิง &amp; วิทยุ</string>
     <string name="settings_add_group_tv">ทีวี</string>
+    <string name="settings_level_more_rows">การตั้งค่าเพิ่มเติมที่ “%1$s”</string>
 </resources>

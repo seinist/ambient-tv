@@ -6,4 +6,16 @@
     <string name="settings_group_app">Ứng dụng</string>
     <string name="settings_group_data">Dữ liệu &amp; sao lưu</string>
     <string name="settings_group_network">Mạng &amp; thiết bị</string>
+    <string name="settings_overview_frequent">Dùng thường xuyên</string>
+    <string name="settings_overview_recent">Mới thay đổi</string>
+    <string name="settings_overview_recent_empty">Chưa thay đổi gì.</string>
+    <string name="settings_overview_sources_reachable">Tất cả truy cập được</string>
+    <string name="settings_overview_storage_free">Trống %1$s</string>
+    <string name="settings_overview_storage_internal">Bộ nhớ trong</string>
+    <string name="settings_overview_tile_app">Ứng dụng</string>
+    <string name="settings_overview_tile_network">Mạng</string>
+    <string name="settings_overview_tile_storage">Bộ nhớ</string>
+    <string name="settings_overview_update_ready">Bản cập nhật sẵn sàng</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN bật</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
 </resources>

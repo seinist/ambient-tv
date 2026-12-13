@@ -20,4 +20,12 @@
     <string name="player_output_hdr_gpu_vulkan_fallback">HDR se vydává bez zpracování obrazu na GPU.</string>
     <string name="player_output_restart">Přepnutí krátce restartuje video.</string>
     <string name="player_output_restart_live">Přepnutí krátce restartuje kanál.</string>
+    <string name="settings_mpv_fragment_fbos">Komprimované mezisnímky</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPU Arm Mali: mezisnímky zpracování obrazu zůstávají v paměti komprimované (AFBC), což při výstupu Vulkan šetří propustnost paměti. Výpočty, které to vyžadují, běží dál nekomprimovaně. Platí od dalšího videa. Vyzkoušejte: u některých ovladačů nic nepřináší.</string>
+    <string name="settings_mpv_hdr_gpu">HDR přes GPU</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">HDR se zpracuje na GPU, když je vybrán filtr. Přímý výstup posílá HDR bez filtrů obrazu.</string>
+    <string name="settings_mpv_hdr_gpu_hint">Zpracovává HDR na GPU, aby filtry obrazu mohly zůstat aktivní. Vypnuto: přímý výstup HDR.</string>
+    <string name="settings_mpv_zero_copy_locked">Přímé předávání snímků při dřívějším přehrávání selhalo a je pro dotčená videa dočasně vypnuto.</string>
+    <string name="settings_mpv_zero_copy_reset">Zrušit blokování</string>
+    <string name="settings_mpv_zero_copy_reset_done">Přímé předávání snímků se při dalším přehrávání zkusí znovu.</string>
 </resources>

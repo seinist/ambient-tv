@@ -20,4 +20,12 @@
     <string name="player_output_hdr_gpu_vulkan_fallback">A HDR GPU-s képfeldolgozás nélkül megy ki.</string>
     <string name="player_output_restart">A váltás röviden újraindítja a videót.</string>
     <string name="player_output_restart_live">A váltás röviden újraindítja a csatornát.</string>
+    <string name="settings_mpv_fragment_fbos">Tömörített köztes képek</string>
+    <string name="settings_mpv_fragment_fbos_hint">Arm Mali GPU-k: a képfeldolgozás köztes képei tömörítve maradnak a memóriában (AFBC), ami Vulkan-kimenetnél memória-sávszélességet takarít meg. Az ezt igénylő számítások továbbra is tömörítetlenül futnak. A következő videótól érvényes. Teszteld: egyes illesztőprogramoknál semmit sem hoz.</string>
+    <string name="settings_mpv_hdr_gpu">HDR GPU-n keresztül</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">A HDR a GPU-n kerül feldolgozásra, ha szűrő van kiválasztva. A közvetlen kimenet képszűrők nélkül küldi a HDR-t.</string>
+    <string name="settings_mpv_hdr_gpu_hint">A HDR-t a GPU-n dolgozza fel, így a képszűrők aktívak maradhatnak. Ki: közvetlen HDR-kimenet.</string>
+    <string name="settings_mpv_zero_copy_locked">A közvetlen képkocka-átadás egy korábbi lejátszáskor nem sikerült, ezért az érintett videóknál ideiglenesen ki van kapcsolva.</string>
+    <string name="settings_mpv_zero_copy_reset">Zárolás törlése</string>
+    <string name="settings_mpv_zero_copy_reset_done">A közvetlen képkocka-átadás a következő lejátszáskor újra próbálkozik.</string>
 </resources>

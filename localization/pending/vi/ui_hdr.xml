@@ -18,4 +18,5 @@
     <string name="sdr_hdr_reason_waiting">SDR sang HDR: đang chờ đầu ra video được gắn và nguồn được nhận diện.</string>
     <string name="sdr_hdr_reason_wide_color">SDR sang HDR: màn hình không báo dải màu rộng.</string>
     <string name="sdr_to_hdr_restore_failed">Phát video đã dừng vì không thể khôi phục đầu ra màu gốc.</string>
+    <string name="settings_projectm_resolution_sdr_hint">Cao hơn thì nét hơn nhưng cần nhiều GPU hơn hẳn; Hiệu năng thấp giới hạn ở 720p.</string>
 </resources>

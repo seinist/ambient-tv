@@ -6,4 +6,16 @@
     <string name="settings_group_app">Alkalmazás</string>
     <string name="settings_group_data">Adatok &amp; mentés</string>
     <string name="settings_group_network">Hálózat &amp; eszközök</string>
+    <string name="settings_overview_frequent">Gyakran használt</string>
+    <string name="settings_overview_recent">Nemrég módosított</string>
+    <string name="settings_overview_recent_empty">Még semmi sem változott.</string>
+    <string name="settings_overview_sources_reachable">Mind elérhető</string>
+    <string name="settings_overview_storage_free">%1$s szabad</string>
+    <string name="settings_overview_storage_internal">Belső tárhely</string>
+    <string name="settings_overview_tile_app">Alkalmazás</string>
+    <string name="settings_overview_tile_network">Hálózat</string>
+    <string name="settings_overview_tile_storage">Tárhely</string>
+    <string name="settings_overview_update_ready">Frissítés kész</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN be</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
 </resources>

@@ -20,4 +20,12 @@
     <string name="player_output_hdr_gpu_vulkan_fallback">ส่ง HDR ออกโดยไม่ประมวลผลภาพบน GPU</string>
     <string name="player_output_restart">การสลับจะเริ่มวิดีโอใหม่ชั่วครู่</string>
     <string name="player_output_restart_live">การสลับจะเริ่มช่องใหม่ชั่วครู่</string>
+    <string name="settings_mpv_fragment_fbos">ภาพกลางแบบบีบอัด</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPU Arm Mali: ภาพกลางของการประมวลผลภาพถูกเก็บแบบบีบอัดในหน่วยความจำ (AFBC) ช่วยประหยัดแบนด์วิดท์หน่วยความจำเมื่อออกผ่าน Vulkan การคำนวณที่จำเป็นยังทำแบบไม่บีบอัด มีผลกับวิดีโอถัดไป ลองทดสอบ: บางไดรเวอร์ไม่ได้ผล</string>
+    <string name="settings_mpv_hdr_gpu">HDR ผ่าน GPU</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">HDR จะประมวลผลบน GPU เมื่อเลือกฟิลเตอร์ เอาต์พุตตรงส่ง HDR โดยไม่มีฟิลเตอร์ภาพ</string>
+    <string name="settings_mpv_hdr_gpu_hint">ประมวลผล HDR บน GPU เพื่อให้ฟิลเตอร์ภาพยังทำงาน ปิด: เอาต์พุต HDR โดยตรง</string>
+    <string name="settings_mpv_zero_copy_locked">การส่งเฟรมโดยตรงล้มเหลวในการเล่นครั้งก่อน และถูกปิดชั่วคราวสำหรับวิดีโอที่ได้รับผลกระทบ</string>
+    <string name="settings_mpv_zero_copy_reset">ล้างการล็อก</string>
+    <string name="settings_mpv_zero_copy_reset_done">จะลองส่งเฟรมโดยตรงอีกครั้งในการเล่นครั้งถัดไป</string>
 </resources>

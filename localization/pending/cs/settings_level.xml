@@ -8,4 +8,5 @@
     <string name="settings_add_group_media_servers">Mediální servery</string>
     <string name="settings_add_group_streaming">Streamování &amp; rádio</string>
     <string name="settings_add_group_tv">TV</string>
+    <string name="settings_level_more_rows">Další nastavení v „%1$s“</string>
 </resources>

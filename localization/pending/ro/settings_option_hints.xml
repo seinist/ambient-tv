@@ -51,4 +51,8 @@
     <string name="settings_display_mode_full_hint">Folosește cea mai mare rezoluție permisă cu o rată de reîmprospătare potrivită.</string>
     <string name="settings_display_mode_system_adjusted_hint">Folosește modul de ecran al sistemului ca punct de plecare pentru ajustarea automată.</string>
     <string name="settings_display_mode_system_hint">Folosește modul de ecran al sistemului.</string>
+    <string name="settings_playback_performance_auto_hint">Adaptează procesarea video la dispozitivul tău.</string>
+    <string name="settings_playback_performance_balanced_hint">Permite filtre de imagine fără netezirea mișcării.</string>
+    <string name="settings_playback_performance_low_hint">Reduce sarcina de procesare a imaginii.</string>
+    <string name="settings_playback_performance_maximum_hint">Permite procesare video solicitantă și netezirea mișcării.</string>
 </resources>

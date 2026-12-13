@@ -20,4 +20,12 @@
     <string name="player_output_hdr_gpu_vulkan_fallback">HDR được xuất mà không xử lý hình trên GPU.</string>
     <string name="player_output_restart">Chuyển đổi sẽ khởi động lại video thoáng chốc.</string>
     <string name="player_output_restart_live">Chuyển đổi sẽ khởi động lại kênh thoáng chốc.</string>
+    <string name="settings_mpv_fragment_fbos">Ảnh trung gian nén</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPU Arm Mali: ảnh trung gian của xử lý hình được giữ nén trong bộ nhớ (AFBC), tiết kiệm băng thông bộ nhớ khi xuất Vulkan. Các phép tính cần thiết vẫn chạy không nén. Áp dụng cho video tiếp theo. Hãy thử: với một số driver không có tác dụng.</string>
+    <string name="settings_mpv_hdr_gpu">HDR qua GPU</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">HDR được xử lý trên GPU khi chọn bộ lọc. Xuất trực tiếp gửi HDR không qua bộ lọc hình.</string>
+    <string name="settings_mpv_hdr_gpu_hint">Xử lý HDR trên GPU để bộ lọc hình vẫn hoạt động. Tắt: xuất HDR trực tiếp.</string>
+    <string name="settings_mpv_zero_copy_locked">Chuyển khung trực tiếp đã lỗi ở lần phát trước và tạm thời bị tắt cho các video liên quan.</string>
+    <string name="settings_mpv_zero_copy_reset">Bỏ khóa</string>
+    <string name="settings_mpv_zero_copy_reset_done">Chuyển khung trực tiếp sẽ được thử lại ở lần phát tiếp theo.</string>
 </resources>

@@ -51,4 +51,8 @@
     <string name="settings_display_mode_full_hint">Používá nejvyšší povolené rozlišení obrazovky s odpovídající obnovovací frekvencí.</string>
     <string name="settings_display_mode_system_adjusted_hint">Používá systémový režim obrazovky jako výchozí bod pro automatickou úpravu.</string>
     <string name="settings_display_mode_system_hint">Používá systémový režim obrazovky.</string>
+    <string name="settings_playback_performance_auto_hint">Přizpůsobí zpracování videa vašemu zařízení.</string>
+    <string name="settings_playback_performance_balanced_hint">Povolí filtry obrazu bez vyhlazování pohybu.</string>
+    <string name="settings_playback_performance_low_hint">Snižuje zátěž zpracování obrazu.</string>
+    <string name="settings_playback_performance_maximum_hint">Povolí náročné zpracování videa a vyhlazování pohybu.</string>
 </resources>

@@ -8,4 +8,5 @@
     <string name="settings_add_group_media_servers">Servidores multimédia</string>
     <string name="settings_add_group_streaming">Streaming &amp; rádio</string>
     <string name="settings_add_group_tv">TV</string>
+    <string name="settings_level_more_rows">Mais definições em “%1$s”</string>
 </resources>

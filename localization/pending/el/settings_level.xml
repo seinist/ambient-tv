@@ -8,4 +8,5 @@
     <string name="settings_add_group_media_servers">Διακομιστές πολυμέσων</string>
     <string name="settings_add_group_streaming">Ροή &amp; ραδιόφωνο</string>
     <string name="settings_add_group_tv">TV</string>
+    <string name="settings_level_more_rows">Περισσότερες ρυθμίσεις στο «%1$s»</string>
 </resources>

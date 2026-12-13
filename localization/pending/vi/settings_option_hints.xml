@@ -51,4 +51,8 @@
     <string name="settings_display_mode_full_hint">Dùng độ phân giải màn hình cao nhất được phép với tần số quét phù hợp.</string>
     <string name="settings_display_mode_system_adjusted_hint">Dùng chế độ màn hình hệ thống làm điểm xuất phát để tự điều chỉnh.</string>
     <string name="settings_display_mode_system_hint">Dùng chế độ màn hình hệ thống.</string>
+    <string name="settings_playback_performance_auto_hint">Điều chỉnh xử lý video theo thiết bị.</string>
+    <string name="settings_playback_performance_balanced_hint">Cho phép bộ lọc hình không làm mượt chuyển động.</string>
+    <string name="settings_playback_performance_low_hint">Giảm tải xử lý hình ảnh.</string>
+    <string name="settings_playback_performance_maximum_hint">Cho phép xử lý video nặng và làm mượt chuyển động.</string>
 </resources>

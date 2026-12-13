@@ -2,4 +2,14 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="settings_area_av">Imagine &amp; sunet</string>
     <string name="settings_area_network">Rețea &amp; dispozitive</string>
+    <string name="settings_page_design_hint">Temă, culori, mărime, HDR interfață și fundalul Acasă</string>
+    <string name="settings_page_design_title">Design &amp; fundal</string>
+    <string name="settings_page_language_clock_hint">Limba interfeței și a metadatelor, ceas și pictograma rețelei</string>
+    <string name="settings_page_language_clock_title">Limbă &amp; ceas</string>
+    <string name="settings_page_photos_visualizer_hint">Prezentare, informații foto și vizualizator audio</string>
+    <string name="settings_page_photos_visualizer_title">Fotografii &amp; vizualizator</string>
+    <string name="settings_page_player_display_hint">Player, performanță, rată de reîmprospătare și mod ecran</string>
+    <string name="settings_page_player_display_title">Player &amp; ecran</string>
+    <string name="settings_page_seek_next_hint">Pași de derulare, reluare, intro-uri, generic și episodul următor</string>
+    <string name="settings_page_seek_next_title">Derulare, reluare &amp; episodul următor</string>
 </resources>

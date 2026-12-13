@@ -18,4 +18,5 @@
     <string name="sdr_hdr_reason_waiting">SDR σε HDR: αναμονή για συνδεδεμένη έξοδο βίντεο και αναγνωρισμένη πηγή.</string>
     <string name="sdr_hdr_reason_wide_color">SDR σε HDR: η οθόνη δεν αναφέρει ευρεία χρωματική γκάμα.</string>
     <string name="sdr_to_hdr_restore_failed">Η αναπαραγωγή βίντεο σταμάτησε επειδή η αρχική έξοδος χρώματος δεν αποκαταστάθηκε.</string>
+    <string name="settings_projectm_resolution_sdr_hint">Υψηλότερη είναι πιο καθαρή αλλά χρειάζεται πολύ περισσότερη ισχύ GPU· η Χαμηλή απόδοση την περιορίζει στα 720p.</string>
 </resources>

@@ -2,4 +2,14 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="settings_area_av">ภาพ &amp; เสียง</string>
     <string name="settings_area_network">เครือข่าย &amp; อุปกรณ์</string>
+    <string name="settings_page_design_hint">ธีม สี ขนาด HDR ของอินเทอร์เฟซ และพื้นหลังหน้าแรก</string>
+    <string name="settings_page_design_title">ดีไซน์ &amp; พื้นหลัง</string>
+    <string name="settings_page_language_clock_hint">ภาษาอินเทอร์เฟซและเมทาดาทา นาฬิกา และไอคอนเครือข่าย</string>
+    <string name="settings_page_language_clock_title">ภาษา &amp; นาฬิกา</string>
+    <string name="settings_page_photos_visualizer_hint">สไลด์โชว์ ข้อมูลรูปภาพ และภาพประกอบเสียง</string>
+    <string name="settings_page_photos_visualizer_title">รูปภาพ &amp; ภาพประกอบเสียง</string>
+    <string name="settings_page_player_display_hint">เครื่องเล่น ประสิทธิภาพ อัตรารีเฟรช และโหมดจอ</string>
+    <string name="settings_page_player_display_title">เครื่องเล่น &amp; จอ</string>
+    <string name="settings_page_seek_next_hint">ขั้นการข้าม การเล่นต่อ ช่วงเปิด เครดิต และตอนถัดไป</string>
+    <string name="settings_page_seek_next_title">การข้าม เล่นต่อ &amp; ตอนถัดไป</string>
 </resources>

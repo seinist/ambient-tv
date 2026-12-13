@@ -70,4 +70,11 @@
     <string name="settings_clock_network_before">Az órától balra</string>
     <string name="settings_clock_network_group">Hálózati ikon</string>
     <string name="settings_clock_network_place">Pozíció</string>
+    <string name="settings_known_server">Meglévő szerver használata</string>
+    <string name="settings_known_server_hint">Opcionális: átveszi egy már beállított szerver címét és ébresztését. A port és a bejelentkezés ennek a rendszernek a sajátja marad.</string>
+    <string name="settings_network_icon">Hálózati ikon</string>
+    <string name="settings_network_icon_always">Mindig</string>
+    <string name="settings_network_icon_hint">Az óra és az időjárás mellett van, és megnyitja a hálózati panelt.</string>
+    <string name="settings_network_icon_issues">Csak ha valami nincs rendben</string>
+    <string name="settings_network_icon_off">Ki</string>
 </resources>
