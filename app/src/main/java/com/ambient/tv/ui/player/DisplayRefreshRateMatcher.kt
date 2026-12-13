@@ -126,6 +126,8 @@ object DisplayRefreshRateMatcher {
         preserveRefreshRate: Boolean = false,
         preserveOutputResolution: Boolean = false,
         requiredHdrType: Int? = playbackHdrType(),
+        /** Highest refresh rate the renderer wants (smoothing "Max. 60 fps"); null: none. */
+        maxRefreshRate: Float? = null,
     ): SupportedDisplayMode? {
         if (activity == null) return null
         val display = getDisplayCompat(activity) ?: return null
@@ -134,11 +136,11 @@ object DisplayRefreshRateMatcher {
             Timber.w("DisplayAuto no compatible mode for HDR type=%s; retaining current mode", requiredHdrType)
             return null
         }
-        val selected = selectContentMode(
+        val selected = capRefreshRate(all.filter { allowedModes.isEmpty() || it.key in allowedModes }, selectContentMode(
             all, choice(display.mode), contentFrameRate, contentWidth, contentHeight,
             preferredModeKey, fallbackModeKey, allowedModes, allowDoubleRate, allowThreeTwoPulldown,
             preserveRefreshRate, preserveOutputResolution,
-        )
+        ), maxRefreshRate)
         Timber.i("DisplayAuto policy=%s source=%sx%s@%s selected=%s allowed=%d interpolate=%s rendererScale=%s",
             preferredModeKey, contentWidth, contentHeight, contentFrameRate, selected?.label ?: "unavailable",
             allowedModes.size, preserveRefreshRate, preserveOutputResolution)
@@ -182,6 +184,16 @@ object DisplayRefreshRateMatcher {
                 else -> selectCadenceMode(modes.filter { it.width == base.width && it.height == base.height }, cadenceTarget, allowDoubleRate, allowThreeTwoPulldown) ?: base
             }
         }
+    }
+
+    /**
+     * Applies a renderer's refresh-rate limit: above [cap], the fastest permitted mode at the same
+     * resolution that stays within it (120 Hz → 60 Hz). Without such a mode, or no cap, unchanged.
+     */
+    internal fun capRefreshRate(modes: List<SupportedDisplayMode>, selected: SupportedDisplayMode?, cap: Float?): SupportedDisplayMode? {
+        if (selected == null || cap == null || selected.refreshRate <= cap + 0.5f) return selected
+        return modes.filter { it.width == selected.width && it.height == selected.height && it.refreshRate <= cap + 0.5f }
+            .maxByOrNull { it.refreshRate } ?: selected
     }
 
     /** Match the source geometry where supported, including letterboxed sources such as 1920×800. */
@@ -506,6 +518,8 @@ fun rememberDisplayModeRequest(
     val interpolation = BackgroundPlaybackSession.activeHandle()?.usesFrameInterpolation == true
     // mpv smoothing's "twice the source rate" target: the display is matched to 2× the content rate.
     val rateMultiplier = BackgroundPlaybackSession.activeHandle()?.displayRateMultiplier?.takeIf { it in 1f..4f } ?: 1f
+    // Smoothing "Max. 60 fps": a faster display (120 Hz) is held at 60 Hz.
+    val rateCap = BackgroundPlaybackSession.activeHandle()?.displayRateCap?.takeIf { it in 24f..240f }
     activity?.let {
         val prefs = videoImagePreferences(it)
         DisplayRefreshRateMatcher.highRateDoubling = prefs.allowHighRefreshDoubling
@@ -517,7 +531,7 @@ fun rememberDisplayModeRequest(
         .also { PlaybackDisplayModeRevision.tick }
     val availableModes = rememberAvailableDisplayModes(activity)
     var content by remember(activity, playbackKey) { mutableStateOf<DisplayContentFormat?>(null) }
-    var switchedAtStart by remember(activity, playbackKey, adjustmentKey, preferredModeKey, whitelist, allowDoubleRate, allowThreeTwoPulldown, interpolation, rateMultiplier, rendererScaling, availableModes, requiredHdrType) { mutableStateOf(false) }
+    var switchedAtStart by remember(activity, playbackKey, adjustmentKey, preferredModeKey, whitelist, allowDoubleRate, allowThreeTwoPulldown, interpolation, rateMultiplier, rateCap, rendererScaling, availableModes, requiredHdrType) { mutableStateOf(false) }
     val latestPolicy by rememberUpdatedState(adjustmentKey)
     val latestPreferred by rememberUpdatedState(preferredModeKey)
     // The next item of a running hand-off takes over the desktop mode the previous player kept.
@@ -616,7 +630,7 @@ fun rememberDisplayModeRequest(
             }
         }
     }
-    LaunchedEffect(activity, playbackKey, adjustmentKey, preferredModeKey, whitelist, allowDoubleRate, allowThreeTwoPulldown, interpolation, rateMultiplier, rendererScaling, content, sessionFixedModeKey, metadataRoute, availableModes, requiredHdrType) {
+    LaunchedEffect(activity, playbackKey, adjustmentKey, preferredModeKey, whitelist, allowDoubleRate, allowThreeTwoPulldown, interpolation, rateMultiplier, rateCap, rendererScaling, content, sessionFixedModeKey, metadataRoute, availableModes, requiredHdrType) {
         // Re-read by route so a key change cannot apply the previous title's panel lock.
         val fixed = metadataRoute?.let(PlaybackDisplayModeRevision::sessionFixedFor)
         if (fixed != null) {
@@ -639,6 +653,7 @@ fun rememberDisplayModeRequest(
                 preserveRefreshRate = interpolation,
                 preserveOutputResolution = rendererScaling,
                 requiredHdrType = requiredHdrType,
+                maxRefreshRate = rateCap,
             )
             switchWithPause(selected)?.join()
             return@LaunchedEffect
@@ -673,6 +688,7 @@ fun rememberDisplayModeRequest(
                     preserveRefreshRate = interpolation,
                     preserveOutputResolution = rendererScaling,
                     requiredHdrType = requiredHdrType,
+                    maxRefreshRate = rateCap,
                 )
                 if (current != null && selected != null && format.hasRate &&
                     (whitelist.isEmpty() || current.key in whitelist) &&
@@ -693,6 +709,7 @@ fun rememberDisplayModeRequest(
                     preserveRefreshRate = interpolation,
                     preserveOutputResolution = rendererScaling,
                     requiredHdrType = requiredHdrType,
+                    maxRefreshRate = rateCap,
                 ) ?: run {
                     DisplayPlaybackStartup.releaseIfWaiting(BackgroundPlaybackSession.activeHandle())
                     return@LaunchedEffect

@@ -534,7 +534,8 @@ fun UnifiedBackendPlayerPanel(
         UnifiedPlayerPanel.VIDEO_SECTION,
         UnifiedPlayerPanel.VIDEO_SVP,
         UnifiedPlayerPanel.VIDEO_SVP_ADVANCED,
-        UnifiedPlayerPanel.VIDEO_SVP_EXPERIMENTAL -> if (!hasVideo) UnifiedPlayerSidePanel(
+        UnifiedPlayerPanel.VIDEO_SVP_EXPERIMENTAL,
+        UnifiedPlayerPanel.VIDEO_SMOOTHING -> if (!hasVideo) UnifiedPlayerSidePanel(
             title = stringResource(R.string.player_renderer),
             modifier = modifier,
             onBack = back,
@@ -551,6 +552,7 @@ fun UnifiedBackendPlayerPanel(
                 UnifiedPlayerPanel.VIDEO_SVP -> stringResource(R.string.svp_title)
                 UnifiedPlayerPanel.VIDEO_SVP_ADVANCED -> stringResource(R.string.svp_advanced_title)
                 UnifiedPlayerPanel.VIDEO_SVP_EXPERIMENTAL -> stringResource(R.string.svp_experimental_title)
+                UnifiedPlayerPanel.VIDEO_SMOOTHING -> stringResource(R.string.mpv_smoothing)
                 else -> stringResource(R.string.player_video_settings)
             },
             modifier = modifier,
@@ -563,12 +565,14 @@ fun UnifiedBackendPlayerPanel(
                     UnifiedPlayerPanel.VIDEO_SVP -> "svp"
                     UnifiedPlayerPanel.VIDEO_SVP_ADVANCED -> "svp_advanced"
                     UnifiedPlayerPanel.VIDEO_SVP_EXPERIMENTAL -> "svp_experimental"
+                    UnifiedPlayerPanel.VIDEO_SMOOTHING -> "smoothing"
                     else -> null
                 },
                 onOpenSubPage = { page ->
                     onPanelChange(when (page) {
                         "svp_advanced" -> UnifiedPlayerPanel.VIDEO_SVP_ADVANCED
                         "svp_experimental" -> UnifiedPlayerPanel.VIDEO_SVP_EXPERIMENTAL
+                        "smoothing" -> UnifiedPlayerPanel.VIDEO_SMOOTHING
                         else -> UnifiedPlayerPanel.VIDEO_SVP
                     })
                 },

@@ -650,7 +650,7 @@ internal class MpvPlaybackEngine(
      * mpv's own smoothing with the "display rate" target: it blends to the display's rate.
      */
     override val usesFrameInterpolation: Boolean
-        get() = gpuQualityMode && (mpvSmoothingKeepsDisplayRate(imageOptions.normalized(), liveStream, audioOnly) || svpInterpolationIntended)
+        get() = gpuQualityMode && (mpvSmoothingKeepsDisplayRate(smoothingOptions, liveStream, audioOnly) || svpInterpolationIntended)
     /** SVP part of [usesFrameInterpolation] alone (the video-sync decision must not see mpv's smoothing). */
     private val svpInterpolationIntended: Boolean
         get() = gpuQualityMode && mpvSvpInterpolationIntended(
@@ -662,10 +662,14 @@ internal class MpvPlaybackEngine(
             runtimeReason = svpRuntimeReason,
             waitingForDisplayRate = svpWaitingForDisplayRate,
         )
+    /** The smoothing target "max60" keeps the display at most at 60 Hz (not while SVP interpolates). */
+    override val displayRateCap: Float?
+        get() = if (gpuQualityMode && !svpInterpolationIntended)
+            mpvSmoothingDisplayRateCap(smoothingOptions, liveStream, audioOnly) else null
     /** mpv smoothing's "twice the source rate" target asks the display for 2× the content rate. */
     override val displayRateMultiplier: Float
         get() = if (gpuQualityMode && !usesFrameInterpolation &&
-            mpvSmoothingDisplayRateMultiplier(imageOptions.normalized(), liveStream, audioOnly) == 2f) 2f else 1f
+            mpvSmoothingDisplayRateMultiplier(smoothingOptions, liveStream, audioOnly) == 2f) 2f else 1f
     var saveImageDefaults by mutableStateOf(false)
     var imageOptionWarnings by mutableStateOf<List<String>>(emptyList())
         private set
@@ -789,7 +793,8 @@ internal class MpvPlaybackEngine(
             }
             setOption("hwdec", acceleration.hwdec)
             // Smoothing starts later: room for its mixing window in the Vulkan decoder's pool.
-            mpvSmoothingExtraFrames(acceleration.hwdec, acceleration.vo == "gpu-next", initialImageOptions)?.let {
+            mpvSmoothingExtraFrames(acceleration.hwdec, acceleration.vo == "gpu-next",
+                initialImageOptions.let { if (it.svpMode != "off" && videoImagePreferences(context).svpAvailable) it.copy(smoothing = false) else it })?.let {
                 setOption("hwdec-extra-frames", it.toString())
                 Timber.i("MPV hwdec-extra-frames=%d for picture smoothing on the Vulkan decoder", it)
             }
@@ -979,6 +984,20 @@ internal class MpvPlaybackEngine(
     @Volatile private var mpvBlendApplied = false
     private var mpvBlendWatch: kotlinx.coroutines.Job? = null
 
+    /** SVP is chosen (and SVP available at all): smoothing then stays off, either/or. */
+    private val svpSelected: Boolean
+        get() = imageOptions.normalized().svpMode != "off" && videoImagePreferences(context).svpAvailable
+
+    /** The image options as smoothing sees them: smoothing off while SVP is chosen. */
+    private val smoothingOptions: com.ambient.tv.data.local.MpvImageOptions
+        get() = imageOptions.normalized().let { if (it.smoothing && svpSelected) it.copy(smoothing = false) else it }
+
+    /** Live smoothing status for the panel; source/display rates while it decides. */
+    @Volatile var smoothingState: MpvSmoothingState = MpvSmoothingState.OFF
+        private set
+    @Volatile var smoothingRates: Pair<Double, Double>? = null
+        private set
+
     /** SVP takes part in the smoothing decision (switched on and allowed here). */
     private fun mpvSmoothingWithSvp(): Boolean =
         effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)).svpMode != "off" &&
@@ -986,7 +1005,7 @@ internal class MpvPlaybackEngine(
 
     /** [mpvSmoothingWanted] now; reads SVP's native status (worker thread). */
     private fun mpvBlendWantedNow(): Boolean {
-        if (!imageOptions.normalized().smoothing || !fileReady || audioOnly) return false
+        if (!smoothingOptions.smoothing || !fileReady || audioOnly) return false
         val effective = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
         val withSvp = mpvSmoothingWithSvp()
         val size = sourceDimensions()
@@ -995,6 +1014,7 @@ internal class MpvPlaybackEngine(
         // "Also at nearly equal rates" blends 23.976 on 24 Hz too (mpv interpolation-threshold=-1).
         val margin = if (imageOptions.normalized().smoothingAlways) 0.001 else 0.5
         val sourceBelowDisplay = source != null && display != null && source > 0.0 && source < display - margin
+        smoothingRates = if (source != null && display != null && source > 0.0) source to display else null
         val needed = withSvp && svpDecision(source, display, effective.svp, size?.first, size?.second) is SvpDecision.Run
         val target = svpOutputFps(display, effective.svp)
         val fullRate = display != null && target != null && target >= display - 0.5
@@ -1026,9 +1046,16 @@ internal class MpvPlaybackEngine(
      * interpolation (no flapping during SVP's own start) and stops as soon as SVP interpolates
      * again or the option, the source or the output rule it out.
      */
+    private fun publishSmoothingState() {
+        val o = imageOptions.normalized()
+        smoothingState = mpvSmoothingState(o.smoothing, svpSelected, gpuQualityMode, liveStream,
+            audioSession.outputPlan().encoded, mpvBlendApplied, smoothingRates?.first, smoothingRates?.second)
+    }
+
     private fun ensureMpvBlendWatch() {
-        if (!imageOptions.normalized().smoothing || !gpuQualityMode) {
+        if (!smoothingOptions.smoothing || !gpuQualityMode) {
             if (mpvBlendApplied) setMpvBlend(false)
+            publishSmoothingState()
             return
         }
         if (mpvBlendWatch?.isActive == true) return
@@ -1036,8 +1063,9 @@ internal class MpvPlaybackEngine(
             var since = 0L
             while (!released) {
                 if (!nativeCommandsBlocked()) {
-                    if (!imageOptions.normalized().smoothing) {
+                    if (!smoothingOptions.smoothing) {
                         if (mpvBlendApplied) setMpvBlend(false)
+                        publishSmoothingState()
                         break
                     }
                     val wanted = mpvBlendWantedNow()
@@ -1046,6 +1074,7 @@ internal class MpvPlaybackEngine(
                     val settle = if (mpvSmoothingWithSvp()) MPV_BLEND_SETTLE_MS else 0L
                     val apply = wanted && now - since >= settle
                     if (apply != mpvBlendApplied) setMpvBlend(apply)
+                    publishSmoothingState()
                 }
                 delay(1_000)
             }

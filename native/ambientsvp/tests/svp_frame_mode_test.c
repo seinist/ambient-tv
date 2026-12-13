@@ -36,6 +36,9 @@ int main(void) {
     }
     /* Effective mode: "2m" below twice the source rate runs as "1m"; no interpolation, no mode. */
     assert(svp_frame_mode_effective(2, 24.0, 60.0) == 2);
+    assert(svp_frame_mode_effective(2, 25.0, 50.0) == 1);
+    assert(svp_frame_mode_effective(2, 30.0, 60.0) == 1);
+    assert(svp_frame_mode_effective(2, 24.0, 50.0) == 1);
     assert(svp_frame_mode_effective(2, 24.0, 30.0) == 1);
     assert(svp_frame_mode_effective(1, 24.0, 30.0) == 1);
     assert(svp_frame_mode_effective(0, 24.0, 60.0) == 0);

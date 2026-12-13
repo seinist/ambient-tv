@@ -291,8 +291,9 @@ data class MpvImageOptions(
     /**
      * Rate the display runs at while [smoothing] is on, since mpv blends to the display's rate:
      * "display" keeps the current display rate (60 Hz on a 60 Hz UI, like SVP); "double" asks the
-     * display for twice the source rate (24 → 48 Hz) where it offers it. Rate matching to the source
-     * itself would leave nothing to blend.
+     * display for twice the source rate (24 → 48 Hz) where it offers it; "max60" keeps the display
+     * rate but at most 60 Hz (a 120 Hz screen runs at 60), like SVP's "Max. 60 fps". Rate matching to
+     * the source itself would leave nothing to blend.
      */
     val smoothingTarget: String = "display",
     /**
@@ -320,7 +321,7 @@ data class MpvImageOptions(
             svp = svp.normalized().copy(blend = false),
             smoothing = smoothing || svp.blend,
             smoothingFilter = smoothingFilter.takeIf { it in MPV_SMOOTHING_FILTERS } ?: "oversample",
-            smoothingTarget = smoothingTarget.takeIf { it in setOf("display", "double") } ?: "display",
+            smoothingTarget = smoothingTarget.takeIf { it in setOf("display", "double", "max60") } ?: "display",
             svpMode = normalizeSvpMode(svpMode),
             filmGrain = filmGrain.takeIf { it in VideoImageCatalog.strengths } ?: "off",
             colorMatrix = colorMatrix.takeIf { it in VideoImageCatalog.colorMatrix } ?: "auto",

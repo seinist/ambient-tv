@@ -1328,13 +1328,15 @@ fn scene_field_valid(scene: u32) -> bool {
         && scene & !(SCENE_SENSITIVITY_MASK | (0xff << SCENE_FRAME_MODE_SHIFT) | SCENE_BLEND_BIT) == 0
 }
 
-/// Upstream frame mode and scene blend for this configuration. "2m" needs at least twice the
-/// source rate (upstream rejects it below that, which would stop SVP): it then runs as "1m".
+/// Upstream frame mode and scene blend for this configuration. "2m" needs clearly more than twice
+/// the source rate: upstream rejects it below 2×, and from 2× to about 2.1× it synthesizes no or
+/// almost no picture (25 → 50, 30 → 60: none; 24 → 50: 4 %), so motion would not be smoothed at
+/// all. Below 2.2× it runs as "1m".
 fn scene_frame_mode(c: &Config) -> (u32, bool) {
     let mode = (c.scene >> SCENE_FRAME_MODE_SHIFT) & 0xff;
-    let doubled = u64::from(c.target_num) * u64::from(c.source_den)
-        >= 2 * u64::from(c.source_num) * u64::from(c.target_den);
-    (if mode == 2 && !doubled { 1 } else { mode }, c.scene & SCENE_BLEND_BIT != 0)
+    let wide = 10 * u64::from(c.target_num) * u64::from(c.source_den)
+        >= 22 * u64::from(c.source_num) * u64::from(c.target_den);
+    (if mode == 2 && !wide { 1 } else { mode }, c.scene & SCENE_BLEND_BIT != 0)
 }
 
 /// Optional capability: this engine understands the frame-mode and blend bits of
@@ -2400,7 +2402,10 @@ mod pipelining_tests {
         assert_eq!(super::scene_frame_mode(&two), (2, true));
         // "2m" below twice the source rate (24 -> 30) would be rejected upstream: it runs as "1m".
         assert_eq!(super::scene_frame_mode(&Config { target_num: 30, ..two }), (1, true));
-        assert_eq!(super::scene_frame_mode(&Config { target_num: 48, ..two }), (2, true));
+        // From 2× to ~2.1× "2m" would synthesize (almost) nothing: also "1m" there.
+        assert_eq!(super::scene_frame_mode(&Config { target_num: 48, ..two }), (1, true));
+        assert_eq!(super::scene_frame_mode(&Config { target_num: 50, ..two }), (1, true));
+        assert_eq!(super::scene_frame_mode(&Config { target_num: 60, ..two }), (2, true));
     }
 
     /// Reference table for adapters/svp_frame_mode.h (tests/svp_frame_mode_test.c):

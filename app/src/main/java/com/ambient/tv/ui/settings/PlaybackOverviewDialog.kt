@@ -184,14 +184,8 @@ internal fun MpvOverview(o: MpvImageOptions) {
     OverviewLine(stringResource(R.string.settings_playback_overview_dither), o.ditherDepth)
     OverviewLine("SVP", svpOverview(o.svpMode, o.svp))
     OverviewLine(stringResource(R.string.mpv_smoothing), if (!o.smoothing) stringResource(R.string.player_off) else listOfNotNull(
-        stringResource(when (o.smoothingFilter) {
-            "mitchell" -> R.string.mpv_smoothing_mitchell
-            "linear" -> R.string.mpv_smoothing_linear
-            "catmull_rom" -> R.string.mpv_smoothing_catmull_rom
-            "sphinx" -> R.string.mpv_smoothing_sphinx
-            else -> R.string.mpv_smoothing_oversample
-        }),
-        stringResource(if (o.smoothingTarget == "double") R.string.mpv_smoothing_target_double else R.string.mpv_smoothing_target_display),
+        stringResource(com.ambient.tv.ui.player.mpvSmoothingFilterLabel(o.smoothingFilter)),
+        stringResource(com.ambient.tv.ui.player.mpvSmoothingTargetLabel(o.smoothingTarget)),
         stringResource(R.string.mpv_smoothing_always).takeIf { o.smoothingAlways },
     ).joinToString(" · "))
 }
