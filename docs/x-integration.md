@@ -23,8 +23,9 @@ sign-in step and recommends a second account.
   password; once x.com sets `auth_token`, the session is taken over.
 - Alternatively, an `auth_token` copied from a signed-in browser. The CSRF token (`ct0`)
   and the account id come from x.com's answer, or `account/settings` when absent.
-- The session is stored in the encrypted preferences only and is not part of backups;
-  only the on/off switch is.
+- The session is stored in the encrypted preferences only and is not part of backups.
+  The X settings themselves stay on the device too (the settings backup is at its
+  constructor-size limit).
 
 ## Request signing and operation ids
 

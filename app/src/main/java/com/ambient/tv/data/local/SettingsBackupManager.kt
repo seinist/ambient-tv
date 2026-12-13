@@ -34,8 +34,6 @@ data class SettingsBackup(
     val youtubeEnabled: Boolean = false,
     val spotifyEnabled: Boolean = false,
     val radioEnabled: Boolean = false,
-    /** The X session itself stays on the device (like other sign-ins); only the switch travels. */
-    val xEnabled: Boolean = false,
     /** Absent in older backups: preserve the receiving device's weather configuration. */
     val weather: com.ambient.tv.data.weather.WeatherSettings? = null,
     /** Portable Telegram system settings; native MTProto authorization/session stays device-local. */
@@ -239,7 +237,6 @@ data class SettingsBackup(
     val youtubeSubtitlesEnabled: Boolean = false,
     val youtubeMediaSelectionBehaviorKey: String = MediaSelectionPreferences.PLAY,
     val telegramMediaSelectionBehaviorKey: String = MediaSelectionPreferences.DETAILS,
-    val xMediaSelectionBehaviorKey: String = MediaSelectionPreferences.DETAILS,
     val introSkipMode: String = "button",
     val creditsSkipMode: String = "button",
     val nextUpEnabled: Boolean = true,
@@ -402,7 +399,6 @@ class SettingsBackupManager @Inject constructor(
             ),
             spotifyEnabled = preferences.spotifyEnabled,
             radioEnabled = preferences.radioEnabled,
-            xEnabled = preferences.xEnabled,
             weather = preferences.weatherSettings,
             telegramEnabled = preferences.telegramEnabled,
             telegramSubmenuKeys = preferences.telegramSubmenuKeys,
@@ -598,7 +594,6 @@ class SettingsBackupManager @Inject constructor(
             youtubeSubtitlesEnabled = preferences.youtubeSubtitlesEnabled,
             youtubeMediaSelectionBehaviorKey = preferences.youtubeMediaSelectionBehaviorKey,
             telegramMediaSelectionBehaviorKey = preferences.telegramMediaSelectionBehaviorKey,
-            xMediaSelectionBehaviorKey = preferences.xMediaSelectionBehaviorKey,
             introSkipMode = preferences.introSkipMode,
             creditsSkipMode = preferences.creditsSkipMode,
             nextUpEnabled = preferences.nextUpEnabled,
@@ -947,7 +942,6 @@ class SettingsBackupManager @Inject constructor(
         preferences.youtubeEnabled = backup.youtubeEnabled
         preferences.spotifyEnabled = backup.spotifyEnabled
         preferences.radioEnabled = backup.radioEnabled
-        preferences.xEnabled = backup.xEnabled
         backup.weather?.let { preferences.weatherSettings = it.normalized() }
         preferences.telegramEnabled = backup.telegramEnabled
         preferences.telegramSubmenuKeys = backup.telegramSubmenuKeys
@@ -1171,7 +1165,6 @@ class SettingsBackupManager @Inject constructor(
         preferences.youtubeSubtitlesEnabled = backup.youtubeSubtitlesEnabled
         preferences.youtubeMediaSelectionBehaviorKey = backup.youtubeMediaSelectionBehaviorKey
         preferences.telegramMediaSelectionBehaviorKey = backup.telegramMediaSelectionBehaviorKey
-        preferences.xMediaSelectionBehaviorKey = backup.xMediaSelectionBehaviorKey
         preferences.introSkipMode = backup.introSkipMode
         preferences.creditsSkipMode = backup.creditsSkipMode
         preferences.nextUpEnabled = backup.nextUpEnabled
