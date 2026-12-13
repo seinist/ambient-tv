@@ -115,4 +115,15 @@
     <string name="game_source_fallback">Servidor de jogos</string>
     <string name="games_storage_artwork_clear">Limpar imagens transferidas</string>
     <string name="games_storage_artwork_clear_hint">Só são removidas imagens transferidas ou copiadas sem bloqueio manual. Ficheiros originais e imagens escolhidas manualmente ficam. As imagens podem voltar a ser transferidas.</string>
+    <string name="games_storage_artwork_status">%1$d imagens · %2$s · %3$s removíveis</string>
+    <string name="games_storage_bios_status">%1$d ficheiros de firmware presentes</string>
+    <string name="games_storage_cache_status">%1$s em cache</string>
+    <string name="games_storage_core_variant">Instalado · %1$s · Remover</string>
+    <string name="games_storage_cores_status">%1$d versões de emulador instaladas · %2$s</string>
+    <string name="games_storage_files_status">%1$d ficheiros · %2$s</string>
+    <string name="games_storage_metadata_refresh">Atualizar informações de jogos</string>
+    <string name="games_storage_metadata_reset">Repor informações automáticas de jogos</string>
+    <string name="games_storage_metadata_reset_hint">As informações transferidas automaticamente são removidas. Associações manuais, edições, imagens, ROMs e jogos guardados permanecem.</string>
+    <string name="games_storage_metadata_status">%1$d jogos com informações</string>
+    <string name="games_storage_shaders_status">%1$d pacotes · %2$d filtros</string>
 </resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="hdr_conversion_experiment">Μετατροπή HDR συστήματος (πειραματικό)</string>
+    <string name="hdr_conversion_experiment_bypass">Παράκαμψη για αυτή την αναπαραγωγή</string>
+    <string name="hdr_conversion_experiment_failed">Η παράκαμψη της μετατροπής HDR συστήματος απέτυχε. Δείτε τα διαγνωστικά HDR.</string>
+    <string name="hdr_conversion_experiment_hint">Αίτημα HDR για την τρέχουσα αναπαραγωγή. Η αρχική ρύθμιση επανέρχεται όταν κλείσει η αναπαραγωγή.</string>
+</resources>

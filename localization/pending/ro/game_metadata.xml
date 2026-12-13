@@ -115,4 +115,15 @@
     <string name="game_source_fallback">Server de jocuri</string>
     <string name="games_storage_artwork_clear">Șterge imaginile descărcate</string>
     <string name="games_storage_artwork_clear_hint">Sunt eliminate doar imaginile descărcate sau copiate fără blocare manuală. Fișierele originale și imaginile alese manual rămân. Imaginile pot fi descărcate din nou.</string>
+    <string name="games_storage_artwork_status">%1$d imagini · %2$s · %3$s pot fi eliminate</string>
+    <string name="games_storage_bios_status">%1$d fișiere firmware prezente</string>
+    <string name="games_storage_cache_status">%1$s în cache</string>
+    <string name="games_storage_core_variant">Instalat · %1$s · Elimină</string>
+    <string name="games_storage_cores_status">%1$d versiuni de emulator instalate · %2$s</string>
+    <string name="games_storage_files_status">%1$d fișiere · %2$s</string>
+    <string name="games_storage_metadata_refresh">Actualizează informațiile jocurilor</string>
+    <string name="games_storage_metadata_reset">Resetează informațiile automate ale jocurilor</string>
+    <string name="games_storage_metadata_reset_hint">Informațiile descărcate automat sunt eliminate. Potrivirile manuale, editările, imaginile, ROM-urile și jocurile salvate rămân.</string>
+    <string name="games_storage_metadata_status">%1$d jocuri cu informații</string>
+    <string name="games_storage_shaders_status">%1$d pachete · %2$d filtre</string>
 </resources>

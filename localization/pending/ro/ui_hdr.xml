@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="hdr_conversion_experiment">Conversie HDR de sistem (experimental)</string>
+    <string name="hdr_conversion_experiment_bypass">Ocolește pentru această redare</string>
+    <string name="hdr_conversion_experiment_failed">Suprascrierea conversiei HDR de sistem a eșuat. Vezi diagnosticarea HDR.</string>
+    <string name="hdr_conversion_experiment_hint">Solicită HDR pentru redarea curentă. Setarea originală este restaurată la închiderea redării.</string>
+</resources>

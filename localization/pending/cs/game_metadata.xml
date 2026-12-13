@@ -115,4 +115,15 @@
     <string name="game_source_fallback">Herní server</string>
     <string name="games_storage_artwork_clear">Vymazat stažené obrázky</string>
     <string name="games_storage_artwork_clear_hint">Odstraní se jen stažené nebo zkopírované obrázky bez ručního zámku. Původní soubory a ručně vybrané obrázky zůstanou. Obrázky se mohou stáhnout znovu.</string>
+    <string name="games_storage_artwork_status">%1$d obrázků · %2$s · %3$s lze odstranit</string>
+    <string name="games_storage_bios_status">Souborů firmwaru: %1$d</string>
+    <string name="games_storage_cache_status">%1$s v mezipaměti</string>
+    <string name="games_storage_core_variant">Nainstalováno · %1$s · Odebrat</string>
+    <string name="games_storage_cores_status">Nainstalované verze emulátorů: %1$d · %2$s</string>
+    <string name="games_storage_files_status">%1$d souborů · %2$s</string>
+    <string name="games_storage_metadata_refresh">Obnovit informace o hrách</string>
+    <string name="games_storage_metadata_reset">Obnovit automatické informace o hrách</string>
+    <string name="games_storage_metadata_reset_hint">Automaticky stažené informace se odstraní. Ruční přiřazení, úpravy, obrázky, ROM a uložené hry zůstanou.</string>
+    <string name="games_storage_metadata_status">Her s informacemi: %1$d</string>
+    <string name="games_storage_shaders_status">%1$d balíčků · %2$d filtrů</string>
 </resources>

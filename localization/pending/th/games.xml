@@ -460,4 +460,18 @@
     <string name="games_shader_packs_unavailable">เวอร์ชันแอปนี้ไม่มีการดาวน์โหลด</string>
     <string name="games_shader_packs_update">อัปเดตแพ็ก shader</string>
     <string name="games_shader_packs_update_available">มีอัปเดต</string>
+    <string name="games_system_cores">core ต่อระบบ</string>
+    <string name="games_system_file_remove">%1$s · เลือกเพื่อนำไฟล์ออก</string>
+    <string name="games_system_files">ไฟล์ระบบอื่น</string>
+    <string name="games_system_files_count">%1$d ไฟล์</string>
+    <string name="games_system_files_hint">ไฟล์ที่ core ค้นหาในโฟลเดอร์ระบบนอกจาก BIOS เช่นจากโฟลเดอร์ “system” ของ RetroArch นำเข้าในตัวเรียกดูไฟล์ด้วย “นำเข้าข้อมูลเกม”</string>
+    <string name="games_system_files_none">ไม่มีไฟล์อื่น</string>
+    <string name="games_updates_available">มีอัปเดต</string>
+    <string name="games_updates_cores">มีอัปเดต core: %1$d</string>
+    <string name="games_updates_shaders">มีอัปเดต shader</string>
+    <string name="games_vulkan_shader_pending">เลือก shader Vulkan Slang แล้ว แต่ยังไม่ยืนยันเฟรม SDR ที่ผ่านฟิลเตอร์ ยังใช้ GLES ได้</string>
+    <string name="games_vulkan_shader_presenting">shader Vulkan Slang: แสดงเฟรม SDR ที่ผ่านฟิลเตอร์บน surface เอาต์พุตจริงแล้ว (ทดลอง)</string>
+    <string name="notice_game_updates_both">มีอัปเดตสำหรับ core เรโทร (%1$s) และแพ็ก shader</string>
+    <string name="notice_game_updates_cores">มีอัปเดต core เรโทร: %1$s</string>
+    <string name="notice_game_updates_shaders">มีอัปเดตแพ็ก shader</string>
 </resources>

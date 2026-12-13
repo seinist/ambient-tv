@@ -460,4 +460,18 @@
     <string name="games_shader_packs_unavailable">A letöltések nem érhetők el ebben az alkalmazásverzióban.</string>
     <string name="games_shader_packs_update">Shadercsomag frissítése</string>
     <string name="games_shader_packs_update_available">Frissítés érhető el</string>
+    <string name="games_system_cores">Mag rendszerenként</string>
+    <string name="games_system_file_remove">%1$s · kiválasztva törli a fájlt</string>
+    <string name="games_system_files">További rendszerfájlok</string>
+    <string name="games_system_files_count">%1$d fájl</string>
+    <string name="games_system_files_hint">Fájlok, amelyeket a magok a BIOS mellett a rendszermappájukban keresnek, pl. egy RetroArch „system” mappából. Vedd át őket a fájlböngészőben a „Játékadatok átvétele” lehetőséggel.</string>
+    <string name="games_system_files_none">Nincs további fájl.</string>
+    <string name="games_updates_available">Frissítések érhetők el</string>
+    <string name="games_updates_cores">Elérhető magfrissítések: %1$d</string>
+    <string name="games_updates_shaders">Shaderfrissítés érhető el</string>
+    <string name="games_vulkan_shader_pending">Vulkan Slang shader kiválasztva, de még nincs megerősített szűrt SDR-képkocka. A GLES továbbra is elérhető.</string>
+    <string name="games_vulkan_shader_presenting">Vulkan Slang shader: szűrt SDR-képkocka megjelent a valódi kimeneti felületen (kísérleti).</string>
+    <string name="notice_game_updates_both">Frissítések érhetők el a retró magokhoz (%1$s) és a shadercsomaghoz</string>
+    <string name="notice_game_updates_cores">Elérhető retró magfrissítések: %1$s</string>
+    <string name="notice_game_updates_shaders">Shadercsomag-frissítés érhető el</string>
 </resources>

@@ -2,4 +2,9 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="mpv_smoothing_oversample">Smoothmotion</string>
     <string name="svp_reason_hdr">HDR</string>
+    <string name="mpv_smoothing">Làm mượt hình mpv</string>
+    <string name="mpv_smoothing_mitchell">Mềm</string>
+    <string name="mpv_smoothing_mitchell_hint">Như Smoothmotion, dùng bộ lọc thời gian Mitchell của mpv: chuyển mượt hơn, GPU làm việc thêm chút, chuyển động hơi mờ hơn.</string>
+    <string name="mpv_smoothing_off_hint">Hình gốc được phát nguyên vẹn.</string>
+    <string name="mpv_smoothing_on_hint">mpv trộn các hình liền kề theo tần số màn hình: nhẹ hơn SVP và không có nhiễu, nhưng chuyển động mềm hơn. Khi có SVP, chỉ hoạt động lúc SVP không nội suy và chỉ với mục tiêu tần số màn hình. Không dùng với âm thanh bitstream (passthrough) hoặc TV trực tiếp.</string>
 </resources>

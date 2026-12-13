@@ -115,4 +115,15 @@
     <string name="game_source_fallback">Játékszerver</string>
     <string name="games_storage_artwork_clear">Letöltött képek törlése</string>
     <string name="games_storage_artwork_clear_hint">Csak a kézi zárolás nélküli letöltött vagy másolt képek törlődnek. Az eredeti fájlok és a kézzel választott képek megmaradnak. A képek újra letöltődhetnek.</string>
+    <string name="games_storage_artwork_status">%1$d kép · %2$s · %3$s törölhető</string>
+    <string name="games_storage_bios_status">%1$d firmware-fájl megvan</string>
+    <string name="games_storage_cache_status">%1$s gyorsítótárban</string>
+    <string name="games_storage_core_variant">Telepítve · %1$s · Eltávolítás</string>
+    <string name="games_storage_cores_status">%1$d telepített emulátorverzió · %2$s</string>
+    <string name="games_storage_files_status">%1$d fájl · %2$s</string>
+    <string name="games_storage_metadata_refresh">Játékadatok frissítése</string>
+    <string name="games_storage_metadata_reset">Automatikus játékadatok visszaállítása</string>
+    <string name="games_storage_metadata_reset_hint">Az automatikusan letöltött adatok törlődnek. A kézi párosítások, szerkesztések, képek, ROM-ok és mentett játékok megmaradnak.</string>
+    <string name="games_storage_metadata_status">%1$d játék adatokkal</string>
+    <string name="games_storage_shaders_status">%1$d csomag · %2$d szűrő</string>
 </resources>

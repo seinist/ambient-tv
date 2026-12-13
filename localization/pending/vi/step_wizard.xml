@@ -16,4 +16,18 @@
     <string name="files_summary_password">đã lưu mật khẩu</string>
     <string name="files_summary_vpn">Qua WireGuard</string>
     <string name="files_summary_wake_auto">Bật · tự đánh thức</string>
+    <string name="media_code_request">Lấy mã</string>
+    <string name="media_code_waiting">Đang chờ xác nhận …</string>
+    <string name="media_connect_action">Kết nối</string>
+    <string name="media_connect_title">Kết nối %1$s</string>
+    <string name="media_done">Xong</string>
+    <string name="media_login_how">Bạn muốn đăng nhập thế nào?</string>
+    <string name="media_login_password">Bằng tên người dùng và mật khẩu</string>
+    <string name="media_login_plex_account">Bằng tài khoản Plex (mã hoặc QR)</string>
+    <string name="media_login_token">Bằng token truy cập</string>
+    <string name="media_plex_address_optional">Không có địa chỉ, đăng nhập tài khoản Plex sẽ tự tìm máy chủ.</string>
+    <string name="media_plex_connected">Đã đăng nhập Plex</string>
+    <string name="media_step_done">Đã kết nối</string>
+    <string name="media_step_login">Đăng nhập</string>
+    <string name="media_step_server">Máy chủ</string>
 </resources>

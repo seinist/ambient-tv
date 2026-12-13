@@ -115,4 +115,15 @@
     <string name="game_source_fallback">Máy chủ game</string>
     <string name="games_storage_artwork_clear">Xóa ảnh đã tải</string>
     <string name="games_storage_artwork_clear_hint">Chỉ xóa ảnh đã tải hoặc sao chép mà không bị khóa thủ công. Tệp gốc và ảnh chọn thủ công được giữ. Ảnh có thể được tải lại.</string>
+    <string name="games_storage_artwork_status">%1$d ảnh · %2$s · %3$s có thể xóa</string>
+    <string name="games_storage_bios_status">Có %1$d tệp firmware</string>
+    <string name="games_storage_cache_status">%1$s trong bộ nhớ đệm</string>
+    <string name="games_storage_core_variant">Đã cài · %1$s · Xóa</string>
+    <string name="games_storage_cores_status">%1$d phiên bản trình giả lập đã cài · %2$s</string>
+    <string name="games_storage_files_status">%1$d tệp · %2$s</string>
+    <string name="games_storage_metadata_refresh">Làm mới thông tin game</string>
+    <string name="games_storage_metadata_reset">Đặt lại thông tin game tự động</string>
+    <string name="games_storage_metadata_reset_hint">Thông tin tải tự động sẽ bị xóa. Kết quả khớp thủ công, chỉnh sửa, ảnh, ROM và game đã lưu vẫn còn.</string>
+    <string name="games_storage_metadata_status">%1$d game có thông tin</string>
+    <string name="games_storage_shaders_status">%1$d gói · %2$d bộ lọc</string>
 </resources>

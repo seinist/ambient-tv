@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="hdr_conversion_experiment">Systémový převod HDR (experimentální)</string>
+    <string name="hdr_conversion_experiment_bypass">Obejít pro toto přehrávání</string>
+    <string name="hdr_conversion_experiment_failed">Přepsání systémového převodu HDR selhalo. Viz diagnostika HDR.</string>
+    <string name="hdr_conversion_experiment_hint">Vyžádat HDR pro aktuální přehrávání. Původní nastavení se obnoví po zavření přehrávání.</string>
+</resources>

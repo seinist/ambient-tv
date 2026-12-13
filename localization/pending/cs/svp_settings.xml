@@ -2,4 +2,9 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="mpv_smoothing_oversample">Smoothmotion</string>
     <string name="svp_reason_hdr">HDR</string>
+    <string name="mpv_smoothing">Vyhlazení obrazu mpv</string>
+    <string name="mpv_smoothing_mitchell">Měkké</string>
+    <string name="mpv_smoothing_mitchell_hint">Jako Smoothmotion, s časovým filtrem Mitchell z mpv: plynulejší přechody, o něco víc práce GPU, mírně rozmazanější pohyb.</string>
+    <string name="mpv_smoothing_off_hint">Původní snímky se přehrávají beze změny.</string>
+    <string name="mpv_smoothing_on_hint">mpv prolíná sousední snímky na frekvenci displeje: lehčí než SVP a bez artefaktů, ale měkčí pohyb. Se SVP zasáhne jen tehdy, když SVP neinterpoluje, a jen s cílem frekvence displeje. Ne s bitstreamovým zvukem (passthrough) ani s živou TV.</string>
 </resources>

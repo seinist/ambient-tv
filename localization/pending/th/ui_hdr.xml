@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="hdr_conversion_experiment">การแปลง HDR ของระบบ (ทดลอง)</string>
+    <string name="hdr_conversion_experiment_bypass">ข้ามสำหรับการเล่นครั้งนี้</string>
+    <string name="hdr_conversion_experiment_failed">การแทนที่การแปลง HDR ของระบบล้มเหลว ดูการวินิจฉัย HDR</string>
+    <string name="hdr_conversion_experiment_hint">ขอ HDR สำหรับการเล่นปัจจุบัน การตั้งค่าเดิมจะกลับมาเมื่อปิดการเล่น</string>
+</resources>

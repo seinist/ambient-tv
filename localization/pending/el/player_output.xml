@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="image_mpv_hdr_passthrough">Με HDR εφαρμόζονται όξυνση, deband και ορισμένοι κλιμακωτές.</string>
+</resources>

@@ -16,4 +16,18 @@
     <string name="files_summary_password">palavra-passe guardada</string>
     <string name="files_summary_vpn">Via WireGuard</string>
     <string name="files_summary_wake_auto">Ligado · ativa automaticamente</string>
+    <string name="media_code_request">Obter um código</string>
+    <string name="media_code_waiting">A aguardar confirmação …</string>
+    <string name="media_connect_action">Ligar</string>
+    <string name="media_connect_title">Ligar %1$s</string>
+    <string name="media_done">Concluído</string>
+    <string name="media_login_how">Como queres iniciar sessão?</string>
+    <string name="media_login_password">Com nome de utilizador e palavra-passe</string>
+    <string name="media_login_plex_account">Com uma conta Plex (código ou QR)</string>
+    <string name="media_login_token">Com um token de acesso</string>
+    <string name="media_plex_address_optional">Sem endereço, iniciar sessão com a tua conta Plex encontra os teus servidores.</string>
+    <string name="media_plex_connected">Sessão iniciada no Plex</string>
+    <string name="media_step_done">Ligado</string>
+    <string name="media_step_login">Início de sessão</string>
+    <string name="media_step_server">Servidor</string>
 </resources>

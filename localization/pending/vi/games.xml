@@ -460,4 +460,18 @@
     <string name="games_shader_packs_unavailable">Phiên bản ứng dụng này không hỗ trợ tải xuống.</string>
     <string name="games_shader_packs_update">Cập nhật gói shader</string>
     <string name="games_shader_packs_update_available">Có bản cập nhật</string>
+    <string name="games_system_cores">Core theo hệ máy</string>
+    <string name="games_system_file_remove">%1$s · chọn để xóa tệp</string>
+    <string name="games_system_files">Tệp hệ thống khác</string>
+    <string name="games_system_files_count">%1$d tệp</string>
+    <string name="games_system_files_hint">Các tệp core tìm trong thư mục hệ thống ngoài BIOS, ví dụ từ thư mục “system” của RetroArch. Nhận chúng trong trình duyệt tệp bằng “Nhận dữ liệu game”.</string>
+    <string name="games_system_files_none">Không có tệp khác.</string>
+    <string name="games_updates_available">Có bản cập nhật</string>
+    <string name="games_updates_cores">Bản cập nhật core: %1$d</string>
+    <string name="games_updates_shaders">Có bản cập nhật shader</string>
+    <string name="games_vulkan_shader_pending">Đã chọn shader Vulkan Slang nhưng chưa xác nhận khung SDR đã lọc nào. GLES vẫn dùng được.</string>
+    <string name="games_vulkan_shader_presenting">Shader Vulkan Slang: đã trình chiếu khung SDR đã lọc lên surface đầu ra thật (thử nghiệm).</string>
+    <string name="notice_game_updates_both">Có cập nhật cho core retro (%1$s) và gói shader</string>
+    <string name="notice_game_updates_cores">Có cập nhật core retro: %1$s</string>
+    <string name="notice_game_updates_shaders">Có cập nhật gói shader</string>
 </resources>

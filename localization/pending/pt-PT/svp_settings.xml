@@ -2,4 +2,9 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="mpv_smoothing_oversample">Smoothmotion</string>
     <string name="svp_reason_hdr">HDR</string>
+    <string name="mpv_smoothing">Suavização de imagem mpv</string>
+    <string name="mpv_smoothing_mitchell">Suave</string>
+    <string name="mpv_smoothing_mitchell_hint">Como o Smoothmotion, com o filtro temporal Mitchell do mpv: transições mais suaves, um pouco mais de trabalho de GPU, movimento ligeiramente mais desfocado.</string>
+    <string name="mpv_smoothing_off_hint">As imagens originais são reproduzidas sem alterações.</string>
+    <string name="mpv_smoothing_on_hint">O mpv mistura imagens vizinhas à taxa do ecrã: mais leve que o SVP e sem artefactos, mas com movimento mais suave. Com SVP só intervém enquanto o SVP não interpola, e apenas com o alvo à taxa do ecrã. Não com áudio bitstream (passthrough) nem TV em direto.</string>
 </resources>

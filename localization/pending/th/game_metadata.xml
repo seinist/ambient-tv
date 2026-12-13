@@ -115,4 +115,15 @@
     <string name="game_source_fallback">เซิร์ฟเวอร์เกม</string>
     <string name="games_storage_artwork_clear">ล้างภาพที่ดาวน์โหลด</string>
     <string name="games_storage_artwork_clear_hint">นำออกเฉพาะภาพที่ดาวน์โหลดหรือคัดลอกโดยไม่ได้ล็อกเอง ไฟล์ต้นฉบับและภาพที่เลือกเองยังอยู่ ภาพอาจถูกดาวน์โหลดใหม่</string>
+    <string name="games_storage_artwork_status">%1$d ภาพ · %2$s · ลบได้ %3$s</string>
+    <string name="games_storage_bios_status">มีไฟล์เฟิร์มแวร์ %1$d ไฟล์</string>
+    <string name="games_storage_cache_status">แคช %1$s</string>
+    <string name="games_storage_core_variant">ติดตั้งแล้ว · %1$s · นำออก</string>
+    <string name="games_storage_cores_status">อีมูเลเตอร์ที่ติดตั้ง %1$d เวอร์ชัน · %2$s</string>
+    <string name="games_storage_files_status">%1$d ไฟล์ · %2$s</string>
+    <string name="games_storage_metadata_refresh">รีเฟรชข้อมูลเกม</string>
+    <string name="games_storage_metadata_reset">รีเซ็ตข้อมูลเกมอัตโนมัติ</string>
+    <string name="games_storage_metadata_reset_hint">ข้อมูลที่ดาวน์โหลดอัตโนมัติจะถูกลบ การจับคู่ด้วยตนเอง การแก้ไข ภาพ ROM และเกมที่บันทึกยังคงอยู่</string>
+    <string name="games_storage_metadata_status">%1$d เกมที่มีข้อมูล</string>
+    <string name="games_storage_shaders_status">%1$d แพ็ก · %2$d ฟิลเตอร์</string>
 </resources>

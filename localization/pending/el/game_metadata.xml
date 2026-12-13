@@ -115,4 +115,15 @@
     <string name="game_source_fallback">Διακομιστής παιχνιδιών</string>
     <string name="games_storage_artwork_clear">Εκκαθάριση εικόνων που λήφθηκαν</string>
     <string name="games_storage_artwork_clear_hint">Αφαιρούνται μόνο εικόνες που λήφθηκαν ή αντιγράφηκαν χωρίς χειροκίνητο κλείδωμα. Αρχικά αρχεία και εικόνες που επιλέχθηκαν χειροκίνητα μένουν. Οι εικόνες μπορεί να ληφθούν ξανά.</string>
+    <string name="games_storage_artwork_status">%1$d εικόνες · %2$s · %3$s αφαιρούνται</string>
+    <string name="games_storage_bios_status">%1$d αρχεία firmware υπάρχουν</string>
+    <string name="games_storage_cache_status">%1$s στην προσωρινή μνήμη</string>
+    <string name="games_storage_core_variant">Εγκατεστημένο · %1$s · Αφαίρεση</string>
+    <string name="games_storage_cores_status">%1$d εγκατεστημένες εκδόσεις εξομοιωτών · %2$s</string>
+    <string name="games_storage_files_status">%1$d αρχεία · %2$s</string>
+    <string name="games_storage_metadata_refresh">Ανανέωση πληροφοριών παιχνιδιών</string>
+    <string name="games_storage_metadata_reset">Επαναφορά αυτόματων πληροφοριών παιχνιδιών</string>
+    <string name="games_storage_metadata_reset_hint">Οι πληροφορίες που λήφθηκαν αυτόματα αφαιρούνται. Χειροκίνητες αντιστοιχίσεις, επεξεργασίες, εικόνες, ROM και αποθηκευμένα παιχνίδια παραμένουν.</string>
+    <string name="games_storage_metadata_status">%1$d παιχνίδια με πληροφορίες</string>
+    <string name="games_storage_shaders_status">%1$d πακέτα · %2$d φίλτρα</string>
 </resources>

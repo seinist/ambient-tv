@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="hdr_conversion_experiment">Chuyển đổi HDR hệ thống (thử nghiệm)</string>
+    <string name="hdr_conversion_experiment_bypass">Bỏ qua cho lần phát này</string>
+    <string name="hdr_conversion_experiment_failed">Ghi đè chuyển đổi HDR hệ thống thất bại. Xem chẩn đoán HDR.</string>
+    <string name="hdr_conversion_experiment_hint">Yêu cầu HDR cho lần phát hiện tại. Cài đặt gốc được khôi phục khi đóng phát.</string>
+</resources>

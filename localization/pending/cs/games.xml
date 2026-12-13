@@ -460,4 +460,18 @@
     <string name="games_shader_packs_unavailable">Stahování není v této verzi aplikace k dispozici.</string>
     <string name="games_shader_packs_update">Aktualizovat balíček shaderů</string>
     <string name="games_shader_packs_update_available">Je k dispozici aktualizace</string>
+    <string name="games_system_cores">Jádro pro každý systém</string>
+    <string name="games_system_file_remove">%1$s · výběrem soubor odeberete</string>
+    <string name="games_system_files">Další systémové soubory</string>
+    <string name="games_system_files_count">Souborů: %1$d</string>
+    <string name="games_system_files_hint">Soubory, které jádra hledají ve své systémové složce kromě BIOS, například ze složky „system“ RetroArchu. Převezměte je v prohlížeči souborů pomocí „Převzít herní data“.</string>
+    <string name="games_system_files_none">Žádné další soubory.</string>
+    <string name="games_updates_available">Jsou k dispozici aktualizace</string>
+    <string name="games_updates_cores">Dostupné aktualizace jader: %1$d</string>
+    <string name="games_updates_shaders">Je k dispozici aktualizace shaderů</string>
+    <string name="games_vulkan_shader_pending">Vybrán shader Vulkan Slang, ale zatím nebyl potvrzen žádný filtrovaný SDR snímek. GLES zůstává k dispozici.</string>
+    <string name="games_vulkan_shader_presenting">Shader Vulkan Slang: filtrovaný SDR snímek byl zobrazen na skutečné výstupní ploše (experimentální).</string>
+    <string name="notice_game_updates_both">Jsou k dispozici aktualizace retro jader (%1$s) a balíčku shaderů</string>
+    <string name="notice_game_updates_cores">Dostupné aktualizace retro jader: %1$s</string>
+    <string name="notice_game_updates_shaders">Je k dispozici aktualizace balíčku shaderů</string>
 </resources>

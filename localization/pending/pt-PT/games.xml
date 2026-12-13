@@ -460,4 +460,18 @@
     <string name="games_shader_packs_unavailable">As transferências não estão disponíveis nesta versão da app.</string>
     <string name="games_shader_packs_update">Atualizar pacote de shaders</string>
     <string name="games_shader_packs_update_available">Atualização disponível</string>
+    <string name="games_system_cores">Núcleo por sistema</string>
+    <string name="games_system_file_remove">%1$s · selecionar remove o ficheiro</string>
+    <string name="games_system_files">Outros ficheiros de sistema</string>
+    <string name="games_system_files_count">%1$d ficheiros</string>
+    <string name="games_system_files_hint">Ficheiros que os núcleos procuram na pasta de sistema além da BIOS, por exemplo de uma pasta “system” do RetroArch. Importa-os no explorador de ficheiros com “Importar dados de jogos”.</string>
+    <string name="games_system_files_none">Não há outros ficheiros.</string>
+    <string name="games_updates_available">Atualizações disponíveis</string>
+    <string name="games_updates_cores">Atualizações de núcleos disponíveis: %1$d</string>
+    <string name="games_updates_shaders">Atualização de shaders disponível</string>
+    <string name="games_vulkan_shader_pending">Shader Vulkan Slang selecionado, mas ainda não foi confirmado nenhum fotograma SDR filtrado. O GLES continua disponível.</string>
+    <string name="games_vulkan_shader_presenting">Shader Vulkan Slang: foi apresentado um fotograma SDR filtrado na superfície de saída real (experimental).</string>
+    <string name="notice_game_updates_both">Atualizações disponíveis para núcleos retro (%1$s) e para o pacote de shaders</string>
+    <string name="notice_game_updates_cores">Atualizações de núcleos retro disponíveis: %1$s</string>
+    <string name="notice_game_updates_shaders">Atualização do pacote de shaders disponível</string>
 </resources>

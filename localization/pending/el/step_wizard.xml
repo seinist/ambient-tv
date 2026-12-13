@@ -16,4 +16,18 @@
     <string name="files_summary_password">ο κωδικός αποθηκεύτηκε</string>
     <string name="files_summary_vpn">Μέσω WireGuard</string>
     <string name="files_summary_wake_auto">Ενεργό · αφυπνίζει αυτόματα</string>
+    <string name="media_code_request">Λήψη κωδικού</string>
+    <string name="media_code_waiting">Αναμονή επιβεβαίωσης …</string>
+    <string name="media_connect_action">Σύνδεση</string>
+    <string name="media_connect_title">Σύνδεση %1$s</string>
+    <string name="media_done">Τέλος</string>
+    <string name="media_login_how">Πώς θέλετε να συνδεθείτε;</string>
+    <string name="media_login_password">Με όνομα χρήστη και κωδικό</string>
+    <string name="media_login_plex_account">Με λογαριασμό Plex (κωδικός ή QR)</string>
+    <string name="media_login_token">Με token πρόσβασης</string>
+    <string name="media_plex_address_optional">Χωρίς διεύθυνση, η σύνδεση με λογαριασμό Plex βρίσκει τους διακομιστές σας.</string>
+    <string name="media_plex_connected">Συνδεθήκατε στο Plex</string>
+    <string name="media_step_done">Συνδέθηκε</string>
+    <string name="media_step_login">Σύνδεση</string>
+    <string name="media_step_server">Διακομιστής</string>
 </resources>

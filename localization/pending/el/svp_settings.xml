@@ -2,4 +2,9 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="mpv_smoothing_oversample">Smoothmotion</string>
     <string name="svp_reason_hdr">HDR</string>
+    <string name="mpv_smoothing">Εξομάλυνση εικόνας mpv</string>
+    <string name="mpv_smoothing_mitchell">Απαλό</string>
+    <string name="mpv_smoothing_mitchell_hint">Όπως το Smoothmotion, με το χρονικό φίλτρο Mitchell του mpv: ομαλότερες μεταβάσεις, λίγο περισσότερη δουλειά GPU, ελαφρώς πιο θολή κίνηση.</string>
+    <string name="mpv_smoothing_off_hint">Οι αρχικές εικόνες αναπαράγονται αμετάβλητες.</string>
+    <string name="mpv_smoothing_on_hint">Το mpv αναμειγνύει γειτονικές εικόνες στον ρυθμό της οθόνης: ελαφρύτερο από το SVP και χωρίς τεχνουργήματα, αλλά με πιο απαλή κίνηση. Με SVP παρεμβαίνει μόνο όταν το SVP δεν κάνει παρεμβολή, και μόνο με στόχο τον ρυθμό οθόνης. Όχι με ήχο bitstream (passthrough) ή ζωντανή TV.</string>
 </resources>

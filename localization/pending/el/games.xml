@@ -460,4 +460,18 @@
     <string name="games_shader_packs_unavailable">Οι λήψεις δεν είναι διαθέσιμες σε αυτή την έκδοση της εφαρμογής.</string>
     <string name="games_shader_packs_update">Ενημέρωση πακέτου shader</string>
     <string name="games_shader_packs_update_available">Διαθέσιμη ενημέρωση</string>
+    <string name="games_system_cores">Πυρήνας ανά σύστημα</string>
+    <string name="games_system_file_remove">%1$s · η επιλογή αφαιρεί το αρχείο</string>
+    <string name="games_system_files">Άλλα αρχεία συστήματος</string>
+    <string name="games_system_files_count">%1$d αρχεία</string>
+    <string name="games_system_files_hint">Αρχεία που αναζητούν οι πυρήνες στον φάκελο συστήματος πέρα από το BIOS, π.χ. από φάκελο «system» του RetroArch. Μεταφέρετέ τα στην περιήγηση αρχείων με «Μεταφορά δεδομένων παιχνιδιών».</string>
+    <string name="games_system_files_none">Δεν υπάρχουν άλλα αρχεία.</string>
+    <string name="games_updates_available">Διαθέσιμες ενημερώσεις</string>
+    <string name="games_updates_cores">Διαθέσιμες ενημερώσεις πυρήνων: %1$d</string>
+    <string name="games_updates_shaders">Διαθέσιμη ενημέρωση shader</string>
+    <string name="games_vulkan_shader_pending">Επιλέχθηκε shader Vulkan Slang, αλλά δεν έχει επιβεβαιωθεί ακόμη φιλτραρισμένο καρέ SDR. Το GLES μένει διαθέσιμο.</string>
+    <string name="games_vulkan_shader_presenting">Shader Vulkan Slang: παρουσιάστηκε φιλτραρισμένο καρέ SDR στην πραγματική επιφάνεια εξόδου (πειραματικό).</string>
+    <string name="notice_game_updates_both">Διαθέσιμες ενημερώσεις για retro πυρήνες (%1$s) και το πακέτο shader</string>
+    <string name="notice_game_updates_cores">Διαθέσιμες ενημερώσεις retro πυρήνων: %1$s</string>
+    <string name="notice_game_updates_shaders">Διαθέσιμη ενημέρωση πακέτου shader</string>
 </resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="hdr_conversion_experiment">Rendszer HDR-átalakítás (kísérleti)</string>
+    <string name="hdr_conversion_experiment_bypass">Megkerülés ehhez a lejátszáshoz</string>
+    <string name="hdr_conversion_experiment_failed">A rendszer HDR-átalakításának felülbírálása nem sikerült. Lásd a HDR-diagnosztikát.</string>
+    <string name="hdr_conversion_experiment_hint">HDR kérése az aktuális lejátszáshoz. Az eredeti beállítás a lejátszás bezárásakor visszaáll.</string>
+</resources>

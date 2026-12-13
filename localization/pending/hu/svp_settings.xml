@@ -2,4 +2,9 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="mpv_smoothing_oversample">Smoothmotion</string>
     <string name="svp_reason_hdr">HDR</string>
+    <string name="mpv_smoothing">mpv képsimítás</string>
+    <string name="mpv_smoothing_mitchell">Lágy</string>
+    <string name="mpv_smoothing_mitchell_hint">Mint a Smoothmotion, az mpv Mitchell időszűrőjével: simább átmenetek, kicsit több GPU-munka, enyhén elmosódottabb mozgás.</string>
+    <string name="mpv_smoothing_off_hint">Az eredeti képek változatlanul játszódnak le.</string>
+    <string name="mpv_smoothing_on_hint">Az mpv a szomszédos képeket a kijelző frekvenciájára keveri: könnyebb az SVP-nél és műtermékmentes, de lágyabb a mozgás. SVP mellett csak akkor lép be, amikor az SVP nem interpolál, és csak a kijelzőfrekvencia-céllal. Bitstream hanggal (passthrough) és élő tévével nem.</string>
 </resources>
