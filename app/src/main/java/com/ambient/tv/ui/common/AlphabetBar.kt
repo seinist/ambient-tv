@@ -112,6 +112,8 @@ fun AlphabetBar(
         label = "Alphabet rail focus",
     )
     val accent = MaterialTheme.colorScheme.primary
+    val headerActions = LocalScrollListActions.current
+    val view = androidx.compose.ui.platform.LocalView.current
 
     BoxWithConstraints(
         modifier.width(barWidth).padding(end = 4.dp, top = 8.dp, bottom = 8.dp),
@@ -150,8 +152,16 @@ fun AlphabetBar(
                             // The rail has no neighbour on the right. Never send Right to the
                             // header action buttons or let geometric focus search escape there.
                             Key.DirectionRight -> true
-                            // Keep the first/last letter in the rail, not the page header.
-                            Key.DirectionUp -> railFocused && focusMemory.entryLetter == letters.firstOrNull()
+                            // Up from the first letter reaches the page's header buttons (view,
+                            // sort …), like Up from the first row of the content. Only a fresh
+                            // press: a held Up that ran through the letters stops at the first.
+                            Key.DirectionUp -> if (railFocused && focusMemory.entryLetter == letters.firstOrNull()) {
+                                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                                    val _ = headerActions?.requestFocus(view)
+                                }
+                                true
+                            } else false
+                            // Keep the last letter in the rail.
                             Key.DirectionDown -> railFocused && focusMemory.entryLetter == letters.lastOrNull()
                             else -> false
                         }
