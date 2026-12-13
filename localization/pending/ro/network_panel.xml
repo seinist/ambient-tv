@@ -66,4 +66,8 @@
     <string name="network_vpn_up">Conectat</string>
     <string name="notice_play_when_ready_failed">%1$s nu s-a trezit – nu s-a redat nimic</string>
     <string name="notice_play_when_ready_started">%1$s este treaz – redarea începe</string>
+    <string name="settings_clock_network_after">În dreapta ceasului</string>
+    <string name="settings_clock_network_before">În stânga ceasului</string>
+    <string name="settings_clock_network_group">Pictogramă rețea</string>
+    <string name="settings_clock_network_place">Poziție</string>
 </resources>

@@ -66,4 +66,8 @@
     <string name="network_vpn_up">Csatlakozva</string>
     <string name="notice_play_when_ready_failed">%1$s nem ébredt fel – semmi sem lett lejátszva</string>
     <string name="notice_play_when_ready_started">%1$s felébredt – a lejátszás indul</string>
+    <string name="settings_clock_network_after">Az órától jobbra</string>
+    <string name="settings_clock_network_before">Az órától balra</string>
+    <string name="settings_clock_network_group">Hálózati ikon</string>
+    <string name="settings_clock_network_place">Pozíció</string>
 </resources>

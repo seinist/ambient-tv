@@ -4,4 +4,8 @@
     <string name="settings_level_simple">Egyszerű</string>
     <string name="settings_level_advanced">Haladó</string>
     <string name="settings_level_expert">Szakértői</string>
+    <string name="settings_add_group_games_files">Játékok &amp; fájlok</string>
+    <string name="settings_add_group_media_servers">Médiaszerverek</string>
+    <string name="settings_add_group_streaming">Streaming &amp; rádió</string>
+    <string name="settings_add_group_tv">TV</string>
 </resources>

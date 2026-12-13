@@ -66,4 +66,8 @@
     <string name="network_vpn_up">Připojeno</string>
     <string name="notice_play_when_ready_failed">%1$s se neprobudil – nic se nepřehrálo</string>
     <string name="notice_play_when_ready_started">%1$s je vzhůru – přehrávání začíná</string>
+    <string name="settings_clock_network_after">Vpravo od hodin</string>
+    <string name="settings_clock_network_before">Vlevo od hodin</string>
+    <string name="settings_clock_network_group">Ikona sítě</string>
+    <string name="settings_clock_network_place">Umístění</string>
 </resources>

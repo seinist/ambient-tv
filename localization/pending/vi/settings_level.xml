@@ -4,4 +4,8 @@
     <string name="settings_level_simple">Đơn giản</string>
     <string name="settings_level_advanced">Nâng cao</string>
     <string name="settings_level_expert">Chuyên gia</string>
+    <string name="settings_add_group_games_files">Game &amp; tệp</string>
+    <string name="settings_add_group_media_servers">Máy chủ media</string>
+    <string name="settings_add_group_streaming">Streaming &amp; radio</string>
+    <string name="settings_add_group_tv">TV</string>
 </resources>

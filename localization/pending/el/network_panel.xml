@@ -66,4 +66,8 @@
     <string name="network_vpn_up">Συνδεδεμένο</string>
     <string name="notice_play_when_ready_failed">Το %1$s δεν αφυπνίστηκε – δεν αναπαράχθηκε τίποτα</string>
     <string name="notice_play_when_ready_started">Το %1$s αφυπνίστηκε – η αναπαραγωγή ξεκινά</string>
+    <string name="settings_clock_network_after">Δεξιά από το ρολόι</string>
+    <string name="settings_clock_network_before">Αριστερά από το ρολόι</string>
+    <string name="settings_clock_network_group">Εικονίδιο δικτύου</string>
+    <string name="settings_clock_network_place">Θέση</string>
 </resources>

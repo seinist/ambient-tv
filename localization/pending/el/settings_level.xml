@@ -4,4 +4,8 @@
     <string name="settings_level_simple">Απλές</string>
     <string name="settings_level_advanced">Σύνθετες</string>
     <string name="settings_level_expert">Ειδικού</string>
+    <string name="settings_add_group_games_files">Παιχνίδια &amp; αρχεία</string>
+    <string name="settings_add_group_media_servers">Διακομιστές πολυμέσων</string>
+    <string name="settings_add_group_streaming">Ροή &amp; ραδιόφωνο</string>
+    <string name="settings_add_group_tv">TV</string>
 </resources>

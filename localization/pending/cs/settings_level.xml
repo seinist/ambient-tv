@@ -4,4 +4,8 @@
     <string name="settings_level_simple">Základní</string>
     <string name="settings_level_advanced">Pokročilá</string>
     <string name="settings_level_expert">Expertní</string>
+    <string name="settings_add_group_games_files">Hry &amp; soubory</string>
+    <string name="settings_add_group_media_servers">Mediální servery</string>
+    <string name="settings_add_group_streaming">Streamování &amp; rádio</string>
+    <string name="settings_add_group_tv">TV</string>
 </resources>

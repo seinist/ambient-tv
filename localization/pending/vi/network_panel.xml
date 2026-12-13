@@ -66,4 +66,8 @@
     <string name="network_vpn_up">Đã kết nối</string>
     <string name="notice_play_when_ready_failed">%1$s không thức dậy – không phát gì</string>
     <string name="notice_play_when_ready_started">%1$s đã thức – bắt đầu phát</string>
+    <string name="settings_clock_network_after">Bên phải đồng hồ</string>
+    <string name="settings_clock_network_before">Bên trái đồng hồ</string>
+    <string name="settings_clock_network_group">Biểu tượng mạng</string>
+    <string name="settings_clock_network_place">Vị trí</string>
 </resources>

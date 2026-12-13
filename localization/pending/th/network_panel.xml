@@ -66,4 +66,8 @@
     <string name="network_vpn_up">เชื่อมต่อแล้ว</string>
     <string name="notice_play_when_ready_failed">%1$s ไม่ตื่น – ไม่ได้เล่นอะไร</string>
     <string name="notice_play_when_ready_started">%1$s ตื่นแล้ว – เริ่มเล่น</string>
+    <string name="settings_clock_network_after">ทางขวาของนาฬิกา</string>
+    <string name="settings_clock_network_before">ทางซ้ายของนาฬิกา</string>
+    <string name="settings_clock_network_group">ไอคอนเครือข่าย</string>
+    <string name="settings_clock_network_place">ตำแหน่ง</string>
 </resources>

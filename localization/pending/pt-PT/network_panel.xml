@@ -66,4 +66,8 @@
     <string name="network_vpn_up">Ligado</string>
     <string name="notice_play_when_ready_failed">%1$s não ficou ativo – nada foi reproduzido</string>
     <string name="notice_play_when_ready_started">%1$s está ativo – a reprodução começa</string>
+    <string name="settings_clock_network_after">À direita do relógio</string>
+    <string name="settings_clock_network_before">À esquerda do relógio</string>
+    <string name="settings_clock_network_group">Ícone de rede</string>
+    <string name="settings_clock_network_place">Posição</string>
 </resources>
