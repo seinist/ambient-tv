@@ -16,4 +16,8 @@
         <item quantity="one">%d titre</item>
         <item quantity="other">%d titres</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">Ouvrez cette adresse sur un téléphone ou un PC du même réseau (ou scannez le code) pour télécharger le rapport de plantage. Il reste disponible 10 minutes ou jusqu\'à ce que vous fermiez cette fenêtre.</string>
+    <string name="diagnostics_crash_share_no_network">Aucun réseau Wi-Fi/Ethernet : impossible de partager le rapport de plantage.</string>
+    <string name="diagnostics_crash_share_ready">Le rapport de plantage peut être téléchargé sur le réseau domestique.</string>
+    <string name="diagnostics_crash_share_title">Téléchargement du rapport de plantage</string>
 </resources>

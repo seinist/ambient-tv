@@ -16,4 +16,8 @@
         <item quantity="one">%d szám</item>
         <item quantity="other">%d szám</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">Nyisd meg ezt a címet egy ugyanazon a hálózaton lévő telefonon vagy PC-n (vagy olvasd be a kódot) az összeomlási jelentés letöltéséhez. 10 percig vagy az ablak bezárásáig érhető el.</string>
+    <string name="diagnostics_crash_share_no_network">Nincs Wi-Fi/Ethernet hálózat: az összeomlási jelentés nem osztható meg.</string>
+    <string name="diagnostics_crash_share_ready">Az összeomlási jelentés letölthető az otthoni hálózaton.</string>
+    <string name="diagnostics_crash_share_title">Összeomlási jelentés letöltése</string>
 </resources>

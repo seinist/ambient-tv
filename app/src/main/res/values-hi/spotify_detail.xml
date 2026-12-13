@@ -16,4 +16,8 @@
         <item quantity="one">%d ट्रैक</item>
         <item quantity="other">%d ट्रैक</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">क्रैश रिपोर्ट डाउनलोड करने के लिए उसी नेटवर्क पर किसी फ़ोन या पीसी में यह पता खोलें (या कोड स्कैन करें)। यह 10 मिनट तक या इसे बंद करने तक उपलब्ध रहती है।</string>
+    <string name="diagnostics_crash_share_no_network">कोई Wi-Fi/ईथरनेट नेटवर्क नहीं: क्रैश रिपोर्ट साझा नहीं की जा सकती।</string>
+    <string name="diagnostics_crash_share_ready">क्रैश रिपोर्ट होम नेटवर्क पर डाउनलोड की जा सकती है।</string>
+    <string name="diagnostics_crash_share_title">क्रैश रिपोर्ट डाउनलोड</string>
 </resources>

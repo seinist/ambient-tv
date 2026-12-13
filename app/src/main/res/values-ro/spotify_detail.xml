@@ -17,4 +17,8 @@
         <item quantity="few">%d piese</item>
         <item quantity="other">%d de piese</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">Deschide această adresă pe un telefon sau PC din aceeași rețea (sau scanează codul) pentru a descărca raportul de eroare. Rămâne disponibil 10 minute sau până închizi fereastra.</string>
+    <string name="diagnostics_crash_share_no_network">Nicio rețea Wi-Fi/Ethernet: raportul de eroare nu poate fi partajat.</string>
+    <string name="diagnostics_crash_share_ready">Raportul de eroare poate fi descărcat în rețeaua de acasă.</string>
+    <string name="diagnostics_crash_share_title">Descărcare raport de eroare</string>
 </resources>

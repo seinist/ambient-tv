@@ -18,4 +18,8 @@
         <item quantity="many">%d utworów</item>
         <item quantity="other">%d utworu</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">Otwórz ten adres na telefonie lub komputerze w tej samej sieci (albo zeskanuj kod), aby pobrać raport awarii. Pozostaje dostępny przez 10 minut lub do zamknięcia tego okna.</string>
+    <string name="diagnostics_crash_share_no_network">Brak sieci Wi-Fi/Ethernet: nie można udostępnić raportu awarii.</string>
+    <string name="diagnostics_crash_share_ready">Raport awarii można pobrać w sieci domowej.</string>
+    <string name="diagnostics_crash_share_title">Pobieranie raportu awarii</string>
 </resources>

@@ -15,4 +15,8 @@
     <plurals name="spotify_track_count">
         <item quantity="other">%d 曲</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">同じネットワーク上のスマートフォンやPCでこのアドレスを開く（またはコードを読み取る）と、クラッシュレポートをダウンロードできます。10分間、またはこれを閉じるまで利用できます。</string>
+    <string name="diagnostics_crash_share_no_network">Wi-Fi/イーサネットに接続されていないため、クラッシュレポートを共有できません。</string>
+    <string name="diagnostics_crash_share_ready">クラッシュレポートはホームネットワーク内でダウンロードできます。</string>
+    <string name="diagnostics_crash_share_title">クラッシュレポートのダウンロード</string>
 </resources>

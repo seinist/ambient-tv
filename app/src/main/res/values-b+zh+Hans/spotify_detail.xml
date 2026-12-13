@@ -15,4 +15,8 @@
     <plurals name="spotify_track_count">
         <item quantity="other">%d 首曲目</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">在同一网络中的手机或电脑上打开此地址（或扫描二维码）即可下载崩溃报告。报告在 10 分钟内或关闭此窗口前可用。</string>
+    <string name="diagnostics_crash_share_no_network">无 Wi-Fi/以太网网络：无法共享崩溃报告。</string>
+    <string name="diagnostics_crash_share_ready">可在家庭网络中下载崩溃报告。</string>
+    <string name="diagnostics_crash_share_title">下载崩溃报告</string>
 </resources>

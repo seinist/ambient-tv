@@ -18,4 +18,8 @@
         <item quantity="many">%d треков</item>
         <item quantity="other">%d трека</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">Откройте этот адрес на телефоне или ПК в той же сети (или отсканируйте код), чтобы скачать отчёт о сбое. Он доступен 10 минут или до закрытия этого окна.</string>
+    <string name="diagnostics_crash_share_no_network">Нет сети Wi-Fi/Ethernet: отчёт о сбое нельзя передать.</string>
+    <string name="diagnostics_crash_share_ready">Отчёт о сбое можно скачать в домашней сети.</string>
+    <string name="diagnostics_crash_share_title">Скачивание отчёта о сбое</string>
 </resources>

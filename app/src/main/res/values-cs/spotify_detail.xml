@@ -17,4 +17,8 @@
         <item quantity="few">%d skladby</item>
         <item quantity="other">%d skladeb</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">Otevřete tuto adresu v telefonu nebo PC ve stejné síti (nebo naskenujte kód) a stáhněte hlášení o pádu. Zůstane dostupné 10 minut nebo do zavření tohoto okna.</string>
+    <string name="diagnostics_crash_share_no_network">Žádná síť Wi-Fi/Ethernet: hlášení o pádu nelze sdílet.</string>
+    <string name="diagnostics_crash_share_ready">Hlášení o pádu lze stáhnout v domácí síti.</string>
+    <string name="diagnostics_crash_share_title">Stažení hlášení o pádu</string>
 </resources>

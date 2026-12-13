@@ -15,4 +15,8 @@
     <plurals name="spotify_track_count">
         <item quantity="other">%d เพลง</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">เปิดที่อยู่นี้บนโทรศัพท์หรือพีซีในเครือข่ายเดียวกัน (หรือสแกนโค้ด) เพื่อดาวน์โหลดรายงานข้อขัดข้อง ใช้ได้ 10 นาทีหรือจนกว่าคุณจะปิดหน้านี้</string>
+    <string name="diagnostics_crash_share_no_network">ไม่มีเครือข่าย Wi-Fi/อีเทอร์เน็ต แชร์รายงานข้อขัดข้องไม่ได้</string>
+    <string name="diagnostics_crash_share_ready">ดาวน์โหลดรายงานข้อขัดข้องได้ในเครือข่ายบ้าน</string>
+    <string name="diagnostics_crash_share_title">ดาวน์โหลดรายงานข้อขัดข้อง</string>
 </resources>

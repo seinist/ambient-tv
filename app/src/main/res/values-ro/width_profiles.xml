@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">Automat rulează acum direct, deoarece nimic de aici nu are nevoie de GPU: fără upscalere, filtre, SVP sau netezire. Alege OpenGL sau Vulkan pentru ele.</string>
+    <string name="mpv_direct_no_gpu">Ieșire directă: fără upscalere, filtre, SVP sau netezire. Alege OpenGL sau Vulkan pentru ele.</string>
+    <string name="mpv_direct_no_gpu_width">Ieșirea directă provine din setările salvate pentru toate videoclipurile %1$s: fără upscalere, filtre, SVP sau netezire. Alege acolo OpenGL sau Vulkan și salvează, sau șterge setările.</string>
+    <string name="width_profiles_active">Această rezoluție are propriile setări salvate; ele au prioritate față de cele generale.</string>
+    <string name="width_profiles_audio_inherits">Folosește setările audio generale până modifici ceva aici.</string>
+    <string name="width_profiles_hint">Valori implicite proprii pentru toate videoclipurile unei rezoluții (bibliotecă și web). Au prioritate față de setările generale; se aplică la următoarea pornire.</string>
+    <string name="width_profiles_inherited">Nimic salvat pentru această rezoluție: se aplică setările generale. O modificare aici salvează setări proprii.</string>
+    <string name="width_profiles_not_set">nesetat</string>
+    <string name="width_profiles_picture">Imagine</string>
+    <string name="width_profiles_picture_hint">Filtrele de imagine se setează în player și se salvează acolo la „Setări salvate” pentru această rezoluție.</string>
+    <string name="width_profiles_picture_inherited">Nicio setare de imagine salvată pentru acest player: se aplică setările de imagine generale.</string>
+    <string name="width_profiles_reset">Șterge setările acestei rezoluții</string>
+    <string name="width_profiles_saved">Salvat</string>
+    <string name="width_profiles_scope">Se aplică tuturor videoclipurilor din rezoluția aleasă, cu excepția TV live. Contează lățimea imaginii: un film panoramic de 1920 × 800 este 1080p.</string>
+    <string name="width_profiles_section_player">Player și ieșire</string>
+    <string name="width_profiles_title">Videoclipuri · Setări pe rezoluție</string>
+</resources>

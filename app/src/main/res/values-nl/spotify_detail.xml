@@ -16,4 +16,8 @@
         <item quantity="one">%d nummer</item>
         <item quantity="other">%d nummers</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">Open dit adres op een telefoon of pc in hetzelfde netwerk (of scan de code) om het crashrapport te downloaden. Het blijft 10 minuten beschikbaar of tot je dit sluit.</string>
+    <string name="diagnostics_crash_share_no_network">Geen wifi-/ethernetnetwerk: het crashrapport kan niet worden gedeeld.</string>
+    <string name="diagnostics_crash_share_ready">Het crashrapport kan in het thuisnetwerk worden gedownload.</string>
+    <string name="diagnostics_crash_share_title">Crashrapport downloaden</string>
 </resources>

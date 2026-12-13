@@ -16,4 +16,8 @@
         <item quantity="one">%d κομμάτι</item>
         <item quantity="other">%d κομμάτια</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">Ανοίξτε αυτή τη διεύθυνση σε τηλέφωνο ή υπολογιστή στο ίδιο δίκτυο (ή σαρώστε τον κωδικό) για λήψη της αναφοράς σφάλματος. Μένει διαθέσιμη για 10 λεπτά ή μέχρι να το κλείσετε.</string>
+    <string name="diagnostics_crash_share_no_network">Δεν υπάρχει δίκτυο Wi-Fi/Ethernet: η αναφορά σφάλματος δεν μπορεί να κοινοποιηθεί.</string>
+    <string name="diagnostics_crash_share_ready">Η αναφορά σφάλματος μπορεί να ληφθεί στο οικιακό δίκτυο.</string>
+    <string name="diagnostics_crash_share_title">Λήψη αναφοράς σφάλματος</string>
 </resources>

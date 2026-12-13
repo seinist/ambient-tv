@@ -15,4 +15,8 @@
     <plurals name="spotify_track_count">
         <item quantity="other">트랙 %d개</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">같은 네트워크의 휴대폰이나 PC에서 이 주소를 열거나 코드를 스캔하면 충돌 보고서를 다운로드할 수 있습니다. 10분 동안 또는 이 창을 닫을 때까지 사용할 수 있습니다.</string>
+    <string name="diagnostics_crash_share_no_network">Wi-Fi/이더넷 네트워크가 없어 충돌 보고서를 공유할 수 없습니다.</string>
+    <string name="diagnostics_crash_share_ready">홈 네트워크에서 충돌 보고서를 다운로드할 수 있습니다.</string>
+    <string name="diagnostics_crash_share_title">충돌 보고서 다운로드</string>
 </resources>

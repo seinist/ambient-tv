@@ -16,4 +16,8 @@
         <item quantity="one">%d parça</item>
         <item quantity="other">%d parça</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">Çökme raporunu indirmek için bu adresi aynı ağdaki bir telefonda veya bilgisayarda açın (ya da kodu tarayın). Rapor 10 dakika boyunca veya bunu kapatana kadar kullanılabilir.</string>
+    <string name="diagnostics_crash_share_no_network">Wi-Fi/Ethernet ağı yok: çökme raporu paylaşılamıyor.</string>
+    <string name="diagnostics_crash_share_ready">Çökme raporu ev ağında indirilebilir.</string>
+    <string name="diagnostics_crash_share_title">Çökme raporu indirme</string>
 </resources>

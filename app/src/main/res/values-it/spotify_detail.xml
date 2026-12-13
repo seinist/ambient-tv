@@ -16,4 +16,8 @@
         <item quantity="one">%d brano</item>
         <item quantity="other">%d brani</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">Apri questo indirizzo su un telefono o PC nella stessa rete (o scansiona il codice) per scaricare il rapporto di arresto anomalo. Resta disponibile per 10 minuti o finché non chiudi questa finestra.</string>
+    <string name="diagnostics_crash_share_no_network">Nessuna rete Wi-Fi/Ethernet: impossibile condividere il rapporto di arresto anomalo.</string>
+    <string name="diagnostics_crash_share_ready">Il rapporto di arresto anomalo può essere scaricato nella rete domestica.</string>
+    <string name="diagnostics_crash_share_title">Download del rapporto di arresto anomalo</string>
 </resources>

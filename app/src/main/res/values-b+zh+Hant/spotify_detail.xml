@@ -15,4 +15,8 @@
     <plurals name="spotify_track_count">
         <item quantity="other">%d 首曲目</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">在同一網路中的手機或電腦上開啟此位址（或掃描 QR 碼）即可下載當機報告。報告在 10 分鐘內或關閉此視窗前可用。</string>
+    <string name="diagnostics_crash_share_no_network">無 Wi-Fi/乙太網路：無法分享當機報告。</string>
+    <string name="diagnostics_crash_share_ready">可在家用網路中下載當機報告。</string>
+    <string name="diagnostics_crash_share_title">下載當機報告</string>
 </resources>

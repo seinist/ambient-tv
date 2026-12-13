@@ -16,4 +16,8 @@
         <item quantity="one">%d canción</item>
         <item quantity="other">%d canciones</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">Abre esta dirección en un teléfono o PC de la misma red (o escanea el código) para descargar el informe de fallo. Sigue disponible 10 minutos o hasta que cierres esto.</string>
+    <string name="diagnostics_crash_share_no_network">Sin red Wi-Fi/Ethernet: no se puede compartir el informe de fallo.</string>
+    <string name="diagnostics_crash_share_ready">El informe de fallo se puede descargar en la red doméstica.</string>
+    <string name="diagnostics_crash_share_title">Descarga del informe de fallo</string>
 </resources>

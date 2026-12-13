@@ -16,4 +16,8 @@
         <item quantity="one">%d faixa</item>
         <item quantity="other">%d faixas</item>
     </plurals>
+    <string name="diagnostics_crash_share_hint">Abra este endereço em um celular ou PC na mesma rede (ou leia o código) para baixar o relatório de falha. Ele fica disponível por 10 minutos ou até você fechar isto.</string>
+    <string name="diagnostics_crash_share_no_network">Sem rede Wi-Fi/Ethernet: não é possível compartilhar o relatório de falha.</string>
+    <string name="diagnostics_crash_share_ready">O relatório de falha pode ser baixado na rede doméstica.</string>
+    <string name="diagnostics_crash_share_title">Download do relatório de falha</string>
 </resources>
