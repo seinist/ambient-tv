@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="frame_transport_prefer_resident">Direkt bevorzugen (experimentell)</string>
-    <string name="frame_transport_hint">Wie die Bilder vom Entpacken zur Anzeige kommen. „Automatisch“ lässt sie möglichst in der Grafikeinheit, das ist am schnellsten. Kopieren ist langsamer, aber mit mehr Filtern verträglich. Wirkt beim nächsten Öffnen eines Videos.</string>
+    <string name="frame_transport_hint">Wie die Bilder vom Entpacken zur Anzeige kommen. „Automatisch“ lässt sie möglichst in der Grafikeinheit, das ist am schnellsten. Kopieren ist langsamer, aber mit mehr Filtern verträglich. Eine feste Auswahl gilt auch, wenn SVP läuft. Wirkt beim nächsten Öffnen eines Videos.</string>
     <string name="frame_transport_active_resident">Aktive Bildübergabe: direkt (Bilder bleiben auf der GPU)</string>
     <string name="frame_transport_active_copy">Aktive Bildübergabe: Kopie</string>
     <string name="frame_transport_svp_override">Die Bildübergabe wird unter Ausgabe gewählt.</string>

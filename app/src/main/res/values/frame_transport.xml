@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="frame_transport_prefer_resident">Prefer direct (experimental)</string>
-    <string name="frame_transport_hint">How pictures get from unpacking to the screen. \"Automatic\" keeps them in the graphics unit where possible, which is fastest. Copying is slower but works with more filters. Takes effect the next time a video is opened.</string>
+    <string name="frame_transport_hint">How pictures get from unpacking to the screen. \"Automatic\" keeps them in the graphics unit where possible, which is fastest. Copying is slower but works with more filters. A fixed choice also applies while SVP runs. Takes effect the next time a video is opened.</string>
     <string name="frame_transport_active_resident">Active frame handoff: direct (frames stay on the GPU)</string>
     <string name="frame_transport_active_copy">Active frame handoff: copy</string>
     <string name="frame_transport_svp_override">Frame handoff is selected under Output.</string>
