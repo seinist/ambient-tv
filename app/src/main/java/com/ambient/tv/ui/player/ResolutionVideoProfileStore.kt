@@ -18,8 +18,10 @@ import com.ambient.tv.ui.player.backend.VlcPlaybackController
 /** Video defaults shared by every title with the same source width. */
 internal object ResolutionVideoProfileStore {
     const val GLOBAL_KEY = "all"
-    fun key(metadata: PlaybackMetadata?, handle: PlaybackHandle? = null): String? {
-        if (metadata == null || metadata.isTrailer || !metadata.hasVideo) return null
+    fun key(original: PlaybackMetadata?, handle: PlaybackHandle? = null): String? {
+        if (original == null || original.isTrailer || !original.hasVideo) return null
+        // The profile the running player actually uses (its start size), not a later adaptive size.
+        val metadata = BackgroundPlaybackSession.profileMetadata(original)
         val size = when (handle) {
             is MpvPlaybackController -> handle.sourceDimensions()
             is VlcPlaybackController -> handle.sourceDimensions()

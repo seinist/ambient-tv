@@ -524,9 +524,9 @@ class PlexRepository @Inject constructor(
 
     /** [state] must be one of "playing", "paused" or "stopped" (Plex's `/:/progress` vocabulary). */
     override suspend fun reportProgress(ratingKey: String, positionMs: Long, state: String): Result<Unit> =
-        cache.withGeneration {
+        cache.withServerWrite {
             if (state !in VALID_PROGRESS_STATES) {
-                return@withGeneration Result.failure(IllegalArgumentException("Unsupported Plex progress state: $state"))
+                return@withServerWrite Result.failure(IllegalArgumentException("Unsupported Plex progress state: $state"))
             }
             forEachLinked(ratingKey, { key ->
                 if (key == ratingKey) {
@@ -543,7 +543,7 @@ class PlexRepository @Inject constructor(
         }
 
     private suspend fun <T> mutate(block: suspend kotlinx.coroutines.CoroutineScope.() -> Result<T>): Result<T> =
-        browseReconnects.get().withMutation("plex") { cache.withGeneration(block = block) }
+        browseReconnects.get().withMutation("plex") { cache.withServerWrite(block) }
 
     override suspend fun markWatched(ratingKey: String): Result<Unit> = mutate {
         forEachLinked(ratingKey, { key -> api.markWatched(ratingKey = key) }) { done ->

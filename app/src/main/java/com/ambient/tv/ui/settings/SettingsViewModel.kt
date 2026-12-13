@@ -172,6 +172,14 @@ class SettingsViewModel @Inject constructor(
     internal fun saveLiveResolutionProfile(resolution: String, profile: com.ambient.tv.data.local.ResolutionVideoProfile?) {
         appPreferences.resolutionVideoProfiles = com.ambient.tv.data.local.withLiveResolutionProfile(
             appPreferences.resolutionVideoProfiles, resolution, profile)
+        com.ambient.tv.ui.player.TitleVideoSettingsStore.revision.update { it + 1 }
+    }
+
+    /** Library/web width profile edited in Settings (null removes it); an open player panel re-reads it. */
+    internal fun saveResolutionProfile(resolution: String, profile: com.ambient.tv.data.local.ResolutionVideoProfile?) {
+        appPreferences.resolutionVideoProfiles = com.ambient.tv.data.local.withResolutionProfile(
+            appPreferences.resolutionVideoProfiles, resolution, profile)
+        com.ambient.tv.ui.player.TitleVideoSettingsStore.revision.update { it + 1 }
     }
 
     private fun beginFeedback(key: String): OperationFeedbackReporter.Ticket {
@@ -736,24 +744,39 @@ class SettingsViewModel @Inject constructor(
     }
 
     private var diagnosticShare: com.ambient.tv.diagnostics.DiagnosticShareServer? = null
-    private val mutableDiagnosticShareUrl = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    /** Address on the home network where the log ZIP can be downloaded (TV without a file picker). */
+    private val mutableDiagnosticShareUrl = kotlinx.coroutines.flow.MutableStateFlow<DiagnosticNetworkShare?>(null)
+    /** Address on the home network where the log ZIP or crash report can be downloaded (TV without a file picker). */
     val diagnosticShareUrl = mutableDiagnosticShareUrl.asStateFlow()
 
-    fun shareDiagnosticLogOnNetwork() {
+    fun shareDiagnosticLogOnNetwork() = shareDiagnosticOnNetwork(crash = false)
+
+    /** The crash report on the home network, like the log ZIP. */
+    fun shareCrashReportOnNetwork() = shareDiagnosticOnNetwork(crash = true)
+
+    private fun shareDiagnosticOnNetwork(crash: Boolean) {
         stopDiagnosticShare()
-        val ticket = beginFeedback("diagnostics:share")
+        val ticket = beginFeedback(if (crash) "diagnostics:crash-share" else "diagnostics:share")
         viewModelScope.launch {
-            val share = withContext(Dispatchers.IO) {
-                runCatching { com.ambient.tv.diagnostics.DiagnosticShareServer.start(context) }.getOrNull()
+            val (recorded, share) = withContext(Dispatchers.IO) {
+                if (crash && com.ambient.tv.diagnostics.CrashReports.report() == null) false to null
+                else true to runCatching {
+                    if (crash) com.ambient.tv.diagnostics.DiagnosticShareServer.startCrashReport(context)
+                    else com.ambient.tv.diagnostics.DiagnosticShareServer.start(context)
+                }.getOrNull()
+            }
+            if (!recorded) {
+                finishFeedback(ticket, SettingsCategory.DIAGNOSTICS, R.string.diagnostics_crash_none, true)
+                return@launch
             }
             if (share == null) {
-                finishFeedback(ticket, SettingsCategory.DIAGNOSTICS, R.string.diagnostics_share_no_network, false)
+                finishFeedback(ticket, SettingsCategory.DIAGNOSTICS,
+                    if (crash) R.string.diagnostics_crash_share_no_network else R.string.diagnostics_share_no_network, false)
                 return@launch
             }
             diagnosticShare = share
-            mutableDiagnosticShareUrl.value = share.url
-            finishFeedback(ticket, SettingsCategory.DIAGNOSTICS, R.string.diagnostics_share_ready, true)
+            mutableDiagnosticShareUrl.value = DiagnosticNetworkShare(share.url, crash)
+            finishFeedback(ticket, SettingsCategory.DIAGNOSTICS,
+                if (crash) R.string.diagnostics_crash_share_ready else R.string.diagnostics_share_ready, true)
         }
     }
 
@@ -3784,3 +3807,6 @@ internal fun parseRecentSettingsPages(stored: String): List<String> =
 /** [pageKey] moves to the front; the list keeps [RECENT_SETTINGS_PAGES] pages. */
 internal fun rememberRecentSettingsPage(current: List<String>, pageKey: String): List<String> =
     (listOf(pageKey) + current.filter { it != pageKey }).take(RECENT_SETTINGS_PAGES)
+
+/** A running home-network download: the log ZIP, or with [crash] the crash report. */
+data class DiagnosticNetworkShare(val url: String, val crash: Boolean)

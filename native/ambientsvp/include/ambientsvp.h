@@ -22,9 +22,15 @@ int ambient_svp_settled(const AmbientSvp *);
 typedef struct {
     uint32_t abi, width, height, source_num, source_den, target_num, target_den;
     uint32_t preset, backend, threads;
-    /* 0 inherits preset. overlap: 1..4 maps to upstream 0..3. */
+    /* 0 inherits preset. overlap: 1..4 maps to upstream 0..3.
+     * scene bits 0..7: cut sensitivity 0..3; bits 8..15: frame mode (0 uniform, 1 "1m", 2 "2m";
+     * "2m" below twice the source rate runs as "1m"); AMBIENTSVP_SCENE_BLEND: blend at cuts.
+     * The extra bits need ambient_svp_scene_modes(); older engines reject them. */
     uint32_t artifacts, scene, algo, block, overlap, pel, search;
 } AmbientSvpConfig;
+#define AMBIENTSVP_SCENE_FRAME_MODE_SHIFT 8
+#define AMBIENTSVP_SCENE_BLEND (1u << 16)
+uint32_t ambient_svp_scene_modes(void);
 typedef struct {
     uint64_t input_frames, output_frames, interpolated_frames;
     uint64_t analysis_us, synthesis_us;

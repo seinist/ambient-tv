@@ -207,7 +207,7 @@ static const AVOption *mediacodec_option(const char *name) {
 JNIEXPORT jstring JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env, jobject thiz) {
     (void)thiz;
-    char features[512] = "";
+    char features[768] = "";
     const AVOption *dv = mediacodec_option("dolbyvision");
     // ffmpeg-dolby-vision-routing.patch widens the 0..1 bool to an int 0..2.
     if (dv && dv->type == AV_OPT_TYPE_INT && dv->max >= 2) strncat(features, "ffmpeg-dv-routing,", sizeof(features) - strlen(features) - 1);
@@ -247,6 +247,12 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env
     if (codecmv && *codecmv == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_push_hints") &&
         mediacodec_option("h264_sw_max_height"))
         strncat(features, "mpv-svp-codec-vectors,", sizeof(features) - strlen(features) - 1);
+    const int *frames = mpv ? dlsym(mpv, "ambient_mpv_svp_frame_mode") : NULL;
+    if (!frames) frames = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_frame_mode");
+    if (frames && *frames >= 1 && svp_lib && dlsym(svp_lib, "ambient_svp_scene_modes"))
+        strncat(features, "mpv-svp-frame-mode,", sizeof(features) - strlen(features) - 1);
+    if (frames && *frames >= 2)
+        strncat(features, "mpv-svp-frame-mode-resident,", sizeof(features) - strlen(features) - 1);
     const int *half = mpv ? dlsym(mpv, "ambient_mpv_svp_half_resident") : NULL;
     if (!half) half = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_half_resident");
     if (half && *half == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_half_output"))

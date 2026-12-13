@@ -451,7 +451,11 @@ class PlaybackService : MediaLibraryService() {
                     val reportedPosition = if (stopped && clearResume) 0L else position
                     val reported = repository.reportProgress(metadata.mediaId, reportedPosition,
                         if (stopped) "stopped" else if (state.playing) "playing" else "paused")
-                    if (stopped && reported.isFailure) notifyNotSaved(metadata)
+                    if (stopped && reported.isFailure) {
+                        // The reason belongs in the log: the notice alone does not say why.
+                        Timber.w(reported.exceptionOrNull(), "Resume point not saved on %s", metadata.source)
+                        notifyNotSaved(metadata)
+                    }
                     // Launcher "Continue watching": updated when playback stops, not on every report.
                     // Videos only: a stopped song or audiobook is not something to "watch" next.
                     if (stopped && metadata.source != "dlna" && metadata.hasVideo) launcher.onPlaybackStopped(
@@ -470,9 +474,13 @@ class PlaybackService : MediaLibraryService() {
                     )
                     if ((completed || (!metadata.hasVideo && duration > 0 && position.toDouble() / duration >= .9)) &&
                         state.generation !in markedWatched) {
-                        if (repository.markWatched(metadata.mediaId).isSuccess) markedWatched.add(state.generation)
+                        val marked = repository.markWatched(metadata.mediaId)
+                        if (marked.isSuccess) markedWatched.add(state.generation)
                         // Retried with every report; announced once per playback.
-                        else if (watchedFailureNotified.add(state.generation)) notifyNotSaved(metadata, watched = true)
+                        else if (watchedFailureNotified.add(state.generation)) {
+                            Timber.w(marked.exceptionOrNull(), "Watched mark not saved on %s", metadata.source)
+                            notifyNotSaved(metadata, watched = true)
+                        }
                     }
                 }
                 "dlna" -> dlna.reportPlaybackProgress(metadata.mediaId,

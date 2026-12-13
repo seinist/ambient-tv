@@ -90,7 +90,7 @@ internal fun PlayerVideoSettingsGroups(
     playbackControls: @Composable () -> Unit = {},
     hasOutputExtras: Boolean = false,
     outputExtras: @Composable () -> Unit = {},
-    /** "svp" or "svp_advanced": the SVP sub-levels below Motion, each its own panel level. */
+    /** "svp", "svp_advanced" or "svp_experimental": the SVP sub-levels below Motion, each its own panel level. */
     subPage: String? = null,
     onOpenSubPage: ((String) -> Unit)? = null,
 ) {
@@ -217,14 +217,15 @@ internal fun PlayerVideoSettingsGroups(
             backend?.let { PlayerVideoOutputControls(it) }
         }
         val openSvpAdvanced = { onOpenSubPage?.invoke("svp_advanced"); Unit }
+        val openSvpExperimental = { onOpenSubPage?.invoke("svp_experimental"); Unit }
         if (engineRows) when (handle) {
-            is MpvPlaybackController -> if (activeSection != "renderer") MpvVideoGroups(handle, onDeinterlaceChanged, activeSection, scale, openSvpAdvanced)
-            is VlcPlaybackController -> if (activeSection != "renderer") VlcVideoGroups(handle, isLive, onDeinterlaceChanged, activeSection, scale, openSvpAdvanced)
+            is MpvPlaybackController -> if (activeSection != "renderer") MpvVideoGroups(handle, onDeinterlaceChanged, activeSection, scale, openSvpAdvanced, openSvpExperimental)
+            is VlcPlaybackController -> if (activeSection != "renderer") VlcVideoGroups(handle, isLive, onDeinterlaceChanged, activeSection, scale, openSvpAdvanced, openSvpExperimental)
             is Media3PlaybackHandle -> if (activeSection != "renderer") Media3VideoGroups(handle.player, activeSection)
         }
         // Media3 and other engines: the SVP level only explains why it is not available.
         if (activeSection == "svp" && handle !is MpvPlaybackController && handle !is VlcPlaybackController) {
-            SvpMainPage("off", com.ambient.tv.data.local.SvpOptions(), { _, _ -> }, com.ambient.tv.ui.player.backend.SvpInactiveReason.ENGINE) {}
+            SvpMainPage("off", com.ambient.tv.data.local.SvpOptions(), { _, _ -> }, com.ambient.tv.ui.player.backend.SvpInactiveReason.ENGINE, onOpenAdvanced = {})
         }
         if (activeSection == "scaling") {
             if (hasPresentationControls) {
@@ -331,6 +332,7 @@ private fun MpvVideoGroups(
     section: String,
     scale: VideoScaleRelation,
     onOpenSvpAdvanced: () -> Unit = {},
+    onOpenSvpExperimental: () -> Unit = {},
 ) {
     val visibility = playerPanelVideoVisibility(
         engine = "mpv",
@@ -416,10 +418,10 @@ private fun MpvVideoGroups(
             }
         }
     }
-    if (section == "svp" || section == "svp_advanced") {
+    if (section == "svp" || section == "svp_advanced" || section == "svp_experimental") {
         val changeSvp: (String, com.ambient.tv.data.local.SvpOptions) -> Unit = { mode, svp -> change(options.copy(svpMode = mode, svp = svp)) }
         if (section == "svp" && controller.supportsGpuFilters) SparsamOverrideNotice(forSvp = true)
-        if (section == "svp") SvpMainPage(options.svpMode, options.svp, changeSvp,
+        if (section != "svp_advanced") SvpMainPage(options.svpMode, options.svp, changeSvp,
             svpUiUnavailable(controller.supportsGpuFilters, LocalPerformanceProfile.current.allowSvpInterpolation),
             controller::svpState, options.frameTransport, autoResident = true,
             seamlessAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_SEAMLESS in
@@ -433,7 +435,12 @@ private fun MpvVideoGroups(
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             gpuMotionAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_GPU_MOTION in
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
-            onOpenAdvanced = onOpenSvpAdvanced)
+            frameModeAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_FRAME_MODE in
+                com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
+            frameModeResidentAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_FRAME_MODE_RESIDENT in
+                com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
+            onOpenAdvanced = onOpenSvpAdvanced,
+            experimentalPage = section == "svp_experimental", onOpenExperimental = onOpenSvpExperimental)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }
     if (section == "color" && visibility.picture) {
@@ -464,7 +471,8 @@ private fun MpvVideoGroups(
             "8" to "8-bit",
             "10" to "10-bit",
         )) { change(options.copy(ditherDepth = it)) }
-        ImageChoice(R.string.image_color_matrix, options.colorMatrix, listOf(
+        // The matrix shaders are SDR-only (MpvImageShaders): an HDR source never loads them.
+        if (controller.sdrImageProcessing) ImageChoice(R.string.image_color_matrix, options.colorMatrix, listOf(
             "auto" to stringResource(R.string.player_off),
             "601_to_709" to stringResource(R.string.image_color_matrix_601_to_709),
             "709_to_601" to stringResource(R.string.image_color_matrix_709_to_601),
@@ -537,6 +545,7 @@ private fun VlcVideoGroups(
     section: String,
     scale: VideoScaleRelation,
     onOpenSvpAdvanced: () -> Unit = {},
+    onOpenSvpExperimental: () -> Unit = {},
 ) {
     val options = controller.imageOptions
     val visibility = playerPanelVideoVisibility(
@@ -592,15 +601,18 @@ private fun VlcVideoGroups(
             ImageChoice(R.string.image_denoise, options.denoise, imageStrengths()) { change(options.copy(denoise = it)) }
         }
     }
-    if (section == "svp" || section == "svp_advanced") {
+    if (section == "svp" || section == "svp_advanced" || section == "svp_experimental") {
         val changeSvp: (String, com.ambient.tv.data.local.SvpOptions) -> Unit = { mode, svp -> change(options.copy(svpMode = mode, svp = svp)) }
-        if (section == "svp") SvpMainPage(options.svpMode, options.svp, changeSvp,
+        if (section != "svp_advanced") SvpMainPage(options.svpMode, options.svp, changeSvp,
             svpUiUnavailable(com.ambient.tv.BuildConfig.VLC_SVP, LocalPerformanceProfile.current.allowSvpInterpolation),
             controller::svpState, options.frameTransport,
             // The app's own VLC build carries the filter with these engine modes (an older filter
             // ignores them). Priority there concerns VLC's CPU extras.
             priorityAvailable = true, parallelAvailable = true, gpuMotionAvailable = true, vlcPriority = true,
-            onOpenAdvanced = onOpenSvpAdvanced)
+            // The app's own VLC filter knows frames/sceneblend; an older one ignores them.
+            frameModeAvailable = true, frameModeResidentAvailable = true,
+            onOpenAdvanced = onOpenSvpAdvanced,
+            experimentalPage = section == "svp_experimental", onOpenExperimental = onOpenSvpExperimental)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }
     if (section == "color" && visibility.picture) {
@@ -616,25 +628,53 @@ private fun VlcVideoGroups(
     if (section == "filters" && controller.imageProcessingFallback) ImageStatus(com.ambient.tv.ui.common.StatusTone.ERROR, stringResource(R.string.image_vlc_fallback))
 }
 
-/** "mpv picture smoothing" under Motion, beside SVP: off by default, saved like the image options. */
+/**
+ * "mpv picture smoothing" under Motion, beside SVP: off by default, saved like the image options.
+ * Target rate always; the further time filters and "also at nearly equal rates" at Expert level.
+ */
 @Composable
 private fun MpvSmoothingRow(controller: MpvPlaybackController) {
     val context = LocalContext.current
     val preferences = remember(context) { videoImagePreferences(context) }
+    val expert = com.ambient.tv.ui.common.rememberSettingsLevel().shows(com.ambient.tv.ui.common.SettingsLevel.EXPERT)
     val o = controller.imageOptions.normalized()
+    fun change(next: com.ambient.tv.data.local.MpvImageOptions) {
+        controller.updateImageOptions(next)
+        if (controller.saveImageDefaults) preferences.mpvImageOptions = controller.imageOptions
+    }
     val key = if (!o.smoothing) "off" else o.smoothingFilter
-    ImageChoice(R.string.mpv_smoothing, key, listOf(
-        "off" to stringResource(R.string.player_off),
-        "oversample" to stringResource(R.string.mpv_smoothing_oversample),
-        "mitchell" to stringResource(R.string.mpv_smoothing_mitchell),
-    ), stringResource(when (key) {
+    val filters = buildList {
+        add("off" to stringResource(R.string.player_off))
+        add("oversample" to stringResource(R.string.mpv_smoothing_oversample))
+        // Expert filters stay listed while chosen, so a saved value is never shown as something else.
+        if (expert || key == "sphinx") add("sphinx" to stringResource(R.string.mpv_smoothing_sphinx))
+        if (expert || key == "linear") add("linear" to stringResource(R.string.mpv_smoothing_linear))
+        add("mitchell" to stringResource(R.string.mpv_smoothing_mitchell))
+        if (expert || key == "catmull_rom") add("catmull_rom" to stringResource(R.string.mpv_smoothing_catmull_rom))
+    }
+    ImageChoice(R.string.mpv_smoothing, key, filters, stringResource(when (key) {
         "off" -> R.string.mpv_smoothing_off_hint
         "mitchell" -> R.string.mpv_smoothing_mitchell_hint
+        "linear" -> R.string.mpv_smoothing_linear_hint
+        "sphinx" -> R.string.mpv_smoothing_sphinx_hint
+        "catmull_rom" -> R.string.mpv_smoothing_catmull_rom_hint
         else -> R.string.mpv_smoothing_on_hint
     })) {
-        controller.updateImageOptions(controller.imageOptions.copy(smoothing = it != "off",
+        change(controller.imageOptions.copy(smoothing = it != "off",
             smoothingFilter = if (it == "off") o.smoothingFilter else it))
-        if (controller.saveImageDefaults) preferences.mpvImageOptions = controller.imageOptions
+    }
+    if (!o.smoothing) return
+    ImageChoice(R.string.mpv_smoothing_target, o.smoothingTarget, listOf(
+        "display" to stringResource(R.string.mpv_smoothing_target_display),
+        "double" to stringResource(R.string.mpv_smoothing_target_double),
+    ), stringResource(if (o.smoothingTarget == "double") R.string.mpv_smoothing_target_double_hint
+        else R.string.mpv_smoothing_target_display_hint)) {
+        change(controller.imageOptions.copy(smoothingTarget = it))
+    }
+    if (expert || o.smoothingAlways) ImageChoice(R.string.mpv_smoothing_always, if (o.smoothingAlways) "on" else "off", listOf(
+        "off" to stringResource(R.string.player_off), "on" to stringResource(R.string.player_on),
+    ), stringResource(R.string.mpv_smoothing_always_hint)) {
+        change(controller.imageOptions.copy(smoothingAlways = it == "on"))
     }
 }
 

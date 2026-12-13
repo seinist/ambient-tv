@@ -9,6 +9,7 @@
 #include <vlc_picture.h>
 #include <math.h>
 #include "ambientsvp_loader.h"
+#include "svp_frame_mode.h"
 #include "svp_retry.h"
 #include "svp_planes.h"
 #ifdef __ANDROID__
@@ -39,6 +40,8 @@ vlc_module_begin()
     add_integer_with_range("ambientsvp-search", 0, 0, 3, N_("SVP search"), NULL)
     add_bool("ambientsvp-parallel", false, N_("Motion search on its own thread"), NULL)
     add_bool("ambientsvp-gpumotion", false, N_("Motion search on the GPU"), NULL)
+    add_integer_with_range("ambientsvp-frames", 0, 0, 2, N_("SVP frame mode (0 uniform, 1 1m, 2 2m)"), NULL)
+    add_bool("ambientsvp-sceneblend", false, N_("Blend pictures at scene cuts"), NULL)
 
     set_callback_video_filter(Open)
 vlc_module_end()
@@ -284,7 +287,7 @@ static int Open(filter_t *f) {
     const video_format_t *v = &f->fmt_in.video;
 #ifdef __ANDROID__
     if (v->i_chroma == VLC_CODEC_ANDROID_OPAQUE) {
-        static const char *const resident_options[]={"fps","hwresident","preset","block","overlap","pel","search","artifacts","scene","algo","hdr-pass","hdr-plan","hdr-cache","hdr-key",NULL};
+        static const char *const resident_options[]={"fps","hwresident","preset","block","overlap","pel","search","artifacts","scene","algo","hdr-pass","hdr-plan","hdr-cache","hdr-key","frames",NULL};
         config_ChainParse(f,"ambientsvp-",resident_options,f->p_cfg);
         return svp_android_open(f);
     }
@@ -301,7 +304,7 @@ static int Open(filter_t *f) {
     f->p_sys = s;
     s->measure_rate = !v->i_frame_rate || !v->i_frame_rate_base;
     s->rate_last = s->rate_origin = VLC_TICK_INVALID;
-    static const char *const options[] = {"fps", "preset", "backend", "threads", "artifacts", "scene", "algo", "block", "overlap", "pel", "search", "parallel", "gpumotion", NULL};
+    static const char *const options[] = {"fps", "preset", "backend", "threads", "artifacts", "scene", "algo", "block", "overlap", "pel", "search", "parallel", "gpumotion", "frames", "sceneblend", NULL};
     config_ChainParse(f, "ambientsvp-", options, f->p_cfg);
     s->parallel = var_InheritBool(f, "ambientsvp-parallel");
     s->gpu_motion = var_InheritBool(f, "ambientsvp-gpumotion");
@@ -310,6 +313,9 @@ static int Open(filter_t *f) {
         var_InheritInteger(f, "ambientsvp-backend"), var_InheritInteger(f, "ambientsvp-threads"), var_InheritInteger(f, "ambientsvp-artifacts"), var_InheritInteger(f, "ambientsvp-scene"), var_InheritInteger(f, "ambientsvp-algo"), var_InheritInteger(f, "ambientsvp-block"), var_InheritInteger(f, "ambientsvp-overlap"), var_InheritInteger(f, "ambientsvp-pel"), var_InheritInteger(f, "ambientsvp-search")};
     if ((!s->measure_rate && (uint64_t)s->config.source_num * s->config.target_den >= (uint64_t)s->config.target_num * s->config.source_den)
         || !svp_load(&s->api)) { msg_Dbg(f,"SVP source >= target or library unavailable"); return VLC_EGENERIC; }
+    /* Frame mode / scene blend only where the engine knows them (copying path). */
+    s->config.scene = svp_scene_field(&s->api, (int)s->config.scene, (int)var_InheritInteger(f, "ambientsvp-frames"),
+        var_InheritBool(f, "ambientsvp-sceneblend"));
     s->bytes = (size_t)s->config.width * s->config.height * 3 / 2;
     if (!s->api.push_fill || !s->api.receive_visit) {
         s->buffer = malloc(s->bytes);

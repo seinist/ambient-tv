@@ -80,6 +80,8 @@ internal fun DiagnosticLogViewer(
     loggingEnabled: Boolean,
     onExport: () -> Unit,
     onDismiss: () -> Unit,
+    /** The full log ZIP on the home network (QR code), as in the diagnostics settings. */
+    onShareNetwork: (() -> Unit)? = null,
     readSnapshot: (String?) -> DiagnosticViewerSnapshot? = DiagnosticLog::viewerSnapshot,
 ) {
     var entries by remember { mutableStateOf<List<DiagnosticViewerEntry>>(emptyList()) }
@@ -220,6 +222,7 @@ internal fun DiagnosticLogViewer(
                     },
                 )
                 if (!handheld) TvActionButton(text = stringResource(R.string.diagnostics_viewer_export), onClick = onExport)
+                if (!handheld && onShareNetwork != null) TvActionButton(text = stringResource(R.string.diagnostics_share_network), onClick = onShareNetwork)
                 TvActionButton(text = stringResource(R.string.back), modifier = (Modifier.testTag("diagnostics-close")).dialogFooterStart(), onClick = onDismiss)
             }
         },
@@ -293,6 +296,13 @@ internal fun DiagnosticLogViewer(
                     TvActionButton(
                         text = stringResource(R.string.diagnostics_viewer_export),
                         onClick = onExport,
+                        fillWidth = true,
+                    )
+                }
+                if (handheld && onShareNetwork != null) item(key = "diagnostics-share-network") {
+                    TvActionButton(
+                        text = stringResource(R.string.diagnostics_share_network),
+                        onClick = onShareNetwork,
                         fillWidth = true,
                     )
                 }

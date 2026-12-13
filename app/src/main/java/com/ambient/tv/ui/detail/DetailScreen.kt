@@ -1070,8 +1070,10 @@ internal fun DetailContent(
                     },
                 ) { rowOrder }
                 .focusProperties {
+                // Right stays in the page. Left at the left edge reaches the app menu, like on every
+                // other page (Back goes one level up here); a held Left does not open it.
                 onExit = {
-                    if (requestedFocusDirection == FocusDirection.Left || requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
+                    if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
                 }
             }.focusGroup(),
             contentPadding = PaddingValues(top = UtilityBarClipInset, bottom = 36.dp),
@@ -1802,34 +1804,13 @@ private fun ChildrenSection(
             val episodeListState = rememberDetailRowState(
                 "children", childKeys, restoreFocusKey,
             )
-            val scope = rememberCoroutineScope()
             val requesters = remember(childKeys) { List(childKeys.size) { FocusRequester() } }
-            var wrapping by remember { mutableStateOf(false) }
             LazyRow(
                 state = episodeListState,
                 contentPadding = PaddingValues(horizontal = screenGutter()),
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
-                modifier = Modifier.containRowFocusExit().onPreviewKeyEvent { event ->
-                    // All rows share Right -> first. Keep the episode row's existing
-                    // Left -> last shortcut, using the same stable focused identity.
-                    if (wrapping && (event.key == Key.DirectionLeft || event.key == Key.DirectionRight)) return@onPreviewKeyEvent true
-                    if (event.key != Key.DirectionLeft) return@onPreviewKeyEvent false
-                    if (columnFocus?.rememberedItem("children") != "children:${children.first().ratingKey}") return@onPreviewKeyEvent false
-                    val target = children.lastIndex
-                    if (event.type == KeyEventType.KeyDown && !wrapping && target >= 0) {
-                        wrapping = true
-                        scope.launch {
-                            try {
-                                episodeListState.scrollToItem(target)
-                                repeat(3) {
-                                    withFrameNanos { }
-                                    if (runCatching { requesters[target].requestFocus() }.getOrDefault(false)) return@launch
-                                }
-                            } finally { wrapping = false }
-                        }
-                    }
-                    true
-                },
+                // Left on the first episode reaches the app menu like every row; Right wraps (column).
+                modifier = Modifier.containRowFocusExit(),
             ) {
                 items(children.size, key = { children[it].ratingKey }) { index ->
                     val child = children[index]

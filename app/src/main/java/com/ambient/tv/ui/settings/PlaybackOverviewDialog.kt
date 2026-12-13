@@ -84,6 +84,10 @@ internal fun PlaybackOverviewDialog(snapshot: PlaybackOverviewSnapshot, onDismis
             OverviewLine("VLC · ${stringResource(R.string.settings_playback_overview_deinterlace_filter)}", snapshot.liveVlcDeinterlaceFilter)
             OverviewLine("MPV · ${stringResource(R.string.settings_playback_overview_deinterlace_filter)}", snapshot.liveMpvDeinterlaceFilter)
         }
+        // Saved width profiles override the values above for videos of that width: all of them shown.
+        snapshot.profiles.filterKeys { it != "all" }.toSortedMap(compareBy({ it.startsWith("live:") },
+            { VideoResolutionClass.normalizeKey(it.removePrefix("live:"))?.removePrefix("width:")?.toIntOrNull() ?: Int.MAX_VALUE }, { it }))
+            .forEach { (key, profile) -> WidthProfileOverview(key, profile) }
         OverviewSection("MPV · ${stringResource(R.string.settings_playback_overview_filters)}") { MpvOverview(snapshot.mpv) }
         OverviewSection("VLC · ${stringResource(R.string.settings_playback_overview_filters)}") { VlcOverview(snapshot.vlc) }
         OverviewSection("Media3 · ${stringResource(R.string.settings_playback_overview_filters)}") { Media3Overview(snapshot.media3) }
@@ -163,7 +167,7 @@ private fun svpOverview(mode: String, options: com.ambient.tv.data.local.SvpOpti
     com.ambient.tv.ui.player.svpModeLabel(mode, options.isCustom)
 
 @Composable
-private fun MpvOverview(o: MpvImageOptions) {
+internal fun MpvOverview(o: MpvImageOptions) {
     OverviewLine(stringResource(R.string.settings_playback_overview_scaler), VideoImageCatalog.mpvScalers[o.scaler] ?: o.scaler)
     OverviewLine(stringResource(R.string.settings_playback_overview_chroma), VideoImageCatalog.chromaScalers[o.chromaScaler] ?: o.chromaScaler)
     OverviewLine(stringResource(R.string.settings_playback_overview_downscale), VideoImageCatalog.downscalers[o.downscaler] ?: o.downscaler)
@@ -179,10 +183,21 @@ private fun MpvOverview(o: MpvImageOptions) {
     OverviewLine(stringResource(R.string.settings_playback_overview_tone_mapping), o.toneMapping)
     OverviewLine(stringResource(R.string.settings_playback_overview_dither), o.ditherDepth)
     OverviewLine("SVP", svpOverview(o.svpMode, o.svp))
+    OverviewLine(stringResource(R.string.mpv_smoothing), if (!o.smoothing) stringResource(R.string.player_off) else listOfNotNull(
+        stringResource(when (o.smoothingFilter) {
+            "mitchell" -> R.string.mpv_smoothing_mitchell
+            "linear" -> R.string.mpv_smoothing_linear
+            "catmull_rom" -> R.string.mpv_smoothing_catmull_rom
+            "sphinx" -> R.string.mpv_smoothing_sphinx
+            else -> R.string.mpv_smoothing_oversample
+        }),
+        stringResource(if (o.smoothingTarget == "double") R.string.mpv_smoothing_target_double else R.string.mpv_smoothing_target_display),
+        stringResource(R.string.mpv_smoothing_always).takeIf { o.smoothingAlways },
+    ).joinToString(" · "))
 }
 
 @Composable
-private fun VlcOverview(o: VlcImageOptions) {
+internal fun VlcOverview(o: VlcImageOptions) {
     OverviewLine(stringResource(R.string.settings_playback_overview_software), yesNo(o.softwareProcessing))
     OverviewLine(stringResource(R.string.settings_playback_overview_scaler), VideoImageCatalog.vlcScalers[o.scaler] ?: o.scaler)
     OverviewLine(stringResource(R.string.settings_playback_overview_deband), strength(o.deband))
@@ -192,7 +207,7 @@ private fun VlcOverview(o: VlcImageOptions) {
 }
 
 @Composable
-private fun Media3Overview(stored: Media3ImageOptions) {
+internal fun Media3Overview(stored: Media3ImageOptions) {
     // Same values the controls show; settings behind the former master switch read as not chosen.
     val o = stored.shown()
     OverviewLine(stringResource(R.string.settings_playback_overview_enabled), yesNo(o.enabled))
@@ -206,6 +221,29 @@ private fun Media3Overview(stored: Media3ImageOptions) {
     })
     OverviewLine(stringResource(R.string.image_film_grain), strength(o.filmGrain))
     OverviewLine(stringResource(R.string.settings_playback_overview_picture), "${o.brightness} / ${o.contrast} / ${o.saturation} / ${o.gamma}")
+}
+
+/** Everything a saved width profile sets; "—" where it inherits the general value. */
+@Composable
+private fun WidthProfileOverview(key: String, profile: ResolutionVideoProfile) {
+    val label = VideoResolutionClass.label(key.removePrefix("live:"))
+    val inherited = stringResource(R.string.width_profiles_not_set)
+    OverviewSection(if (key.startsWith("live:")) stringResource(R.string.saved_profiles_live_width, label)
+        else stringResource(R.string.playback_profile_section_width, label)) {
+        OverviewLine(stringResource(R.string.settings_playback_overview_video_renderer), rendererName(profile.rendererKey))
+        OverviewLine("MPV · ${stringResource(R.string.settings_playback_overview_output)}", profile.mpvOutput ?: inherited)
+        OverviewLine("MPV · ${stringResource(R.string.settings_playback_overview_decoder)}", profile.mpvDecoder ?: inherited)
+        OverviewLine("VLC · ${stringResource(R.string.settings_playback_overview_output)}", profile.vlcOutput ?: inherited)
+        OverviewLine("MPV · ${stringResource(R.string.settings_playback_overview_live_deinterlace)}",
+            listOfNotNull(profile.mpvDeinterlaceMode, profile.mpvDeinterlaceFilter).joinToString(" · ").ifBlank { inherited })
+        OverviewLine("VLC · ${stringResource(R.string.settings_playback_overview_live_deinterlace)}",
+            listOfNotNull(profile.vlcDeinterlaceMode, profile.vlcDeinterlaceFilter).joinToString(" · ").ifBlank { inherited })
+        OverviewLine(stringResource(R.string.settings_playback_overview_audio), if (profile.audio != null)
+            stringResource(R.string.width_profiles_saved) else inherited)
+        profile.mpv?.let { OverviewSubheading("MPV · ${stringResource(R.string.settings_playback_overview_filters)}"); MpvOverview(it) }
+        profile.vlc?.let { OverviewSubheading("VLC · ${stringResource(R.string.settings_playback_overview_filters)}"); VlcOverview(it) }
+        profile.media3?.let { OverviewSubheading("Media3 · ${stringResource(R.string.settings_playback_overview_filters)}"); Media3Overview(it) }
+    }
 }
 
 @Composable

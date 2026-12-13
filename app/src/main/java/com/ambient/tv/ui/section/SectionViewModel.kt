@@ -234,17 +234,20 @@ class SectionViewModel @Inject constructor(
             }
             if (_uiState.value !is SectionUiState.Loaded) _uiState.value = SectionUiState.Loading
             val showPagesWhileLoading = sourceItems.isEmpty()
-            val progressiveItems = mutableListOf<MediaItem>()
+            // Keyed: Plex merges versions page by page, so a later page can return an item that
+            // an earlier page already delivered (same ratingKey). The newer, more complete merge
+            // replaces it in place; a repeated key would crash the lazy grid.
+            val progressiveItems = linkedMapOf<String, MediaItem>()
             var publishedItemCount = 0
             val result = loadCoordinator.request(mediaProvider(sectionKey), "view:items:$sectionKey", BrowseLoadPriority.VISIBLE) {
                 mediaRepository.getSectionItems(sectionKey) { pageItems ->
                 if (showPagesWhileLoading && generation == loadGeneration && scopeCurrent(requestScope)) {
-                    progressiveItems += pageItems
+                    pageItems.forEach { progressiveItems[it.ratingKey] = it }
                     // Publish the first page immediately, then update in coarse batches so a
                     // very large library does not trigger a complete sort on every 100 items.
                     if (publishedItemCount == 0 || progressiveItems.size - publishedItemCount >= PROGRESSIVE_BATCH_SIZE) {
                         publishedItemCount = progressiveItems.size
-                        val snapshot = progressiveItems.toList()
+                        val snapshot = progressiveItems.values.toList()
                         withContext(Dispatchers.Main.immediate) {
                             if (generation == loadGeneration && scopeCurrent(requestScope)) {
                                 sourceItems = snapshot
@@ -499,6 +502,9 @@ class SectionViewModel @Inject constructor(
     }
 
     private fun buildLoaded(): SectionUiState.Loaded {
+        // Every list on this page is keyed by ratingKey; a repeated key from any source (cache,
+        // partial pages, a provider) would crash the page, so each item is shown once.
+        val sourceItems = sourceItems.distinctBy { it.ratingKey }
         val title = mediaRepository.cachedLibrarySection(sectionKey)?.title ?: context.getString(R.string.library_default_title)
         val sort = sort()
         val order = sortOrder()

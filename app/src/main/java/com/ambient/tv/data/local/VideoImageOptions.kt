@@ -192,6 +192,20 @@ data class SvpOptions(
      * [MpvImageOptions.smoothing] (its own mode now) and then cleared by [MpvImageOptions.normalized].
      */
     val blend: Boolean = false,
+    /**
+     * How many output pictures are synthesized: 0 uniform (every output picture at its exact
+     * time, the most fluid; former behaviour), 1 fewer artifacts ("1m"), 2 fewest ("2m", needs
+     * twice the source rate, otherwise it runs as 1). On the copying route snapped pictures are
+     * copies of originals: no extra load, rather less. The GPU-resident route still renders them.
+     */
+    val frameMode: Int = 0,
+    /** At a scene cut, blend the two pictures instead of repeating one. */
+    val sceneBlend: Boolean = false,
+    /**
+     * Experimental: [frameMode] also on the GPU-resident route (zero-copy); [sceneBlend] stays a
+     * copying-route option. Off, that route keeps its former uniform timing.
+     */
+    val frameModeResident: Boolean = false,
     /** Linked own SVP profile ([SvpProfile.id]); null when the values are not from a profile. */
     val profileId: String? = null,
 ) {
@@ -210,6 +224,7 @@ data class SvpOptions(
         maxHeight = maxHeight.takeIf { it in SVP_MAX_HEIGHTS } ?: 1080,
         processingScale = processingScale.takeIf { it in 0..2 } ?: 0,
         seamless = seamless.takeIf { it in 0..3 } ?: 0,
+        frameMode = frameMode.takeIf { it in 0..2 } ?: 0,
     )
 
     /** Analysis values that differ from the preset: the UI shows "custom". */
@@ -273,6 +288,18 @@ data class MpvImageOptions(
      * (softer transitions, more GPU work, slightly blurrier motion).
      */
     val smoothingFilter: String = "oversample",
+    /**
+     * Rate the display runs at while [smoothing] is on, since mpv blends to the display's rate:
+     * "display" keeps the current display rate (60 Hz on a 60 Hz UI, like SVP); "double" asks the
+     * display for twice the source rate (24 → 48 Hz) where it offers it. Rate matching to the source
+     * itself would leave nothing to blend.
+     */
+    val smoothingTarget: String = "display",
+    /**
+     * Blend also when source and display rate nearly match (23.976 on 24 Hz): mpv's
+     * `interpolation-threshold=-1` instead of its default 1 %, which plays such a source unchanged.
+     */
+    val smoothingAlways: Boolean = false,
 ) {
     fun normalized(): MpvImageOptions {
         val safeScaler = scaler.takeIf { it in VideoImageCatalog.mpvScalers } ?: "lanczos"
@@ -292,7 +319,8 @@ data class MpvImageOptions(
             // The former SVP fallback option becomes the separate smoothing mode.
             svp = svp.normalized().copy(blend = false),
             smoothing = smoothing || svp.blend,
-            smoothingFilter = smoothingFilter.takeIf { it in setOf("oversample", "mitchell") } ?: "oversample",
+            smoothingFilter = smoothingFilter.takeIf { it in MPV_SMOOTHING_FILTERS } ?: "oversample",
+            smoothingTarget = smoothingTarget.takeIf { it in setOf("display", "double") } ?: "display",
             svpMode = normalizeSvpMode(svpMode),
             filmGrain = filmGrain.takeIf { it in VideoImageCatalog.strengths } ?: "off",
             colorMatrix = colorMatrix.takeIf { it in VideoImageCatalog.colorMatrix } ?: "auto",
@@ -405,3 +433,6 @@ data class Media3ImageOptions(
         denoise = denoise.takeIf { it in VideoImageCatalog.strengths } ?: "off",
     )
 }
+
+/** mpv `tscale` filters offered for picture smoothing (lightest first). */
+internal val MPV_SMOOTHING_FILTERS = listOf("oversample", "sphinx", "linear", "mitchell", "catmull_rom")
