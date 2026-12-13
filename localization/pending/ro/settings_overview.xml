@@ -18,4 +18,10 @@
     <string name="settings_overview_update_ready">Actualizare pregătită</string>
     <string name="settings_overview_vpn_on">%1$s · VPN activ</string>
     <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">Conexiune</string>
+    <string name="settings_source_tab_content">Conținut &amp; Acasă</string>
+    <string name="settings_source_tab_playback">Redare</string>
+    <string name="settings_source_tab_remove">Elimină</string>
+    <string name="settings_sources_empty_title">Nicio sursă configurată încă</string>
+    <string name="settings_sources_filter_all">Toate · %1$d</string>
 </resources>

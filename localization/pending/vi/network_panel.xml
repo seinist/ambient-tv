@@ -77,4 +77,19 @@
     <string name="settings_network_icon_hint">Nằm cạnh đồng hồ và thời tiết, mở bảng mạng.</string>
     <string name="settings_network_icon_issues">Chỉ khi có vấn đề</string>
     <string name="settings_network_icon_off">Tắt</string>
+    <string name="settings_server_name">Tên</string>
+    <string name="settings_server_name_hint">Để trống: tên do máy chủ media báo.</string>
+    <string name="settings_server_vpn">Truy cập qua VPN</string>
+    <string name="settings_server_wait_default">Mặc định (%1$d giây)</string>
+    <string name="settings_server_wait_hint">Thời gian ứng dụng chờ máy chủ sau khi đánh thức. Gói đánh thức được lặp lại trong thời gian này.</string>
+    <string name="settings_server_wake_manual">Chỉ thủ công</string>
+    <string name="settings_server_wake_needs_mac">Nhập địa chỉ MAC trước.</string>
+    <string name="settings_server_wake_open">Khi tôi mở nội dung trên đó</string>
+    <string name="settings_server_wake_rule">Đánh thức</string>
+    <string name="settings_server_wake_rule_hint">Áp dụng cho mọi dịch vụ trên máy chủ này. Lần đánh thức do một dịch vụ khởi động được dùng chung.</string>
+    <string name="settings_server_wake_start">Khi ứng dụng khởi động</string>
+    <string name="settings_wol_wait">Thời gian chờ tối đa khi đánh thức</string>
+    <string name="settings_wol_wait_all">Thời gian chờ mặc định khi đánh thức</string>
+    <string name="settings_wol_wait_hint">Thời gian ứng dụng chờ máy chủ đã đánh thức. Gói đánh thức được lặp lại trong thời gian này.</string>
+    <string name="settings_wol_wait_value">%1$d giây</string>
 </resources>

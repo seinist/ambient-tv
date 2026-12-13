@@ -55,4 +55,8 @@
     <string name="settings_playback_performance_balanced_hint">อนุญาตฟิลเตอร์ภาพโดยไม่ทำให้การเคลื่อนไหวลื่น</string>
     <string name="settings_playback_performance_low_hint">ลดภาระการประมวลผลภาพ</string>
     <string name="settings_playback_performance_maximum_hint">อนุญาตการประมวลผลวิดีโอหนักและการทำให้การเคลื่อนไหวลื่น</string>
+    <string name="settings_ui_performance_auto_hint">ปรับเอฟเฟกต์อินเทอร์เฟซตามอุปกรณ์ของคุณ</string>
+    <string name="settings_ui_performance_balanced_hint">ใช้เอฟเฟกต์อินเทอร์เฟซมาตรฐาน</string>
+    <string name="settings_ui_performance_low_hint">ลดเอฟเฟกต์อินเทอร์เฟซและปิดเสียงการนำทาง</string>
+    <string name="settings_ui_performance_maximum_hint">เงาเพิ่มเติมและแอนิเมชันสีเน้นแบบเลือกได้สำหรับรายการที่ไฮไลต์</string>
 </resources>

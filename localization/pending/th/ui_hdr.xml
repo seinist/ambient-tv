@@ -19,4 +19,24 @@
     <string name="sdr_hdr_reason_wide_color">SDR เป็น HDR: จอไม่รายงานขอบเขตสีกว้าง</string>
     <string name="sdr_to_hdr_restore_failed">การเล่นวิดีโอหยุดเพราะกู้คืนเอาต์พุตสีเดิมไม่ได้</string>
     <string name="settings_projectm_resolution_sdr_hint">สูงขึ้นคมขึ้นแต่ใช้ GPU มากกว่ามาก ประสิทธิภาพต่ำจำกัดไว้ที่ 720p</string>
+    <string name="settings_sdr_to_hdr">วิดีโอ SDR เป็น HDR</string>
+    <string name="settings_sdr_to_hdr_active">SDR เป็น HDR: กำลังแปลง ไม่ทราบโหมด HDR จริงของจอ</string>
+    <string name="settings_sdr_to_hdr_failed">SDR เป็น HDR: ปิดหลังเกิดข้อผิดพลาด</string>
+    <string name="settings_sdr_to_hdr_hint">แสดงวิดีโอ SDR ที่เหมาะสมให้สว่างขึ้นบนทีวี HDR สูงสุด Full HD ไม่รองรับ Dolby Vision</string>
+    <string name="settings_sdr_to_hdr_nits">ความสว่างเป้าหมาย SDR→HDR</string>
+    <string name="settings_sdr_to_hdr_nits_hint">อัตโนมัติ หรือ 300–600 nits ทีวีเป็นตัวจำกัดความสว่าง</string>
+    <string name="settings_sdr_to_hdr_off">SDR เป็น HDR: ปิด</string>
+    <string name="settings_sdr_to_hdr_unavailable">SDR เป็น HDR: ใช้ไม่ได้กับการเล่นนี้</string>
+    <string name="settings_sdr_to_hdr_waiting">SDR เป็น HDR: กำลังเตรียม</string>
+    <string name="settings_ui_hdr">อินเทอร์เฟซ HDR</string>
+    <string name="settings_ui_hdr_auto">อัตโนมัติ</string>
+    <string name="settings_ui_hdr_default">อินเทอร์เฟซ: SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">อินเทอร์เฟซ: SDR อินเทอร์เฟซ HDR ใช้ได้เฉพาะเมื่อ “ความละเอียดอินเทอร์เฟซ: ค่าเริ่มต้นของระบบ” เอาต์พุตวิดีโอยังแยกอิสระ</string>
+    <string name="settings_ui_hdr_failed">อินเทอร์เฟซ: ปิด HDR หลังเกิดข้อผิดพลาด</string>
+    <string name="settings_ui_hdr_force">HDR เสมอ</string>
+    <string name="settings_ui_hdr_hint">อัตโนมัติปรับอินเทอร์เฟซตามการเล่น HDR, HDR เสมอใช้ HDR บนจอที่รองรับ, SDR เสมอปิด HDR ของอินเทอร์เฟซ</string>
+    <string name="settings_ui_hdr_requested">อินเทอร์เฟซ: ขอ HDR แล้ว</string>
+    <string name="settings_ui_hdr_requested_reported">อินเทอร์เฟซ: ขอ HDR แล้ว · headroom ของจอที่รายงาน %1$.2f× · เกน UI %2$.2f× (ยังไม่ยืนยัน HDMI)</string>
+    <string name="settings_ui_hdr_requested_unknown">อินเทอร์เฟซ: ขอ HDR แล้ว · ไม่ทราบ headroom ของจอ</string>
+    <string name="settings_ui_hdr_sdr">SDR เสมอ</string>
 </resources>

@@ -19,4 +19,24 @@
     <string name="sdr_hdr_reason_wide_color">SDR la HDR: ecranul nu raportează o gamă largă de culori.</string>
     <string name="sdr_to_hdr_restore_failed">Redarea video s-a oprit deoarece ieșirea de culoare originală nu a putut fi restaurată.</string>
     <string name="settings_projectm_resolution_sdr_hint">Mai mare înseamnă mai clar, dar cere mult mai mult GPU; Performanța scăzută o limitează la 720p.</string>
+    <string name="settings_sdr_to_hdr">Video SDR în HDR</string>
+    <string name="settings_sdr_to_hdr_active">SDR în HDR: conversie activă; modul HDR fizic al ecranului necunoscut</string>
+    <string name="settings_sdr_to_hdr_failed">SDR în HDR: dezactivat după o eroare</string>
+    <string name="settings_sdr_to_hdr_hint">Afișează mai luminos videoclipurile SDR potrivite pe un TV HDR. Până la Full HD, nu cu Dolby Vision.</string>
+    <string name="settings_sdr_to_hdr_nits">Luminozitate țintă SDR→HDR</string>
+    <string name="settings_sdr_to_hdr_nits_hint">Automat sau 300–600 niți. Televizorul limitează luminozitatea.</string>
+    <string name="settings_sdr_to_hdr_off">SDR în HDR: dezactivat</string>
+    <string name="settings_sdr_to_hdr_unavailable">SDR în HDR: indisponibil pentru această redare</string>
+    <string name="settings_sdr_to_hdr_waiting">SDR în HDR: se pregătește</string>
+    <string name="settings_ui_hdr">Interfață HDR</string>
+    <string name="settings_ui_hdr_auto">Automat</string>
+    <string name="settings_ui_hdr_default">Interfață: SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">Interfață: SDR. Interfața HDR este disponibilă doar cu „Rezoluția interfeței: Implicit sistem”. Ieșirea video rămâne independentă.</string>
+    <string name="settings_ui_hdr_failed">Interfață: HDR dezactivat după o eroare</string>
+    <string name="settings_ui_hdr_force">Întotdeauna HDR</string>
+    <string name="settings_ui_hdr_hint">Automat potrivește interfața cu redarea HDR. Întotdeauna HDR folosește HDR pe ecranele compatibile; Întotdeauna SDR dezactivează HDR-ul interfeței.</string>
+    <string name="settings_ui_hdr_requested">Interfață: HDR solicitat</string>
+    <string name="settings_ui_hdr_requested_reported">Interfață: HDR solicitat · marjă raportată a ecranului %1$.2f× · câștig UI %2$.2f× (HDMI neverificat)</string>
+    <string name="settings_ui_hdr_requested_unknown">Interfață: HDR solicitat · marja ecranului necunoscută</string>
+    <string name="settings_ui_hdr_sdr">Întotdeauna SDR</string>
 </resources>

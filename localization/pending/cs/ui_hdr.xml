@@ -19,4 +19,24 @@
     <string name="sdr_hdr_reason_wide_color">SDR na HDR: displej nehlásí široký barevný gamut.</string>
     <string name="sdr_to_hdr_restore_failed">Přehrávání videa se zastavilo, protože původní barevný výstup nešlo obnovit.</string>
     <string name="settings_projectm_resolution_sdr_hint">Vyšší je ostřejší, ale potřebuje mnohem víc výkonu GPU; Nízký výkon ji omezí na 720p.</string>
+    <string name="settings_sdr_to_hdr">Video SDR do HDR</string>
+    <string name="settings_sdr_to_hdr_active">SDR do HDR: převod aktivní; fyzický režim HDR obrazovky neznámý</string>
+    <string name="settings_sdr_to_hdr_failed">SDR do HDR: vypnuto po chybě</string>
+    <string name="settings_sdr_to_hdr_hint">Zobrazí vhodné SDR video na HDR televizoru jasněji. Do Full HD, ne s Dolby Vision.</string>
+    <string name="settings_sdr_to_hdr_nits">Cílový jas SDR→HDR</string>
+    <string name="settings_sdr_to_hdr_nits_hint">Automaticky, nebo 300–600 nitů. Jas omezuje televizor.</string>
+    <string name="settings_sdr_to_hdr_off">SDR do HDR: vypnuto</string>
+    <string name="settings_sdr_to_hdr_unavailable">SDR do HDR: pro toto přehrávání nedostupné</string>
+    <string name="settings_sdr_to_hdr_waiting">SDR do HDR: příprava</string>
+    <string name="settings_ui_hdr">Rozhraní HDR</string>
+    <string name="settings_ui_hdr_auto">Automaticky</string>
+    <string name="settings_ui_hdr_default">Rozhraní: SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">Rozhraní: SDR. Rozhraní HDR je dostupné jen s „Rozlišení rozhraní: Výchozí systémové“. Video výstup zůstává nezávislý.</string>
+    <string name="settings_ui_hdr_failed">Rozhraní: HDR vypnuto po chybě</string>
+    <string name="settings_ui_hdr_force">Vždy HDR</string>
+    <string name="settings_ui_hdr_hint">Automaticky přizpůsobí rozhraní přehrávání HDR. Vždy HDR používá HDR na podporovaných obrazovkách; Vždy SDR vypne HDR rozhraní.</string>
+    <string name="settings_ui_hdr_requested">Rozhraní: HDR požadováno</string>
+    <string name="settings_ui_hdr_requested_reported">Rozhraní: HDR požadováno · hlášená rezerva obrazovky %1$.2f× · zisk UI %2$.2f× (HDMI neověřeno)</string>
+    <string name="settings_ui_hdr_requested_unknown">Rozhraní: HDR požadováno · rezerva obrazovky neznámá</string>
+    <string name="settings_ui_hdr_sdr">Vždy SDR</string>
 </resources>

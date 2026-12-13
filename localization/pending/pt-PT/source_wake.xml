@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">Esta vista carrega sozinha assim que o servidor responder.</string>
+    <string name="source_wake_body_attempt">Tentativa %1$d de %2$d · no máximo %3$d s restantes. Esta vista carrega sozinha assim que o servidor responder.</string>
+    <string name="source_wake_body_remaining">No máximo %1$d s restantes. Esta vista carrega sozinha assim que o servidor responder.</string>
+    <string name="source_wake_header">%1$s · a ativar</string>
+    <string name="source_wake_header_remaining">%1$s · a ativar (faltam %2$d s)</string>
+</resources>

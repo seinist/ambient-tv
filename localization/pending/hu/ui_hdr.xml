@@ -19,4 +19,24 @@
     <string name="sdr_hdr_reason_wide_color">SDR→HDR: a kijelző nem jelez széles színtartományt.</string>
     <string name="sdr_to_hdr_restore_failed">A videólejátszás leállt, mert az eredeti színkimenetet nem sikerült visszaállítani.</string>
     <string name="settings_projectm_resolution_sdr_hint">A magasabb élesebb, de sokkal több GPU-teljesítményt igényel; az Alacsony teljesítmény 720p-re korlátozza.</string>
+    <string name="settings_sdr_to_hdr">SDR-videó HDR-ré</string>
+    <string name="settings_sdr_to_hdr_active">SDR-ből HDR: átalakítás aktív; a kijelző fizikai HDR-módja ismeretlen</string>
+    <string name="settings_sdr_to_hdr_failed">SDR-ből HDR: hiba után kikapcsolva</string>
+    <string name="settings_sdr_to_hdr_hint">A megfelelő SDR-videót fényesebben mutatja HDR-tévén. Full HD-ig, Dolby Visionnel nem.</string>
+    <string name="settings_sdr_to_hdr_nits">SDR→HDR célfényerő</string>
+    <string name="settings_sdr_to_hdr_nits_hint">Automatikus vagy 300–600 nit. A fényerőt a tévé korlátozza.</string>
+    <string name="settings_sdr_to_hdr_off">SDR-ből HDR: ki</string>
+    <string name="settings_sdr_to_hdr_unavailable">SDR-ből HDR: ennél a lejátszásnál nem érhető el</string>
+    <string name="settings_sdr_to_hdr_waiting">SDR-ből HDR: előkészítés</string>
+    <string name="settings_ui_hdr">HDR-felület</string>
+    <string name="settings_ui_hdr_auto">Automatikus</string>
+    <string name="settings_ui_hdr_default">Felület: SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">Felület: SDR. A HDR-felület csak a „Felület felbontása: Rendszer alapértelmezése” beállítással érhető el. A videókimenet független marad.</string>
+    <string name="settings_ui_hdr_failed">Felület: HDR hiba után kikapcsolva</string>
+    <string name="settings_ui_hdr_force">Mindig HDR</string>
+    <string name="settings_ui_hdr_hint">Az Automatikus a HDR-lejátszáshoz igazítja a felületet. A Mindig HDR támogatott kijelzőn HDR-t használ; a Mindig SDR kikapcsolja a felület HDR-jét.</string>
+    <string name="settings_ui_hdr_requested">Felület: HDR kérve</string>
+    <string name="settings_ui_hdr_requested_reported">Felület: HDR kérve · jelentett kijelző-tartalék %1$.2f× · UI-erősítés %2$.2f× (HDMI nincs ellenőrizve)</string>
+    <string name="settings_ui_hdr_requested_unknown">Felület: HDR kérve · kijelző-tartalék ismeretlen</string>
+    <string name="settings_ui_hdr_sdr">Mindig SDR</string>
 </resources>

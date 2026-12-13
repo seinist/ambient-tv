@@ -18,4 +18,10 @@
     <string name="settings_overview_update_ready">Frissítés kész</string>
     <string name="settings_overview_vpn_on">%1$s · VPN be</string>
     <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">Kapcsolat</string>
+    <string name="settings_source_tab_content">Tartalom &amp; kezdőlap</string>
+    <string name="settings_source_tab_playback">Lejátszás</string>
+    <string name="settings_source_tab_remove">Eltávolítás</string>
+    <string name="settings_sources_empty_title">Még nincs beállított forrás</string>
+    <string name="settings_sources_filter_all">Mind · %1$d</string>
 </resources>

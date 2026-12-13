@@ -18,4 +18,10 @@
     <string name="settings_overview_update_ready">Bản cập nhật sẵn sàng</string>
     <string name="settings_overview_vpn_on">%1$s · VPN bật</string>
     <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">Kết nối</string>
+    <string name="settings_source_tab_content">Nội dung &amp; Trang chủ</string>
+    <string name="settings_source_tab_playback">Phát lại</string>
+    <string name="settings_source_tab_remove">Xóa</string>
+    <string name="settings_sources_empty_title">Chưa thiết lập nguồn nào</string>
+    <string name="settings_sources_filter_all">Tất cả · %1$d</string>
 </resources>

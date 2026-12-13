@@ -77,4 +77,19 @@
     <string name="settings_network_icon_hint">อยู่ข้างนาฬิกาและสภาพอากาศ และเปิดแผงเครือข่าย</string>
     <string name="settings_network_icon_issues">เฉพาะเมื่อมีปัญหา</string>
     <string name="settings_network_icon_off">ปิด</string>
+    <string name="settings_server_name">ชื่อ</string>
+    <string name="settings_server_name_hint">เว้นว่าง: ใช้ชื่อที่เซิร์ฟเวอร์สื่อรายงาน</string>
+    <string name="settings_server_vpn">เข้าถึงผ่าน VPN</string>
+    <string name="settings_server_wait_default">ค่าเริ่มต้น (%1$d วินาที)</string>
+    <string name="settings_server_wait_hint">เวลาที่แอปรอเซิร์ฟเวอร์นี้หลังปลุก แพ็กเก็ตปลุกจะส่งซ้ำในช่วงนี้</string>
+    <string name="settings_server_wake_manual">ด้วยตนเองเท่านั้น</string>
+    <string name="settings_server_wake_needs_mac">ใส่ที่อยู่ MAC ก่อน</string>
+    <string name="settings_server_wake_open">เมื่อเปิดบางอย่างบนเซิร์ฟเวอร์นี้</string>
+    <string name="settings_server_wake_rule">ปลุก</string>
+    <string name="settings_server_wake_rule_hint">ใช้กับทุกบริการบนเซิร์ฟเวอร์นี้ การปลุกที่บริการหนึ่งเริ่มจะใช้ร่วมกันทั้งหมด</string>
+    <string name="settings_server_wake_start">เมื่อแอปเริ่ม</string>
+    <string name="settings_wol_wait">รอนานสุดขณะปลุก</string>
+    <string name="settings_wol_wait_all">เวลารอเริ่มต้นขณะปลุก</string>
+    <string name="settings_wol_wait_hint">เวลาที่แอปรอเซิร์ฟเวอร์ที่ถูกปลุก แพ็กเก็ตปลุกจะส่งซ้ำในช่วงนี้</string>
+    <string name="settings_wol_wait_value">%1$d วินาที</string>
 </resources>

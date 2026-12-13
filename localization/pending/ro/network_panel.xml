@@ -77,4 +77,19 @@
     <string name="settings_network_icon_hint">Stă lângă ceas și vreme și deschide panoul de rețea.</string>
     <string name="settings_network_icon_issues">Doar când ceva nu e în regulă</string>
     <string name="settings_network_icon_off">Dezactivat</string>
+    <string name="settings_server_name">Nume</string>
+    <string name="settings_server_name_hint">Gol: numele raportat de serverul media.</string>
+    <string name="settings_server_vpn">Accesează prin VPN</string>
+    <string name="settings_server_wait_default">Implicit (%1$d s)</string>
+    <string name="settings_server_wait_hint">Cât așteaptă aplicația acest server după trezire. Pachetele de trezire se repetă în acest timp.</string>
+    <string name="settings_server_wake_manual">Doar manual</string>
+    <string name="settings_server_wake_needs_mac">Introdu mai întâi adresa MAC.</string>
+    <string name="settings_server_wake_open">Când deschid ceva pe el</string>
+    <string name="settings_server_wake_rule">Trezire</string>
+    <string name="settings_server_wake_rule_hint">Se aplică tuturor serviciilor de pe acest server. O trezire pornită de un serviciu este comună tuturor.</string>
+    <string name="settings_server_wake_start">La pornirea aplicației</string>
+    <string name="settings_wol_wait">Așteptare maximă la trezire</string>
+    <string name="settings_wol_wait_all">Așteptare implicită la trezire</string>
+    <string name="settings_wol_wait_hint">Cât așteaptă aplicația un server trezit. Pachetele de trezire se repetă în acest timp.</string>
+    <string name="settings_wol_wait_value">%1$d s</string>
 </resources>

@@ -18,4 +18,10 @@
     <string name="settings_overview_update_ready">Η ενημέρωση είναι έτοιμη</string>
     <string name="settings_overview_vpn_on">%1$s · VPN ενεργό</string>
     <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">Σύνδεση</string>
+    <string name="settings_source_tab_content">Περιεχόμενο &amp; Αρχική</string>
+    <string name="settings_source_tab_playback">Αναπαραγωγή</string>
+    <string name="settings_source_tab_remove">Αφαίρεση</string>
+    <string name="settings_sources_empty_title">Δεν έχει ρυθμιστεί ακόμη πηγή</string>
+    <string name="settings_sources_filter_all">Όλες · %1$d</string>
 </resources>

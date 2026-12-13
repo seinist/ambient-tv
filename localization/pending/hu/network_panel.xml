@@ -77,4 +77,19 @@
     <string name="settings_network_icon_hint">Az óra és az időjárás mellett van, és megnyitja a hálózati panelt.</string>
     <string name="settings_network_icon_issues">Csak ha valami nincs rendben</string>
     <string name="settings_network_icon_off">Ki</string>
+    <string name="settings_server_name">Név</string>
+    <string name="settings_server_name_hint">Üres: a médiaszerver által jelentett név.</string>
+    <string name="settings_server_vpn">Elérés VPN-en át</string>
+    <string name="settings_server_wait_default">Alapértelmezett (%1$d mp)</string>
+    <string name="settings_server_wait_hint">Mennyit vár az alkalmazás erre a szerverre ébresztés után. Az ébresztőcsomagok ezen idő alatt ismétlődnek.</string>
+    <string name="settings_server_wake_manual">Csak kézzel</string>
+    <string name="settings_server_wake_needs_mac">Előbb add meg a MAC-címet.</string>
+    <string name="settings_server_wake_open">Ha megnyitok rajta valamit</string>
+    <string name="settings_server_wake_rule">Ébresztés</string>
+    <string name="settings_server_wake_rule_hint">A szerver minden szolgáltatására érvényes. Egy szolgáltatás által indított ébresztés mindegyiké.</string>
+    <string name="settings_server_wake_start">Az alkalmazás indításakor</string>
+    <string name="settings_wol_wait">Leghosszabb várakozás ébresztéskor</string>
+    <string name="settings_wol_wait_all">Alapértelmezett várakozás ébresztéskor</string>
+    <string name="settings_wol_wait_hint">Mennyit vár az alkalmazás egy felébresztett szerverre. Az ébresztőcsomagok ezen idő alatt ismétlődnek.</string>
+    <string name="settings_wol_wait_value">%1$d mp</string>
 </resources>

@@ -55,4 +55,8 @@
     <string name="settings_playback_performance_balanced_hint">Povolí filtry obrazu bez vyhlazování pohybu.</string>
     <string name="settings_playback_performance_low_hint">Snižuje zátěž zpracování obrazu.</string>
     <string name="settings_playback_performance_maximum_hint">Povolí náročné zpracování videa a vyhlazování pohybu.</string>
+    <string name="settings_ui_performance_auto_hint">Přizpůsobí efekty rozhraní vašemu zařízení.</string>
+    <string name="settings_ui_performance_balanced_hint">Používá standardní efekty rozhraní.</string>
+    <string name="settings_ui_performance_low_hint">Omezí efekty rozhraní a vypne zvuky navigace.</string>
+    <string name="settings_ui_performance_maximum_hint">Extra stíny a volitelné animace zvýraznění u zvýrazněných položek.</string>
 </resources>

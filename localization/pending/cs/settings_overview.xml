@@ -18,4 +18,10 @@
     <string name="settings_overview_update_ready">Aktualizace připravena</string>
     <string name="settings_overview_vpn_on">%1$s · VPN zapnuta</string>
     <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">Připojení</string>
+    <string name="settings_source_tab_content">Obsah &amp; Domů</string>
+    <string name="settings_source_tab_playback">Přehrávání</string>
+    <string name="settings_source_tab_remove">Odebrat</string>
+    <string name="settings_sources_empty_title">Zatím není nastaven žádný zdroj</string>
+    <string name="settings_sources_filter_all">Vše · %1$d</string>
 </resources>

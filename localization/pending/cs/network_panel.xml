@@ -77,4 +77,19 @@
     <string name="settings_network_icon_hint">Je vedle hodin a počasí a otevírá panel sítě.</string>
     <string name="settings_network_icon_issues">Jen když něco nefunguje</string>
     <string name="settings_network_icon_off">Vypnuto</string>
+    <string name="settings_server_name">Název</string>
+    <string name="settings_server_name_hint">Prázdné: název, který hlásí mediální server.</string>
+    <string name="settings_server_vpn">Připojit přes VPN</string>
+    <string name="settings_server_wait_default">Výchozí (%1$d s)</string>
+    <string name="settings_server_wait_hint">Jak dlouho aplikace čeká na server po jeho probuzení. Budicí pakety se během této doby opakují.</string>
+    <string name="settings_server_wake_manual">Jen ručně</string>
+    <string name="settings_server_wake_needs_mac">Nejprve zadejte MAC adresu.</string>
+    <string name="settings_server_wake_open">Když na něm něco otevřu</string>
+    <string name="settings_server_wake_rule">Probudit</string>
+    <string name="settings_server_wake_rule_hint">Platí pro všechny služby na tomto serveru. Probuzení spuštěné jednou službou sdílejí všechny.</string>
+    <string name="settings_server_wake_start">Při spuštění aplikace</string>
+    <string name="settings_wol_wait">Nejdelší čekání při probouzení</string>
+    <string name="settings_wol_wait_all">Výchozí čekání při probouzení</string>
+    <string name="settings_wol_wait_hint">Jak dlouho aplikace čeká na probuzený server. Budicí pakety se během této doby opakují.</string>
+    <string name="settings_wol_wait_value">%1$d s</string>
 </resources>

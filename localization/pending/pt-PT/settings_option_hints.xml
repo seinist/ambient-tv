@@ -55,4 +55,8 @@
     <string name="settings_playback_performance_balanced_hint">Permite filtros de imagem sem suavização de movimento.</string>
     <string name="settings_playback_performance_low_hint">Reduz a carga de processamento de imagem.</string>
     <string name="settings_playback_performance_maximum_hint">Permite processamento de vídeo exigente e suavização de movimento.</string>
+    <string name="settings_ui_performance_auto_hint">Ajusta os efeitos da interface ao teu dispositivo.</string>
+    <string name="settings_ui_performance_balanced_hint">Usa os efeitos de interface padrão.</string>
+    <string name="settings_ui_performance_low_hint">Reduz os efeitos da interface e desativa os sons de navegação.</string>
+    <string name="settings_ui_performance_maximum_hint">Sombras extra e animações de destaque opcionais para itens realçados.</string>
 </resources>

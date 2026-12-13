@@ -55,4 +55,8 @@
     <string name="settings_playback_performance_balanced_hint">Cho phép bộ lọc hình không làm mượt chuyển động.</string>
     <string name="settings_playback_performance_low_hint">Giảm tải xử lý hình ảnh.</string>
     <string name="settings_playback_performance_maximum_hint">Cho phép xử lý video nặng và làm mượt chuyển động.</string>
+    <string name="settings_ui_performance_auto_hint">Điều chỉnh hiệu ứng giao diện theo thiết bị.</string>
+    <string name="settings_ui_performance_balanced_hint">Dùng hiệu ứng giao diện tiêu chuẩn.</string>
+    <string name="settings_ui_performance_low_hint">Giảm hiệu ứng giao diện và tắt âm thanh điều hướng.</string>
+    <string name="settings_ui_performance_maximum_hint">Thêm bóng đổ và hiệu ứng nhấn tùy chọn cho mục được chọn.</string>
 </resources>

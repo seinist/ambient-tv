@@ -18,4 +18,10 @@
     <string name="settings_overview_update_ready">Atualização pronta</string>
     <string name="settings_overview_vpn_on">%1$s · VPN ligada</string>
     <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">Ligação</string>
+    <string name="settings_source_tab_content">Conteúdo &amp; Início</string>
+    <string name="settings_source_tab_playback">Reprodução</string>
+    <string name="settings_source_tab_remove">Remover</string>
+    <string name="settings_sources_empty_title">Ainda nenhuma fonte configurada</string>
+    <string name="settings_sources_filter_all">Todas · %1$d</string>
 </resources>

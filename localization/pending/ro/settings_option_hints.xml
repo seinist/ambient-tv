@@ -55,4 +55,8 @@
     <string name="settings_playback_performance_balanced_hint">Permite filtre de imagine fără netezirea mișcării.</string>
     <string name="settings_playback_performance_low_hint">Reduce sarcina de procesare a imaginii.</string>
     <string name="settings_playback_performance_maximum_hint">Permite procesare video solicitantă și netezirea mișcării.</string>
+    <string name="settings_ui_performance_auto_hint">Adaptează efectele interfeței la dispozitivul tău.</string>
+    <string name="settings_ui_performance_balanced_hint">Folosește efectele standard ale interfeței.</string>
+    <string name="settings_ui_performance_low_hint">Reduce efectele interfeței și dezactivează sunetele de navigare.</string>
+    <string name="settings_ui_performance_maximum_hint">Umbre suplimentare și animații de accent opționale pentru elementele evidențiate.</string>
 </resources>

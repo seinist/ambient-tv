@@ -55,4 +55,8 @@
     <string name="settings_playback_performance_balanced_hint">Képszűrőket enged mozgássimítás nélkül.</string>
     <string name="settings_playback_performance_low_hint">Csökkenti a képfeldolgozás terhelését.</string>
     <string name="settings_playback_performance_maximum_hint">Igényes videófeldolgozást és mozgássimítást enged.</string>
+    <string name="settings_ui_performance_auto_hint">A felületi effekteket az eszközödhöz igazítja.</string>
+    <string name="settings_ui_performance_balanced_hint">A szokásos felületi effekteket használja.</string>
+    <string name="settings_ui_performance_low_hint">Csökkenti a felületi effekteket, és kikapcsolja a navigációs hangokat.</string>
+    <string name="settings_ui_performance_maximum_hint">Extra árnyékok és opcionális kiemelő animációk a kiemelt elemeken.</string>
 </resources>

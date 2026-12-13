@@ -9,4 +9,7 @@
     <string name="settings_add_group_streaming">Streaming &amp; radio</string>
     <string name="settings_add_group_tv">TV</string>
     <string name="settings_level_more_rows">Thêm cài đặt ở “%1$s”</string>
+    <string name="setup_step_choose">Chọn hệ thống</string>
+    <string name="setup_step_done">Xong</string>
+    <string name="setup_step_sign_in">Đăng nhập</string>
 </resources>

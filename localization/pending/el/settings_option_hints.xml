@@ -55,4 +55,8 @@
     <string name="settings_playback_performance_balanced_hint">Επιτρέπει φίλτρα εικόνας χωρίς εξομάλυνση κίνησης.</string>
     <string name="settings_playback_performance_low_hint">Μειώνει τον φόρτο επεξεργασίας εικόνας.</string>
     <string name="settings_playback_performance_maximum_hint">Επιτρέπει απαιτητική επεξεργασία βίντεο και εξομάλυνση κίνησης.</string>
+    <string name="settings_ui_performance_auto_hint">Προσαρμόζει τα εφέ διεπαφής στη συσκευή σας.</string>
+    <string name="settings_ui_performance_balanced_hint">Χρησιμοποιεί τα τυπικά εφέ διεπαφής.</string>
+    <string name="settings_ui_performance_low_hint">Μειώνει τα εφέ διεπαφής και απενεργοποιεί τους ήχους πλοήγησης.</string>
+    <string name="settings_ui_performance_maximum_hint">Επιπλέον σκιές και προαιρετικές κινήσεις έμφασης για επισημασμένα στοιχεία.</string>
 </resources>

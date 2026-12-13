@@ -19,4 +19,24 @@
     <string name="sdr_hdr_reason_wide_color">SDR para HDR: o ecrã não comunica uma gama de cores ampla.</string>
     <string name="sdr_to_hdr_restore_failed">A reprodução de vídeo parou porque não foi possível restaurar a saída de cor original.</string>
     <string name="settings_projectm_resolution_sdr_hint">Mais alta é mais nítida, mas exige muito mais GPU; Baixo desempenho limita a 720p.</string>
+    <string name="settings_sdr_to_hdr">Vídeo SDR para HDR</string>
+    <string name="settings_sdr_to_hdr_active">SDR para HDR: conversão ativa; modo HDR físico do ecrã desconhecido</string>
+    <string name="settings_sdr_to_hdr_failed">SDR para HDR: desativado após um erro</string>
+    <string name="settings_sdr_to_hdr_hint">Mostra vídeo SDR adequado mais brilhante numa TV HDR. Até Full HD, não com Dolby Vision.</string>
+    <string name="settings_sdr_to_hdr_nits">Brilho alvo SDR→HDR</string>
+    <string name="settings_sdr_to_hdr_nits_hint">Automático ou 300–600 nits. A TV limita o brilho.</string>
+    <string name="settings_sdr_to_hdr_off">SDR para HDR: desligado</string>
+    <string name="settings_sdr_to_hdr_unavailable">SDR para HDR: indisponível nesta reprodução</string>
+    <string name="settings_sdr_to_hdr_waiting">SDR para HDR: a preparar</string>
+    <string name="settings_ui_hdr">Interface HDR</string>
+    <string name="settings_ui_hdr_auto">Automático</string>
+    <string name="settings_ui_hdr_default">Interface: SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">Interface: SDR. A interface HDR só está disponível com “Resolução da interface: Predefinição do sistema”. A saída de vídeo continua independente.</string>
+    <string name="settings_ui_hdr_failed">Interface: HDR desativado após um erro</string>
+    <string name="settings_ui_hdr_force">Sempre HDR</string>
+    <string name="settings_ui_hdr_hint">Automático ajusta a interface à reprodução HDR. Sempre HDR usa HDR em ecrãs compatíveis; Sempre SDR desativa o HDR da interface.</string>
+    <string name="settings_ui_hdr_requested">Interface: HDR pedido</string>
+    <string name="settings_ui_hdr_requested_reported">Interface: HDR pedido · margem de ecrã reportada %1$.2f× · ganho da UI %2$.2f× (HDMI não verificado)</string>
+    <string name="settings_ui_hdr_requested_unknown">Interface: HDR pedido · margem do ecrã desconhecida</string>
+    <string name="settings_ui_hdr_sdr">Sempre SDR</string>
 </resources>
