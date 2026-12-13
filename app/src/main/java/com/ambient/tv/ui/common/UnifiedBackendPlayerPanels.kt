@@ -1108,11 +1108,12 @@ private fun PictureRememberActions(onApplyMore: () -> Unit, onRendererSelected: 
     // Reset drops saved values: a second press on the same button confirms it.
     var confirmReset by androidx.compose.runtime.remember(metadata) { androidx.compose.runtime.mutableStateOf(false) }
     RightPanelSectionTitle(stringResource(R.string.playback_profile_remember_section))
-    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // One above the other: side by side the TV panel cut "Auch übernehmen für …" down to "Auch…".
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TvActionButton(
             text = stringResource(R.string.playback_profile_apply_more),
             onClick = onApplyMore,
-            modifier = Modifier.weight(1f).playerPanelFocusKey("picture:apply-more")
+            modifier = Modifier.fillMaxWidth().playerPanelFocusKey("picture:apply-more")
                 .describesSetting(stringResource(R.string.playback_profile_apply_more_hint)),
             fillWidth = true,
         )
@@ -1126,7 +1127,7 @@ private fun PictureRememberActions(onApplyMore: () -> Unit, onRendererSelected: 
                 }
             },
             enabled = stored,
-            modifier = Modifier.weight(1f).playerPanelFocusKey("picture:reset")
+            modifier = Modifier.fillMaxWidth().playerPanelFocusKey("picture:reset")
                 .describesSetting(stringResource(R.string.playback_profile_reset_title_hint)),
             fillWidth = true,
         )
