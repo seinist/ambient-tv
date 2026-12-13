@@ -150,4 +150,7 @@
     <string name="smoothing_state_starting">Oczekiwanie na częstotliwość źródła i ekranu</string>
     <string name="smoothing_state_svp">Wyłączone, gdy wybrano SVP</string>
     <string name="smoothing_svp_exclusive_hint">SVP jest włączone. Wygładzanie i SVP nie działają razem: wybór metody tutaj wyłącza SVP.</string>
+    <string name="svp_source_rate">Zgodnie ze źródłem</string>
+    <string name="svp_source_rate_hint">Ekran przełącza się na najczystszą wielokrotność liczby klatek źródła z najmniejszą liczbą obliczanych obrazów, np. 25 kl./s → 50 Hz, 23,976 kl./s → 59,94 Hz (lub 47,95 Hz, jeśli dostępne). Nigdy powyżej bieżącej częstotliwości ani 60 Hz. Mniejsze obciążenie grafiki i równy rytm; przełączenie może na początku chwilę potrwać.</string>
+    <string name="svp_source_rate_unavailable">Tylko MPV dopasowuje ekran do źródła; ten odtwarzacz używa częstotliwości ekranu.</string>
 </resources>

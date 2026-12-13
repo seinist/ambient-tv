@@ -150,4 +150,7 @@
     <string name="smoothing_state_starting">Esperando la frecuencia de la fuente y de la pantalla</string>
     <string name="smoothing_state_svp">Desactivado mientras SVP está seleccionado</string>
     <string name="smoothing_svp_exclusive_hint">SVP está activado. El suavizado y SVP no funcionan juntos: elegir un método aquí desactiva SVP.</string>
+    <string name="svp_source_rate">Según la fuente</string>
+    <string name="svp_source_rate_hint">La pantalla cambia al múltiplo más limpio de la velocidad de la fuente con el menor número de imágenes calculadas, p. ej. 25 fps → 50 Hz, 23,976 fps → 59,94 Hz (o 47,95 Hz si está disponible). Nunca por encima de la frecuencia actual o de 60 Hz. Menos carga gráfica y un ritmo uniforme; el cambio puede tardar un momento al principio.</string>
+    <string name="svp_source_rate_unavailable">Solo MPV ajusta la pantalla a la fuente; este reproductor usa la frecuencia de la pantalla.</string>
 </resources>

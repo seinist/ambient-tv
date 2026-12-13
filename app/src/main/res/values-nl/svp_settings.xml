@@ -150,4 +150,7 @@
     <string name="smoothing_state_starting">Wachten op bron- en schermfrequentie</string>
     <string name="smoothing_state_svp">Uit zolang SVP gekozen is</string>
     <string name="smoothing_svp_exclusive_hint">SVP staat aan. Vloeiing en SVP werken niet samen: hier een methode kiezen zet SVP uit.</string>
+    <string name="svp_source_rate">Volgens de bron</string>
+    <string name="svp_source_rate_hint">Het scherm schakelt naar het zuiverste veelvoud van de bronsnelheid met de minste berekende beelden, bijv. 25 fps → 50 Hz, 23,976 fps → 59,94 Hz (of 47,95 Hz waar beschikbaar). Nooit boven de huidige frequentie of 60 Hz. Minder grafische belasting en een gelijkmatig ritme; het omschakelen kan aan het begin even duren.</string>
+    <string name="svp_source_rate_unavailable">Alleen MPV stemt het scherm af op de bron; deze speler gebruikt de schermfrequentie.</string>
 </resources>

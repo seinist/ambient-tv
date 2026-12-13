@@ -1855,23 +1855,38 @@ static bool svp_vk_pair_frames(struct svp_vk_mpv *s,struct mp_image *next,double
         }
     } else {
         // SDR RGB input (AHB import) already has the output format: at an exact
-        // source tick (phase 0) the synthesis would only reproduce the source
-        // pixels (verified identical), so emit the source frame itself and skip
-        // that full-resolution dispatch. YUV/HDR inputs keep the synthesis path.
-        unsigned exact=s->mode==0 && !s->scene_pass && !dynamic && phases[0]==0.0f &&
+        // source tick (phase 0, or 1 for the next source) the synthesis would only
+        // reproduce that source's pixels (verified identical), so emit the source frame
+        // itself and skip that full-resolution dispatch. Frame modes ("1m"/"2m") put many
+        // outputs there; a pair without any in-between picture also skips its motion
+        // analysis. YUV/HDR inputs keep the synthesis path.
+        bool copyable=s->mode==0 && !s->scene_pass && !dynamic &&
             a->params.repr.sys==PL_COLOR_SYSTEM_RGB && next->params.repr.sys==PL_COLOR_SYSTEM_RGB;
-        if (exact) {
-            struct mp_image *out=mp_image_new_ref(s->previous);
-            if (!out) return false;
-            out->pts=times[0];out->pkt_duration=1.0/s->target_rate;
-            out->nominal_fps=s->target_rate;
-            s->outputs[0]=out;
+        double synth_times[SVP_VK_PHASES];float synth_phases[SVP_VK_PHASES];
+        struct mp_image *synth[SVP_VK_PHASES]={0};
+        unsigned exact=0,synth_count=0;
+        for (unsigned i=0;i<count;i++) {
+            if (copyable && (phases[i]==0.0f || phases[i]==1.0f)) {
+                struct mp_image *out=mp_image_new_ref(phases[i]==0.0f?s->previous:next);
+                if (!out) {
+                    for (unsigned k=0;k<i;k++) mp_image_unrefp(&s->outputs[k]);
+                    return false;
+                }
+                out->pts=times[i];out->pkt_duration=1.0/s->target_rate;
+                out->nominal_fps=s->target_rate;
+                s->outputs[i]=out;exact++;
+            } else {
+                s->outputs[i]=NULL;
+                synth_times[synth_count]=times[i];synth_phases[synth_count++]=phases[i];
+            }
         }
-        if (count>exact && !svp_vk_interpolate(s,s->previous,next,s->older,future,times+exact,phases+exact,
-                count-exact,s->outputs+exact,dynamic)) {
-            if (exact) mp_image_unrefp(&s->outputs[0]);
+        if (synth_count && !svp_vk_interpolate(s,s->previous,next,s->older,future,synth_times,synth_phases,
+                synth_count,synth,dynamic)) {
+            for (unsigned k=0;k<count;k++) mp_image_unrefp(&s->outputs[k]);
             return false;
         }
+        // Back into output order: the synthesized pictures fill the remaining slots.
+        for (unsigned i=0,k=0;i<count;i++) if (!s->outputs[i]) s->outputs[i]=synth[k++];
         // Output ticks handled by the resident path (settle timing unchanged);
         // the exact source ticks among them are counted separately.
         s->generated_frames+=count;
