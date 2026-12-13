@@ -34,4 +34,22 @@
     <string name="renderer_vlc_decoder_hint">VLC ไม่มีการถอดรหัส Vulkan ที่นี่</string>
     <string name="renderer_vlc_output_hint">เลือกระหว่างเอาต์พุต Android และ Vulkan</string>
     <string name="renderer_vlc_requirements">VLC ต้องใช้ Vulkan 1.1 และเอาต์พุต Android</string>
+    <string name="vulkan_api_1_1">เส้นทางเอาต์พุตนี้ต้องใช้ Vulkan 1.1 ขึ้นไป</string>
+    <string name="vulkan_build_unavailable">ไม่มีในเครื่องเล่นนี้</string>
+    <string name="vulkan_checking">กำลังตรวจการรองรับของอุปกรณ์…</string>
+    <string name="vulkan_decode_unavailable">ไม่มีบนอุปกรณ์นี้</string>
+    <string name="vulkan_decoder">ตัวถอดรหัสวิดีโอ MPV</string>
+    <string name="vulkan_decoder_auto">อัตโนมัติ (ฮาร์ดแวร์)</string>
+    <string name="vulkan_decoder_hint">วิดีโอ Vulkan ต้องใช้เอาต์พุตอัตโนมัติหรือ Vulkan</string>
+    <string name="vulkan_device_creation_failed">ไดรเวอร์สร้างอุปกรณ์ Vulkan ที่ต้องใช้ไม่ได้</string>
+    <string name="vulkan_device_unavailable">อุปกรณ์นี้ไม่รองรับเอาต์พุต Vulkan</string>
+    <string name="vulkan_missing_host_query">ไดรเวอร์กราฟิกไม่รองรับ MPV ที่นี่</string>
+    <string name="vulkan_missing_loader">ไม่มีตัวโหลด Vulkan ของ Android</string>
+    <string name="vulkan_missing_timeline">ไดรเวอร์กราฟิกไม่รองรับเอาต์พุตนี้</string>
+    <string name="vulkan_mpv_api">ฮาร์ดแวร์หรือไดรเวอร์กราฟิกไม่รองรับเอาต์พุต MPV นี้</string>
+    <string name="vulkan_mpv_output">เอาต์พุตวิดีโอ MPV</string>
+    <string name="vulkan_probe_failed">ตรวจอุปกรณ์แบบเนทีฟไม่ได้หรือล้มเหลว · ไม่ทราบการรองรับ</string>
+    <string name="vulkan_software">CPU (ซอฟต์แวร์)</string>
+    <string name="vulkan_surface_unavailable">ไม่พบพื้นผิวการแสดงผล Android ที่เข้ากันได้</string>
+    <string name="vulkan_vlc_output">เอาต์พุตวิดีโอ VLC</string>
 </resources>

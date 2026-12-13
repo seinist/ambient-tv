@@ -34,4 +34,22 @@
     <string name="renderer_vlc_decoder_hint">VLC nu are decodare Vulkan aici.</string>
     <string name="renderer_vlc_output_hint">Alege între ieșirea Android și Vulkan.</string>
     <string name="renderer_vlc_requirements">VLC necesită Vulkan 1.1 și ieșirea Android.</string>
+    <string name="vulkan_api_1_1">Această cale de ieșire necesită Vulkan 1.1 sau mai nou</string>
+    <string name="vulkan_build_unavailable">Nu este inclus în acest player.</string>
+    <string name="vulkan_checking">Se verifică suportul dispozitivului…</string>
+    <string name="vulkan_decode_unavailable">Nu este disponibil pe acest dispozitiv.</string>
+    <string name="vulkan_decoder">Decodor video MPV</string>
+    <string name="vulkan_decoder_auto">Automat (hardware)</string>
+    <string name="vulkan_decoder_hint">Video Vulkan necesită ieșire Automat sau Vulkan.</string>
+    <string name="vulkan_device_creation_failed">Driverul nu a putut crea dispozitivul Vulkan necesar</string>
+    <string name="vulkan_device_unavailable">Ieșirea Vulkan nu este acceptată pe acest dispozitiv.</string>
+    <string name="vulkan_missing_host_query">Driverul grafic nu acceptă MPV aici.</string>
+    <string name="vulkan_missing_loader">Loaderul Vulkan Android indisponibil</string>
+    <string name="vulkan_missing_timeline">Driverul grafic nu acceptă această ieșire.</string>
+    <string name="vulkan_mpv_api">Hardware-ul sau driverul grafic nu acceptă această ieșire MPV.</string>
+    <string name="vulkan_mpv_output">Ieșire video MPV</string>
+    <string name="vulkan_probe_failed">Verificarea nativă a dispozitivului indisponibilă sau eșuată · suport necunoscut</string>
+    <string name="vulkan_software">CPU (software)</string>
+    <string name="vulkan_surface_unavailable">Nu s-a găsit o suprafață de prezentare Android compatibilă</string>
+    <string name="vulkan_vlc_output">Ieșire video VLC</string>
 </resources>

@@ -34,4 +34,22 @@
     <string name="renderer_vlc_decoder_hint">VLC không có giải mã Vulkan ở đây.</string>
     <string name="renderer_vlc_output_hint">Chọn giữa đầu ra Android và Vulkan.</string>
     <string name="renderer_vlc_requirements">VLC cần Vulkan 1.1 và đầu ra Android.</string>
+    <string name="vulkan_api_1_1">Đường xuất này cần Vulkan 1.1 trở lên</string>
+    <string name="vulkan_build_unavailable">Không có trong trình phát này.</string>
+    <string name="vulkan_checking">Đang kiểm tra hỗ trợ thiết bị…</string>
+    <string name="vulkan_decode_unavailable">Không có trên thiết bị này.</string>
+    <string name="vulkan_decoder">Bộ giải mã video MPV</string>
+    <string name="vulkan_decoder_auto">Tự động (phần cứng)</string>
+    <string name="vulkan_decoder_hint">Video Vulkan cần đầu ra Tự động hoặc Vulkan.</string>
+    <string name="vulkan_device_creation_failed">Driver không tạo được thiết bị Vulkan cần thiết</string>
+    <string name="vulkan_device_unavailable">Thiết bị này không hỗ trợ xuất Vulkan.</string>
+    <string name="vulkan_missing_host_query">Driver đồ họa không hỗ trợ MPV ở đây.</string>
+    <string name="vulkan_missing_loader">Không có trình nạp Vulkan của Android</string>
+    <string name="vulkan_missing_timeline">Driver đồ họa không hỗ trợ đầu ra này.</string>
+    <string name="vulkan_mpv_api">Phần cứng hoặc driver đồ họa không hỗ trợ đầu ra MPV này.</string>
+    <string name="vulkan_mpv_output">Đầu ra video MPV</string>
+    <string name="vulkan_probe_failed">Kiểm tra thiết bị gốc không khả dụng hoặc thất bại · chưa rõ hỗ trợ</string>
+    <string name="vulkan_software">CPU (phần mềm)</string>
+    <string name="vulkan_surface_unavailable">Không tìm thấy bề mặt hiển thị Android tương thích</string>
+    <string name="vulkan_vlc_output">Đầu ra video VLC</string>
 </resources>

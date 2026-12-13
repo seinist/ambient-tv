@@ -34,4 +34,22 @@
     <string name="renderer_vlc_decoder_hint">O VLC não tem descodificação Vulkan aqui.</string>
     <string name="renderer_vlc_output_hint">Escolhe entre a saída Android e Vulkan.</string>
     <string name="renderer_vlc_requirements">O VLC precisa de Vulkan 1.1 e da saída Android.</string>
+    <string name="vulkan_api_1_1">Este caminho de saída requer Vulkan 1.1 ou mais recente</string>
+    <string name="vulkan_build_unavailable">Não incluído neste leitor.</string>
+    <string name="vulkan_checking">A verificar o suporte do dispositivo…</string>
+    <string name="vulkan_decode_unavailable">Não disponível neste dispositivo.</string>
+    <string name="vulkan_decoder">Descodificador de vídeo MPV</string>
+    <string name="vulkan_decoder_auto">Automático (hardware)</string>
+    <string name="vulkan_decoder_hint">O vídeo Vulkan requer saída Automática ou Vulkan.</string>
+    <string name="vulkan_device_creation_failed">O driver não conseguiu criar o dispositivo Vulkan necessário</string>
+    <string name="vulkan_device_unavailable">A saída Vulkan não é suportada neste dispositivo.</string>
+    <string name="vulkan_missing_host_query">O driver gráfico não suporta o MPV aqui.</string>
+    <string name="vulkan_missing_loader">Loader Vulkan do Android indisponível</string>
+    <string name="vulkan_missing_timeline">O driver gráfico não suporta esta saída.</string>
+    <string name="vulkan_mpv_api">O hardware ou driver gráfico não suporta esta saída MPV.</string>
+    <string name="vulkan_mpv_output">Saída de vídeo MPV</string>
+    <string name="vulkan_probe_failed">Verificação nativa do dispositivo indisponível ou falhou · suporte desconhecido</string>
+    <string name="vulkan_software">CPU (software)</string>
+    <string name="vulkan_surface_unavailable">Nenhuma superfície de apresentação Android compatível encontrada</string>
+    <string name="vulkan_vlc_output">Saída de vídeo VLC</string>
 </resources>

@@ -34,4 +34,22 @@
     <string name="renderer_vlc_decoder_hint">VLC zde nemá dekódování Vulkan.</string>
     <string name="renderer_vlc_output_hint">Vyberte mezi výstupem Androidu a Vulkan.</string>
     <string name="renderer_vlc_requirements">VLC potřebuje Vulkan 1.1 a výstup Androidu.</string>
+    <string name="vulkan_api_1_1">Tato výstupní cesta vyžaduje Vulkan 1.1 nebo novější</string>
+    <string name="vulkan_build_unavailable">V tomto přehrávači není zahrnuto.</string>
+    <string name="vulkan_checking">Ověřování podpory zařízení…</string>
+    <string name="vulkan_decode_unavailable">Na tomto zařízení není k dispozici.</string>
+    <string name="vulkan_decoder">Video dekodér MPV</string>
+    <string name="vulkan_decoder_auto">Automaticky (hardware)</string>
+    <string name="vulkan_decoder_hint">Video Vulkan vyžaduje výstup Automaticky nebo Vulkan.</string>
+    <string name="vulkan_device_creation_failed">Ovladač nemohl vytvořit požadované zařízení Vulkan</string>
+    <string name="vulkan_device_unavailable">Výstup Vulkan není na tomto zařízení podporován.</string>
+    <string name="vulkan_missing_host_query">Grafický ovladač zde nepodporuje MPV.</string>
+    <string name="vulkan_missing_loader">Zavaděč Vulkan pro Android nedostupný</string>
+    <string name="vulkan_missing_timeline">Grafický ovladač tento výstup nepodporuje.</string>
+    <string name="vulkan_mpv_api">Grafický hardware nebo ovladač tento výstup MPV nepodporuje.</string>
+    <string name="vulkan_mpv_output">Video výstup MPV</string>
+    <string name="vulkan_probe_failed">Nativní kontrola zařízení nedostupná nebo selhala · podpora neznámá</string>
+    <string name="vulkan_software">CPU (software)</string>
+    <string name="vulkan_surface_unavailable">Nebyla nalezena kompatibilní prezentační plocha Androidu</string>
+    <string name="vulkan_vlc_output">Video výstup VLC</string>
 </resources>
