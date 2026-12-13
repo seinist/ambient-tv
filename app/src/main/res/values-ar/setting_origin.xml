@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="setting_origin_channel">القناة</string>
+    <string name="setting_origin_collection">المجموعة</string>
+    <string name="setting_origin_resolution">العرض</string>
+    <string name="setting_origin_season">الموسم</string>
+    <string name="setting_origin_series">المسلسل</string>
+    <string name="setting_origin_title">الفيديو</string>
+</resources>

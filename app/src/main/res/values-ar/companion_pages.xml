@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_advanced">متقدم</string>
+    <string name="companion_connect">اتصال</string>
+    <string name="companion_detail_connection">الاتصال</string>
+    <string name="companion_detail_connection_hint">VPN والمنفذ وWake-on-LAN لهذا التلفاز. مطلوب فقط إذا لم يُعثر عليه تلقائيًا أو يجب إيقاظه.</string>
+    <string name="companion_details">التفاصيل</string>
+    <string name="companion_empty_body">أقرِن هذا الهاتف بتلفازك مرة واحدة. بعدها يمكنك التحكم فيه وإرسال الوسائط إليه ونقل الإعدادات.</string>
+    <string name="companion_empty_title">لم يتم إقران أي تلفاز بعد</string>
+    <string name="companion_overview_connected">متصل بـ %1$s</string>
+    <string name="companion_overview_disconnected">غير متصل</string>
+    <string name="companion_overview_paired_count">أجهزة التلفاز المقترنة: %1$d</string>
+    <string name="companion_pair_tv">إقران تلفاز</string>
+    <string name="companion_pairing_cant_scan">لا يمكنك المسح؟ أدخل الرمز</string>
+    <string name="companion_pairing_compare_title">قارن الرموز</string>
+    <string name="companion_pairing_done">تم</string>
+    <string name="companion_pairing_done_body">يمكنك الآن التحكم في التلفاز وإرسال الوسائط إليه ونقل الإعدادات.</string>
+    <string name="companion_pairing_done_title">تم الإقران مع %1$s</string>
+    <string name="companion_pairing_failed">فشل الإقران. أنشئ رمزًا جديدًا على التلفاز وحاول مرة أخرى.</string>
+    <string name="companion_pairing_found">تم العثور على: %1$s</string>
+    <string name="companion_pairing_more">خيارات أخرى</string>
+    <string name="companion_pairing_next_scan">التالي: امسح رمز QR</string>
+    <string name="companion_pairing_no_tv_found">لم يُعثر على تلفاز بعد. هل «إقران الهاتف» مفتوح على التلفاز وهل الجهازان على شبكة Wi-Fi نفسها؟</string>
+    <string name="companion_pairing_prepare_body">افتح Ambient TV على التلفاز: الإعدادات › النظام › إقران الهاتف › «إقران الهاتف». يعرض التلفاز بعدها رمز QR ورمزًا. يجب أن يكون الجهازان على شبكة Wi-Fi نفسها.</string>
+    <string name="companion_pairing_prepare_title">ابدأ الإقران على التلفاز</string>
+    <string name="companion_pairing_scan_title">امسح رمز QR على التلفاز</string>
+    <string name="companion_pairing_step">الخطوة %1$d من 3</string>
+    <string name="companion_pairing_title">إقران تلفاز</string>
+    <string name="companion_pairing_wait_tv">بانتظار التأكيد على التلفاز …</string>
+    <string name="companion_qr_expires">صالح لمدة %1$s</string>
+    <string name="companion_qr_renew">إنشاء رمز جديد</string>
+    <string name="companion_tv_controlled">%1$s يتحكم في هذا التلفاز</string>
+    <string name="companion_tv_no_phones">لم يتم إقران أي هاتف بعد.</string>
+    <string name="companion_tv_paired_phones">الهواتف المقترنة</string>
+    <string name="companion_tv_status_off">الاستقبال متوقف – لا يمكن للهواتف الاتصال. «إقران الهاتف» يشغّله.</string>
+    <string name="companion_tv_status_on">الاستقبال نشط · الهواتف المقترنة: %1$d</string>
+</resources>

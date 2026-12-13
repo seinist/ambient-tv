@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="playback_profile_apply_more">تطبيق أيضًا على …</string>
+    <string name="playback_profile_apply_more_hint">يحتفظ بقيم الصورة والصوت هذه للموسم أو المسلسل أو كل مقاطع الفيديو بهذا العرض أو كقيم افتراضية.</string>
+    <string name="playback_profile_layers_many">محفوظ على %1$d مستويات</string>
+    <string name="playback_profile_layers_one">محفوظ على مستوى واحد</string>
+    <string name="playback_profile_remember_section">الاحتفاظ أو إعادة التعيين</string>
+    <string name="playback_profile_reset_title_hint">ينسى ما حُفظ لهذا الفيديو؛ وتُطبق مجددًا قيم الموسم أو المسلسل أو العرض أو القيم الافتراضية. اضغط مرتين للتأكيد.</string>
+    <string name="player_quick_audio">المسار الصوتي</string>
+    <string name="player_quick_change">تغيير سريع</string>
+    <string name="player_quick_format">تنسيق الصورة</string>
+    <string name="player_section_origin">قيم هذا القسم: %1$s</string>
+</resources>

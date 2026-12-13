@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_av">Изображение и звук</string>
+    <string name="settings_area_network">Сеть и устройства</string>
+    <string name="settings_page_design_hint">Тема, цвета, размер, HDR интерфейса и фон главного экрана</string>
+    <string name="settings_page_design_title">Оформление и фон</string>
+    <string name="settings_page_language_clock_hint">Язык интерфейса и метаданных, часы и значок сети</string>
+    <string name="settings_page_language_clock_title">Язык и часы</string>
+    <string name="settings_page_photos_visualizer_hint">Слайд-шоу, сведения о фото и аудиовизуализатор</string>
+    <string name="settings_page_photos_visualizer_title">Фото и визуализатор</string>
+    <string name="settings_page_player_display_hint">Плеер, производительность, частота обновления и режим экрана</string>
+    <string name="settings_page_player_display_title">Плеер и экран</string>
+    <string name="settings_page_seek_next_hint">Шаги перемотки, возобновление, заставки, титры и следующая серия</string>
+    <string name="settings_page_seek_next_title">Перемотка, возобновление и следующая серия</string>
+</resources>

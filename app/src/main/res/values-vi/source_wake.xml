@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">Màn hình này tự tải ngay khi máy chủ phản hồi.</string>
+    <string name="source_wake_body_attempt">Lần thử %1$d/%2$d · còn tối đa %3$d giây. Màn hình này tự tải ngay khi máy chủ phản hồi.</string>
+    <string name="source_wake_body_remaining">Còn tối đa %1$d giây. Màn hình này tự tải ngay khi máy chủ phản hồi.</string>
+    <string name="source_wake_header">%1$s · đang đánh thức</string>
+    <string name="source_wake_header_remaining">%1$s · đang đánh thức (còn %2$d giây)</string>
+    <string name="source_wake_header_starting">%1$s · đang khởi động</string>
+    <string name="source_wake_starting_body">Máy chủ đã thức. Màn hình này sẽ tự tải trong giây lát.</string>
+    <string name="source_wake_starting_title">%1$s đang khởi động</string>
+    <string name="source_wake_title">Đang đánh thức %1$s</string>
+</resources>

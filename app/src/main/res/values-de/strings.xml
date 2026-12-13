@@ -2457,4 +2457,12 @@
     <string name="wg_key_missing">Privater WireGuard-Schlüssel fehlt (z. B. nach einem Backup ohne Zugangsdaten). Konfiguration neu importieren.</string>
     <string name="settings_import_missing_credentials">Einstellungen importiert, aber ohne Zugangsdaten für: %1$s. Dort neu anmelden bzw. das VPN neu importieren.</string>
     <string name="home_connection_problems_title">Verbindungsprobleme</string>
+    <string name="radio_station_unavailable">Dieser Sender ist nicht mehr verfügbar.</string>
+    <string name="input_artwork_sideways">quer</string>
+    <string name="input_artwork_keypad">Tastenfeld</string>
+    <string name="input_artwork_direct_keypad">Tastenfeld direkt</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="one">%1$s · %2$d Taste</item>
+        <item quantity="other">%1$s · %2$d Tasten</item>
+    </plurals>
 </resources>

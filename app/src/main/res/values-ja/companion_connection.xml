@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_connection_address">リモートネットワーク内のテレビの IPv4 アドレス</string>
+    <string name="companion_connection_broadcast">ブロードキャスト IPv4 アドレス（空欄：自動）</string>
+    <string name="companion_connection_detected_mac">保存済みの MAC アドレスを再読み込み</string>
+    <string name="companion_connection_failed">%1$s の接続設定またはテストに失敗しました</string>
+    <string name="companion_connection_invalid">プライベート IPv4 アドレス、MAC アドレス、ポートを確認してください。</string>
+    <string name="companion_connection_mac">MAC アドレス（取得できる場合は自動）</string>
+    <string name="companion_connection_port">テレビのポート（空欄：%1$d）</string>
+    <string name="companion_connection_save">接続を保存</string>
+    <string name="companion_connection_saved">%1$s の接続設定を保存しました</string>
+    <string name="companion_connection_settings">テレビの接続設定</string>
+    <string name="companion_connection_test">保存して接続をテスト</string>
+    <string name="companion_connection_test_wake">保存してウェイクをテスト</string>
+    <string name="companion_connection_vpn">WireGuard 経由で接続中…</string>
+    <string name="companion_connection_vpn_hint">このスマートフォンからリモートネットワーク内のテレビに接続します。テレビ側に VPN は不要です。先にローカルでペアリングしてください。</string>
+    <string name="companion_connection_vpn_permission">VPN 接続を許可</string>
+    <string name="companion_connection_vpn_toggle">内蔵の WireGuard を使用</string>
+    <string name="companion_connection_wake_hint">明示的な接続要求があったときのみ。デバイスとネットワークの対応が必要です。VPN 経由のウェイクにはルーティングされたブロードキャストの許可が必要です。</string>
+    <string name="companion_connection_wake_port">WOL UDP ポート</string>
+    <string name="companion_connection_wake_toggle">必要に応じて Wake-on-LAN でウェイク</string>
+    <string name="companion_connection_waking">テレビをウェイクして受信側を待っています…</string>
+    <string name="companion_launch_permission">アプリの自動起動は利用できません。テレビの設定で受信側と「他のアプリの上に表示」の権限を有効にしてください。</string>
+    <string name="companion_launch_timeout">テレビのアプリが時間内に準備できませんでした。テレビの設定で自動起動を確認してください。</string>
+    <string name="companion_receiver_background">ペアリング済みデバイスにこのテレビアプリの起動を許可</string>
+    <string name="companion_receiver_hint">受信側をバックグラウンドとテレビ再起動後も利用可能にします。アプリを開くには「他のアプリの上に表示」の権限が必要です。</string>
+    <string name="companion_receiver_ready">ペアリング済みデバイスからの再生要求を受け付けます</string>
+    <string name="companion_wake_failed">%1$s にウェイクパケットを送信できませんでした</string>
+    <string name="companion_wake_sent">%1$s にウェイク信号を送信しました。</string>
+</resources>

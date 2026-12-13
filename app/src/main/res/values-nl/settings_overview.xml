@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_summary_offline">%1$s offline</string>
+    <string name="settings_area_summary_sources">%1$d ingesteld</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_group_data">Gegevens en back-up</string>
+    <string name="settings_group_network">Netwerk en apparaten</string>
+    <string name="settings_overview_frequent">Vaak gebruikt</string>
+    <string name="settings_overview_recent">Recent gewijzigd</string>
+    <string name="settings_overview_recent_empty">Nog niets gewijzigd.</string>
+    <string name="settings_overview_sources_reachable">Alle bereikbaar</string>
+    <string name="settings_overview_storage_free">%1$s vrij</string>
+    <string name="settings_overview_storage_internal">Interne opslag</string>
+    <string name="settings_overview_tile_app">App</string>
+    <string name="settings_overview_tile_network">Netwerk</string>
+    <string name="settings_overview_tile_storage">Opslag</string>
+    <string name="settings_overview_update_ready">Update klaar</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN aan</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">Verbinding</string>
+    <string name="settings_source_tab_content">Inhoud en startscherm</string>
+    <string name="settings_source_tab_playback">Afspelen</string>
+    <string name="settings_source_tab_remove">Verwijderen</string>
+    <string name="settings_sources_empty_title">Nog geen bron ingesteld</string>
+    <string name="settings_sources_filter_all">Alle · %1$d</string>
+    <string name="settings_sources_filter_group">%1$s · %2$d</string>
+</resources>

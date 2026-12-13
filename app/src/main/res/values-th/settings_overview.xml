@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_sources_filter_group">%1$s · %2$d</string>
+    <string name="settings_area_summary_offline">%1$s ออฟไลน์</string>
+    <string name="settings_area_summary_sources">ตั้งค่าแล้ว %1$d</string>
+    <string name="settings_group_app">แอป</string>
+    <string name="settings_group_data">ข้อมูล &amp; สำรองข้อมูล</string>
+    <string name="settings_group_network">เครือข่าย &amp; อุปกรณ์</string>
+    <string name="settings_overview_frequent">ใช้บ่อย</string>
+    <string name="settings_overview_recent">เปลี่ยนล่าสุด</string>
+    <string name="settings_overview_recent_empty">ยังไม่มีการเปลี่ยนแปลง</string>
+    <string name="settings_overview_sources_reachable">เข้าถึงได้ทั้งหมด</string>
+    <string name="settings_overview_storage_free">ว่าง %1$s</string>
+    <string name="settings_overview_storage_internal">ที่เก็บข้อมูลภายใน</string>
+    <string name="settings_overview_tile_app">แอป</string>
+    <string name="settings_overview_tile_network">เครือข่าย</string>
+    <string name="settings_overview_tile_storage">ที่เก็บข้อมูล</string>
+    <string name="settings_overview_update_ready">อัปเดตพร้อมแล้ว</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN เปิด</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">การเชื่อมต่อ</string>
+    <string name="settings_source_tab_content">เนื้อหา &amp; หน้าแรก</string>
+    <string name="settings_source_tab_playback">การเล่น</string>
+    <string name="settings_source_tab_remove">ลบ</string>
+    <string name="settings_sources_empty_title">ยังไม่ได้ตั้งค่าแหล่งใด</string>
+    <string name="settings_sources_filter_all">ทั้งหมด · %1$d</string>
+</resources>

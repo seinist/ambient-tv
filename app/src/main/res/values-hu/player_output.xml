@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="image_mpv_hdr_passthrough">HDR-nél az élesítés, a deband és néhány skálázó érvényes.</string>
+    <string name="player_output_hdr_direct">A HDR közvetlenül a tévére megy. A szűrők ki vannak kapcsolva.</string>
+    <string name="player_output_hdr_gpu_active">HDR-képfeldolgozás aktív. Ellenőrizd a tévé HDR-módját.</string>
+    <string name="player_output_hdr_gpu_checking">A tévé még nem váltott HDR-re.</string>
+    <string name="player_output_hdr_gpu_display_not_switched">A HDR GPU-s képfeldolgozás nélkül megy ki.</string>
+    <string name="player_output_hdr_gpu_display_switched">HDR GPU-n keresztül aktív.</string>
+    <string name="player_output_hdr_gpu_display_waiting">A tévé még nem váltott HDR-re.</string>
+    <string name="player_output_hdr_gpu_dolby_vision">A Dolby Vision mindig közvetlenül a tévére megy.</string>
+    <string name="player_output_hdr_gpu_no_effects">Megfelelő szűrők nélkül a HDR közvetlenül a tévére megy.</string>
+    <string name="player_output_hdr_gpu_not_confirmed">A HDR GPU-s képfeldolgozás nélkül megy ki.</string>
+    <string name="player_output_hdr_gpu_not_hdr10">Ez a videó nem HDR10, normálisan játszódik le.</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">A HDR GPU-s képfeldolgozás nélkül megy ki.</string>
+    <string name="player_output_hdr_gpu_output_direct">Közvetlen HDR-kimenet kiválasztva.</string>
+    <string name="player_output_hdr_gpu_overload">A HDR GPU-s képfeldolgozás nélkül megy ki.</string>
+    <string name="player_output_hdr_gpu_reduced">Energiatakarékos módban a HDR közvetlenül a tévére megy.</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">A HDR GPU-s képfeldolgozás nélkül megy ki.</string>
+    <string name="player_output_hdr_gpu_swapchain">A HDR GPU-s képfeldolgozás nélkül megy ki.</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">A HDR GPU-s képfeldolgozás nélkül megy ki.</string>
+    <string name="player_output_restart">A váltás röviden újraindítja a videót.</string>
+    <string name="player_output_restart_live">A váltás röviden újraindítja a csatornát.</string>
+    <string name="settings_mpv_fragment_fbos">Tömörített köztes képek</string>
+    <string name="settings_mpv_fragment_fbos_hint">Arm Mali GPU-k: a képfeldolgozás köztes képei tömörítve maradnak a memóriában (AFBC), ami Vulkan-kimenetnél memória-sávszélességet takarít meg. Az ezt igénylő számítások továbbra is tömörítetlenül futnak. A következő videótól érvényes. Teszteld: egyes illesztőprogramoknál semmit sem hoz.</string>
+    <string name="settings_mpv_hdr_gpu">HDR GPU-n keresztül</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">A HDR a GPU-n kerül feldolgozásra, ha szűrő van kiválasztva. A közvetlen kimenet képszűrők nélkül küldi a HDR-t.</string>
+    <string name="settings_mpv_hdr_gpu_hint">A HDR-t a GPU-n dolgozza fel, így a képszűrők aktívak maradhatnak. Ki: közvetlen HDR-kimenet.</string>
+    <string name="settings_mpv_zero_copy_locked">A közvetlen képkocka-átadás egy korábbi lejátszáskor nem sikerült, ezért az érintett videóknál ideiglenesen ki van kapcsolva.</string>
+    <string name="settings_mpv_zero_copy_reset">Zárolás törlése</string>
+    <string name="settings_mpv_zero_copy_reset_done">A közvetlen képkocka-átadás a következő lejátszáskor újra próbálkozik.</string>
+</resources>

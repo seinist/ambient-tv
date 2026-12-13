@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_mpv_fragment_fbos">압축된 중간 이미지</string>
+    <string name="settings_mpv_fragment_fbos_hint">Arm Mali GPU: 화면 처리의 중간 이미지를 메모리에 압축된 상태로 유지(AFBC)하여 Vulkan 출력 시 메모리 대역폭을 절약합니다. 필요한 계산은 계속 비압축으로 실행됩니다. 다음 동영상부터 적용됩니다. 테스트해 보세요: 일부 드라이버에서는 효과가 없습니다.</string>
+    <string name="image_mpv_hdr_passthrough">HDR에서는 선명화, 디밴드 및 일부 스케일러가 적용됩니다.</string>
+    <string name="player_output_hdr_direct">HDR이 TV로 바로 전달됩니다. 필터는 꺼져 있습니다.</string>
+    <string name="player_output_hdr_gpu_active">HDR 이미지 처리가 활성화되었습니다. TV의 HDR 모드를 확인하세요.</string>
+    <string name="player_output_hdr_gpu_checking">TV가 아직 HDR로 전환되지 않았습니다.</string>
+    <string name="player_output_hdr_gpu_display_not_switched">HDR이 GPU 이미지 처리 없이 출력됩니다.</string>
+    <string name="player_output_hdr_gpu_display_switched">GPU를 통한 HDR이 활성화되었습니다.</string>
+    <string name="player_output_hdr_gpu_display_waiting">TV가 아직 HDR로 전환되지 않았습니다.</string>
+    <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision은 항상 TV로 바로 전달됩니다.</string>
+    <string name="player_output_hdr_gpu_no_effects">맞는 필터가 없으면 HDR이 TV로 바로 전달됩니다.</string>
+    <string name="player_output_hdr_gpu_not_confirmed">HDR이 GPU 이미지 처리 없이 출력됩니다.</string>
+    <string name="player_output_hdr_gpu_not_hdr10">이 동영상은 HDR10이 아니어서 일반적으로 재생됩니다.</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">HDR이 GPU 이미지 처리 없이 출력됩니다.</string>
+    <string name="player_output_hdr_gpu_output_direct">직접 HDR 출력이 선택되었습니다.</string>
+    <string name="player_output_hdr_gpu_overload">HDR이 GPU 이미지 처리 없이 출력됩니다.</string>
+    <string name="player_output_hdr_gpu_reduced">저전력 모드에서는 HDR이 TV로 바로 전달됩니다.</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">HDR이 GPU 이미지 처리 없이 출력됩니다.</string>
+    <string name="player_output_hdr_gpu_swapchain">HDR이 GPU 이미지 처리 없이 출력됩니다.</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">HDR이 GPU 이미지 처리 없이 출력됩니다.</string>
+    <string name="player_output_restart">전환하면 동영상이 잠시 다시 시작됩니다.</string>
+    <string name="player_output_restart_live">전환하면 채널이 잠시 다시 시작됩니다.</string>
+    <string name="settings_mpv_hdr_gpu">GPU를 통한 HDR</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">필터를 선택하면 HDR이 GPU에서 처리됩니다. 직접 출력은 이미지 필터 없이 HDR을 보냅니다.</string>
+    <string name="settings_mpv_hdr_gpu_hint">이미지 필터를 계속 쓸 수 있도록 HDR을 GPU에서 처리합니다. 끔: 직접 HDR 출력.</string>
+    <string name="settings_mpv_zero_copy_locked">이전 재생 세션에서 프레임 직접 전달이 실패하여 해당 동영상에 대해 일시적으로 꺼졌습니다.</string>
+    <string name="settings_mpv_zero_copy_reset">잠금 해제</string>
+    <string name="settings_mpv_zero_copy_reset_done">다음 재생 세션에서 프레임 직접 전달을 다시 시도합니다.</string>
+</resources>

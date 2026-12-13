@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_av">Hình ảnh &amp; âm thanh</string>
+    <string name="settings_area_network">Mạng &amp; thiết bị</string>
+    <string name="settings_page_design_hint">Chủ đề, màu, kích thước, HDR giao diện và nền Trang chủ</string>
+    <string name="settings_page_design_title">Thiết kế &amp; nền</string>
+    <string name="settings_page_language_clock_hint">Ngôn ngữ giao diện và siêu dữ liệu, đồng hồ và biểu tượng mạng</string>
+    <string name="settings_page_language_clock_title">Ngôn ngữ &amp; đồng hồ</string>
+    <string name="settings_page_photos_visualizer_hint">Trình chiếu, thông tin ảnh và hiệu ứng âm thanh</string>
+    <string name="settings_page_photos_visualizer_title">Ảnh &amp; hiệu ứng</string>
+    <string name="settings_page_player_display_hint">Trình phát, hiệu năng, tần số quét và chế độ màn hình</string>
+    <string name="settings_page_player_display_title">Trình phát &amp; màn hình</string>
+    <string name="settings_page_seek_next_hint">Bước tua, tiếp tục, mở đầu, credit và tập tiếp theo</string>
+    <string name="settings_page_seek_next_title">Tua, tiếp tục &amp; tập tiếp theo</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_connection_address">Adresa IPv4 a televizorului în rețeaua la distanță</string>
+    <string name="companion_connection_broadcast">Adresă IPv4 de broadcast (gol: automat)</string>
+    <string name="companion_connection_detected_mac">Reîncarcă adresa MAC salvată</string>
+    <string name="companion_connection_failed">Setările de conexiune sau testul au eșuat pentru %1$s</string>
+    <string name="companion_connection_invalid">Verifică adresa IPv4 privată, adresa MAC și porturile.</string>
+    <string name="companion_connection_mac">Adresă MAC (automat când este disponibilă)</string>
+    <string name="companion_connection_port">Portul televizorului (gol: %1$d)</string>
+    <string name="companion_connection_save">Salvează conexiunea</string>
+    <string name="companion_connection_saved">Setările de conexiune au fost salvate pentru %1$s</string>
+    <string name="companion_connection_settings">Setări conexiune televizor</string>
+    <string name="companion_connection_test">Salvează și testează conexiunea</string>
+    <string name="companion_connection_test_wake">Salvează și testează trezirea</string>
+    <string name="companion_connection_vpn">Se conectează prin WireGuard…</string>
+    <string name="companion_connection_vpn_hint">Conectează acest telefon la televizorul din rețeaua la distanță. Televizorul nu are nevoie de VPN propriu. Asociază mai întâi local.</string>
+    <string name="companion_connection_vpn_permission">Permite conexiunea VPN</string>
+    <string name="companion_connection_vpn_toggle">Folosește WireGuard intern</string>
+    <string name="companion_connection_wake_hint">Doar la o cerere explicită de conectare. Necesită suport din partea dispozitivului și a rețelei; pentru trezirea prin VPN trebuie permise broadcasturile rutate.</string>
+    <string name="companion_connection_wake_port">Port UDP WOL</string>
+    <string name="companion_connection_wake_toggle">Trezește cu Wake-on-LAN dacă e nevoie</string>
+    <string name="companion_connection_waking">Se trezește televizorul și se așteaptă receptorul…</string>
+    <string name="companion_launch_permission">Lansarea automată a aplicației nu este disponibilă. Activează receptorul și permisiunea de afișare peste alte aplicații în setările televizorului.</string>
+    <string name="companion_launch_timeout">Aplicația TV nu a fost gata la timp. Verifică lansarea automată în setările televizorului.</string>
+    <string name="companion_receiver_background">Permite dispozitivelor asociate să lanseze această aplicație TV</string>
+    <string name="companion_receiver_hint">Păstrează receptorul disponibil în fundal și după repornirea televizorului. Deschiderea aplicației necesită permisiunea de afișare peste alte aplicații.</string>
+    <string name="companion_receiver_ready">Pregătit pentru cereri de redare de la dispozitive asociate</string>
+    <string name="companion_wake_failed">Pachetul de trezire nu a putut fi trimis către %1$s</string>
+    <string name="companion_wake_sent">Semnal de trezire trimis către %1$s.</string>
+</resources>

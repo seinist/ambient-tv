@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">Το Αυτόματο λειτουργεί τώρα άμεσα, καθώς τίποτα εδώ δεν χρειάζεται GPU: χωρίς upscaler, φίλτρα, SVP ή εξομάλυνση. Για αυτά επιλέξτε OpenGL ή Vulkan.</string>
+    <string name="mpv_direct_no_gpu">Άμεση έξοδος: χωρίς upscaler, φίλτρα, SVP ή εξομάλυνση. Για αυτά επιλέξτε OpenGL ή Vulkan.</string>
+    <string name="mpv_direct_no_gpu_width">Η άμεση έξοδος προέρχεται από τις αποθηκευμένες ρυθμίσεις για όλα τα βίντεο %1$s: χωρίς upscaler, φίλτρα, SVP ή εξομάλυνση. Επιλέξτε εκεί OpenGL ή Vulkan και αποθηκεύστε, ή διαγράψτε τις ρυθμίσεις.</string>
+    <string name="width_profiles_active">Αυτή η ανάλυση έχει δικές της αποθηκευμένες ρυθμίσεις· υπερισχύουν των γενικών.</string>
+    <string name="width_profiles_audio_inherits">Χρησιμοποιεί τις γενικές ρυθμίσεις ήχου μέχρι να αλλάξετε κάτι εδώ.</string>
+    <string name="width_profiles_hint">Δικές τους προεπιλογές για όλα τα βίντεο μιας ανάλυσης (βιβλιοθήκη και web). Υπερισχύουν των γενικών ρυθμίσεων· εφαρμόζονται στην επόμενη έναρξη.</string>
+    <string name="width_profiles_inherited">Τίποτα αποθηκευμένο για αυτή την ανάλυση: ισχύουν οι γενικές ρυθμίσεις. Μια αλλαγή εδώ αποθηκεύει δικές της.</string>
+    <string name="width_profiles_not_set">δεν έχει οριστεί</string>
+    <string name="width_profiles_picture">Εικόνα</string>
+    <string name="width_profiles_picture_hint">Τα φίλτρα εικόνας ρυθμίζονται στο πρόγραμμα αναπαραγωγής και αποθηκεύονται εκεί στις «Αποθηκευμένες ρυθμίσεις» για αυτή την ανάλυση.</string>
+    <string name="width_profiles_picture_inherited">Δεν υπάρχουν αποθηκευμένες ρυθμίσεις εικόνας για αυτό το πρόγραμμα: ισχύουν οι γενικές ρυθμίσεις εικόνας.</string>
+    <string name="width_profiles_reset">Διαγραφή ρυθμίσεων αυτής της ανάλυσης</string>
+    <string name="width_profiles_saved">Αποθηκεύτηκε</string>
+    <string name="width_profiles_scope">Ισχύει για όλα τα βίντεο της επιλεγμένης ανάλυσης, εκτός από τη ζωντανή TV. Μετράει το πλάτος της εικόνας: μια ευρεία ταινία 1920 × 800 είναι 1080p.</string>
+    <string name="width_profiles_section_player">Αναπαραγωγή και έξοδος</string>
+    <string name="width_profiles_title">Βίντεο · Ρυθμίσεις ανά ανάλυση</string>
+</resources>

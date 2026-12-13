@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_advanced">Lanjutan</string>
+    <string name="companion_connect">Hubungkan</string>
+    <string name="companion_detail_connection">Koneksi</string>
+    <string name="companion_detail_connection_hint">VPN, port, dan Wake-on-LAN untuk TV ini. Hanya diperlukan bila TV tidak ditemukan otomatis atau perlu dibangunkan.</string>
+    <string name="companion_details">Detail</string>
+    <string name="companion_empty_body">Pasangkan ponsel ini dengan TV Anda sekali. Setelah itu Anda dapat mengendalikannya, mengirim media, dan mentransfer setelan.</string>
+    <string name="companion_empty_title">Belum ada TV yang dipasangkan</string>
+    <string name="companion_overview_connected">Terhubung ke %1$s</string>
+    <string name="companion_overview_disconnected">Tidak terhubung</string>
+    <string name="companion_overview_paired_count">TV yang dipasangkan: %1$d</string>
+    <string name="companion_pair_tv">Pasangkan TV</string>
+    <string name="companion_pairing_cant_scan">Tidak bisa memindai? Masukkan kode</string>
+    <string name="companion_pairing_compare_title">Bandingkan kodenya</string>
+    <string name="companion_pairing_done">Selesai</string>
+    <string name="companion_pairing_done_body">Kini Anda dapat mengendalikan TV, mengirim media ke sana, dan mentransfer setelan.</string>
+    <string name="companion_pairing_done_title">Dipasangkan dengan %1$s</string>
+    <string name="companion_pairing_failed">Pemasangan gagal. Buat kode baru di TV dan coba lagi.</string>
+    <string name="companion_pairing_found">Ditemukan: %1$s</string>
+    <string name="companion_pairing_more">Opsi lainnya</string>
+    <string name="companion_pairing_next_scan">Berikutnya: pindai kode QR</string>
+    <string name="companion_pairing_no_tv_found">Belum ada TV yang ditemukan. Apakah “Pasangkan ponsel” terbuka di TV dan kedua perangkat di Wi-Fi yang sama?</string>
+    <string name="companion_pairing_prepare_body">Buka Ambient TV di TV: Setelan › Sistem › Pasangkan ponsel › “Pasangkan ponsel”. TV lalu menampilkan kode QR dan kode. Kedua perangkat harus di Wi-Fi yang sama.</string>
+    <string name="companion_pairing_prepare_title">Mulai pemasangan di TV</string>
+    <string name="companion_pairing_scan_title">Pindai kode QR di TV</string>
+    <string name="companion_pairing_step">Langkah %1$d dari 3</string>
+    <string name="companion_pairing_title">Pasangkan TV</string>
+    <string name="companion_pairing_wait_tv">Menunggu konfirmasi di TV …</string>
+    <string name="companion_qr_expires">Berlaku %1$s</string>
+    <string name="companion_qr_renew">Buat kode baru</string>
+    <string name="companion_tv_controlled">%1$s sedang mengendalikan TV ini</string>
+    <string name="companion_tv_no_phones">Belum ada ponsel yang dipasangkan.</string>
+    <string name="companion_tv_paired_phones">Ponsel yang dipasangkan</string>
+    <string name="companion_tv_status_off">Penerimaan nonaktif – ponsel tidak dapat terhubung. “Pasangkan ponsel” mengaktifkannya.</string>
+    <string name="companion_tv_status_on">Menerima · Ponsel yang dipasangkan: %1$d</string>
+</resources>

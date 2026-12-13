@@ -2458,4 +2458,12 @@
     <string name="wg_key_missing">WireGuard private key is missing (e.g. after a backup without credentials). Import the configuration again.</string>
     <string name="settings_import_missing_credentials">Settings imported, but without credentials for: %1$s. Sign in there again or import the VPN again.</string>
     <string name="home_connection_problems_title">Connection problems</string>
+    <string name="radio_station_unavailable">This station is no longer available.</string>
+    <string name="input_artwork_sideways">sideways</string>
+    <string name="input_artwork_keypad">Keypad</string>
+    <string name="input_artwork_direct_keypad">Direct keypad</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="one">%1$s · %2$d button</item>
+        <item quantity="other">%1$s · %2$d buttons</item>
+    </plurals>
 </resources>

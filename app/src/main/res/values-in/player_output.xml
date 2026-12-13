@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_mpv_fragment_fbos">Gambar perantara terkompresi</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPU Arm Mali: gambar perantara pemrosesan gambar tetap terkompresi di memori (AFBC), sehingga menghemat bandwidth memori dengan keluaran Vulkan. Perhitungan yang memerlukannya tetap tanpa kompresi. Berlaku untuk video berikutnya. Uji coba: pada beberapa driver tidak berpengaruh.</string>
+    <string name="image_mpv_hdr_passthrough">Dengan HDR, penajaman, deband, dan beberapa penskala diterapkan.</string>
+    <string name="player_output_hdr_direct">HDR langsung ke TV. Filter nonaktif.</string>
+    <string name="player_output_hdr_gpu_active">Pemrosesan gambar HDR aktif. Periksa mode HDR di TV.</string>
+    <string name="player_output_hdr_gpu_checking">TV belum beralih ke HDR.</string>
+    <string name="player_output_hdr_gpu_display_not_switched">HDR dikeluarkan tanpa pemrosesan gambar GPU.</string>
+    <string name="player_output_hdr_gpu_display_switched">HDR melalui GPU aktif.</string>
+    <string name="player_output_hdr_gpu_display_waiting">TV belum beralih ke HDR.</string>
+    <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision selalu langsung ke TV.</string>
+    <string name="player_output_hdr_gpu_no_effects">Tanpa filter yang sesuai, HDR langsung ke TV.</string>
+    <string name="player_output_hdr_gpu_not_confirmed">HDR dikeluarkan tanpa pemrosesan gambar GPU.</string>
+    <string name="player_output_hdr_gpu_not_hdr10">Video ini bukan HDR10 dan diputar seperti biasa.</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">HDR dikeluarkan tanpa pemrosesan gambar GPU.</string>
+    <string name="player_output_hdr_gpu_output_direct">Keluaran HDR langsung dipilih.</string>
+    <string name="player_output_hdr_gpu_overload">HDR dikeluarkan tanpa pemrosesan gambar GPU.</string>
+    <string name="player_output_hdr_gpu_reduced">Dalam mode hemat daya, HDR langsung ke TV.</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">HDR dikeluarkan tanpa pemrosesan gambar GPU.</string>
+    <string name="player_output_hdr_gpu_swapchain">HDR dikeluarkan tanpa pemrosesan gambar GPU.</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">HDR dikeluarkan tanpa pemrosesan gambar GPU.</string>
+    <string name="player_output_restart">Beralih akan memulai ulang video sebentar.</string>
+    <string name="player_output_restart_live">Beralih akan memulai ulang saluran sebentar.</string>
+    <string name="settings_mpv_hdr_gpu">HDR melalui GPU</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">HDR diproses di GPU saat filter dipilih. Keluaran langsung mengirim HDR tanpa filter gambar.</string>
+    <string name="settings_mpv_hdr_gpu_hint">Memproses HDR di GPU agar filter gambar tetap aktif. Nonaktif: keluaran HDR langsung.</string>
+    <string name="settings_mpv_zero_copy_locked">Penyerahan bingkai langsung gagal pada sesi pemutaran sebelumnya dan untuk sementara dinonaktifkan bagi video yang terdampak.</string>
+    <string name="settings_mpv_zero_copy_reset">Hapus kunci</string>
+    <string name="settings_mpv_zero_copy_reset_done">Penyerahan bingkai langsung akan dicoba lagi pada sesi pemutaran berikutnya.</string>
+</resources>

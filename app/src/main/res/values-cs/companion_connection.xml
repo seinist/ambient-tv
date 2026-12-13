@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_connection_address">IPv4 adresa televize ve vzdálené síti</string>
+    <string name="companion_connection_broadcast">Broadcastová IPv4 adresa (prázdné: automaticky)</string>
+    <string name="companion_connection_detected_mac">Znovu načíst uloženou MAC adresu</string>
+    <string name="companion_connection_failed">Nastavení připojení nebo test selhaly pro %1$s</string>
+    <string name="companion_connection_invalid">Zkontrolujte soukromou IPv4 adresu, MAC adresu a porty.</string>
+    <string name="companion_connection_mac">MAC adresa (automaticky, je-li k dispozici)</string>
+    <string name="companion_connection_port">Port televize (prázdné: %1$d)</string>
+    <string name="companion_connection_save">Uložit připojení</string>
+    <string name="companion_connection_saved">Nastavení připojení uloženo pro %1$s</string>
+    <string name="companion_connection_settings">Nastavení připojení televize</string>
+    <string name="companion_connection_test">Uložit a otestovat připojení</string>
+    <string name="companion_connection_test_wake">Uložit a otestovat probuzení</string>
+    <string name="companion_connection_vpn">Připojování přes WireGuard…</string>
+    <string name="companion_connection_vpn_hint">Připojte tento telefon k televizi ve vzdálené síti. Televize nepotřebuje vlastní VPN. Nejprve spárujte místně.</string>
+    <string name="companion_connection_vpn_permission">Povolit připojení VPN</string>
+    <string name="companion_connection_vpn_toggle">Použít vestavěný WireGuard</string>
+    <string name="companion_connection_wake_hint">Jen při výslovné žádosti o připojení. Vyžaduje podporu zařízení a sítě; pro probuzení přes VPN musí být povoleny směrované broadcasty.</string>
+    <string name="companion_connection_wake_port">UDP port WOL</string>
+    <string name="companion_connection_wake_toggle">V případě potřeby probudit přes Wake-on-LAN</string>
+    <string name="companion_connection_waking">Probouzení televize a čekání na přijímač…</string>
+    <string name="companion_launch_permission">Automatické spuštění aplikace není k dispozici. V nastavení televize zapněte přijímač a oprávnění k zobrazení přes jiné aplikace.</string>
+    <string name="companion_launch_timeout">Aplikace v televizi nebyla včas připravena. Zkontrolujte automatické spuštění v nastavení televize.</string>
+    <string name="companion_receiver_background">Povolit spárovaným zařízením spouštět tuto aplikaci v televizi</string>
+    <string name="companion_receiver_hint">Ponechá přijímač dostupný na pozadí i po restartu televize. Otevření aplikace vyžaduje oprávnění k zobrazení přes jiné aplikace.</string>
+    <string name="companion_receiver_ready">Připraveno na požadavky přehrávání ze spárovaných zařízení</string>
+    <string name="companion_wake_failed">Probouzecí paket pro %1$s nelze odeslat</string>
+    <string name="companion_wake_sent">Signál k probuzení odeslán na %1$s.</string>
+</resources>

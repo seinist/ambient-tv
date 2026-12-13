@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_advanced">ขั้นสูง</string>
+    <string name="companion_connect">เชื่อมต่อ</string>
+    <string name="companion_detail_connection">การเชื่อมต่อ</string>
+    <string name="companion_detail_connection_hint">VPN, พอร์ต และ Wake-on-LAN สำหรับทีวีนี้ ใช้เฉพาะเมื่อหาไม่เจออัตโนมัติหรือต้องปลุก</string>
+    <string name="companion_details">รายละเอียด</string>
+    <string name="companion_empty_body">จับคู่โทรศัพท์นี้กับทีวีครั้งเดียว แล้วคุณจะควบคุม ส่งสื่อ และโอนการตั้งค่าได้</string>
+    <string name="companion_empty_title">ยังไม่ได้จับคู่ทีวี</string>
+    <string name="companion_overview_connected">เชื่อมต่อกับ %1$s แล้ว</string>
+    <string name="companion_overview_disconnected">ไม่ได้เชื่อมต่อ</string>
+    <string name="companion_overview_paired_count">ทีวีที่จับคู่: %1$d</string>
+    <string name="companion_pair_tv">จับคู่ทีวี</string>
+    <string name="companion_pairing_cant_scan">สแกนไม่ได้ใช่ไหม ใส่รหัสแทน</string>
+    <string name="companion_pairing_compare_title">เปรียบเทียบรหัส</string>
+    <string name="companion_pairing_done">เสร็จสิ้น</string>
+    <string name="companion_pairing_done_body">ตอนนี้คุณควบคุมทีวี ส่งสื่อ และโอนการตั้งค่าได้แล้ว</string>
+    <string name="companion_pairing_done_title">จับคู่กับ %1$s แล้ว</string>
+    <string name="companion_pairing_failed">จับคู่ไม่สำเร็จ สร้างรหัสใหม่บนทีวีแล้วลองอีกครั้ง</string>
+    <string name="companion_pairing_found">พบ: %1$s</string>
+    <string name="companion_pairing_more">ตัวเลือกเพิ่มเติม</string>
+    <string name="companion_pairing_next_scan">ถัดไป: สแกนคิวอาร์โค้ด</string>
+    <string name="companion_pairing_no_tv_found">ยังไม่พบทีวี เปิด “จับคู่โทรศัพท์” บนทีวีแล้วหรือยัง และทั้งสองอุปกรณ์อยู่ใน Wi-Fi เดียวกันไหม</string>
+    <string name="companion_pairing_prepare_body">เปิด Ambient TV บนทีวี: การตั้งค่า › ระบบ › จับคู่โทรศัพท์ › “จับคู่โทรศัพท์” ทีวีจะแสดงคิวอาร์โค้ดและรหัส ทั้งสองอุปกรณ์ต้องอยู่ใน Wi-Fi เดียวกัน</string>
+    <string name="companion_pairing_prepare_title">เริ่มจับคู่บนทีวี</string>
+    <string name="companion_pairing_scan_title">สแกนคิวอาร์โค้ดบนทีวี</string>
+    <string name="companion_pairing_step">ขั้นตอน %1$d จาก 3</string>
+    <string name="companion_pairing_title">จับคู่ทีวี</string>
+    <string name="companion_pairing_wait_tv">กำลังรอการยืนยันบนทีวี …</string>
+    <string name="companion_qr_expires">ใช้ได้ %1$s</string>
+    <string name="companion_qr_renew">สร้างรหัสใหม่</string>
+    <string name="companion_tv_controlled">%1$s กำลังควบคุมทีวีนี้</string>
+    <string name="companion_tv_no_phones">ยังไม่ได้จับคู่โทรศัพท์</string>
+    <string name="companion_tv_paired_phones">โทรศัพท์ที่จับคู่</string>
+    <string name="companion_tv_status_off">ปิดการรับอยู่ – โทรศัพท์เชื่อมต่อไม่ได้ “จับคู่โทรศัพท์” จะเปิดให้</string>
+    <string name="companion_tv_status_on">กำลังรับ · โทรศัพท์ที่จับคู่: %1$d</string>
+</resources>

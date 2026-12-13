@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">การตั้งค่าที่แสดง</string>
+    <string name="settings_level_simple">พื้นฐาน</string>
+    <string name="settings_level_advanced">ขั้นสูง</string>
+    <string name="settings_level_expert">ผู้เชี่ยวชาญ</string>
+    <string name="settings_add_group_games_files">เกม &amp; ไฟล์</string>
+    <string name="settings_add_group_media_servers">เซิร์ฟเวอร์สื่อ</string>
+    <string name="settings_add_group_streaming">สตรีมมิง &amp; วิทยุ</string>
+    <string name="settings_add_group_tv">ทีวี</string>
+    <string name="settings_level_more_rows">การตั้งค่าเพิ่มเติมที่ “%1$s”</string>
+    <string name="setup_step_choose">เลือกระบบ</string>
+    <string name="setup_step_done">เสร็จ</string>
+    <string name="setup_step_sign_in">ลงชื่อเข้าใช้</string>
+</resources>

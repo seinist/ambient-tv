@@ -1253,7 +1253,7 @@ class YouTubeViewModel @Inject constructor(
 }
 
 private fun Throwable.userMessage() = message?.takeIf { it.isNotBlank() }
-    ?.let(::sanitizeFailureDetail) ?: "YouTube konnte nicht geladen werden."
+    ?.let(::sanitizeFailureDetail).orEmpty() // blank: the screen shows the generic localized error
 
 /** Home's next section page is requested from this many rows before the last one. */
 private const val SECTION_PREFETCH_ROWS = 3

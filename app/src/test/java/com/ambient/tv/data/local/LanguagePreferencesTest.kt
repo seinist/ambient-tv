@@ -1,6 +1,7 @@
 package com.ambient.tv.data.local
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,6 +16,16 @@ class LanguagePreferencesTest {
         assertEquals("English", LanguagePreferences.uiLanguageLabel("en"))
         assertTrue(LanguagePreferences.uiLanguageLabel("pt-BR").contains("Brasil"))
         assertEquals("fr", LanguagePreferences.resolvePlayback("fr", "de", "en-US"))
+    }
+
+    @Test fun releasedUiLanguagesHaveNativeNames() {
+        assertTrue(LanguagePreferences.UI_LANGUAGE_TAGS.containsAll(listOf("es", "fr", "pt-BR", "pt-PT", "zh-Hans", "zh-Hant", "ar", "id", "cs", "el", "th")))
+        assertNotEquals(LanguagePreferences.uiLanguageLabel("pt-BR"), LanguagePreferences.uiLanguageLabel("pt-PT"))
+        LanguagePreferences.UI_LANGUAGE_TAGS.forEach { tag ->
+            val label = LanguagePreferences.uiLanguageLabel(tag)
+            assertFalse(tag, label.equals(tag, ignoreCase = true))
+        }
+        assertEquals("zh", LanguagePreferences.resolvePlayback(LanguagePreferences.AUTO, "zh-Hant", "en-US"))
     }
 
     @Test fun playbackAutoFollowsUiAndExplicitPreferenceWins() {
