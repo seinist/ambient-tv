@@ -70,4 +70,14 @@
     <string name="weather_temperature">Suhu</string>
     <string name="weather_thunderstorm">Badai petir</string>
     <string name="weather_thunderstorm_hail">Badai petir disertai hujan es</string>
+    <string name="weather_title">Cuaca</string>
+    <string name="weather_today">Hari ini</string>
+    <string name="weather_tomorrow">Besok</string>
+    <string name="weather_unavailable">Cuaca saat ini tidak tersedia</string>
+    <string name="weather_unavailable_hint">Coba lagi nanti atau pilih lokasi lain di setelan cuaca.</string>
+    <string name="weather_units">Satuan</string>
+    <string name="weather_unknown">Tidak ada deskripsi cuaca</string>
+    <string name="weather_updated">Diperbarui: %1$s</string>
+    <string name="weather_uv_index">Indeks UV</string>
+    <string name="weather_wind">Angin</string>
 </resources>

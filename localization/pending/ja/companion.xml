@@ -70,4 +70,20 @@
     <string name="companion_share_unsupported">YouTube リンク、または MP4、M3U8、MP3、FLAC などの HTTP(S) メディアへの直接リンクを1つだけ共有してください。ウェブページやローカルファイルには対応していません。</string>
     <string name="companion_start_timeout">時間内に再生が開始されませんでした。</string>
     <string name="companion_switch_server_confirm">切り替えて再生</string>
+    <string name="companion_switch_server_message">スマートフォンが %1$s のタイトルを再生しようとしていますが、このテレビのアクティブなサーバーではありません。</string>
+    <string name="companion_switch_server_title">サーバーを切り替えますか？</string>
+    <string name="companion_target_removed">このテレビはペアリングが解除されています。もう一度ペアリングしてください。</string>
+    <string name="companion_this_phone">出力：このスマートフォン</string>
+    <string name="companion_unavailable">ローカルネットワークを利用できません。ネットワーク権限と Wi-Fi またはイーサネットを確認してください。</string>
+    <string name="companion_unpair">ペアリング解除</string>
+    <string name="companion_unpair_confirm_body">解除後はデバイスを再度ペアリングする必要があります。</string>
+    <string name="companion_unpair_confirm_title">%1$s のペアリングを解除しますか？</string>
+    <string name="companion_unreachable_notice">%1$s に接続できません。電源を入れて Ambient TV を開くか、接続設定で Wake-on-LAN/VPN を設定してください。</string>
+    <string name="sync_direction_from_tv">テレビ → スマートフォン</string>
+    <string name="sync_no_connectable">接続できるテレビがありません。テレビの電源を入れて Ambient TV を開き、「このテレビへの接続を許可」を有効にするか、接続設定で Wake-on-LAN/VPN を設定してください。</string>
+    <string name="sync_reason_connecting">接続を待っています…</string>
+    <string name="sync_reason_no_accounts">アカウントを 1 つ以上選択してください</string>
+    <string name="sync_reason_no_accounts_found">このスマートフォンにはアカウントもネットワークソースも設定されていません。設定を送るには「設定のみ」を選んでください。</string>
+    <string name="sync_reason_pick">先にデバイスを選択してください</string>
+    <string name="sync_tv_no_phone">スマートフォンが接続されていません。スマートフォンで「リモコン」を開き、このテレビを選んでください。</string>
 </resources>

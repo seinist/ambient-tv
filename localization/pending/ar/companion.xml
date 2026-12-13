@@ -70,4 +70,20 @@
     <string name="companion_share_unsupported">شارك رابط YouTube واحدًا فقط أو رابط وسائط HTTP(S) مباشرًا، مثل MP4 أو M3U8 أو MP3 أو FLAC. صفحات الويب والملفات المحلية غير مدعومة.</string>
     <string name="companion_start_timeout">لم يبدأ التشغيل في الوقت المحدد.</string>
     <string name="companion_switch_server_confirm">التبديل والتشغيل</string>
+    <string name="companion_switch_server_message">يريد الهاتف تشغيل عنوان من %1$s، وهو ليس الخادم النشط على هذا التلفاز.</string>
+    <string name="companion_switch_server_title">تبديل الخادم؟</string>
+    <string name="companion_target_removed">لم يعد هذا التلفاز مقترنًا. يُرجى إقرانه مرة أخرى.</string>
+    <string name="companion_this_phone">الإخراج: هذا الهاتف</string>
+    <string name="companion_unavailable">الشبكة المحلية غير متاحة. تحقق من إذن الشبكة واتصال Wi-Fi أو Ethernet.</string>
+    <string name="companion_unpair">إلغاء الإقران</string>
+    <string name="companion_unpair_confirm_body">بعد ذلك يجب إقران الجهاز مرة أخرى.</string>
+    <string name="companion_unpair_confirm_title">إلغاء إقران %1$s؟</string>
+    <string name="companion_unreachable_notice">لا يمكن الوصول إلى %1$s. شغّله وافتح Ambient TV، أو اضبط Wake-on-LAN/VPN في إعدادات الاتصال.</string>
+    <string name="sync_direction_from_tv">التلفاز ← الهاتف</string>
+    <string name="sync_no_connectable">لا يمكن الوصول إلى أي تلفاز. شغّل التلفاز وافتح Ambient TV وفعِّل «السماح بالاتصالات على هذا التلفاز» – أو اضبط Wake-on-LAN/VPN في إعدادات الاتصال.</string>
+    <string name="sync_reason_connecting">بانتظار الاتصال…</string>
+    <string name="sync_reason_no_accounts">اختر حسابًا واحدًا على الأقل</string>
+    <string name="sync_reason_no_accounts_found">لا توجد حسابات أو مصادر شبكة مُعدّة على هذا الهاتف. لإرسال الإعدادات اختر «الإعدادات فقط».</string>
+    <string name="sync_reason_pick">اختر جهازًا أولًا</string>
+    <string name="sync_tv_no_phone">لا يوجد هاتف متصل. افتح «جهاز التحكم» على الهاتف واختر هذا التلفاز.</string>
 </resources>

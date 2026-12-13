@@ -2383,4 +2383,15 @@
     <string name="renderer_render_resolution_video">影片解析度</string>
     <string name="settings_area_controls">遊戲與控制</string>
     <string name="settings_area_overview">概覽</string>
+    <string name="youtube_signin_start_failed">無法開始 SmartTube 登入。請再試一次。</string>
+    <string name="youtube_sort_default">SmartTube 排序</string>
+    <string name="youtube_sort_duration">長度</string>
+    <string name="youtube_stream_failed">無法取得 SmartTube 串流。</string>
+    <string name="youtube_subscribe">訂閱</string>
+    <string name="youtube_subscribe_failed">無法變更訂閱。</string>
+    <string name="youtube_subscribed">已訂閱</string>
+    <string name="youtube_suggestions">相關影片</string>
+    <string name="youtube_unsubscribed">已取消訂閱</string>
+    <string name="youtube_video_unavailable">影片無法使用</string>
+    <string name="youtube_video_unplayable">此影片目前無法播放。</string>
 </resources>

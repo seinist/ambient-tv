@@ -79,4 +79,5 @@
     <string name="performance_svp_simplified">プロファイル簡略化</string>
     <string name="performance_svp_starting">起動中</string>
     <string name="performance_svp_too_heavy">プロファイルが重すぎます</string>
+    <string name="performance_show_now">今すぐ表示</string>
 </resources>

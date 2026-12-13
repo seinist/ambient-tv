@@ -2241,4 +2241,15 @@
     <string name="renderer_render_resolution_video">دقة الفيديو</string>
     <string name="settings_area_controls">الألعاب والتحكم</string>
     <string name="settings_area_overview">نظرة عامة</string>
+    <string name="youtube_signin_start_failed">تعذّر بدء تسجيل الدخول إلى SmartTube. يُرجى المحاولة مرة أخرى.</string>
+    <string name="youtube_sort_default">ترتيب SmartTube</string>
+    <string name="youtube_sort_duration">المدة</string>
+    <string name="youtube_stream_failed">تعذّر تحديد بث SmartTube.</string>
+    <string name="youtube_subscribe">اشتراك</string>
+    <string name="youtube_subscribe_failed">تعذّر تغيير الاشتراك.</string>
+    <string name="youtube_subscribed">مشترك</string>
+    <string name="youtube_suggestions">فيديوهات ذات صلة</string>
+    <string name="youtube_unsubscribed">تم إلغاء الاشتراك</string>
+    <string name="youtube_video_unavailable">الفيديو غير متاح</string>
+    <string name="youtube_video_unplayable">لا يمكن تشغيل هذا الفيديو الآن.</string>
 </resources>

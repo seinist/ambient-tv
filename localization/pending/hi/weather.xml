@@ -70,4 +70,14 @@
     <string name="weather_temperature">तापमान</string>
     <string name="weather_thunderstorm">आंधी-तूफ़ान</string>
     <string name="weather_thunderstorm_hail">ओलों के साथ आंधी-तूफ़ान</string>
+    <string name="weather_title">मौसम</string>
+    <string name="weather_today">आज</string>
+    <string name="weather_tomorrow">कल</string>
+    <string name="weather_unavailable">मौसम अभी उपलब्ध नहीं है</string>
+    <string name="weather_unavailable_hint">बाद में फिर कोशिश करें या मौसम सेटिंग में कोई दूसरी जगह चुनें।</string>
+    <string name="weather_units">इकाइयाँ</string>
+    <string name="weather_unknown">मौसम का कोई विवरण नहीं</string>
+    <string name="weather_updated">अपडेट: %1$s</string>
+    <string name="weather_uv_index">UV सूचकांक</string>
+    <string name="weather_wind">हवा</string>
 </resources>

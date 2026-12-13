@@ -78,4 +78,18 @@
     <string name="network_server_events_empty">لا توجد أحداث لهذا الخادم في هذه الجلسة.</string>
     <string name="network_summary_all">جميع الخوادم متاحة</string>
     <string name="network_summary_some">%1$d من %2$d خوادم متاحة</string>
+    <string name="settings_server_name_hint">فارغ: الاسم الذي يبلّغ عنه خادم الوسائط.</string>
+    <string name="settings_server_vpn">الوصول عبر VPN</string>
+    <string name="settings_server_wait_default">افتراضي (%1$d ث)</string>
+    <string name="settings_server_wait_hint">المدة التي ينتظرها التطبيق هذا الخادم بعد إيقاظه. تُكرَّر حزم الإيقاظ خلال هذه المدة.</string>
+    <string name="settings_server_wake_manual">يدويًا فقط</string>
+    <string name="settings_server_wake_needs_mac">أدخل عنوان MAC أولًا.</string>
+    <string name="settings_server_wake_open">عندما أفتح شيئًا عليه</string>
+    <string name="settings_server_wake_rule">الإيقاظ</string>
+    <string name="settings_server_wake_rule_hint">ينطبق على كل خدمة على هذا الخادم. الإيقاظ الذي تبدأه خدمة واحدة تتشاركه جميع الخدمات.</string>
+    <string name="settings_server_wake_start">عند بدء التطبيق</string>
+    <string name="settings_wol_wait">أطول مدة انتظار أثناء الإيقاظ</string>
+    <string name="settings_wol_wait_all">مدة الانتظار الافتراضية أثناء الإيقاظ</string>
+    <string name="settings_wol_wait_hint">المدة التي ينتظرها التطبيق خادمًا تم إيقاظه. تُكرَّر حزم الإيقاظ خلال هذه المدة.</string>
+    <string name="settings_wol_wait_value">%1$d ث</string>
 </resources>

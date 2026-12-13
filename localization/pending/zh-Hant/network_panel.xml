@@ -78,4 +78,18 @@
     <string name="network_server_events_empty">本次工作階段中此伺服器沒有事件。</string>
     <string name="network_summary_all">所有伺服器皆可連線</string>
     <string name="network_summary_some">%2$d 個伺服器中有 %1$d 個可連線</string>
+    <string name="settings_server_name_hint">空白：使用媒體伺服器回報的名稱。</string>
+    <string name="settings_server_vpn">透過 VPN 連線</string>
+    <string name="settings_server_wait_default">預設（%1$d 秒）</string>
+    <string name="settings_server_wait_hint">喚醒後應用程式等待此伺服器的時間。在此時間內會重複傳送喚醒封包。</string>
+    <string name="settings_server_wake_manual">僅手動</string>
+    <string name="settings_server_wake_needs_mac">請先輸入 MAC 位址。</string>
+    <string name="settings_server_wake_open">當我開啟其中的內容時</string>
+    <string name="settings_server_wake_rule">喚醒</string>
+    <string name="settings_server_wake_rule_hint">適用於此伺服器上的每項服務。由一項服務啟動的喚醒會由所有服務共用。</string>
+    <string name="settings_server_wake_start">應用程式啟動時</string>
+    <string name="settings_wol_wait">喚醒時最長等待時間</string>
+    <string name="settings_wol_wait_all">喚醒時預設等待時間</string>
+    <string name="settings_wol_wait_hint">應用程式等待已喚醒伺服器的時間。在此時間內會重複傳送喚醒封包。</string>
+    <string name="settings_wol_wait_value">%1$d 秒</string>
 </resources>

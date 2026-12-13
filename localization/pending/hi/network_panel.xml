@@ -78,4 +78,18 @@
     <string name="network_server_events_empty">इस सत्र में इस सर्वर की कोई घटना नहीं।</string>
     <string name="network_summary_all">सभी सर्वर उपलब्ध हैं</string>
     <string name="network_summary_some">%2$d में से %1$d सर्वर उपलब्ध</string>
+    <string name="settings_server_name_hint">खाली: वह नाम जो मीडिया सर्वर बताता है।</string>
+    <string name="settings_server_vpn">VPN के ज़रिए पहुँचें</string>
+    <string name="settings_server_wait_default">डिफ़ॉल्ट (%1$d s)</string>
+    <string name="settings_server_wait_hint">जगाने के बाद ऐप इस सर्वर के लिए कितनी देर इंतज़ार करता है। इस समय के भीतर वेक पैकेट दोहराए जाते हैं।</string>
+    <string name="settings_server_wake_manual">केवल हाथ से</string>
+    <string name="settings_server_wake_needs_mac">पहले MAC पता दर्ज करें।</string>
+    <string name="settings_server_wake_open">जब मैं उस पर कुछ खोलूँ</string>
+    <string name="settings_server_wake_rule">जगाएँ</string>
+    <string name="settings_server_wake_rule_hint">इस सर्वर की हर सेवा पर लागू होता है। किसी एक सेवा द्वारा शुरू किया गया जगाना सभी साझा करती हैं।</string>
+    <string name="settings_server_wake_start">जब ऐप शुरू हो</string>
+    <string name="settings_wol_wait">जगाते समय अधिकतम प्रतीक्षा</string>
+    <string name="settings_wol_wait_all">जगाते समय डिफ़ॉल्ट प्रतीक्षा</string>
+    <string name="settings_wol_wait_hint">ऐप जगाए गए सर्वर के लिए कितनी देर इंतज़ार करता है। इस समय के भीतर वेक पैकेट दोहराए जाते हैं।</string>
+    <string name="settings_wol_wait_value">%1$d s</string>
 </resources>

@@ -70,4 +70,14 @@
     <string name="weather_temperature">درجة الحرارة</string>
     <string name="weather_thunderstorm">عاصفة رعدية</string>
     <string name="weather_thunderstorm_hail">عاصفة رعدية مع بَرَد</string>
+    <string name="weather_title">الطقس</string>
+    <string name="weather_today">اليوم</string>
+    <string name="weather_tomorrow">غدًا</string>
+    <string name="weather_unavailable">الطقس غير متاح حاليًا</string>
+    <string name="weather_unavailable_hint">حاول لاحقًا أو اختر موقعًا آخر في إعدادات الطقس.</string>
+    <string name="weather_units">الوحدات</string>
+    <string name="weather_unknown">لا يوجد وصف للطقس</string>
+    <string name="weather_updated">آخر تحديث: %1$s</string>
+    <string name="weather_uv_index">مؤشر الأشعة فوق البنفسجية</string>
+    <string name="weather_wind">الرياح</string>
 </resources>

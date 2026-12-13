@@ -12,4 +12,12 @@
     <string name="diagnostics_share_stop">إيقاف المشاركة</string>
     <string name="diagnostics_share_ready">يمكن تنزيل السجل على الشبكة المنزلية.</string>
     <string name="diagnostics_share_no_network">لا توجد شبكة Wi-Fi/Ethernet: لا يمكن مشاركة السجل.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="zero">%d مقطع</item>
+        <item quantity="one">مقطع واحد (%d)</item>
+        <item quantity="two">مقطعان (%d)</item>
+        <item quantity="few">%d مقاطع</item>
+        <item quantity="many">%d مقطعًا</item>
+        <item quantity="other">%d مقطع</item>
+    </plurals>
 </resources>

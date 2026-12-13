@@ -78,4 +78,18 @@
     <string name="network_server_events_empty">Tidak ada peristiwa untuk server ini di sesi ini.</string>
     <string name="network_summary_all">Semua server dapat dijangkau</string>
     <string name="network_summary_some">%1$d dari %2$d server dapat dijangkau</string>
+    <string name="settings_server_name_hint">Kosong: nama yang dilaporkan server media.</string>
+    <string name="settings_server_vpn">Jangkau lewat VPN</string>
+    <string name="settings_server_wait_default">Bawaan (%1$d dtk)</string>
+    <string name="settings_server_wait_hint">Berapa lama aplikasi menunggu server ini setelah dibangunkan. Paket bangun diulang dalam waktu ini.</string>
+    <string name="settings_server_wake_manual">Hanya manual</string>
+    <string name="settings_server_wake_needs_mac">Masukkan alamat MAC terlebih dahulu.</string>
+    <string name="settings_server_wake_open">Saat saya membuka sesuatu di sana</string>
+    <string name="settings_server_wake_rule">Bangunkan</string>
+    <string name="settings_server_wake_rule_hint">Berlaku untuk setiap layanan di server ini. Proses bangun yang dimulai satu layanan dipakai bersama oleh semua.</string>
+    <string name="settings_server_wake_start">Saat aplikasi dimulai</string>
+    <string name="settings_wol_wait">Waktu tunggu terlama saat membangunkan</string>
+    <string name="settings_wol_wait_all">Waktu tunggu bawaan saat membangunkan</string>
+    <string name="settings_wol_wait_hint">Berapa lama aplikasi menunggu server yang dibangunkan. Paket bangun diulang dalam waktu ini.</string>
+    <string name="settings_wol_wait_value">%1$d dtk</string>
 </resources>

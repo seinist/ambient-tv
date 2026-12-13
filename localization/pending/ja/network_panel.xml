@@ -78,4 +78,18 @@
     <string name="network_server_events_empty">このセッションではこのサーバーのイベントはありません。</string>
     <string name="network_summary_all">すべてのサーバーに接続可能</string>
     <string name="network_summary_some">%2$d 台中 %1$d 台のサーバーに接続可能</string>
+    <string name="settings_server_name_hint">空欄：メディアサーバーが通知する名前。</string>
+    <string name="settings_server_vpn">VPN 経由で接続</string>
+    <string name="settings_server_wait_default">既定（%1$d 秒）</string>
+    <string name="settings_server_wait_hint">起動後にアプリがこのサーバーを待つ時間です。この時間内はウェイクパケットを繰り返し送信します。</string>
+    <string name="settings_server_wake_manual">手動のみ</string>
+    <string name="settings_server_wake_needs_mac">先に MAC アドレスを入力してください。</string>
+    <string name="settings_server_wake_open">その中の何かを開いたとき</string>
+    <string name="settings_server_wake_rule">ウェイク</string>
+    <string name="settings_server_wake_rule_hint">このサーバーのすべてのサービスに適用されます。あるサービスが開始したウェイクはすべてで共有されます。</string>
+    <string name="settings_server_wake_start">アプリの起動時</string>
+    <string name="settings_wol_wait">ウェイク中の最大待ち時間</string>
+    <string name="settings_wol_wait_all">ウェイク中の既定の待ち時間</string>
+    <string name="settings_wol_wait_hint">起動したサーバーをアプリが待つ時間です。この時間内はウェイクパケットを繰り返し送信します。</string>
+    <string name="settings_wol_wait_value">%1$d 秒</string>
 </resources>

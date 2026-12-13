@@ -2383,4 +2383,15 @@
     <string name="renderer_render_resolution_video">동영상 해상도</string>
     <string name="settings_area_controls">게임 및 조작</string>
     <string name="settings_area_overview">개요</string>
+    <string name="youtube_signin_start_failed">SmartTube 로그인을 시작할 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="youtube_sort_default">SmartTube 순서</string>
+    <string name="youtube_sort_duration">길이</string>
+    <string name="youtube_stream_failed">SmartTube 스트림을 가져올 수 없습니다.</string>
+    <string name="youtube_subscribe">구독</string>
+    <string name="youtube_subscribe_failed">구독을 변경할 수 없습니다.</string>
+    <string name="youtube_subscribed">구독 중</string>
+    <string name="youtube_suggestions">관련 동영상</string>
+    <string name="youtube_unsubscribed">구독 취소됨</string>
+    <string name="youtube_video_unavailable">동영상을 사용할 수 없음</string>
+    <string name="youtube_video_unplayable">이 동영상은 지금 재생할 수 없습니다.</string>
 </resources>

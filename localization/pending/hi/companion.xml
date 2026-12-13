@@ -70,4 +70,20 @@
     <string name="companion_share_unsupported">ठीक एक YouTube लिंक या सीधा HTTP(S) मीडिया लिंक शेयर करें, जैसे MP4, M3U8, MP3 या FLAC। वेब पेज और लोकल फ़ाइलें समर्थित नहीं हैं।</string>
     <string name="companion_start_timeout">प्लेबैक समय पर शुरू नहीं हुआ।</string>
     <string name="companion_switch_server_confirm">बदलें और चलाएँ</string>
+    <string name="companion_switch_server_message">फ़ोन %1$s से एक शीर्षक चलाना चाहता है, जो इस टीवी पर सक्रिय सर्वर नहीं है।</string>
+    <string name="companion_switch_server_title">सर्वर बदलें?</string>
+    <string name="companion_target_removed">यह टीवी अब पेयर नहीं है। कृपया इसे फिर से पेयर करें।</string>
+    <string name="companion_this_phone">आउटपुट: यह फ़ोन</string>
+    <string name="companion_unavailable">स्थानीय नेटवर्क उपलब्ध नहीं। नेटवर्क अनुमति और Wi-Fi या Ethernet जाँचें।</string>
+    <string name="companion_unpair">पेयरिंग हटाएँ</string>
+    <string name="companion_unpair_confirm_body">इसके बाद डिवाइस को फिर से पेयर करना होगा।</string>
+    <string name="companion_unpair_confirm_title">%1$s की पेयरिंग हटाएँ?</string>
+    <string name="companion_unreachable_notice">%1$s तक पहुँच नहीं है। उसे चालू करें और Ambient TV खोलें, या कनेक्शन सेटिंग में Wake-on-LAN/VPN सेट करें।</string>
+    <string name="sync_direction_from_tv">टीवी → फ़ोन</string>
+    <string name="sync_no_connectable">कोई टीवी उपलब्ध नहीं। टीवी चालू करें, Ambient TV खोलें और “इस टीवी पर कनेक्शन की अनुमति दें” चालू करें – या कनेक्शन सेटिंग में Wake-on-LAN/VPN सेट करें।</string>
+    <string name="sync_reason_connecting">कनेक्शन की प्रतीक्षा…</string>
+    <string name="sync_reason_no_accounts">कम से कम एक खाता चुनें</string>
+    <string name="sync_reason_no_accounts_found">इस फ़ोन पर कोई खाता या नेटवर्क स्रोत सेट नहीं है। सेटिंग भेजने के लिए “केवल सेटिंग” चुनें।</string>
+    <string name="sync_reason_pick">पहले कोई डिवाइस चुनें</string>
+    <string name="sync_tv_no_phone">कोई फ़ोन कनेक्ट नहीं है। फ़ोन पर “रिमोट” खोलें और यह टीवी चुनें।</string>
 </resources>

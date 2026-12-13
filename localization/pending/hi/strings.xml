@@ -2384,4 +2384,15 @@
     <string name="renderer_render_resolution_video">वीडियो रिज़ॉल्यूशन</string>
     <string name="settings_area_controls">गेम और कंट्रोल</string>
     <string name="settings_area_overview">अवलोकन</string>
+    <string name="youtube_signin_start_failed">SmartTube साइन-इन शुरू नहीं हो सका। कृपया फिर से कोशिश करें।</string>
+    <string name="youtube_sort_default">SmartTube क्रम</string>
+    <string name="youtube_sort_duration">अवधि</string>
+    <string name="youtube_stream_failed">SmartTube स्ट्रीम प्राप्त नहीं हो सकी।</string>
+    <string name="youtube_subscribe">सदस्यता लें</string>
+    <string name="youtube_subscribe_failed">सदस्यता बदली नहीं जा सकी।</string>
+    <string name="youtube_subscribed">सदस्यता ली गई</string>
+    <string name="youtube_suggestions">संबंधित वीडियो</string>
+    <string name="youtube_unsubscribed">सदस्यता हटाई गई</string>
+    <string name="youtube_video_unavailable">वीडियो उपलब्ध नहीं</string>
+    <string name="youtube_video_unplayable">यह वीडियो अभी नहीं चल सकता।</string>
 </resources>

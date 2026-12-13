@@ -2383,4 +2383,15 @@
     <string name="renderer_render_resolution_video">動画の解像度</string>
     <string name="settings_area_controls">ゲームと操作</string>
     <string name="settings_area_overview">概要</string>
+    <string name="youtube_signin_start_failed">SmartTube のサインインを開始できませんでした。もう一度お試しください。</string>
+    <string name="youtube_sort_default">SmartTube の順序</string>
+    <string name="youtube_sort_duration">再生時間</string>
+    <string name="youtube_stream_failed">SmartTube のストリームを取得できませんでした。</string>
+    <string name="youtube_subscribe">チャンネル登録</string>
+    <string name="youtube_subscribe_failed">登録を変更できませんでした。</string>
+    <string name="youtube_subscribed">登録済み</string>
+    <string name="youtube_suggestions">関連動画</string>
+    <string name="youtube_unsubscribed">登録を解除しました</string>
+    <string name="youtube_video_unavailable">動画を利用できません</string>
+    <string name="youtube_video_unplayable">この動画は現在再生できません。</string>
 </resources>

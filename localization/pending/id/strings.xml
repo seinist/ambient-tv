@@ -1825,4 +1825,15 @@
     <string name="renderer_render_resolution_video">Resolusi video</string>
     <string name="settings_area_controls">Game &amp; kontrol</string>
     <string name="settings_area_overview">Ringkasan</string>
+    <string name="youtube_signin_start_failed">Masuk ke SmartTube tidak dapat dimulai. Silakan coba lagi.</string>
+    <string name="youtube_sort_default">Urutan SmartTube</string>
+    <string name="youtube_sort_duration">Durasi</string>
+    <string name="youtube_stream_failed">Stream SmartTube tidak dapat diambil.</string>
+    <string name="youtube_subscribe">Berlangganan</string>
+    <string name="youtube_subscribe_failed">Langganan tidak dapat diubah.</string>
+    <string name="youtube_subscribed">Berlangganan</string>
+    <string name="youtube_suggestions">Video terkait</string>
+    <string name="youtube_unsubscribed">Langganan dibatalkan</string>
+    <string name="youtube_video_unavailable">Video tidak tersedia</string>
+    <string name="youtube_video_unplayable">Video ini tidak dapat diputar saat ini.</string>
 </resources>

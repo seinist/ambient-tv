@@ -72,4 +72,5 @@
     <string name="notice_watched_not_saved">サーバーで視聴済みにできませんでした</string>
     <string name="notice_processing_reset_after_crash">%1$s でプレーヤーが応答しなくなりました。これらの画像設定は既定値に戻されました。</string>
     <string name="notice_wake_not_sent">ウェイクパケットを送信できませんでした – 現在アプリからネットワークを利用できません</string>
+    <string name="wg_test_ok">WireGuard のテストに成功：サーバーがハンドシェイクに応答しました</string>
 </resources>

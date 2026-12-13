@@ -70,4 +70,14 @@
     <string name="weather_temperature">기온</string>
     <string name="weather_thunderstorm">뇌우</string>
     <string name="weather_thunderstorm_hail">우박을 동반한 뇌우</string>
+    <string name="weather_title">날씨</string>
+    <string name="weather_today">오늘</string>
+    <string name="weather_tomorrow">내일</string>
+    <string name="weather_unavailable">현재 날씨를 사용할 수 없음</string>
+    <string name="weather_unavailable_hint">나중에 다시 시도하거나 날씨 설정에서 다른 위치를 선택하세요.</string>
+    <string name="weather_units">단위</string>
+    <string name="weather_unknown">날씨 설명 없음</string>
+    <string name="weather_updated">업데이트: %1$s</string>
+    <string name="weather_uv_index">자외선 지수</string>
+    <string name="weather_wind">바람</string>
 </resources>

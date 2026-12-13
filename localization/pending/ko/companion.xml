@@ -70,4 +70,20 @@
     <string name="companion_share_unsupported">YouTube 링크 또는 MP4, M3U8, MP3, FLAC 같은 직접 HTTP(S) 미디어 링크를 하나만 공유하세요. 웹 페이지와 로컬 파일은 지원되지 않습니다.</string>
     <string name="companion_start_timeout">재생이 제시간에 시작되지 않았습니다.</string>
     <string name="companion_switch_server_confirm">전환 후 재생</string>
+    <string name="companion_switch_server_message">휴대폰이 %1$s의 콘텐츠를 재생하려 하지만 이 TV의 활성 서버가 아닙니다.</string>
+    <string name="companion_switch_server_title">서버를 전환할까요?</string>
+    <string name="companion_target_removed">이 TV는 더 이상 페어링되어 있지 않습니다. 다시 페어링하세요.</string>
+    <string name="companion_this_phone">출력: 이 휴대폰</string>
+    <string name="companion_unavailable">로컬 네트워크를 사용할 수 없습니다. 네트워크 권한과 Wi-Fi 또는 이더넷을 확인하세요.</string>
+    <string name="companion_unpair">페어링 해제</string>
+    <string name="companion_unpair_confirm_body">해제하면 기기를 다시 페어링해야 합니다.</string>
+    <string name="companion_unpair_confirm_title">%1$s 페어링을 해제할까요?</string>
+    <string name="companion_unreachable_notice">%1$s에 연결할 수 없습니다. 전원을 켜고 Ambient TV를 열거나 연결 설정에서 Wake-on-LAN/VPN을 설정하세요.</string>
+    <string name="sync_direction_from_tv">TV → 휴대폰</string>
+    <string name="sync_no_connectable">연결할 수 있는 TV가 없습니다. TV를 켜고 Ambient TV를 연 뒤 ‘이 TV에 연결 허용’을 켜거나, 연결 설정에서 Wake-on-LAN/VPN을 설정하세요.</string>
+    <string name="sync_reason_connecting">연결을 기다리는 중…</string>
+    <string name="sync_reason_no_accounts">계정을 하나 이상 선택하세요</string>
+    <string name="sync_reason_no_accounts_found">이 휴대폰에 설정된 계정이나 네트워크 소스가 없습니다. 설정을 보내려면 ‘설정만’을 선택하세요.</string>
+    <string name="sync_reason_pick">먼저 기기를 선택하세요</string>
+    <string name="sync_tv_no_phone">연결된 휴대폰이 없습니다. 휴대폰에서 ‘리모컨’을 열고 이 TV를 선택하세요.</string>
 </resources>
