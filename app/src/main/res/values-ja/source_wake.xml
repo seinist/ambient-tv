@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">サーバーが応答すると、この画面は自動的に読み込まれます。</string>
+    <string name="source_wake_body_attempt">試行 %1$d/%2$d · 残り最大 %3$d 秒。サーバーが応答すると、この画面は自動的に読み込まれます。</string>
+    <string name="source_wake_body_remaining">残り最大 %1$d 秒。サーバーが応答すると、この画面は自動的に読み込まれます。</string>
+    <string name="source_wake_header">%1$s · ウェイク中</string>
+    <string name="source_wake_header_remaining">%1$s · ウェイク中（残り %2$d 秒）</string>
+    <string name="source_wake_header_starting">%1$s · 起動中</string>
+    <string name="source_wake_starting_body">サーバーが起動しました。この画面はまもなく自動的に読み込まれます。</string>
+    <string name="source_wake_starting_title">%1$s を起動中</string>
+    <string name="source_wake_title">%1$s をウェイク中</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">Automático funciona ahora en directo, porque aquí nada necesita la GPU: sin escaladores, filtros, SVP ni suavizado. Elige OpenGL o Vulkan para usarlos.</string>
+    <string name="mpv_direct_no_gpu">Salida directa: sin escaladores, filtros, SVP ni suavizado. Elige OpenGL o Vulkan para usarlos.</string>
+    <string name="mpv_direct_no_gpu_width">La salida directa viene de los ajustes guardados para todos los vídeos %1$s: sin escaladores, filtros, SVP ni suavizado. Elige OpenGL o Vulkan y guárdalo allí, o borra los ajustes.</string>
+    <string name="width_profiles_active">Esta resolución tiene sus propios ajustes guardados; tienen prioridad sobre los generales.</string>
+    <string name="width_profiles_audio_inherits">Usa los ajustes de audio generales hasta que cambies algo aquí.</string>
+    <string name="width_profiles_hint">Valores propios para todos los vídeos de una resolución (biblioteca y web). Tienen prioridad sobre los ajustes generales; se aplican en el siguiente inicio.</string>
+    <string name="width_profiles_inherited">Nada guardado para esta resolución: se aplican los ajustes generales. Un cambio aquí guarda los suyos propios.</string>
+    <string name="width_profiles_not_set">sin definir</string>
+    <string name="width_profiles_picture">Imagen</string>
+    <string name="width_profiles_picture_hint">Los filtros de imagen se ajustan en el reproductor y se guardan allí en «Preajustes de reproducción» para esta resolución.</string>
+    <string name="width_profiles_picture_inherited">No hay ajustes de imagen guardados para este reproductor: se aplican los ajustes de imagen generales.</string>
+    <string name="width_profiles_reset">Borrar los ajustes de esta resolución</string>
+    <string name="width_profiles_saved">Guardado</string>
+    <string name="width_profiles_scope">Se aplica a todos los vídeos de la resolución elegida, excepto la TV en directo. Cuenta el ancho de la imagen: una película panorámica de 1920 × 800 es 1080p.</string>
+    <string name="width_profiles_section_player">Reproductor y salida</string>
+    <string name="width_profiles_title">Vídeos · Ajustes por resolución</string>
+</resources>

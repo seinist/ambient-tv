@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">Această vizualizare se încarcă singură imediat ce serverul răspunde.</string>
+    <string name="source_wake_body_attempt">Încercarea %1$d din %2$d · cel mult %3$d s rămase. Această vizualizare se încarcă singură imediat ce serverul răspunde.</string>
+    <string name="source_wake_body_remaining">Cel mult %1$d s rămase. Această vizualizare se încarcă singură imediat ce serverul răspunde.</string>
+    <string name="source_wake_header">%1$s · se trezește</string>
+    <string name="source_wake_header_remaining">%1$s · se trezește (%2$d s rămase)</string>
+    <string name="source_wake_header_starting">%1$s · pornește</string>
+    <string name="source_wake_starting_body">Serverul este treaz. Această vizualizare se încarcă singură în curând.</string>
+    <string name="source_wake_starting_title">%1$s pornește</string>
+    <string name="source_wake_title">Se trezește %1$s</string>
+</resources>

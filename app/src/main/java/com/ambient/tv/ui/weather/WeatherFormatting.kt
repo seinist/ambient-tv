@@ -46,8 +46,9 @@ internal fun weatherTime(epochSeconds: Long?, timezone: String, locale: Locale, 
 
 internal fun weatherTimestamp(epochMillis: Long, timezone: String, locale: Locale, use24Hour: Boolean = true): String =
     runCatching {
-        val datePattern = if (locale.language == "de") "dd.MM.yyyy, " else "MMM d, yyyy, "
-        DateTimeFormatter.ofPattern(datePattern + if (use24Hour) "HH:mm" else "h:mm a", locale)
+        val datePattern = com.ambient.tv.util.localizedDatePattern(locale, "yMMMd",
+            if (locale.language == "de") "dd.MM.yyyy" else "MMM d, yyyy")
+        DateTimeFormatter.ofPattern("$datePattern, " + if (use24Hour) "HH:mm" else "h:mm a", locale)
             .format(Instant.ofEpochMilli(epochMillis).atZone(weatherZone(timezone)))
     }.getOrDefault("—")
 

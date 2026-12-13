@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_connection_address">A tévé IPv4-címe a távoli hálózatban</string>
+    <string name="companion_connection_broadcast">Broadcast IPv4-cím (üres: automatikus)</string>
+    <string name="companion_connection_detected_mac">Mentett MAC-cím újratöltése</string>
+    <string name="companion_connection_failed">A kapcsolat beállítása vagy tesztje nem sikerült: %1$s</string>
+    <string name="companion_connection_invalid">Ellenőrizd a privát IPv4-címet, a MAC-címet és a portokat.</string>
+    <string name="companion_connection_mac">MAC-cím (automatikus, ha elérhető)</string>
+    <string name="companion_connection_port">Tévé portja (üres: %1$d)</string>
+    <string name="companion_connection_save">Kapcsolat mentése</string>
+    <string name="companion_connection_saved">Kapcsolatbeállítások mentve: %1$s</string>
+    <string name="companion_connection_settings">Tévé kapcsolatbeállításai</string>
+    <string name="companion_connection_test">Kapcsolat mentése és tesztelése</string>
+    <string name="companion_connection_test_wake">Mentés és ébresztés tesztelése</string>
+    <string name="companion_connection_vpn">Csatlakozás WireGuardon keresztül…</string>
+    <string name="companion_connection_vpn_hint">Csatlakoztasd ezt a telefont a távoli hálózatban lévő tévéhez. A tévének nem kell saját VPN. Előbb párosíts helyben.</string>
+    <string name="companion_connection_vpn_permission">VPN-kapcsolat engedélyezése</string>
+    <string name="companion_connection_vpn_toggle">Beépített WireGuard használata</string>
+    <string name="companion_connection_wake_hint">Csak kifejezett csatlakozási kérésre. Eszköz- és hálózati támogatás szükséges; VPN-es ébresztéshez engedélyezni kell a routolt broadcastot.</string>
+    <string name="companion_connection_wake_port">WOL UDP-port</string>
+    <string name="companion_connection_wake_toggle">Ébresztés Wake-on-LAN-nal, ha szükséges</string>
+    <string name="companion_connection_waking">Tévé ébresztése, várakozás a vevőre…</string>
+    <string name="companion_launch_permission">Az alkalmazás automatikus indítása nem érhető el. Kapcsold be a vevőt és a más alkalmazások fölötti megjelenítés engedélyét a tévé beállításaiban.</string>
+    <string name="companion_launch_timeout">A tévés alkalmazás nem lett időben kész. Ellenőrizd az automatikus indítást a tévé beállításaiban.</string>
+    <string name="companion_receiver_background">Párosított eszközök elindíthatják ezt a tévés alkalmazást</string>
+    <string name="companion_receiver_hint">A vevőt a háttérben és a tévé újraindítása után is elérhetővé teszi. Az alkalmazás megnyitásához a más alkalmazások fölötti megjelenítés engedélye kell.</string>
+    <string name="companion_receiver_ready">Készen áll a párosított eszközök lejátszási kéréseire</string>
+    <string name="companion_wake_failed">Nem sikerült ébresztőcsomagot küldeni ide: %1$s</string>
+    <string name="companion_wake_sent">Ébresztőjel elküldve ide: %1$s.</string>
+</resources>

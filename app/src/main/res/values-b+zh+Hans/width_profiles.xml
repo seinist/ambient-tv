@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">自动当前以直接方式运行，因为此处无需 GPU：没有放大器、滤镜、SVP 或平滑。如需使用，请选择 OpenGL 或 Vulkan。</string>
+    <string name="mpv_direct_no_gpu">直接输出：没有放大器、滤镜、SVP 或平滑。如需使用，请选择 OpenGL 或 Vulkan。</string>
+    <string name="mpv_direct_no_gpu_width">直接输出来自所有 %1$s 视频的已保存设置：没有放大器、滤镜、SVP 或平滑。请在那里选择 OpenGL 或 Vulkan 并保存，或删除这些设置。</string>
+    <string name="width_profiles_active">此分辨率有自己的已保存设置，优先于通用设置。</string>
+    <string name="width_profiles_audio_inherits">在此处更改之前使用通用音频设置。</string>
+    <string name="width_profiles_hint">为某一分辨率的所有视频（媒体库和网络）单独设置默认值。优先于通用设置；下次启动时生效。</string>
+    <string name="width_profiles_inherited">此分辨率未保存任何设置：使用通用设置。在此更改会保存其专属设置。</string>
+    <string name="width_profiles_not_set">未设置</string>
+    <string name="width_profiles_picture">画面</string>
+    <string name="width_profiles_picture_hint">画面滤镜在播放器中设置，并在那里的“播放预设”中为此分辨率保存。</string>
+    <string name="width_profiles_picture_inherited">此播放器未保存画面设置：使用通用画面设置。</string>
+    <string name="width_profiles_reset">删除此分辨率的设置</string>
+    <string name="width_profiles_saved">已保存</string>
+    <string name="width_profiles_scope">适用于所选分辨率的所有视频（直播电视除外）。以画面宽度为准：1920 × 800 的宽银幕影片算作 1080p。</string>
+    <string name="width_profiles_section_player">播放器和输出</string>
+    <string name="width_profiles_title">视频 · 按分辨率设置</string>
+</resources>

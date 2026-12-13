@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_mpv_fragment_fbos">संपीड़ित मध्यवर्ती चित्र</string>
+    <string name="settings_mpv_fragment_fbos_hint">Arm Mali GPU: पिक्चर प्रोसेसिंग के मध्यवर्ती चित्र मेमोरी में संपीड़ित रहते हैं (AFBC), जिससे Vulkan आउटपुट में मेमोरी बैंडविड्थ बचती है। जिन गणनाओं को ज़रूरत है वे बिना संपीड़न के चलती हैं। अगले वीडियो पर लागू होता है। आज़माएँ: कुछ ड्राइवरों पर इससे कुछ नहीं मिलता।</string>
+    <string name="image_mpv_hdr_passthrough">HDR के साथ शार्पनिंग, डीबैंड और कुछ स्केलर लागू होते हैं।</string>
+    <string name="player_output_hdr_direct">HDR सीधे टीवी पर जाता है। फ़िल्टर बंद हैं।</string>
+    <string name="player_output_hdr_gpu_active">HDR इमेज प्रोसेसिंग सक्रिय है। टीवी का HDR मोड जाँचें।</string>
+    <string name="player_output_hdr_gpu_checking">टीवी अभी HDR पर नहीं बदला है।</string>
+    <string name="player_output_hdr_gpu_display_not_switched">HDR बिना GPU इमेज प्रोसेसिंग के आउटपुट होता है।</string>
+    <string name="player_output_hdr_gpu_display_switched">GPU के ज़रिए HDR सक्रिय है।</string>
+    <string name="player_output_hdr_gpu_display_waiting">टीवी अभी HDR पर नहीं बदला है।</string>
+    <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision हमेशा सीधे टीवी पर जाता है।</string>
+    <string name="player_output_hdr_gpu_no_effects">मेल खाते फ़िल्टर के बिना HDR सीधे टीवी पर जाता है।</string>
+    <string name="player_output_hdr_gpu_not_confirmed">HDR बिना GPU इमेज प्रोसेसिंग के आउटपुट होता है।</string>
+    <string name="player_output_hdr_gpu_not_hdr10">यह वीडियो HDR10 नहीं है और सामान्य रूप से चलता है।</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">HDR बिना GPU इमेज प्रोसेसिंग के आउटपुट होता है।</string>
+    <string name="player_output_hdr_gpu_output_direct">सीधा HDR आउटपुट चुना गया।</string>
+    <string name="player_output_hdr_gpu_overload">HDR बिना GPU इमेज प्रोसेसिंग के आउटपुट होता है।</string>
+    <string name="player_output_hdr_gpu_reduced">कम-पावर मोड में HDR सीधे टीवी पर जाता है।</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">HDR बिना GPU इमेज प्रोसेसिंग के आउटपुट होता है।</string>
+    <string name="player_output_hdr_gpu_swapchain">HDR बिना GPU इमेज प्रोसेसिंग के आउटपुट होता है।</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">HDR बिना GPU इमेज प्रोसेसिंग के आउटपुट होता है।</string>
+    <string name="player_output_restart">बदलने पर वीडियो कुछ पल के लिए फिर से शुरू होता है।</string>
+    <string name="player_output_restart_live">बदलने पर चैनल कुछ पल के लिए फिर से शुरू होता है।</string>
+    <string name="settings_mpv_hdr_gpu">GPU के ज़रिए HDR</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">फ़िल्टर चुने जाने पर HDR GPU पर प्रोसेस होता है। सीधा आउटपुट बिना इमेज फ़िल्टर के HDR भेजता है।</string>
+    <string name="settings_mpv_hdr_gpu_hint">HDR को GPU पर प्रोसेस करता है ताकि इमेज फ़िल्टर सक्रिय रह सकें। बंद: सीधा HDR आउटपुट।</string>
+    <string name="settings_mpv_zero_copy_locked">पिछले प्लेबैक सत्र में सीधा फ़्रेम हस्तांतरण विफल रहा और प्रभावित वीडियो के लिए अस्थायी रूप से बंद है।</string>
+    <string name="settings_mpv_zero_copy_reset">लॉक हटाएँ</string>
+    <string name="settings_mpv_zero_copy_reset_done">अगले प्लेबैक सत्र में सीधा फ़्रेम हस्तांतरण फिर से आज़माया जाएगा।</string>
+</resources>

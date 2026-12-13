@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_advanced">Pokročilé</string>
+    <string name="companion_connect">Připojit</string>
+    <string name="companion_detail_connection">Připojení</string>
+    <string name="companion_detail_connection_hint">VPN, port a Wake-on-LAN pro tuto televizi. Potřebné jen tehdy, když ji nelze najít automaticky nebo ji chcete probudit.</string>
+    <string name="companion_details">Podrobnosti</string>
+    <string name="companion_empty_body">Spárujte tento telefon jednou s televizí. Pak ji můžete ovládat, posílat do ní média a přenášet nastavení.</string>
+    <string name="companion_empty_title">Zatím není spárována žádná televize</string>
+    <string name="companion_overview_connected">Připojeno k %1$s</string>
+    <string name="companion_overview_disconnected">Nepřipojeno</string>
+    <string name="companion_overview_paired_count">Spárované televize: %1$d</string>
+    <string name="companion_pair_tv">Spárovat televizi</string>
+    <string name="companion_pairing_cant_scan">Nejde naskenovat? Zadejte kód</string>
+    <string name="companion_pairing_compare_title">Porovnejte kódy</string>
+    <string name="companion_pairing_done">Hotovo</string>
+    <string name="companion_pairing_done_body">Nyní můžete televizi ovládat, posílat do ní média a přenášet nastavení.</string>
+    <string name="companion_pairing_done_title">Spárováno s %1$s</string>
+    <string name="companion_pairing_failed">Párování selhalo. Vytvořte na televizi nový kód a zkuste to znovu.</string>
+    <string name="companion_pairing_found">Nalezeno: %1$s</string>
+    <string name="companion_pairing_more">Další možnosti</string>
+    <string name="companion_pairing_next_scan">Dále: naskenujte QR kód</string>
+    <string name="companion_pairing_no_tv_found">Zatím nebyla nalezena žádná televize. Je na televizi otevřené „Spárovat telefon“ a jsou obě zařízení ve stejné Wi-Fi?</string>
+    <string name="companion_pairing_prepare_body">Otevřete Ambient TV na televizi: Nastavení › Systém › Spárovat telefon › „Spárovat telefon“. Televize pak zobrazí QR kód a kód. Obě zařízení musí být ve stejné Wi-Fi.</string>
+    <string name="companion_pairing_prepare_title">Spusťte párování na televizi</string>
+    <string name="companion_pairing_scan_title">Naskenujte QR kód na televizi</string>
+    <string name="companion_pairing_step">Krok %1$d ze 3</string>
+    <string name="companion_pairing_title">Spárovat televizi</string>
+    <string name="companion_pairing_wait_tv">Čekání na potvrzení na televizi …</string>
+    <string name="companion_qr_expires">Platnost %1$s</string>
+    <string name="companion_qr_renew">Vytvořit nový kód</string>
+    <string name="companion_tv_controlled">%1$s ovládá tuto televizi</string>
+    <string name="companion_tv_no_phones">Zatím není spárován žádný telefon.</string>
+    <string name="companion_tv_paired_phones">Spárované telefony</string>
+    <string name="companion_tv_status_off">Příjem je vypnutý – telefony se nemohou připojit. „Spárovat telefon“ ho zapne.</string>
+    <string name="companion_tv_status_on">Příjem zapnut · Spárované telefony: %1$d</string>
+</resources>

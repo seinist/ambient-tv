@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="playback_profile_apply_more">Ook toepassen op …</string>
+    <string name="playback_profile_apply_more_hint">Bewaart deze beeld- en geluidswaarden voor het seizoen, de serie, alle video’s met deze breedte of als standaard.</string>
+    <string name="playback_profile_layers_many">Opgeslagen op %1$d niveaus</string>
+    <string name="playback_profile_layers_one">Opgeslagen op 1 niveau</string>
+    <string name="playback_profile_remember_section">Bewaren of resetten</string>
+    <string name="playback_profile_reset_title_hint">Vergeet wat voor deze video is onthouden; de waarden van seizoen, serie, breedte of standaard gelden weer. Druk twee keer om te bevestigen.</string>
+    <string name="player_quick_audio">Audiospoor</string>
+    <string name="player_quick_change">Snel wisselen</string>
+    <string name="player_quick_format">Beeldformaat</string>
+    <string name="player_section_origin">Waarden van dit onderdeel: %1$s</string>
+</resources>

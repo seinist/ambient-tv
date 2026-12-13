@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_av">Beeld en geluid</string>
+    <string name="settings_area_network">Netwerk en apparaten</string>
+    <string name="settings_page_design_hint">Thema, kleuren, grootte, HDR van de interface en de achtergrond van het startscherm</string>
+    <string name="settings_page_design_title">Ontwerp en achtergrond</string>
+    <string name="settings_page_language_clock_hint">Taal van interface en metadata, klok en netwerkpictogram</string>
+    <string name="settings_page_language_clock_title">Taal en klok</string>
+    <string name="settings_page_photos_visualizer_hint">Diavoorstelling, fotogegevens en de audiovisualizer</string>
+    <string name="settings_page_photos_visualizer_title">Foto’s en visualizer</string>
+    <string name="settings_page_player_display_hint">Speler, prestaties, verversingssnelheid en weergavemodus</string>
+    <string name="settings_page_player_display_title">Speler en scherm</string>
+    <string name="settings_page_seek_next_hint">Spoelstappen, hervatten, intro’s, aftiteling en de volgende aflevering</string>
+    <string name="settings_page_seek_next_title">Spoelen, hervatten en volgende aflevering</string>
+</resources>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_advanced">Avançado</string>
+    <string name="companion_connect">Ligar</string>
+    <string name="companion_detail_connection">Ligação</string>
+    <string name="companion_detail_connection_hint">VPN, porta e Wake-on-LAN para esta TV. Só é necessário quando não é encontrada automaticamente ou deve ser ativada.</string>
+    <string name="companion_details">Detalhes</string>
+    <string name="companion_empty_body">Emparelha este telemóvel com a TV uma vez. Depois podes controlá-la, enviar-lhe conteúdos e transferir definições.</string>
+    <string name="companion_empty_title">Ainda nenhuma TV emparelhada</string>
+    <string name="companion_overview_connected">Ligado a %1$s</string>
+    <string name="companion_overview_disconnected">Não ligado</string>
+    <string name="companion_overview_paired_count">TVs emparelhadas: %1$d</string>
+    <string name="companion_pair_tv">Emparelhar uma TV</string>
+    <string name="companion_pairing_cant_scan">Não consegues ler? Introduz o código</string>
+    <string name="companion_pairing_compare_title">Compara os códigos</string>
+    <string name="companion_pairing_done">Concluído</string>
+    <string name="companion_pairing_done_body">Agora podes controlar a TV, enviar-lhe conteúdos e transferir definições.</string>
+    <string name="companion_pairing_done_title">Emparelhado com %1$s</string>
+    <string name="companion_pairing_failed">O emparelhamento falhou. Cria um novo código na TV e tenta de novo.</string>
+    <string name="companion_pairing_found">Encontrado: %1$s</string>
+    <string name="companion_pairing_more">Mais opções</string>
+    <string name="companion_pairing_next_scan">Seguinte: ler o código QR</string>
+    <string name="companion_pairing_no_tv_found">Ainda nenhuma TV encontrada. “Emparelhar telemóvel” está aberto na TV e ambos os dispositivos estão no mesmo Wi-Fi?</string>
+    <string name="companion_pairing_prepare_body">Abre o Ambient TV na TV: Definições › Sistema › Emparelhar telemóvel › “Emparelhar telemóvel”. A TV mostra então um código QR e um código. Ambos os dispositivos têm de estar no mesmo Wi-Fi.</string>
+    <string name="companion_pairing_prepare_title">Iniciar emparelhamento na TV</string>
+    <string name="companion_pairing_scan_title">Ler o código QR na TV</string>
+    <string name="companion_pairing_step">Passo %1$d de 3</string>
+    <string name="companion_pairing_title">Emparelhar uma TV</string>
+    <string name="companion_pairing_wait_tv">A aguardar confirmação na TV …</string>
+    <string name="companion_qr_expires">Válido por %1$s</string>
+    <string name="companion_qr_renew">Criar novo código</string>
+    <string name="companion_tv_controlled">%1$s está a controlar esta TV</string>
+    <string name="companion_tv_no_phones">Ainda nenhum telemóvel emparelhado.</string>
+    <string name="companion_tv_paired_phones">Telemóveis emparelhados</string>
+    <string name="companion_tv_status_off">Receção desligada – os telemóveis não se podem ligar. “Emparelhar telemóvel” liga-a.</string>
+    <string name="companion_tv_status_on">A receber · Telemóveis emparelhados: %1$d</string>
+</resources>

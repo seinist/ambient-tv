@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_advanced">Avansat</string>
+    <string name="companion_connect">Conectează</string>
+    <string name="companion_detail_connection">Conexiune</string>
+    <string name="companion_detail_connection_hint">VPN, port și Wake-on-LAN pentru acest televizor. Necesar doar dacă nu e găsit automat sau trebuie trezit.</string>
+    <string name="companion_details">Detalii</string>
+    <string name="companion_empty_body">Asociază o dată acest telefon cu televizorul. Apoi îl poți controla, îi poți trimite conținut și poți transfera setări.</string>
+    <string name="companion_empty_title">Niciun televizor asociat încă</string>
+    <string name="companion_overview_connected">Conectat la %1$s</string>
+    <string name="companion_overview_disconnected">Neconectat</string>
+    <string name="companion_overview_paired_count">Televizoare asociate: %1$d</string>
+    <string name="companion_pair_tv">Asociază un televizor</string>
+    <string name="companion_pairing_cant_scan">Nu poți scana? Introdu codul</string>
+    <string name="companion_pairing_compare_title">Compară codurile</string>
+    <string name="companion_pairing_done">Gata</string>
+    <string name="companion_pairing_done_body">Acum poți controla televizorul, îi poți trimite conținut și poți transfera setări.</string>
+    <string name="companion_pairing_done_title">Asociat cu %1$s</string>
+    <string name="companion_pairing_failed">Asocierea a eșuat. Creează un cod nou pe televizor și încearcă din nou.</string>
+    <string name="companion_pairing_found">Găsit: %1$s</string>
+    <string name="companion_pairing_more">Mai multe opțiuni</string>
+    <string name="companion_pairing_next_scan">Următorul pas: scanează codul QR</string>
+    <string name="companion_pairing_no_tv_found">Niciun televizor găsit încă. Este deschis „Asociază telefonul” pe televizor și sunt ambele dispozitive pe același Wi-Fi?</string>
+    <string name="companion_pairing_prepare_body">Deschide Ambient TV pe televizor: Setări › Sistem › Asociază telefonul › „Asociază telefonul”. Televizorul afișează apoi un cod QR și un cod. Ambele dispozitive trebuie să fie pe același Wi-Fi.</string>
+    <string name="companion_pairing_prepare_title">Pornește asocierea pe televizor</string>
+    <string name="companion_pairing_scan_title">Scanează codul QR de pe televizor</string>
+    <string name="companion_pairing_step">Pasul %1$d din 3</string>
+    <string name="companion_pairing_title">Asociază un televizor</string>
+    <string name="companion_pairing_wait_tv">Se așteaptă confirmarea pe televizor …</string>
+    <string name="companion_qr_expires">Valabil %1$s</string>
+    <string name="companion_qr_renew">Creează cod nou</string>
+    <string name="companion_tv_controlled">%1$s controlează acest televizor</string>
+    <string name="companion_tv_no_phones">Niciun telefon asociat încă.</string>
+    <string name="companion_tv_paired_phones">Telefoane asociate</string>
+    <string name="companion_tv_status_off">Recepția este oprită – telefoanele nu se pot conecta. „Asociază telefonul” o activează.</string>
+    <string name="companion_tv_status_on">Recepție activă · Telefoane asociate: %1$d</string>
+</resources>

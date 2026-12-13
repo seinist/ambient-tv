@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_top_tracks">Piese populare</string>
+    <string name="spotify_kind_album">Album</string>
+    <string name="spotify_kind_playlist">Listă de redare</string>
+    <string name="spotify_kind_artist">Artist</string>
+    <string name="settings_fanart_api_key">Cheie API fanart.tv (opțional)</string>
+    <string name="settings_fanart_api_key_hint">Fundaluri panoramice pentru paginile artiștilor Spotify de la fanart.tv. Cheie gratuită la fanart.tv/get-an-api-key. Fără cheie se utilizează biblioteca serverului sau coperta neclară.</string>
+    <string name="diagnostics_share_network">Partajează în rețea</string>
+    <string name="diagnostics_share_title">Descărcare jurnal</string>
+    <string name="diagnostics_share_hint">Deschide această adresă pe un telefon sau PC din aceeași rețea (sau scanează codul) pentru a descărca jurnalul. Este disponibil timp de 10 minute sau până închizi acest ecran.</string>
+    <string name="diagnostics_share_stop">Oprește partajarea</string>
+    <string name="diagnostics_share_ready">Jurnalul poate fi descărcat în rețeaua de acasă.</string>
+    <string name="diagnostics_share_no_network">Fără rețea Wi-Fi/Ethernet: jurnalul nu poate fi partajat.</string>
+    <plurals name="spotify_track_count">
+        <item quantity="one">%d piesă</item>
+        <item quantity="few">%d piese</item>
+        <item quantity="other">%d de piese</item>
+    </plurals>
+    <string name="diagnostics_crash_share_hint">Deschide această adresă pe un telefon sau PC din aceeași rețea (sau scanează codul) pentru a descărca raportul de eroare. Rămâne disponibil 10 minute sau până închizi fereastra.</string>
+    <string name="diagnostics_crash_share_no_network">Nicio rețea Wi-Fi/Ethernet: raportul de eroare nu poate fi partajat.</string>
+    <string name="diagnostics_crash_share_ready">Raportul de eroare poate fi descărcat în rețeaua de acasă.</string>
+    <string name="diagnostics_crash_share_title">Descărcare raport de eroare</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_connection_address">दूरस्थ नेटवर्क में टीवी का IPv4 पता</string>
+    <string name="companion_connection_broadcast">ब्रॉडकास्ट IPv4 पता (खाली: स्वचालित)</string>
+    <string name="companion_connection_detected_mac">सहेजा गया MAC पता फिर से लोड करें</string>
+    <string name="companion_connection_failed">%1$s के लिए कनेक्शन सेटिंग या टेस्ट विफल रहा</string>
+    <string name="companion_connection_invalid">निजी IPv4 पता, MAC पता और पोर्ट जाँचें।</string>
+    <string name="companion_connection_mac">MAC पता (उपलब्ध होने पर स्वचालित)</string>
+    <string name="companion_connection_port">टीवी पोर्ट (खाली: %1$d)</string>
+    <string name="companion_connection_save">कनेक्शन सहेजें</string>
+    <string name="companion_connection_saved">%1$s के लिए कनेक्शन सेटिंग सहेजी गईं</string>
+    <string name="companion_connection_settings">टीवी कनेक्शन सेटिंग</string>
+    <string name="companion_connection_test">सहेजें और कनेक्शन जाँचें</string>
+    <string name="companion_connection_test_wake">सहेजें और जगाना जाँचें</string>
+    <string name="companion_connection_vpn">WireGuard के ज़रिए कनेक्ट हो रहा है…</string>
+    <string name="companion_connection_vpn_hint">इस फ़ोन से दूरस्थ नेटवर्क में टीवी से कनेक्ट करें। टीवी को अपने VPN की ज़रूरत नहीं। पहले स्थानीय रूप से पेयर करें।</string>
+    <string name="companion_connection_vpn_permission">VPN कनेक्शन की अनुमति दें</string>
+    <string name="companion_connection_vpn_toggle">अंतर्निहित WireGuard का उपयोग करें</string>
+    <string name="companion_connection_wake_hint">केवल स्पष्ट कनेक्शन अनुरोध पर। डिवाइस और नेटवर्क समर्थन चाहिए; VPN से जगाने के लिए रूटेड ब्रॉडकास्ट की अनुमति होनी चाहिए।</string>
+    <string name="companion_connection_wake_port">WOL UDP पोर्ट</string>
+    <string name="companion_connection_wake_toggle">ज़रूरत होने पर Wake-on-LAN से जगाएँ</string>
+    <string name="companion_connection_waking">टीवी जगाया जा रहा है और रिसीवर की प्रतीक्षा…</string>
+    <string name="companion_launch_permission">ऐप का स्वचालित लॉन्च उपलब्ध नहीं है। टीवी सेटिंग में रिसीवर और अन्य ऐप्स के ऊपर दिखाने की अनुमति चालू करें।</string>
+    <string name="companion_launch_timeout">टीवी ऐप समय पर तैयार नहीं हुआ। टीवी सेटिंग में स्वचालित लॉन्च जाँचें।</string>
+    <string name="companion_receiver_background">पेयर किए गए डिवाइसों को यह टीवी ऐप खोलने दें</string>
+    <string name="companion_receiver_hint">रिसीवर को बैकग्राउंड में और टीवी रीस्टार्ट के बाद भी उपलब्ध रखें। ऐप खोलने के लिए अन्य ऐप्स के ऊपर दिखाने की अनुमति चाहिए।</string>
+    <string name="companion_receiver_ready">पेयर किए गए डिवाइसों से प्लेबैक अनुरोधों के लिए तैयार</string>
+    <string name="companion_wake_failed">%1$s को वेक पैकेट नहीं भेजा जा सका</string>
+    <string name="companion_wake_sent">%1$s को जगाने का संकेत भेजा गया।</string>
+</resources>

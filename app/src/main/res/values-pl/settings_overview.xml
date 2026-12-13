@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_summary_offline">%1$s offline</string>
+    <string name="settings_area_summary_sources">Skonfigurowano: %1$d</string>
+    <string name="settings_group_app">Aplikacja</string>
+    <string name="settings_group_data">Dane i kopia zapasowa</string>
+    <string name="settings_group_network">Sieć i urządzenia</string>
+    <string name="settings_overview_frequent">Często używane</string>
+    <string name="settings_overview_recent">Ostatnio zmienione</string>
+    <string name="settings_overview_recent_empty">Jeszcze nic nie zmieniono.</string>
+    <string name="settings_overview_sources_reachable">Wszystkie osiągalne</string>
+    <string name="settings_overview_storage_free">Wolne: %1$s</string>
+    <string name="settings_overview_storage_internal">Pamięć wewnętrzna</string>
+    <string name="settings_overview_tile_app">Aplikacja</string>
+    <string name="settings_overview_tile_network">Sieć</string>
+    <string name="settings_overview_tile_storage">Pamięć</string>
+    <string name="settings_overview_update_ready">Aktualizacja gotowa</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN włączony</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">Połączenie</string>
+    <string name="settings_source_tab_content">Treści i ekran główny</string>
+    <string name="settings_source_tab_playback">Odtwarzanie</string>
+    <string name="settings_source_tab_remove">Usuń</string>
+    <string name="settings_sources_empty_title">Nie skonfigurowano jeszcze żadnego źródła</string>
+    <string name="settings_sources_filter_all">Wszystkie · %1$d</string>
+    <string name="settings_sources_filter_group">%1$s · %2$d</string>
+</resources>

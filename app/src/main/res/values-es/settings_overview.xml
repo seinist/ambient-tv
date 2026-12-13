@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_summary_offline">%1$s sin conexión</string>
+    <string name="settings_area_summary_sources">%1$d configurados</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_group_data">Datos y copia de seguridad</string>
+    <string name="settings_group_network">Red y dispositivos</string>
+    <string name="settings_overview_frequent">Más usados</string>
+    <string name="settings_overview_recent">Cambiados recientemente</string>
+    <string name="settings_overview_recent_empty">Aún no se ha cambiado nada.</string>
+    <string name="settings_overview_sources_reachable">Todos accesibles</string>
+    <string name="settings_overview_storage_free">%1$s libres</string>
+    <string name="settings_overview_storage_internal">Almacenamiento interno</string>
+    <string name="settings_overview_tile_app">App</string>
+    <string name="settings_overview_tile_network">Red</string>
+    <string name="settings_overview_tile_storage">Almacenamiento</string>
+    <string name="settings_overview_update_ready">Actualización lista</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN activada</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">Conexión</string>
+    <string name="settings_source_tab_content">Contenido e inicio</string>
+    <string name="settings_source_tab_playback">Reproducción</string>
+    <string name="settings_source_tab_remove">Eliminar</string>
+    <string name="settings_sources_empty_title">Aún no hay ninguna fuente configurada</string>
+    <string name="settings_sources_filter_all">Todas · %1$d</string>
+    <string name="settings_sources_filter_group">%1$s · %2$d</string>
+</resources>

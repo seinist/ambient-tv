@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_av">Obraz &amp; zvuk</string>
+    <string name="settings_area_network">Síť &amp; zařízení</string>
+    <string name="settings_page_design_hint">Motiv, barvy, velikost, HDR rozhraní a pozadí Domů</string>
+    <string name="settings_page_design_title">Vzhled &amp; pozadí</string>
+    <string name="settings_page_language_clock_hint">Jazyk rozhraní a metadat, hodiny a ikona sítě</string>
+    <string name="settings_page_language_clock_title">Jazyk &amp; hodiny</string>
+    <string name="settings_page_photos_visualizer_hint">Prezentace, informace o fotkách a vizualizace zvuku</string>
+    <string name="settings_page_photos_visualizer_title">Fotky &amp; vizualizace</string>
+    <string name="settings_page_player_display_hint">Přehrávač, výkon, obnovovací frekvence a režim obrazovky</string>
+    <string name="settings_page_player_display_title">Přehrávač &amp; obrazovka</string>
+    <string name="settings_page_seek_next_hint">Kroky přetáčení, obnovení, úvody, titulky a další díl</string>
+    <string name="settings_page_seek_next_title">Přetáčení, obnovení &amp; další díl</string>
+</resources>

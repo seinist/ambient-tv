@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_connection_address">Endereço IPv4 da TV na rede remota</string>
+    <string name="companion_connection_broadcast">Endereço IPv4 de broadcast (vazio: automático)</string>
+    <string name="companion_connection_detected_mac">Recarregar endereço MAC guardado</string>
+    <string name="companion_connection_failed">As definições de ligação ou o teste falharam para %1$s</string>
+    <string name="companion_connection_invalid">Verifica o endereço IPv4 privado, o endereço MAC e as portas.</string>
+    <string name="companion_connection_mac">Endereço MAC (automático quando disponível)</string>
+    <string name="companion_connection_port">Porta da TV (vazio: %1$d)</string>
+    <string name="companion_connection_save">Guardar ligação</string>
+    <string name="companion_connection_saved">Definições de ligação guardadas para %1$s</string>
+    <string name="companion_connection_settings">Definições de ligação da TV</string>
+    <string name="companion_connection_test">Guardar e testar ligação</string>
+    <string name="companion_connection_test_wake">Guardar e testar ativação</string>
+    <string name="companion_connection_vpn">A ligar através de WireGuard…</string>
+    <string name="companion_connection_vpn_hint">Liga este telemóvel à TV na rede remota. A TV não precisa de VPN própria. Emparelha primeiro localmente.</string>
+    <string name="companion_connection_vpn_permission">Permitir ligação VPN</string>
+    <string name="companion_connection_vpn_toggle">Usar WireGuard interno</string>
+    <string name="companion_connection_wake_hint">Apenas num pedido explícito de ligação. Requer suporte do dispositivo e da rede; os broadcasts encaminhados têm de ser permitidos para ativação por VPN.</string>
+    <string name="companion_connection_wake_port">Porta UDP WOL</string>
+    <string name="companion_connection_wake_toggle">Ativar com Wake-on-LAN se necessário</string>
+    <string name="companion_connection_waking">A ativar a TV e a aguardar o recetor…</string>
+    <string name="companion_launch_permission">O arranque automático da app não está disponível. Ativa o recetor e a permissão de sobreposição a outras apps nas definições da TV.</string>
+    <string name="companion_launch_timeout">A app da TV não ficou pronta a tempo. Verifica o arranque automático nas definições da TV.</string>
+    <string name="companion_receiver_background">Permitir que dispositivos emparelhados abram esta app da TV</string>
+    <string name="companion_receiver_hint">Mantém o recetor disponível em segundo plano e após reiniciar a TV. Abrir a app requer a permissão de sobreposição a outras apps.</string>
+    <string name="companion_receiver_ready">Pronto para pedidos de reprodução de dispositivos emparelhados</string>
+    <string name="companion_wake_failed">Não foi possível enviar o pacote de ativação para %1$s</string>
+    <string name="companion_wake_sent">Sinal de ativação enviado para %1$s.</string>
+</resources>

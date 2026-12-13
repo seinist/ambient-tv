@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">Ten widok załaduje się sam, gdy tylko serwer odpowie.</string>
+    <string name="source_wake_body_attempt">Próba %1$d z %2$d · pozostało najwyżej %3$d s. Ten widok załaduje się sam, gdy tylko serwer odpowie.</string>
+    <string name="source_wake_body_remaining">Pozostało najwyżej %1$d s. Ten widok załaduje się sam, gdy tylko serwer odpowie.</string>
+    <string name="source_wake_header">%1$s · wybudzanie</string>
+    <string name="source_wake_header_remaining">%1$s · wybudzanie (pozostało %2$d s)</string>
+    <string name="source_wake_header_starting">%1$s · uruchamianie</string>
+    <string name="source_wake_starting_body">Serwer jest wybudzony. Ten widok za chwilę załaduje się sam.</string>
+    <string name="source_wake_starting_title">%1$s się uruchamia</string>
+    <string name="source_wake_title">Wybudzanie %1$s</string>
+</resources>

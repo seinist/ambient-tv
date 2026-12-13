@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">Deze weergave laadt vanzelf zodra de server antwoordt.</string>
+    <string name="source_wake_body_attempt">Poging %1$d van %2$d · nog maximaal %3$d s. Deze weergave laadt vanzelf zodra de server antwoordt.</string>
+    <string name="source_wake_body_remaining">Nog maximaal %1$d s. Deze weergave laadt vanzelf zodra de server antwoordt.</string>
+    <string name="source_wake_header">%1$s · wordt gewekt</string>
+    <string name="source_wake_header_remaining">%1$s · wordt gewekt (nog %2$d s)</string>
+    <string name="source_wake_header_starting">%1$s · starten</string>
+    <string name="source_wake_starting_body">De server is wakker. Deze weergave laadt zo vanzelf.</string>
+    <string name="source_wake_starting_title">%1$s start op</string>
+    <string name="source_wake_title">%1$s wordt gewekt</string>
+</resources>

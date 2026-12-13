@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">Automático está agora a funcionar em direto, pois nada aqui precisa da GPU: sem upscalers, filtros, SVP ou suavização. Escolhe OpenGL ou Vulkan para os usar.</string>
+    <string name="mpv_direct_no_gpu">Saída direta: sem upscalers, filtros, SVP ou suavização. Escolhe OpenGL ou Vulkan para os usar.</string>
+    <string name="mpv_direct_no_gpu_width">A saída direta vem das definições guardadas para todos os vídeos %1$s: sem upscalers, filtros, SVP ou suavização. Escolhe OpenGL ou Vulkan e guarda lá, ou elimina as definições.</string>
+    <string name="width_profiles_active">Esta resolução tem as suas próprias definições guardadas; têm prioridade sobre as gerais.</string>
+    <string name="width_profiles_audio_inherits">Usa as definições de áudio gerais até alterares algo aqui.</string>
+    <string name="width_profiles_hint">Predefinições próprias para todos os vídeos de uma resolução (biblioteca e web). Têm prioridade sobre as definições gerais; aplicadas no próximo início.</string>
+    <string name="width_profiles_inherited">Nada guardado para esta resolução: aplicam-se as definições gerais. Uma alteração aqui guarda definições próprias.</string>
+    <string name="width_profiles_not_set">não definido</string>
+    <string name="width_profiles_picture">Imagem</string>
+    <string name="width_profiles_picture_hint">Os filtros de imagem definem-se no leitor e guardam-se lá em \"Definições guardadas\" para esta resolução.</string>
+    <string name="width_profiles_picture_inherited">Nenhuma definição de imagem guardada para este leitor: aplicam-se as definições de imagem gerais.</string>
+    <string name="width_profiles_reset">Eliminar as definições desta resolução</string>
+    <string name="width_profiles_saved">Guardado</string>
+    <string name="width_profiles_scope">Aplica-se a todos os vídeos da resolução escolhida, exceto TV em direto. Conta a largura da imagem: um filme panorâmico em 1920 × 800 é 1080p.</string>
+    <string name="width_profiles_section_player">Leitor e saída</string>
+    <string name="width_profiles_title">Vídeos · Definições por resolução</string>
+</resources>
