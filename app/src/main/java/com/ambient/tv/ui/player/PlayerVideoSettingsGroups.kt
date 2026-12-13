@@ -121,8 +121,9 @@ internal fun PlayerVideoSettingsGroups(
         else -> null
     }?.sparsam(LocalPerformanceProfile.current.gateExpensiveVideoVisuals, media3 = handle is Media3PlaybackHandle,
         mpv = handle is MpvPlaybackController)
-    // The SVP row stays visible with its reason (player, performance mode, HDR ...) while the global switch is on.
-    val svpEntryVisible = handle != null && videoImagePreferences(context).svpAvailable
+    // SVP shows only where the active output can run it at all (MPV with GPU output, VLC with SVP),
+    // like mpv picture smoothing; other reasons (performance mode, HDR, live state) stay visible.
+    val svpEntryVisible = handle != null && videoImagePreferences(context).svpAvailable && svpOutputCapable(handle)
     val hdrFacts = com.ambient.tv.ui.settings.rememberHdrControlFacts(videoImagePreferences(context).uiHdrModeKey)
     val hasSdrToHdrControl = com.ambient.tv.ui.display.sdrToHdrPlaybackControlVisible(hdrFacts)
     // Only areas with something to choose: HDR hints alone do not keep "Output" in the list.
@@ -635,6 +636,13 @@ private fun MpvSmoothingRow(controller: MpvPlaybackController) {
             smoothingFilter = if (it == "off") o.smoothingFilter else it))
         if (controller.saveImageDefaults) preferences.mpvImageOptions = controller.imageOptions
     }
+}
+
+/** The active renderer and output can run SVP at all (direct MPV output and Media3 cannot). */
+internal fun svpOutputCapable(handle: Any?): Boolean = when (handle) {
+    is MpvPlaybackController -> handle.supportsGpuFilters
+    is VlcPlaybackController -> com.ambient.tv.BuildConfig.VLC_SVP
+    else -> false
 }
 
 /** "SVP-Bewegungsglättung" row under Motion with the live summary of the current engine. */
