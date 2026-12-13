@@ -2147,7 +2147,7 @@
     <string name="subtitle_sync_failed">Subtitrarea nu a putut fi sincronizată automat</string>
     <string name="subtitle_sync_running">Se sincronizează…</string>
     <string name="svp_transport">Transfer de cadre</string>
-    <string name="svp_transport_hint">Pentru hardware Vulkan acceptat, până la 1080p (4K cu HDR10+ în două treceri). Acceptă SDR și videoclipuri HDR10/HLG de 10 biți potrivite; cu MPV și HDR10+ și Dolby Vision. Videoclipurile nepotrivite își păstrează cadrele originale.</string>
+    <string name="svp_transport_hint">Imaginile rămân în unitatea grafică pentru SVP, ceea ce e mai rapid. Funcționează cu videoclipuri obișnuite și cu majoritatea celor HDR până la 1080p, iar pentru HDR10+ cu analiză prealabilă până la 4K. Videoclipurile nepotrivite se redau fără imagini intermediare.</string>
     <string name="svp_transport_resident">Rezident în hardware (zero-copy, experimental)</string>
     <string name="svp_transport_standard">Copiere (standard)</string>
     <string name="telegram_account">Cont Monogram</string>

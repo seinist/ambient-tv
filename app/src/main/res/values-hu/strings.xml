@@ -2146,7 +2146,7 @@
     <string name="subtitle_sync_failed">Nem sikerült automatikusan szinkronizálni a feliratot</string>
     <string name="subtitle_sync_running">Szinkronizálás…</string>
     <string name="svp_transport">Képkocka-átadás</string>
-    <string name="svp_transport_hint">Támogatott Vulkan-hardverhez, 1080p-ig (4K kétmenetes HDR10+-szal). SDR-t és megfelelő 10 bites HDR10/HLG videókat támogat; MPV-vel HDR10+-t és Dolby Visiont is. Az alkalmatlan videók megtartják eredeti képkockáikat.</string>
+    <string name="svp_transport_hint">A képek az SVP számára a grafikus egységben maradnak, ami gyorsabb. Normál és a legtöbb HDR-videóval 1080p-ig, előzetes elemzéssel HDR10+ esetén 4K-ig működik. A nem megfelelő videók köztes képek nélkül futnak.</string>
     <string name="svp_transport_resident">Hardverrezidens (zero-copy, kísérleti)</string>
     <string name="svp_transport_standard">Másolás (normál)</string>
     <string name="telegram_account">Monogram-fiók</string>

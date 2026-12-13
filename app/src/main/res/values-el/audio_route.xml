@@ -16,7 +16,7 @@
     <string name="audio_route_bitstream_off">Bitstream ανενεργό</string>
     <string name="audio_route_forced">(%1$s υποχρεωτικό)</string>
     <string name="audio_route_output">Διαδρομή και σχέδιο εξόδου</string>
-    <string name="audio_route_stereo_mix_hint">Το σχέδιο εξόδου PCM περιορίζει τον πολυκάναλο ήχο σε στερεοφωνικό.</string>
+    <string name="audio_route_stereo_mix_hint">Εδώ ο ήχος μιξάρεται σε δύο κανάλια (στερεοφωνικά).</string>
     <string name="notice_audio_eac3_conversion">Ο διακομιστής πολυμέσων μετατρέπει το επιλεγμένο κομμάτι ήχου σε E-AC3 5.1. Το βίντεο δεν επανακωδικοποιείται.</string>
     <string name="audio_route_output_plan">Σχέδιο εξόδου</string>
     <string name="audio_route_bitstream_unconfirmed">Προβλέπεται (μη επιβεβαιωμένο)</string>

@@ -1366,7 +1366,7 @@
     <string name="subtitle_sync_failed">Subtitel tidak dapat disinkronkan secara otomatis</string>
     <string name="subtitle_sync_running">Menyinkronkan…</string>
     <string name="svp_transport">Transportasi frame</string>
-    <string name="svp_transport_hint">Untuk perangkat keras Vulkan yang didukung, hingga 1080p (4K dengan HDR10+ dua tahap). Mendukung SDR dan video HDR10/HLG 10-bit yang sesuai; dengan MPV juga HDR10+ dan Dolby Vision. Video yang tidak sesuai mempertahankan frame aslinya.</string>
+    <string name="svp_transport_hint">Gambar tetap di unit grafis untuk SVP, sehingga lebih cepat. Bekerja dengan video biasa dan sebagian besar video HDR hingga 1080p, dan hingga 4K untuk HDR10+ dengan analisis awal. Video yang tidak cocok diputar tanpa gambar antara.</string>
     <string name="svp_transport_resident">Tetap di perangkat keras (zero-copy, eksperimental)</string>
     <string name="svp_transport_standard">Standar (copy-back)</string>
     <string name="telegram_account">Akun Monogram</string>

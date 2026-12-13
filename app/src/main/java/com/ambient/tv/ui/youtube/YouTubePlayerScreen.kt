@@ -2,6 +2,7 @@
 
 package com.ambient.tv.ui.youtube
 
+import com.ambient.tv.ui.common.describesSetting
 import com.ambient.tv.ui.player.findActivity
 import com.ambient.tv.ui.player.PlayerOverlayVisibility
 import com.ambient.tv.ui.player.PlayerPanelVisibility
@@ -1787,6 +1788,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
                             videoTracks.firstOrNull { it.first == controller.currentVideoTrackId() }?.second ?: stringResource(R.string.player_automatic),
                             videoTracks.map { it.first.toString() to it.second },
                             controller.currentVideoTrackId().toString(),
+                            modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_player_quality)),
                         ) { it.toIntOrNull()?.let(controller::selectVideoTrack) }
                     },
                 ),
@@ -2193,6 +2195,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
                             videoTracks.firstOrNull { it.selected }?.label ?: stringResource(R.string.player_automatic),
                             listOf("auto" to stringResource(R.string.player_automatic)) + videoTracks.map { it.id.toString() to it.label },
                             videoTracks.firstOrNull { it.selected }?.id?.toString() ?: "auto",
+                            modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_player_quality)),
                         ) { controller.selectVideo(it.toIntOrNull()) }
                     },
                 ),
@@ -2730,12 +2733,14 @@ private fun YouTubeStreamTuningControls(
         engines.firstOrNull { it.first == tuning.networkEngine }?.second ?: engines.first().second,
         engines,
         tuning.networkEngine,
+        modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.settings_youtube_network_engine_hint)),
     ) { key -> if (key != tuning.networkEngine) onChange(tuning.copy(networkEngine = key)) }
     PlayerDropUpSelector(
         stringResource(R.string.settings_youtube_buffer),
         buffers.firstOrNull { it.first == tuning.bufferKey }?.second ?: buffers[1].second,
         buffers,
         tuning.bufferKey,
+        modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.settings_youtube_buffer_hint)),
     ) { key -> if (key != tuning.bufferKey) onChange(tuning.copy(bufferKey = key)) }
     Text(stringResource(R.string.player_youtube_stream_hint), style = MaterialTheme.typography.bodySmall)
 }

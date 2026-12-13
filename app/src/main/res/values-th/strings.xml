@@ -2145,7 +2145,7 @@
     <string name="subtitle_sync_failed">ซิงก์คำบรรยายอัตโนมัติไม่ได้</string>
     <string name="subtitle_sync_running">กำลังซิงก์…</string>
     <string name="svp_transport">การส่งต่อเฟรม</string>
-    <string name="svp_transport_hint">สำหรับฮาร์ดแวร์ Vulkan ที่รองรับ สูงสุด 1080p (4K เมื่อใช้ HDR10+ สองรอบ) รองรับ SDR และวิดีโอ HDR10/HLG 10 บิตที่เหมาะสม เมื่อใช้ MPV รองรับ HDR10+ และ Dolby Vision ด้วย วิดีโอที่ไม่เหมาะจะใช้เฟรมต้นฉบับ</string>
+    <string name="svp_transport_hint">ภาพจะอยู่ในหน่วยกราฟิกสำหรับ SVP ซึ่งเร็วกว่า ใช้ได้กับวิดีโอปกติและวิดีโอ HDR ส่วนใหญ่ถึง 1080p และถึง 4K สำหรับ HDR10+ ที่วิเคราะห์ล่วงหน้า วิดีโอที่ไม่เหมาะจะเล่นโดยไม่มีภาพแทรก</string>
     <string name="svp_transport_resident">อยู่บนฮาร์ดแวร์ (zero-copy ทดลอง)</string>
     <string name="svp_transport_standard">คัดลอก (มาตรฐาน)</string>
     <string name="telegram_account">บัญชี Monogram</string>

@@ -2145,7 +2145,7 @@
     <string name="subtitle_sync_failed">Không thể tự đồng bộ phụ đề</string>
     <string name="subtitle_sync_running">Đang đồng bộ…</string>
     <string name="svp_transport">Chuyển khung hình</string>
-    <string name="svp_transport_hint">Cho phần cứng Vulkan được hỗ trợ, tối đa 1080p (4K với HDR10+ hai lượt). Hỗ trợ SDR và video HDR10/HLG 10-bit phù hợp; với MPV còn có HDR10+ và Dolby Vision. Video không phù hợp giữ khung gốc.</string>
+    <string name="svp_transport_hint">Hình ảnh được giữ trong bộ đồ họa cho SVP, nên nhanh hơn. Dùng được với video thường và hầu hết video HDR đến 1080p, và đến 4K với HDR10+ có phân tích trước. Video không phù hợp phát không có hình trung gian.</string>
     <string name="svp_transport_resident">Lưu trên phần cứng (zero-copy, thử nghiệm)</string>
     <string name="svp_transport_standard">Sao chép (tiêu chuẩn)</string>
     <string name="telegram_account">Tài khoản Monogram</string>
