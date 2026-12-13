@@ -36,4 +36,5 @@
     <string name="x_qr_send_message">%1$s पर Ambient TV इस फ़ोन का X सत्र इस्तेमाल करेगा।</string>
     <string name="x_qr_send">भेजें</string>
     <string name="x_qr_sent">टीवी पर साइन इन हो गया</string>
+    <string name="x_media_selection_hint">केवल X पर लागू होता है।</string>
 </resources>

@@ -36,4 +36,5 @@
     <string name="x_qr_send_message">Ambient TV op %1$s gebruikt dan de X-sessie van deze telefoon.</string>
     <string name="x_qr_send">Versturen</string>
     <string name="x_qr_sent">Ingelogd op de tv</string>
+    <string name="x_media_selection_hint">Geldt alleen voor X.</string>
 </resources>

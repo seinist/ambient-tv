@@ -36,4 +36,5 @@
     <string name="x_qr_send_message">Ambient TV auf %1$s verwendet dann die X-Sitzung dieses Handys.</string>
     <string name="x_qr_send">Senden</string>
     <string name="x_qr_sent">Am TV angemeldet</string>
+    <string name="x_media_selection_hint">Gilt nur für X.</string>
 </resources>

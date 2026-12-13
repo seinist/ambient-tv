@@ -36,4 +36,5 @@
     <string name="x_qr_send_message">Ambient TV de pe %1$s va folosi sesiunea X a acestui telefon.</string>
     <string name="x_qr_send">Trimite</string>
     <string name="x_qr_sent">Conectat pe TV</string>
+    <string name="x_media_selection_hint">Se aplică doar pentru X.</string>
 </resources>

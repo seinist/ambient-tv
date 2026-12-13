@@ -208,7 +208,7 @@ fun XScreen(
                         RightPanelDivider()
                         RightPanelSectionTitle(
                             stringResource(R.string.telegram_media_selection_title),
-                            stringResource(R.string.telegram_media_selection_hint),
+                            stringResource(R.string.x_media_selection_hint),
                         )
                         listOf(MediaSelectionPreferences.DETAILS, MediaSelectionPreferences.PLAY, MediaSelectionPreferences.ASK).forEach { behavior ->
                             RightPanelChoice(

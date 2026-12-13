@@ -36,4 +36,5 @@
     <string name="x_qr_send_message">Ambient TV on %1$s will use this phone\'s X session.</string>
     <string name="x_qr_send">Send</string>
     <string name="x_qr_sent">Signed in on the TV</string>
+    <string name="x_media_selection_hint">Applies to X only.</string>
 </resources>

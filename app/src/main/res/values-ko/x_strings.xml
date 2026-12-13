@@ -36,4 +36,5 @@
     <string name="x_qr_send_message">%1$s의 Ambient TV가 이 휴대폰의 X 세션을 사용합니다.</string>
     <string name="x_qr_send">보내기</string>
     <string name="x_qr_sent">TV에 로그인됨</string>
+    <string name="x_media_selection_hint">X에만 적용됩니다.</string>
 </resources>

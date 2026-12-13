@@ -36,4 +36,5 @@
     <string name="x_qr_send_message">Ambient TV na %1$s použije relaci X z tohoto telefonu.</string>
     <string name="x_qr_send">Odeslat</string>
     <string name="x_qr_sent">Přihlášeno na TV</string>
+    <string name="x_media_selection_hint">Platí pouze pro X.</string>
 </resources>

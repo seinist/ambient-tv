@@ -36,4 +36,5 @@
     <string name="x_qr_send_message">O Ambient TV em %1$s usará a sessão do X deste telemóvel.</string>
     <string name="x_qr_send">Enviar</string>
     <string name="x_qr_sent">Sessão iniciada na TV</string>
+    <string name="x_media_selection_hint">Aplica-se apenas ao X.</string>
 </resources>

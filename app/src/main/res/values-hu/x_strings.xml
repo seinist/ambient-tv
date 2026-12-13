@@ -36,4 +36,5 @@
     <string name="x_qr_send_message">A(z) %1$s eszközön futó Ambient TV ennek a telefonnak az X-munkamenetét használja.</string>
     <string name="x_qr_send">Küldés</string>
     <string name="x_qr_sent">Bejelentkezve a TV-n</string>
+    <string name="x_media_selection_hint">Csak az X-re vonatkozik.</string>
 </resources>

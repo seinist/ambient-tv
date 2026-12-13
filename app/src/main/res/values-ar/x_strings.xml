@@ -36,4 +36,5 @@
     <string name="x_qr_send_message">سيستخدم Ambient TV على %1$s جلسة X من هذا الهاتف.</string>
     <string name="x_qr_send">إرسال</string>
     <string name="x_qr_sent">تم تسجيل الدخول على التلفاز</string>
+    <string name="x_media_selection_hint">ينطبق على X فقط.</string>
 </resources>

@@ -36,4 +36,5 @@
     <string name="x_qr_send_message">Ambient TV di %1$s akan memakai sesi X dari ponsel ini.</string>
     <string name="x_qr_send">Kirim</string>
     <string name="x_qr_sent">Sudah masuk di TV</string>
+    <string name="x_media_selection_hint">Hanya berlaku untuk X.</string>
 </resources>

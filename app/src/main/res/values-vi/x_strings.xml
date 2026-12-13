@@ -36,4 +36,5 @@
     <string name="x_qr_send_message">Ambient TV trên %1$s sẽ dùng phiên X của điện thoại này.</string>
     <string name="x_qr_send">Gửi</string>
     <string name="x_qr_sent">Đã đăng nhập trên TV</string>
+    <string name="x_media_selection_hint">Chỉ áp dụng cho X.</string>
 </resources>
