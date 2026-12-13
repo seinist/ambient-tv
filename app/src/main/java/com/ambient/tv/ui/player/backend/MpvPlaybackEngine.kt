@@ -662,9 +662,13 @@ internal class MpvPlaybackEngine(
             runtimeReason = svpRuntimeReason,
             waitingForDisplayRate = svpWaitingForDisplayRate,
         )
-    /** SVP target "to the source": the display matcher picks a clean multiple of the source rate. */
+    /**
+     * SVP target "to the source": the display matcher picks a clean multiple of the source rate.
+     * Only while SVP is meant to interpolate this file, so a source SVP rejects (resolution, film
+     * only, HDR, overload) keeps the normal rate matching instead of a cadence it would not fill.
+     */
     override val interpolationFollowsSource: Boolean
-        get() = gpuQualityMode && svpSelected && imageOptions.normalized().svp.rateDivisor == 5 && !liveStream && !audioOnly
+        get() = svpInterpolationIntended && imageOptions.normalized().svp.rateDivisor == 5 && !liveStream && !audioOnly
     /** The smoothing target "max60" keeps the display at most at 60 Hz (not while SVP interpolates). */
     override val displayRateCap: Float?
         get() = if (gpuQualityMode && !svpInterpolationIntended)
