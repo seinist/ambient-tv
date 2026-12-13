@@ -130,6 +130,8 @@ internal fun mpvSvpFilter(
     codecVectors: Boolean = false,
     /** [SvpOptions.gpuMotion] where the native filter knows it; it takes precedence over [parallel]. */
     gpuMotion: Boolean = false,
+    /** The native filter and engine know [SvpOptions.frameMode] / [SvpOptions.sceneBlend] (copying path). */
+    frameModeSupported: Boolean = false,
 ): String? {
     if (mode !in setOf("auto", "light", "balanced", "quality", "adaptive")) return null
     val run = svpDecision(sourceFps, displayFps, options, width, height) as? SvpDecision.Run ?: return null
@@ -137,7 +139,20 @@ internal fun mpvSvpFilter(
         (if (hardwareResident && svpResidentRequested(options, width, height)) ":hwresident=1" else "") +
         (if (seamless in 1..3) ":seamless=$seamless" else "") +
         (if (gpuMotion) ":gpumotion=1" else if (parallel) ":parallel=1" else "") +
-        if (codecVectors) ":codecmv=1" else ""
+        (if (codecVectors) ":codecmv=1" else "") +
+        svpFrameModeOptions(options, ":", frameModeSupported &&
+            !(hardwareResident && svpResidentRequested(options, width, height)))
+}
+
+/**
+ * `frames` / `sceneblend` for the native filter: only non-default values, so the former option
+ * string (and an older filter) stays untouched. [applies]: the route that runs knows them.
+ */
+internal fun svpFrameModeOptions(options: SvpOptions, separator: String, applies: Boolean): String {
+    if (!applies) return ""
+    val o = options.normalized()
+    return (if (o.frameMode != 0) "${separator}frames=${o.frameMode}" else "") +
+        if (o.sceneBlend) "${separator}sceneblend=1" else ""
 }
 
 /**
@@ -238,6 +253,8 @@ internal fun svpProbeOptions(options: SvpOptions): SvpOptions = SvpOptions(
     copyBackChosen = options.copyBackChosen, hdrTwoPass = options.hdrTwoPass,
     seamless = options.seamless, priority = options.priority, parallel = options.parallel,
     codecVectors = options.codecVectors, gpuMotion = options.gpuMotion, blend = options.blend,
+    // Picture timing, not analysis: the probe must not show a different cadence than the final run.
+    frameMode = options.frameMode, sceneBlend = options.sceneBlend, frameModeResident = options.frameModeResident,
 ).normalized()
 
 /**

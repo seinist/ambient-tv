@@ -2873,7 +2873,8 @@ internal class MpvPlaybackEngine(
                 hardwareResident = resident, seamless = svpSeamless(tuning),
                 parallel = tuning.parallel && MpvNativeFeatures.SVP_PARALLEL in MpvNativeFeatures.current,
                 gpuMotion = tuning.gpuMotion && MpvNativeFeatures.SVP_GPU_MOTION in MpvNativeFeatures.current,
-                codecVectors = codecVectorDecode && tuning.codecVectors)?.let { hdrSceneFilter(it) }
+                codecVectors = codecVectorDecode && tuning.codecVectors,
+                frameModeSupported = MpvNativeFeatures.SVP_FRAME_MODE in MpvNativeFeatures.current)?.let { hdrSceneFilter(it) }
         }
         return null
     }

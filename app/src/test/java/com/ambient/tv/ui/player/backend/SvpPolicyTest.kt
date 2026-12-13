@@ -137,4 +137,22 @@ class SvpPolicyTest {
         assertEquals(live, update.stored)
         assertEquals(probe, mpvSvpLevelAfterHeavyFailure(live, live, saveImageDefaults = true)!!.stored.svp)
     }
+
+    @Test
+    fun frameModeOnlyWhereTheCopyingRouteRunsIt() {
+        val defaults = mpvSvpFilter("balanced", 24.0, 60.0)!!
+        // Defaults never change the former option string, supported or not.
+        assertEquals(defaults, mpvSvpFilter("balanced", 24.0, 60.0, frameModeSupported = true))
+        val o = com.ambient.tv.data.local.SvpOptions(frameMode = 2, sceneBlend = true)
+        assertTrue(mpvSvpFilter("balanced", 24.0, 60.0, o, frameModeSupported = true)!!.endsWith(":frames=2:sceneblend=1"))
+        // An older native filter would reject the option: not sent without the marker.
+        assertFalse(mpvSvpFilter("balanced", 24.0, 60.0, o)!!.contains("frames="))
+        // The GPU-resident route keeps its own timing (and its ":hwresident=1" suffix).
+        val resident = o.copy(hardwareResident = true)
+        val filter = mpvSvpFilter("balanced", 24.0, 60.0, resident, 1920, 1080, hardwareResident = true, frameModeSupported = true)!!
+        assertTrue(filter.endsWith(":hwresident=1"))
+        assertFalse(filter.contains("frames="))
+        assertEquals(0, com.ambient.tv.data.local.SvpOptions(frameMode = 7).normalized().frameMode)
+        assertEquals(2, svpProbeOptions(o).frameMode)
+    }
 }

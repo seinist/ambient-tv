@@ -332,7 +332,7 @@ impl AmbientSvp {
             || c.target_den == 0
             || c.preset > ADAPTIVE_PRESET
             || c.backend > 2
-            || c.threads > 8 || c.artifacts > 3 || c.scene > 3
+            || c.threads > 8 || c.artifacts > 3 || !scene_field_valid(c.scene)
             || !matches!(c.algo, 0 | 13 | 21 | 23)
             || !matches!(c.block, 0 | 8 | 16 | 32)
             || c.overlap > 4 || !matches!(c.pel, 0 | 1 | 2 | 4) || c.search > 3
@@ -384,7 +384,8 @@ impl AmbientSvp {
         let analyser = Analyser::with_options(&builder, &format!("{analysis_options},fast:0}}"))?;
         let algo = if c.algo != 0 { c.algo } else if preset == 3 { 23 } else { 13 };
         // Keep zero=0: perfect motion matches must not be mistaken for scene cuts.
-        let blocks = match c.scene { 1 => 30, 3 => 70, _ => 50 };
+        let blocks = match c.scene & SCENE_SENSITIVITY_MASK { 1 => 30, 3 => 70, _ => 50 };
+        let (scene_mode, scene_blend) = scene_frame_mode(&c);
         // SAD masks work for both the pairwise and coverage algorithms.
         // Keep coverage enabled: cover=0 silently changes upstream algorithms 21/23 to 11.
         let mask = match c.artifacts {
@@ -394,8 +395,8 @@ impl AmbientSvp {
             _ => "",
         };
         let options = format!(
-            "{{rate:{{abs:true,num:{},den:{}}},algo:{algo},scene:{{mode:0,limits:{{zero:0,blocks:{blocks}}}}},gpu:false{mask}}}",
-            c.target_num, c.target_den,
+            "{{rate:{{abs:true,num:{},den:{}}},algo:{algo},scene:{{mode:{scene_mode},limits:{{zero:0,blocks:{blocks}}}{}}},gpu:false{mask}}}",
+            c.target_num, c.target_den, if scene_blend { ",blend:true" } else { "" },
         );
         let smoother = Smoother::new(
             c.width as i32,
@@ -1081,7 +1082,10 @@ impl AmbientSvp {
     }
 
     fn required_input(&self, plan: [i32; 4]) -> i32 {
-        if plan[2] == plan[3] { plan[0] }
+        // "1m"/"2m" snap pictures onto the next original as well (a copy of n+1): wait for it.
+        // Uniform mode keeps its former latency.
+        if plan[2] == plan[3] && scene_frame_mode(&self.config).0 != 0 { plan[1] }
+        else if plan[2] == plan[3] { plan[0] }
         else if !self.needs_neighbors { plan[1] }
         else { plan[1].max(plan[3]) }
     }
@@ -1309,6 +1313,35 @@ impl AmbientSvp {
     pub fn settled(&self) -> bool {
         self.settled && self.stats.bypass_reason == 0
     }
+}
+
+/// [Config::scene] bits 0..7: scene-cut sensitivity (0..3). Bits 8..15: frame mode (0 uniform,
+/// as before; 1 "1m"; 2 "2m", fewer interpolated pictures and artifacts). Bit 16: blend the two
+/// pictures at a scene cut instead of repeating one. Zero high bits keep the former behaviour.
+pub const SCENE_SENSITIVITY_MASK: u32 = 0xff;
+pub const SCENE_FRAME_MODE_SHIFT: u32 = 8;
+pub const SCENE_BLEND_BIT: u32 = 1 << 16;
+
+fn scene_field_valid(scene: u32) -> bool {
+    scene & SCENE_SENSITIVITY_MASK <= 3
+        && (scene >> SCENE_FRAME_MODE_SHIFT) & 0xff <= 2
+        && scene & !(SCENE_SENSITIVITY_MASK | (0xff << SCENE_FRAME_MODE_SHIFT) | SCENE_BLEND_BIT) == 0
+}
+
+/// Upstream frame mode and scene blend for this configuration. "2m" needs at least twice the
+/// source rate (upstream rejects it below that, which would stop SVP): it then runs as "1m".
+fn scene_frame_mode(c: &Config) -> (u32, bool) {
+    let mode = (c.scene >> SCENE_FRAME_MODE_SHIFT) & 0xff;
+    let doubled = u64::from(c.target_num) * u64::from(c.source_den)
+        >= 2 * u64::from(c.source_num) * u64::from(c.target_den);
+    (if mode == 2 && !doubled { 1 } else { mode }, c.scene & SCENE_BLEND_BIT != 0)
+}
+
+/// Optional capability: this engine understands the frame-mode and blend bits of
+/// [Config::scene]. Adapters look it up with dlsym and leave the bits clear without it.
+#[unsafe(no_mangle)]
+pub extern "C" fn ambient_svp_scene_modes() -> u32 {
+    1
 }
 
 #[unsafe(no_mangle)]
@@ -2352,6 +2385,45 @@ mod pipelining_tests {
             assert!(engine.stats.interpolated_frames > 0);
             assert!(CODEC_VECTOR_PAIRS.load(std::sync::atomic::Ordering::Relaxed) >= before + 9, "parallel {parallel}");
         }
+    }
+
+    #[test]
+    fn scene_field_packs_frame_mode_and_blend() {
+        assert!(super::scene_field_valid(3));
+        assert!(super::scene_field_valid(2 | 2 << SCENE_FRAME_MODE_SHIFT | SCENE_BLEND_BIT));
+        assert!(!super::scene_field_valid(4));
+        assert!(!super::scene_field_valid(3 << SCENE_FRAME_MODE_SHIFT));
+        assert!(!super::scene_field_valid(1 << 17));
+        // Former values keep uniform mode without blending.
+        assert_eq!(super::scene_frame_mode(&Config { scene: 2, ..config() }), (0, false));
+        let two = Config { scene: 2 | 2 << SCENE_FRAME_MODE_SHIFT | SCENE_BLEND_BIT, ..config() };
+        assert_eq!(super::scene_frame_mode(&two), (2, true));
+        // "2m" below twice the source rate (24 -> 30) would be rejected upstream: it runs as "1m".
+        assert_eq!(super::scene_frame_mode(&Config { target_num: 30, ..two }), (1, true));
+        assert_eq!(super::scene_frame_mode(&Config { target_num: 48, ..two }), (2, true));
+    }
+
+    #[test]
+    fn frame_modes_keep_the_output_cadence() {
+        // Every mode emits the same target ticks; only how many are synthesized differs.
+        let mut interpolated = Vec::new();
+        for (mode, target) in [(0, 60), (1, 60), (2, 60), (2, 30), (1, 30)] {
+            let scene = 2 | mode << SCENE_FRAME_MODE_SHIFT | if mode == 1 { SCENE_BLEND_BIT } else { 0 };
+            let mut engine = AmbientSvp::new(Config { backend: 1, scene, target_num: target, ..config() })
+                .unwrap_or_else(|e| panic!("mode {mode} at {target}: {e}"));
+            let mut out = vec![0; engine.frame_len()];
+            let mut count = 0;
+            for n in 0..8 {
+                engine.push(&image(n), n as i64 * 1_000_000 / 24).unwrap();
+                while engine.receive(&mut out, false).unwrap().is_some() { count += 1; }
+            }
+            while engine.receive(&mut out, true).unwrap().is_some() { count += 1; }
+            assert_eq!(count, if target == 60 { 20 } else { 10 }, "mode {mode} at {target}");
+            assert_eq!(engine.stats.bypass_reason, 0, "mode {mode} at {target}");
+            if target == 60 { interpolated.push(engine.stats.interpolated_frames); }
+        }
+        // Fewer synthesized pictures from uniform to "2m".
+        assert!(interpolated[0] >= interpolated[1] && interpolated[1] >= interpolated[2], "{interpolated:?}");
     }
 
     #[test]

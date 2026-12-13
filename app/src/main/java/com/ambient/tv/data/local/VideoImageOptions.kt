@@ -192,6 +192,20 @@ data class SvpOptions(
      * [MpvImageOptions.smoothing] (its own mode now) and then cleared by [MpvImageOptions.normalized].
      */
     val blend: Boolean = false,
+    /**
+     * How many output pictures are synthesized: 0 uniform (every output picture at its exact
+     * time, the most fluid; former behaviour), 1 fewer artifacts ("1m"), 2 fewest ("2m", needs
+     * twice the source rate, otherwise it runs as 1). Snapped pictures are copies of originals:
+     * no extra load, rather less.
+     */
+    val frameMode: Int = 0,
+    /** At a scene cut, blend the two pictures instead of repeating one. */
+    val sceneBlend: Boolean = false,
+    /**
+     * Experimental: [frameMode] and [sceneBlend] also on the GPU-resident route (zero-copy). Off,
+     * that route keeps its former uniform timing.
+     */
+    val frameModeResident: Boolean = false,
     /** Linked own SVP profile ([SvpProfile.id]); null when the values are not from a profile. */
     val profileId: String? = null,
 ) {
@@ -210,6 +224,7 @@ data class SvpOptions(
         maxHeight = maxHeight.takeIf { it in SVP_MAX_HEIGHTS } ?: 1080,
         processingScale = processingScale.takeIf { it in 0..2 } ?: 0,
         seamless = seamless.takeIf { it in 0..3 } ?: 0,
+        frameMode = frameMode.takeIf { it in 0..2 } ?: 0,
     )
 
     /** Analysis values that differ from the preset: the UI shows "custom". */

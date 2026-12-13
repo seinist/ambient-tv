@@ -46,7 +46,17 @@ typedef struct {
     int (*push_hints)(AmbientSvp *, int64_t, const AmbientSvpMotionHint *, size_t);
     int (*pipe_push_hints)(AmbientSvpPipe *, int64_t, const AmbientSvpMotionHint *, size_t);
     uint64_t (*codec_vector_pairs)(void);
+    /* Optional frame mode / scene blend bits in AmbientSvpConfig.scene; NULL with an older engine. */
+    uint32_t (*scene_modes)(void);
 } SvpApi;
+/* AmbientSvpConfig.scene: sensitivity, plus frame mode and scene blend where the engine knows
+ * them. An older engine rejects the extra bits, so they are only set with its marker. */
+static inline uint32_t svp_scene_field(const SvpApi *api, int scene, int frames, int blend) {
+    uint32_t field = (uint32_t)scene;
+    if (api->scene_modes && api->scene_modes() >= 1 && frames >= 0 && frames <= 2)
+        field |= (uint32_t)frames << AMBIENTSVP_SCENE_FRAME_MODE_SHIFT | (blend ? AMBIENTSVP_SCENE_BLEND : 0u);
+    return field;
+}
 static inline int svp_load(SvpApi *api) {
     int flags = RTLD_NOW | RTLD_LOCAL;
 #if defined(__ANDROID__) && defined(RTLD_NODELETE)
@@ -85,6 +95,7 @@ static inline int svp_load(SvpApi *api) {
     api->push_hints = dlsym(api->lib, "ambient_svp_push_hints");
     api->pipe_push_hints = dlsym(api->lib, "ambient_svp_pipe_push_hints");
     api->codec_vector_pairs = dlsym(api->lib, "ambient_svp_codec_vector_pairs");
+    api->scene_modes = dlsym(api->lib, "ambient_svp_scene_modes");
     if (!api->pipe_destroy || !api->pipe_room || !api->pipe_push_fill || !api->pipe_peek ||
         !api->pipe_take || !api->pipe_drain || !api->pipe_reset || !api->pipe_stats)
         api->pipe_wrap = NULL;

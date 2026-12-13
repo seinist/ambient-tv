@@ -435,6 +435,8 @@ private fun MpvVideoGroups(
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             gpuMotionAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_GPU_MOTION in
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
+            frameModeAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_FRAME_MODE in
+                com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             onOpenAdvanced = onOpenSvpAdvanced,
             experimentalPage = section == "svp_experimental", onOpenExperimental = onOpenSvpExperimental)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
@@ -605,6 +607,8 @@ private fun VlcVideoGroups(
             // The app's own VLC build carries the filter with these engine modes (an older filter
             // ignores them). Priority there concerns VLC's CPU extras.
             priorityAvailable = true, parallelAvailable = true, gpuMotionAvailable = true, vlcPriority = true,
+            // The app's own VLC filter knows frames/sceneblend; an older one ignores them.
+            frameModeAvailable = true,
             onOpenAdvanced = onOpenSvpAdvanced,
             experimentalPage = section == "svp_experimental", onOpenExperimental = onOpenSvpExperimental)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
