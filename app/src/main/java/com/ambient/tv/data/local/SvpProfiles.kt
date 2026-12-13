@@ -46,13 +46,15 @@ internal fun svpProfileMatches(mode: String, options: SvpOptions, profile: SvpPr
  * Values of a stored place after its linked profile changed: the profile's values, or (deleted
  * profile) the default (lightest) preset with default values. Unlinked places stay untouched.
  */
-internal fun svpRelinked(mode: String, options: SvpOptions, profiles: List<SvpProfile>, id: String): Pair<String, SvpOptions>? {
+internal fun svpRelinked(
+    mode: String, options: SvpOptions, profiles: List<SvpProfile>, id: String, defaults: SvpOptions = SvpOptions(),
+): Pair<String, SvpOptions>? {
     if (options.profileId != id) return null
-    return profiles.firstOrNull { it.id == id }?.applied() ?: (VideoImageCatalog.svpDefaultMode to SvpOptions())
+    return profiles.firstOrNull { it.id == id }?.applied() ?: (VideoImageCatalog.svpDefaultMode to defaults)
 }
 
 internal fun MpvImageOptions.relinkedSvp(profiles: List<SvpProfile>, id: String): MpvImageOptions =
-    svpRelinked(svpMode, svp, profiles, id)?.let { (mode, options) -> copy(svpMode = mode, svp = options) } ?: this
+    svpRelinked(svpMode, svp, profiles, id, SvpOptions.MPV_DEFAULT)?.let { (mode, options) -> copy(svpMode = mode, svp = options) } ?: this
 
 internal fun VlcImageOptions.relinkedSvp(profiles: List<SvpProfile>, id: String): VlcImageOptions =
     svpRelinked(svpMode, svp, profiles, id)?.let { (mode, options) -> copy(svpMode = mode, svp = options) } ?: this

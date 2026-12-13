@@ -567,7 +567,8 @@ private fun SvpProfileActions(
         PlayerPanelAction(Icons.Filled.Delete, stringResource(R.string.svp_profile_delete, linked.name), onClick = {
             // Every place linked to it falls back to the default preset, this player included.
             store(profiles.filterNot { it.id == linked.id }, relink = linked.id)
-            change(com.ambient.tv.data.local.VideoImageCatalog.svpDefaultMode, SvpOptions())
+            // The target is an output choice of this player (MPV "to the source", VLC display rate): it stays.
+            change(com.ambient.tv.data.local.VideoImageCatalog.svpDefaultMode, SvpOptions(rateDivisor = options.normalized().rateDivisor))
         })
     }
     if (full) ImageHint(stringResource(R.string.svp_profile_limit, SvpProfile.MAX_PROFILES))

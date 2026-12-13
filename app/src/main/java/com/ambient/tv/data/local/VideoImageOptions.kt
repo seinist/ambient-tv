@@ -242,6 +242,8 @@ data class SvpOptions(
 
     companion object {
         val SVP_MAX_HEIGHTS = setOf(720, 1080, 2160)
+        /** MPV's defaults: target "to the source" (VLC has no display switch and keeps 1). */
+        val MPV_DEFAULT = SvpOptions(rateDivisor = 5)
     }
 }
 
@@ -272,7 +274,11 @@ data class MpvImageOptions(
     val ditherDepth: String = "auto",
     /** Open-SVPFlow motion compensation; effective only in Maximum performance mode. */
     val svpMode: String = "off",
-    val svp: SvpOptions = SvpOptions(),
+    /**
+     * MPV starts SVP with the target "to the source" ([SvpOptions.MPV_DEFAULT]): the cheapest
+     * clean cadence. A stored SVP block keeps its own target (a missing value there reads as 1).
+     */
+    val svp: SvpOptions = SvpOptions.MPV_DEFAULT,
     /** Synthetic film grain on luma, applied after scaling and sharpening. */
     val filmGrain: String = "off",
     /**
