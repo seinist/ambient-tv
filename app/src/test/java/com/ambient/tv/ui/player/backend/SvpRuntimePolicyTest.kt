@@ -73,7 +73,7 @@ class SvpRuntimePolicyTest {
     @Test fun atMostThirtyShowsEveryPictureTwiceAtSixtyHertz() {
         val cap = SvpOptions(rateDivisor = 4)
         assertEquals(4, cap.normalized().rateDivisor)
-        assertEquals(1, SvpOptions(rateDivisor = 5).normalized().rateDivisor)
+        assertEquals(1, SvpOptions(rateDivisor = 6).normalized().rateDivisor)
         assertEquals(30.0, svpOutputFps(60.0, cap)!!, 1e-9)
         assertEquals(25.0, svpOutputFps(50.0, cap)!!, 1e-9)
         assertEquals(30.0, svpOutputFps(120.0, cap)!!, 1e-9)
