@@ -107,6 +107,10 @@ class WolManager @Inject constructor(
         val cycle: suspend () -> Result<Unit> = {
             burst().also { sent ->
                 WolSendLog.shared.record(macKey, sent.isSuccess)
+                // Diagnose wakes from a log export (log 2026-12-13 had no trace of the wake at all).
+                com.ambient.tv.diagnostics.DiagnosticLog.info("wol", "magic packets for ${macKey.takeLast(4)}: " +
+                    (if (sent.isSuccess) "sent" else "failed (${sent.exceptionOrNull()?.message})") +
+                    (if (wireGuardHosts.isNotEmpty()) " via WireGuard" else "") + (if (retry) " (retry)" else ""))
                 // UDP has no delivery guarantee (a congested tunnel, a NIC still settling into
                 // standby): repeat the burst while callers wait, once per wake cycle and NIC.
                 if (sent.isSuccess) {

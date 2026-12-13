@@ -83,6 +83,35 @@ class BundledWakeTest {
     }
 
     @Test
+    fun `a service that may not wake joins a sibling's wake that starts a moment later`() = runBlocking {
+        val release = CompletableDeferred<Unit>()
+        val states = mutableListOf<ServerConnectionState>()
+        // Real time here: the sibling starts its wake 100 ms after this service gave up probing.
+        val joined = async(Dispatchers.Default) {
+            waitForService(
+                serviceReady = { release.isCompleted },
+                machineAwake = { release.isCompleted },
+                hostHealth = { HostHealth.UNKNOWN },
+                canWake = false,
+                send = { error("joins, never sends") },
+                retries = 2, windowMs = 60_000L, pollMs = 10L,
+                setState = { synchronized(states) { states += it } }, lastWakeAtMs = { 0L },
+                machine = "mac:aabbccddeeff", sessions = registry, siblingWakeGraceMs = 5_000L,
+            )
+        }
+        kotlinx.coroutines.delay(100)
+        registry.start("mac:aabbccddeeff", budgetMs = 60_000L) {
+            release.await()
+            MachineWakeResult.AWAKE
+        }
+        kotlinx.coroutines.delay(100)
+        release.complete(Unit)
+        val result = joined.await()
+        assertNull(result.failure)
+        assertTrue(synchronized(states) { states.any { it is ServerConnectionState.Waking } })
+    }
+
+    @Test
     fun `without a running wake a service that may not wake stays offline`() = runBlocking {
         val result = waitForService(
             serviceReady = { false }, machineAwake = { false }, hostHealth = { HostHealth.OFFLINE },
