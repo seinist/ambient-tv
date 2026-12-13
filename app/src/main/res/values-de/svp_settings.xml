@@ -138,4 +138,7 @@
     <string name="svp_scene_cut_repeat">Bild wiederholen</string>
     <string name="svp_scene_cut_blend">Überblenden</string>
     <string name="svp_frame_mode_resident_hint">Zwischenbilder und Szenenwechsel lassen sich mit der Bildübergabe „Kopie (Standard)“ einstellen.</string>
+    <string name="svp_frame_mode_resident">Zwischenbilder auch auf der GPU</string>
+    <string name="svp_frame_mode_resident_switch_hint">Experimentell. Die Wahl bei „Zwischenbilder“ bestimmt auch den GPU-Weg ohne Kopieren. Überblenden bei Szenenwechseln bleibt bei „Kopie (Standard)“. Aus läuft dieser Weg genau wie bisher.</string>
+    <string name="svp_frame_mode_resident_switch_off_hint">Zwischenbilder: mit der Bildübergabe „Kopie (Standard)“ oder hier über SVP › Experimentell › „Zwischenbilder auch auf der GPU“.</string>
 </resources>

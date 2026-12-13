@@ -14,6 +14,7 @@ typedef struct {
     uint64_t previous_id,older_id,lookahead_id,tick;
     vlc_tick_t origin;
     double source,target;
+    int frame_mode; /* svp_frame_mode.h; 0 keeps the uniform phases exactly as before */
     AmbientSvpQuality quality;
     struct ambient_svp_scene_config *scene;
 } SvpHdrSchedule;
@@ -141,6 +142,7 @@ static picture_t *svp_hdr_filter(filter_t *f,picture_t *pic)
         if(time>=end-(s->scene?VLC_TICK_FROM_US(1):0))break;
         double phase=(double)(time-s->previous->date)/(double)(end-s->previous->date);
         if(count==8||phase<-.25||phase>1.)goto fail;
+        if(s->frame_mode)phase=svp_frame_mode_phase(phase,s->source,s->target,s->frame_mode);
         times[count]=time;phases[count++]=(float)fmax(0.,phase);next++;
     }
     if(!count)goto fail;
@@ -205,6 +207,7 @@ static int svp_android_open(filter_t *f)
     s->source=(double)v->i_frame_rate/v->i_frame_rate_base;
     s->target=var_InheritFloat(f,"ambientsvp-fps");
     if(!(s->target>s->source&&s->target/s->source<=8)||!svp_load(&s->api))return VLC_EGENERIC;
+    s->frame_mode=svp_frame_mode_effective((int)var_InheritInteger(f,"ambientsvp-frames"),s->source,s->target);
     s->quality=(AmbientSvpQuality){.preset=var_InheritInteger(f,"ambientsvp-preset"),
         .block=var_InheritInteger(f,"ambientsvp-block"),.overlap=var_InheritInteger(f,"ambientsvp-overlap"),
         .pel=var_InheritInteger(f,"ambientsvp-pel"),.search=var_InheritInteger(f,"ambientsvp-search"),

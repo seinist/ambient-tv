@@ -23,6 +23,7 @@
 #include "svp_hdr_curve.h"
 #include "svp_vk_job_views.h"
 #include "svp_vk_pool_views.h"
+#include "svp_frame_mode.h"
 
 #define SVP_VK_PHASES 8
 #define SVP_VK_JOBS 4
@@ -73,6 +74,8 @@ struct svp_vk_mpv {
     int (*hdr_read_rectangles)(const AmbientSvpVkPair *,uint32_t,uint32_t (*)[4],uint32_t);
     AmbientSvpHdrPass *scene_pass;
     unsigned scene_mode,scene_version;
+    /* SVP frame mode ("1m"/"2m", svp_frame_mode.h); 0 keeps the uniform phases exactly as before. */
+    int frame_mode;
     char scene_cache_path[4097];
     bool capture_failed,scene_dynamic,gpu_stalled,device_lost;
     int (*scene_is_dynamic)(const AmbientSvpHdrPass *);
@@ -1816,6 +1819,7 @@ static bool svp_vk_pair_frames(struct svp_vk_mpv *s,struct mp_image *next,double
         double time=s->origin+(double)tick++/s->target_rate;
         double phase=(time-s->previous->pts)/duration;
         if (phase< -0.25 || phase>1.0) return false;
+        if (s->frame_mode) phase=svp_frame_mode_phase(phase,s->source_rate,s->target_rate,s->frame_mode);
         times[count]=time;phases[count++]=(float)(s->algorithm?round(fmax(0.0,phase)*256.0)/256.0:fmax(0.0,phase));
     }
     if (!count) return false;

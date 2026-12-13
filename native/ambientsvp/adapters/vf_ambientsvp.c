@@ -19,6 +19,7 @@
 #include "video/mp_image_pool.h"
 #include "video/img_format.h"
 #include "ambientsvp_loader.h"
+#include "svp_frame_mode.h"
 #include "svp_retry.h"
 #include "svp_planes.h"
 #if HAVE_VULKAN && LIBAVUTIL_VERSION_MAJOR == 61
@@ -100,9 +101,10 @@ const int ambient_mpv_svp_parallel = 1;
 __attribute__((visibility("default"))) extern const int ambient_mpv_svp_gpu_motion;
 const int ambient_mpv_svp_gpu_motion = 1;
 /* Marker: this filter understands frames=0..2 and sceneblend=1 on the copying (CPU) path
- * (libambientmpv reports "mpv-svp-frame-mode" with an engine that knows them). */
+ * (libambientmpv reports "mpv-svp-frame-mode" with an engine that knows them).
+ * 2: frames= also times the GPU-resident route ("mpv-svp-frame-mode-resident"). */
 __attribute__((visibility("default"))) extern const int ambient_mpv_svp_frame_mode;
-const int ambient_mpv_svp_frame_mode = 1;
+const int ambient_mpv_svp_frame_mode = SVP_MPV_RESIDENT ? 2 : 1;
 /* Marker: this filter understands codecmv=1 (libambientmpv reports "mpv-svp-codec-vectors"). */
 __attribute__((visibility("default"))) extern const int ambient_mpv_svp_codecmv;
 const int ambient_mpv_svp_codecmv = 1;
@@ -819,6 +821,8 @@ static void process(struct mp_filter *f) {
             if (p->vk) MP_INFO(f, "SVP native Vulkan resident path %dx%d %.6f -> %.6f\n",
                                img->w, img->h, p->opts->source, p->opts->fps);
         }
+        // Frame mode on the resident route: only sent with the experimental switch on.
+        if (p->vk) p->vk->frame_mode = svp_frame_mode_effective(p->opts->frames, p->opts->source, p->opts->fps);
         if (p->vk && svp_vk_feed_admitted(p->vk,img,resident_mode)) {
             p->passthrough = PASS_NONE;
             mp_filter_internal_mark_progress(f); return;

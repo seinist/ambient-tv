@@ -132,27 +132,32 @@ internal fun mpvSvpFilter(
     gpuMotion: Boolean = false,
     /** The native filter and engine know [SvpOptions.frameMode] / [SvpOptions.sceneBlend] (copying path). */
     frameModeSupported: Boolean = false,
+    /** The native filter also times the GPU-resident route ([SvpOptions.frameModeResident]). */
+    frameModeResidentSupported: Boolean = false,
 ): String? {
     if (mode !in setOf("auto", "light", "balanced", "quality", "adaptive")) return null
     val run = svpDecision(sourceFps, displayFps, options, width, height) as? SvpDecision.Run ?: return null
+    val resident = hardwareResident && svpResidentRequested(options, width, height)
+    // Before ":hwresident=1", which the HDR scene pass expects at the end of a resident filter.
     return "ambientsvp=source=${run.source}:fps=${run.target}:preset=${svpPreset(mode)}:${svpNativeOptions(options, ":")}" +
-        (if (hardwareResident && svpResidentRequested(options, width, height)) ":hwresident=1" else "") +
+        svpFrameModeOptions(options, ":", if (resident) frameModeResidentSupported else frameModeSupported, resident) +
+        (if (resident) ":hwresident=1" else "") +
         (if (seamless in 1..3) ":seamless=$seamless" else "") +
         (if (gpuMotion) ":gpumotion=1" else if (parallel) ":parallel=1" else "") +
-        (if (codecVectors) ":codecmv=1" else "") +
-        svpFrameModeOptions(options, ":", frameModeSupported &&
-            !(hardwareResident && svpResidentRequested(options, width, height)))
+        if (codecVectors) ":codecmv=1" else ""
 }
 
 /**
  * `frames` / `sceneblend` for the native filter: only non-default values, so the former option
- * string (and an older filter) stays untouched. [applies]: the route that runs knows them.
+ * string (and an older filter) stays untouched. [supported]: the route that runs knows them.
+ * The GPU-resident route ([resident]) only takes `frames`, and only with the experimental switch
+ * [SvpOptions.frameModeResident]; it has no scene-cut blending.
  */
-internal fun svpFrameModeOptions(options: SvpOptions, separator: String, applies: Boolean): String {
-    if (!applies) return ""
+internal fun svpFrameModeOptions(options: SvpOptions, separator: String, supported: Boolean, resident: Boolean = false): String {
     val o = options.normalized()
+    if (!supported || (resident && !o.frameModeResident)) return ""
     return (if (o.frameMode != 0) "${separator}frames=${o.frameMode}" else "") +
-        if (o.sceneBlend) "${separator}sceneblend=1" else ""
+        if (o.sceneBlend && !resident) "${separator}sceneblend=1" else ""
 }
 
 /**

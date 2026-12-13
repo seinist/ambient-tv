@@ -2879,7 +2879,9 @@ internal class MpvPlaybackEngine(
                 parallel = tuning.parallel && MpvNativeFeatures.SVP_PARALLEL in MpvNativeFeatures.current,
                 gpuMotion = tuning.gpuMotion && MpvNativeFeatures.SVP_GPU_MOTION in MpvNativeFeatures.current,
                 codecVectors = codecVectorDecode && tuning.codecVectors,
-                frameModeSupported = MpvNativeFeatures.SVP_FRAME_MODE in MpvNativeFeatures.current)?.let { hdrSceneFilter(it) }
+                frameModeSupported = MpvNativeFeatures.SVP_FRAME_MODE in MpvNativeFeatures.current,
+                frameModeResidentSupported = MpvNativeFeatures.SVP_FRAME_MODE_RESIDENT in MpvNativeFeatures.current)
+                ?.let { hdrSceneFilter(it) }
         }
         return null
     }

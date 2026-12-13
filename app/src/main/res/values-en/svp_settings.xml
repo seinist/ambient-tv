@@ -138,4 +138,7 @@
     <string name="svp_scene_cut_repeat">Repeat picture</string>
     <string name="svp_scene_cut_blend">Cross-fade</string>
     <string name="svp_frame_mode_resident_hint">In-between pictures and scene cuts can be set with frame handoff \"Copy (standard)\".</string>
+    <string name="svp_frame_mode_resident">In-between pictures on the GPU too</string>
+    <string name="svp_frame_mode_resident_switch_hint">Experimental. The \"In-between pictures\" choice also times the zero-copy GPU route. Scene-cut cross-fading stays with \"Copy (standard)\". Off, that route runs exactly as before.</string>
+    <string name="svp_frame_mode_resident_switch_off_hint">In-between pictures: with frame handoff \"Copy (standard)\", or here with SVP › Experimental › \"In-between pictures on the GPU too\".</string>
 </resources>

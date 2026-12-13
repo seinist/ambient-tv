@@ -9,6 +9,7 @@
 #include <vlc_picture.h>
 #include <math.h>
 #include "ambientsvp_loader.h"
+#include "svp_frame_mode.h"
 #include "svp_retry.h"
 #include "svp_planes.h"
 #ifdef __ANDROID__
@@ -286,7 +287,7 @@ static int Open(filter_t *f) {
     const video_format_t *v = &f->fmt_in.video;
 #ifdef __ANDROID__
     if (v->i_chroma == VLC_CODEC_ANDROID_OPAQUE) {
-        static const char *const resident_options[]={"fps","hwresident","preset","block","overlap","pel","search","artifacts","scene","algo","hdr-pass","hdr-plan","hdr-cache","hdr-key",NULL};
+        static const char *const resident_options[]={"fps","hwresident","preset","block","overlap","pel","search","artifacts","scene","algo","hdr-pass","hdr-plan","hdr-cache","hdr-key","frames",NULL};
         config_ChainParse(f,"ambientsvp-",resident_options,f->p_cfg);
         return svp_android_open(f);
     }
