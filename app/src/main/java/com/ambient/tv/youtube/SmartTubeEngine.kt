@@ -1377,7 +1377,7 @@ class SmartTubeEngine @Inject constructor(
                 val chapter = value ?: return@mapNotNull null
                 val start = chapter.callLong("getStartTimeMs") ?: return@mapNotNull null
                 com.ambient.tv.domain.model.VideoChapter(start, chapter.callString("getTitle"), chapter.callString("getCardImageUrl"))
-            }.orEmpty(),
+            }.orEmpty().sortedBy { it.startMs }.distinctBy { it.startMs },
         )
     }
 
