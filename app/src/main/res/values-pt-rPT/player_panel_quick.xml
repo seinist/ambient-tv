@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="playback_profile_apply_more">Aplicar também a …</string>
+    <string name="playback_profile_apply_more_hint">Mantém estes valores de imagem e som para a temporada, a série, todos os vídeos desta largura ou como predefinição.</string>
+    <string name="playback_profile_layers_many">Guardado em %1$d níveis</string>
+    <string name="playback_profile_layers_one">Guardado em 1 nível</string>
+    <string name="playback_profile_remember_section">Manter ou repor</string>
+    <string name="playback_profile_reset_title_hint">Esquece o que foi memorizado para este vídeo; voltam a aplicar-se os valores da temporada, série, largura ou predefinição. Prime duas vezes para confirmar.</string>
+    <string name="player_quick_audio">Faixa de áudio</string>
+    <string name="player_quick_change">Alteração rápida</string>
+    <string name="player_quick_format">Formato da imagem</string>
+    <string name="player_section_origin">Valores desta área: %1$s</string>
+</resources>

@@ -53,7 +53,7 @@ fun RadioStationDetailScreen(
             val loaded = repository.station(stationId)
             station = loaded
             if (loaded == null) {
-                error = "Station unavailable"
+                error = null
             } else {
                 val tag = loaded.tags.firstOrNull()
                 related = if (tag != null) repository.search(tag = tag, limit = 16).items
@@ -62,7 +62,7 @@ fun RadioStationDetailScreen(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = failure.message
+            error = failure.message.orEmpty()
         } finally {
             loading = false
         }
@@ -86,7 +86,13 @@ fun RadioStationDetailScreen(
             loading -> RadioDetailLoadingSkeleton()
             station == null -> StatePanel(
                 title = stringResource(R.string.radio_station_detail),
-                body = error,
+                body = error.let { failure ->
+                    when {
+                        failure == null -> stringResource(R.string.radio_station_unavailable)
+                        failure.isBlank() -> stringResource(R.string.radio_error)
+                        else -> failure
+                    }
+                },
                 actionLabel = stringResource(R.string.back),
                 onAction = onBack,
                 actionModifier = Modifier.focusRequester(primaryFocus),

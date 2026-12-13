@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="image_mpv_hdr_passthrough">Com HDR, aplicam-se nitidez, deband e alguns escaladores.</string>
+    <string name="player_output_hdr_direct">O HDR vai diretamente para a TV. Os filtros estão desligados.</string>
+    <string name="player_output_hdr_gpu_active">Processamento de imagem HDR ativo. Verifica o modo HDR da TV.</string>
+    <string name="player_output_hdr_gpu_checking">A TV ainda não mudou para HDR.</string>
+    <string name="player_output_hdr_gpu_display_not_switched">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_hdr_gpu_display_switched">HDR via GPU ativo.</string>
+    <string name="player_output_hdr_gpu_display_waiting">A TV ainda não mudou para HDR.</string>
+    <string name="player_output_hdr_gpu_dolby_vision">O Dolby Vision vai sempre diretamente para a TV.</string>
+    <string name="player_output_hdr_gpu_no_effects">Sem filtros correspondentes, o HDR vai diretamente para a TV.</string>
+    <string name="player_output_hdr_gpu_not_confirmed">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_hdr_gpu_not_hdr10">Este vídeo não é HDR10 e é reproduzido normalmente.</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_hdr_gpu_output_direct">Saída HDR direta selecionada.</string>
+    <string name="player_output_hdr_gpu_overload">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_hdr_gpu_reduced">No modo de baixo consumo, o HDR vai diretamente para a TV.</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_hdr_gpu_swapchain">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">O HDR é enviado sem processamento de imagem na GPU.</string>
+    <string name="player_output_restart">Mudar reinicia brevemente o vídeo.</string>
+    <string name="player_output_restart_live">Mudar reinicia brevemente o canal.</string>
+    <string name="settings_mpv_fragment_fbos">Imagens intermédias comprimidas</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPUs Arm Mali: as imagens intermédias do processamento de imagem ficam comprimidas na memória (AFBC), o que poupa largura de banda de memória com saída Vulkan. Os cálculos que precisam disso continuam sem compressão. Aplica-se ao próximo vídeo. Testa: em alguns drivers não traz nada.</string>
+    <string name="settings_mpv_hdr_gpu">HDR via GPU</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">O HDR é processado na GPU quando há um filtro selecionado. A saída direta envia HDR sem filtros de imagem.</string>
+    <string name="settings_mpv_hdr_gpu_hint">Processa o HDR na GPU para que os filtros de imagem possam continuar ativos. Desligado: saída HDR direta.</string>
+    <string name="settings_mpv_zero_copy_locked">A passagem direta de fotogramas falhou numa reprodução anterior e está temporariamente desativada para os vídeos afetados.</string>
+    <string name="settings_mpv_zero_copy_reset">Limpar o bloqueio</string>
+    <string name="settings_mpv_zero_copy_reset_done">A passagem direta de fotogramas será tentada novamente na próxima reprodução.</string>
+</resources>

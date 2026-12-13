@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">여기서는 GPU가 필요한 작업이 없어 자동이 현재 직접 출력으로 실행 중입니다(업스케일러, 필터, SVP, 스무딩 없음). 사용하려면 OpenGL 또는 Vulkan을 선택하세요.</string>
+    <string name="mpv_direct_no_gpu">직접 출력: 업스케일러, 필터, SVP, 스무딩 없음. 사용하려면 OpenGL 또는 Vulkan을 선택하세요.</string>
+    <string name="mpv_direct_no_gpu_width">직접 출력은 모든 %1$s 동영상의 저장된 설정에서 옵니다(업스케일러, 필터, SVP, 스무딩 없음). 그곳에서 OpenGL 또는 Vulkan을 선택해 저장하거나 설정을 삭제하세요.</string>
+    <string name="width_profiles_active">이 해상도에는 별도로 저장된 설정이 있으며 일반 설정보다 우선합니다.</string>
+    <string name="width_profiles_audio_inherits">여기서 변경하기 전까지 일반 오디오 설정을 사용합니다.</string>
+    <string name="width_profiles_hint">한 해상도의 모든 동영상(라이브러리와 웹)에 별도 기본값을 둡니다. 일반 설정보다 우선하며 다음 시작 시 적용됩니다.</string>
+    <string name="width_profiles_inherited">이 해상도에 저장된 설정이 없습니다: 일반 설정이 적용됩니다. 여기서 변경하면 별도 설정이 저장됩니다.</string>
+    <string name="width_profiles_not_set">설정 안 됨</string>
+    <string name="width_profiles_picture">화면</string>
+    <string name="width_profiles_picture_hint">화면 필터는 플레이어에서 설정하고 그곳의 ‘재생 사전 설정’에 이 해상도용으로 저장합니다.</string>
+    <string name="width_profiles_picture_inherited">이 플레이어에 저장된 화면 설정이 없습니다: 일반 화면 설정이 적용됩니다.</string>
+    <string name="width_profiles_reset">이 해상도의 설정 삭제</string>
+    <string name="width_profiles_saved">저장됨</string>
+    <string name="width_profiles_scope">선택한 해상도의 모든 동영상에 적용됩니다(실시간 TV 제외). 화면 너비가 기준입니다: 1920 × 800 와이드 영화는 1080p입니다.</string>
+    <string name="width_profiles_section_player">플레이어 및 출력</string>
+    <string name="width_profiles_title">동영상 · 해상도별 설정</string>
+</resources>

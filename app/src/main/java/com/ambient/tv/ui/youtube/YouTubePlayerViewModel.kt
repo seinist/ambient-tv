@@ -214,9 +214,9 @@ class YouTubePlayerViewModel @Inject constructor(@dagger.hilt.android.qualifiers
                     } else {
                         reportResolution("failed")
                         availability.notifyBlocked()
-                        failYouTubeSourceTransition(requestToken, error?.message ?: "YouTube playback failed")
+                        failYouTubeSourceTransition(requestToken, error?.message ?: context.getString(com.ambient.tv.R.string.youtube_video_unplayable))
                         _uiState.update { it.copy(loading = false, waitingForLive = false,
-                            error = error?.message ?: "YouTube playback failed") }
+                            error = error?.message ?: context.getString(com.ambient.tv.R.string.youtube_video_unplayable)) }
                         return@launch
                     }
                 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">Definições apresentadas</string>
+    <string name="settings_level_simple">Simples</string>
+    <string name="settings_level_advanced">Avançadas</string>
+    <string name="settings_level_expert">Especialista</string>
+    <string name="settings_add_group_games_files">Jogos &amp; ficheiros</string>
+    <string name="settings_add_group_media_servers">Servidores multimédia</string>
+    <string name="settings_add_group_streaming">Streaming &amp; rádio</string>
+    <string name="settings_add_group_tv">TV</string>
+    <string name="settings_level_more_rows">Mais definições em “%1$s”</string>
+    <string name="setup_step_choose">Escolher um sistema</string>
+    <string name="setup_step_done">Concluído</string>
+    <string name="setup_step_sign_in">Iniciar sessão</string>
+</resources>

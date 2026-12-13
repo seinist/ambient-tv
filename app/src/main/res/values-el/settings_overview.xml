@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_sources_filter_group">%1$s · %2$d</string>
+    <string name="settings_area_summary_offline">%1$s εκτός σύνδεσης</string>
+    <string name="settings_area_summary_sources">%1$d ρυθμισμένα</string>
+    <string name="settings_group_app">Εφαρμογή</string>
+    <string name="settings_group_data">Δεδομένα &amp; αντίγραφα</string>
+    <string name="settings_group_network">Δίκτυο &amp; συσκευές</string>
+    <string name="settings_overview_frequent">Συχνά χρησιμοποιούμενα</string>
+    <string name="settings_overview_recent">Άλλαξαν πρόσφατα</string>
+    <string name="settings_overview_recent_empty">Τίποτα δεν έχει αλλάξει ακόμη.</string>
+    <string name="settings_overview_sources_reachable">Όλα προσβάσιμα</string>
+    <string name="settings_overview_storage_free">%1$s ελεύθερα</string>
+    <string name="settings_overview_storage_internal">Εσωτερικός χώρος αποθήκευσης</string>
+    <string name="settings_overview_tile_app">Εφαρμογή</string>
+    <string name="settings_overview_tile_network">Δίκτυο</string>
+    <string name="settings_overview_tile_storage">Αποθήκευση</string>
+    <string name="settings_overview_update_ready">Η ενημέρωση είναι έτοιμη</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN ενεργό</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_source_tab_connection">Σύνδεση</string>
+    <string name="settings_source_tab_content">Περιεχόμενο &amp; Αρχική</string>
+    <string name="settings_source_tab_playback">Αναπαραγωγή</string>
+    <string name="settings_source_tab_remove">Αφαίρεση</string>
+    <string name="settings_sources_empty_title">Δεν έχει ρυθμιστεί ακόμη πηγή</string>
+    <string name="settings_sources_filter_all">Όλες · %1$d</string>
+</resources>

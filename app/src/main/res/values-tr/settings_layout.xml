@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_av">Görüntü ve ses</string>
+    <string name="settings_area_network">Ağ ve cihazlar</string>
+    <string name="settings_page_design_hint">Tema, renkler, boyut, arayüz HDR’ı ve ana ekran arka planı</string>
+    <string name="settings_page_design_title">Tasarım ve arka plan</string>
+    <string name="settings_page_language_clock_hint">Arayüz ve meta veri dili, saat ve ağ simgesi</string>
+    <string name="settings_page_language_clock_title">Dil ve saat</string>
+    <string name="settings_page_photos_visualizer_hint">Slayt gösterisi, fotoğraf bilgileri ve ses görselleştirici</string>
+    <string name="settings_page_photos_visualizer_title">Fotoğraflar ve görselleştirici</string>
+    <string name="settings_page_player_display_hint">Oynatıcı, performans, yenileme hızı ve ekran modu</string>
+    <string name="settings_page_player_display_title">Oynatıcı ve ekran</string>
+    <string name="settings_page_seek_next_hint">Atlama adımları, devam etme, girişler, jenerikler ve sonraki bölüm</string>
+    <string name="settings_page_seek_next_title">Atlama, devam ve sonraki bölüm</string>
+</resources>

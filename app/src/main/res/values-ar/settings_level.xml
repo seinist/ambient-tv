@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">الإعدادات المعروضة</string>
+    <string name="settings_level_simple">بسيطة</string>
+    <string name="settings_level_advanced">متقدمة</string>
+    <string name="settings_level_expert">خبير</string>
+    <string name="settings_add_group_games_files">الألعاب والملفات</string>
+    <string name="settings_add_group_media_servers">خوادم الوسائط</string>
+    <string name="settings_add_group_streaming">البث والراديو</string>
+    <string name="settings_add_group_tv">التلفاز</string>
+    <string name="settings_level_more_rows">مزيد من الإعدادات في «%1$s»</string>
+    <string name="setup_step_choose">اختر نظامًا</string>
+    <string name="setup_step_done">تم</string>
+    <string name="setup_step_sign_in">تسجيل الدخول</string>
+</resources>

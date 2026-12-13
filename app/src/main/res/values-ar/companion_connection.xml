@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_connection_address">عنوان IPv4 للتلفاز في الشبكة البعيدة</string>
+    <string name="companion_connection_broadcast">عنوان IPv4 للبث (فارغ: تلقائي)</string>
+    <string name="companion_connection_detected_mac">إعادة تحميل عنوان MAC المحفوظ</string>
+    <string name="companion_connection_failed">فشلت إعدادات الاتصال أو الاختبار لـ %1$s</string>
+    <string name="companion_connection_invalid">تحقق من عنوان IPv4 الخاص وعنوان MAC والمنافذ.</string>
+    <string name="companion_connection_mac">عنوان MAC (تلقائي عند توفره)</string>
+    <string name="companion_connection_port">منفذ التلفاز (فارغ: %1$d)</string>
+    <string name="companion_connection_save">حفظ الاتصال</string>
+    <string name="companion_connection_saved">تم حفظ إعدادات الاتصال لـ %1$s</string>
+    <string name="companion_connection_settings">إعدادات اتصال التلفاز</string>
+    <string name="companion_connection_test">حفظ واختبار الاتصال</string>
+    <string name="companion_connection_test_wake">حفظ واختبار الإيقاظ</string>
+    <string name="companion_connection_vpn">جارٍ الاتصال عبر WireGuard…</string>
+    <string name="companion_connection_vpn_hint">اتصل من هذا الهاتف بالتلفاز في الشبكة البعيدة. لا يحتاج التلفاز إلى VPN خاص به. أقرِن الجهازين محليًا أولًا.</string>
+    <string name="companion_connection_vpn_permission">السماح باتصال VPN</string>
+    <string name="companion_connection_vpn_toggle">استخدام WireGuard المدمج</string>
+    <string name="companion_connection_wake_hint">فقط عند طلب اتصال صريح. يتطلب دعم الجهاز والشبكة؛ ويجب السماح بالبث الموجَّه للإيقاظ عبر VPN.</string>
+    <string name="companion_connection_wake_port">منفذ UDP لـ WOL</string>
+    <string name="companion_connection_wake_toggle">الإيقاظ عبر Wake-on-LAN عند الحاجة</string>
+    <string name="companion_connection_waking">جارٍ إيقاظ التلفاز وانتظار المستقبِل…</string>
+    <string name="companion_launch_permission">التشغيل التلقائي للتطبيق غير متاح. فعِّل المستقبِل وإذن العرض فوق التطبيقات الأخرى في إعدادات التلفاز.</string>
+    <string name="companion_launch_timeout">لم يصبح تطبيق التلفاز جاهزًا في الوقت المحدد. تحقق من التشغيل التلقائي في إعدادات التلفاز.</string>
+    <string name="companion_receiver_background">السماح للأجهزة المقترنة بتشغيل تطبيق التلفاز هذا</string>
+    <string name="companion_receiver_hint">أبقِ المستقبِل متاحًا في الخلفية وبعد إعادة تشغيل التلفاز. يتطلب فتح التطبيق إذن العرض فوق التطبيقات الأخرى.</string>
+    <string name="companion_receiver_ready">جاهز لطلبات التشغيل من الأجهزة المقترنة</string>
+    <string name="companion_wake_failed">تعذّر إرسال حزمة الإيقاظ إلى %1$s</string>
+    <string name="companion_wake_sent">تم إرسال إشارة الإيقاظ إلى %1$s.</string>
+</resources>

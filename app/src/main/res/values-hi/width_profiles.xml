@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">ऑटोमैटिक अभी डायरेक्ट चल रहा है, क्योंकि यहाँ किसी चीज़ को GPU की ज़रूरत नहीं: कोई अपस्केलर, फ़िल्टर, SVP या स्मूदिंग नहीं। इनके लिए OpenGL या Vulkan चुनें।</string>
+    <string name="mpv_direct_no_gpu">डायरेक्ट आउटपुट: कोई अपस्केलर, फ़िल्टर, SVP या स्मूदिंग नहीं। इनके लिए OpenGL या Vulkan चुनें।</string>
+    <string name="mpv_direct_no_gpu_width">डायरेक्ट आउटपुट सभी %1$s वीडियो की सहेजी गई सेटिंग्स से आता है: कोई अपस्केलर, फ़िल्टर, SVP या स्मूदिंग नहीं। वहाँ OpenGL या Vulkan चुनकर सहेजें, या सेटिंग्स हटाएँ।</string>
+    <string name="width_profiles_active">इस रेज़ोल्यूशन की अपनी सहेजी गई सेटिंग्स हैं; ये सामान्य सेटिंग्स से ऊपर हैं।</string>
+    <string name="width_profiles_audio_inherits">यहाँ कुछ बदलने तक सामान्य ऑडियो सेटिंग्स का उपयोग करता है।</string>
+    <string name="width_profiles_hint">एक रेज़ोल्यूशन के सभी वीडियो (लाइब्रेरी और वेब) के लिए अपने डिफ़ॉल्ट। ये सामान्य सेटिंग्स से ऊपर हैं; अगली शुरुआत पर लागू होते हैं।</string>
+    <string name="width_profiles_inherited">इस रेज़ोल्यूशन के लिए कुछ सहेजा नहीं गया: सामान्य सेटिंग्स लागू हैं। यहाँ बदलाव करने पर उसकी अपनी सेटिंग्स सहेजी जाती हैं।</string>
+    <string name="width_profiles_not_set">सेट नहीं</string>
+    <string name="width_profiles_picture">चित्र</string>
+    <string name="width_profiles_picture_hint">चित्र फ़िल्टर प्लेयर में सेट होते हैं और वहीं इस रेज़ोल्यूशन के लिए \"सहेजी गई सेटिंग्स\" में सहेजे जाते हैं।</string>
+    <string name="width_profiles_picture_inherited">इस प्लेयर के लिए कोई चित्र सेटिंग सहेजी नहीं गई: सामान्य चित्र सेटिंग्स लागू हैं।</string>
+    <string name="width_profiles_reset">इस रेज़ोल्यूशन की सेटिंग्स हटाएँ</string>
+    <string name="width_profiles_saved">सहेजा गया</string>
+    <string name="width_profiles_scope">लाइव टीवी को छोड़कर चुने गए रेज़ोल्यूशन के सभी वीडियो पर लागू। चित्र की चौड़ाई मायने रखती है: 1920 × 800 की वाइडस्क्रीन फ़िल्म 1080p है।</string>
+    <string name="width_profiles_section_player">प्लेयर और आउटपुट</string>
+    <string name="width_profiles_title">वीडियो · रेज़ोल्यूशन के अनुसार सेटिंग्स</string>
+</resources>

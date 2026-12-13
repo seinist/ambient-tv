@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">Automatisch werkt nu direct, omdat hier niets de GPU nodig heeft: geen upscalers, filters, SVP of vloeiing. Kies OpenGL of Vulkan om ze te gebruiken.</string>
+    <string name="mpv_direct_no_gpu">Directe uitvoer: geen upscalers, filters, SVP of vloeiing. Kies OpenGL of Vulkan om ze te gebruiken.</string>
+    <string name="mpv_direct_no_gpu_width">Directe uitvoer komt uit de opgeslagen instellingen voor alle %1$s-video\'s: geen upscalers, filters, SVP of vloeiing. Kies daar OpenGL of Vulkan en sla op, of verwijder de instellingen.</string>
+    <string name="width_profiles_active">Deze resolutie heeft eigen opgeslagen instellingen; die gaan voor de algemene.</string>
+    <string name="width_profiles_audio_inherits">Gebruikt de algemene audio-instellingen tot je hier iets wijzigt.</string>
+    <string name="width_profiles_hint">Eigen standaarden voor alle video\'s van één resolutie (bibliotheek en web). Ze gaan voor de algemene instellingen; toegepast bij de volgende start.</string>
+    <string name="width_profiles_inherited">Niets opgeslagen voor deze resolutie: de algemene instellingen gelden. Een wijziging hier slaat eigen instellingen op.</string>
+    <string name="width_profiles_not_set">niet ingesteld</string>
+    <string name="width_profiles_picture">Beeld</string>
+    <string name="width_profiles_picture_hint">Beeldfilters stel je in de speler in en sla je daar op onder ‘Afspeelvoorinstellingen’ voor deze resolutie.</string>
+    <string name="width_profiles_picture_inherited">Geen beeldinstellingen opgeslagen voor deze speler: de algemene beeldinstellingen gelden.</string>
+    <string name="width_profiles_reset">Instellingen van deze resolutie verwijderen</string>
+    <string name="width_profiles_saved">Opgeslagen</string>
+    <string name="width_profiles_scope">Geldt voor alle video\'s in de gekozen resolutie, behalve live-tv. De beeldbreedte telt: een breedbeeldfilm van 1920 × 800 is 1080p.</string>
+    <string name="width_profiles_section_player">Speler en uitvoer</string>
+    <string name="width_profiles_title">Video\'s · Instellingen per resolutie</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">Этот экран загрузится сам, как только сервер ответит.</string>
+    <string name="source_wake_body_attempt">Попытка %1$d из %2$d · осталось не более %3$d с. Этот экран загрузится сам, как только сервер ответит.</string>
+    <string name="source_wake_body_remaining">Осталось не более %1$d с. Этот экран загрузится сам, как только сервер ответит.</string>
+    <string name="source_wake_header">%1$s · пробуждение</string>
+    <string name="source_wake_header_remaining">%1$s · пробуждение (осталось %2$d с)</string>
+    <string name="source_wake_header_starting">%1$s · запуск</string>
+    <string name="source_wake_starting_body">Сервер проснулся. Этот экран скоро загрузится сам.</string>
+    <string name="source_wake_starting_title">%1$s запускается</string>
+    <string name="source_wake_title">Пробуждение %1$s</string>
+</resources>

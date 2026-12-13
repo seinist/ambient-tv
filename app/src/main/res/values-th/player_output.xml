@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="image_mpv_hdr_passthrough">เมื่อเป็น HDR ใช้การเพิ่มความคม deband และ scaler บางตัว</string>
+    <string name="player_output_hdr_direct">HDR ส่งตรงไปที่ทีวี ปิดฟิลเตอร์</string>
+    <string name="player_output_hdr_gpu_active">การประมวลผลภาพ HDR ทำงานอยู่ ตรวจโหมด HDR ของทีวี</string>
+    <string name="player_output_hdr_gpu_checking">ทีวียังไม่สลับเป็น HDR</string>
+    <string name="player_output_hdr_gpu_display_not_switched">ส่ง HDR ออกโดยไม่ประมวลผลภาพบน GPU</string>
+    <string name="player_output_hdr_gpu_display_switched">HDR ผ่าน GPU ทำงานอยู่</string>
+    <string name="player_output_hdr_gpu_display_waiting">ทีวียังไม่สลับเป็น HDR</string>
+    <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision ส่งตรงไปที่ทีวีเสมอ</string>
+    <string name="player_output_hdr_gpu_no_effects">หากไม่มีฟิลเตอร์ที่ตรงกัน HDR จะส่งตรงไปที่ทีวี</string>
+    <string name="player_output_hdr_gpu_not_confirmed">ส่ง HDR ออกโดยไม่ประมวลผลภาพบน GPU</string>
+    <string name="player_output_hdr_gpu_not_hdr10">วิดีโอนี้ไม่ใช่ HDR10 และเล่นตามปกติ</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">ส่ง HDR ออกโดยไม่ประมวลผลภาพบน GPU</string>
+    <string name="player_output_hdr_gpu_output_direct">เลือกเอาต์พุต HDR โดยตรงแล้ว</string>
+    <string name="player_output_hdr_gpu_overload">ส่ง HDR ออกโดยไม่ประมวลผลภาพบน GPU</string>
+    <string name="player_output_hdr_gpu_reduced">ในโหมดประหยัดพลังงาน HDR ส่งตรงไปที่ทีวี</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">ส่ง HDR ออกโดยไม่ประมวลผลภาพบน GPU</string>
+    <string name="player_output_hdr_gpu_swapchain">ส่ง HDR ออกโดยไม่ประมวลผลภาพบน GPU</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">ส่ง HDR ออกโดยไม่ประมวลผลภาพบน GPU</string>
+    <string name="player_output_restart">การสลับจะเริ่มวิดีโอใหม่ชั่วครู่</string>
+    <string name="player_output_restart_live">การสลับจะเริ่มช่องใหม่ชั่วครู่</string>
+    <string name="settings_mpv_fragment_fbos">ภาพกลางแบบบีบอัด</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPU Arm Mali: ภาพกลางของการประมวลผลภาพถูกเก็บแบบบีบอัดในหน่วยความจำ (AFBC) ช่วยประหยัดแบนด์วิดท์หน่วยความจำเมื่อออกผ่าน Vulkan การคำนวณที่จำเป็นยังทำแบบไม่บีบอัด มีผลกับวิดีโอถัดไป ลองทดสอบ: บางไดรเวอร์ไม่ได้ผล</string>
+    <string name="settings_mpv_hdr_gpu">HDR ผ่าน GPU</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">HDR จะประมวลผลบน GPU เมื่อเลือกฟิลเตอร์ เอาต์พุตตรงส่ง HDR โดยไม่มีฟิลเตอร์ภาพ</string>
+    <string name="settings_mpv_hdr_gpu_hint">ประมวลผล HDR บน GPU เพื่อให้ฟิลเตอร์ภาพยังทำงาน ปิด: เอาต์พุต HDR โดยตรง</string>
+    <string name="settings_mpv_zero_copy_locked">การส่งเฟรมโดยตรงล้มเหลวในการเล่นครั้งก่อน และถูกปิดชั่วคราวสำหรับวิดีโอที่ได้รับผลกระทบ</string>
+    <string name="settings_mpv_zero_copy_reset">ล้างการล็อก</string>
+    <string name="settings_mpv_zero_copy_reset_done">จะลองส่งเฟรมโดยตรงอีกครั้งในการเล่นครั้งถัดไป</string>
+</resources>

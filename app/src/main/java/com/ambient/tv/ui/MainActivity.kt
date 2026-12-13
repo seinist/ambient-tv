@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import com.ambient.tv.R
 import androidx.compose.runtime.DisposableEffect
+import com.ambient.tv.ui.common.viewTransitionCaptureRoot
 import androidx.compose.runtime.rememberUpdatedState
 
 import com.ambient.tv.util.runBestEffort
@@ -2060,6 +2061,9 @@ private fun AmbientTvApp(
     val startDestination = if (appPreferences.isConfigured && startupState.shouldChooseAtStartup)
         Destinations.SERVER_SELECT else rootRoute
     val currentBackStackEntry = navController.currentBackStackEntryAsState().value
+    // View transitions: the outgoing page is captured the moment navigation starts, before the
+    // new destination is composed (the listener runs synchronously inside navigate/pop).
+    val viewTransitionSnapshots = com.ambient.tv.ui.common.rememberViewTransitionSnapshots()
     val currentRoute = currentBackStackEntry?.destination?.route ?: startDestination
     // A reopened background player returns to the browse page currently underneath it;
     // never reconstruct the original playback launch destination.
@@ -3020,8 +3024,23 @@ private fun AmbientTvApp(
         onOpenLocal = { route -> guardedSettingsExit {
             requestLocalPlayback(route) { requested -> navController.navigate(requested) { launchSingleTop = true } }
         } }) {
+    // Only a navigation that can crossfade is captured: never into or out of a player or other
+    // fullscreen route, nor over a visible video plane (it is not part of the window's drawing).
+    val transitionFromRoute = androidx.compose.runtime.rememberUpdatedState(currentRoute)
+    val transitionOverVideo = androidx.compose.runtime.rememberUpdatedState(showVisibleBackgroundVideo)
+    DisposableEffect(navController, viewTransitionSnapshots) {
+        val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, destination, _ ->
+            viewTransitionSnapshots.captureOutgoing(
+                wanted = !transitionOverVideo.value &&
+                    transitionFromRoute.value !in NO_VIEW_TRANSITION_ROUTES &&
+                    destination.route !in NO_VIEW_TRANSITION_ROUTES,
+            )
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().viewTransitionCaptureRoot(viewTransitionSnapshots)) {
             if (!pipPresentation && !persistentVideoHost) {
                 AppBackground(Modifier.fillMaxSize())
             }
@@ -3258,6 +3277,7 @@ private fun AmbientTvApp(
                     reducedEffects = com.ambient.tv.ui.performance.LocalPerformanceProfile.current.reducedEffects,
                     backgroundVideoVisible = showVisibleBackgroundVideo,
                     lowEndDevice = com.ambient.tv.ui.performance.LocalPerformanceProfile.current.lowEndDevice,
+                    snapshots = viewTransitionSnapshots,
                     skipTransition = { from, to -> handheld && radioSectionTransitionIsInstant(from, to) },
                 ) {
                 NavHost(

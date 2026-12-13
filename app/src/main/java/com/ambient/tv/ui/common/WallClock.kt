@@ -122,17 +122,22 @@ fun rememberTimeFormatter(
     }
 }
 
-/** Null for [ClockSettings.DATE_OFF]. German keeps its "d. MMM" order, other languages lead with the month. */
+/** Null for [ClockSettings.DATE_OFF]. German keeps "d. MMM", English leads with the month, others follow the platform. */
 @Composable
 fun rememberDateFormatter(style: String): DateTimeFormatter? {
     val locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
     return remember(locale, style) {
         val german = locale.language == "de"
+        // German and English keep their fixed patterns; other languages get the platform's
+        // order and separators for the same fields.
         val pattern = when (style) {
             ClockSettings.DATE_OFF -> null
-            ClockSettings.DATE_LONG -> if (german) "EEEE, d. MMMM" else "EEEE, MMMM d"
-            ClockSettings.DATE_NUMERIC -> if (german) "dd.MM." else "MM/dd"
-            else -> if (german) "EEE, d. MMM" else "EEE, MMM d"
+            ClockSettings.DATE_LONG -> com.ambient.tv.util.localizedDatePattern(locale, "EEEEMMMMd",
+                if (german) "EEEE, d. MMMM" else "EEEE, MMMM d")
+            ClockSettings.DATE_NUMERIC -> com.ambient.tv.util.localizedDatePattern(locale, "MMdd",
+                if (german) "dd.MM." else "MM/dd")
+            else -> com.ambient.tv.util.localizedDatePattern(locale, "EEEMMMd",
+                if (german) "EEE, d. MMM" else "EEE, MMM d")
         }
         pattern?.let { DateTimeFormatter.ofPattern(it, locale) }
     }

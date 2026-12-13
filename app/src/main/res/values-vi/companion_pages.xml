@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_advanced">Nâng cao</string>
+    <string name="companion_connect">Kết nối</string>
+    <string name="companion_detail_connection">Kết nối</string>
+    <string name="companion_detail_connection_hint">VPN, cổng và Wake-on-LAN cho TV này. Chỉ cần khi không tìm thấy tự động hoặc cần đánh thức.</string>
+    <string name="companion_details">Chi tiết</string>
+    <string name="companion_empty_body">Ghép nối điện thoại này với TV một lần. Sau đó bạn có thể điều khiển, gửi nội dung và chuyển cài đặt.</string>
+    <string name="companion_empty_title">Chưa ghép nối TV nào</string>
+    <string name="companion_overview_connected">Đã kết nối với %1$s</string>
+    <string name="companion_overview_disconnected">Chưa kết nối</string>
+    <string name="companion_overview_paired_count">TV đã ghép nối: %1$d</string>
+    <string name="companion_pair_tv">Ghép nối TV</string>
+    <string name="companion_pairing_cant_scan">Không quét được? Nhập mã</string>
+    <string name="companion_pairing_compare_title">So sánh mã</string>
+    <string name="companion_pairing_done">Xong</string>
+    <string name="companion_pairing_done_body">Giờ bạn có thể điều khiển TV, gửi nội dung và chuyển cài đặt.</string>
+    <string name="companion_pairing_done_title">Đã ghép nối với %1$s</string>
+    <string name="companion_pairing_failed">Ghép nối thất bại. Tạo mã mới trên TV và thử lại.</string>
+    <string name="companion_pairing_found">Đã tìm thấy: %1$s</string>
+    <string name="companion_pairing_more">Thêm tùy chọn</string>
+    <string name="companion_pairing_next_scan">Tiếp theo: quét mã QR</string>
+    <string name="companion_pairing_no_tv_found">Chưa tìm thấy TV. “Ghép nối điện thoại” đã mở trên TV chưa và hai thiết bị có cùng Wi-Fi không?</string>
+    <string name="companion_pairing_prepare_body">Mở Ambient TV trên TV: Cài đặt › Hệ thống › Ghép nối điện thoại › “Ghép nối điện thoại”. TV sẽ hiện mã QR và một mã. Hai thiết bị phải cùng Wi-Fi.</string>
+    <string name="companion_pairing_prepare_title">Bắt đầu ghép nối trên TV</string>
+    <string name="companion_pairing_scan_title">Quét mã QR trên TV</string>
+    <string name="companion_pairing_step">Bước %1$d/3</string>
+    <string name="companion_pairing_title">Ghép nối TV</string>
+    <string name="companion_pairing_wait_tv">Đang chờ xác nhận trên TV …</string>
+    <string name="companion_qr_expires">Hiệu lực %1$s</string>
+    <string name="companion_qr_renew">Tạo mã mới</string>
+    <string name="companion_tv_controlled">%1$s đang điều khiển TV này</string>
+    <string name="companion_tv_no_phones">Chưa ghép nối điện thoại nào.</string>
+    <string name="companion_tv_paired_phones">Điện thoại đã ghép nối</string>
+    <string name="companion_tv_status_off">Đang tắt nhận – điện thoại không thể kết nối. “Ghép nối điện thoại” sẽ bật lại.</string>
+    <string name="companion_tv_status_on">Đang nhận · Điện thoại đã ghép nối: %1$d</string>
+</resources>

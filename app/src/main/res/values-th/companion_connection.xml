@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_connection_address">ที่อยู่ IPv4 ของทีวีในเครือข่ายระยะไกล</string>
+    <string name="companion_connection_broadcast">ที่อยู่ IPv4 แบบบรอดแคสต์ (ว่าง: อัตโนมัติ)</string>
+    <string name="companion_connection_detected_mac">โหลดที่อยู่ MAC ที่บันทึกไว้อีกครั้ง</string>
+    <string name="companion_connection_failed">การตั้งค่าหรือทดสอบการเชื่อมต่อล้มเหลวสำหรับ %1$s</string>
+    <string name="companion_connection_invalid">ตรวจสอบที่อยู่ IPv4 ส่วนตัว ที่อยู่ MAC และพอร์ต</string>
+    <string name="companion_connection_mac">ที่อยู่ MAC (อัตโนมัติเมื่อมี)</string>
+    <string name="companion_connection_port">พอร์ตทีวี (ว่าง: %1$d)</string>
+    <string name="companion_connection_save">บันทึกการเชื่อมต่อ</string>
+    <string name="companion_connection_saved">บันทึกการตั้งค่าการเชื่อมต่อสำหรับ %1$s แล้ว</string>
+    <string name="companion_connection_settings">การตั้งค่าการเชื่อมต่อทีวี</string>
+    <string name="companion_connection_test">บันทึกและทดสอบการเชื่อมต่อ</string>
+    <string name="companion_connection_test_wake">บันทึกและทดสอบการปลุก</string>
+    <string name="companion_connection_vpn">กำลังเชื่อมต่อผ่าน WireGuard…</string>
+    <string name="companion_connection_vpn_hint">เชื่อมต่อโทรศัพท์นี้กับทีวีในเครือข่ายระยะไกล ทีวีไม่ต้องมี VPN ของตัวเอง จับคู่ในเครือข่ายเดียวกันก่อน</string>
+    <string name="companion_connection_vpn_permission">อนุญาตการเชื่อมต่อ VPN</string>
+    <string name="companion_connection_vpn_toggle">ใช้ WireGuard ในตัว</string>
+    <string name="companion_connection_wake_hint">เฉพาะเมื่อขอเชื่อมต่ออย่างชัดเจน ต้องให้อุปกรณ์และเครือข่ายรองรับ และต้องอนุญาตบรอดแคสต์แบบเราต์เพื่อปลุกผ่าน VPN</string>
+    <string name="companion_connection_wake_port">พอร์ต UDP ของ WOL</string>
+    <string name="companion_connection_wake_toggle">ปลุกด้วย Wake-on-LAN เมื่อจำเป็น</string>
+    <string name="companion_connection_waking">กำลังปลุกทีวีและรอตัวรับ…</string>
+    <string name="companion_launch_permission">เปิดแอปอัตโนมัติไม่ได้ เปิดตัวรับและสิทธิ์แสดงทับแอปอื่นในการตั้งค่าทีวี</string>
+    <string name="companion_launch_timeout">แอปทีวีพร้อมไม่ทัน ตรวจสอบการเปิดอัตโนมัติในการตั้งค่าทีวี</string>
+    <string name="companion_receiver_background">อนุญาตให้อุปกรณ์ที่จับคู่เปิดแอปทีวีนี้</string>
+    <string name="companion_receiver_hint">ให้ตัวรับพร้อมใช้งานในพื้นหลังและหลังรีสตาร์ททีวี การเปิดแอปต้องมีสิทธิ์แสดงทับแอปอื่น</string>
+    <string name="companion_receiver_ready">พร้อมรับคำขอเล่นจากอุปกรณ์ที่จับคู่</string>
+    <string name="companion_wake_failed">ส่งแพ็กเก็ตปลุกไปยัง %1$s ไม่ได้</string>
+    <string name="companion_wake_sent">ส่งสัญญาณปลุกไปยัง %1$s แล้ว</string>
+</resources>

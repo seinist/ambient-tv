@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">ستُحمَّل هذه الشاشة تلقائيًا فور استجابة الخادم.</string>
+    <string name="source_wake_body_attempt">المحاولة %1$d من %2$d · يتبقى %3$d ث كحد أقصى. ستُحمَّل هذه الشاشة تلقائيًا فور استجابة الخادم.</string>
+    <string name="source_wake_body_remaining">يتبقى %1$d ث كحد أقصى. ستُحمَّل هذه الشاشة تلقائيًا فور استجابة الخادم.</string>
+    <string name="source_wake_header">%1$s · جارٍ الإيقاظ</string>
+    <string name="source_wake_header_remaining">%1$s · جارٍ الإيقاظ (يتبقى %2$d ث)</string>
+    <string name="source_wake_header_starting">%1$s · جارٍ البدء</string>
+    <string name="source_wake_starting_body">الخادم مستيقظ. ستُحمَّل هذه الشاشة تلقائيًا بعد لحظة.</string>
+    <string name="source_wake_starting_title">%1$s قيد البدء</string>
+    <string name="source_wake_title">جارٍ إيقاظ %1$s</string>
+</resources>

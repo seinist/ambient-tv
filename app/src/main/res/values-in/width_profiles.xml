@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">Otomatis sedang berjalan langsung, karena tidak ada yang memerlukan GPU di sini: tanpa upscaler, filter, SVP, atau penghalusan. Pilih OpenGL atau Vulkan untuk menggunakannya.</string>
+    <string name="mpv_direct_no_gpu">Output langsung: tanpa upscaler, filter, SVP, atau penghalusan. Pilih OpenGL atau Vulkan untuk menggunakannya.</string>
+    <string name="mpv_direct_no_gpu_width">Output langsung berasal dari setelan tersimpan untuk semua video %1$s: tanpa upscaler, filter, SVP, atau penghalusan. Pilih OpenGL atau Vulkan dan simpan di sana, atau hapus setelannya.</string>
+    <string name="width_profiles_active">Resolusi ini punya setelan tersimpan sendiri; setelan ini diutamakan daripada setelan umum.</string>
+    <string name="width_profiles_audio_inherits">Menggunakan setelan audio umum sampai Anda mengubah sesuatu di sini.</string>
+    <string name="width_profiles_hint">Default sendiri untuk semua video dengan satu resolusi (pustaka dan web). Diutamakan daripada setelan umum; diterapkan saat mulai berikutnya.</string>
+    <string name="width_profiles_inherited">Tidak ada yang tersimpan untuk resolusi ini: setelan umum berlaku. Perubahan di sini menyimpan setelannya sendiri.</string>
+    <string name="width_profiles_not_set">belum diatur</string>
+    <string name="width_profiles_picture">Gambar</string>
+    <string name="width_profiles_picture_hint">Filter gambar diatur di pemutar dan disimpan di sana pada \"Preset pemutaran\" untuk resolusi ini.</string>
+    <string name="width_profiles_picture_inherited">Tidak ada setelan gambar tersimpan untuk pemutar ini: setelan gambar umum berlaku.</string>
+    <string name="width_profiles_reset">Hapus setelan resolusi ini</string>
+    <string name="width_profiles_saved">Tersimpan</string>
+    <string name="width_profiles_scope">Berlaku untuk semua video dengan resolusi terpilih, kecuali TV langsung. Lebar gambar yang dihitung: film layar lebar 1920 × 800 termasuk 1080p.</string>
+    <string name="width_profiles_section_player">Pemutar dan output</string>
+    <string name="width_profiles_title">Video · Setelan per resolusi</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_av">화면 및 소리</string>
+    <string name="settings_area_network">네트워크 및 기기</string>
+    <string name="settings_page_design_hint">테마, 색상, 크기, 인터페이스 HDR 및 홈 배경</string>
+    <string name="settings_page_design_title">디자인 및 배경</string>
+    <string name="settings_page_language_clock_hint">인터페이스 및 메타데이터 언어, 시계, 네트워크 아이콘</string>
+    <string name="settings_page_language_clock_title">언어 및 시계</string>
+    <string name="settings_page_photos_visualizer_hint">슬라이드쇼, 사진 정보 및 오디오 시각화</string>
+    <string name="settings_page_photos_visualizer_title">사진 및 시각화</string>
+    <string name="settings_page_player_display_hint">플레이어, 성능, 주사율 및 디스플레이 모드</string>
+    <string name="settings_page_player_display_title">플레이어 및 디스플레이</string>
+    <string name="settings_page_seek_next_hint">탐색 간격, 이어보기, 오프닝, 엔딩 크레딧 및 다음 에피소드</string>
+    <string name="settings_page_seek_next_title">탐색, 이어보기 및 다음 에피소드</string>
+</resources>

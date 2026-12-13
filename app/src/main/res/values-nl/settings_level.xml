@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">Getoonde instellingen</string>
+    <string name="settings_level_simple">Eenvoudig</string>
+    <string name="settings_level_advanced">Geavanceerd</string>
+    <string name="settings_level_expert">Expert</string>
+    <string name="settings_add_group_games_files">Games en bestanden</string>
+    <string name="settings_add_group_media_servers">Mediaservers</string>
+    <string name="settings_add_group_streaming">Streaming en radio</string>
+    <string name="settings_add_group_tv">Tv</string>
+    <string name="settings_level_more_rows">Meer instellingen bij ‘%1$s’</string>
+    <string name="setup_step_choose">Kies een systeem</string>
+    <string name="setup_step_done">Klaar</string>
+    <string name="setup_step_sign_in">Aanmelden</string>
+</resources>

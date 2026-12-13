@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">Отображаемые настройки</string>
+    <string name="settings_level_simple">Простые</string>
+    <string name="settings_level_advanced">Расширенные</string>
+    <string name="settings_level_expert">Экспертные</string>
+    <string name="settings_add_group_games_files">Игры и файлы</string>
+    <string name="settings_add_group_media_servers">Медиасерверы</string>
+    <string name="settings_add_group_streaming">Стриминг и радио</string>
+    <string name="settings_add_group_tv">ТВ</string>
+    <string name="settings_level_more_rows">Больше настроек в «%1$s»</string>
+    <string name="setup_step_choose">Выберите систему</string>
+    <string name="setup_step_done">Готово</string>
+    <string name="setup_step_sign_in">Вход</string>
+</resources>

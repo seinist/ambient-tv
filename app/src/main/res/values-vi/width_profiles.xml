@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">Tự động hiện đang chạy trực tiếp vì không có gì ở đây cần GPU: không bộ phóng to, bộ lọc, SVP hay làm mượt. Chọn OpenGL hoặc Vulkan để dùng chúng.</string>
+    <string name="mpv_direct_no_gpu">Xuất trực tiếp: không bộ phóng to, bộ lọc, SVP hay làm mượt. Chọn OpenGL hoặc Vulkan để dùng chúng.</string>
+    <string name="mpv_direct_no_gpu_width">Xuất trực tiếp đến từ cài đặt đã lưu cho mọi video %1$s: không bộ phóng to, bộ lọc, SVP hay làm mượt. Chọn OpenGL hoặc Vulkan ở đó rồi lưu, hoặc xóa cài đặt.</string>
+    <string name="width_profiles_active">Độ phân giải này có cài đặt đã lưu riêng; chúng được ưu tiên hơn cài đặt chung.</string>
+    <string name="width_profiles_audio_inherits">Dùng cài đặt âm thanh chung cho đến khi bạn thay đổi gì đó ở đây.</string>
+    <string name="width_profiles_hint">Mặc định riêng cho mọi video của một độ phân giải (thư viện và web). Được ưu tiên hơn cài đặt chung; áp dụng ở lần bắt đầu tiếp theo.</string>
+    <string name="width_profiles_inherited">Chưa lưu gì cho độ phân giải này: áp dụng cài đặt chung. Thay đổi ở đây sẽ lưu cài đặt riêng.</string>
+    <string name="width_profiles_not_set">chưa đặt</string>
+    <string name="width_profiles_picture">Hình ảnh</string>
+    <string name="width_profiles_picture_hint">Bộ lọc hình ảnh được đặt trong trình phát và lưu ở đó trong “Cài đặt đã lưu” cho độ phân giải này.</string>
+    <string name="width_profiles_picture_inherited">Chưa lưu cài đặt hình ảnh cho trình phát này: áp dụng cài đặt hình ảnh chung.</string>
+    <string name="width_profiles_reset">Xóa cài đặt của độ phân giải này</string>
+    <string name="width_profiles_saved">Đã lưu</string>
+    <string name="width_profiles_scope">Áp dụng cho mọi video ở độ phân giải đã chọn, trừ TV trực tiếp. Tính theo chiều rộng hình: phim màn ảnh rộng 1920 × 800 là 1080p.</string>
+    <string name="width_profiles_section_player">Trình phát và đầu ra</string>
+    <string name="width_profiles_title">Video · Cài đặt theo độ phân giải</string>
+</resources>

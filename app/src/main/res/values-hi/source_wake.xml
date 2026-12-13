@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">सर्वर के जवाब देते ही यह दृश्य अपने-आप लोड हो जाएगा।</string>
+    <string name="source_wake_body_attempt">प्रयास %2$d में से %1$d · अधिकतम %3$d s बाकी। सर्वर के जवाब देते ही यह दृश्य अपने-आप लोड हो जाएगा।</string>
+    <string name="source_wake_body_remaining">अधिकतम %1$d s बाकी। सर्वर के जवाब देते ही यह दृश्य अपने-आप लोड हो जाएगा।</string>
+    <string name="source_wake_header">%1$s · जगाया जा रहा है</string>
+    <string name="source_wake_header_remaining">%1$s · जगाया जा रहा है (%2$d s बाकी)</string>
+    <string name="source_wake_header_starting">%1$s · शुरू हो रहा है</string>
+    <string name="source_wake_starting_body">सर्वर जाग गया है। यह दृश्य कुछ ही पल में अपने-आप लोड होगा।</string>
+    <string name="source_wake_starting_title">%1$s शुरू हो रहा है</string>
+    <string name="source_wake_title">%1$s को जगाया जा रहा है</string>
+</resources>

@@ -32,7 +32,9 @@ internal fun GameTouchOptions(systemId: String? = null, gameKey: String? = null,
         SettingsHint(stringResource(R.string.game_touch_customization_hint))
         val original = "auto" to stringResource(R.string.game_touch_system_layout)
         val generic = "retropad" to stringResource(R.string.game_touch_full_retropad)
-        val systemOptions = listOf(original) + systemId?.let(::gameTouchVariants).orEmpty() + generic
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val systemOptions = listOf(original) + systemId?.let(::gameTouchVariants).orEmpty()
+            .map { (id, title) -> id to com.ambient.tv.ui.settings.localizedConsoleTitle(context, title) } + generic
         val inherited = "" to stringResource(R.string.game_touch_profile_inherit)
         val global = listOf(original, generic)
         @Composable
