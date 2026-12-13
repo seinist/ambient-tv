@@ -130,6 +130,8 @@ fun rememberMpvPlaybackController(
     val startSize = remember(metadata?.route, url) { MpvStartSize() }
     val profileSize = startSize.resolve(mpvSourceSize(metadata?.sourceWidth, metadata?.sourceHeight))
     val profileMetadata = metadata?.let { mpvProfileMetadata(it, profileSize) }
+    // Panel, profile actions and Settings read the width profile through this lock (same size as here).
+    if (metadata != null && profileSize != null) BackgroundPlaybackSession.lockProfileSize(metadata.route, profileSize)
     val resolution = remember(metadata?.route, profileSize) { com.ambient.tv.ui.player.ResolutionVideoProfileStore.load(context, profileMetadata) }
     val settings = BackgroundPlaybackSession.videoSettings(metadata,
         com.ambient.tv.ui.player.PlayerVideoSettings.from(preferences).copy(mpvOutput = videoOutputMode)

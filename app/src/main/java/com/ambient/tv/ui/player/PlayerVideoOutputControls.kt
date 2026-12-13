@@ -118,6 +118,15 @@ internal fun PlayerVideoOutputControls(backend: String) {
             },
         )
     }
+    if (mpv && output == "direct") {
+        // Direct output has no GPU stage: say why upscalers, filters, SVP and smoothing are missing,
+        // and where the choice comes from when a saved width profile sets it.
+        val fromWidth = resolution?.mpvOutput == "direct" && title?.mpvOutput == null &&
+            BackgroundPlaybackSession.videoSettingsOverride(metadata)?.mpvOutput == null
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, if (fromWidth) stringResource(R.string.mpv_direct_no_gpu_width,
+            com.ambient.tv.data.local.VideoResolutionClass.label(ResolutionVideoProfileStore.matchedKey(context, metadata).orEmpty()))
+            else stringResource(R.string.mpv_direct_no_gpu))
+    }
     if (mpv && output != "direct") {
         // Live A/B: re-applying the image options re-sends target-trc and re-tags the surface.
         SettingsHint(stringResource(R.string.settings_playback_scope_defaults))

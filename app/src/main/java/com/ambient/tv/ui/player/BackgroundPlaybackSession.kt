@@ -173,6 +173,8 @@ interface PlaybackHandle {
     val usesRendererScaling: Boolean get() = false
     /** Keep the display target rate when the renderer is generating intermediate frames. */
     val usesFrameInterpolation: Boolean get() = false
+    /** Display rate the renderer wants per content frame (2: twice the source rate); 1 for none. */
+    val displayRateMultiplier: Float get() = 1f
     /** Optional analysis that holds playback before it starts (HDR10+ two-pass); null: none. */
     fun preparation(): PlaybackPreparation? = null
     /** Ends a running [preparation] and continues with normal playback. False when none runs. */
@@ -219,6 +221,23 @@ internal fun rendererHandoffPlayIntent(
  * Screens borrow engines and own only their listeners/surfaces.
  */
 object BackgroundPlaybackSession {
+    /**
+     * Source size a running MPV picked its width profile with (route, size). YouTube updates
+     * [PlaybackMetadata.sourceWidth] with the adaptive stream's current size; the player keeps its
+     * start size, so the panel and Settings must read the same profile instead of the current one.
+     */
+    @Volatile private var profileSizeLock: Pair<String, Pair<Int, Int>>? = null
+
+    internal fun lockProfileSize(route: String, size: Pair<Int, Int>) {
+        if (profileSizeLock != route to size) profileSizeLock = route to size
+    }
+
+    /** [metadata] with the size its running player chose its width profile with, if one is recorded. */
+    internal fun profileMetadata(metadata: PlaybackMetadata): PlaybackMetadata {
+        val (route, size) = profileSizeLock ?: return metadata
+        if (route != metadata.route || (metadata.sourceWidth == size.first && metadata.sourceHeight == size.second)) return metadata
+        return metadata.copy(sourceWidth = size.first, sourceHeight = size.second)
+    }
     data class Snapshot(
         val metadata: PlaybackMetadata? = null,
         val backend: String = "",
