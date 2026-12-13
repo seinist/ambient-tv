@@ -29,7 +29,7 @@ class MpvVideoSyncTest {
         assertFalse(com.ambient.tv.data.local.MpvImageOptions().normalized().smoothing)
         assertEquals("oversample", com.ambient.tv.data.local.MpvImageOptions().normalized().smoothingFilter)
         assertEquals("mitchell", com.ambient.tv.data.local.MpvImageOptions(smoothingFilter = "mitchell").normalized().smoothingFilter)
-        assertEquals("oversample", com.ambient.tv.data.local.MpvImageOptions(smoothingFilter = "sphinx").normalized().smoothingFilter)
+        assertEquals("oversample", com.ambient.tv.data.local.MpvImageOptions(smoothingFilter = "gaussian").normalized().smoothingFilter)
         // The smoothing needs display-resample timing even without "sync to display" and with SVP in the chain.
         assertEquals("display-resample", mpvVideoSync(syncToDisplay = false, gpuOutput = true, encodedAudio = false, svpActive = true, blend = true))
         assertEquals("audio", mpvVideoSync(syncToDisplay = false, gpuOutput = true, encodedAudio = true, svpActive = false, blend = true))
@@ -83,10 +83,31 @@ class MpvSmoothingTargetTest {
     @org.junit.Test fun thresholdAndNormalization() {
         org.junit.Assert.assertEquals("0.01", mpvSmoothingThreshold(on))
         org.junit.Assert.assertEquals("-1", mpvSmoothingThreshold(on.copy(smoothingAlways = true)))
-        val odd = on.copy(smoothingFilter = "sphinx", smoothingTarget = "triple").normalized()
+        val odd = on.copy(smoothingFilter = "gaussian", smoothingTarget = "triple").normalized()
         org.junit.Assert.assertEquals("oversample", odd.smoothingFilter)
         org.junit.Assert.assertEquals("display", odd.smoothingTarget)
         org.junit.Assert.assertEquals("catmull_rom", on.copy(smoothingFilter = "catmull_rom").normalized().smoothingFilter)
+        org.junit.Assert.assertEquals("sphinx", on.copy(smoothingFilter = "sphinx").normalized().smoothingFilter)
+    }
+
+    @org.junit.Test fun vulkanDecoderPoolMakesRoomForSmoothing() {
+        // mpv's automatic value with interpolation on: radius 1 -> 10, radius 2 -> 14.
+        org.junit.Assert.assertEquals(10, mpvSmoothingExtraFrames("vulkan,mediacodec-copy", true, on))
+        org.junit.Assert.assertEquals(14, mpvSmoothingExtraFrames("vulkan", true, on.copy(smoothingFilter = "mitchell")))
+        org.junit.Assert.assertEquals(14, mpvSmoothingExtraFrames("vulkan", true, on.copy(smoothingFilter = "sphinx")))
+        // MediaCodec keeps no pool; OpenGL and smoothing off keep mpv's automatic value.
+        org.junit.Assert.assertNull(mpvSmoothingExtraFrames("mediacodec,mediacodec-copy", true, on))
+        org.junit.Assert.assertNull(mpvSmoothingExtraFrames("vulkan-copy,mediacodec-copy", true, on))
+        org.junit.Assert.assertNull(mpvSmoothingExtraFrames("vulkan", false, on))
+        org.junit.Assert.assertNull(mpvSmoothingExtraFrames("vulkan", true, on.copy(smoothing = false)))
+    }
+
+    @org.junit.Test fun sphinxRunsNarrowedOthersKeepTheirBlur() {
+        org.junit.Assert.assertEquals("0.65", mpvSmoothingBlur("sphinx"))
+        // 0 = the filter's own default: switching away from Sphinx must not keep it narrowed.
+        listOf("oversample", "linear", "mitchell", "catmull_rom").forEach {
+            org.junit.Assert.assertEquals("0", mpvSmoothingBlur(it))
+        }
     }
 
     @org.junit.Test fun smoothingNeedsTheGpuOutput() {

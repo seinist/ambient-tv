@@ -29,5 +29,8 @@ class SvpExperimentalTest {
         // Warm-up is a variant of the seamless start, not an entry of its own.
         assertFalse(SvpExperimentalFeatures(seamlessWarm = true).any)
         assertTrue(SvpExperimentalFeatures(hdrTwoPass = true).any)
+        assertTrue(SvpExperimentalFeatures(frameModeResident = true).any)
+        assertEquals(1, svpExperimentalActiveCount(SvpOptions(frameModeResident = true), SvpExperimentalFeatures(frameModeResident = true)))
+        assertEquals(0, svpExperimentalActiveCount(SvpOptions(frameModeResident = true), SvpExperimentalFeatures()))
     }
 }

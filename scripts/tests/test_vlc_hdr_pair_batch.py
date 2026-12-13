@@ -45,7 +45,7 @@ static int picture_AttachAncillary(picture_t *p,struct vlc_ancillary *a){if(fail
 SCHEDULE_STUB = r'''
 #undef malloc
 #undef free
-typedef struct {struct {bool (*enabled)(void);} api;picture_t *previous,*older,*lookahead;uint64_t previous_id,older_id,lookahead_id,tick;vlc_tick_t origin;double source,target;AmbientSvpQuality quality;struct ambient_svp_scene_config *scene;} SvpHdrSchedule;
+typedef struct {struct {bool (*enabled)(void);} api;picture_t *previous,*older,*lookahead;uint64_t previous_id,older_id,lookahead_id,tick;vlc_tick_t origin;double source,target;int frame_mode;AmbientSvpQuality quality;struct ambient_svp_scene_config *scene;} SvpHdrSchedule;
 typedef struct {SvpHdrSchedule *p_sys;} filter_t;
 static uint64_t ids=1;
 static bool enabled(void){return true;}
@@ -120,9 +120,11 @@ class VlcHdrPairBatchTest(unittest.TestCase):
         schedule = (ROOT / 'native/ambientsvp/adapters/svp_vlc_hdr_schedule.h').read_text()
         batch = pair[pair.index('struct ambient_svp_pair_batch;'):pair.rindex('#endif')]
         filter_code = schedule[schedule.index('static picture_t *svp_hdr_filter('):schedule.index('static const struct vlc_filter_operations')]
+        # The scheduler snaps phases with the shared frame-mode helper (mode 0 here: unchanged).
+        frame_mode = (ROOT / 'native/ambientsvp/include/svp_frame_mode.h').read_text()
         with tempfile.TemporaryDirectory() as directory:
             p = pathlib.Path(directory)
-            (p / 'test.c').write_text(STUB+batch+SCHEDULE_STUB+filter_code+CASES)
+            (p / 'test.c').write_text(STUB+frame_mode+batch+SCHEDULE_STUB+filter_code+CASES)
             subprocess.run(['cc','-std=c11','-O2','-Wall','-Wextra','-Werror','-fsanitize=undefined','-fno-sanitize-recover=all',str(p/'test.c'),'-lm','-o',str(p/'test')],check=True)
             subprocess.run([str(p/'test')],check=True,timeout=10)
 

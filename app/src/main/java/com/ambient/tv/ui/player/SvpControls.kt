@@ -233,6 +233,10 @@ internal fun SvpMainPage(
     gpuMotionAvailable: Boolean = false,
     /** VLC: "SVP priority" concerns its CPU extras, for as long as SVP is switched on. */
     vlcPriority: Boolean = false,
+    /** The native filter knows [SvpOptions.frameMode] / [SvpOptions.sceneBlend] on the copying route. */
+    frameModeAvailable: Boolean = false,
+    /** It can also time the GPU-resident route ([SvpOptions.frameModeResident], experimental). */
+    frameModeResidentAvailable: Boolean = false,
     onOpenAdvanced: () -> Unit,
     /** Show the experimental level ([SvpExperimentalRows]) instead of the main page. */
     experimentalPage: Boolean = false,
@@ -246,6 +250,7 @@ internal fun SvpMainPage(
         hdrTwoPass = options.normalized().withFrameTransport(frameTransport, autoResident).hardwareResident,
         seamless = seamlessAvailable, seamlessWarm = seamlessWarmAvailable,
         gpuMotion = gpuMotionAvailable, parallel = parallelAvailable, codecVectors = codecVectorsAvailable,
+        frameModeResident = frameModeAvailable && frameModeResidentAvailable,
     )
     if (experimentalPage) {
         val o = options.normalized()
@@ -319,6 +324,9 @@ internal fun SvpMainPage(
             1 to stringResource(R.string.svp_sensitive), 2 to stringResource(R.string.svp_normal),
             3 to stringResource(R.string.svp_relaxed),
         )) { change(mode, o.copy(scene = it)) }
+        if (frameModeAvailable) SvpFrameModeRows(mode, o, change, resident,
+            residentTiming = frameModeResidentAvailable && o.frameModeResident,
+            residentSwitch = frameModeResidentAvailable)
         PlayerPanelEntry(
             icon = Icons.Filled.Tune,
             title = stringResource(R.string.svp_advanced_title),
@@ -343,6 +351,35 @@ internal fun SvpMainPage(
     }
 }
 
+/**
+ * Picture timing ("Zwischenbilder") and scene-cut handling. Only shown where the route that runs
+ * applies them: the copying route; the GPU-resident route says why they are missing.
+ */
+@Composable
+private fun SvpFrameModeRows(mode: String, o: SvpOptions, change: (String, SvpOptions) -> Unit, resident: Boolean,
+    /** The experimental switch lets the GPU-resident route take the picture timing (not the scene cuts). */
+    residentTiming: Boolean = false,
+    /** The experimental switch exists for this player: the hint names it. */
+    residentSwitch: Boolean = false) {
+    if (resident && !residentTiming) {
+        ImageHint(stringResource(if (residentSwitch) R.string.svp_frame_mode_resident_switch_off_hint
+            else R.string.svp_frame_mode_resident_hint))
+        return
+    }
+    SvpChoice(R.string.svp_frame_mode, o.frameMode, listOf(
+        0 to stringResource(R.string.svp_frame_mode_uniform),
+        1 to stringResource(R.string.svp_frame_mode_1m),
+        2 to stringResource(R.string.svp_frame_mode_2m),
+    ), stringResource(if (o.frameMode == 0) R.string.svp_frame_mode_uniform_hint else R.string.svp_frame_mode_fewer_hint)) {
+        change(mode, o.copy(frameMode = it))
+    }
+    if (resident) return
+    ImageChoice(R.string.svp_scene_cut, if (o.sceneBlend) "blend" else "repeat", listOf(
+        "repeat" to stringResource(R.string.svp_scene_cut_repeat),
+        "blend" to stringResource(R.string.svp_scene_cut_blend),
+    )) { change(mode, o.copy(sceneBlend = it == "blend")) }
+}
+
 /** Which experimental SVP engine options the active player offers. */
 internal data class SvpExperimentalFeatures(
     /** HDR in two passes: only with hardware-resident frames. */
@@ -352,8 +389,10 @@ internal data class SvpExperimentalFeatures(
     val gpuMotion: Boolean = false,
     val parallel: Boolean = false,
     val codecVectors: Boolean = false,
+    /** Picture timing ([SvpOptions.frameMode]) also on the GPU-resident route. */
+    val frameModeResident: Boolean = false,
 ) {
-    val any: Boolean get() = hdrTwoPass || seamless || gpuMotion || parallel || codecVectors
+    val any: Boolean get() = hdrTwoPass || seamless || gpuMotion || parallel || codecVectors || frameModeResident
 }
 
 /** How many offered experimental options are switched on (summary of the entry row). */
@@ -365,6 +404,7 @@ internal fun svpExperimentalActiveCount(options: SvpOptions, available: SvpExper
         available.gpuMotion && o.gpuMotion,
         available.parallel && o.parallel,
         available.codecVectors && o.codecVectors,
+        available.frameModeResident && o.frameModeResident,
     ).count { it }
 }
 
@@ -409,6 +449,14 @@ private fun SvpExperimentalRows(mode: String, o: SvpOptions, change: (String, Sv
             else -> R.string.svp_parallel_off_hint
         })) {
             change(mode, o.copy(parallel = it == "on"))
+        }
+    }
+    if (available.frameModeResident) {
+        ImageChoice(R.string.svp_frame_mode_resident, if (o.frameModeResident) "on" else "off", listOf(
+            "off" to stringResource(R.string.player_off),
+            "on" to stringResource(R.string.player_on),
+        ), stringResource(R.string.svp_frame_mode_resident_switch_hint)) {
+            change(mode, o.copy(frameModeResident = it == "on"))
         }
     }
     if (available.codecVectors) {

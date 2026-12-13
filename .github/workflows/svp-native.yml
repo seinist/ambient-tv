@@ -561,6 +561,9 @@ jobs:
             cc -std=c11 -O2 -Wall -Wextra -Werror -I native/ambientsvp/include "native/ambientsvp/tests/$test.c" -o "/tmp/$test"
             "/tmp/$test"
           done
+          # SVP frame modes for the resident routes against Open-SVPFlow's own phase table.
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I native/ambientsvp/include native/ambientsvp/tests/svp_frame_mode_test.c -lm -o /tmp/svp_frame_mode_test
+          /tmp/svp_frame_mode_test
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           src=native/ambientsvp/tests/svp_loader_test.c

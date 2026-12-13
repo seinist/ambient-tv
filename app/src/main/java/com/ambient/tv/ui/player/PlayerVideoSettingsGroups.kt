@@ -435,6 +435,10 @@ private fun MpvVideoGroups(
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             gpuMotionAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_GPU_MOTION in
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
+            frameModeAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_FRAME_MODE in
+                com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
+            frameModeResidentAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_FRAME_MODE_RESIDENT in
+                com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             onOpenAdvanced = onOpenSvpAdvanced,
             experimentalPage = section == "svp_experimental", onOpenExperimental = onOpenSvpExperimental)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
@@ -605,6 +609,8 @@ private fun VlcVideoGroups(
             // The app's own VLC build carries the filter with these engine modes (an older filter
             // ignores them). Priority there concerns VLC's CPU extras.
             priorityAvailable = true, parallelAvailable = true, gpuMotionAvailable = true, vlcPriority = true,
+            // The app's own VLC filter knows frames/sceneblend; an older one ignores them.
+            frameModeAvailable = true, frameModeResidentAvailable = true,
             onOpenAdvanced = onOpenSvpAdvanced,
             experimentalPage = section == "svp_experimental", onOpenExperimental = onOpenSvpExperimental)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
@@ -641,6 +647,7 @@ private fun MpvSmoothingRow(controller: MpvPlaybackController) {
         add("off" to stringResource(R.string.player_off))
         add("oversample" to stringResource(R.string.mpv_smoothing_oversample))
         // Expert filters stay listed while chosen, so a saved value is never shown as something else.
+        if (expert || key == "sphinx") add("sphinx" to stringResource(R.string.mpv_smoothing_sphinx))
         if (expert || key == "linear") add("linear" to stringResource(R.string.mpv_smoothing_linear))
         add("mitchell" to stringResource(R.string.mpv_smoothing_mitchell))
         if (expert || key == "catmull_rom") add("catmull_rom" to stringResource(R.string.mpv_smoothing_catmull_rom))
@@ -649,6 +656,7 @@ private fun MpvSmoothingRow(controller: MpvPlaybackController) {
         "off" -> R.string.mpv_smoothing_off_hint
         "mitchell" -> R.string.mpv_smoothing_mitchell_hint
         "linear" -> R.string.mpv_smoothing_linear_hint
+        "sphinx" -> R.string.mpv_smoothing_sphinx_hint
         "catmull_rom" -> R.string.mpv_smoothing_catmull_rom_hint
         else -> R.string.mpv_smoothing_on_hint
     })) {

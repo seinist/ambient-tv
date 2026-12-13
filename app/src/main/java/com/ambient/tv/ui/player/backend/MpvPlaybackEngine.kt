@@ -788,6 +788,11 @@ internal class MpvPlaybackEngine(
                 })
             }
             setOption("hwdec", acceleration.hwdec)
+            // Smoothing starts later: room for its mixing window in the Vulkan decoder's pool.
+            mpvSmoothingExtraFrames(acceleration.hwdec, acceleration.vo == "gpu-next", initialImageOptions)?.let {
+                setOption("hwdec-extra-frames", it.toString())
+                Timber.i("MPV hwdec-extra-frames=%d for picture smoothing on the Vulkan decoder", it)
+            }
             if (mpvFragmentFbos(videoImagePreferences(context).mpvFragmentFbos,
                     VideoAccelerationRuntime.capabilities.value.device.device)) {
                 setOption("libplacebo-opts", MPV_FRAGMENT_FBOS_OPTION)
@@ -1006,6 +1011,7 @@ internal class MpvPlaybackEngine(
     private fun setMpvBlend(on: Boolean) {
         mpvBlendApplied = on
         if (on) trySetProperty("tscale", imageOptions.normalized().smoothingFilter)
+        if (on) trySetProperty("tscale-blur", mpvSmoothingBlur(imageOptions.normalized().smoothingFilter))
         if (on) trySetProperty("interpolation-threshold", mpvSmoothingThreshold(imageOptions.normalized()))
         trySetProperty("interpolation", if (on) "yes" else "no")
         currentVideoSync().let { if (getPropertyString("video-sync") != it) trySetProperty("video-sync", it) }
@@ -1959,6 +1965,7 @@ internal class MpvPlaybackEngine(
         property("dither-depth", o.ditherDepth, "auto")
         // mpv's own smoothing stays as its watch last decided (see ensureMpvBlendWatch).
         if (mpvBlendApplied) property("tscale", imageOptions.normalized().smoothingFilter)
+        if (mpvBlendApplied) property("tscale-blur", mpvSmoothingBlur(imageOptions.normalized().smoothingFilter))
         if (mpvBlendApplied) property("interpolation-threshold", mpvSmoothingThreshold(imageOptions.normalized()))
         property("interpolation", if (mpvBlendApplied) "yes" else "no")
         property("video-sync", currentVideoSync())
@@ -2871,7 +2878,10 @@ internal class MpvPlaybackEngine(
                 hardwareResident = resident, seamless = svpSeamless(tuning),
                 parallel = tuning.parallel && MpvNativeFeatures.SVP_PARALLEL in MpvNativeFeatures.current,
                 gpuMotion = tuning.gpuMotion && MpvNativeFeatures.SVP_GPU_MOTION in MpvNativeFeatures.current,
-                codecVectors = codecVectorDecode && tuning.codecVectors)?.let { hdrSceneFilter(it) }
+                codecVectors = codecVectorDecode && tuning.codecVectors,
+                frameModeSupported = MpvNativeFeatures.SVP_FRAME_MODE in MpvNativeFeatures.current,
+                frameModeResidentSupported = MpvNativeFeatures.SVP_FRAME_MODE_RESIDENT in MpvNativeFeatures.current)
+                ?.let { hdrSceneFilter(it) }
         }
         return null
     }

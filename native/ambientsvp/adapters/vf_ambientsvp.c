@@ -19,6 +19,7 @@
 #include "video/mp_image_pool.h"
 #include "video/img_format.h"
 #include "ambientsvp_loader.h"
+#include "svp_frame_mode.h"
 #include "svp_retry.h"
 #include "svp_planes.h"
 #if HAVE_VULKAN && LIBAVUTIL_VERSION_MAJOR == 61
@@ -30,7 +31,7 @@
 #define SVP_MPV_RESIDENT 0
 #endif
 
-struct opts { double fps, source; int preset, backend, threads, artifacts, scene, algo, block, overlap, pel, search, hwresident; int hdr_pass, seamless, parallel, codecmv, gpumotion; char *hdr_plan,*hdr_cache,*hdr_key; };
+struct opts { double fps, source; int preset, backend, threads, artifacts, scene, algo, block, overlap, pel, search, hwresident; int hdr_pass, seamless, parallel, codecmv, gpumotion, frames, sceneblend; char *hdr_plan,*hdr_cache,*hdr_key; };
 struct priv {
     struct opts *opts; SvpApi api; AmbientSvp *engine;
     /* seamless=2: the engine runs on its own thread behind this pipeline (then engine is NULL). */
@@ -99,6 +100,11 @@ const int ambient_mpv_svp_parallel = 1;
 /* Marker: this filter understands gpumotion=1 (libambientmpv reports "mpv-svp-gpu-motion"). */
 __attribute__((visibility("default"))) extern const int ambient_mpv_svp_gpu_motion;
 const int ambient_mpv_svp_gpu_motion = 1;
+/* Marker: this filter understands frames=0..2 and sceneblend=1 on the copying (CPU) path
+ * (libambientmpv reports "mpv-svp-frame-mode" with an engine that knows them).
+ * 2: frames= also times the GPU-resident route ("mpv-svp-frame-mode-resident"). */
+__attribute__((visibility("default"))) extern const int ambient_mpv_svp_frame_mode;
+const int ambient_mpv_svp_frame_mode = SVP_MPV_RESIDENT ? 2 : 1;
 /* Marker: this filter understands codecmv=1 (libambientmpv reports "mpv-svp-codec-vectors"). */
 __attribute__((visibility("default"))) extern const int ambient_mpv_svp_codecmv;
 const int ambient_mpv_svp_codecmv = 1;
@@ -815,6 +821,8 @@ static void process(struct mp_filter *f) {
             if (p->vk) MP_INFO(f, "SVP native Vulkan resident path %dx%d %.6f -> %.6f\n",
                                img->w, img->h, p->opts->source, p->opts->fps);
         }
+        // Frame mode on the resident route: only sent with the experimental switch on.
+        if (p->vk) p->vk->frame_mode = svp_frame_mode_effective(p->opts->frames, p->opts->source, p->opts->fps);
         if (p->vk && svp_vk_feed_admitted(p->vk,img,resident_mode)) {
             p->passthrough = PASS_NONE;
             mp_filter_internal_mark_progress(f); return;
@@ -869,7 +877,9 @@ static void process(struct mp_filter *f) {
     if (!p->engine) {
         AVRational src = av_d2q(p->opts->source, 1001000), dst = av_d2q(p->opts->fps, 1001000);
         AmbientSvpConfig cfg = {AMBIENTSVP_ABI, img->w, img->h, src.num, src.den, dst.num, dst.den,
-            p->opts->preset, p->opts->backend, p->opts->threads, p->opts->artifacts, p->opts->scene, p->opts->algo, p->opts->block, p->opts->overlap, p->opts->pel, p->opts->search};
+            p->opts->preset, p->opts->backend, p->opts->threads, p->opts->artifacts,
+            svp_scene_field(&p->api, p->opts->scene, p->opts->frames, p->opts->sceneblend),
+            p->opts->algo, p->opts->block, p->opts->overlap, p->opts->pel, p->opts->search};
         p->width = img->w; p->height = img->h; p->bytes = (size_t)img->w * img->h * 3 / 2;
         int prepared = prepare_cpu(p, &cfg, img);
         if (prepared == 0) {
@@ -1040,6 +1050,8 @@ static const m_option_t options[] = {
     {"parallel", OPT_INT(parallel), M_RANGE(0, 1)},
     {"gpumotion", OPT_INT(gpumotion), M_RANGE(0, 1)},
     {"codecmv", OPT_INT(codecmv), M_RANGE(0, 1)},
+    {"frames", OPT_INT(frames), M_RANGE(0, 2)},
+    {"sceneblend", OPT_INT(sceneblend), M_RANGE(0, 1)},
     {"hdr-plan", OPT_STRING(hdr_plan)}, {"hdr-cache", OPT_STRING(hdr_cache)}, {"hdr-key", OPT_STRING(hdr_key)},
     {0}
 };

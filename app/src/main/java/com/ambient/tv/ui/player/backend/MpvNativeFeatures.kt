@@ -35,6 +35,10 @@ internal object MpvNativeFeatures {
     const val SVP_CODEC_VECTORS = "mpv-svp-codec-vectors"
     /** vf_ambientsvp accepts `gpumotion=1`: the motion search runs on the GPU instead of the CPU. */
     const val SVP_GPU_MOTION = "mpv-svp-gpu-motion"
+    /** vf_ambientsvp accepts `frames=0..2` / `sceneblend=1` and the engine knows them (copying path). */
+    const val SVP_FRAME_MODE = "mpv-svp-frame-mode"
+    /** vf_ambientsvp also times the GPU-resident route with `frames=` (experimental switch). */
+    const val SVP_FRAME_MODE_RESIDENT = "mpv-svp-frame-mode-resident"
     const val DOVI_RESIDENT = "mpv-dovi-resident"
     const val DOVI_FEL_RESIDENT = "mpv-dovi-fel-resident"
     const val DOVI_AV1_RESIDENT = "mpv-dovi-av1-resident"

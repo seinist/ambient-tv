@@ -34,6 +34,7 @@ int ambient_svp_stats(const AmbientSvp *s,AmbientSvpStats *stats) {
 void ambient_svp_bypass(AmbientSvp *s,uint32_t reason) { (void)s; (void)reason; }
 int ambient_svp_enabled(void) { return 1; }
 #ifdef DIRECT_APIS
+uint32_t ambient_svp_scene_modes(void) { return 1; }
 int ambient_svp_push_fill(AmbientSvp *s,int64_t pts,void *context,AmbientSvpFill fill) {
     uint8_t data[8]; if (fill(context,data,sizeof(data))) return -1;
     return ambient_svp_push(s,data,sizeof(data),pts);
@@ -81,6 +82,9 @@ int main(int argc,char **argv) {
     int64_t pts=0;
     if (!strcmp(argv[1],"direct")) {
         assert(api.push_fill && api.ready && api.receive_visit);
+        /* Frame mode / scene blend bits only with an engine that knows them. */
+        assert(svp_scene_field(&api,2,2,1)==(2u|2u<<AMBIENTSVP_SCENE_FRAME_MODE_SHIFT|AMBIENTSVP_SCENE_BLEND));
+        assert(svp_scene_field(&api,1,0,0)==1u);
         assert(api.push_ahardwarebuffer && api.receive_ahardwarebuffer);
         int release=99;
         assert(api.push_ahardwarebuffer(s,NULL,0,0,-1,0)==-4);
@@ -90,6 +94,7 @@ int main(int argc,char **argv) {
         assert(api.receive_visit(s,data,visit,&pts,0)==1);
     } else {
         assert(!api.push_fill && !api.ready && !api.receive_visit);
+        assert(svp_scene_field(&api,2,2,1)==2u);
         assert(!api.push_ahardwarebuffer && !api.receive_ahardwarebuffer);
         assert(api.push(s,&value,1,0)==0);
         assert(api.receive(s,data,sizeof(data),&pts,0)==1);
