@@ -493,7 +493,7 @@
     <string name="saved_profiles_edit">Edit</string>
     <string name="saved_profiles_remembered_here">Changes of %1$d titles/series are remembered here</string>
     <string name="saved_profiles_stop_remembering">Stop remembering here</string>
-    <string name="saved_profiles_resolution">Width</string>
+    <string name="saved_profiles_resolution">Resolution</string>
     <string name="saved_profiles_tvheadend">Tvheadend</string>
     <string name="saved_profiles_collections">Collections</string>
     <string name="saved_profiles_series">Series</string>

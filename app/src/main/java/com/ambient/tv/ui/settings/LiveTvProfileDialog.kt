@@ -98,7 +98,7 @@ internal fun WidthProfileDialog(
             (VideoResolutionClass.keys + profiles.keys.filter { it != "all" }
                 .map { it.removePrefix("live:") }).distinct().map { it to VideoResolutionClass.label(it) }, description = stringResource(if (saved == null) R.string.live_profiles_inherited else R.string.live_profiles_active),) { resolution = it }
         ImageChoice(R.string.live_profiles_section, section, listOf(
-            "video" to stringResource(R.string.player_video), "picture" to stringResource(R.string.width_profiles_picture),
+            "video" to stringResource(R.string.width_profiles_section_player), "picture" to stringResource(R.string.width_profiles_picture),
             "audio" to stringResource(R.string.player_audio),
         )) { section = it }
         SettingsSectionHeader(stringResource(R.string.settings_playback_section_renderer))

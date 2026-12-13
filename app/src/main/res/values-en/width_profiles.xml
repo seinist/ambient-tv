@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="width_profiles_title">Videos · Audio and video by width</string>
-    <string name="width_profiles_hint">Saved defaults for library and web videos of one source width. They take precedence over the general defaults; applied on the next start.</string>
-    <string name="width_profiles_scope">Applies to all videos with the selected source width, except Live TV.</string>
-    <string name="width_profiles_inherited">No profile for this width: the general defaults apply. A change here creates one.</string>
-    <string name="width_profiles_active">A profile is saved for this width and takes precedence over the general defaults.</string>
+    <string name="width_profiles_title">Videos · Settings by resolution</string>
+    <string name="width_profiles_hint">Own defaults for all videos of one resolution (library and web). They take precedence over the general settings; applied on the next start.</string>
+    <string name="width_profiles_scope">Applies to all videos in the selected resolution, except live TV. The picture width counts: a widescreen film at 1920 × 800 is 1080p.</string>
+    <string name="width_profiles_inherited">Nothing saved for this resolution: the general settings apply. A change here saves its own.</string>
+    <string name="width_profiles_active">This resolution has its own saved settings; they take precedence over the general ones.</string>
     <string name="width_profiles_picture">Picture</string>
     <string name="width_profiles_audio_inherits">Uses the general audio settings until you change something here.</string>
-    <string name="width_profiles_reset">Delete profile for this width</string>
+    <string name="width_profiles_reset">Delete settings of this resolution</string>
     <string name="width_profiles_picture_inherited">No picture settings saved for this player: the general picture settings apply.</string>
-    <string name="width_profiles_picture_hint">Picture filters are set in the player and saved there for this width.</string>
+    <string name="width_profiles_picture_hint">Picture filters are set in the player and saved there under "Saved settings" for this resolution.</string>
     <string name="width_profiles_not_set">not set</string>
     <string name="width_profiles_saved">Saved</string>
     <string name="mpv_direct_no_gpu">Direct output: no upscalers, filters, SVP or smoothing. Choose OpenGL or Vulkan for them.</string>
-    <string name="mpv_direct_no_gpu_width">Direct output from the profile for width %1$s: no upscalers, filters, SVP or smoothing. Choose OpenGL or Vulkan and save, or delete the profile.</string>
+    <string name="mpv_direct_no_gpu_width">Direct output comes from the saved settings for all %1$s videos: no upscalers, filters, SVP or smoothing. Choose OpenGL or Vulkan and save there, or delete the settings.</string>
+    <string name="width_profiles_section_player">Player and output</string>
 </resources>

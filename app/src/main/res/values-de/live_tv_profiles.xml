@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="live_profiles_title">Live-TV · Audio und Video nach Breite</string>
-    <string name="live_profiles_hint">Eigene Vorgaben für Live-Sender nach Quellbreite; gilt ab dem nächsten Senderstart.</string>
-    <string name="live_profiles_resolution">Quellbreite · beliebige Höhe</string>
+    <string name="live_profiles_title">Live-TV · Einstellungen nach Auflösung</string>
+    <string name="live_profiles_hint">Eigene Vorgaben für Live-Sender je Auflösung; gilt ab dem nächsten Senderstart.</string>
+    <string name="live_profiles_resolution">Auflösung</string>
     <string name="live_profiles_section">Einstellungen</string>
     <string name="live_profiles_edit_renderer">Renderer-Einstellungen bearbeiten</string>
-    <string name="live_profiles_inherited">Kein eigenes Live-TV-Preset: allgemeines Preset dieser Breite, sonst globale Vorgaben.</string>
-    <string name="live_profiles_active">Für diese Breite ist ein eigenes Live-TV-Preset gespeichert.</string>
-    <string name="live_profiles_reset">Für diese Breite allgemeines Preset verwenden</string>
+    <string name="live_profiles_inherited">Nichts Eigenes für Live-TV in dieser Auflösung: Es gelten die Einstellungen für Videos dieser Auflösung, sonst die allgemeinen.</string>
+    <string name="live_profiles_active">Für Live-TV in dieser Auflösung sind eigene Einstellungen gespeichert.</string>
+    <string name="live_profiles_reset">Eigene Live-TV-Einstellungen dieser Auflösung löschen</string>
 </resources>

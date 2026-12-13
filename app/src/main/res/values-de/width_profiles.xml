@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="width_profiles_title">Videos · Audio und Video nach Breite</string>
-    <string name="width_profiles_hint">Gespeicherte Vorgaben für Bibliotheks- und Web-Videos einer Quellbreite. Sie haben Vorrang vor den allgemeinen Vorgaben; gilt ab dem nächsten Start.</string>
-    <string name="width_profiles_scope">Gilt für alle Videos mit der ausgewählten Quellbreite, außer Live-TV.</string>
-    <string name="width_profiles_inherited">Kein Profil für diese Breite: Es gelten die allgemeinen Vorgaben. Eine Änderung hier legt eines an.</string>
-    <string name="width_profiles_active">Für diese Breite ist ein Profil gespeichert; es hat Vorrang vor den allgemeinen Vorgaben.</string>
+    <string name="width_profiles_title">Videos · Einstellungen nach Auflösung</string>
+    <string name="width_profiles_hint">Eigene Vorgaben für alle Videos einer Auflösung (Bibliothek und Web). Sie haben Vorrang vor den allgemeinen Einstellungen; gilt ab dem nächsten Start.</string>
+    <string name="width_profiles_scope">Gilt für alle Videos in der ausgewählten Auflösung, außer Live-TV. Maßgeblich ist die Bildbreite: Ein Breitbildfilm mit 1920 × 800 zählt als 1080p.</string>
+    <string name="width_profiles_inherited">Für diese Auflösung ist nichts gespeichert: Es gelten die allgemeinen Einstellungen. Eine Änderung hier legt eigene an.</string>
+    <string name="width_profiles_active">Für diese Auflösung sind eigene Einstellungen gespeichert; sie haben Vorrang vor den allgemeinen.</string>
     <string name="width_profiles_picture">Bild</string>
     <string name="width_profiles_audio_inherits">Nutzt die allgemeinen Toneinstellungen, bis du hier etwas änderst.</string>
-    <string name="width_profiles_reset">Profil für diese Breite löschen</string>
+    <string name="width_profiles_reset">Einstellungen dieser Auflösung löschen</string>
     <string name="width_profiles_picture_inherited">Für diesen Player sind keine Bildeinstellungen gespeichert: Es gelten die allgemeinen.</string>
-    <string name="width_profiles_picture_hint">Bildfilter werden im Player eingestellt und dort für diese Breite gespeichert.</string>
+    <string name="width_profiles_picture_hint">Bildfilter werden im Player eingestellt und dort unter „Gespeicherte Einstellungen“ für diese Auflösung gespeichert.</string>
     <string name="width_profiles_not_set">nicht gesetzt</string>
     <string name="width_profiles_saved">Gespeichert</string>
     <string name="mpv_direct_no_gpu">Ausgabe Direkt: keine Upscaler, Filter, SVP oder Glättung. Dafür OpenGL oder Vulkan wählen.</string>
-    <string name="mpv_direct_no_gpu_width">Ausgabe Direkt aus dem Profil für Breite %1$s: keine Upscaler, Filter, SVP oder Glättung. OpenGL oder Vulkan wählen und speichern oder das Profil löschen.</string>
+    <string name="mpv_direct_no_gpu_width">Ausgabe Direkt kommt aus den gespeicherten Einstellungen für alle %1$s-Videos: keine Upscaler, Filter, SVP oder Glättung. OpenGL oder Vulkan wählen und dort speichern oder die Einstellungen löschen.</string>
+    <string name="width_profiles_section_player">Player und Ausgabe</string>
 </resources>

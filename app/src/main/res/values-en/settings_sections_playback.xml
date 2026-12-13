@@ -7,7 +7,7 @@
     <string name="settings_playback_scope_defaults">Global defaults</string>
     <string name="settings_playback_scope_current">Current playback</string>
     <string name="settings_playback_scope_remember">Remember changes for: %1$s</string>
-    <string name="settings_playback_scope_live_width">Applies to Live TV at the selected source width.</string>
+    <string name="settings_playback_scope_live_width">Applies to live TV in the selected resolution.</string>
     <string name="settings_playback_section_controls">Controls</string>
     <string name="settings_playback_section_streaming">Streaming &amp; buffering</string>
     <string name="settings_playback_section_renderer">Renderer &amp; output</string>

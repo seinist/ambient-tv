@@ -77,7 +77,7 @@ internal fun savedProfileEntries(
             ),
             savedAt = 0L,
         )
-    }.sortedBy { it.label.substringBefore(' ').toIntOrNull() ?: Int.MAX_VALUE }
+    }.sortedBy { VideoResolutionClass.normalizeKey(it.key.removePrefix("live:"))?.removePrefix("width:")?.toIntOrNull() ?: Int.MAX_VALUE }
     val titleEntries = titles.map { (key, value) ->
         val channel = key.startsWith("live-channel:")
         settingsEntry(if (channel) SavedProfileCategory.TVHEADEND else SavedProfileCategory.TITLE, SavedProfileStore.TITLE,
@@ -204,7 +204,7 @@ private fun entryTitle(entry: SavedProfileEntry): String = when {
     entry.store == SavedProfileStore.GLOBAL -> stringResource(R.string.saved_profiles_default_title)
     entry.store == SavedProfileStore.RESOLUTION && entry.category == SavedProfileCategory.TVHEADEND ->
         stringResource(R.string.saved_profiles_live_width, entry.label)
-    entry.store == SavedProfileStore.RESOLUTION -> entry.label
+    entry.store == SavedProfileStore.RESOLUTION -> stringResource(R.string.playback_profile_section_width, entry.label)
     entry.category == SavedProfileCategory.TVHEADEND -> if (entry.label == entry.key.substringAfterLast(':'))
         stringResource(R.string.saved_profiles_channel, entry.label) else entry.label
     else -> listOfNotNull(entry.source?.replaceFirstChar { it.uppercase() }, entry.label).joinToString(" · ")

@@ -490,7 +490,7 @@
     <string name="saved_profiles_edit">Bearbeiten</string>
     <string name="saved_profiles_remembered_here">Änderungen von %1$d Titeln/Serien werden hier gemerkt</string>
     <string name="saved_profiles_stop_remembering">Nicht mehr hier merken</string>
-    <string name="saved_profiles_resolution">Breite</string>
+    <string name="saved_profiles_resolution">Auflösung</string>
     <string name="saved_profiles_tvheadend">Tvheadend</string>
     <string name="saved_profiles_collections">Sammlungen</string>
     <string name="saved_profiles_series">Serien</string>
