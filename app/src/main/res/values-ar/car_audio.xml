@@ -22,4 +22,6 @@
     <string name="car_audio_telegram">Telegram</string>
     <string name="car_audio_telegram_audio">الصوت</string>
     <string name="car_audio_telegram_channels">القنوات</string>
+    <string name="car_audio_files">SMB / NAS / الملفات</string>
+    <string name="car_audio_groups">المجموعات</string>
 </resources>

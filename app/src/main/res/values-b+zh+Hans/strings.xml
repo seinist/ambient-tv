@@ -2394,4 +2394,11 @@
     <string name="renderer_render_resolution_video">视频分辨率</string>
     <string name="settings_area_controls">游戏与控制</string>
     <string name="settings_area_overview">概览</string>
+    <string name="radio_station_unavailable">此电台已不可用。</string>
+    <string name="input_artwork_sideways">横握</string>
+    <string name="input_artwork_keypad">数字键盘</string>
+    <string name="input_artwork_direct_keypad">直接数字键盘</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="other">%1$s · %2$d 键</item>
+    </plurals>
 </resources>

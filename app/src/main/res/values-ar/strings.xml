@@ -2399,4 +2399,16 @@
     <string name="player_backend_media3">Media3</string>
     <string name="player_backend_mpv">MPV</string>
     <string name="player_backend_mpv_unavailable">MPV غير متاح على هذا الجهاز. يستخدم التشغيل Media3.</string>
+    <string name="radio_station_unavailable">هذه المحطة لم تعد متاحة.</string>
+    <string name="input_artwork_sideways">أفقيًا</string>
+    <string name="input_artwork_keypad">لوحة المفاتيح</string>
+    <string name="input_artwork_direct_keypad">لوحة المفاتيح المباشرة</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="zero">%1$s · %2$d زر</item>
+        <item quantity="one">%1$s · زر واحد (%2$d)</item>
+        <item quantity="two">%1$s · زران (%2$d)</item>
+        <item quantity="few">%1$s · %2$d أزرار</item>
+        <item quantity="many">%1$s · %2$d زرًا</item>
+        <item quantity="other">%1$s · %2$d زر</item>
+    </plurals>
 </resources>

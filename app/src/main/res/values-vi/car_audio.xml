@@ -22,4 +22,6 @@
     <string name="car_audio_telegram">Telegram</string>
     <string name="car_audio_telegram_audio">Âm thanh</string>
     <string name="car_audio_telegram_channels">Kênh</string>
+    <string name="car_audio_files">SMB / NAS / tệp</string>
+    <string name="car_audio_groups">Nhóm</string>
 </resources>

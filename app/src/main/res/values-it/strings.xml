@@ -2395,4 +2395,12 @@
     <string name="renderer_render_resolution_video">Risoluzione del video</string>
     <string name="settings_area_controls">Giochi e comandi</string>
     <string name="settings_area_overview">Panoramica</string>
+    <string name="radio_station_unavailable">Questa stazione non è più disponibile.</string>
+    <string name="input_artwork_sideways">in orizzontale</string>
+    <string name="input_artwork_keypad">Tastierino</string>
+    <string name="input_artwork_direct_keypad">Tastierino diretto</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="one">%1$s · %2$d tasto</item>
+        <item quantity="other">%1$s · %2$d tasti</item>
+    </plurals>
 </resources>

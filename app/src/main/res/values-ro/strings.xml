@@ -2396,4 +2396,13 @@
     <string name="youtube_unsubscribed">Dezabonat</string>
     <string name="youtube_video_unavailable">Videoclip indisponibil</string>
     <string name="youtube_video_unplayable">Acest videoclip nu poate fi redat acum.</string>
+    <string name="radio_station_unavailable">Acest post nu mai este disponibil.</string>
+    <string name="input_artwork_sideways">orizontal</string>
+    <string name="input_artwork_keypad">Tastatură numerică</string>
+    <string name="input_artwork_direct_keypad">Tastatură numerică directă</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="one">%1$s · %2$d buton</item>
+        <item quantity="few">%1$s · %2$d butoane</item>
+        <item quantity="other">%1$s · %2$d de butoane</item>
+    </plurals>
 </resources>

@@ -2397,4 +2397,14 @@
     <string name="renderer_render_resolution_video">Разрешение видео</string>
     <string name="settings_area_controls">Игры и управление</string>
     <string name="settings_area_overview">Обзор</string>
+    <string name="radio_station_unavailable">Эта станция больше недоступна.</string>
+    <string name="input_artwork_sideways">горизонтально</string>
+    <string name="input_artwork_keypad">Клавиатура</string>
+    <string name="input_artwork_direct_keypad">Прямая клавиатура</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="one">%1$s · %2$d кнопка</item>
+        <item quantity="few">%1$s · %2$d кнопки</item>
+        <item quantity="many">%1$s · %2$d кнопок</item>
+        <item quantity="other">%1$s · %2$d кнопки</item>
+    </plurals>
 </resources>

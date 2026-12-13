@@ -2394,4 +2394,11 @@
     <string name="tvh_test_http">TVHeadend menjawab dengan HTTP %1$s. Periksa alamat dan jalur.</string>
     <string name="tvh_test_not_local">Alamat %1$s mengarah ke %2$s, yang berada di luar jaringan lokal sementara “Hanya jaringan lokal” aktif.</string>
     <string name="tvh_test_other">Pengujian gagal: %1$s</string>
+    <string name="radio_station_unavailable">Stasiun ini tidak lagi tersedia.</string>
+    <string name="input_artwork_sideways">menyamping</string>
+    <string name="input_artwork_keypad">Keypad</string>
+    <string name="input_artwork_direct_keypad">Keypad langsung</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="other">%1$s · %2$d tombol</item>
+    </plurals>
 </resources>

@@ -22,4 +22,6 @@
     <string name="car_audio_telegram">Telegram</string>
     <string name="car_audio_telegram_audio">Ήχος</string>
     <string name="car_audio_telegram_channels">Κανάλια</string>
+    <string name="car_audio_files">SMB / NAS / αρχεία</string>
+    <string name="car_audio_groups">Ομάδες</string>
 </resources>

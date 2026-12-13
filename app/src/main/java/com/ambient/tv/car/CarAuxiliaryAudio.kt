@@ -211,7 +211,7 @@ internal class CarAuxiliaryAudio @Inject constructor(
             CarAudioIds.STORAGE_ROOT -> slice(buildList {
                 if (dlnaStore.servers().isNotEmpty()) add(folder(CarAudioIds.DLNA_ROOT, "DLNA"))
                 if (preferences.filesEnabled && fileStore.fileBrowserSources().isNotEmpty()) {
-                    add(folder(CarAudioIds.FILES_ROOT, "SMB / NAS / Dateien"))
+                    add(folder(CarAudioIds.FILES_ROOT, context.getString(com.ambient.tv.R.string.car_audio_files)))
                     add(folder(CarAudioIds.FILE_FAVORITES, context.getString(com.ambient.tv.R.string.car_audio_favorites)))
                     add(folder(CarAudioIds.FILE_RECENT, context.getString(com.ambient.tv.R.string.car_audio_recent)))
                 }
@@ -237,8 +237,8 @@ internal class CarAuxiliaryAudio @Inject constructor(
                 CarAudioIds.liveSourceId(parent) != null -> {
                     val id = requireNotNull(CarAudioIds.liveSourceId(parent))
                     if (liveRepository(id) == null) CarAudioPage(emptyList()) else slice(listOf(
-                        folder(CarAudioIds.liveGroup(id, ""), "Alle Radios"),
-                        folder(CarAudioIds.liveGroups(id), "Gruppen"),
+                        folder(CarAudioIds.liveGroup(id, ""), context.getString(com.ambient.tv.R.string.car_audio_all)),
+                        folder(CarAudioIds.liveGroups(id), context.getString(com.ambient.tv.R.string.car_audio_groups)),
                     ))
                 }
                 CarAudioIds.liveGroupsId(parent) != null -> {

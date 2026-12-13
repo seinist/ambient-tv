@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.settings
 
+import android.content.Context
+import com.ambient.tv.R
 import com.ambient.tv.ui.gamepad.retro.RetroPadButton
 
 /**
@@ -80,18 +82,35 @@ internal val supportedConsoleArtworkIds: Set<String> = setOf(
  * A grouped system can expose multiple **visual** controller templates.
  * The emulator core, not this illustration, owns the actual Libretro controller mode/options.
  */
+/**
+ * Template names keep product names (Mega Drive, Classic Controller) but translate the
+ * descriptive parts: the button count and the Wii Remote / Atari keypad qualifiers.
+ */
+internal fun localizedConsoleTitle(context: Context, title: String): String {
+    CONSOLE_BUTTONS.matchEntire(title)?.let { match ->
+        val count = match.groupValues[2].toInt()
+        return context.resources.getQuantityString(R.plurals.input_artwork_buttons, count, match.groupValues[1], count)
+    }
+    return title
+        .replace("(sideways)", "(" + context.getString(R.string.input_artwork_sideways) + ")")
+        .replace("(Direct keypad)", "(" + context.getString(R.string.input_artwork_direct_keypad) + ")")
+        .replace("(Keypad)", "(" + context.getString(R.string.input_artwork_keypad) + ")")
+}
+
+private val CONSOLE_BUTTONS = Regex("(.+) · (\\d+) buttons")
+
 internal fun consoleArtworkVariants(systemId: String): List<Pair<String, String>> = when (systemId) {
     "megadrive" -> listOf(
-        "md6" to "Mega Drive · 6 Tasten",
-        "md3" to "Mega Drive · 3 Tasten",
-        "sms" to "Master System · 2 Tasten",
+        "md6" to "Mega Drive · 6 buttons",
+        "md3" to "Mega Drive · 3 buttons",
+        "sms" to "Master System · 2 buttons",
         "gg" to "Game Gear",
     )
     "sega32x" -> listOf(
-        "md6" to "Mega Drive · 6 Tasten",
-        "md3" to "Mega Drive · 3 Tasten",
+        "md6" to "Mega Drive · 6 buttons",
+        "md3" to "Mega Drive · 3 buttons",
     )
-    "pce" -> listOf("pce2" to "PC Engine · 2 Tasten", "pce6" to "PC Engine · 6 Tasten")
+    "pce" -> listOf("pce2" to "PC Engine · 2 buttons", "pce6" to "PC Engine · 6 buttons")
     "3do" -> listOf("pad" to "3DO Control Pad", "flightstick" to "3DO Flightstick")
     "doom" -> listOf("modern" to "Doom · Modern", "classic" to "Doom · Classic",
         "heretic-modern" to "Heretic · Modern", "heretic-classic" to "Heretic · Classic",
@@ -203,18 +222,18 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "gba" -> InputArtwork(title, InputArtworkShape.HANDHELD, direction() + retroPair()
             + shoulderPair() + startSelect())
         "megadrive", "sega32x" -> when (variant) {
-            "md3" -> InputArtwork("$title · 3 Tasten", InputArtworkShape.OVAL,
+            "md3" -> InputArtwork("$title · 3 buttons", InputArtworkShape.OVAL,
                 direction() + sixFace().filter { it.id in setOf("y", "b", "a") } +
                 listOf(key("start", "Start", .49f, .78f, RetroPadButton.START, true)))
             "sms" -> InputArtwork("Master System", InputArtworkShape.OVAL,
                 direction() + retroPair("1", "2") + startSelect())
             "gg" -> InputArtwork("Game Gear", InputArtworkShape.HANDHELD,
                 direction() + retroPair("1", "2") + startSelect())
-            else -> InputArtwork("$title · 6 Tasten", InputArtworkShape.OVAL,
+            else -> InputArtwork("$title · 6 buttons", InputArtworkShape.OVAL,
                 direction() + sixFace() +
                 listOf(key("start", "Start", .49f, .78f, RetroPadButton.START, true)))
         }
-        "pce" -> if (variant == "pce6") InputArtwork("$title · 6 Tasten", InputArtworkShape.OVAL,
+        "pce" -> if (variant == "pce6") InputArtwork("$title · 6 buttons", InputArtworkShape.OVAL,
             direction() + sixFace("III", "II", "I", "VI", "V", "IV") + startSelect())
         else InputArtwork(title, InputArtworkShape.OVAL,
             direction() + retroPair("II", "I") + startSelect())

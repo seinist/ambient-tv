@@ -22,4 +22,6 @@
     <string name="car_audio_telegram">Telegram</string>
     <string name="car_audio_telegram_audio">音訊</string>
     <string name="car_audio_telegram_channels">頻道</string>
+    <string name="car_audio_files">SMB / NAS / 檔案</string>
+    <string name="car_audio_groups">群組</string>
 </resources>

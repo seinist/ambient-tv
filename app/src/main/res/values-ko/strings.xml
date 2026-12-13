@@ -2394,4 +2394,11 @@
     <string name="youtube_unsubscribed">구독 취소됨</string>
     <string name="youtube_video_unavailable">동영상을 사용할 수 없음</string>
     <string name="youtube_video_unplayable">이 동영상은 지금 재생할 수 없습니다.</string>
+    <string name="radio_station_unavailable">이 방송국은 더 이상 사용할 수 없습니다.</string>
+    <string name="input_artwork_sideways">가로</string>
+    <string name="input_artwork_keypad">키패드</string>
+    <string name="input_artwork_direct_keypad">직접 키패드</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="other">%1$s · %2$d버튼</item>
+    </plurals>
 </resources>

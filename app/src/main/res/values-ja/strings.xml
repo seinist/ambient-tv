@@ -2394,4 +2394,11 @@
     <string name="youtube_unsubscribed">登録を解除しました</string>
     <string name="youtube_video_unavailable">動画を利用できません</string>
     <string name="youtube_video_unplayable">この動画は現在再生できません。</string>
+    <string name="radio_station_unavailable">この放送局は利用できなくなりました。</string>
+    <string name="input_artwork_sideways">横持ち</string>
+    <string name="input_artwork_keypad">キーパッド</string>
+    <string name="input_artwork_direct_keypad">ダイレクトキーパッド</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="other">%1$s · %2$dボタン</item>
+    </plurals>
 </resources>

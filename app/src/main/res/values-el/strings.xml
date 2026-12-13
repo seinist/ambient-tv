@@ -2395,4 +2395,12 @@
     <string name="youtube_unsubscribed">Η εγγραφή ακυρώθηκε</string>
     <string name="youtube_video_unavailable">Το βίντεο δεν είναι διαθέσιμο</string>
     <string name="youtube_video_unplayable">Αυτό το βίντεο δεν μπορεί να αναπαραχθεί αυτή τη στιγμή.</string>
+    <string name="radio_station_unavailable">Αυτός ο σταθμός δεν είναι πλέον διαθέσιμος.</string>
+    <string name="input_artwork_sideways">οριζόντια</string>
+    <string name="input_artwork_keypad">Πληκτρολόγιο</string>
+    <string name="input_artwork_direct_keypad">Άμεσο πληκτρολόγιο</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="one">%1$s · %2$d κουμπί</item>
+        <item quantity="other">%1$s · %2$d κουμπιά</item>
+    </plurals>
 </resources>

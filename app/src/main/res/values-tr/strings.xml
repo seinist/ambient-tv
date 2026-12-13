@@ -2395,4 +2395,12 @@
     <string name="renderer_render_resolution_video">Video çözünürlüğü</string>
     <string name="settings_area_controls">Oyunlar ve kontroller</string>
     <string name="settings_area_overview">Genel bakış</string>
+    <string name="radio_station_unavailable">Bu istasyon artık kullanılamıyor.</string>
+    <string name="input_artwork_sideways">yatay</string>
+    <string name="input_artwork_keypad">Tuş takımı</string>
+    <string name="input_artwork_direct_keypad">Doğrudan tuş takımı</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="one">%1$s · %2$d düğme</item>
+        <item quantity="other">%1$s · %2$d düğme</item>
+    </plurals>
 </resources>

@@ -2394,4 +2394,11 @@
     <string name="youtube_unsubscribed">已取消訂閱</string>
     <string name="youtube_video_unavailable">影片無法使用</string>
     <string name="youtube_video_unplayable">此影片目前無法播放。</string>
+    <string name="radio_station_unavailable">此電台已無法使用。</string>
+    <string name="input_artwork_sideways">橫握</string>
+    <string name="input_artwork_keypad">數字鍵盤</string>
+    <string name="input_artwork_direct_keypad">直接數字鍵盤</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="other">%1$s · %2$d 鍵</item>
+    </plurals>
 </resources>

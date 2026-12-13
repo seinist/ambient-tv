@@ -2395,4 +2395,12 @@
     <string name="youtube_unsubscribed">Subscrição cancelada</string>
     <string name="youtube_video_unavailable">Vídeo indisponível</string>
     <string name="youtube_video_unplayable">Este vídeo não pode ser reproduzido de momento.</string>
+    <string name="radio_station_unavailable">Esta estação já não está disponível.</string>
+    <string name="input_artwork_sideways">na horizontal</string>
+    <string name="input_artwork_keypad">Teclado numérico</string>
+    <string name="input_artwork_direct_keypad">Teclado numérico direto</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="one">%1$s · %2$d botão</item>
+        <item quantity="other">%1$s · %2$d botões</item>
+    </plurals>
 </resources>

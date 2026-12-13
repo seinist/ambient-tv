@@ -2395,4 +2395,12 @@
     <string name="youtube_unsubscribed">सदस्यता हटाई गई</string>
     <string name="youtube_video_unavailable">वीडियो उपलब्ध नहीं</string>
     <string name="youtube_video_unplayable">यह वीडियो अभी नहीं चल सकता।</string>
+    <string name="radio_station_unavailable">यह स्टेशन अब उपलब्ध नहीं है।</string>
+    <string name="input_artwork_sideways">आड़ा</string>
+    <string name="input_artwork_keypad">कीपैड</string>
+    <string name="input_artwork_direct_keypad">सीधा कीपैड</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="one">%1$s · %2$d बटन</item>
+        <item quantity="other">%1$s · %2$d बटन</item>
+    </plurals>
 </resources>

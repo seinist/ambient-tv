@@ -2397,4 +2397,14 @@
     <string name="renderer_render_resolution_video">Rozdzielczość wideo</string>
     <string name="settings_area_controls">Gry i sterowanie</string>
     <string name="settings_area_overview">Przegląd</string>
+    <string name="radio_station_unavailable">Ta stacja nie jest już dostępna.</string>
+    <string name="input_artwork_sideways">poziomo</string>
+    <string name="input_artwork_keypad">Klawiatura</string>
+    <string name="input_artwork_direct_keypad">Klawiatura bezpośrednia</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="one">%1$s · %2$d przycisk</item>
+        <item quantity="few">%1$s · %2$d przyciski</item>
+        <item quantity="many">%1$s · %2$d przycisków</item>
+        <item quantity="other">%1$s · %2$d przycisku</item>
+    </plurals>
 </resources>

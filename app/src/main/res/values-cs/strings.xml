@@ -2396,4 +2396,13 @@
     <string name="youtube_unsubscribed">Odběr zrušen</string>
     <string name="youtube_video_unavailable">Video nedostupné</string>
     <string name="youtube_video_unplayable">Toto video teď nelze přehrát.</string>
+    <string name="radio_station_unavailable">Tato stanice již není dostupná.</string>
+    <string name="input_artwork_sideways">na šířku</string>
+    <string name="input_artwork_keypad">Klávesnice</string>
+    <string name="input_artwork_direct_keypad">Přímá klávesnice</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="one">%1$s · %2$d tlačítko</item>
+        <item quantity="few">%1$s · %2$d tlačítka</item>
+        <item quantity="other">%1$s · %2$d tlačítek</item>
+    </plurals>
 </resources>

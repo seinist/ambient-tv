@@ -2395,4 +2395,12 @@
     <string name="renderer_render_resolution_video">Videoresolutie</string>
     <string name="settings_area_controls">Games en bediening</string>
     <string name="settings_area_overview">Overzicht</string>
+    <string name="radio_station_unavailable">Deze zender is niet meer beschikbaar.</string>
+    <string name="input_artwork_sideways">horizontaal</string>
+    <string name="input_artwork_keypad">Toetsenblok</string>
+    <string name="input_artwork_direct_keypad">Toetsenblok direct</string>
+    <plurals name="input_artwork_buttons">
+        <item quantity="one">%1$s · %2$d knop</item>
+        <item quantity="other">%1$s · %2$d knoppen</item>
+    </plurals>
 </resources>

@@ -22,4 +22,6 @@
     <string name="car_audio_telegram">Telegram</string>
     <string name="car_audio_telegram_audio">Hang</string>
     <string name="car_audio_telegram_channels">Csatornák</string>
+    <string name="car_audio_files">SMB / NAS / fájlok</string>
+    <string name="car_audio_groups">Csoportok</string>
 </resources>
