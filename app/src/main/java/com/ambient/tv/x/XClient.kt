@@ -209,13 +209,19 @@ class XClient @Inject constructor(
             val entryText = fetchText(entry)
             collect(entryText)
             val imports = STATIC_IMPORT_REGEX.findAll(entryText).map { resolve(entry, it.groupValues[1]) }.distinct().take(MAX_MODULES).toList()
-            for (module in imports) {
-                // Enough once the sign module and every operation the sections use are known.
+            // Modules in small parallel batches; stop once the sign module and the wanted operations are known.
+            for (batch in imports.chunked(MODULE_BATCH)) {
                 if (signText != null && WANTED_OPERATIONS.all { it in operations }) break
-                val text = runCatching { fetchText(module) }.getOrNull() ?: continue
-                collect(text)
-                if (signText == null) SIGN_IMPORT_REGEX.find(text)?.groupValues?.get(1)?.let { sign ->
-                    signText = runCatching { fetchText(resolve(module, sign)) }.getOrNull()
+                val texts = kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+                    batch.map { module -> kotlinx.coroutines.async { module to runCatching { fetchText(module) }.getOrNull() } }
+                        .map { it.await() }
+                }
+                for ((module, text) in texts) {
+                    if (text == null) continue
+                    collect(text)
+                    if (signText == null) SIGN_IMPORT_REGEX.find(text)?.groupValues?.get(1)?.let { sign ->
+                        signText = runCatching { fetchText(resolve(module, sign)) }.getOrNull()
+                    }
                 }
             }
         }
@@ -261,6 +267,7 @@ class XClient @Inject constructor(
         private const val SOURCES_FORCE_MIN_AGE_MS = 60 * 1000L
         private val WANTED_OPERATIONS = listOf("HomeLatestTimeline", "HomeTimeline", "Bookmarks", "Likes")
         private const val MAX_MODULES = 60
+        private const val MODULE_BATCH = 6
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
         /** The public token x.com's own web client sends; not an account credential. */
