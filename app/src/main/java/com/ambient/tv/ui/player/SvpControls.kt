@@ -233,6 +233,8 @@ internal fun SvpMainPage(
     gpuMotionAvailable: Boolean = false,
     /** VLC: "SVP priority" concerns its CPU extras, for as long as SVP is switched on. */
     vlcPriority: Boolean = false,
+    /** The native filter knows [SvpOptions.frameMode] / [SvpOptions.sceneBlend] on the copying route. */
+    frameModeAvailable: Boolean = false,
     onOpenAdvanced: () -> Unit,
     /** Show the experimental level ([SvpExperimentalRows]) instead of the main page. */
     experimentalPage: Boolean = false,
@@ -319,6 +321,7 @@ internal fun SvpMainPage(
             1 to stringResource(R.string.svp_sensitive), 2 to stringResource(R.string.svp_normal),
             3 to stringResource(R.string.svp_relaxed),
         )) { change(mode, o.copy(scene = it)) }
+        if (frameModeAvailable) SvpFrameModeRows(mode, o, change, resident)
         PlayerPanelEntry(
             icon = Icons.Filled.Tune,
             title = stringResource(R.string.svp_advanced_title),
@@ -341,6 +344,29 @@ internal fun SvpMainPage(
         ImageStatus(if (svpStatusWarning(mode, live, unavailable)) com.ambient.tv.ui.common.StatusTone.WARNING
             else com.ambient.tv.ui.common.StatusTone.INFO, "SVP: " + svpSummary(mode, o, live, unavailable))
     }
+}
+
+/**
+ * Picture timing ("Zwischenbilder") and scene-cut handling. Only shown where the route that runs
+ * applies them: the copying route; the GPU-resident route says why they are missing.
+ */
+@Composable
+private fun SvpFrameModeRows(mode: String, o: SvpOptions, change: (String, SvpOptions) -> Unit, resident: Boolean) {
+    if (resident) {
+        ImageHint(stringResource(R.string.svp_frame_mode_resident_hint))
+        return
+    }
+    SvpChoice(R.string.svp_frame_mode, o.frameMode, listOf(
+        0 to stringResource(R.string.svp_frame_mode_uniform),
+        1 to stringResource(R.string.svp_frame_mode_1m),
+        2 to stringResource(R.string.svp_frame_mode_2m),
+    ), stringResource(if (o.frameMode == 0) R.string.svp_frame_mode_uniform_hint else R.string.svp_frame_mode_fewer_hint)) {
+        change(mode, o.copy(frameMode = it))
+    }
+    ImageChoice(R.string.svp_scene_cut, if (o.sceneBlend) "blend" else "repeat", listOf(
+        "repeat" to stringResource(R.string.svp_scene_cut_repeat),
+        "blend" to stringResource(R.string.svp_scene_cut_blend),
+    )) { change(mode, o.copy(sceneBlend = it == "blend")) }
 }
 
 /** Which experimental SVP engine options the active player offers. */

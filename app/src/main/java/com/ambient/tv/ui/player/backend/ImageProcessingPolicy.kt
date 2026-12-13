@@ -742,7 +742,8 @@ internal fun vlcImageMediaOptions(options: VlcImageOptions, svpTargetFps: Double
             o.svp.parallel -> ",parallel=1"
             else -> ""
         }
-        val transport = modes + if (resident) ",hwresident=1" + hdrSceneOptions.joinToString("") { ",$it" } else ""
+        val transport = modes + svpFrameModeOptions(o.svp, ",", !resident) +
+            if (resident) ",hwresident=1" + hdrSceneOptions.joinToString("") { ",$it" } else ""
         filters += "ambientsvp{fps=$target,preset=${svpPreset(o.svpMode)},${svpNativeOptions(o.svp, ",")}$transport}"
         if (resident) {
             add(":mediacodec-dr")

@@ -128,4 +128,14 @@
     <string name="svp_experimental_active">%1$d on</string>
     <string name="svp_experimental_hint">New SVP engine features, not yet proven on every device. If playback stutters or stops, switch these off first.</string>
     <string name="svp_experimental_off">These options only take effect while SVP is on.</string>
+    <string name="svp_frame_mode">In-between pictures</string>
+    <string name="svp_frame_mode_uniform">Uniform (most fluid)</string>
+    <string name="svp_frame_mode_1m">Fewer artifacts</string>
+    <string name="svp_frame_mode_2m">Fewest artifacts</string>
+    <string name="svp_frame_mode_uniform_hint">Every picture at its exact time: the most fluid motion, but also the most distortions at edges and fine patterns.</string>
+    <string name="svp_frame_mode_fewer_hint">More original pictures, fewer computed ones: a calmer image with fewer distortions, some film judder remains. No extra load. \"Fewest artifacts\" needs at least twice the source rate (e.g. 24 → 60), otherwise \"Fewer artifacts\" applies.</string>
+    <string name="svp_scene_cut">At scene cuts</string>
+    <string name="svp_scene_cut_repeat">Repeat picture</string>
+    <string name="svp_scene_cut_blend">Cross-fade</string>
+    <string name="svp_frame_mode_resident_hint">In-between pictures and scene cuts can be set with frame handoff \"Copy (standard)\".</string>
 </resources>
