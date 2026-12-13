@@ -97,6 +97,8 @@ enum class UnifiedPlayerPanel {
     VIDEO_SECTION,
     /** SVP motion smoothing below Motion, its advanced level and its experimental options. */
     VIDEO_SVP, VIDEO_SVP_ADVANCED, VIDEO_SVP_EXPERIMENTAL,
+    /** Picture smoothing (blending to the display rate) below Motion, beside SVP. */
+    VIDEO_SMOOTHING,
     AUDIO, AUDIO_SECTION, AUDIO_CODECS, SUBTITLES,
     /** Channel services, timeshift and recording controls of live TV. */
     LIVE_TV,
@@ -122,7 +124,7 @@ enum class UnifiedPlayerPanel {
 
     /** The video list or one of its areas: the action bar's video button stays selected. */
     val isVideo: Boolean get() = this == VIDEO || this == VIDEO_SECTION || this == VIDEO_SVP || this == VIDEO_SVP_ADVANCED ||
-        this == VIDEO_SVP_EXPERIMENTAL
+        this == VIDEO_SVP_EXPERIMENTAL || this == VIDEO_SMOOTHING
 }
 
 /**
@@ -690,7 +692,7 @@ fun UnifiedPlayerSidePanel(
     val levelFresh = remember { navigation?.levelFresh != false }
     val requestInitialFocus = remember {
         levelFresh && navigation?.restoreKey == null &&
-            (navigation?.panel !in setOf(UnifiedPlayerPanel.VIDEO, UnifiedPlayerPanel.VIDEO_SECTION, UnifiedPlayerPanel.VIDEO_SVP, UnifiedPlayerPanel.VIDEO_SVP_ADVANCED, UnifiedPlayerPanel.VIDEO_SVP_EXPERIMENTAL, UnifiedPlayerPanel.RENDERER) ||
+            (navigation?.panel !in setOf(UnifiedPlayerPanel.VIDEO, UnifiedPlayerPanel.VIDEO_SECTION, UnifiedPlayerPanel.VIDEO_SVP, UnifiedPlayerPanel.VIDEO_SVP_ADVANCED, UnifiedPlayerPanel.VIDEO_SVP_EXPERIMENTAL, UnifiedPlayerPanel.VIDEO_SMOOTHING, UnifiedPlayerPanel.RENDERER) ||
                 navigation?.videoState?.focusedSelector == null) &&
             (navigation?.panel?.isAudio != true || navigation.audioState.focusedSelector == null)
     }
