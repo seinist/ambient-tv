@@ -4,6 +4,7 @@ package com.ambient.tv.ui.player
 
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.BlurLinear
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Tune
@@ -227,6 +228,13 @@ internal fun PlayerVideoSettingsGroups(
         if (activeSection == "svp" && handle !is MpvPlaybackController && handle !is VlcPlaybackController) {
             SvpMainPage("off", com.ambient.tv.data.local.SvpOptions(), { _, _ -> }, com.ambient.tv.ui.player.backend.SvpInactiveReason.ENGINE, onOpenAdvanced = {})
         }
+        if (activeSection == "smoothing" && handle is MpvPlaybackController) {
+            // The output may have changed while the level was open (e.g. to direct): say so.
+            if (handle.supportsGpuFilters) {
+                PlaybackScopeHint(playbackProfileScopeSummary())
+                MpvSmoothingRow(handle)
+            } else ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.mpv_direct_no_gpu))
+        }
         if (activeSection == "scaling") {
             if (hasPresentationControls) {
                 PlaybackScopeHint(stringResource(R.string.settings_playback_scope_current))
@@ -239,8 +247,9 @@ internal fun PlayerVideoSettingsGroups(
                 PlaybackScopeHint(playbackProfileScopeSummary())
                 SvpPanelEntry(handle) { onOpenSubPage?.invoke("svp") }
             }
-            // mpv picture smoothing: its own mode beside SVP (MPV with GPU output only).
-            if (engineRows && handle is MpvPlaybackController && handle.supportsGpuFilters) MpvSmoothingRow(handle)
+            // Picture smoothing: its own level beside SVP (MPV with GPU output only).
+            if (engineRows && handle is MpvPlaybackController && handle.supportsGpuFilters)
+                SmoothingPanelEntry(handle) { onOpenSubPage?.invoke("smoothing") }
             if (hasPlaybackControls) {
                 PlaybackScopeHint(stringResource(R.string.settings_playback_scope_current))
             }
@@ -629,7 +638,8 @@ private fun VlcVideoGroups(
 }
 
 /**
- * "mpv picture smoothing" under Motion, beside SVP: off by default, saved like the image options.
+ * The "Glättung" level below Motion, beside SVP: method (off by default), target rate and the
+ * expert near-equal-rate switch; saved like the image options.
  * Target rate always; the further time filters and "also at nearly equal rates" at Expert level.
  */
 @Composable
@@ -652,7 +662,7 @@ private fun MpvSmoothingRow(controller: MpvPlaybackController) {
         add("mitchell" to stringResource(R.string.mpv_smoothing_mitchell))
         if (expert || key == "catmull_rom") add("catmull_rom" to stringResource(R.string.mpv_smoothing_catmull_rom))
     }
-    ImageChoice(R.string.mpv_smoothing, key, filters, stringResource(when (key) {
+    ImageChoice(R.string.mpv_smoothing_method, key, filters, stringResource(when (key) {
         "off" -> R.string.mpv_smoothing_off_hint
         "mitchell" -> R.string.mpv_smoothing_mitchell_hint
         "linear" -> R.string.mpv_smoothing_linear_hint
@@ -664,11 +674,16 @@ private fun MpvSmoothingRow(controller: MpvPlaybackController) {
             smoothingFilter = if (it == "off") o.smoothingFilter else it))
     }
     if (!o.smoothing) return
-    ImageChoice(R.string.mpv_smoothing_target, o.smoothingTarget, listOf(
-        "display" to stringResource(R.string.mpv_smoothing_target_display),
+    // Target rate, as with SVP: display rate, at most 60 fps, or twice the source rate.
+    ImageChoice(R.string.svp_target, o.smoothingTarget, listOf(
+        "display" to stringResource(R.string.svp_display_rate),
+        "max60" to stringResource(R.string.svp_max_60),
         "double" to stringResource(R.string.mpv_smoothing_target_double),
-    ), stringResource(if (o.smoothingTarget == "double") R.string.mpv_smoothing_target_double_hint
-        else R.string.mpv_smoothing_target_display_hint)) {
+    ), stringResource(when (o.smoothingTarget) {
+        "double" -> R.string.mpv_smoothing_target_double_hint
+        "max60" -> R.string.mpv_smoothing_target_max60_hint
+        else -> R.string.mpv_smoothing_target_display_hint
+    })) {
         change(controller.imageOptions.copy(smoothingTarget = it))
     }
     if (expert || o.smoothingAlways) ImageChoice(R.string.mpv_smoothing_always, if (o.smoothingAlways) "on" else "off", listOf(
@@ -676,6 +691,30 @@ private fun MpvSmoothingRow(controller: MpvPlaybackController) {
     ), stringResource(R.string.mpv_smoothing_always_hint)) {
         change(controller.imageOptions.copy(smoothingAlways = it == "on"))
     }
+}
+
+/** "Glättung" row under Motion: off, or filter · target. */
+@Composable
+private fun SmoothingPanelEntry(controller: MpvPlaybackController, onOpen: () -> Unit) {
+    val o = controller.imageOptions.normalized()
+    val value = if (!o.smoothing) stringResource(R.string.player_off) else
+        stringResource(mpvSmoothingFilterLabel(o.smoothingFilter)) + " · " + stringResource(mpvSmoothingTargetLabel(o.smoothingTarget))
+    com.ambient.tv.ui.common.PlayerPanelEntry(icon = androidx.compose.material.icons.Icons.Filled.BlurLinear,
+        title = stringResource(R.string.mpv_smoothing), value = value, onClick = onOpen)
+}
+
+internal fun mpvSmoothingFilterLabel(filter: String): Int = when (filter) {
+    "mitchell" -> R.string.mpv_smoothing_mitchell
+    "linear" -> R.string.mpv_smoothing_linear
+    "catmull_rom" -> R.string.mpv_smoothing_catmull_rom
+    "sphinx" -> R.string.mpv_smoothing_sphinx
+    else -> R.string.mpv_smoothing_oversample
+}
+
+internal fun mpvSmoothingTargetLabel(target: String): Int = when (target) {
+    "double" -> R.string.mpv_smoothing_target_double
+    "max60" -> R.string.svp_max_60
+    else -> R.string.svp_display_rate
 }
 
 /** The active renderer and output can run SVP at all (direct MPV output and Media3 cannot). */

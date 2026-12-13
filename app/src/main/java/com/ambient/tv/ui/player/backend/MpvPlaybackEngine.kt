@@ -662,6 +662,10 @@ internal class MpvPlaybackEngine(
             runtimeReason = svpRuntimeReason,
             waitingForDisplayRate = svpWaitingForDisplayRate,
         )
+    /** The smoothing target "max60" keeps the display at most at 60 Hz (not while SVP interpolates). */
+    override val displayRateCap: Float?
+        get() = if (gpuQualityMode && !svpInterpolationIntended)
+            mpvSmoothingDisplayRateCap(imageOptions.normalized(), liveStream, audioOnly) else null
     /** mpv smoothing's "twice the source rate" target asks the display for 2× the content rate. */
     override val displayRateMultiplier: Float
         get() = if (gpuQualityMode && !usesFrameInterpolation &&

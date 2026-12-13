@@ -292,7 +292,7 @@ class MpvPlaybackController(
             confirmed = true,
             status = status, wantsToPlay = player.wantsToPlay(), seekable = player.canSeekNow(), supportsGpuFilters = player.supportsGpuFilters, gpuRenderAtPanel = player.gpuRenderAtPanel, gpuLowEndPlainOutput = player.gpuLowEndPlainOutput, sdrSurfaceDataSpace = player.sdrSurfaceDataSpace,
             renderSurfaceSize = player.renderSurfaceSize,
-            usesFrameInterpolation = player.usesFrameInterpolation, displayRateMultiplier = player.displayRateMultiplier, accelerationFallback = player.accelerationFallback, shieldSoftwareStatus = player.shieldSoftwareStatus,
+            usesFrameInterpolation = player.usesFrameInterpolation, displayRateMultiplier = player.displayRateMultiplier, displayRateCap = player.displayRateCap, accelerationFallback = player.accelerationFallback, shieldSoftwareStatus = player.shieldSoftwareStatus,
             imageOptions = player.imageOptions, imageOptionWarnings = player.imageOptionWarnings.toList(),
             deinterlaceModeKey = player.deinterlaceModeKey, deinterlaceFilterKey = player.deinterlaceFilterKey,
             deinterlaceBackoffGeneration = player.deinterlaceBackoffGeneration, deinterlaceFailed = player.deinterlaceFailed,
@@ -344,6 +344,7 @@ class MpvPlaybackController(
     override val usesRendererScaling get() = supportsGpuFilters
     override val usesFrameInterpolation get() = state.usesFrameInterpolation
     override val displayRateMultiplier get() = state.displayRateMultiplier
+    override val displayRateCap get() = state.displayRateCap
     val accelerationFallback get() = state.accelerationFallback
     val shieldSoftwareStatus get() = state.shieldSoftwareStatus
     val imageOptions get() = pendingImage?.second ?: state.imageOptions
@@ -754,6 +755,7 @@ private data class MpvEngineState(
     val sdrSurfaceDataSpace: Int? = null,
     val usesFrameInterpolation: Boolean = false,
     val displayRateMultiplier: Float = 1f,
+    val displayRateCap: Float? = null,
     val accelerationFallback: String? = null,
     val shieldSoftwareStatus: String? = null,
     val imageOptions: MpvImageOptions = MpvImageOptions(),

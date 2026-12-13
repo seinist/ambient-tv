@@ -48,7 +48,11 @@ internal const val MPV_BLEND_SETTLE_MS = 2_000L
 
 /** mpv's smoothing blends to the display rate, so with the "display" target the display keeps its rate. */
 internal fun mpvSmoothingKeepsDisplayRate(o: com.ambient.tv.data.local.MpvImageOptions, liveStream: Boolean, audioOnly: Boolean): Boolean =
-    o.smoothing && o.smoothingTarget == "display" && !liveStream && !audioOnly
+    o.smoothing && o.smoothingTarget in setOf("display", "max60") && !liveStream && !audioOnly
+
+/** Highest display rate the smoothing target allows: 60 Hz with "max60", else none. */
+internal fun mpvSmoothingDisplayRateCap(o: com.ambient.tv.data.local.MpvImageOptions, liveStream: Boolean, audioOnly: Boolean): Float? =
+    if (o.smoothing && o.smoothingTarget == "max60" && !liveStream && !audioOnly) 60f else null
 
 /** Display rate per content frame that mpv's smoothing asks for: 2 with the "double" target, else 1. */
 internal fun mpvSmoothingDisplayRateMultiplier(o: com.ambient.tv.data.local.MpvImageOptions, liveStream: Boolean, audioOnly: Boolean): Float =
